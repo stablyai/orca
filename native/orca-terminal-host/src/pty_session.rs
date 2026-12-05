@@ -1,6 +1,8 @@
 use crate::process_inspect;
 #[cfg(windows)]
-use crate::windows_conpty::{spawn_windows_conpty, WinConPtyChild, WinConPtyKiller, WinConPtyMaster};
+use crate::windows_conpty::{
+    spawn_windows_conpty, WinConPtyChild, WinConPtyKiller, WinConPtyMaster,
+};
 #[cfg(unix)]
 use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
 use serde::{Deserialize, Serialize};
@@ -36,6 +38,8 @@ pub struct SpawnRequest {
     pub env: Option<Vec<(String, String)>>,
     pub cols: u16,
     pub rows: u16,
+    #[serde(default)]
+    pub active_process_limit: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -175,6 +179,15 @@ struct WriteQueue {
 
 type PtyWriter = std::fs::File;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum IoStartState {
+    NotStarted,
+    Starting,
+    DisposedBeforeStart,
+    DisposedWhileStarting,
+    Started,
+}
+
 pub struct PendingSessionIo {
     #[cfg(unix)]
     child: Box<dyn portable_pty::Child + Send + Sync>,
@@ -208,11 +221,13 @@ pub struct PtySession {
     dispose_fg_snapshot: Mutex<Option<(i32, Option<u64>)>>,
     pause_gate: (Mutex<PauseState>, Condvar),
     exit_coord: Mutex<ExitCoordination>,
+    io_start_state: Mutex<IoStartState>,
     is_alive: AtomicBool,
     input_closed: AtomicBool,
     disposed: AtomicBool,
+    handles_disposed: AtomicBool,
     emit_event: EventCallback,
-    on_exit_cleanup: Arc<dyn Fn(u32) + Send + Sync>,
+    on_exit_cleanup: Arc<dyn Fn(u32, usize) + Send + Sync>,
 }
 
 impl PtySession {
@@ -220,13 +235,14 @@ impl PtySession {
         req: SpawnRequest,
         emit_data: DataCallback,
         emit_event: EventCallback,
-        on_exit_cleanup: Arc<dyn Fn(u32) + Send + Sync>,
+        on_exit_cleanup: Arc<dyn Fn(u32, usize) + Send + Sync>,
     ) -> Result<(Arc<Self>, SpawnResponse, PendingSessionIo), String> {
         let cols = req.cols.max(1);
         let rows = req.rows.max(1);
 
         #[cfg(unix)]
         let (master, pts_name, writer_file, reader_file, wakeup, child) = {
+            let _ = req.active_process_limit;
             let pty_system = native_pty_system();
             let pair = pty_system
                 .openpty(PtySize {
@@ -256,9 +272,8 @@ impl PtySession {
             }
             if let Some(ref cwd) = req.cwd {
                 if !cwd.is_empty() {
-                    let meta = std::fs::metadata(cwd).map_err(|err| {
-                        format!("working directory '{}' unavailable: {err}", cwd)
-                    })?;
+                    let meta = std::fs::metadata(cwd)
+                        .map_err(|err| format!("working directory '{}' unavailable: {err}", cwd))?;
                     if !meta.is_dir() {
                         return Err(format!("working directory '{}' is not a directory", cwd));
                     }
@@ -283,7 +298,14 @@ impl PtySession {
                 .spawn_command(cmd)
                 .map_err(|err| format!("spawn_command failed for '{}': {err}", req.file))?;
             drop(pair.slave);
-            (pair.master, pts_name, writer_file, reader_file, wakeup, child)
+            (
+                pair.master,
+                pts_name,
+                writer_file,
+                reader_file,
+                wakeup,
+                child,
+            )
         };
 
         #[cfg(windows)]
@@ -295,6 +317,7 @@ impl PtySession {
                 req.env.as_deref(),
                 cols,
                 rows,
+                req.active_process_limit,
             )?;
             (master, None::<String>, writer_file, reader_file, child, job)
         };
@@ -333,9 +356,11 @@ impl PtySession {
             dispose_fg_snapshot: Mutex::new(None),
             pause_gate: (Mutex::new(PauseState::default()), Condvar::new()),
             exit_coord: Mutex::new(ExitCoordination::default()),
+            io_start_state: Mutex::new(IoStartState::NotStarted),
             is_alive: AtomicBool::new(true),
             input_closed: AtomicBool::new(false),
             disposed: AtomicBool::new(false),
+            handles_disposed: AtomicBool::new(false),
             emit_event,
             on_exit_cleanup,
         });
@@ -363,11 +388,66 @@ impl PtySession {
 
     /// Starts the waiter and reader threads after session registration and SpawnResponse delivery.
     pub fn start_io(self: &Arc<Self>, pending: PendingSessionIo) {
+        let disposed_before_start = {
+            let mut state = self
+                .io_start_state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            match *state {
+                IoStartState::DisposedBeforeStart => true,
+                IoStartState::NotStarted => {
+                    *state = IoStartState::Starting;
+                    false
+                }
+                IoStartState::Starting
+                | IoStartState::DisposedWhileStarting
+                | IoStartState::Started => return,
+            }
+        };
+        if disposed_before_start {
+            self.dispose_cancelled_spawn(pending);
+            return;
+        }
+        let pty_id = self.pty_id;
+        let emit_data = pending.emit_data;
+        let reader_file = pending.reader_file;
+        // Start pty-read BEFORE publishing `Started` and BEFORE spawning pty-wait so Windows
+        // ConPTY always has a draining reader (or closed reader_file on spawn failure) before
+        // handle_child_exited or Shutdown/Dispose can call ClosePseudoConsole.
+        let read_failed = {
+            let session_ref = Arc::clone(self);
+            let read_res = std::thread::Builder::new()
+                .name(format!("pty-read-{pty_id}"))
+                .spawn(move || {
+                    #[cfg(unix)]
+                    session_ref.run_unix_reader(reader_file, emit_data);
+                    #[cfg(windows)]
+                    session_ref.run_windows_reader(reader_file, emit_data);
+                });
+            read_res.is_err()
+        };
+        let disposed_while_starting = {
+            let mut state = self
+                .io_start_state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let was_disposed = *state == IoStartState::DisposedWhileStarting;
+            *state = IoStartState::Started;
+            was_disposed
+        };
+        if disposed_while_starting {
+            // Complete deferred ClosePseudoConsole/master drop now that reader_file is handed off.
+            self.dispose();
+        }
+        if read_failed {
+            // Close the PTY and terminate the child so an interactive child cannot block forever.
+            self.dispose();
+            self.handle_reader_done();
+        }
         #[cfg(unix)]
         let mut child = pending.child;
         #[cfg(windows)]
         let child = pending.child;
-        let pty_id = self.pty_id;
         {
             let session_ref = Arc::clone(self);
             let wait_res = std::thread::Builder::new()
@@ -384,23 +464,9 @@ impl PtySession {
                 });
             if wait_res.is_err() {
                 self.kill(Some("SIGKILL"));
+                #[cfg(unix)]
+                self.reap_verified_unix_child_inline();
                 self.handle_child_exited(1, None);
-            }
-        }
-        {
-            let session_ref = Arc::clone(self);
-            let emit_data = pending.emit_data;
-            let reader_file = pending.reader_file;
-            let read_res = std::thread::Builder::new()
-                .name(format!("pty-read-{pty_id}"))
-                .spawn(move || {
-                    #[cfg(unix)]
-                    session_ref.run_unix_reader(reader_file, emit_data);
-                    #[cfg(windows)]
-                    session_ref.run_windows_reader(reader_file, emit_data);
-                });
-            if read_res.is_err() {
-                self.handle_reader_done();
             }
         }
     }
@@ -587,8 +653,10 @@ impl PtySession {
                         return;
                     }
                     let maybe_chunk = {
-                        let mut queue =
-                            session.write_queue.lock().unwrap_or_else(|e| e.into_inner());
+                        let mut queue = session
+                            .write_queue
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner());
                         match queue.chunks.pop_front() {
                             Some(chunk) => {
                                 queue.queued_bytes =
@@ -696,47 +764,47 @@ impl PtySession {
             let session = Arc::clone(self);
             let spawned = std::thread::Builder::new()
                 .name(format!("pty-wdrain-{}", self.pty_id))
-                .spawn(move || {
-                    loop {
-                        if session.disposed.load(Ordering::Acquire)
-                            || session.input_closed.load(Ordering::Acquire)
-                        {
-                            session.reset_write_queue();
-                            return;
-                        }
-                        let maybe_chunk = {
-                            let mut queue =
-                                session.write_queue.lock().unwrap_or_else(|e| e.into_inner());
-                            match queue.chunks.pop_front() {
-                                Some(chunk) => {
-                                    queue.queued_bytes =
-                                        queue.queued_bytes.saturating_sub(chunk.bytes.len());
-                                    Some(chunk)
-                                }
-                                None => {
-                                    queue.draining = false;
-                                    None
-                                }
-                            }
-                        };
-                        let Some(chunk) = maybe_chunk else {
-                            return;
-                        };
-                        let mut guard = session.writer.lock().unwrap_or_else(|e| e.into_inner());
-                        let Some(writer) = guard.as_mut() else {
-                            drop(guard);
-                            session.notify_input_closed("writer_closed");
-                            session.reset_write_queue();
-                            return;
-                        };
-                        if let Err(err) = writer.write_all(&chunk.bytes) {
-                            drop(guard);
-                            session.notify_input_closed(&format!("write_failed: {err}"));
-                            session.reset_write_queue();
-                            return;
-                        }
-                        let _ = writer.flush();
+                .spawn(move || loop {
+                    if session.disposed.load(Ordering::Acquire)
+                        || session.input_closed.load(Ordering::Acquire)
+                    {
+                        session.reset_write_queue();
+                        return;
                     }
+                    let maybe_chunk = {
+                        let mut queue = session
+                            .write_queue
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner());
+                        match queue.chunks.pop_front() {
+                            Some(chunk) => {
+                                queue.queued_bytes =
+                                    queue.queued_bytes.saturating_sub(chunk.bytes.len());
+                                Some(chunk)
+                            }
+                            None => {
+                                queue.draining = false;
+                                None
+                            }
+                        }
+                    };
+                    let Some(chunk) = maybe_chunk else {
+                        return;
+                    };
+                    let mut guard = session.writer.lock().unwrap_or_else(|e| e.into_inner());
+                    let Some(writer) = guard.as_mut() else {
+                        drop(guard);
+                        session.notify_input_closed("writer_closed");
+                        session.reset_write_queue();
+                        return;
+                    };
+                    if let Err(err) = writer.write_all(&chunk.bytes) {
+                        drop(guard);
+                        session.notify_input_closed(&format!("write_failed: {err}"));
+                        session.reset_write_queue();
+                        return;
+                    }
+                    let _ = writer.flush();
                 });
             if spawned.is_err() {
                 self.reset_write_queue();
@@ -968,10 +1036,134 @@ impl PtySession {
         let _ = self.hangup_for_dispose();
     }
 
+    /// Disposes a cancelled spawn before I/O starts and reaps its child without emitting PTY events.
+    pub fn dispose_cancelled_spawn(self: &Arc<Self>, pending_io: PendingSessionIo) {
+        let PendingSessionIo {
+            #[cfg(unix)]
+            mut child,
+            #[cfg(windows)]
+            child,
+            reader_file,
+            emit_data,
+        } = pending_io;
+        // Close the output pipe BEFORE ClosePseudoConsole on Windows (and close the dup'd master
+        // FD on Unix) because no reader thread is running to drain ConPTY during ClosePseudoConsole.
+        // Do NOT lock self.writer before self.dispose(): a post-publish write before Shutdown could
+        // hold self.writer in pty-wdrain until ClosePseudoConsole breaks the input pipe.
+        drop(reader_file);
+        drop(emit_data);
+        {
+            let mut state = self
+                .io_start_state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            *state = IoStartState::Started;
+        }
+        self.dispose();
+        let session = Arc::clone(self);
+        let spawned = std::thread::Builder::new()
+            .name(format!("pty-reap-{}", self.pty_id))
+            .spawn(move || {
+                #[cfg(unix)]
+                let _ = child.wait();
+                #[cfg(windows)]
+                let _ = child.wait();
+                session.is_alive.store(false, Ordering::Release);
+            });
+        if spawned.is_err() {
+            #[cfg(unix)]
+            {
+                // Avoid leaking a zombie or cancelling SIGKILL escalation when thread spawn fails.
+                self.force_kill_after_dispose();
+                self.reap_verified_unix_child_inline();
+            }
+            self.is_alive.store(false, Ordering::Release);
+        }
+    }
+
+    #[cfg(unix)]
+    fn reap_verified_unix_child_inline(&self) {
+        if let Some(pid) = self.pid.filter(|&p| p > 0) {
+            if self.pid_matches_identity(pid) {
+                let mut status: libc::c_int = 0;
+                // SAFETY: pid is our verified child process; waitpid reaps it after SIGKILL.
+                let _ = unsafe { libc::waitpid(pid as libc::pid_t, &mut status, 0) };
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    fn snapshot_unix_fg_before_hangup(&self) {
+        // Snapshot live foreground PGID + identity BEFORE drop_master() so 300ms SIGKILL
+        // escalation can still terminate SIGHUP-ignoring foreground child process groups.
+        let fg_pgid = {
+            let master_guard = self.master.lock().unwrap_or_else(|e| e.into_inner());
+            let master_fd = master_guard.as_ref().and_then(|m| m.as_raw_fd());
+            process_inspect::foreground_pgrp(master_fd)
+        };
+        if let Some(pgrp) = fg_pgid.filter(|&p| p > 0) {
+            if self.pid.map(|p| p as i32) != Some(pgrp) {
+                let ident = process_inspect::process_start_identity(pgrp as u32);
+                let mut snap = self
+                    .dispose_fg_snapshot
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                if snap.is_none() {
+                    *snap = Some((pgrp, ident));
+                }
+            }
+        }
+    }
+
     /// Closes PTY handles and sends SIGHUP on Unix (or terminates job on Windows) so shells can
     /// run HUP/EXIT traps and hang up background jobs before any SIGKILL survivor escalation.
     pub fn hangup_for_dispose(&self) -> bool {
-        if self.disposed.swap(true, Ordering::AcqRel) {
+        let deferred_to_start_io = {
+            let mut state = self
+                .io_start_state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            match *state {
+                IoStartState::NotStarted => {
+                    *state = IoStartState::DisposedBeforeStart;
+                    true
+                }
+                IoStartState::Starting => {
+                    *state = IoStartState::DisposedWhileStarting;
+                    true
+                }
+                IoStartState::DisposedBeforeStart | IoStartState::DisposedWhileStarting => {
+                    return false
+                }
+                IoStartState::Started => false,
+            }
+        };
+        if deferred_to_start_io {
+            self.disposed.store(true, Ordering::Release);
+            {
+                let (lock, condvar) = &self.pause_gate;
+                let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+                state.paused = false;
+                state.closed = true;
+                condvar.notify_all();
+            }
+            #[cfg(unix)]
+            self.wakeup.wake();
+            #[cfg(unix)]
+            if self.is_alive.load(Ordering::Acquire) {
+                self.snapshot_unix_fg_before_hangup();
+                self.kill(Some("SIGHUP"));
+            }
+            #[cfg(windows)]
+            if self.is_alive.load(Ordering::Acquire) {
+                self.kill(Some("SIGKILL"));
+            }
+            // Defer dropping master (ClosePseudoConsole) until start_io() receives PendingSessionIo
+            // and closes reader_file first via dispose_cancelled_spawn().
+            return false;
+        }
+        self.disposed.store(true, Ordering::Release);
+        if self.handles_disposed.swap(true, Ordering::AcqRel) {
             return false;
         }
         {
@@ -986,23 +1178,7 @@ impl PtySession {
 
         #[cfg(unix)]
         if self.is_alive.load(Ordering::Acquire) {
-            // Snapshot live foreground PGID + identity BEFORE drop_master() so 300ms SIGKILL
-            // escalation can still terminate SIGHUP-ignoring foreground child process groups.
-            let fg_pgid = {
-                let master_guard = self.master.lock().unwrap_or_else(|e| e.into_inner());
-                let master_fd = master_guard.as_ref().and_then(|m| m.as_raw_fd());
-                process_inspect::foreground_pgrp(master_fd)
-            };
-            if let Some(pgrp) = fg_pgid.filter(|&p| p > 0) {
-                if self.pid.map(|p| p as i32) != Some(pgrp) {
-                    let ident = process_inspect::process_start_identity(pgrp as u32);
-                    let mut snap = self
-                        .dispose_fg_snapshot
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner());
-                    *snap = Some((pgrp, ident));
-                }
-            }
+            self.snapshot_unix_fg_before_hangup();
             self.kill(Some("SIGHUP"));
         }
         #[cfg(windows)]
@@ -1196,7 +1372,7 @@ impl PtySession {
             let mut job = self.job.lock().unwrap_or_else(|e| e.into_inner());
             *job = None;
         }
-        (self.on_exit_cleanup)(self.pty_id);
+        (self.on_exit_cleanup)(self.pty_id, self as *const PtySession as usize);
         (self.emit_event)(HostEvent::Exit {
             pty_id: self.pty_id,
             exit_code,
@@ -1223,7 +1399,8 @@ impl PtySession {
 
             let timeout_ms = if !self.is_alive.load(Ordering::Acquire) {
                 let now = Instant::now();
-                let hard = *post_exit_hard_deadline.get_or_insert_with(|| now + POST_EXIT_DRAIN_MAX);
+                let hard =
+                    *post_exit_hard_deadline.get_or_insert_with(|| now + POST_EXIT_DRAIN_MAX);
                 let deadline = *post_exit_deadline
                     .get_or_insert_with(|| (now + POST_EXIT_DRAIN_GRACE).min(hard));
                 let remaining = deadline.saturating_duration_since(now);
@@ -1291,8 +1468,7 @@ impl PtySession {
                                     eof = true;
                                     break;
                                 }
-                                post_exit_deadline =
-                                    Some((now + POST_EXIT_DRAIN_GRACE).min(hard));
+                                post_exit_deadline = Some((now + POST_EXIT_DRAIN_GRACE).min(hard));
                             }
                             if !self.wait_while_paused() {
                                 eof = true;

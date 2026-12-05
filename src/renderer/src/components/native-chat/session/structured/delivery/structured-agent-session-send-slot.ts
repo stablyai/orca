@@ -2,7 +2,8 @@ import type { AgentJournalSkillRef } from '../../../../../../../shared/agent-ses
 import { createStructuredAgentSessionOperationId } from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import {
   structuredAgentSessionSendBody,
-  type StructuredAgentSessionAttachment
+  type StructuredAgentSessionAttachment,
+  type StructuredAgentSessionTargetSelection
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionSendOutcome } from './structured-agent-session-send-runtime'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
@@ -29,6 +30,7 @@ export type StructuredAgentSessionSendInput = {
   selection?: Readonly<Record<string, string>>
   options?: Readonly<Record<string, string>>
   optionsAgent?: string
+  targetSelection?: StructuredAgentSessionTargetSelection
   /** The caller keeps the text if it comes back, instead of the chat's composer. */
   callerKeepsText?: true
   usageLimitContinuationOfTurnItemId?: string
@@ -37,6 +39,10 @@ export type StructuredAgentSessionSendInput = {
   /** Made while the chat read Stopping: drawn after that turn until the host records it. */
   sentWhileStopping?: true
   onCreated?: (clientMessageId: string) => void
+  /** Read when the message comes back to the chat's composer: the reply custody its send took the
+   *  reply under, or null if it took none. Its reply strip returns only while nothing has decided
+   *  the chat's reply since; otherwise the words keep their quote. */
+  replyCustody?: () => number | null
   now?: number
 }
 
@@ -47,6 +53,8 @@ export type StructuredAgentSessionSendRequest = Pick<
   | 'skills'
   | 'onCreated'
   | 'prepareAttachments'
+  | 'replyCustody'
+  | 'targetSelection'
 > & {
   onSettled?: (outcome: StructuredAgentSessionSendOutcome) => void
   /** Do the other thing than the follow-up setting: Cmd/Ctrl+Enter, or the phone's hold menu. */
@@ -71,10 +79,12 @@ export function takeStructuredAgentSessionSendSlot(
     ...(input.options ? { options: { ...input.options } } : {}),
     ...(input.selection !== undefined ? { selection: { ...input.selection } } : {}),
     ...(input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
+    ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
     ...(input.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: input.usageLimitContinuationOfTurnItemId }
       : {}),
     ...(input.callerKeepsText ? { callerKeepsText: true as const } : {}),
+    ...(input.replyCustody ? { replyCustody: input.replyCustody } : {}),
     ...(input.sentWhileStopping ? { sentWhileStopping: true as const } : {}),
     ...(attachments.some((attachment) => attachment.connectionId)
       ? { imageConnectionIds: attachments.map((attachment) => attachment.connectionId ?? null) }

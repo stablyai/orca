@@ -3,7 +3,7 @@ import {
   redactKagiSessionToken,
   toSecureCertificateEndpoint
 } from '../../../../../shared/browser/navigation/browser-url'
-import { isChromiumInternalErrorUrl } from './browser-main-frame-navigation'
+import { isChromiumInternalErrorUrl, isStartedByOwnPage } from './browser-main-frame-navigation'
 import { readGuestNavigationState } from '../../navigation/browser-guest-navigation-state'
 import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../../../../../shared/browser/identity/browser-subframe-unload'
 import {
@@ -14,7 +14,7 @@ import {
 import { watchDecisionBlockedMainFrames } from '../../../sessions/requests/browser-session-request-decisions'
 import { BrowserManagerGuestPopupPolicy } from '../popups/browser-manager-guest-popup-policy'
 import { isLocalFileLinkFromLocalPage } from '../popups/browser-local-file-link-policy'
-import { allowPageUnload } from '../../navigation/browser-guest-unload-policy'
+import { installBrowserGuestUnloadPolicy } from '../../navigation/browser-guest-unload-policy'
 import { initiatingFrameUrl } from '../../prompts/browser-external-app-launch'
 import { isSameExtensionNavigation } from '../../../../../shared/browser/extensions/browser-extension-url'
 import {
@@ -81,7 +81,11 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         noteBrowserGuestSubframeNavigation(guest, url, event.frame)
         return
       }
-      this.updatePendingNavigationForRedirect(guest.id, url)
+      this.updatePendingNavigationForRedirect(
+        guest.id,
+        url,
+        isStartedByOwnPage(guest, event.initiator)
+      )
       void this.retargetTabIdentity(guest, url)
     }
 
@@ -152,7 +156,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         this.remoteTabFaviconUrlByGuestId.delete(guest.id)
       }
       // getURL() still names the committed document; UA writers need the in-flight target.
-      this.startPendingNavigation(guest.id, url)
+      this.startPendingNavigation(guest.id, url, isStartedByOwnPage(guest, event.initiator))
       void this.presentTabIdentityAtNavigationStart(guest, url, isInPlace)
       this.certificateTrustController?.onMainFrameNavigationStarted(guest.id)
       // Replacement navigation must not replay a previous pre-registration failure.
@@ -266,7 +270,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       const { processId, routingId } = guest.mainFrame
       guest.emit('did-fail-load', {}, -20, 'ERR_BLOCKED_BY_CLIENT', url, true, processId, routingId)
     })
-    guest.on('will-prevent-unload', allowPageUnload)
+    const disposeUnloadPolicy = installBrowserGuestUnloadPolicy(guest)
     const handleDestroyed = (): void => {
       const browserTabId = this.tabIdByWebContentsId.get(guest.id)
       // Primary guests also own per-page callbacks that capture their WebContents.
@@ -299,7 +303,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         guest.off('did-fail-provisional-load', subframeSettled)
         guest.off('ipc-message', subframeUnloaded)
         guest.off('did-fail-load', didFailLoadHandler)
-        guest.off('will-prevent-unload', allowPageUnload)
+        disposeUnloadPolicy()
       }
     }
   }

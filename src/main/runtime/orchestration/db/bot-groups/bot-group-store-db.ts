@@ -2,7 +2,6 @@ import {
   BotGroupLatestSchema,
   BotGroupSchema,
   LegacyBotGroupSchema,
-  type BotGroupReplyOrder,
   type LegacyBotGroup
 } from '../../../../../shared/bots/bot-group-schema'
 import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/bot-group'
@@ -28,16 +27,20 @@ import {
   updateBotGroupMessage,
   type BotGroupMessagesDbMethods
 } from './bot-group-messages-db'
-import { botGroupReplyDbMethods, ensureBotGroupReplyTables } from './bot-group-posted-replies-db'
+import { bindBotGroupPeerMail, getBotGroupPeerMailOperation } from './bot-group-peer-mail-db'
+import {
+  deleteBotGroupReplyIntent,
+  listBotGroupReplyIntents,
+  storedBotGroupReplyOrder
+} from './bot-group-reply-intents-db'
 
 export type { PendingGroupTurn, UnreadBotGroupRoomMailRow } from './bot-group-messages-db'
-export type BotGroupLatestOrder = { post: number } | BotGroupReplyOrder
+export type BotGroupLatestOrder = { post: number } | { after: number; reply: number }
 
 const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
   ['bot_group_messages', 'images'],
-  ['bot_group_messages', 'remoteAsks'],
-  ['bot_group_messages', 'mailFollowUp']
+  ['bot_group_messages', 'remoteAsks']
 ] as const
 
 function keepFieldTrigger(table: string, field: string): string {
@@ -97,6 +100,8 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_pending (operation_id TEXT PRIMARY KEY, group_id TEXT NOT NULL, context TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS bot_group_worker_operations (dispatch_id TEXT PRIMARY KEY, operation_id TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_worker_operation ON bot_group_worker_operations(operation_id);
+    CREATE TABLE IF NOT EXISTS bot_group_peer_mail_operations (message_id TEXT PRIMARY KEY, operation_id TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS bot_group_peer_mail_operation ON bot_group_peer_mail_operations(operation_id);
     CREATE INDEX IF NOT EXISTS bot_group_messages_room ON bot_group_messages(group_id, sequence);
     CREATE INDEX IF NOT EXISTS bot_group_messages_thread
       ON bot_group_messages(group_id, coalesce(json_extract(record, '$.threadId'), ''), sequence);
@@ -104,7 +109,6 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks (request_id TEXT PRIMARY KEY, message_id TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_remote_asks_message ON bot_group_remote_asks(message_id);
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);`)
-  ensureBotGroupReplyTables(this)
   for (const [table, field] of KEPT_FIELDS) {
     this.db.exec(keepFieldTrigger(table, field))
   }
@@ -238,6 +242,7 @@ export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string)
   runBotGroupTransaction.call(this, () => {
     for (const statement of [
       `DELETE FROM bot_group_worker_operations WHERE operation_id IN (${ops})`,
+      `DELETE FROM bot_group_peer_mail_operations WHERE operation_id IN (${ops})`,
       `DELETE FROM bot_group_operations WHERE message_id IN (${ofGroup})`,
       `DELETE FROM bot_group_remote_asks WHERE message_id IN (${ofGroup})`,
       'DELETE FROM bot_group_pending WHERE group_id = ?',
@@ -250,20 +255,24 @@ export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string)
   })
 }
 
-export type BotGroupStoreDbMethods = BotGroupMessagesDbMethods &
-  typeof botGroupReplyDbMethods & {
-    ensureBotGroupTables: typeof ensureBotGroupTables
-    listBotGroups: typeof listBotGroups
-    listBotGroupListing: typeof listBotGroupListing
-    setBotGroupSidebarOrder: typeof setBotGroupSidebarOrder
-    setBotGroupLatest: typeof setBotGroupLatest
-    listLegacyBotGroups: typeof listLegacyBotGroups
-    getBotGroup: typeof getBotGroup
-    botGroupExists: typeof botGroupExists
-    putBotGroup: typeof putBotGroup
-    runBotGroupTransaction: typeof runBotGroupTransaction
-    deleteBotGroup: typeof deleteBotGroup
-  }
+export type BotGroupStoreDbMethods = BotGroupMessagesDbMethods & {
+  ensureBotGroupTables: typeof ensureBotGroupTables
+  listBotGroups: typeof listBotGroups
+  listBotGroupListing: typeof listBotGroupListing
+  setBotGroupSidebarOrder: typeof setBotGroupSidebarOrder
+  setBotGroupLatest: typeof setBotGroupLatest
+  storedBotGroupReplyOrder: typeof storedBotGroupReplyOrder
+  listBotGroupReplyIntents: typeof listBotGroupReplyIntents
+  deleteBotGroupReplyIntent: typeof deleteBotGroupReplyIntent
+  listLegacyBotGroups: typeof listLegacyBotGroups
+  getBotGroup: typeof getBotGroup
+  botGroupExists: typeof botGroupExists
+  putBotGroup: typeof putBotGroup
+  runBotGroupTransaction: typeof runBotGroupTransaction
+  deleteBotGroup: typeof deleteBotGroup
+  bindBotGroupPeerMail: typeof bindBotGroupPeerMail
+  getBotGroupPeerMailOperation: typeof getBotGroupPeerMailOperation
+}
 
 export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
@@ -272,6 +281,9 @@ export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
     listBotGroupListing,
     setBotGroupSidebarOrder,
     setBotGroupLatest,
+    storedBotGroupReplyOrder,
+    listBotGroupReplyIntents,
+    deleteBotGroupReplyIntent,
     listLegacyBotGroups,
     getBotGroup,
     botGroupExists,
@@ -280,7 +292,6 @@ export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
     deleteBotGroup,
     listBotGroupMessages,
     listBotGroupRoomMessages,
-    ...botGroupReplyDbMethods,
     getBotGroupMessage,
     getBotGroupRemoteAskMessage,
     getBotGroupOperationMessage,
@@ -289,6 +300,8 @@ export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
     retargetBotGroupMessage,
     bindBotGroupWorker,
     getBotGroupWorkerOperation,
+    bindBotGroupPeerMail,
+    getBotGroupPeerMailOperation,
     listPendingBotGroupTurns,
     getBotGroupPendingContext,
     markBotGroupOperationsDelivered,

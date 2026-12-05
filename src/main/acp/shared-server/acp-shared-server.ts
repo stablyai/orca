@@ -125,15 +125,6 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
     return !this.exited && !this.hasActiveLeases ? this.close() : Promise.resolve(this.exited)
   }
 
-  drainForUnprovenClose(): Promise<boolean> {
-    const hadSiblings = this.hasActiveLeases
-    this.markRetired('drain')
-    if (!this.exited && !this.hasActiveLeases) {
-      return this.close()
-    }
-    return Promise.resolve(this.exited || hadSiblings)
-  }
-
   waitForStop(): Promise<boolean> {
     if (this.exited) {
       return Promise.resolve(true)

@@ -19,10 +19,8 @@ import { deliverCreatedWebRuntimeAgentSessionPrompt } from '@/runtime/hosted-ter
 import { parseTerminalAttachmentLaunchResult } from '../../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
 import { REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE } from './remote-runtime-pty-shell'
 import { terminalLaunchFacts } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
-import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { remoteRestoreSpawnIntentParams } from '../../../../runtime/hosted-terminals/restoration/remote-restore-spawn-intent'
+import { remoteRestoreCapabilityParams } from '../../../../runtime/hosted-terminals/restoration/remote-restore-spawn-intent'
 import { createAgentSessionTerminalOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-terminal-options'
 import {
   agentProviderSessionForHostEnsure,
@@ -66,7 +64,6 @@ import type {
   RuntimeTerminalShow
 } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalSend } from '../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
-import { SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import { TERMINAL_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY } from '../../../../../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { agentResumeHostAuthorityCapability } from '../../../../runtime/hosted-terminals/creation/agent-launch/agent-resume-host-authority-capability'
 import {
@@ -141,7 +138,7 @@ import { subscribeAcceptedWebSessionTerminalHandle } from '@/runtime/web-session
 import { hostSnapshotAffirmsWorktreeContents } from '../../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { runRemoteAgentSessionLaunch } from '@/runtime/hosted-terminals/creation/agent-launch/remote-agent-session-launch'
 import { useAppStore } from '@/store/index'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { recordWebAgentSessionHandoff } from '@/runtime/hosted-terminals/creation/agent-launch/web-agent-session-handoff'
 import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import {
@@ -3794,29 +3791,28 @@ export function createRemoteRuntimePtyTransport(
       const launchTokenToSend = options.launchToken ?? launchToken
       const launchAgentToSend = options.launchAgent ?? launchAgent
       const restoreSpawnIntent = resumeProviderSessionToSend ? options.resumeSpawnIntent : undefined
+      const wantsSavedOrigin = (options.resumeOrigin ?? resumeOrigin) === 'saved'
+      const probeSavedOrigin = wantsSavedOrigin && !savedOriginOptions
       // Why only for a restore: an extra await would reorder every plain create against destroy.
-      const spawnIntentParams = restoreSpawnIntent
-        ? await remoteRestoreSpawnIntentParams(createEnvironmentId, restoreSpawnIntent)
-        : {}
+      const resolvedRestoreCaps =
+        restoreSpawnIntent || probeSavedOrigin
+          ? await remoteRestoreCapabilityParams(
+              createEnvironmentId,
+              restoreSpawnIntent,
+              probeSavedOrigin
+            )
+          : null
+      if (probeSavedOrigin && resolvedRestoreCaps) {
+        savedOriginOptions = Promise.resolve(resolvedRestoreCaps.originOptions)
+      }
       if (restoreSpawnIntent && (destroyed || lifecycleEpoch !== connectLifecycleEpoch)) {
         return
       }
-      const originOptions =
-        (options.resumeOrigin ?? resumeOrigin) === 'saved'
-          ? await (savedOriginOptions ??= (async () => {
-              try {
-                const supported = await runtimeEnvironmentSupportsCapability(
-                  createEnvironmentId,
-                  SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY
-                )
-                return supported ? { resumeOrigin: 'saved' as const } : {}
-              } catch (error) {
-                if (isRuntimeCompatBlockError(error)) {
-                  throw error
-                }
-                return {}
-              }
-            })())
+      const spawnIntentParams = resolvedRestoreCaps?.spawnIntentParams ?? {}
+      const originOptions = probeSavedOrigin
+        ? resolvedRestoreCaps!.originOptions
+        : wantsSavedOrigin
+          ? await savedOriginOptions!
           : {}
       const sectionTrustOptions = opts.trustWorktreeId
         ? await trustOptions(createEnvironmentId)
@@ -3853,7 +3849,7 @@ export function createRemoteRuntimePtyTransport(
       }
       const freshLaunch = !resumeProviderSessionToSend ? opts.freshAgentLaunch : undefined
       const promptStatus = freshLaunch
-        ? lastVerifiedRuntimeStatus(readRuntimeStatuses().get(createEnvironmentId))
+        ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(createEnvironmentId))
         : null
       const promptPlatform = authoritativeHostPlatform ?? promptStatus?.hostPlatform
       let promptPlan =
@@ -4168,6 +4164,8 @@ export function createRemoteRuntimePtyTransport(
         }
         const deferral = readTerminalSpawnDeferral(error)
         if (deferral) {
+          // A deferred create never ran; drop the cached closure so a later reveal sends fresh spawnIntent.
+          replayLaunch = undefined
           recovery.cancel()
           emitRecoveryState()
           storedCallbacks.onSpawnDeferred?.(deferral)
@@ -4344,6 +4342,14 @@ export function createRemoteRuntimePtyTransport(
       viewportBatcher.clear()
       sendViewportUpdate(cols, rows, true)
       return true
+    },
+
+    isViewportClaimInFlight(): boolean {
+      return (
+        pendingViewportClaim ||
+        (unconfirmedClaim !== null &&
+          Date.now() - unconfirmedClaim.sentAt < REMOTE_VIEWPORT_CLAIM_CONFIRM_WINDOW_MS)
+      )
     },
 
     setOutputPaused(paused: boolean): boolean {

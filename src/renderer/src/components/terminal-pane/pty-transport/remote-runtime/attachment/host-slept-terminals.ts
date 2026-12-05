@@ -33,11 +33,17 @@ export function applyHostSleptTerminals(
 
 /** The host serves this terminal live again, so a later restart of it is not a wake (#10065). */
 export function forgetHostSleptTerminal(environmentId: string, handle: string): void {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return
+  }
   slept.delete(keyOf(environmentId, handle))
 }
 
 /** Whether the host committed this terminal to sleep. */
 export function isHostSleptTerminal(environmentId: string, handle: string): boolean {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return false
+  }
   return slept.has(keyOf(environmentId, handle))
 }
 

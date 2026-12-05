@@ -46,7 +46,14 @@ import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotItemNavRow } from './BotItemStepper'
 import { BotItemLoading } from './BotItemLoading'
 import { BotItemCloseNote } from './BotItemCloseNote'
+import {
+  BotItemAssigneeRow,
+  BotItemBotNamesContext,
+  useBotItemHostOwnership,
+  useFollowReassignedItem
+} from './BotItemAssigneeMenu'
 import { BotItemChatLink } from './BotItemChatLink'
+import { useBotItemLinkContext } from './bot-item-links-background'
 import { botItemChatTarget } from './bot-item-chat-target'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
 
@@ -78,6 +85,7 @@ export function BotItemView({
 }): React.JSX.Element {
   const view = useBotItemView(bot, uid, listed)
   const { deleted, item } = view
+  useFollowReassignedItem(bot, item?.owner.botId, uid)
   useEffect(() => {
     if (deleted) {
       onGone?.(uid)
@@ -160,7 +168,7 @@ export function BotItemDeletedNotice(): React.JSX.Element {
 
 /** The open item, from a read the caller owns. */
 export function BotItemBody({
-  bot,
+  bot: viewBot,
   view,
   item,
   notice,
@@ -182,6 +190,7 @@ export function BotItemBody({
   nav?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const { botNames, owningBot: bot } = useBotItemHostOwnership(viewBot, item.owner.botId)
   const snoozing = useBotItemSnoozing(bot)
   const pane = useRef<HTMLDivElement | null>(null)
   const ownComment = useRef<BotItemCommentBoxHandle | null>(null)
@@ -202,7 +211,7 @@ export function BotItemBody({
       toast.error(botErrorMessage(error))
     )
   const notes = useBotItemStatusNotes((_items, to, note) => setStatus(to, note))
-  const pending = useBotItemPendingComments(bot, item.uid, view.events)
+  const pending = useBotItemPendingComments(viewBot, item.uid, view.events)
   const [activityMounted, setActivityMounted] = useState(false)
   // Queue one interruptible mount so store updates cannot keep Activity waiting in a new lane.
   useEffect(() => {
@@ -232,6 +241,8 @@ export function BotItemBody({
   )
   const fileContext = useBotGroupFileContexts(NO_FOLDERS, bot, sourceTabId).get(bot.id)
   const runtimeContext = fileContext?.runtimeContext
+  // Every link surface here (text, chips, image previews) reads this one context, so the flag reaches all of them.
+  const fileLinkContext = useBotItemLinkContext(fileContext?.fileLinkContext ?? null)
   const attachTo = useMemo(
     () =>
       runtimeContext?.worktreeId
@@ -244,15 +255,15 @@ export function BotItemBody({
   )
   const imageOwner = useMemo(
     (): NativeChatMarkdownImageOwner => ({
-      fileLinkContext: fileContext?.fileLinkContext ?? null,
+      fileLinkContext,
       runtimeContext: runtimeContext ?? null,
       isVisible: true
     }),
-    [fileContext?.fileLinkContext, runtimeContext]
+    [fileLinkContext, runtimeContext]
   )
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   const { steps, sent, quick, fromBox, answerNone, answerWaiting, waitingLine, replyMark } =
-    useBotItemQuestionSteps(bot, item, view.events, sendLatest, pending.shown, view.eventsRead)
+    useBotItemQuestionSteps(viewBot, item, view.events, sendLatest, pending.shown, view.eventsRead)
   const quickReplies = useMemo(
     () =>
       deleted
@@ -287,7 +298,7 @@ export function BotItemBody({
     follow.scrollMessageToTop
   )
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
-  const links = useNativeChatLinkActions(fileContext?.fileLinkContext ?? null, pane, {
+  const links = useNativeChatLinkActions(fileLinkContext, pane, {
     sessionId: null,
     isVisible: true
   })
@@ -307,10 +318,7 @@ export function BotItemBody({
           {/* A size container: the comment box caps its height to a share of this pane's (`cqh`). */}
           <NativeChatPaneFileDropSurface className="flex min-h-0 flex-1 flex-col [container-type:size]">
             {/* Links in the text and the header chips find their repo from the bot's folder on its own host. */}
-            <NativeChatLinkPeekProvider
-              fileLinkContext={fileContext?.fileLinkContext ?? null}
-              hostId={bot.hostId}
-            >
+            <NativeChatLinkPeekProvider fileLinkContext={fileLinkContext} hostId={bot.hostId}>
               <NativeChatFileLinkExistenceContext value={fileContext?.existence ?? null}>
                 <NativeChatLinkClickContext value={links.onLinkClick}>
                   <div className="relative flex min-h-0 flex-1 flex-col">
@@ -341,6 +349,7 @@ export function BotItemBody({
                           <BotItemCloseNote item={item} />
                         ) : null}
                         <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
+                          <BotItemAssigneeRow bot={bot} item={item} disabled={deleted} />
                           <dt className="leading-6 text-muted-foreground">
                             {t('bots.items.field.chat', 'Chat')}
                           </dt>
@@ -369,13 +378,15 @@ export function BotItemBody({
                           ) : null}
                           {/* From the list's row, the Activity shows once read: never a false "No comments". */}
                           {view.eventsRead && activityMounted ? (
-                            <BotItemActivityList
-                              bot={bot}
-                              item={item}
-                              events={view.events}
-                              pending={pending}
-                              quickReplies={quickReplies}
-                            />
+                            <BotItemBotNamesContext value={botNames}>
+                              <BotItemActivityList
+                                bot={bot}
+                                item={item}
+                                events={view.events}
+                                pending={pending}
+                                quickReplies={quickReplies}
+                              />
+                            </BotItemBotNamesContext>
                           ) : null}
                         </section>
                       </div>
@@ -397,7 +408,7 @@ export function BotItemBody({
             ) : (
               <BotItemCommentBox
                 ref={comment}
-                bot={bot}
+                bot={viewBot}
                 item={item}
                 attachTo={attachTo}
                 nav={nav}

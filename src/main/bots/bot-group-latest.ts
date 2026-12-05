@@ -6,7 +6,7 @@ import {
   isBotGroupMemberSession
 } from '../../shared/bots/bot-group'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { BotGroupReplyIntent } from '../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
+import type { BotGroupReplyIntent } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { requireStructuredHost } from './bot-chat-session'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
@@ -26,20 +26,19 @@ export async function noteBotGroupMemberReply(
   }
   // Taken before the await: the reply follows every post already stored and precedes any later one,
   // and follows any reply whose turn ended earlier.
-  const saved = groups.store.hasMailReplyWake(sessionId)
-  const intent: BotGroupReplyIntent = {
-    sessionId,
-    turnId,
-    groupId: owner.group.id,
-    threadId: owner.threadId,
-    after: groups.store.messages(owner.group.id, 1)[0]?.sequence ?? 0,
-    reply: groups.store.reserveReplyOrder(),
-    endedAt: Date.now()
-  }
-  await settleReplyIntent(groups, saved ? groups.store.reserveReplyIntent(intent) : intent, {
-    saved,
-    restoring: false
-  })
+  await settleReply(
+    groups,
+    {
+      sessionId,
+      turnId,
+      groupId: owner.group.id,
+      threadId: owner.threadId,
+      after: groups.store.messages(owner.group.id, 1)[0]?.sequence ?? 0,
+      reply: groups.store.reserveReplyOrder(),
+      endedAt: Date.now()
+    },
+    false
+  )
 }
 
 export async function resumeBotGroupReplies(
@@ -56,20 +55,22 @@ export async function resumeBotGroupReplies(
       if (!isCurrent() || isHostShuttingDown()) {
         return
       }
-      await settleReplyIntent(groups, intent, { saved: true, restoring: true }).catch(
-        (error: unknown) => console.warn('[bot-groups] could not recover a reply', error)
-      )
+      try {
+        await settleReply(groups, intent, true)
+        groups.store.deleteReplyIntent(intent.reply)
+      } catch (error) {
+        console.warn('[bot-groups] could not recover a reply', error)
+      }
       afterOrder = intent.reply
     }
   }
 }
 
-async function settleReplyIntent(
+async function settleReply(
   groups: BotGroupRuntime,
-  intent: BotGroupReplyIntent,
-  { saved, restoring }: { saved: boolean; restoring: boolean }
+  { sessionId, turnId, groupId, threadId, after, reply, endedAt }: BotGroupReplyIntent,
+  restoring: boolean
 ): Promise<void> {
-  const { sessionId, turnId, groupId, threadId, after, reply, endedAt } = intent
   // The turn this end names, and the rows that place it: a later turn may have ended since.
   const read = async () =>
     (await (await requireStructuredHost(groups.runtime)).journalReads(sessionId)).operationWindow({
@@ -77,7 +78,7 @@ async function settleReplyIntent(
       withoutToolOutput: true
     })
   const { snapshot } = await read().catch((error: unknown) => {
-    if (!saved || isHostShuttingDown()) {
+    if (!restoring || isHostShuttingDown()) {
       throw error
     }
     return read()
@@ -103,52 +104,28 @@ async function settleReplyIntent(
     message.threadId !== threadId ||
     (restoring && !message.mailFollowUp)
   ) {
-    if (saved) {
-      groups.store.deleteReplyIntent(reply)
-    }
     return
   }
   const finished = ended?.completed
     ? botGroupCompletedReply(botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds))
     : null
-  const alreadyPosted = message.postedReply?.operationId === operationId
-  const postedReply =
-    finished && message.mailFollowUp && !alreadyPosted
-      ? {
-          after: groups.store.roomMessages(groupId, threadId, 1, after + 1)[0]?.sequence ?? 0,
-          reply
-        }
-      : null
-  let kept = false
-  groups.store.transaction(() => {
-    if (alreadyPosted) {
-      return
-    }
-    // Save the text for future prompts and its room position together with the sidebar preview.
-    groups.store.update({
-      ...message,
-      turns: message.turns.map((candidate) =>
-        candidate === turn ? { ...candidate, reply: finished?.text ?? null } : candidate
-      )
-    })
-    if (postedReply) {
-      groups.store.postReply(message, operationId, postedReply)
-    }
-    if (finished) {
-      kept = groups.store.setLatest(
-        groupId,
-        { authorName: turn.botName, text: finished.text, at: finished.completedAt ?? endedAt },
-        { after, reply }
-      )
-    }
+  // Saved now, while the chat is open, so later posts never reopen it to quote this reply.
+  groups.store.update({
+    ...message,
+    turns: message.turns.map((candidate) =>
+      candidate === turn ? { ...candidate, reply: finished?.text ?? null } : candidate
+    )
   })
-  if (kept || postedReply) {
+  if (!finished) {
+    return
+  }
+  const kept = groups.store.setLatest(
+    groupId,
+    { authorName: turn.botName, text: finished.text, at: finished.completedAt ?? endedAt },
+    { after, reply }
+  )
+  if (kept) {
     groups.changed(groupId)
   }
-  if (finished) {
-    await handOffGroupMentions(groups, message, turn, { full: finished.full, saved: finished.text })
-  }
-  if (saved) {
-    groups.store.deleteReplyIntent(reply)
-  }
+  await handOffGroupMentions(groups, message, turn, { full: finished.full, saved: finished.text })
 }

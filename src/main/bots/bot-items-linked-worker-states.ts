@@ -85,7 +85,10 @@ export class LinkedWorkerStates {
 
   /** Each ref's worker, report and stop reason: kept ones when their rows are unchanged, the rest read in
    *  one batch. Left out when unreadable; null when its records are gone. */
-  async readStates(unique: readonly string[]): Promise<{
+  async readStates(
+    unique: readonly string[],
+    includeReports = true
+  ): Promise<{
     states: Map<string, LinkedWorkerState | null>
     keep: () => void
     stale: () => boolean
@@ -125,11 +128,8 @@ export class LinkedWorkerStates {
       hits.push([ref, kept])
     }
     const lineageOf = new Map<string, WorkerLineage>()
-    const stateOnly = { includeModelWait: false }
     const workers =
-      missing.length > 0
-        ? await readWorkers(this.workRuntime, missing, lineageOf, stateOnly)
-        : new Map()
+      missing.length > 0 ? await readWorkers(this.workRuntime, missing, lineageOf) : new Map()
     let used = hits
     const [changedRefs, checked] = this.changedSince(db, stamp, hits)
     if (changedRefs.size > 0) {
@@ -138,21 +138,23 @@ export class LinkedWorkerStates {
       for (const [ref, worker] of await readWorkers(
         this.workRuntime,
         partitioned.rereadRefs,
-        lineageOf,
-        stateOnly
+        lineageOf
       )) {
         workers.set(ref, worker)
       }
     }
     // Batch-fetch Task results once for all workers and uncached-report hits instead of per-worker getTask.
-    const neededTaskIds = [
-      ...used.flatMap(([, kept]) => (kept.report === undefined ? [kept.worker.taskId] : [])),
-      ...[...workers.values()].flatMap((w) => (w?.host === 'local' ? [w.taskId] : []))
-    ]
+    const vals = includeReports ? [...workers.values()] : []
+    const neededTaskIds = includeReports
+      ? [
+          ...used.flatMap(([, kept]) => (kept.report === undefined ? [kept.worker.taskId] : [])),
+          ...vals.flatMap((w) => (w?.host === 'local' ? [w.taskId] : []))
+        ]
+      : []
     const taskResults = batchTaskReports(db, neededTaskIds)
     const reasons = readWorkerDockReasons(
       db,
-      [...workers.values()].flatMap((worker) => worker?.dispatchId ?? [])
+      vals.flatMap((w) => w?.dispatchId ?? [])
     )
     const { states, finished } = collectReadStatesAndFinished({
       used,
@@ -161,7 +163,8 @@ export class LinkedWorkerStates {
       reasons,
       lineageOf,
       keptChars: this.keptChars,
-      maxReportChars: KEPT_REPORT_MAX_CHARS
+      maxReportChars: KEPT_REPORT_MAX_CHARS,
+      includeReports
     })
     return {
       states,
@@ -261,7 +264,7 @@ export class LinkedWorkerStates {
         }
         const entry = prints.get(printKey(kept))
         if (entry && !entry.hasFollowUp) {
-          this.keep(ref, { ...kept, print: entry.print, checkedAt: nowStamp })
+          this.keep(ref, { ...kept, print: entry.print, reason: entry.reason, checkedAt: nowStamp })
         }
       }
     }
