@@ -56,4 +56,9 @@ describe('defaultWslHostForAddProject', () => {
     const settings = { localWindowsRuntimeDefault: { kind: 'windows-host' } } as const
     expect(defaultWslHostForAddProject(settings, [local, wslHost()], local, true)).toBeUndefined()
   })
+
+  it('keeps Local when the WSL default names no distro', () => {
+    const settings = { localWindowsRuntimeDefault: { kind: 'wsl' } } as never
+    expect(defaultWslHostForAddProject(settings, [local, wslHost()], local, true)).toBeUndefined()
+  })
 })
