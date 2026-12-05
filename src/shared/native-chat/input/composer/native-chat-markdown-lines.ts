@@ -76,9 +76,12 @@ export type ListItem = {
   contentColumn: number
 }
 
+// `* * *` and `- - -` are rules, not items.
+const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
+
 export function parseListItem(line: string): ListItem | null {
   const match = /^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))([ \t]+)/.exec(line)
-  if (!match) {
+  if (!match || THEMATIC_BREAK.test(line)) {
     return null
   }
   const [head, indent, bullet, digits, delimiter, space] = match
@@ -110,9 +113,11 @@ export type FencedLine = { line: Line; index: number; block: FencedBlock | null;
 /** Every line from `from` with the fenced code block it opens, continues or closes. A block opened
  *  in a list item ends with the item, at the first non-blank line indented less than its text. */
 export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
-  // The text columns of the list items open at the line, innermost last.
-  const items: number[] = []
+  // The list items open at the line, innermost last.
+  const items: Pick<ListItem, 'width' | 'contentColumn'>[] = []
   let block: FencedBlock | null = null
+  // Whether the line above is paragraph text, which only some list items may interrupt.
+  let paragraph = false
   for (let start = from, index = 0; start <= text.length; index++) {
     const line = lineAt(text, start)
     start = line.end + 1
@@ -125,17 +130,33 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
       const closes = closesFence(line.text, block.fence)
       yield { line, index, block, closes }
       block = closes ? null : block
+      paragraph = false
       continue
     }
-    const item = blank ? null : parseListItem(line.text)
-    while (!blank && items.length > 0 && items.at(-1)! > (item?.width ?? indent)) {
+    const listed = blank ? null : parseListItem(line.text)
+    // A new list may break into a paragraph only with a non-empty item, numbered 1 when ordered.
+    const item =
+      listed &&
+      paragraph &&
+      !items.some((open) => open.width === listed.width) &&
+      ((listed.ordered && listed.ordered.number !== 1) ||
+        line.text.slice(listed.contentStart).trim() === '')
+        ? null
+        : listed
+    while (!blank && items.length > 0 && items.at(-1)!.contentColumn > (item?.width ?? indent)) {
       items.pop()
     }
     if (item) {
-      items.push(item.contentColumn)
+      items.push(item)
     }
     const fence = openingFence(line.text)
-    block = fence && { fence, open: line, container: items.at(-1) ?? 0 }
+    block = fence && { fence, open: line, container: items.at(-1)?.contentColumn ?? 0 }
+    paragraph =
+      !blank &&
+      !item &&
+      !fence &&
+      !THEMATIC_BREAK.test(line.text) &&
+      !/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line.text)
     yield { line, index, block, closes: false }
   }
 }

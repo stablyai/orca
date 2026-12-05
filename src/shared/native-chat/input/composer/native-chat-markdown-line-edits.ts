@@ -1,5 +1,6 @@
 import { indentListItem, listLineBreak } from './native-chat-markdown-list-items'
 import {
+  columns,
   fencedLines,
   type FencedBlock,
   leadingSpace,
@@ -48,6 +49,16 @@ function codeLineBreak(text: string, start: number, end: number, block: FencedBl
   return [{ from: start, to: end, text: `\n${indent}` }]
 }
 
+/** The length of the leading whitespace that reaches `column`, or all of it when shorter. */
+function containerPrefix(line: string, column: number): number {
+  const space = leadingSpace(line)
+  let length = 0
+  while (length < space.length && columns(space.slice(0, length)) < column) {
+    length++
+  }
+  return length
+}
+
 function indentCode(
   text: string,
   start: number,
@@ -67,9 +78,12 @@ function indentCode(
   }
   const changes: MarkdownTextChange[] = []
   for (let line = first; ; line = lineAt(text, line.end + 1)) {
-    const cut = outdent ? (/^(?: {1,2}|\t)/.exec(line.text)?.[0].length ?? 0) : 0
+    // Outdenting keeps the list item's indent that holds the line in its block.
+    const kept = outdent ? containerPrefix(line.text, block.container) : 0
+    const cut = outdent ? (/^(?: {1,2}|\t)/.exec(line.text.slice(kept))?.[0].length ?? 0) : 0
     if (cut > 0 || (!outdent && line.text !== '')) {
-      changes.push({ from: line.start, to: line.start + cut, text: outdent ? '' : INDENT })
+      const from = line.start + kept
+      changes.push({ from, to: from + cut, text: outdent ? '' : INDENT })
     }
     if (line.end >= stop) {
       return changes

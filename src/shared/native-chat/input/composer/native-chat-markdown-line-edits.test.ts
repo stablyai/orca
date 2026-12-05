@@ -52,6 +52,11 @@ describe('markdown line edits', () => {
     // An unindented fence ends the list item, and its block, then opens a new block.
     expect(enter('- ```js\n  x\n```\nmore code|')).toBe('- ```js\n  x\n```\nmore code\n|')
     expect(enter('- ```js\n  x\nsend me|')).toBeNull()
+    // A rule is not a list item, and a list numbered from 2 can't break into a paragraph.
+    expect(enter('* * *\n  ```js\ncode|')).toBe('* * *\n  ```js\ncode\n|')
+    expect(enter('intro\n2. text\n   ```js\ncode|')).toBe('intro\n2. text\n   ```js\ncode\n|')
+    expect(enter('intro\n\n2. text\n   ```js\nsend me|')).toBeNull()
+    expect(enter('1. a\n   more\n2. ```js\n   x\nsend me|')).toBeNull()
     // Four columns in, a fence line is code, so the block is still open.
     expect(enter('```\nx\n    ```|')).toBe('```\nx\n    ```\n    |')
   })
@@ -111,6 +116,9 @@ describe('markdown line edits', () => {
     expect(shiftTab('```\n  «a\n\tb»\n```')).toBe('```\n«a\nb»\n```')
     expect(tab('```\n«a\nb\n»```')).toBe('```\n  «a\n  b\n»```')
     expect(shiftTab('```\nflat|\n```')).toBeNull()
+    // A list item's code keeps the item's indent, or it would leave the block.
+    expect(shiftTab('- ```js\n  code|')).toBeNull()
+    expect(shiftTab('- ```js\n    code|')).toBe('- ```js\n  code|')
     expect(tab('«```\na»')).toBeNull()
   })
 })
