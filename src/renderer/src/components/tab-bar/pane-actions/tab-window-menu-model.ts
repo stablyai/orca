@@ -1,3 +1,4 @@
+import { isBotChatTab } from '@/components/bots/bot-workspace'
 import { useAppStore } from '@/store/index'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { isDesktopCreatedTabInFrameDrawnServerWorkspace } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
@@ -67,6 +68,20 @@ function buildTabWindowMenuModel(
   if (
     scope === 'tab' &&
     (!tabId || isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, tabId))
+  ) {
+    return null
+  }
+  // B7: a bot's locked Home tab stays in the home's window; popping out the bot moves it instead.
+  const workspaceTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+  if (scope === 'tab') {
+    const targetTab = workspaceTabs.find((candidate) => candidate.id === tabId)
+    if (targetTab && isBotChatTab(targetTab, state)) {
+      return null
+    }
+  } else if (
+    workspaceTabs.some(
+      (candidate) => candidate.groupId === groupId && isBotChatTab(candidate, state)
+    )
   ) {
     return null
   }

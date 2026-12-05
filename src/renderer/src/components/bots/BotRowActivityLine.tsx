@@ -30,6 +30,11 @@ import { botRowLineText, botRowReplyingAt } from '../../../../shared/bots/bot-ro
 import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { useBotStatusWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
 import { useBotOthersWorkScope, useBotOwnChats } from '@/lib/bot-own-work'
+import {
+  isWorkspaceOwnedByThisWindow,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { useBotHomeFeedAgentStatusEntries } from './bot-feed-home-status'
 import { useBotHomeStatus } from './use-bot-home-status'
 import {
   botRowLimit,
@@ -71,21 +76,38 @@ export function useBotRowLine(
       })
     )
   )
+  const homeWorkspaceId = folderWorkspaceKey(home.id)
+  const ownershipSnapshot = useWindowOwnershipSnapshot()
+  const ownedHere = isWorkspaceOwnedByThisWindow(homeWorkspaceId, bot.hostId, ownershipSnapshot)
   // The rest of its home's open sessions (runs, Look around), which count only as needing you or working.
   const homeEntries = useAppStore((state) =>
-    bot.paused
-      ? NO_ENTRIES
-      : selectLiveAgentStatusEntriesForWorktree(state, folderWorkspaceKey(home.id))
+    bot.paused ? NO_ENTRIES : selectLiveAgentStatusEntriesForWorktree(state, homeWorkspaceId)
+  )
+  // When another window owns the home, stand-ins are fenced there; read live chat rows from the feed.
+  const feedEntries = useBotHomeFeedAgentStatusEntries(
+    bot,
+    homeWorkspaceId,
+    !bot.paused && !ownedHere
   )
   // Other people's chats and workers in the Home are theirs, not this reader's work.
   const others = useBotOthersWorkScope(bot)
   const entries = useMemo(() => {
-    const own = new Set(ownEntries.map((entry) => entry.paneKey))
-    return [
-      ...ownEntries,
-      ...homeEntries.filter((entry) => !own.has(entry.paneKey) && !others.hasPane(entry.paneKey))
-    ]
-  }, [ownEntries, homeEntries, others])
+    const seen = new Set(ownEntries.map((entry) => entry.paneKey))
+    const merged: AgentStatusEntry[] = [...ownEntries]
+    for (const entry of homeEntries) {
+      if (!seen.has(entry.paneKey) && !others.hasPane(entry.paneKey)) {
+        seen.add(entry.paneKey)
+        merged.push(entry)
+      }
+    }
+    for (const entry of feedEntries) {
+      if (!seen.has(entry.paneKey) && !others.hasPane(entry.paneKey)) {
+        seen.add(entry.paneKey)
+        merged.push(entry)
+      }
+    }
+    return merged
+  }, [ownEntries, homeEntries, feedEntries, others])
   const sessionIds = useMemo(
     () =>
       bot.paused

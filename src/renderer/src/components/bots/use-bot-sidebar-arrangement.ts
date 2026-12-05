@@ -8,6 +8,8 @@ import {
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
+import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { higherPriorityWorktreeStatus, useUnownedBotHomeFeedStatuses } from './bot-feed-home-status'
 import { useBotWorkerWorkspaceStatuses } from './use-bot-worker-statuses'
 import { useBotsStatusWorkers } from '@/lib/bot-own-work'
 import type { BotRef } from '@/lib/bot-hosts'
@@ -67,17 +69,24 @@ export function useBotHomeWorkers(
     [statusWorkersByHome]
   )
   const own = useWorktreeActivityStatuses(homeIds)
+  const ownershipSnapshot = useWindowOwnershipSnapshot()
+  const feedOwn = useUnownedBotHomeFeedStatuses(homes, ownershipSnapshot)
   const workerStatuses = useBotWorkerWorkspaceStatuses(workerIds)
   return useMemo(
     () =>
-      homes.map(({ home }, index) => ({
-        own: own.get(folderWorkspaceKey(home.id)) ?? 'inactive',
-        workers: statusWorkersByHome[index]!,
-        workerStatuses: statusWorkersByHome[index]!.map(
-          (worker) => workerStatuses.get(worker.id) ?? 'inactive'
-        )
-      })),
-    [homes, statusWorkersByHome, own, workerStatuses]
+      homes.map(({ home }, index) => {
+        const homeKey = folderWorkspaceKey(home.id)
+        const localStatus = own.get(homeKey) ?? 'inactive'
+        const feedStatus = feedOwn.get(homeKey)
+        return {
+          own: feedStatus ? higherPriorityWorktreeStatus(localStatus, feedStatus) : localStatus,
+          workers: statusWorkersByHome[index]!,
+          workerStatuses: statusWorkersByHome[index]!.map(
+            (worker) => workerStatuses.get(worker.id) ?? 'inactive'
+          )
+        }
+      }),
+    [homes, statusWorkersByHome, own, feedOwn, workerStatuses]
   )
 }
 
