@@ -26,13 +26,14 @@ function antigravityLimits(
   account: { id: string | null; email: string | null } | undefined,
   updatedAgoMs = 5 * 60_000
 ): ProviderRateLimits {
+  const readAt = NOW - updatedAgoMs
   return {
     provider: 'antigravity',
     session: null,
     weekly: {
       usedPercent: Math.max(geminiPercent, claudePercent),
       windowMinutes: 10_080,
-      resetsAt: NOW + 5 * DAY + 10 * HOUR,
+      resetsAt: readAt + 5 * DAY + (geminiPercent >= claudePercent ? 10 : 3) * HOUR,
       resetDescription: null
     },
     buckets: [
@@ -41,7 +42,7 @@ function antigravityLimits(
         group: 'Gemini models',
         usedPercent: geminiPercent,
         windowMinutes: 10_080,
-        resetsAt: NOW + 5 * DAY + 10 * HOUR,
+        resetsAt: readAt + 5 * DAY + 10 * HOUR,
         resetDescription: null
       },
       {
@@ -49,7 +50,7 @@ function antigravityLimits(
         group: 'Claude/GPT models',
         usedPercent: claudePercent,
         windowMinutes: 10_080,
-        resetsAt: NOW + 5 * DAY + 3 * HOUR,
+        resetsAt: readAt + 5 * DAY + 3 * HOUR,
         resetDescription: null
       },
       {
@@ -57,11 +58,11 @@ function antigravityLimits(
         group: 'Claude/GPT models',
         usedPercent: Math.min(claudePercent, 25),
         windowMinutes: 300,
-        resetsAt: NOW + 2 * HOUR,
+        resetsAt: readAt + 2 * HOUR,
         resetDescription: null
       }
     ],
-    updatedAt: NOW - updatedAgoMs,
+    updatedAt: readAt,
     error: null,
     status: 'ok',
     usageMetadata: {
@@ -143,7 +144,7 @@ function buildFixture({
   }
   return defineFixture({
     width: 520,
-    store: { rateLimits },
+    store: { rateLimits, usagePercentageDisplay: 'remaining' },
     setup: () => {
       window.api.runtime.call = async ({ method }) => ({
         id: 'antigravity-accounts',
@@ -190,15 +191,15 @@ function buildFixture({
 }
 
 const MULTI_ACCOUNTS: SampleAccount[] = [
-  { id: 'acc-1', email: 'brennan@work.com', geminiPercent: 100, claudePercent: 0 },
+  { id: 'acc-1', email: 'work@example.com', geminiPercent: 100, claudePercent: 0 },
   {
     id: 'acc-2',
-    email: 'brennan.personal@gmail.com',
+    email: 'personal@example.com',
     geminiPercent: 24,
-    claudePercent: 10,
+    claudePercent: 80,
     updatedAgoMs: 14 * 60_000
   },
-  { id: 'acc-3', email: 'team.sandbox@company.dev', geminiPercent: null }
+  { id: 'acc-3', email: 'unread@example.com', geminiPercent: null }
 ]
 
 export const multipleAccounts = buildFixture({ accounts: MULTI_ACCOUNTS })
