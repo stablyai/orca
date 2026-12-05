@@ -44,7 +44,11 @@ export type BotSessionHooks = {
   requestFailed: (failure: StructuredAgentSessionRequestFailure) => void
   groupRoomOf: (sessionId: string) => BotGroupRoomOfSession | null
   /** What a bot's other chats did lately, for a turn of one of its chats the owner may hear it in. */
-  recentChats: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
+  recentChats: (
+    botId: string,
+    sessionId: string,
+    deliveredKey?: string | null
+  ) => Promise<BotRecentChatsSection | null>
   /** The turn's own notes (`BotTurnNotes.turnNote`), for a turn starting now. */
   unansweredQuestionNote: BotTurnNoteRead
   /** A bot's chats on this host, closed ones too, each with whether it takes mail. */

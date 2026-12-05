@@ -279,18 +279,37 @@ function needsYouLine(item: ItemRead): string {
 
 const FEEDS_MEMO_MAX = 500
 
-/** What a turn's chat last got from each per-turn section, by chat. */
+/** Last read section of each slot, by chat. A timed-out read reuses it; delivery is the combined key. */
 export type TurnSectionsMemo = Map<string, (BotActiveWorkSection | null)[]>
 
+/** Slot keys from the combined key last delivered to this chat; null when there is none. */
+function deliveredSlotKeys(deliveredKey: string | null): readonly (string | null)[] | null {
+  if (deliveredKey === null) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(deliveredKey)
+    if (!Array.isArray(parsed)) {
+      return null
+    }
+    return parsed.map((key) => (typeof key === 'string' ? key : null))
+  } catch {
+    return null
+  }
+}
+
 /**
- * A turn's sections as one, resent when any changed. A slot whose read timed out (undefined) keeps
- * what the chat last got, so a slow read neither flips the key nor hides what it knows; a
- * nothing-live section is said only to a chat that last heard of live work.
+ * A turn's sections as one. Each slot is said only when its key differs from the key last delivered
+ * to that chat, so one list changing does not repeat the other. A slot whose read timed out
+ * (undefined) keeps what the chat last got, so a slow read neither flips the key nor hides what it
+ * knows; a nothing-live section is said only to a chat that last heard of live work. A null slot
+ * keeps its delivered key, so a dropped read does not make the next successful read look new.
  */
 export function joinedTurnSections(
   memo: TurnSectionsMemo,
   sessionId: string,
-  fresh: readonly (BotActiveWorkSection | null | undefined)[]
+  fresh: readonly (BotActiveWorkSection | null | undefined)[],
+  deliveredKey: string | null = null
 ): BotActiveWorkSection | null {
   const before = memo.get(sessionId) ?? []
   const slots = fresh.map((section, index) =>
@@ -301,16 +320,31 @@ export function joinedTurnSections(
   if (memo.size > FEEDS_MEMO_MAX) {
     memo.delete(memo.keys().next().value ?? '')
   }
-  const said = slots.filter(
-    (section, index): section is BotActiveWorkSection =>
-      section !== null &&
-      (section.key !== NOTHING_LIVE_KEY ||
-        (before[index]?.key ?? NOTHING_LIVE_KEY) !== NOTHING_LIVE_KEY)
-  )
+  const delivered = deliveredSlotKeys(deliveredKey)
+  const said = slots.filter((section, index): section is BotActiveWorkSection => {
+    if (section === null) {
+      return false
+    }
+    // No delivery yet: say every eligible slot, including after a launch resets the key.
+    // Once a key was delivered, diff against that, not the last read, so a missed send retries.
+    const heard = delivered === null ? (before[index]?.key ?? null) : (delivered[index] ?? null)
+    if (section.key === NOTHING_LIVE_KEY && (heard ?? NOTHING_LIVE_KEY) === NOTHING_LIVE_KEY) {
+      return false
+    }
+    return delivered === null || section.key !== heard
+  })
   return said.length === 0
     ? null
     : {
         text: said.map(({ text }) => text).join('\n\n'),
-        key: JSON.stringify(slots.map((section) => section?.key ?? null))
+        key: JSON.stringify(
+          slots.map((section, index) =>
+            section !== null
+              ? section.key
+              : typeof delivered?.[index] === 'string'
+                ? delivered[index]
+                : null
+          )
+        )
       }
 }

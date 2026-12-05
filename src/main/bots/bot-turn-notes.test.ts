@@ -186,3 +186,17 @@ it('names the typist of a message that is not whom the chat is for', async () =>
   expect(await turnText(TEAMMATE_CHAT, kim)).toContain('Messages here are from "Kim"')
   expect(await turnText(OWNER_CHAT)).not.toContain('not your owner')
 })
+
+it('repeats only the list whose key differs from the one last delivered', async () => {
+  const notes = createBotTurnNotes({
+    audience: () => ({ kind: 'owner' }),
+    recentChats: async () => ({ key: 'recent-b', text: 'RECENT_B' }),
+    activeWork: async () => ({ key: 'work-a', text: 'WORK_A' }),
+    endedTurns: async () => 0,
+    bot: () => null,
+    routeIdleItems: () => undefined
+  })
+  const delivered = JSON.stringify(['recent-a', 'work-a'])
+  const again = await notes.recentChats(BOT, OWNER_CHAT, delivered)
+  expect(again?.text).toBe('RECENT_B')
+})
