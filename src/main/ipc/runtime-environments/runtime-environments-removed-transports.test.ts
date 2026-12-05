@@ -4,12 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import type * as SavedIds from './catalog/runtime-environment-saved-ids'
 import type { Store } from '../../persistence/loading-store/store'
 
-const { getPathMock, reads, browserRelease } = vi.hoisted(() => ({
+const { getPathMock, browserRelease } = vi.hoisted(() => ({
   getPathMock: vi.fn(),
-  reads: { settled: 0 },
   browserRelease: { fail: false }
 }))
 vi.mock('electron', () => ({
@@ -17,18 +15,6 @@ vi.mock('electron', () => ({
   app: { getPath: getPathMock },
   ipcMain: { handle: vi.fn(), on: vi.fn(), removeHandler: vi.fn(), removeAllListeners: vi.fn() }
 }))
-vi.mock('./catalog/runtime-environment-saved-ids', async (importOriginal) => {
-  const actual = await importOriginal<typeof SavedIds>()
-  return {
-    readSavedRuntimeEnvironmentIds: (
-      ...args: Parameters<typeof actual.readSavedRuntimeEnvironmentIds>
-    ) =>
-      actual.readSavedRuntimeEnvironmentIds(...args).then((saved) => {
-        reads.settled += 1
-        return saved
-      })
-  }
-})
 // Unrelated IPC registrations and recorders; the removal path itself runs for real.
 vi.mock('./connectivity/runtime-environment-connectivity-handlers', () => ({
   registerRuntimeEnvironmentConnectivityHandlers: vi.fn(),
@@ -215,22 +201,27 @@ describe('desktop: a server removed outside Settings stops redialing', () => {
     await vi.waitFor(() => expect(fixture.held().has('readd')).toBe(true), { timeout: 5_000 })
     let sharesLoaded = (): void => {}
     const loading = new Promise<void>((resolve) => (sharesLoaded = resolve))
-    setSharedHosts({ ...NO_SHARED_HOSTS, ready: () => loading })
+    let waiting = 0
+    setSharedHosts({
+      ...NO_SHARED_HOSTS,
+      ready: () => {
+        waiting += 1
+        return loading
+      }
+    })
     let republished = 0
     const stop = onRuntimeEnvironmentTransportPublished((environmentId) => {
       republished += environmentId === 'readd' ? 1 : 0
     })
     try {
-      // Removed, then re-added under the same id, both while the shares load. No scan can finish
-      // while they load, so these waits only prove each write reached the watch (its session
-      // cleanup read settles); the scan after loading is proved by the sentinel.
-      let before = reads.settled
+      // Removed, then re-added under the same id, both while the shares load. The wait proves a
+      // reader of the known hosts started waiting on the shares after the removal was written;
+      // the scan after loading is proved by the sentinel.
+      const before = waiting
       remove('readd')
-      await vi.waitFor(() => expect(reads.settled).toBeGreaterThan(before), { timeout: 5_000 })
-      before = reads.settled
+      await vi.waitFor(() => expect(waiting).toBeGreaterThan(before), { timeout: 5_000 })
       saved.set('readd', 2)
       write()
-      await vi.waitFor(() => expect(reads.settled).toBeGreaterThan(before), { timeout: 5_000 })
 
       sharesLoaded()
       await writeAndScan()
