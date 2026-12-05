@@ -81,8 +81,9 @@ function replacementIntentFor(
   }
   const owed = options.intendedModel ?? options.replacementIntent
   if (!owed) {
-    // An effort alone is judged on the model running now, so one the new sign-in lacks pauses
-    // rather than being skipped for whatever effort the agent has.
+    // An effort alone is judged on the model running now, as an owed pair is (E1-E3): one the new
+    // sign-in lacks pauses rather than being skipped for whatever effort the agent has. With no
+    // running model known nothing is judged, so no pause is invented.
     const running = options.read().current.model
     return requested?.effort && running ? { model: running, effort: requested.effort } : undefined
   }

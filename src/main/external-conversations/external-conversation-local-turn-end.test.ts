@@ -205,6 +205,8 @@ function createHarness(initialLink: ExternalConversationLink = BASE_LINK): Harne
         ? {
             working: currentRow?.state === 'working',
             activeTurnOpener,
+            // As the host publishes it: the provider turn its opener opened.
+            ...(activeTurnOpener ? { activeTurn: { item: activeTurnOpener } } : {}),
             actionablePrompts: pendingApproval ? [pendingApproval] : []
           }
         : undefined,

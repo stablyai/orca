@@ -217,3 +217,22 @@ it('leaves any other refused steer as today: it is the latest request', () => {
   reject('steer', agentSessionFailureFact('modelUnavailable'), NOW + 30)
   expect(latest()).toMatchObject({ kind: 'refused-send', id: agentJournalSubmissionKey('steer') })
 })
+
+// S1: R ended while the steer was being prepared, before its refusal. N1: recovery closed R with no
+// end time, or as unverifiable. The steer joined R at admission, so R stays the latest request.
+it.each([
+  [
+    'R ended before the refusal',
+    { state: 'completed' as const, outcome: 'success' as const, completedAt: NOW + 25 }
+  ],
+  ['recovery closed R with no end time', { state: 'interrupted' as const }],
+  ['recovery marked R unverifiable', { state: 'unverifiable' as const }]
+])('a paused steer that joined a running turn never displaces it: %s', (_c, end) => {
+  admit('r', NOW)
+  accept('r', NOW + 5)
+  turnR({})
+  admit('steer', NOW + 20)
+  turnR(end)
+  reject('steer', PAUSED, NOW + 30)
+  expect(latest()).toMatchObject({ kind: 'turn', id: 'provider-r' })
+})

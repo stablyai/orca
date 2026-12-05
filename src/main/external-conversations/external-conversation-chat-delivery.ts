@@ -47,6 +47,8 @@ export function linkedChat(worktreeId: string, link: ExternalConversationLink): 
 export class ChatDeliveries {
   // Chats sent a delivery since their last turn ended; that turn is the delivery's, not Orca-typed.
   private readonly delivered = new Set<string>()
+  /** The delivery attempts whose committed sends hold a chat's mark; none for an adopted turn. */
+  private readonly markHolders = new Map<string, Set<object>>()
   // Chats a delivery is being sent to; their turn may start before the send returns.
   private readonly sending = new Map<string, Set<object>>()
   private readonly generations = new Map<string, object>()
@@ -70,6 +72,7 @@ export class ChatDeliveries {
     this.generations.clear()
     this.sending.clear()
     this.delivered.clear()
+    this.markHolders.clear()
     this.unstarted.clear()
     this.openTurns.clear()
   }
@@ -103,19 +106,22 @@ export class ChatDeliveries {
     host: Pick<ConversationChat, 'journalReads'>,
     sessionId: string,
     clientMessageId: string,
-    unadmit: () => void
+    owner: { attempt: object; current: () => boolean; unadmit: () => void }
   ): Promise<void> {
     const send = await host
       .journalReads(sessionId)
       .then((reads) => reads.submission(clientMessageId))
       .catch(() => undefined)
-    if (
-      send?.dispatchState === 'rejected' &&
-      pausedBeforeAgent(send) &&
-      !this.sending.get(sessionId)?.size
-    ) {
+    if (send?.dispatchState !== 'rejected' || !pausedBeforeAgent(send) || !owner.current()) {
+      return
+    }
+    // Only this attempt's own: a mark another delivery also holds, an adopted turn's, or one set
+    // after a clear, is never touched.
+    owner.unadmit()
+    const holders = this.markHolders.get(sessionId)
+    if (holders?.delete(owner.attempt) && holders.size === 0) {
       this.delivered.delete(sessionId)
-      unadmit()
+      this.markHolders.delete(sessionId)
     }
   }
 
@@ -165,6 +171,7 @@ export class ChatDeliveries {
     } else {
       this.openTurns.delete(sessionId)
     }
+    this.markHolders.delete(sessionId)
     return this.delivered.delete(sessionId) ? 'delivery' : 'local'
   }
 
@@ -198,6 +205,7 @@ export class ChatDeliveries {
   adopt(key: ConversationKey, chat: LinkableChat, text: string): void {
     // Marked first, so the running turn the link joins is the conversation's.
     this.delivered.add(chat.sessionId)
+    this.markHolders.delete(chat.sessionId)
     try {
       this.link(key, chat, text)
     } catch (error) {
@@ -262,13 +270,24 @@ export class ChatDeliveries {
       return ack
     }
     // Marked first, so a turn the link joins is the delivery's.
+    // Held by each delivery sent into it; an adopted turn's mark (no holders) stays the turn's.
+    if (!this.delivered.has(chat.sessionId) || this.markHolders.has(chat.sessionId)) {
+      this.markHolders.set(
+        chat.sessionId,
+        (this.markHolders.get(chat.sessionId) ?? new Set<object>()).add(attempt)
+      )
+    }
     this.delivered.add(chat.sessionId)
     this.link(key, chat, delivery.asker?.text ?? delivery.text, delivery.asker)
     if ('pendingSend' in outcome && host) {
       const admittedHere = sent
-      void this.dropIfPaused(host, chat.sessionId, outcome.pendingSend, () => {
-        if (admittedHere && current()) {
-          this.unadmit(chat.sessionId, admittedHere)
+      void this.dropIfPaused(host, chat.sessionId, outcome.pendingSend, {
+        attempt,
+        current,
+        unadmit: () => {
+          if (admittedHere) {
+            this.unadmit(chat.sessionId, admittedHere)
+          }
         }
       })
     }

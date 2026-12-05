@@ -25,7 +25,11 @@ import { readJournalConnectorReplies } from '../native-chat/agent-session-journa
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
 import { actsForOwner, OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { readBotActingTurn } from '../bots/bot-request-asker'
-import { carriedFields, carriedMessages } from './external-conversation-returned-carry'
+import {
+  carriedFields,
+  carriedMessages,
+  carriesReturnedCard
+} from './external-conversation-returned-carry'
 
 // The real journal writer: a Slack message whose start failed, then the conversation's next message.
 const NOW = 1_800_000_000_000
@@ -456,4 +460,31 @@ it('a card an earlier Orca saved with repeated stamps carries each sender once',
   const next = sendNext('next', 'again', NOW + 60_000, { asker: OWNER })
   expect(next.body.carriedAskers).toEqual([OWNER, dana, null])
   expect(turnActsForOwner(next.body)).toBe(false)
+})
+
+// A paused send's card answers in Orca only: no later message of its conversation carries it, though
+// a signed-out card of the same conversation would be.
+it('never carries a card the pause returned', () => {
+  const link = { source: 'slack' as const, externalId: 'slack:T1:C1:1.2' }
+  const card = (kind: 'notSignedIn' | 'selectionUnavailableAfterSignInChange') => ({
+    editHeld: false,
+    card: {
+      messageId: kind,
+      position: 0,
+      state: 'returned' as const,
+      returnedRejection: { kind },
+      body: {
+        kind: 'message' as const,
+        role: 'user' as const,
+        blocks: [{ type: 'text' as const, text: 'fix it' }],
+        connectorConversation: link
+      }
+    }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the predicate reads only these card fields.
+  expect(carriesReturnedCard(link, card('notSignedIn') as never)).toBe(true)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
+  expect(carriesReturnedCard(link, card('selectionUnavailableAfterSignInChange') as never)).toBe(
+    false
+  )
 })

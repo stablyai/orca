@@ -402,7 +402,10 @@ describe('a chat Orca replaces after its Antigravity sign-in changed, through th
   })
 })
 
-describe('an effort the new sign-in lacks, on a chat that owes nothing (B2)', () => {
+// Through the real host and queue, Retry of an effort-paused card pauses again until a pick. Every send
+// here carries the chat's saved model (its record), so this is the judged path, not B2's effort-only
+// one: that is proven by the unit tests in acp-replacement-selection.test.ts.
+describe('an effort the new sign-in lacks: Retry pauses again until a pick', () => {
   it('pauses an effort-only send, and its Retry pauses again until a pick', async () => {
     const chat = await chatReplacedOnto([NEON, PRO], {
       replacing: true,

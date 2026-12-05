@@ -34,12 +34,21 @@ import {
 export { readJournalSqlTurnUsageLimit } from './journal-sql-usage-limit-lookup'
 
 /** A refused send its queued card took back is not a request; only user rows need the lookup. */
-function returnedToCard(state: JournalSqlStatusContext, item: JournalStatusItem['item']): boolean {
+/** A person's message that is no request past the cut: returned to a card, or paused after joining a
+ *  running turn (journalSqlPausedWithinTurn). One read of its send for both. */
+function notARequestPastCut(
+  state: JournalSqlStatusContext,
+  item: JournalStatusItem['item']
+): boolean {
   if (item.body.kind !== 'message' || item.body.role !== 'user') {
     return false
   }
   const send = state.inputForItem(item.itemId)
-  return send !== undefined && agentJournalSubmissionReturnedToCard(send)
+  return (
+    send !== undefined &&
+    (agentJournalSubmissionReturnedToCard(send) ||
+      journalSqlPausedWithinTurn(state, item.itemId, send))
+  )
 }
 
 /** Merge only the two request-boundary families; command exclusions use current point lookups. */
@@ -78,10 +87,7 @@ function latestCutTurn(
     budget,
     ({ item }) =>
       isStructuredAgentSessionNonRequestRow(item, commands) ||
-      returnedToCard(state, item) ||
-      (item.body.kind === 'message' &&
-        item.body.role === 'user' &&
-        journalSqlPausedWithinTurn(state, floor, state.inputForItem(item.itemId))) ||
+      notARequestPastCut(state, item) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
   )
@@ -213,7 +219,7 @@ function readUsageLimitChain(
       (candidate) =>
         openerKeys.has(candidate.item.itemId) ||
         isStructuredAgentSessionNonRequestRow(candidate.item, commands) ||
-        returnedToCard(state, candidate.item)
+        notARequestPastCut(state, candidate.item)
     )
     if (prevScan.kind === 'bounded') {
       return { bounded: true, chain }

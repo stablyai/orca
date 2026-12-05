@@ -103,7 +103,7 @@ export function readJournalSqlRequestStatus(
     const current =
       submission && (!floor || (submission.acceptedSequence ?? 0) > floor) ? submission : undefined
     const displayed = state.displayed(item.itemId)
-    if (!displayed || journalSqlPausedWithinTurn(state, floor, current)) {
+    if (!displayed || journalSqlPausedWithinTurn(state, item.itemId, current)) {
       continue
     }
     const candidate = structuredAgentSessionRequestFromItem(

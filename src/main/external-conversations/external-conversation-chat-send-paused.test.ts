@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
@@ -142,3 +142,122 @@ it.each([
     await vi.waitFor(() => expect(deliveries.pending('chat-1')).toBe(marked))
   }
 )
+
+// The paused cleanup removes only its own attempt's mark and admission: a later delivery's mark, or
+// one set after a clear, stays.
+describe('the paused cleanup of a pending receipt (S2)', () => {
+  const sendOf = (clientMessageId: string, dispatchState: 'pending' | 'accepted') => ({
+    clientMessageId,
+    fence: 1,
+    payloadFingerprint: clientMessageId,
+    dispatchState,
+    providerItemId: null,
+    reason: null,
+    submittedAt: 1,
+    resolvedAt: dispatchState === 'pending' ? null : 2
+  })
+  const pausedA = {
+    ...sendOf('a', 'pending'),
+    dispatchState: 'rejected' as const,
+    ...agentSessionFailureWords(PAUSED, { surface: 'rejection' }),
+    resolvedAt: 2
+  }
+
+  /** The cleanup's read and its continuation, all microtasks: no clock involved. */
+  const settled = async () => {
+    for (let turn = 0; turn < 20; turn++) {
+      await Promise.resolve()
+    }
+  }
+
+  /** As the host takes a send: its admission runs (beforeRun), then the receipt returns. */
+  const admitting = (submission: ReturnType<typeof sendOf>) =>
+    vi.mocked(sendAgentTurn).mockImplementationOnce(async (input) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector sends are structured-session turns, whose turn carries beforeRun.
+      await (input as { turn?: { beforeRun?: () => unknown } }).turn?.beforeRun?.()
+      return { kind: 'sent', submission }
+    })
+
+  function setup() {
+    let release: (value: typeof pausedA) => void = () => {}
+    const delayed = new Promise<typeof pausedA>((resolve) => {
+      release = resolve
+    })
+    const submission = vi.fn((id: string) => (id === 'a' ? delayed : Promise.resolve(undefined)))
+    const host = {
+      deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
+      journalReads: async () => ({ submission })
+    }
+    const deliveries = new ChatDeliveries(vi.fn())
+    const chats = {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: delivery reads only the store and the send's journal row.
+      current: () => host as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
+      ensure: async () => host as never,
+      onChanged: () => () => {}
+    }
+    const deliver = (deliveryId: string) =>
+      deliveries.deliver(
+        chats,
+        { source: 'slack', externalId: 'T1:C1:1.2:UBOT' },
+        { worktreeId: 'home', sessionId: 'chat-1', agent: 'antigravity' },
+        {
+          text: deliveryId,
+          deliveryId,
+          reply: { account: 'account-a' },
+          signal: new AbortController().signal
+        }
+      )
+    return { deliveries, deliver, submission, release: () => release(pausedA) }
+  }
+
+  it('keeps a later accepted delivery’s mark when the paused read resolves after it', async () => {
+    const t = setup()
+    admitting(sendOf('a', 'pending'))
+    await t.deliver('d-a')
+    admitting(sendOf('b', 'accepted'))
+    await t.deliver('d-b')
+    t.release()
+    await vi.waitFor(() => expect(t.submission).toHaveBeenCalledWith('a'))
+    await settled()
+    expect(t.deliveries.pending('chat-1')).toBe(true)
+    // A's admission is gone, so B's turn start names B alone; its end reads B's mark as its own.
+    expect(t.deliveries.started('chat-1', Number.MAX_SAFE_INTEGER)).toBe('d-b')
+    expect(t.deliveries.origin('chat-1', null)).toBe('delivery')
+  })
+
+  it('keeps an earlier accepted delivery’s mark when a paused one joins it', async () => {
+    const t = setup()
+    admitting(sendOf('b', 'accepted'))
+    await t.deliver('d-b')
+    admitting(sendOf('a', 'pending'))
+    await t.deliver('d-a')
+    t.release()
+    await vi.waitFor(() => expect(t.submission).toHaveBeenCalledWith('a'))
+    await settled()
+    expect(t.deliveries.pending('chat-1')).toBe(true)
+  })
+
+  it('drops the mark the paused delivery alone held', async () => {
+    const t = setup()
+    admitting(sendOf('a', 'pending'))
+    await t.deliver('d-a')
+    t.release()
+    await vi.waitFor(() => expect(t.submission).toHaveBeenCalledWith('a'))
+    await settled()
+    expect(t.deliveries.pending('chat-1')).toBe(false)
+  })
+
+  it('never removes a mark set after a clear', async () => {
+    const t = setup()
+    admitting(sendOf('a', 'pending'))
+    await t.deliver('d-a')
+    t.deliveries.clear()
+    admitting(sendOf('c', 'accepted'))
+    await t.deliver('d-c')
+    t.release()
+    await vi.waitFor(() => expect(t.submission).toHaveBeenCalledWith('a'))
+    await settled()
+    expect(t.deliveries.pending('chat-1')).toBe(true)
+  })
+})
