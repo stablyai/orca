@@ -2507,7 +2507,12 @@
         "on": "On in this repo",
         "add": "Add a server for this repo",
         "files": "From this repo’s files",
-        "open": "Open {{file}}"
+        "open": "Open {{file}}",
+        "inheritedDescription": "Inherits global MCP servers enabled for all workspaces on {{host}}. Toggle a server below to override it here.",
+        "manageGlobal": "Manage global",
+        "scopeInherited": "Inherited",
+        "scopeOffHere": "Off here",
+        "scopeOnlyHere": "Project override"
       },
       "refresh": "Refresh",
       "retry": "Retry",
@@ -2852,7 +2857,7 @@
         "contextGroupDesc": "Code, secrets, MCP servers, and setup hooks provided to workspaces, bots, and sandboxes.",
         "membersDesc": "Git repositories and non-git folders included in this project",
         "secretsDesc": "Declared secret names and host-local vault bindings",
-        "mcpDesc": "Project-scoped MCP server overrides",
+        "mcpDesc": "Inherits global MCP servers; toggle overrides for this project",
         "hooksDesc": "Setup and archive scripts, orca.yaml, and workspace cleanup",
         "workspaceHostsGroup": "Workspace & hosts",
         "workspaceHostsGroupDesc": "Host-specific checkouts, worktree defaults, and local preferences.",

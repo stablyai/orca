@@ -232,7 +232,7 @@ export function ProjectSettingsSubpageView(
       )
       break
     case 'mcp':
-      content = !isFolder ? <RepositoryMcpSection repo={repo} /> : null
+      content = <RepositoryMcpSection repo={repo} />
       break
     case 'source-control':
       content = !isFolder ? (

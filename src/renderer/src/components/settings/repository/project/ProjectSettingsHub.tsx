@@ -96,7 +96,7 @@ export function ProjectSettingsHub({
   const secretsValue =
     envSecretParts.length > 0 ? envSecretParts.join(' · ') : t('settings.project.hub.none', 'None')
 
-  const hasContextRows = Boolean(project) || !isFolder || hooksSupported
+  const hasContextRows = true
 
   return (
     <div className="space-y-7">
@@ -144,14 +144,15 @@ export function ProjectSettingsHub({
               onClick={() => onOpenSubpage('secrets')}
             />
           ) : null}
-          {!isFolder ? (
-            <SettingsNavigationRow
-              icon={<Plug className="size-4" />}
-              title={t('settings.project.hub.mcp', 'MCP servers')}
-              description={t('settings.project.hub.mcpDesc', 'Project-scoped MCP server overrides')}
-              onClick={() => onOpenSubpage('mcp')}
-            />
-          ) : null}
+          <SettingsNavigationRow
+            icon={<Plug className="size-4" />}
+            title={t('settings.project.hub.mcp', 'MCP servers')}
+            description={t(
+              'settings.project.hub.mcpDesc',
+              'Inherits global MCP servers; toggle overrides for this project'
+            )}
+            onClick={() => onOpenSubpage('mcp')}
+          />
           {hooksSupported ? (
             <SettingsNavigationRow
               icon={<Terminal className="size-4" />}
