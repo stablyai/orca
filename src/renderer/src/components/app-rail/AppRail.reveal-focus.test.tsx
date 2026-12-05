@@ -145,3 +145,32 @@ it('keeps focus on the rail when closing the list turns More back into Customize
   expect(item('more')).toBeNull()
   expect(document.activeElement).toBe(item('customize'))
 })
+
+it('does not keep a focus sample from a list toggle off Workspaces', async () => {
+  // On Settings the list column is hidden, so Mod+B flips the saved list state but moves nothing on the rail.
+  act(() => useAppStore.setState({ activeView: 'settings' }))
+  const railOnSettings = (): React.JSX.Element => (
+    <TooltipProvider>
+      <AppRail listVisible={false} />
+    </TooltipProvider>
+  )
+  const { rerender } = render(railOnSettings())
+  const itemsBefore = railItemCount()
+  act(() => item('tasks')?.focus())
+  act(() => useAppStore.setState({ sidebarOpen: false }))
+  await settle()
+  expect(railItemCount()).toBe(itemsBefore)
+
+  // Focus leaves the rail, and a later, unrelated fold must not pull it back with a sample from the toggle.
+  act(() => {
+    const active = document.activeElement
+    if (active instanceof HTMLElement) {
+      active.blur()
+    }
+  })
+  rail.capacity = 3
+  rerender(railOnSettings())
+  await settle()
+  expect(item('more')).not.toBeNull()
+  expect(document.activeElement).toBe(document.body)
+})

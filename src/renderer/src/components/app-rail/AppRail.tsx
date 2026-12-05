@@ -5,9 +5,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-controller'
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
 import { nextAppRailFocusIndex } from './app-rail-roving-focus'
-import { WORKSPACE_LIST_REGION_ID, selectWorkspaceListOpen } from './app-rail-layout'
+import { WORKSPACE_LIST_REGION_ID } from './app-rail-layout'
 import { activateListRailItem, navigateFromRail } from './app-rail-navigation'
-import { decodeRailListState, selectRailListState } from './app-rail-list-state'
+import {
+  decodeRailListState,
+  selectRailListState,
+  selectRevealCurrentShown
+} from './app-rail-list-state'
 import { ActivityRailButton } from './ActivityRailButton'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
 import {
@@ -88,12 +92,12 @@ export function AppRail({
         const shownChanged =
           state.settings !== prev.settings &&
           selectShownRailDestinationsKey(state) !== selectShownRailDestinationsKey(prev)
-        // Opening or closing the list (Mod+B) adds or frees that slot too; page changes arrive via the list state.
-        const listOpenChanged = selectWorkspaceListOpen(state) !== selectWorkspaceListOpen(prev)
+        // Opening or closing the list (Mod+B) on Workspaces adds or frees that slot too. Elsewhere the list toggle moves
+        // nothing on the rail, so it is not sampled (an unconsumed sample could later pull focus back to the rail).
         if (
           toolbarRef.current &&
           (shownChanged ||
-            listOpenChanged ||
+            selectRevealCurrentShown(state) !== selectRevealCurrentShown(prev) ||
             selectRailListState(state) !== selectRailListState(prev))
         ) {
           // A second change before the commit must not drop the owner the first one sampled.
@@ -181,7 +185,7 @@ export function AppRail({
     return () => cancelAnimationFrame(frame)
     // The shown set and the list state are deps so a sample taken for a change that moved nothing on the rail is
     // consumed, not kept for a later unrelated transition.
-  }, [renderedKey, shownDestinationsKey, railListState, listVisible])
+  }, [renderedKey, shownDestinationsKey, railListState])
 
   // Turning the experiment off unmounts the rail (cleanup runs before its nodes leave the DOM): if a rail button or a
   // menu opened from one has focus, hand it to the titlebar's sidebar toggle, else blur. Other focus is untouched.
