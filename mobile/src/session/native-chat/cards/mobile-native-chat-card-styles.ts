@@ -101,8 +101,5 @@ export const cardStyles = themedStyleSheet((colors) => ({
   issueLine: { ...type.codeDense, color: colors.textSecondary },
   removed: { ...type.chatMeta, color: colors.textMuted, marginVertical: spacing.sm },
   sendFailed: { ...type.chatMeta, color: colors.statusRed },
-  success: { color: colors.statusGreen },
-  danger: { color: colors.statusRed },
-  muted: { color: colors.textMuted },
   image: { borderRadius: radii.mark, maxWidth: '100%' }
 }))

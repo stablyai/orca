@@ -29,7 +29,7 @@ export type OrcaUiBlock = {
 
 const MESSAGE_KINDS = ['createSurface', 'updateComponents', 'updateDataModel', 'deleteSurface']
 
-function issue(
+export function orcaUiIssue(
   message: string,
   path = '/',
   messageIndex: number | null = null,
@@ -61,13 +61,13 @@ function zodIssues(error: z.ZodError, index: number, surfaceId: string): OrcaUiI
     const nested = 'errors' in entry && Array.isArray(entry.errors) ? entry.errors.flat() : []
     const deepest = nested.toSorted((a, b) => b.path.length - a.path.length)[0]
     return deepest
-      ? issue(
+      ? orcaUiIssue(
           deepest.message,
           orcaUiPointer([...entry.path, ...deepest.path].map(String)),
           index,
           surfaceId
         )
-      : issue(entry.message, path, index, surfaceId)
+      : orcaUiIssue(entry.message, path, index, surfaceId)
   })
 }
 
@@ -77,16 +77,17 @@ export function validateOrcaUiMessage(
   index: number
 ): { message: OrcaUiMessage } | { issues: OrcaUiIssue[] } {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    return { issues: [issue('A message must be a JSON object', '/', index)] }
+    return { issues: [orcaUiIssue('A message must be a JSON object', '/', index)] }
   }
   const record = raw as Record<string, unknown>
   const surfaceId = surfaceIdOf(record)
   const kinds = Object.keys(record).filter((key) => key !== 'version')
   if (kinds.length !== 1 || !MESSAGE_KINDS.includes(kinds[0])) {
+    const kindsList = MESSAGE_KINDS.join(', ')
     return {
       issues: [
-        issue(
-          `A message holds "version" and exactly one of ${MESSAGE_KINDS.join(', ')}`,
+        orcaUiIssue(
+          `A message holds "version" and exactly one of ${kindsList}`,
           '/',
           index,
           surfaceId
@@ -97,7 +98,7 @@ export function validateOrcaUiMessage(
   if (kinds[0] === 'updateDataModel') {
     const body = record.updateDataModel
     if (typeof body === 'object' && body !== null && !('value' in body)) {
-      return { issues: [issue('Required', '/updateDataModel/value', index, surfaceId)] }
+      return { issues: [orcaUiIssue('Required', '/updateDataModel/value', index, surfaceId)] }
     }
   }
   const parsed = OrcaUiMessageSchema.safeParse(raw)
@@ -206,41 +207,28 @@ export function parseOrcaUiBlock(
 }
 
 function parseUncached(source: string, final: boolean, maxLength: number): OrcaUiBlock {
+  const fail = (message: string): OrcaUiBlock => ({
+    messages: [],
+    issues: final ? [orcaUiIssue(message)] : []
+  })
   if (source.length > maxLength) {
-    return {
-      messages: [],
-      issues: final
-        ? [
-            issue(
-              maxLength === ORCA_UI_BLOCK_MAX_LENGTH
-                ? 'The block is over 128 KB; write the card to a file and use ::orca-ui{file="…"}'
-                : 'The card file is over 512 KB'
-            )
-          ]
-        : []
-    }
+    return fail(
+      maxLength === ORCA_UI_BLOCK_MAX_LENGTH
+        ? 'The block is over 128 KB; write the card to a file and use ::orca-ui{file="…"}'
+        : 'The card file is over 512 KB'
+    )
   }
   const parsed = parseOrcaUiPartialJson(source)
   if (parsed.kind === 'empty') {
-    return { messages: [], issues: final ? [issue('The block is empty')] : [] }
+    return fail('The block is empty')
   }
   if (parsed.kind === 'error') {
-    return {
-      messages: [],
-      issues: final
-        ? [
-            issue(
-              `The JSON doesn't parse: ${parsed.message} at ${lineAndColumn(source, parsed.offset)}`
-            )
-          ]
-        : []
-    }
+    return fail(
+      `The JSON doesn't parse: ${parsed.message} at ${lineAndColumn(source, parsed.offset)}`
+    )
   }
   if (parsed.kind === 'partial' && final) {
-    return {
-      messages: [],
-      issues: [issue('The JSON ends early: a bracket or quote is never closed')]
-    }
+    return fail('The JSON ends early: a bracket or quote is never closed')
   }
   const done = (value: object): boolean =>
     parsed.kind === 'complete' || !parsed.incomplete.has(value)

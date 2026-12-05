@@ -11,22 +11,21 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Slider } from '@/components/ui/slider'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
-import { isOrcaUiObject } from '../../../../../../shared/native-chat/cards/orca-ui-data-model'
+import {
+  orcaUiChoice,
+  orcaUiLabel,
+  orcaUiSlider,
+  orcaUiTypedValue
+} from '../../../../../../shared/native-chat/cards/orca-ui-component-view'
 import {
   orcaUiBindingPath,
   orcaUiFailedChecks,
   resolveOrcaUiBoolean,
-  resolveOrcaUiNumber,
   resolveOrcaUiString,
-  resolveOrcaUiStringList,
   type OrcaUiScope
 } from '../../../../../../shared/native-chat/cards/orca-ui-resolve'
 import type { OrcaUiComponent } from '../../../../../../shared/native-chat/cards/orca-ui-catalog'
-import {
-  useNativeChatCardRender,
-  type NativeChatCardNodeProps
-} from './native-chat-card-render-context'
-import { nativeChatCardLabel } from './native-chat-card-label'
+import { useNativeChatCardRender, type NativeChatCardNodeProps } from './native-chat-cards-context'
 
 /** Where an input writes, and a setter; read-only when its value isn't a binding. */
 function useBinding(component: OrcaUiComponent, scope: OrcaUiScope) {
@@ -42,142 +41,105 @@ function useBinding(component: OrcaUiComponent, scope: OrcaUiScope) {
   }
 }
 
-function FieldErrors({ id, errors }: { id: string; errors: string[] }): React.JSX.Element | null {
-  return errors.length > 0 ? (
-    <div id={id} className="text-xs text-destructive">
-      {errors.join(' · ')}
-    </div>
-  ) : null
+const BUTTON_VARIANT: Record<string, 'default' | 'ghost' | 'outline'> = {
+  primary: 'default',
+  borderless: 'ghost'
 }
 
-/** Checks show once the person has touched the field, so a fresh form isn't all red. */
-function useTouched(): [boolean, () => void] {
-  const [touched, setTouched] = useState(false)
-  return [touched, () => setTouched(true)]
-}
-
-const BUTTON_VARIANT = { primary: 'default', borderless: 'ghost', default: 'outline' } as const
-
-export function NativeChatCardButton({
-  component,
-  scope
-}: NativeChatCardNodeProps): React.JSX.Element {
+function NativeChatCardButton({ component, scope }: NativeChatCardNodeProps): React.JSX.Element {
   const render = useNativeChatCardRender()
   const failed = orcaUiFailedChecks(component, scope)
-  const label = nativeChatCardLabel(render.components, component, scope)
-  const childId = typeof component.child === 'string' ? component.child : null
-  const child = childId ? render.components.get(childId) : undefined
-  const text = child?.component === 'Text' ? resolveOrcaUiString(child.text, scope) : label
-  const variant =
-    BUTTON_VARIANT[
-      (typeof component.variant === 'string'
-        ? component.variant
-        : 'default') as keyof typeof BUTTON_VARIANT
-    ] ?? 'outline'
+  const label = orcaUiLabel(component, scope, render.components)
+  const child = typeof component.child === 'string' ? render.components.get(component.child) : null
+  const text = (child?.component === 'Text' ? resolveOrcaUiString(child.text, scope) : '') || label
   return (
     <Button
       type="button"
       size="sm"
-      variant={variant}
+      variant={BUTTON_VARIANT[String(component.variant)] ?? 'outline'}
       disabled={!render.act || render.sending || failed.length > 0}
       title={failed[0]}
       aria-label={label && label !== text ? label : undefined}
-      onClick={(event) => render.act?.(component, scope, text || label, event)}
+      onClick={(event) => render.act?.(component, scope, text, event)}
       className="max-w-full self-start whitespace-normal [overflow-wrap:anywhere]"
     >
-      {text || label}
+      {text}
     </Button>
   )
 }
 
-export function NativeChatCardTextField({
-  component,
-  scope
-}: NativeChatCardNodeProps): React.JSX.Element {
+function NativeChatCardTextField({ component, scope }: NativeChatCardNodeProps): React.JSX.Element {
   const id = useId()
   const { path, set } = useBinding(component, scope)
-  const [touched, touch] = useTouched()
+  // Checks show once the person has touched the field, so a fresh form isn't all red.
+  const [touched, setTouched] = useState(false)
   const errors = touched ? orcaUiFailedChecks(component, scope) : []
-  const value = resolveOrcaUiString(component.value, scope)
-  const placeholder =
-    component.placeholder === undefined
-      ? undefined
-      : resolveOrcaUiString(component.placeholder, scope)
   const common = {
     id,
-    value,
-    placeholder,
+    value: resolveOrcaUiString(component.value, scope),
+    placeholder: resolveOrcaUiString(component.placeholder, scope) || undefined,
     readOnly: path === null,
     'aria-invalid': errors.length > 0 || undefined,
     'aria-describedby': errors.length > 0 ? `${id}-errors` : undefined,
-    onBlur: touch
+    onBlur: () => setTouched(true),
+    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      set(orcaUiTypedValue(component, event.target.value))
   }
+  const types: Record<string, string> = { number: 'number', obscured: 'password' }
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <Label htmlFor={id} className="text-xs text-muted-foreground">
-        {nativeChatCardLabel(new Map(), component, scope)}
+        {orcaUiLabel(component, scope)}
       </Label>
       {component.variant === 'longText' ? (
-        <Textarea {...common} rows={3} onChange={(event) => set(event.target.value)} />
+        <Textarea {...common} rows={3} />
       ) : (
-        <Input
-          {...common}
-          type={
-            component.variant === 'number'
-              ? 'number'
-              : component.variant === 'obscured'
-                ? 'password'
-                : 'text'
-          }
-          onChange={(event) =>
-            set(
-              component.variant === 'number' &&
-                event.target.value !== '' &&
-                Number.isFinite(Number(event.target.value))
-                ? Number(event.target.value)
-                : event.target.value
-            )
-          }
-        />
+        <Input {...common} type={types[String(component.variant)] ?? 'text'} />
       )}
-      <FieldErrors id={`${id}-errors`} errors={errors} />
+      {errors.length > 0 ? (
+        <div id={`${id}-errors`} className="text-xs text-destructive">
+          {errors.join(' · ')}
+        </div>
+      ) : null}
     </div>
   )
 }
 
-export function NativeChatCardCheckBox({
-  component,
-  scope
-}: NativeChatCardNodeProps): React.JSX.Element {
+function CheckRow({
+  id,
+  label,
+  children
+}: {
+  id: string
+  label: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className="flex items-center gap-2">
+      {children}
+      <Label htmlFor={id} className="text-sm font-normal">
+        {label}
+      </Label>
+    </div>
+  )
+}
+
+function NativeChatCardCheckBox({ component, scope }: NativeChatCardNodeProps): React.JSX.Element {
   const id = useId()
   const { path, set } = useBinding(component, scope)
   return (
-    <div className="flex items-center gap-2">
+    <CheckRow id={id} label={orcaUiLabel(component, scope)}>
       <Checkbox
         id={id}
         checked={resolveOrcaUiBoolean(component.value, scope)}
         disabled={path === null}
         onCheckedChange={(checked) => set(checked === true)}
       />
-      <Label htmlFor={id} className="text-sm font-normal">
-        {nativeChatCardLabel(new Map(), component, scope)}
-      </Label>
-    </div>
+    </CheckRow>
   )
 }
 
-function ChoiceOptions(
-  component: OrcaUiComponent,
-  scope: OrcaUiScope
-): { label: string; value: string }[] {
-  return (Array.isArray(component.options) ? component.options : []).flatMap((option) =>
-    isOrcaUiObject(option) && typeof option.value === 'string'
-      ? [{ value: option.value, label: resolveOrcaUiString(option.label, scope) }]
-      : []
-  )
-}
-
-export function NativeChatCardChoicePicker({
+function NativeChatCardChoicePicker({
   component,
   scope
 }: NativeChatCardNodeProps): React.JSX.Element {
@@ -185,53 +147,38 @@ export function NativeChatCardChoicePicker({
   const id = useId()
   const { set } = useBinding(component, scope)
   const [filter, setFilter] = useState('')
-  const selected = resolveOrcaUiStringList(component.value, scope)
-  const picked = new Set(selected)
-  const multiple = component.variant === 'multipleSelection'
-  const all = ChoiceOptions(component, scope)
-  const options =
-    component.filterable === true && filter
-      ? all.filter((option) => option.label.toLowerCase().includes(filter.toLowerCase()))
-      : all
-  const label = component.label === undefined ? '' : resolveOrcaUiString(component.label, scope)
-  const toggle = (value: string): void =>
-    set(
-      multiple
-        ? picked.has(value)
-          ? selected.filter((v) => v !== value)
-          : [...selected, value]
-        : [value]
-    )
+  const choice = orcaUiChoice(component, scope, filter)
+  const filterLabel = t('components.native-chat.cards.filterOptions', 'Filter')
   return (
     <div
       role="group"
-      aria-labelledby={label ? id : undefined}
+      aria-labelledby={choice.label ? id : undefined}
       className="flex min-w-0 flex-col gap-1.5"
     >
-      {label ? (
+      {choice.label ? (
         <div id={id} className="text-xs text-muted-foreground">
-          {label}
+          {choice.label}
         </div>
       ) : null}
       {component.filterable === true ? (
         <Input
           value={filter}
-          placeholder={t('components.native-chat.cards.filterOptions', 'Filter')}
-          aria-label={t('components.native-chat.cards.filterOptions', 'Filter')}
+          placeholder={filterLabel}
+          aria-label={filterLabel}
           onChange={(event) => setFilter(event.target.value)}
           className="h-8"
         />
       ) : null}
       {component.displayStyle === 'chips' ? (
         <div className="flex flex-wrap gap-1.5">
-          {options.map((option) => {
-            const on = picked.has(option.value)
+          {choice.options.map((option) => {
+            const on = choice.picked.has(option.value)
             return (
               <button
                 key={option.value}
                 type="button"
                 aria-pressed={on}
-                onClick={() => toggle(option.value)}
+                onClick={() => set(choice.toggle(option.value))}
                 className={cn(
                   'inline-flex h-7 items-center rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   on
@@ -244,28 +191,22 @@ export function NativeChatCardChoicePicker({
             )
           })}
         </div>
-      ) : multiple ? (
-        options.map((option) => (
-          <div key={option.value} className="flex items-center gap-2">
+      ) : choice.multiple ? (
+        choice.options.map((option) => (
+          <CheckRow key={option.value} id={`${id}-${option.value}`} label={option.label}>
             <Checkbox
               id={`${id}-${option.value}`}
-              checked={picked.has(option.value)}
-              onCheckedChange={() => toggle(option.value)}
+              checked={choice.picked.has(option.value)}
+              onCheckedChange={() => set(choice.toggle(option.value))}
             />
-            <Label htmlFor={`${id}-${option.value}`} className="text-sm font-normal">
-              {option.label}
-            </Label>
-          </div>
+          </CheckRow>
         ))
       ) : (
-        <RadioGroup value={selected[0] ?? ''} onValueChange={(value) => set([value])}>
-          {options.map((option) => (
-            <div key={option.value} className="flex items-center gap-2">
+        <RadioGroup value={choice.selected[0] ?? ''} onValueChange={(value) => set([value])}>
+          {choice.options.map((option) => (
+            <CheckRow key={option.value} id={`${id}-${option.value}`} label={option.label}>
               <RadioGroupItem id={`${id}-${option.value}`} value={option.value} />
-              <Label htmlFor={`${id}-${option.value}`} className="text-sm font-normal">
-                {option.label}
-              </Label>
-            </div>
+            </CheckRow>
           ))}
         </RadioGroup>
       )}
@@ -273,78 +214,64 @@ export function NativeChatCardChoicePicker({
   )
 }
 
-export function NativeChatCardSlider({
-  component,
-  scope
-}: NativeChatCardNodeProps): React.JSX.Element {
+function NativeChatCardSlider({ component, scope }: NativeChatCardNodeProps): React.JSX.Element {
   const id = useId()
   const { path, set } = useBinding(component, scope)
-  const min = typeof component.min === 'number' ? component.min : 0
-  const max = typeof component.max === 'number' && component.max > min ? component.max : min + 1
-  const steps = typeof component.steps === 'number' && component.steps >= 1 ? component.steps : null
-  const value = Math.min(max, Math.max(min, resolveOrcaUiNumber(component.value, scope) ?? min))
-  const label = component.label === undefined ? '' : resolveOrcaUiString(component.label, scope)
+  const slider = orcaUiSlider(component, scope)
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-        <span id={id}>{label}</span>
-        <span className="tabular-nums text-foreground">{value}</span>
+        <span id={id}>{slider.label}</span>
+        <span className="tabular-nums text-foreground">{slider.value}</span>
       </div>
       <Slider
-        min={min}
-        max={max}
-        step={steps ? (max - min) / steps : max - min <= 100 ? 1 : (max - min) / 100}
-        value={[value]}
+        min={slider.min}
+        max={slider.max}
+        step={slider.step}
+        value={[slider.value]}
         disabled={path === null}
-        thumbLabels={[label || nativeChatCardLabel(new Map(), component, scope)]}
+        thumbLabels={[orcaUiLabel(component, scope)]}
         onValueChange={([next]) => set(next)}
       />
     </div>
   )
 }
 
-export function NativeChatCardDateTime({
-  component,
-  scope
-}: NativeChatCardNodeProps): React.JSX.Element {
+// ISO values carry seconds or a zone the native inputs don't take; show what they can.
+const DATE_TIME_LENGTH = { 'datetime-local': 16, date: 10, time: 5 }
+
+function NativeChatCardDateTime({ component, scope }: NativeChatCardNodeProps): React.JSX.Element {
   const id = useId()
   const { path, set } = useBinding(component, scope)
   const date = component.enableDate === true
   const time = component.enableTime === true
   const type = date && time ? 'datetime-local' : time ? 'time' : 'date'
-  const raw = resolveOrcaUiString(component.value, scope)
-  // ISO values carry seconds or a zone the native inputs don't take; show what they can.
-  const value =
-    type === 'datetime-local'
-      ? raw.slice(0, 16)
-      : type === 'date'
-        ? raw.slice(0, 10)
-        : raw.slice(0, 5)
-  const bound = (field: unknown): string | undefined => {
-    const text = field === undefined ? '' : resolveOrcaUiString(field, scope)
-    return text
-      ? type === 'datetime-local'
-        ? text.slice(0, 16)
-        : type === 'date'
-          ? text.slice(0, 10)
-          : text.slice(0, 5)
-      : undefined
-  }
+  const shown = (field: unknown): string =>
+    resolveOrcaUiString(field, scope).slice(0, DATE_TIME_LENGTH[type])
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <Label htmlFor={id} className="text-xs text-muted-foreground">
-        {nativeChatCardLabel(new Map(), component, scope)}
+        {orcaUiLabel(component, scope)}
       </Label>
       <Input
         id={id}
         type={type}
-        value={value}
-        min={bound(component.min)}
-        max={bound(component.max)}
+        value={shown(component.value)}
+        min={shown(component.min) || undefined}
+        max={shown(component.max) || undefined}
         readOnly={path === null}
         onChange={(event) => set(event.target.value)}
         className="w-fit"
       />
     </div>
   )
+}
+
+export const NATIVE_CHAT_CARD_CONTROLS = {
+  Button: NativeChatCardButton,
+  TextField: NativeChatCardTextField,
+  CheckBox: NativeChatCardCheckBox,
+  ChoicePicker: NativeChatCardChoicePicker,
+  Slider: NativeChatCardSlider,
+  DateTimeInput: NativeChatCardDateTime
 }

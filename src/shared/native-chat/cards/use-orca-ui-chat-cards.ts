@@ -1,0 +1,260 @@
+// A chat's native cards on desktop and the phone: every surface folded from its replies in order,
+// the person's edits saved on the chat's host, a drawn surface's data and clicks, and card files.
+import type * as React from 'react'
+import type { NativeChatMessage } from '../native-chat-types'
+import type { OrcaUiComponent } from './orca-ui-catalog'
+import { orcaUiClick } from './orca-ui-action-message'
+import {
+  orcaUiChatReplies,
+  orcaUiChatSurfaces,
+  sameOrcaUiChatReplies,
+  type OrcaUiChatParseCache,
+  type OrcaUiChatReply
+} from './orca-ui-chat-surfaces'
+import {
+  isOrcaUiObject,
+  orcaUiGetAt,
+  orcaUiPointer,
+  orcaUiSetAt,
+  type OrcaUiJson,
+  type OrcaUiObject
+} from './orca-ui-data-model'
+import type { OrcaUiScope } from './orca-ui-resolve'
+import {
+  orcaUiMergeEdits,
+  type OrcaUiSavedState,
+  type OrcaUiSurface,
+  type OrcaUiSurfaces
+} from './orca-ui-surface'
+import {
+  createOrcaUiSavedStatesHook,
+  type OrcaUiCardFiles,
+  type OrcaUiCardHost
+} from './use-orca-ui-card-saved-states'
+
+export type { OrcaUiCardFiles, OrcaUiCardHost }
+
+export type OrcaUiChatCards = {
+  surfaces: OrcaUiSurfaces
+  /** Saves an edit: the values it wrote, by pointer, on the agent messages it was made on. */
+  edit: (surfaceId: string, base: number, patch: Record<string, OrcaUiJson>) => void
+  /** A card file arrived from the host (the block on screen asked for it): rebuild with it. */
+  fileArrived: () => void
+}
+
+/** What every component in one drawn surface reads: its data, how to write it, how to act. */
+export type OrcaUiSurfaceRender<ClickEvent = void> = {
+  components: ReadonlyMap<string, OrcaUiComponent>
+  data: OrcaUiObject
+  /** Missing children are still streaming (placeholders) rather than errors. */
+  streaming: boolean
+  sending: boolean
+  /** The last click couldn't be sent. */
+  failed: boolean
+  /** Writes an input's value at an absolute data path. */
+  write: (segments: readonly string[], value: OrcaUiJson | undefined) => void
+  /** A click on a component with an action; null where the card can't send. */
+  act:
+    | ((component: OrcaUiComponent, scope: OrcaUiScope, label: string, event: ClickEvent) => void)
+    | null
+}
+
+const NONE: ReadonlyMap<string, OrcaUiSavedState> = new Map()
+
+/** Built with the caller's own React: desktop and the phone bundle each resolve a different copy. */
+export function createOrcaUiChatCardHooks({
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+}: Pick<typeof React, 'useCallback' | 'useEffect' | 'useMemo' | 'useRef' | 'useState'>) {
+  const useSavedStates = createOrcaUiSavedStatesHook({
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState
+  })
+  return { useOrcaUiChatCards, useOrcaUiSurfaceRender, useOrcaUiCardFile }
+
+  /** The chat's card replies, as the same array while they don't change (streaming other text). */
+  function useCardReplies(messages: readonly NativeChatMessage[]): OrcaUiChatReply[] {
+    const last = useRef<OrcaUiChatReply[]>([])
+    return useMemo(() => {
+      const next = orcaUiChatReplies(messages)
+      if (!sameOrcaUiChatReplies(last.current, next)) {
+        last.current = next
+      }
+      return last.current
+    }, [messages])
+  }
+
+  /** Around a chat's own transcript. `chatKey` names the chat; `host` is null where edits stay here. */
+  function useOrcaUiChatCards(
+    messages: readonly NativeChatMessage[],
+    chatKey: string | null,
+    host: OrcaUiCardHost | null
+  ): OrcaUiChatCards {
+    const replies = useCardReplies(messages)
+    const hasCards = replies.length > 0
+    // Edits made here, keyed by the reply that made the card: a view reused for another chat
+    // (whose cards are other replies) never shows them.
+    const [local, setLocal] = useState(NONE)
+    const [fileRevision, setFileRevision] = useState(0)
+    const cache = useRef<{ key: string | null; parsed: OrcaUiChatParseCache }>({
+      key: chatKey,
+      parsed: new Map()
+    })
+    if (cache.current.key !== chatKey) {
+      cache.current = { key: chatKey, parsed: new Map() }
+    }
+    // fileRevision: a file that arrived since makes the fold peek again.
+    const files = useMemo(
+      () =>
+        fileRevision >= 0 && host
+          ? (file: string) => host.peekFile(file)
+          : (_file: string) => undefined,
+      [fileRevision, host]
+    )
+    const { surfaces, madeIn } = useMemo(
+      () =>
+        hasCards
+          ? orcaUiChatSurfaces(replies, NONE, files, cache.current.parsed)
+          : { surfaces: new Map(), madeIn: new Map<string, string>() },
+      [files, hasCards, replies]
+    )
+    const saved = useSavedStates(hasCards ? host : null, surfaces, madeIn)
+    const merged = useMemo(() => {
+      if (local.size === 0) {
+        return saved.states
+      }
+      const next = new Map(saved.states)
+      for (const [surfaceId, replyId] of madeIn) {
+        const edits = local.get(`${replyId}\u0000${surfaceId}`)
+        if (edits) {
+          next.set(surfaceId, orcaUiMergeEdits(next.get(surfaceId), edits.base, edits.patches))
+        }
+      }
+      return next
+    }, [local, madeIn, saved.states])
+    // With saved edits, fold once more so they land at the agent message they were made on.
+    const withEdits = useMemo(
+      () =>
+        merged.size === 0
+          ? surfaces
+          : orcaUiChatSurfaces(replies, merged, files, cache.current.parsed).surfaces,
+      [files, merged, replies, surfaces]
+    )
+    const { write } = saved
+    const edit = useCallback(
+      (surfaceId: string, base: number, patch: Record<string, OrcaUiJson>) => {
+        const key = `${madeIn.get(surfaceId) ?? ''}\u0000${surfaceId}`
+        setLocal((current) =>
+          new Map(current).set(key, orcaUiMergeEdits(current.get(key), base, patch))
+        )
+        write(surfaceId, base, patch)
+      },
+      [madeIn, write]
+    )
+    const fileArrived = useCallback(() => setFileRevision((revision) => revision + 1), [])
+    return useMemo(
+      () => ({ surfaces: withEdits, edit, fileArrived }),
+      [edit, fileArrived, withEdits]
+    )
+  }
+
+  /** One drawn surface. Without a chat to save into (a subagent sheet, a group room), edits live on
+   *  this copy only; `send` is null where the card can't send. */
+  function useOrcaUiSurfaceRender<ClickEvent = void>(
+    surface: OrcaUiSurface,
+    streaming: boolean,
+    cards: OrcaUiChatCards | null,
+    send: ((text: string) => Promise<boolean>) | null,
+    openUrl: (url: string, event: ClickEvent) => void
+  ): OrcaUiSurfaceRender<ClickEvent> {
+    const [own, setOwn] = useState<{ revision: number; data: OrcaUiObject } | null>(null)
+    const [sending, setSending] = useState(false)
+    const [failed, setFailed] = useState(false)
+    const data = !cards && own?.revision === surface.revision ? own.data : surface.dataModel
+    const latest = useRef({ send, openUrl })
+    latest.current = { send, openUrl }
+    const canSend = send !== null
+    return useMemo<OrcaUiSurfaceRender<ClickEvent>>(
+      () => ({
+        components: surface.components,
+        data,
+        streaming,
+        sending,
+        failed,
+        write: (segments, value) => {
+          // Picking what's already picked writes nothing: no rebuild, no save.
+          if (JSON.stringify(orcaUiGetAt(data, segments)) === JSON.stringify(value)) {
+            return
+          }
+          if (cards) {
+            const pointer = orcaUiPointer(segments)
+            cards.edit(surface.surfaceId, surface.revision, { [pointer]: value ?? null })
+            return
+          }
+          const written = orcaUiSetAt(data, segments, value)
+          setOwn({ revision: surface.revision, data: isOrcaUiObject(written) ? written : {} })
+        },
+        act: canSend
+          ? (component, scope, label, event) => {
+              const click = orcaUiClick(component, scope, surface.surfaceId, label)
+              if (click?.kind === 'open-url') {
+                latest.current.openUrl(click.url, event)
+              } else if (click && latest.current.send) {
+                setSending(true)
+                setFailed(false)
+                void latest.current.send(click.text).then((sent) => {
+                  setSending(false)
+                  setFailed(!sent)
+                })
+              }
+            }
+          : null
+      }),
+      [canSend, cards, data, failed, sending, streaming, surface]
+    )
+  }
+
+  /** A card file's contents: undefined while it's read, null when it can't be. Read once per file
+   *  while shown; what came back stays with the card after the cache drops it. */
+  function useOrcaUiCardFile(
+    file: string,
+    files: OrcaUiCardFiles | null,
+    arrived: (() => void) | undefined
+  ): string | null | undefined {
+    const [read, setRead] = useState<{
+      files: OrcaUiCardFiles
+      file: string
+      html: string | null
+    }>()
+    const arrivedRef = useRef(arrived)
+    arrivedRef.current = arrived
+    useEffect(() => {
+      if (!files || files.peekFile(file) !== undefined) {
+        return
+      }
+      let live = true
+      void files.readFile(file).then((html) => {
+        if (live) {
+          setRead({ files, file, html })
+          if (html !== null) {
+            arrivedRef.current?.()
+          }
+        }
+      })
+      return () => {
+        live = false
+      }
+    }, [file, files])
+    const cached = files?.peekFile(file)
+    if (!files || cached !== undefined) {
+      return files ? cached : null
+    }
+    return read?.files === files && read.file === file ? read.html : undefined
+  }
+}

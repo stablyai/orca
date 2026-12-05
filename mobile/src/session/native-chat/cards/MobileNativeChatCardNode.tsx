@@ -1,39 +1,33 @@
 // One card component by id, drawn with React Native components; containers lay out their children
 // and a child still streaming in shows a placeholder.
 
-import { useState } from 'react'
+import { createElement, useState } from 'react'
 import { Pressable, ScrollView, Text, View, type ViewStyle } from 'react-native'
 import type { OrcaUiComponent } from '../../../../../src/shared/native-chat/cards/orca-ui-catalog'
-import { orcaUiChildren } from '../../../../../src/shared/native-chat/cards/orca-ui-children'
-import { isOrcaUiObject } from '../../../../../src/shared/native-chat/cards/orca-ui-data-model'
 import {
-  resolveOrcaUiBoolean,
-  resolveOrcaUiString,
-  type OrcaUiScope
-} from '../../../../../src/shared/native-chat/cards/orca-ui-resolve'
+  orcaUiAccessibility,
+  orcaUiChildren,
+  orcaUiIsRow,
+  orcaUiTabs
+} from '../../../../../src/shared/native-chat/cards/orca-ui-component-view'
+import type { OrcaUiScope } from '../../../../../src/shared/native-chat/cards/orca-ui-resolve'
 import { useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileNativeChatCardRender } from './mobile-native-chat-card-render'
+import {
+  useMobileNativeChatCardRender,
+  type MobileNativeChatCardNodeProps
+} from './mobile-native-chat-cards-context'
 import { cardStyles } from './mobile-native-chat-card-styles'
-import {
-  MobileNativeChatCardIcon,
-  MobileNativeChatCardImage,
-  MobileNativeChatCardKeyValue,
-  MobileNativeChatCardMetric,
-  MobileNativeChatCardTable,
-  MobileNativeChatCardText
-} from './mobile-native-chat-card-display'
-import {
-  MobileNativeChatCardButton,
-  MobileNativeChatCardCheckBox,
-  MobileNativeChatCardChoicePicker,
-  MobileNativeChatCardDateTime,
-  MobileNativeChatCardSlider,
-  MobileNativeChatCardTextField
-} from './mobile-native-chat-card-controls'
+import { MOBILE_NATIVE_CHAT_CARD_DISPLAY } from './mobile-native-chat-card-display'
+import { MOBILE_NATIVE_CHAT_CARD_CONTROLS } from './mobile-native-chat-card-controls'
 import { MobileNativeChatCardChart } from './MobileNativeChatCardChart'
 
 const MAX_DEPTH = 24
 const NO_ANCESTORS: ReadonlySet<string> = new Set()
+const LEAVES: Record<string, (props: MobileNativeChatCardNodeProps) => React.JSX.Element | null> = {
+  ...MOBILE_NATIVE_CHAT_CARD_DISPLAY,
+  ...MOBILE_NATIVE_CHAT_CARD_CONTROLS,
+  Chart: MobileNativeChatCardChart
+}
 
 const JUSTIFY: Record<string, ViewStyle['justifyContent']> = {
   start: 'flex-start',
@@ -61,9 +55,7 @@ type Props = {
 
 function Children({ component, scope, depth, ancestors }: Props): React.JSX.Element {
   const styles = useThemedStyles(cardStyles)
-  const horizontal =
-    component.component === 'Row' ||
-    (component.component === 'List' && component.direction === 'horizontal')
+  const horizontal = orcaUiIsRow(component)
   const layout: ViewStyle = {
     ...(typeof component.justify === 'string'
       ? { justifyContent: JUSTIFY[component.justify] }
@@ -96,11 +88,7 @@ function Children({ component, scope, depth, ancestors }: Props): React.JSX.Elem
 function Tabs({ component, scope, depth, ancestors }: Props): React.JSX.Element {
   const styles = useThemedStyles(cardStyles)
   const [active, setActive] = useState(0)
-  const tabs = (Array.isArray(component.tabs) ? component.tabs : []).flatMap((tab) =>
-    isOrcaUiObject(tab) && typeof tab.child === 'string'
-      ? [{ title: resolveOrcaUiString(tab.title, scope), child: tab.child }]
-      : []
-  )
+  const tabs = orcaUiTabs(component, scope)
   const shown = tabs[Math.min(active, tabs.length - 1)]
   return (
     <View style={styles.column}>
@@ -132,7 +120,6 @@ function Tabs({ component, scope, depth, ancestors }: Props): React.JSX.Element 
 function Content(props: Props): React.JSX.Element | null {
   const styles = useThemedStyles(cardStyles)
   const { component, scope, depth, ancestors } = props
-  const leaf = { component, scope }
   switch (component.component) {
     case 'Row':
     case 'Column':
@@ -157,34 +144,10 @@ function Content(props: Props): React.JSX.Element | null {
       return (
         <View style={component.axis === 'vertical' ? styles.dividerVertical : styles.divider} />
       )
-    case 'Text':
-      return <MobileNativeChatCardText {...leaf} />
-    case 'Icon':
-      return <MobileNativeChatCardIcon {...leaf} />
-    case 'Image':
-      return <MobileNativeChatCardImage {...leaf} />
-    case 'Button':
-      return <MobileNativeChatCardButton {...leaf} />
-    case 'TextField':
-      return <MobileNativeChatCardTextField {...leaf} />
-    case 'CheckBox':
-      return <MobileNativeChatCardCheckBox {...leaf} />
-    case 'ChoicePicker':
-      return <MobileNativeChatCardChoicePicker {...leaf} />
-    case 'Slider':
-      return <MobileNativeChatCardSlider {...leaf} />
-    case 'DateTimeInput':
-      return <MobileNativeChatCardDateTime {...leaf} />
-    case 'Chart':
-      return <MobileNativeChatCardChart {...leaf} />
-    case 'Metric':
-      return <MobileNativeChatCardMetric {...leaf} />
-    case 'KeyValue':
-      return <MobileNativeChatCardKeyValue {...leaf} />
-    case 'Table':
-      return <MobileNativeChatCardTable {...leaf} />
-    default:
-      return null
+    default: {
+      const leaf = Object.hasOwn(LEAVES, component.component) ? LEAVES[component.component] : null
+      return leaf ? createElement(leaf, { component, scope }) : null
+    }
   }
 }
 
@@ -208,11 +171,6 @@ export function MobileNativeChatCardNode({
   if (depth > MAX_DEPTH || ancestors.has(id)) {
     return null
   }
-  const accessibility = isOrcaUiObject(component['@accessibility'])
-    ? component['@accessibility']
-    : null
-  const weight =
-    typeof component.weight === 'number' && component.weight > 0 ? component.weight : null
   const content = (
     <Content
       component={component}
@@ -221,28 +179,18 @@ export function MobileNativeChatCardNode({
       ancestors={new Set(ancestors).add(id)}
     />
   )
-  if (!accessibility && weight === null) {
+  const a11y = orcaUiAccessibility(component, scope)
+  if (!a11y) {
     return content
   }
-  const hidden =
-    accessibility?.hidden !== undefined && resolveOrcaUiBoolean(accessibility.hidden, scope)
-  const live = accessibility?.live
   return (
     <View
-      style={weight === null ? undefined : { flexGrow: weight, flexBasis: 0 }}
-      accessibilityLabel={
-        accessibility?.label === undefined
-          ? undefined
-          : resolveOrcaUiString(accessibility.label, scope)
-      }
-      accessibilityHint={
-        accessibility?.description === undefined
-          ? undefined
-          : resolveOrcaUiString(accessibility.description, scope)
-      }
-      accessibilityElementsHidden={hidden || undefined}
-      importantForAccessibility={hidden ? 'no-hide-descendants' : undefined}
-      accessibilityLiveRegion={live === 'polite' || live === 'assertive' ? live : undefined}
+      style={a11y.weight === null ? undefined : { flexGrow: a11y.weight, flexBasis: 0 }}
+      accessibilityLabel={a11y.label}
+      accessibilityHint={a11y.description}
+      accessibilityElementsHidden={a11y.hidden || undefined}
+      importantForAccessibility={a11y.hidden ? 'no-hide-descendants' : undefined}
+      accessibilityLiveRegion={a11y.live}
     >
       {content}
     </View>

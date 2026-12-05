@@ -21,7 +21,7 @@ export function isOrcaUiFenceLanguage(language: string | null | undefined): bool
   return language?.trim().split(/\s+/)[0] === ORCA_UI_FENCE_LANGUAGE
 }
 
-type Fence = { marker: string; indent: number; language: string; start: number; lines: string[] }
+type Fence = { marker: string; indent: number; language: string; lines: string[] }
 
 function closes(fence: Fence, line: string): boolean {
   const trimmed = line.trim()
@@ -40,102 +40,44 @@ function dedent(line: string, indent: number): string {
   return line.slice(cut)
 }
 
-/**
- * Walks a message's lines once: calls `onFence` for each fenced block (closed or still open at the
- * end) and `onLine` for every line outside fences.
- */
-function walkFences(
-  text: string,
-  onFence: (fence: Fence, closed: boolean, endLine: number) => void,
-  onLine: (line: string, index: number) => void
-): void {
-  const lines = text.split('\n')
-  let fence: Fence | null = null
-  lines.forEach((rawLine, index) => {
-    const line = rawLine.replace(/\r$/, '')
-    if (fence) {
-      if (closes(fence, line)) {
-        onFence(fence, true, index)
-        fence = null
-      } else if (fence.language === ORCA_UI_FENCE_LANGUAGE) {
-        fence.lines.push(dedent(line, fence.indent))
-      }
-      return
-    }
-    const opener = OPENER.exec(line)
-    if (opener) {
-      fence = {
-        indent: opener[1].length,
-        marker: opener[2],
-        language: opener[3] ?? '',
-        start: index,
-        lines: []
-      }
-      return
-    }
-    onLine(line, index)
-  })
-  if (fence) {
-    onFence(fence, false, lines.length - 1)
-  }
-}
-
-/** Cards in a message, in order, capped per message. */
+/** Cards in a message, in order, capped per message; fences inside other fences don't count. */
 export function orcaUiBlocksOf(text: string): OrcaUiTextBlock[] {
   if (!text.includes(ORCA_UI_FENCE_LANGUAGE)) {
     return []
   }
   const blocks: OrcaUiTextBlock[] = []
-  walkFences(
-    text,
-    (fence, closed) => {
-      if (
-        fence.language === ORCA_UI_FENCE_LANGUAGE &&
-        blocks.length < ORCA_UI_MAX_BLOCKS_PER_MESSAGE
-      ) {
-        blocks.push({ kind: 'inline', source: fence.lines.join('\n'), closed })
+  let fence: Fence | null = null
+  const add = (block: OrcaUiTextBlock): void => {
+    if (blocks.length < ORCA_UI_MAX_BLOCKS_PER_MESSAGE) {
+      blocks.push(block)
+    }
+  }
+  const end = (closed: boolean): void => {
+    if (fence?.language === ORCA_UI_FENCE_LANGUAGE) {
+      add({ kind: 'inline', source: fence.lines.join('\n'), closed })
+    }
+    fence = null
+  }
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.replace(/\r$/, '')
+    if (fence) {
+      if (closes(fence, line)) {
+        end(true)
+      } else if (fence.language === ORCA_UI_FENCE_LANGUAGE) {
+        fence.lines.push(dedent(line, fence.indent))
       }
-    },
-    (line) => {
-      const directive =
-        blocks.length < ORCA_UI_MAX_BLOCKS_PER_MESSAGE && line.includes('::orca-ui{')
-          ? parseNativeChatCardDirectiveLine(line)
-          : null
+      continue
+    }
+    const opener = OPENER.exec(line)
+    if (opener) {
+      fence = { indent: opener[1].length, marker: opener[2], language: opener[3] ?? '', lines: [] }
+    } else if (line.includes('::orca-ui{')) {
+      const directive = parseNativeChatCardDirectiveLine(line)
       if (directive) {
-        blocks.push({ kind: 'file', file: directive.file })
+        add({ kind: 'file', file: directive.file })
       }
     }
-  )
+  }
+  end(false)
   return blocks
-}
-
-/** The text with ```orca-ui and ```orca-ui-action fences removed, for previews, copy and replies. */
-export function withoutOrcaUiFences(text: string): string {
-  if (!text.includes(ORCA_UI_FENCE_LANGUAGE)) {
-    return text
-  }
-  const dropped = new Set<number>()
-  walkFences(
-    text,
-    (fence, _closed, endLine) => {
-      if (
-        fence.language === ORCA_UI_FENCE_LANGUAGE ||
-        fence.language === ORCA_UI_ACTION_FENCE_LANGUAGE
-      ) {
-        for (let line = fence.start; line <= endLine; line += 1) {
-          dropped.add(line)
-        }
-      }
-    },
-    () => {}
-  )
-  if (dropped.size === 0) {
-    return text
-  }
-  return text
-    .split('\n')
-    .filter((_, index) => !dropped.has(index))
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
 }

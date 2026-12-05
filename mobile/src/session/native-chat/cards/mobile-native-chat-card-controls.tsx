@@ -9,22 +9,25 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { pressedStyle } from '../../../theme/mobile-theme'
 import { triggerSelection } from '../../../platform/haptics/haptics'
-import { isOrcaUiObject } from '../../../../../src/shared/native-chat/cards/orca-ui-data-model'
 import type { OrcaUiComponent } from '../../../../../src/shared/native-chat/cards/orca-ui-catalog'
+import {
+  orcaUiChoice,
+  orcaUiLabel,
+  orcaUiSlider,
+  orcaUiTypedValue
+} from '../../../../../src/shared/native-chat/cards/orca-ui-component-view'
 import {
   orcaUiBindingPath,
   orcaUiFailedChecks,
   resolveOrcaUiBoolean,
-  resolveOrcaUiNumber,
   resolveOrcaUiString,
-  resolveOrcaUiStringList,
   type OrcaUiScope
 } from '../../../../../src/shared/native-chat/cards/orca-ui-resolve'
 import { cardStyles } from './mobile-native-chat-card-styles'
 import {
   useMobileNativeChatCardRender,
   type MobileNativeChatCardNodeProps
-} from './mobile-native-chat-card-render'
+} from './mobile-native-chat-cards-context'
 
 function useBinding(component: OrcaUiComponent, scope: OrcaUiScope) {
   const render = useMobileNativeChatCardRender()
@@ -39,31 +42,22 @@ function useBinding(component: OrcaUiComponent, scope: OrcaUiScope) {
   }
 }
 
-function labelOf(component: OrcaUiComponent, scope: OrcaUiScope): string {
-  const accessibility = component['@accessibility']
-  if (isOrcaUiObject(accessibility) && accessibility.label !== undefined) {
-    return resolveOrcaUiString(accessibility.label, scope)
-  }
-  return component.label === undefined ? '' : resolveOrcaUiString(component.label, scope)
-}
-
-export function MobileNativeChatCardButton({
+function MobileNativeChatCardButton({
   component,
   scope
 }: MobileNativeChatCardNodeProps): React.JSX.Element {
   const styles = useThemedStyles(cardStyles)
   const render = useMobileNativeChatCardRender()
   const failed = orcaUiFailedChecks(component, scope)
-  const child =
-    typeof component.child === 'string' ? render.components.get(component.child) : undefined
-  const text =
-    child?.component === 'Text' ? resolveOrcaUiString(child.text, scope) : labelOf(component, scope)
+  const label = orcaUiLabel(component, scope, render.components)
+  const child = typeof component.child === 'string' ? render.components.get(component.child) : null
+  const text = (child?.component === 'Text' ? resolveOrcaUiString(child.text, scope) : '') || label
   const disabled = !render.act || render.sending || failed.length > 0
   const primary = component.variant === 'primary'
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={labelOf(component, scope) || text}
+      accessibilityLabel={label}
       accessibilityHint={failed[0]}
       accessibilityState={{ disabled }}
       disabled={disabled}
@@ -81,7 +75,7 @@ export function MobileNativeChatCardButton({
   )
 }
 
-export function MobileNativeChatCardTextField({
+function MobileNativeChatCardTextField({
   component,
   scope
 }: MobileNativeChatCardNodeProps): React.JSX.Element {
@@ -90,28 +84,21 @@ export function MobileNativeChatCardTextField({
   const { path, set } = useBinding(component, scope)
   const [touched, setTouched] = useState(false)
   const errors = touched ? orcaUiFailedChecks(component, scope) : []
-  const label = labelOf(component, scope)
-  const number = component.variant === 'number'
+  const label = orcaUiLabel(component, scope)
   return (
     <View style={{ gap: 4 }}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
         value={resolveOrcaUiString(component.value, scope)}
-        placeholder={
-          component.placeholder === undefined
-            ? undefined
-            : resolveOrcaUiString(component.placeholder, scope)
-        }
+        placeholder={resolveOrcaUiString(component.placeholder, scope) || undefined}
         placeholderTextColor={colors.textMuted}
         editable={path !== null}
         multiline={component.variant === 'longText'}
         secureTextEntry={component.variant === 'obscured'}
-        keyboardType={number ? 'decimal-pad' : 'default'}
+        keyboardType={component.variant === 'number' ? 'decimal-pad' : 'default'}
         onBlur={() => setTouched(true)}
-        onChangeText={(text) =>
-          set(number && text !== '' && Number.isFinite(Number(text)) ? Number(text) : text)
-        }
+        onChangeText={(text) => set(orcaUiTypedValue(component, text))}
         style={[styles.field, errors.length > 0 && styles.fieldInvalid]}
       />
       {errors.length > 0 ? <Text style={styles.fieldError}>{errors.join(' · ')}</Text> : null}
@@ -152,7 +139,7 @@ function Check({
   )
 }
 
-export function MobileNativeChatCardCheckBox({
+function MobileNativeChatCardCheckBox({
   component,
   scope
 }: MobileNativeChatCardNodeProps): React.JSX.Element {
@@ -162,14 +149,14 @@ export function MobileNativeChatCardCheckBox({
     <Check
       radio={false}
       checked={checked}
-      label={labelOf(component, scope)}
+      label={orcaUiLabel(component, scope)}
       disabled={path === null}
       onPress={() => set(!checked)}
     />
   )
 }
 
-export function MobileNativeChatCardChoicePicker({
+function MobileNativeChatCardChoicePicker({
   component,
   scope
 }: MobileNativeChatCardNodeProps): React.JSX.Element {
@@ -177,27 +164,7 @@ export function MobileNativeChatCardChoicePicker({
   const colors = useMobileColors()
   const { set } = useBinding(component, scope)
   const [filter, setFilter] = useState('')
-  const selected = resolveOrcaUiStringList(component.value, scope)
-  const picked = new Set(selected)
-  const multiple = component.variant === 'multipleSelection'
-  const all = (Array.isArray(component.options) ? component.options : []).flatMap((option) =>
-    isOrcaUiObject(option) && typeof option.value === 'string'
-      ? [{ value: option.value, label: resolveOrcaUiString(option.label, scope) }]
-      : []
-  )
-  const options =
-    component.filterable === true && filter
-      ? all.filter((o) => o.label.toLowerCase().includes(filter.toLowerCase()))
-      : all
-  const toggle = (value: string): void =>
-    set(
-      multiple
-        ? picked.has(value)
-          ? selected.filter((v) => v !== value)
-          : [...selected, value]
-        : [value]
-    )
-  const label = component.label === undefined ? '' : resolveOrcaUiString(component.label, scope)
+  const { label, multiple, picked, options, toggle } = orcaUiChoice(component, scope, filter)
   return (
     <View
       style={{ gap: 6 }}
@@ -224,7 +191,7 @@ export function MobileNativeChatCardChoicePicker({
                 accessibilityState={{ checked: on }}
                 onPress={() => {
                   triggerSelection()
-                  toggle(option.value)
+                  set(toggle(option.value))
                 }}
                 style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && pressedStyle]}
               >
@@ -240,7 +207,7 @@ export function MobileNativeChatCardChoicePicker({
             radio={!multiple}
             checked={picked.has(option.value)}
             label={option.label}
-            onPress={() => toggle(option.value)}
+            onPress={() => set(toggle(option.value))}
           />
         ))
       )}
@@ -248,17 +215,13 @@ export function MobileNativeChatCardChoicePicker({
   )
 }
 
-export function MobileNativeChatCardSlider({
+function MobileNativeChatCardSlider({
   component,
   scope
 }: MobileNativeChatCardNodeProps): React.JSX.Element {
   const styles = useThemedStyles(cardStyles)
   const { path, set } = useBinding(component, scope)
-  const min = typeof component.min === 'number' ? component.min : 0
-  const max = typeof component.max === 'number' && component.max > min ? component.max : min + 1
-  const steps = typeof component.steps === 'number' && component.steps >= 1 ? component.steps : null
-  const value = Math.min(max, Math.max(min, resolveOrcaUiNumber(component.value, scope) ?? min))
-  const label = labelOf(component, scope)
+  const { label, min, max, step, value } = orcaUiSlider(component, scope)
   return (
     <View style={{ gap: 6 }}>
       <View style={styles.sliderHead}>
@@ -269,16 +232,16 @@ export function MobileNativeChatCardSlider({
         value={value}
         min={min}
         max={max}
-        step={steps ? (max - min) / steps : max - min <= 100 ? 1 : (max - min) / 100}
+        step={step}
         disabled={path === null}
-        accessibilityLabel={label}
+        accessibilityLabel={orcaUiLabel(component, scope)}
         onValueChange={(next) => set(next)}
       />
     </View>
   )
 }
 
-export function MobileNativeChatCardDateTime({
+function MobileNativeChatCardDateTime({
   component,
   scope
 }: MobileNativeChatCardNodeProps): React.JSX.Element {
@@ -288,7 +251,7 @@ export function MobileNativeChatCardDateTime({
   const date = component.enableDate === true
   const time = component.enableTime === true
   const placeholder = date && time ? 'YYYY-MM-DD HH:MM' : time ? 'HH:MM' : 'YYYY-MM-DD'
-  const label = labelOf(component, scope)
+  const label = orcaUiLabel(component, scope)
   return (
     <View style={{ gap: 4 }}>
       <Text style={styles.label}>{label}</Text>
@@ -306,4 +269,13 @@ export function MobileNativeChatCardDateTime({
       />
     </View>
   )
+}
+
+export const MOBILE_NATIVE_CHAT_CARD_CONTROLS = {
+  Button: MobileNativeChatCardButton,
+  TextField: MobileNativeChatCardTextField,
+  CheckBox: MobileNativeChatCardCheckBox,
+  ChoicePicker: MobileNativeChatCardChoicePicker,
+  Slider: MobileNativeChatCardSlider,
+  DateTimeInput: MobileNativeChatCardDateTime
 }

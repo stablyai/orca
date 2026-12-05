@@ -1,68 +1,84 @@
 // A chat's native cards: every surface built from its replies in order, with the person's edits
 // saved on the chat's own host. Card blocks read their surfaces from here so every copy agrees.
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import { AGENT_SESSION_CARDS_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { AgentSessionReadCardStatesResult } from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-card-state-params'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { OrcaUiComponent } from '../../../../../../shared/native-chat/cards/orca-ui-catalog'
+import type { OrcaUiScope } from '../../../../../../shared/native-chat/cards/orca-ui-resolve'
 import {
-  orcaUiChatReplies,
-  orcaUiChatSurfaces,
-  sameOrcaUiChatReplies,
-  type OrcaUiChatParseCache,
-  type OrcaUiChatReply
-} from '../../../../../../shared/native-chat/cards/orca-ui-chat-surfaces'
-import {
-  orcaUiMergeEdits,
-  type OrcaUiSavedState,
-  type OrcaUiSurfaces
-} from '../../../../../../shared/native-chat/cards/orca-ui-surface'
-import type { OrcaUiJson } from '../../../../../../shared/native-chat/cards/orca-ui-data-model'
+  createOrcaUiChatCardHooks,
+  type OrcaUiCardHost,
+  type OrcaUiChatCards,
+  type OrcaUiSurfaceRender
+} from '../../../../../../shared/native-chat/cards/use-orca-ui-chat-cards'
 import { useNativeChatVisualOwner } from '../visuals/native-chat-visual-owner'
-import { peekCachedNativeChatVisual } from '../visuals/native-chat-visual-read-client'
-import { useNativeChatCardSavedStates } from './use-native-chat-card-saved-states'
+import {
+  peekCachedNativeChatVisual,
+  readNativeChatVisual
+} from '../visuals/native-chat-visual-read-client'
 
-export type NativeChatCards = {
-  surfaces: OrcaUiSurfaces
-  /** Saves an edit: the values it wrote, by pointer, on the agent messages it was made on. */
-  edit: (surfaceId: string, base: number, patch: Record<string, OrcaUiJson>) => void
-  /** A card file arrived from the host (the block on screen asked for it): rebuild with it. */
-  fileArrived: () => void
-}
+export const { useOrcaUiChatCards, useOrcaUiSurfaceRender, useOrcaUiCardFile } =
+  createOrcaUiChatCardHooks({ useCallback, useEffect, useMemo, useRef, useState })
 
-export const NativeChatCardsContext = createContext<NativeChatCards | null>(null)
+export const NativeChatCardsContext = createContext<OrcaUiChatCards | null>(null)
 
-export function useNativeChatCards(): NativeChatCards | null {
+export function useNativeChatCards(): OrcaUiChatCards | null {
   return useContext(NativeChatCardsContext)
 }
 
-function withLocalEdits(
-  saved: ReadonlyMap<string, OrcaUiSavedState>,
-  local: ReadonlyMap<string, OrcaUiSavedState>,
-  madeIn: ReadonlyMap<string, string>
-): ReadonlyMap<string, OrcaUiSavedState> {
-  if (local.size === 0) {
-    return saved
+export type NativeChatCardRender = OrcaUiSurfaceRender<React.MouseEvent<HTMLElement>>
+export type NativeChatCardNodeProps = { component: OrcaUiComponent; scope: OrcaUiScope }
+
+export const NativeChatCardRenderContext = createContext<NativeChatCardRender | null>(null)
+
+export function useNativeChatCardRender(): NativeChatCardRender {
+  const render = useContext(NativeChatCardRenderContext)
+  if (!render) {
+    throw new Error('A card component rendered outside its surface')
   }
-  const merged = new Map(saved)
-  for (const [surfaceId, replyId] of madeIn) {
-    const edits = local.get(`${replyId}\u0000${surfaceId}`)
-    if (edits) {
-      const before = merged.get(surfaceId)
-      merged.set(surfaceId, orcaUiMergeEdits(before, edits.base, edits.patches))
-    }
-  }
-  return merged
+  return render
 }
 
-/** The chat's card replies, as the same array while they don't change (streaming other text). */
-function useCardReplies(messages: readonly NativeChatMessage[]): OrcaUiChatReply[] {
-  const last = useRef<OrcaUiChatReply[]>([])
+/** The chat's card files and saved edits on its host; null outside a structured chat's transcript.
+ *  A host without the cards capability keeps edits on this screen only. */
+export function useNativeChatCardHost(): OrcaUiCardHost | null {
+  const owner = useNativeChatVisualOwner()
   return useMemo(() => {
-    const next = orcaUiChatReplies(messages)
-    if (!sameOrcaUiChatReplies(last.current, next)) {
-      last.current = next
+    if (!owner) {
+      return null
     }
-    return last.current
-  }, [messages])
+    const { target, sessionId } = owner
+    let supported: Promise<boolean> | null = null
+    return {
+      peekFile: (file) => peekCachedNativeChatVisual({ target, sessionId, file })?.html,
+      readFile: (file) =>
+        readNativeChatVisual({ target, sessionId, file }).then((outcome) =>
+          outcome.ok ? outcome.document.html : null
+        ),
+      readStates: async (surfaceIds) => {
+        supported ??= structuredAgentSessionHostSupports(
+          target,
+          AGENT_SESSION_CARDS_RUNTIME_CAPABILITY
+        )
+        return (await supported)
+          ? callRuntimeRpc<AgentSessionReadCardStatesResult>(
+              target,
+              'agentSession.readCardStates',
+              {
+                sessionId,
+                surfaceIds
+              }
+            )
+          : null
+      },
+      writeState: (edit) =>
+        callRuntimeRpc(target, 'agentSession.writeCardState', { sessionId, ...edit })
+    }
+  }, [owner])
 }
 
 /** Around a chat's own transcript; a subagent sheet or a group room draws cards without it. */
@@ -73,66 +89,8 @@ export function NativeChatCardsProvider({
   messages: readonly NativeChatMessage[]
   children: React.ReactNode
 }): React.JSX.Element {
-  const owner = useNativeChatVisualOwner()
-  const sessionId = owner?.sessionId ?? null
-  const replies = useCardReplies(messages)
-  const hasCards = replies.length > 0
-  // Edits made here, keyed by the reply that made the card: a transcript reused for another chat
-  // (whose cards are other replies) never shows them.
-  const [local, setLocal] = useState<ReadonlyMap<string, OrcaUiSavedState>>(new Map())
-  const [fileRevision, setFileRevision] = useState(0)
-  const cache = useRef<{ sessionId: string | null; parsed: OrcaUiChatParseCache }>({
-    sessionId,
-    parsed: new Map()
-  })
-  if (cache.current.sessionId !== sessionId) {
-    cache.current = { sessionId, parsed: new Map() }
-  }
-  const files = useMemo(
-    () =>
-      // fileRevision: a file that arrived since makes the fold peek again.
-      fileRevision >= 0 && owner
-        ? (file: string) =>
-            peekCachedNativeChatVisual({ target: owner.target, sessionId: owner.sessionId, file })
-              ?.html
-        : () => undefined,
-    [fileRevision, owner]
-  )
-  const { surfaces, madeIn } = useMemo(
-    () =>
-      hasCards
-        ? orcaUiChatSurfaces(replies, new Map(), files, cache.current.parsed)
-        : { surfaces: new Map(), madeIn: new Map<string, string>() },
-    [files, hasCards, replies]
-  )
-  const saved = useNativeChatCardSavedStates(owner, surfaces, madeIn)
-  const merged = useMemo(
-    () => withLocalEdits(saved.states, local, madeIn),
-    [local, madeIn, saved.states]
-  )
-  // With saved edits, fold once more so they land at the agent message they were made on.
-  const withEdits = useMemo(
-    () =>
-      merged.size === 0
-        ? surfaces
-        : orcaUiChatSurfaces(replies, merged, files, cache.current.parsed).surfaces,
-    [files, merged, replies, surfaces]
-  )
-  const { write } = saved
-  const edit = useCallback(
-    (surfaceId: string, base: number, patch: Record<string, OrcaUiJson>) => {
-      const key = `${madeIn.get(surfaceId) ?? ''}\u0000${surfaceId}`
-      setLocal((current) =>
-        new Map(current).set(key, orcaUiMergeEdits(current.get(key), base, patch))
-      )
-      write(surfaceId, base, patch)
-    },
-    [madeIn, write]
-  )
-  const fileArrived = useCallback(() => setFileRevision((revision) => revision + 1), [])
-  const value = useMemo<NativeChatCards>(
-    () => ({ surfaces: withEdits, edit, fileArrived }),
-    [edit, fileArrived, withEdits]
-  )
-  return <NativeChatCardsContext value={value}>{children}</NativeChatCardsContext>
+  const host = useNativeChatCardHost()
+  const sessionId = useNativeChatVisualOwner()?.sessionId ?? null
+  const cards = useOrcaUiChatCards(messages, sessionId, host)
+  return <NativeChatCardsContext value={cards}>{children}</NativeChatCardsContext>
 }

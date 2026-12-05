@@ -5,7 +5,12 @@ import { Fragment, createElement } from 'react'
 import { Image, ScrollView, Text, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import { ArrowDown, ArrowRight, ArrowUp } from 'lucide-react-native'
-import { isOrcaUiObject } from '../../../../../src/shared/native-chat/cards/orca-ui-data-model'
+import {
+  orcaUiIcon,
+  orcaUiInlineMarkdown,
+  orcaUiKeyValues,
+  orcaUiTable
+} from '../../../../../src/shared/native-chat/cards/orca-ui-component-view'
 import { isOrcaUiSafeImageUrl } from '../../../../../src/shared/native-chat/cards/orca-ui-surface'
 import {
   orcaUiText,
@@ -17,59 +22,38 @@ import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { cardStyles } from './mobile-native-chat-card-styles'
-import type { MobileNativeChatCardNodeProps } from './mobile-native-chat-card-render'
+import type { MobileNativeChatCardNodeProps } from './mobile-native-chat-cards-context'
 import { mobileNativeChatCardIcon } from './mobile-native-chat-card-icons'
 
-const INLINE =
-  /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|_[^_\s][^_]*_|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g
+const PART_STYLE = {
+  strong: { fontWeight: '700' },
+  em: { fontStyle: 'italic' },
+  link: { textDecorationLine: 'underline' }
+} as const
 
 function InlineMarkdown({ text }: { text: string }): React.JSX.Element {
   const styles = useThemedStyles(cardStyles)
   return (
     <>
-      {text.split(INLINE).map((part, index) => {
-        if (index % 2 === 0) {
-          return <Fragment key={index}>{part}</Fragment>
-        }
-        if (part.startsWith('**')) {
-          return (
-            <Text key={index} style={{ fontWeight: '700' }}>
-              {part.slice(2, -2)}
-            </Text>
-          )
-        }
-        if (part.startsWith('`')) {
-          return (
-            <Text key={index} style={styles.issueLine}>
-              {part.slice(1, -1)}
-            </Text>
-          )
-        }
-        if (part.startsWith('[')) {
-          const label = part.slice(1, part.indexOf(']('))
-          const href = part.slice(part.indexOf('](') + 2, -1)
-          return (
-            <Text
-              key={index}
-              accessibilityRole="link"
-              style={{ textDecorationLine: 'underline' }}
-              onPress={() => openExternalLink(href)}
-            >
-              {label}
-            </Text>
-          )
-        }
-        return (
-          <Text key={index} style={{ fontStyle: 'italic' }}>
-            {part.slice(1, -1)}
+      {orcaUiInlineMarkdown(text).map((part, index) =>
+        part.kind === 'text' ? (
+          <Fragment key={index}>{part.text}</Fragment>
+        ) : (
+          <Text
+            key={index}
+            style={part.kind === 'code' ? styles.issueLine : PART_STYLE[part.kind]}
+            accessibilityRole={part.kind === 'link' ? 'link' : undefined}
+            onPress={part.kind === 'link' ? () => openExternalLink(part.href) : undefined}
+          >
+            {part.text}
           </Text>
         )
-      })}
+      )}
     </>
   )
 }
 
-export function MobileNativeChatCardText({
+function MobileNativeChatCardText({
   component,
   scope
 }: MobileNativeChatCardNodeProps): React.JSX.Element {
@@ -81,24 +65,21 @@ export function MobileNativeChatCardText({
   )
 }
 
-export function MobileNativeChatCardIcon({
+function MobileNativeChatCardIcon({
   component,
   scope
 }: MobileNativeChatCardNodeProps): React.JSX.Element | null {
   const colors = useMobileColors()
-  const name =
-    isOrcaUiObject(component.name) && '@path' in component.name
-      ? resolveOrcaUiValue(component.name, scope)
-      : component.name
-  if (isOrcaUiObject(name) && name.svgPath !== undefined) {
+  const icon = orcaUiIcon(component, scope)
+  if (icon && 'svgPath' in icon) {
     return (
       <Svg width={18} height={18} viewBox="0 0 24 24" accessibilityElementsHidden>
-        <Path d={resolveOrcaUiString(name.svgPath, scope)} fill={colors.textPrimary} />
+        <Path d={icon.svgPath} fill={colors.textPrimary} />
       </Svg>
     )
   }
-  const icon = typeof name === 'string' ? mobileNativeChatCardIcon(name) : null
-  return icon ? createElement(icon, { size: 18, color: colors.textPrimary }) : null
+  const lucide = icon ? mobileNativeChatCardIcon(icon.name) : null
+  return lucide ? createElement(lucide, { size: 18, color: colors.textPrimary }) : null
 }
 
 const IMAGE_SIZE: Record<
@@ -120,7 +101,7 @@ const IMAGE_FIT: Record<string, 'contain' | 'cover' | 'stretch' | 'center'> = {
   scaleDown: 'contain'
 }
 
-export function MobileNativeChatCardImage({
+function MobileNativeChatCardImage({
   component,
   scope
 }: MobileNativeChatCardNodeProps): React.JSX.Element {
@@ -147,7 +128,7 @@ export function MobileNativeChatCardImage({
   )
 }
 
-export function MobileNativeChatCardMetric({
+function MobileNativeChatCardMetric({
   component,
   scope
 }: MobileNativeChatCardNodeProps): React.JSX.Element {
@@ -165,9 +146,8 @@ export function MobileNativeChatCardMetric({
     trend === 'up' ? colors.statusGreen : trend === 'down' ? colors.statusRed : colors.textMuted
   const TrendIcon =
     trend === 'up' ? ArrowUp : trend === 'down' ? ArrowDown : trend === 'flat' ? ArrowRight : null
-  const delta = component.delta === undefined ? '' : resolveOrcaUiString(component.delta, scope)
-  const caption =
-    component.caption === undefined ? '' : resolveOrcaUiString(component.caption, scope)
+  const delta = resolveOrcaUiString(component.delta, scope)
+  const caption = resolveOrcaUiString(component.caption, scope)
   return (
     <View style={{ minWidth: 96, gap: 2 }}>
       <Text style={styles.label}>{resolveOrcaUiString(component.label, scope)}</Text>
@@ -178,11 +158,7 @@ export function MobileNativeChatCardMetric({
         {delta || TrendIcon ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
             {TrendIcon
-              ? createElement(TrendIcon, {
-                  size: 12,
-                  color: tone,
-                  accessibilityLabel: trendLabel
-                })
+              ? createElement(TrendIcon, { size: 12, color: tone, accessibilityLabel: trendLabel })
               : null}
             <Text style={[styles.metricDelta, { color: tone }]}>{delta}</Text>
           </View>
@@ -193,22 +169,18 @@ export function MobileNativeChatCardMetric({
   )
 }
 
-export function MobileNativeChatCardKeyValue({
+function MobileNativeChatCardKeyValue({
   component,
   scope
 }: MobileNativeChatCardNodeProps): React.JSX.Element {
   const styles = useThemedStyles(cardStyles)
-  const items = resolveOrcaUiValue(component.items, scope)
-  const rows = Array.isArray(items) ? items.filter(isOrcaUiObject) : []
   return (
     <View style={{ gap: 4 }}>
-      {rows.map((row, index) => (
+      {orcaUiKeyValues(component, scope).map((row, index) => (
         <View key={index} style={{ flexDirection: 'row', gap: 12 }}>
-          <Text style={[styles.label, { minWidth: 96 }]}>
-            {resolveOrcaUiString(row.label, scope)}
-          </Text>
+          <Text style={[styles.label, { minWidth: 96 }]}>{row.label}</Text>
           <Text selectable style={[styles.text, { flex: 1 }]}>
-            {orcaUiText(resolveOrcaUiValue(row.value, scope))}
+            {row.value}
           </Text>
         </View>
       ))}
@@ -216,39 +188,34 @@ export function MobileNativeChatCardKeyValue({
   )
 }
 
-export function MobileNativeChatCardTable({
+function MobileNativeChatCardTable({
   component,
   scope
 }: MobileNativeChatCardNodeProps): React.JSX.Element {
   const styles = useThemedStyles(cardStyles)
-  const columns = (Array.isArray(component.columns) ? component.columns : []).filter(isOrcaUiObject)
-  const value = resolveOrcaUiValue(component.rows, scope)
-  const rows = (Array.isArray(value) ? value : []).filter(isOrcaUiObject).slice(0, 200)
-  const caption =
-    component.caption === undefined ? '' : resolveOrcaUiString(component.caption, scope)
-  const align = (column: Record<string, unknown>) => ({
-    textAlign: column.align === 'end' ? ('right' as const) : ('left' as const)
-  })
+  const { caption, columns, rows } = orcaUiTable(component, scope)
+  const align = (column: number) => ({ textAlign: columns[column].end ? 'right' : 'left' }) as const
   return (
     <View style={{ gap: 4 }}>
       {caption ? <Text style={styles.caption}>{caption}</Text> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <View accessibilityRole="grid">
           <View style={styles.tableRow}>
-            {columns.map((column) => (
-              <Text
-                key={String(column.key)}
-                style={[styles.tableCell, styles.tableHead, align(column)]}
-              >
-                {resolveOrcaUiString(column.label, scope)}
+            {columns.map((column, index) => (
+              <Text key={column.key} style={[styles.tableCell, styles.tableHead, align(index)]}>
+                {column.label}
               </Text>
             ))}
           </View>
-          {rows.map((row, index) => (
+          {rows.map((cells, index) => (
             <View key={index} style={styles.tableRow}>
-              {columns.map((column) => (
-                <Text key={String(column.key)} selectable style={[styles.tableCell, align(column)]}>
-                  {orcaUiText(row[String(column.key)])}
+              {cells.map((cell, column) => (
+                <Text
+                  key={columns[column].key}
+                  selectable
+                  style={[styles.tableCell, align(column)]}
+                >
+                  {cell}
                 </Text>
               ))}
             </View>
@@ -257,4 +224,13 @@ export function MobileNativeChatCardTable({
       </ScrollView>
     </View>
   )
+}
+
+export const MOBILE_NATIVE_CHAT_CARD_DISPLAY = {
+  Text: MobileNativeChatCardText,
+  Icon: MobileNativeChatCardIcon,
+  Image: MobileNativeChatCardImage,
+  Metric: MobileNativeChatCardMetric,
+  KeyValue: MobileNativeChatCardKeyValue,
+  Table: MobileNativeChatCardTable
 }

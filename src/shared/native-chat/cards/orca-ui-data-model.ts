@@ -6,7 +6,7 @@ export type OrcaUiJson = null | boolean | number | string | OrcaUiJson[] | OrcaU
 export type OrcaUiObject = { [key: string]: OrcaUiJson }
 
 /** Largest array index a write may create, so a bad path can't allocate a huge array. */
-export const ORCA_UI_MAX_ARRAY_INDEX = 10_000
+const ORCA_UI_MAX_ARRAY_INDEX = 10_000
 /** Deepest pointer a card may use; reads and writes recurse per segment. */
 const MAX_POINTER_SEGMENTS = 32
 
@@ -64,16 +64,6 @@ export function orcaUiGetAt(root: OrcaUiJson | undefined, segments: readonly str
   return current
 }
 
-// Why: an assignment to "__proto__" would replace the object's prototype instead of adding a key.
-function defineKey(target: object, key: string, value: unknown): void {
-  Object.defineProperty(target, key, {
-    value,
-    enumerable: true,
-    writable: true,
-    configurable: true
-  })
-}
-
 /** A copy of root with value at segments (undefined deletes), creating objects on the way; root when the path can't hold it. */
 export function orcaUiSetAt(
   root: OrcaUiJson | undefined,
@@ -99,15 +89,11 @@ export function orcaUiSetAt(
     return copy
   }
   const base: OrcaUiObject = isOrcaUiObject(root) ? root : {}
-  const copy: OrcaUiObject = {}
-  for (const key of Object.keys(base)) {
-    defineKey(copy, key, base[key])
-  }
   const next = orcaUiSetAt(Object.hasOwn(base, head) ? base[head] : undefined, rest, value)
+  // A computed key defines an own property: "__proto__" can't replace the prototype.
+  const copy: OrcaUiObject = { ...base, [head]: next as OrcaUiJson }
   if (next === undefined) {
     delete copy[head]
-  } else {
-    defineKey(copy, head, next)
   }
   return copy
 }

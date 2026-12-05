@@ -5,6 +5,7 @@
 import { ORCA_UI_ACTION_FENCE_LANGUAGE, ORCA_UI_PROTOCOL_VERSION } from './orca-ui-fence'
 import { isOrcaUiObject } from './orca-ui-data-model'
 import { resolveOrcaUiString, resolveOrcaUiValue, type OrcaUiScope } from './orca-ui-resolve'
+import type { OrcaUiComponent } from './orca-ui-catalog'
 
 export type OrcaUiAction = {
   name: string
@@ -59,41 +60,37 @@ export function parseOrcaUiActionMessage(
   }
 }
 
-export type OrcaUiResolvedAction =
-  | {
-      kind: 'event'
-      name: string
-      context: Record<string, unknown>
-      userMessage: string | null
-    }
-  | { kind: 'open-url'; url: string }
-  | { kind: 'none' }
-
-/** What a click does, with its context resolved at click time. Only http(s) links may open. */
-export function resolveOrcaUiAction(action: unknown, scope: OrcaUiScope): OrcaUiResolvedAction {
+/** What a click does, with its context resolved now: send the action message, or open an http(s) link. */
+export function orcaUiClick(
+  component: OrcaUiComponent,
+  scope: OrcaUiScope,
+  surfaceId: string,
+  label: string
+): { kind: 'send'; text: string } | { kind: 'open-url'; url: string } | null {
+  const { action } = component
   if (!isOrcaUiObject(action)) {
-    return { kind: 'none' }
+    return null
   }
-  if (isOrcaUiObject(action.event) && typeof action.event.name === 'string') {
+  const { event, functionCall: call } = action
+  if (isOrcaUiObject(event) && typeof event.name === 'string') {
     const context: Record<string, unknown> = {}
-    if (isOrcaUiObject(action.event.context)) {
-      for (const [key, value] of Object.entries(action.event.context)) {
-        context[key] = resolveOrcaUiValue(value, scope) ?? null
-      }
+    for (const [key, value] of Object.entries(isOrcaUiObject(event.context) ? event.context : {})) {
+      context[key] = resolveOrcaUiValue(value, scope) ?? null
     }
-    const message = action.event.userMessage
-    const userMessage = message === undefined ? '' : resolveOrcaUiString(message, scope).trim()
-    return {
-      kind: 'event',
-      name: action.event.name,
+    const userMessage = resolveOrcaUiString(event.userMessage, scope).trim()
+    const sent: OrcaUiAction = {
+      name: event.name,
+      surfaceId,
+      sourceComponentId: component.id,
+      timestamp: new Date().toISOString(),
       context,
-      userMessage: userMessage.length > 0 ? userMessage : null
+      ...(userMessage ? { userMessage } : {})
     }
+    return { kind: 'send', text: orcaUiActionMessage(sent, label) }
   }
-  const call = action.functionCall
   if (isOrcaUiObject(call) && call['@call'] === 'openUrl' && isOrcaUiObject(call.args)) {
     const url = resolveOrcaUiString(call.args.url, scope)
-    return /^https?:\/\//i.test(url) ? { kind: 'open-url', url } : { kind: 'none' }
+    return /^https?:\/\//i.test(url) ? { kind: 'open-url', url } : null
   }
-  return { kind: 'none' }
+  return null
 }

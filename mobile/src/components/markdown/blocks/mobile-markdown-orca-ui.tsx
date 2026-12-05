@@ -13,7 +13,7 @@ export const MobileMarkdownOrcaUiContext = createContext<{
 } | null>(null)
 
 /** A card fence: the chat's card, or `fallback` (the code block) outside a chat. */
-export function MobileMarkdownOrcaUiFence({
+function MobileMarkdownOrcaUiFence({
   language,
   source,
   final,

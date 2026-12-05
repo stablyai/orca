@@ -15,13 +15,12 @@ import {
   formatOrcaUiNumber,
   orcaUiRegexTest
 } from './orca-ui-format'
-import type { OrcaUiSurface } from './orca-ui-surface'
 
 /** Where a value is read: the data model, plus the item a list template is drawing. */
 export type OrcaUiScope = { data: OrcaUiJson; base: readonly string[]; index: number | null }
 
-export function orcaUiRootScope(surface: Pick<OrcaUiSurface, 'dataModel'>): OrcaUiScope {
-  return { data: surface.dataModel, base: [], index: null }
+export function orcaUiRootScope(data: OrcaUiJson): OrcaUiScope {
+  return { data, base: [], index: null }
 }
 
 const MAX_DEPTH = 32
@@ -208,7 +207,7 @@ function callFunction(name: string, rawArgs: unknown, scope: OrcaUiScope, depth:
  * formatString's `${…}` expressions: a path (`${/a/b}`, `${item}`) or a named-argument call
  * (`${formatNumber(value:${/n}, decimals:2)}`). `\${` writes a literal `${`.
  */
-export function formatOrcaUiString(template: string, scope: OrcaUiScope, depth = 0): string {
+function formatOrcaUiString(template: string, scope: OrcaUiScope, depth = 0): string {
   let out = ''
   let index = 0
   while (index < template.length) {

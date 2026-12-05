@@ -1,12 +1,7 @@
 // A card's bar, line or pie chart in Orca's chart colors. Screen readers get the numbers as a table.
 
-import {
-  orcaUiChartGeometry,
-  orcaUiChartInput,
-  orcaUiChartValueText
-} from '../../../../../../shared/native-chat/cards/orca-ui-chart-geometry'
-import { resolveOrcaUiString } from '../../../../../../shared/native-chat/cards/orca-ui-resolve'
-import type { NativeChatCardNodeProps } from './native-chat-card-render-context'
+import { orcaUiChartView } from '../../../../../../shared/native-chat/cards/orca-ui-chart-geometry'
+import type { NativeChatCardNodeProps } from './native-chat-cards-context'
 
 const color = (series: number): string => `var(--chart-${(series % 5) + 1})`
 
@@ -14,19 +9,10 @@ export function NativeChatCardChart({
   component,
   scope
 }: NativeChatCardNodeProps): React.JSX.Element {
-  const input = orcaUiChartInput(component, scope)
-  const geometry = orcaUiChartGeometry(input)
-  const title = component.title === undefined ? '' : resolveOrcaUiString(component.title, scope)
-  const value = (n: number) => orcaUiChartValueText(component, n)
-  const pie = input.chartType === 'pie'
-  const legend = pie
-    ? input.labels.map((label, index) => ({ label, series: index % 5 }))
-    : input.series.map((series, index) => ({ label: series.label, series: index }))
-  const tip = (series: number, index: number): string => {
-    const label = input.labels[index] ?? ''
-    const named = pie ? '' : input.series[series]?.label
-    return `${label}${named ? ` · ${named}` : ''}: ${value(input.series[pie ? 0 : series]?.values[index] ?? 0)}`
-  }
+  const { geometry, title, pie, value, legend, columns, rows, tip } = orcaUiChartView(
+    component,
+    scope
+  )
   return (
     <figure className="m-0 flex min-w-0 flex-col gap-1.5">
       {title ? (
@@ -134,19 +120,19 @@ export function NativeChatCardChart({
         <thead>
           <tr>
             <th scope="col" />
-            {input.series.slice(0, pie ? 1 : 5).map((series, index) => (
+            {columns.map((label, index) => (
               <th key={index} scope="col">
-                {series.label}
+                {label}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {input.labels.map((label, row) => (
-            <tr key={row}>
-              <th scope="row">{label}</th>
-              {input.series.slice(0, pie ? 1 : 5).map((series, index) => (
-                <td key={index}>{value(series.values[row] ?? 0)}</td>
+          {rows.map((row, index) => (
+            <tr key={index}>
+              <th scope="row">{row.label}</th>
+              {row.values.map((cell, column) => (
+                <td key={column}>{cell}</td>
               ))}
             </tr>
           ))}

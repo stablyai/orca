@@ -22,7 +22,7 @@ BEGIN
 END;`
 
 /** Bounds one surface's saved edits after merging, so a read of a page stays small. */
-export const JOURNAL_CARD_STATE_MAX_JSON_BYTES = 16 * 1024
+const MAX_JSON_BYTES = 16 * 1024
 const MAX_PATCHES = 64
 
 export type JournalCardStateRow = {
@@ -98,20 +98,10 @@ export function writeJournalCardState(
   }
   const previous =
     stored && storedBase === write.base ? parseObject(String(stored.data_json)) : null
-  const patches = { ...previous }
-  for (const [pointer, value] of Object.entries(write.patches)) {
-    Object.defineProperty(patches, pointer, {
-      value,
-      enumerable: true,
-      writable: true,
-      configurable: true
-    })
-  }
+  // Spread defines own keys, so a "__proto__" pointer can't replace the prototype.
+  const patches = { ...previous, ...write.patches }
   const json = JSON.stringify(patches)
-  if (
-    Object.keys(patches).length > MAX_PATCHES ||
-    json.length > JOURNAL_CARD_STATE_MAX_JSON_BYTES
-  ) {
+  if (Object.keys(patches).length > MAX_PATCHES || json.length > MAX_JSON_BYTES) {
     return false
   }
   // The item probe names the chat's current epoch, so it is one primary-key lookup.

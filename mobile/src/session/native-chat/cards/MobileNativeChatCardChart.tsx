@@ -2,21 +2,15 @@
 
 import { Text, View } from 'react-native'
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg'
-import {
-  orcaUiChartGeometry,
-  orcaUiChartInput,
-  orcaUiChartValueText
-} from '../../../../../src/shared/native-chat/cards/orca-ui-chart-geometry'
-import { resolveOrcaUiString } from '../../../../../src/shared/native-chat/cards/orca-ui-resolve'
+import { orcaUiChartView } from '../../../../../src/shared/native-chat/cards/orca-ui-chart-geometry'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { cardStyles } from './mobile-native-chat-card-styles'
-import {
-  MOBILE_NATIVE_CHAT_CHART_COLORS,
-  type MobileNativeChatCardNodeProps
-} from './mobile-native-chat-card-render'
+import type { MobileNativeChatCardNodeProps } from './mobile-native-chat-cards-context'
 
-const color = (series: number): string => MOBILE_NATIVE_CHAT_CHART_COLORS[series % 5]
+/** Orca's chart colors (--chart-1..5), the same in light and dark. */
+const COLORS = ['#8ec5ff', '#2b7fff', '#155dfc', '#1447e6', '#193cb8'] as const
+const color = (series: number): string => COLORS[series % 5]
 
 export function MobileNativeChatCardChart({
   component,
@@ -24,24 +18,9 @@ export function MobileNativeChatCardChart({
 }: MobileNativeChatCardNodeProps): React.JSX.Element {
   const styles = useThemedStyles(cardStyles)
   const colors = useMobileColors()
-  const input = orcaUiChartInput(component, scope)
-  const geometry = orcaUiChartGeometry(input)
-  const title = component.title === undefined ? '' : resolveOrcaUiString(component.title, scope)
-  const value = (n: number) => orcaUiChartValueText(component, n)
-  const pie = input.chartType === 'pie'
-  const legend = pie
-    ? input.labels.map((label, index) => ({ label, series: index % 5 }))
-    : input.series.map((series, index) => ({ label: series.label, series: index }))
+  const { geometry, title, pie, value, legend, rows } = orcaUiChartView(component, scope)
   // Screen readers hear the numbers, not the shapes.
-  const spoken = input.labels
-    .map(
-      (label, row) =>
-        `${label}: ${input.series
-          .slice(0, pie ? 1 : 5)
-          .map((s) => value(s.values[row] ?? 0))
-          .join(', ')}`
-    )
-    .join('; ')
+  const spoken = rows.map((row) => `${row.label}: ${row.values.join(', ')}`).join('; ')
   return (
     <View
       style={{ gap: 6 }}

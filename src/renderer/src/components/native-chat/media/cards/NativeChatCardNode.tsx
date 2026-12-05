@@ -1,38 +1,31 @@
 // One card component by id, drawn with Orca's own primitives. Containers lay out their children;
 // a child still streaming in shows a placeholder.
 
+import { createElement } from 'react'
 import { cn } from '@/lib/class-names'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { OrcaUiComponent } from '../../../../../../shared/native-chat/cards/orca-ui-catalog'
-import { orcaUiChildren } from '../../../../../../shared/native-chat/cards/orca-ui-children'
 import {
-  resolveOrcaUiBoolean,
-  resolveOrcaUiString,
-  type OrcaUiScope
-} from '../../../../../../shared/native-chat/cards/orca-ui-resolve'
-import { useNativeChatCardRender } from './native-chat-card-render-context'
-import {
-  NativeChatCardIcon,
-  NativeChatCardImage,
-  NativeChatCardKeyValue,
-  NativeChatCardMetric,
-  NativeChatCardTable,
-  NativeChatCardText
-} from './native-chat-card-display'
-import {
-  NativeChatCardButton,
-  NativeChatCardCheckBox,
-  NativeChatCardChoicePicker,
-  NativeChatCardDateTime,
-  NativeChatCardSlider,
-  NativeChatCardTextField
-} from './native-chat-card-controls'
+  orcaUiAccessibility,
+  orcaUiChildren,
+  orcaUiIsRow,
+  orcaUiTabs
+} from '../../../../../../shared/native-chat/cards/orca-ui-component-view'
+import type { OrcaUiScope } from '../../../../../../shared/native-chat/cards/orca-ui-resolve'
+import { useNativeChatCardRender, type NativeChatCardNodeProps } from './native-chat-cards-context'
+import { NATIVE_CHAT_CARD_DISPLAY } from './native-chat-card-display'
+import { NATIVE_CHAT_CARD_CONTROLS } from './native-chat-card-controls'
 import { NativeChatCardChart } from './NativeChatCardChart'
 
 const MAX_DEPTH = 24
 const NO_ANCESTORS: ReadonlySet<string> = new Set()
-// These put their accessible name on their own control (see orcaUiAccessibleLabel).
+const LEAVES: Record<string, (props: NativeChatCardNodeProps) => React.JSX.Element | null> = {
+  ...NATIVE_CHAT_CARD_DISPLAY,
+  ...NATIVE_CHAT_CARD_CONTROLS,
+  Chart: NativeChatCardChart
+}
+// These put their accessible name on their own control.
 const NAMED_CONTROLS = new Set([
   'Button',
   'TextField',
@@ -63,22 +56,16 @@ function Placeholder(): React.JSX.Element {
   return <div aria-hidden className="h-5 w-full min-w-16 animate-pulse rounded-md bg-muted" />
 }
 
-function Children({
-  component,
-  scope,
-  depth,
-  ancestors,
-  className
-}: {
+type Props = {
   component: OrcaUiComponent
   scope: OrcaUiScope
   depth: number
+  /** The ids above: a component that contains itself stops there, not at the depth cap. */
   ancestors: ReadonlySet<string>
-  className: string
-}): React.JSX.Element {
-  const row =
-    component.component === 'Row' ||
-    (component.component === 'List' && component.direction === 'horizontal')
+}
+
+function Children({ component, scope, depth, ancestors }: Props): React.JSX.Element {
+  const row = orcaUiIsRow(component)
   return (
     <div
       className={cn(
@@ -90,7 +77,7 @@ function Children({
           : row
             ? 'items-center'
             : undefined,
-        className
+        component.component === 'List' && row && 'flex-nowrap overflow-x-auto scrollbar-sleek'
       )}
     >
       {orcaUiChildren(component.children, scope).map((child) => (
@@ -106,41 +93,19 @@ function Children({
   )
 }
 
-function CardTabs({
-  component,
-  scope,
-  depth,
-  ancestors
-}: {
-  component: OrcaUiComponent
-  scope: OrcaUiScope
-  depth: number
-  ancestors: ReadonlySet<string>
-}): React.JSX.Element {
-  const tabs = (Array.isArray(component.tabs) ? component.tabs : []).flatMap((tab, index) =>
-    typeof tab === 'object' &&
-    tab !== null &&
-    typeof (tab as { child?: unknown }).child === 'string'
-      ? [
-          {
-            key: String(index),
-            title: resolveOrcaUiString((tab as { title?: unknown }).title, scope),
-            child: (tab as { child: string }).child
-          }
-        ]
-      : []
-  )
+function CardTabs({ component, scope, depth, ancestors }: Props): React.JSX.Element {
+  const tabs = orcaUiTabs(component, scope)
   return (
     <Tabs defaultValue="0" className="min-w-0">
       <TabsList>
-        {tabs.map((tab) => (
-          <TabsTrigger key={tab.key} value={tab.key}>
+        {tabs.map((tab, index) => (
+          <TabsTrigger key={index} value={String(index)}>
             {tab.title}
           </TabsTrigger>
         ))}
       </TabsList>
-      {tabs.map((tab) => (
-        <TabsContent key={tab.key} value={tab.key} className="pt-2">
+      {tabs.map((tab, index) => (
+        <TabsContent key={index} value={String(index)} className="pt-2">
           <NativeChatCardNode
             id={tab.child}
             scope={scope}
@@ -153,35 +118,13 @@ function CardTabs({
   )
 }
 
-function Content({
-  component,
-  scope,
-  depth,
-  ancestors
-}: {
-  component: OrcaUiComponent
-  scope: OrcaUiScope
-  depth: number
-  ancestors: ReadonlySet<string>
-}): React.JSX.Element | null {
-  const props = { component, scope }
+function Content(node: Props): React.JSX.Element | null {
+  const { component, scope, depth, ancestors } = node
   switch (component.component) {
     case 'Row':
     case 'Column':
     case 'List':
-      return (
-        <Children
-          component={component}
-          scope={scope}
-          depth={depth}
-          ancestors={ancestors}
-          className={
-            component.component === 'List' && component.direction === 'horizontal'
-              ? 'flex-nowrap overflow-x-auto scrollbar-sleek'
-              : ''
-          }
-        />
-      )
+      return <Children {...node} />
     case 'Card':
       return (
         <div
@@ -201,7 +144,7 @@ function Content({
         </div>
       )
     case 'Tabs':
-      return <CardTabs component={component} scope={scope} depth={depth} ancestors={ancestors} />
+      return <CardTabs {...node} />
     case 'Divider':
       return (
         <Separator
@@ -209,34 +152,10 @@ function Content({
           className={component.axis === 'vertical' ? 'self-stretch' : 'my-1'}
         />
       )
-    case 'Text':
-      return <NativeChatCardText {...props} />
-    case 'Icon':
-      return <NativeChatCardIcon {...props} />
-    case 'Image':
-      return <NativeChatCardImage {...props} />
-    case 'Button':
-      return <NativeChatCardButton {...props} />
-    case 'TextField':
-      return <NativeChatCardTextField {...props} />
-    case 'CheckBox':
-      return <NativeChatCardCheckBox {...props} />
-    case 'ChoicePicker':
-      return <NativeChatCardChoicePicker {...props} />
-    case 'Slider':
-      return <NativeChatCardSlider {...props} />
-    case 'DateTimeInput':
-      return <NativeChatCardDateTime {...props} />
-    case 'Chart':
-      return <NativeChatCardChart {...props} />
-    case 'Metric':
-      return <NativeChatCardMetric {...props} />
-    case 'KeyValue':
-      return <NativeChatCardKeyValue {...props} />
-    case 'Table':
-      return <NativeChatCardTable {...props} />
-    default:
-      return null
+    default: {
+      const leaf = Object.hasOwn(LEAVES, component.component) ? LEAVES[component.component] : null
+      return leaf ? createElement(leaf, { component, scope }) : null
+    }
   }
 }
 
@@ -250,7 +169,6 @@ export function NativeChatCardNode({
   id: string
   scope: OrcaUiScope
   depth?: number
-  /** The ids above this one: a component that contains itself stops there, not at the depth cap. */
   ancestors?: ReadonlySet<string>
 }): React.JSX.Element | null {
   const render = useNativeChatCardRender()
@@ -261,11 +179,6 @@ export function NativeChatCardNode({
   if (depth > MAX_DEPTH || ancestors.has(id)) {
     return null
   }
-  const accessibility = component['@accessibility'] as
-    | { label?: unknown; description?: unknown; hidden?: unknown; live?: unknown }
-    | undefined
-  const weight =
-    typeof component.weight === 'number' && component.weight > 0 ? component.weight : null
   const content = (
     <Content
       component={component}
@@ -274,26 +187,20 @@ export function NativeChatCardNode({
       ancestors={new Set(ancestors).add(id)}
     />
   )
-  const hidden =
-    accessibility?.hidden !== undefined && resolveOrcaUiBoolean(accessibility.hidden, scope)
   // Containers and labelled components get a wrapper carrying their accessible name; others draw bare.
-  if (!accessibility && weight === null) {
+  const a11y = orcaUiAccessibility(component, scope)
+  if (!a11y) {
     return content
   }
-  const live = accessibility?.live
-  const named = accessibility?.label !== undefined && !NAMED_CONTROLS.has(component.component)
+  const named = a11y.label !== undefined && !NAMED_CONTROLS.has(component.component)
   return (
     <div
       className="min-w-0"
-      style={weight === null ? undefined : { flexGrow: weight, flexBasis: 0 }}
-      aria-label={named ? resolveOrcaUiString(accessibility?.label, scope) : undefined}
-      aria-description={
-        named && accessibility?.description !== undefined
-          ? resolveOrcaUiString(accessibility.description, scope)
-          : undefined
-      }
-      aria-hidden={hidden || undefined}
-      aria-live={live === 'polite' || live === 'assertive' ? live : undefined}
+      style={a11y.weight === null ? undefined : { flexGrow: a11y.weight, flexBasis: 0 }}
+      aria-label={named ? a11y.label : undefined}
+      aria-description={named ? a11y.description : undefined}
+      aria-hidden={a11y.hidden || undefined}
+      aria-live={a11y.live}
       role={named ? 'group' : undefined}
     >
       {content}

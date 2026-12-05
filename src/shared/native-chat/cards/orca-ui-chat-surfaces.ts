@@ -1,12 +1,20 @@
 // Every card surface in a chat, built from its replies in order, so each copy of a card (the block
 // that made it and every block that later updated it) draws the same latest state.
 
-import { ORCA_UI_FILE_MAX_LENGTH, parseOrcaUiBlock } from './orca-ui-block'
+import { ORCA_UI_FILE_MAX_LENGTH, parseOrcaUiBlock, type OrcaUiIssue } from './orca-ui-block'
 import { orcaUiMessageSurfaceId, type OrcaUiMessage } from './orca-ui-catalog'
 import { orcaUiBlocksOf } from './orca-ui-fence'
 import type { OrcaUiJson } from './orca-ui-data-model'
 import type { NativeChatMessage } from '../native-chat-types'
-import { applyOrcaUiMessages, type OrcaUiSavedState, type OrcaUiSurfaces } from './orca-ui-surface'
+import {
+  ORCA_UI_MAX_EXPANDED_COMPONENTS,
+  applyOrcaUiMessages,
+  orcaUiExpandedSize,
+  orcaUiSurfaceIssues,
+  type OrcaUiSavedState,
+  type OrcaUiSurface,
+  type OrcaUiSurfaces
+} from './orca-ui-surface'
 
 export type OrcaUiChatReply = { id: string; text: string; final: boolean }
 
@@ -112,9 +120,54 @@ export function orcaUiChatSurfaces(
   return { surfaces, madeIn }
 }
 
-/** The surfaces a block touches, in first-touched order. */
-export function orcaUiBlockSurfaceIds(messages: readonly OrcaUiMessage[]): string[] {
-  return [...new Set(messages.map(orcaUiMessageSurfaceId))]
+export type OrcaUiBlockView = {
+  drawn: OrcaUiSurface[]
+  issues: OrcaUiIssue[]
+  /** Nothing drawn and nothing wrong: the block deleted its card, or updated one before the loaded history. */
+  removed: boolean
+  updatedEarlier: boolean
+}
+
+/** What one block draws: each surface it touches at the chat's latest state (`chat`), or alone outside a chat. */
+export function orcaUiBlockView(
+  source: string,
+  final: boolean,
+  maxLength: number | undefined,
+  chat: OrcaUiSurfaces | null
+): OrcaUiBlockView {
+  const block = parseOrcaUiBlock(source, final, maxLength)
+  const alone: OrcaUiSurfaces = new Map()
+  const aloneIssues = applyOrcaUiMessages(alone, block.messages)
+  const shown = [...new Set(block.messages.map(orcaUiMessageSurfaceId))].map((id) => ({
+    id,
+    surface: chat?.get(id) ?? alone.get(id)
+  }))
+  // In a chat, an update to a card made before the loaded history isn't an error: it's just not here.
+  const offPage = chat ? shown.filter(({ surface }) => !surface).map(({ id }) => id) : []
+  const issues = final
+    ? [
+        ...block.issues,
+        ...aloneIssues.filter(
+          (issue) => !chat?.has(issue.surfaceId) && !offPage.includes(issue.surfaceId)
+        ),
+        ...shown.flatMap(({ surface }) => (surface ? orcaUiSurfaceIssues(surface) : []))
+      ]
+    : []
+  const drawn = shown.flatMap(({ surface }) =>
+    surface &&
+    !surface.deleted &&
+    surface.components.has('root') &&
+    orcaUiExpandedSize(surface) <= ORCA_UI_MAX_EXPANDED_COMPONENTS
+      ? [surface]
+      : []
+  )
+  const quiet = drawn.length === 0 && issues.length === 0
+  return {
+    drawn,
+    issues,
+    removed: quiet && shown.some(({ surface }) => surface?.deleted),
+    updatedEarlier: quiet && offPage.length > 0
+  }
 }
 
 /** The person's saved edits, keyed by surface, as the host returns them. */

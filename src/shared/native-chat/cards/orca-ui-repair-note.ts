@@ -1,7 +1,12 @@
 // After a turn, the cards it wrote that Orca can't draw: checked against the chat's earlier cards,
 // and told back to the agent once, as a visible note listing A2UI VALIDATION_FAILED paths.
 
-import { ORCA_UI_FILE_MAX_LENGTH, parseOrcaUiBlock, type OrcaUiIssue } from './orca-ui-block'
+import {
+  ORCA_UI_FILE_MAX_LENGTH,
+  orcaUiIssue,
+  parseOrcaUiBlock,
+  type OrcaUiIssue
+} from './orca-ui-block'
 import { orcaUiBlocksOf } from './orca-ui-fence'
 import { orcaUiMessageSurfaceId } from './orca-ui-catalog'
 import { applyOrcaUiMessages, orcaUiSurfaceIssues, type OrcaUiSurfaces } from './orca-ui-surface'
@@ -63,13 +68,9 @@ export function orcaUiTurnIssues(
       block += 1
       if (file !== undefined && source === '') {
         add(block, [
-          {
-            code: 'VALIDATION_FAILED',
-            surfaceId: '',
-            path: '/',
-            message: `${file} can't be read from ORCA_CHAT_SCRATCH_DIR (missing, not a file, or over 512 KB)`,
-            messageIndex: null
-          }
+          orcaUiIssue(
+            `${file} can't be read from ORCA_CHAT_SCRATCH_DIR (missing, not a file, or over 512 KB)`
+          )
         ])
         continue
       }
@@ -92,20 +93,19 @@ export function orcaUiTurnIssues(
   }
   return [...found]
     .sort(([a], [b]) => a - b)
-    .map(([at, issues]) => {
-      const seen = new Set<string>()
-      return {
-        block: at,
-        issues: issues.filter((issue) => {
-          const key = `${issue.surfaceId}\u0000${issue.path}\u0000${issue.message}`
-          if (seen.has(key)) {
-            return false
-          }
-          seen.add(key)
-          return true
-        })
-      }
-    })
+    .map(([at, issues]) => ({
+      block: at,
+      issues: issues.filter(
+        (issue, index) =>
+          index ===
+          issues.findIndex(
+            (other) =>
+              other.surfaceId === issue.surfaceId &&
+              other.path === issue.path &&
+              other.message === issue.message
+          )
+      )
+    }))
 }
 
 /** The one note sent back for a turn's broken cards. */

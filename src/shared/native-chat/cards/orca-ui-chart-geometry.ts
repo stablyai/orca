@@ -189,7 +189,7 @@ export function orcaUiChartGeometry(input: OrcaUiChartInput): OrcaUiChartGeometr
 }
 
 /** A Chart component's data, resolved against its card's data model. */
-export function orcaUiChartInput(component: OrcaUiComponent, scope: OrcaUiScope): OrcaUiChartInput {
+function orcaUiChartInput(component: OrcaUiComponent, scope: OrcaUiScope): OrcaUiChartInput {
   const chartType =
     component.chartType === 'line' || component.chartType === 'pie' ? component.chartType : 'bar'
   const series = (Array.isArray(component.series) ? component.series : []).flatMap((entry) => {
@@ -219,7 +219,7 @@ export function orcaUiChartInput(component: OrcaUiComponent, scope: OrcaUiScope)
 }
 
 /** How a Chart writes its values: plain, as a percent, or as money. */
-export function orcaUiChartValueText(component: OrcaUiComponent, value: number): string {
+function orcaUiChartValueText(component: OrcaUiComponent, value: number): string {
   if (component.valueFormat === 'percent') {
     return `${formatOrcaUiNumber(value, null, true)}%`
   }
@@ -227,4 +227,31 @@ export function orcaUiChartValueText(component: OrcaUiComponent, value: number):
     return formatOrcaUiCurrency(value, component.currency, null, true)
   }
   return formatOrcaUiNumber(value, null, true)
+}
+
+/** A Chart ready to draw: its shapes, legend, tooltips, and the values table screen readers get. */
+export function orcaUiChartView(component: OrcaUiComponent, scope: OrcaUiScope) {
+  const input = orcaUiChartInput(component, scope)
+  const pie = input.chartType === 'pie'
+  const value = (n: number): string => orcaUiChartValueText(component, n)
+  const columns = input.series.slice(0, pie ? 1 : 5)
+  return {
+    geometry: orcaUiChartGeometry(input),
+    title: resolveOrcaUiString(component.title, scope),
+    pie,
+    value,
+    legend: pie
+      ? input.labels.map((label, index) => ({ label, series: index % 5 }))
+      : input.series.map((series, index) => ({ label: series.label, series: index })),
+    columns: columns.map((series) => series.label),
+    rows: input.labels.map((label, row) => ({
+      label,
+      values: columns.map((series) => value(series.values[row] ?? 0))
+    })),
+    tip: (series: number, index: number): string => {
+      const named = pie ? '' : input.series[series]?.label
+      const shown = value(input.series[pie ? 0 : series]?.values[index] ?? 0)
+      return `${input.labels[index] ?? ''}${named ? ` · ${named}` : ''}: ${shown}`
+    }
+  }
 }

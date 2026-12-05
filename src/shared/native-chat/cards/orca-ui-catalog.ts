@@ -68,22 +68,8 @@ export const OrcaUiMessageSchema = z.union([
   z.strictObject({ version, deleteSurface: z.strictObject({ surfaceId: z.string() }) })
 ])
 
-export type OrcaUiComponent = { id: string; component: string } & Record<string, unknown>
-
-export type OrcaUiMessage =
-  | {
-      version: '1.0'
-      createSurface: {
-        surfaceId: string
-        catalogId?: string
-        sendDataModel?: boolean
-        components?: OrcaUiComponent[]
-        dataModel?: Record<string, unknown>
-      }
-    }
-  | { version: '1.0'; updateComponents: { surfaceId: string; components: OrcaUiComponent[] } }
-  | { version: '1.0'; updateDataModel: { surfaceId: string; path?: string; value?: unknown } }
-  | { version: '1.0'; deleteSurface: { surfaceId: string } }
+export type OrcaUiComponent = z.infer<typeof Component>
+export type OrcaUiMessage = z.infer<typeof OrcaUiMessageSchema>
 
 export function orcaUiMessageSurfaceId(message: OrcaUiMessage): string {
   if ('createSurface' in message) {

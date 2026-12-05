@@ -10,7 +10,7 @@ import {
   type OrcaUiComponent,
   type OrcaUiMessage
 } from './orca-ui-catalog'
-import type { OrcaUiIssue } from './orca-ui-block'
+import { orcaUiIssue, type OrcaUiIssue } from './orca-ui-block'
 import {
   isOrcaUiObject,
   orcaUiGetAt,
@@ -40,7 +40,7 @@ export type OrcaUiSurface = {
 export type OrcaUiSavedState = { base: number; patches: Readonly<Record<string, OrcaUiJson>> }
 
 /** Most edited fields one surface keeps. */
-export const ORCA_UI_MAX_PATCHES = 64
+const ORCA_UI_MAX_PATCHES = 64
 
 /** Later edits win: on the same agent messages they merge field by field; newer messages replace. */
 export function orcaUiMergeEdits(
@@ -57,7 +57,7 @@ export function orcaUiMergeEdits(
 }
 
 /** The surface's data with the person's edits written over it. */
-export function orcaUiWithPatches(
+function orcaUiWithPatches(
   dataModel: OrcaUiObject,
   patches: Readonly<Record<string, OrcaUiJson>>
 ): OrcaUiObject {
@@ -101,8 +101,8 @@ export function applyOrcaUiMessages(
 ): OrcaUiIssue[] {
   const issues: OrcaUiIssue[] = []
   messages.forEach((message, messageIndex) => {
-    const fail = (surfaceId: string, text: string, path = '/'): void => {
-      issues.push({ code: 'VALIDATION_FAILED', surfaceId, path, message: text, messageIndex })
+    const fail = (surfaceId: string, text: string, path: string): void => {
+      issues.push(orcaUiIssue(text, path, messageIndex, surfaceId))
     }
     if ('createSurface' in message) {
       const body = message.createSurface
@@ -251,33 +251,20 @@ export function orcaUiSurfaceIssues(surface: OrcaUiSurface): OrcaUiIssue[] {
     return []
   }
   const issues: OrcaUiIssue[] = []
-  const at = (id: string, field: string, message: string): void => {
-    const origin = surface.origins.get(id)
-    issues.push({
-      code: 'VALIDATION_FAILED',
-      surfaceId: surface.surfaceId,
-      path: origin ? `${origin.path}${field}` : '/',
-      message,
-      messageIndex: origin?.messageIndex ?? null
-    })
+  const at = (id: string | null, field: string, message: string): void => {
+    const origin = id === null ? undefined : surface.origins.get(id)
+    const path = origin ? `${origin.path}${field}` : '/'
+    issues.push(orcaUiIssue(message, path, origin?.messageIndex ?? null, surface.surfaceId))
   }
   if (orcaUiExpandedSize(surface) > ORCA_UI_MAX_EXPANDED_COMPONENTS) {
-    issues.push({
-      code: 'VALIDATION_FAILED',
-      surfaceId: surface.surfaceId,
-      path: '/',
-      message: `The card would draw over ${ORCA_UI_MAX_EXPANDED_COMPONENTS} components once shared children and list templates expand; draw fewer`,
-      messageIndex: null
-    })
+    at(
+      null,
+      '',
+      `The card would draw over ${ORCA_UI_MAX_EXPANDED_COMPONENTS} components once shared children and list templates expand; draw fewer`
+    )
   }
   if (!surface.components.has('root')) {
-    issues.push({
-      code: 'VALIDATION_FAILED',
-      surfaceId: surface.surfaceId,
-      path: '/',
-      message: 'No component has id "root", so nothing renders',
-      messageIndex: null
-    })
+    at(null, '', 'No component has id "root", so nothing renders')
   }
   for (const [id, component] of surface.components) {
     if (ORCA_UI_UNSUPPORTED_COMPONENTS.has(component.component)) {
