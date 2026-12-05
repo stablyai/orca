@@ -263,7 +263,7 @@ describe('provider retry activity mapping and clearing', () => {
       message: { type: 'system', subtype: 'status', status: null }
     })
 
-    // Retry activity clears once on the first root stream_event; subagent frames do not clear it.
+    // Retry activity survives subagent frames and background task progress, and clears on root stream or tool activity.
     publisher.publish({
       type: 'message',
       sessionId: 'claude-session-1',
@@ -280,6 +280,7 @@ describe('provider retry activity mapping and clearing', () => {
         uuid: 'retry-uuid-1'
       }
     })
+    const countAfterRetry = activities.length
     publisher.publish({
       type: 'message',
       sessionId: 'claude-session-1',
@@ -290,6 +291,30 @@ describe('provider retry activity mapping and clearing', () => {
         event: { type: 'content_block_delta' }
       }
     })
+    publisher.publish({
+      type: 'message',
+      sessionId: 'claude-session-1',
+      observedAt: BASE_TIME + 2_000,
+      message: {
+        type: 'system',
+        subtype: 'task_progress',
+        task_id: 'bg-task-1',
+        description: 'Indexing workspace'
+      }
+    })
+    publisher.publish({
+      type: 'message',
+      sessionId: 'claude-session-1',
+      observedAt: BASE_TIME + 2_500,
+      message: {
+        type: 'system',
+        subtype: 'task_updated',
+        task_id: 'bg-task-1',
+        status: 'running'
+      }
+    })
+    // Background task progress must not clear the active retry wait.
+    expect(activities).toHaveLength(countAfterRetry)
     publisher.publish({
       type: 'message',
       sessionId: 'claude-session-1',
@@ -309,6 +334,33 @@ describe('provider retry activity mapping and clearing', () => {
       }
     })
 
+    // Root tool_progress also clears an active retry wait.
+    publisher.publish({
+      type: 'message',
+      sessionId: 'claude-session-1',
+      observedAt: BASE_TIME + 14_000,
+      message: {
+        type: 'system',
+        subtype: 'api_retry',
+        attempt: 2,
+        max_retries: 10,
+        retry_delay_ms: 5_000,
+        error_status: 529,
+        error: 'overloaded',
+        session_id: 'claude-session-1',
+        uuid: 'retry-uuid-2'
+      }
+    })
+    publisher.publish({
+      type: 'message',
+      sessionId: 'claude-session-1',
+      observedAt: BASE_TIME + 15_000,
+      message: {
+        type: 'tool_progress',
+        tool_use_id: 'tool-1'
+      }
+    })
+
     expect(activities).toEqual([
       { turnId: 'turn-claude-1', text: 'Compacting the conversation' },
       null,
@@ -321,6 +373,18 @@ describe('provider retry activity mapping and clearing', () => {
           maxAttempts: 10,
           retryAt: BASE_TIME + 13_000,
           rawMessage: '429 Too Many Requests'
+        }
+      },
+      null,
+      {
+        turnId: 'turn-claude-1',
+        text: 'Server busy · retrying (2/10)',
+        retry: {
+          kind: 'server_error',
+          attempt: 2,
+          maxAttempts: 10,
+          retryAt: BASE_TIME + 19_000,
+          rawMessage: '529 Overloaded'
         }
       },
       null

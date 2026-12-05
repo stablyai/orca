@@ -166,7 +166,8 @@ function isClaudeRetryClearingFrameKind(kind: string): boolean {
     kind === 'message:stream_event:message_start' ||
     kind === 'message:stream_event:content_block_start' ||
     kind === 'message:stream_event:content_block_delta' ||
-    kind === 'message:assistant'
+    kind === 'message:assistant' ||
+    kind === 'message:tool_progress'
   )
 }
 
@@ -205,7 +206,7 @@ export function claudeProviderFrameActivity(
   return undefined
 }
 
-/** Clear retry activity on the next root stream or assistant frame without disturbing compaction. */
+/** Clear retry activity only on root stream, assistant, or tool activity without disturbing compaction. */
 export function createClaudeProviderActivityReader(): (
   kind: string,
   payload: unknown,
@@ -214,13 +215,20 @@ export function createClaudeProviderActivityReader(): (
   let retrying = false
   return (kind, payload, observedAt) => {
     const update = claudeProviderFrameActivity(kind, payload, observedAt)
+    if (retrying) {
+      if (update) {
+        retrying = Boolean(update.retry)
+        return update
+      }
+      if (isClaudeRetryClearingFrameKind(kind)) {
+        retrying = false
+        return null
+      }
+      return undefined
+    }
     if (update !== undefined) {
       retrying = Boolean(update?.retry)
       return update
-    }
-    if (retrying && isClaudeRetryClearingFrameKind(kind)) {
-      retrying = false
-      return null
     }
     return undefined
   }
