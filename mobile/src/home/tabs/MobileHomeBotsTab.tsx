@@ -1,7 +1,11 @@
 import { Bot, Plus, Users } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Animated as ScrollAnimated, View } from 'react-native'
-import type { HostInstance } from 'react-native'
+import {
+  ActivityIndicator,
+  Animated as ScrollAnimated,
+  View,
+  type HostInstance
+} from 'react-native'
 import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
 import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
 import { ListGroup } from '../../components/list/ListGroup'
@@ -16,10 +20,9 @@ import { layout, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { HomeBotRow, HomeBots, HomeBotsUnavailable } from '../bots/home-bot-rows'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { homeBotRowsByComputer, MobileHomeBotRows, spansComputers } from '../bots/MobileHomeBotRow'
-import { homeListStylesSheet } from '../home-list-styles'
+import { spansComputers } from '../bots/MobileHomeBotRow'
+import { MobileHomeBotsList } from '../bots/MobileHomeBotsList'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
-import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import {
   MobileSharedAgentRequestRows,
   useSharedAgentRequests
@@ -53,7 +56,6 @@ export function MobileHomeBotsTab(props: {
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
@@ -110,7 +112,7 @@ export function MobileHomeBotsTab(props: {
         ]
       : [])
   ]
-  // Home has no manual order, so Reorder… stays on the computer's page.
+  // Computer-wide sidebar ordering stays on the computer's page; Home stores local pin & drag order.
   const header = (
     <MobileHomeTabHeader
       title={title}
@@ -153,7 +155,6 @@ export function MobileHomeBotsTab(props: {
     () => filterHomeBotRows(listedRows, query, filter),
     [listedRows, query, filter]
   )
-  const computers = useMemo(() => homeBotRowsByComputer(shown), [shown])
   // Grouping follows every listed bot, not the matches, so typing never swaps the rows' wrappers.
   const grouped = useMemo(() => spansComputers(listedRows), [listedRows])
   const searchable = props.active && rows.length > 0
@@ -219,16 +220,16 @@ export function MobileHomeBotsTab(props: {
           </View>
         </ScrollAnimated.ScrollView>
       ) : (
-        <ScrollAnimated.ScrollView
-          {...tabTitle.scrollProps}
+        <MobileHomeBotsList
+          rows={shown}
+          grouped={grouped}
+          reorderable={!narrowed}
+          tabTitle={tabTitle}
           contentContainerStyle={listStyle}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-        >
-          {pageTitle}
-          <View style={styles.content}>
-            <MobileSharedAgentRequestRows requests={requests} />
-            {shown.length === 0 && narrowed ? (
+          pageTitle={pageTitle}
+          beforeRows={<MobileSharedAgentRequestRows requests={requests} />}
+          empty={
+            shown.length === 0 && narrowed ? (
               <MobileNoMatchState
                 onClear={() => {
                   setQuery('')
@@ -240,25 +241,10 @@ export function MobileHomeBotsTab(props: {
                     : undefined
                 }
               />
-            ) : grouped ? (
-              computers.map((computer, index) => (
-                <View key={computer.placeKey}>
-                  <MobileHomeSectionHeading
-                    title={computer.label}
-                    count={computer.rows.length}
-                    first={index === 0}
-                  />
-                  <View style={list.group}>
-                    <MobileHomeBotRows rows={computer.rows} grouped onOpen={props.onOpenBot} />
-                  </View>
-                </View>
-              ))
-            ) : shown.length > 0 ? (
-              <View style={[list.group, styles.onlyGroup]}>
-                <MobileHomeBotRows rows={shown} grouped onOpen={props.onOpenBot} />
-              </View>
-            ) : null}
-            {narrowed ? null : notice.kind === 'waiting' ? (
+            ) : undefined
+          }
+          footer={
+            narrowed ? null : notice.kind === 'waiting' ? (
               <View style={styles.connecting}>
                 <ActivityIndicator size="small" color={colors.textSecondary} />
               </View>
@@ -269,9 +255,10 @@ export function MobileHomeBotsTab(props: {
                 ) : null}
                 {notice.updates.length > 0 ? <HomeBotsUpdateRows entries={notice.updates} /> : null}
               </>
-            )}
-          </View>
-        </ScrollAnimated.ScrollView>
+            )
+          }
+          onOpen={props.onOpenBot}
+        />
       )}
       {searchable ? (
         <MobileHomeBotsBottomBar
@@ -425,6 +412,5 @@ function emptyNotice(
 const stylesSheet = themedStyleSheet(() => ({
   // Grouped like the Feed's Bots section: inset groups on the grey page.
   content: { paddingHorizontal: layout.screenInset },
-  onlyGroup: { marginTop: spacing.sm },
   connecting: { alignItems: 'center', paddingVertical: spacing.xl, marginTop: 32 }
 }))

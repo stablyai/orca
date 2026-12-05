@@ -73,9 +73,9 @@ export function DragReorderRow({
   measurementKey: string
   movable: boolean
   disabled: boolean
-  presentation: 'settings' | 'plain'
+  presentation: 'settings' | 'grouped' | 'plain'
   liftFromRow?: boolean
-  /** Where a settings row's hairline starts: at its text. */
+  /** Where a settings or grouped row's hairline starts: at its text. */
   separatorInset?: number
   onMeasure: (key: string, height: number) => void
   shared: DragSharedState
@@ -84,7 +84,7 @@ export function DragReorderRow({
   onDragActiveChange: (active: boolean) => void
   onCommit: (orderedKeys: string[], movedId: string, dragged: boolean) => void
   onAccessibilityMove: (key: string, delta: number) => void
-  renderContent: (handle: ReactNode) => ReactNode
+  renderContent: (handle: ReactNode, moveBy?: (delta: -1 | 1) => void) => ReactNode
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -172,7 +172,7 @@ export function DragReorderRow({
   const rowStyle = useAnimatedStyle(() => {
     const placed = ready && layout.value.ready && layout.value.measurementKey === measurementKey
     const active = activeKey.value === rowKey
-    const raised = presentation === 'settings' ? lift.value : 0
+    const raised = presentation === 'plain' ? 0 : lift.value
     const y = !placed ? 0 : active ? activeTop.value : rowTop.value
     return {
       position: placed ? ('absolute' as const) : ('relative' as const),
@@ -182,9 +182,9 @@ export function DragReorderRow({
       elevation: 4 * raised,
       shadowOpacity: 0.3 * raised,
       backgroundColor:
-        presentation === 'settings'
-          ? interpolateColor(lift.value, [0, 1], [restingBackground, activeBackground])
-          : undefined,
+        presentation === 'plain'
+          ? undefined
+          : interpolateColor(lift.value, [0, 1], [restingBackground, activeBackground]),
       transform: [{ translateY: y }, { scale: reduceMotion ? 1 : 1 + 0.02 * raised }]
     }
   }, [
@@ -245,20 +245,31 @@ export function DragReorderRow({
       <GripVertical size={18} color={colors.textMuted} />
     </Animated.View>
   )
-  // Lifting from the whole row puts the one gesture there; the grip then only shows and moves by actions.
-  // Only the plain row carries the row gesture; a settings row keeps it on the grip.
-  const rowLifts = liftFromRow && movable && presentation === 'plain'
-  const handle = !movable ? null : rowLifts ? (
-    grip
-  ) : (
-    <GestureDetector gesture={pan}>{grip}</GestureDetector>
-  )
+  // Lifting from the whole row puts the one gesture there; settings rows keep it on the grip.
+  const rowLifts = liftFromRow && movable && presentation !== 'settings'
+  const moveBy =
+    movable && !disabled ? (delta: -1 | 1) => onAccessibilityMove(rowKey, delta) : undefined
+  const handle =
+    !movable || presentation === 'grouped' ? null : rowLifts ? (
+      grip
+    ) : (
+      <GestureDetector gesture={pan}>{grip}</GestureDetector>
+    )
   const plainContent = rowLifts ? (
     <GestureDetector gesture={pan}>
-      <View collapsable={false}>{renderContent(handle)}</View>
+      <View collapsable={false}>{renderContent(handle, moveBy)}</View>
     </GestureDetector>
   ) : (
-    renderContent(handle)
+    renderContent(handle, moveBy)
+  )
+  const groupedContent = rowLifts ? (
+    <GestureDetector gesture={pan}>
+      <View collapsable={false} style={styles.rowContent}>
+        {renderContent(null, moveBy)}
+      </View>
+    </GestureDetector>
+  ) : (
+    <View style={styles.rowContent}>{renderContent(null, moveBy)}</View>
   )
   return (
     <Animated.View
@@ -272,9 +283,14 @@ export function DragReorderRow({
     >
       {presentation === 'plain' ? (
         plainContent
+      ) : presentation === 'grouped' ? (
+        <>
+          {groupedContent}
+          <Animated.View style={[styles.rowSeparator, { left: separatorInset }, separatorStyle]} />
+        </>
       ) : (
         <>
-          <View style={styles.rowContent}>{renderContent(handle)}</View>
+          <View style={styles.rowContent}>{renderContent(handle, moveBy)}</View>
           {handle}
           <Animated.View style={[styles.rowSeparator, { left: separatorInset }, separatorStyle]} />
         </>

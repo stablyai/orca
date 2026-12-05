@@ -48,6 +48,12 @@ function forgetLastSwiped(row: SwipeRow): void {
   }
 }
 
+/** Shuts whichever swipe row is currently open, e.g. when a drag-to-reorder lifts a row. */
+export function closeOpenSwipeRow(): void {
+  lastSwipedRow?.shut()
+  lastSwipedRow = null
+}
+
 // iOS's rubber band: the further past the actions, the less of the drag the row follows.
 function rubberBand(overshoot: number, rowWidth: number): number {
   'worklet'
@@ -75,11 +81,14 @@ export function SwipeRowActions({
   leading,
   trailing,
   enabled = true,
+  surface,
   children
 }: {
   leading?: SwipeRowAction
   trailing?: SwipeRowAction | readonly SwipeRowAction[]
   enabled?: boolean
+  /** Opaque row fill applied while sliding so uncovered actions never bleed through transparent rows. */
+  surface?: string
   /**
    * Gets a wrapper for the row's press (a tap on a swiped row closes it instead), and one for a
    * control on the row that should still act on an open row but not on a drag's release.
@@ -98,7 +107,12 @@ export function SwipeRowActions({
     return children(PASSTHROUGH_GUARD, PASSTHROUGH_GUARD)
   }
   return (
-    <SwipeRowActionsInner leading={leading} trailingActions={trailingActions} enabled={enabled}>
+    <SwipeRowActionsInner
+      leading={leading}
+      trailingActions={trailingActions}
+      enabled={enabled}
+      surface={surface}
+    >
       {children}
     </SwipeRowActionsInner>
   )
@@ -108,11 +122,13 @@ function SwipeRowActionsInner({
   leading,
   trailingActions,
   enabled,
+  surface,
   children
 }: {
   leading?: SwipeRowAction
   trailingActions: readonly SwipeRowAction[]
   enabled: boolean
+  surface?: string
   children: (
     guardPress: (onPress: () => void) => () => void,
     guardDragRelease: (onPress: () => void) => () => void
@@ -223,7 +239,13 @@ function SwipeRowActionsInner({
     ]
   )
   // Web has no worklet plugin; mapper hooks need this explicit dependency list.
-  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }), [offset])
+  const rowStyle = useAnimatedStyle(
+    () => ({
+      transform: [{ translateX: offset.value }],
+      ...(surface ? { backgroundColor: offset.value === 0 ? undefined : surface } : null)
+    }),
+    [offset, surface]
+  )
   // Hidden at rest, so the action can't show through a rounded group's antialiased corners.
   const actionsStyle = useAnimatedStyle(() => ({ opacity: offset.value === 0 ? 0 : 1 }), [offset])
   // Past the actions the outermost one's colour stretches with the row, so no gap opens behind it.
