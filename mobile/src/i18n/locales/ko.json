@@ -2891,6 +2891,10 @@
       "name": "데스크톱 알림",
       "silentName": "Orca 무음 알림"
     },
+    "watchPrompt": {
+      "approve": "한 번 허용",
+      "deny": "거부"
+    },
     "notificationDeliverySection": {
       "onlyWhenAgentNeedsInput": "에이전트가 내 응답을 기다릴 때만",
       "pauseFooter": "7일 동안 이 앱을 열지 않으면 알림이 일시 중지됩니다.",
@@ -2899,6 +2903,12 @@
       "needsMeHint": "권한 요청과 질문만",
       "notWhileViewing": "보고 있는 워크스페이스는 제외",
       "sound": "알림음"
+    },
+    "reply": {
+      "failed": "답장을 보내지 못했습니다",
+      "unconfirmed": "전달을 확인할 수 없습니다. 다시 보내기 전에 채팅을 확인하세요.",
+      "refused": "호스트가 답장을 거부했습니다. 채팅을 확인하세요.",
+      "unreachable": "호스트에 연결할 수 없습니다. 답장이 저장되었습니다."
     }
   },
   "onboarding": {

@@ -2954,6 +2954,10 @@
       "name": "Notificações do desktop",
       "silentName": "Notificações silenciosas do Orca"
     },
+    "watchPrompt": {
+      "approve": "Permitir uma vez",
+      "deny": "Recusar"
+    },
     "notificationDeliverySection": {
       "sound": "Som de notificação",
       "onlyWhenAgentNeedsInput": "Somente quando um agente precisa de mim",
@@ -2962,6 +2966,12 @@
       "awayHint": "Inativo por 3 minutos ou bloqueado",
       "needsMeHint": "Somente permissões e perguntas",
       "notWhileViewing": "Exceto no espaço de trabalho que estou vendo"
+    },
+    "reply": {
+      "failed": "Resposta não enviada",
+      "unconfirmed": "Entrega não confirmada. Confira o chat antes de reenviar.",
+      "refused": "O host recusou a resposta. Confira o chat.",
+      "unreachable": "Não foi possível acessar o host. Sua resposta foi salva."
     }
   },
   "onboarding": {
