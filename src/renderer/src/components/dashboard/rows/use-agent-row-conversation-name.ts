@@ -37,12 +37,14 @@ export function useAgentRowConversationName(agent: DashboardAgentRow): string | 
   return useAgentRowConversationNaming(agent).name
 }
 
-/** The row's name, and whether it names a forked native chat (drawn with the fork mark). */
+/** The row's name, its fork mark, and whether the row owns a tab it can rename. */
 export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
   name: string | null
   forked: boolean
+  canRename: boolean
 } {
-  const parentPaneKey = agent.entry.orchestration?.parentPaneKey
+  // Why: lineage resolves parents linked by terminal handle too, not just an explicit parentPaneKey.
+  const parentPaneKey = agent.lineage?.parentPaneKey ?? agent.entry.orchestration?.parentPaneKey
   const usesParentTab =
     agent.lineage?.depth === 1 &&
     parentPaneKey !== undefined &&
@@ -96,13 +98,13 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
   )
   // Why: synthetic and same-tab child rows do not own the parent tab's name.
   if (cannotOwnTabName) {
-    return { name: null, forked: false }
+    return { name: null, forked: false, canRename: false }
   }
   const structuredName =
     structuredTab &&
     structuredChatDisplayName(structuredTab.customLabel, conversationName, structuredTab.label)
   if (structuredName) {
-    return { name: structuredName, forked: chatNaming.forkSourceId !== null }
+    return { name: structuredName, forked: chatNaming.forkSourceId !== null, canRename: true }
   }
   // Why: attributed rows can arrive before their tab metadata.
   const effectiveTab =
@@ -114,5 +116,8 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
     paneLiveTitle,
     agent.entry.providerSession?.id
   )
-  return { name, forked: false }
+  // Without a live tab and a usable name there is nothing to rename; don't open a field on a
+  // prompt preview.
+  const hasRenameTarget = (liveTab !== undefined || structuredTab !== undefined) && name !== null
+  return { name, forked: false, canRename: hasRenameTarget }
 }
