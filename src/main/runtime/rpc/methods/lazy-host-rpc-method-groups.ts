@@ -1,3 +1,7 @@
+import {
+  LEGACY_JOURNAL_RETIREMENT_ACK_METHOD,
+  LEGACY_JOURNAL_RETIREMENT_CLAIM_METHOD
+} from '../../../../shared/remote-runtime/protocol/legacy-journal-retirement-forwarding'
 import { prefixRpcMethodGroup, type LazyRpcMethodGroup } from '../lazy-rpc-method-group'
 
 export const LAZY_HOST_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
@@ -34,5 +38,11 @@ export const LAZY_HOST_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     [],
     async () => (await import('./sidebar-inputs/sidebar-repo-icons')).SIDEBAR_REPO_ICON_METHODS,
     { exactNames: ['sidebarInputs.repoIcons'] }
+  ),
+  prefixRpcMethodGroup(
+    [],
+    async () =>
+      (await import('./client-events/legacy-journal-retirement')).LEGACY_JOURNAL_RETIREMENT_METHODS,
+    { exactNames: [LEGACY_JOURNAL_RETIREMENT_CLAIM_METHOD, LEGACY_JOURNAL_RETIREMENT_ACK_METHOD] }
   )
 ]
