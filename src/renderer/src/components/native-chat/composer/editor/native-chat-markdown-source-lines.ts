@@ -25,6 +25,9 @@ const TABLE_ROW_OUTER = /^\s*\|.*\|\s*$/
 // GFM: a delimiter row has one or more hyphens per cell; outer pipes are optional.
 const TABLE_SEPARATOR_OUTER = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
 const TABLE_SEPARATOR_BARE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/
+// Blocks that end a table, so a line starting one is not a row (GFM).
+const BLOCK_QUOTE = /^ {0,3}>/
+const THEMATIC_BREAK = /^ {0,3}([-*_])( *\1){2,} *$/
 
 /** Pipes that are cell delimiters: a pipe preceded by an even run of backslashes. */
 function unescapedPipes(text: string): number {
@@ -70,7 +73,8 @@ function tableRowRole(
   const hasPipe = unescapedPipes(line) > 0
   // GFM: a table runs until a blank line or another block, so any nonblank line under a row is a row.
   // Without outer pipes, a line starts a table only as a header above a delimiter.
-  const joinsTable = continues && line.trim() !== ''
+  const joinsTable =
+    continues && line.trim() !== '' && !BLOCK_QUOTE.test(line) && !THEMATIC_BREAK.test(line)
   const startsTable = hasPipe && isSeparatorText(next ?? '')
   if (!outer && !joinsTable && !startsTable) {
     return null

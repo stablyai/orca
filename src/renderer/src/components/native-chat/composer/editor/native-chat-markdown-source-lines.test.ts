@@ -168,6 +168,11 @@ describe('markdown source line classification', () => {
     })
   })
 
+  it('ends a table at a blockquote or a thematic break', () => {
+    expect(markdownLineContinuation(['a | b', '-- | --', '> quote'], 2)).toEqual({ kind: 'none' })
+    expect(markdownLineContinuation(['a | b', '-- | --', '---'], 2)).toEqual({ kind: 'none' })
+  })
+
   it('ends a table at a blank line', () => {
     expect(markdownLineContinuation(['a | b', '-- | --', '', 'x'], 3)).toEqual({ kind: 'none' })
   })
