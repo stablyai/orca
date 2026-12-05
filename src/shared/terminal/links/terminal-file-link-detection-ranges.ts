@@ -37,7 +37,7 @@ export function readParenthesizedTerminalPathRange(
 }
 
 const PARENTHESIZED_LOCATION_PATTERN =
-  /\(([1-9]\d*)(?:,\s?([1-9]\d*))?\)(?=[:\s)\]},;"'`]|\.(?:\s|$)|$)/y
+  /\((0*[1-9]\d*)(?:,\s?(0*[1-9]\d*))?\)(?=[:\s)\]},;"'`]|\.(?:\s|$)|$)/y
 
 // tsc and MSBuild print a location as `src/a.ts(12,5): error`.
 export function readParenthesizedLocationLink(

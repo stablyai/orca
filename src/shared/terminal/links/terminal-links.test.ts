@@ -130,11 +130,17 @@ describe('terminal path helpers', () => {
       ['src/foo.ts(12,5), next', 'src/foo.ts(12,5)', 12, 5],
       ['src/foo.ts(12); next', 'src/foo.ts(12)', 12, null],
       ['"src/foo.ts(12,5)"', 'src/foo.ts(12,5)', 12, 5],
-      ['{src/foo.ts(12,5)}', 'src/foo.ts(12,5)', 12, 5]
+      ['{src/foo.ts(12,5)}', 'src/foo.ts(12,5)', 12, 5],
+      ['src/foo.ts(012,05): error', 'src/foo.ts(012,05)', 12, 5]
     ])('reads the location before punctuation in %j', (lineText, displayText, line, column) => {
       expect(extractTerminalFileLinks(lineText)).toEqual([
         expect.objectContaining({ displayText, line, column })
       ])
+    })
+
+    it('does not read an all-zero line or column as a location', () => {
+      const links = extractTerminalFileLinks('src/foo.ts(00,5) and src/bar.ts(3,000)')
+      expect(links.filter((link) => link.line !== null || link.column !== null)).toEqual([])
     })
 
     it('keeps the path before a closing wrapper that is followed by a location', () => {
