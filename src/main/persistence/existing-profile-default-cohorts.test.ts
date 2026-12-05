@@ -88,13 +88,23 @@ describe('existing-profile default cohorts', () => {
     })
   })
 
-  it('starts App rail and Activity Center on for a profile created before its first load', async () => {
-    initializeNewOrcaProfileState('created', undefined, testState.dir)
-    const createdFile = getOrcaProfileDataFile('created', testState.dir)
-    expect(readPersistedState(createdFile, 'created').settings).toMatchObject({
+  it('starts App rail and Activity Center on for a profile created before its first load, through that load', async () => {
+    installFakeAppEnvironment({ getPath: () => testState.dir })
+    initializeNewOrcaProfileState('persistence-test', undefined, testState.dir)
+    const createdFile = getOrcaProfileDataFile('persistence-test', testState.dir)
+    expect(readPersistedState(createdFile).settings).toMatchObject({
       experimentalAppRail: true,
       experimentalActivityCenter: true
     })
+    for (let run = 0; run < 2; run++) {
+      const store = createSqliteTestStore(Store, { dataFile: createdFile })
+      expect(store.getSettings()).toMatchObject({
+        experimentalAppRail: true,
+        experimentalActivityCenter: true
+      })
+      await store.flushAsync()
+      await closeTestStores()
+    }
   })
 
   it('keeps first-session Recent sort, Option as Alt and card choices of a new profile across restart', async () => {
@@ -140,6 +150,10 @@ describe('existing-profile default cohorts', () => {
       experimentalAppRail: false,
       experimentalActivityCenter: false
     })
+    expect(railAndActivity(createStore())).toEqual([false, false])
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ experimentalAppRail: false }))
     expect(railAndActivity(createStore())).toEqual([false, false])
     await closeTestStores()
 

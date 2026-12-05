@@ -3,7 +3,10 @@
 import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY } from '../web-storage'
 import { getStoredSettings, writeStoredSettings } from './web-preferences-store'
-import { WEB_DEFAULTS_COHORT_STORAGE_KEY } from './web-defaults-cohort'
+import {
+  WEB_APP_RAIL_COHORT_STORAGE_KEY,
+  WEB_DEFAULTS_COHORT_STORAGE_KEY
+} from './web-defaults-cohort'
 
 let setItemSpy: MockInstance<Storage['setItem']> | null = null
 
@@ -109,9 +112,58 @@ describe('web app rail default cohort', () => {
     expect(getStoredSettings().showMobileButton).toBe(false)
   })
 
+  const railAndActivity = () => {
+    const { experimentalAppRail, experimentalActivityCenter } = getStoredSettings()
+    return [experimentalAppRail, experimentalActivityCenter]
+  }
+
+  it('keeps App rail and Activity Center on across repeat reads of a fresh browser', () => {
+    expect(railAndActivity()).toEqual([true, true])
+    expect(window.localStorage.getItem(WEB_APP_RAIL_COHORT_STORAGE_KEY)).toBe('new')
+    expect(window.localStorage.getItem(WEB_DEFAULTS_COHORT_STORAGE_KEY)).toBe('new')
+    window.localStorage.setItem(UI_STORAGE_KEY, JSON.stringify({ sidebarWidth: 280 }))
+    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ theme: 'dark' }))
+    expect(railAndActivity()).toEqual([true, true])
+  })
+
+  it.each([
+    ['no saved settings', null],
+    ['partial saved settings', JSON.stringify({ theme: 'dark' })]
+  ])(
+    'keeps App rail and Activity Center off for a browser an earlier release froze as new, with %s',
+    (_, saved) => {
+      window.localStorage.setItem(WEB_DEFAULTS_COHORT_STORAGE_KEY, 'new')
+      if (saved) {
+        window.localStorage.setItem(SETTINGS_STORAGE_KEY, saved)
+      }
+      expect(railAndActivity()).toEqual([false, false])
+      // Its other new-cohort defaults stay as they were.
+      expect(getStoredSettings().showMobileButton).toBe(false)
+      expect(window.localStorage.getItem(WEB_APP_RAIL_COHORT_STORAGE_KEY)).toBe('existing')
+      expect(railAndActivity()).toEqual([false, false])
+    }
+  )
+
+  it('keeps an explicit App rail and Activity Center choice of a browser an earlier release froze as new', () => {
+    window.localStorage.setItem(WEB_DEFAULTS_COHORT_STORAGE_KEY, 'new')
+    window.localStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({ experimentalAppRail: true, experimentalActivityCenter: true })
+    )
+    expect(railAndActivity()).toEqual([true, true])
+  })
+
+  it('reads a fresh browser as fresh again when only the App rail cohort write is denied', () => {
+    denyStorageWrites((key) => key === WEB_APP_RAIL_COHORT_STORAGE_KEY)
+    expect(railAndActivity()).toEqual([true, true])
+    expect(window.localStorage.getItem(WEB_DEFAULTS_COHORT_STORAGE_KEY)).toBeNull()
+    expect(railAndActivity()).toEqual([true, true])
+  })
+
   it('still reads a fresh browser as new when the cohort write is denied', () => {
     denyStorageWrites(() => true)
     expect(getStoredSettings().showMobileButton).toBe(false)
+    expect(railAndActivity()).toEqual([true, true])
     expect(window.localStorage.getItem(WEB_DEFAULTS_COHORT_STORAGE_KEY)).toBeNull()
   })
 
@@ -119,6 +171,7 @@ describe('web app rail default cohort', () => {
     window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ theme: 'dark' }))
     denyStorageWrites(() => true)
     expect(getStoredSettings().showMobileButton).toBe(true)
+    expect(railAndActivity()).toEqual([false, false])
     expect(window.localStorage.getItem(WEB_DEFAULTS_COHORT_STORAGE_KEY)).toBeNull()
   })
 
