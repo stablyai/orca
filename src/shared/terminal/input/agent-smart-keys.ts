@@ -120,6 +120,17 @@ const STATE_KEYS: Record<
   }
 }
 
+/** The bytes of a working agent's Stop key when one write presses it; null when it has none or
+ *  needs paced presses (OpenCode's Esc Esc). */
+export function agentTurnStopWrite(agentId: string | null | undefined): string | null {
+  const agent = resolveNativeChatTranscriptAgent(agentId)
+  const stop =
+    agent === 'claude' || agent === 'codex' || agent === 'opencode'
+      ? STATE_KEYS[agent].working?.find((key) => key.name === 'stop')
+      : undefined
+  return stop?.writes.length === 1 ? (stop.writes[0] ?? null) : null
+}
+
 function questionKeys(
   agent: AgentSmartKeyAgent,
   row: AgentSmartKeyRow
