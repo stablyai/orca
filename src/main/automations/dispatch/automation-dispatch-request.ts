@@ -1,4 +1,6 @@
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
+import { automationEventPrecheckEnv } from './precheck-event-env'
+import { automationRunTakesPrecheck } from '../../../shared/automations/launch/automation-precheck'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
@@ -265,7 +267,7 @@ export async function runAutomationRequestPrecheck(
   if (!run) {
     throw new Error('Automation run not found.')
   }
-  if (run.trigger !== 'scheduled' || !automation.precheck) {
+  if (!automationRunTakesPrecheck(run) || !automation.precheck) {
     return null
   }
   const target = resolveTarget(automation)
@@ -274,6 +276,7 @@ export async function runAutomationRequestPrecheck(
   }
   return await runAutomationPrecheck({
     precheck: automation.precheck,
+    env: run.event ? automationEventPrecheckEnv(run.event) : undefined,
     target:
       automation.executionTargetType === 'ssh'
         ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }

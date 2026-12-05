@@ -1,5 +1,5 @@
 import type { AutomationPrecheck } from '../automation-definition'
-import type { AutomationPrecheckResult } from '../history/automation-run'
+import type { AutomationPrecheckResult, AutomationRun } from '../history/automation-run'
 
 export const DEFAULT_AUTOMATION_PRECHECK_TIMEOUT_SECONDS = 60
 export const MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS = 600
@@ -27,6 +27,11 @@ export function normalizeAutomationPrecheck(
 
 export function formatAutomationPrecheckTimeout(seconds: number): string {
   return `${seconds}s`
+}
+
+/** Manual runs bypass the precheck; scheduled and event runs are gated by it. */
+export function automationRunTakesPrecheck(run: Pick<AutomationRun, 'trigger'>): boolean {
+  return run.trigger === 'scheduled' || run.trigger === 'event'
 }
 
 export function didAutomationPrecheckPass(

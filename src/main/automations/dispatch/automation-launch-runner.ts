@@ -5,6 +5,7 @@ import type {
   AutomationRun
 } from '../../../shared/automations/history/automation-run'
 import {
+  automationRunTakesPrecheck,
   didAutomationPrecheckPass,
   formatAutomationPrecheckFailure
 } from '../../../shared/automations/launch/automation-precheck'
@@ -72,7 +73,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
   const gate = createAutomationLaunchGate(() => dispatched || ctx.isDispatching())
   let precheckResult: AutomationPrecheckResult | null
   const precheck =
-    run.trigger === 'scheduled' && automation.precheck
+    automationRunTakesPrecheck(run) && automation.precheck
       ? precheckStep(automation.precheck.timeoutSeconds)
       : null
   try {
