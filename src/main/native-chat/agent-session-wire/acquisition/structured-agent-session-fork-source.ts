@@ -31,6 +31,7 @@ import type { StructuredAgentSessionHost } from '../host/structured-agent-sessio
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
 import { importedAgentSessionForkTipSettled } from './imported-agent-session-fork-tip'
 import { structuredAgentSessionForkBoundary } from './structured-agent-session-fork-boundary'
+import * as forkDestination from './structured-agent-session-fork-destination'
 
 export type StructuredAgentSessionForkInput = {
   host: StructuredAgentSessionHost
@@ -120,7 +121,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
     }
     if (
       record.provider !== input.agent ||
-      !agentSessionExecutionLocationsEqual(record.location, input.location) ||
+      !forkDestination.staysOnSourceHost(record.location, input.location) ||
       input.sessionId === input.envelope.sessionId
     ) {
       fail(`${name} could not open the source chat in this workspace. Open it again and try again.`)
@@ -217,6 +218,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         `${name} could not open the source workspace. Open it again and try again.`,
         'launchFolderMissing'
       )
+    const destinationCwd = await forkDestination.cwd(host.deps, record.location, input, name, fail)
     const providerSessionId = head && metadata?.sessionHistory.rowSessionId(head)
     if (
       capability === 'tip' &&
@@ -298,7 +300,8 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       providerSessionId,
       requireCurrent,
       fail,
-      throughItemId
+      throughItemId,
+      destinationCwd
     }
   }
 }

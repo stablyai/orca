@@ -6,7 +6,8 @@ import { sessionTabCreateTerminal } from '../../../session/tabs/mobile-session-t
 export type MobileSessionTerminalCreateOptions = MobileQuickCommandLaunch['options'] & {
   onPromptSent?: () => void
   errorToast?: string
-  sourceChatFork?: { sessionId: string; agent: string }
+  /** With throughEntryId, a terminal Claude chat's fork cut at that transcript entry. */
+  sourceChatFork?: { sessionId: string; agent: string; throughEntryId?: string }
   /** Show the tab as a terminal even when the agent it runs would open as a chat. */
   terminalView?: boolean
   /** One of desktop's Windows shell entries; only sent to hosts that take a shell pick. */
@@ -21,7 +22,7 @@ export function requestMobileSessionTerminalCreate(args: {
   agent?: MobileNewTabAgentOption['agent']
   options?: MobileQuickCommandLaunch['options']
   shell?: string
-  sourceChatFork?: { sessionId: string }
+  sourceChatFork?: { sessionId: string; throughEntryId?: string }
   viewMode?: 'chat'
 }) {
   const {
@@ -46,7 +47,16 @@ export function requestMobileSessionTerminalCreate(args: {
     ...(options?.agentPrompt ? { agentPrompt: options.agentPrompt } : {}),
     ...(agent ? { agent } : {}),
     ...(shell ? { shell } : {}),
-    ...(sourceChatFork ? { sourceChatFork } : {}),
+    ...(sourceChatFork
+      ? {
+          sourceChatFork: {
+            sessionId: sourceChatFork.sessionId,
+            ...(sourceChatFork.throughEntryId
+              ? { throughEntryId: sourceChatFork.throughEntryId }
+              : {})
+          }
+        }
+      : {}),
     ...(viewMode ? { viewMode } : {}),
     activate: false,
     select: true,

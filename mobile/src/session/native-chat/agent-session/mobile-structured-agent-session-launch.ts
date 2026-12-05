@@ -13,6 +13,7 @@ import {
 import {
   structuredAgentSessionCreateParams,
   type StructuredAgentSessionCreateParams,
+  type StructuredAgentSessionFirstMessage,
   type StructuredAgentSessionForkSource,
   type StructuredAgentSessionResumeSource
 } from '../../../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
@@ -62,6 +63,8 @@ type MobileStructuredAgentCreateResult = Exclude<
 /** A chat starts fresh, forks a native chat, or resumes a provider conversation. */
 type CreateSource = {
   forkFrom?: StructuredAgentSessionForkSource
+  /** Sent only to a host advertising create messages: the chat's first prompt. */
+  firstMessage?: StructuredAgentSessionFirstMessage
   resumeFrom?: StructuredAgentSessionResumeSource
 }
 
@@ -220,13 +223,14 @@ export function forkMobileStructuredAgentSession(
   agent: TuiAgent,
   forkFrom: StructuredAgentSessionForkSource,
   /** Sent only to a host advertising create placement; the replay keeps it. */
-  tabPlacement?: StructuredAgentSessionCreateParams['tabPlacement']
+  tabPlacement?: StructuredAgentSessionCreateParams['tabPlacement'],
+  firstMessage?: StructuredAgentSessionFirstMessage
 ): Promise<MobileStructuredAgentCreateResult> {
   return requestStructuredAgentSessionCreate(
     client,
     `id:${worktreeId}`,
     agent,
-    { forkFrom },
+    { forkFrom, ...(firstMessage ? { firstMessage } : {}) },
     tabPlacement
   )
 }

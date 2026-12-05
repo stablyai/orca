@@ -1,6 +1,6 @@
 import { useContext, useRef, useState, useSyncExternalStore } from 'react'
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { Copy, GitFork, TextSelect, Trash2, X } from 'lucide-react-native'
+import { Bot, Copy, GitBranch, GitFork, TextSelect, Trash2, X } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { ActionSheetContent } from '../../../../components/sheets/ActionSheetModal'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
@@ -15,6 +15,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { useMobileSlackMirrorContext } from '../../slack-mirror/use-mobile-slack-mirror'
 import { MobileNativeChatForkContext } from '../../history/use-mobile-native-chat-fork'
+import { mobileSubagentForkAvailable } from '../../../mobile-structured-chat-worktree-fork'
 import { useMobileMessageTime } from '../messages/use-mobile-message-time'
 
 const NO_SUBSCRIBE = () => () => {}
@@ -107,7 +108,29 @@ export function MobileNativeChatMessageActionsSheet({
                     icon: GitFork,
                     disabled: forkOffer !== 'available',
                     onPress: () => fork.fork(message)
-                  }
+                  },
+                  ...(fork.worktreeForkOffered()
+                    ? [
+                        {
+                          id: 'forkToWorktree',
+                          label: t('chat.fork.worktree.menu', 'Fork into New Worktree'),
+                          icon: GitBranch,
+                          disabled: forkOffer !== 'available',
+                          onPress: () => fork.forkToWorktree(message, 'worktree')
+                        },
+                        ...(mobileSubagentForkAvailable(fork.hostCapabilities())
+                          ? [
+                              {
+                                id: 'forkAsSubagent',
+                                label: t('chat.fork.subagent.menu', 'Fork as Background Subagent'),
+                                icon: Bot,
+                                disabled: forkOffer !== 'available',
+                                onPress: () => fork.forkToWorktree(message, 'subagent')
+                              }
+                            ]
+                          : [])
+                      ]
+                    : [])
                 ]
               : []),
             ...(mirror && posted
