@@ -129,6 +129,7 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.fileExplorerToggleDotfiles', 'Toggle dotfiles'),
   'settings.search': () => translate('keybindings.title.3acf4e9eb1', 'Search settings'),
   'page.search': () => translate('keybindings.title.pageSearch', 'Search this page'),
+  'terminal.enterCopyMode': () => translate('terminal.copyMode.enter', 'Enter Copy Mode'),
   'terminal.copySelection': () =>
     translate('keybindings.title.terminalCopySelection', 'Copy terminal selection'),
   'terminal.selectAll': () =>

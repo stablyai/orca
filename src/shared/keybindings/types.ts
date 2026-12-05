@@ -1,5 +1,6 @@
 import type { KeybindingReasonCode } from './keybinding-diagnostic-copy'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
+import type { TerminalCopyModeConfig } from '../terminal/input/terminal-copy-mode-config'
 
 export type KeybindingScope =
   | 'global'
@@ -114,6 +115,7 @@ export type KeybindingActionId =
   | 'fileExplorer.toggleDotfiles'
   | 'settings.search'
   | 'page.search'
+  | 'terminal.enterCopyMode'
   | 'terminal.copySelection'
   | 'terminal.selectAll'
   | 'terminal.paste'
@@ -153,6 +155,7 @@ export type KeybindingFileDiagnostic = {
 }
 
 export type KeybindingFileSnapshot = {
+  copyMode?: TerminalCopyModeConfig
   path: string
   platform: KeybindingPlatform
   exists: boolean
