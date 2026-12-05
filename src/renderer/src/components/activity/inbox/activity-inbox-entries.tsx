@@ -1,7 +1,7 @@
 // One notification in the flat inbox, and how each kind draws: an agent (or a bot's own chat), a bot's item in
 // Needs you, or an access request. Every row has one shape: avatar, who, when, what, and where.
 import React from 'react'
-import { Check, CircleHelp, UserPlus } from 'lucide-react'
+import { CircleHelp, UserPlus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-requests'
@@ -271,13 +271,7 @@ function ItemEntryRow({
           title={bot.name}
           timestamp={item.lastActivityAt}
           line={item.title}
-          contextIcon={
-            entry.gone ? (
-              <Check className="size-3" aria-hidden />
-            ) : (
-              <CircleHelp className="size-3" aria-hidden />
-            )
-          }
+          contextIcon={<CircleHelp className="size-3" aria-hidden />}
           context={`${formatBotItemNumber(item.number)} · ${status}`}
           badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
           selected={selected}
