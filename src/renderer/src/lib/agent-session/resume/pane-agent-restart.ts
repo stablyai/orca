@@ -1,5 +1,6 @@
 import { withLaunchModelArgs } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { useAppStore } from '@/store/index'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AppState } from '@/store/types'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -184,7 +185,7 @@ export async function restartPaneAgent(
   const executor = pane ? executors.get(pane.tabId) : undefined
   const state = useAppStore.getState()
   const tabEntry = pane
-    ? Object.entries(state.tabsByWorktree)
+    ? ownWorkspaceEntries(state.tabsByWorktree)
         .map(([worktreeId, tabs]) => ({ worktreeId, tab: tabs.find((t) => t.id === pane.tabId) }))
         .find((candidate) => candidate.tab)
     : undefined
