@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
+import { useNativeChatPaneShown } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { useHarnessSwitcherEntries, type HarnessSwitchSource } from './use-harness-switcher-entries'
 
 // Shown composers, in mount order. After the first hover or focus of a picker button this app
@@ -38,7 +39,9 @@ export function registerHarnessWarmUp(owner: symbol): () => void {
 
 /** Keeps the switcher's agents read from the first hover or focus, so even a keyboard first open has them. */
 export function HarnessSwitcherWarmUp({ harnessSwitch }: { harnessSwitch: HarnessSwitchSource }) {
-  const shown = useAppStateViewActive()
+  // Only an on-screen composer, not one kept connected while a workspace hands off to it.
+  const paneShown = useNativeChatPaneShown()
+  const shown = useAppStateViewActive() && paneShown
   const [owner] = useState(() => Symbol('harness-warm-up'))
   // Registered on commit, so an abandoned render holds nothing; a hidden chat gives it up.
   useEffect(() => (shown ? registerHarnessWarmUp(owner) : undefined), [shown, owner])

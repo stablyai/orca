@@ -8,7 +8,8 @@ import type {
   SessionOptionsSurface
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { NativeChatSessionOptionPickers } from './NativeChatSessionOptionPickers'
-import { resetHarnessWarmUpForTests } from './HarnessSwitcherWarmUp'
+import { requestHarnessWarmUp, resetHarnessWarmUpForTests } from './HarnessSwitcherWarmUp'
+import { NativeChatPaneLifetime } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { TooltipProvider } from '../../../../ui/tooltip'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 
@@ -69,16 +70,18 @@ const harnessSwitch: NativeChatHarnessSwitchControl = {
   switchTo: async () => true
 }
 
-function renderComposer() {
+function renderComposer(shown = true) {
   render(
-    <TooltipProvider>
-      <NativeChatSessionOptionPickers
-        surface={surface}
-        snapshot={LIVE}
-        isWorking={false}
-        harnessSwitch={harnessSwitch}
-      />
-    </TooltipProvider>
+    <NativeChatPaneLifetime isVisible shown={shown} conversationKey="chat">
+      <TooltipProvider>
+        <NativeChatSessionOptionPickers
+          surface={surface}
+          snapshot={LIVE}
+          isWorking={false}
+          harnessSwitch={harnessSwitch}
+        />
+      </TooltipProvider>
+    </NativeChatPaneLifetime>
   )
   return screen.getByRole('button', { name: /Model/ })
 }
@@ -94,4 +97,10 @@ it('opens on every agent, with no stand-in first frame, after a keyboard focus w
   expect(inventory.reads).toBeGreaterThan(0)
   await act(async () => fireEvent.keyDown(button, { key: 'ArrowDown' }))
   expect(screen.getByRole('tab', { name: 'Codex' })).toBeTruthy()
+})
+
+it('reads nothing from a pane kept connected but hidden while a workspace hands off to it', async () => {
+  renderComposer(false)
+  await act(async () => requestHarnessWarmUp())
+  expect(inventory.reads).toBe(0)
 })
