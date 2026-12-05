@@ -4,7 +4,7 @@ import type {
 } from '../../../shared/gitlab/gitlab-types'
 import { mapGitLabUser, type GitLabRawUser } from '../projects/gitlab-assignable-user-mapping'
 import { encodedProject } from '../projects/project-path-encoding'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
@@ -22,7 +22,7 @@ export async function fetchMRReviewers(
       ...glabHostnameArgs(projectRef, connectionId),
       `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/reviewers`
     ],
-    glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+    glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
   )
   const data = JSON.parse(stdout) as { user?: GitLabRawUser | null }[]
   return data
@@ -44,7 +44,7 @@ export async function fetchMRApprovalState(
         ...glabHostnameArgs(projectRef, connectionId),
         `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/approvals`
       ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     ),
     glabExecFileAsync(
       [
@@ -52,7 +52,7 @@ export async function fetchMRApprovalState(
         ...glabHostnameArgs(projectRef, connectionId),
         `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/approval_state`
       ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     )
   ])
   if (approvalsRes.status === 'rejected' && stateRes.status === 'rejected') {

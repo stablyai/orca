@@ -8,7 +8,7 @@ import type {
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
@@ -46,7 +46,7 @@ export async function addMRComment(
             '-f',
             `body=${body}`
           ],
-          glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+          glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
         )
         const data = JSON.parse(stdout) as {
           id?: number
@@ -119,7 +119,7 @@ export async function addMRInlineComment(
             '-f',
             `body=${body}`
           ],
-          glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+          glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
         )
         const data = JSON.parse(stdout) as {
           id?: string
@@ -193,7 +193,7 @@ export async function resolveMRDiscussion(
             '-f',
             `resolved=${resolved ? 'true' : 'false'}`
           ],
-          glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+          glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
         )
         return { ok: true }
       } catch (err) {
@@ -254,7 +254,7 @@ export async function updateMRReviewers(
             '-f',
             `reviewer_ids=${reviewerIds.join(',')}`
           ],
-          glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+          glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
         )
         const data = JSON.parse(stdout) as { reviewers?: Parameters<typeof mapGitLabReviewer>[0][] }
         return {
