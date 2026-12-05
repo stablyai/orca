@@ -156,4 +156,17 @@ describe('stopListedDedicatedProviderRelay', () => {
     expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(true)
     expect(keptProviderRelay(chatKey)).toBeUndefined()
   })
+
+  it('refuses deletion when no run gate is installed to prove an unlisted run gone', async () => {
+    expect(await stopListedDedicatedProviderRelay('chat-no-gate')).toBe(false)
+  })
+
+  it('refuses deletion when an unreachable daemon leaves no run gate to re-ask', async () => {
+    const chatKey = 'chat-stale-unreachable'
+    const info = liveRelayInfo(chatKey, 'relay-old-daemon-dead')
+    const { client } = fakeDaemonClient({ closeThrows: true, listThrows: true })
+    rememberKeptProviderRelay(chatKey, { channel: providerRelayChannel(client), info })
+
+    expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(false)
+  })
 })

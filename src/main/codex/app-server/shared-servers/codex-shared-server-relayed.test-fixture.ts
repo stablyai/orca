@@ -55,7 +55,11 @@ export type ScriptedRelay = {
   detachFails: Error | null
 }
 
-const scripted: { relays: ScriptedRelay[]; failOpen: Error | null } = { relays: [], failOpen: null }
+const scripted: {
+  relays: ScriptedRelay[]
+  failOpen: Error | null
+  holdNext: { method: string; until: Deferred<void> } | null
+} = { relays: [], failOpen: null, holdNext: null }
 
 export function scriptedRelays(): ScriptedRelay[] {
   return scripted.relays
@@ -63,6 +67,11 @@ export function scriptedRelays(): ScriptedRelay[] {
 
 export function failNextScriptedOpen(error: Error): void {
   scripted.failOpen = error
+}
+
+/** The next relay opened holds its `method` requests until `until` settles. */
+export function holdNextScriptedWrite(method: string, until: Deferred<void>): void {
+  scripted.holdNext = { method, until }
 }
 
 const RequestLine = lazyZodSchema(() =>
@@ -119,6 +128,10 @@ async function openScripted(
   const connect = Promise.withResolvers<void>()
   const durable: ScriptedRelay['durable'] = { hold: null, calls: 0 }
   const heldWrites = new Map<string, Deferred<void>>()
+  if (scripted.holdNext) {
+    heldWrites.set(scripted.holdNext.method, scripted.holdNext.until)
+    scripted.holdNext = null
+  }
   const answering: { relay: ScriptedRelay | null } = { relay: null }
   const channel = fakeProviderRelayChannel({
     attach: async () => EMPTY_RELAY_ATTACH,
@@ -209,6 +222,7 @@ export async function settleTurns(turns = 20): Promise<void> {
 export function resetScriptedRelays(): void {
   scripted.relays = []
   scripted.failOpen = null
+  scripted.holdNext = null
 }
 
 export function leaseOf(connection: CodexAppServerConnection): CodexSharedServerLease {
