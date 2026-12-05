@@ -200,27 +200,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             : undefined
         assertFollowUpForItem(forItem, !federatedTarget)
         // Federated targets perform their own liveness check before relaying.
-        if (federatedTarget) {
-          sendWarnings.push(relayedDeliveryUnknownWarning(to))
-          const federatedControl = sendWorkerControlMail({
-            params,
-            runtime,
-            db,
-            from,
-            to,
-            messageRunId,
-            revalidateLegacyCoordinator,
-            recordMutationReceipt,
-            withSendWarnings: (sent) =>
-              withQuestionLink(
-                params.forQuestion ? unlinkedOnPairedComputer(params.forQuestion) : undefined,
-                withSendWarnings(sent)
-              )
-          })
-          if (federatedControl !== undefined) {
-            return federatedControl
-          }
-        } else if (addressedDispatchId) {
+        if (addressedDispatchId && !federatedTarget) {
           const target = resolveLocalDispatchSendTarget({
             ctx: context,
             runtime,
@@ -235,18 +215,39 @@ export const ORCHESTRATION_SEND_METHODS = [
           if (resolved.kind === 'started') {
             return withUnavailableSendInterrupt(resolved.receipt, params.interrupt)
           }
-          addressedDispatchId = resolved.dispatchId
           const deliverable = resolveDeliverableLocalDispatch(
             runtime,
             db,
-            addressedDispatchId,
+            resolved.dispatchId,
             params.run
           )
+          addressedDispatchId = resolved.dispatchId
           to = deliverable.to
           messageRunId = deliverable.runId ?? messageRunId
           if (deliverable.warning) {
             sendWarnings.push(deliverable.warning)
           }
+        }
+        if (federatedTarget) {
+          sendWarnings.push(relayedDeliveryUnknownWarning(to))
+        }
+        const federatedControl = sendWorkerControlMail({
+          params,
+          runtime,
+          db,
+          from,
+          to,
+          messageRunId,
+          revalidateLegacyCoordinator,
+          recordMutationReceipt,
+          withSendWarnings: (sent) =>
+            withQuestionLink(
+              params.forQuestion ? unlinkedOnPairedComputer(params.forQuestion) : undefined,
+              withSendWarnings(sent)
+            )
+        })
+        if (federatedControl !== undefined) {
+          return federatedControl
         }
         const withSendReceipt = withSendDispatchQuestion(
           {
@@ -278,7 +279,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           sentSessionRequest: federatedTarget ? null : sentSessionRequest,
           mutationReceiptKey: context.orchestrationMutation,
           withSendWarnings: (sent) =>
-            finished ? finished.receipt(withSendReceipt(sent)) : withSendReceipt(sent)
+            finished?.receipt(withSendReceipt(sent)) ?? withSendReceipt(sent)
         })
         followThroughWorkerReport(
           runtime,

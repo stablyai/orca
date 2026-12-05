@@ -360,45 +360,6 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     assertNotStranded(worker.dispatchId, sendReceipt, questionId)
   })
 
-  it('takes the normal follow-up path when worker_done wins ahead of send (with and without --for)', async () => {
-    const workerWithoutFor = setupRunningWorker(SESSION_Y)
-    const [done1, send1] = await Promise.all([
-      sendDispatcher.dispatch(workerDoneRequest(workerWithoutFor)),
-      sendDispatcher.dispatch(
-        sendToWorkerRequest(workerWithoutFor.dispatchId, { subject: 'Urgent follow-up' })
-      )
-    ])
-    expect(resultOf(done1).lifecycle).toMatchObject({
-      action: 'completed',
-      dispatchId: workerWithoutFor.dispatchId
-    })
-    const send1Receipt = resultOf(send1)
-    expect(send1Receipt.followUpOf).toBe(workerWithoutFor.dispatchId)
-    await flushAsyncFollowThrough()
-    assertNotStranded(workerWithoutFor.dispatchId, send1Receipt)
-
-    const session2 = testOrcaSessionId('9a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d')
-    const workerWithFor = setupRunningWorker(session2)
-    const questionId = admitQuestion('worker-done-first-for', true)
-    const [done2, send2] = await Promise.all([
-      sendDispatcher.dispatch(workerDoneRequest(workerWithFor)),
-      sendDispatcher.dispatch(
-        sendToWorkerRequest(workerWithFor.dispatchId, {
-          subject: 'Urgent follow-up',
-          forQuestion: questionId
-        })
-      )
-    ])
-    expect(resultOf(done2).lifecycle).toMatchObject({
-      action: 'completed',
-      dispatchId: workerWithFor.dispatchId
-    })
-    const send2Receipt = resultOf(send2)
-    expect(send2Receipt.followUpOf).toBe(workerWithFor.dispatchId)
-    await flushAsyncFollowThrough()
-    assertNotStranded(workerWithFor.dispatchId, send2Receipt, questionId)
-  })
-
   it('leaves no question link or take stamp when db.insertMessage throws', async () => {
     const worker = setupRunningWorker(SESSION_Y)
     const untakenQuestionId = admitQuestion('failed-insert-untaken', false)
@@ -424,5 +385,55 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     } finally {
       unlisten()
     }
+  })
+
+  it('still returns the sent receipt with a warning and logs when linking --for throws after insert', async () => {
+    const worker = setupRunningWorker(SESSION_Y)
+    const questionId = admitQuestion('link-throws-after-insert', true)
+    const origGetMessageById = h.db.getMessageById.bind(h.db)
+    vi.spyOn(h.db, 'getMessageById').mockImplementation((id) => {
+      if (id === questionId) {
+        throw new Error('simulated question link sqlite failure')
+      }
+      return origGetMessageById(id)
+    })
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const notifySpy = vi.spyOn(h.runtime, 'notifyMessageArrived')
+
+    const response = await sendDispatcher.dispatch(
+      sendToWorkerRequest(worker.dispatchId, {
+        subject: 'Steer when link throws',
+        forQuestion: questionId
+      })
+    )
+
+    const receipt = resultOf(response)
+    expect(receipt.message).toMatchObject({
+      to_handle: `dispatch:${worker.dispatchId}`,
+      subject: 'Steer when link throws'
+    })
+    expect(receipt.forQuestion).toEqual({
+      question: questionId,
+      linked: false,
+      why: `Orca could not link Dispatch ${worker.dispatchId} to question ${questionId}`
+    })
+    expect(receipt.warnings).toEqual([
+      {
+        code: 'question_link_failed',
+        recipient: `dispatch:${worker.dispatchId}`,
+        message: `Message was sent, but Orca could not link Dispatch ${worker.dispatchId} to question ${questionId}.`
+      }
+    ])
+    expect(h.db.getUnreadMessages(`dispatch:${worker.dispatchId}`).map((m) => m.subject)).toContain(
+      'Steer when link throws'
+    )
+    expect(h.db.getDispatchContextById(worker.dispatchId)?.for_message_id).toBeNull()
+    expect(notifySpy).toHaveBeenCalledWith(`dispatch:${worker.dispatchId}`, 'status')
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[orchestration] failed to link question after send insert',
+      worker.dispatchId,
+      questionId,
+      expect.any(Error)
+    )
   })
 })

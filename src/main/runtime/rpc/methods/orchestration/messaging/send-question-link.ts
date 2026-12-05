@@ -38,12 +38,35 @@ export function withSendDispatchQuestion(
   })
   revalidateLegacyCoordinator?.()
   return (receipt) => {
-    const questionLink = linkActiveDispatchToQuestion(
-      ctx.runtime.getOrchestrationDb(),
-      dispatchId,
-      forQuestion,
-      caller
-    )
-    return withQuestionLink(questionLink, withSendWarnings(receipt))
+    try {
+      const questionLink = linkActiveDispatchToQuestion(
+        ctx.runtime.getOrchestrationDb(),
+        dispatchId,
+        forQuestion,
+        caller
+      )
+      return withQuestionLink(questionLink, withSendWarnings(receipt))
+    } catch (error) {
+      console.warn(
+        '[orchestration] failed to link question after send insert',
+        dispatchId,
+        forQuestion,
+        error
+      )
+      const wrapped = withSendWarnings(receipt)
+      const warning: SendRecipientWarning = {
+        code: 'question_link_failed',
+        recipient: `dispatch:${dispatchId}`,
+        message: `Message was sent, but Orca could not link Dispatch ${dispatchId} to question ${forQuestion}.`
+      }
+      return withQuestionLink(
+        {
+          question: forQuestion,
+          linked: false,
+          why: `Orca could not link Dispatch ${dispatchId} to question ${forQuestion}`
+        },
+        { ...wrapped, warnings: [...(wrapped.warnings ?? []), warning] }
+      )
+    }
   }
 }
