@@ -80,7 +80,19 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
     this.statusQueryIndex = null
   }
 
-  subscribeStatusRowMutations(listener: StatusRowMutationListener): () => void {
+  private readonly paneMutationListeners = new Map<string, Set<StatusRowMutationListener>>()
+
+  subscribeStatusRowMutations(listener: StatusRowMutationListener, paneKey?: string): () => void {
+    if (paneKey) {
+      const listeners = this.paneMutationListeners.get(paneKey) ?? new Set()
+      this.paneMutationListeners.set(paneKey, listeners.add(listener))
+      return () => {
+        listeners.delete(listener)
+        if (!listeners.size && this.paneMutationListeners.get(paneKey) === listeners) {
+          this.paneMutationListeners.delete(paneKey)
+        }
+      }
+    }
     this.statusRowMutationListeners.add(listener)
     return () => {
       this.statusRowMutationListeners.delete(listener)
@@ -131,14 +143,17 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
         this.updateStatusQueryIndex(key)
       }
     }
-    if (!emit || semanticRowsEqual(before, after)) {
+    if (!emit) {
       return false
     }
-    this.notifyStatusRowMutationListeners({
-      before: toMutationIdentity(before),
-      after: toMutationIdentity(after)
-    })
-    return true
+    const changed = !semanticRowsEqual(before, after)
+    if (changed || (after && this.paneMutationListeners.has(after.paneKey))) {
+      this.notifyStatusRowMutationListeners(
+        { before: toMutationIdentity(before), after: toMutationIdentity(after) },
+        changed
+      )
+    }
+    return changed
   }
 
   /** A Codex question, or a wait over one, keeps its row identical across hooks, so their arrival renews its freshness.
@@ -202,8 +217,28 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
     this.notifyStatusRowMutationListeners({ before: identity, after: identity })
   }
 
-  private notifyStatusRowMutationListeners(mutation: AgentHookStatusRowMutation): void {
-    for (const listener of this.statusRowMutationListeners) {
+  private notifyStatusRowMutationListeners(
+    mutation: AgentHookStatusRowMutation,
+    changed = true
+  ): void {
+    if (changed) {
+      this.notifyMutationListeners(this.statusRowMutationListeners, mutation)
+    }
+    if (this.paneMutationListeners.size) {
+      for (const pane of new Set([mutation.before?.paneKey, mutation.after?.paneKey])) {
+        const listeners = pane && this.paneMutationListeners.get(pane)
+        if (listeners) {
+          this.notifyMutationListeners(listeners, mutation)
+        }
+      }
+    }
+  }
+
+  private notifyMutationListeners(
+    listeners: ReadonlySet<StatusRowMutationListener>,
+    mutation: AgentHookStatusRowMutation
+  ): void {
+    for (const listener of listeners) {
       try {
         listener(mutation)
       } catch (error) {

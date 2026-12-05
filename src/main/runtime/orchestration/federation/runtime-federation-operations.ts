@@ -52,4 +52,8 @@ export abstract class RuntimeFederationOperations extends OrcaRuntimeWithHasExac
   stopOrchestrationFederationRelay(): void {
     this.orchestrationFederation.stopRelay()
   }
+
+  onOrchestrationEnvironmentVerified(listener: (environmentId: string) => void): () => void {
+    return this.orchestrationEnvironmentTransport?.onEnvironmentVerified?.(listener) ?? (() => {})
+  }
 }

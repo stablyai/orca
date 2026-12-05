@@ -8,6 +8,7 @@ import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state
 import type { RuntimeTerminalResolvePane } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 export abstract class RuntimePtyExitSurfaceReads extends OrcaRuntimeWithOnClientDisconnected {
+  protected readonly ptyExitObserversByPtyId = new Map<string, Set<() => void>>()
   abstract resolveTerminalPane(paneKey: string): RuntimeTerminalResolvePane
 
   /** Another process, or a later incarnation of this one, already runs in the pane; with no
@@ -52,13 +53,16 @@ export abstract class RuntimePtyExitSurfaceReads extends OrcaRuntimeWithOnClient
     )
   }
 
-  protected notifyPtyExitListeners(ptyId: string): void {
-    const listeners = this.ptyExitListenersByPtyId.get(ptyId)
-    if (!listeners) {
+  protected notifyPtyExitListeners(ptyId: string, observersOnly = false): void {
+    const listeners = observersOnly ? undefined : this.ptyExitListenersByPtyId.get(ptyId)
+    const observers = this.ptyExitObserversByPtyId.get(ptyId)
+    if (!listeners && !observers) {
       return
     }
-    this.ptyExitListenersByPtyId.delete(ptyId)
-    for (const listener of listeners) {
+    if (listeners) {
+      this.ptyExitListenersByPtyId.delete(ptyId)
+    }
+    for (const listener of observers ? [...(listeners ?? []), ...observers] : (listeners ?? [])) {
       try {
         listener()
       } catch {

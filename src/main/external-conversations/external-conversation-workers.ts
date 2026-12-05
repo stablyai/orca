@@ -1,39 +1,27 @@
-// Whether a chat conversation's orchestration workers still run, so its connector shows it working
-// after the turn that started them ends.
 import type { ConversationEvent, ConversationEventsDeps } from './external-conversation-events'
 import { CONNECTOR_CLIENT_LIMITS } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import {
-  sessionWorkerIsRunning,
-  sessionWorkerIsWorking,
-  type OrchestrationSessionWorker
-} from '../../shared/orchestration-session-workers'
 import type { ConversationBots } from './external-conversation-bots'
 import type { LinkedConversation } from './external-conversation-links'
 import { conversationPane, type ConversationPane } from './external-conversation-types'
+import {
+  WorkerWatchIndex,
+  workerReadingOf,
+  type ConversationWorkerAnswer,
+  type ConversationWorkersHost,
+  type WorkerSignal,
+  type WorkerSubscriptions,
+  type WorkerSurface
+} from './external-conversation-worker-watches'
+import {
+  CONVERSATION_WORKERS_MAX_RUNNING_MS,
+  CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS,
+  CONVERSATION_WORKERS_POLL_MS,
+  createWorkerTimerQueue
+} from './external-conversation-worker-timers'
 
-/** What the chat's workers are doing, by the execution host's verdict; `idle` when every open one
- *  waits (on its coordinator or an answer), `none` when none is open. */
-export type ConversationWorkerActivity = 'working' | 'unverifiable' | 'idle' | 'none'
+export type { ConversationWorkersHost } from './external-conversation-worker-watches'
 
-export type ConversationWorkersHost = {
-  /** The workers each of these chats started that may still run, as its orchestration records and
-   *  their hosts tell them; one read for them all. */
-  read: (
-    sessionIds: readonly string[]
-  ) => Promise<
-    ReadonlyMap<
-      string,
-      readonly Pick<OrchestrationSessionWorker, 'state' | 'activity' | 'pendingQuestion'>[]
-    >
-  >
-}
-
-/** A conversation's activity as one read found it; `unread` where that read failed. */
-export type ConversationWorkerAnswer = ConversationWorkerActivity | 'unread'
-
-/** Each conversation's activity, by session id, in one read; a paused or removed bot's workers no
- *  longer hold its conversation, whether or not the others' read succeeds. Null where none can be read. */
 export async function conversationWorkerActivities(
   host: { workers?: ConversationWorkersHost; bots?: ConversationBots },
   links: readonly ExternalConversationLink[]
@@ -46,277 +34,292 @@ export async function conversationWorkerActivities(
       link.bot && host.bots?.refusal(link.bot.botId) ? [link.sessionId] : []
     )
   )
-  const read = links.flatMap((link) => (refused.has(link.sessionId) ? [] : [link.sessionId]))
+  const read = [...new Set(links.map((link) => link.sessionId))].filter((id) => !refused.has(id))
   let workers: Awaited<ReturnType<ConversationWorkersHost['read']>> | null = new Map()
   if (read.length > 0) {
     try {
-      workers = await host.workers.read([...new Set(read)])
+      workers = await host.workers.read(read)
     } catch (error) {
       console.warn('[connector] could not read conversations’ workers', error)
       workers = null
     }
   }
   return new Map(
-    links.map((link): [string, ConversationWorkerAnswer] => [
-      link.sessionId,
-      refused.has(link.sessionId)
-        ? 'none'
+    links.map(({ sessionId }) => [
+      sessionId,
+      refused.has(sessionId)
+        ? workerReadingOf([])
         : workers
-          ? workerActivityOf(workers.get(link.sessionId) ?? [])
+          ? workerReadingOf(workers.get(sessionId) ?? [])
           : 'unread'
     ])
   )
 }
 
-function workerActivityOf(
-  workers: readonly Pick<OrchestrationSessionWorker, 'state' | 'activity' | 'pendingQuestion'>[]
-): ConversationWorkerActivity {
-  const running = workers.filter(sessionWorkerIsRunning)
-  return running.some(sessionWorkerIsWorking)
-    ? 'working'
-    : running.some((worker) => worker.state === 'unverifiable')
-      ? 'unverifiable'
-      : running.length > 0
-        ? 'idle'
-        : 'none'
-}
-
-// While some run, how often their end is looked for.
-export const CONVERSATION_WORKERS_POLL_MS = 10_000
-// A worker that never settles cannot keep a conversation working past this after the bot's last turn.
-export const CONVERSATION_WORKERS_MAX_RUNNING_MS = 6 * 60 * 60 * 1000
-// Lost contact is no exit, but a host that never answers again cannot hold the conversation either.
-export const CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS = 15 * 60 * 1000
-
+type WatchKey = WorkerSignal | WorkerSurface
+type Reason = 'turn-ended' | 'watch' | 'event'
+type Pending = { entry: Tracked; turnEnded: boolean }
 type Tracked = {
   pane: ConversationPane
-  running: boolean
-  // An idle worker is read on: it resumes without a turn of this conversation's.
+  session: string
+  base: ReadonlySet<WatchKey>
+  watches: ReadonlySet<WatchKey>
+  running?: boolean
+  initialWatch: boolean
   open: boolean
-  // The bot's last turn end, or the first read when none was seen; bounds a running state.
   since: number
   unverifiableSince: number | null
+  completion?: { promise: Promise<void>; resolve: () => void }
 }
 
-export type ConversationWorkersDeps = Pick<ConversationEventsDeps, 'setTimer' | 'now'> & {
-  /** What the workers each of these chat conversations started are doing, by session id, in one
-   *  read; null where none can be read. */
-  workerActivities: (
-    links: readonly ExternalConversationLink[]
-  ) => Promise<ReadonlyMap<string, ConversationWorkerAnswer> | null>
-  linkedFor: (paneKey: string) => LinkedConversation | null
-  emit: (event: ConversationEvent) => void
-}
-
-/**
- * Why a chat's workers are read: its turn ended (which restarts the running bound), a watch began
- * (whose first read is told even when none runs, since an earlier process may have told otherwise),
- * or a poll while some run.
- */
-export type ConversationWorkersRead = 'turn-ended' | 'watch' | 'poll'
-
-/** A pane's checks waiting for the next read; each resolves once a read begun after it applies. */
-type PendingCheck = { reasons: Set<ConversationWorkersRead>; settled: (() => void)[] }
-
-/**
- * Tells a `workers` event whenever a chat conversation's running state changes. Checks wait for one
- * read of every conversation asked about, and one read runs at a time, so a poll of many
- * conversations is a single read off the runtime's thread rather than one per conversation.
- */
-export class ConversationWorkers {
-  private readonly tracked = new Map<string, Tracked>()
-  // Read before, or being read now.
-  private readonly known = new Set<string>()
-  private pending = new Map<string, PendingCheck>()
-  // A read is queued or in flight; checks made meanwhile join the next one.
-  private reading = false
-  private poll: { cancel: () => void } | null = null
-  // A clear outdates reads still in flight.
-  private generation = 0
-
-  constructor(private readonly deps: ConversationWorkersDeps) {}
-
-  /** Undefined before its first read. */
-  runningOf(paneKey: string): boolean | undefined {
-    return this.tracked.get(paneKey)?.running
+export type ConversationWorkersDeps = Pick<ConversationEventsDeps, 'setTimer' | 'now'> &
+  WorkerSubscriptions & {
+    workerActivities: (
+      links: readonly ExternalConversationLink[]
+    ) => ReturnType<typeof conversationWorkerActivities>
+    linkedFor: (paneKey: string) => LinkedConversation | null
+    emit: (event: ConversationEvent) => void
   }
 
-  /** A snapshot entry's workers field, absent before the first read. */
+export class ConversationWorkers {
+  private readonly tracked = new Map<string, Tracked>()
+  private pending = new Map<string, Pending>()
+  private reading = false
+  private readonly watches: WorkerWatchIndex
+  private readonly deadlines
+  private readonly stalenesses
+
+  constructor(private readonly deps: ConversationWorkersDeps) {
+    this.deadlines = createWorkerTimerQueue(deps, () => this.expire())
+    this.stalenesses = createWorkerTimerQueue(deps, () => this.recheckStale())
+    this.watches = new WorkerWatchIndex(deps.watchSurface, this.wake)
+  }
+
+  private readonly wake = (key: WatchKey) =>
+    this.watches.panes(key)?.forEach((pane) => this.enqueue(pane, 'event'))
+
+  start = () => this.deps.subscribe?.(this.wake) ?? (() => {})
+
+  runningOf = (paneKey: string) => this.tracked.get(paneKey)?.running
+
   snapshotOf(paneKey: string): { workersRunning?: boolean } {
     const running = this.runningOf(paneKey)
     return running === undefined ? {} : { workersRunning: running }
   }
 
-  /** Read before, or being read now. */
-  isKnown(paneKey: string): boolean {
-    return this.known.has(paneKey)
+  check(paneKey: string, reason: 'turn-ended'): Promise<void> {
+    const entry = this.enqueue(paneKey, reason)
+    return entry ? (entry.completion ??= Promise.withResolvers<void>()).promise : Promise.resolve()
   }
 
-  check(paneKey: string, reason: ConversationWorkersRead): Promise<void> {
-    if (!this.deps.linkedFor(paneKey)) {
-      this.forget(paneKey)
-      return Promise.resolve()
+  private enqueue(paneKey: string, reason: Reason): Tracked | undefined {
+    const linked = this.deps.linkedFor(paneKey)
+    let entry = this.tracked.get(paneKey)
+    if (entry && entry.session !== linked?.link.sessionId) {
+      this.remove(paneKey, entry)
+      entry = undefined
     }
-    this.known.add(paneKey)
-    return new Promise((resolve) => {
-      const entry = this.pending.get(paneKey) ?? { reasons: new Set(), settled: [] }
-      entry.reasons.add(reason)
-      entry.settled.push(resolve)
-      this.pending.set(paneKey, entry)
-      if (!this.reading) {
-        this.reading = true
-        // Checks made in the same turn, as a poll's, share one read.
-        queueMicrotask(() => void this.readPending())
+    if (!linked) {
+      return undefined
+    }
+    const { link, workspace } = linked
+    if (!entry) {
+      const base = new Set<WatchKey>([`session:${link.sessionId}`])
+      if (link.bot) {
+        base.add(`bot:${link.bot.botId}`)
       }
-    })
+      entry = {
+        pane: conversationPane(link, workspace.worktreeId),
+        session: link.sessionId,
+        base,
+        watches: base,
+        initialWatch: reason === 'watch',
+        since: this.deps.now(),
+        open: false,
+        unverifiableSince: null
+      }
+      this.watches.update(paneKey, new Set(), base)
+      this.tracked.set(paneKey, entry)
+    }
+    if (!this.pending.has(paneKey) || reason === 'turn-ended') {
+      this.pending.set(paneKey, { entry, turnEnded: reason === 'turn-ended' })
+    }
+    if (!this.reading) {
+      this.reading = true
+      queueMicrotask(() => void this.drain())
+    }
+    return entry
   }
 
-  private async readPending(): Promise<void> {
-    while (this.pending.size > 0) {
+  private async drain(): Promise<void> {
+    while (this.pending.size) {
       const batch = this.pending
       this.pending = new Map()
       try {
         await this.read(batch)
       } catch (error) {
-        // One failed apply must not wedge every later check behind it.
         console.warn('[connector] could not apply conversations’ workers', error)
-        for (const entry of batch.values()) {
-          settle(entry)
-        }
-        this.schedule()
+        batch.forEach(({ entry }) => this.finish(entry))
       }
+      this.syncTimers()
     }
     this.reading = false
   }
 
-  private async read(batch: Map<string, PendingCheck>): Promise<void> {
-    const { generation } = this
-    const linked = new Map<string, LinkedConversation>()
-    for (const paneKey of batch.keys()) {
-      const conversation = this.deps.linkedFor(paneKey)
-      if (conversation) {
-        linked.set(paneKey, conversation)
-      } else {
-        this.forget(paneKey)
+  private async read(batch: ReadonlyMap<string, Pending>): Promise<void> {
+    const links: ExternalConversationLink[] = []
+    for (const [pane, { entry }] of batch) {
+      const link = this.deps.linkedFor(pane)?.link
+      if (link?.sessionId === entry.session) {
+        links.push(link)
       }
     }
-    let activities: ReadonlyMap<string, ConversationWorkerAnswer> | null | undefined
+    let answers: ReadonlyMap<string, ConversationWorkerAnswer> | null
     try {
-      activities =
-        linked.size > 0
-          ? await this.deps.workerActivities([...linked.values()].map(({ link }) => link))
-          : null
+      answers = links.length > 0 ? await this.deps.workerActivities(links) : null
     } catch (error) {
       console.warn('[connector] could not read conversations’ workers', error)
-      activities = undefined
+      answers = new Map(links.map(({ sessionId }) => [sessionId, 'unread']))
     }
-    for (const [paneKey, entry] of batch) {
-      const conversation = linked.get(paneKey)
-      const newer = this.pending.get(paneKey)
-      if (generation !== this.generation || !conversation) {
-        settle(entry)
-      } else if (newer) {
-        // Only a pane's newest read applies; it keeps what this one was asked for.
-        for (const reason of entry.reasons) {
-          newer.reasons.add(reason)
-        }
-        newer.settled.push(...entry.settled)
-      } else {
-        const answer =
-          activities === undefined
-            ? 'unread'
-            : (activities?.get(conversation.link.sessionId) ?? null)
-        const activity = answer === 'unread' ? this.unreadActivity(paneKey) : answer
-        if (activity !== null) {
-          this.apply(paneKey, conversation, activity, entry.reasons)
-        }
-        settle(entry)
+    for (const [pane, { entry, turnEnded }] of batch) {
+      if (this.tracked.get(pane) !== entry) {
+        continue
       }
+      if (this.deps.linkedFor(pane)?.link.sessionId !== entry.session) {
+        this.remove(pane, entry)
+        continue
+      }
+      const next = this.pending.get(pane)
+      if (next) {
+        next.turnEnded ||= turnEnded
+        continue
+      }
+      const answer = answers?.get(entry.session)
+      if (answer && this.apply(pane, entry, answer, turnEnded)) {
+        // Reconcile after attaching newly discovered phase and exit subscriptions.
+        this.enqueue(pane, turnEnded ? 'turn-ended' : 'event')
+        continue
+      }
+      this.finish(entry)
     }
-    this.schedule()
-  }
-
-  // An unread answer is no exit: a running state stays, under the out-of-contact bound.
-  private unreadActivity(paneKey: string): ConversationWorkerActivity {
-    const known = this.tracked.get(paneKey)
-    return known?.running ? 'unverifiable' : known?.open ? 'idle' : 'none'
   }
 
   private apply(
-    paneKey: string,
-    linked: LinkedConversation,
-    activity: ConversationWorkerActivity,
-    reasons: ReadonlySet<ConversationWorkersRead>
-  ): void {
+    pane: string,
+    entry: Tracked,
+    answer: ConversationWorkerAnswer,
+    turnEnded: boolean
+  ): boolean {
     const now = this.deps.now()
-    const prior = this.tracked.get(paneKey)
-    const since = reasons.has('turn-ended') || !prior ? now : prior.since
-    const unverifiableSince = activity === 'unverifiable' ? (prior?.unverifiableSince ?? now) : null
-    const open =
-      activity !== 'none' &&
-      now - since < CONVERSATION_WORKERS_MAX_RUNNING_MS &&
-      (unverifiableSince === null ||
-        now - unverifiableSince < CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS)
-    const running = open && activity !== 'idle'
-    const pane = conversationPane(linked.link, linked.workspace.worktreeId)
-    this.tracked.set(paneKey, { pane, running, open, since, unverifiableSince })
-    const told = prior ? prior.running : reasons.has('watch') ? undefined : false
-    if (running !== told) {
-      this.deps.emit({ kind: 'workers', ...pane, running })
+    const unread = answer === 'unread'
+    if (turnEnded) {
+      entry.since = now
+    }
+    entry.unverifiableSince =
+      unread || answer.activity === 'unverifiable' ? (entry.unverifiableSince ?? now) : null
+    const deadline = Math.min(
+      entry.since + CONVERSATION_WORKERS_MAX_RUNNING_MS,
+      (entry.unverifiableSince ?? Infinity) + CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS
+    )
+    entry.open = now < deadline && (unread || answer.activity !== 'none')
+    const watches = !entry.open
+      ? entry.base
+      : unread
+        ? entry.watches
+        : new Set([...entry.base, ...answer.watches])
+    const attached = this.watches.update(pane, entry.watches, watches)
+    entry.watches = watches
+    const staleAt = unread ? undefined : (answer.statusExpiresAt ?? undefined)
+    const retry = unread || answer.needsRemotePoll || (staleAt ?? Infinity) <= now
+    this.deadlines.set(pane, entry.open ? deadline : undefined)
+    this.stalenesses.set(
+      pane,
+      entry.open ? (retry ? now + CONVERSATION_WORKERS_POLL_MS : staleAt) : undefined
+    )
+    const running = entry.open && (unread ? entry.running : answer.activity !== 'idle')
+    if (!attached && running !== undefined) {
+      this.publish(entry, running)
+    }
+    return attached
+  }
+
+  private publish(entry: Tracked, running: boolean): void {
+    const prior = entry.running ?? (entry.initialWatch ? undefined : false)
+    entry.running = running
+    entry.initialWatch = false
+    if (prior !== running) {
+      const linked = this.deps.linkedFor(entry.pane.paneKey)
+      if (linked?.link.sessionId === entry.session) {
+        entry.pane = conversationPane(linked.link, linked.workspace.worktreeId)
+      }
+      this.deps.emit({ kind: 'workers', ...entry.pane, running })
     }
   }
 
-  // An unlinked conversation's workers no longer hold it.
-  private forget(paneKey: string): void {
-    const tracked = this.tracked.get(paneKey)
-    this.tracked.delete(paneKey)
-    if (tracked?.running) {
-      this.deps.emit({ kind: 'workers', ...tracked.pane, running: false })
+  private finish(entry: Tracked): void {
+    entry.completion?.resolve()
+    entry.completion = undefined
+  }
+
+  private remove(pane: string, entry: Tracked): void {
+    this.finish(entry)
+    this.tracked.delete(pane)
+    this.pending.delete(pane)
+    this.watches.update(pane, entry.watches, new Set())
+    this.deadlines.set(pane, undefined)
+    this.stalenesses.set(pane, undefined)
+    if (entry.running) {
+      this.publish(entry, false)
     }
   }
 
-  /** Recent chats' workers, each once: a restart may have outlived or missed their end. */
+  drop(pane: string): void {
+    const entry = this.tracked.get(pane)
+    if (entry) {
+      this.remove(pane, entry)
+      this.syncTimers()
+    }
+  }
+
   watched(conversations: readonly { paneKey: string; activeAt: number }[]): void {
     const since = this.deps.now() - CONNECTOR_CLIENT_LIMITS.snapshotActiveWindowMs
     for (const { paneKey, activeAt } of conversations) {
-      if (activeAt >= since && !this.isKnown(paneKey)) {
-        void this.check(paneKey, 'watch')
+      if (activeAt >= since && !this.tracked.has(paneKey)) {
+        this.enqueue(paneKey, 'watch')
       }
     }
   }
 
   clear(): void {
-    this.generation++
-    this.poll?.cancel()
-    this.poll = null
+    this.tracked.forEach((entry) => this.finish(entry))
     this.tracked.clear()
-    this.known.clear()
-    for (const entry of this.pending.values()) {
-      settle(entry)
-    }
     this.pending.clear()
+    this.watches.clear()
+    this.deadlines.clear()
+    this.stalenesses.clear()
   }
 
-  // Only conversations with open workers are polled; one without is read again at its next turn end.
-  private schedule(): void {
-    if (this.poll || this.openPanes().length === 0) {
-      return
-    }
-    this.poll = this.deps.setTimer(() => {
-      this.poll = null
-      for (const paneKey of this.openPanes()) {
-        void this.check(paneKey, 'poll')
+  private readonly expire = (): void => {
+    for (const pane of this.deadlines.takeDue(this.deps.now())) {
+      const entry = this.tracked.get(pane)
+      if (entry?.open) {
+        entry.open = false
+        this.watches.update(pane, entry.watches, entry.base)
+        entry.watches = entry.base
+        this.stalenesses.set(pane, undefined)
+        this.publish(entry, false)
       }
-    }, CONVERSATION_WORKERS_POLL_MS)
+    }
+    this.syncTimers()
   }
 
-  private openPanes(): string[] {
-    return [...this.tracked].flatMap(([paneKey, tracked]) => (tracked.open ? [paneKey] : []))
+  private readonly recheckStale = (): void => {
+    this.stalenesses.takeDue(this.deps.now()).forEach((pane) => this.enqueue(pane, 'event'))
+    this.syncTimers()
   }
-}
 
-function settle(entry: PendingCheck): void {
-  for (const resolve of entry.settled) {
-    resolve()
+  private syncTimers(): void {
+    this.deadlines.sync()
+    this.stalenesses.sync()
   }
 }

@@ -42,6 +42,8 @@ export function agentHookRuntimeDeps(
     getAgentProviderSessionRowsForSession: (agent, session) =>
       server.getProviderSessionSourceRowsForSession(agent, session),
     getAcceptedAgentReply: (paneKey, leadTurnKey) => server.getAcceptedReply(paneKey, leadTurnKey),
+    subscribeAgentStatusPaneChanges: (paneKey, listener) =>
+      server.subscribeStatusRowMutations(listener, paneKey),
     subscribeAgentStatusRowChanges: (listener) =>
       server.subscribeStatusRowMutations(({ before, after }) => {
         const paneKey = after?.paneKey ?? before?.paneKey

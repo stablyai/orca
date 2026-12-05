@@ -64,16 +64,17 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     return this.getLeavesForPty(ptyId).some((leaf) => getTerminalState(leaf) === 'exited')
   }
 
-  subscribeToPtyExit(ptyId: string, listener: () => void): () => void {
+  subscribeToPtyExit(ptyId: string, listener: () => void, observe = false): () => void {
     const lifecycleGeneration = this.getPtyLifecycleGeneration(ptyId)
-    if (this.isPtyKnownExited(ptyId)) {
+    if (!observe && this.isPtyKnownExited(ptyId)) {
       listener()
       return () => {}
     }
-    let listeners = this.ptyExitListenersByPtyId.get(ptyId)
+    const subscriptions = observe ? this.ptyExitObserversByPtyId : this.ptyExitListenersByPtyId
+    let listeners = subscriptions.get(ptyId)
     if (!listeners) {
       listeners = new Set()
-      this.ptyExitListenersByPtyId.set(ptyId, listeners)
+      subscriptions.set(ptyId, listeners)
     }
     let active = true
     const unsubscribe = (): void => {
@@ -82,14 +83,15 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
       }
       active = false
       listeners!.delete(listener)
-      if (listeners!.size === 0 && this.ptyExitListenersByPtyId.get(ptyId) === listeners) {
-        this.ptyExitListenersByPtyId.delete(ptyId)
+      if (listeners!.size === 0 && subscriptions.get(ptyId) === listeners) {
+        subscriptions.delete(ptyId)
       }
     }
     listeners.add(listener)
     if (
-      this.getPtyLifecycleGeneration(ptyId) !== lifecycleGeneration ||
-      this.isPtyKnownExited(ptyId)
+      !observe &&
+      (this.getPtyLifecycleGeneration(ptyId) !== lifecycleGeneration ||
+        this.isPtyKnownExited(ptyId))
     ) {
       unsubscribe()
       listener()
@@ -121,12 +123,16 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
 
   protected rememberPtyLivenessVerdict(ptyId: string, verdict: PtyLivenessVerdict): void {
     // Retain certified exits against weak observations; only host-delivered exit evidence may establish exited (docs/reference/ssh-execution-boundary.md).
+    const previous = this.getPtyLivenessVerdict(ptyId)
     this.ptyLivenessVerdictByPtyId.delete(ptyId)
     this.ptyLivenessObservationSequence += 1
     this.ptyLivenessVerdictByPtyId.set(ptyId, {
       verdict,
       observedAt: this.ptyLivenessObservationSequence
     })
+    if (verdict.status !== 'exited' && verdict.status !== previous?.status) {
+      this.notifyPtyExitListeners(ptyId, true)
+    }
     while (this.ptyLivenessVerdictByPtyId.size > MAX_TRACKED_PTY_LIVENESS_VERDICTS) {
       let oldestOrphaned: string | null = null
       for (const candidate of this.ptyLivenessVerdictByPtyId.keys()) {

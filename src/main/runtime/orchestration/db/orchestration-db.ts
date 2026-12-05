@@ -63,12 +63,15 @@ class OrchestrationDbCore {
   /** Set by a crew-notified mutation while it runs, to learn which Dispatches it wrote. */
   crewDispatchNotice: ((dispatchId: string | null, change: DispatchRowChange) => void) | undefined
   /** Told of the creating chat session whenever one of its Dispatches or workers is written. */
-  sessionWorkersListener: ((sessionId: string) => void) | undefined
+  sessionWorkersListener: ((sessionId: string, progressOnly?: boolean) => void) | undefined
   /** Told when a paired server's answer for these Dispatches' workers changed; no row was written. */
   federatedWorkersListener: ((dispatchIds: readonly string[]) => void) | undefined
   private closed = false
   private readonly closeListeners = new Set<() => void>()
-  private changedDispatchIds: Set<string> | null = null
+  private changedDispatches: Map<
+    string,
+    { deletedCreator?: string; progressOnly: boolean }
+  > | null = null
   private workerStatusNoticeSuppressedDepth = 0
   private workerProgressOnlyNoticeDepth = 0
   /** The user's auto-close switch; this runtime's choice also governs the remote workers it coordinates. */
@@ -215,20 +218,22 @@ class OrchestrationDbCore {
     reconcileSettledWorkerDispatches(this.db)
     createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
     rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
-    installWorkerStatusNotice(this.db, (dispatchId, change) => {
+    installWorkerStatusNotice(this.db, (dispatchId, change, deletedCreator) => {
       this.idleShrink.schedule(this.getShrinkableDb)
       if (this.workerStatusNoticeSuppressedDepth > 0) {
         return
       }
-      const effectiveChange: DispatchRowChange =
+      const effectiveChange =
         change === 'written' && this.workerProgressOnlyNoticeDepth > 0 ? 'progress' : change
-      if (dispatchId) {
-        revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
+      if (effectiveChange !== 'question') {
+        if (dispatchId) {
+          revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
+        }
+        this.workerStatusListener?.(dispatchId, effectiveChange)
+        this.crewDispatchNotice?.(dispatchId, effectiveChange)
       }
-      this.workerStatusListener?.(dispatchId, effectiveChange)
-      this.crewDispatchNotice?.(dispatchId, effectiveChange)
       if (dispatchId) {
-        this.noteWorkerChanged(dispatchId)
+        this.noteWorkerChanged(dispatchId, effectiveChange === 'progress', deletedCreator)
       }
     })
     hardenOrchestrationDatabaseFiles(dbPath)
@@ -260,31 +265,41 @@ class OrchestrationDbCore {
 
   /** After the writes that fired it, so the read sees committed rows and never runs inside a trigger;
    *  one read per Dispatch per tick, one notice per session. */
-  private noteWorkerChanged(dispatchId: string): void {
+  private noteWorkerChanged(
+    dispatchId: string,
+    progressOnly: boolean,
+    deletedCreator?: string
+  ): void {
     if (!this.sessionWorkersListener) {
       return
     }
-    if (this.changedDispatchIds) {
-      this.changedDispatchIds.add(dispatchId)
+    const queued = this.changedDispatches !== null
+    const changed = (this.changedDispatches ??= new Map())
+    const previous = changed.get(dispatchId)
+    changed.set(dispatchId, {
+      deletedCreator: deletedCreator ?? previous?.deletedCreator,
+      progressOnly: progressOnly && previous?.progressOnly !== false
+    })
+    if (queued) {
       return
     }
-    const changed = new Set([dispatchId])
-    this.changedDispatchIds = changed
     queueMicrotask(() => {
-      this.changedDispatchIds = null
+      this.changedDispatches = null
       if (this.closed) {
         return
       }
       const db = this as unknown as OrchestrationDb
-      const sessions = new Set<string>()
-      for (const id of changed) {
-        const sessionId = db.getDispatchContextById(id)?.creator_orca_session_id
-        if (sessionId) {
-          sessions.add(sessionId)
+      const sessions = new Map<string, boolean>()
+      for (const [id, notice] of changed) {
+        const creator = db.getDispatchContextById(id)?.creator_orca_session_id
+        for (const session of [creator, notice.deletedCreator]) {
+          if (session) {
+            sessions.set(session, notice.progressOnly && sessions.get(session) !== false)
+          }
         }
       }
-      for (const sessionId of sessions) {
-        this.sessionWorkersListener?.(sessionId)
+      for (const [sessionId, onlyProgress] of sessions) {
+        this.sessionWorkersListener?.(sessionId, onlyProgress)
       }
     })
   }

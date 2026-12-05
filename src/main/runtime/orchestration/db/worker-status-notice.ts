@@ -15,20 +15,27 @@ export type DispatchRowChange = 'inserted' | 'written' | 'progress' | 'deleted'
  */
 export function installWorkerStatusNotice(
   db: Database.Database,
-  notice: (dispatchId: string | null, change: DispatchRowChange) => void
+  notice: (
+    dispatchId: string | null,
+    change: DispatchRowChange | 'question',
+    deletedCreator?: string
+  ) => void
 ): void {
-  db.function(NOTICE_FUNCTION, (dispatchId: unknown, change: unknown) => {
+  const emit = (dispatchId: unknown, change: unknown, deletedCreator?: unknown): null => {
     try {
       notice(
         typeof dispatchId === 'string' ? dispatchId : null,
-        change === 'inserted' || change === 'deleted' ? change : 'written'
+        change === 'inserted' || change === 'deleted' || change === 'question' ? change : 'written',
+        typeof deletedCreator === 'string' ? deletedCreator : undefined
       )
     } catch (error) {
       // A throw here would fail the write that fired it.
       console.warn('[orchestration] worker status notice failed', error)
     }
     return null
-  })
+  }
+  db.function(NOTICE_FUNCTION, (id, change) => emit(id, change))
+  db.function('orca_worker_dispatch_deleted', (id, creator) => emit(id, 'deleted', creator))
   db.exec(`
     CREATE TEMP TRIGGER IF NOT EXISTS orca_dispatch_insert_notice
     AFTER INSERT ON main.dispatch_contexts
@@ -38,7 +45,7 @@ export function installWorkerStatusNotice(
     BEGIN SELECT ${NOTICE_FUNCTION}(NEW.id, 'written'); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_dispatch_delete_notice
     AFTER DELETE ON main.dispatch_contexts
-    BEGIN SELECT ${NOTICE_FUNCTION}(OLD.id, 'deleted'); END;
+    BEGIN SELECT orca_worker_dispatch_deleted(OLD.id, OLD.creator_orca_session_id); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_insert_notice
     AFTER INSERT ON main.worker_dispatches
     BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written'); END;
@@ -78,5 +85,19 @@ export function installWorkerStatusNotice(
       SELECT ${NOTICE_FUNCTION}(rd.dispatch_id, 'written') FROM main.remote_dispatches rd
       WHERE rd.task_id = NEW.id;
     END;
+    CREATE TEMP TRIGGER IF NOT EXISTS orca_question_insert_notice
+    AFTER INSERT ON main.question_threads WHEN NEW.status = 'pending'
+    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'question'); END;
+    CREATE TEMP TRIGGER IF NOT EXISTS orca_question_update_notice
+    AFTER UPDATE ON main.question_threads
+    BEGIN
+      SELECT ${NOTICE_FUNCTION}(OLD.dispatch_id, 'question')
+        WHERE OLD.status = 'pending' AND (NEW.status <> 'pending' OR OLD.dispatch_id <> NEW.dispatch_id);
+      SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'question')
+        WHERE NEW.status = 'pending' AND (OLD.status <> 'pending' OR OLD.dispatch_id <> NEW.dispatch_id);
+    END;
+    CREATE TEMP TRIGGER IF NOT EXISTS orca_question_delete_notice
+    AFTER DELETE ON main.question_threads WHEN OLD.status = 'pending'
+    BEGIN SELECT ${NOTICE_FUNCTION}(OLD.dispatch_id, 'question'); END;
   `)
 }

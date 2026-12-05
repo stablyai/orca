@@ -128,6 +128,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
   /** The agent's full final reply for that finished lead turn; status rows carry only a capped preview. */
   readonly getAcceptedAgentReply: Bindings['getAcceptedAgentReply']
   /** Synchronous on every hook status row change, including clears. */
+  readonly subscribeAgentStatusPaneChanges: NonNullable<Bindings['subscribeAgentStatusPaneChanges']>
   readonly subscribeAgentStatusRowChanges: Bindings['subscribeAgentStatusRowChanges']
 
   protected readonly machineName = new RuntimeMachineName(
@@ -261,6 +262,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
     this.getPaneAgentIdentityFn = deps?.getPaneAgentIdentity ?? null
     this.getAgentProviderSessionRowsForPaneFn = deps?.getAgentProviderSessionRowsForPane ?? null
     this.getAcceptedAgentReply = deps?.getAcceptedAgentReply ?? (() => undefined)
+    this.subscribeAgentStatusPaneChanges = deps?.subscribeAgentStatusPaneChanges ?? (() => () => {})
     this.subscribeAgentStatusRowChanges = deps?.subscribeAgentStatusRowChanges ?? (() => () => {})
     this.subscribeAgentStatusRowChanges(() => this.agentProjections.orchestrationReply.invalidate())
     this.attestAgentHookCompatibilityAuthorityFn =
