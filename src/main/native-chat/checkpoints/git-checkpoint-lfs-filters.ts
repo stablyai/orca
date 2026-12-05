@@ -109,7 +109,7 @@ export async function listLfsFilteredPaths(
   target: CheckpointGitTarget,
   paths: readonly string[],
   filterNames: readonly string[],
-  options: { cached?: boolean; env?: NodeJS.ProcessEnv } = {}
+  options: { cached?: boolean; env?: NodeJS.ProcessEnv; gitArgs?: readonly string[] } = {}
 ): Promise<Set<string>> {
   const matched = new Set<string>()
   if (paths.length === 0 || filterNames.length === 0) {
@@ -120,6 +120,7 @@ export async function listLfsFilteredPaths(
   const args = [
     '-c',
     'core.quotepath=false',
+    ...(options.gitArgs ?? []),
     'check-attr',
     ...(options.cached ? ['--cached'] : []),
     'filter',
@@ -142,20 +143,33 @@ export async function listLfsFilteredPaths(
   return matched
 }
 
-/** Exclude paths that carried an LFS filter in the checkpoint index so live `.gitattributes` edits cannot turn rewind into a no-op. */
+/** Exclude paths that carried an LFS filter in the checkpoint index (unioning extra core.attributesFile rules when supplied). */
 export async function filterNonLfsCheckpointPaths(
   topTarget: CheckpointGitTarget,
   paths: readonly string[],
   lfsFilters: readonly string[],
-  scratchEnv: NodeJS.ProcessEnv
+  scratchEnv: NodeJS.ProcessEnv,
+  extraGitArgs?: readonly string[]
 ): Promise<string[]> {
   if (paths.length === 0 || lfsFilters.length === 0) {
     return [...paths]
   }
-  const cachedLfs = await listLfsFilteredPaths(topTarget, paths, lfsFilters, {
-    cached: true,
-    env: scratchEnv
-  })
+  const [cachedLfs, extraCachedLfs] = await Promise.all([
+    listLfsFilteredPaths(topTarget, paths, lfsFilters, {
+      cached: true,
+      env: scratchEnv
+    }),
+    extraGitArgs && extraGitArgs.length > 0
+      ? listLfsFilteredPaths(topTarget, paths, lfsFilters, {
+          cached: true,
+          env: scratchEnv,
+          gitArgs: extraGitArgs
+        })
+      : Promise.resolve(new Set<string>())
+  ])
+  for (const entry of extraCachedLfs) {
+    cachedLfs.add(entry)
+  }
   return paths.filter((entry) => isGitAttributesPath(entry) || !cachedLfs.has(entry))
 }
 
@@ -166,6 +180,7 @@ export async function listUnionLfsFilteredPaths(input: {
   lfsFilters: readonly string[]
   env: NodeJS.ProcessEnv
   liveAttrsEnv?: NodeJS.ProcessEnv
+  liveAttrsGitArgs?: readonly string[]
   syncLiveAttributes?: (attrPaths: readonly string[]) => Promise<void>
 }): Promise<Set<string>> {
   if (input.paths.length === 0 || input.lfsFilters.length === 0) {
@@ -182,7 +197,10 @@ export async function listUnionLfsFilteredPaths(input: {
     input.liveAttrsEnv
       ? listLfsFilteredPaths(input.target, input.paths, input.lfsFilters, {
           cached: true,
-          env: input.liveAttrsEnv
+          env: input.liveAttrsEnv,
+          ...(input.liveAttrsGitArgs && input.liveAttrsGitArgs.length > 0
+            ? { gitArgs: input.liveAttrsGitArgs }
+            : {})
         })
       : Promise.resolve(new Set<string>())
   ])

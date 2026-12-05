@@ -1,5 +1,6 @@
 import { lstat } from 'node:fs/promises'
 import path from 'node:path'
+import { fsErrorCode } from './git-checkpoint-attributes-guard'
 import {
   checkpointWslDistro,
   runCheckpointGit,
@@ -27,6 +28,7 @@ type CollidingDirectory = {
   identity: string
   treeSnapshot: string
   policySnapshot: string
+  extraPolicySnapshot: string
 }
 
 function findOwnerDirectory(dirs: readonly CollidingDirectory[], reportedPath: string): string {
@@ -59,13 +61,19 @@ export async function preflightRestoreTargets(input: {
   scratchEnv: NodeJS.ProcessEnv
   lfsFilters: readonly string[]
   liveAttrsEnv?: NodeJS.ProcessEnv
+  liveAttrsGitArgs?: readonly string[]
   syncLiveAttributes?: (attrPathsFromTop: readonly string[]) => Promise<void>
   gitInfoExcludePath?: string | null
+  extraPolicyFiles?: readonly string[]
 }): Promise<Map<string, ApprovedDirectorySnapshot>> {
   const approvedDirs = new Map<string, ApprovedDirectorySnapshot>()
   const collidingDirs: CollidingDirectory[] = []
   const blockingFiles = new Set<string>()
   const seen = new Set<string>()
+  const snapshotExtraPolicy = (hostRoot: string, relPath: string) =>
+    input.extraPolicyFiles?.length
+      ? snapshotPolicyFilesForPath(hostRoot, relPath, undefined, input.extraPolicyFiles)
+      : Promise.resolve('')
   for (const relPath of input.relPaths) {
     if (seen.has(relPath)) {
       continue
@@ -79,9 +87,7 @@ export async function preflightRestoreTargets(input: {
     try {
       info = await lstat(resolved.hostPath, { bigint: true })
     } catch (error) {
-      const code =
-        typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-      if (code === 'ENOTDIR') {
+      if (fsErrorCode(error) === 'ENOTDIR') {
         const segments = relPath.split('/')
         let prefix = ''
         for (let i = 0; i + 1 < segments.length; i++) {
@@ -102,9 +108,10 @@ export async function preflightRestoreTargets(input: {
       continue
     }
     if (info.isDirectory()) {
-      const [treeSnapshot, policySnapshot] = await Promise.all([
+      const [treeSnapshot, policySnapshot, extraPolicySnapshot] = await Promise.all([
         snapshotDirectoryTree(resolved.hostPath),
-        snapshotPolicyFilesForPath(resolved.hostBaseDir, relPath, input.gitInfoExcludePath)
+        snapshotPolicyFilesForPath(resolved.hostBaseDir, relPath, input.gitInfoExcludePath),
+        snapshotExtraPolicy(resolved.hostBaseDir, relPath)
       ])
       if (!treeSnapshot) {
         throw new Error(`Could not inspect colliding directory before restore: ${relPath}`)
@@ -120,7 +127,8 @@ export async function preflightRestoreTargets(input: {
         hostRoot: resolved.hostBaseDir,
         identity: `${info.dev}:${info.ino}`,
         treeSnapshot: treeSnapshot.digest,
-        policySnapshot
+        policySnapshot,
+        extraPolicySnapshot
       })
     }
   }
@@ -136,6 +144,7 @@ export async function preflightRestoreTargets(input: {
       lfsFilters: input.lfsFilters,
       env: input.scratchEnv,
       liveAttrsEnv: input.liveAttrsEnv,
+      liveAttrsGitArgs: input.liveAttrsGitArgs,
       syncLiveAttributes: input.syncLiveAttributes
     })
   if (blockingFiles.size > 0) {
@@ -239,15 +248,17 @@ export async function preflightRestoreTargets(input: {
     }
   }
   for (const dir of collidingDirs) {
-    const [afterSnapshot, afterPolicy] = await Promise.all([
+    const [afterSnapshot, afterPolicy, afterExtraPolicy] = await Promise.all([
       snapshotDirectoryTree(dir.hostPath),
-      snapshotPolicyFilesForPath(dir.hostRoot, dir.relPath, input.gitInfoExcludePath)
+      snapshotPolicyFilesForPath(dir.hostRoot, dir.relPath, input.gitInfoExcludePath),
+      snapshotExtraPolicy(dir.hostRoot, dir.relPath)
     ])
     if (
       !afterSnapshot ||
       afterSnapshot.hasBareGitRepo ||
       afterSnapshot.digest !== dir.treeSnapshot ||
-      afterPolicy !== dir.policySnapshot
+      afterPolicy !== dir.policySnapshot ||
+      afterExtraPolicy !== dir.extraPolicySnapshot
     ) {
       throw new Error(
         `Cannot restore checkpoint: colliding directory "${dir.relPath}" changed during preflight inspection.`
