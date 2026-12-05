@@ -30,6 +30,7 @@
     "line2Children": "vars.v2 && lineage.toggleable",
     "inlineMarks": "vars.v2SingleLine && vars.line2Agents",
     "inlineChildren": "vars.v2SingleLine && vars.line2Children",
+    "inlineHost": "vars.v2SingleLine && vars.hostBadge",
     "inlineIdentity": "vars.v2SingleLine && !ws.isRenaming && options.show.branch && ws.identity != null && lower(ws.identity) != lower(trim(ws.title))",
     "line2Lead": "vars.line2Children || vars.line2Agents || vars.identityInMeta || vars.conflict || git.cacheTimerActive",
     "line2Present": "vars.line2Lead || vars.hostBadge",
@@ -140,6 +141,14 @@
                 },
                 {
                   "el": "HostBadge",
+                  "when": "vars.inlineHost && !ws.isRenaming",
+                  "props": {
+                    "label": "=vars.hostLabel",
+                    "inline": "=vars.inlineIdentity ? 'fit' : 'fill'"
+                  }
+                },
+                {
+                  "el": "HostBadge",
                   "when": "vars.v1 && !vars.metaRow && vars.hostBadge",
                   "props": { "label": "=vars.hostLabel" }
                 },
@@ -181,17 +190,12 @@
                       },
                       "children": [
                         {
-                          "el": "HostBadge",
-                          "when": "vars.v2SingleLine && vars.hostBadge",
-                          "props": { "label": "=vars.hostLabel" }
-                        },
-                        {
                           "el": "TitlePrSlot",
                           "when": "!vars.metaRowTrailing && vars.titlePr"
                         },
                         {
                           "el": "TitleStatus",
-                          "props": { "crowded": "=vars.inlineChildren" }
+                          "props": { "crowded": "=vars.inlineChildren || vars.inlineHost" }
                         }
                       ]
                     }
@@ -327,6 +331,7 @@
             "props": {
               "branchName": "=vars.hoverBranch",
               "workspaceTitle": "=vars.hoverTitle",
+              "hostName": "=vars.inlineHost ? vars.hostLabel : null",
               "closed": "=ws.isRenaming"
             },
             "children": [{ "el": "IdentityBlock" }]

@@ -116,9 +116,38 @@ function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React
   )
 }
 
-function CardHostBadge({ card, label }: { card: Card; label: string }): React.JSX.Element {
+function CardHostBadge({
+  card,
+  label,
+  inline
+}: {
+  card: Card
+  label: string
+  /** On the title row: 'fill' takes all the width the title leaves, 'fit' shares it with the branch. */
+  inline?: 'fill' | 'fit'
+}): React.JSX.Element {
   const wslDistro = useWslHostDistro(getWorktreeExecutionHostId(card.worktree, card.repo))
-  return wslDistro ? <WslHostMark distro={wslDistro} /> : <WorktreeHostContextBadge label={label} />
+  if (wslDistro) {
+    const mark = <WslHostMark distro={wslDistro} />
+    return inline === 'fill' ? <span className="ml-auto inline-flex shrink-0">{mark}</span> : mark
+  }
+  if (!inline) {
+    return <WorktreeHostContextBadge label={label} />
+  }
+  return (
+    // The badge wraps below the zero-width item, out of view, rather than shrink to a sliver.
+    <span
+      className={cn(
+        'flex h-4 min-w-0 grow-[50] basis-0 flex-wrap justify-end overflow-hidden',
+        inline === 'fit' && 'max-w-max'
+      )}
+    >
+      <span className="h-4 w-0" />
+      <span className="flex h-4 min-w-0 max-w-max grow basis-12">
+        <WorktreeHostContextBadge label={label} className="shrink" />
+      </span>
+    </span>
+  )
 }
 
 function sidebarLabel(text: string, tooltip: unknown): React.ReactNode {
@@ -268,8 +297,12 @@ export const CARD_IDENTITY_PARTS = {
       />
     ) : null
   ),
-  HostBadge: part(['label'], (props, _children, card) => (
-    <CardHostBadge card={card} label={typeof props.label === 'string' ? props.label : ''} />
+  HostBadge: part(['label', 'inline'], (props, _children, card) => (
+    <CardHostBadge
+      card={card}
+      label={typeof props.label === 'string' ? props.label : ''}
+      inline={props.inline === 'fill' || props.inline === 'fit' ? props.inline : undefined}
+    />
   )),
   Branch: part(['tooltip'], (props, _children, card) => sidebarLabel(card.branch, props.tooltip)),
   IdentityLabel: part(['tooltip', 'inline'], (props, _children, card) => {

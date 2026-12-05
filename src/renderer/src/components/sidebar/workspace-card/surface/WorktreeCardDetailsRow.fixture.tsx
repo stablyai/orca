@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { FIXTURE_REPO, makeWorktree } from '../../worktree-card-slot-fixture-seeds'
@@ -100,6 +101,11 @@ export const hostOnlyOnSecondRow = fixture(['status', 'host'], {
   remote: true,
   hostContextLabel: 'windows-high-spec',
   width: 240
+})
+// One line: the host takes what the title leaves, and the hover card names it in full.
+export const hostOnSingleLine = defineFixture({
+  ...hostOnlyOnSecondRow,
+  store: { settings: { ...getDefaultSettings('/home/fixture'), worktreeCardSingleLine: true } }
 })
 export const displayOptionsOff = fixture(['status'])
 // Nothing on Line 2: the indicators stay on the title line.

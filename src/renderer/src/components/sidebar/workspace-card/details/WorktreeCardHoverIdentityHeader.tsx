@@ -1,10 +1,13 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
+import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 
 type WorktreeCardHoverIdentityHeaderProps = {
   branchName?: string
   workspaceTitle?: string
+  /** Set where the card's own host badge can give way to its title. */
+  hostName?: string
   identityOrder: 'workspace-first' | 'branch-first'
   workspaceTitleRenameDisabled: boolean
   onRenameWorkspaceTitle?: (displayName: string) => Promise<void> | void
@@ -14,6 +17,7 @@ type WorktreeCardHoverIdentityHeaderProps = {
 export function WorktreeCardHoverIdentityHeader({
   branchName,
   workspaceTitle,
+  hostName,
   identityOrder,
   workspaceTitleRenameDisabled,
   onRenameWorkspaceTitle,
@@ -70,6 +74,9 @@ export function WorktreeCardHoverIdentityHeader({
     <div className="min-w-0" data-worktree-hover-identity-header="">
       {identityOrder === 'branch-first' ? branchIdentity : workspaceIdentity}
       {identityOrder === 'branch-first' ? workspaceIdentity : branchIdentity}
+      {hostName ? (
+        <WorktreeHostContextBadge label={hostName} className="mt-1.5 max-w-full" />
+      ) : null}
     </div>
   )
 }
