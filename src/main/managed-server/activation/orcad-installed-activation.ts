@@ -113,7 +113,7 @@ export async function activateInstalledOrcad(
   }
 
   // Proven not running and unstartable (#52171): it is never relaunched here, so its hash is not needed.
-  const leaveStopped = census.incumbentStopped === true
+  let leaveStopped = census.incumbentStopped === true
   let incumbent: OrcadSlotIdentity | null = null
   if (record.active) {
     const resolved = await resolveTransactionIncumbent(options, record.active, leaveStopped)
@@ -185,7 +185,10 @@ export async function activateInstalledOrcad(
         ),
       stop: () => {
         beginMutating()
-        return stopTransactionIncumbent(options, incumbent, lock)
+        // A stop that signalled a live process proves the incumbent was serving after all.
+        return stopTransactionIncumbent(options, incumbent, lock, () => {
+          leaveStopped = false
+        })
       },
       stopMayHaveBeenSent: (unstopped) => unstopped === null || unstopped.stopMayBeUnderway
     })

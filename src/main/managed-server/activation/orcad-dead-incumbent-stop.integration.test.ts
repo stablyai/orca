@@ -1,5 +1,5 @@
 // Run the real stop and liveness scripts in /bin/sh against an incumbent that died before readiness (#52171).
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -191,5 +191,37 @@ describeOnPosix('rolling back past an incumbent that could not start', () => {
       'left stopped'
     )
     expect(lock.retain).not.toHaveBeenCalled()
+  })
+})
+
+// The first census can predate a start; only a stop that sent no signal may leave the incumbent stopped.
+describeOnPosix('stopping an incumbent that is serving after all', () => {
+  it('reports the signal, so rollback relaunches it', async () => {
+    const child = spawn(
+      process.execPath,
+      ['-e', 'setTimeout(() => {}, 30000)', join(remoteDir, 'orcad.js')],
+      { stdio: 'ignore' }
+    )
+    try {
+      writeFileSync(join(remoteDir, ORCAD_PID_FILENAME), `${child.pid}\n`)
+      writeFileSync(
+        join(remoteDir, ORCAD_READINESS_FILENAME),
+        JSON.stringify({ type: 'orca_server_ready', health: { pid: child.pid } })
+      )
+      const signalled = vi.fn()
+      const stopped = await stopTransactionIncumbent(options(), oldSlot(), lockControl(), signalled)
+      expect(stopped).toBeNull()
+      expect(signalled).toHaveBeenCalledOnce()
+    } finally {
+      child.kill('SIGKILL')
+    }
+  })
+
+  it('reports no signal for a proven-dead incumbent', async () => {
+    const signalled = vi.fn()
+    expect(
+      await stopTransactionIncumbent(options(), oldSlot(), lockControl(), signalled)
+    ).toBeNull()
+    expect(signalled).not.toHaveBeenCalled()
   })
 })

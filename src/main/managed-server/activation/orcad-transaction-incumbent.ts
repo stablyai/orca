@@ -46,9 +46,14 @@ const LEFT_STOPPED = (version: string): string =>
 export async function stopTransactionIncumbent(
   options: OrcadSlotOptions,
   incumbent: OrcadSlotIdentity,
-  lock: OrcadActivationLockControl
+  lock: OrcadActivationLockControl,
+  /** Called when the stop signalled a live process: that incumbent was serving and must be relaunched on rollback. */
+  onSignalled?: () => void
 ): Promise<{ reason: string; stopMayBeUnderway: boolean } | null> {
   const stopped = await stopOrcadSlot(options, incumbent.remoteDir, false)
+  if (stopped === 'stopped') {
+    onSignalled?.()
+  }
   if (orcadStopFreedTheHost(stopped)) {
     return null
   }
