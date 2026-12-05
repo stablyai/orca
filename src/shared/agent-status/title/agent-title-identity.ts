@@ -1,4 +1,5 @@
 import { isQoderTerminalTitle } from './providers/qoder-terminal-title'
+import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import { getPiStateTitleBrand } from './providers/pi-state-title-marker'
 import {
@@ -21,6 +22,7 @@ import {
   getPiCompatibleTitleBrand
 } from './providers/pi-compatible-synthetic-title'
 import { memoizeTitleClassification } from './terminal-title-classification-memo'
+import { agentForWholeTitle } from './agent-title-name-anchoring'
 
 /** Scope prompt-cache timers to Claude title conventions. */
 function computeIsClaudeAgent(title: string): boolean {
@@ -62,6 +64,9 @@ function computeAgentLabel(title: string): string | null {
   // OpenCode's native envelope owns session text even when it names other agents or carries their glyphs.
   if (isOpenCodeNativeTitle(title)) {
     return 'OpenCode'
+  }
+  if (isMCodeTerminalTitle(title)) {
+    return 'MiniMax Code'
   }
   // Why: Claude task titles can mention another CLI; the prefix is the identity
   // signal, not arbitrary task text.
@@ -123,7 +128,7 @@ function computeAgentLabel(title: string): string | null {
   if (titleHasAgentName(title, 'mimo')) {
     return 'MiMo Code'
   }
-  if (titleHasAgentName(title, 'minimax code')) {
+  if (agentForWholeTitle(title) === 'minimax-code') {
     return 'MiniMax Code'
   }
   if (titleHasAgentName(title, 'aider')) {

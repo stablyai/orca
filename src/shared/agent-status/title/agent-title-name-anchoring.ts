@@ -8,6 +8,7 @@ import { isCursorAgentTitle } from './agent-title-core'
 import { stripLeadingAgentTitleDecorationOrEmpty } from './agent-title-decoration'
 import type { TerminalAgent } from '../identity/terminal-agent'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
+import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
 
 /** Names matched as whole tokens, paired with the agent each identifies. */
 const NAME_TOKENS: readonly (readonly [string, TerminalAgent])[] = [
@@ -103,6 +104,10 @@ function agentForBareName(text: string): TerminalAgent | null {
 
 export function agentForWholeTitle(text: string): TerminalAgent | null {
   const trimmed = text.trim()
+  // MCode's app-name suffix owns its title even when the session name is a path.
+  if (isMCodeTerminalTitle(trimmed)) {
+    return 'minimax-code'
+  }
   if (!trimmed || /[\\/]/.test(trimmed)) {
     return null
   }

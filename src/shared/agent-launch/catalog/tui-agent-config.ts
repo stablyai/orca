@@ -127,7 +127,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // Mirror OpenCode’s cursor gate by parity; MiMo startup has not been separately validated.
     draftPasteReadySignal: 'render-cursor-after-bracketed-paste'
   },
-  // Why: the CLI sets process.title to minimax-code; `--` keeps subcommand-shaped prompts positional.
+  // Why: the CLI sets process.title to minimax-code; `--` keeps multi-word prompts positional.
   // prettier-ignore
   'minimax-code': { detectCmd: 'mcode', expectedProcess: 'minimax-code', promptInjectionMode: 'argv', argvPromptSeparator: '--' },
   pi: {

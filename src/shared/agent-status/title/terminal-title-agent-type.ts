@@ -1,4 +1,5 @@
 import { collectExplicitAgentTitleEvidence } from './agent-title-evidence'
+import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
 import { isQoderTerminalTitle } from './providers/qoder-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import {
@@ -21,6 +22,7 @@ import {
 } from './providers/pi-compatible-synthetic-title'
 import { resolveCanonicalPaneAgentIdentity } from '../identity/pane-agent-identity-adapter'
 import { memoizeTitleClassification } from './terminal-title-classification-memo'
+import { agentForWholeTitle } from './agent-title-name-anchoring'
 import type { TerminalAgent } from '../identity/terminal-agent'
 
 export const CLAUDE_IDLE = '\u2733' // ✳ (eight-spoked asterisk — Claude Code idle prefix)
@@ -96,6 +98,9 @@ function computeAgentLabel(title: string): string | null {
   if (isOpenCodeNativeTitle(title)) {
     return 'OpenCode'
   }
+  if (isMCodeTerminalTitle(title)) {
+    return 'MiniMax Code'
+  }
   // Claude’s prefix identifies the agent; task-text CLI mentions do not.
   if (
     title.startsWith(`${CLAUDE_IDLE} `) ||
@@ -164,7 +169,7 @@ function computeAgentLabel(title: string): string | null {
   if (titleHasAgentName(title, 'mimo')) {
     return 'MiMo Code'
   }
-  if (titleHasAgentName(title, 'minimax code')) {
+  if (agentForWholeTitle(title) === 'minimax-code') {
     return 'MiniMax Code'
   }
   if (titleHasAgentName(title, 'aider')) {

@@ -1,45 +1,80 @@
-const NON_INTERACTIVE_SUBCOMMANDS = new Set([
-  'init',
+import {
+  findInterpreterEntrypointToken,
+  isInterpreterProcessName
+} from './agent-command-line-entrypoint'
+
+// mcode 0.8.3 grammar. `init` and bare `provider`/`plugin`/`mcp` open the TUI; their child commands do not.
+const ONE_SHOT_SUBCOMMANDS = new Set([
   'exec',
   'acp',
+  'app-server',
+  'app',
+  'ppt',
   'login',
   'logout',
   'update',
-  'provider',
-  'plugin'
+  'help'
 ])
+const TUI_OR_CHILD_SUBCOMMANDS = new Set(['provider', 'plugin', 'mcp'])
+const VALUE_OPTIONS = new Set([
+  '-m',
+  '--model',
+  '--advisor',
+  '--tui-mode',
+  '--mode',
+  '--system-prompt',
+  '--system-prompt-file',
+  '--append-system-prompt',
+  '--append-system-prompt-file'
+])
+const EXIT_OPTIONS = new Set(['-h', '--help', '-V', '--version'])
 
 function basename(token: string): string {
   return (token.replace(/\\/g, '/').split('/').pop() ?? token).toLowerCase()
 }
 
-export function isMiniMaxCodeNonInteractiveCommand(tokens: readonly string[]): boolean {
-  const entrypointIndex = tokens.findIndex((token) => {
-    const name = basename(token).replace(/\.(?:exe|cmd|bat|ps1)$/i, '')
-    return name === 'mcode' || name === 'minimax-code' || name === 'cli.js'
-  })
-  if (entrypointIndex === -1) {
-    return false
+function isOneShotOperand(tokens: readonly string[], index: number): boolean {
+  const operand = tokens[index] ?? ''
+  if (ONE_SHOT_SUBCOMMANDS.has(operand)) {
+    return true
   }
-  let commandIndex = entrypointIndex + 1
-  while (commandIndex < tokens.length) {
-    const token = tokens[commandIndex]?.toLowerCase() ?? ''
-    if (token === '--') {
+  return TUI_OR_CHILD_SUBCOMMANDS.has(operand) && index + 1 < tokens.length
+}
+
+export function isMiniMaxCodeNonInteractiveCommand(tokens: readonly string[]): boolean {
+  const command = basename(tokens[0] ?? '').replace(/\.(?:exe|cmd|bat|ps1)$/i, '')
+  let entrypointIndex = 0
+  if (isInterpreterProcessName(command)) {
+    const entrypoint = findInterpreterEntrypointToken([...tokens], command)
+    if (!entrypoint) {
       return false
     }
-    if (token === '-c' || token === '--continue' || token.startsWith('--session=')) {
-      commandIndex += 1
+    entrypointIndex = tokens.indexOf(entrypoint, 1)
+  }
+  for (let index = entrypointIndex + 1; index < tokens.length; index += 1) {
+    const token = tokens[index] ?? ''
+    // Why: mcode still dispatches a subcommand named right after `--` (`mcode -- logout` logs out).
+    if (token === '--') {
+      return isOneShotOperand(tokens, index + 1)
+    }
+    if (EXIT_OPTIONS.has(token)) {
+      return true
+    }
+    if (VALUE_OPTIONS.has(token)) {
+      index += 1
       continue
     }
     if (token === '--session') {
-      if (tokens[commandIndex + 1] === '--') {
-        commandIndex += 2
-        continue
+      // `--session [id]` takes the next token only when it is not an option.
+      if (tokens[index + 1] !== undefined && !tokens[index + 1].startsWith('-')) {
+        index += 1
       }
-      commandIndex += tokens[commandIndex + 1]?.startsWith('-') ? 1 : 2
       continue
     }
-    return NON_INTERACTIVE_SUBCOMMANDS.has(token)
+    if (token.startsWith('-')) {
+      continue
+    }
+    return isOneShotOperand(tokens, index)
   }
   return false
 }
