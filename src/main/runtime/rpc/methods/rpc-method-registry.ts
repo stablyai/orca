@@ -51,6 +51,7 @@ import { MOBILE_PROJECT_SECTIONS_METHODS } from './mobile-delivery/mobile-projec
 import { MOBILE_WEB_BUNDLE_METHODS } from './mobile-delivery/mobile-web-bundle'
 import { ORCHESTRATION_METHODS } from './orchestration/orchestration'
 import { PAIRED_SERVER_ASKS_METHODS } from './paired-server-asks/paired-server-asks-methods'
+import { WORKSPACE_SPACE_METHODS } from './workspaces/workspace-space-methods'
 import { REFERENCE_METHODS } from './reference/reference'
 import { BROWSER_CORE_METHODS } from './browser/browser-core'
 import { BROWSER_IDENTITY_METHODS } from './browser/browser-identity-rpc'
@@ -112,6 +113,7 @@ const CORE_RPC_METHODS = [
   ...ORCAD_MIGRATION_METHODS,
   ...WORKSPACE_CLEANUP_RUNNER_METHODS,
   ...WORKSPACE_CLEANUP_SCAN_METHODS,
+  ...WORKSPACE_SPACE_METHODS,
   ...WORKTREE_ARCHIVE_METHODS,
   ...AGENT_CONVERSATION_METHODS,
   ...ORCAD_TERMINAL_CENSUS_METHODS,

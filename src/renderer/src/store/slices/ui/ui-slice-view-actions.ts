@@ -2,6 +2,7 @@ import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { rewindHistoryIndexPastView } from './workspace-navigation-history'
 import { isAutomationsHistoryEntry } from './automations-page-location'
 import { appendAutomationsPageEntry } from './automations-page-history'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
 export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
@@ -73,7 +74,8 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       })),
     openSpacePage: () => {
       get().recordFeatureInteraction?.('workspace-cleanup')
-      if (typeof window !== 'undefined' && window.api?.workspaceSpace?.openWindow) {
+      // The web fallback fabricates openWindow, so the marker must gate the desktop window path.
+      if (!isPairedWebClientWindow() && window.api?.workspaceSpace?.openWindow) {
         void window.api.workspaceSpace.openWindow()
         return
       }
