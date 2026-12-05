@@ -14,6 +14,7 @@ import {
 type HeldJob = {
   job: WindowsKillOnCloseJob
   exited: Promise<void>
+  catchUp: Promise<void> | null
   /** Captured once registered so shutdown still knows a relay's state after `relays.clear()`. */
   relay: RelayView | undefined
 }
@@ -37,6 +38,8 @@ export class ProviderRelayWindowsJobs {
   private jobsRefused = false
   /** Jobs whose release failed: kept referenced, since dropping one would end its members. */
   private readonly unreleased = new Set<WindowsKillOnCloseJob>()
+  private readonly unowned = new Set<string>()
+  private readonly terminated = new Set<string>()
 
   constructor(
     private readonly platform: NodeJS.Platform,
@@ -84,22 +87,33 @@ export class ProviderRelayWindowsJobs {
       }
     })
     if (job.unassigned) {
+      this.unowned.add(relayId)
       this.refuse()
       log('relay-unowned', { relayId, pid: managed.child.pid })
       return
     }
-    const held: HeldJob = { job, exited: managed.exitPromise, relay: this.relays.get(relayId) }
+    // Read while libuv still holds the root's handle, so this is its own creation time.
+    const rootPid = managed.child.pid
+    const rootBorn = rootPid === undefined ? null : readWindowsProcessCreationTime(rootPid)
+    const held: HeldJob = {
+      job,
+      exited: managed.exitPromise,
+      catchUp: null,
+      relay: this.relays.get(relayId)
+    }
     this.held.set(relayId, held)
     if (!held.relay) {
       queueMicrotask(() => {
         held.relay ??= this.relays.get(relayId)
       })
     }
-    // Read while libuv still holds the root's handle, so this is its own creation time.
-    const rootPid = managed.child.pid
-    const rootBorn = rootPid === undefined ? null : readWindowsProcessCreationTime(rootPid)
     if (rootPid !== undefined && rootBorn !== null) {
-      void this.catchUp(relayId, job, rootPid, rootBorn, log)
+      const catchUp = this.catchUp(relayId, job, rootPid, rootBorn, log).finally(() => {
+        if (held.catchUp === catchUp) {
+          held.catchUp = null
+        }
+      })
+      held.catchUp = catchUp
     }
     // Preserve descendants as soon as the root exits naturally, so a later daemon crash or stop
     // cannot end them; an explicit close still terminates the whole job.
@@ -114,6 +128,42 @@ export class ProviderRelayWindowsJobs {
     }
   }
 
+  private finishJobTermination(relayId: string, job: WindowsKillOnCloseJob): boolean {
+    const ok = job.terminate() && !this.unowned.has(relayId)
+    if (ok) {
+      this.terminated.add(relayId)
+    }
+    return ok
+  }
+
+  /** Terminates an owned relay job across root exit; false when unowned or already released. */
+  async terminateTree(relayId: string): Promise<boolean> {
+    if (this.unowned.has(relayId)) {
+      return false
+    }
+    if (this.terminated.has(relayId)) {
+      return true
+    }
+    const held = this.held.get(relayId)
+    if (!held) {
+      return false
+    }
+    if (held.catchUp) {
+      await held.catchUp
+      if (this.unowned.has(relayId)) {
+        return false
+      }
+      if (this.terminated.has(relayId)) {
+        return true
+      }
+      if (this.held.get(relayId) !== held) {
+        return false
+      }
+    }
+    this.held.delete(relayId)
+    return this.finishJobTermination(relayId, held.job)
+  }
+
   private settleExitedJob(relayId: string, held: HeldJob): void {
     if (this.held.get(relayId) !== held) {
       return
@@ -124,9 +174,13 @@ export class ProviderRelayWindowsJobs {
       void relay.closeState.waitForClose().then(() => this.settleExitedJob(relayId, held))
       return
     }
+    if (relay?.closeRequested !== false && held.catchUp) {
+      void held.catchUp.then(() => this.settleExitedJob(relayId, held))
+      return
+    }
     this.held.delete(relayId)
     if (relay?.closeRequested !== false) {
-      held.job.terminate()
+      this.finishJobTermination(relayId, held.job)
     } else if (!held.job.release()) {
       this.unreleased.add(held.job)
     }
@@ -169,6 +223,7 @@ export class ProviderRelayWindowsJobs {
         job.holds(pid) === false
     )
     if (outside.length > 0) {
+      this.unowned.add(relayId)
       this.refuse()
       log('relay-tree-unowned', { relayId, pids: outside })
     }
@@ -185,7 +240,7 @@ export class ProviderRelayWindowsJobs {
       const held = this.held.get(relayId)
       if (held) {
         this.held.delete(relayId)
-        held.job.terminate()
+        this.finishJobTermination(relayId, held.job)
       } else {
         void relay.close('brief').catch(() => {})
       }
@@ -219,6 +274,8 @@ export class ProviderRelayWindowsJobs {
   retire(relayId: string): void {
     const held = this.held.get(relayId)
     if (!held) {
+      this.terminated.delete(relayId)
+      this.unowned.delete(relayId)
       return
     }
     this.held.delete(relayId)
@@ -229,6 +286,8 @@ export class ProviderRelayWindowsJobs {
       } else if (!held.job.release()) {
         this.unreleased.add(held.job)
       }
+      this.terminated.delete(relayId)
+      this.unowned.delete(relayId)
     })
   }
 
@@ -255,5 +314,7 @@ export class ProviderRelayWindowsJobs {
       job.release()
     }
     this.unreleased.clear()
+    this.terminated.clear()
+    this.unowned.clear()
   }
 }

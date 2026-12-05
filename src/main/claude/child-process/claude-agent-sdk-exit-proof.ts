@@ -7,9 +7,8 @@ import {
   captureDescendantSnapshot,
   type DescendantSnapshot
 } from '../../pty/process-retirement/pty-descendant-termination'
-import { terminateWindowsProcessTree } from '../../pty/process-retirement/windows-process-tree-kill'
 import { mergeClaudeDescendantSnapshots } from './claude-child-tree-snapshot'
-import { terminateClaudeRoot } from './claude-child-root-termination'
+import { judgeClaudeWindowsTree } from './claude-child-windows-tree-verdict'
 import { killProviderWriter } from '../../provider-process/provider-process-teardown'
 import {
   proveClaudeChildExitWithReaper,
@@ -46,6 +45,8 @@ export type ClaudeChildTreeReaperDeps = {
   terminateDescendants?: (snapshot: DescendantSnapshot) => Promise<DescendantTreeVerdict>
   /** `taskkill /T /F` on the held root; true only when taskkill reports the tree terminated. */
   terminateWindowsTree?: (rootPid: number) => Promise<boolean>
+  /** Kernel job termination when a Windows job owns the tree across root exit; true once terminated. */
+  terminateOwnedWindowsTree?: () => boolean | Promise<boolean>
 }
 
 export type ClaudeChildTreeReaper = {
@@ -199,25 +200,6 @@ export function createClaudeChildTreeReaper(
     }
   }
 
-  async function judgeWindowsTree(rootPid: number): Promise<DescendantTreeVerdict> {
-    if (exited()) {
-      // The root's pid left with it, so its tree can no longer be addressed.
-      return 'unverifiable'
-    }
-    const terminateTree =
-      deps.terminateWindowsTree ??
-      ((pid: number) => terminateWindowsProcessTree(pid, { site: deps.site }))
-    const terminated = await terminateTree(rootPid).catch(() => false)
-    killDelivered ||= terminated
-    try {
-      terminateClaudeRoot({ child, exited })
-    } catch {
-      // Exact-root cleanup cannot retract successful tree termination.
-    }
-    // Only taskkill's clean exit reports the whole tree terminated.
-    return terminated ? 'exited' : 'unverifiable'
-  }
-
   async function judgeTree(): Promise<DescendantTreeVerdict> {
     const killRoot = (): void => {
       if (!exited()) {
@@ -232,7 +214,16 @@ export function createClaudeChildTreeReaper(
       forcedReapAttempted = true
     }
     if (!snapshots) {
-      return judgeWindowsTree(rootPid)
+      const windowsResult = await judgeClaudeWindowsTree({
+        child,
+        rootPid,
+        site: deps.site,
+        exited,
+        terminateWindowsTree: deps.terminateWindowsTree,
+        terminateOwnedWindowsTree: deps.terminateOwnedWindowsTree
+      })
+      killDelivered ||= windowsResult.killDelivered
+      return windowsResult.verdict
     }
     await captureOnce()
     if (!snapshot) {

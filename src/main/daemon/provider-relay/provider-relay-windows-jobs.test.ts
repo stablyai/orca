@@ -202,4 +202,28 @@ describe('Windows relay job lifetime', () => {
     await flushMicrotasks()
     expect([state.released, state.terminated]).toEqual([0, 1])
   })
+
+  it('proves terminateTree only for owned jobs that actually terminated, not released or unassigned ones', async () => {
+    const unassigned = makeHarness({ closeRequested: true })
+    unassigned.job.unassigned = true
+    unassigned.relays.set('r-unassigned', unassigned.relay)
+    unassigned.jobs.adopt('r-unassigned', unassigned.job, unassigned.managed, () => {})
+    expect(await unassigned.jobs.terminateTree('r-unassigned')).toBe(false)
+
+    const natural = makeHarness({ closeRequested: false })
+    natural.relays.set('r-natural', natural.relay)
+    natural.jobs.adopt('r-natural', natural.job, natural.managed, () => {})
+    natural.relay.live = false
+    natural.exited.resolve()
+    await flushMicrotasks()
+    expect(await natural.jobs.terminateTree('r-natural')).toBe(false)
+
+    const closed = makeHarness({ closeRequested: true })
+    closed.relays.set('r-closed', closed.relay)
+    closed.jobs.adopt('r-closed', closed.job, closed.managed, () => {})
+    expect(await closed.jobs.terminateTree('r-closed')).toBe(true)
+    expect(await closed.jobs.terminateTree('r-closed')).toBe(true)
+    closed.jobs.retire('r-closed')
+    expect(await closed.jobs.terminateTree('r-closed')).toBe(false)
+  })
 })
