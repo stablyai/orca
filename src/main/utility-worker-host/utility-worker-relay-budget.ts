@@ -13,7 +13,7 @@ type Held = {
   followers: (() => void)[]
 }
 
-type HeldQueue = { items: Held[]; head: number }
+type HeldQueue = { items: (Held | undefined)[]; head: number }
 
 /**
  * Holds serialized worker replies in the utility process, outside main's heap, while main has more
@@ -204,8 +204,12 @@ export class UtilityWorkerRelayBudget {
     if (queue) {
       this.workerHeld.delete(id)
       for (let i = queue.head; i < queue.items.length; i += 1) {
-        for (const send of queue.items[i]!.followers) {
-          send()
+        const entry = queue.items[i]
+        queue.items[i] = undefined
+        if (entry) {
+          for (const send of entry.followers) {
+            send()
+          }
         }
       }
     }
@@ -243,11 +247,16 @@ export class UtilityWorkerRelayBudget {
     }
     const limit = this.workerLimit.get(id) ?? Infinity
     while (this.workerHeld.get(id) === queue && queue.head < queue.items.length) {
-      const next = queue.items[queue.head]!
+      const next = queue.items[queue.head]
+      if (!next) {
+        queue.head += 1
+        continue
+      }
       const workerOut = this.workerOutstanding.get(id) ?? 0
       if (workerOut > 0 && workerOut + next.bytes.byteLength > limit) {
         break
       }
+      queue.items[queue.head] = undefined
       queue.head += 1
       this.send(next.id, next.bytes)
       for (const send of next.followers) {
