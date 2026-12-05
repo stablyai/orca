@@ -69,7 +69,8 @@ export function refreshMissingTrackedWorktreeAliases(
   trackedWorktreeIds: Iterable<string>,
   attributedPorts: readonly AttributedListeningPort[],
   freshlyResolvedPaths: ReadonlySet<string>,
-  now = Date.now()
+  now = Date.now(),
+  timeoutMs?: number
 ): Promise<{ aliasChanged: boolean; complete: boolean }> {
   return refreshMissingTrackedWorktreeAliasesWithRealpath(
     snapshot,
@@ -77,7 +78,8 @@ export function refreshMissingTrackedWorktreeAliases(
     attributedPorts,
     freshlyResolvedPaths,
     normalizeComparablePath,
-    now
+    now,
+    timeoutMs
   )
 }
 

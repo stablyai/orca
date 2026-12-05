@@ -163,33 +163,22 @@ export async function resolveCachedWorkspacePortProbesWithRealpath(
   }
 }
 
-/** Re-check cached aliases for tracked URL worktrees that lost all attributed ports while an unowned metadata port exists. */
+/** Re-check cached aliases for tracked URL worktrees before reconciliation so repointed symlinks do not misattribute or evict URLs. */
 export async function refreshMissingTrackedWorktreeAliasesWithRealpath(
   snapshot: WorkspacePortProbeSnapshot,
   trackedWorktreeIds: Iterable<string>,
   attributedPorts: readonly { port: RawListeningPort; owner: WorkspacePortOwner | undefined }[],
   freshlyResolvedPaths: ReadonlySet<string>,
   normalizeComparablePath: (input: string) => string,
-  now = Date.now()
+  now = Date.now(),
+  timeoutMs = REALPATH_TIMEOUT_MS
 ): Promise<{ aliasChanged: boolean; complete: boolean }> {
-  const hasUnownedMetadataPort = attributedPorts.some(
-    ({ port, owner }) => !owner && Boolean(port.cwd || port.commandLine)
-  )
-  if (!hasUnownedMetadataPort) {
+  if (!attributedPorts.some(({ port }) => Boolean(port.cwd || port.commandLine))) {
     return { aliasChanged: false, complete: true }
-  }
-  const attributedWorktrees = new Set<string>()
-  for (const { owner } of attributedPorts) {
-    if (owner) {
-      attributedWorktrees.add(owner.worktreeId)
-    }
   }
   const stalePaths: string[] = []
   const seen = new Set<string>()
   for (const worktreeId of trackedWorktreeIds) {
-    if (attributedWorktrees.has(worktreeId)) {
-      continue
-    }
     const workspacePath = snapshot.getPathForWorktreeId(worktreeId)
     if (!workspacePath || freshlyResolvedPaths.has(workspacePath) || seen.has(workspacePath)) {
       continue
@@ -202,8 +191,9 @@ export async function refreshMissingTrackedWorktreeAliasesWithRealpath(
   }
   let aliasChanged = false
   let complete = true
-  const deadline = Date.now() + REALPATH_TIMEOUT_MS
-  await withTimeout(
+  const refreshedPaths = new Set<string>()
+  const deadline = Date.now() + timeoutMs
+  const finished = await withTimeout(
     mapWithConcurrency(stalePaths, 2, async (workspacePath) => {
       if (Date.now() >= deadline) {
         complete = false
@@ -211,6 +201,7 @@ export async function refreshMissingTrackedWorktreeAliasesWithRealpath(
       }
       const resolved = await observeRealpath(workspacePath, deadline, normalizeComparablePath)
       if (resolved !== undefined) {
+        refreshedPaths.add(workspacePath)
         if (snapshot.recordAlias(workspacePath, resolved, now)) {
           aliasChanged = true
         }
@@ -218,9 +209,12 @@ export async function refreshMissingTrackedWorktreeAliasesWithRealpath(
         snapshot.invalidateAlias(workspacePath)
         complete = false
       }
-    }),
+    }).then(() => true),
     Math.max(0, deadline - Date.now()),
-    []
+    false
   )
-  return { aliasChanged, complete: complete && stalePaths.every((p) => snapshot.aliases.has(p)) }
+  if (!finished) {
+    complete = false
+  }
+  return { aliasChanged, complete: complete && stalePaths.every((p) => refreshedPaths.has(p)) }
 }

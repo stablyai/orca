@@ -14,6 +14,7 @@ import { AdvertisedUrlWatcher } from './advertised-url-watcher'
 import {
   attributePortsToWorkspaces,
   reconcileAdvertisedUrls,
+  refreshMissingTrackedWorktreeAliases,
   resolveCachedWorkspacePortProbes,
   resolveWorkspacePortProbes
 } from './local-workspace-port-attribution'
@@ -231,16 +232,22 @@ describe('workspace-port-probe-cache', () => {
         expect(attributed[0]?.owner?.repoId).toBe(`repo-${count}`)
       }
 
-      // Repointing a symlink for a tracked advertised URL must refresh that alias instead of evicting.
+      // Repointing a symlink beneath another tracked workspace (nested parent) must still refresh and preserve the URL.
       const store = createStore()
+      const parentWorkspace = join(workDir, 'parent-ws')
       const targetA = join(workDir, 'tracked-a')
-      const targetB = join(workDir, 'tracked-b')
+      const targetB = join(parentWorkspace, 'tracked-b')
       const trackedLink = join(workDir, 'tracked-link')
+      mkdirSync(parentWorkspace, { recursive: true })
       mkdirSync(targetA, { recursive: true })
       mkdirSync(targetB, { recursive: true })
       symlinkSync(targetA, trackedLink)
       store.addRepo(makeRepo({ id: 'repo-tracked', path: workDir }))
+      const parentId = `repo-tracked::${parentWorkspace}`
       const worktreeId = `repo-tracked::${trackedLink}`
+      store.setWorktreeMeta(hostWorktreeTarget({ id: parentId, hostId: 'local' }), {
+        displayName: 'Parent'
+      })
       store.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId: 'local' }), {
         displayName: 'Tracked'
       })
@@ -274,6 +281,22 @@ describe('workspace-port-probe-cache', () => {
         owner: { worktreeId }
       })
       expect(watcher.lookup(worktreeId, 5173, 777)?.origin).toBe('http://tracked.local:5173')
+
+      // A timed-out refresh must report complete: false even when a prior cached alias exists.
+      const timedOutRefresh = await refreshMissingTrackedWorktreeAliases(
+        snapshot,
+        [worktreeId],
+        [
+          {
+            port: { host: '127.0.0.1', port: 5173, pid: 777, cwd: realpathSync(targetB) },
+            owner: undefined
+          }
+        ],
+        new Set(),
+        2_000,
+        0
+      )
+      expect(timedOutRefresh.complete).toBe(false)
     }
   )
 
