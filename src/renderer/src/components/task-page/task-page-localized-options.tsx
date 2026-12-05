@@ -17,6 +17,11 @@ import {
 import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
 import type { GitLabMRInvolvement } from '../../../../shared/gitlab/gitlab-types'
 import type { GitHubPRStateChip, GitHubPRWhoChip } from './github/listing/task-page-pr-chips'
+import {
+  GITHUB_PR_GROUP_BY_OPTIONS,
+  type GitHubPRGroupBy
+} from './github/listing/github-pr-list-view-storage'
+import type { GitHubPRLane } from '../../../../shared/github/pull-requests/lanes/pull-request-lane'
 import type { TaskProvider } from '../../../../shared/work-items/task-providers'
 import type { TaskViewPresetId } from '../../../../shared/ui-chrome/ui-chrome-types'
 
@@ -123,6 +128,25 @@ export const getGitHubPRWhoChips = createLocalizedCatalog(
     }
   ]
 )
+
+export const getGitHubPRGroupOptions = createLocalizedCatalog(
+  (): { id: GitHubPRGroupBy; label: string }[] => {
+    const labels: Record<GitHubPRGroupBy, string> = {
+      none: translate('auto.components.TaskPage.50387522d7', 'No grouping'),
+      lane: translate('auto.components.TaskPage.prGroupByLane', 'Lane')
+    }
+    return GITHUB_PR_GROUP_BY_OPTIONS.map((id) => ({ id, label: labels[id] }))
+  }
+)
+
+export const getGitHubPRLaneLabels = createLocalizedCatalog((): Record<GitHubPRLane, string> => ({
+  your_review: translate('auto.components.TaskPage.prLaneYourReview', 'Your review'),
+  needs_attention: translate('auto.components.TaskPage.prLaneNeedsAttention', 'Needs attention'),
+  ready_to_merge: translate('auto.components.TaskPage.prLaneReadyToMerge', 'Ready to merge'),
+  waiting: translate('auto.components.TaskPage.prLaneWaiting', 'Waiting'),
+  draft: translate('auto.components.TaskPage.054bf695cc', 'Draft'),
+  other: translate('auto.components.TaskPage.prLaneOther', 'Other')
+}))
 
 export const getSourceOptions = createLocalizedCatalog((): SourceOption[] => [
   {
