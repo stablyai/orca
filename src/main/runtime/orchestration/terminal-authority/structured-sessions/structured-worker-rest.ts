@@ -6,7 +6,8 @@ import { agentSessionRestValid } from '../../../../../shared/agent-session/lifec
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { RunningStructuredSession } from '../../addressing/session-lineage/structured-session-lineage'
 import { structuredWorkerAddressable } from './structured-worker-custody'
-import type { StructuredWorkerHold } from './structured-worker-authority'
+import { holdStructuredWorker, type StructuredWorkerHold } from './structured-worker-authority'
+import type { StructuredWorkerIdentity } from './structured-worker-identity'
 
 type ProcessStatus = 'live' | 'exited' | 'unverifiable'
 
@@ -38,4 +39,12 @@ export function heldStructuredWorkerAsleep(
     agentSessionRestValid(hold.running.record) &&
     !!db?.getWorkerTerminalResourceByHandle?.(hold.identity.handle)
   )
+}
+
+/** For a caller that proved the process exited and holds only the worker's identity. */
+export function structuredWorkerIdentityAsleep(
+  identity: StructuredWorkerIdentity,
+  db: OrchestrationDb | null | undefined
+): boolean {
+  return heldStructuredWorkerAsleep('exited', holdStructuredWorker(identity, db), db)
 }

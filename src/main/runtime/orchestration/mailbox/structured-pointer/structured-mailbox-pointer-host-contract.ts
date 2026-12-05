@@ -41,6 +41,8 @@ export type StructuredMailboxPointerHost = {
     stillOwed: () => boolean
     /** Restored mail to it is refused at admission unless an agent is attached and answering. */
     mailboxHandle?: string
+    /** Re-read at admission: restored mail may still wake a held worker asleep for inactivity. */
+    wakesRestedWorker?: () => boolean
     /** The chat's journal has it: called as admission returns, before any wait for the agent. */
     admitted?: () => void
   }) => Promise<StructuredPointerSendOutcome>

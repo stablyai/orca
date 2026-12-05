@@ -3,7 +3,7 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { RunningStructuredSession } from '../../addressing/session-lineage/structured-session-lineage'
 import { structuredWorkerAsleep } from './structured-worker-rest'
 
-const custody = vi.hoisted(() => ({ addressable: true as boolean | null }))
+const custody = vi.hoisted((): { addressable: boolean | null } => ({ addressable: true }))
 vi.mock('./structured-worker-custody', () => ({
   structuredWorkerAddressable: () => custody.addressable
 }))
@@ -11,7 +11,7 @@ vi.mock('./structured-worker-custody', () => ({
 const HANDLE = 'structworker_0123456789abcdef'
 
 function running(view: { currentFence: number; ownerFence: number | null; rested: boolean }) {
-  return {
+  const session = {
     sessionId: 'session-asleep',
     lineage: ['session-asleep'],
     record: {
@@ -22,18 +22,21 @@ function running(view: { currentFence: number; ownerFence: number | null; rested
         deathEvidence: view.ownerFence === null ? null : { ownerFence: view.ownerFence }
       }
     }
-  } as unknown as RunningStructuredSession
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a session view with only the rest facts and identity the overlay reads.
+  return session as unknown as RunningStructuredSession
 }
 
 function database(row: unknown) {
   const reads: string[] = []
-  const db = {
+  const fake = {
     getWorkerTerminalResourceByHandle: (handle: string) => {
       reads.push(handle)
       return row
     }
-  } as unknown as OrchestrationDb
-  return { db, reads }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a database with only the custody row read the overlay makes.
+  return { db: fake as unknown as OrchestrationDb, reads }
 }
 
 const ROW = { terminal_handle: HANDLE, ownership_state: 'owned', release_state: 'active' }

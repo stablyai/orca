@@ -1,5 +1,6 @@
 // Replace a chat's agent the chat outgrew: before a send's handover, or after an account switch.
 
+import type { StructuredAgentSessionStopEnding } from '../termination/structured-agent-session-host-stop-event'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type {
@@ -89,7 +90,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   retainedWork: (sessionId: string, continuingId?: string) => RetirementDeps['work']
   readStopping: StructuredAgentSessionClientDelivery['readStopping']
-  stopOutgrownAgent: (sessionId: string, onlyIf?: () => boolean) => Promise<void>
+  stopOutgrownAgent: (sessionId: string, ending: StructuredAgentSessionStopEnding) => Promise<void>
 }): StructuredAgentSessionOutgrownRetirement {
   const { deps, sessions } = input
   const { launchTools } = deps
@@ -121,7 +122,13 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
             mode !== session?.child?.permissionMode),
       stopAgent: (sessionId, onlyIf) => {
         deps.store.requireWritableRecord(sessionId)
-        return input.stopOutgrownAgent(sessionId, onlyIf)
+        // It owes no work and its turn ended: a rest for inactivity, so the chat reads as sleeping.
+        return input.stopOutgrownAgent(sessionId, {
+          cause: 'evict',
+          resting: true,
+          restMark: 'inactivity',
+          ...(onlyIf ? { onlyIf } : {})
+        })
       },
       ...childAccountReads(deps, sessionId),
       launchToolsChanged: async () => {

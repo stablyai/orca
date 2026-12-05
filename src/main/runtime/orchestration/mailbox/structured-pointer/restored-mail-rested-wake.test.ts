@@ -3,19 +3,28 @@ import { restedWorkerWakeEligible } from './restored-mail-rested-wake'
 import { createRuntimeRestoredMailRedrive } from '../notifications/restored-mail-redrive'
 
 // One session per case: its record, its process verdict and the chat its mailbox's custody names.
-const state = vi.hoisted(() => ({
-  record: undefined as unknown,
-  process: 'exited' as 'live' | 'exited' | 'unverifiable',
-  custody: 'session-asleep' as string | null,
+type CaseState = {
+  record: unknown
+  process: 'live' | 'exited' | 'unverifiable'
+  custody: string | null
+  running: boolean
+}
+const state = vi.hoisted((): CaseState => ({
+  record: undefined,
+  process: 'exited',
+  custody: 'session-asleep',
   running: false
 }))
 
-vi.mock('../../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
-  getStructuredAgentSessionHost: () => ({
-    agentRunning: () => state.running,
-    deps: { store: { getRecord: () => state.record } }
+vi.mock(
+  '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry',
+  () => ({
+    getStructuredAgentSessionHost: () => ({
+      agentRunning: () => state.running,
+      deps: { store: { getRecord: () => state.record } }
+    })
   })
-}))
+)
 vi.mock('../../terminal-authority/structured-sessions/structured-worker-authority', () => ({
   observeStructuredSession: () => ({ status: state.process })
 }))
@@ -26,10 +35,12 @@ vi.mock('../routing/structured-session-mail-target', () => ({
 
 const WORKER = 'structworker_0123456789abcdef'
 
-function restedRecord(fences: { runtimeFence: number; ownerFence: number } = {
-  runtimeFence: 8,
-  ownerFence: 7
-}) {
+function restedRecord(
+  fences: { runtimeFence: number; ownerFence: number } = {
+    runtimeFence: 8,
+    ownerFence: 7
+  }
+) {
   return {
     restedAt: { at: 1, ownerFence: 7, releasedFence: 8 },
     lease: {
@@ -60,7 +71,11 @@ describe('which restored mail wakes a sleeping chat', () => {
   it('never wakes a coordinator, a session address or any other non-worker mailbox', () => {
     expect(restedWorkerWakeEligible('run:run_1', 'session-asleep', null)).toBe(false)
     expect(
-      restedWorkerWakeEligible('orca_session_id:11111111-1111-4111-8111-111111111111', 'session-asleep', null)
+      restedWorkerWakeEligible(
+        'orca_session_id:11111111-1111-4111-8111-111111111111',
+        'session-asleep',
+        null
+      )
     ).toBe(false)
     expect(restedWorkerWakeEligible('term_1', 'session-asleep', null)).toBe(false)
   })
@@ -90,9 +105,10 @@ describe('restored mail redrive', () => {
       hasDb: () => true,
       closedForQuit: () => false,
       resolveTarget: (handle) =>
-        handle === 'run:run_1' ? { sessionId: 'session-coordinator' } : { sessionId: 'session-asleep' },
-      restedWorker: (handle, sessionId) =>
-        restedWorkerWakeEligible(handle, sessionId, null, true),
+        handle === 'run:run_1'
+          ? { sessionId: 'session-coordinator' }
+          : { sessionId: 'session-asleep' },
+      restedWorker: (handle, sessionId) => restedWorkerWakeEligible(handle, sessionId, null, true),
       deliver: (handle) => {
         delivered.push(handle)
       },

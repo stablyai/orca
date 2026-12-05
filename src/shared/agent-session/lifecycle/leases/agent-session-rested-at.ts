@@ -11,11 +11,16 @@ const isFenceValue = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
 export function isAgentSessionRestedAt(value: unknown): value is AgentSessionRestedAt {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false
-  }
-  const rest = value as Record<string, unknown>
-  return isFenceValue(rest.at) && isFenceValue(rest.ownerFence) && isFenceValue(rest.releasedFence)
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'at' in value &&
+    'ownerFence' in value &&
+    'releasedFence' in value &&
+    isFenceValue(value.at) &&
+    isFenceValue(value.ownerFence) &&
+    isFenceValue(value.releasedFence)
+  )
 }
 
 /** The facts a rest's validity reads, as the conversation view carries them. */

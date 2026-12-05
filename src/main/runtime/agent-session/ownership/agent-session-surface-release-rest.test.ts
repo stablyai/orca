@@ -32,9 +32,9 @@ function release(record: AgentSessionRecord, rested?: true): AgentSessionRecord 
 
 /** Through the row codec, as a restart or another build reads it. */
 function stored(record: AgentSessionRecord): AgentSessionRecord {
-  return decodePersistedAgentSessionRecord(
-    JSON.parse(JSON.stringify(encodeAgentSessionRecord(record)))
-  ).record as AgentSessionRecord
+  const row = JSON.parse(JSON.stringify(encodeAgentSessionRecord(record)))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a row this build just encoded decodes to a full record.
+  return decodePersistedAgentSessionRecord(row).record as AgentSessionRecord
 }
 
 describe('a rest recorded beside its release', () => {
@@ -68,7 +68,10 @@ describe('a rest recorded beside its release', () => {
   it('goes stale once any later owner moves the lease, even from a build that keeps the field unread', () => {
     const rested = stored(release(liveAt(7), true))
     // An older build resumes it at a higher fence; it does not know the field and keeps it.
-    const oldBuildOwner = stored({ ...rested, lease: agentSessionLeaseFixture({ runtimeFence: 9 }) })
+    const oldBuildOwner = stored({
+      ...rested,
+      lease: agentSessionLeaseFixture({ runtimeFence: 9 })
+    })
     expect(oldBuildOwner.restedAt).toEqual(rested.restedAt)
     expect(agentSessionRecordRestValid(oldBuildOwner)).toBe(false)
     // That owner then dies unexpectedly; its release names its own fence, not the rest's.
