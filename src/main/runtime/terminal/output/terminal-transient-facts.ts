@@ -142,6 +142,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
       leaf.tailPendingAnsi = ''
     }
     this.oscTitleScanTailByPtyId.delete(ptyId)
+    this.clearPtyEscapeTail(ptyId)
     this.osc7ScanTailByPtyId.delete(ptyId)
     this.agentStatusOscProcessorsByPtyId.delete(ptyId)
     this.disposeHeadlessTerminal(ptyId)
@@ -176,7 +177,8 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
       ...(options.replay ? { replay: true } : {}),
       ...this.resolveTerminalSideEffectAttribution(ptyId)
     }
-    if (this.terminalSideEffectLocalConsumerAvailable) {
+    // The window's own feed carries no teammate's own terminal.
+    if (this.terminalSideEffectLocalConsumerAvailable && this.isOwnerPtyId(ptyId)) {
       try {
         this.onTerminalSideEffects?.(batch)
       } catch (err) {

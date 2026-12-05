@@ -6,6 +6,8 @@ import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-poi
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
+import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
+import type { EscalationRetryConditions } from '../notifications/mail-pointer-repoint-scheduler'
 /** What the structured mailbox lane needs from a chat host: ordinary sends, and reads of what became of them. */
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredSendAnswer as StructuredMailSendState } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
@@ -37,6 +39,10 @@ export type StructuredMailboxPointerHost = {
     body: AgentJournalMessageItem
     /** Rechecked at admission: the mail may have been taken, or its owner changed, while the send waited. */
     stillOwed: () => boolean
+    /** Restored mail to it is refused at admission unless an agent is attached and answering. */
+    mailboxHandle?: string
+    /** The chat's journal has it: called as admission returns, before any wait for the agent. */
+    admitted?: () => void
   }) => Promise<StructuredPointerSendOutcome>
   observe: (sessionId: string, operationId: string) => Promise<StructuredMailSendState>
   observeMail?: (attempt: JournalMailAttempt) => Promise<JournalMailObservation>
@@ -44,6 +50,9 @@ export type StructuredMailboxPointerHost = {
   wakeQueue: (sessionId: string) => void
   /** Delete a waiting card and report its actual withdrawal or handoff outcome. */
   withdraw: (sessionId: string, operationId: string) => Promise<StructuredMailSendState>
+  /** A send would start a turn now: nothing running and nothing holding the queue. False when that
+   *  can't be read. */
+  idle?: (sessionId: string) => Promise<boolean>
   /** Current lease fence; `null` when no record backs the session any more. */
   currentFence: (sessionId: string) => number | null
   /** Coalesced journal publications of a session; returns the unsubscribe. */
@@ -77,12 +86,21 @@ export type StructuredMailReportItem = (
   message: MessageRow
 ) => Promise<BotItemReportFact | null>
 
+/** The owning bot of an Orca-authored item-mail message, read synchronously from persisted payload metadata; null when absent. */
+export type StructuredMailItemOwner = (message: MessageRow) => BotItemOwner | null
+
 export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationMessageWaiter> = {
   getDb: () => OrchestrationDb | null
   getMessageWaiters: (mailboxHandle: string) => ReadonlySet<TWaiter> | undefined
   /** Resolve dispatch or direct-worker mail to its session; null delegates to the PTY lane. */
   resolveStructuredTarget: (mailboxHandle: string) => StructuredPointerTarget | null
   redeliver?: (mailboxHandle: string) => void
+  escalationAdmission?: (
+    messageId: string,
+    mailbox: string,
+    admitted: boolean,
+    conditions?: EscalationRetryConditions
+  ) => void
   /** Whether nothing can own the mailbox again; read from the database unless a test supplies it. */
   mailboxEnded?: (mailboxHandle: string) => boolean
   /** Why no chat resolves a mailbox; read from the database unless a test supplies it. */
@@ -93,6 +111,8 @@ export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationM
   replyFollowUp?: StructuredMailFollowUp
   /** The item a finished worker's report names, read at each delivery. */
   reportItem?: StructuredMailReportItem
+  /** The owning bot of Orca-authored item mail, read at each delivery. */
+  itemOwner?: StructuredMailItemOwner
   /** The chat's bound conversation and whether its answer to this mail lands there; null if unbound. */
   conversationPlace?: (sessionId: string, from: AgentMessageSource) => ChatMailPlace | null
   /** What Orca calls a sender now, snapshotted onto the message; null when it has no name. */

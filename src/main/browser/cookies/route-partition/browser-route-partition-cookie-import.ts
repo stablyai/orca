@@ -9,6 +9,10 @@ import {
 import { detectInstalledBrowsers, selectBrowserProfile } from '../sources/browser-cookie-detection'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import {
+  isBrowserRoutePartitionRetiring,
+  waitForBrowserRoutePartitionRetirement
+} from '../../routing/partitions/browser-route-partition-retirement-gate'
 
 export type RouteCookieImportSource = {
   importInto: (partition: string) => Promise<BrowserCookieImportResult>
@@ -43,14 +47,20 @@ export async function importIntoRoutePartition(
   if ('reason' in source) {
     return source
   }
-  let partition: string | null
-  try {
-    partition = destination.bindPartition()
-  } catch (error) {
-    return { ok: false, reason: errorMessage(error) }
-  }
-  if (partition === null) {
-    return destination.routeChanged(null)
+  let partition: string | null = null
+  for (;;) {
+    try {
+      partition = destination.bindPartition()
+    } catch (error) {
+      return { ok: false, reason: errorMessage(error) }
+    }
+    if (partition === null) {
+      return destination.routeChanged(null)
+    }
+    if (!isBrowserRoutePartitionRetiring(partition)) {
+      break
+    }
+    await waitForBrowserRoutePartitionRetirement(partition)
   }
   // Saved session cookies go back first, or the next page's restore would overwrite the import.
   const { restoreBrowserRoutePartitionSessionCookies } =

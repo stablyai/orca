@@ -1,4 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react'
+import type { ToastContent } from '../components/feedback/toast-content'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { recomputeOn } from '../hooks/recompute-on'
 import { useFocusEffect } from 'expo-router'
 import type { AgentMessageSource } from '../../../src/shared/agent-session/journal/agent-session-message-source'
@@ -17,7 +19,7 @@ export function useMobileAgentMessageNavigation(
   client: RpcClient | null,
   navigate: (worktreeId: string, paneKey: string) => void,
   sourceKey: string,
-  showToast: (message: string, duration?: number) => void,
+  showToast: (toast: string | ToastContent, duration?: number) => void,
   {
     worktreeId,
     activeSessionTabIdRef,
@@ -33,6 +35,8 @@ export function useMobileAgentMessageNavigation(
     | 'pendingSelectionRef'
   >
 ) {
+  // A chat only a newer Orca on this computer reopens says so as the shared update line.
+  const hostUpdate = useHostUpdateToast()
   const scope = useRef<{ active: boolean; attempt?: { key: string } }>({ active: false })
   useFocusEffect(
     useMemo(
@@ -86,12 +90,17 @@ export function useMobileAgentMessageNavigation(
       const failure = (outcome: StructuredSessionOpenFailure) => {
         if (current()) {
           showToast(
-            mobileStructuredSessionOpenMessage(
-              outcome.reason,
-              sender.name ?? '',
-              outcome.surface,
-              outcome.workspaceKind
-            ),
+            {
+              message: mobileStructuredSessionOpenMessage(
+                outcome.reason,
+                sender.name ?? '',
+                outcome.surface,
+                outcome.workspaceKind,
+                hostUpdate.message
+              ),
+              // Only an update reopens it: the shared notice's Update.
+              action: outcome.reason === 'unsupported' ? hostUpdate.action : null
+            },
             3000
           )
         }
@@ -154,6 +163,7 @@ export function useMobileAgentMessageNavigation(
     },
     [
       client,
+      hostUpdate,
       navigate,
       showToast,
       worktreeId,

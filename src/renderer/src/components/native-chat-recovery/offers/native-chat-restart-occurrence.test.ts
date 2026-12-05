@@ -3,6 +3,7 @@ import type { ResumeCandidate } from '../tree/native-chat-resume-on-restart-grou
 import type { RestartContinuationBatchResult } from '../runs/native-chat-restart-continuation-chunks'
 import type * as HostOffer from './native-chat-restart-host-offer'
 import type * as Chunks from '../runs/native-chat-restart-continuation-chunks'
+import { startRestartContinue } from './native-chat-restart-action-turn'
 
 const sent: string[][] = []
 let reply: (result: RestartContinuationBatchResult) => void = () => {}
@@ -23,7 +24,11 @@ const dismissed: (readonly string[] | undefined)[] = []
 let dismissReply: () => void = () => {}
 vi.mock('./native-chat-restart-host-offer', async (actual) => ({
   ...(await actual<typeof HostOffer>()),
-  readRestartHostOffer: async () => ({ candidates: offered, failed: [], available: true }),
+  readRestartHostOffer: async () => ({
+    candidates: offered,
+    failed: [],
+    available: true
+  }),
   dismissRestartHostOffer: (_target: unknown, ids?: readonly string[]) => {
     dismissed.push(ids)
     return new Promise((resolve) => {
@@ -32,7 +37,10 @@ vi.mock('./native-chat-restart-host-offer', async (actual) => ({
   }
 }))
 vi.mock('./native-chat-remote-restart-offer', () => ({
-  createRemoteRestartOfferLifecycle: () => ({ dispose: () => {}, observeRuntimeStatus: () => {} }),
+  createRemoteRestartOfferLifecycle: () => ({
+    dispose: () => {},
+    observeRuntimeStatus: () => {}
+  }),
   readDesktopCreatedChatIds: async () => new Set<string>()
 }))
 vi.mock('./native-chat-resume-offered-chat-watch', () => ({
@@ -213,5 +221,46 @@ it('lets a waiting launch action return when the occurrence is disposed', async 
   const launch = store.continueNativeChatRestartOffer(['a'], 'launch', [chat('a')])
   store.dispose()
   await launch
+  expect(sent).toEqual([])
+})
+
+it('reports a Resume refused while a dismissal holds the turn with no running row', async () => {
+  const store = await occurrence()
+  const dismissal = store.dismissNativeChatRestartOffer(['b'])
+  expect(store.getNativeChatRestartRun()).toBeNull()
+  expect(startRestartContinue(store, ['a'])).toBe('busy')
+  expect(sent).toEqual([])
+  dismissReply()
+  await dismissal
+  // Refused, not queued: nothing is sent once the dismissal settles.
+  await Promise.resolve()
+  expect(sent).toEqual([])
+  store.dispose()
+})
+
+it('accepts an idle Resume exactly once and refuses another while it is in flight', async () => {
+  const store = await occurrence()
+  expect(startRestartContinue(store, ['a'])).toBe('accepted')
+  expect(sent).toEqual([['a']])
+  expect(startRestartContinue(store, ['a'])).toBe('busy')
+  expect(startRestartContinue(store, ['b'])).toBe('busy')
+  expect(sent).toEqual([['a']])
+  reply({
+    attempted: ['a'],
+    continued: [{ sessionId: 'a', outcome: 'continued' }],
+    skipped: new Set()
+  })
+  await vi.waitFor(() => expect(store.getNativeChatRestartRun()?.inFlight).toBeFalsy())
+  expect(startRestartContinue(store, ['b'])).toBe('accepted')
+  expect(sent).toEqual([['a'], ['b']])
+  reply({ attempted: ['b'], continued: [], skipped: new Set() })
+  store.dispose()
+})
+
+it('has nothing to send for an empty selection and refuses a disposed occurrence', async () => {
+  const store = await occurrence()
+  expect(startRestartContinue(store, [])).toBe('gone')
+  store.dispose()
+  expect(startRestartContinue(store, ['a'])).toBe('busy')
   expect(sent).toEqual([])
 })

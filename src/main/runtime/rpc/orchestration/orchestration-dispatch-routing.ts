@@ -81,7 +81,10 @@ export class OrchestrationDispatchRouting {
     const needsFallbackCallerFingerprint =
       !context.authenticatedCallerFingerprint &&
       !legacyCoordinator &&
-      (request.method.startsWith('orchestration.federation') || durableMutation)
+      (request.method.startsWith('orchestration.federation') ||
+        (durableMutation &&
+          request.method !== 'agent.send' &&
+          request.orchestrationContractVersion !== ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION))
     const mutations =
       needsMutationExecutor || needsFallbackCallerFingerprint
         ? await this.getOrchestrationMutations()

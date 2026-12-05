@@ -74,7 +74,8 @@ export type AutomationsListPanelProps = {
   onListFilterChange: (filter: AutomationListFilter) => void
   searchCounts: AutomationListSearchCounts
   hostCatalog: AutomationHostCatalogView
-  externalManagersUncheckedNotice: string | null
+  /** "Couldn't check {{host}}", below the host notices; given the toolbar as its focus fallback. */
+  uncheckedHostsLine: (focusFallbackRef: React.RefObject<HTMLElement | null>) => React.ReactNode
   onSelectHost: (filter: AutomationHostFilter) => void
   onRecoverHost: (
     action: AutomationHostRecoveryAction,
@@ -132,7 +133,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     onListFilterChange,
     searchCounts,
     hostCatalog,
-    externalManagersUncheckedNotice,
+    uncheckedHostsLine,
     onSelectHost,
     onRecoverHost,
     sortedListItems,
@@ -338,11 +339,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
           className="mb-2"
         />
         <AutomationHostLoadSummary {...hostCatalog.loadCounts} />
-        {externalManagersUncheckedNotice ? (
-          <p className="pb-2 text-[11px] text-muted-foreground" data-external-managers="unchecked">
-            {externalManagersUncheckedNotice}
-          </p>
-        ) : null}
+        {uncheckedHostsLine(toolbarRef)}
       </div>
       <RailPageBody>
         <RailPageScroll

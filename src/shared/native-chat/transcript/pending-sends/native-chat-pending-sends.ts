@@ -124,7 +124,7 @@ function gluedCandidateRows(
   const newerRowIds = newer.map(
     (entry) => new Set(rowsOf(messagesAfterPendingBoundary(messages, entry)).map((row) => row.id))
   )
-  // Every candidate follows the oldest send, which always starts the run.
+  // Candidates follow the oldest send's boundary; each send's own boundary still gates it.
   return rowsOf(messagesAfterPendingBoundary(messages, oldest)).map((row) => {
     const representablePendingIndices = new Set([0])
     newerRowIds.forEach((ids, index) => {
@@ -309,4 +309,16 @@ export function isPendingMessageId(id: string): boolean {
 
 export function isLaunchPromptMessageId(id: string): boolean {
   return id.startsWith('launch-pending:')
+}
+
+/** Shown before the transcript has it (a pending send or a launch prompt): its id goes away once
+ *  the transcript's own row arrives, whether or not a delivery notice is showing. */
+export function isNativeChatTemporaryUserMessage(
+  message: Pick<NativeChatMessage, 'id' | 'pendingSend'>
+): boolean {
+  return (
+    message.pendingSend !== undefined ||
+    isPendingMessageId(message.id) ||
+    isLaunchPromptMessageId(message.id)
+  )
 }

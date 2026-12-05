@@ -6,7 +6,7 @@ import {
   type DocumentEditDraftOffer
 } from '../../drafts/use-document-edit-draft'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError } from '../../platform/haptics/haptics'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
 import { spacing } from '../../theme/mobile-theme'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -67,9 +67,7 @@ function OfferBar(props: {
     <DocumentEditDraftOfferBar
       {...props}
       bottom={useFilePreviewFloatingBarBottom()}
-      onCopy={() =>
-        void clipboard.writeText(props.offer.content).then(triggerSuccess, triggerError)
-      }
+      onCopy={() => void clipboard.writeText(props.offer.content).catch(triggerError)}
     />
   )
 }

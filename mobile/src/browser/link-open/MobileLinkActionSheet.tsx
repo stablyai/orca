@@ -3,7 +3,7 @@ import { Copy, ExternalLink, Globe } from 'lucide-react-native'
 import { ActionSheetModal, type ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError } from '../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
 // Choices for a tapped web link: Orca's browser on the host, the phone's browser, or the clipboard.
@@ -11,7 +11,7 @@ export function MobileLinkActionSheet(props: {
   url: string
   // Called once the sheet has slid away; the URL stays on screen until then.
   onClose: () => void
-  // Absent where an Orca browser tab cannot open (floating workspace, or a host without streaming).
+  // Absent where an Orca browser tab cannot open (a host without streaming, or an older one in the Floating Workspace).
   openInOrca?: (url: string) => void
 }): React.JSX.Element {
   const { url, onClose, openInOrca } = props
@@ -46,10 +46,7 @@ export function MobileLinkActionSheet(props: {
       icon: Copy,
       onPress: () => {
         void clipboard.writeText(url).then(
-          () => {
-            triggerSuccess()
-            setCopied(true)
-          },
+          () => setCopied(true),
           () => triggerError()
         )
       }

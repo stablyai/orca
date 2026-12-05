@@ -16,6 +16,7 @@ import {
   restoreMobileNativeChatPickedSkills,
   setMobileNativeChatDraftText
 } from '../drafts/mobile-native-chat-draft-store'
+import { recordTerminalInputHistory } from '../../../../terminal/history/terminal-input-history'
 import {
   beginMobileNativeChatOfflineSend,
   queueMobileNativeChatOfflineSend,
@@ -38,6 +39,8 @@ export type MobileNativeChatOfflineQueue = {
   lockReason: MobileNativeChatInputLockReason | null
   /** The composer's lock: a chat waiting on its terminal takes no input; an offline one queues. */
   composerLock: { disabled: boolean; offline: boolean }
+  /** No composer at all: nothing typed now could reach the chat or wait for it. */
+  composerHidden: boolean
   /** The composer's Send: queues while offline or behind earlier queued messages, else sends. */
   send: Send
   sendNow: (id: string) => Promise<boolean>
@@ -119,7 +122,11 @@ export function useMobileNativeChatOfflineQueue(args: {
       const waiting = readMobileNativeChatOfflineSends(scope).length > 0
       // The raw lock, not the settled one: it already holds a send that would type into a bare shell.
       if (!scope || !(holding || waiting || drainingRef.current)) {
-        return send(text, intent)
+        const accepted = await send(text, intent)
+        if (accepted) {
+          recordTerminalInputHistory(text, 'chat')
+        }
+        return accepted
       }
       // A send that carries its own inputs leaves the composer alone; else the composer's chips go with it.
       const own = intent?.queued
@@ -141,6 +148,8 @@ export function useMobileNativeChatOfflineQueue(args: {
         }))
         setMobileNativeChatDraftText(scope, (current) => (current === text ? '' : current))
       }
+      // A queued message is a sent one to the user, so the terminal's History offers it too.
+      recordTerminalInputHistory(text, 'chat')
       return true
     },
     [holding, scope, send]
@@ -211,6 +220,7 @@ export function useMobileNativeChatOfflineQueue(args: {
       disabled: lockReason === 'waiting',
       offline: lockReason === 'disconnected' || lockReason === 'agent-exited'
     },
+    composerHidden: inputLockReason === 'unreachable' || lockReason === 'unreachable',
     send: queueSend,
     sendNow,
     remove,

@@ -1038,7 +1038,8 @@
   color: var(--foreground);
 }
 
-.mermaid-preview {
+.mermaid-preview,
+.carousel-preview {
   padding: 12px 18px;
   border-top: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
 }

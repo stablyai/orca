@@ -23,8 +23,8 @@ export function MobileBrowserClientHostState({
       ? t('browser.clientHost.offlineNamed', '{{device}} is offline', { device })
       : t('browser.clientHost.offline', 'The computer showing this page is offline')
     : device
-      ? t('browser.clientHost.openOnNamed', 'Open on {{device}}', { device })
-      : t('browser.clientHost.openOn', 'Open on another computer')
+      ? t('browser.clientHost.openOnNamed', 'Showing on {{device}}', { device })
+      : t('browser.clientHost.openOn', 'Showing on another computer')
   return (
     <MobileStateView
       icon={Laptop}

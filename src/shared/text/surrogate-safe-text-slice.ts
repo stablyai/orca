@@ -2,11 +2,37 @@
 
 /** Cut to `limit` UTF-16 code units without splitting a trailing surrogate pair. */
 export function sliceAtCodeUnitLimit(value: string, limit: number): string {
+  if (limit <= 0) {
+    return ''
+  }
   if (value.length <= limit) {
     return value
   }
-  const end = limit > 0 && isHighSurrogate(value.charCodeAt(limit - 1)) ? limit - 1 : limit
+  const end = isHighSurrogate(value.charCodeAt(limit - 1)) ? limit - 1 : limit
   return value.slice(0, end)
+}
+
+/** Cut from `start` without stranding a leading low surrogate from a split pair. */
+export function sliceFromCodeUnitStart(value: string, start: number): string {
+  if (start <= 0) {
+    return value
+  }
+  if (start >= value.length) {
+    return ''
+  }
+  const from = isLowSurrogate(value.charCodeAt(start)) ? start + 1 : start
+  return value.slice(from)
+}
+
+/** Keep at most the last `limit` UTF-16 code units without splitting a leading surrogate pair. */
+export function sliceTailAtCodeUnitLimit(value: string, limit: number): string {
+  if (limit <= 0) {
+    return ''
+  }
+  if (value.length <= limit) {
+    return value
+  }
+  return sliceFromCodeUnitStart(value, value.length - limit)
 }
 
 /** Cut to `limit` code units, then append an ellipsis past the limit only when the text was longer. */
@@ -14,8 +40,12 @@ export function ellipsizeCodeUnits(value: string, limit: number): string {
   return value.length > limit ? `${sliceAtCodeUnitLimit(value, limit)}\u2026` : value
 }
 
-function isHighSurrogate(code: number): boolean {
+export function isHighSurrogate(code: number): boolean {
   return code >= 0xd800 && code <= 0xdbff
+}
+
+export function isLowSurrogate(code: number): boolean {
+  return code >= 0xdc00 && code <= 0xdfff
 }
 
 /** At most `limit` code units, cut at the last word break with "…" when it doesn't fit; a single

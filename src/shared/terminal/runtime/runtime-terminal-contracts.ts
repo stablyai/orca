@@ -11,7 +11,6 @@ import type { TerminalExitCause } from '../pty/lifecycle/terminal-exit-cause'
 import type { TerminalPaneLayoutNode } from '../../workspace-layout/terminal-tab-types'
 import type { TerminalAgent } from '../../agent-status/identity/terminal-agent'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
-import type { ChatAgentWatchdogState } from '../../native-chat/agent-presence/chat-agent-watchdog-policy'
 
 export type RuntimeTerminalSummary = {
   handle: string
@@ -58,6 +57,8 @@ export type RuntimeTerminalVisualTerminalNode = {
   tabId: string
   leafId: string
   title: string | null
+  /** A user's name for this pane from the host's saved layout; absent when unset or the host predates it. */
+  paneTitle?: string
   connected: boolean
   active: boolean
 }
@@ -251,15 +252,10 @@ export type RuntimeTerminalSetPaneTitle = {
   title: string | null
 }
 
-export type RuntimeTerminalAgentStatusState = 'working' | 'permission' | 'idle' | null
-
-export type RuntimeTerminalAgentStatus = {
-  handle: string
-  isRunningAgent: boolean
-  status: RuntimeTerminalAgentStatusState
-  /** A chat pane's watchdog verdict; older hosts and non-chat panes omit it. */
-  chatAgent?: ChatAgentWatchdogState
-}
+export type {
+  RuntimeTerminalAgentStatus,
+  RuntimeTerminalAgentStatusState
+} from './runtime-terminal-agent-status'
 
 export type RuntimeTerminalPresentation = 'background' | 'focused'
 
@@ -352,6 +348,7 @@ export type RuntimeTerminalWaitBlockedReason =
   | 'agent-approval-prompt'
   | 'agent-sign-in-prompt'
   | 'agent-startup-menu-prompt'
+  | 'agent-unexpected-composer-text'
 
 export type RuntimeTerminalWait = {
   handle: string

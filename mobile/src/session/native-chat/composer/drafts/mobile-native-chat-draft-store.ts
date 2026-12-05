@@ -313,6 +313,11 @@ export function useMobileNativeChatDraft(draftKey: string | null): string {
   return useSyncExternalStore(subscribe, read, read)
 }
 
+export function useMobileNativeChatDraftHasText(draftKey: string | null): boolean {
+  const read = (): boolean => (draftKey ? /\S/.test(drafts.get(draftKey)?.text ?? '') : false)
+  return useSyncExternalStore(subscribe, read, read)
+}
+
 export type MobileComposerWriter = ((text: string) => boolean) & {
   captureOrigin?: () => (text: string) => boolean
 }

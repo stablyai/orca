@@ -45,6 +45,7 @@ export const DOWNGRADE_DETAIL: Record<AgentLaunchDowngradeReason, string> = {
   agent_without_structured_session: 'this agent has no structured session',
   tui_launch_command: 'it asks to start in a folder other than its workspace',
   structured_sessions_unavailable: 'this runtime does not support structured agent sessions',
+  client_cannot_render_chat: "this client can't show this agent's chats",
   structured_support_unknown: 'the execution host has not established structured session support',
   wsl_execution_runtime: 'this workspace runs under WSL',
   codex_on_windows: 'Codex has no structured session on Windows',

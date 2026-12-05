@@ -5,6 +5,7 @@ import {
 } from '../../react-mounting/task-action-mount-owners'
 import { hookMount, performHookAction } from '../../react-mounting/hook-mount'
 import { observableModel, projectObservable } from '../../react-mounting/observable-model'
+import { stubOpenProjectRow } from '../../react-mounting/open-project-row-model'
 import type {
   MountAdapter,
   MountContext,
@@ -165,6 +166,7 @@ function mountModelHook<Actions>(
   spec: ModelHookSpec<Actions>
 ): MountedOperation {
   const model = observableModel(context, { client: context.client, ...spec.fixture })
+  stubOpenProjectRow(model)
   let actions!: Actions
   const hook = hookMount(() => {
     useTaskActionMountOwners(modules, context, model, spec.fixture, spec.observedFields)

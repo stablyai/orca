@@ -1,4 +1,6 @@
 import { Pressable, Text, View } from 'react-native'
+import { CloudOff } from 'lucide-react-native'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { stylesSheet } from '../../mobile-native-chat-view-styles'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
@@ -22,10 +24,14 @@ export function MobileNativeChatInputLockStatus({
   agentNotice?: MobileNativeChatAgentNotice | null
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
-  const outage = lockReason === 'disconnected' ? hostOutage : null
+  const outage =
+    lockReason === 'disconnected' || lockReason === 'unreachable' || hostOutage?.holdsSends
+      ? hostOutage
+      : null
   // A waiting or offline composer explains itself first; the agent's line takes any other state.
-  const notice = lockReason === 'waiting' || lockReason === 'disconnected' ? null : agentNotice
+  const notice = lockReason === 'waiting' || outage ? null : agentNotice
   const text = lockReason === 'waiting' ? waitingText : (outage?.text ?? notice?.text ?? null)
   const reconnect = outage?.onReconnect
     ? { label: t('common.offline.reconnect', 'Reconnect'), onPress: outage.onReconnect }
@@ -35,6 +41,7 @@ export function MobileNativeChatInputLockStatus({
   return (
     <View>
       <View style={text ? styles.inputLockStatusRow : undefined}>
+        {text && outage?.holdsSends ? <CloudOff size={15} color={colors.textMuted} /> : null}
         <Text style={text ? styles.inputLockStatus : undefined} accessibilityLiveRegion="polite">
           {text}
         </Text>

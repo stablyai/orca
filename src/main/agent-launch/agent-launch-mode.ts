@@ -70,7 +70,7 @@ const BLOCKER_REASON: Record<StructuredNativeChatBlocker, AgentLaunchDowngradeRe
   'project-runtime': 'wsl_execution_runtime',
   'runtime-capability': 'structured_sessions_unavailable',
   'runtime-capability-unknown': 'structured_support_unknown',
-  'client-capability': 'structured_sessions_unavailable'
+  'client-capability': 'client_cannot_render_chat'
 }
 
 const HOST_SUPPORT_REASON: Record<StructuredAgentCreateSupportReason, AgentLaunchDowngradeReason> =

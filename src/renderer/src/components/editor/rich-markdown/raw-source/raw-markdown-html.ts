@@ -7,6 +7,11 @@ import { normalizeMarkdownReferenceLinks } from '../../markdown/source-scanning/
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-source-transport'
 import { matchHtmlSuperscriptLinkSource } from '../citations/rich-markdown-html-superscript-link-source'
+import {
+  hasBacktick,
+  hasClosingFenceSuffix,
+  skipMarkdownLineBreak
+} from '../../../../../../shared/markdown/markdown-fence-scanner'
 
 const INLINE_HTML_PATTERN = /^<!--[\s\S]*?-->|^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
 
@@ -21,6 +26,12 @@ function isEscaped(content: string, index: number): boolean {
 function findLineEnd(content: string, start: number): number {
   const newlineIndex = content.indexOf('\n', start)
   return newlineIndex === -1 ? content.length : newlineIndex
+}
+
+// CRLF leaves a trailing \r that the shared fence scanner never sees.
+function findLineContentEnd(content: string, start: number): number {
+  const lineEnd = findLineEnd(content, start)
+  return content[lineEnd - 1] === '\r' ? lineEnd - 1 : lineEnd
 }
 
 function isLineOnlyHtml(line: string): boolean {
@@ -57,37 +68,62 @@ export function encodeRawMarkdownHtmlForRichEditor(
   let activeFenceLength = 0
   let result = ''
   const nonWhitespace = /\S/g
-  const fencePrefix = /(`{3,}|~{3,})/y
+  const fencePrefix = /(?:(?:[*+-]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})/y
   let fenceProbe = -1
+  let fenceLineStart = -1
   let fenceMatch: RegExpExecArray | null = null
+  // A blank line, list item line or fence line ends the paragraph an inline code span must close in.
+  const paragraphBreak =
+    /\n(?:[ \t\r]*(?:\n|$)|[ \t]*(?:[*+-]|\d{1,9}[.)])[ \t]|[ \t]*(?:~{3,}|`{3,}(?![^`\n]*`)))/g
+  let paragraphEnd = -1
+  let lineEnd = -1
 
   while (index < normalizedContent.length) {
     const isLineStart = index === 0 || normalizedContent[index - 1] === '\n'
+    let isFenceLine = false
     if (isLineStart) {
-      // Reuse the lookahead across blank lines, preserving cross-line fence semantics.
+      // Reuse the lookahead across blank lines; only the line holding the fence toggles state.
       if (index > fenceProbe) {
         nonWhitespace.lastIndex = index
         fenceProbe = nonWhitespace.exec(normalizedContent)?.index ?? normalizedContent.length
         fencePrefix.lastIndex = fenceProbe
         fenceMatch = fencePrefix.exec(normalizedContent)
+        fenceLineStart = fenceMatch ? normalizedContent.lastIndexOf('\n', fenceProbe - 1) + 1 : -1
       }
-      if (fenceMatch) {
+      if (fenceMatch && fenceLineStart === index) {
         const fenceChar = fenceMatch[1][0] as '`' | '~'
         const fenceLength = fenceMatch[1].length
+        const infoStart = fenceProbe + fenceMatch[0].length
+        const lineContentEnd = findLineContentEnd(normalizedContent, fenceProbe)
         if (activeFence === null) {
-          activeFence = fenceChar
-          activeFenceLength = fenceLength
-        } else if (activeFence === fenceChar && fenceLength >= activeFenceLength) {
+          // A backtick in a backtick fence's info string makes the line a paragraph.
+          if (fenceChar === '~' || !hasBacktick(normalizedContent, infoStart, lineContentEnd)) {
+            activeFence = fenceChar
+            activeFenceLength = fenceLength
+            isFenceLine = true
+          }
+        } else if (
+          // A list marker can start a fence line but never closes one.
+          fenceMatch[0].length === fenceLength &&
+          activeFence === fenceChar &&
+          fenceLength >= activeFenceLength &&
+          hasClosingFenceSuffix(normalizedContent, infoStart, lineContentEnd)
+        ) {
           activeFence = null
           activeFenceLength = 0
+          isFenceLine = true
         }
       }
     }
 
-    if (activeFence) {
-      const nextChar = normalizedContent[index]
-      result += nextChar
-      index += 1
+    if (activeFence || isFenceLine) {
+      // Copy fenced and fence lines whole so a closing fence's backticks cannot open a code span.
+      const nextLineStart = skipMarkdownLineBreak(
+        normalizedContent,
+        findLineEnd(normalizedContent, index)
+      )
+      result += normalizedContent.slice(index, nextLineStart)
+      index = nextLineStart
       continue
     }
 
@@ -97,13 +133,25 @@ export function encodeRawMarkdownHtmlForRichEditor(
         tickCount += 1
       }
 
-      // CommonMark closes inline code only on an exact-length backtick run.
+      if (index > lineEnd) {
+        lineEnd = findLineEnd(normalizedContent, index)
+      }
+      // CommonMark closes inline code only on an exact-length backtick run in the same paragraph.
       let searchFrom = index + tickCount
       let closingIndex = -1
       while (searchFrom < normalizedContent.length) {
         const candidate = normalizedContent.indexOf('`'.repeat(tickCount), searchFrom)
         if (candidate === -1) {
           break
+        }
+        if (candidate > lineEnd) {
+          if (index > paragraphEnd) {
+            paragraphBreak.lastIndex = index
+            paragraphEnd = paragraphBreak.exec(normalizedContent)?.index ?? normalizedContent.length
+          }
+          if (candidate >= paragraphEnd) {
+            break
+          }
         }
         if (
           (candidate === 0 || normalizedContent[candidate - 1] !== '`') &&
@@ -112,7 +160,10 @@ export function encodeRawMarkdownHtmlForRichEditor(
           closingIndex = candidate
           break
         }
-        searchFrom = candidate + 1
+        searchFrom = candidate + tickCount
+        while (normalizedContent[searchFrom] === '`') {
+          searchFrom += 1
+        }
       }
 
       if (closingIndex !== -1) {
@@ -121,6 +172,10 @@ export function encodeRawMarkdownHtmlForRichEditor(
         index = closingIndex + tickCount
         continue
       }
+      // An unmatched run is literal text; rescanning its tail would pair the wrong backticks.
+      result += normalizedContent.slice(index, index + tickCount)
+      index += tickCount
+      continue
     }
 
     if (isLineStart) {

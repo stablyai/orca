@@ -13,8 +13,15 @@ export async function appendUsageLimitedTurn(
     fence,
     resetsAt,
     name = 'usage-limited',
-    at = HOST_TEST_NOW
-  }: { fence: number; resetsAt: number | null; name?: string; at?: number }
+    at = HOST_TEST_NOW,
+    userItemId
+  }: {
+    fence: number
+    resetsAt: number | null
+    name?: string
+    at?: number
+    userItemId?: string
+  }
 ): Promise<void> {
   const turn = { provider: 'orca' as const, clientMessageId: name }
   await journal.appendItem(
@@ -26,7 +33,8 @@ export async function appendUsageLimitedTurn(
       state: 'completed',
       outcome: 'failure',
       startedAt: at,
-      completedAt: at
+      completedAt: at,
+      ...(userItemId ? { userItemId } : {})
     },
     { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )

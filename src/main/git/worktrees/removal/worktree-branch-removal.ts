@@ -1,4 +1,3 @@
-import { pruneGitWorktrees } from './worktree-prune-guard'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -69,26 +68,6 @@ async function deleteLocalBranchAfterWorktreeRemoval(
   options: GitWorktreeExecOptions = {}
 ): Promise<'deleted' | 'checked-out'> {
   const deleteFlag = forceBranchDelete ? '-D' : '-d'
-  try {
-    await gitExecFileAsync(
-      ['branch', deleteFlag, '--', branchName],
-      gitExecOptions(repoPath, options)
-    )
-    return 'deleted'
-  } catch (error) {
-    if (!isBranchCheckedOutInWorktreeError(error)) {
-      throw error
-    }
-  }
-
-  try {
-    // Prune only when stale admin data may block branch deletion.
-    await pruneGitWorktrees(gitExecOptions(repoPath, options))
-  } catch (error) {
-    console.warn(`[git] Failed to prune worktrees before deleting branch "${branchName}"`, error)
-    return 'checked-out'
-  }
-
   try {
     await gitExecFileAsync(
       ['branch', deleteFlag, '--', branchName],

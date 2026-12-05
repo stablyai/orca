@@ -1,7 +1,5 @@
-import type {
-  PaneAgentRestartReply,
-  PaneAgentRestartRequest
-} from '../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+import type { StartupDraftNotPastedEvent } from '../../../shared/agent-launch/contracts/startup-draft-not-pasted'
+import { paneAgentRestartUiApi } from './ui-pane-agent-restart-api'
 import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
@@ -140,19 +138,7 @@ export const uiTerminalAndSessionTabsApi = {
   replyTerminalPaneReveal: (reply: TerminalPaneRevealReply): void => {
     ipcRenderer.send('ui:terminalPaneRevealReply', reply)
   },
-  onRequestPaneAgentRestart: (
-    callback: (data: PaneAgentRestartRequest & { requestId: string }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: PaneAgentRestartRequest & { requestId: string }
-    ) => callback(data)
-    ipcRenderer.on('terminal:requestPaneAgentRestart', listener)
-    return () => ipcRenderer.removeListener('terminal:requestPaneAgentRestart', listener)
-  },
-  replyPaneAgentRestart: (reply: PaneAgentRestartReply): void => {
-    ipcRenderer.send('terminal:paneAgentRestartReply', reply)
-  },
+  ...paneAgentRestartUiApi,
   onAgentLaunchPaneVerdict: (
     callback: (data: AgentLaunchPaneVerdictEvent) => void
   ): (() => void) => {
@@ -160,6 +146,12 @@ export const uiTerminalAndSessionTabsApi = {
       callback(data)
     ipcRenderer.on('ui:agentLaunchPaneVerdict', listener)
     return () => ipcRenderer.removeListener('ui:agentLaunchPaneVerdict', listener)
+  },
+  onStartupDraftNotPasted: (callback: (data: StartupDraftNotPastedEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: StartupDraftNotPastedEvent) =>
+      callback(data)
+    ipcRenderer.on('ui:startupDraftNotPasted', listener)
+    return () => ipcRenderer.removeListener('ui:startupDraftNotPasted', listener)
   },
   onLaunchRecipe: (callback: (data: PaneLaunchRecipe) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: PaneLaunchRecipe) => callback(data)

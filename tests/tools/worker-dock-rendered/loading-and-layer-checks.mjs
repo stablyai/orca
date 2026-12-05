@@ -24,8 +24,8 @@ export async function runLoadingAndLayerChecks({ check, scene, assert, shot }) {
         const label = chip.querySelector('[data-worker-dock-pill-title]')
         return chip.getBoundingClientRect().width - label.getBoundingClientRect().width
       })
-      // Glyph, gap, padding and border only.
-      assert(width <= 44, `the chip is ${width}px wider than its label`)
+      // Glyph, chevron, gaps and padding only.
+      assert(width <= 64, `the chip is ${width}px wider than its label`)
     })
   )
 
@@ -72,12 +72,14 @@ export async function runLoadingAndLayerChecks({ check, scene, assert, shot }) {
           () =>
             new Promise((resolve) => {
               const pane = document.querySelector('[data-native-chat-root]').getBoundingClientRect()
-              const shape = document.querySelector('[data-worker-dock-morph]')
+              const shape = document.querySelector('[data-worker-dock-card]')
               let worst = Infinity
               document.querySelector('[data-worker-dock-pill]').click()
               const start = performance.now()
               const step = () => {
-                worst = Math.min(worst, shape.getBoundingClientRect().top - pane.top)
+                if (shape.isConnected) {
+                  worst = Math.min(worst, shape.getBoundingClientRect().top - pane.top)
+                }
                 if (performance.now() - start < 400) {
                   requestAnimationFrame(step)
                 } else {
@@ -265,29 +267,6 @@ export async function runLoadingAndLayerChecks({ check, scene, assert, shot }) {
     })
   )
 
-  for (const [label, options] of [
-    ['normal height', {}],
-    ['a 340 x 250 pane', { width: 340, height: 250 }]
-  ]) {
-    await check(`a full click on Jump to latest over the open card jumps (${String(label)})`, () =>
-      scene(options.height ? 'jumpFolded300' : 'jumpFolded720', options, async (page) => {
-        await toggle(page).click()
-        await card(page).waitFor()
-        await page.waitForTimeout(200)
-        const jump = page.getByRole('button', { name: 'Jump to latest' })
-        const box = await jump.boundingBox()
-        assert(box.y >= 0, `Jump to latest is off the pane at y=${box.y}`)
-        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-        await page.waitForTimeout(250)
-        const atEnd = await page.evaluate(() => {
-          const element = document.querySelector('[data-fixture-transcript]')
-          return element.scrollTop + element.clientHeight >= element.scrollHeight - 2
-        })
-        assert(atEnd, 'the click did not jump to the end')
-      })
-    )
-  }
-
   const toTop = (page, pane = page) =>
     pane.locator('[data-fixture-transcript]').evaluate((element) => {
       element.scrollTop = 0
@@ -304,14 +283,28 @@ export async function runLoadingAndLayerChecks({ check, scene, assert, shot }) {
     if (!(await jump.isVisible())) {
       await toggle(page).click()
       await card(page).waitFor({ state: 'detached' })
-      // Jump returns once the 280ms fold has finished.
-      await page.waitForTimeout(400)
+      // Jump returns once the panel has faded out.
+      await page.waitForTimeout(300)
     }
     const box = await jump.boundingBox()
     assert(box.y >= 0, `Jump to latest is off the pane at y=${box.y}`)
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
     await page.waitForTimeout(250)
     assert(await atEnd(page), 'one click did not jump to the end')
+  }
+
+  for (const [label, options] of [
+    ['normal height', {}],
+    ['a 340 x 250 pane', { width: 340, height: 250 }]
+  ]) {
+    await check(`a full click on Jump to latest over the open card jumps (${String(label)})`, () =>
+      scene(options.height ? 'jumpFolded300' : 'jumpFolded720', options, async (page) => {
+        await toggle(page).click()
+        await card(page).waitFor()
+        await page.waitForTimeout(200)
+        await jumpWorks(page)
+      })
+    )
   }
 
   await check(

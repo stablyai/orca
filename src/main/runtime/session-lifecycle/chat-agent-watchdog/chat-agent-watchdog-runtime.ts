@@ -1,6 +1,6 @@
 import { access } from 'node:fs/promises'
 import { HOST_RESTART_REFUSALS } from '../projection/pane-agent-restart-for-client'
-import { OrcaRuntimeWithRelayHostNotices } from '../../construction/orca-runtime-relay-host-notices'
+import { OrcaRuntimeWithClosedTabReopen } from '../../session-tabs/reopen/closed-tab-reopen-runtime'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -32,7 +32,7 @@ const WINDOW_RESTART_TIMEOUT_MS = 15_000
 
 /** Every chat pane's agent is watched on the host itself, so a headless server notices and resumes a
  *  killed agent with no window or phone attached. */
-export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRelayHostNotices {
+export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithClosedTabReopen {
   private chatAgentWatchdogInstance: ChatAgentWatchdog | null = null
   private chatAgentHistory: ChatAgentHistoryKeeper | null = null
   private chatAgentHeartbeat: ReturnType<typeof setTimeout> | null = null
@@ -40,7 +40,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
   private chatAgentWatchdogLoaded: Promise<void> = Promise.resolve()
   private readonly chatAgentHydratedWorktrees = new Set<string>()
 
-  override registerPty(...args: Parameters<OrcaRuntimeWithRelayHostNotices['registerPty']>) {
+  override registerPty(...args: Parameters<OrcaRuntimeWithClosedTabReopen['registerPty']>) {
     const registered = super.registerPty(...args)
     this.kickChatAgentHeartbeat()
     return registered
