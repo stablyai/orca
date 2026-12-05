@@ -460,6 +460,10 @@ describe('redactLocalPaths', () => {
       '`~/My Docs/report.pdf`'
     ],
     ['[ov.conf](file:///Users/Ada%20Lovelace/.openviking/ov.conf)', '`~/.openviking/ov.conf`'],
+    ['[report.pdf](file:///Users/Ada%23Lovelace/report.pdf)', '`~/report.pdf`'],
+    ['[report.pdf](file:///Users/Ada%3FLovelace/report.pdf)', '`~/report.pdf`'],
+    ['[report.pdf](file:///Users/Ada%23Lovelace/report.pdf#L10-L20)', '`~/report.pdf#L10-L20`'],
+    ['[home](file:///Users/Ada%23Lovelace)', 'home (`~`)'],
     ['[report.pdf](file:///C:/Users/Ada%20Lovelace%20(Admin)/report.pdf)', '`~/report.pdf`'],
     ['[home](file:///C:/Users/Ada%20Lovelace)', 'home (`~`)'],
     ['see file:///C:/Users/Ada%20Lovelace/report.pdf.', 'see ~/report.pdf.'],

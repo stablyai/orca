@@ -38,6 +38,18 @@ export function decodedPathOf(target: string): string {
   return decodePercentSequences(target.replace(FILE_URL_PREFIX, '//'))
 }
 
+/** Splits raw `?query`/`#fragment` before decoding so encoded `%23`/`%3F` stay inside path segments. */
+export function splitFileUrlParts(target: string): { path: string; suffix: string } {
+  const match = /[?#]/.exec(target)
+  if (!match) {
+    return { path: decodedPathOf(target), suffix: '' }
+  }
+  return {
+    path: decodedPathOf(target.slice(0, match.index)),
+    suffix: decodePercentSequences(target.slice(match.index))
+  }
+}
+
 /** Extracts a readable single-line filesystem path from a `file://` URL, keeping line breaks escaped. */
 export function displayPathOf(target: string): string {
   if (!FILE_URL_PREFIX.test(target)) {

@@ -14,6 +14,7 @@ import {
   escapeDisplayLineBreaks,
   FILE_URL_PREFIX,
   formatLocalReference,
+  splitFileUrlParts,
   WSL_FILE_URL
 } from './slack-file-link-format'
 
@@ -43,10 +44,10 @@ const REFERENCE = new RegExp(
 )
 const STARTS_LOCAL = new RegExp(String.raw`^${ROOT}`, 'u')
 const HOME_PREFIX = new RegExp(String.raw`^${HOME}${END}`, 'u')
-const DECODED_SEGMENT = String.raw`[^\\/?#]+`
+const DECODED_SEGMENT = String.raw`[^\\/]+`
 const DECODED_HOME = String.raw`(?:~|\$HOME|\/root|\/(?:Users|home)\/${DECODED_SEGMENT}|\/mnt\/[A-Za-z]\/Users\/${DECODED_SEGMENT}|[A-Za-z]:[\\/]Users[\\/]${DECODED_SEGMENT})`
-const DECODED_HOME_PREFIX = new RegExp(String.raw`^${DECODED_HOME}(?=[\\/?#]|$)`, 'u')
-const WSL_HOME_PREFIX = /^\/\/wsl(?:\$|\.localhost)\/[^/]+\/(?:home\/[^/?#]+|root)(?=[/?#]|$)/i
+const DECODED_HOME_PREFIX = new RegExp(String.raw`^${DECODED_HOME}(?=[\\/]|$)`, 'u')
+const WSL_HOME_PREFIX = /^\/\/wsl(?:\$|\.localhost)\/[^/]+\/(?:home\/[^/]+|root)(?=\/|$)/i
 const TRAILING_PUNCTUATION = /[.,;:!?]+$/
 
 function parseTarget(raw: string): { target: string; bracketed: boolean } {
@@ -65,16 +66,15 @@ function homePrefixOf(decoded: string, allowSpacedProfile: boolean): string | un
 /** Folds a user home directory prefix to `~` (e.g. `/Users/ada/a.conf` -> `~/a.conf`); null if not under home. */
 function foldHomePath(target: string, allowSpacedProfile = false): string | null {
   const isFileUrl = FILE_URL_PREFIX.test(target)
-  const decoded = isFileUrl ? decodedPathOf(target) : target
+  const { path: decoded, suffix } = isFileUrl
+    ? splitFileUrlParts(target)
+    : { path: target, suffix: '' }
   const home = homePrefixOf(decoded, isFileUrl || allowSpacedProfile)
   if (home === undefined) {
     return null
   }
   const rest = decoded.slice(home.length)
-  if (/^[\\/]*$/.test(rest)) {
-    return '~'
-  }
-  const folded = `~${rest}`
+  const folded = (/^[\\/]*$/.test(rest) ? '~' : `~${rest}`) + suffix
   return isFileUrl ? escapeDisplayLineBreaks(folded) : folded
 }
 
@@ -82,7 +82,7 @@ function foldHomePath(target: string, allowSpacedProfile = false): string | null
 function nameOf(path: string, allowSpacedProfile = false): string {
   const isFileUrl = FILE_URL_PREFIX.test(path)
   const local = isFileUrl ? displayPathOf(path) : path
-  const decoded = isFileUrl ? decodedPathOf(path) : path
+  const decoded = isFileUrl ? splitFileUrlParts(path).path : path
   const home = homePrefixOf(decoded, isFileUrl || allowSpacedProfile)
   if (home !== undefined && /^[\\/]*$/.test(decoded.slice(home.length))) {
     return '~'
