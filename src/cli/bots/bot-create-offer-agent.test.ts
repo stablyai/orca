@@ -110,3 +110,30 @@ describe('orca bot create --offer --agent', () => {
     })
   })
 })
+
+describe('orca bot create --offer --model', () => {
+  it('sends the model and effort in the proposal launch', async () => {
+    const { sent, failure } = await offerOn(
+      [BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY],
+      'claude',
+      [
+        ['model', 'deepseek-v4.1-flash'],
+        ['effort', 'high']
+      ]
+    )
+    expect(failure).toBeNull()
+    expect(sent[0]).toMatchObject({
+      launch: { model: 'deepseek-v4.1-flash', options: { effort: 'high' } }
+    })
+  })
+
+  it('refuses effort without a model', async () => {
+    const { sent, failure } = await offerOn(
+      [BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY],
+      'claude',
+      [['effort', 'high']]
+    )
+    expect(sent).toEqual([])
+    expect(failure).toMatchObject({ code: 'invalid_argument' })
+  })
+})

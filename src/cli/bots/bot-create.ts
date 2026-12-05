@@ -151,6 +151,11 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
     throw new RuntimeClientError('invalid_argument', '--on cannot be combined with --worktree.')
   }
   const worktrees = await worktreesOf(client, worktreeSelectors)
+  const model = getOptionalStringFlag(flags, 'model')
+  const effort = getOptionalStringFlag(flags, 'effort')
+  if (effort !== undefined && model === undefined) {
+    throw new RuntimeClientError('invalid_argument', '--effort requires --model.')
+  }
   const watches = field('watches')
   const does = field('does')
   const reports = field('reports')
@@ -166,6 +171,9 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
     ...(reports ? { reports } : {}),
     ...(template ? { templateId: template.id } : {}),
     ...(worktrees.length ? { worktrees } : {}),
+    ...(model !== undefined
+      ? { launch: { model, ...(effort !== undefined ? { options: { effort } } : {}) } }
+      : {}),
     ...(agent ? { agent } : {}),
     ...(on !== undefined ? { on } : {})
   })
