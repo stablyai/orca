@@ -56,6 +56,8 @@ export function useNewWorkspaceCreateSubmit(args: {
   repos: readonly MobileWorkspaceRepo[]
   selectedRepo: MobileWorkspaceRepo | null
   selectedAgent: NewWorktreeAgentOption
+  /** The phone's Chat or CLI pick for that agent; undefined leaves it to the host. */
+  nativeChatDefault: boolean | undefined
   setSelectedAgent: (agent: NewWorktreeAgentOption) => void
   setAgentOverridden: (overridden: boolean) => void
   runtimeSettings: NewWorktreeRuntimeSettings | null
@@ -107,7 +109,7 @@ export function useNewWorkspaceCreateSubmit(args: {
   })
 
   async function create(options: CreateOptions = {}): Promise<void> {
-    const { client, selectedRepo } = args
+    const { client, selectedRepo, nativeChatDefault } = args
     if (!client || !selectedRepo || createInFlightRef.current) {
       return
     }
@@ -220,6 +222,7 @@ export function useNewWorkspaceCreateSubmit(args: {
       const createdWithAgentId =
         args.selectedAgent.id !== '__blank__' ? args.selectedAgent.id : undefined
       const trimmedNote = args.note.trim() || undefined
+      const launch = { supported: args.getAgentLaunchSupport(), nativeChatDefault }
       const result = selection
         ? await createWorkspaceFromComposerSource({
             client,
@@ -232,7 +235,7 @@ export function useNewWorkspaceCreateSubmit(args: {
             note: trimmedNote,
             nameIsAutoManaged: args.composer.isNameAutoManaged,
             worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
-            agentLaunchSupported: args.getAgentLaunchSupport(),
+            launch,
             branchIntentSupported: args.getBranchIntentSupport(
               selection.kind === 'branch' && selection.reuse ? 'open-existing-v2' : 'create-new'
             ),
@@ -248,7 +251,7 @@ export function useNewWorkspaceCreateSubmit(args: {
             setupDecision,
             approvedSetupHash: setupApproval?.approvedSetupHash,
             worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
-            agentLaunchSupported: args.getAgentLaunchSupport(),
+            launch,
             parent: folder?.parent
           })
       if ('error' in result) {

@@ -33,6 +33,8 @@ import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
 import { BRANCH_CHOICE_NEEDS_NEWER_HOST } from '../worktree-create-retry'
 import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { AddProjectChoices, type AddProjectWay } from '../../../project-admission/AddProjectChoices'
+import { MobileSegmentedControl } from '../../../components/controls/MobileSegmentedControl'
+import type { NewTabAgentSurfaceChoice } from '../../../session/agent-launch/use-mobile-agent-surface-choice'
 
 type Composer = ReturnType<typeof useMobileComposerSource>
 type Selection = { label: string; detail?: string }
@@ -57,6 +59,8 @@ export function NewWorktreeFormSheet(props: {
   sshGate: WorkspaceSshGate
   composer: Composer
   selectedAgent: NewWorktreeAgentOption
+  /** New tab's Chat or CLI switch, for an agent this host can start as a chat. */
+  surfaceChoice: NewTabAgentSurfaceChoice | null
   showAdvanced: boolean
   note: string
   setupCommand: string | null
@@ -202,6 +206,24 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
               accessibilityLabel={`${t('components.newWorktreeFormSheet.agent', 'Agent')}, ${agentLabel}`}
             />
           </ListGroup>
+          {/* A group's create and a work item's terminal-only create don't take the pick. */}
+          {props.surfaceChoice &&
+          !gated &&
+          props.optionsAvailable &&
+          props.composer.createSelection?.kind !== 'work-item' ? (
+            <MobileSegmentedControl
+              segments={[
+                { value: 'chat', label: t('session.sheets.chat', 'Chat') },
+                { value: 'terminal', label: t('session.sheets.cli', 'CLI') }
+              ]}
+              selected={props.surfaceChoice.selected}
+              onSelect={props.surfaceChoice.onSelect}
+              fill
+              onSheet
+              testIDPrefix="new-workspace-agent-surface-"
+              style={styles.field}
+            />
+          ) : null}
 
           {props.optionsAvailable ? (
             <NewWorktreeFormOptions

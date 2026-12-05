@@ -40,7 +40,7 @@ export type CreateWorkspaceFromComposerArgs = {
   nameIsAutoManaged?: boolean
   note: string | undefined
   worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
-  agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
+  launch: Omit<WorktreeCreateAgentLaunch, 'agent'>
   branchIntentSupported?: boolean | Promise<boolean>
   parent?: WorktreeCreateParent
 }
@@ -115,9 +115,9 @@ export function composerSetupHooksCreateSource(
 
 function resolveComposerAgentLaunch(
   agentId: TuiAgent | undefined,
-  supported: WorktreeCreateAgentLaunch['supported']
+  launch: Omit<WorktreeCreateAgentLaunch, 'agent'>
 ): WorktreeCreateAgentLaunch | undefined {
-  return agentId ? { agent: agentId, supported } : undefined
+  return agentId ? { agent: agentId, ...launch } : undefined
 }
 
 async function createWorkItemWorkspace(args: {
@@ -176,7 +176,7 @@ async function createBranchWorkspace(args: {
   nameIsAutoManaged?: boolean
   note: string | undefined
   worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
-  agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
+  launch: Omit<WorktreeCreateAgentLaunch, 'agent'>
   branchIntentSupported?: boolean | Promise<boolean>
   parent?: WorktreeCreateParent
 }): Promise<WorktreeCreateResult> {
@@ -191,7 +191,7 @@ async function createBranchWorkspace(args: {
     note
   } = args
   const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
-  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.agentLaunchSupported)
+  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.launch)
   const comment = note?.trim()
   const manualDisplayName = nameIsAutoManaged === true ? undefined : workspaceName?.trim()
   const applyCommon = (params: WorkspaceCreateParams): WorkspaceCreateParams => {
@@ -277,7 +277,7 @@ async function createNewBranchWorkspace(args: {
   nameIsAutoManaged?: boolean
   note: string | undefined
   worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
-  agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
+  launch: Omit<WorktreeCreateAgentLaunch, 'agent'>
   parent?: WorktreeCreateParent
 }): Promise<WorktreeCreateResult> {
   const {
@@ -291,7 +291,7 @@ async function createNewBranchWorkspace(args: {
     note
   } = args
   const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
-  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.agentLaunchSupported)
+  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.launch)
   const manualDisplayName = nameIsAutoManaged === true ? undefined : workspaceName?.trim()
   const comment = note?.trim()
   // Preserve typed git branch names, including slashes; sanitize only the folder, and retry suffixes against the branch name.
