@@ -253,7 +253,10 @@ function measureProse(blocks: NativeChatBlock[], role: string) {
 }
 
 function proseBytesFor(block: NativeChatTextBlock, role: string): number {
-  const text = role === 'assistant' ? withoutNativeChatVisualDirectiveLines(block.text) : block.text
+  const text =
+    role === 'assistant'
+      ? withoutNativeChatVisualDirectiveLines(block.text, { keepCards: true })
+      : block.text
   return text.trim() ? jsonBytes(block) + 1 : 0
 }
 

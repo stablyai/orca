@@ -239,10 +239,15 @@ export function withLegacyNativeChatIdeasAsList(text: string): string {
 const CARD_FENCE_OPEN = /^[ \t]*(`{3,}|~{3,})[ \t]*orca-ui(?:-action)?(?:[ \t][^`]*)?$/
 const FENCE_LINE = /^[ \t]*(`{3,}|~{3,})[ \t]*$/
 
-/** Remove visual, webhook and card directives and card fences for plain-text previews/copy/notifications. Preserve other fenced code and surrounding indentation/spacing. */
-export function withoutNativeChatVisualDirectiveLines(text: string): string {
+/** Remove visual, webhook and card directives and card fences for plain-text previews/copy/notifications. Preserve other fenced code and surrounding indentation/spacing.
+ *  `keepCards` keeps card fences as code, for agent-facing context (handoff, continuation). */
+export function withoutNativeChatVisualDirectiveLines(
+  text: string,
+  options?: { keepCards?: boolean }
+): string {
+  const keepCards = options?.keepCards === true
   // Every marker starts with ::orca- and card fences name orca-ui: two scans skip ordinary text.
-  if (!text.includes('::orca-') && !text.includes('orca-ui')) {
+  if (!text.includes('::orca-') && (keepCards || !text.includes('orca-ui'))) {
     return text
   }
   let fence: string | null = null
@@ -267,7 +272,7 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
       }
       continue
     }
-    const opener = fence === null ? CARD_FENCE_OPEN.exec(bare)?.[1] : undefined
+    const opener = fence === null && !keepCards ? CARD_FENCE_OPEN.exec(bare)?.[1] : undefined
     if (opener) {
       cardFence = opener
       continue
