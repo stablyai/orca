@@ -103,8 +103,15 @@ export async function patchBotAutomationUpdate(
       patch.on = await withTriggerPeople(lookups.triggerPeople(bot), patch.on, current.on)
     }
   }
+  // Places saved for another bot are looked up again for the one the edit moves to.
+  const botId = patch.bot?.botId ?? current.bot.botId
   Object.assign(
     patch,
-    await withPatchPlaceRefs(lookups.placeRefs(), current.bot.botId, patch, current)
+    await withPatchPlaceRefs(
+      lookups.placeRefs(),
+      botId,
+      patch,
+      botId === current.bot.botId ? current : undefined
+    )
   )
 }
