@@ -32,15 +32,27 @@ export function remoteUrlUsesSshTransport(remoteUrl: string): boolean {
 
 /** GitHub SSH certificate users can be org-<id>, not just git. */
 function isScpStyleRemote(remoteUrl: string): boolean {
-  return /^[^@\s/:]+@[^:\s/]+:[^\s]+$/.test(remoteUrl)
+  return (
+    /^[^@\s/:]+@[^:\s/]+:[^\s]+$/.test(remoteUrl) || userlessGitHubScpRemote(remoteUrl) !== null
+  )
+}
+
+/** Git's scp form allows no user (`github.com:owner/repo`). Only github.com is read that way: another
+ *  user-less host may be an ssh alias or another forge, and `transport::address` is a remote helper. */
+function userlessGitHubScpRemote(remoteUrl: string): { host: string; path: string } | null {
+  const match = remoteUrl.match(/^([^@:\s/\\]+):(?!:)(\S+)$/)
+  return match && normalizeGitHubRemoteHost(match[1]) === 'github.com'
+    ? { host: match[1], path: match[2] }
+    : null
 }
 
 /** SSH transport host as written, preserving SCP alias case. */
 export function rawSshTransportHost(remoteUrl: string): string | null {
   const trimmed = remoteUrl.trim()
-  const scpMatch = trimmed.match(/^[^@\s/:]+@([^:]+):/i)
-  if (scpMatch) {
-    return scpMatch[1]
+  const scpHost =
+    trimmed.match(/^[^@\s/:]+@([^:]+):/i)?.[1] ?? userlessGitHubScpRemote(trimmed)?.host
+  if (scpHost) {
+    return scpHost
   }
   try {
     const url = new URL(trimmed)
@@ -70,6 +82,12 @@ export function parseGitHubRemoteIdentity(remoteUrl: string): GitHubRemoteIdenti
   const sshMatch = trimmed.match(/^[^@\s/:]+@([^:]+):([^/]+)\/([^/]+?)(?:\.git)?$/i)
   if (sshMatch) {
     return { host: normalizeGitHubRemoteHost(sshMatch[1]), owner: sshMatch[2], repo: sshMatch[3] }
+  }
+  const userlessPath = userlessGitHubScpRemote(trimmed)?.path.match(
+    /^([^/]+)\/([^/]+?)(?:\.git)?$/i
+  )
+  if (userlessPath) {
+    return { host: 'github.com', owner: userlessPath[1], repo: userlessPath[2] }
   }
 
   try {
