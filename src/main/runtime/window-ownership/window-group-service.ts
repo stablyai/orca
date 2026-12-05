@@ -241,10 +241,15 @@ export class WindowGroupOwnership {
   }
 
   /** Split workspaces' layouts, skipping any mid-transfer (its steps briefly leave groups in between). */
-  private settledLayouts(): Map<WorkspaceIdentity, WorkspaceLayout> {
-    const layouts = new Map<WorkspaceIdentity, WorkspaceLayout>()
+  private settledLayouts(): Map<WorkspaceIdentity, Pick<WorkspaceLayout, 'groups'>> {
+    const layouts = new Map<WorkspaceIdentity, Pick<WorkspaceLayout, 'groups'>>()
     for (const ws of this.state.appliedGroups.keys()) {
-      const layout = this.state.isTransferring(ws) ? undefined : this.read(ws)
+      if (this.state.isTransferring(ws)) {
+        continue
+      }
+      // A workspace gone from a loaded layout has no groups, so its claims drop (W20).
+      const layout =
+        this.read(ws) ?? (this.ports().layout.hasLayoutPartition?.(ws) ? { groups: [] } : undefined)
       if (layout) {
         layouts.set(ws, layout)
       }

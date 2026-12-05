@@ -76,6 +76,8 @@ export type WindowOwnershipLayoutPort = {
   publishOwnerChange(workspaces: readonly WorkspaceIdentity[]): void
   /** Main's current layout of one workspace; undefined when none is loaded. */
   readWorkspace?(ws: WorkspaceIdentity): WorkspaceLayout | undefined
+  /** True when the workspace's host layout is loaded, so a missing workspace is gone, not unloaded. */
+  hasLayoutPartition?(ws: WorkspaceIdentity): boolean
   /**
    * Apply one layout command and run `commit` synchronously inside the same write, after the model
    * changed and before main publishes the frame, so claims, holders and layout change in one task.

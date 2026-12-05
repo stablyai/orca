@@ -88,12 +88,19 @@ async function moveWholeGroupBack(
     claimedGroupsOf(ctx.state, holder),
     (groupId) => ownerOfGroup(ownershipLevelsOf(ctx.state), ws, groupId) === receiver
   )
-  // The emptied group leaves the layout, so the commit's prune drops its claim; without a command it is released.
+  // The emptied group leaves the layout, so the commit's prune drops its claim.
+  const returned = command
+    ? await runCommit(ctx, ws, command, noClaimChange, held, reason, extra)
+    : undefined
+  if (returned && returned.reply?.ok !== false) {
+    return returned
+  }
+  // No origin strip, or it refused the tabs (it shows the file again): they show where they are.
   return runCommit(
     ctx,
     ws,
-    command,
-    (windows) => (command ? noClaimChange(windows) : releaseWindowClaims(windows, holder, claim)),
+    null,
+    (windows) => releaseWindowClaims(windows, holder, claim),
     held,
     reason,
     extra

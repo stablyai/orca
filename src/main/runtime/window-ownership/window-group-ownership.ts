@@ -127,7 +127,7 @@ export function groupOwnersOfClaims(
 /** S5: drop claims on groups a read layout no longer has; a tab window left with none closes (S4). */
 export function pruneMissingGroupClaims(
   windows: readonly WindowClaims[],
-  layouts: ReadonlyMap<WorkspaceIdentity, WorkspaceLayout>
+  layouts: ReadonlyMap<WorkspaceIdentity, Pick<WorkspaceLayout, 'groups'>>
 ): WindowClaimMutationResult {
   return filterWindowClaims(windows, (claim) => {
     if (claim.kind !== 'group') {

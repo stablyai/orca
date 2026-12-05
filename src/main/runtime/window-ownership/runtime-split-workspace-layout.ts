@@ -32,21 +32,23 @@ export type SplitWorkspaceLayoutDeps = {
 /** The layout port's reads and in-write applies, over main's own layout stream. */
 export function splitWorkspaceLayoutPort(
   deps: SplitWorkspaceLayoutDeps
-): Pick<WindowOwnershipLayoutPort, 'readWorkspace' | 'applyInCommit'> {
+): Pick<WindowOwnershipLayoutPort, 'readWorkspace' | 'hasLayoutPartition' | 'applyInCommit'> {
+  const partitionOf = (ws: WorkspaceIdentity) => {
+    const hostId = deps.sessionHostOf(getWorktreeIdFromHostIdentity(ws))
+    return hostId ? deps.readPartition(hostId) : null
+  }
   return {
-    readWorkspace: (ws) => {
-      const workspaceKey = getWorktreeIdFromHostIdentity(ws)
-      const hostId = deps.sessionHostOf(workspaceKey)
-      return hostId ? deps.readPartition(hostId)?.layout.workspaces[workspaceKey] : undefined
-    },
+    readWorkspace: (ws) => partitionOf(ws)?.layout.workspaces[getWorktreeIdFromHostIdentity(ws)],
+    hasLayoutPartition: (ws) => partitionOf(ws) != null,
     applyInCommit: (_ws, command, commit, visibility) =>
       deps.apply(command, { onApplied: commit, ...(visibility ? { visibility } : {}) })
   }
 }
 
 /**
- * §4: a window that draws part of a split workspace sends commands in its share; phones and the CLI,
- * which have no window, use the workspace owner's share. Other workspaces keep `base` (git-graph hiding).
+ * §4: a window that draws part of a split workspace sends commands in its share. Phones and the CLI,
+ * which have no window, see the whole workspace and may name any group (S6/S7 still route their moves).
+ * Other workspaces keep `base` (git-graph hiding).
  */
 export function senderVisibility(
   deps: SplitWorkspaceLayoutDeps,
@@ -54,14 +56,14 @@ export function senderVisibility(
   windowKey: string | undefined,
   base: LayoutClientVisibility | undefined
 ): LayoutClientVisibility | undefined {
-  if (!('workspace' in command)) {
+  if (!('workspace' in command) || windowKey === undefined) {
     return base
   }
   const ws = deps.resolveWorkspace(command.workspace)
   if (!deps.ownership.groups.isSplitWorkspace(ws)) {
     return base
   }
-  const share = deps.ownership.shareOf(windowKey ?? deps.ownership.ownerOf(ws), ws)
+  const share = deps.ownership.shareOf(windowKey, ws)
   const layout = splitWorkspaceLayoutPort(deps).readWorkspace?.(ws)
   if (share.kind === 'all' || !layout) {
     return base

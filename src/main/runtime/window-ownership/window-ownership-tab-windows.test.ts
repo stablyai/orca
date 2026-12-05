@@ -109,6 +109,7 @@ function harness(options: { readySucceeds?: boolean; heldInput?: Record<string, 
     layout: {
       publishOwnerChange: () => observe('publish'),
       readWorkspace: (ws) => (ws === WS_ID ? model.workspaces[WS] : undefined),
+      hasLayoutPartition: () => true,
       // Main's write: the model changes, the ownership commit runs inside it, then the frame goes out.
       applyInCommit: async (_ws, command, commit, visibility) => {
         const applied = applyLayoutCommand(model, command, { ...context, visibility })
@@ -181,6 +182,10 @@ function harness(options: { readySucceeds?: boolean; heldInput?: Record<string, 
     destroyed,
     closed,
     layout,
+    removeWorkspace: () => {
+      const { [WS]: _gone, ...rest } = model.workspaces
+      model = { ...model, workspaces: rest }
+    },
     groupOf,
     popOut,
     assertInvariants
@@ -344,6 +349,11 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     expect(h.service.claimsSnapshot().claims.map((entry) => entry.windowKey)).toEqual([
       'tab-window'
     ])
+    // W20: a workspace gone from a loaded layout drops its group claims.
+    h.removeWorkspace()
+    h.service.groups.noteLayoutCommitted()
+    await h.service.waitForOwnershipSettled()
+    expect(h.service.claimsSnapshot().claims).toEqual([])
   })
 
   it('routes tab, pane and browser-page readers to the tab window (census R4)', async () => {
