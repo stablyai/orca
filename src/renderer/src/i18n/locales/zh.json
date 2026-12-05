@@ -27099,7 +27099,8 @@
     "effortDefault": "默认",
     "chatChoicesNote": "没有 CLI 标志的 {{agent}} 模型或推理力度选项适用于聊天",
     "composedChoicesNote": "{{agent}} 的推理力度和速度选项包含在模型参数中",
-    "searchAgents": "搜索智能体…"
+    "searchAgents": "搜索智能体…",
+    "useAgentDefaults": "使用 {{agent}} 默认设置"
   },
   "wslMove": {
     "entry": {

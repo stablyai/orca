@@ -192,10 +192,11 @@ export function BotAgentLaunchPicker({
   /** A bot from a link: the owner's permission, which another agent opens with in place of the one
    *  shown (the shown one may be this agent's fallback for it). */
   keptPermission?: BotPermissionIntent
-  /** Another agent's tab only shows its models, so the owner picks one before the agent changes. */
+  /** Another agent's tab only shows its models (or, with none, its defaults), so the owner picks one
+   *  before the agent changes. */
   browseAgentTabs?: boolean
   /** `permissionPicked` when the owner chose its permission (or cleared it), not only kept the shown one.
-   *  `modelLabel`: for another agent, the model it would run, when that can be named. */
+   *  `modelLabel`: for another agent, the name of the model the setup saves. */
   onChange: (setup: BotAgentSetup, permissionPicked?: boolean, modelLabel?: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -234,9 +235,9 @@ export function BotAgentLaunchPicker({
   const scope = useAgentPickerDraftScope(JSON.stringify(value))
   // Stable, so the memoized picker doesn't re-render for each new entries array.
   const modelLabelOn = useLatestHandler(
-    (agent: BotAgent, draft?: AgentPickerDraft, picked?: AgentPickerEntry) => {
+    (agent: BotAgent, draft: AgentPickerDraft, picked?: AgentPickerEntry) => {
       const entry = picked ?? entries.find((candidate) => candidate.agent === agent)
-      return entry ? agentLaunchSetupModelLabel(entry, draft ?? draftForEntry(entry)) : undefined
+      return entry ? agentLaunchSetupModelLabel(entry, draft) : undefined
     }
   )
   const onPick = useCallback<ComponentProps<typeof AgentLaunchPicker>['onPick']>(
@@ -244,13 +245,18 @@ export function BotAgentLaunchPicker({
       if (!isBotAgent(agent)) {
         return
       }
-      const modelLabel = agent === value.agent ? undefined : modelLabelOn(agent, draft, picked)
       if (draft) {
-        onChange(botAgentSetupFromDraft(agent, draft), permissionPicked, modelLabel)
+        const setup = botAgentSetupFromDraft(agent, draft)
+        // Named only when the switch saves the model; on defaults, background runs may differ.
+        const modelLabel =
+          agent !== value.agent && setup.launch?.model
+            ? modelLabelOn(agent, draft, picked)
+            : undefined
+        onChange(setup, permissionPicked, modelLabel)
       } else if (agent !== value.agent) {
         // Another agent's row: its own defaults, and the bot's permission where it offers it.
         const permissionMode = permissionOn(agent, carried)
-        onChange({ agent, ...(permissionMode ? { permissionMode } : {}) }, undefined, modelLabel)
+        onChange({ agent, ...(permissionMode ? { permissionMode } : {}) })
       }
     },
     [onChange, value.agent, carried, modelLabelOn]

@@ -32862,7 +32862,8 @@
     "chatChoicesNote": "Выбор модели или уровня усилий {{agent}} без флага CLI применяется к чатам.",
     "composedChoicesNote": "Выбранные уровень усилий и скорость {{agent}} включаются в аргумент модели.",
     "searchAllModelsAndAgents": "Поиск по всем моделям и агентам",
-    "searchAllModelsAndAgentsPlaceholder": "Поиск агентов и моделей…"
+    "searchAllModelsAndAgentsPlaceholder": "Поиск агентов и моделей…",
+    "useAgentDefaults": "Использовать настройки {{agent}} по умолчанию"
   },
   "checks": {
     "gitlabAllowedFailure": "Допускается сбой",

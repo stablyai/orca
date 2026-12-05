@@ -27062,7 +27062,8 @@
     "noChat": "{{agent}} のチャットはありません",
     "noTerminal": "{{agent}} のターミナルはありません",
     "openAsChat": "チャットとして開く",
-    "openAsTerminal": "ターミナルとして開く"
+    "openAsTerminal": "ターミナルとして開く",
+    "useAgentDefaults": "{{agent}} のデフォルトを使用"
   },
   "wslMove": {
     "entry": {
