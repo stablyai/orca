@@ -1,9 +1,9 @@
 import type React from 'react'
 import { useState } from 'react'
 import { Check, ChevronDown, Pencil, Trash2 } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import type { OpenInApplication } from '../../../../../shared/ui-chrome-types'
-import { OPEN_IN_APPLICATIONS_MAX } from '../../../../../shared/open-in-applications'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { OpenInApplication } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import { OPEN_IN_APPLICATIONS_MAX } from '../../../../../shared/editor/launch/open-in-applications'
 import { Button } from '../../ui/button'
 import {
   DropdownMenu,
@@ -14,16 +14,16 @@ import {
 } from '../../ui/dropdown-menu'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import {
   getOpenInAppPreset,
   isOpenInAppPresetAdded,
   OpenInApplicationIcon,
   getOpenInAppPresets,
   type OpenInAppPreset
-} from '@/lib/open-in-app-catalog'
+} from '@/lib/files/os-open/open-in-app-catalog'
 import { useTranslate } from '@/i18n/use-translate'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 type OpenInMenuSettingProps = {
   applications: OpenInApplication[] | undefined
@@ -64,14 +64,47 @@ function resolveOpenInApplicationsDraftState(
   state: OpenInApplicationsDraftState,
   openInApplications: OpenInApplication[] | undefined
 ): OpenInApplicationsDraftState {
-  return state.sourceApplications === openInApplications
-    ? state
-    : createOpenInApplicationsDraftState(openInApplications)
+  if (state.sourceApplications === openInApplications) {
+    return state
+  }
+  // Why: saving another row reloads this list; a row not saved yet must survive that.
+  const saved = openInApplications ?? []
+  const previouslySaved = state.sourceApplications ?? []
+  const draft = state.draft.flatMap((application) => {
+    const savedApplication = findOpenInApplication(saved, application)
+    if (savedApplication) {
+      return [isCompleteOpenInApplication(application) ? savedApplication : application]
+    }
+    return isCompleteOpenInApplication(application) &&
+      findOpenInApplication(previouslySaved, application)
+      ? []
+      : [application]
+  })
+  draft.push(...saved.filter((application) => !findOpenInApplication(draft, application)))
+  return { sourceApplications: openInApplications, draft }
 }
 
-export function shouldCommitOpenInApplicationsDraft(applications: OpenInApplication[]): boolean {
-  return applications.every((application) => {
-    return application.label.trim() !== '' && application.command.trim() !== ''
+function isCompleteOpenInApplication(application: OpenInApplication): boolean {
+  return application.label.trim() !== '' && application.command.trim() !== ''
+}
+
+function findOpenInApplication(
+  applications: OpenInApplication[],
+  target: OpenInApplication
+): OpenInApplication | undefined {
+  return applications.find((application) => application.id === target.id)
+}
+
+/** An incomplete row keeps its saved version, or stays out until it is filled in. */
+function committableOpenInApplications(
+  draft: OpenInApplication[],
+  saved: OpenInApplication[]
+): OpenInApplication[] {
+  return draft.flatMap((application) => {
+    const committable = isCompleteOpenInApplication(application)
+      ? application
+      : findOpenInApplication(saved, application)
+    return committable ? [committable] : []
   })
 }
 
@@ -216,11 +249,7 @@ function OpenInMenuRow({
   )
 }
 
-export function OpenInMenuSetting({
-  applications,
-  updateSettings
-}: OpenInMenuSettingProps): React.JSX.Element {
-  const t = useTranslate()
+export function useOpenInMenuDraft(applications: OpenInApplication[] | undefined) {
   const [draftState, setDraftState] = useState(() =>
     createOpenInApplicationsDraftState(applications)
   )
@@ -232,13 +261,29 @@ export function OpenInMenuSetting({
     setDraftState(resolvedDraftState)
   }
   const draft = resolvedDraftState.draft
+  return { draft, setDraftState, editingIds, setEditingIds }
+}
+
+export function OpenInMenuSetting(props: OpenInMenuSettingProps): React.JSX.Element {
+  const draftOwner = useOpenInMenuDraft(props.applications)
+  return <OpenInMenuEditor {...props} draftOwner={draftOwner} />
+}
+
+export function OpenInMenuEditor({
+  applications,
+  updateSettings,
+  draftOwner
+}: OpenInMenuSettingProps & {
+  draftOwner: ReturnType<typeof useOpenInMenuDraft>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { draft, setDraftState, editingIds, setEditingIds } = draftOwner
   const isAtLimit = draft.length >= OPEN_IN_APPLICATIONS_MAX
 
   const commit = (nextDraft: OpenInApplication[]): void => {
-    if (!shouldCommitOpenInApplicationsDraft(nextDraft)) {
-      return
-    }
-    updateSettings({ openInApplications: nextDraft })
+    updateSettings({
+      openInApplications: committableOpenInApplications(nextDraft, applications ?? [])
+    })
   }
 
   const updateDraft = (nextDraft: OpenInApplication[]): void => {
@@ -257,7 +302,10 @@ export function OpenInMenuSetting({
     if (isAtLimit || isOpenInAppPresetAdded(draft, preset)) {
       return
     }
-    applyDraft([...draft, createPresetOpenInApplication(preset)])
+    const application = createPresetOpenInApplication(preset)
+    // Why: an edited row can still hold the preset id, and rows are matched by id.
+    const isIdTaken = findOpenInApplication(draft, application) !== undefined
+    applyDraft([...draft, isIdTaken ? { ...application, id: createBrowserUuid() } : application])
   }
 
   const addCustomApp = (): void => {
@@ -274,7 +322,7 @@ export function OpenInMenuSetting({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <Label>
-            {t('auto.components.settings.OpenInMenuSetting.6ed52fe71e', 'Open In Apps')}
+            {t('auto.components.settings.OpenInMenuSetting.d686e15816', 'Open in apps')}
           </Label>
           <p className="text-xs text-muted-foreground">
             {t(
@@ -332,9 +380,7 @@ export function OpenInMenuSetting({
         <div className="divide-y divide-border/40">
           {draft.map((application, index) => {
             const editing =
-              editingIds.has(application.id) ||
-              application.label.trim() === '' ||
-              application.command.trim() === ''
+              editingIds.has(application.id) || !isCompleteOpenInApplication(application)
             return (
               <OpenInMenuRow
                 key={application.id}

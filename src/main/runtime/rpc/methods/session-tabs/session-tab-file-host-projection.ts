@@ -1,5 +1,5 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/runtime-session-contracts'
-import { withoutSessionTabs } from './session-tab-browser-placement-projection'
+import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { withoutSessionTabs } from '../../../../../shared/remote-runtime/session-graph/session-tabs-without'
 
 /** A desktop's tab on a file or page of one of its servers is for its phone, which reaches that server
  *  through the desktop. Another runtime would route it here, and in a pairing cycle it is that runtime's

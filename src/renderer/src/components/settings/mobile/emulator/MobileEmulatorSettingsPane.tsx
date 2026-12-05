@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
-import { cn } from '@/lib/utils'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { cn } from '@/lib/class-names'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
@@ -12,10 +12,13 @@ import { MobileEmulatorAvailabilityDetails } from './MobileEmulatorAvailabilityD
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
-import { getMobileEmulatorSearchEntries } from './mobile-emulator-search'
+import {
+  getMobileEmulatorSearchEntries,
+  MOBILE_EMULATOR_SETTING_ANCHORS
+} from './mobile-emulator-search'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { emulatorErrorText, emulatorMessageText } from '@/lib/emulator-error-copy'
+import { emulatorErrorText, emulatorMessageText } from '@/lib/simulator/launch/emulator-error-copy'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 
 type SimulatorDeviceRow = {
@@ -72,8 +75,12 @@ function statusBadgeClassName(availability: EmulatorAvailability | null, enabled
 
 function availabilityDetail(
   availability: EmulatorAvailability | null,
+  enabled: boolean,
   t: Translate = translate
 ): string {
+  if (!enabled) {
+    return emulatorMessageText({ messageCode: 'disabled' })
+  }
   if (!availability) {
     return t(
       'auto.components.settings.MobileEmulatorSettingsPane.06b06429c6',
@@ -136,9 +143,12 @@ export function MobileEmulatorSettingsPane({
     }
   }, [])
 
+  // Probing runs adb, which can start the adb server, so check only while enabled.
   useEffect(() => {
-    void refreshAvailability()
-  }, [refreshAvailability])
+    if (enabled) {
+      void refreshAvailability()
+    }
+  }, [enabled, refreshAvailability])
 
   const devices = availability?.devices ?? []
   return (
@@ -146,8 +156,8 @@ export function MobileEmulatorSettingsPane({
       <SettingsGroup>
         <SearchableSetting
           title={t(
-            'auto.components.settings.MobileEmulatorSettingsPane.6593c9ddd3',
-            'Mobile Emulator'
+            'auto.components.settings.MobileEmulatorSettingsPane.d2d8632e0d',
+            'Mobile emulator'
           )}
           description={t(
             'auto.components.settings.MobileEmulatorSettingsPane.bc39d0f115',
@@ -158,8 +168,8 @@ export function MobileEmulatorSettingsPane({
         >
           <SettingsSwitchRow
             label={t(
-              'auto.components.settings.MobileEmulatorSettingsPane.700ddbf9b1',
-              'Enable Mobile Emulator'
+              'auto.components.settings.MobileEmulatorSettingsPane.b1e5af97e9',
+              'Enable mobile emulator'
             )}
             description={t(
               'auto.components.settings.MobileEmulatorSettingsPane.f9af91ea26',
@@ -169,7 +179,7 @@ export function MobileEmulatorSettingsPane({
             onChange={() => updateSettings({ mobileEmulatorEnabled: !enabled })}
           />
 
-          <div className="py-3">
+          <div id={MOBILE_EMULATOR_SETTING_ANCHORS.availability} className="py-3">
             <div className="flex items-start gap-4">
               <div className="min-w-0 flex-1 space-y-0.5">
                 <Label>
@@ -179,7 +189,7 @@ export function MobileEmulatorSettingsPane({
                   )}
                 </Label>
                 <p className="text-xs text-muted-foreground">
-                  {availabilityDetail(availability, t)}
+                  {availabilityDetail(availability, enabled, t)}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -199,7 +209,7 @@ export function MobileEmulatorSettingsPane({
                     'Refresh emulator availability'
                   )}
                   onClick={() => void refreshAvailability()}
-                  disabled={refreshing}
+                  disabled={refreshing || !enabled}
                 >
                   {refreshing ? (
                     <Loader2 className="size-3.5 animate-spin" />
@@ -233,9 +243,10 @@ export function MobileEmulatorSettingsPane({
 
       {enabled ? (
         <SearchableSetting
+          id={MOBILE_EMULATOR_SETTING_ANCHORS.agentControl}
           title={t(
-            'auto.components.settings.MobileEmulatorSettingsPane.f2f8d97bb6',
-            'Agent Mobile Emulator Control'
+            'auto.components.settings.MobileEmulatorSettingsPane.fd698d2d47',
+            'Agent mobile emulator control'
           )}
           description={t(
             'auto.components.settings.MobileEmulatorSettingsPane.19d39113b6',

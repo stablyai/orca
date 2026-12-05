@@ -1,20 +1,25 @@
-import type { Repo } from '../../../../../shared/repo-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId
-} from '../../../../../shared/workspace-scope'
+} from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey
+} from '../../../../../shared/workspace/identity/person-workspace-key'
 import {
   adoptStrandedHostPartitionSession,
   partitionRowsTheWriteWontReturn,
   workspaceIdsNamedByPartition
 } from '../../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
+import { dedupeWorkspaceSessionBrowserWorkspaces } from '../../../../../shared/workspace-session/workspace-session-browser-dedupe'
 import { mergeWorkspaceSessionsWithHostShadow } from './workspace-session-host-contention'
 
 import { nonLocalHostSessionEntries, type HostSessionSlices } from './workspace-session-host-split'
@@ -22,6 +27,7 @@ import {
   sshPartitionCatalogAttribution,
   workspacesHeldByManagedServers
 } from './workspace-session-ssh-partition-attribution'
+import { noteUnreadSessionHost } from './desktop-relay-writes'
 
 type SessionReadApi = {
   get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
@@ -159,6 +165,7 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
       return await api.get(hostId)
     } catch (err) {
       console.warn(`[session] skipping unreadable host partition ${hostId}:`, err)
+      noteUnreadSessionHost(hostId)
       return null
     }
   }
@@ -223,8 +230,26 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
       primaryHostBySessionKey[workspaceId] = hostId
     }
   }
+  if (
+    (session.activeWorktreeId && isPersonWorkspaceKey(session.activeWorktreeId)) ||
+    (session.activeWorkspaceKey && isPersonWorkspaceKey(session.activeWorkspaceKey))
+  ) {
+    const normalizedWorktreeId =
+      session.activeWorktreeId && isPersonWorkspaceKey(session.activeWorktreeId)
+        ? homeOfPersonWorkspace(session.activeWorktreeId)
+        : session.activeWorktreeId
+    const normalizedWorkspaceKey =
+      session.activeWorkspaceKey && isPersonWorkspaceKey(session.activeWorkspaceKey)
+        ? homeOfPersonWorkspace(session.activeWorkspaceKey)
+        : session.activeWorkspaceKey
+    session = {
+      ...session,
+      activeWorktreeId: normalizedWorktreeId,
+      activeWorkspaceKey: normalizedWorkspaceKey
+    }
+  }
   return {
-    session,
+    session: dedupeWorkspaceSessionBrowserWorkspaces(session),
     // Derive owners from surviving merged rows, never parked raw rows, or startup creates runtime placeholders for local winners.
     runtimeHostIdByWorkspaceSessionKey: buildRuntimeHostIdByWorkspaceSessionKey(merged.slices),
     contestedHostWorkspaceSessions: shadow,

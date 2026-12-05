@@ -8,16 +8,20 @@ import {
   type LucideIcon
 } from 'lucide-react'
 
-import { LinearApiKeyDialog } from '@/components/linear-api-key-dialog'
+import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store/index'
-import { ORCA_LINEAR_SKILL_NAME } from '@/lib/agent-feature-skill-names'
-import { getLinearUsageExamples } from '@/lib/linear-usage-examples'
-import type { SkillUsageExample } from '@/lib/skill-usage-example'
-import { useLinearProviderConnected } from '@/hooks/useLinearProviderConnected'
+import { ORCA_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
+import { getLinearUsageExamples } from '@/lib/work-items/linear/linear-usage-examples'
+import type { SkillUsageExample } from '@/lib/skills/examples/skill-usage-example'
+import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
 import { normalizeVisibleTaskProviders } from '../../../../../../shared/work-items/task-providers'
-import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
+import {
+  getProviderRuntimeContextKey,
+  useProviderRuntimeSessionGeneration
+} from '@/runtime/hosts/observations/provider-runtime-context'
+import { recomputeOn } from '@/lib/recompute-on'
 import { AgentSkillSetupPanel } from '../../../skills/setup/AgentSkillSetupPanel'
 import { LinearAgentSkillGuide } from './LinearAgentSkillGuide'
 import { LinearAgentSkillNotes } from './LinearAgentSkillNotes'
@@ -25,7 +29,7 @@ import { getLinearAgentSkillPaneSearchEntries } from './linear-agent-skill-searc
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SkillUsageExamplesSection } from '../../../skills/examples/SkillUsageExamplesSection'
 import { LINEAR_INTEGRATION_SECTION_ID } from '../../../integrations/task-trackers/task-provider-integration-section-ids'
-import { useLinearAgentSkillSetup } from '../../../../hooks/use-linear-agent-skill-setup'
+import { useLinearAgentSkillSetup } from '../../../../hooks/skills/installation/use-linear-agent-skill-setup'
 import { useTranslate } from '@/i18n/use-translate'
 
 const LINEAR_EXAMPLE_ICONS: Record<string, LucideIcon> = {
@@ -69,8 +73,12 @@ export function LinearAgentSkillPane(): React.JSX.Element {
   const visibleInTasks = normalizeVisibleTaskProviders(settings?.visibleTaskProviders).includes(
     'linear'
   )
+  const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
+  const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
+    getProviderRuntimeContextKey(settings)
+  )
   const connectionChecking =
-    linearStatusContextKey !== getProviderRuntimeContextKey(settings) || !linearStatusChecked
+    linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked
 
   const skillPanel = (
     <AgentSkillSetupPanel

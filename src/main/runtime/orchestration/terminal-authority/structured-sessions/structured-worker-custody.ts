@@ -1,9 +1,9 @@
 /** Custody uses worker-terminal state rather than process liveness: mail can start an agent at rest.
  * Only released ends addressability; pending/unknown releases still route. Reclaimable workers owe no work and may rest. */
 
-import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { buildOrchestrationTaskDisplayMetadata } from '../../../../../shared/orchestration/orchestration-task-display'
-import { isOrcaSessionId } from '../../../../../shared/orca-session-address'
+import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import type { RunningStructuredSession } from '../../addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -22,7 +22,13 @@ import {
 type SessionTabReader = Pick<
   NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   'getPersistedVisibleSessionTabIndex'
->
+> &
+  Partial<
+    Pick<
+      NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
+      'getSessionTabId' | 'isSessionTabVisible' | 'deps'
+    >
+  >
 
 type CustodySource =
   | ReturnType<typeof captureStructuredWorkerTabVisibility>
@@ -39,7 +45,7 @@ export function structuredWorkerOwned(
       ? structuredWorkerRecordIsCurrent(
           running.record,
           running.record.ownerObservation.claimStatus === 'released' &&
-            source.isListed(running.sessionId)
+            source.isListed(running.sessionId, running.record.location.workspaceId)
         )
       : null
   }
@@ -50,7 +56,7 @@ export function structuredWorkerOwned(
   return structuredWorkerRecordIsCurrent(
     running.record,
     running.record.ownerObservation.claimStatus === 'released' &&
-      structuredSessionTabListed(host, running.sessionId)
+      structuredSessionTabListed(host, running.sessionId, running.record.location.workspaceId)
   )
 }
 
@@ -70,10 +76,45 @@ export function structuredSessionTabRetired(
   }
 }
 
-/** Retirement is the tab index: every path that ends a chat for good hides its tab. */
-function structuredSessionTabListed(host: SessionTabReader, sessionId: string): boolean {
+/** `structuredSessionTabRetired`, unless a teammate's own list in the chat's workspace still holds it. */
+export function tabRetiredFromHostAndTeammateList(
+  host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
+  sessionId: string,
+  location: { workspaceId: string }
+): boolean {
+  return (
+    structuredSessionTabRetired(host, sessionId) &&
+    !readTeammateListsChat(host, sessionId, location.workspaceId)
+  )
+}
+
+/** A teammate's chat rests in their own workspace, which the host's tab index never records. */
+function readTeammateListsChat(
+  host: Pick<SessionTabReader, 'deps'> | null,
+  sessionId: string,
+  workspaceId: string
+): boolean {
   try {
-    return host.getPersistedVisibleSessionTabIndex?.().sessionIds.includes(sessionId) ?? false
+    return host?.deps?.teammateListsChat?.(sessionId, workspaceId) === true
+  } catch {
+    return false
+  }
+}
+
+/** Whether the host's tab index or a teammate's own list in `workspaceId` still lists the chat;
+ *  every path that ends a chat for good hides its tab. */
+function structuredSessionTabListed(
+  host: SessionTabReader,
+  sessionId: string,
+  workspaceId: string
+): boolean {
+  try {
+    return (
+      (host.getSessionTabId && host.isSessionTabVisible
+        ? host.getSessionTabId(sessionId) !== null && host.isSessionTabVisible(sessionId)
+        : (host.getPersistedVisibleSessionTabIndex?.().sessionIds.includes(sessionId) ?? false)) ||
+      readTeammateListsChat(host, sessionId, workspaceId)
+    )
   } catch {
     return false
   }
@@ -192,7 +233,7 @@ export function captureStructuredWorkerTabVisibility() {
   let listed: ReadonlySet<string> | undefined
   return {
     installed: Boolean(host),
-    isListed: (sessionId: string): boolean => {
+    isListed: (sessionId: string, workspaceId: string): boolean => {
       if (!listed) {
         try {
           listed = new Set(host?.getPersistedVisibleSessionTabIndex?.().sessionIds ?? [])
@@ -200,7 +241,7 @@ export function captureStructuredWorkerTabVisibility() {
           listed = new Set()
         }
       }
-      return listed.has(sessionId)
+      return listed.has(sessionId) || readTeammateListsChat(host, sessionId, workspaceId)
     }
   }
 }

@@ -1,14 +1,14 @@
-import '../../../../../shared/agent-session/agent-session-attention-capabilities'
-import '../../../../../shared/agent-session/agent-session-runtime-capabilities'
-import '../../../../../shared/agent-session/structured-agent-session-surface-capabilities'
-import '../../../../../shared/agent-session/lifecycle/agent-session-stop-capabilities'
-import '../../../../../shared/agent-session/agent-session-create-capabilities'
+import '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
+import '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import '../../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-capabilities'
+import '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import '../../rpc/calls/runtime-rpc-call'
 import '../../rpc/compatibility/runtime-capability-proof'
 import '../../hosts/capabilities/local-runtime-capabilities'
 import { subscribeRuntimeRpc } from '../../rpc/subscriptions/runtime-rpc-subscribe'
 import './structured-agent-session-request-timeouts'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AgentSessionSubscribeEvent,
   AgentSessionStatusEvent
@@ -19,13 +19,14 @@ async function subscribeStructuredAgentSessionMethod<TEvent>(
   target: RuntimeClientTarget,
   method: string,
   params: unknown,
-  onEvent: (event: TEvent) => void,
+  onEvent: (event: TEvent, runtimeId?: string) => void,
   onError: (error: unknown) => void,
   onClose: () => void
 ): Promise<{ unsubscribe: () => void }> {
   return subscribeRuntimeRpc(target, method, params, {
+    // The authenticated runtime travels with each frame, so a reader can pin what it was shown.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each caller names the method whose frames are TEvent; unchecked as before.
-    onEvent: (result) => onEvent(result as TEvent),
+    onEvent: (result, runtimeId) => onEvent(result as TEvent, runtimeId),
     onError,
     onClose
   })
@@ -34,7 +35,7 @@ async function subscribeStructuredAgentSessionMethod<TEvent>(
 export function subscribeStructuredAgentSession(
   target: RuntimeClientTarget,
   params: unknown,
-  onEvent: (event: AgentSessionSubscribeEvent) => void,
+  onEvent: (event: AgentSessionSubscribeEvent, runtimeId?: string) => void,
   onError: (error: unknown) => void,
   onClose: () => void
 ): Promise<{ unsubscribe: () => void }> {

@@ -1,71 +1,61 @@
-import { useEffect, useRef, useState } from 'react'
-import type {
-  ClaudeRateLimitAccountsState,
-  CodexRateLimitAccountsState
-} from '../../../../../shared/managed-account-types'
-import type { CodexConfigSyncStatus } from '../../../../../shared/codex-config-sync-types'
-import { toast } from 'sonner'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { withManagedAccountDisplayNames } from '../../../../../shared/agent-accounts/managed-account-display-names'
+import type { CodexConfigSyncStatus } from '../../../../../shared/agent-accounts/codex/codex-config-sync-types'
+import { useObservedAccountUsage } from './use-observed-account-usage'
 import { useAppStore } from '../../../store/index'
-import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { isWebClientLocation } from '@/lib/web-client-location'
-import {
-  emptyClaudeAccountsState,
-  emptyCodexAccountsState,
-  getProviderAccountsOwnerKey,
-  watchProviderAccounts
-} from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
+import { getAccountsGeminiSearchEntries } from './accounts-gemini-search'
 import {
   getAccountsCodexSearchEntries,
-  getAccountsGeminiSearchEntries,
-  getAccountsCursorSearchEntries,
   getAccountsGrokSearchEntries,
   getAccountsAntigravitySearchEntries,
   getAccountsLocationSearchEntries,
-  getAccountsMiniMaxSearchEntries,
-  getAccountsOpencodeSearchEntries,
-  getAccountsZcodePlanSearchEntries
+  getAccountsOpencodeSearchEntries
 } from './accounts-search'
 import { getRemoteAccountsPaneScope } from '../../provider-accounts/provider-account-scope'
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { getCodexAccountAuthWarning } from './codex/codex-account-auth-warning'
+import { getCodexAccountAuthWarning } from '../../../../../shared/agent-accounts/codex/codex-account-auth-warning'
 import { getCodexConfigSyncWarning } from './codex/codex-config-sync-warning'
 import {
   getProviderAccountActiveIdForView,
-  providerAccountIsActiveInView,
   providerAccountMatchesView
 } from '../../provider-accounts/provider-account-visibility'
 import { GrokAccountsSection } from './providers/GrokAccountsSection'
 import { AntigravityAccountsSection } from './providers/AntigravityAccountsSection'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { CursorAccountsSection } from './providers/CursorAccountsSection'
-import { ZcodePlanAccountsSection } from './usage/ZcodePlanAccountsSection'
+import { renderAccountsUsageSections } from './accounts-pane-usage-sections'
 import type {
   AccountsPaneProps,
   AccountsPaneSectionModel,
   ProviderAccountAction,
-  RemoveAccountTarget
+  RemoveAccountTarget,
+  RenameAccountTarget
 } from './accounts-pane-types'
+import { AccountRenameDialog } from './account-rename-dialog'
 import { EMPTY_WSL_DISTROS, getSelectedAccountRuntime } from './scope/accounts-pane-runtime'
 import { getRuntimeSentenceLabel } from '../../../lib/provider-accounts/account-runtime-label'
 import { watchCodexConfigSyncStatus } from '../../../runtime/provider-accounts/codex-config-sync-observer'
-import {
-  createClaudeAccountActionRunner,
-  createCodexAccountActionRunner
-} from './accounts-pane-account-actions'
+import { createAccountsPaneRunners } from './accounts-pane-account-actions'
 import { renderAccountsLocationSection } from './scope/accounts-pane-location-section'
+import { isSystemDefaultActive } from './scope/system-default-lanes'
 import { renderClaudeAccountsSection } from './claude/accounts-pane-claude-section'
 import { renderCodexAccountsSection } from './codex/accounts-pane-codex-section'
 import { renderGeminiAccountsSection } from './providers/accounts-pane-gemini-section'
 import { renderOpenCodeAccountsSection } from './providers/accounts-pane-opencode-section'
-import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
 import { useUsageHostSettings } from './usage/use-usage-host-settings'
 import { ManagedDataAccountsSection } from './providers/ManagedDataAccountsSection'
 import { renderAccountsRemovalDialogs } from './accounts-pane-removal-dialogs'
+import { useAccountsPaneOrder } from './accounts-pane-order'
+import { useAccountsPaneRoster } from './use-accounts-pane-roster'
+import {
+  AutomaticAccountSwitchingSetting,
+  useAutomaticAccountSwitching
+} from './providers/AutomaticAccountSwitchingSetting'
 
 export function AccountsPane({
   settings,
@@ -87,6 +77,7 @@ export function AccountsPane({
   const codexRateLimits = useAppStore((s) => s.rateLimits.codex)
   const codexRateLimitTarget = useAppStore((s) => s.rateLimits.codexTarget)
   const miniMaxRateLimits = useAppStore((s) => s.rateLimits.minimax)
+  const deepSeekRateLimits = useAppStore((s) => s.rateLimits.deepseek)
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
   const fetchSettings = useAppStore((s) => s.fetchSettings)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
@@ -139,16 +130,59 @@ export function AccountsPane({
       />
     ) : null
 
-  const [codexAccounts, setCodexAccounts] =
-    useState<CodexRateLimitAccountsState>(emptyCodexAccountsState)
-  const [codexAccountsLoaded, setCodexAccountsLoaded] = useState(false)
+  const {
+    ownerCodexAccounts,
+    setCodexAccounts,
+    codexAccountsLoaded,
+    setCodexAccountsLoaded,
+    ownerClaudeAccounts,
+    setClaudeAccounts,
+    ownerUsage,
+    reloadRoster
+  } = useAccountsPaneRoster(scopeEnvironmentId)
   const [codexAction, setCodexAction] = useState<ProviderAccountAction>('idle')
-  const [claudeAccounts, setClaudeAccounts] =
-    useState<ClaudeRateLimitAccountsState>(emptyClaudeAccountsState)
   const [claudeAction, setClaudeAction] = useState<ProviderAccountAction>('idle')
+  const accountOrder = useAccountsPaneOrder(
+    scopeEnvironmentId,
+    settings,
+    updateSettingsOrThrow,
+    reloadRoster,
+    t
+  )
+  const automaticSwitching = useAutomaticAccountSwitching({
+    available: accountOrder !== undefined && !wslHostDistro,
+    environmentId: scopeEnvironmentId,
+    settings,
+    updateSettingsOrThrow
+  })
+  const claudeSectionShown = matchesSettingsSearch(searchQuery, getAccountsClaudeSearchEntries())
+  const codexSectionShown = matchesSettingsSearch(searchQuery, getAccountsCodexSearchEntries())
+  const { claudeAccountUsage, codexAccountUsage } = useObservedAccountUsage({
+    isRemoteAccountScope,
+    ownerUsage:
+      scopeEnvironmentId && ownerUsage?.environmentId === scopeEnvironmentId
+        ? ownerUsage.rateLimits
+        : null,
+    claudeShown: claudeSectionShown,
+    codexShown: codexSectionShown
+  })
+  // This desktop's names change with its settings, e.g. a rename in another window.
+  const localNames = isRemoteAccountScope ? undefined : settings.managedAccountDisplayNames
+  const codexAccounts = useMemo(
+    () => withManagedAccountDisplayNames(ownerCodexAccounts, localNames, 'codex'),
+    [ownerCodexAccounts, localNames]
+  )
+  const claudeAccounts = useMemo(
+    () => withManagedAccountDisplayNames(ownerClaudeAccounts, localNames, 'claude'),
+    [ownerClaudeAccounts, localNames]
+  )
   // Capture runtime slots at dialog opening; roster updates could remove the slot needed for restart diffs.
   const [removeCodexTarget, setRemoveCodexTarget] = useState<RemoveAccountTarget | null>(null)
   const [removeClaudeTarget, setRemoveClaudeTarget] = useState<RemoveAccountTarget | null>(null)
+  const [renameTarget, setRenameTarget] = useState<RenameAccountTarget | null>(null)
+  const [renamingAccountKeys, setRenamingAccountKeys] = useState<ReadonlySet<string>>(
+    () => new Set()
+  )
   const accountVisibilityOptions = {
     remoteOwner: isRemoteAccountScope,
     ownerPlatform: accountOwnerPlatform
@@ -160,18 +194,6 @@ export function AccountsPane({
     providerAccountMatchesView(account, accountRuntime, accountVisibilityOptions)
   )
   const activeCodexAccountId = getProviderAccountActiveIdForView(codexAccounts, accountRuntime)
-  // Unknown remote platforms hide WSL rows; check the full roster before marking System default active.
-  const ownerPlatformUnknown = isRemoteAccountScope && accountOwnerPlatform === null
-  const systemCodexActive = !(
-    ownerPlatformUnknown ? codexAccounts.accounts : visibleCodexAccounts
-  ).some((account) =>
-    providerAccountIsActiveInView(account, codexAccounts, accountRuntime, accountVisibilityOptions)
-  )
-  const systemClaudeActive = !(
-    ownerPlatformUnknown ? claudeAccounts.accounts : visibleClaudeAccounts
-  ).some((account) =>
-    providerAccountIsActiveInView(account, claudeAccounts, accountRuntime, accountVisibilityOptions)
-  )
   // System identity reflects the host’s ~/.codex; per-distro WSL uses generic copy.
   const systemCodexIdentity =
     accountRuntime.runtime === 'host' ? codexAccounts.systemDefault : undefined
@@ -220,63 +242,32 @@ export function AccountsPane({
     updateSettings
   )
 
-  useEffect(() => {
-    const owner: RuntimeClientTarget = scopeEnvironmentId
-      ? { kind: 'environment', environmentId: scopeEnvironmentId }
-      : { kind: 'local' }
-    // Keep remote watchers open for streamed usage after the initial snapshot; local watchers resolve once.
-    const watcher = watchProviderAccounts(owner, {
-      onSnapshot: (snapshot) => {
-        // Failed-provider rosters are substituted empty data; retain prior state and keep the loaded gate shut.
-        if (!snapshot.failedProviders?.includes('codex')) {
-          setCodexAccounts(snapshot.codex)
-          setCodexAccountsLoaded(true)
-        }
-        if (!snapshot.failedProviders?.includes('claude')) {
-          setClaudeAccounts(snapshot.claude)
-        }
-      },
-      onError: (error) => {
-        toast.error(
-          translate(
-            'auto.components.settings.AccountsPane.loadAccountsFailed',
-            'Could not load provider accounts.'
-          ),
-          { description: String((error as Error)?.message ?? error) }
-        )
-      }
+  // One construction site: each runner reads the owner ref only when its action settles.
+  const { runCodexAccountAction, runClaudeAccountAction, renameAccount } =
+    createAccountsPaneRunners({
+      settings,
+      accountOwner,
+      hostLabel: accountRuntimeSentenceLabel,
+      isCurrentAccountOwner,
+      accountRuntime,
+      isRemoteAccountScope,
+      codexAccounts,
+      setCodexAccounts,
+      setCodexAccountsLoaded,
+      setCodexAction,
+      claudeAccounts,
+      setClaudeAccounts,
+      setClaudeAction,
+      setRenamingAccountKeys,
+      fetchSettings,
+      recordFeatureInteraction
     })
-    return () => {
-      watcher.close()
-    }
-  }, [scopeEnvironmentId])
-
-  const runCodexAccountAction = createCodexAccountActionRunner({
-    settings,
-    accountOwner,
-    isCurrentAccountOwner,
-    accountRuntime,
-    isRemoteAccountScope,
-    codexAccounts,
-    setCodexAccounts,
-    setCodexAccountsLoaded,
-    setCodexAction,
-    fetchSettings,
-    recordFeatureInteraction
-  })
-  const runClaudeAccountAction = createClaudeAccountActionRunner({
-    accountOwner,
-    isCurrentAccountOwner,
-    accountRuntime,
-    isRemoteAccountScope,
-    claudeAccounts,
-    setClaudeAccounts,
-    setClaudeAction,
-    fetchSettings,
-    recordFeatureInteraction
-  })
   const model: AccountsPaneSectionModel = {
     settings,
+    accountOrder: accountOrder && {
+      ...accountOrder,
+      save: automaticSwitching?.enabled ? accountOrder.save : undefined
+    },
     accountOwner,
     updateSettings,
     updateSettingsOrThrow,
@@ -299,13 +290,26 @@ export function AccountsPane({
     claudeAccounts,
     claudeAction,
     visibleClaudeAccounts,
-    systemClaudeActive,
+    systemClaudeActive: isSystemDefaultActive(
+      claudeAccounts,
+      visibleClaudeAccounts,
+      accountRuntime,
+      accountVisibilityOptions
+    ),
     setRemoveClaudeTarget,
+    setRenameTarget,
+    renameAccount,
+    renamingAccountKeys,
     runClaudeAccountAction,
     codexAccounts,
     codexAction,
     visibleCodexAccounts,
-    systemCodexActive,
+    systemCodexActive: isSystemDefaultActive(
+      codexAccounts,
+      visibleCodexAccounts,
+      accountRuntime,
+      accountVisibilityOptions
+    ),
     systemCodexNeedsSignIn,
     systemCodexMissingSignIn,
     systemCodexIdentity,
@@ -315,71 +319,86 @@ export function AccountsPane({
     codexConfigSyncWarning,
     codexRateLimits,
     codexRateLimitTarget,
+    claudeAccountUsage,
+    codexAccountUsage,
     setRemoveCodexTarget,
     runCodexAccountAction,
     recordOpenCodeSettingEdit
   }
+  // A desktop reads Grok/Cursor/Copilot from its own files; the web client gets its server's meter.
+  const readsOwnerLocalAccounts = !isRemoteAccountScope || isWebClientLocation()
+  const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)
+  const matches = (entries: ReturnType<typeof getAccountsLocationSearchEntries>): boolean =>
+    matchesSettingsSearch(searchQuery, entries)
+  const localSection = (
+    entries: ReturnType<typeof getAccountsLocationSearchEntries>,
+    node: React.JSX.Element
+  ): React.JSX.Element | null => (readsOwnerLocalAccounts && matches(entries) ? node : null)
+  const automaticSwitchLabel = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
   const visibleSections = [
-    !searchQuery || /opencode|devin|account/i.test(searchQuery) ? (
-      <div key={accountOwnerKey} className="space-y-8">
-        <ManagedDataAccountsSection provider="opencode" target={accountOwner} />
-        <ManagedDataAccountsSection provider="devin" target={accountOwner} />
-      </div>
+    automaticSwitching && matchesSettingsSearch(searchQuery, { title: automaticSwitchLabel }) ? (
+      <AutomaticAccountSwitchingSetting
+        key={`automatic-switch:${accountOwnerKey}`}
+        label={automaticSwitchLabel}
+        switching={automaticSwitching}
+      />
     ) : null,
     wslSupportedPlatform &&
     !isRemoteAccountScope &&
     !wslHostDistro &&
-    matchesSettingsSearch(searchQuery, getAccountsLocationSearchEntries())
+    matches(getAccountsLocationSearchEntries())
       ? renderAccountsLocationSection(model, t)
       : null,
-    matchesSettingsSearch(searchQuery, getAccountsClaudeSearchEntries())
-      ? renderClaudeAccountsSection(model, t, intlLocale)
+    claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
+    codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
+    // A paired web client can't change its server's setting yet.
+    !isWebClientLocation()
+      ? localSection(getAccountsGeminiSearchEntries(), renderGeminiAccountsSection(model, t))
       : null,
-    matchesSettingsSearch(searchQuery, getAccountsCodexSearchEntries())
-      ? renderCodexAccountsSection(model, t, intlLocale)
-      : null,
-    matchesSettingsSearch(searchQuery, getAccountsGeminiSearchEntries())
-      ? renderGeminiAccountsSection(model, t)
-      : null,
-    matchesSettingsSearch(searchQuery, getAccountsAntigravitySearchEntries()) ? (
+    matches(getAccountsAntigravitySearchEntries()) ? (
       <AntigravityAccountsSection
         key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
         owner={accountOwner}
+        accountSwitchingEnabled={accountOrder !== undefined}
+        reorderEnabled={automaticSwitching?.enabled === true}
         target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
         label={accountRuntimeSentenceLabel}
         ownerPlatform={accountOwnerPlatform}
       />
     ) : null,
-    matchesSettingsSearch(searchQuery, getAccountsOpencodeSearchEntries())
-      ? renderOpenCodeAccountsSection(model, t)
-      : null,
-    matchesSettingsSearch(searchQuery, getAccountsMiniMaxSearchEntries()) ? (
-      <MiniMaxAccountsSection
-        key={`minimax:${accountOwnerKey}`}
-        host={usageCredentialHost}
-        usageSettings={usageHostSettings}
-        miniMaxRateLimits={isRemoteAccountScope ? null : miniMaxRateLimits}
-        recordFeatureInteraction={recordFeatureInteraction}
+    localSection(getAccountsGrokSearchEntries(), <GrokAccountsSection key="grok" />),
+    managedDataShown ? (
+      <ManagedDataAccountsSection key={accountOwnerKey} provider="opencode" target={accountOwner} />
+    ) : null,
+    matches(getAccountsOpencodeSearchEntries()) ? renderOpenCodeAccountsSection(model, t) : null,
+    managedDataShown ? (
+      <ManagedDataAccountsSection
+        key={`devin:${accountOwnerKey}`}
+        provider="devin"
+        target={accountOwner}
       />
     ) : null,
-    matchesSettingsSearch(searchQuery, getAccountsGrokSearchEntries()) ? (
-      <GrokAccountsSection key="grok" />
-    ) : null,
-    matchesSettingsSearch(searchQuery, getAccountsCursorSearchEntries()) ? (
-      <CursorAccountsSection key="cursor" />
-    ) : null,
-    matchesSettingsSearch(searchQuery, getAccountsZcodePlanSearchEntries()) ? (
-      <ZcodePlanAccountsSection
-        key={`zcode:${accountOwnerKey}`}
-        host={usageCredentialHost}
-        usageSettings={usageHostSettings}
-      />
-    ) : null
+    ...renderAccountsUsageSections({
+      searchQuery,
+      accountOwnerKey,
+      isRemoteAccountScope,
+      readsOwnerGrokCursor: readsOwnerLocalAccounts,
+      usageCredentialHost,
+      usageHostSettings,
+      miniMaxRateLimits,
+      deepSeekRateLimits: isRemoteAccountScope
+        ? scopeEnvironmentId && ownerUsage?.environmentId === scopeEnvironmentId
+          ? (ownerUsage.rateLimits?.deepseek ?? null)
+          : null
+        : deepSeekRateLimits,
+      recordFeatureInteraction
+    })
   ]
 
   return (
     <div className="space-y-8">
       {renderAccountsRemovalDialogs(model, removeCodexTarget, removeClaudeTarget, t)}
+      <AccountRenameDialog model={model} target={renameTarget} />
       <SettingsSectionStack sections={visibleSections} />
     </div>
   )

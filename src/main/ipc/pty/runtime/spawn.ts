@@ -1,11 +1,12 @@
-import { runPtySpawn, normalizePtySpawnSessionId } from '../spawn-operation'
-import { requireAcceptedSpawn } from '../spawn-outcome'
+import { runPtySpawn, normalizePtySpawnSessionId } from '../spawn/spawn-operation'
+import { requireAcceptedSpawn } from '../spawn/spawn-outcome'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { prepareRuntimePtySpawn } from './spawn-preflight'
-import { applyAgentLaunchPluginHook } from '../spawn-agent-launch-plugin-hook'
+import { applyAgentLaunchPluginHook } from '../spawn/spawn-agent-launch-plugin-hook'
 import { buildRuntimePtySpawnOptions } from './spawn-options'
 import { commitRuntimePtySpawn } from './spawn-commit'
 import { createRuntimePtySpawnState, type RuntimePtySpawnArgs } from './spawn-state'
+import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
 import {
   commitRuntimeSpawnHiddenDelivery,
   markRuntimeSpawnHiddenBeforeSpawn,
@@ -36,7 +37,11 @@ export async function spawnPtyFromRuntimeController(
       },
       paneKey: ctx.spawnIdentityPaneKey,
       preAllocatedHandle: args.preAllocatedHandle,
-      beforeProviderSpawn: () => markRuntimeSpawnHiddenBeforeSpawn(ctx),
+      replacedPaneOwner: ctx.replacedPaneOwner,
+      beforeProviderSpawn: () => {
+        args.onBeforeProviderSpawn?.()
+        markRuntimeSpawnHiddenBeforeSpawn(ctx)
+      },
       reportPtySpawnCommitted: () => ctx.reportPtySpawnCommitted()
     }),
     commit: () => {
@@ -55,7 +60,11 @@ export async function spawnPtyFromRuntimeController(
     },
     onCommitted: () => commitRuntimeSpawnHiddenDelivery(ctx),
     releaseHiddenMark: () => releaseRuntimeSpawnPreSpawnHiddenMark(ctx),
-    adoption: () => ({ completed: args.adoptedStablePane })
+    // A restart's dead binding stays until the fresh bind swaps it, so the pane is never shown unbound.
+    adoption: () => ({
+      completed: args.adoptedStablePane,
+      keepAbsentBinding: keepsAbsentBindingForSwap(ctx)
+    })
   })
   const result = requireAcceptedSpawn(outcome)
   let stablePaneOwner = result.stablePaneOwner

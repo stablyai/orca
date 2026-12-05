@@ -1,6 +1,6 @@
 import { platform } from 'node:os'
 import type { WebContents } from 'electron'
-import type { GlobalSettings } from '../../shared/global-settings-types'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { TerminalConfigImportPreview } from '../../shared/terminal/appearance/terminal-config-import-preview'
 import type { Store } from '../persistence/loading-store/store'
 import { translateMain } from '../i18n/main-i18n'
@@ -63,7 +63,7 @@ async function themeReferencePatch(
     return { diff: {}, unsupportedKeys }
   }
   const colors = explicit.terminalColorOverrides ?? {}
-  // Explicit config keys (e.g. split-divider-color) override what the theme supplies, as in Ghostty.
+  // Explicit config keys override what the theme supplies, as in Ghostty.
   const themeDefaults = Object.fromEntries(
     Object.entries(diff).filter(([key]) => !Object.hasOwn(explicit, key))
   )

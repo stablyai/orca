@@ -1,10 +1,10 @@
 import * as unhideCoverage from './hidden-unhide-snapshot-coverage'
 import { useAppStore } from '@/store/index'
-import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-write-pipeline-health'
+import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import { requestTerminalPaneRecovery } from '../../render-health/recovery/terminal-pane-recovery'
 import { registerStaleDocumentVisibilityRecovery } from '../../viewport/visibility/stale-document-visibility'
 import { warnTerminalLifecycleAnomaly } from '../../layout/reconciliation/terminal-lifecycle-diagnostics'
-import { registerTerminalBacklogRecovery } from '@/lib/pane-manager/pane-terminal-output-queue-registry'
+import { registerTerminalBacklogRecovery } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import {
   cancelScheduledHiddenOutputRestore,
   scheduleHiddenOutputRestore
@@ -114,10 +114,7 @@ export function bindHiddenOutputRestoreRequest(session: ConnectPanePtySession): 
           }
           // Mid-restore remote PTY swaps change streams; they do not prove hidden-byte loss.
           if (
-            !session.rearmRemoteHiddenOutputRestoreInsteadOfWarning(
-              currentPtyId,
-              'restore-pty-swapped'
-            )
+            !session.rearmHiddenOutputRestoreInsteadOfWarning(currentPtyId, 'restore-pty-swapped')
           ) {
             session.writeRestoreUnavailableWarning()
           }
@@ -173,7 +170,7 @@ export function bindHiddenOutputRestoreRequest(session: ConnectPanePtySession): 
           if (budgetExhausted) {
             if (!session.deferHiddenOutputRestoreLossToReveal()) {
               session.abandonHiddenOutputRestoreAndDrainPendingForeground(currentPtyId, {
-                rearmRemote: false
+                rearm: false
               })
             }
             return
@@ -187,7 +184,7 @@ export function bindHiddenOutputRestoreRequest(session: ConnectPanePtySession): 
         if (snapshotResult.kind === 'permanently-unavailable') {
           if (!session.deferHiddenOutputRestoreLossToReveal()) {
             session.abandonHiddenOutputRestoreAndDrainPendingForeground(currentPtyId, {
-              rearmRemote: false
+              rearm: false
             })
           }
           return
@@ -205,7 +202,7 @@ export function bindHiddenOutputRestoreRequest(session: ConnectPanePtySession): 
         }
         const snapshot = snapshotResult.snapshot
         session.hiddenOutputRestoreDeferredRetryAttempts = 0
-        session.hiddenOutputRestoreRemoteAbandonCycles = 0
+        session.hiddenOutputRestoreAbandonCycles = 0
         session.hiddenOutputRestoreRemoteOutcomeAttempts = 0
         session.hiddenOutputRestoreLocalGateAttempts = 0
         restoreIterations += 1

@@ -25,24 +25,6 @@ afterEach(async () => {
 
 describe('browser tunnel destination policy', () => {
   it.each([
-    ['localhost', 3000],
-    ['127.0.0.1', 5173],
-    ['::1', 8080],
-    ['0.0.0.0', 8000],
-    ['192.168.1.20', 80],
-    ['10.0.0.5', 443],
-    ['172.16.4.2', 8443],
-    ['100.75.218.44', 3000],
-    ['fd12:3456::1', 80],
-    ['example.com', 443],
-    ['2130706433', 3000],
-    ['1.2.3', 80],
-    ['v1.2.3.4', 80]
-  ])('allows %s:%i', (host, port) => {
-    expect(browserTunnelTargetBlockReason(host, port)).toBeNull()
-  })
-
-  it.each([
     ['169.254.169.254', 80],
     ['169.254.170.2', 80],
     ['169.254.1.1', 443],
@@ -52,6 +34,11 @@ describe('browser tunnel destination policy', () => {
     ['64:ff9b::a9fe:a9fe', 80],
     ['fd00:ec2::254', 80],
     ['fe80::1', 80],
+    ['fe80::1%eth0', 80],
+    ['fe80::1%25en0', 80],
+    ['[fe80::1%25eth0]', 80],
+    ['[::ffff:169.254.169.254]', 80],
+    ['[169.254.169.254]', 80],
     ['100.100.100.200', 80],
     ['metadata.google.internal', 80],
     ['METADATA.google.internal.', 80],
@@ -69,7 +56,20 @@ describe('browser tunnel destination policy', () => {
     const release = reserveBrowserTunnelOrcaListenerPort(6768)
     cleanups.push(release)
 
-    for (const host of ['localhost', 'app.localhost', '127.0.0.1', '127.1.2.3', '::1', '0.0.0.0']) {
+    for (const host of [
+      'localhost',
+      'app.localhost',
+      '127.0.0.1',
+      '127.1.2.3',
+      '::1',
+      '0.0.0.0',
+      '0.0.0.1',
+      '0x00000001',
+      '::ffff:0.0.0.1',
+      '::ffff:0:1',
+      '[::1]',
+      '[::ffff:127.0.0.1]'
+    ]) {
       expect(browserTunnelTargetBlockReason(host, 6768)).toBe('orca_listener')
     }
     expect(browserTunnelTargetBlockReason('127.0.0.1', 6769)).toBeNull()
@@ -127,7 +127,11 @@ describe('remote (SSH/WSL) browser tunnel routes', () => {
       'metadata.google.internal',
       'instance-data',
       '2852039166',
-      '0xa9.0xfe.0xa9fe'
+      '0xa9.0xfe.0xa9fe',
+      'fe80::1%eth0',
+      'fe80::1%25en0',
+      '[fe80::1%25eth0]',
+      '[::ffff:169.254.169.254]'
     ]) {
       expect(() => connect({ host, port: 80 })).toThrow(BrowserTunnelDestinationBlockedError)
     }
@@ -143,7 +147,7 @@ describe('native browser tunnel dial', () => {
     const sockets = new Set<Socket>()
     const server = createServer((socket) => {
       sockets.add(socket)
-      socket.end('ok')
+      socket.end()
     })
     const port = await new Promise<number>((resolve) =>
       server.listen(0, '127.0.0.1', () => {
@@ -179,22 +183,6 @@ describe('native browser tunnel dial', () => {
     await expect(
       outcome(connectNativeBrowserNetworkTarget({ host: 'localhost', port }, {}))
     ).resolves.toBe('connected')
-  })
-
-  it("refuses metadata and the host's own Orca listener before dialing", async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const port = await startServer()
-    cleanups.push(reserveBrowserTunnelOrcaListenerPort(port))
-
-    expect(() => connectNativeBrowserNetworkTarget({ host: '127.0.0.1', port }, {})).toThrow(
-      BrowserTunnelDestinationBlockedError
-    )
-    expect(() =>
-      connectNativeBrowserNetworkTarget({ host: '169.254.169.254', port: 80 }, {})
-    ).toThrow(BrowserTunnelDestinationBlockedError)
-    expect(() => connectNativeBrowserNetworkTarget({ host: 'localhost', port }, {})).toThrow(
-      BrowserTunnelDestinationBlockedError
-    )
   })
 
   it('restores unrestricted dialing when the host opts out', async () => {

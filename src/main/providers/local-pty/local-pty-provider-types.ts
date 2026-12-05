@@ -1,5 +1,5 @@
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import type { PtySpawnOptions } from '../pty-provider-contract'
+import type { PtySpawnOptions } from '../pty/provider-contract'
 
 export type LocalPtyProviderOptions = {
   /** Agent command selects overlay directories; disk-presence fallback can shadow another agent. */
@@ -26,7 +26,8 @@ export type LocalPtyProviderOptions = {
   getWindowsShell?: () => string | undefined
   getDefaultShell?: () => string | undefined
   getWindowsPowerShellImplementation?: () => 'auto' | 'powershell.exe' | 'pwsh.exe' | undefined
-  pwshAvailable?: () => boolean | Promise<boolean>
+  /** Absolute pwsh.exe for Auto, or null when none is installed. */
+  findPwsh?: () => Promise<string | null>
   onSpawned?: (id: string, incarnationId: string) => void
   onExit?: (id: string, code: number, incarnationId: string, cause?: TerminalExitCause) => void
   onData?: (

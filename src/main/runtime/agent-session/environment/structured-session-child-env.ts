@@ -4,19 +4,48 @@
  * Empty remote selectors to mask the parent env; explicit flags still work, and login profiles can re-export selectors.
  * Omit pane identity: hooks and mobile status assume a live PTY leaf. Resolve worker identity at every spawn, including recovery and clear. */
 
-import { getAppEnvironment, hasAppEnvironment } from '../../../../shared/app-environment'
 import {
+  getAppEnvironment,
+  hasAppEnvironment
+} from '../../../../shared/app-lifecycle/app-environment'
+import {
+  CALLER_IDENTITY_ENV,
   ORCA_AGENT_SESSION_ID_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
-} from '../../../../shared/agent-session/lifecycle/agent-session-caller-env'
-import { ORCA_STRUCTURED_SESSION_ENV } from '../../../../shared/structured-session-marker'
-import { withCliRuntimeOnPath } from '../../../../shared/node-cli-command-resolution'
-import { prependOrcaCliDirToChildPath } from '../../../cli/orca-cli-child-path'
-import { AGENT_PANE_HOOK_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env-keys'
+} from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  ORCA_SCRUB_SAFE_LAUNCH_ENV,
+  ORCA_SCRUB_SAFE_PANE_ENV
+} from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { ORCA_STRUCTURED_SESSION_ENV } from '../../../../shared/agent-launch/environment/structured-session-marker'
+import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
+import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env-keys'
+import { REMOTE_RUNTIME_SELECTOR_ENV_KEYS } from '../../../ipc/pty/host-env/inherited-orca-identity-env'
 import { resolveStructuredWorkerIdentityForSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { LAYOUT_OWNER_ENV_KEYS } from '../../../../shared/workspace-layout/layout-owner-startup'
 
-/** Remove inherited pane identity so hook status cannot compete with the structured-session producer. */
-export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = AGENT_PANE_HOOK_ENV_KEYS
+/** Substituted by the dark builds (config/dark-build-switches.cjs); undeclared elsewhere. */
+declare const ORCA_LAYOUT_OWNER: 'window' | 'main' | undefined
+
+/** Remove inherited pane identity so hooks and the CLI cannot attribute the chat to the host's launching pane; the seal keeps a worker's own handle. */
+export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
+  'ORCA_PANE_KEY',
+  'ORCA_TAB_ID',
+  'ORCA_WORKTREE_ID',
+  'ORCA_WORKSPACE_ID',
+  'ORCA_TERMINAL_HANDLE',
+  'ORCA_AGENT_LAUNCH_TOKEN',
+  ORCA_SCRUB_SAFE_PANE_ENV,
+  ORCA_SCRUB_SAFE_LAUNCH_ENV,
+  ...AGENT_HOOK_RUNTIME_ENV_KEYS,
+  // Orca's own layout path, as in terminals (build-mode-env.ts).
+  // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside dark builds; a bare read throws.
+  ...(typeof ORCA_LAYOUT_OWNER !== 'undefined' && ORCA_LAYOUT_OWNER === 'main'
+    ? LAYOUT_OWNER_ENV_KEYS
+    : [])
+]
 
 export type SealedStructuredSessionChild = {
   env: Record<string, string>
@@ -26,7 +55,7 @@ export type SealedStructuredSessionChild = {
   commandEnv: Record<string, string>
 }
 
-/** Every agent declares inherited keys to strip; sealed identity keys survive. Put cliRuntimeCommand's directory behind this app's CLI so the Node launcher finds its runtime. */
+/** Strip the inherited keys composition names; sealed identity keys survive. Put cliRuntimeCommand's directory behind this app's CLI so the Node launcher finds its runtime. */
 export function sealStructuredSessionChild(input: {
   sessionId: string
   spawnToken: string
@@ -37,6 +66,28 @@ export function sealStructuredSessionChild(input: {
   // Why: pair before naming the child so this app's CLI dir stays ahead of a runtime dir holding another `orca`.
   const paired = input.cliRuntimeCommand
     ? withCliRuntimeOnPath(input.cliRuntimeCommand, input.env, { platform: process.platform })
+    : input.env
+  const identity = childIdentity(input.sessionId, paired)
+  const named = new Set([...Object.keys(identity.commandEnv), ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV])
+  return {
+    env: { ...identity.env, [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken },
+    envToDelete: input.inheritedEnvToDelete.filter((key) => !named.has(key)),
+    commandEnv: identity.commandEnv
+  }
+}
+
+/** Async counterpart to sealStructuredSessionChild, keeping runtime PATH pairing off the main thread. */
+export async function sealStructuredSessionChildAsync(input: {
+  sessionId: string
+  spawnToken: string
+  env: Record<string, string>
+  inheritedEnvToDelete: readonly string[]
+  cliRuntimeCommand?: string
+}): Promise<SealedStructuredSessionChild> {
+  const paired = input.cliRuntimeCommand
+    ? await withCliRuntimeOnPathAsync(input.cliRuntimeCommand, input.env, {
+        platform: process.platform
+      })
     : input.env
   const identity = childIdentity(input.sessionId, paired)
   const named = new Set([...Object.keys(identity.commandEnv), ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV])
@@ -60,12 +111,6 @@ function childIdentity(
   const env = { ...childEnv, ...named }
   return { env, commandEnv: { ...named, ...applyThisAppCli(env) } }
 }
-
-const REMOTE_RUNTIME_SELECTOR_ENV_KEYS = [
-  'ORCA_ENVIRONMENT',
-  'ORCA_PAIRING_CODE',
-  'ORCA_REMOTE_PAIRING'
-] as const
 
 /** Without an installed app environment, no user-data root is known; inventing one would write the CLI shim into the wrong directory. */
 function applyThisAppCli(env: Record<string, string>): Record<string, string> {
@@ -95,4 +140,27 @@ function applyThisAppCli(env: Record<string, string>): Record<string, string> {
     )
   }
   return set
+}
+
+/** A sealed child's environment without its caller identity; the structured marker stays, so
+ *  Orca's CLI refuses to guess a caller rather than name another chat. */
+export function withoutCallerIdentity(
+  env: Readonly<Record<string, string>>,
+  envToDelete: readonly string[]
+): { env: Record<string, string>; envToDelete: string[] } {
+  const kept = Object.fromEntries(
+    Object.entries(env).filter(([key]) => !CALLER_IDENTITY_ENV.includes(key))
+  )
+  return { env: kept, envToDelete: [...new Set([...envToDelete, ...CALLER_IDENTITY_ENV])] }
+}
+
+/** A chat's seal with no caller, for a shared tool process that a non-chat spawn may start: it keeps
+ *  this environment for every later chat, so it carries the marker and this app's CLI too. */
+export function sealSharedToolProcessChild(
+  env: Readonly<Record<string, string>>,
+  envToDelete: readonly string[]
+): { env: Record<string, string>; envToDelete: string[] } {
+  const sealed: Record<string, string> = { ...env, [ORCA_STRUCTURED_SESSION_ENV]: '1' }
+  applyThisAppCli(sealed)
+  return withoutCallerIdentity(sealed, [...envToDelete, ...STRUCTURED_CHILD_ENV_TO_DELETE])
 }

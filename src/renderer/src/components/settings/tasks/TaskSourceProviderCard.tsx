@@ -1,8 +1,9 @@
 import { useId, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
-import { IntegrationStatusPill } from '@/components/integration-status-pill'
+import { ChevronRight } from 'lucide-react'
+import { IntegrationStatusPill } from '@/components/integrations/presentation/integration-status-pill'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { Collapse } from '@/components/ui/collapse'
+import { cn } from '@/lib/class-names'
 import { getShowInTasksActionLabel, getShowInTasksLabel } from './TaskSourceShowInTasksStep'
 import {
   TASK_PROVIDER_SETUP_STATUS_TONE,
@@ -51,7 +52,7 @@ function getSetupStatusLabel(status: TaskProviderSetupStatus, t: Translate = tra
         'Status unavailable'
       )
     case 'hidden':
-      return t('auto.components.settings.TaskSourceProviderCard.statusHidden', 'Hidden from Tasks')
+      return t('auto.components.settings.TaskSourceProviderCard.d2d9e9707b', 'Hidden from tasks')
     case 'incomplete':
       return t('auto.components.settings.TaskSourceProviderCard.statusIncomplete', 'Needs setup')
   }
@@ -151,16 +152,19 @@ export function TaskSourceProviderCard({
             }
             onClick={() => setExpanded(!expanded)}
           >
-            {expanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+            <ChevronRight
+              className={cn(
+                'size-4 transition-transform motion-reduce:transition-none',
+                expanded && 'rotate-90'
+              )}
+            />
           </Button>
         </div>
       </div>
 
-      {expanded ? (
-        <div id={setupId} className="border-t border-border/50 py-1 pl-12">
-          {children}
-        </div>
-      ) : null}
+      <Collapse open={expanded} id={setupId}>
+        <div className="border-t border-border/50 py-1 pl-12">{children}</div>
+      </Collapse>
     </div>
   )
 }

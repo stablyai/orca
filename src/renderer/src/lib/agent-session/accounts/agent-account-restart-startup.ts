@@ -1,33 +1,31 @@
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { useAppStore } from '@/store/index'
-import type { AppState } from '@/store/types'
 import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import {
   resolveRuntimeHostReportedPlatform,
   resolveRuntimeHostTerminalWindowsShell,
   resolveSshHostReportedPlatform,
-  resolveAgentResumeLaunchTarget,
-  type AgentResumeLaunchTarget
-} from '@/lib/agent-resume-launch-target'
+  resolveAgentResumeLaunchTarget
+} from '@/lib/agent-session/resume/agent-resume-launch-target'
+import type { AgentResumeLaunchTarget } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
-import { getLocalProjectExecutionRuntimeContext } from '@/lib/local-preflight-context'
+import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { isSessionHeldByAnotherPane } from '@/lib/agent-session/identity/claude-session-pane-holders'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import {
-  normalizeAgentProviderSession,
-  type AgentProviderSessionMetadata,
-  type SleepingAgentLaunchConfig
+import { normalizeAgentProviderSession } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type {
+  AgentProviderSessionMetadata,
+  SleepingAgentLaunchConfig
 } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import {
-  resolveTuiAgentLaunchRawArgs,
-  resolveTuiAgentLaunchEnv
-} from '../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+import { resolveResumeLaunchRecipe } from '../../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { resolveAgentLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command'
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import type { AppState } from '@/store/types'
+import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
+import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
 
 export type AgentAccountRestartStartup = {
   command: string
@@ -55,11 +53,9 @@ export function resolveAgentAccountRestartResumeStartup(
   agent: AccountRestartAgent,
   args: AccountRestartPane
 ): AgentAccountRestartStartup | null {
-  // Why: a hand-started Claude must not come back with configured defaults such as a permission bypass.
-  const unrecordedLaunchUsesDefaults = agent !== 'claude'
   const state = useAppStore.getState()
   const paneKey = makePaneKey(args.tabId, args.leafId)
-  const entry = state.agentStatusByPaneKey[paneKey]
+  const entry = state.agentStatusByPaneKey.get(paneKey)
   const sleeping = state.sleepingAgentSessionsByPaneKey[paneKey]
   const agentType = entry?.agentType ?? sleeping?.agent
   if (agentType !== agent) {
@@ -80,35 +76,18 @@ export function resolveAgentAccountRestartResumeStartup(
   ) {
     return null
   }
-  const launchConfig =
-    (entry ? state.getAgentLaunchConfigForStatusEntry(entry) : undefined) ??
-    (sleeping?.agent === agent ? sleeping.launchConfig : undefined)
+  // A live invocation takes the one decision's answer, none included.
+  const launchConfig = entry
+    ? state.getAgentLaunchConfigForStatusEntry(entry)
+    : sleeping?.agent === agent
+      ? sleeping.launchConfig
+      : undefined
   const resumeTarget = resolveAccountRestartLaunchTarget(state, args, projectRuntime)
   const startupPlan = buildAgentResumeStartupPlan({
     agent,
     providerSession,
     cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-    agentArgs:
-      launchConfig !== undefined
-        ? launchConfig.agentArgs
-        : unrecordedLaunchUsesDefaults
-          ? resolveTuiAgentLaunchRawArgs(
-              agent,
-              state.settings,
-              undefined,
-              resolveStartupShell(resumeTarget.platform, resumeTarget.shell)
-            )
-          : null,
-    agentEnv:
-      launchConfig !== undefined
-        ? launchConfig.agentEnv
-        : unrecordedLaunchUsesDefaults
-          ? resolveTuiAgentLaunchEnv(agent, state.settings, resumeTarget.platform)
-          : null,
-    ...(launchConfig?.agentCommand ? { agentCommand: launchConfig.agentCommand } : {}),
-    ...(launchConfig?.ompResumeFilePath
-      ? { ompResumeFilePath: launchConfig.ompResumeFilePath }
-      : {}),
+    ...resolveResumeLaunchRecipe(launchConfig, agent, providerSession),
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,
@@ -134,14 +113,14 @@ export function resolveAgentAccountRestartResumeStartup(
   }
 }
 
-/** Account-switch startup: Codex can relaunch fresh; Claude requires its recorded conversation. */
+/** Account-switch startup: Codex and Antigravity can relaunch fresh; Claude requires its recorded conversation. */
 export function buildPaneAccountRestartStartup(
   agent: AccountRestartAgent,
   args: AccountRestartPane
 ): AgentAccountRestartStartup | null {
   const resume = resolveAgentAccountRestartResumeStartup(agent, args)
   const sessionId = resume?.resumeProviderSession?.id
-  // Why here: a queued restart runs at idle, and another pane may have resumed the session since.
+  // Why here: another pane may have resumed the session since the restart was queued.
   if (
     agent === 'claude' &&
     sessionId &&
@@ -153,10 +132,35 @@ export function buildPaneAccountRestartStartup(
   ) {
     return null
   }
-  return resume ?? (agent === 'codex' ? buildCodexAccountRestartStartup(args) : null)
+  if (resume || agent === 'claude') {
+    return resume
+  }
+  // Why: a fresh agy replaces whatever runs there, so the pane must still show agy, not another agent or its shell.
+  if (agent === 'antigravity' && !paneStillRunsAgent(agent, args)) {
+    return null
+  }
+  return buildFreshAccountRestartStartup(agent, args)
 }
 
-export function buildCodexAccountRestartStartup(
+function paneStillRunsAgent(agent: AccountRestartAgent, args: AccountRestartPane): boolean {
+  const state = useAppStore.getState()
+  const paneKey = makePaneKey(args.tabId, args.leafId)
+  const entry = state.agentStatusByPaneKey.get(paneKey)
+  const foreground = state.paneForegroundAgentByPaneKey[paneKey]
+  if (foreground?.shellForeground || (foreground?.agent && foreground.agent !== agent)) {
+    return false
+  }
+  if (entry) {
+    return entry.agentType === agent
+  }
+  const tab = state.tabsByWorktree[args.worktreeId]?.find(
+    (candidate) => candidate.id === args.tabId
+  )
+  return foreground?.agent === agent || tab?.launchAgent === agent
+}
+
+export function buildFreshAccountRestartStartup(
+  agent: Exclude<AccountRestartAgent, 'claude'>,
   args: AccountRestartTarget
 ): AgentAccountRestartStartup {
   const state = useAppStore.getState()
@@ -166,7 +170,7 @@ export function buildCodexAccountRestartStartup(
     getLocalProjectExecutionRuntimeContext(state, args.worktreeId)
   )
   const command = resolveAgentLaunchCommand({
-    agent: 'codex',
+    agent,
     cmdOverrides: state.settings?.agentCmdOverrides ?? {},
     platform: target.platform,
     agentHostPlatform: target.agentHostPlatform,
@@ -178,7 +182,7 @@ export function buildCodexAccountRestartStartup(
   return {
     command: command.command,
     startupCommandDelivery: 'shell-ready',
-    launchAgent: 'codex'
+    launchAgent: agent
   }
 }
 
@@ -207,7 +211,10 @@ function resolveAccountRestartLaunchTarget(
       runtimeEnvironmentIdUnlessTwin(state, args.worktreeId),
       connectionId
     ),
-    runtimeHostPlatform: resolveRuntimeHostReportedPlatform(state, executionHostId),
-    runtimeHostTerminalWindowsShell: resolveRuntimeHostTerminalWindowsShell(state, executionHostId)
+    runtimeHostPlatform: resolveRuntimeHostReportedPlatform(readRuntimeStatuses(), executionHostId),
+    runtimeHostTerminalWindowsShell: resolveRuntimeHostTerminalWindowsShell(
+      readRuntimeStatuses(),
+      executionHostId
+    )
   })
 }

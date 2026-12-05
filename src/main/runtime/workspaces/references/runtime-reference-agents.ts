@@ -4,16 +4,16 @@ import {
   getRepoExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host'
-import type { Repo } from '../../../../shared/repo-types'
+} from '../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type { FleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { formatOrcaSessionAddress, isOrcaSessionId } from '../../../../shared/orca-session-address'
+  formatOrcaSessionAddress,
+  isOrcaSessionId
+} from '../../../../shared/agent-session/identity/orca-session-address'
 import { peekOpenedAgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store-slot'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { structuredSessionMailReach } from '../../orchestration/mailbox/routing/structured-session-mail-address'
@@ -81,8 +81,7 @@ export function createReferenceAgentIndex(
     ) {
       continue
     }
-    const tabId = structuredAgentSessionTabId(record.sessionId)
-    const paneKey = structuredAgentSessionPaneKey(tabId, record.sessionId)
+    const paneKey = chatPaneKey(record.sessionId)
     nativePanes.add(
       JSON.stringify([record.location.executionHostId, record.location.workspaceId, paneKey])
     )

@@ -1,54 +1,18 @@
-import { getRepoHostIdentityForParts } from '../../../../shared/repo-host-identity'
+import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
+import { backfillInstalledBotBackgroundChats } from '../../../bots/bot-background-chat-backfill'
+import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo'
-import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { collectRuntimeWorktreeAgentSources } from './runtime-worktree-agent-sources'
 import { RuntimeChatWorkerEvents } from '../../orchestration/workers/turn-stops/chat-worker-runtime-events'
 
-import type { RuntimeWorktreePsResult } from '../../../../shared/runtime-worktree-contracts'
+import type { RuntimeWorktreePsResult } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { ResolvedWorktreeSnapshot } from '../catalog/runtime-resolved-worktree-cache'
-import { buildRuntimeWorktreePsSummaries } from './runtime-worktree-ps-summaries'
-import {
-  buildRuntimeWorktreeSummaryPathIndex,
-  createRuntimeWorktreePsSummaryLookup
-} from './runtime-worktree-summary-paths'
-import {
-  applyRuntimeWorktreePsSessionActivity,
-  applyRuntimeWorktreePsTerminalActivity
-} from './runtime-worktree-ps-activity'
-import { applyRuntimeWorktreePsUnverifiableTerminals } from './runtime-worktree-ps-unverifiable-terminals'
-import { attachRuntimeWorktreeAgentRows } from './runtime-worktree-agent-rows'
-import { attachRuntimeWorktreeAgentRowWaits } from './runtime-worktree-agent-row-waits'
-import { compareWorktreePs } from './runtime-worktree-status-projection'
-import type { Repo } from '../../../../shared/repo-types'
-import { enrichMissingRepoGitRemoteIdentities } from '../../../workspaces/catalog/repo-git-remote-identity-enrichment'
-import { ensureStructuredAgentSessionHost as installStructuredAgentSessionHost } from '../../agent-session/structured-agent-session-runtime'
-import {
-  createStructuredAttentionMobileDelivery,
-  readStructuredAttentionWorkspaceLabels
-} from '../../agent-session/structured-agent-session-mobile-attention'
-import {
-  createStructuredAgentSessionLogger,
-  neverThrowingStructuredAgentSessionLogger
-} from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { scheduleMissingRepoGitRemoteIdentityEnrichment } from '../../../workspaces/catalog/lazy-repo-git-enrichment'
 import { openAgentSessionRecordStoreOnce } from '../../agent-session/records/agent-session-record-store-slot'
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
-import { maybeAutoRenameWorkspaceOnFirstStructuredTurn } from '../../../agent-hooks/first-work/first-work-structured-session-rename'
-import { firstWorkRenameDeps } from '../../../agent-hooks/first-work/first-work-rename-runtime'
-import { createStructuredChatNamingHandler } from '../../../native-chat/structured-chat-naming'
-import { structuredChatNamingDeps } from '../../agent-session/naming/structured-chat-naming-runtime'
-import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
-import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
 import { buildWorktreeListingPage } from '../catalog/worktree-listing-host-scope'
-import {
-  structuredWorkerOpenTaskTitle,
-  structuredWorkerOwesWork
-} from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
-import { preModeChatGetsFullAccess } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { claudeCliFlagSupport } from '../../../claude/claude-cli-flag-support'
 import {
   runtimeHiddenHostIds,
   runtimeHiddenRepos,
@@ -57,20 +21,24 @@ import {
 } from '../catalog/runtime-visible-catalog'
 import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace-notification-mute'
 import { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
-import { nativeChatIdleStopMs } from '../../../../shared/native-chat/native-chat-idle-stop'
-import { prWatchWorkspaceSources } from '../../agent-session/pr-watch-workspace-sources'
-import { startPRWatchRuntime } from '../../agent-session/pr-watch-runtime'
-const DEFAULT_WORKTREE_PS_LIMIT = 200
+import type { TabPerson } from '../../../bots/team-share/teammate-rules'
+import { worktreePsView } from './worktree-ps-viewer'
 
 export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEvents {
   protected readonly workerAutoReleaseActivity = new WorkerAutoReleaseActivity(
     () => this._orchestrationDb
   )
 
+  /** The task each pane was dispatched, by pane key, as `worktree.ps` rows title it. */
+  listAgentTasksByPaneKey = () => this.agentOrchestrationProjection.buildByPaneKey() ?? {}
+
   async getWorktreePs(
-    limit = DEFAULT_WORKTREE_PS_LIMIT,
+    limit = 200,
     sourceDefaultsSupported = true,
-    includeAgentWait = false
+    includeAgentWait = false,
+    worktreeId?: string,
+    /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
+    viewer: TabPerson = 'owner'
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
@@ -80,24 +48,39 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       sourceDefaultsSupported
     )
     const freshPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(resolvedWorktrees)
-    const repoById = new Map((this.store?.getRepos() ?? []).map((repo) => [repo.id, repo]))
+    const [
+      { collectRuntimeWorktreeAgentSources },
+      { buildRuntimeWorktreePsSummaries },
+      { applyRuntimeWorktreePsSessionActivity, applyRuntimeWorktreePsTerminalActivity },
+      { applyRuntimeWorktreePsUnverifiableTerminals },
+      { attachRuntimeWorktreeAgentRows },
+      { attachRuntimeWorktreeAgentRowWaits },
+      { compareWorktreePs }
+    ] = await Promise.all([
+      import('./runtime-worktree-agent-sources'),
+      import('./runtime-worktree-ps-summaries'),
+      import('./runtime-worktree-ps-activity'),
+      import('./runtime-worktree-ps-unverifiable-terminals'),
+      import('./runtime-worktree-agent-rows'),
+      import('./runtime-worktree-agent-row-waits'),
+      import('./runtime-worktree-status-projection')
+    ])
     const summaries = buildRuntimeWorktreePsSummaries({
       store: this.store,
       resolvedWorktrees,
-      platformByRepoId
+      platformByRepoId,
+      worktreeId
     })
-
-    const getSummary = createRuntimeWorktreePsSummaryLookup(
-      summaries,
-      buildRuntimeWorktreeSummaryPathIndex(summaries, platformByRepoId)
-    )
+    const ptysById = this.ptysVisibleTo(viewer)
+    const getSummary = worktreePsView(viewer, summaries, platformByRepoId)
     const session = this.store?.getWorkspaceSession?.()
+    const readStructuredSummary = getStructuredAgentSessionHost()?.readStatusSummary
     const countedPtyIds = new Set<string>()
     const terminalTitleEvidenceByRow = applyRuntimeWorktreePsTerminalActivity({
       freshPtyLiveness,
       countedPtyIds,
       leaves: this.leaves.values(),
-      ptysById: this.ptysById,
+      ptysById,
       tabs: this.tabs,
       session,
       getPaneKey: (leaf) => this.makeRuntimePaneKey(leaf),
@@ -108,26 +91,27 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     applyRuntimeWorktreePsUnverifiableTerminals({
       countedPtyIds,
       leaves: this.leaves.values(),
-      ptysById: this.ptysById,
+      ptysById,
       getLivenessVerdict: (ptyId) => this.getPtyLivenessVerdict(ptyId),
       getSummary
     })
-    const { mirroredWorktreeIdByTabId, connectedPtyEvidence } =
+    const { mirroredWorktreeIdByTabId, connectedPtyEvidence, savedAgentRecords } =
       applyRuntimeWorktreePsSessionActivity({
         store: this.store,
         summaries,
-        repoById,
-        ptysById: this.ptysById,
+        repoById: new Map((this.store?.getRepos() ?? []).map((repo) => [repo.id, repo])),
+        ptysById,
         tabs: this.tabs,
         paneOf: (pty) => this.paneOfPty(pty),
         getTerminalHandlesForPty: (ptyId) => this.getExistingTerminalHandlesForPtyId(ptyId),
+        readChatStatus: readStructuredSummary,
         getSummary
       })
     const rowSources = collectRuntimeWorktreeAgentSources({
       mirroredWorktreeIdByTabId,
       connectedPtyEvidence,
-      hookSnapshots: this.getAgentStatusSnapshotFn?.() ?? [],
-      readStructuredSummary: getStructuredAgentSessionHost()?.readStatusSummary
+      hookSnapshots: this.paneAgentStatuses(undefined, savedAgentRecords),
+      readStructuredSummary
     })
     attachRuntimeWorktreeAgentRows({
       summaries,
@@ -139,10 +123,9 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       agentList: this.readAgentListPublication()
     })
 
-    const sorted = [...summaries.values()].sort(compareWorktreePs)
     // Apply per-host pagination so hosts sorting last cannot disappear behind a global cap (#18104).
     const page = buildWorktreeListingPage(
-      sorted,
+      [...summaries.values()].sort(compareWorktreePs),
       limit,
       withoutHiddenHosts(this.listKnownExecutionHostIds(), runtimeHiddenHostIds(this.store))
     )
@@ -176,7 +159,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
             ? sourceMatchersByRepoId.get(getRepoHostIdentityForParts(worktree.repoId, owner.hostId))
             : undefined,
           sourceDefaultsSupported,
-          visibilitySettings
+          visibilitySettings,
+          repoOwners
         )
       })
     }
@@ -191,7 +175,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     if (!this.store) {
       return
     }
-    enrichMissingRepoGitRemoteIdentities(this.store, {
+    scheduleMissingRepoGitRemoteIdentityEnrichment(this.store, {
       onChanged: () => {
         this.invalidateResolvedWorktreeCache()
         this.notifyReposChanged()
@@ -207,109 +191,95 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
 
   /** Admission needs only the ledger; a later chat host must reuse this store. */
   async openAgentSessionRecordStore(): Promise<AgentSessionRecordStore> {
-    const { store } = await openAgentSessionRecordStoreOnce({
-      stateDirectory: getProfileUserDataPath(),
-      legacySessionTabIds: this.legacyStructuredSessionTabIds,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      logger: neverThrowingStructuredAgentSessionLogger(createStructuredAgentSessionLogger())
-    })
-    return store
+    return (await openAgentSessionRecordStoreOnce(this.recordStoreLocation())).store
   }
 
-  /** CI-line watches run on every host from startup, whether or not a chat was ever opened. */
-  startPullRequestWatches(): void {
-    void startPRWatchRuntime({
-      stateDirectory: getProfileUserDataPath(),
-      legacySessionTabIds: this.legacyStructuredSessionTabIds,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      logger: neverThrowingStructuredAgentSessionLogger(createStructuredAgentSessionLogger()),
-      ...prWatchWorkspaceSources({
-        resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
-        store: () => this.requireStore()
-      })
-    })
+  /** CI-line watches run on every host once it serves (`admit`), whether or not a chat was ever opened. */
+  startPullRequestWatches(options: { admit?: boolean } = {}): void {
+    void import('../../agent-session/installation/runtime-structured-agent-session-bootstrap').then(
+      ({ startRuntimePullRequestWatches }) =>
+        startRuntimePullRequestWatches(
+          {
+            legacySessionTabIds: this.legacyStructuredSessionTabIds,
+            teammateHomeBots: this.teammateHomeBots,
+            resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
+            store: () => this.requireStore()
+          },
+          options
+        )
+    )
   }
 
   /** Defer host creation until profile paths are final and chat is used; reuse an admission-opened record store. */
-  async ensureStructuredAgentSessionHost(): Promise<void> {
-    const logger = createStructuredAgentSessionLogger()
-    const nameChat = createStructuredChatNamingHandler(
-      structuredChatNamingDeps(
-        () => this.requireStore(),
-        {
-          resolveWorkspace: async (workspaceId) => {
-            const target = await this.resolveRuntimeFileTarget(`id:${workspaceId}`)
-            return { path: target.worktree.path, executionHostId: target.executionHostId }
-          },
-          getAgentEnvResolvers: () => this.getCommitMessageAgentEnvironmentResolvers(),
-          resolveNamingEnvironment: (agent) =>
-            resolveHostStructuredAgentLaunchEnvironment(agent, this.requireStore().getSettings()),
-          workerTaskTitle: (record) =>
-            structuredWorkerOpenTaskTitle(this.getOrchestrationDbIfAvailable?.() ?? null, record),
-          retitleOpenTab: (workspaceId, sessionId) =>
-            this.refreshStructuredConversationTabTitle(workspaceId, sessionId)
-        },
-        logger
-      )
+  async ensureStructuredAgentSessionHost(
+    request?: StructuredAgentSessionHostRequest
+  ): Promise<void> {
+    const { ensureRuntimeStructuredAgentSessionHost } =
+      await import('../../agent-session/installation/runtime-structured-agent-session-bootstrap')
+    await ensureRuntimeStructuredAgentSessionHost(
+      {
+        legacySessionTabIds: this.legacyStructuredSessionTabIds,
+        teammateHomeBots: this.teammateHomeBots,
+        claimKeyId: this.agentSessionClaimSigner.keyId,
+        requireStore: () => this.requireStore(),
+        resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
+        getCommitMessageAgentEnvironmentResolvers: () =>
+          this.getCommitMessageAgentEnvironmentResolvers(),
+        getOrchestrationDbIfAvailable: () => this.getOrchestrationDbIfAvailable?.() ?? null,
+        getExistingOrchestrationDb: () => this.getExistingOrchestrationDb(),
+        getOrchestrationDb: () => this.getOrchestrationDb(),
+        readWorkerDockSource: (source) => this._orchestrationDb?.workerDockSources.read(source),
+        refreshStructuredConversationTabTitle: (workspaceId, sessionId) =>
+          this.refreshStructuredConversationTabTitle(workspaceId, sessionId),
+        structuredAgentCatalogDependencies: () => this.structuredAgentCatalogDependencies(),
+        botStructuredSessionHostDeps: (requireStore) =>
+          this.botStructuredSessionHostDeps(requireStore),
+        usageLimitAutoContinueHostDeps: () => this.usageLimitAutoContinueHostDeps(),
+        resolveStructuredAgentLaunchAccountHome: (record, purpose) =>
+          this.resolveStructuredAgentLaunchAccountHome(record, purpose),
+        // Codex's launch prepares its selected account again, so here it's only read: prepared once.
+        resolveStructuredAgentSwitchAccountHome: (agent, record, permissionMode) =>
+          this.resolveStructuredAgentAccountHome(agent, agent === 'codex' ? 'read' : 'launch', {
+            worktree: `id:${record.location.workspaceId}`,
+            location: record.location,
+            launchDirectory: record.launchDirectory,
+            ...(permissionMode ? { permissionMode } : {})
+          }),
+        prepareStructuredAgentLaunchAccountHome: (record, launchDirectory) =>
+          this.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
+        codexSystemDefaultHomeSelected: () => this.codexSystemDefaultHomeSelected(),
+        onStructuredRequestFailureForErrorMail: (failure) =>
+          this.onStructuredRequestFailureForErrorMail(failure),
+        onStructuredIdleProviderDeathForMail: (death) =>
+          this.onStructuredIdleProviderDeathForMail(death),
+        onStructuredUserClosedProviderForMail: (closed) =>
+          this.onStructuredUserClosedProviderForMail(closed),
+        notifyCrewChanges: (change) => this.crewChanges.notify(change),
+        onStructuredSessionStatusForMail: (summary) =>
+          this.onStructuredSessionStatusForMail(summary),
+        observeWorkerAutoReleaseChat: (summary) =>
+          this.workerAutoReleaseActivity.observeChat(summary),
+        firstWorkRenameRuntime: this,
+        structuredAgentStatusSinkFn: this.structuredAgentStatusSinkFn,
+        onStructuredSessionTabHidden: (sessionId) => this.onStructuredSessionTabHidden(sessionId),
+        structuredChatMailOwed: (sessionId, from) => this.structuredChatMailOwed(sessionId, from),
+        assertStructuredChatAcquireAdmissible: (record) =>
+          this.assertStructuredChatAcquireAdmissible(record),
+        botAttentionDeliveryDeps: () => this.botAttentionDeliveryDeps(),
+        readOrchestrationForPaneKey: (paneKey) =>
+          this.agentOrchestrationProjection.getForPaneKey(paneKey),
+        dispatchMobileNotification: (event) => this.mobileNotifications.dispatch(event),
+        reconcileStructuredPromptAttention: (state) =>
+          this.mobileNotifications.reconcileStructuredPromptAttention(state),
+        workerTurnStopReportDeps: this.workerTurnStopReportDeps,
+        // Gives installed bots' older background chats their rows once the chat host is up.
+        backfillBotBackgroundChats: () =>
+          backfillInstalledBotBackgroundChats(() => this.wiredBots()),
+        redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
+      },
+      request
     )
-    const { stateDirectory, ...catalogDeps } = this.structuredAgentCatalogDependencies()
-    await installStructuredAgentSessionHost({
-      stateDirectory,
-      legacySessionTabIds: this.legacyStructuredSessionTabIds,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      claimKeyId: this.agentSessionClaimSigner.keyId,
-      logger,
-      ...catalogDeps,
-      claudeCliFlags: claudeCliFlagSupport,
-      usageLimitAutoContinue: this.usageLimitAutoContinueHostDeps(),
-      idleSweep: { idleMs: () => nativeChatIdleStopMs(this.requireStore().getSettings()) },
-      nativeChatVisuals: {
-        isEnabled: () => this.requireStore().getSettings().nativeChatInlineVisuals !== false
-      },
-      resolveAgentFullAccess: (agent) =>
-        isTuiAgent(agent) &&
-        preModeChatGetsFullAccess(agent, this.requireStore().getSettings(), process.platform),
-      launchAccountHome: (record, purpose) =>
-        this.resolveStructuredAgentLaunchAccountHome(record, purpose),
-      prepareLaunchAccountHome: (record, launchDirectory) =>
-        this.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
-      onRequestFailure: (failure) => this.onStructuredRequestFailureForErrorMail(failure),
-      // Structured chat has no CLI hooks; this projection drives first-work renaming.
-      onSessionStatusChanged: (summary, options) => {
-        this.crewChanges.notify(new Set(['status', 'names']))
-        this.onStructuredSessionStatusForMail(summary)
-        this.workerAutoReleaseActivity.observeChat(summary)
-        nameChat(summary, options)
-        void maybeAutoRenameWorkspaceOnFirstStructuredTurn(
-          summary,
-          options,
-          firstWorkRenameDeps(this.requireStore(), this)
-        )
-      },
-      ...(this.structuredAgentStatusSinkFn ? { statusSink: this.structuredAgentStatusSinkFn } : {}),
-      conversationNaming: nameChat,
-      onSessionTabHidden: (sessionId) => this.onStructuredSessionTabHidden(sessionId),
-      queuedAgentMessageOwed: (sessionId, from, peek) =>
-        this.structuredChatMailOwed(sessionId, from, peek),
-      assertNoTerminalWriter: (record) => this.assertStructuredChatAcquireAdmissible(record),
-      attentionDelivery: createStructuredAttentionMobileDelivery({
-        readNotificationSettings: () => this.requireStore().getSettings().notifications,
-        readWorkspaceLabels: (scope) =>
-          readStructuredAttentionWorkspaceLabels(this.requireStore(), scope),
-        isWorkspaceMuted: (scope) => this.isWorkspaceNotificationMuted(scope.workspaceId),
-        // The same contexts the session's chat row carries.
-        readOrchestration: (paneKey) =>
-          this.agentOrchestrationProjection.buildByPaneKey()?.[paneKey],
-        dispatch: (event) => this.mobileNotifications.dispatch(event),
-        reconcile: (state) => this.mobileNotifications.reconcileStructuredPromptAttention(state),
-        now: () => Date.now()
-      }),
-      onTurnAttention: chatWorkerTurnStopReporter(this.workerTurnStopReportDeps),
-      // Re-read dispatch ownership each sweep; absence of a database cannot keep the worker alive.
-      hasOpenDispatch: (record) =>
-        structuredWorkerOwesWork(this.getOrchestrationDbIfAvailable?.() ?? null, record)
-    })
-    // Re-arms watches a chat-runtime teardown stopped; a no-op while they run.
+    // Starts watches not yet running once the host has served: a failed first start or a teardown retries here.
     this.startPullRequestWatches()
   }
 }

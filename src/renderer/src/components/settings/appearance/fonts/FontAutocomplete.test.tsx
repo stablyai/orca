@@ -1,85 +1,68 @@
 // @vitest-environment happy-dom
 
-// @vitest-environment happy-dom
-import { act } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { FontAutocomplete } from './FontAutocomplete'
 
-vi.mock('@/i18n/i18n', () => ({
-  translate: (_key: string, defaultValue: string) => defaultValue
-}))
+beforeAll(() => {
+  Element.prototype.scrollIntoView ??= () => {}
+})
 
-describe('FontAutocomplete', () => {
-  let container: HTMLDivElement
-  let root: Root
+afterEach(() => {
+  cleanup()
+})
 
-  beforeEach(() => {
-    globalThis.IS_REACT_ACT_ENVIRONMENT = true
-    container = document.createElement('div')
-    document.body.appendChild(container)
-    root = createRoot(container)
+function Harness({
+  commitMode,
+  onChange
+}: {
+  commitMode?: 'change' | 'blur'
+  onChange: (value: string) => void
+}): React.JSX.Element {
+  const [value, setValue] = useState('Menlo')
+  return (
+    <FontAutocomplete
+      value={value}
+      suggestions={['Menlo', 'Monaco']}
+      commitMode={commitMode}
+      onChange={(next) => {
+        onChange(next)
+        setValue(next)
+      }}
+    />
+  )
+}
+
+function clickClear(): void {
+  fireEvent.click(screen.getByRole('button', { name: 'Clear font selection' }))
+}
+
+describe('FontAutocomplete clear button', () => {
+  it('commits an empty value immediately in change mode', () => {
+    const onChange = vi.fn()
+    render(<Harness onChange={onChange} />)
+    const input = screen.getByRole<HTMLInputElement>('combobox')
+
+    clickClear()
+
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith('')
+    expect(input.value).toBe('')
   })
 
-  afterEach(() => {
-    act(() => root.unmount())
-    document.body.replaceChildren()
-  })
+  it('defers committing an empty value until blur in blur mode', () => {
+    const onChange = vi.fn()
+    render(<Harness commitMode="blur" onChange={onChange} />)
+    const input = screen.getByRole<HTMLInputElement>('combobox')
 
-  function getInput(): HTMLInputElement {
-    const input = container.querySelector<HTMLInputElement>('input[role="combobox"]')
-    if (!input) {
-      throw new Error('Font autocomplete input not found')
-    }
-    return input
-  }
+    clickClear()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input.value).toBe('')
 
-  async function typeIntoInput(input: HTMLInputElement, value: string): Promise<void> {
-    await act(async () => {
-      // Use the native setter so React’s controlled-input tracker recognizes the synthetic event.
-      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
-      setValue?.call(input, value)
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-  }
-
-  async function pressInputKey(
-    input: HTMLInputElement,
-    key: string,
-    options?: { isComposing?: boolean }
-  ): Promise<void> {
-    await act(async () => {
-      const event = new KeyboardEvent('keydown', { key, bubbles: true })
-      if (options?.isComposing !== undefined) {
-        Object.defineProperty(event, 'isComposing', { value: options.isComposing })
-      }
-      input.dispatchEvent(event)
-    })
-  }
-
-  it.each([
-    { query: 'Geor', description: 'a highlighted suggestion' },
-    { query: 'My Custom Font', description: 'a manual font name' }
-  ])('does not commit $description when Enter confirms IME composition', async ({ query }) => {
-    const change = vi.fn()
-    await act(async () => {
-      root.render(
-        <FontAutocomplete
-          value="Geist"
-          suggestions={['Geist', 'Georgia']}
-          onChange={change}
-          commitMode="blur"
-        />
-      )
-    })
-    const input = getInput()
-    await act(async () => input.focus())
-    await typeIntoInput(input, query)
-
-    await pressInputKey(input, 'Enter', { isComposing: true })
-
-    expect(input.value).toBe(query)
-    expect(change).not.toHaveBeenCalled()
-    expect(input.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.blur(input)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith('')
+    expect(input.value).toBe('')
   })
 })

@@ -1,10 +1,18 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host'
+import {
+  keptForCheckoutAtPath,
+  type RemoveWorktreeResult
+} from '../../../../shared/worktree/create-types'
+import {
+  StructuredSessionTeardownRefusedError,
+  type WorktreeRemovalRefusedReply
+} from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { withWorktreeSpan } from '../../../observability/instrumentation'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import { parseWorktreeId } from '../../worktree-logic'
+import { parseWorktreeId } from '../paths/worktree-logic'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
@@ -20,21 +28,26 @@ import { resolveRepoForExecutionHost } from '../repo-host-ownership'
 import { withNestedPreservedBranches } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import {
   finishAcceptedWorktreeRemoval,
-  waitForPendingWorktreeRemoval
+  waitForPendingWorktreeRemoval,
+  waitForWorktreeRemovalAcceptance
 } from '../../../workspaces/removal/worktree-background-removal'
 import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
-import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/wsl-move-scope-guard'
+import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import {
   deleteLostContact,
   observeTerminals,
   runWorkspaceLifecycleCommand,
   workspaceLifecycleKey
 } from '../../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
+import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
 
-export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): void {
+export function registerWorktreeRemovalHandlers(
+  context: WorktreeIpcContext,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   const { store, options, worktreeRemovalsInFlight } = context
 
-  ipcMain.handle('worktrees:previewNestedRemoval', async (_event, args: RemoveWorktreeArgs) => {
+  ipc.handle('worktrees:previewNestedRemoval', async (_event, args: RemoveWorktreeArgs) => {
     const { repoId, worktreePath } = parseWorktreeId(args.worktreeId)
     const repo = resolveRepoForExecutionHost(store, repoId, args.hostId)
     if (!repo) {
@@ -68,7 +81,7 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
 
     // Coalesce concurrent UI requests so only one operation touches Git and disk.
     const removal = withWorktreeSpan({ stage: 'remove', path: worktreePath }, async () => {
-      const nestedPreservedBranches = args.approvedNestedWorktrees
+      const nested = args.approvedNestedWorktrees
         ? await removeApprovedNestedWorktrees({
             context,
             repo,
@@ -77,23 +90,36 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
             removalArgs: args,
             remove
           })
-        : []
+        : { preserved: [] }
+      if (nested.replacementCheckoutAtPath) {
+        return {
+          ...keptForCheckoutAtPath(nested),
+          ...(nested.preserved.length > 0 ? { nestedPreservedBranches: nested.preserved } : {}),
+          catalogVersion: getLocalWorktreeCatalogVersion(repoId)
+        }
+      }
+      const nestedPreservedBranches = nested.preserved
       const expectedCheckout = args.approvedNestedWorktrees?.find((item) =>
         areWorktreePathsEqual(item.path, worktreePath)
       )
       const executionArgs = expectedCheckout ? { ...args, expectedCheckout } : args
-      const accept = async (): Promise<RemoveWorktreeResult> =>
+      const accept = async (): Promise<RemoveWorktreeResult> => {
         // Another client may acquire removal while this request waits for acceptance.
-        waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)
-          ? { removing: true }
-          : executeWorktreeRemoval(
-              context,
-              executionArgs,
-              repo,
-              repoId,
-              worktreePath,
-              removalHostId
-            )
+        if (waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)) {
+          await waitForWorktreeRemovalAcceptance(args.worktreeId, removalHostId)
+          return { removing: true }
+        }
+        return executeWorktreeRemoval(
+          context,
+          executionArgs,
+          repo,
+          repoId,
+          worktreePath,
+          removalHostId
+        )
+      }
+      // Read before the purge drops the row; listeners hear `removed` after it.
+      const removedIdentity = worktreeHostIdentity(store, args.worktreeId, removalHostId)
       let accepted: RemoveWorktreeResult
       let result: RemoveWorktreeResult
       try {
@@ -104,11 +130,12 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
       } catch (error) {
         throw withNestedPreservedBranches(error, nestedPreservedBranches)
       }
-      if (!accepted.removing) {
+      if (!accepted.removing && !result.replacementCheckoutAtPath) {
         options?.onWorktreeLifecycle?.({
           kind: 'removed',
           worktreeId: args.worktreeId,
-          path: worktreePath
+          path: worktreePath,
+          ...removedIdentity
         })
       }
       // Stamp inside the shared promise so coalesced callers receive the same resulting catalog.
@@ -127,28 +154,42 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
       }
     }
   }
-  ipcMain.handle('worktrees:remove', (_event, args: RemoveWorktreeArgs) => {
-    const repo = resolveRepoForExecutionHost(
-      store,
-      parseWorktreeId(args.worktreeId).repoId,
-      args.hostId
-    )
-    return repo
-      ? runWorkspaceLifecycleCommand(
-          context.runtime.workspaceLifecycle,
-          workspaceLifecycleKey(getRepoExecutionHostId(repo), args.worktreeId),
-          {
-            kind: 'delete',
-            run: () => remove(args),
-            lostContact: deleteLostContact,
-            observe: observeTerminals(context.runtime, `id:${args.worktreeId}`),
-            delete: {
-              key: getWorktreeRemovalOptionsKey(args),
-              force: args.allowUnverifiedPtyStop === true,
-              label: args.worktreeId
-            }
-          }
-        )
-      : remove(args)
-  })
+  ipc.handle(
+    'worktrees:remove',
+    async (
+      _event,
+      args: RemoveWorktreeArgs
+    ): Promise<RemoveWorktreeResult | WorktreeRemovalRefusedReply> => {
+      const repo = resolveRepoForExecutionHost(
+        store,
+        parseWorktreeId(args.worktreeId).repoId,
+        args.hostId
+      )
+      try {
+        return await (repo
+          ? runWorkspaceLifecycleCommand(
+              context.runtime.workspaceLifecycle,
+              workspaceLifecycleKey(getRepoExecutionHostId(repo), args.worktreeId),
+              {
+                kind: 'delete',
+                run: () => remove(args),
+                lostContact: deleteLostContact,
+                observe: observeTerminals(context.runtime, `id:${args.worktreeId}`),
+                delete: {
+                  key: getWorktreeRemovalOptionsKey(args),
+                  force: args.allowUnverifiedPtyStop === true,
+                  label: args.worktreeId
+                }
+              }
+            )
+          : remove(args))
+      } catch (error) {
+        // Electron forwards only the message; the refusal's proof must cross as data.
+        if (error instanceof StructuredSessionTeardownRefusedError) {
+          return { refused: error.data, message: error.message }
+        }
+        throw error
+      }
+    }
+  )
 }

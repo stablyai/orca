@@ -1,6 +1,6 @@
 // Apply replies wait for their named stream frame, never a timer. Track local main and each paired environment separately because reply positions belong to the issuing main.
 
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 type Waiter = { seq: number; run: () => void }
 
@@ -48,11 +48,38 @@ function release(entry: StreamPosition, ready: (waiter: Waiter) => boolean): voi
   }
 }
 
+const frameWatches = new Set<() => boolean>()
+
+/** Checks `shows` after every applied frame of this window's own main until it returns true; the returned stop ends it early. */
+export function watchLayoutFrames(shows: () => boolean): () => void {
+  frameWatches.add(shows)
+  return () => {
+    frameWatches.delete(shows)
+  }
+}
+
+function runFrameWatches(): void {
+  for (const shows of frameWatches) {
+    let done = true
+    try {
+      done = shows()
+    } catch (error) {
+      console.warn('[layout-owner] frame watch threw:', error)
+    }
+    if (done) {
+      frameWatches.delete(shows)
+    }
+  }
+}
+
 /** A frame came in; `seq` is absent from a host older than frame positions. */
 export function noteLayoutFramePosition(
   seq: number | undefined,
   key: string = LOCAL_LAYOUT_STREAM
 ): void {
+  if (key === LOCAL_LAYOUT_STREAM) {
+    runFrameWatches()
+  }
   if (seq === undefined) {
     return
   }
@@ -117,4 +144,5 @@ export function afterLayoutFrame(
 
 export function _resetLayoutFramePositionForTests(): void {
   streams.clear()
+  frameWatches.clear()
 }

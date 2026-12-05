@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import type { BaseAgent, ParsedKey } from 'ssh2'
-import type { SshTarget } from '../../../shared/ssh-types'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import { createIdentityFilteredAgent } from './ssh-agent-identity-filter'
 import { loadSsh2 } from './ssh2-module-load'
@@ -175,7 +175,7 @@ export function resolvePrivateKeys(
   skipped?: SkippedIdentityFiles
 ): PrivateKeyFile[] {
   const keyPaths = resolveIdentityFilePaths(target, resolved)
-  if (keyPaths.length > 0 || resolved || target.identityFile) {
+  if (keyPaths.length > 0 || resolved || target.identityFile || target.identityFileNone) {
     return readPrivateKeys(keyPaths, skipped)
   }
   const defaultKey = findDefaultKeyFile(skipped)

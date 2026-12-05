@@ -1,15 +1,21 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import { findFirstIndexedWorktree } from '../../../lib/workspace/ownership/worktree-runtime-owner-index'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab-types'
+import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
 } from '../../../../../shared/work-items/task-source-context'
-import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import {
+  automationsPageLocationKey,
+  isAutomationsHistoryEntry,
+  type AutomationsPageLocation
+} from './automations-page-location'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -52,9 +58,15 @@ export type WorktreeNavHistoryTaskDetailEntry =
       issue: JiraIssue
       sourceContext?: TaskSourceContext | null
     }
+/** One Automations sub-page, so titlebar Back steps through them like any other page. */
+export type WorktreeNavHistoryAutomationsPageEntry = {
+  kind: 'automations-page'
+  location: AutomationsPageLocation
+}
 export type WorktreeNavHistoryViewEntry =
   | WorktreeNavHistorySimpleViewEntry
   | WorktreeNavHistoryTaskDetailEntry
+  | WorktreeNavHistoryAutomationsPageEntry
 export type WorktreeNavHistoryEntry = (string & {}) | WorktreeNavHistoryViewEntry
 
 export type WorktreeNavHistorySlice = {
@@ -109,6 +121,9 @@ function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   if (typeof entry === 'string') {
     return isSimpleViewEntry(entry) ? `view:${entry}` : `worktree:${entry}`
   }
+  if (entry.kind === 'automations-page') {
+    return `view:automations-page:${automationsPageLocationKey(entry.location)}`
+  }
   if (entry.source === 'github') {
     const sourceScope =
       entry.sourceContext?.provider === 'github'
@@ -137,7 +152,9 @@ function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   return `view:task-detail:linear:${sourceScope}:${entry.issue.workspaceId ?? 'selected'}:${entry.issue.id}`
 }
 
-function isLiveEntry(entry: WorktreeNavHistoryEntry, state: AppState): boolean {
+type WorkspaceCatalog = Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>
+
+export function isLiveEntry(entry: WorktreeNavHistoryEntry, state: WorkspaceCatalog): boolean {
   if (isViewEntry(entry)) {
     return true
   }
@@ -154,6 +171,9 @@ export function appendHistoryEntry(
   s: { worktreeNavHistory: WorktreeNavHistoryEntry[]; worktreeNavHistoryIndex: number },
   entry: WorktreeNavHistoryEntry
 ): { worktreeNavHistory: WorktreeNavHistoryEntry[]; worktreeNavHistoryIndex: number } {
+  if (typeof entry === 'string' && isPersonWorkspaceKey(entry)) {
+    return s
+  }
   // Why: de-dup only against the current entry so A -> B -> A stays a valid stack.
   const current = s.worktreeNavHistory[s.worktreeNavHistoryIndex]
   if (current !== undefined && getHistoryEntryKey(current) === getHistoryEntryKey(entry)) {
@@ -176,6 +196,21 @@ export function appendHistoryEntry(
     worktreeNavHistory: truncated,
     worktreeNavHistoryIndex: nextIndex
   }
+}
+
+/** The most recent still-existing workspace at or before the current history entry, skipping pages. */
+export function findLastVisitedLiveWorkspaceId(
+  history: readonly WorktreeNavHistoryEntry[],
+  index: number,
+  catalog: WorkspaceCatalog
+): string | null {
+  for (let i = index; i >= 0; i--) {
+    const entry = history[i]
+    if (!isViewEntry(entry) && isLiveEntry(entry, catalog)) {
+      return entry
+    }
+  }
+  return null
 }
 
 export function findPrevLiveWorktreeHistoryIndex(state: AppState): number | null {
@@ -211,10 +246,19 @@ export function rewindHistoryIndexPastView(
   state: AppState,
   view: WorktreeNavHistorySimpleViewEntry
 ): number {
-  if (state.worktreeNavHistory[state.worktreeNavHistoryIndex] !== view) {
+  // Why: Automations records one entry per sub-page; closing the page leaves all of them behind.
+  const isView = (entry?: WorktreeNavHistoryEntry): boolean =>
+    view === 'automations' ? isAutomationsHistoryEntry(entry) : entry === view
+  if (!isView(state.worktreeNavHistory[state.worktreeNavHistoryIndex])) {
     return state.worktreeNavHistoryIndex
   }
-  return findPrevLiveWorktreeHistoryIndex(state) ?? state.worktreeNavHistoryIndex
+  for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
+    const entry = state.worktreeNavHistory[i]
+    if (!isView(entry) && isLiveEntry(entry, state)) {
+      return i
+    }
+  }
+  return state.worktreeNavHistoryIndex
 }
 
 export function canGoBackWorktreeHistory(state: AppState): boolean {
@@ -235,21 +279,10 @@ export const createWorktreeNavHistorySlice: StateCreator<
   worktreeNavHistoryIndex: -1,
   isNavigatingHistory: false,
 
-  recordWorktreeVisit: (worktreeId) => {
-    set((s) => appendHistoryEntry(s, worktreeId))
-  },
-
-  recordViewVisit: (entry) => {
-    set((s) => appendHistoryEntry(s, entry))
-  },
-
-  goBackWorktree: () => {
-    navigateToIndex(get, set, 'back')
-  },
-
-  goForwardWorktree: () => {
-    navigateToIndex(get, set, 'forward')
-  }
+  recordWorktreeVisit: (worktreeId) => set((s) => appendHistoryEntry(s, worktreeId)),
+  recordViewVisit: (entry) => set((s) => appendHistoryEntry(s, entry)),
+  goBackWorktree: () => navigateToIndex(get, set, 'back'),
+  goForwardWorktree: () => navigateToIndex(get, set, 'forward')
 })
 
 function navigateToIndex(
@@ -258,14 +291,12 @@ function navigateToIndex(
   direction: 'back' | 'forward'
 ): void {
   const state = get()
-  if (direction === 'back') {
-    if (state.worktreeNavHistoryIndex <= 0) {
-      return
-    }
-  } else {
-    if (state.worktreeNavHistoryIndex >= state.worktreeNavHistory.length - 1) {
-      return
-    }
+  const atBound =
+    direction === 'back'
+      ? state.worktreeNavHistoryIndex <= 0
+      : state.worktreeNavHistoryIndex >= state.worktreeNavHistory.length - 1
+  if (atBound) {
+    return
   }
   const targetIndex =
     direction === 'back'

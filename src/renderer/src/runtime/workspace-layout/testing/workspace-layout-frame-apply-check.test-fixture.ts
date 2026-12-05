@@ -1,6 +1,6 @@
 // After each window frame flush, compare store slices with the full save/Loader build using identical cache/view/facts, like main’s model check.
 
-import { stableJson } from '../../../../../shared/workspace-layout/workspace-layout-load-report'
+import { stableJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 import {
   observeLayoutFrameApply,
@@ -9,6 +9,7 @@ import {
 import { fullLayoutFrameBuildPatch } from '../frames/workspace-layout-frame-builds'
 import type { LayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
 import type { AppState } from '@/store/types'
+import { shownFlushResult, shownFullBuild } from './frame-apply-live-titles'
 
 const FRAME_SLICES: readonly (keyof LayoutFrameSlices)[] = [
   'tabsByWorktree',
@@ -74,24 +75,29 @@ export function layoutFrameApplyErrors({
   fullBuilt,
   rowFieldsTaken,
   held,
-  selectTakenMovedTabs
+  hidesHosted,
+  selectTakenMovedTabs,
+  liveTitles
 }: LayoutFrameApplyObservation): string[] {
   const keys = changed.filter((key) => key in cache && !fullBuilt.includes(key))
   if (keys.length === 0) {
     return []
   }
   // The moved tabs the flush selected are selected the same way here, so a wrong one still shows.
-  const built = selectTakenMovedTabs({
+  const shownBuild = selectTakenMovedTabs({
     ...before,
     ...fullLayoutFrameBuildPatch(before, cache, keys, {
       keepsTerminalLayout: isTabPaneTreeHeld,
+      hidesHosted,
       newRowFields: (tabId) => rowFieldsTaken.get(tabId) ?? null,
       held
     })
   })
+  const built = shownFullBuild(shownBuild, before, keys, cache, liveTitles)
+  const shownAfter = shownFlushResult(after, before, keys, liveTitles, false)
   const whole = fullBuilt.length === 0
   const expected: Record<string, unknown> = whole ? { ...built } : recordsOf(built, keys)
-  const shown: Record<string, unknown> = whole ? { ...after } : recordsOf(after, keys)
+  const shown: Record<string, unknown> = whole ? { ...shownAfter } : recordsOf(shownAfter, keys)
   return FRAME_SLICES.flatMap((slice) =>
     stableJson(shown[slice]) === stableJson(expected[slice])
       ? []

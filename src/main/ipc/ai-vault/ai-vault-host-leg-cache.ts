@@ -1,7 +1,7 @@
 import type { AiVaultProjectionDependency } from './ai-vault-projection-dependency'
-import { MAX_TIMER_DELAY_MS } from '../../../shared/timer-delay'
-import { AiVaultScanCoordinator } from '../../ai-vault/ai-vault-scan-coordinator'
-import { aiVaultSessionListCacheGeneration } from '../../ai-vault/cached-session-list'
+import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
+import { AiVaultScanCoordinator } from '../../ai-vault/scan-lifecycle/ai-vault-scan-coordinator'
+import { aiVaultSessionListCacheGeneration } from '../../ai-vault/listing/cached-session-list'
 import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   aiVaultCachedDepthServes,
@@ -88,9 +88,12 @@ export async function scanHostLegWithCache(args: {
   if (startGeneration !== cacheGeneration || args.dependency?.isCurrent() === false) {
     return result
   }
-  if (result.issues.some((issue) => issue.kind === 'host')) {
+  const preparingWslReader =
+    result.wslReaderPreparing === true ||
+    result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
+  if (result.issues.some((issue) => issue.kind === 'host') || preparingWslReader) {
     const current = cachedHostLegs.get(args.cacheKey)
-    if (!current || current.expiresAt <= Date.now()) {
+    if (args.force || !current || current.expiresAt <= Date.now()) {
       dropEntry(cachedHostLegs, args.cacheKey)
     }
     return result

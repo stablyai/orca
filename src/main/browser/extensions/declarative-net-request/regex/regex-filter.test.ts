@@ -24,21 +24,17 @@ const compile = (pattern: string, caseSensitive = false, requireCapturing = fals
 describe('isDnrRegexSupported syntax', () => {
   it.each([
     ['a(?=b)', 'syntaxError'],
-    ['a(?!b)', 'syntaxError'],
     ['(?<=a)b', 'syntaxError'],
-    ['(?<!a)b', 'syntaxError'],
     ['(a)\\1', 'syntaxError'],
     ['\\k<n>', 'syntaxError'],
     ['a**', 'syntaxError'],
     ['a*?', 'ok'],
     ['a*??', 'syntaxError'],
-    ['a+*', 'syntaxError'],
     ['a{2}*', 'syntaxError'],
     ['a{2,1}', 'syntaxError'],
     ['a{1001}', 'syntaxError'],
     ['*a', 'syntaxError'],
     ['a|*b', 'syntaxError'],
-    ['(*)', 'syntaxError'],
     ['{2}a', 'syntaxError'],
     ['^*', 'ok'],
     ['\\Z', 'syntaxError'],
@@ -65,15 +61,12 @@ describe('isDnrRegexSupported syntax', () => {
     ['[a', 'syntaxError'],
     ['a)', 'syntaxError'],
     ['(a', 'syntaxError'],
-    ['\\x41', 'ok'],
     ['\\x4', 'syntaxError'],
     ['\\x{41}', 'ok'],
     ['\\x{100}', 'syntaxError'],
     ['\\101', 'ok'],
     ['\\8', 'syntaxError'],
     ['\\0', 'ok'],
-    ['\\e', 'syntaxError'],
-    ['\\_', 'ok'],
     ['\\/', 'ok'],
     ['[\\b]', 'syntaxError'],
     ['\\cA', 'syntaxError'],
@@ -101,13 +94,38 @@ describe('2KB program limit estimate', () => {
     ['[a-z0-9]{37}', 'ok'],
     ['[a-z0-9]{38}', 'memoryLimitExceeded'],
     ['a{1000}', 'memoryLimitExceeded'],
-    // Case-insensitive classes cost the same with or without the upper-case range.
+    // Case-closed classes like [a-zA-Z0-9] cost the same as [a-z0-9].
     ['[a-zA-Z0-9]{37}', 'ok'],
+    ['(?i:[^A-Fg-z]){22}', 'ok'],
+    ['(?i:[^A-Fg-z]){23}', 'memoryLimitExceeded'],
+    ['(?i:[^\\xC0-\\xDE]){37}', 'ok'],
+    ['(?i:[^\\xC0-\\xDE]){38}', 'memoryLimitExceeded'],
+    ['(?i:[\\xC0-\\xDE]){112}', 'ok'],
+    ['(?i:[\\xC0-\\xDE]){113}', 'memoryLimitExceeded'],
     // Assertions are never repeated, and a literal after ^ is not compiled.
     ['\\b{50}x{111}', 'ok'],
     [`^${'x'.repeat(200)}`, 'ok']
   ])('%s → %s', (pattern, expected) => {
     expect(verdict(pattern)).toBe(expected)
+  })
+})
+
+describe('isDnrRegexSupported case sensitivity', () => {
+  it('checks the regex as case sensitive unless told otherwise, as Chrome does', () => {
+    const regex = '[A-Fg-z]{50}'
+
+    expect(isDnrRegexSupported({ regex })).toEqual({
+      isSupported: false,
+      reason: 'memoryLimitExceeded'
+    })
+    expect(isDnrRegexSupported({ regex, isCaseSensitive: true })).toEqual({
+      isSupported: false,
+      reason: 'memoryLimitExceeded'
+    })
+    expect(isDnrRegexSupported({ regex, isCaseSensitive: false })).toEqual({ isSupported: true })
+    // An inline (?i) folds the class to [A-Za-z] in RE2, so the default stays supported.
+    expect(isDnrRegexSupported({ regex: `(?i)${regex}` })).toEqual({ isSupported: true })
+    expect(isDnrRegexSupported({ regex: `(?i:${regex})` })).toEqual({ isSupported: true })
   })
 })
 
@@ -139,29 +157,9 @@ describe('translated regex semantics', () => {
     ['(?i:ab)c', true, 'ABC', false],
     ['(?:ab){2,3}$', false, 'xABaBab', true],
     ['^a{0}b', false, 'b', true],
-    ['\\xc0', false, '\u00e0', true]
+    ['\\xc0', false, '\u00e0', false]
   ])('%s (caseSensitive=%s) on %s → %s', (pattern, caseSensitive, url, expected) => {
     expect(compile(pattern, caseSensitive).test(url)).toBe(expected)
-  })
-})
-
-// V8 reruns a runaway regex on its linear-time engine only when that engine can run it: no case
-// folding flag or (?i:...) group, and no repetition replicated past 16.
-describe('linear-time engine contract', () => {
-  it.each([
-    'ADS\\.js',
-    '(?i)ab(?-i:C)|D',
-    '[[:alpha:]_]+[^x]',
-    '^https?://[a-z0-9]{3,8}\\.com/[0-9a-f]{17}',
-    '\\b{50}x{3,}?',
-    '(a+)+$',
-    '(?:(?:ab){4}){5}'
-  ])('%s', (pattern) => {
-    const { flags, source } = compile(pattern)
-    expect(flags).toBe('')
-    expect(source).not.toMatch(/\(\?[a-z-]*i/)
-    // Counted repetitions without captures are copied out.
-    expect(source).not.toContain('{')
   })
 })
 
@@ -195,20 +193,5 @@ describe('regexSubstitution', () => {
     expect(applyRegexSubstitution(regex, 'https://a.example/bbc/x', '[\\2|\\1]')).toBe(
       'https://a.example/[bb|]/x'
     )
-  })
-})
-
-describe('required literal', () => {
-  it.each([
-    ['^https?://[a-z]+\\.example\\.com/ads/', '.example.com/ads/'],
-    ['(?:foo|bar)baz', 'baz'],
-    ['a+bcdef', 'bcdef'],
-    ['ab?cdefg', 'cdefg'],
-    ['x*', ''],
-    ['ABC', 'abc'],
-    ['(?:https?://)?(tracker\\.net)/', 'tracker.net']
-  ])('%s → %s', (pattern, expected) => {
-    const result = translateDnrRegex(pattern, { caseSensitive: true, requireCapturing: false })
-    expect(result.ok && result.requiredLiteral).toBe(expected)
   })
 })

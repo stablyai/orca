@@ -2,7 +2,7 @@ import { Check, Clipboard, Eye, FileText, Loader2, Trash2, UploadCloud, X } from
 import type {
   DiagnosticsBundlePayload,
   DiagnosticsStatusPayload
-} from '../../../../../preload/api/telemetry-api'
+} from '../../../../../preload/api/diagnostics/telemetry-api'
 import { Button } from '../../ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -186,8 +186,6 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) {
     return `${bytes} B`
   }
-  if (bytes < 1024 * 1024) {
-    return `${Math.round(bytes / 1024)} KB`
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  const kilobytes = Math.round(bytes / 1024)
+  return kilobytes < 1024 ? `${kilobytes} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }

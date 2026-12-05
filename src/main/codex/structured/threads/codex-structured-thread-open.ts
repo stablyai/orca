@@ -4,13 +4,17 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { throwIfSignalAborted } from '../../../../shared/abort-signal-reason'
+import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import {
   isCodexAppServerRequestError,
   type CodexAppServerRequestError
 } from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
-import type { CodexStructuredPermissionPolicy } from '../../../../shared/codex-permission-policy'
+import {
+  waitForCodexThreadClosings,
+  waitForCodexWriterRelease
+} from '../../app-server/codex-thread-closings'
+import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import {
   readCodexSandboxPolicy,
@@ -28,6 +32,7 @@ export type CodexOpenedThread = {
   /** Present, including null, only when this app-server reports the effective tier. */
   serviceTier?: string | null
   sandbox?: CodexSandboxPolicy
+  ephemeral?: true
 }
 
 function nonEmptyString(value: unknown): string | null {
@@ -44,6 +49,31 @@ function isCodexNoRolloutError(
     error.method === 'thread/resume' &&
     error.code === -32600 &&
     error.message.endsWith(`no rollout found for thread id ${threadId}`)
+  )
+}
+
+/** Codex refuses to resume an archived thread until it is unarchived; it is the same conversation. */
+function isCodexArchivedThreadError(
+  error: unknown,
+  threadId: string
+): error is CodexAppServerRequestError {
+  return (
+    isCodexAppServerRequestError(error) &&
+    error.method === 'thread/resume' &&
+    error.code === -32600 &&
+    /\b(?:session|thread)\s+(\S+)\s+is archived\b/i.exec(error.message)?.[1] === threadId
+  )
+}
+
+function isCodexActiveWriterError(
+  error: unknown,
+  threadId: string
+): error is CodexAppServerRequestError {
+  return (
+    isCodexAppServerRequestError(error) &&
+    error.method === 'thread/resume' &&
+    error.code === -32600 &&
+    /\bthread\s+(\S+)\s+already has an active writer\b/i.exec(error.message)?.[1] === threadId
   )
 }
 
@@ -67,6 +97,8 @@ export async function openCodexThread(
     model?: string
     threadConfig?: Record<string, unknown>
     commandEnv?: Record<string, string>
+    developerInstructions?: string
+    ephemeral?: boolean
   },
   /** null: no deadline; the start that opens the thread bounds it (`signal`). */
   timeoutMs: number | null | undefined,
@@ -83,7 +115,17 @@ export async function openCodexThread(
     throwIfSignalAborted(signal)
     return connection.request(
       'thread/start',
-      { ...threadSettings, ...(launch.model ? { model: launch.model } : {}) },
+      {
+        ...threadSettings,
+        // Codex shows a server's form in Full Access only on a user thread.
+        threadSource: 'user',
+        ...(launch.ephemeral ? { ephemeral: true } : {}),
+        ...(launch.model ? { model: launch.model } : {}),
+        // A resumed thread keeps the instructions it started with; Codex ignores new ones.
+        ...(launch.developerInstructions
+          ? { developerInstructions: launch.developerInstructions }
+          : {})
+      },
       { timeoutMs }
     )
   }
@@ -97,22 +139,61 @@ export async function openCodexThread(
       threadId: resumeThreadId,
       ...threadSettings
     }
-    try {
+    const requestResume = (): Promise<unknown> => {
       throwIfSignalAborted(signal)
-      opened = await connection.request(
+      return connection.request(
         'thread/resume',
         { ...resumeParams, excludeTurns: true },
         { timeoutMs }
       )
+    }
+    let retriedClosing = false
+    let retriedWriter = false
+    const resume = (): Promise<unknown> =>
+      requestResume().catch(async (error: unknown) => {
+        if (
+          !retriedClosing &&
+          isCodexAppServerRequestError(error) &&
+          error.method === 'thread/resume' &&
+          error.code === -32600 &&
+          /\bthread\s+(\S+)\s+is closing\b/i.exec(error.message)?.[1] === resumeThreadId
+        ) {
+          retriedClosing = true
+          await waitForCodexThreadClosings(resumeThreadId, signal)
+          return resume()
+        }
+        if (!retriedWriter && isCodexActiveWriterError(error, resumeThreadId)) {
+          retriedWriter = true
+          await waitForCodexWriterRelease(resumeThreadId, signal)
+          return resume()
+        }
+        throw error
+      })
+    // An archived thread was saved, so it is never replaced by a new one.
+    let archived = false
+    try {
+      opened = await resume().catch(async (error: unknown) => {
+        if (!isCodexArchivedThreadError(error, resumeThreadId)) {
+          throw error
+        }
+        archived = true
+        throwIfSignalAborted(signal)
+        await connection
+          .request('thread/unarchive', { threadId: resumeThreadId }, { timeoutMs })
+          .catch((unarchiveError: unknown) => {
+            // Something else already unarchived it; the retry below reopens it.
+            if (
+              !isCodexAppServerRequestError(unarchiveError) ||
+              !/\bno archived rollout found for thread id\b/i.test(unarchiveError.message)
+            ) {
+              throw Object.assign(error, { cause: unarchiveError })
+            }
+          })
+        return resume()
+      })
     } catch (error) {
       throwIfSignalAborted(signal)
-      if (
-        isCodexAppServerRequestError(error) &&
-        error.method === 'thread/resume' &&
-        error.code === -32600 &&
-        /\bthread\s+(\S+)\s+already has an active writer\b/i.exec(error.message)?.[1] ===
-          resumeThreadId
-      ) {
+      if (isCodexActiveWriterError(error, resumeThreadId)) {
         throw withProviderDiagnostic(
           Object.assign(
             new AgentSessionAcquisitionRefusal(error.message, 'conversationOpenElsewhere'),
@@ -124,7 +205,7 @@ export async function openCodexThread(
       if (!isCodexNoRolloutError(error, resumeThreadId)) {
         throw error
       }
-      if (!launch.supersedeIfUnsaved) {
+      if (!launch.supersedeIfUnsaved || archived) {
         throw withProviderDiagnostic(
           Object.assign(
             new AgentSessionAcquisitionRefusal(error.message, 'savedConversationMissing'),
@@ -154,11 +235,15 @@ export async function openCodexThread(
   const serviceTierKnown = Object.hasOwn(result, 'serviceTier')
   const serviceTier = nonEmptyString(result.serviceTier)
   const sandbox = readCodexSandboxPolicy(result.sandbox)
+  const ephemeral =
+    thread.ephemeral === true ||
+    (launch.ephemeral === true && (!resumeThreadId || supersededThreadId !== undefined))
   return {
     threadId,
     reportedPermissionMode: reportedCodexPermissionMode(result),
     ...(supersededThreadId === undefined ? {} : { supersededThreadId }),
     thread,
+    ...(ephemeral ? { ephemeral: true as const } : {}),
     ...(thread.historyMode === 'legacy' || thread.historyMode === 'paginated'
       ? { historyMode: thread.historyMode }
       : {}),
@@ -185,23 +270,12 @@ export function reportedCodexPermissionMode(reply: Record<string, unknown>): str
   if (approval === 'on-request' && reviewer === 'auto_review' && workspace) {
     return 'auto'
   }
-  if (approval === 'never' && reviewer === 'user' && full) {
-    return 'full-access'
-  }
-  if (sandboxType === 'readOnly' || sandboxType === 'read-only') {
+  if (readOnly) {
     return 'read-only'
   }
-  if (
-    (sandboxType === 'dangerFullAccess' || sandboxType === 'danger-full-access') &&
-    approval === 'never'
-  ) {
+  if (full && approval === 'never') {
     return 'full-access'
   }
-  if (
-    (sandboxType === 'workspaceWrite' || sandboxType === 'workspace-write') &&
-    approval === 'on-request'
-  ) {
-    return reviewer === 'auto_review' ? 'auto' : reviewer === 'user' ? 'ask' : null
-  }
+  // Orca's Ask is read-only, so a writable workspace is never named Ask: it edits without asking.
   return null
 }

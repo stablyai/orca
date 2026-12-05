@@ -1,8 +1,8 @@
 import { readdir, stat } from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
 import { join } from 'node:path'
-import { normalizeRuntimePathForComparison } from '../../../../shared/cross-platform-path'
-import { forEachWithConcurrency } from '../../../../shared/map-with-concurrency'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import type {
   WorktreeBaseRepoWatchConfig,
   WorktreeBaseWatchTarget
@@ -22,6 +22,9 @@ const PENDING_MARKER_MAX_TICKS = 300
 
 // Bound metadata fanout to match Git-common polling without flooding libuv (#17828).
 export const MARKER_PROBE_CONCURRENCY = 8
+
+// Carry confirmed `.git` markers forward across backstop ticks and re-probe a bounded rotating slice.
+const MARKER_REPROBE_SLICE = 64
 
 function statSignature(s: { mtimeMs: number; ctimeMs: number; ino: number }): string {
   return `${s.mtimeMs}:${s.ctimeMs}:${s.ino}`
@@ -64,7 +67,9 @@ async function readdirSafe(path: string): Promise<Dirent[]> {
 // Match flat and nested layouts at the same depths as the native event filter.
 async function snapshotBase(
   rootPath: string,
-  repos: ReadonlyMap<string, WorktreeBaseRepoWatchConfig>
+  repos: ReadonlyMap<string, WorktreeBaseRepoWatchConfig>,
+  previousMarkers?: ReadonlyMap<string, boolean>,
+  reprobeDirs?: ReadonlySet<string>
 ): Promise<BaseSnapshot> {
   const markers = new Map<string, boolean>()
   const gateDirs = [rootPath]
@@ -80,14 +85,21 @@ async function snapshotBase(
 
   const rootEntries = await readdirSafe(rootPath)
 
-  const candidates: string[] = []
+  const orderedCandidates: string[] = []
+  const toProbe: string[] = []
+  const visitCandidate = (dir: string): void => {
+    orderedCandidates.push(dir)
+    if (previousMarkers?.get(dir) !== true || reprobeDirs?.has(dir)) {
+      toProbe.push(dir)
+    }
+  }
   for (const entry of rootEntries) {
     if (!entry.isDirectory() && !entry.isSymbolicLink()) {
       continue
     }
     const entryPath = join(rootPath, entry.name)
     if (includeFlat) {
-      candidates.push(entryPath)
+      visitCandidate(entryPath)
     }
     if (nestedRepoNames.has(normalizeRuntimePathForComparison(entry.name))) {
       gateDirs.push(entryPath)
@@ -95,16 +107,44 @@ async function snapshotBase(
       const subEntries = await readdirSafe(entryPath)
       for (const sub of subEntries) {
         if (sub.isDirectory() || sub.isSymbolicLink()) {
-          candidates.push(join(entryPath, sub.name))
+          visitCandidate(join(entryPath, sub.name))
         }
       }
     }
   }
 
-  await forEachWithConcurrency(candidates, MARKER_PROBE_CONCURRENCY, async (dir) => {
-    markers.set(dir, await hasGitMarker(dir))
+  const probedResults = new Map<string, boolean>()
+  await forEachWithConcurrency(toProbe, MARKER_PROBE_CONCURRENCY, async (dir) => {
+    probedResults.set(dir, await hasGitMarker(dir))
   })
+  // Preserve candidate order in the Map so rotating reprobe cursors do not drift past re-probed entries.
+  for (const dir of orderedCandidates) {
+    markers.set(dir, probedResults.has(dir) ? probedResults.get(dir)! : true)
+  }
   return { markers, gateDirs, gateSignatures }
+}
+
+function selectMarkerReprobeSlice(
+  markers: ReadonlyMap<string, boolean>,
+  cursor: number,
+  limit: number
+): { dirs: Set<string>; nextCursor: number } {
+  const confirmed: string[] = []
+  for (const [dir, present] of markers) {
+    if (present) {
+      confirmed.push(dir)
+    }
+  }
+  const dirs = new Set<string>()
+  if (confirmed.length === 0) {
+    return { dirs, nextCursor: 0 }
+  }
+  const count = Math.min(limit, confirmed.length)
+  const start = cursor % confirmed.length
+  for (let i = 0; i < count; i++) {
+    dirs.add(confirmed[(start + i) % confirmed.length])
+  }
+  return { dirs, nextCursor: (start + count) % confirmed.length }
 }
 
 function diffBase(prev: BaseSnapshot, next: BaseSnapshot): WorktreeBasePollEvent[] {
@@ -133,6 +173,7 @@ export async function startBasePoller(
   let disposed = false
   let ticking = false
   let tickCount = 0
+  let reprobeCursor = 0
   let snapshot = await snapshotBase(target.path, getRepos())
   let timer: ReturnType<typeof setTimeout> | null = null
   let parkedWhileHidden = false
@@ -145,9 +186,17 @@ export async function startBasePoller(
     }
   }
 
-  const fullScan = async (): Promise<void> => {
+  const fullScan = async (useBackstopCarryForward: boolean): Promise<void> => {
     options.onFullScan?.()
-    const next = await snapshotBase(target.path, getRepos())
+    let next: BaseSnapshot
+    if (useBackstopCarryForward) {
+      const slice = selectMarkerReprobeSlice(snapshot.markers, reprobeCursor, MARKER_REPROBE_SLICE)
+      reprobeCursor = slice.nextCursor
+      next = await snapshotBase(target.path, getRepos(), snapshot.markers, slice.dirs)
+    } else {
+      // Gate-dir signature changed: probe all candidates so removed-and-recreated dirs still emit create.
+      next = await snapshotBase(target.path, getRepos())
+    }
     await options.onSnapshotTaken?.(tickCount)
     if (disposed) {
       return
@@ -201,7 +250,7 @@ export async function startBasePoller(
   const poll = async (forceFullScan = false): Promise<void> => {
     tickCount++
     if (forceFullScan || tickCount % WORKTREE_BASE_BACKSTOP_TICKS === 0) {
-      await fullScan()
+      await fullScan(true)
       return
     }
     // Unchanged candidate-listing directories skip readdir and per-marker fanout.
@@ -210,7 +259,7 @@ export async function startBasePoller(
       signatures.length !== snapshot.gateSignatures.length ||
       signatures.some((sig, index) => sig !== snapshot.gateSignatures[index])
     if (gateChanged) {
-      await fullScan()
+      await fullScan(false)
       return
     }
     if (markerProbeStartedAt.size > 0) {

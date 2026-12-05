@@ -4,12 +4,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { cn } from '@/lib/utils'
-import { isScreenSubmitShortcut } from '@/lib/screen-submit-shortcut'
+import { cn } from '@/lib/class-names'
+import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import {
   getCommentBodySubmitState,
   hasBoundedCommentBodyText
-} from '@/lib/comment-body-submit-state'
+} from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { MentionOption } from '../page-types'
@@ -61,8 +61,9 @@ export function CommentReplyForm({
       if (!mountedRef.current) {
         return
       }
-      if (ok) {
-        setBody('')
+      // Keep the form open when it holds text typed after the send.
+      if (ok && textareaRef.current?.value === body) {
+        onCancel()
       }
     } catch (error) {
       if (mountedRef.current) {
@@ -77,7 +78,7 @@ export function CommentReplyForm({
         setSubmitting(false)
       }
     }
-  }, [body, images.pendingRef, mountedRef, onSubmit, submitting])
+  }, [body, images.pendingRef, mountedRef, onCancel, onSubmit, submitting])
   const canSubmitReply = hasBoundedCommentBodyText(body)
 
   return (

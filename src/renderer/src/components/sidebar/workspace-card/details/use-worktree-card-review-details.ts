@@ -1,22 +1,20 @@
 import { useState } from 'react'
-import { getDetachedWorkspaceReviewRequest } from '../review/workspace-detached-review-request'
-import { getLinearReadScope, scopedLinearCacheKey } from '@/store/slices/linear/linear-slice-scope'
 import { getWorkspaceAttachmentSourceContext } from '../review/workspace-attachment-source-result'
 import { getWorkspaceReferenceLinearWorkspaceId } from '../review/workspace-reference-details'
-import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/git-identity-display'
+import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { useAppStore } from '@/store'
-import { getGitHubPRCacheKey } from '../../../../../../shared/github/github-cache-key'
 import { issueCacheKey as getIssueCacheKey } from '@/store/github/cache/cache-identity'
-import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
-import { hostedReviewInfoFromGitHubPRInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-github'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { isFolderRepo } from '../../../../../../shared/repo-kind'
-import { areTaskSourceContextsEqual } from '../../../../../../shared/work-items/task-source-context'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import {
-  getWorktreeCardPrDisplay,
-  isCachedMergedBranchPRCurrentForWorktree
-} from '../review/worktree-card-pr-display'
+  areTaskSourceContextsEqual,
+  getTaskSourceCacheScope
+} from '../../../../../../shared/work-items/task-source-context'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { getWorktreeGitHubIssueRepository } from '../../../../../../shared/worktree/github-issue-repository'
+import {
+  getWorktreeCardReviewCacheKeys,
+  resolveWorktreeCardReview
+} from '../review/worktree-card-review-resolution'
 import type { WorktreeCardProps } from '../controller/worktree-card-model'
 import type { useWorktreeCardFoundation } from '../controller/use-worktree-card-foundation'
 import { useTranslate } from '@/i18n/use-translate'
@@ -27,56 +25,39 @@ export function useWorktreeCardReviewDetails({
   worktree,
   repo,
   settings,
-  projectGroups,
+  hasProjectGroups,
   cardProps,
   newCardStyle
 }: Pick<WorktreeCardProps, 'worktree' | 'repo'> &
-  Pick<Foundation, 'settings' | 'projectGroups' | 'cardProps' | 'newCardStyle'>) {
+  Pick<Foundation, 'settings' | 'hasProjectGroups' | 'cardProps' | 'newCardStyle'>) {
   const t = useTranslate()
   const gitIdentityDisplay = getWorktreeGitIdentityDisplay(worktree)
   const detachedHeadDisplay = gitIdentityDisplay?.kind === 'detached' ? gitIdentityDisplay : null
   const branch = gitIdentityDisplay?.kind === 'branch' ? gitIdentityDisplay.branchName : ''
-  const workspaceScope = parseWorkspaceKey(worktree.id)
-  const folderWorkspaceId =
-    workspaceScope?.type === 'folder' ? workspaceScope.folderWorkspaceId : null
+  const folderWorkspaceId = worktree.id.startsWith('folder:')
+    ? parseWorkspaceKey(worktree.id)?.type === 'folder'
+      ? worktree.id.slice('folder:'.length)
+      : null
+    : null
   const isFolder = repo ? isFolderRepo(repo) : folderWorkspaceId !== null
-  // Why: project groups gate folder workspaces, so folder paths stay hidden from identity surfaces until that capability exists.
-  const hasProjectGroups = projectGroups.length > 0
-  const branchIdentityDisplay = !isFolder && branch.length > 0 ? branch : undefined
-  const folderPathIdentityDisplay =
-    isFolder && hasProjectGroups && worktree.path.trim().length > 0 ? worktree.path : undefined
-  const identityDisplay = branchIdentityDisplay ?? folderPathIdentityDisplay
   const hasPathIdentityEnabled = cardProps.includes('branch')
+  const branchIdentityDisplay = !isFolder && branch.length > 0 ? branch : undefined
+  // Why: without project groups a folder path is opt-in (Card display › Folder path), so hovers and
+  // cards that never showed it keep hiding it until someone turns that row on.
+  const folderPathIdentityDisplay =
+    isFolder && (hasProjectGroups || hasPathIdentityEnabled) && worktree.path.trim().length > 0
+      ? worktree.path
+      : undefined
+  const identityDisplay = branchIdentityDisplay ?? folderPathIdentityDisplay
   const showIdentityInNewCard = newCardStyle && hasPathIdentityEnabled && Boolean(identityDisplay)
   const folderMetaRowContent = newCardStyle
     ? hasPathIdentityEnabled && Boolean(folderPathIdentityDisplay)
     : isFolder
-  const hostedReviewExactKey = getDetachedWorkspaceReviewRequest(worktree, repo)?.key
-  const hostedReviewCacheKey =
-    hostedReviewExactKey ??
-    (repo && branch
-      ? getHostedReviewCacheKey(
-          repo.path,
-          branch,
-          settings,
-          repo.id,
-          repo.connectionId,
-          repo.executionHostId,
-          true
-        )
-      : '')
-  const prCacheKey =
-    repo && branch
-      ? getGitHubPRCacheKey(
-          repo.path,
-          repo.id,
-          branch,
-          settings,
-          repo.connectionId,
-          repo.executionHostId,
-          true
-        )
-      : ''
+  const { hostedReviewCacheKey, prCacheKey } = getWorktreeCardReviewCacheKeys(
+    worktree,
+    repo,
+    settings
+  )
   const issueCacheKey =
     repo && worktree.linkedIssue
       ? getIssueCacheKey(
@@ -86,11 +67,14 @@ export function useWorktreeCardReviewDetails({
           settings,
           repo.connectionId,
           repo.executionHostId,
-          true
+          true,
+          getWorktreeGitHubIssueRepository(worktree)
         )
       : ''
   // Saved workspace bindings keep equal Linear identifiers separate.
-  const nextLinearSourceContext = getWorkspaceAttachmentSourceContext('linear', repo, worktree)
+  const nextLinearSourceContext = worktree.linkedLinearIssue
+    ? getWorkspaceAttachmentSourceContext('linear', repo, worktree)
+    : null
   // Preserve equal source-context identity so metadata writes do not retrigger Linear fetches.
   const [linearSourceContext, setLinearSourceContext] = useState(nextLinearSourceContext)
   if (!areTaskSourceContextsEqual(linearSourceContext, nextLinearSourceContext)) {
@@ -100,11 +84,13 @@ export function useWorktreeCardReviewDetails({
     worktree.linkedLinearIssueWorkspaceId,
     linearSourceContext
   )
+  const linearCachePrefix = linearSourceContext
+    ? getTaskSourceCacheScope(linearSourceContext)
+    : null
   const linearIssueCacheKey = worktree.linkedLinearIssue
-    ? scopedLinearCacheKey(
-        getLinearReadScope(settings, linearSourceContext),
-        `${linearWorkspaceId}::${worktree.linkedLinearIssue}`
-      )
+    ? linearCachePrefix
+      ? `${linearCachePrefix}::${linearWorkspaceId}::${worktree.linkedLinearIssue}`
+      : `${linearWorkspaceId}::${worktree.linkedLinearIssue}`
     : ''
 
   // Subscribe to ONLY the specific cache entry, not entire review/issue caches.
@@ -122,84 +108,15 @@ export function useWorktreeCardReviewDetails({
       : undefined
   )
 
-  const hostedReview: HostedReviewInfo | null | undefined =
-    hostedReviewEntry !== undefined ? hostedReviewEntry.data : undefined
-  const linkedGitHubPR = worktree.linkedPR ?? null
-  const linkedGitLabMR = worktree.linkedGitLabMR ?? null
-  const linkedBitbucketPR = worktree.linkedBitbucketPR ?? null
-  const linkedAzureDevOpsPR = worktree.linkedAzureDevOpsPR ?? null
-  const linkedGiteaPR = worktree.linkedGiteaPR ?? null
-  const hasNonGitHubLinkedReview =
-    linkedGitLabMR !== null ||
-    linkedBitbucketPR !== null ||
-    linkedAzureDevOpsPR !== null ||
-    linkedGiteaPR !== null
-  const hasLinkedReview =
-    linkedGitHubPR !== null ||
-    linkedGitLabMR !== null ||
-    linkedBitbucketPR !== null ||
-    linkedAzureDevOpsPR !== null ||
-    linkedGiteaPR !== null
-  // Why: a newer hosted-review miss trusts the merged-PR cache only when the stored head proves it still describes the current commit.
-  const cachedBranchPR = prCacheEntry?.data
-  const cachedBranchPRFetchedAt = prCacheEntry?.fetchedAt
-  const cachedMergedBranchPRMatchesCurrentHead = isCachedMergedBranchPRCurrentForWorktree(
-    cachedBranchPR,
-    worktree
-  )
-  const cachedBranchFallbackGitHubPRNumber =
-    linkedGitHubPR === null &&
-    !hasNonGitHubLinkedReview &&
-    cachedBranchPR?.number !== undefined &&
-    (cachedBranchPR.state !== 'merged' || cachedMergedBranchPRMatchesCurrentHead)
-      ? cachedBranchPR.number
-      : null
-  const cachedBranchPRCanDriveDisplay =
-    cachedBranchPR?.state !== 'merged' || cachedMergedBranchPRMatchesCurrentHead
-  const hostedReviewMatchesHeadMatchedCachedMergedPR =
-    cachedMergedBranchPRMatchesCurrentHead &&
-    cachedBranchPR !== null &&
-    cachedBranchPR !== undefined &&
-    hostedReview?.provider === 'github' &&
-    hostedReview.number === cachedBranchPR.number
-  const useCachedBranchReview =
-    cachedBranchPR !== undefined &&
-    cachedBranchPR !== null &&
-    !hasNonGitHubLinkedReview &&
-    cachedBranchPRCanDriveDisplay &&
-    (hostedReview === undefined ||
-      (cachedMergedBranchPRMatchesCurrentHead && !hostedReviewMatchesHeadMatchedCachedMergedPR) ||
-      (hostedReview === null &&
-        ((cachedBranchPRFetchedAt !== undefined &&
-          cachedBranchPRFetchedAt > (hostedReviewEntry?.fetchedAt ?? 0)) ||
-          cachedMergedBranchPRMatchesCurrentHead)))
-  const cachedBranchReview = useCachedBranchReview
-    ? hostedReviewInfoFromGitHubPRInfo(cachedBranchPR)
-    : hostedReview
-  // Why: branch provenance does not supersede the head-ownership gate for merged PRs.
-  const branchLookupGitHubPRNumber =
-    hostedReview?.provider === 'github' &&
-    hostedReview.state === 'merged' &&
-    !isCachedMergedBranchPRCurrentForWorktree(hostedReview, worktree)
-      ? null
-      : hostedReviewEntry?.branchLookupGitHubPRNumber
-  const prDisplay = getWorktreeCardPrDisplay(
-    cachedBranchReview,
+  const {
     linkedGitHubPR,
     linkedGitLabMR,
     linkedBitbucketPR,
     linkedAzureDevOpsPR,
     linkedGiteaPR,
-    {
-      reviewHintKey:
-        (useCachedBranchReview || cachedMergedBranchPRMatchesCurrentHead) && !hasLinkedReview
-          ? ''
-          : hostedReviewEntry?.linkedReviewHintKey,
-      branchLookupGitHubPRNumber,
-      suppressedGitHubPR: worktree.suppressedGitHubPR ?? null
-    },
-    t
-  )
+    cachedBranchFallbackGitHubPRNumber,
+    prDisplay
+  } = resolveWorktreeCardReview(worktree, hostedReviewEntry, prCacheEntry, t)
 
   return {
     detachedHeadDisplay,

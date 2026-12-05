@@ -5,12 +5,15 @@ import type { DiffOnMount } from '@monaco-editor/react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { useAppStore } from '@/store/index'
-import { useEditorTypography } from '@/hooks/use-editor-typography'
+import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import { useDiffCommentDecorator } from '../../../diff-comments/useDiffCommentDecorator'
 import { applyDiffEditorLineNumberOptions } from '../monaco-view/diff-editor-line-number-options'
 import { DiffSectionHeader } from './DiffSectionHeader'
-import { isDiffComment } from '@/lib/diff-comment-compat'
-import { installEditorSaveShortcut, installMonacoEditorFindShortcut } from '../../editor-shortcuts'
+import { isDiffComment } from '@/lib/source-control/review/comments/diff-comment-compat'
+import {
+  installEditorSaveShortcut,
+  installMonacoEditorFindShortcut
+} from '../../commands/editor-shortcuts'
 import { DiffSectionBody } from './DiffSectionBody'
 import { useDiffSectionLayoutMetrics } from './useDiffSectionLayoutMetrics'
 import { getLiveDiffSectionRenderLimit } from './diff-section-live-render-limit'
@@ -18,7 +21,8 @@ import { useDiffSectionFallbackCleanup } from './useDiffSectionFallbackCleanup'
 import { submitDiffSectionComment } from './diff-section-comment-submit'
 import type { DiffSectionItemProps } from './diff-section-item-props'
 import { useDiffSectionModelLifecycle } from './use-diff-section-model-lifecycle'
-import { hasLayoutBox } from '@/hooks/virtualized-hidden-row-measurement'
+import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
+import { Collapse } from '@/components/ui/collapse'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
 
 export function DiffSectionItem({
@@ -37,6 +41,7 @@ export function DiffSectionItem({
   openSection,
   openSectionTitle,
   onOpenPreview,
+  previewTarget,
   renderHeaderTrailingContent,
   imageUploadAddress,
   onAddLineComment,
@@ -231,6 +236,7 @@ export function DiffSectionItem({
         modifiedEditorsRef.current.delete(index)
       }
       setModifiedEditor(null)
+      disposeDiffModels()
     })
 
     if (!isEditable) {
@@ -288,6 +294,7 @@ export function DiffSectionItem({
   useEffect(() => {
     loadSection(index)
   }, [index, loadSection])
+  const sectionPreviewTarget = previewTarget?.(section) ?? null
 
   return (
     <div ref={setSectionRootNode} className="border-b border-border">
@@ -303,11 +310,9 @@ export function DiffSectionItem({
           openSection(index)
         }}
         openSectionTitle={openSectionTitle}
-        onOpenPreview={
-          onOpenPreview
-            ? () => {
-                onOpenPreview(section, index)
-              }
+        preview={
+          onOpenPreview && sectionPreviewTarget
+            ? { target: sectionPreviewTarget, onOpen: () => onOpenPreview(section, index) }
             : undefined
         }
         trailingContent={renderHeaderTrailingContent?.(section, index)}
@@ -319,7 +324,7 @@ export function DiffSectionItem({
           onOverwrite={() => void handleSectionSaveRef.current(index, 'overwrite')}
         />
       )}
-      {!section.collapsed && (
+      <Collapse open={!section.collapsed}>
         <DiffSectionBody
           section={section}
           index={index}
@@ -339,7 +344,7 @@ export function DiffSectionItem({
           onSaveLimitedDiff={() => void handleSectionSaveRef.current(index)}
           onMount={handleMount}
         />
-      )}
+      </Collapse>
     </div>
   )
 }

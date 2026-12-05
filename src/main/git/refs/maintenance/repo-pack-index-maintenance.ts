@@ -1,14 +1,14 @@
 import { posix, win32 } from 'node:path'
-import { BoundedMap } from '../../../../shared/bounded-map'
-import { isWindowsAbsolutePathLike } from '../../../../shared/cross-platform-path'
-import type { PackIndexMaintenanceOutcome } from '../../../../shared/repo-pack-index-maintenance-policy'
-import type { RefMaintenanceSpan } from '../../../../shared/repo-ref-maintenance-policy'
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import type { PackIndexMaintenanceOutcome } from '../../../../shared/git/maintenance/repo-pack-index-maintenance-policy'
+import type { RefMaintenanceSpan } from '../../../../shared/git/maintenance/repo-ref-maintenance-policy'
 import { probeRepoPackIndexDirectory, readRepoPackDirectoryStamp } from './repo-pack-index-state'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 
 // Git's default auto-GC pack limit is 50; defer indexing until fragmentation is clear.
 export const PACK_INDEX_THRESHOLD = 64
-export const PACK_INDEX_TIMEOUT_MS = 60_000
+export const PACK_INDEX_TIMEOUT_MS = 180_000
 export const PACK_INDEX_FORCE_REFRESH_MS = 6 * 60 * 60_000
 
 const indexedDirectories = new BoundedMap<string, { stamp: string; writtenAt: number }>({
@@ -93,6 +93,9 @@ export async function maintainRepoPackIndex(
     if (signal.aborted || !args.canWrite()) {
       return outcome('deferred')
     }
+    if (probe.timedOut) {
+      return outcome('probe_timed_out')
+    }
     if (probe.protected) {
       return outcome('protected')
     }
@@ -102,14 +105,28 @@ export async function maintainRepoPackIndex(
     const startedAt = Date.now()
     // Git 2.20+: writes lookup metadata atomically without rewriting or deleting packs.
     // Let the writer finish: force-killing it on Windows can strand its index lock.
-    await gitExecFileAsync(['multi-pack-index', 'write'], {
-      cwd: args.repoPath,
-      ...(args.wslDistro ? { wslDistro: args.wslDistro } : {}),
-      admissionTier: 'background',
-      timeout: PACK_INDEX_TIMEOUT_MS,
-      admissionSignal: signal,
-      canStart: args.canWrite
-    })
+    let termination: Promise<void> | undefined
+    try {
+      await gitExecFileAsync(['multi-pack-index', 'write'], {
+        cwd: args.repoPath,
+        ...(args.wslDistro ? { wslDistro: args.wslDistro } : {}),
+        admissionTier: 'background',
+        timeout: PACK_INDEX_TIMEOUT_MS,
+        admissionSignal: signal,
+        canStart: args.canWrite,
+        ...(process.platform === 'win32'
+          ? {
+              observeChildTermination: (ended: Promise<void>) => {
+                termination = ended
+              }
+            }
+          : {})
+      })
+    } finally {
+      if (termination) {
+        await termination
+      }
+    }
     const writtenStamp = await readRepoPackDirectoryStamp(directory).catch(() => undefined)
     // A racing new pack remains readable; the forced refresh bounds a missed directory change.
     if (writtenStamp) {

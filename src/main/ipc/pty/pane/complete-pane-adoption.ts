@@ -1,5 +1,6 @@
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
+  getPtyEffectiveShell,
   isNativeWindowsLocalPtySpawn,
   markNativeWindowsConptyPty
 } from '../../../runtime/terminal/output/terminal-model-query-authority'
@@ -20,10 +21,10 @@ import {
   seedTerminalRestoreRecordsFromSpawnResult
 } from './agent-session-owners'
 import { seedHeadlessTerminalFromSpawnResult } from './terminal-spawn-restore'
-import { admitProviderReattachLaunchIdentity } from './launch-authority'
+import { admitProviderReattachLaunchIdentity, reattachLaunchBinding } from './launch-authority'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
-import '../spawn-outcome'
+import '../spawn/spawn-outcome'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
 import { ptySizes } from '../delivery/visibility-state'
 import {
@@ -138,13 +139,24 @@ export async function completePaneAdoption(
         leafId: owner.leafId,
         ...(terminalHandle ? { terminalHandle } : {}),
         ...(result.incarnationId ? { incarnationId: result.incarnationId } : {}),
-        providerReattachLaunchIdentity: admitProviderReattachLaunchIdentity(result) ?? undefined
+        providerReattachLaunchIdentity: admitProviderReattachLaunchIdentity(result) ?? undefined,
+        ...reattachLaunchBinding({ ...result, isReattach: true })
       }
     )
-    const response = provenSpawnResponse(
-      result,
-      beforeReconcile <= beforeAttach ? snapshotSeq : undefined
-    )
+    const cachedShell = getPtyEffectiveShell(result.id)
+    const effectiveShellOverride = !args.connectionId
+      ? result.wslDistro
+        ? 'wsl.exe'
+        : result.wslDistro === null
+          ? cachedShell && !/(?:^|[/\\])wsl(?:\.exe)?$/i.test(cachedShell)
+            ? cachedShell
+            : undefined
+          : cachedShell
+      : undefined
+    const response = {
+      ...provenSpawnResponse(result, beforeReconcile <= beforeAttach ? snapshotSeq : undefined),
+      ...(effectiveShellOverride ? { effectiveShellOverride } : {})
+    }
     if (rejected) {
       try {
         await rejected

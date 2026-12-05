@@ -1,25 +1,27 @@
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repo-types'
-import { isFolderRepo } from '../../../shared/repo-kind'
-import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
-import { awaitWindowsHostGitEnvironmentReady } from '../../git/runner'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
+import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
+import { getRepoName } from '../../git/repositories/repository-name'
 import {
-  inspectGitRepoForRegistrationAsync,
-  getGitRepoRootAsync,
-  getRepoName
-} from '../../git/repo'
-import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
 import { findProjectAtSameRealPath } from '../../workspaces/catalog/project-realpath-identity'
-import { detectRepoIconAndUpstream } from '../../repository-icons/repo-icon-autodetect'
+import { matchLinkedWorktreeMainCheckout } from '../../workspaces/catalog/linked-worktree-main-checkout'
+import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { describeWslUncAccessDenied } from '../../wsl/filesystem/wsl-unc-access-denied'
 import { createLocalProjectRecord } from '../../workspaces/catalog/local-project-record'
+import { reopenProjectAsFolder } from '../../workspaces/catalog/reopen-project-as-folder'
 
 export async function addLocalRepoFromPath(
   store: Store,
   path: string,
   kind: 'git' | 'folder' = 'git',
-  displayName?: string
+  displayName?: string,
+  options?: { preserveExistingKind?: boolean }
 ): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> {
   const repoKind = kind === 'folder' ? 'folder' : 'git'
   if (repoKind === 'git') {
@@ -29,6 +31,7 @@ export async function addLocalRepoFromPath(
   if (gitInfo && !gitInfo.isRepo) {
     return {
       error:
+        gitInfo.ownershipError ??
         (await describeWslUncAccessDenied(path, store.getSettings())) ??
         `Not a valid git repository: ${path}`
     }
@@ -36,11 +39,20 @@ export async function addLocalRepoFromPath(
 
   const resolvedPath = gitInfo?.rootPath ?? path
   const pathKey = normalizeRuntimePathForComparison(path)
+  const reopen = repoKind === 'folder' && !options?.preserveExistingKind
+  const isLocalCandidate = (repo: Repo): boolean =>
+    reopen ? getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID : !repo.connectionId
+  const reuse = async (repo: Repo) => ({
+    repo: reopen ? await reopenProjectAsFolder(store, repo) : repo,
+    alreadyExisted: true
+  })
   const existing = store
     .getRepos()
-    .find((repo) => !repo.connectionId && normalizeRuntimePathForComparison(repo.path) === pathKey)
+    .find(
+      (repo) => isLocalCandidate(repo) && normalizeRuntimePathForComparison(repo.path) === pathKey
+    )
   if (existing) {
-    return { repo: existing, alreadyExisted: true }
+    return reuse(existing)
   }
 
   const resolvedPathKey = normalizeRuntimePathForComparison(resolvedPath)
@@ -60,51 +72,32 @@ export async function addLocalRepoFromPath(
     resolvedPath
   )
   if (existingAtRealPath) {
-    return { repo: existingAtRealPath, alreadyExisted: true }
+    return reuse(existingAtRealPath)
   }
 
-  // Linked worktrees report their own toplevel; resolve the main checkout to avoid duplicate host setups.
-  let mainRepoKey: string | null = null
-  if (repoKind === 'git') {
-    const mainRepoRoot = gitInfo?.mainRepoPath
-      ? await getGitRepoRootAsync(gitInfo.mainRepoPath)
-      : null
-    if (mainRepoRoot) {
-      mainRepoKey = normalizeRuntimePathForComparison(mainRepoRoot)
-      // Only Git checkouts share project identity with their worktrees; folder records do not deduplicate them.
-      const trackedMainRepo = store
-        .getRepos()
-        .find(
-          (repo) =>
-            !repo.connectionId &&
-            !isFolderRepo(repo) &&
-            normalizeRuntimePathForComparison(repo.path) === mainRepoKey
-        )
-      if (trackedMainRepo) {
-        return { repo: trackedMainRepo, alreadyExisted: true }
-      }
-    }
+  const isMainCheckout = matchLinkedWorktreeMainCheckout(gitInfo)
+  const trackedMainRepo = store
+    .getRepos()
+    .find((repo) => !repo.connectionId && isMainCheckout(repo))
+  if (trackedMainRepo) {
+    return { repo: trackedMainRepo, alreadyExisted: true }
   }
 
-  const detected = await detectRepoIconAndUpstream({
+  const detected = await detectRepoLocalMetadata({
     repoPath: resolvedPath,
     kind: repoKind,
     executionHostId: LOCAL_EXECUTION_HOST_ID
   })
   // Another registration can finish while icon discovery is pending.
   const raceWinner = store.getRepos().find((repo) => {
-    if (repo.connectionId) {
+    if (!isLocalCandidate(repo)) {
       return false
     }
     const repoPathKey = normalizeRuntimePathForComparison(repo.path)
-    return (
-      repoPathKey === pathKey ||
-      repoPathKey === resolvedPathKey ||
-      (mainRepoKey !== null && !isFolderRepo(repo) && repoPathKey === mainRepoKey)
-    )
+    return repoPathKey === pathKey || repoPathKey === resolvedPathKey || isMainCheckout(repo)
   })
   if (raceWinner) {
-    return { repo: raceWinner, alreadyExisted: true }
+    return reuse(raceWinner)
   }
   const repo = createLocalProjectRecord({
     path: resolvedPath,

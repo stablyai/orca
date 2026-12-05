@@ -1,0 +1,182 @@
+import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
+import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
+import { Alert, Text, View } from 'react-native'
+import { FileText } from 'lucide-react-native'
+import type { MobileFilePreviewResult } from './mobile-file-preview-response'
+import { MobileFileMarkdownPreview } from '../markdown/MobileFileMarkdownPreview'
+import type { MobilePreviewMode } from './documents/MobilePreviewSourceTabs'
+import { MobileFilePreviewEditableSource } from './MobileFilePreviewEditableSource'
+import { MobileFilePreviewSourceText } from './MobileFilePreviewSourceText'
+import type { MobileFilePreviewLineColumn } from './mobile-file-preview-line-column'
+import { filePreviewStylesSheet } from './mobile-file-preview-styles'
+import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
+import { MobileHtmlPreview } from './documents/MobileHtmlPreview'
+import { MobileSvgPreview } from './documents/MobileSvgPreview'
+import {
+  MobileLoadErrorState,
+  MobileOfflineState,
+  MobileStateView
+} from '../../components/feedback/MobileStateView'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useThemedStyles } from '../../theme/themed-styles'
+import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
+import { mobileMarkdownFileLink } from '../markdown/mobile-markdown-file-link'
+import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
+
+type Props = {
+  preview: MobileFilePreviewResult
+  client?: MobileFilePreviewRpcSender | null
+  worktreeId?: string
+  relativePath: string
+  title: string
+  editable: boolean
+  /** Picked in the nav bar's Preview / Source switch (Markdown, HTML, SVG). */
+  previewMode: MobilePreviewMode
+  draftContent: string
+  saveError: string
+  lineColumn: MobileFilePreviewLineColumn | null
+  onDraftChange: (content: string) => void
+  onImageError: () => void
+  /** The route a Markdown file link resolves against; null where links can't open files. */
+  linkParams: MobileFilePreviewRouteParams | null
+  /** Null where the only retry is a re-dial this document cannot make. */
+  onRetry: (() => void) | null
+}
+
+export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props) {
+  const styles = useThemedStyles(filePreviewStylesSheet)
+  const t = useMobileTranslation()
+  const router = useWorkspaceRouteHandoff()
+  const openFile = (pathText: string) => {
+    const href = linkParams && mobileMarkdownFileLink(linkParams, pathText)
+    if (href) {
+      router.push(href)
+    } else {
+      Alert.alert(
+        t('files.filePreviewScreen.openFailed', 'Unable to open file'),
+        t('files.filePreviewScreen.chooseWorkspaceFile', 'Choose a file inside this workspace.')
+      )
+    }
+  }
+  if (preview.status === 'loading') {
+    return <MobileStateView loading title={preview.message} />
+  }
+  if (preview.status === 'waiting') {
+    return <MobileOfflineState onReconnect={options.onRetry} />
+  }
+  if (preview.status === 'error') {
+    return <MobileLoadErrorState error={preview.message} onRetry={options.onRetry} />
+  }
+  if (preview.status === 'empty') {
+    return options.editable ? (
+      <EditablePreviewSource {...options} />
+    ) : (
+      <MobileStateView icon={FileText} title={t('files.filePreviewBody.emptyFile', 'Empty file')} />
+    )
+  }
+  if (preview.kind === 'media') {
+    return (
+      <MobileFileMediaPreview
+        media={preview.media}
+        client={options.client ?? null}
+        title={options.title}
+      />
+    )
+  }
+  if (preview.kind === 'image') {
+    return (
+      <View style={styles.imageContainer}>
+        <MobilePanZoomImage
+          uri={preview.dataUri}
+          onError={options.onImageError}
+          label={t('files.filePreviewBody.imageLabel', '{{title}} image', {
+            title: options.title
+          })}
+        />
+      </View>
+    )
+  }
+  if (preview.kind === 'markdown') {
+    return options.editable ? (
+      <EditablePreviewSource {...options} />
+    ) : (
+      <MobileFileMarkdownPreview
+        mode={options.previewMode}
+        relativePath={options.relativePath}
+        client={options.client}
+        worktreeId={options.worktreeId}
+        content={preview.content}
+        truncated={preview.truncated}
+        byteLength={preview.byteLength}
+        initialLine={options.lineColumn?.line}
+        onOpenFile={openFile}
+      />
+    )
+  }
+  if ((preview.kind === 'svg' || preview.kind === 'html') && !preview.truncated) {
+    const content = options.editable ? options.draftContent : preview.content
+    const notice =
+      options.editable && options.saveError ? (
+        <Text style={styles.previewSaveErrorText}>{options.saveError}</Text>
+      ) : null
+    const renderSource = () =>
+      options.editable ? (
+        <EditablePreviewSource {...options} />
+      ) : (
+        <MobileFilePreviewSourceText
+          relativePath={options.relativePath}
+          content={preview.content}
+          truncated={false}
+          byteLength={preview.byteLength}
+          initialLine={options.lineColumn?.line}
+        />
+      )
+
+    return preview.kind === 'svg' ? (
+      <MobileSvgPreview
+        markup={content}
+        title={options.title}
+        mode={options.previewMode}
+        notice={notice}
+        renderSource={renderSource}
+      />
+    ) : (
+      <MobileHtmlPreview
+        html={content}
+        mode={options.previewMode}
+        notice={notice}
+        renderSource={renderSource}
+      />
+    )
+  }
+  if (options.editable) {
+    return <EditablePreviewSource {...options} />
+  }
+  return (
+    <MobileFilePreviewSourceText
+      relativePath={options.relativePath}
+      content={preview.content}
+      truncated={preview.truncated}
+      byteLength={preview.byteLength}
+      initialLine={options.lineColumn?.line}
+    />
+  )
+}
+
+function EditablePreviewSource(options: {
+  title: string
+  draftContent: string
+  saveError: string
+  lineColumn: MobileFilePreviewLineColumn | null
+  onDraftChange: (content: string) => void
+}) {
+  return (
+    <MobileFilePreviewEditableSource
+      title={options.title}
+      draftContent={options.draftContent}
+      saveError={options.saveError}
+      lineColumn={options.lineColumn}
+      onDraftChange={options.onDraftChange}
+    />
+  )
+}

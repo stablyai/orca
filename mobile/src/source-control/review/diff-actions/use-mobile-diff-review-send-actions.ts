@@ -1,0 +1,307 @@
+import { useCallback, type Dispatch, type SetStateAction } from 'react'
+import { translate } from '../../../i18n/mobile-i18n'
+import type {
+  DiffComment,
+  MobileDiffReviewState
+} from '../../../../../src/shared/file-review/diff-comment-types'
+import type { ConnectionState } from '../../../transport/connection/connection-state'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
+import { formatDiffComments } from '../../../../../src/shared/file-review/diff-comments-format'
+import { clearSentMobileDiffComments } from '../review-notes/mobile-diff-comment-edit'
+import {
+  reviewTerminalListRead,
+  reviewTerminalSendRun
+} from '../terminal-delivery/mobile-review-terminal-operations'
+import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
+import { launchAgentWithPrompt } from '../agent-launch/pr-ai-triage-launch'
+import { useReviewNotesInFlight } from './use-review-notes-in-flight'
+import { useMarkReviewNotesSent } from './use-mark-review-notes-sent'
+import { diffReviewLaunchFeedback } from './diff-review-launch-feedback'
+import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
+import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
+import { healMobileNativeChatStaleInput } from '../../../session/native-chat/composer/delivery/mobile-native-chat-stale-input'
+import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
+import type { ReviewSheetIntents } from './mobile-diff-review-sheets'
+
+const NO_NOTES: readonly DiffComment[] = []
+
+type SendActionsInput = {
+  client: RpcClient | null
+  connState: ConnectionState
+  hostCapabilities: readonly string[]
+  worktreeId: string
+  screenState: ReviewScreenState
+  setActionError: Dispatch<SetStateAction<string | null>>
+  sheets: Pick<
+    ReviewSheetIntents,
+    'openSheet' | 'openSheetWhenIdle' | 'closeSheet' | 'updateSendSheet'
+  >
+  saveCommentsAndReviewState: (
+    comments: DiffComment[],
+    reviewState: MobileDiffReviewState
+  ) => Promise<void>
+}
+
+export function useMobileDiffReviewSendActions(input: SendActionsInput) {
+  // The review's computer: one too old to start an agent from a phone says so as the shared line.
+  const hostUpdateLine = useHostUpdateToast().message
+  // Use the clipboard seam: iOS custom-scheme pages lack the secure context their own clipboard needs.
+  const clipboard = useClipboardWriter()
+  const {
+    client,
+    connState,
+    hostCapabilities,
+    worktreeId,
+    screenState,
+    setActionError,
+    sheets,
+    saveCommentsAndReviewState
+  } = input
+  const { openSheet, openSheetWhenIdle, closeSheet, updateSendSheet } = sheets
+
+  // Copies these notes, or every note when none are named.
+  const copyNotes = useCallback(
+    async (only?: readonly DiffComment[]) => {
+      const comments = only ?? (screenState.kind === 'ready' ? screenState.comments : NO_NOTES)
+      if (comments.length === 0) {
+        return
+      }
+      // Contain clipboard refusal because copyNotes is fire-and-forget; never leave copied as the last feedback.
+      try {
+        await clipboard.writeText(formatDiffComments(comments))
+      } catch (err) {
+        triggerError()
+        setActionError(
+          err instanceof Error
+            ? err.message
+            : translate(
+                'session.useDiffReviewSendActions.copyFailed',
+                'Unable to copy the review notes'
+              )
+        )
+        return
+      }
+      setActionError(
+        translate('session.useDiffReviewSendActions.notesCopied', 'Review notes copied')
+      )
+    },
+    [clipboard, screenState, setActionError]
+  )
+
+  const clearSentNotes = useCallback(async () => {
+    if (screenState.kind !== 'ready') {
+      return
+    }
+    const nextComments = clearSentMobileDiffComments(screenState.comments)
+    await saveCommentsAndReviewState(nextComments, screenState.reviewState)
+  }, [saveCommentsAndReviewState, screenState])
+
+  const markNotesSent = useMarkReviewNotesSent(screenState, saveCommentsAndReviewState)
+  const { claimNotes, releaseNotes } = useReviewNotesInFlight()
+
+  // From the picker, a send closes it; a direct send has no picker and must not close one opened meanwhile.
+  const sendPromptToTerminal = useCallback(
+    async (terminal: string, requested: readonly DiffComment[], fromPicker = true) => {
+      // Close first: the screen's line, under the sheet, shows progress and failures.
+      if (fromPicker) {
+        closeSheet('send')
+      }
+      const comments = claimNotes(requested)
+      if (comments.length === 0) {
+        return
+      }
+      const sendFailed = translate(
+        'session.useDiffReviewSendActions.sendFailed',
+        'Failed to send notes'
+      )
+      try {
+        if (!client || connState !== 'connected') {
+          throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+        }
+        triggerSelection()
+        setActionError(translate('session.useDiffReviewSendActions.sending', 'Sending…'))
+        // Heal by terminal handle so native-chat image leftovers cannot join review notes.
+        if (!(await healMobileNativeChatStaleInput({ client, terminal, deviceToken: null }))) {
+          throw new Error(sendFailed)
+        }
+        const response = await reviewTerminalSendRun.request(client, {
+          terminal,
+          text: formatDiffComments(comments),
+          enter: true
+        })
+        const accepted = interpretOrThrowRefusalMessage(
+          () => reviewTerminalSendRun.interpret(response),
+          sendFailed
+        )
+        if (!accepted) {
+          throw new Error(
+            translate('session.useDiffReviewSendActions.inputLocked', 'Terminal input is locked')
+          )
+        }
+      } catch (err) {
+        releaseNotes(comments)
+        triggerError()
+        setActionError(err instanceof Error ? err.message : sendFailed)
+        return
+      }
+      try {
+        await markNotesSent(comments)
+      } catch {
+        // The save reports its own failure.
+        return
+      } finally {
+        releaseNotes(comments)
+      }
+      setActionError(translate('session.useDiffReviewSendActions.notesSent', 'Review notes sent'))
+    },
+    [claimNotes, client, connState, closeSheet, markNotesSent, releaseNotes, setActionError]
+  )
+
+  const createTerminalAndSend = useCallback(
+    async (requested: readonly DiffComment[]) => {
+      // Close the sheet before a long launch so progress stays visible.
+      closeSheet('send')
+      // Report instead of throwing because the sheet drops the promise.
+      if (!client || connState !== 'connected') {
+        triggerError()
+        setActionError(translate('common.waitingForHost', 'Waiting for host…'))
+        return
+      }
+      const comments = claimNotes(requested)
+      if (comments.length === 0) {
+        return
+      }
+      triggerSelection()
+      setActionError(
+        translate('session.useDiffReviewSendActions.startingAgent', 'Starting an agent...')
+      )
+      try {
+        // Without an agent picker, use desktop’s default resolution with no saved recipe.
+        const result = await launchAgentWithPrompt({
+          client,
+          hostCapabilities,
+          worktreeId,
+          prompt: formatDiffComments(comments),
+          actionId: null,
+          launchSource: 'notes_send'
+        })
+        const feedback = diffReviewLaunchFeedback(result, hostUpdateLine)
+        if (feedback.sent) {
+          await markNotesSent(comments)
+        } else {
+          triggerError()
+        }
+        setActionError(feedback.message)
+      } finally {
+        releaseNotes(comments)
+      }
+    },
+    [
+      claimNotes,
+      client,
+      closeSheet,
+      connState,
+      hostCapabilities,
+      hostUpdateLine,
+      markNotesSent,
+      releaseNotes,
+      setActionError,
+      worktreeId
+    ]
+  )
+
+  const openSendSheet = useCallback(async () => {
+    if (!client || connState !== 'connected') {
+      setActionError(translate('common.waitingForHost', 'Waiting for host…'))
+      return
+    }
+    openSheet({ kind: 'send', load: { kind: 'loading' } })
+    try {
+      const response = await reviewTerminalListRead.request(client, {
+        worktree: `id:${worktreeId}`
+      })
+      let terminals
+      terminals = interpretOrThrowRefusalMessage(
+        () => reviewTerminalListRead.interpret(response),
+        translate(
+          'session.useDiffReviewSendActions.loadSessionsFailed',
+          'Unable to load agent sessions'
+        )
+      )
+      updateSendSheet({ kind: 'ready', terminals })
+    } catch (err) {
+      updateSendSheet({
+        kind: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : translate(
+                'session.useDiffReviewSendActions.loadSessionsFailed',
+                'Unable to load agent sessions'
+              ),
+        terminals: []
+      })
+    }
+  }, [client, connState, openSheet, setActionError, updateSendSheet, worktreeId])
+
+  const loadTerminals = useCallback(async () => {
+    if (!client || connState !== 'connected') {
+      throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+    }
+    const response = await reviewTerminalListRead.request(client, {
+      worktree: `id:${worktreeId}`
+    })
+    return interpretOrThrowRefusalMessage(
+      () => reviewTerminalListRead.interpret(response),
+      translate(
+        'session.useDiffReviewSendActions.loadSessionsFailed',
+        'Unable to load agent sessions'
+      )
+    )
+  }, [client, connState, worktreeId])
+
+  // A note written in the diff goes straight to the workspace's one agent; with none or several, the picker asks.
+  const sendNoteNow = useCallback(
+    async (comment: DiffComment, listed?: readonly MobileReviewTerminalTab[]) => {
+      let terminals
+      try {
+        terminals = listed ?? (await loadTerminals())
+      } catch (err) {
+        triggerError()
+        setActionError(
+          err instanceof Error
+            ? err.message
+            : translate(
+                'session.useDiffReviewSendActions.loadSessionsFailed',
+                'Unable to load agent sessions'
+              )
+        )
+        return
+      }
+      const agents = terminals.filter((terminal) => terminal.agent !== undefined)
+      const [onlyAgent] = agents
+      if (agents.length === 1 && onlyAgent) {
+        return sendPromptToTerminal(onlyAgent.terminal, [comment], false)
+      }
+      // The terminal list can outlast a sheet the user opened meanwhile; wait for it rather than replace it.
+      openSheetWhenIdle({
+        kind: 'send',
+        load: { kind: 'ready', terminals: [...terminals] },
+        only: [comment.id]
+      })
+    },
+    [loadTerminals, openSheetWhenIdle, sendPromptToTerminal, setActionError]
+  )
+
+  return {
+    clearSentNotes,
+    copyNotes,
+    createTerminalAndSend,
+    loadTerminals,
+    openSendSheet,
+    sendNoteNow,
+    sendPromptToTerminal
+  }
+}

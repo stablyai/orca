@@ -1,4 +1,5 @@
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   CommandOf,
   LayoutApplyReply,
@@ -6,10 +7,10 @@ import type {
   RenameTabsCommand,
   UntitledTab
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layout/terminal-leaf-move'
+import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import { renameTabCommandsOf } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
-import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/wsl-move-scope-guard'
+import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 /** Route tab commands to their holding partitions; group trees and browser records use the workspace partition. */
@@ -21,8 +22,11 @@ export type WindowLayoutCommand =
         | { type: 'setGroupRatios' }
         | { type: 'closeTabs'; tabIds: [string] }
         | { browserTabId: string }
+        | { type: 'replaceTabContent' }
         | { type: 'moveTabToWorkspace' }
         | { type: 'renameEditorFiles' }
+        | { type: 'createEmptyGroup' | 'closeEmptyGroup' }
+        | { type: 'moveTabs' }
         | { type: 'setDefaultTabsApplied' | 'applyDefaultTabs' }
       ))
 
@@ -34,7 +38,7 @@ export type LayoutCommandRunOptions = NonNullable<
  * Preserve desktop pane-move rules and refuse WSL-move-paused workspaces whose writes would be dropped. */
 export async function applyWindowLayoutCommand(
   store: RuntimeStore,
-  hostIdsFor: (worktreeId: string, tabId: string | null) => ExecutionHostId[],
+  hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
   command: WindowLayoutCommand,
   /** Agent status and orchestration records follow a pane moved into a new tab. */
   onPaneMoved: (move: TerminalLeafMoveRequest) => void = () => {},
@@ -62,7 +66,9 @@ export async function applyWindowLayoutCommand(
       ? (command.tabId ?? null)
       : command.type === 'closeTabs'
         ? command.tabIds[0]
-        : null
+        : command.type === 'moveTabs'
+          ? command.moves[0]!.tabId
+          : null
   const hostIds = hostIdsFor(command.workspace, routedTabId)
   // Paired servers keep mirrored layout until they advertise ownership.
   if (!hostIds[0] || parseExecutionHostId(hostIds[0])?.kind === 'runtime') {
@@ -147,11 +153,11 @@ export async function applyWindowLayoutCommand(
 /** Rename in each tab's routed partition in one durable write; untitled reports the same refusal codes as renameTab. */
 async function renameTabs(
   store: RuntimeStore,
-  hostIdsFor: (worktreeId: string, tabId: string | null) => ExecutionHostId[],
+  hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
   command: RenameTabsCommand
 ): Promise<LayoutApplyReply> {
   const untitled: UntitledTab[] = []
-  const byHost = new Map<ExecutionHostId, CommandOf<'renameTab'>[]>()
+  const byHost = new Map<WorkspaceSessionPartitionId, CommandOf<'renameTab'>[]>()
   for (const rename of renameTabCommandsOf(command)) {
     const { workspace, tabId } = rename
     const [hostId] = hostIdsFor(workspace, tabId)
@@ -186,7 +192,7 @@ async function renameTabs(
 /** Move groups within/across holding partitions atomically; window save no longer carries the move. */
 async function moveTabToWorkspace(
   store: RuntimeStore,
-  hostIdsFor: (worktreeId: string, tabId: string | null) => ExecutionHostId[],
+  hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
   command: CommandOf<'moveTabToWorkspace'>,
   run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
@@ -218,7 +224,7 @@ async function moveTabToWorkspace(
 /** Rename disk-move paths across partitions in one durable write; paired-server ownership refuses the whole operation. */
 async function renameEditorFilesInWorkspaces(
   store: RuntimeStore,
-  hostIdsFor: (worktreeId: string, tabId: string | null) => ExecutionHostId[],
+  hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
   command: CommandOf<'renameEditorFiles'>
 ): Promise<LayoutApplyReply> {
   const parts = [
@@ -228,7 +234,10 @@ async function renameEditorFilesInWorkspaces(
   if (parts.some((part) => isWslMoveWorkspaceSessionFrozen(part.workspace))) {
     return { ok: false, code: 'wsl_move_in_progress' }
   }
-  const batches: { hostId: ExecutionHostId; command: CommandOf<'renameEditorFiles'> }[] = []
+  const batches: {
+    hostId: WorkspaceSessionPartitionId
+    command: CommandOf<'renameEditorFiles'>
+  }[] = []
   for (const part of parts) {
     const [hostId] = hostIdsFor(part.workspace, null)
     if (!hostId || parseExecutionHostId(hostId)?.kind === 'runtime') {
@@ -257,7 +266,7 @@ async function renameEditorFilesInWorkspaces(
 /** A tab-bar id's terminal id, which a legacy entry's can differ from. */
 function terminalIdOf(
   store: RuntimeStore,
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   workspace: string,
   tabId: string
 ): string {

@@ -3,7 +3,7 @@
 
 import { randomUUID } from 'node:crypto'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalWait } from '../../../../../shared/runtime-terminal-contracts'
+import type { RuntimeTerminalWait } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { isAgentPromptStalledError } from '../../../terminal/input/agent-prompt-submission-verification'
 import {
   waitForLaunchedAgentComposer,
@@ -72,25 +72,6 @@ async function waitThroughBlockingPrompts(
   }
 }
 
-/** A freshly started agent's readiness, as a launch prompt waits for it, blocking prompts included. */
-export function waitForStartedAgentReady(
-  runtime: LaunchedAgentReadinessRuntime,
-  handle: string,
-  agent: TuiAgent,
-  signal?: AbortSignal,
-  terminalCreation?: TerminalReadinessCreation
-): Promise<RuntimeTerminalWait | undefined> {
-  return waitThroughBlockingPrompts(
-    runtime,
-    handle,
-    agent,
-    true,
-    REAL_CLOCK,
-    signal,
-    terminalCreation
-  )
-}
-
 /** Report whether text reached the pane without failing an already-running launch.
  * A stalled post-write verification still means delivered; reporting not-delivered invites a duplicate turn. */
 export async function deliverTerminalAgentLaunchPrompt(args: {
@@ -106,6 +87,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   clock?: ReadinessClock
   /** Aborting ends the readiness wait and refuses the paste; text already handed over stays so. */
   signal?: AbortSignal
+  assertBeforePromptWrite?: () => void
 }): Promise<boolean> {
   if (args.text.trim().length === 0) {
     return false
@@ -114,8 +96,17 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   const guard = createLaunchedAgentWriteGuard(args.runtime, args.agent, {
     unprovableHost: args.unprovableHost
   })
+  const { assertBeforePromptWrite } = args
+  const beforeWrite = assertBeforePromptWrite
+    ? async (ptyId: string) => {
+        await guard.beforeWrite(ptyId)
+        assertBeforePromptWrite()
+      }
+    : guard.beforeWrite
   // Once Enter left, a later throw (an abort during verification) cannot unsend the text.
   let submitted = false
+  // An OpenCode held-paste retry outlives the send and still writes through the guard.
+  let heldPromptRetry: Promise<void> | undefined
   try {
     const wait = await waitThroughBlockingPrompts(
       args.runtime,
@@ -137,12 +128,15 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       inputKind: 'launch',
       // A fresh launch's composer was just seen ready; a reused pane's state is only inferred.
       composerReady: args.freshLaunch,
-      beforeWrite: guard.beforeWrite,
+      beforeWrite,
       // Both fields enable queued acceptance; without requestId a slow first turn throws despite written input.
       acceptQueued: true,
       requestId: randomUUID(),
       // Once handed over, let the pane show progress; the launch receipt does not claim turn observation.
       observationTimeoutMs: 0,
+      onHeldPromptRetry: (retry) => {
+        heldPromptRetry = retry
+      },
       ...(args.signal
         ? {
             signal: args.signal,
@@ -163,6 +157,10 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
     )
     return false
   } finally {
-    guard.dispose()
+    if (heldPromptRetry) {
+      void heldPromptRetry.finally(guard.dispose)
+    } else {
+      guard.dispose()
+    }
   }
 }

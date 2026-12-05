@@ -1,4 +1,3 @@
-import '../../../../../../shared/keybindings'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import type {
   KeybindingInput,
@@ -9,6 +8,7 @@ import type {
 } from '../../../../../../shared/keybindings/types'
 import {
   encodeModifyOtherKeysEnter,
+  encodeTerminalCtrlEnter,
   encodeTerminalShiftEnter,
   TERMINAL_CTRL_BACKSPACE_INPUT
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
@@ -57,6 +57,7 @@ export type TerminalShortcutAction =
   | { type: 'toggleExpandActivePane' }
   | { type: 'setTitle' }
   | { type: 'clearPaneTitle' }
+  | { type: 'copySessionId' }
   | { type: 'closeActivePane' }
   | { type: 'splitActivePane'; direction: 'vertical' | 'horizontal' }
   | { type: 'scrollViewport'; position: 'top' | 'bottom' }
@@ -113,6 +114,10 @@ export function resolveTerminalShortcutAction(
 
   if (matches('terminal.copySelection')) {
     return { type: 'copySelection' }
+  }
+
+  if (matches('terminal.copySessionId')) {
+    return { type: 'copySessionId' }
   }
 
   if (!event.repeat) {
@@ -213,7 +218,7 @@ export function resolveTerminalShortcutAction(
       hasCtrlEnterCsiUAuthority?.() === true
     return {
       type: 'sendInput',
-      data: canSendCsiU ? '\x1b[13;5u' : '\r'
+      data: encodeTerminalCtrlEnter(canSendCsiU)
     }
   }
 
@@ -235,11 +240,13 @@ export function resolveTerminalShortcutAction(
       return { type: 'sendInput', data: '\x0b' }
     }
     // Why: xterm.js has no Cmd+Arrow mapping; translate Cmd+←/→ to readline Ctrl+A/Ctrl+E for line start/end (iTerm2/Ghostty).
-    if (event.key === 'ArrowLeft') {
-      return { type: 'sendInput', data: '\x01' }
-    }
-    if (event.key === 'ArrowRight') {
-      return { type: 'sendInput', data: '\x05' }
+    // A kitty-protocol TUI may bind Ctrl+A/E to app actions (such as DSH-TUI's dashboard), so send Home/End instead.
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const isLeft = event.key === 'ArrowLeft'
+      if ((getKittyKeyboardFlagsActivePane?.() ?? 0) > 0) {
+        return { type: 'sendInput', data: isLeft ? '\x1b[H' : '\x1b[F' }
+      }
+      return { type: 'sendInput', data: isLeft ? '\x01' : '\x05' }
     }
     // Why: macOS users expect Cmd+↑/↓ to scroll scrollback, not write escape bytes to the shell.
     if (event.key === 'ArrowUp') {
@@ -297,11 +304,15 @@ export function resolveTerminalShortcutAction(
     !event.shiftKey &&
     (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
   ) {
+    // Why: a kitty-protocol TUI binds ctrl+arrow via xterm's native CSI 1;5D/C; \eb/\ef would reach it as alt+b/f.
+    if ((getKittyKeyboardFlagsActivePane?.() ?? 0) > 0) {
+      return null
+    }
     // Why: local Windows ConPTY (PSReadLine) binds Ctrl+←/→ itself; sending \eb/\ef prints stray b/f. Remote/WSL run readline.
     if (isLocalWindowsConptyPane?.()) {
       return null
     }
-    // Why: readline ignores xterm's \e[1;5D/C, so translate Ctrl+←/→ to \eb/\ef for word-nav; !isMac since Mac reserves Ctrl+Arrow.
+    // Why: stock zsh and older readline don't bind xterm's \e[1;5D/C, so translate Ctrl+←/→ to \eb/\ef for word-nav; !isMac since Mac reserves Ctrl+Arrow.
     return { type: 'sendInput', data: event.key === 'ArrowLeft' ? '\x1bb' : '\x1bf' }
   }
 

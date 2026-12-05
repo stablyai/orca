@@ -1,6 +1,10 @@
-import type { OptionalProjectItemField } from './project-view-cache'
-import type { GitHubProjectViewError } from '../../../shared/github/project-result-types'
-import { githubProjectHost } from '../../../shared/github/project-identity'
+import { OPTIONAL_PROJECT_ITEM_FIELDS, type OptionalProjectItemField } from './project-view-cache'
+import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
+import { githubProjectHost } from '../../../shared/github/projects/project-identity'
+import {
+  ghAuthLoginCommand,
+  ghAuthRefreshCommand
+} from '../../../shared/github/projects/project-gh-auth-commands'
 
 export type GhGraphqlError = {
   type?: string
@@ -28,6 +32,20 @@ export function extractGraphqlErrors(stderr: string, stdout: string): GhGraphqlE
   return []
 }
 
+const optionalSchemaMembers: Record<OptionalProjectItemField, readonly string[]> = {
+  parent: ['parent'],
+  subIssuesSummary: ['subIssuesSummary'],
+  linkedPullRequests: ['ProjectV2ItemFieldPullRequestValue'],
+  issueFields: [
+    'ProjectV2ItemIssueFieldValue',
+    'issueFieldValue',
+    'IssueFieldDateValue',
+    'IssueFieldTextValue',
+    'IssueFieldNumberValue',
+    'IssueFieldSingleSelectValue'
+  ]
+}
+
 export function unsupportedItemFieldsFromErrors(
   errors: GhGraphqlError[],
   stderr: string
@@ -49,22 +67,31 @@ export function unsupportedItemFieldsFromErrors(
     ) {
       continue
     }
-    for (const field of ['parent', 'subIssuesSummary', 'linkedPullRequests'] as const) {
-      const name = field === 'linkedPullRequests' ? 'ProjectV2ItemFieldPullRequestValue' : field
+    const messageNames = message.toLowerCase().split(/[^a-z0-9_]+/)
+    for (const field of OPTIONAL_PROJECT_ITEM_FIELDS) {
       if (
-        error.path?.at(-1) === name ||
-        error.extensions?.fieldName === name ||
-        error.extensions?.typeName === name ||
-        message
-          .toLowerCase()
-          .split(/[^a-z0-9_]+/)
-          .includes(name.toLowerCase())
+        optionalSchemaMembers[field].some(
+          (name) =>
+            error.path?.at(-1) === name ||
+            error.extensions?.fieldName === name ||
+            error.extensions?.typeName === name ||
+            messageNames.includes(name.toLowerCase())
+        )
       ) {
         unsupported.add(field)
       }
     }
   }
   return [...unsupported]
+}
+
+export function projectAuthErrorMessage(
+  type: 'auth_required' | 'scope_missing',
+  host: string | undefined
+): string {
+  return type === 'auth_required'
+    ? `Sign in to GitHub to load project tasks. Run \`${ghAuthLoginCommand(host)}\`.`
+    : `GitHub project access needs additional scopes. Run \`${ghAuthRefreshCommand(host)}\`.`
 }
 
 export function classifyProjectError(
@@ -83,7 +110,7 @@ export function classifyProjectError(
   ) {
     return {
       type: 'auth_required',
-      message: `Sign in to GitHub to load project tasks. Run \`gh auth login --hostname ${selectedHost}\`.`,
+      message: projectAuthErrorMessage('auth_required', selectedHost),
       host: selectedHost
     }
   }
@@ -94,7 +121,7 @@ export function classifyProjectError(
   ) {
     return {
       type: 'scope_missing',
-      message: `GitHub project access needs additional scopes. Run \`gh auth refresh --hostname ${selectedHost} -s project -s read:org -s repo\`.`,
+      message: projectAuthErrorMessage('scope_missing', selectedHost),
       host: selectedHost
     }
   }

@@ -1,15 +1,11 @@
+import { withShellLifecycleStateFile } from '../../managed-shell-lifecycle-state-file'
 import { randomUUID } from 'node:crypto'
-import { SHELL_LIFECYCLE_BINDING_ENV } from '../../managed-shell-lifecycle'
-import {
-  SHELL_LIFECYCLE_STATE_ENV,
-  releaseShellLifecycleStateFile,
-  withShellLifecycleStateFile
-} from '../../managed-shell-lifecycle-state-file'
+import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
 import { win32 as pathWin32 } from 'node:path'
 import { mkdir } from 'node:fs/promises'
-import { JCODE_RUNTIME_DIR_ENV_KEY } from '../../../shared/jcode-runtime-dir'
+import { JCODE_RUNTIME_DIR_ENV_KEY } from '../../../shared/agent-launch/startup/jcode-runtime-dir'
 import { SessionNotFoundError } from '../../daemon/protocol/daemon-errors'
-import { prepareMacosTccLoginShell } from '../macos-tcc-login-shell'
+import { prepareMacosTccLoginShell } from '../shell-launch/macos/tcc-login-shell'
 import { finalizeLocalPtySpawnEnvironment } from './local-pty-finalize-environment'
 import { normalizeLocalCallerSessionId } from './local-pty-launch-context'
 import { createLocalPtyLaunchPlan, DeferredLocalPtyLaunchPlan } from './local-pty-launch-plan'
@@ -18,7 +14,7 @@ import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import {
   validateWorkingDirectory,
   WorkingDirectoryValidationAbortedError
-} from '../working-directory-validation'
+} from '../working-directory/validation'
 import { allocatePtyId, ptyShutdownOperations } from './local-pty-provider-state'
 import { activateLocalPtySession } from './local-pty-session-activation'
 import {
@@ -33,8 +29,8 @@ import {
 import { loadLocalPtyRuntimeSpawn } from './local-pty-runtime-spawn'
 import { destroyPtyProcess } from './local-pty-termination'
 import { updateHistoryEnvForFallback } from '../../pty/history/terminal-history'
-import type { PtySpawnOptions } from '../pty-provider-contract'
-import type { PtySpawnResult } from '../pty-spawn-result'
+import type { PtySpawnOptions } from '../pty/provider-contract'
+import type { PtySpawnResult } from '../pty/spawn-result'
 
 export async function spawnLocalPty(
   args: PtySpawnOptions,
@@ -63,14 +59,14 @@ export async function spawnLocalPty(
       delete args.env?.[JCODE_RUNTIME_DIR_ENV_KEY]
     }
   }
-  const id = allocatePtyId(reattachId ?? undefined)
+  const id = allocatePtyId(reattachId ?? undefined, args.worktreeId)
   return runCancelableLocalPtySpawn(id, async (throwIfCanceled, cancellation) => {
     const incarnationId = randomUUID()
     let plan = createLocalPtyLaunchPlan(args, getOptions)
     if (plan instanceof DeferredLocalPtyLaunchPlan) {
-      const available = await plan.availability
+      const pwsh = await plan.pwsh
       throwIfCanceled()
-      plan = plan.finish(available)
+      plan = plan.finish(pwsh)
     }
     throwIfCanceled()
     // Daemon-off (the daemon failed to start) a restore spawns here: same E9 hold as the daemon's.
@@ -97,8 +93,6 @@ export async function spawnLocalPty(
     const finalEnv = envResult instanceof Promise ? await envResult : envResult
     throwIfCanceled()
     enforceLocalPtySpawnEnvironmentOverrides(args, finalEnv)
-    delete finalEnv[SHELL_LIFECYCLE_BINDING_ENV]
-    delete finalEnv[SHELL_LIFECYCLE_STATE_ENV]
     const historyResult = finalizeLocalPtySpawnEnvironment({
       spawn: args,
       getOptions,
@@ -108,7 +102,10 @@ export async function spawnLocalPty(
 
     return withShellLifecycleStateFile(finalEnv, async () => {
       const fallbackHistory = historyResult?.historyDir ? historyResult : undefined
-      const [spawn] = await Promise.all([loadLocalPtyRuntimeSpawn(), prepareMacosTccLoginShell()])
+      const [spawn] = await Promise.all([
+        loadLocalPtyRuntimeSpawn({ useRustPtyHost: args.useRustPtyHost }),
+        prepareMacosTccLoginShell()
+      ])
       return reserveLocalPtySpawn(id, async () => {
         const checkCanceled = (): void => {
           throwIfCanceled()
@@ -134,14 +131,10 @@ export async function spawnLocalPty(
           getShellReadyConfig: plan.getFallbackShellReadyConfig,
           preLaunchEnv: plan.primaryPreLaunchEnv,
           // Correct fallback HISTFILE before spawn; zsh_history cannot serve a bash fallback.
-          onBeforeFallbackSpawn: (env, fallbackShell) => {
-            void releaseShellLifecycleStateFile(env[SHELL_LIFECYCLE_STATE_ENV])
-            delete env[SHELL_LIFECYCLE_STATE_ENV]
-            delete env[SHELL_LIFECYCLE_BINDING_ENV]
-            if (fallbackHistory) {
-              updateHistoryEnvForFallback(env, fallbackShell, fallbackHistory)
-            }
-          },
+          onBeforeFallbackSpawn: fallbackHistory
+            ? (env, fallbackShell) =>
+                updateHistoryEnvForFallback(env, fallbackShell, fallbackHistory)
+            : undefined,
           windowsFallbackAttempts: plan.windowsFallbackAttempts
         })
         const spawnResult = pendingSpawn instanceof Promise ? await pendingSpawn : pendingSpawn
@@ -170,6 +163,7 @@ export async function spawnLocalPty(
         }
 
         const proc = spawnResult.process
+        noteTerminalRuntimeReleaseUser(finalEnv, [plan.shellPath, ...plan.shellArgs], proc.pid)
         const spawnedShellIsWsl =
           process.platform === 'win32' &&
           pathWin32.basename(plan.shellPath).toLowerCase() === 'wsl.exe'
@@ -178,7 +172,7 @@ export async function spawnLocalPty(
           : process.platform === 'win32'
             ? null
             : undefined
-        return activateLocalPtySession({
+        const session = activateLocalPtySession({
           id,
           incarnationId,
           spawn: args,
@@ -189,6 +183,7 @@ export async function spawnLocalPty(
           reportsChildExitStatus: spawnResult.reportsChildExitStatus !== false,
           spawnedWslDistro
         })
+        return { ...session, releaseUsersRecorded: true }
       })
     })
   })

@@ -1,8 +1,10 @@
 import React from 'react'
 import { Check, Filter, PanelLeftClose, Search } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
+import { HorizontalCollapse } from '@/components/ui/collapse'
 import { Input } from '@/components/ui/input'
+import { animateListFold } from '@/components/ui/list-fold-transition'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   getCombinedDiffFileTreeEntriesMatchingStaticFilters,
@@ -19,31 +21,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   buildCombinedDiffBranchTreeRoots,
   buildCombinedDiffUncommittedTreeGroups,
-  flattenCombinedDiffTreeRoots,
-  getViewedCombinedDiffTreeVisibility,
+  resolveCombinedDiffTreeView,
   type CombinedDiffTreeGroup,
   type CombinedDiffTreeNode
 } from './combined-diff-file-tree-model'
 
-// Collapsed panels use stable empty inputs to skip hidden tree construction and flattening.
-const EMPTY_TREE_ENTRIES: readonly CombinedDiffFileTreeEntry[] = Object.freeze([])
-const EMPTY_TREE_EXTENSIONS: readonly string[] = Object.freeze([])
 const EMPTY_UNCOMMITTED_TREE_GROUPS: CombinedDiffTreeGroup[] = []
 const EMPTY_TREE_ROOTS: CombinedDiffTreeNode[] = []
-const EMPTY_TREE_ROWS: CombinedDiffTreeNode[] = []
 
-export function CombinedDiffFileTree({
-  mode,
-  worktreePath,
-  sourceWorkspaceId,
-  entries,
-  sectionIndexByKey,
-  activeSectionKey,
-  viewedSectionKeys,
-  collapsed,
-  onCollapsedChange,
-  onNavigate
-}: {
+type CombinedDiffFileTreeProps = {
   mode: CombinedDiffFileTreeMode
   worktreePath: string
   sourceWorkspaceId?: string
@@ -54,148 +40,149 @@ export function CombinedDiffFileTree({
   collapsed: boolean
   onCollapsedChange: (collapsed: boolean) => void
   onNavigate: (entry: CombinedDiffFileTreeEntry) => void
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  const [collapsedDirectoryKeys, setCollapsedDirectoryKeys] = React.useState<Set<string>>(
-    () => new Set()
+}
+
+type CombinedDiffFileTreeState = {
+  collapsedDirectoryKeys: Set<string>
+  query: string
+  excludedExtensions: Set<string>
+  includeViewed: boolean
+}
+
+export function CombinedDiffFileTree(props: CombinedDiffFileTreeProps): React.JSX.Element | null {
+  const [treeState, setTreeState] = React.useState<CombinedDiffFileTreeState>(() => ({
+    collapsedDirectoryKeys: new Set(),
+    query: '',
+    excludedExtensions: new Set(),
+    includeViewed: true
+  }))
+
+  return (
+    <HorizontalCollapse open={!props.collapsed} className="min-h-0" innerClassName="flex min-h-0">
+      <CombinedDiffFileTreePanel {...props} treeState={treeState} setTreeState={setTreeState} />
+    </HorizontalCollapse>
   )
-  const [query, setQuery] = React.useState('')
-  const [excludedExtensions, setExcludedExtensions] = React.useState<Set<string>>(() => new Set())
-  const [includeViewed, setIncludeViewed] = React.useState(true)
+}
+
+function CombinedDiffFileTreePanel({
+  mode,
+  worktreePath,
+  sourceWorkspaceId,
+  entries,
+  sectionIndexByKey,
+  activeSectionKey,
+  viewedSectionKeys,
+  onCollapsedChange,
+  onNavigate,
+  treeState,
+  setTreeState
+}: CombinedDiffFileTreeProps & {
+  treeState: CombinedDiffFileTreeState
+  setTreeState: React.Dispatch<React.SetStateAction<CombinedDiffFileTreeState>>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { collapsedDirectoryKeys, query, excludedExtensions, includeViewed } = treeState
   // Use state so virtualized lists receive the scroller on their first mount.
   const [listScrollElement, setListScrollElement] = React.useState<HTMLDivElement | null>(null)
   const { handleResizeKeyDown, handleResizeStart, maxWidth, minWidth, treeRef, width } =
-    useCombinedDiffFileTreeResize(collapsed)
-  const toggleDirectory = React.useCallback((key: string) => {
-    setCollapsedDirectoryKeys((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) {
-        next.delete(key)
-      } else {
-        next.add(key)
-      }
-      return next
-    })
-  }, [])
+    useCombinedDiffFileTreeResize(false)
+  const toggleDirectory = React.useCallback(
+    (key: string) => {
+      animateListFold(listScrollElement, () => {
+        setTreeState((prev) => {
+          const next = new Set(prev.collapsedDirectoryKeys)
+          if (!next.delete(key)) {
+            next.add(key)
+          }
+          return { ...prev, collapsedDirectoryKeys: next }
+        })
+      })
+    },
+    [listScrollElement, setTreeState]
+  )
 
   const availableExtensions = React.useMemo(
-    () =>
-      collapsed
-        ? EMPTY_TREE_EXTENSIONS
-        : Array.from(new Set(entries.map(getEntryExtension))).sort(),
-    [collapsed, entries]
+    () => Array.from(new Set(entries.map(getEntryExtension))).sort(),
+    [entries]
   )
   // Apply viewed/loading changes as an overlay without rebuilding path filters or tree structure.
   const structurallyFilteredEntries = React.useMemo(
     () =>
-      collapsed
-        ? EMPTY_TREE_ENTRIES
-        : getCombinedDiffFileTreeEntriesMatchingStaticFilters({
-            entries,
-            query,
-            excludedExtensions
-          }),
-    [collapsed, entries, excludedExtensions, query]
+      getCombinedDiffFileTreeEntriesMatchingStaticFilters({
+        entries,
+        query,
+        excludedExtensions
+      }),
+    [entries, excludedExtensions, query]
   )
-  const toggleExtension = React.useCallback((extension: string) => {
-    setExcludedExtensions((prev) => {
-      const next = new Set(prev)
-      if (next.has(extension)) {
-        next.delete(extension)
-      } else {
-        next.add(extension)
-      }
-      return next
-    })
-  }, [])
+  const toggleExtension = React.useCallback(
+    (extension: string) => {
+      setTreeState((prev) => {
+        const next = new Set(prev.excludedExtensions)
+        if (!next.delete(extension)) {
+          next.add(extension)
+        }
+        return { ...prev, excludedExtensions: next }
+      })
+    },
+    [setTreeState]
+  )
   const resetFilters = React.useCallback(() => {
-    setQuery('')
-    setExcludedExtensions(new Set())
-    setIncludeViewed(true)
-  }, [])
+    setTreeState((prev) => ({
+      ...prev,
+      query: '',
+      excludedExtensions: new Set(),
+      includeViewed: true
+    }))
+  }, [setTreeState])
   const activeFilterCount =
     excludedExtensions.size + (includeViewed ? 0 : 1) + (query.trim().length > 0 ? 1 : 0)
 
   const uncommittedTreeGroups = React.useMemo(
     () =>
-      !collapsed && (mode === 'all' || mode === 'uncommitted')
+      mode === 'all' || mode === 'uncommitted'
         ? buildCombinedDiffUncommittedTreeGroups(structurallyFilteredEntries)
         : EMPTY_UNCOMMITTED_TREE_GROUPS,
-    [collapsed, mode, structurallyFilteredEntries]
+    [mode, structurallyFilteredEntries]
   )
   const branchTreeRoots = React.useMemo(
     () =>
-      !collapsed && (mode === 'all' || mode === 'branch' || mode === 'commit')
+      mode === 'all' || mode === 'branch' || mode === 'commit'
         ? buildCombinedDiffBranchTreeRoots(mode, structurallyFilteredEntries)
         : EMPTY_TREE_ROOTS,
-    [collapsed, mode, structurallyFilteredEntries]
+    [mode, structurallyFilteredEntries]
   )
-  // When viewed files are hidden, the visibility overlay replaces these rows; skip unused flattening.
-  const uncommittedRowsByArea = React.useMemo(() => {
-    const rowsByArea = new Map<string, CombinedDiffTreeNode[]>()
-    if (collapsed || !includeViewed) {
-      return rowsByArea
-    }
+  const uncommittedViewsByArea = React.useMemo(() => {
+    const views = new Map<string, ReturnType<typeof resolveCombinedDiffTreeView>>()
     for (const group of uncommittedTreeGroups) {
-      rowsByArea.set(group.area, flattenCombinedDiffTreeRoots(group.roots, collapsedDirectoryKeys))
-    }
-    return rowsByArea
-  }, [collapsed, collapsedDirectoryKeys, includeViewed, uncommittedTreeGroups])
-  const branchRows = React.useMemo(
-    () =>
-      !collapsed && includeViewed
-        ? flattenCombinedDiffTreeRoots(branchTreeRoots, collapsedDirectoryKeys)
-        : EMPTY_TREE_ROWS,
-    [branchTreeRoots, collapsed, collapsedDirectoryKeys, includeViewed]
-  )
-  const uncommittedVisibleRowsByArea = React.useMemo(() => {
-    if (collapsed || includeViewed) {
-      return null
-    }
-    const rowsByArea = new Map<string, ReturnType<typeof getViewedCombinedDiffTreeVisibility>>()
-    for (const group of uncommittedTreeGroups) {
-      rowsByArea.set(
+      views.set(
         group.area,
-        getViewedCombinedDiffTreeVisibility({
+        resolveCombinedDiffTreeView({
           roots: group.roots,
           collapsedDirectoryKeys,
+          includeViewed,
           mode,
           viewedSectionKeys
         })
       )
     }
-    return rowsByArea
-  }, [
-    collapsed,
-    collapsedDirectoryKeys,
-    includeViewed,
-    mode,
-    uncommittedTreeGroups,
-    viewedSectionKeys
-  ])
-  const branchVisibleRows = React.useMemo(
+    return views
+  }, [collapsedDirectoryKeys, includeViewed, mode, uncommittedTreeGroups, viewedSectionKeys])
+  const branchView = React.useMemo(
     () =>
-      collapsed || includeViewed
-        ? null
-        : getViewedCombinedDiffTreeVisibility({
-            roots: branchTreeRoots,
-            collapsedDirectoryKeys,
-            mode,
-            viewedSectionKeys
-          }),
-    [branchTreeRoots, collapsed, collapsedDirectoryKeys, includeViewed, mode, viewedSectionKeys]
+      resolveCombinedDiffTreeView({
+        roots: branchTreeRoots,
+        collapsedDirectoryKeys,
+        includeViewed,
+        mode,
+        viewedSectionKeys
+      }),
+    [branchTreeRoots, collapsedDirectoryKeys, includeViewed, mode, viewedSectionKeys]
   )
   const visibleEntryCount = includeViewed
     ? structurallyFilteredEntries.length
-    : (branchVisibleRows?.visibleFileCount ?? 0) +
-      Array.from(uncommittedVisibleRowsByArea?.values() ?? []).reduce(
-        (count, visibility) => count + visibility.visibleFileCount,
-        0
-      )
-
-  if (collapsed) {
-    return null
-  }
+    : branchView.count +
+      Array.from(uncommittedViewsByArea.values()).reduce((count, view) => count + view.count, 0)
 
   const sharedRowProps = {
     mode,
@@ -238,7 +225,7 @@ export function CombinedDiffFileTree({
             <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => setTreeState((prev) => ({ ...prev, query: event.target.value }))}
               placeholder={t(
                 'auto.components.editor.CombinedDiffFileTree.4cc7b83ffe',
                 'Filter files...'
@@ -294,7 +281,9 @@ export function CombinedDiffFileTree({
                 <button
                   type="button"
                   className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground"
-                  onClick={() => setIncludeViewed((prev) => !prev)}
+                  onClick={() =>
+                    setTreeState((prev) => ({ ...prev, includeViewed: !prev.includeViewed }))
+                  }
                 >
                   <Check
                     className={cn('size-3.5 shrink-0', includeViewed ? 'opacity-100' : 'opacity-0')}
@@ -317,7 +306,11 @@ export function CombinedDiffFileTree({
           </Popover>
         </div>
       </div>
-      <div ref={setListScrollElement} className="min-h-0 flex-1 overflow-auto py-1 scrollbar-sleek">
+      <div
+        ref={setListScrollElement}
+        data-list-fold-viewport=""
+        className="min-h-0 flex-1 overflow-auto py-1 scrollbar-sleek"
+      >
         {visibleEntryCount === 0 ? (
           <div className="px-3 py-6 text-center text-xs text-muted-foreground">
             {t(
@@ -328,40 +321,40 @@ export function CombinedDiffFileTree({
         ) : mode === 'all' || mode === 'uncommitted' ? (
           <>
             {uncommittedTreeGroups.map((group) => {
-              const rows =
-                uncommittedVisibleRowsByArea?.get(group.area)?.rows ??
-                uncommittedRowsByArea.get(group.area) ??
-                []
-              const visibleFileCounts = uncommittedVisibleRowsByArea?.get(
-                group.area
-              )?.visibleFileCounts
-              if (rows.length === 0) {
+              const view = uncommittedViewsByArea.get(group.area)
+              if (!view || view.rows.length === 0) {
                 return null
               }
               return (
                 <div key={group.area} className="py-1">
-                  <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+                  <div
+                    data-list-fold-key={`group:${group.area}`}
+                    className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground"
+                  >
                     {group.label}
                   </div>
                   <CombinedDiffFileTreeRows
-                    rows={rows}
-                    visibleFileCounts={visibleFileCounts}
+                    rows={view.rows}
+                    visibleFileCounts={view.visibleFileCounts}
                     {...sharedRowProps}
                   />
                 </div>
               )
             })}
-            {mode === 'all' && (branchVisibleRows?.rows ?? branchRows).length > 0 ? (
+            {mode === 'all' && branchView.rows.length > 0 ? (
               <div className="py-1">
-                <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+                <div
+                  data-list-fold-key="group:branch"
+                  className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground"
+                >
                   {t(
                     'auto.components.editor.CombinedDiffFileTree.39b6b9e4e4',
                     'Committed on Branch'
                   )}
                 </div>
                 <CombinedDiffFileTreeRows
-                  rows={branchVisibleRows?.rows ?? branchRows}
-                  visibleFileCounts={branchVisibleRows?.visibleFileCounts}
+                  rows={branchView.rows}
+                  visibleFileCounts={branchView.visibleFileCounts}
                   {...sharedRowProps}
                 />
               </div>
@@ -369,8 +362,8 @@ export function CombinedDiffFileTree({
           </>
         ) : (
           <CombinedDiffFileTreeRows
-            rows={branchVisibleRows?.rows ?? branchRows}
-            visibleFileCounts={branchVisibleRows?.visibleFileCounts}
+            rows={branchView.rows}
+            visibleFileCounts={branchView.visibleFileCounts}
             {...sharedRowProps}
           />
         )}

@@ -1,5 +1,5 @@
 import { sameAgentStatusTerminalOwner } from '../../../shared/agent-status/identity/agent-status-terminal-owner'
-import { structuralValuesEqualIgnoringUndefined } from '../../../shared/structural-value-equality'
+import { structuralValuesEqualIgnoringUndefined } from '../../../shared/collections/structural-value-equality'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type {
   AgentHookStatusRowIdentity,
@@ -7,7 +7,8 @@ import type {
   EnrichedAgentHookEventPayload,
   StatusRowMutationListener
 } from './server-types'
-import { toAgentStatusIpcPayload } from './server-status-identity'
+import { publishedOrcaSessionId } from '../identity/pane-agent-identities'
+import { cliWriterTopology } from './cli-writer-topology'
 import { AgentHookServerListeners } from './server-listeners'
 
 function toMutationIdentity(
@@ -18,24 +19,15 @@ function toMutationIdentity(
   }
   return {
     paneKey: row.paneKey,
+    ...(row.providerSession ? { providerSession: row.providerSession } : {}),
+    ...(row.payload.agentType ? { agentType: row.payload.agentType } : {}),
     ...(row.worktreeId ? { worktreeId: row.worktreeId } : {}),
     ...(row.terminalHandle ? { terminalHandle: row.terminalHandle } : {})
   }
 }
 
-function semanticRow(row: EnrichedAgentHookEventPayload): Record<string, unknown> {
-  const {
-    receivedAt: _receivedAt,
-    evidenceObservedAt: _evidenceObservedAt,
-    observation: _observation,
-    launchToken: _launchToken,
-    promptInteractionKey: _promptInteractionKey,
-    ...semantic
-  } = toAgentStatusIpcPayload(row)
-  return semantic
-}
-
-// Per-write comparison skips shared leaves and exits early without serializing large messages.
+// Field-wise comparison matching toAgentStatusIpcPayload minus transient clocks/tokens
+// (receivedAt, evidenceObservedAt, observation, launchToken, promptInteractionKey) without allocating.
 function semanticRowsEqual(
   before: EnrichedAgentHookEventPayload | null | undefined,
   after: EnrichedAgentHookEventPayload | null | undefined
@@ -46,7 +38,30 @@ function semanticRowsEqual(
   if (!before || !after) {
     return false
   }
-  return structuralValuesEqualIgnoringUndefined(semanticRow(before), semanticRow(after))
+  return (
+    Object.is(before.payload.state, after.payload.state) &&
+    Object.is(before.paneKey, after.paneKey) &&
+    Object.is(before.tabId, after.tabId) &&
+    Object.is(before.worktreeId, after.worktreeId) &&
+    Object.is(before.connectionId, after.connectionId) &&
+    Object.is(before.stateStartedAt, after.stateStartedAt) &&
+    Object.is(before.turnStartedAt, after.turnStartedAt) &&
+    Object.is(before.turnEndedAt, after.turnEndedAt) &&
+    Object.is(before.turnEndDisposition, after.turnEndDisposition) &&
+    (cliWriterTopology(before) === 'shared') === (cliWriterTopology(after) === 'shared') &&
+    Boolean(before.providerSessionOnly) === Boolean(after.providerSessionOnly) &&
+    Boolean(before.restoredUnconfirmed) === Boolean(after.restoredUnconfirmed) &&
+    (before.structuredHost || undefined) === (after.structuredHost || undefined) &&
+    (before.terminalHandle || undefined) === (after.terminalHandle || undefined) &&
+    Object.is(
+      publishedOrcaSessionId(before.agentIdentity),
+      publishedOrcaSessionId(after.agentIdentity)
+    ) &&
+    structuralValuesEqualIgnoringUndefined(before.paneSleep, after.paneSleep) &&
+    structuralValuesEqualIgnoringUndefined(before.providerSession, after.providerSession) &&
+    structuralValuesEqualIgnoringUndefined(before.programStatus, after.programStatus) &&
+    structuralValuesEqualIgnoringUndefined(before.payload, after.payload)
+  )
 }
 
 export abstract class AgentHookServerRowOwnership extends AgentHookServerListeners {
@@ -58,6 +73,13 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
   protected applyRestatedStatus(
     incoming: AgentHookEventPayload
   ): EnrichedAgentHookEventPayload | undefined {
+    if (
+      incoming.payload.state === 'done' &&
+      this.terminalPaneLifecycle?.isStopping(incoming.paneKey) &&
+      this.state.lastStatusByPaneKey.get(incoming.paneKey)?.payload.state !== 'done'
+    ) {
+      return undefined
+    }
     this.restatingStatus = true
     try {
       return this.applyNormalizedStatus(incoming)
@@ -68,6 +90,7 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
 
   _resetRowOwnershipForTests(): void {
     this.paneKeyByTerminalHandle.clear()
+    this.statusQueryIndex = null
   }
 
   subscribeStatusRowMutations(listener: StatusRowMutationListener): () => void {
@@ -116,6 +139,11 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
     if (after?.terminalHandle) {
       this.paneKeyByTerminalHandle.set(after.terminalHandle, after.paneKey)
     }
+    for (const key of new Set([before?.paneKey, after?.paneKey])) {
+      if (key) {
+        this.updateStatusQueryIndex(key)
+      }
+    }
     if (!emit || semanticRowsEqual(before, after)) {
       return false
     }
@@ -124,6 +152,35 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
       after: toMutationIdentity(after)
     })
     return true
+  }
+
+  /** A Codex question, or a wait over one, keeps its row identical across hooks, so their arrival renews its freshness.
+   *  Orca's own restatements, polls and replays are no evidence that the agent still runs. */
+  protected commitAppliedStatusRow(
+    before: EnrichedAgentHookEventPayload | null | undefined,
+    row: EnrichedAgentHookEventPayload,
+    fromAgentHook: boolean
+  ): void {
+    if (
+      this.commitStatusRowMutation(before, row) ||
+      !fromAgentHook ||
+      !row.hookEventName ||
+      row.isReplay === true ||
+      row.restoredUnconfirmed === true ||
+      row.providerSessionOnly === true ||
+      row.payload.agentType !== 'codex' ||
+      row.payload.state !== 'waiting'
+    ) {
+      return
+    }
+    this.emitStatusFreshnessObservation({
+      paneKey: row.paneKey,
+      state: row.payload.state,
+      receivedAt: row.receivedAt,
+      observedInCurrentRuntime: true,
+      ...(row.worktreeId ? { worktreeId: row.worktreeId } : {}),
+      ...(row.terminalHandle ? { terminalHandle: row.terminalHandle } : {})
+    })
   }
 
   /** Facet-only ticks reach row/window readers, without triggering enriched transition subscribers. */
@@ -136,6 +193,24 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
       return
     }
     this.onAgentStatus?.({ ...this.programStatusFacets.stitch(row), programStatusOnly: true })
+    const identity = toMutationIdentity(row)
+    this.notifyStatusRowMutationListeners({ before: identity, after: identity })
+  }
+
+  protected publishAgentIdentityProjection(row: EnrichedAgentHookEventPayload): void {
+    // An id is no provider event: drop the row's last hook signals so no reader re-acts on them.
+    const {
+      hookEventName: _hookEventName,
+      hasExplicitPrompt: _hasExplicitPrompt,
+      promptInteractionKey: _promptInteractionKey,
+      authorityRestartId: _authorityRestartId,
+      ...projection
+    } = row
+    this.onAgentStatus?.({
+      ...this.programStatusFacets.stitch(projection),
+      isReplay: true,
+      identityOnly: true
+    })
     const identity = toMutationIdentity(row)
     this.notifyStatusRowMutationListeners({ before: identity, after: identity })
   }

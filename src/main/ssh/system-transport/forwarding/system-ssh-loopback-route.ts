@@ -5,7 +5,7 @@ import {
   signalProcessTree
 } from '@orca/process-host/process-tree-termination'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
-import type { SshTarget } from '../../../../shared/ssh-types'
+import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../../config/ssh-g-config-resolution'
 import { admitSystemSshLoopbackRoute } from './system-ssh-loopback-route-admission'
 import {
@@ -85,7 +85,7 @@ export async function startSystemSshLoopbackRoute(
     'localhost',
     sshdPort,
     // Why nonInteractive: this optional background login must fail silently, never ask for credentials.
-    { ...options, keepAlive: true, nonInteractive: true },
+    { ...options, nonInteractive: true },
     signal
   )
   let disposed = false
@@ -154,7 +154,8 @@ function probeLoopbackRoute(
   const channel = spawnSystemSshCommand(target, `echo ${LOOPBACK_ROUTE_PROBE_MARKER}`, {
     ...options,
     nonInteractive: true,
-    wrapCommand: false
+    wrapCommand: false,
+    closeStdin: true
   })
   return new Promise((resolve, reject) => {
     let stdout = ''

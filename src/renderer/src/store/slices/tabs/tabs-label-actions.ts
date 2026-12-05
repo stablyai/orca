@@ -1,24 +1,19 @@
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { emitNativeChatToggled } from '@/components/native-chat/telemetry/native-chat-telemetry'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '../../types'
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
 import { findTabAndWorktree, patchTab, updateGroup } from './tab-group-state'
 import {
-  applyTabOrderSortValues,
   dedupeTabOrder,
-  partitionPinnedTabOrder,
   reorderProjectedTabOrder
-} from '../../../../../shared/workspace-layout/tab-order'
-import {
-  mirrorTabPinnedToHost,
-  mirrorTabViewModeToHost,
-  patchTerminalTabRow
-} from './tabs-host-mirroring'
-import { sendTabChangeToLayoutOwner } from '../../terminals/tab-change-through-layout-owner'
-import { recordTabOrderInLayoutOwner } from './tab-order-layout-owner'
-import { withPreviewEnded } from './tab-preview-flag'
-import { endsPreviewHere, promotePreviewTabsThroughLayoutOwner } from './preview-tab-promotion'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
+} from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+import { mirrorTabViewModeToHost, patchTerminalTabRow } from './tabs-host-mirroring'
+import { sendTabChangeToLayoutOwner } from '../../terminals/tabs/presentation/tab-change-through-layout-owner'
+import { sendTabOrderToLayoutOwner } from './tab-order-layout-owner'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+// oxfmt-ignore
+import { replaceRecordEntries, replaceTabBuckets } from '../../record-transitions/keyed-record-transitions'
 
 function oppositeViewMode(mode: 'terminal' | 'chat'): 'terminal' | 'chat' {
   return mode === 'chat' ? 'terminal' : 'chat'
@@ -35,10 +30,8 @@ export function createTabsLabelActions(
   | 'toggleTabViewMode'
   | 'setTabCustomLabel'
   | 'setUnifiedTabColor'
-  | 'pinTab'
-  | 'unpinTab'
 > {
-  function setTabViewModeHere(tabId: string, mode: 'terminal' | 'chat'): void {
+  function drawTabViewModeInStore(tabId: string, mode: 'terminal' | 'chat'): void {
     set((state) => {
       const tabPatch = patchTab(state.unifiedTabsByWorktree, tabId, { viewMode: mode })
       const rowPatch = patchTerminalTabRow(state.tabsByWorktree, tabId, { viewMode: mode })
@@ -51,6 +44,10 @@ export function createTabsLabelActions(
         ...rowPatch
       }
     })
+  }
+
+  function setTabViewModeHere(tabId: string, mode: 'terminal' | 'chat'): void {
+    drawTabViewModeInStore(tabId, mode)
     mirrorTabViewModeToHost(get(), tabId, mode)
   }
 
@@ -127,6 +124,7 @@ export function createTabsLabelActions(
         local()
       },
       {
+        drawAhead: () => drawTabViewModeInStore(tabId, mode),
         shown: () => {
           settle()
           shown?.()
@@ -160,49 +158,77 @@ export function createTabsLabelActions(
 
   return {
     reorderUnifiedTabs: (groupId, tabIds, opts) => {
-      let reordered = false
-      const changes: { worktreeId: string; from: string[]; to: string[] }[] = []
-      set((state) => {
-        for (const [worktreeId, groups] of Object.entries(state.groupsByWorktree)) {
+      const reorderHere = (): void => {
+        let reordered = false
+        set((state) => {
+          for (const [worktreeId, groups] of ownWorkspaceEntries(state.groupsByWorktree)) {
+            const group = groups.find((candidate) => candidate.id === groupId)
+            if (!group) {
+              continue
+            }
+            // Projected orders own placement; only complete local orders own membership.
+            const nextTabOrder = opts?.projectedMoveTabId
+              ? reorderProjectedTabOrder(group.tabOrder, tabIds, opts.projectedMoveTabId)
+              : dedupeTabOrder(tabIds)
+            if (nextTabOrder === group.tabOrder) {
+              return state
+            }
+            reordered = true
+            const orderMap = new Map(nextTabOrder.map((id, index) => [id, index]))
+            return {
+              groupsByWorktree: replaceRecordEntries(state.groupsByWorktree, [
+                [worktreeId, updateGroup(groups, { ...group, tabOrder: nextTabOrder })]
+              ]),
+              unifiedTabsByWorktree: replaceTabBuckets(state.unifiedTabsByWorktree, [
+                [
+                  worktreeId,
+                  (state.unifiedTabsByWorktree[worktreeId] ?? []).map((tab) => {
+                    const sortOrder = orderMap.get(tab.id)
+                    return sortOrder === undefined ? tab : { ...tab, sortOrder }
+                  })
+                ]
+              ])
+            }
+          }
+          return state
+        })
+        if (reordered && opts?.recordInteraction !== false) {
+          get().recordFeatureInteraction?.('terminal-tabs')
+        }
+      }
+      // Switch point: main reorders the group first and its frame draws the new order.
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && !opts?.layoutOwnerHandled) {
+        const state = get()
+        for (const [worktreeId, groups] of ownWorkspaceEntries(state.groupsByWorktree)) {
           const group = groups.find((candidate) => candidate.id === groupId)
           if (!group) {
             continue
           }
-          // Projected orders own placement; only complete local orders own membership.
           const nextTabOrder = opts?.projectedMoveTabId
             ? reorderProjectedTabOrder(group.tabOrder, tabIds, opts.projectedMoveTabId)
             : dedupeTabOrder(tabIds)
           if (nextTabOrder === group.tabOrder) {
-            return state
+            return
           }
-          reordered = true
-          changes.push({ worktreeId, from: group.tabOrder, to: nextTabOrder })
-          const orderMap = new Map(nextTabOrder.map((id, index) => [id, index]))
-          return {
-            groupsByWorktree: {
-              ...state.groupsByWorktree,
-              [worktreeId]: updateGroup(groups, { ...group, tabOrder: nextTabOrder })
-            },
-            unifiedTabsByWorktree: {
-              ...state.unifiedTabsByWorktree,
-              [worktreeId]: (state.unifiedTabsByWorktree[worktreeId] ?? []).map((tab) => {
-                const sortOrder = orderMap.get(tab.id)
-                return sortOrder === undefined ? tab : { ...tab, sortOrder }
-              })
-            }
+          const shown =
+            opts?.recordInteraction === false
+              ? undefined
+              : () => get().recordFeatureInteraction?.('terminal-tabs')
+          if (
+            sendTabOrderToLayoutOwner(
+              state,
+              groupId,
+              { worktreeId, from: group.tabOrder, to: nextTabOrder },
+              reorderHere,
+              shown
+            )
+          ) {
+            return
           }
-        }
-        return state
-      })
-      // Switch point: main takes the window's new order unless the caller already asked it.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && !opts?.layoutOwnerHandled) {
-        for (const change of changes) {
-          recordTabOrderInLayoutOwner(get(), groupId, change)
+          break
         }
       }
-      if (reordered && opts?.recordInteraction !== false) {
-        get().recordFeatureInteraction?.('terminal-tabs')
-      }
+      reorderHere()
     },
 
     setTabLabel: (tabId, label) => {
@@ -235,90 +261,6 @@ export function createTabsLabelActions(
     setUnifiedTabColor: (tabId, color, opts) => {
       const exists = get().getTab(tabId) !== null
       set((state) => patchTab(state.unifiedTabsByWorktree, tabId, { color }) ?? state)
-      if (exists && opts?.recordInteraction !== false) {
-        get().recordFeatureInteraction?.('terminal-tabs')
-      }
-    },
-
-    pinTab: (tabId, opts) => {
-      const exists = get().getTab(tabId) !== null
-      const before = findTabAndWorktree(get().unifiedTabsByWorktree, tabId)?.tab
-      set((state) => {
-        const found = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
-        if (!found) {
-          return state
-        }
-        const { tab, worktreeId } = found
-        // Switch point: main makes a pinned preview permanent; its frame clears the flag.
-        const tabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).map((candidate) =>
-          candidate.id !== tabId
-            ? candidate
-            : endsPreviewHere(state, worktreeId)
-              ? withPreviewEnded({ ...candidate, isPinned: true })
-              : { ...candidate, isPinned: true }
-        )
-        const groups = state.groupsByWorktree[worktreeId] ?? []
-        const group = groups.find((candidate) => candidate.id === tab.groupId)
-        if (!group) {
-          return {
-            unifiedTabsByWorktree: { ...state.unifiedTabsByWorktree, [worktreeId]: tabs }
-          }
-        }
-        const tabOrder = partitionPinnedTabOrder(group.tabOrder, tabs, tabId)
-        return {
-          unifiedTabsByWorktree: {
-            ...state.unifiedTabsByWorktree,
-            [worktreeId]: applyTabOrderSortValues(tabs, tabOrder)
-          },
-          // Reconciliation derives pin from terminal rows; mirror it there or host echoes unpin during the round trip.
-          ...patchTerminalTabRow(state.tabsByWorktree, tabId, { isPinned: true }),
-          groupsByWorktree: {
-            ...state.groupsByWorktree,
-            [worktreeId]: updateGroup(groups, { ...group, tabOrder })
-          }
-        }
-      })
-      mirrorTabPinnedToHost(get(), tabId, true)
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && before?.isPreview) {
-        promotePreviewTabsThroughLayoutOwner(get(), set, [before])
-      }
-      if (exists && opts?.recordInteraction !== false) {
-        get().recordFeatureInteraction?.('terminal-tabs')
-      }
-    },
-
-    unpinTab: (tabId, opts) => {
-      const exists = get().getTab(tabId) !== null
-      set((state) => {
-        const found = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
-        if (!found) {
-          return state
-        }
-        const { tab, worktreeId } = found
-        const tabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).map((candidate) =>
-          candidate.id === tabId ? { ...candidate, isPinned: false } : candidate
-        )
-        const groups = state.groupsByWorktree[worktreeId] ?? []
-        const group = groups.find((candidate) => candidate.id === tab.groupId)
-        if (!group) {
-          return {
-            unifiedTabsByWorktree: { ...state.unifiedTabsByWorktree, [worktreeId]: tabs }
-          }
-        }
-        const tabOrder = partitionPinnedTabOrder(group.tabOrder, tabs, tabId)
-        return {
-          unifiedTabsByWorktree: {
-            ...state.unifiedTabsByWorktree,
-            [worktreeId]: applyTabOrderSortValues(tabs, tabOrder)
-          },
-          ...patchTerminalTabRow(state.tabsByWorktree, tabId, { isPinned: false }),
-          groupsByWorktree: {
-            ...state.groupsByWorktree,
-            [worktreeId]: updateGroup(groups, { ...group, tabOrder })
-          }
-        }
-      })
-      mirrorTabPinnedToHost(get(), tabId, false)
       if (exists && opts?.recordInteraction !== false) {
         get().recordFeatureInteraction?.('terminal-tabs')
       }

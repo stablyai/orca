@@ -1,63 +1,108 @@
+import { createSubscriberFramePublication } from './agent-session-subscriber-frame-publication'
+import { subscriberDeliveryPort } from './agent-session-subscriber-delivery-port'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
-import type { ForkMarker } from '../history/agent-session-fork-marker'
 import { ForkMarkerSubscriptions } from './agent-session-fork-marker-delivery'
-import type { AgentSessionSubscribeInput, Subscriber } from './agent-session-subscribe-input'
-
 import type {
-  AgentSessionHistoryPage,
-  AgentSessionSubscribeEvent,
-  AgentSessionTurnActivity
-} from '../../../../../shared/agent-session/agent-session-wire'
+  AgentSessionSubscribeInput,
+  Subscriber,
+  AgentSessionSubscribersHooks
+} from './agent-session-subscribe-input'
+
+import type { AgentSessionTurnActivity } from '../../../../../shared/agent-session/agent-session-wire'
 import {
-  backgroundTaskFingerprint,
-  emitSubscriberFrame,
-  subscriberCommandsChanged,
-  type SubscriberFieldHooks
-} from './agent-session-subscriber-frame-fields'
-import {
-  deliverToSubscriber,
+  publishSubscriberSnapshot,
   type SubscriberDeliveryPort
 } from './agent-session-subscriber-catch-up'
-import type { AgentSessionJournal } from '../../../agent-session-journal/journal-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import * as liveText from './agent-session-subscriber-live-text'
+import { rememberLatestPerSession } from './structured-agent-session-activity-retention'
+import { resumeSubscriber } from './agent-session-stop-note-refresh'
+import type { SubscriberDeliveryRetention } from './agent-session-subscriber-delivery-lane'
+import { SubscriberLanes } from './agent-session-subscriber-lane-runners'
+import { trackSubscriberRetention } from './agent-session-subscriber-retention'
+import { AgentSessionPromptSuggestionDelivery } from './agent-session-prompt-suggestion-delivery'
+import { AgentSessionContextUsageDelivery } from './agent-session-context-usage-delivery'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
-import { readAgentSessionHydrationPage } from '../history/agent-session-history-page'
-import { withPublishedWork } from '../../observations/agent-session-published-work'
-import { subscriberHistoryReader } from '../history/agent-session-bounded-frames'
-import { rememberSessionActivity } from './structured-agent-session-activity-retention'
-import { refreshDerivedStopNotes } from './agent-session-stop-note-refresh'
-import { refreshPublishedWork } from './agent-session-work-refresh'
-import type { StructuredAgentSessionCurrentWork } from '../../observations/structured-agent-session-current-work'
 
 // Advance subscriber cursors independently, sending resets or reducer-projected batches as needed.
 
-export type AgentSessionSubscribersHooks = SubscriberFieldHooks & {
-  readForkMarker?: (sessionId: string) => ForkMarker | undefined
-  readForkJournal?: (sessionId: string) => AgentSessionJournal | undefined
-  onJournalPublished?: (sessionId: string, journal: AgentSessionJournal) => void
-  readCurrentWork?: (
-    sessionId: string,
-    journal: AgentSessionJournal
-  ) => StructuredAgentSessionCurrentWork | undefined
-  now?: () => number
-}
+export type { AgentSessionSubscribersHooks } from './agent-session-subscribe-input'
 
 export class AgentSessionSubscribers {
+  private readonly lanes = new SubscriberLanes({
+    deliveryPort: () => this.deliveryPort(),
+    emitContextUsage: (subscriber, { contextUsage, hostNow }) =>
+      this.frames.emit(
+        subscriber,
+        {
+          type: 'batch',
+          sessionId: subscriber.sessionId,
+          batch: emptyAgentSessionBatch(subscriber.cursor),
+          fence: subscriber.fence,
+          hostNow,
+          contextUsage
+        },
+        { withholdQueued: true }
+      ),
+    now: () => this.now(),
+    isActive: (subscriber) => this.isActive(subscriber),
+    fail: (subscriber, error) => this.fail(subscriber, error)
+  })
   private readonly bySession = new Map<string, Map<string, Subscriber>>()
   private readonly forkMarkers = new ForkMarkerSubscriptions(
     () => this.deliveryPort(),
     (id) => this.subscribers(id),
     () => this.now(),
-    (id) => this.hooks.readForkJournal?.(id)
+    (id) => this.hooks.readForkJournal?.(id),
+    (subscriber, journal) =>
+      this.enqueue(subscriber, () => this.forkMarkers.refresh(subscriber, journal))
   )
   private readonly activityBySession = new Map<string, AgentSessionTurnActivity>()
+  private readonly viewerShows = new liveText.LiveTextViewerShows({
+    isActive: (subscriber) => this.isActive(subscriber),
+    enqueue: (subscriber, deliver) => this.enqueue(subscriber, deliver),
+    journal: (sessionId) => this.hooks.readSessionJournal?.(sessionId),
+    sendTail: (subscriber, journal) => this.sendLiveTail(subscriber, journal, subscriber.fence),
+    session: (sessionId) => this.bySession.get(sessionId)
+  })
+  readonly promptSuggestions = new AgentSessionPromptSuggestionDelivery({
+    subscribers: (sessionId) => this.subscribers(sessionId),
+    send: (subscriber, event) =>
+      this.enqueue(subscriber, () => this.frames.emit(subscriber, event())),
+    now: () => this.now(),
+    onInterestChanged: (id, wanted) => this.hooks.onPromptSuggestionInterest?.(id, wanted)
+  })
+  readonly contextUsage = new AgentSessionContextUsageDelivery({
+    subscribers: (sessionId) => this.subscribers(sessionId),
+    send: (subscriber, contextUsage, hostNow) =>
+      this.lanes.of(subscriber).contextUsage({ contextUsage, hostNow }),
+    now: () => this.now()
+  })
 
-  constructor(private readonly hooks: AgentSessionSubscribersHooks = {}) {}
+  private readonly frames = createSubscriberFramePublication({
+    sessions: this.bySession,
+    lanes: this.lanes,
+    subscribers: (id) => this.subscribers(id),
+    now: () => this.now(),
+    deliveryPort: (...args) => this.deliveryPort(...args),
+    enqueue: (subscriber, deliver) => this.enqueue(subscriber, deliver),
+    sendLiveTail: (subscriber, journal, fence) => this.sendLiveTail(subscriber, journal, fence),
+    hooks: () => this.hooks,
+    isActive: (subscriber) => this.isActive(subscriber),
+    fail: (subscriber, error) => this.fail(subscriber, error)
+  })
 
-  get retainedActivityCountForTests(): number {
-    return this.activityBySession.size
+  // The channel that owns the roster sets `readBackgroundTaskLane` after construction.
+  constructor(readonly hooks: AgentSessionSubscribersHooks = {}) {
+    trackSubscriberRetention(this)
   }
 
-  subscriberCountForTests(sessionId: string): number {
+  /** What waits behind each subscriber's active delivery, for memory diagnostics. */
+  retention(counted: Set<object>): SubscriberDeliveryRetention[] {
+    return this.lanes.retention(this.bySession, this.now(), counted)
+  }
+
+  subscriberCount(sessionId: string): number {
     return this.bySession.get(sessionId)?.size ?? 0
   }
 
@@ -75,49 +120,32 @@ export class AgentSessionSubscribers {
       snapshotCatchUp: input.snapshotCatchUp !== false
     }
     const session = this.bySession.get(input.sessionId) ?? new Map<string, Subscriber>()
+    subscriber.stopped = this.lanes.of(subscriber).stopped
+    const replaced = session.get(input.id)
+    if (replaced) {
+      this.lanes.clear(replaced)
+    }
     session.set(input.id, subscriber)
     this.bySession.set(input.sessionId, session)
+    liveText.noteLiveTextReadersChanged(session)
+    this.viewerShows.watch(subscriber, input.onLiveTextShown)
 
     this.forkMarkers.add(subscriber)
-    const hostNow = this.now()
-    if (input.cursor) {
-      this.deliver(subscriber, input.journal, hostNow, true)
-      this.forkMarkers.refresh(subscriber, input.journal, true)
-      refreshDerivedStopNotes(
-        this.deliveryPort(),
-        subscriber,
-        input.journal,
-        hostNow,
-        this.hooks.readCurrentWork?.(input.sessionId, input.journal)
-      )
-    } else {
-      const view = input.journal.publicRead()
-      const work = this.hooks.readCurrentWork?.(input.sessionId, input.journal)
-      const page = withPublishedWork(
-        readAgentSessionHydrationPage(
-          input.journal,
-          input.fence,
-          subscriberHistoryReader(subscriber),
-          view.currentSnapshot()
-        ),
-        work
-      )
-      this.emit(
-        subscriber,
-        {
-          type: 'snapshot',
-          sessionId: input.sessionId,
-          page,
-          fence: input.fence,
-          hostNow,
-          ...this.activityField(input.sessionId)
-        },
-        { currentWork: work, historyView: view.normalizationKey, journal }
-      )
-      subscriber.cursor = page.liveCursor ?? page.window.nextCursor
-      subscriber.forkMarkerView = JSON.stringify(subscriber.readForkMarker?.())
-      refreshPublishedWork(this.deliveryPort(), subscriber, input.journal, work, { hostNow })
-    }
+    this.enqueue(subscriber, async () => {
+      const hostNow = this.now()
+      const port = this.deliveryPort(input.sessionId, journal)
+      if (input.cursor) {
+        await resumeSubscriber(port, subscriber, journal, hostNow, () =>
+          this.forkMarkers.refresh(subscriber, journal, true)
+        )
+      } else {
+        await publishSubscriberSnapshot(port, subscriber, journal, input.fence, hostNow)
+        subscriber.forkMarkerView = JSON.stringify(subscriber.readForkMarker?.())
+      }
+      await this.sendLiveTail(subscriber, journal, input.fence)
+    })
+    this.promptSuggestions.opened(subscriber)
+    this.contextUsage.opened(subscriber)
     const { sessionId, id } = subscriber
     return () => this.close(sessionId, id)
   }
@@ -141,118 +169,61 @@ export class AgentSessionSubscribers {
     journal: AgentSessionJournal,
     activity?: AgentSessionTurnActivity | null
   ): void {
-    if (activity !== undefined) {
-      if (activity) {
-        rememberSessionActivity(this.activityBySession, sessionId, activity)
-      } else {
-        this.activityBySession.delete(sessionId)
-      }
-    }
+    rememberLatestPerSession(this.activityBySession, sessionId, activity)
     this.deliverFrames(sessionId, journal, activity)
     if (activity === undefined) {
       this.hooks.onJournalPublished?.(sessionId, journal)
     }
   }
 
-  readQueuePublication(sessionId: string): QueuePublication | undefined {
-    return this.hooks.readQueuePublication?.(sessionId)
+  publishLiveText = (
+    sessionId: string,
+    journal: AgentSessionJournal,
+    fence: number,
+    read: liveText.SubscriberLiveTextSource
+  ): void => {
+    // Shown viewers also take a reply's newest text; the rest get main's live text, read apart.
+    // Groups are kept until a subscriber joins, leaves, or is shown or hidden; one read each.
+    for (const group of liveText.sessionLiveTextFanOut(this.bySession.get(sessionId)).groups) {
+      const active = group.members.some(this.isActive)
+      const items = !active ? [] : typeof read === 'function' ? read(group.readers) : read
+      const live = { journal, fence, items, hostNow: this.now() }
+      // Checked per subscriber, in case ending one ends another mid fan-out.
+      const recipients = [...liveText.liveTextRecipients(group, items.length > 0)]
+      recipients.forEach((t) => this.isActive(t) && this.lanes.of(t).liveText(live))
+    }
+  }
+
+  /** What a request's frame captures with, outside any subscriber. */
+  frameHooks = (sessionId: string, journal: AgentSessionJournal) =>
+    this.deliveryPort(sessionId, journal).hooks
+
+  async readQueuePublication(sessionId: string): Promise<QueuePublication | undefined> {
+    return (await this.hooks.readQueuePublication?.(sessionId)) ?? undefined
   }
 
   deliverFrames(
     sessionId: string,
     journal: AgentSessionJournal,
-    activity?: AgentSessionTurnActivity | null
+    activity?: AgentSessionTurnActivity | null,
+    queueChanged = true
   ): void {
-    const hostNow = this.now()
-    for (const subscriber of this.subscribers(sessionId)) {
-      this.deliver(subscriber, journal, hostNow, false, activity)
-    }
+    this.frames.deliverFrames(sessionId, journal, activity, queueChanged)
   }
 
   snapshot(sessionId: string, journal: AgentSessionJournal, fence: number): void {
-    const view = journal.publicRead()
-    const work = this.hooks.readCurrentWork?.(sessionId, journal)
-    // Cache each stored/bounded form separately; each sizes its own page.
-    let storedPage: AgentSessionHistoryPage | undefined
-    let boundedPage: AgentSessionHistoryPage | undefined
-    const read = (subscriber: Subscriber): AgentSessionHistoryPage =>
-      withPublishedWork(
-        readAgentSessionHydrationPage(
-          journal,
-          fence,
-          subscriberHistoryReader(subscriber),
-          view.currentSnapshot()
-        ),
-        work
-      )
-    const pageFor = (subscriber: Subscriber): AgentSessionHistoryPage =>
-      subscriber.readHistorySnapshot
-        ? read(subscriber)
-        : subscriber.boundedFrames
-          ? (boundedPage ??= read(subscriber))
-          : (storedPage ??= read(subscriber))
-    const hostNow = this.now()
-    for (const subscriber of this.subscribers(sessionId)) {
-      const page = pageFor(subscriber)
-      this.emit(
-        subscriber,
-        {
-          type: 'snapshot',
-          sessionId,
-          page,
-          fence,
-          hostNow,
-          ...this.activityField(sessionId)
-        },
-        { currentWork: work, historyView: view.normalizationKey, journal }
-      )
-      subscriber.cursor = page.liveCursor ?? page.window.nextCursor
-      subscriber.fence = fence
-      refreshPublishedWork(this.deliveryPort(), subscriber, journal, work, { hostNow })
-    }
-    this.hooks.onJournalPublished?.(sessionId, journal)
+    this.contextUsage.publish(sessionId, null)
+    this.frames.snapshot(sessionId, journal, fence)
   }
 
-  republishBackgroundTasks(sessionId: string, fence: number): void {
-    const state = this.hooks.readBackgroundTasks?.(sessionId)
-    if (state === undefined) {
-      return
-    }
-    const fingerprint = backgroundTaskFingerprint(state)
-    const hostNow = this.now()
-    for (const subscriber of this.subscribers(sessionId)) {
-      if (subscriber.backgroundTasks === fingerprint) {
-        continue
-      }
-      this.emit(subscriber, {
-        type: 'batch',
-        sessionId,
-        batch: emptyAgentSessionBatch(subscriber.cursor),
-        fence,
-        backgroundTasks: state,
-        hostNow
-      })
-      subscriber.fence = fence
-    }
+  /** `creditedOnly`: only readers holding detail credit are owed (an authority-only wake, or the
+   *  conversation is gone). */
+  republishBackgroundTasks(sessionId: string, creditedOnly = false): void {
+    this.frames.republishBackgroundTasks(sessionId, creditedOnly)
   }
 
   republishCommands(retired?: (sessionId: string) => boolean): void {
-    const hostNow = this.now()
-    for (const sessionId of this.bySession.keys()) {
-      for (const subscriber of this.subscribers(sessionId)) {
-        const invalidated = subscriber.commandsOnRequest && retired?.(sessionId)
-        if (invalidated || subscriberCommandsChanged(this.hooks, subscriber)) {
-          this.emit(subscriber, {
-            type: 'batch',
-            sessionId,
-            batch: emptyAgentSessionBatch(subscriber.cursor),
-            fence: subscriber.fence,
-            hostNow,
-            ...(invalidated ? { commandsChanged: true as const } : {})
-          })
-        }
-      }
-    }
+    this.frames.republishCommands(retired)
   }
 
   refreshForkSources(
@@ -262,66 +233,73 @@ export class AgentSessionSubscribers {
     this.forkMarkers.refreshSources(readJournal, sourceIds)
   }
 
-  private subscribers(sessionId: string): Subscriber[] {
-    return [...(this.bySession.get(sessionId)?.values() ?? [])]
+  liveTextReaders = (sessionId: string) =>
+    liveText.sessionLiveTextReaders(this.bySession.get(sessionId))
+  /** A subscriber's newest live text as it opens, takes a snapshot, or says it is shown, counted
+   *  against its cap. One behind a save gets none, leaving it for after its catch-up. */
+  private sendLiveTail(subscriber: Subscriber, journal: AgentSessionJournal, fence: number) {
+    const { sessionId } = subscriber
+    const readers = liveText.subscriberLiveTextReaders(subscriber)
+    const taken = this.hooks.readLiveText?.(sessionId, readers)
+    const sends = !!taken?.length && liveText.subscriberAtHead(subscriber, journal)
+    const items = sends && this.lanes.of(subscriber).sendsLiveText(taken) ? taken : []
+    const [subscribers, hostNow] = [[subscriber], this.now()]
+    const tail = { sessionId, journal, fence, items, subscribers, hostNow }
+    return liveText.publishSubscriberLiveText(this.deliveryPort(), tail)
   }
 
-  private deliver(
-    subscriber: Subscriber,
-    journal: AgentSessionJournal,
-    hostNow: number,
-    emitCheckpoint = false,
-    activity?: AgentSessionTurnActivity | null
-  ): void {
-    deliverToSubscriber(this.deliveryPort(), {
-      subscriber,
-      journal,
-      hostNow,
-      emitCheckpoint,
-      activity
-    })
-  }
+  private subscribers = (sessionId: string): Subscriber[] => [
+    ...(this.bySession.get(sessionId)?.values() ?? [])
+  ]
 
   private now = (): number => this.hooks.now?.() ?? Date.now()
 
-  private deliveryPort(): SubscriberDeliveryPort {
-    return {
-      hooks: this.hooks,
-      emit: (target, event, options) => this.emit(target, event, options),
-      isActive: this.isActive,
-      activity: (sessionId) => this.activityField(sessionId).activity
-    }
+  private deliveryPort(
+    sessionId?: string,
+    journal?: AgentSessionJournal,
+    queueChanged = true
+  ): SubscriberDeliveryPort {
+    return subscriberDeliveryPort(
+      {
+        hooks: this.hooks,
+        emit: (target, event, options, hooks) => this.frames.emit(target, event, options, hooks),
+        isActive: this.isActive,
+        activity: (id) => this.activityBySession.get(id) ?? null
+      },
+      sessionId,
+      journal,
+      queueChanged
+    )
   }
 
   private isActive = (subscriber: Subscriber): boolean =>
     this.bySession.get(subscriber.sessionId)?.get(subscriber.id) === subscriber
 
-  /** Dead transports must not obscure durable mutation outcomes or poison later publications. */
-  private emit(
-    subscriber: Subscriber,
-    event: AgentSessionSubscribeEvent,
-    options?: Parameters<SubscriberDeliveryPort['emit']>[2]
-  ): void {
-    try {
-      emitSubscriberFrame(this.hooks, subscriber, event, options)
-      if (options?.historyView !== undefined && this.isActive(subscriber)) {
-        subscriber.historyView = options.historyView
-      }
-    } catch {
-      this.drop(subscriber)
+  private enqueue(subscriber: Subscriber, deliver: () => Promise<unknown>): void {
+    this.lanes.of(subscriber).ordered(deliver)
+  }
+
+  /**
+   * A dropped subscriber gets no more frames, so end its stream or the client never resubscribes.
+   * An inactive subscriber was already ended, and a newer one may now own its id.
+   */
+  private fail(subscriber: Subscriber, error: unknown): void {
+    if (!this.isActive(subscriber)) {
+      return
     }
+    this.drop(subscriber)
+    subscriber.end?.(error)
   }
 
   private drop(subscriber: Subscriber): void {
+    this.lanes.clear(subscriber)
     const session = this.bySession.get(subscriber.sessionId)
     session?.delete(subscriber.id)
+    liveText.noteLiveTextReadersChanged(session)
     if (session?.size === 0) {
       this.bySession.delete(subscriber.sessionId)
       this.forkMarkers.delete(subscriber)
     }
-  }
-
-  private activityField(sessionId: string): { activity: AgentSessionTurnActivity | null } {
-    return { activity: this.activityBySession.get(sessionId) ?? null }
+    this.promptSuggestions.reconcile(subscriber.sessionId)
   }
 }

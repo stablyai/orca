@@ -1,4 +1,4 @@
-import type { OrcadManagedRuntimeStatus } from '../../../shared/orcad-managed-runtime'
+import type { OrcadManagedRuntimeStatus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { runTargetLifecycle } from '../../ipc/ssh/ssh-target-lifecycle-queue'
 import type { OrcadActivationTransaction } from '../activation/orcad-activation-transaction'
 import { readOrcadActivationTransaction } from '../activation/orcad-activation-transaction-store'
@@ -9,7 +9,8 @@ import {
 import { currentManagedOrcadUpdateDeferral } from './orcad-managed-update-deferrals'
 import { findIncompleteManagedOrcadMigration } from './orcad-managed-migration-status'
 import { collectManagedTerminalCensus } from './orcad-terminal-census-client'
-import { getAppEnvironment } from '../../../shared/app-environment'
+import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { bundledManagedOrcadVersion } from './orcad-managed-auto-update'
 import { availableManagedOrcadUpdate } from './orcad-managed-update-decision'
 
@@ -17,9 +18,10 @@ import { availableManagedOrcadUpdate } from './orcad-managed-update-decision'
 export async function getManagedOrcadRuntimeStatus(
   userDataPath: string,
   selector: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options: { terminalCensus?: boolean } = {}
 ): Promise<OrcadManagedRuntimeStatus> {
-  const { environment, deployment } = requireManagedOrcadEnvironment(userDataPath, selector)
+  const { environment, deployment } = await requireManagedOrcadEnvironment(userDataPath, selector)
   const { status, record, serverTarget } = await runTargetLifecycle(
     deployment.sshTargetId,
     async () => {
@@ -40,7 +42,10 @@ export async function getManagedOrcadRuntimeStatus(
         activatedAt: record.activatedAt,
         rollbackAvailable: Boolean(record.previous && record.snapshot),
         recovery: transaction ? managedRecoveryStatus(transaction) : null,
-        terminals: await collectManagedTerminalCensus(userDataPath, environment, record),
+        terminals:
+          options.terminalCensus === false
+            ? UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+            : await collectManagedTerminalCensus(userDataPath, environment, record),
         migration: migrationStatus(userDataPath, environment.id),
         deferredUpdate: currentManagedOrcadUpdateDeferral(environment.id, record)
       }

@@ -1,4 +1,4 @@
-import type { IPtyProvider } from '../../../providers/pty-provider-contract'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   isUnstoppedPtyRemovalError,
@@ -6,7 +6,8 @@ import {
   UNSTOPPED_PTY_DETAIL_SEPARATOR,
   WORKTREE_TEARDOWN_FORCE_HINT,
   WORKTREE_TEARDOWN_TIMEOUT_PREFIX
-} from '../../../../shared/worktree/removal'
+} from '../../../../shared/worktree/removal/removal'
+import { StructuredSessionTeardownRefusedError } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { settleBeforeDeadline } from './settle-before-deadline'
 import {
   clearStoppedPtyState,
@@ -110,6 +111,7 @@ export async function killAllProcessesForWorktree(
     ? settleBeforeDeadline(
         sweeps.track(() =>
           deps.runtime!.stopTerminalsForWorktree(worktreeId, {
+            list: 'every',
             deadline,
             stopPty,
             ...(deps.resolvedWorktreeId ? { resolvedWorktreeId: deps.resolvedWorktreeId } : {}),
@@ -298,9 +300,10 @@ async function sweepStructuredSessions(
   }
   // Folder removals share the root and ignore refusals; only proof-requiring removal can block deletion.
   if (deps.requirePhysicalStop && !deps.allowUnverifiedStop) {
-    // Keep the desktop-recognized prefix so Force Delete remains available.
-    throw new Error(
-      `${RUNNING_AGENT_SESSION_REMOVAL_PREFIX} ${worktreeId}${UNSTOPPED_PTY_DETAIL_SEPARATOR}${describeUnclosedStructuredSessions(unstopped)}. ${WORKTREE_TEARDOWN_FORCE_HINT}`
+    // Keep the prefix for older clients; newer ones read the observation from the error's data.
+    throw new StructuredSessionTeardownRefusedError(
+      `${RUNNING_AGENT_SESSION_REMOVAL_PREFIX} ${worktreeId}${UNSTOPPED_PTY_DETAIL_SEPARATOR}${describeUnclosedStructuredSessions(unstopped)}. ${WORKTREE_TEARDOWN_FORCE_HINT}`,
+      unstopped.some((session) => session.status === 'live') ? 'live' : 'unverifiable'
     )
   }
   // Warn with the actual unclosed verdict; do not claim unverifiable children are still attached.

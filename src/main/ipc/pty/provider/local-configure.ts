@@ -1,10 +1,10 @@
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { inheritOmpLaunchEnvironment } from '../host-env/omp-launch-environment'
-import { getAppEnvironment } from '../../../../shared/app-environment'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { isPwshAvailableAsync } from '../../../pty/shell-startup/pwsh'
+import { findWindowsPwshAsync } from '../../../providers/shell-launch/windows/powershell-launch-async'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import type { LocalPtyProviderOptions } from '../../../providers/local-pty/local-pty-provider-types'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -12,9 +12,10 @@ import {
   addOrcaWslInteropEnv,
   stampWslOrchestrationCompatibilityHost
 } from '../../../pty/shell-startup/wsl-orca-env'
-import type { CodexAccountSelectionTarget } from '../../../codex-accounts/runtime-selection'
+import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { buildPtyHostEnv } from '../host-env/assembly'
-import { stampRuntimeSourceEnv } from '../../../../shared/runtime-source-env'
+import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
+import { stampRuntimeSourceEnv } from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import {
   getCompatibleSelectedCodexHomePath,
@@ -25,8 +26,11 @@ import { isCurrentPtyExit, ptyOwnership } from './ownership-state'
 import { localProvider } from './registry'
 import { clearProviderPtyState } from './state-cleanup'
 import { visibleRendererPtys } from '../delivery/visibility-state'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
-import { awaitExplicitAgentPluginGuestReadiness } from '../../../agent-hooks/wsl-relay/wsl-agent-plugin-readiness'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import {
+  awaitWslAgentPluginGuestReadiness,
+  loadWslHookRelayManager
+} from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
 
 export function configureLocalPtyProvider(args: {
@@ -34,6 +38,7 @@ export function configureLocalPtyProvider(args: {
   getSettings?: () => GlobalSettings
   getSelectedCodexHomePath?: GetSelectedCodexHomePath
   trustedTerminalHandleEnv: Set<string>
+  invalidateHiddenRendererPtyTail?: (id: string) => void
 }): void {
   // Daemon providers assemble their own environment; configure only the in-process provider.
   if (!(localProvider instanceof LocalPtyProvider)) {
@@ -71,7 +76,7 @@ export function configureLocalPtyProvider(args: {
       launchAgent: ctx?.launchAgent,
       launchCommand: ctx?.command
     })
-    await awaitExplicitAgentPluginGuestReadiness({
+    await awaitWslAgentPluginGuestReadiness({
       settings: ptySettings,
       isWsl: ctx?.isWsl === true,
       distro: ctx?.wslDistro,
@@ -85,12 +90,22 @@ export function configureLocalPtyProvider(args: {
       launchAgent: ctx?.launchAgent,
       launchCommand: ctx?.command
     })
+    const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
+    const [agentsOnPath, wslHookRelay] = await Promise.all([
+      agentStatusHooksEnabled
+        ? detectBareShellPluginAgentsOnPath(ptySettings)
+        : Promise.resolve(undefined),
+      ctx?.isWsl === true && agentStatusHooksEnabled
+        ? loadWslHookRelayManager()
+        : Promise.resolve(null)
+    ])
     const env = buildPtyHostEnv(id, baseEnv, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
       userDataPath: getAppEnvironment().getPath('userData'),
       selectedCodexHomePath,
       skipCodexHomeEnv,
+      wslHookRelay,
       stripInheritedOrcaCodexHome: shouldStripInheritedOrcaCodexHome({
         target: codexSelectionTarget,
         selectedCodexHomePath,
@@ -102,9 +117,9 @@ export function configureLocalPtyProvider(args: {
       shellPath: ctx?.shellPath,
       isWsl: ctx?.isWsl,
       wslDistro: ctx?.wslDistro ?? null,
-      agentStatusHooksEnabled: isAgentStatusHooksEnabled(ptySettings),
+      agentStatusHooksEnabled,
+      agentsOnPath,
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
-      terminalInlineImages: ptySettings?.terminalInlineImages,
       disabledTuiAgents: ptySettings?.disabledTuiAgents,
       networkProxySettings: ptySettings,
       routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.()
@@ -141,7 +156,7 @@ export function configureLocalPtyProvider(args: {
     getDefaultShell: () => getSettings?.()?.terminalDefaultShell,
     getWindowsPowerShellImplementation: () =>
       getSettings ? (getSettings()?.terminalWindowsPowerShellImplementation ?? 'auto') : undefined,
-    pwshAvailable: () => isPwshAvailableAsync(),
+    findPwsh: () => findWindowsPwshAsync(),
     // Daemon-off launches build their env here: the same user-act rule as the daemon path.
     buildSpawnEnv: (id, baseEnv, ctx) =>
       runAsWslLaunchUserAct(
@@ -158,7 +173,9 @@ export function configureLocalPtyProvider(args: {
         return
       }
       const viewShown = ORCA_LAYOUT_OWNER_IS_MAIN && visibleRendererPtys.has(id)
-      clearProviderPtyState(id)
+      // Flush any withheld hidden-drop marker before teardown wipes drop memory so kept panes still restore final output.
+      args.invalidateHiddenRendererPtyTail?.(id)
+      clearProviderPtyState(id, { exitProven: true })
       ptyOwnership.delete(id)
       runtime?.onPtyExit(id, code, incarnationId, {
         providerExitObserved: true,

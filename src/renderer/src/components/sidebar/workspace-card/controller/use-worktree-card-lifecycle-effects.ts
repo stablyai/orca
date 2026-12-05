@@ -1,9 +1,23 @@
-import { consumeLinearIssueRead } from '@/store/slices/linear/linear-issue-publication'
-import { useEffect } from 'react'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
+import '@/store/slices/linear/linear-issue-read'
+import { consumeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
+import { useEffect, useMemo } from 'react'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import {
+  getPRAutoRefreshCadenceForHost,
+  scaleReviewRefreshInterval,
+  subscribePRAutoRefreshCadence
+} from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+import {
+  getGitHubIssueUrlRepository,
+  getWorktreeGitHubIssueUrl
+} from '../../../../../../shared/worktree/github-issue-repository'
 
-import { isMacAppDataPath } from '@/lib/passive-macos-app-data-access'
-import { installWindowVisibilityInterval, isWindowVisible } from '@/lib/window-visibility-interval'
+import { isMacAppDataPath } from '@/app-shell/platform/passive-macos-app-data-access'
+import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
+import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
 import { isWebClient, type WorktreeCardProps } from './worktree-card-model'
 import type { useWorktreeCardFoundation } from './use-worktree-card-foundation'
 import type { useWorktreeCardReviewDetails } from '../details/use-worktree-card-review-details'
@@ -57,6 +71,13 @@ export function useWorktreeCardLifecycleEffects({
     showIssue: boolean
     showLinearIssue: boolean
   }): void {
+  const { linkedIssue } = worktree
+  // Keyed on the URL string so worktree refreshes don't restart the issue poll.
+  const issueUrl = getWorktreeGitHubIssueUrl(worktree)
+  const issueRepository = useMemo(
+    () => (linkedIssue ? getGitHubIssueUrlRepository(issueUrl, linkedIssue) : undefined),
+    [issueUrl, linkedIssue]
+  )
   const hostedReviewExactKey = !branch || branch === 'HEAD' ? hostedReviewCacheKey : undefined
   useEffect(() => {
     if (
@@ -110,49 +131,62 @@ export function useWorktreeCardLifecycleEffects({
   ])
 
   // Poll issues only while visible; hidden metadata does not justify GitHub calls.
+  // Why web clients and folders too: this card is the only owner of its issue's freshness; nothing sweeps the catalog.
   useEffect(() => {
-    // Why: per-card decoration lookups from the browser flood the RPC path at paired-web startup; the host is authoritative.
-    if (
-      isWebClient() ||
-      !repo ||
-      isFolder ||
-      !worktree.linkedIssue ||
-      !issueCacheKey ||
-      !showIssue
-    ) {
+    if (!repo || !worktree.linkedIssue || !issueCacheKey || !showIssue) {
       return
     }
 
     const issueNumber = worktree.linkedIssue
-
-    // Why: fallback poll behind activity triggers; stopped while hidden to avoid waking idle workspaces.
-    return installWindowVisibilityInterval({
-      run: () => void fetchIssue(repo.path, issueNumber, { repoId: repo.id }),
-      intervalMs: 5 * 60_000
+    const parsedHost = parseExecutionHostId(getRepoExecutionHostId(repo))
+    // Match review-refresh-policy host keys: null for this process (local + SSH), bare environmentId for paired hosts.
+    const cadenceHost = parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null
+    const baseIntervalMs = 5 * 60_000
+    const poller = installWindowVisibilityTimeoutPoller({
+      run: () =>
+        fetchIssue(repo.path, issueNumber, {
+          repoId: repo.id,
+          ownerRepo: issueRepository,
+          background: true
+        }).then(() => undefined),
+      getDelayMs: () =>
+        scaleReviewRefreshInterval(baseIntervalMs, getPRAutoRefreshCadenceForHost(cadenceHost)),
+      refreshOnFocusWhileStopped: () => true,
+      cooldownMs: baseIntervalMs
     })
-  }, [repo, isFolder, worktree.linkedIssue, fetchIssue, issueCacheKey, showIssue])
+    const unsubscribeCadence = subscribePRAutoRefreshCadence((hostKey) => {
+      if (hostKey === cadenceHost) {
+        poller.replan()
+      }
+    })
+    return () => {
+      unsubscribeCadence()
+      poller()
+    }
+  }, [repo, worktree.linkedIssue, issueRepository, fetchIssue, issueCacheKey, showIssue])
 
   useEffect(() => {
     if (
       !newCardStyle ||
       !hoverDetailsOpen ||
       showIssue ||
-      isWebClient() ||
       !repo ||
-      isFolder ||
       !worktree.linkedIssue ||
       !issueCacheKey
     ) {
       return
     }
-    void fetchIssue(repo.path, worktree.linkedIssue, { repoId: repo.id })
+    void fetchIssue(repo.path, worktree.linkedIssue, {
+      repoId: repo.id,
+      ownerRepo: issueRepository
+    })
   }, [
     newCardStyle,
     hoverDetailsOpen,
     showIssue,
     repo,
-    isFolder,
     worktree.linkedIssue,
+    issueRepository,
     fetchIssue,
     issueCacheKey
   ])
@@ -162,26 +196,15 @@ export function useWorktreeCardLifecycleEffects({
       return
     }
     const controller = new AbortController()
-    const linearIssueId = worktree.linkedLinearIssue
-    const refreshLinearIssueIfVisible = (): void => {
-      if (!isWindowVisible()) {
-        return
-      }
-      void consumeLinearIssueRead(
-        fetchLinearIssue(linearIssueId, linearWorkspaceId, { sourceContext: linearSourceContext }),
-        () => !controller.signal.aborted,
-        undefined,
-        controller.signal
-      ).catch(() => {})
-    }
-    refreshLinearIssueIfVisible()
-    window.addEventListener('focus', refreshLinearIssueIfVisible)
-    document.addEventListener('visibilitychange', refreshLinearIssueIfVisible)
-    return () => {
-      controller.abort()
-      window.removeEventListener('focus', refreshLinearIssueIfVisible)
-      document.removeEventListener('visibilitychange', refreshLinearIssueIfVisible)
-    }
+    void consumeLinearIssueRead(
+      fetchLinearIssue(worktree.linkedLinearIssue, linearWorkspaceId, {
+        sourceContext: linearSourceContext
+      }),
+      () => !controller.signal.aborted,
+      undefined,
+      controller.signal
+    ).catch(() => {})
+    return () => controller.abort()
   }, [
     worktree.linkedLinearIssue,
     fetchLinearIssue,

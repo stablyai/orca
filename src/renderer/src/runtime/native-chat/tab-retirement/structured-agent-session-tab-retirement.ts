@@ -1,13 +1,11 @@
 import type { StructuredLaunchSlotOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-slot'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { hasStructuredAgentSessionLaunchCancellationTombstone } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import { markStructuredAgentSessionLaunchCancelled } from '@/lib/agent-session/launch/structured-agent-session-launch-cancel'
 import { forgetUnlistedCreatedChat } from '@/lib/agent-session/launch/pane/structured-agent-session-unlisted-created-chats'
 import { discardStructuredAgentSessionChatSends } from '@/lib/agent-session/launch/structured-agent-session-staged-prompt'
+import { cancelPendingBotThreadChatClose } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { stopStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
-import { retireStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
-import { closeStructuredAgentSession } from '../requests/structured-agent-session-close'
-import { withLocalSessionTabCloseOwner } from '../../web-session-tabs-sync/closing/local-session-tab-close-owner'
 import {
   executionHostIdForStructuredTarget,
   structuredAgentSessionFocusOwner
@@ -18,64 +16,12 @@ import {
 } from '../../web-session-tabs-sync/closing/web-session-close-intent'
 import type { WebSessionIntentOwner } from '../../web-session-tabs-sync/identity/web-session-intent-owner'
 import { captureWebSessionIntentOwner } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
-import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import { forgetStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
-import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-
-const inFlightRetirements = new Map<string, Promise<boolean>>()
-
-function retirementKey(target: RuntimeClientTarget, worktreeId: string, sessionId: string): string {
-  return `${target.kind}:${target.kind === 'environment' ? target.environmentId : 'local'}:${worktreeId}:${sessionId}`
-}
-
-/**
- * Best-effort host cleanup; local removal must never wait for bookkeeping. Resolves false when the
- * host tab close failed, so the host may still list the chat.
- */
-export function retireStructuredAgentSessionTab(args: {
-  target: RuntimeClientTarget
-  worktreeId: string
-  sessionId: string
-  onError?: (error: unknown) => void
-}): Promise<boolean> {
-  retireStructuredAgentSessionReadOwner(args.sessionId, args.target)
-  forgetStructuredSessionSelection(args.sessionId, args.target)
-  const key = retirementKey(args.target, args.worktreeId, args.sessionId)
-  const existing = inFlightRetirements.get(key)
-  if (existing) {
-    return existing
-  }
-  const hostTabId = `agent-session:${args.sessionId}`
-  // Why: main echoes the host tab id it was asked to close, never this window's tab id.
-  const closeHostTab = () =>
-    withLocalSessionTabCloseOwner(args.worktreeId, hostTabId, () =>
-      callRuntimeRpc(args.target, 'session.tabs.close', {
-        worktree: toRuntimeWorktreeSelector(args.worktreeId),
-        tabId: hostTabId,
-        reason: 'user'
-      })
-    )
-  const promise = Promise.allSettled([
-    closeStructuredAgentSession(args.target, args.sessionId),
-    closeHostTab()
-  ]).then((results) => {
-    inFlightRetirements.delete(key)
-    for (const result of results) {
-      if (result.status === 'rejected') {
-        if (args.onError) {
-          args.onError(result.reason)
-        } else {
-          console.warn('[structured-agent-session] host retirement failed', result.reason)
-        }
-      }
-    }
-    const [, hostTabClose] = results
-    return hostTabClose.status === 'fulfilled'
-  })
-  inFlightRetirements.set(key, promise)
-  return promise
-}
+import { forgetDirectlyOpenedChat } from '../../web-session-tabs-sync/tracking/directly-opened-chat-tabs'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  resolveStructuredSessionHostTabId,
+  retireStructuredAgentSessionTab
+} from './structured-agent-session-host-tab-retirement'
 
 /** Re-reads one worktree from the host, including the version already applied, which the window's
  *  early removal left out of date. */
@@ -123,12 +69,21 @@ export function beginStructuredAgentSessionTabClose(args: {
   target: RuntimeClientTarget
   worktreeId: string
   sessionId: string
+  tabId?: string
   provisional: boolean
   layoutOwner: StructuredLaunchSlotOwner
   onError?: (error: unknown) => void
   /** Main dropped the tab before the host answered: a host still listing the chat shows it again. */
   reopen?: () => void
 }): void {
+  cancelPendingBotThreadChatClose({
+    executionHostId: executionHostIdForStructuredTarget(args.target),
+    worktreeId: args.worktreeId,
+    sessionId: args.sessionId
+  })
+  if (args.target.kind === 'environment') {
+    forgetDirectlyOpenedChat(args.target.environmentId, args.worktreeId, args.sessionId)
+  }
   forgetUnlistedCreatedChat(args.worktreeId, args.sessionId)
   if (args.provisional) {
     markStructuredAgentSessionLaunchCancelled(
@@ -146,10 +101,10 @@ export function beginStructuredAgentSessionTabClose(args: {
   const intentOwner = captureWebSessionIntentOwner(
     structuredAgentSessionFocusOwner(args.target).environmentId
   )
-  const hostTabId = `agent-session:${args.sessionId}`
+  const hostTabId = resolveStructuredSessionHostTabId(args.sessionId, args.tabId)
   // Hold close intent until a host frame omits the chat; pre-close frames would otherwise reappend it.
   recordWebSessionCloseIntent(intentOwner, args.worktreeId, hostTabId, Date.now())
-  void retireStructuredAgentSessionTab(args).then((hostTabClosed) => {
+  void retireStructuredAgentSessionTab({ ...args, hostTabId }).then((hostTabClosed) => {
     if (!hostTabClosed) {
       // The host may still have the chat: let its list show it again.
       clearWebSessionCloseIntent(intentOwner, args.worktreeId, hostTabId)
@@ -168,30 +123,47 @@ export function beginStructuredAgentSessionTabClose(args: {
   })
 }
 
+export function collectCancelledStructuredSessionIds(
+  snapshot: RuntimeMobileSessionTabsResult,
+  visitChat?: (sessionId: string) => void
+): ReadonlySet<string> {
+  const cancelledSessionIds = new Set<string>()
+  const isCancelled = visitChat
+    ? (worktreeId: string, sessionId: string): boolean => {
+        visitChat(sessionId)
+        return hasStructuredAgentSessionLaunchCancellationTombstone(worktreeId, sessionId)
+      }
+    : hasStructuredAgentSessionLaunchCancellationTombstone
+  for (const tab of snapshot.tabs) {
+    if (tab.type === 'agent-session' && isCancelled(snapshot.worktree, tab.sessionId)) {
+      cancelledSessionIds.add(tab.sessionId)
+    }
+  }
+  return cancelledSessionIds
+}
+
 /** A host snapshot containing a cancelled session is suppressed and retired again idempotently. */
 export function suppressCancelledStructuredSessionTabs(
   snapshot: RuntimeMobileSessionTabsResult,
   target: RuntimeClientTarget,
-  onError?: (error: unknown) => void
+  cancelledSessionIds = collectCancelledStructuredSessionIds(snapshot)
 ): RuntimeMobileSessionTabsResult {
-  const cancelledSessionIds = new Set<string>()
-  for (const tab of snapshot.tabs) {
-    if (
-      tab.type === 'agent-session' &&
-      hasStructuredAgentSessionLaunchCancellationTombstone(snapshot.worktree, tab.sessionId)
-    ) {
-      cancelledSessionIds.add(tab.sessionId)
-    }
-  }
   if (cancelledSessionIds.size === 0) {
     return snapshot
+  }
+  const tabIdBySession = new Map<string, string>()
+  for (const tab of snapshot.tabs) {
+    if (tab.type === 'agent-session' && cancelledSessionIds.has(tab.sessionId)) {
+      tabIdBySession.set(tab.sessionId, tab.id)
+    }
   }
   for (const sessionId of cancelledSessionIds) {
     void retireStructuredAgentSessionTab({
       target,
       worktreeId: snapshot.worktree,
       sessionId,
-      onError
+      hostTabId: tabIdBySession.get(sessionId),
+      provisional: true
     })
   }
   const tabs = snapshot.tabs.filter(

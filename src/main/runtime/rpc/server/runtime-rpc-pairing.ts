@@ -1,25 +1,33 @@
-import type { RuntimeDeviceGrant } from '../rpc-method-permission'
+import {
+  isTestRelayRuntimeDevice,
+  runtimeRelayPairingTestSwitchOn
+} from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
+import type { RuntimeDeviceGrant } from '../callers/rpc-method-permission'
 import type { DeviceRegistry } from './pairing/device-registry'
-import type { DeviceScope } from '../../../../shared/runtime-session-contracts'
+import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
+import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
+import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TokenDeviceEntry } from './pairing/device-entry'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
-import type { MobileSocketWiring } from '../mobile-socket-wiring'
+import type { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import type {
   RelayDeviceBinding,
   RelayRevokeOutbox
-} from '../../mobile-cloud-relay/relay-revoke-outbox'
+} from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { PushUnregisterOutbox } from '../../push/push-unregister-outbox'
 import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
 import { PAIRING_OFFER_VERSION } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import type { RuntimePairingReach } from '../../../../shared/runtime-pairing-reach'
+import type { RuntimePairingReach } from '../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import { resolveAdvertisedPairingEndpoint } from './pairing/network/pairing-endpoint'
 import { RuntimeRpcNetworkExposure } from './runtime-rpc-network-exposure'
 import { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
+import { RelayedPhoneServers } from '../../mobile-desktop-relay/relayed-phone-servers'
 import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import { MobileRelayHostCatalog } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
 import { OnDemandServerWorktreeRows } from '../../mobile-desktop-relay/on-demand-server-worktree-rows'
-import { getHostDisplayLabelOverrides } from '../../../../shared/host-setting-overrides'
-import { DELEGATED_PHONE_NAME_MAX_CHARS } from '../../../../shared/delegated-mobile-device-contract'
+import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
+import type { DelegatedPhone } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { relayedPhoneRoster } from './relayed-device-roster'
 import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
 import { isStructuredNativeChatDefaultFor } from '../methods/structured-sessions/structured-agent-session-policy'
 import {
@@ -30,10 +38,28 @@ import {
   type MobileRelayPairingProvider,
   type PairingOfferUnavailable
 } from './runtime-rpc-pairing-types'
+import {
+  pendingVmCheckouts,
+  publishPendingVmCheckoutRepoChanges
+} from '../../../ephemeral-vm/pending-vm-checkouts'
 
 export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   getDeviceRegistry(): DeviceRegistry | null {
     return this.deviceRegistry
+  }
+
+  getBotShareDevices(): BotShareDeviceStore | null {
+    return this.botShareDevices
+  }
+
+  /** A device that signs in through Relay on its own: a phone, or a teammate's share device. */
+  isRelayClientDevice(deviceId: string): boolean {
+    const device = this.deviceRegistry?.getDevice(deviceId)
+    return (
+      device?.scope === 'mobile' ||
+      isTestRelayRuntimeDevice(device) ||
+      (this.botShareDevices?.get(deviceId) ?? null) !== null
+    )
   }
 
   getE2EEPublicKey(): string | null {
@@ -56,12 +82,19 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     return this.pushUnregisterOutbox
   }
 
-  setMobileRelayBinding(deviceId: string, binding: RelayDeviceBinding): boolean {
-    const current = this.deviceRegistry?.getDevice(deviceId)
-    if (
-      current?.scope !== 'mobile' ||
-      this.deviceRegistry?.getMobilePairingConnectionMode(deviceId) === 'local-only'
-    ) {
+  /** Binds a phone or share device to its Relay credential, in whichever store holds it. */
+  async setRelayDeviceBinding(deviceId: string, binding: RelayDeviceBinding): Promise<boolean> {
+    const share = this.botShareDevices?.get(deviceId) ?? null
+    const phone = share ? null : this.deviceRegistry?.getDevice(deviceId)
+    const current =
+      share ??
+      (phone?.scope === 'mobile' &&
+      this.deviceRegistry?.getMobilePairingConnectionMode(deviceId) !== 'local-only'
+        ? phone
+        : null) ??
+      // Test-only: a paired desktop takes a Relay binding in a dev build (runtime-relay-endpoint.ts).
+      (phone?.scope === 'runtime' && runtimeRelayPairingTestSwitchOn() ? phone : null)
+    if (!current) {
       return false
     }
     if (
@@ -74,7 +107,10 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         return false
       }
     }
-    const updated = this.deviceRegistry?.setRelayBinding(deviceId, binding) ?? false
+    const updated =
+      (share
+        ? await this.botShareDevices?.setRelayBinding(deviceId, binding)
+        : this.deviceRegistry?.setRelayBinding(deviceId, binding)) ?? false
     if (updated) {
       this.mobileRelayPairingProvider?.onDemandStateChanged?.()
     }
@@ -84,6 +120,18 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   // Why: only the desktop shell can surface UI; headless serve leaves this unset.
   setOnUnpairedDeviceAuthFailure(callback: (() => void) | null): void {
     this.onUnpairedDeviceAuthFailure = callback
+  }
+
+  // Why: only the desktop shell surfaces pairing notices; headless serve leaves this unset.
+  setOnDesktopPairingNotification(
+    callback: ((notification: DesktopPairingNotification) => void) | null
+  ): void {
+    this.onDesktopPairingNotification = callback
+  }
+
+  // Registry instances are replaced on restart, so the listener lives here and is rebound per instance.
+  setOnPairedDevicesChanged(callback: (() => void) | null): void {
+    this.onPairedDevicesChanged = callback
   }
 
   setMobileRelayPairingProvider(provider: MobileRelayPairingProvider | null): void {
@@ -99,10 +147,17 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     this.mobileDesktopRelay = hosts
       ? new MobileDesktopRelay({
           hosts,
-          listPhones: () => this.listRelayedPhones(),
+          listPhones: (environmentId) => this.listRelayedDevices(environmentId),
+          runtimeClients: this.relayedRuntimeClients,
+          relayedPhoneServers: new RelayedPhoneServers(this.userDataPath),
           // Share local stream allocator so relayed ids cannot collide on phone sockets.
           allocateStreamId: allocateTerminalSubscriptionStreamId,
           nativeChatDefault: (agent) => isStructuredNativeChatDefaultFor(this.runtime, agent),
+          sourceControlAiSettings: () => this.runtime.requireStore().getSettings(),
+          phoneConnectionMode: (deviceId) =>
+            this.deviceRegistry?.getMobilePairingConnectionMode(deviceId) === 'local-only'
+              ? 'local-only'
+              : 'automatic',
           prepareBrowserHost: async (host) => {
             if (this.runtime.getStatus().capabilities?.includes('browser.screencast.v1')) {
               const placement = await hosts.prepareBrowserHost?.(
@@ -126,30 +181,48 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
             getHostDisplayLabelOverrides(this.runtime.requireStore().getSettings()),
           getWorkspaceSession: (hostId) => this.runtime.getWorkspaceSessionForHost(hostId),
           recipeEnvironmentsFor: (hostId) =>
-            this.runtime.describeRecipeWorkspaceEnvironments(hostId)
+            this.runtime.describeRecipeWorkspaceEnvironments(hostId),
+          pendingVmCheckouts: () => pendingVmCheckouts.current()
         })
+      : null
+    this.detachRelayHostsChanges?.()
+    const detachers = [
+      this.mobileRelayHostCatalog?.publishListChanges({
+        onClientEvent: (listener) =>
+          this.runtime.onClientEvent(listener, { consumesTerminalSideEffects: false }),
+        changed: () => this.runtime.notifyRelayHostsChanged()
+      }),
+      this.mobileRelayHostCatalog?.publishRowChanges((hostId) =>
+        this.runtime.notifyRelayHostRowsChanged(hostId)
+      ),
+      // Phones filter pending VM checkouts when they read; a change makes them read again.
+      this.mobileRelayHostCatalog &&
+        publishPendingVmCheckoutRepoChanges(pendingVmCheckouts, (repoId) =>
+          this.runtime.notifyWorktreesChangedForRemoteClients(repoId)
+        )
+    ].filter((fn): fn is () => void => Boolean(fn))
+    this.detachRelayHostsChanges = detachers.length
+      ? () => detachers.forEach((detach) => detach())
       : null
     this.runtime.setPairedWorkspaceContextSource(this.mobileRelayHostCatalog)
   }
 
-  private listRelayedPhones(): { phoneKey: string; name: string }[] {
-    const computerName = this.runtime.readMachineName()
-    return (this.deviceRegistry?.listDevices() ?? [])
-      .filter(
-        // Phones delegated by another desktop remain that desktop's relay responsibility.
-        (device) =>
-          device.scope === 'mobile' && device.lastSeenAt > 0 && device.parentDeviceId === undefined
-      )
-      .map((device) => ({
-        phoneKey: device.deviceId,
-        name: `${device.name} via ${computerName}`.slice(0, DELEGATED_PHONE_NAME_MAX_CHARS)
-      }))
+  protected listRelayedPhones(): DelegatedPhone[] | null {
+    return relayedPhoneRoster(this.deviceRegistry, this.runtime.readMachineName())
   }
 
-  getWebSocketEndpoint(): string | null {
-    const ws = this.transports.find((t) => t.kind === 'websocket')
-    return ws?.endpoint ?? null
+  // Phones first, so the sync cap never drops a phone for a relayed desktop/web client.
+  private listRelayedDevices(environmentId: string): DelegatedPhone[] | null {
+    const phones = this.listRelayedPhones()
+    const devices = this.deviceRegistry?.listDevices() ?? []
+    const name = this.runtime.readMachineName()
+    return (
+      phones && [...phones, ...this.relayedRuntimeClients.listFor(environmentId, devices, name)]
+    )
   }
+
+  getWebSocketEndpoint = (): string | null =>
+    this.transports.find((t) => t.kind === 'websocket')?.endpoint ?? null
 
   createPairingOffer(args: {
     address?: string | null
@@ -162,6 +235,8 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     grants?: readonly RuntimeDeviceGrant[]
     // Desktop UI only; absent keeps headless offers valid until scanned.
     offerTtlMs?: number
+    // The paired client whose terminal asked; revoking it revokes the offer and whoever paired with it.
+    createdByDeviceId?: string
   }):
     | PairingOfferUnavailable
     | {
@@ -194,22 +269,34 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     if (!advertised.ok) {
       return pairingUnavailable(advertised.reason, advertised.guidance)
     }
+    // Network and Relay preparation can yield. Check the creator at the synchronous mint boundary.
+    if (
+      args.createdByDeviceId &&
+      !this.deviceRegistry
+        .listDevices({ fresh: true })
+        .some((d) => d.deviceId === args.createdByDeviceId)
+    ) {
+      return pairingUnavailable('revoked', 'The device that requested this pairing was revoked.')
+    }
     const endpoint = advertised.endpoint
     const deviceName = args.name ?? `CLI ${new Date().toLocaleDateString()}`
     const scope = args.scope ?? 'runtime'
     let device: TokenDeviceEntry
     try {
-      const reach = args.reach ?? 'network'
-      const grants = args.grants ?? []
-      const ttl = args.offerTtlMs
+      const argsList = [
+        deviceName,
+        scope,
+        args.reach ?? 'network',
+        args.grants ?? [],
+        { offerTtlMs: args.offerTtlMs, createdByDeviceId: args.createdByDeviceId }
+      ] as const
       device = args.rotate
-        ? this.deviceRegistry.rotatePendingDevice(deviceName, scope, reach, grants, ttl)
-        : this.deviceRegistry.getOrCreatePendingDevice(deviceName, scope, reach, grants, ttl)
+        ? this.deviceRegistry.rotatePendingDevice(...argsList)
+        : this.deviceRegistry.getOrCreatePendingDevice(...argsList)
     } catch (error) {
       console.error('[runtime] Failed to persist pairing credential:', error)
       return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
     }
-    const hostDescriptor = this.hostDescriptor
     const pairingUrl = encodePairingOffer({
       v: PAIRING_OFFER_VERSION,
       endpoint,
@@ -217,8 +304,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       publicKeyB64,
       pairedDeviceId: device.deviceId,
       scope,
-      // Runtime clients pin host identity; mobile does not need these extra QR bytes.
-      ...(hostDescriptor && scope === 'runtime' ? { hostDescriptor } : {})
+      ...(this.hostDescriptor && scope === 'runtime' ? { hostDescriptor: this.hostDescriptor } : {})
     })
     return {
       available: true,
@@ -232,13 +318,12 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   }
 
   protected queueOrRetainRelayDeviceRevoke(deviceId: string, binding: RelayDeviceBinding): void {
-    if (this.queueRelayDeviceRevoke(binding)) {
-      return
-    }
-    try {
-      this.deviceRegistry?.setRelayBinding(deviceId, binding)
-    } catch (error) {
-      console.error('[runtime] Failed to retain an unrevoked Relay binding:', error)
+    if (!this.queueRelayDeviceRevoke(binding)) {
+      try {
+        this.deviceRegistry?.setRelayBinding(deviceId, binding)
+      } catch (error) {
+        console.error('[runtime] Failed to retain an unrevoked Relay binding:', error)
+      }
     }
   }
 }

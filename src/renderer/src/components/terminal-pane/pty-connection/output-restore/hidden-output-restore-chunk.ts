@@ -8,9 +8,13 @@ import {
   EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
   scanTerminalReplyQuerySequences
 } from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
-import { isPrimaryDeviceAttributesQuerySequence } from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
-import { flushTerminalOutput } from '@/lib/pane-manager/pane-terminal-output-scheduler'
-import { writeXtermParseBarrier } from '@/lib/pane-manager/xterm-parse-barrier'
+import {
+  isPrimaryDeviceAttributesQuerySequence,
+  isTerminalPixelSizeQuerySequence
+} from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
+import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
+import { replyTerminalPixelSizeQuery } from '../../emulation/terminal-capability-replies'
 
 export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): void {
   let coveredQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
@@ -18,9 +22,9 @@ export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): vo
   let coveredQueryGeneration: number | undefined
   let coveredQueryHighWater = 0
   let coveredQuerySnapshotSeq = 0
-  session.answerSnapshotCoveredPrimaryDeviceAttributes = function (
+  session.answerSnapshotCoveredQueries = function (
     chunk: PendingHiddenOutputRestoreChunk,
-    snapshotSeq: number | undefined
+    snapshotSeq: number | null | undefined
   ): void {
     if (typeof chunk.seq !== 'number' || typeof snapshotSeq !== 'number') {
       return
@@ -56,13 +60,12 @@ export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): vo
     )
     coveredQueryHighWater = coveredEndSeq
     coveredQueryScan = mapsToSeq ? scan.state : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
-    let primaryQueryCount = 0
-    for (const query of scan.queries) {
-      if (isPrimaryDeviceAttributesQuerySequence(query.data)) {
-        primaryQueryCount += 1
-      }
-    }
-    if (primaryQueryCount > 0) {
+    const answeredQueries = scan.queries.filter(
+      (query) =>
+        isTerminalPixelSizeQuerySequence(query.data) ||
+        isPrimaryDeviceAttributesQuerySequence(query.data)
+    )
+    if (answeredQueries.length > 0) {
       const streamGeneration = session.transportStreamGeneration
       // Drain earlier reports without disturbing the snapshot's incomplete parser tail.
       flushTerminalOutput(session.pane.terminal)
@@ -74,8 +77,16 @@ export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): vo
         ) {
           return
         }
-        for (let index = 0; index < primaryQueryCount; index += 1) {
-          session.terminalCapabilityRepliesDisposable.replyPrimaryDeviceAttributesQuery()
+        for (const query of answeredQueries) {
+          if (
+            !replyTerminalPixelSizeQuery(
+              session.pane.terminal,
+              session.sendDesktopQueryReplyImmediate,
+              query.data
+            )
+          ) {
+            session.terminalCapabilityRepliesDisposable.replyPrimaryDeviceAttributesQuery()
+          }
         }
       })
     }
@@ -190,7 +201,7 @@ export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): vo
       return { action: 'force-fresh-restore' }
     }
     if (meta.seq <= session.restoredSnapshotBaselineSeq) {
-      session.answerSnapshotCoveredPrimaryDeviceAttributes(
+      session.answerSnapshotCoveredQueries(
         { data, seq: meta.seq, rawLength },
         session.restoredSnapshotBaselineSeq
       )
@@ -204,7 +215,7 @@ export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): vo
       return { action: 'force-fresh-restore' }
     }
     const sliced = data.slice(session.restoredSnapshotBaselineSeq - startSeq)
-    session.answerSnapshotCoveredPrimaryDeviceAttributes(
+    session.answerSnapshotCoveredQueries(
       { data, seq: meta.seq, rawLength },
       session.restoredSnapshotBaselineSeq
     )

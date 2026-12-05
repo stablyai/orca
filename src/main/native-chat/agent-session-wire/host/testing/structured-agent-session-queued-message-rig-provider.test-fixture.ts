@@ -1,23 +1,33 @@
-import type { AgentMessageSource } from '../../../../../shared/agent-session/agent-session-message-source'
+import type { TestAgentSessionRecordStoreOptions } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import type { AgentSessionAccountHome } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
+import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { vi, type Mock } from 'vitest'
 import { parseAgentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { activeProviderContext } from '../../../../../shared/agent-session/agent-session-provider-context'
+import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import {
   claudeProviderHandle,
   codexProviderHandle
-} from '../../../../../shared/agent-session/lifecycle/agent-session-provider-handle-encoding'
+} from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentSessionRecordStore } from '../../../../runtime/agent-session/records/agent-session-record-store'
 import type { StructuredAgentSessionAdapter } from '../../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionEventSink } from '../../journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionHost } from '../structured-agent-session-host'
-import { startsWhenPublished } from './structured-agent-session-instant-start.test-support'
+import { startsWhenPublished } from './structured-agent-session-instant-start.test-fixture'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_THREAD as THREAD
-} from './structured-agent-session-host-test-data'
+} from './structured-agent-session-host-test-data.test-fixture'
 
-export type QueuedRigProviderOptions = {
+// With how the rig opens its record store, such as the bots teammates' Homes are titled by.
+export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
+  acquiredAccountHome?: () => AgentSessionAccountHome
+  /** The saved account each child launches on, and what a start would record now. */
+  accountKey?: () => string
+  /** What a running child should match, when not `accountKey` (null: hold it where it is). */
+  launchAccountKey?: () => string | null
   agent?: 'claude'
   rewind?: NonNullable<StructuredAgentSessionAdapter['rewind']>
   recoverRewind?: NonNullable<StructuredAgentSessionAdapter['recoverRewind']>
@@ -30,13 +40,21 @@ export type QueuedRigProviderOptions = {
   /** The model its child reports running; otherwise the agent's own `default`. */
   reportsModel?: string
   reportsEffort?: string
+  readOptions?: NonNullable<StructuredAgentSessionAdapter['readOptions']>
+  /** The first acquisition hands back a kept agent that had already ended (`KEPT_ENDED`);
+   *  `during-startup`: its open fails as its connection closes. */
+  endedBeforeAcquire?: true | 'during-startup'
+  /** Set false to simulate a provider adapter that lacks turn-only interruptTurn. */
+  supportsTurnInterrupt?: boolean
 }
+
+export const KEPT_ENDED_GENERATION = 'kept-ended'
 
 /** How long a winding-down child is given after the interrupt before the Stop ends it. */
 export const QUEUED_RIG_STOP_GRACE_MS = 2_000
 
 export function createQueuedRigProvider(
-  store: Pick<AgentSessionRecordStore, 'getRecord'>,
+  getStore: () => Pick<AgentSessionRecordStore, 'getRecord'>,
   options: QueuedRigProviderOptions,
   host: () => StructuredAgentSessionHost
 ) {
@@ -55,10 +73,18 @@ export function createQueuedRigProvider(
   const cancelTurn: Mock<StructuredAgentSessionAdapter['cancelTurn']> = vi.fn(async () => ({
     cancelled: true
   }))
+  const interruptTurn: Mock<NonNullable<StructuredAgentSessionAdapter['interruptTurn']>> = vi.fn(
+    async ({ turnId }) => ({
+      cancelled: true,
+      turnId
+    })
+  )
   const setOption: Mock<StructuredAgentSessionAdapter['setOption']> = vi.fn(async () => undefined)
   const closeSession: Mock<NonNullable<StructuredAgentSessionAdapter['closeSession']>> = vi.fn(
     async () => true
   )
+  const releaseAcquisition: Mock<NonNullable<StructuredAgentSessionAdapter['releaseAcquisition']>> =
+    vi.fn(async () => true)
   let events: StructuredAgentSessionEventSink | undefined
   let proveOpen: (() => void) | null = null
 
@@ -67,12 +93,16 @@ export function createQueuedRigProvider(
     ...(options.reportsEffort ? { effort: options.reportsEffort } : {})
   })
   const scripted: StructuredAgentSessionAdapter = {
-    open: () =>
-      options.starting
-        ? new Promise((resolve) => {
-            proveOpen = () => resolve({ reportedOptions: reported() })
-          })
-        : Promise.resolve({ reportedOptions: reported() }),
+    ...(options.readOptions ? { readOptions: options.readOptions } : {}),
+    open: (input) =>
+      options.endedBeforeAcquire === 'during-startup' &&
+      input.acquisitionGeneration === KEPT_ENDED_GENERATION
+        ? Promise.reject(new Error('kept agent connection closed'))
+        : options.starting
+          ? new Promise((resolve) => {
+              proveOpen = () => resolve({ reportedOptions: reported() })
+            })
+          : Promise.resolve({ reportedOptions: reported() }),
     acquire: async ({ identity, fence, spawnToken, events: sink }) => {
       starts()
       const hold = startHold
@@ -84,12 +114,14 @@ export function createQueuedRigProvider(
         throw failure
       }
       events = sink
-      const record = store.getRecord(identity.sessionId)
+      const record = getStore().getRecord(identity.sessionId)
       const context = record ? activeProviderContext(record) : null
       const resumes = options.restartable === true && context?.head != null
       const thread = context?.pendingClear
         ? `${THREAD}-context-${record!.providerContextBoundary!.operationId}`
         : (context?.head?.handle.nativeId ?? THREAD)
+      const accountHome = options.acquiredAccountHome?.()
+      const accountKey = options.accountKey?.()
       return {
         process: {
           hostId: 'local',
@@ -97,13 +129,20 @@ export function createQueuedRigProvider(
           processStartTimeMs: 1_700_000_000_000,
           spawnToken
         },
-        acquisitionGeneration: 'generation-1',
+        acquisitionGeneration:
+          options.endedBeforeAcquire && starts.mock.calls.length === 1
+            ? KEPT_ENDED_GENERATION
+            : 'generation-1',
+        ...(accountHome ? { accountHome } : {}),
+        ...(accountKey === undefined ? {} : { accountKey }),
         link: {
           linkId: `link-${fence}`,
           handle:
             identity.agent === 'claude'
               ? claudeProviderHandle(thread, null)
-              : codexProviderHandle(thread),
+              : identity.agent === 'codex'
+                ? codexProviderHandle(thread)
+                : { transport: 'acp', agent: identity.agent, nativeId: thread },
           origin: resumes ? ('resumed' as const) : ('created' as const),
           mintedAtFence: fence,
           observedAt: NOW
@@ -111,29 +150,49 @@ export function createQueuedRigProvider(
       }
     },
     dispatch,
+    ...(options.accountKey
+      ? { launchAccountKey: options.launchAccountKey ?? options.accountKey }
+      : {}),
+    captureMessageSteeringInputs: () => ({
+      kind: 'codex',
+      compiler: {
+        active: reported(),
+        activeInput: reported(),
+        defaults: reported(),
+        models: [],
+        listedServiceTiers: []
+      }
+    }),
     closeSession,
-    releaseAcquisition: vi.fn(async () => true),
+    releaseAcquisition,
     compact,
     cancelTurn,
+    ...(options.supportsTurnInterrupt === false ? {} : { interruptTurn }),
     answerPrompt: vi.fn(async ({ commit }) => commit()),
     setOption,
+    ...(options.endedBeforeAcquire
+      ? {
+          endedBeforeAcquire: (_id: string, generation: string) =>
+            generation === KEPT_ENDED_GENERATION
+        }
+      : {}),
     ...(options.rewind
       ? {
           rewind: options.rewind,
           rewindSupport: () => ({ supported: true as const }),
           prepareRewind: async ({ sessionId, beforeTurnId }) => {
-            const record = store.getRecord(sessionId)!
+            const record = getStore().getRecord(sessionId)!
             const threadId = activeProviderContext(record).head!.handle.nativeId
-            const turns = host()
-              .collaboratorsForTests()
-              .sessions.get(sessionId)!
-              .journal.snapshot()
-              .submissions.flatMap(({ providerItemId }) => {
-                const identity = providerItemId ? parseAgentJournalItemKey(providerItemId) : null
-                return identity?.provider === 'codex' && identity.threadId === threadId
-                  ? [identity.turnId]
-                  : []
-              })
+            const turns = (
+              await readTestJournalSnapshot(
+                host().collaboratorsForTests().sessions.get(sessionId)!.journal
+              )
+            ).submissions.flatMap(({ providerItemId }) => {
+              const identity = providerItemId ? parseAgentJournalItemKey(providerItemId) : null
+              return identity?.provider === 'codex' && identity.threadId === threadId
+                ? [identity.turnId]
+                : []
+            })
             const index = turns.indexOf(beforeTurnId)
             return index === -1
               ? { ok: false as const, reason: 'invalid-target' as const }
@@ -148,7 +207,10 @@ export function createQueuedRigProvider(
     ...(options.windsDown
       ? {
           awaitStoppedRequestEnd: async (sessionId: string, stoppedAt: number) => {
-            while (Date.now() < stoppedAt + QUEUED_RIG_STOP_GRACE_MS && working(sessionId)) {
+            while (
+              Date.now() < stoppedAt + QUEUED_RIG_STOP_GRACE_MS &&
+              (await working(sessionId))
+            ) {
               await new Promise((resolve) => setTimeout(resolve, 5))
             }
           }
@@ -156,8 +218,8 @@ export function createQueuedRigProvider(
       : {})
   }
 
-  function working(sessionId: string): boolean {
-    return host().currentWork(sessionId)?.working() ?? false
+  async function working(sessionId: string): Promise<boolean> {
+    return (await host().currentWork(sessionId))?.working() ?? false
   }
 
   const adapter = options.starting ? scripted : startsWhenPublished(scripted, host)
@@ -204,8 +266,10 @@ export function createQueuedRigProvider(
     failNextStart,
     compact,
     cancelTurn,
+    interruptTurn,
     setOption,
     closeSession,
+    releaseAcquisition,
     finishCompact,
     providerEvents
   }
@@ -219,4 +283,8 @@ export type RigSendOptions = {
   internal?: true
   from?: AgentMessageSource
   carried?: Readonly<Record<string, string>>
+  optionsAgent?: 'claude' | 'codex'
+  targetSelection?: StructuredAgentSessionTargetSelection
+  /** The runtime fence the client last saw; the rig's first one otherwise. */
+  fence?: number
 }

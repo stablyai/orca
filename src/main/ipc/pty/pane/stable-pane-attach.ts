@@ -5,11 +5,21 @@ import {
   TerminalHostGoneError,
   TerminalSessionOwnerUnverifiedError
 } from '../../../daemon/protocol/daemon-errors'
-import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { keepAbsentPaneBindingForSwap, releaseAbsentPaneOwner } from './absent-pane-owner'
 import { excludeReplacedPaneOwner } from './replaced-pane-owner'
-import { PANE_NOT_LIVE_ERROR } from '../../../../shared/pane-attach-only-view'
+import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type { StablePaneOwner, StablePaneSpawnContext } from './stable-owner'
+import { TerminalKilledError } from '../../../daemon/providers/adapter/daemon-pty-lifecycle-errors'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+
+/**
+ * Layout-owner build: main's restart stops the pane's terminal, then starts the pane before that
+ * exit lands; the killed terminal is gone, not a live owner to attach.
+ */
+function stoppedBeforeItsExit(error: unknown): boolean {
+  return ORCA_LAYOUT_OWNER_IS_MAIN && error instanceof TerminalKilledError
+}
 
 type StablePaneAttachAttempt =
   | { attached: { result: PtySpawnResult; owner: StablePaneOwner } }
@@ -56,7 +66,7 @@ export async function attemptStablePaneAttach(
       throw new TerminalHostGoneError()
     }
     // Only typed absence from the owning registry authorizes retiring the process.
-    if (!(error instanceof SessionNotFoundError)) {
+    if (!(error instanceof SessionNotFoundError || stoppedBeforeItsExit(error))) {
       throw error
     }
     const ownerBeforeRetire = args.resolveOwner?.()

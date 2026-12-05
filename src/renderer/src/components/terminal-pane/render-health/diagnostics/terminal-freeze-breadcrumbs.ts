@@ -1,5 +1,5 @@
 // Keep bounded delivery/visibility/restore history so freeze reports explain the transitions preceding the snapshot.
-import { recordRendererCrashBreadcrumb } from '@/lib/crash-breadcrumb-recorder'
+import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import {
   type PtyDeliveryBreadcrumb,
   createPtyDeliveryBreadcrumbRing
@@ -22,6 +22,13 @@ export function recordTerminalFreezeBreadcrumb(
   detail?: PtyDeliveryBreadcrumb['detail']
 ): void {
   rendererDeliveryBreadcrumbs.record(kind, detail)
+}
+
+export function recordTerminalFreezeGateBreadcrumb(hidden: boolean, ptyId: string): void {
+  rendererDeliveryBreadcrumbs.recordGate(
+    hidden ? 'renderer-gate-mark' : 'renderer-gate-unmark',
+    ptyId
+  )
 }
 
 // Lib WebGL code reports through a shared sink to avoid a components-layer import; mirror into crash breadcrumbs because renderer death loses the DevTools ring.
@@ -64,10 +71,4 @@ type AtlasFontProbeMismatch = { desired?: string; actual?: string }
 
 export function getTerminalFreezeBreadcrumbs(): PtyDeliveryBreadcrumb[] {
   return rendererDeliveryBreadcrumbs.snapshot()
-}
-
-export function resetTerminalFreezeBreadcrumbsForTesting(): void {
-  rendererDeliveryBreadcrumbs.reset()
-  lastAtlasCrashMirrorAt = Number.NEGATIVE_INFINITY
-  suppressedAtlasCrashMirrors = 0
 }

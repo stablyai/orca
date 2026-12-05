@@ -2,11 +2,14 @@ import type { PtyForegroundGroupReader } from '../../../shared/terminal/pty/ingr
 import {
   getCommandTokenPathBasename,
   getFirstCommandToken
-} from '../../../shared/command-token-scanner'
+} from '../../../shared/shell/command-resolution/command-token-scanner'
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
-import { selectForegroundProcessCandidate } from '../../../shared/foreground-process-selection'
-import { resolveOuterWrapperForegroundProcess } from '../../../shared/foreground-wrapper-agent'
-import { unreadableArgvName, type ProcessTableRow } from '../../../shared/process-table-snapshot'
+import { selectForegroundProcessCandidate } from '../../../shared/agent-status/process/foreground-process-selection'
+import { resolveOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
+import {
+  unreadableArgvName,
+  type ProcessTableRow
+} from '../../../shared/process-observation/tables/process-table-snapshot'
 import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
 import type { TerminalForegroundSample } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import { isRetiredPtyMaster } from './node-pty-master-fd-retirement'
@@ -103,6 +106,34 @@ export function resolvePtyForegroundMembers(
   }
 }
 
+export function hasAsyncPtyForegroundGroupReader(
+  proc: unknown
+): proc is { getForegroundProcessGroupAsync(): Promise<number | null> } {
+  return (
+    !!proc &&
+    typeof proc === 'object' &&
+    'getForegroundProcessGroupAsync' in proc &&
+    typeof proc.getForegroundProcessGroupAsync === 'function'
+  )
+}
+
+export async function readPtyForegroundGroupLive(
+  proc: unknown
+): Promise<number | null | undefined> {
+  if (isRetiredPtyMaster(proc)) {
+    return null
+  }
+  if (hasAsyncPtyForegroundGroupReader(proc)) {
+    try {
+      const group: unknown = await proc.getForegroundProcessGroupAsync()
+      return typeof group === 'number' && Number.isSafeInteger(group) && group > 0 ? group : null
+    } catch {
+      return null
+    }
+  }
+  return readPtyForegroundGroup(proc)
+}
+
 /** Bound both coherence attempts to one decision deadline; never poll until a program appears. */
 export async function observePtyForeground(
   proc: { pid: number },
@@ -121,7 +152,7 @@ export async function observePtyForeground(
     if (!alive()) {
       return unknown('session_changed')
     }
-    const group = readPtyForegroundGroup(proc)
+    const group = await readPtyForegroundGroupLive(proc)
     if (group === null) {
       return unknown('master_unavailable')
     }
@@ -137,7 +168,7 @@ export async function observePtyForeground(
     ) {
       return unknown('terminal_unavailable')
     }
-    const rows = await readPtyTerminalRows(tty, deadlineMs - Date.now())
+    const rows = await readPtyTerminalRows(tty, proc.pid, deadlineMs - Date.now())
     if (!alive()) {
       return unknown('session_changed')
     }
@@ -159,7 +190,7 @@ export async function observePtyForeground(
         ? match && normalizePtyTty(match[2]) === normalizePtyTty(tty)
           ? Number(match[1])
           : null
-        : readPtyForegroundGroup(proc)
+        : await readPtyForegroundGroupLive(proc)
     if (!alive() || Date.now() > deadlineMs) {
       return unknown('session_changed')
     }

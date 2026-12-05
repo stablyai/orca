@@ -1,12 +1,17 @@
+import { cancelNativeChatReplyFrom } from '../reply/native-chat-reply-target'
 import {
   useCallback,
   useRef,
   type Dispatch,
+  type KeyboardEvent,
   type KeyboardEventHandler,
+  type RefObject,
   type SetStateAction
 } from 'react'
-import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/native-chat-composer-autocomplete'
-import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/native-chat-picker-items'
+import { markdownKeyEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import type { NativeChatComposerInput } from './native-chat-composer-input'
+import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
+import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
 import type { NativeChatMentionFiles } from '../pickers/use-native-chat-mention-files'
 import type { NativeChatComposerSendIntent } from '../submit/native-chat-composer-send-intent'
@@ -18,9 +23,12 @@ import {
 } from '../../drafts/native-chat-sent-prompt-history'
 
 export type UseNativeChatComposerKeyDownArgs = {
+  inputRef?: RefObject<NativeChatComposerInput | null>
   autocomplete: ComposerAutocomplete
   mentionFiles: NativeChatMentionFiles
   completeMention: (path: string) => void
+  /** The `@` list's own keys first (a bot's chats, a pill's chat list); true when it took the key. */
+  mentionKey?: (event: KeyboardEvent<HTMLElement>, activeSuggestion: number) => boolean
   activeSuggestion: number
   draft: string
   /** Image chips count as composer content, like typed text. */
@@ -30,7 +38,8 @@ export type UseNativeChatComposerKeyDownArgs = {
   completePickerItem: (item: NativeChatPickerItem) => void
   dispatchPickerCommand: (item: Extract<NativeChatPickerItem, { kind: 'command' }>) => void
   dismissPicker: (triggerKey: string) => void
-  interrupt: () => void
+  /** Unset while Escape may not stop the turn; the Stop button still does. */
+  interrupt: (() => void) | undefined
   send: (intent?: NativeChatComposerSendIntent) => void
   /** Cmd/Ctrl+Shift+Enter steers the head queued card, whatever the composer holds. */
   steerHead?: (() => boolean) | undefined
@@ -42,9 +51,11 @@ export type UseNativeChatComposerKeyDownArgs = {
 }
 
 export function useNativeChatComposerKeyDown({
+  inputRef,
   autocomplete,
   mentionFiles,
   completeMention,
+  mentionKey,
   activeSuggestion,
   draft,
   hasAttachments = false,
@@ -76,6 +87,9 @@ export function useNativeChatComposerKeyDown({
       // An open layer that keeps focus here, like the context card, already spent this Escape closing
       // itself; a layer around the composer (a launch panel) leaves an open picker to take it.
       if (event.key === 'Escape' && event.defaultPrevented && autocomplete.mode === 'none') {
+        return
+      }
+      if (mentionKey?.(event, activeSuggestion)) {
         return
       }
 
@@ -123,7 +137,15 @@ export function useNativeChatComposerKeyDown({
 
       if (event.key === 'Escape') {
         event.preventDefault()
-        interrupt()
+        // With no picker open, Esc first drops a reply the message box holds, then interrupts.
+        if (!cancelNativeChatReplyFrom(event.target)) {
+          interrupt?.()
+        }
+        return
+      }
+      // An open picker keeps Shift+Tab for focus and Enter for its own choice.
+      if (autocomplete.mode === 'none' && applyMarkdownKey(event, inputRef?.current ?? null)) {
+        event.preventDefault()
         return
       }
       const modified = event.key === 'Enter' && (isMacPlatform() ? event.metaKey : event.ctrlKey)
@@ -183,11 +205,13 @@ export function useNativeChatComposerKeyDown({
       activeSuggestion,
       autocomplete,
       completeMention,
+      mentionKey,
       completePickerItem,
       dismissPicker,
       dispatchPickerCommand,
       draft,
       hasAttachments,
+      inputRef,
       interrupt,
       isComposing,
       mentionFiles,
@@ -199,4 +223,19 @@ export function useNativeChatComposerKeyDown({
       setDraft
     ]
   )
+}
+
+function applyMarkdownKey(
+  event: KeyboardEvent<HTMLElement>,
+  input: NativeChatComposerInput | null
+) {
+  const { key, shiftKey } = event
+  if ((key !== 'Enter' && key !== 'Tab') || !input?.applyTextEdit || input.disabled) {
+    return false
+  }
+  if (event.altKey || event.metaKey || event.ctrlKey) {
+    return false
+  }
+  const edit = markdownKeyEdit(input.value, input.selectionStart, input.selectionEnd, key, shiftKey)
+  return edit !== null && input.applyTextEdit(edit)
 }

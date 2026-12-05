@@ -1,4 +1,5 @@
-import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome-types'
+import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import type { WorktreeCardIdentityScope } from '../../workspace-card/template/worktree-card-identity-scope'
 import {
   WORKSPACE_AGENT_ACTIVITY_LAYOUT_CHOICES,
   WORKSPACE_CARD_LAYOUT_CHOICES,
@@ -143,7 +144,7 @@ export const PROPERTY_OPTIONS = localizeChoices<ChoiceId<typeof WORKSPACE_CARD_P
 
 const CARD_DISPLAY_LABELS: Record<
   ChoiceId<typeof WORKSPACE_CARD_DISPLAY_CHOICES>,
-  (hasProjectGroups: boolean) => string
+  (identityScope: WorktreeCardIdentityScope) => string
 > = {
   issue: () =>
     translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.bdd23b4e07', 'GitHub issues'),
@@ -151,6 +152,8 @@ const CARD_DISPLAY_LABELS: Record<
     translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.44713a5d04', 'Linear issues'),
   'jira-issue': () =>
     translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.jiraIssues', 'Jira issues'),
+  pr: () =>
+    translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.b8dcc6f321', 'PR/MR link'),
   comment: () =>
     translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.8d62c68b35', 'Notes'),
   automation: () =>
@@ -160,22 +163,27 @@ const CARD_DISPLAY_LABELS: Record<
   'inline-agents': () =>
     translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.65a9820bd1', 'Agent statuses'),
   host: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.host', 'Host'),
-  branch: (hasProjectGroups) =>
-    hasProjectGroups
+  branch: (identityScope) =>
+    identityScope === 'folder'
       ? translate(
-          'auto.components.sidebar.SidebarWorkspaceOptionsMenu.folderPathIdentity',
-          'Branch / folder path'
+          'auto.components.sidebar.SidebarWorkspaceOptionsMenu.folderPathOnly',
+          'Folder path'
         )
-      : translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.219ebf1961', 'Branch name')
+      : identityScope === 'both'
+        ? translate(
+            'auto.components.sidebar.SidebarWorkspaceOptionsMenu.folderPathIdentity',
+            'Branch / folder path'
+          )
+        : translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.219ebf1961', 'Branch name')
 }
 
 export function getWorktreeCardDisplayOptions(
-  hasProjectGroups: boolean
+  identityScope: WorktreeCardIdentityScope
 ): { id: WorktreeCardProperty; readonly label: string }[] {
   return WORKSPACE_CARD_DISPLAY_CHOICES.map(({ id }) => ({
     id,
     get label() {
-      return CARD_DISPLAY_LABELS[id](hasProjectGroups)
+      return CARD_DISPLAY_LABELS[id](identityScope)
     }
   }))
 }

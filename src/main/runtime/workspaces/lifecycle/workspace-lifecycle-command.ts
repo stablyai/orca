@@ -1,4 +1,6 @@
-import type { WorkspaceLifecycleKind } from '../../../../shared/sidebar-list/workspace-lifecycle-hints'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { WorkspaceLifecycleKind } from '../../../../shared/sidebar-list/feed-facts/workspace-lifecycle-hints'
 
 export const WORKSPACE_DELETED_ERROR = 'workspace_deleted'
 
@@ -45,4 +47,14 @@ export async function attemptLifecycleCommand(
       threw: true
     }
   }
+}
+
+/** Runs in its submitter's async context, not the queue drainer's: its writes count for its own request. */
+export function boundToSubmitter<T>(command: LifecycleCommand<T>): LifecycleCommand<T> {
+  // Switch point: a window-owned build runs queued commands as before.
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return command
+  }
+  const inContext = AsyncLocalStorage.snapshot()
+  return { ...command, run: () => inContext(command.run) }
 }

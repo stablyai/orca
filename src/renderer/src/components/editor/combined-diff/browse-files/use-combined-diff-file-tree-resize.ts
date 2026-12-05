@@ -3,7 +3,7 @@ import {
   clampCombinedDiffFileTreeWidth,
   COMBINED_DIFF_FILE_TREE_RESIZE_STEP,
   computeCombinedDiffFileTreeWidthBounds
-} from '../../../../../../shared/combined-diff-file-tree-width'
+} from '../../../../../../shared/source-control/diff/combined-diff-file-tree-width'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { useAppStore } from '@/store'
 
@@ -32,7 +32,9 @@ export function useCombinedDiffFileTreeResize(collapsed: boolean): {
   })
 
   useEffect(() => {
-    const container = containerRef.current?.parentElement
+    const container =
+      containerRef.current?.closest('[data-slot="horizontal-collapse"]')?.parentElement ??
+      containerRef.current?.parentElement
     if (collapsed || !container) {
       return
     }

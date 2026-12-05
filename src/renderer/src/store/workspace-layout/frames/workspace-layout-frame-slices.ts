@@ -1,18 +1,18 @@
 // Build main-owned frame slices through Serializer/restore builders (E2a); global selection stays window-owned, remote server workspaces mirror-owned. Sleeping/closed records, default marks and startup reattach remain outside frames.
 
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type {
   CarriedSessionFields,
   DesktopLayoutView,
   LayoutContentFacts
-} from '../../../../../shared/workspace-layout/workspace-layout-beside'
-import { workspaceLayoutModelFromPublished } from '../../../../../shared/workspace-layout/workspace-layout-from-published'
-import { editorTabShowsFile } from '../../../../../shared/workspace-layout/workspace-layout-editor-tab-file'
+} from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import { workspaceLayoutModelFromPublished } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
+import { editorTabShowsFile } from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type {
   PublishedTab,
   PublishedWorkspaceLayout
-} from '../../../../../shared/workspace-layout/workspace-layout-published'
-import { saveWorkspaceLayout } from '../../../../../shared/workspace-layout/workspace-layout-save'
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { saveWorkspaceLayout } from '../../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { projectHydratedBrowserSession } from '../../slices/browser/hydration/browser-hydration-state'
 import { buildHydratedEditorSessionState } from '../../slices/editor/hydration/hydrated-editor-session-state'
@@ -21,13 +21,13 @@ import { openFileOfLayoutEditorView } from '../../slices/editor/tabs/open-file-l
 import type { OpenFile } from '../../slices/editor/types/open-file'
 import { editorTabLabelOf } from '../../slices/editor/tabs/editor-tab-label'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
-import type { EditorTabView } from '../../../../../shared/editor-tab-view-types'
+import type { EditorTabView } from '../../../../../shared/editor/views/editor-tab-view-types'
 import { migrateHydratedEditorTabsAndGroups } from '../../slices/editor/file-ids/hydrated-editor-file-ids'
 import { buildHydratedTabState } from '../../slices/tabs/tabs-hydration'
-import { buildByIdIndex } from '../../../../../shared/first-row-by-id-index'
-import { restoreActiveTabIdByWorktree } from '../../terminals/workspace-terminal-active-tabs'
-import { buildWorkspaceTerminalLayoutPlan } from '../../terminals/workspace-terminal-layout-plan'
-import { buildWorkspaceTerminalRowPlan } from '../../terminals/workspace-terminal-row-plan'
+import { buildByIdIndex } from '../../../../../shared/collections/first-row-by-id-index'
+import { restoreActiveTabIdByWorktree } from '../../terminals/hydration/workspace-terminal-active-tabs'
+import { buildWorkspaceTerminalLayoutPlan } from '../../terminals/hydration/workspace-terminal-layout-plan'
+import { buildWorkspaceTerminalRowPlan } from '../../terminals/hydration/workspace-terminal-row-plan'
 import type { AppState } from '../../types'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 
@@ -126,11 +126,18 @@ function withShownTabs(
   return Object.fromEntries(
     Object.entries(groupsByWorktree).map(([key, groups]) => [
       key,
-      groups.map((group) =>
-        group.activeTabId === null && group.tabOrder.length > 0
-          ? { ...group, activeTabId: group.tabOrder[0]! }
-          : group
-      )
+      groups.map((group) => {
+        if (group.activeTabId !== null || group.tabOrder.length === 0) {
+          return group
+        }
+        const activeTabId = group.tabOrder[0]!
+        const recent = group.recentTabIds ?? []
+        const recentTabIds =
+          recent.at(-1) === activeTabId
+            ? recent
+            : [...recent.filter((id) => id !== activeTabId), activeTabId]
+        return { ...group, activeTabId, recentTabIds }
+      })
     ])
   )
 }
@@ -220,12 +227,16 @@ export function buildLayoutFrameSlices({
   view
 }: LayoutFrameSliceInput): LayoutFrameSlices {
   const liveTitles = liveTitlesByTabId(layouts, view)
-  const saved = saveWorkspaceLayout({
-    layout: workspaceLayoutModelFromPublished(LOCAL_EXECUTION_HOST_ID, layouts),
-    desktopView: view,
-    facts: withEditorTabLabels(withLiveTitles(facts, liveTitles), layouts),
-    carried: NOTHING_CARRIED
-  })
+  const saved = saveWorkspaceLayout(
+    {
+      layout: workspaceLayoutModelFromPublished(LOCAL_EXECUTION_HOST_ID, layouts),
+      desktopView: view,
+      facts: withEditorTabLabels(withLiveTitles(facts, liveTitles), layouts),
+      carried: NOTHING_CARRIED
+    },
+    // Main's empty split groups are drawn until their first tab.
+    { keepEmptyGroups: true }
+  )
   const session = { ...saved, unifiedTabs: stampExecutionHosts(saved.unifiedTabs ?? {}, layouts) }
   // The frames are the catalog: main publishes only workspaces it holds.
   const workspaceKeys = new Set(Object.keys(layouts))
@@ -265,7 +276,9 @@ export function buildLayoutFrameSlices({
     (worktreeId, fileId) =>
       framed.has(fileKey(worktreeId, fileId)) ||
       (viewEntities.has(fileId) &&
-        (placementIndex.workspacesByEntityId.get(fileId)?.has(worktreeId) ?? false))
+        (placementIndex.workspacesByEntityId.get(fileId)?.has(worktreeId) ?? false)),
+    undefined,
+    true
   )
   const editor = buildHydratedEditorSessionState(session, workspaceKeys, null)
   const openFiles = withFramedViewFiles(editor.state.openFiles, framed)

@@ -1,18 +1,13 @@
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../../session-tabs/session-tabs-change-publication'
+import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../../session-tabs/publication/session-tabs-change-publication'
 import type {
   RuntimeMarkdownReadTabResult,
   RuntimeMarkdownSaveTabResult
-} from '../../../../shared/mobile-markdown-document'
+} from '../../../../shared/editor/markdown/mobile-markdown-document'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
-import {
-  readMarkdownTabFromDisk,
-  saveMarkdownTabToDisk,
-  type ListedMarkdownTab,
-  type MarkdownTabDiskHost
-} from './markdown-tab-disk-documents'
-import { createMarkdownTabDiskHost } from './markdown-tab-disk-host'
-import { RuntimeMobileSessionTabOrder } from '../../session-tabs/mobile-session-tab-order'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ListedMarkdownTab, MarkdownTabDiskHost } from './markdown-tab-disk-documents'
+import type { createMarkdownTabDiskHost } from './markdown-tab-disk-host'
+import { RuntimeMobileSessionTabOrder } from '../../session-tabs/layout/mobile-session-tab-order'
 export abstract class RuntimeMarkdownTabOperations extends RuntimeMobileSessionTabOrder {
   abstract resolveRuntimeFileTarget(worktreeSelector: string): Promise<{
     worktree: ResolvedWorktree
@@ -29,9 +24,14 @@ export abstract class RuntimeMarkdownTabOperations extends RuntimeMobileSessionT
     worktreeSelector: string,
     tabId: string
   ): Promise<RuntimeMarkdownReadTabResult> {
-    const worktreeId = await this.resolveMobileMarkdownWorktreeId(worktreeSelector, tabId)
+    const [worktreeId, { readMarkdownTabFromDisk }, { createMarkdownTabDiskHost }] =
+      await Promise.all([
+        this.resolveMobileMarkdownWorktreeId(worktreeSelector, tabId),
+        import('./markdown-tab-disk-documents'),
+        import('./markdown-tab-disk-host')
+      ])
     return await readMarkdownTabFromDisk(
-      this.markdownTabDiskHost(),
+      this.markdownTabDiskHost(createMarkdownTabDiskHost),
       worktreeId,
       this.listedMarkdownTab(worktreeId, tabId)
     )
@@ -43,9 +43,14 @@ export abstract class RuntimeMarkdownTabOperations extends RuntimeMobileSessionT
     baseVersion: string,
     content: string
   ): Promise<RuntimeMarkdownSaveTabResult> {
-    const worktreeId = await this.resolveMobileMarkdownWorktreeId(worktreeSelector, tabId)
+    const [worktreeId, { saveMarkdownTabToDisk }, { createMarkdownTabDiskHost }] =
+      await Promise.all([
+        this.resolveMobileMarkdownWorktreeId(worktreeSelector, tabId),
+        import('./markdown-tab-disk-documents'),
+        import('./markdown-tab-disk-host')
+      ])
     return await saveMarkdownTabToDisk(
-      this.markdownTabDiskHost(),
+      this.markdownTabDiskHost(createMarkdownTabDiskHost),
       worktreeId,
       this.listedMarkdownTab(worktreeId, tabId),
       baseVersion,
@@ -63,8 +68,8 @@ export abstract class RuntimeMarkdownTabOperations extends RuntimeMobileSessionT
     return tab
   }
 
-  private markdownTabDiskHost(): MarkdownTabDiskHost {
-    return createMarkdownTabDiskHost({
+  private markdownTabDiskHost(createHost: typeof createMarkdownTabDiskHost): MarkdownTabDiskHost {
+    return createHost({
       requireStore: () => this.requireStore(),
       getWorkspaceSessionForWorktree: (worktreeId) =>
         this.getWorkspaceSessionForWorktree(worktreeId),
@@ -80,8 +85,8 @@ export abstract class RuntimeMarkdownTabOperations extends RuntimeMobileSessionT
             ? undefined
             : { expectedEnvironmentPairingRevision: expectedPairingRevision }
         ),
-      environmentPairingRevision: (environmentId) =>
-        this.resolveOrchestrationWorkerServer(environmentId).pairingRevision
+      environmentPairingRevision: async (environmentId) =>
+        (await this.resolveOrchestrationWorkerServer(environmentId)).pairingRevision
     })
   }
 }

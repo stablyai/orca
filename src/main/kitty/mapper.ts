@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../shared/global-settings-types'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { TerminalColorOverrides } from '../../shared/terminal-themes/terminal-color-overrides'
 import {
   normalizeTerminalHexColor,
@@ -40,7 +40,7 @@ const OPTION_AS_ALT = new Map<string, GlobalSettings['terminalMacOptionAsAlt']>(
   ['right', 'right']
 ])
 
-const DECIMAL_RE = /^-?\d+(?:\.\d+)?$/
+const DECIMAL_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
 
 function parseNumber(value: string, min: number, max: number): number | null {
   const num = DECIMAL_RE.test(value.trim()) ? Number(value) : Number.NaN

@@ -1,4 +1,4 @@
-import { clipboardHtmlMayHaveLinks } from '../../../../../shared/clipboard-link-html'
+import { clipboardHtmlMayHaveLinks } from '../../../../../shared/clipboard/clipboard-link-html'
 
 const LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
 // A page dump with more links than this pastes as plain text rather than paying a long scan.
@@ -13,12 +13,24 @@ function linkUrl(href: string): URL | null {
   }
 }
 
+// URL parsing trims only leading and trailing C0 controls and ASCII space. A leading Unicode space
+// or control would make the URL fail to parse, so it is padding; a trailing one is encoded into the link.
+const LEADING_URL_PADDING = /^[\s\p{Cc}]+/u
+
+function trimUrlPadding(href: string): string {
+  let end = href.length
+  while (end > 0 && href.charCodeAt(end - 1) <= 0x20) {
+    end--
+  }
+  return href.slice(0, end).replace(LEADING_URL_PADDING, '')
+}
+
 function markdownLink(label: string, href: string): string {
   const escapedLabel = label.replace(/[\\[\]]/g, '\\$&')
-  const destination = href.replace(
-    /[\s()]/g,
-    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`
-  )
+  const destination = href
+    .replace(/\s/g, encodeURIComponent)
+    .replaceAll('(', '%28')
+    .replaceAll(')', '%29')
   return `[${escapedLabel}](${destination})`
 }
 
@@ -70,7 +82,7 @@ export function withPastedLinks(text: string, html: string | null | undefined): 
       continue
     }
     const end = at + label.length
-    const href = anchor.getAttribute('href')?.trim() ?? ''
+    const href = trimUrlPadding(anchor.getAttribute('href') ?? '')
     const url = linkUrl(href)
     // Unlinked anchors still advance the cursor, so a later label cannot match inside them.
     const linked =

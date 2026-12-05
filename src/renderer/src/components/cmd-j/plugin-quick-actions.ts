@@ -1,11 +1,12 @@
+import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import { Blocks, FilePlus } from 'lucide-react'
 import { isWorkspaceScopedPluginContext } from '../../../../shared/plugins/contributions/plugin-command-contribution'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
-import { executePluginCommand } from '@/lib/plugin-command-execution'
+import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { ActivePluginNewFile } from '@/store/plugins/file-creation/plugin-new-files'
-import { useAppStore } from '@/store'
+import { useAppStore } from '@/store/index'
 import { runWorkspaceAction, type CmdJQuickAction } from './quick-actions'
 import { getWorkspaceScopedActionAvailability } from './quick-action-context'
 
@@ -40,30 +41,36 @@ export function buildPluginNewFileQuickActions(
 
 export function buildPluginQuickActions(
   commands: readonly ActivePluginCommand[],
+  floatingWorkspaceShortcutsActive = false,
   t: Translate = translate
 ): CmdJQuickAction[] {
-  return commands.map((command) => ({
-    id: `plugin:${command.pluginKey}/${command.id}`,
-    kind: 'action',
-    title: command.title,
-    description: t(
-      'auto.components.cmd.j.pluginQuickActions.description',
-      '{{value0}} plugin command',
-      { value0: command.pluginName }
-    ),
-    icon: Blocks,
-    verbKeywords: [
-      command.title,
-      command.pluginName,
-      t('auto.components.cmd.j.pluginQuickActions.keyword', 'plugin command')
-    ],
-    isAvailable: (context) =>
-      isWorkspaceScopedPluginContext(command.context) && !context.activeWorktreeId
-        ? { available: false, reason: 'no-active-workspace' }
-        : { available: true },
-    run: async () => {
-      await executePluginCommand(command, 'plugin-palette')
-      return { status: 'ok' }
-    }
-  }))
+  return commands
+    .filter(
+      (command) =>
+        !isPluginCommandInactiveFloatingWorkspaceAlias(command, floatingWorkspaceShortcutsActive)
+    )
+    .map((command) => ({
+      id: `plugin:${command.pluginKey}/${command.id}`,
+      kind: 'action',
+      title: command.title,
+      description: t(
+        'auto.components.cmd.j.pluginQuickActions.description',
+        '{{value0}} plugin command',
+        { value0: command.pluginName }
+      ),
+      icon: Blocks,
+      verbKeywords: [
+        command.title,
+        command.pluginName,
+        t('auto.components.cmd.j.pluginQuickActions.keyword', 'plugin command')
+      ],
+      isAvailable: (context) =>
+        isWorkspaceScopedPluginContext(command.context) && !context.activeWorktreeId
+          ? { available: false, reason: 'no-active-workspace' }
+          : { available: true },
+      run: async () => {
+        await executePluginCommand(command, 'plugin-palette')
+        return { status: 'ok' }
+      }
+    }))
 }

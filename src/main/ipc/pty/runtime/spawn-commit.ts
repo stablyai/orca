@@ -1,13 +1,16 @@
-import '../spawn-outcome'
+import '../spawn/spawn-outcome'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
-import { isNativeWindowsLocalPtySpawn } from '../../../runtime/terminal/output/terminal-model-query-authority'
+import {
+  isNativeWindowsLocalPtySpawn,
+  recordPtyEffectiveShell
+} from '../../../runtime/terminal/output/terminal-model-query-authority'
 import { normalizeValidPaneKey } from '../pane/key-state'
 import type { RuntimePtySpawnState } from './spawn-state'
-import { startupCwdFallbackOutcome } from '../spawn-startup-target'
-import { commitPtySpawn } from '../spawn-commit-assembly'
-import type { PtySpawnPaneBinding } from '../spawn-commit-binding'
-import { spawnCommitBindingOrigin } from '../../../persistence/loading-store/pty-binding-span'
-import { commitPtyWithOpenCodePromptIntent } from '../../../opencode/opencode-startup-prompt-owner'
+import { startupCwdFallbackOutcome } from '../host-env/spawn-startup-target'
+import { commitPtySpawn } from '../spawn/spawn-commit-assembly'
+import type { PtySpawnPaneBinding } from '../spawn/spawn-commit-binding'
+import { spawnCommitBindingOrigin } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
+import { commitPtyWithOpenCodePromptIntent } from '../../../opencode/startup-prompts/opencode-startup-prompt-owner'
 
 export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
   return commitPtyWithOpenCodePromptIntent(ctx, () => {
@@ -16,6 +19,13 @@ export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
     // Fallback may follow an access error; only proven absence authorizes changing the saved folder.
     const correctStartupCwd = startupCwdFallback ? ctx.correctStartupCwd : undefined
     const ensure = ctx.result.agentSessionEnsure
+    if (!args.connectionId) {
+      const isFreshSpawn = ctx.result.isReattach !== true && ensure?.disposition !== 'adopted'
+      recordPtyEffectiveShell(
+        ctx.result.id,
+        ctx.result.wslDistro ? 'wsl.exe' : isFreshSpawn ? ctx.daemonShellOverride : undefined
+      )
+    }
     return commitPtySpawn({
       state: ctx,
       nativeWindowsConptySpawn: isNativeWindowsLocalPtySpawn({
@@ -32,7 +42,9 @@ export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
         worktreeId: args.worktreeId,
         shellOverride: ctx.daemonShellOverride,
         rendererLaunchAuthority: null,
-        launchedAgent: null
+        launchedAgent: null,
+        // The runtime's own create records its launch once the spawn commits.
+        freshSpawn: false
       },
       preAllocatedHandle: args.preAllocatedHandle,
       // Runtime spawns bypass renderer IPC; publish reverse pane lookup for hooks and cleanup.

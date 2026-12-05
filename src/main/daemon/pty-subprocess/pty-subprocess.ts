@@ -18,6 +18,7 @@ import {
   runPtySpawnHealthProbe
 } from './spawn-preflight'
 import { createDaemonPtySubprocessHandle } from './subprocess-handle'
+import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 
@@ -38,6 +39,7 @@ export type PtySubprocessOptions = {
   terminalShellArgs?: string[]
   terminalWindowsWslDistro?: string | null
   terminalWindowsPowerShellImplementation?: 'auto' | 'powershell.exe' | 'pwsh.exe'
+  useRustPtyHost?: boolean
   onCreationDisposition?: (disposition: PtyCreationDisposition) => void
   assertCreateAllowed?: () => void
   isCanceled?: () => boolean
@@ -47,7 +49,7 @@ export type PtySubprocessOptions = {
 }
 
 export async function checkPtySpawnHealth(): Promise<void> {
-  if (!preflightPtySpawnHealth()) {
+  if (!(await preflightPtySpawnHealth())) {
     return
   }
   let lastError: unknown
@@ -83,6 +85,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
         validationCwd: launch.validationCwd,
         cwdWasExplicit: opts.cwd !== undefined,
         sessionId: opts.sessionId,
+        ...(opts.useRustPtyHost === true ? { useRustPtyHost: true } : {}),
         ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
       })
       if (opts.isCanceled?.()) {
@@ -105,6 +108,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
           primaryArgsRespawnSafe:
             !launch.startupCommandDeliveredInShellArgs && !opts.terminalShellArgs?.length,
           onMacosTccSpawnStrategy: opts.onMacosTccSpawnStrategy,
+          ...(opts.useRustPtyHost === true ? { useRustPtyHost: true } : {}),
           ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
         })
       } catch (error) {
@@ -118,6 +122,12 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
         throw error
       }
 
+      // Recorded here too: the shell outlives an app that quits before writing its own record.
+      noteTerminalRuntimeReleaseUser(
+        env,
+        [spawned.shellPath, ...launch.shellArgs],
+        spawned.process.pid
+      )
       return createDaemonPtySubprocessHandle({
         process: spawned.process,
         physicalOwner: spawned.physicalOwner,

@@ -1,18 +1,29 @@
-import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-managed-account-usage'
-import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { RateLimitServicePolling } from './service-polling'
-import { INACTIVE_CODEX_PROBE_STAGGER_MS, INACTIVE_FETCH_DEBOUNCE_MS } from './service-types'
-import { delayUnlessAborted } from '../../../shared/abort-aware-delay'
+import {
+  INACTIVE_CODEX_PROBE_STAGGER_MS,
+  INACTIVE_FETCH_DEBOUNCE_MS,
+  type InactiveCodexAccountInfo,
+  type InactiveCodexHome
+} from './service-types'
+import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
-  async fetchInactiveClaudeAccountsOnOpen(): Promise<void> {
+  protected abstract claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>>
+
+  async fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false): Promise<void> {
+    const isEnabled = (): boolean =>
+      this.isClaudeOAuthUsageEnabled() &&
+      (nativeChatPreview
+        ? this.providerUsageGate.getPolicy('claude', false, true) !== 'disabled'
+        : this.isProviderUsageEnabled('claude'))
+    if (!isEnabled() || this.inactiveClaudeFetchInFlight) {
+      return
+    }
     if (Date.now() - this.lastInactiveClaudeFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
       return
     }
     this.pruneInactiveClaudeState()
-    if (this.inactiveClaudeFetching.size > 0) {
-      return
-    }
     const accounts = (this.inactiveClaudeAccountsResolver?.() ?? []).filter(
       (account) => !this.isRetryAfterActive(this.inactiveClaudeCache.get(account.id) ?? null)
     )
@@ -21,70 +32,75 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
     const fetchGeneration = this.inactiveClaudeAccountsGeneration
     const controller = this.beginFetchCycle()
-    const signal = controller.signal
+    const signal = this.claudeUsageFetchSignal(controller.signal)
+    const readsByHome = this.claudeReadsByHome()
+    const isCancelled = (): boolean =>
+      signal.aborted || fetchGeneration !== this.inactiveClaudeAccountsGeneration || !isEnabled()
 
-    for (const account of accounts) {
-      this.inactiveClaudeFetching.add(account.id)
-    }
+    this.inactiveClaudeFetchInFlight = true
+    accounts.forEach(({ id }) => this.inactiveClaudeFetching.add(id))
     this.pushToRenderer()
 
     try {
       for (const account of accounts) {
-        if (
-          signal.aborted ||
-          fetchGeneration !== this.inactiveClaudeAccountsGeneration ||
-          !this.isCurrentInactiveClaudeAccount(account.id)
-        ) {
+        if (isCancelled()) {
+          break
+        }
+        if (!this.isCurrentInactiveClaudeAccount(account.id)) {
           this.inactiveClaudeFetching.delete(account.id)
-          if (!this.isCurrentInactiveClaudeAccount(account.id)) {
-            this.inactiveClaudeCache.delete(account.id)
-          }
+          this.inactiveClaudeCache.delete(account.id)
           this.pushToRenderer()
           continue
         }
         try {
+          const { fetchInactiveClaudeAccountUsage } =
+            await import('../providers/claude/claude-managed-account-usage')
+          if (isCancelled()) {
+            break
+          }
+          const before = this.inactiveClaudeCache.get(account.id) ?? null
+          const startedAt = Date.now()
           const fresh = await fetchInactiveClaudeAccountUsage(account, {
             allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
             networkProxySettings: this.networkProxySettingsResolver?.(),
+            readsByHome,
+            rejectedTokensByHome: this.inactiveClaudeRejectedTokens,
             signal
           })
-          if (
-            signal.aborted ||
-            fetchGeneration !== this.inactiveClaudeAccountsGeneration ||
-            !this.isCurrentInactiveClaudeAccount(account.id)
-          ) {
-            this.inactiveClaudeFetching.delete(account.id)
-            if (!this.isCurrentInactiveClaudeAccount(account.id)) {
-              this.inactiveClaudeCache.delete(account.id)
-            }
-            this.pushToRenderer()
-            continue
+          if (isCancelled()) {
+            break
           }
-          const cached = this.inactiveClaudeCache.get(account.id) ?? null
-          this.inactiveClaudeCache.set(account.id, this.applyStalePolicy(fresh, cached))
-        } catch {
-          // Isolate each account's Keychain/network failure so siblings continue.
-          if (
-            signal.aborted ||
-            fetchGeneration !== this.inactiveClaudeAccountsGeneration ||
-            !this.isCurrentInactiveClaudeAccount(account.id)
-          ) {
+          if (this.isCurrentInactiveClaudeAccount(account.id)) {
+            const current = this.inactiveClaudeCache.get(account.id) ?? null
+            const applied = this.mergeInactiveClaudeFetch(fresh, before, current, startedAt)
+            this.inactiveClaudeCache.set(account.id, applied)
+          } else {
             this.inactiveClaudeCache.delete(account.id)
           }
+        } catch {
+          // Isolate each account's Keychain/network failure so siblings continue.
         }
         this.inactiveClaudeFetching.delete(account.id)
         this.pushToRenderer()
       }
 
-      if (!signal.aborted && fetchGeneration === this.inactiveClaudeAccountsGeneration) {
+      if (!isCancelled()) {
         this.lastInactiveClaudeFetchAt = Date.now()
       }
     } finally {
+      if (this.inactiveClaudeFetching.size > 0) {
+        this.inactiveClaudeFetching.clear()
+        this.pushToRenderer()
+      }
+      this.inactiveClaudeFetchInFlight = false
       this.finishFetchCycle(controller)
     }
   }
 
   async fetchInactiveCodexAccountsOnOpen(): Promise<void> {
+    if (!this.isProviderUsageEnabled('codex')) {
+      return
+    }
     if (Date.now() - this.lastInactiveCodexFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
       return
     }
@@ -99,87 +115,91 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     // Switching can activate a previewed account mid-fetch; ignore its stale preview result.
     const fetchGeneration = this.inactiveCodexAccountsGeneration
     const controller = this.beginFetchCycle()
-    const signal = controller.signal
+    const signal = this.providerUsageFetchSignal('codex', controller.signal)
+    const isCancelled = (): boolean =>
+      signal.aborted || fetchGeneration !== this.inactiveCodexAccountsGeneration
     this.inactiveCodexFetchInFlight = true
 
     let staggerNextProbe = false
+    const concurrentReads: Promise<void>[] = []
     try {
       for (const account of accounts) {
-        if (
-          signal.aborted ||
-          fetchGeneration !== this.inactiveCodexAccountsGeneration ||
-          !this.isCurrentInactiveCodexAccount(account.id)
-        ) {
-          this.inactiveCodexFetching.delete(account.id)
-          if (!this.isCurrentInactiveCodexAccount(account.id)) {
-            this.inactiveCodexCache.delete(account.id)
-          }
-          this.pushToRenderer()
-          continue
+        if (isCancelled()) {
+          break
         }
         if (staggerNextProbe) {
           await delayUnlessAborted(INACTIVE_CODEX_PROBE_STAGGER_MS, signal)
-          if (
-            signal.aborted ||
-            fetchGeneration !== this.inactiveCodexAccountsGeneration ||
-            !this.isCurrentInactiveCodexAccount(account.id)
-          ) {
-            this.inactiveCodexFetching.delete(account.id)
-            if (!this.isCurrentInactiveCodexAccount(account.id)) {
-              this.inactiveCodexCache.delete(account.id)
-            }
-            this.pushToRenderer()
-            continue
+          if (isCancelled()) {
+            break
           }
         }
+        if (!this.isCurrentInactiveCodexAccount(account.id)) {
+          this.inactiveCodexCache.delete(account.id)
+          this.pushToRenderer()
+          continue
+        }
         const home = await account.resolveHome()
-        if (home.kind === 'skip') {
+        if (isCancelled()) {
+          break
+        }
+        if (home.kind === 'skip' || !this.isCurrentInactiveCodexAccount(account.id)) {
+          continue
+        }
+        const read = this.readInactiveCodexAccount(account, home, isCancelled, signal)
+        // HTTP-only reads start no app-server, so they run beside the probes instead of delaying them.
+        if (home.backendUsageOnly) {
+          concurrentReads.push(read)
           continue
         }
         staggerNextProbe = true
-        this.inactiveCodexFetching.add(account.id)
-        this.pushToRenderer()
-        try {
-          // Read the managed home directly; do not materialize credentials in the shared runtime.
-          const fresh = await fetchCodexRateLimits({
-            codexHomePath: home.managedHomePath,
-            networkProxySettings: this.networkProxySettingsResolver?.(),
-            signal
-          })
-          if (
-            signal.aborted ||
-            fetchGeneration !== this.inactiveCodexAccountsGeneration ||
-            !this.isCurrentInactiveCodexAccount(account.id)
-          ) {
-            this.inactiveCodexFetching.delete(account.id)
-            if (!this.isCurrentInactiveCodexAccount(account.id)) {
-              this.inactiveCodexCache.delete(account.id)
-            }
-            this.pushToRenderer()
-            continue
-          }
-          const cached = this.inactiveCodexCache.get(account.id) ?? null
-          this.inactiveCodexCache.set(account.id, this.applyStalePolicy(fresh, cached))
-        } catch {
-          // Isolate per-account failures so sibling previews continue.
-          if (
-            signal.aborted ||
-            fetchGeneration !== this.inactiveCodexAccountsGeneration ||
-            !this.isCurrentInactiveCodexAccount(account.id)
-          ) {
-            this.inactiveCodexCache.delete(account.id)
-          }
-        }
-        this.inactiveCodexFetching.delete(account.id)
-        this.pushToRenderer()
-      }
-
-      if (!signal.aborted && fetchGeneration === this.inactiveCodexAccountsGeneration) {
-        this.lastInactiveCodexFetchAt = Date.now()
+        await read
       }
     } finally {
+      await Promise.all(concurrentReads)
       this.inactiveCodexFetchInFlight = false
       this.finishFetchCycle(controller)
+    }
+    if (!isCancelled()) {
+      this.lastInactiveCodexFetchAt = Date.now()
+    }
+  }
+
+  private async readInactiveCodexAccount(
+    account: InactiveCodexAccountInfo,
+    home: Extract<InactiveCodexHome, { kind: 'ready' }>,
+    isCancelled: () => boolean,
+    signal: AbortSignal
+  ): Promise<void> {
+    this.inactiveCodexFetching.add(account.id)
+    this.pushToRenderer()
+    try {
+      const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
+      if (isCancelled()) {
+        return
+      }
+      // Read the managed home directly; do not materialize credentials in the shared runtime.
+      const fresh = await fetchCodexRateLimits({
+        codexHomePath: home.managedHomePath,
+        readingAccount: account.readingAccount,
+        backendUsageOnly: home.backendUsageOnly,
+        networkProxySettings: this.networkProxySettingsResolver?.(),
+        signal
+      })
+      if (isCancelled()) {
+        return
+      }
+      if (!this.isCurrentInactiveCodexAccount(account.id)) {
+        this.inactiveCodexCache.delete(account.id)
+        return
+      }
+      const cached = this.inactiveCodexCache.get(account.id) ?? null
+      const applied = this.applyStalePolicy(fresh, cached)
+      this.inactiveCodexCache.set(account.id, applied)
+    } catch {
+      // Isolate per-account failures so sibling previews continue.
+    } finally {
+      this.inactiveCodexFetching.delete(account.id)
+      this.pushToRenderer()
     }
   }
 
@@ -188,18 +208,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     this.inactiveClaudeCache.delete(accountId)
     this.inactiveClaudeFetching.delete(accountId)
     this.pushToRenderer()
-  }
-
-  protected isCurrentInactiveClaudeAccount(accountId: string): boolean {
-    return (this.inactiveClaudeAccountsResolver?.() ?? []).some(
-      (account) => account.id === accountId
-    )
-  }
-
-  protected isCurrentInactiveCodexAccount(accountId: string): boolean {
-    return (this.inactiveCodexAccountsResolver?.() ?? []).some(
-      (account) => account.id === accountId
-    )
   }
 
   protected pruneInactiveClaudeState(): void {

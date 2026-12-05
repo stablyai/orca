@@ -1,9 +1,9 @@
-import type { RuntimeTerminalCreate } from '../../../../../shared/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 /** Terminal launches create agent-first worktrees; structured launches create the workspace without an agent and add chat afterwards.
  * The executor chooses; setup, default tabs, provenance and lineage use the normal create path. */
 
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
-import { buildCliWorkspaceProvenance } from '../../../../../shared/cli-workspace-provenance'
+import { buildCliWorkspaceProvenance } from '../../../../../shared/worktree/creation/cli-workspace-provenance'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
@@ -11,17 +11,17 @@ import {
   releaseAutomationWorkspaceProvenanceRequest,
   resolveAutomationWorkspaceProvenance,
   resolveClientAutomationWorkspaceProvenance
-} from '../../../../automations/workspace-provenance'
+} from '../../../../automations/ownership/workspace-provenance'
 import type { AgentLaunchWorkspaceFactory } from '../../../../agent-launch/agent-launch-surface-factories'
 import { combineLaunchWarnings } from '../../../../agent-launch/agent-launch-warnings'
 import type { RpcContext } from '../../core'
-import { resolveRpcWorkspaceCreatorProvenance } from '../../workspace-creator-context'
+import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import {
   buildManagedWorktreeCreateArgs,
   worktreeCreateRepoSelector
 } from '../workspaces/worktree-create-args'
 import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
-import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch-params'
+import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { agentLaunchFolderWorkspaceCreator } from './agent-launch-folder-workspace-creation'
 import { agentLaunchMovesHostWindow } from './agent-launch-tab-publication'
 
@@ -47,6 +47,7 @@ export function agentLaunchWorkspaceFactory(
       promisedAgentChat,
       onWorkspaceCreated,
       startupPrompt,
+      startupDraft,
       agentArgs,
       cwd,
       launchSource,
@@ -85,7 +86,8 @@ export function agentLaunchWorkspaceFactory(
               ...(agentLaunchMovesHostWindow(context) ? params : withoutHostActivation(params)),
               ...(startupAgent ? { startupAgent } : {}),
               // Only offer startupPrompt with startupAgent when the typed line can carry it.
-              ...(startupPrompt ? { startupPrompt } : {})
+              ...(startupPrompt ? { startupPrompt } : {}),
+              ...(startupDraft ? { startupDraft } : {})
             },
             {
               automationProvenance,
@@ -111,6 +113,7 @@ export function agentLaunchWorkspaceFactory(
             : {}),
           ...(paneKey ? { startupPaneKey: paneKey } : {}),
           ...(startupLaunchPreferences ? { startupLaunchPreferences } : {}),
+          ...(startupDraft && startupAgent ? { startupDraftAgent: startupAgent } : {}),
           ...(accountEnv ? { startupAccountEnv: { ...accountEnv } } : {}),
           // Record the launch's agent on the workspace even when it has no startup terminal.
           createdWithAgent: agent,
@@ -139,7 +142,8 @@ export function agentLaunchWorkspaceFactory(
           ...(result.startupTerminal?.paneKey
             ? { startupTerminalPaneKey: result.startupTerminal.paneKey }
             : {}),
-          ...(warning ? { warning } : {})
+          ...(warning ? { warning } : {}),
+          ...(result.setupTrustMismatch ? { setupTrustMismatch: result.setupTrustMismatch } : {})
         }
       } catch (error) {
         releaseAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
@@ -159,7 +163,7 @@ function withoutHostActivation(params: WorktreeCreateParams): WorktreeCreatePara
   }
 }
 
-async function waitForStructuredSetup(
+export async function waitForStructuredSetup(
   runtime: Pick<OrcaRuntimeService, 'waitForSetupTerminalCompletion'>,
   receipt: Awaited<ReturnType<OrcaRuntimeService['createManagedWorktree']>>['setupReceipt']
 ): Promise<void> {

@@ -1,10 +1,13 @@
+import { clientPageTab } from './browser-tab-catalog'
+import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import type {
+  BrowserTabAnnotationsResult,
   BrowserTabCurrentResult,
   BrowserTabListResult,
   BrowserTabShowResult,
   BrowserTabSwitchResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import type { BrowserCertificateProceedResult } from '../../../../shared/browser-workspace-types'
+import type { BrowserCertificateProceedResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   browserCertificateTrustController,
   browserManager
@@ -13,10 +16,13 @@ import { BrowserError } from '../../../browser/browser-error'
 import { publishSwitchedBrowserSessionTab } from './browser-tab-create-publication'
 import type {
   BrowserCommandTargetParams,
+  BrowserAnswerAdmission,
   RuntimeBrowserCommandHost
 } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
 import type { RuntimeBrowserTabCatalog } from './browser-tab-catalog'
+import { findListedBrowserTab, readBrowserTabAnnotations } from './browser-tab-annotations'
+import { resolveBrowserPageReference } from './browser-page-alias'
 
 export class RuntimeBrowserTabQueries {
   constructor(
@@ -27,7 +33,11 @@ export class RuntimeBrowserTabQueries {
       | 'getRuntimeBrowserPageRegistry'
       | 'markHeadlessBrowserSessionTabActive'
       | 'notifyHeadlessBrowserSessionTabsChanged'
-    >,
+      | 'notifyBrowserPageList'
+      | 'readBrowserPageAnnotations'
+      | 'serveBrowserTabs'
+    > &
+      Partial<Pick<RuntimeBrowserCommandHost, 'readBrowserTabBar' | 'resolveWorkspaceSelector'>>,
     private readonly targets: Pick<
       RuntimeBrowserCommandTargets,
       | 'requireAgentBrowserBridge'
@@ -38,32 +48,39 @@ export class RuntimeBrowserTabQueries {
     >,
     private readonly catalog: Pick<
       RuntimeBrowserTabCatalog,
-      'listLogicalBrowserTabs' | 'assertClientPageWorkspace' | 'describeBrowserTab'
+      | 'listLogicalBrowserTabs'
+      | 'assertClientPageWorkspace'
+      | 'describeBrowserTab'
+      | 'describeClientHostedBrowserTab'
     >
   ) {}
 
+  /** A teammate's own list's rows (`withOwnTabList`): its client pages alone, no engine tab. */
+  async browserOwnListTabs(list: string): Promise<BrowserTabListResult> {
+    const pages = this.host.getRuntimeBrowserPageRegistry().pagesOf(list)
+    return { tabs: pages.map((page, index) => ({ ...clientPageTab(page), index })) }
+  }
+
   async browserTabList(params: { worktree?: string }): Promise<BrowserTabListResult> {
+    return { tabs: await this.tabsOf({ worktree: params.worktree }) }
+  }
+
+  /** The tabs of one list: a named page's own, else the host's (what `tab list` shows). */
+  private async tabsOf(params: { worktree?: string; page?: string }) {
     const workspaceId = params.worktree
       ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
       : undefined
-    const clientPages = this.host.getRuntimeBrowserPageRegistry().listPages(workspaceId)
-    let bridgeWorktreeId = workspaceId
-    if (this.host.getAgentBrowserBridge()) {
-      try {
-        bridgeWorktreeId = await this.targets.resolveBrowserWorktreeId(params.worktree)
-      } catch (error) {
-        if (clientPages.length === 0) {
-          throw error
-        }
-      }
-    }
-    return { tabs: this.catalog.listLogicalBrowserTabs(bridgeWorktreeId, clientPages) }
+    const pages = this.host.getRuntimeBrowserPageRegistry()
+    const named = params.page ? pages.getPage(params.page) : undefined
+    return this.catalog.listLogicalBrowserTabs(workspaceId, pages.pagesNamed(named, workspaceId))
   }
 
   async browserProceedCertificate(
-    params: { challengeId: string } & BrowserCommandTargetParams
+    params: { challengeId: string } & BrowserCommandTargetParams,
+    admit?: BrowserAnswerAdmission
   ): Promise<BrowserCertificateProceedResult> {
-    const target = await this.targets.resolveBrowserCommandTarget(params)
+    const resolved = await this.targets.resolveBrowserCommandTarget(params)
+    const target = typeof admit === 'function' ? admit(resolved) : resolved
     if (!target.browserPageId) {
       return { ok: false, reason: 'missing' }
     }
@@ -71,22 +88,33 @@ export class RuntimeBrowserTabQueries {
   }
 
   async browserTabShow(params: { page: string; worktree?: string }): Promise<BrowserTabShowResult> {
-    const clientPage = this.host.getRuntimeBrowserPageRegistry().getPage(params.page)
+    const page =
+      (await resolveBrowserPageReference(this.host, params.page, params.worktree)) ?? params.page
+    // A page still starting (a desktop-hosted one has no guest here): wait for it, then look again.
+    if (this.host.serveBrowserTabs?.isStarting(page)) {
+      await this.host.serveBrowserTabs.start(undefined, page)
+    }
+    const clientPage = this.host.getRuntimeBrowserPageRegistry().getPage(page)
     if (clientPage) {
       await this.catalog.assertClientPageWorkspace(clientPage, params.worktree)
-      const tab = this.catalog
-        .listLogicalBrowserTabs(
-          clientPage.workspaceId,
-          this.host.getRuntimeBrowserPageRegistry().listPages(clientPage.workspaceId)
-        )
-        .find((candidate) => candidate.browserPageId === clientPage.browserPageId)
-      if (!tab) {
-        throw new BrowserError('browser_tab_not_found', `Browser page ${params.page} was not found`)
-      }
-      return { tab }
+      return { tab: this.catalog.describeClientHostedBrowserTab(clientPage) }
     }
-    const target = await this.targets.resolveBrowserCommandTarget(params)
-    return { tab: this.catalog.describeBrowserTab(params.page, target.worktreeId) }
+    const target = await this.targets.resolveBrowserCommandTarget({ ...params, page })
+    return { tab: this.catalog.describeBrowserTab(target.browserPageId ?? page, target.worktreeId) }
+  }
+
+  async browserTabAnnotations(params: {
+    page?: string
+    worktree?: string
+  }): Promise<BrowserTabAnnotationsResult> {
+    if (!params.page) {
+      return readBrowserTabAnnotations(this.host, (await this.browserTabCurrent(params)).tab)
+    }
+    // A named page's notes are saved state: list the tab bar as saved rather than waking a browser.
+    const page =
+      (await resolveBrowserPageReference(this.host, params.page, params.worktree)) ?? params.page
+    const tabs = await this.tabsOf({ worktree: params.worktree, page })
+    return readBrowserTabAnnotations(this.host, findListedBrowserTab(tabs, page))
   }
 
   async browserTabCurrent(params: { worktree?: string }): Promise<BrowserTabCurrentResult> {
@@ -103,9 +131,18 @@ export class RuntimeBrowserTabQueries {
       focus?: boolean
     } & BrowserCommandTargetParams
   ): Promise<BrowserTabSwitchResult> {
-    const listed = await this.browserTabList({ worktree: params.worktree })
-    const switchedIndex = params.page
-      ? listed.tabs.findIndex((tab) => tab.browserPageId === params.page)
+    const resolvedPage = params.page
+      ? ((await resolveBrowserPageReference(this.host, params.page, params.worktree)) ??
+        params.page)
+      : undefined
+    const listed = { tabs: await this.tabsOf({ worktree: params.worktree, page: resolvedPage }) }
+    const byPageId = resolvedPage
+      ? listed.tabs.findIndex((tab) => tab.browserPageId === resolvedPage)
+      : -1
+    const switchedIndex = resolvedPage
+      ? byPageId >= 0
+        ? byPageId
+        : listed.tabs.findIndex((tab) => tab.unifiedTabId === resolvedPage)
       : (params.index ?? -1)
     const selected = listed.tabs[switchedIndex]
     if (!selected) {
@@ -130,8 +167,8 @@ export class RuntimeBrowserTabQueries {
     if (clientPage) {
       this.host
         .getRuntimeBrowserPageRegistry()
-        .activatePage(clientPage.browserPageId, clientPage.placement)
-      publishSwitchedBrowserSessionTab(this.host, {
+        .activatePage(clientPage.browserPageId, clientPage.placement, activeRpcBrowserPagePicker())
+      await publishSwitchedBrowserSessionTab(this.host, {
         placementKind: 'client',
         browserPageId: clientPage.browserPageId,
         worktreeId: clientPage.workspaceId,
@@ -147,14 +184,11 @@ export class RuntimeBrowserTabQueries {
           ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
           : undefined
     const result = await bridge.tabSwitch(undefined, worktreeId, selected.browserPageId)
-    this.host.getRuntimeBrowserPageRegistry().deactivateGlobal()
-    if (worktreeId) {
-      this.host.getRuntimeBrowserPageRegistry().deactivateWorkspace(worktreeId)
-    }
+    this.host.getRuntimeBrowserPageRegistry().yieldSelection(worktreeId)
     // Scope focus to the owning worktree; never switch the user's workspace.
     const focusWorktreeId =
       worktreeId ?? browserManager.getWorktreeIdForTab(result.browserPageId) ?? undefined
-    publishSwitchedBrowserSessionTab(this.host, {
+    await publishSwitchedBrowserSessionTab(this.host, {
       placementKind: 'bridge',
       browserPageId: result.browserPageId,
       worktreeId: focusWorktreeId,

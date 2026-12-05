@@ -1,22 +1,22 @@
 import { installSavedResumeStartupCancellation } from './saved-resume-startup-cancellation'
-import { launchConfigsEqual } from '../../../../../../shared/agent-session/lifecycle/agent-resume-record-equivalence'
+import { launchConfigsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
 import { useAppStore } from '@/store/index'
+import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import type { PtyConnectResult } from '../../pty-transport/pty-transport-types'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/non-secure-context-uuid'
-import { findLegacyNumericSleepingRecord } from '../../../../../../shared/sleeping-record-legacy-pane-key'
-import { neutralTerminalTitle } from '../../../../../../shared/workspace-layout/terminal-pane-title-reset'
-import {
-  agentProviderSessionsEqual,
-  type SleepingAgentSessionRecord
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { findLegacyNumericSleepingRecord } from '../../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
+import { neutralTerminalTitle } from '../../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
+import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { recognizeAgentProcessFromCommandLine } from '../../../../../../shared/agent-status/process/agent-process-recognition'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   beginAgentStartupDeliveryAttempt,
   releaseAgentStartupDeliveryAttempt
-} from '@/lib/agent-startup-delayed-delivery'
+} from '@/lib/agent-session/launch/startup/agent-startup-delayed-delivery'
 
+import { mainRunsPaneStart } from '../spawn/main-starts-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 import { installCommandInferredPaneAgent } from '../agent-identity/command-inferred-pane-agent'
@@ -25,12 +25,26 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
   session.getSleepingRecordForPane = (
     state: ReturnType<typeof useAppStore.getState>
   ): { paneKey: string; record: SleepingAgentSessionRecord } | null => {
-    const stableRecord = state.sleepingAgentSessionsByPaneKey[session.cacheKey]
+    const records = state.sleepingAgentSessionsByPaneKey
+    const stableRecord = records[session.cacheKey]
     if (stableRecord) {
       return { paneKey: session.cacheKey, record: stableRecord }
     }
+    const directLegacyKey = `${session.deps.tabId}:${session.pane.id}`
+    const directLegacyRecord = records[directLegacyKey]
+    if (
+      directLegacyRecord &&
+      directLegacyRecord.worktreeId === session.deps.worktreeId &&
+      (!directLegacyRecord.tabId || directLegacyRecord.tabId === session.deps.tabId)
+    ) {
+      return { paneKey: directLegacyKey, record: directLegacyRecord }
+    }
+    const tabEntries = sleepingAgentRecordIndex.tabEntries(records, session.deps.tabId)
+    if (tabEntries.length === 0) {
+      return null
+    }
     const legacy = findLegacyNumericSleepingRecord(
-      state.sleepingAgentSessionsByPaneKey,
+      Object.fromEntries(tabEntries),
       { tabId: session.deps.tabId, numericPaneId: String(session.pane.id) },
       (record) => record.worktreeId === session.deps.worktreeId
     )
@@ -41,11 +55,21 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
     consumed: { paneKey: string; record: SleepingAgentSessionRecord },
     keepPaneKey?: string
   ): void => {
-    if (consumed.paneKey !== keepPaneKey) {
+    if (
+      consumed.paneKey !== keepPaneKey &&
+      useAppStore.getState().sleepingAgentSessionsByPaneKey[consumed.paneKey] === consumed.record
+    ) {
       state.clearSleepingAgentSession(consumed.paneKey)
     }
-    for (const [paneKey, record] of Object.entries(state.sleepingAgentSessionsByPaneKey)) {
+    const records = state.sleepingAgentSessionsByPaneKey
+    // Only a record without provider identity needs the workspace walk; the rest share an index bucket.
+    const aliases = consumed.record.providerSession
+      ? sleepingAgentRecordIndex.providerSessionEntries(records, consumed.record)
+      : sleepingAgentRecordIndex.entries(records, consumed.record.worktreeId)
+    for (const [paneKey, record] of aliases) {
       if (
+        useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey] === record &&
+        record.capturedAt <= consumed.record.capturedAt &&
         paneKey !== consumed.paneKey &&
         paneKey !== keepPaneKey &&
         record.worktreeId === consumed.record.worktreeId &&
@@ -85,7 +109,12 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
   session.startupDraftDeliveryClaimed = false
   session.startupDraftPasteAttempted = false
   session.claimStartupDraftPasteDelivery = (): boolean => {
-    if (!session.startupDraftPromptNeedsPaste || session.launchToken === undefined) {
+    // Main pastes the draft of a pane it starts, or is asked to, though the pane captured it too.
+    if (
+      !session.startupDraftPromptNeedsPaste ||
+      session.launchToken === undefined ||
+      mainRunsPaneStart(session.cacheKey)
+    ) {
       return false
     }
     if (session.startupDraftDeliveryClaimed) {
@@ -146,11 +175,17 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
         // Why: re-mounting a parked pane must not demote this session's own read of the same agent.
         const keepsRead =
           current?.agent === metadata.launchAgent && current.agentEvidence === 'process-read'
+        const preserveRoutingRevoked =
+          current?.routingRevoked === true ||
+          (current?.agent === null && current?.shellForeground === true)
         state.setPaneForegroundAgent(session.cacheKey, {
           agent: metadata.launchAgent,
           agentEvidence: keepsRead ? 'process-read' : 'launch-record',
+          ...(preserveRoutingRevoked ? { routingRevoked: true } : {}),
           shellForeground: false
         })
+        // Demoting routing trust must re-arm visible confirmation for this pane.
+        session.visibleForegroundSampleSettled = false
       }
       return
     }

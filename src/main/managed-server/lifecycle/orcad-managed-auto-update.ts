@@ -3,11 +3,11 @@ import {
   type ManagedOrcadAutoUpdateSkip
 } from './orcad-managed-update-decision'
 import { OrcadCrashLoopError } from './orcad-managed-crash-loop'
-import { materializeOrcadArtifact } from '../../orcad/orcad-artifact-materializer'
+import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import {
   OrcadArtifactsUnavailableError,
   OrcadHostUnsupportedError
-} from '../../orcad/orcad-host-unavailable'
+} from '../../orcad/diagnostics/orcad-host-unavailable'
 import { findIncompleteManagedOrcadMigration } from './orcad-managed-migration-status'
 import { ORCAD_ACTIVATION_FENCE_BUSY_CODE } from '../activation/orcad-activation-fence-hold'
 import { resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
@@ -31,7 +31,9 @@ const WAITING_CODES: ReadonlySet<string> = new Set<
   'orcad_update_terminal_census_unavailable',
   'orcad_update_strands_live_terminals',
   'orcad_update_daemon_protocol_unverifiable',
-  'orcad_update_ends_in_process_terminals'
+  'orcad_update_ends_in_process_terminals',
+  'orcad_update_chats_running',
+  'orcad_update_chats_uncounted'
 ])
 
 /** Temporary deferrals retry on later connects; interrupted activations require recovery. */
@@ -39,7 +41,7 @@ export function isWaitingOrcadUpdateDeferral(code: string): boolean {
   return WAITING_CODES.has(code)
 }
 
-export function autoUpdateManagedOrcadEnvironment(
+export async function autoUpdateManagedOrcadEnvironment(
   userDataPath: string,
   args: {
     environmentId: string
@@ -49,7 +51,7 @@ export function autoUpdateManagedOrcadEnvironment(
     onUpdating: () => void
   }
 ): Promise<ManagedOrcadAutoUpdateOutcome> {
-  return withManagedOrcadLifecycle(userDataPath, args.environmentId, async (managed) => {
+  return await withManagedOrcadLifecycle(userDataPath, args.environmentId, async (managed) => {
     // Restarting during migration would race cutover staging.
     if (findIncompleteManagedOrcadMigration(userDataPath, managed.environment.id)) {
       return { outcome: 'skipped', reason: 'migrating' }
@@ -126,8 +128,4 @@ export function bundledManagedOrcadVersion(target: OrcadTarget): Promise<string 
     bundledVersions.set(target, version)
   }
   return version
-}
-
-export function resetBundledOrcadVersionsForTests(): void {
-  bundledVersions.clear()
 }

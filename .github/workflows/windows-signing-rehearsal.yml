@@ -25,8 +25,7 @@ jobs:
     uses: ./.github/workflows/qualified-orcad-template.yml
     with:
       ref: ${{ github.sha }}
-      # SignPath origin verification covers reusable-workflow jobs, so they stay GitHub-hosted.
-      fast_runners: false
+      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   rehearse:
     needs: orcad-template
@@ -78,6 +77,11 @@ jobs:
           restore-keys: |
             electron-builder-win-
 
+      # Restore-keys bring back every older Electron zip; drop them so the next save keeps only this version.
+      - name: Prune stale Electron downloads
+        shell: bash
+        run: if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then node config/scripts/electron-installation/prune-electron-download-cache.mjs; fi
+
       # Why host-only: this job packages only for its own runner OS and
       # architecture, so the default host-scoped install is deliberate.
       - name: Install dependencies
@@ -110,6 +114,7 @@ jobs:
       - name: Package Windows app and export the NSIS uninstaller
         shell: pwsh
         env:
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           # Keep capture under runner.temp; all-negation files would include checkout leftovers in app.asar.
           ORCA_WIN_UNINSTALLER_EXPORT_PATH: ${{ runner.temp }}\uninstaller-signing\unsigned\orca-uninstaller.exe
         run: |
@@ -160,6 +165,9 @@ jobs:
           if (-not ($list | Where-Object { $_ -like '*conpty_console_list.node' })) {
             throw 'node-pty conpty_console_list.node was not staged; this is the file from issue #7785.'
           }
+          if (-not ($list -contains 'resources\bin\orca-terminal-host.exe')) {
+            throw 'resources\bin\orca-terminal-host.exe was not staged for signing; unpacked layout changed?'
+          }
 
           Set-Content -Path 'inner-signing-list.txt' -Value ($list -join "`n")
           Write-Host "Staged $($list.Count) unsigned PE files for signing:"
@@ -185,6 +193,11 @@ jobs:
 
       - name: Install SignPath PowerShell module
         uses: ./.github/actions/install-signpath-module
+
+      - name: Wait for unsigned inner binaries to be listed
+        uses: ./.github/actions/wait-for-run-artifact
+        with:
+          artifact-id: ${{ steps.upload-unsigned-inner.outputs.artifact-id }}
 
       - name: Submit inner binaries signing request
         id: submit-inner-signing
@@ -292,6 +305,11 @@ jobs:
           path: dist/orca-windows-setup.exe
           compression-level: 0
           if-no-files-found: error
+
+      - name: Wait for unsigned Windows installer to be listed
+        uses: ./.github/actions/wait-for-run-artifact
+        with:
+          artifact-id: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
 
       - name: Submit Windows installer signing request
         id: submit-installer-signing

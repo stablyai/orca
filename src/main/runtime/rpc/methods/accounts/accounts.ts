@@ -1,8 +1,11 @@
-import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
-import type { OrcadFeature } from '../../orcad-feature-readiness'
-import { rpcCallerOperationKey } from '../../rpc-caller-identity'
+import { defineMethod, type RpcContext, notShared } from '../../core'
+import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
+import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
+import type { OrcadFeature } from '../../startup/orcad-readiness'
+import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { HostAccountSignInFlows } from '../../../agent-session/environment/host-account-sign-in-flows'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
 import {
   AddDataAccountParams,
   SelectDataAccountParams,
@@ -13,6 +16,7 @@ import {
   AddClaudeFromConfigDirParams,
   AddCodexFromHomeParams,
   ConsumeCodexResetCreditParams,
+  type ExplicitUsageRefreshProvider,
   ListAccountsParams,
   RemoveAccountParams,
   SelectAccountParams,
@@ -22,12 +26,9 @@ import {
   HostAccountSignInWaitParams,
   HostAccountSignInFlowParams,
   HostAccountSignInCodeParams
-} from '../../../../../shared/rpc-contract/accounts-params'
+} from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import { HostAccountLaunchEnvParams } from '../../../../../shared/agent-launch/startup/host-account-launch-env'
-import { withTimeout } from '../../../../../shared/promise-timeout-fallback'
-
-// Use a per-process counter: same-millisecond subscriptions must not evict each other's cleanup.
-let accountsSubscriptionSeq = 0
+import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 
 // Why 10s: well under the CLI's 60s request timeout even when several Codex homes probe slowly.
 const STALE_USAGE_WAIT_MS = 10_000
@@ -36,8 +37,8 @@ const hostSignIns = new WeakMap<OrcaRuntimeService, HostAccountSignInFlows>()
 function hostSignInFlows(runtime: OrcaRuntimeService): HostAccountSignInFlows {
   let flows = hostSignIns.get(runtime)
   if (!flows) {
-    flows = new HostAccountSignInFlows((provider, channel) =>
-      runtime.runHostAccountSignIn(provider, channel)
+    flows = new HostAccountSignInFlows((provider, channel, accountId) =>
+      runtime.runHostAccountSignIn(provider, channel, accountId)
     )
     hostSignIns.set(runtime, flows)
   }
@@ -52,11 +53,39 @@ function signInOwner({ caller }: Pick<RpcContext, 'caller'>): string {
   return rpcCallerOperationKey(caller)
 }
 
+async function refreshExplicitProviderUsage(
+  rateLimits: RateLimitService | null,
+  provider: ExplicitUsageRefreshProvider
+): Promise<void> {
+  if (!rateLimits) {
+    return
+  }
+  switch (provider) {
+    case 'grok':
+      await rateLimits.refreshGrok()
+      return
+    case 'cursor':
+      await rateLimits.refreshCursor()
+      return
+    case 'copilot':
+      await rateLimits.refreshCopilot()
+      return
+    case 'opencode-go':
+      await rateLimits.refreshOpenCodeGo()
+      return
+    case 'zcode':
+      await rateLimits.refreshZcode()
+      return
+    case 'deepseek':
+      await rateLimits.refreshDeepSeek()
+  }
+}
+
 const ACCOUNT_METHOD_DEFINITIONS = [
   // Only the owning desktop pushes this host's account launch environment, including WSL.
   defineMethod({
     name: 'accounts.setHostLaunchEnv',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: HostAccountLaunchEnvParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind === 'mobile') {
@@ -69,7 +98,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   // Local only: sign-in opens claude auth login on the execution host.
   defineMethod({
     name: 'accounts.beginClaudeSignIn',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: BeginClaudeSignInParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
@@ -80,7 +109,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   }),
   defineMethod({
     name: 'accounts.finishClaudeSignIn',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: FinishClaudeSignInParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
@@ -91,7 +120,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   }),
   defineMethod({
     name: 'accounts.cancelClaudeSignIn',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: FinishClaudeSignInParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
@@ -103,13 +132,13 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   }),
   defineMethod({
     name: 'accounts.listData',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: null,
     handler: async (_, { runtime }) => runtime.getDataAccountsSnapshot()
   }),
   defineMethod({
     name: 'accounts.addDataFromHome',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AddDataAccountParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
@@ -120,26 +149,28 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   }),
   defineMethod({
     name: 'accounts.selectData',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: SelectDataAccountParams,
     handler: async (params, { runtime }) =>
       runtime.selectDataAccount(params.provider, params.accountId)
   }),
   defineMethod({
     name: 'accounts.removeData',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: RemoveDataAccountParams,
     handler: async (params, { runtime }) =>
       runtime.removeDataAccount(params.provider, params.accountId)
   }),
   defineMethod({
     name: 'accounts.list',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: ListAccountsParams,
     handler: async (params, { runtime }) => {
       // Refresh before replying: unfocused desktop polling and unopened account caches can leave mobile usage stale.
-      if (params.refreshUsage) {
-        await runtime.refreshAccountsForMobile()
+      if (params.refreshProvider) {
+        await refreshExplicitProviderUsage(runtime.getUsageRateLimits(), params.refreshProvider)
+      } else if (params.refreshUsage) {
+        await runtime.refreshAccountsForMobile(params.displayedAccounts)
       } else if (params.refreshStaleUsage) {
         // Slow inactive-account probes keep running; the caller gets what settled in time.
         await withTimeout(
@@ -153,49 +184,48 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   }),
   defineMethod({
     name: 'accounts.selectClaude',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: SelectClaudeAccountParams,
-    handler: async (params, { runtime }) =>
-      runtime.selectClaudeAccount(params.accountId, {
-        movesRunningSessions: params.movesRunningSessions
-      })
+    handler: async ({ accountId, ...options }, { runtime }) =>
+      runtime.selectClaudeAccount(accountId, options)
   }),
   defineMethod({
     name: 'accounts.selectCodex',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: SelectAccountParams,
     handler: async (params, { runtime }) => runtime.selectCodexAccount(params.accountId)
   }),
   defineMethod({
     // Use a distinct RPC: old hosts strip unknown target fields and could otherwise clear the host slot.
     name: 'accounts.selectCodexForTarget',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: SelectCodexAccountForTargetParams,
     handler: async (params, { runtime }) =>
       runtime.selectCodexAccountForTarget(params.accountId, params.target)
   }),
   defineMethod({
     name: 'accounts.consumeCodexResetCredit',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: ConsumeCodexResetCreditParams,
     handler: async (params, { runtime }) =>
       runtime.consumeCodexRateLimitResetCredit(params.idempotencyKey, params.expectedScope)
   }),
   defineMethod({
     name: 'accounts.removeClaude',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: RemoveAccountParams,
     handler: async (params, { runtime }) => runtime.removeClaudeAccount(params.accountId)
   }),
   defineMethod({
     name: 'accounts.removeCodex',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: RemoveAccountParams,
     handler: async (params, { runtime }) => runtime.removeCodexAccount(params.accountId)
   }),
+  ...ACCOUNT_RENAME_METHODS,
   defineMethod({
     name: 'accounts.addClaudeFromConfigDir',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AddClaudeFromConfigDirParams,
     handler: async () => {
       throw new Error(
@@ -205,7 +235,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   }),
   defineMethod({
     name: 'accounts.addCodexFromHome',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AddCodexFromHomeParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
@@ -220,85 +250,36 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   // Credentials stay on this host; the caller opens the page and relays its code (#20009).
   defineMethod({
     name: 'accounts.hostSignInStart',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: HostAccountSignInStartParams,
-    handler: async ({ provider }, ctx) =>
-      hostSignInFlows(ctx.runtime).start(signInOwner(ctx), provider)
+    handler: async ({ provider, accountId }, ctx) =>
+      hostSignInFlows(ctx.runtime).start(signInOwner(ctx), provider, accountId)
   }),
   defineMethod({
     name: 'accounts.hostSignInWait',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: HostAccountSignInWaitParams,
     handler: async ({ flowId, afterRevision }, ctx) =>
       hostSignInFlows(ctx.runtime).wait(signInOwner(ctx), flowId, afterRevision, ctx.signal)
   }),
   defineMethod({
     name: 'accounts.hostSignInSubmitCode',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: HostAccountSignInCodeParams,
     handler: async ({ flowId, code }, ctx) =>
       hostSignInFlows(ctx.runtime).submitCode(signInOwner(ctx), flowId, code)
   }),
   defineMethod({
     name: 'accounts.hostSignInCancel',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: HostAccountSignInFlowParams,
     handler: async ({ flowId }, ctx) =>
       hostSignInFlows(ctx.runtime).cancel(signInOwner(ctx), flowId)
   }),
-  // Stream rate-limit polls and account switches to mobile without reopening the screen.
-  defineStreamingMethod({
-    name: 'accounts.subscribe',
-    permission: 'workspace',
-    params: null,
-    handler: async (_params, { runtime, connectionId, signal, caller }, emit) => {
-      if (signal?.aborted) {
-        return
-      }
-      const stopped = Promise.withResolvers<void>()
-      const unsubscribe = runtime.onAccountsChanged((snapshot) => {
-        emit({ type: 'snapshot', snapshot })
-      })
-      // A paired client watching keeps polls running without a window; the host's own renderer follows window focus.
-      const releaseUsageViewer =
-        caller?.kind === 'paired-device'
-          ? runtime.getUsageRateLimits()?.addUsageViewer()
-          : undefined
-
-      // Key cleanup by socket plus sequence so sibling sockets and concurrent subscribes cannot evict each other.
-      const seq = ++accountsSubscriptionSeq
-      const subscriptionId = `accounts-${connectionId ?? 'inproc'}-${seq}`
-      const release = (): void => runtime.cleanupSubscription(subscriptionId)
-      runtime.registerSubscriptionCleanup(
-        subscriptionId,
-        () => {
-          signal?.removeEventListener('abort', release)
-          unsubscribe()
-          releaseUsageViewer?.()
-          stopped.resolve()
-        },
-        connectionId
-      )
-
-      try {
-        if (signal?.aborted) {
-          release()
-        } else {
-          signal?.addEventListener('abort', release, { once: true })
-          // Publish a snapshot immediately, then refresh stale data; reconnect must not force repeated provider fetches.
-          emit({ type: 'ready', subscriptionId, snapshot: runtime.getAccountsStreamSnapshot() })
-          void runtime.refreshAccountsForMobileSubscriber()
-        }
-        await stopped.promise
-        emit({ type: 'end' })
-      } finally {
-        release()
-      }
-    }
-  }),
+  ACCOUNT_SUBSCRIPTION_METHOD,
   defineMethod({
     name: 'accounts.unsubscribe',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: AccountsUnsubscribeParams,
     handler: async (params, { runtime }) => {
       runtime.cleanupSubscription(params.subscriptionId)

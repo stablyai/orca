@@ -1,122 +1,109 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { DirCache, TreeNode } from '../tree/file-explorer-types'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Dispatch, SetStateAction } from 'react'
+import { useAppStore } from '@/store'
+import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { DirCache } from '../tree/file-explorer-types'
+import { createFileExplorerDirLoadTracker } from '../tree/file-explorer-dir-load-tracker'
 import { processFileExplorerFsPayload } from './file-explorer-watch-reconcile'
-import { purgeDirCacheSubtrees } from './file-explorer-watcher-reconcile'
+import { createSubtreeMatcher } from './file-explorer-watcher-reconcile'
 
-function cacheWithChildren(paths: string[]): DirCache {
+const initial = useAppStore.getState()
+afterEach(() => useAppStore.setState(initial, true))
+
+function dir(path: string, names: string[]): DirCache {
   return {
-    children: paths.map((path): TreeNode => ({
-      name: path.split(/[\\/]/).at(-1) ?? path,
-      path,
-      relativePath: path,
-      isDirectory: false,
-      depth: 0,
-      operationOwner: { kind: 'local' }
-    })),
-    operationOwner: { kind: 'local' }
+    children: names.map((name) => ({
+      name,
+      path: `${path}/${name}`,
+      relativePath: `${path}/${name}`.slice(3),
+      isDirectory: !name.includes('.'),
+      isSymlink: false,
+      depth: 0
+    }))
   }
 }
 
-describe('processFileExplorerFsPayload update reconciliation', () => {
-  it('purges Windows descendants case-insensitively without folding remote POSIX paths', () => {
-    let cache: Record<string, DirCache> = {
-      'C:\\Repo\\Old': cacheWithChildren([]),
-      'c:\\repo\\OLD\\child': cacheWithChildren([]),
-      'C:\\Repo\\Keep': cacheWithChildren([]),
-      '/srv/repo/Old': cacheWithChildren([]),
-      '/srv/repo/Old/child': cacheWithChildren([]),
-      '/srv/repo/old/keep': cacheWithChildren([])
-    }
-    type DirCacheUpdate = Parameters<Parameters<typeof purgeDirCacheSubtrees>[0]>[0]
-    const setDirCache = (update: DirCacheUpdate): void => {
-      cache = typeof update === 'function' ? update(cache) : update
-    }
+/** Mirrors React's queue: updaters apply in order to the latest state, not the render snapshot. */
+function reconcile(
+  snapshot: Record<string, DirCache>,
+  latest: Record<string, DirCache>,
+  events: FsChangeEvent[],
+  selectedPath: string | null = null
+) {
+  let cache = latest
+  const setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>> = (update) => {
+    cache = typeof update === 'function' ? update(cache) : update
+  }
+  const tracker = createFileExplorerDirLoadTracker()
+  const tokens = Object.fromEntries(
+    Object.keys(latest).map((path) => [path, tracker.begin(path)] as const)
+  )
+  processFileExplorerFsPayload({
+    payload: { worktreePath: '/r', events },
+    currentWorktreePath: '/r',
+    worktreeId: 'W',
+    cache: snapshot,
+    expanded: new Set(useAppStore.getState().expandedDirs.W),
+    setDirCache,
+    setSelectedPath: (update) => {
+      selectedPath = typeof update === 'function' ? update(selectedPath) : update
+    },
+    refreshDir: () => {},
+    refreshTree: () => {},
+    invalidateDirLoads: (roots) => tracker.invalidateSubtree(createSubtreeMatcher(roots))
+  })
+  return {
+    cache: () => cache,
+    selectedPath: () => selectedPath,
+    isCurrent: (path: string) => tracker.isCurrent(tokens[path]),
+    expanded: () => useAppStore.getState().expandedDirs.W
+  }
+}
 
-    purgeDirCacheSubtrees(setDirCache, new Set(['C:\\repo\\old', '/srv/repo/Old']))
+describe('owned watch batch targets', () => {
+  it.each<FsChangeEvent>([
+    { kind: 'delete', absolutePath: '/r/src' },
+    { kind: 'rename', oldAbsolutePath: '/r/src', absolutePath: '/r/moved', isDirectory: true }
+  ])('keeps only recreated reveal and selection targets after a $kind', (remove) => {
+    const cache = { '/r': dir('/r', ['src']), '/r/src': dir('/r/src', ['new.ts', 'old.ts']) }
+    const events: FsChangeEvent[] = [
+      remove,
+      { kind: 'create', absolutePath: '/r/src/new.ts', isDirectory: false }
+    ]
 
-    expect(Object.keys(cache)).toEqual(['C:\\Repo\\Keep', '/srv/repo/old/keep'])
+    useAppStore.getState().revealInExplorer('W', '/r/src/new.ts')
+    expect(reconcile(cache, cache, events, '/r/src/new.ts').selectedPath()).toBe('/r/src/new.ts')
+    expect(useAppStore.getState().pendingExplorerReveal?.filePath).toBe('/r/src/new.ts')
+
+    useAppStore.getState().revealInExplorer('W', '/r/src/old.ts')
+    expect(reconcile(cache, cache, events, '/r/src/old.ts').selectedPath()).toBeNull()
+    expect(useAppStore.getState().pendingExplorerReveal).toBeNull()
+  })
+})
+
+// Batch order (delete then recreate, and the reverse) is covered through the real watch hook and
+// tree, where the replacement listing arrives via refreshDir: useFileExplorerWatch.test.ts.
+describe('structural purge roots', () => {
+  it('purges a first read the render snapshot has not committed yet', () => {
+    const snapshot = { '/r': dir('/r', ['src']), '/r/src': dir('/r/src', ['new']) }
+    const latest = { ...snapshot, '/r/src/new': { children: [] } }
+    useAppStore.setState({ expandedDirs: { W: new Set(['/r/src', '/r/src/new']) } })
+
+    const result = reconcile(snapshot, latest, [{ kind: 'delete', absolutePath: '/r/src/new' }])
+
+    expect(result.isCurrent('/r/src/new')).toBe(false)
+    expect(Object.keys(result.cache()).sort()).toEqual(['/r', '/r/src'])
+    expect([...result.expanded()]).toEqual(['/r/src'])
   })
 
-  it('purges every Windows cache key even when the normalized path index collapses aliases', () => {
-    const root = 'C:\\Repo'
-    let cache: Record<string, DirCache> = {
-      [root]: cacheWithChildren([]),
-      'C:\\Repo\\Old': cacheWithChildren([]),
-      'c:\\repo\\OLD': cacheWithChildren([]),
-      'C:\\Repo\\New': cacheWithChildren([]),
-      'c:\\repo\\NEW': cacheWithChildren([]),
-      'C:\\Repo\\Keep': cacheWithChildren([])
-    }
-    type DirCacheUpdate = Parameters<Parameters<typeof purgeDirCacheSubtrees>[0]>[0]
-    processFileExplorerFsPayload({
-      payload: {
-        worktreePath: root,
-        events: [
-          {
-            kind: 'rename',
-            oldAbsolutePath: 'c:\\repo\\old',
-            absolutePath: 'c:\\repo\\new',
-            isDirectory: true
-          }
-        ]
-      },
-      currentWorktreePath: root,
-      worktreeId: 'wt-1',
-      cache,
-      expanded: new Set(),
-      setDirCache: (update: DirCacheUpdate) => {
-        cache = typeof update === 'function' ? update(cache) : update
-      },
-      setSelectedPath: vi.fn(),
-      refreshDir: vi.fn(),
-      refreshTree: vi.fn()
-    })
-    expect(Object.keys(cache)).toEqual([root, 'C:\\Repo\\Keep'])
-  })
+  it('leaves the cache and expansion untouched when a file is deleted', () => {
+    const snapshot = { '/r': dir('/r', ['src', 'f.ts']), '/r/src': dir('/r/src', []) }
+    const expanded = new Set(['/r/src'])
+    useAppStore.setState({ expandedDirs: { W: expanded } })
 
-  it('uses the newer cache when the functional purge runs after another update', () => {
-    const root = '/repo'
-    const cache: Record<string, DirCache> = {
-      [root]: cacheWithChildren([]),
-      '/repo/old': cacheWithChildren([]),
-      '/repo/new': cacheWithChildren([])
-    }
-    type DirCacheUpdate = Parameters<Parameters<typeof purgeDirCacheSubtrees>[0]>[0]
-    let pending: DirCacheUpdate | undefined
-    processFileExplorerFsPayload({
-      payload: {
-        worktreePath: root,
-        events: [
-          {
-            kind: 'rename',
-            oldAbsolutePath: '/repo/old',
-            absolutePath: '/repo/new',
-            isDirectory: true
-          }
-        ]
-      },
-      currentWorktreePath: root,
-      worktreeId: 'wt-1',
-      cache,
-      expanded: new Set(),
-      setDirCache: (update) => {
-        pending = update
-      },
-      setSelectedPath: vi.fn(),
-      refreshDir: vi.fn(),
-      refreshTree: vi.fn()
-    })
-    expect(typeof pending).toBe('function')
-    const newer = {
-      ...cache,
-      '/repo/added': cacheWithChildren([]),
-      '/repo/old/added-child': cacheWithChildren([])
-    }
-    if (typeof pending !== 'function') {
-      throw new Error('Expected a queued functional cache purge')
-    }
-    const result = pending(newer)
-    expect(Object.keys(result)).toEqual([root, '/repo/added'])
-    expect(result['/repo/added']).toBe(newer['/repo/added'])
+    const result = reconcile(snapshot, snapshot, [{ kind: 'delete', absolutePath: '/r/f.ts' }])
+
+    expect(result.cache()).toBe(snapshot)
+    expect(result.expanded()).toBe(expanded)
   })
 })

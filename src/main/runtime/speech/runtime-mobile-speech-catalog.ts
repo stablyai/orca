@@ -1,16 +1,22 @@
-import type { VoiceSettings } from '../../../shared/speech-types'
+import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import { stopAfterSilenceSeconds } from '../../../shared/speech/dictation/dictation-silence-stop'
 import type {
   RuntimeSpeechModelSummary,
   RuntimeSpeechSetupState
-} from '../../../shared/runtime-worktree-contracts'
-import { getDefaultVoiceSettings } from '../../../shared/constants'
-import { dictationShortcutModeSettings } from '../../../shared/dictation-shortcut-mode'
+} from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
+import { dictationShortcutModeSettings } from '../../../shared/speech/dictation/dictation-shortcut-mode'
 import {
   getCatalogModel,
   isLocalSpeechModel,
   SPEECH_MODEL_CATALOG
 } from '../../speech/model-catalog'
-import { isOfferedSpeechModel } from '../../../shared/speech-model-retirement'
+import { speechModelRatingLanguage } from '../../../shared/speech/models/speech-model-quality'
+import { isOfferedSpeechModel } from '../../../shared/speech/models/speech-model-retirement'
+import {
+  favorsAccurateSpeechModel,
+  suggestSpeechModel
+} from '../../../shared/speech/models/speech-model-suggestion'
 import { getSpeechModelManager, getSpeechSttService } from '../../speech/speech-runtime-service'
 import { hasLocalSpeechRecognizer } from '../../speech/stt-worker-paths'
 import {
@@ -18,41 +24,66 @@ import {
   getSpeechModelDeletionErrorCode
 } from '../../speech/speech-model-deletion'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { hostDictationTerms } from './runtime-dictation-terms'
 import {
   clearOpenAiSpeechApiKey,
   getOpenAiSpeechApiKeyProtection,
   hasOpenAiSpeechApiKey
 } from '../../speech/openai-api-key-store'
 import { saveVerifiedOpenAiSpeechApiKey } from '../../speech/openai-api-key-verification'
-import type { SecretAtRestProtection } from '../../../shared/secret-at-rest-protection'
+import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
 
 export type OpenAiSpeechKeyStatus = {
   configured: boolean
   protection: SecretAtRestProtection | null
 }
 
+// The catalog default keeps the tag while it hears the language; otherwise the tag goes to one that does.
+function recommendedSpeechModelId(
+  voice: VoiceSettings,
+  locale: string | undefined
+): string | undefined {
+  const language = speechModelRatingLanguage(voice.dictationLanguage, locale)
+  const catalogDefault = SPEECH_MODEL_CATALOG.find((manifest) => manifest.recommended)
+  if (language === undefined || catalogDefault?.languages.includes(language)) {
+    return catalogDefault?.id
+  }
+  return suggestSpeechModel(SPEECH_MODEL_CATALOG, language, {
+    favorAccuracy: favorsAccurateSpeechModel(process, voice.speechGpu)
+  })?.id
+}
+
 export class RuntimeMobileSpeechCatalog {
   constructor(private readonly getStore: () => RuntimeStore | null) {}
 
-  async list(): Promise<RuntimeSpeechSetupState> {
+  /** `worktreeId` picks the repo terms a phone recognizing on its own spells with. */
+  async list({
+    worktreeId,
+    locale
+  }: { worktreeId?: string; locale?: string } = {}): Promise<RuntimeSpeechSetupState> {
     const store = this.requireStore()
     const voice = store.getSettings().voice ?? getDefaultVoiceSettings()
     const states = await getSpeechModelManager(store).getModelStates()
     const stateById = new Map(states.map((state) => [state.id, state]))
     // Omit unsupported status variants; older phones could treat them as pickable models.
-    const localRunnable = hasLocalSpeechRecognizer()
     const runnable = SPEECH_MODEL_CATALOG.filter(
       (manifest) =>
-        isOfferedSpeechModel(manifest) && (localRunnable || !isLocalSpeechModel(manifest))
+        isOfferedSpeechModel(manifest) &&
+        (!isLocalSpeechModel(manifest) || hasLocalSpeechRecognizer()) &&
+        // Phones offer an unready cloud row as "add an OpenAI key", which can't set this one up.
+        (manifest.provider !== 'openai-compatible' ||
+          stateById.get(manifest.id)?.status === 'ready')
     )
+    const recommendedId = recommendedSpeechModelId(voice, locale)
     const models: RuntimeSpeechModelSummary[] = runnable.map((manifest) => {
       const state = stateById.get(manifest.id)
       return {
         id: manifest.id,
         label: manifest.label,
-        provider: manifest.provider === 'openai' ? 'openai' : 'local',
+        // Older phones know only these two; both cloud providers transcribe on this host.
+        provider: isLocalSpeechModel(manifest) ? 'local' : 'openai',
         sizeBytes: manifest.sizeBytes ?? null,
-        recommended: manifest.recommended === true,
+        recommended: manifest.id === recommendedId,
         status: state?.status ?? 'not-downloaded',
         progress: state?.progress ?? null
       }
@@ -63,6 +94,10 @@ export class RuntimeMobileSpeechCatalog {
       dictationMode: voice.dictationMode === 'hold' ? 'hold' : 'toggle',
       dictationHoldToRecord: voice.dictationHoldToRecord !== false,
       removeFillerWords: voice.removeFillerWords !== false,
+      stopAfterSilenceSeconds: stopAfterSilenceSeconds(voice),
+      // The phone has no Whisper prompt to bias, and its text pass would only join the name; keeping the
+      // hint out also spares a phone page from before hints, which would treat the name as a full term.
+      dictationTerms: hostDictationTerms(store, worktreeId).filter((entry) => !entry.hint),
       models
     }
   }
@@ -81,7 +116,7 @@ export class RuntimeMobileSpeechCatalog {
     return { started: true }
   }
 
-  async delete(modelId: string): Promise<RuntimeSpeechSetupState> {
+  async delete(modelId: string, locale?: string): Promise<RuntimeSpeechSetupState> {
     const store = this.requireWritableStore()
     try {
       await deleteLocalSpeechModel({
@@ -96,7 +131,7 @@ export class RuntimeMobileSpeechCatalog {
     } catch (error) {
       throw new Error(getSpeechModelDeletionErrorCode(error) ?? 'voice_model_delete_failed')
     }
-    return this.list()
+    return this.list({ locale })
   }
 
   async configure(params: {
@@ -104,6 +139,7 @@ export class RuntimeMobileSpeechCatalog {
     modelId?: string
     dictationMode?: 'toggle' | 'hold'
     dictationHoldToRecord?: boolean
+    locale?: string
   }): Promise<RuntimeSpeechSetupState> {
     const store = this.requireWritableStore()
     const current = store.getSettings().voice ?? getDefaultVoiceSettings()
@@ -126,12 +162,15 @@ export class RuntimeMobileSpeechCatalog {
           : {})
     }
     store.updateSettings?.({ voice: nextVoice }, { notifyListeners: true })
-    return this.list()
+    return this.list({ locale: params.locale })
   }
 
   /** Set cloud dictation keys over RPC for headless hosts without Settings; seal with the transcribing host's secret store. */
-  openAiKeyStatus(): OpenAiSpeechKeyStatus {
-    return { configured: hasOpenAiSpeechApiKey(), protection: getOpenAiSpeechApiKeyProtection() }
+  async openAiKeyStatus(): Promise<OpenAiSpeechKeyStatus> {
+    return {
+      configured: await hasOpenAiSpeechApiKey(),
+      protection: await getOpenAiSpeechApiKeyProtection()
+    }
   }
 
   async setOpenAiKey(apiKey: string): Promise<OpenAiSpeechKeyStatus> {
@@ -139,8 +178,8 @@ export class RuntimeMobileSpeechCatalog {
     return this.openAiKeyStatus()
   }
 
-  clearOpenAiKey(): OpenAiSpeechKeyStatus {
-    clearOpenAiSpeechApiKey()
+  async clearOpenAiKey(): Promise<OpenAiSpeechKeyStatus> {
+    await clearOpenAiSpeechApiKey()
     return this.openAiKeyStatus()
   }
 

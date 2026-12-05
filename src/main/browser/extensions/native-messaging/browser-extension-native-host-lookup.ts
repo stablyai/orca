@@ -1,8 +1,9 @@
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
-import { expandWindowsEnvironmentVariables } from '../../../../shared/windows-environment-expansion'
+import { expandWindowsEnvironmentVariables } from '../../../../shared/shell/launch/windows-environment-expansion'
 import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
+import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import {
   loadWindowsNativeRegistry,
   WINDOWS_REG_EXPAND_SZ,
@@ -51,7 +52,7 @@ function originPattern(entry: unknown): { host: string; path: RegExp } | null {
 export function parseNativeHostManifest(text: string): NativeHostManifest | null {
   let parsed: unknown
   try {
-    parsed = JSON.parse(text)
+    parsed = parseJsonWithoutByteOrderMark(text)
   } catch {
     return null
   }

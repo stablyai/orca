@@ -1,27 +1,34 @@
 import { defineMethod } from '../../core'
 import {
-  ActivateTab,
+  ReadMarkdownTab,
   SaveMarkdownTab
-} from '../../../../../shared/rpc-contract/session-tabs-schemas-params'
+} from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+import { resolveSessionTabTarget } from './session-tab-target'
 
 export const SESSION_TAB_MARKDOWN_METHODS = [
   defineMethod({
     name: 'markdown.readTab',
     permission: 'workspace',
-    params: ActivateTab,
-    handler: async (params, { runtime }) =>
-      runtime.readMobileMarkdownTab(params.worktree, params.tabId)
+    share: 'not-shared',
+    params: ReadMarkdownTab,
+    handler: async (params, context) => {
+      const tabTarget = await resolveSessionTabTarget(params, context)
+      return context.runtime.readMobileMarkdownTab(tabTarget.selector, params.tabId)
+    }
   }),
   defineMethod({
     name: 'markdown.saveTab',
     permission: 'workspace',
+    share: 'not-shared',
     params: SaveMarkdownTab,
-    handler: async (params, { runtime }) =>
-      runtime.saveMobileMarkdownTab(
-        params.worktree,
+    handler: async (params, context) => {
+      const tabTarget = await resolveSessionTabTarget(params, context)
+      return context.runtime.saveMobileMarkdownTab(
+        tabTarget.selector,
         params.tabId,
         params.baseVersion,
         params.content
       )
+    }
   })
 ]

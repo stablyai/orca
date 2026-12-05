@@ -1,9 +1,10 @@
-import { clipboard } from 'electron'
+import { clipboard, ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
-  BrowserPasswordCopyResult,
+  BrowserPasswordProtectedActionResult,
   BrowserPasswordEntryDetailsResult,
   BrowserPasswordEntryEditResult
-} from '../../../shared/browser-passwords-types'
+} from '../../../shared/browser/passwords/browser-passwords-types'
 import { toBrowserPasswordOrigin } from '../../browser-passwords/browser-password-origin'
 import { confirmBrowserPasswordOwner } from '../../browser-passwords/browser-password-reauth'
 import type { BrowserPasswordStoreResult } from '../../browser-passwords/browser-password-vault-file'
@@ -36,7 +37,7 @@ function editFailure(result: BrowserPasswordStoreResult<unknown>): BrowserPasswo
   return { ok: false, reason: result.reason === 'invalid-origin' ? 'invalid-site' : 'unavailable' }
 }
 
-export function registerBrowserPasswordsEntryHandlers(): void {
+export function registerBrowserPasswordsEntryHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   handleBrowserPasswordsChannel(
     'browserPasswords:getEntryDetails',
     async (event, raw): Promise<BrowserPasswordEntryDetailsResult> => {
@@ -57,12 +58,13 @@ export function registerBrowserPasswordsEntryHandlers(): void {
         return { ok: false, reason: 'unavailable' }
       }
       return { ok: true, password: password.value, note: note.value }
-    }
+    },
+    ipc
   )
 
   handleBrowserPasswordsChannel(
     'browserPasswords:copyPassword',
-    async (event, raw): Promise<BrowserPasswordCopyResult> => {
+    async (event, raw): Promise<BrowserPasswordProtectedActionResult> => {
       const request = readBrowserPasswordsVaultRequest(event, raw)
       const entryId = request ? text(request.args.entryId) : ''
       if (!request || !entryId) {
@@ -76,15 +78,18 @@ export function registerBrowserPasswordsEntryHandlers(): void {
         return { ok: false, reason: password.reason === 'not-found' ? 'not-found' : 'unavailable' }
       }
       const copied = password.value
-      clipboard.writeText(copied)
+      await clipboard.writeText(copied)
       setTimeout(() => {
         // Why compare first: never wipe something the user copied afterwards.
-        if (clipboard.readText() === copied) {
-          clipboard.clear()
-        }
+        void clipboard.readText().then((current) => {
+          if (current === copied) {
+            clipboard.clear()
+          }
+        })
       }, CLIPBOARD_CLEAR_MS).unref?.()
       return { ok: true }
-    }
+    },
+    ipc
   )
 
   handleBrowserPasswordsChannel(
@@ -108,7 +113,8 @@ export function registerBrowserPasswordsEntryHandlers(): void {
       return editFailure(
         added.ok && note ? request.vault.updateNote(added.value.entry.id, note) : added
       )
-    }
+    },
+    ipc
   )
 
   handleBrowserPasswordsChannel(
@@ -132,37 +138,53 @@ export function registerBrowserPasswordsEntryHandlers(): void {
         }
       }
       return { ok: true }
-    }
+    },
+    ipc
   )
 
-  handleBrowserPasswordsChannel('browserPasswords:deleteEntry', (event, raw): boolean => {
-    const request = readBrowserPasswordsVaultRequest(event, raw)
-    const entryId = request ? text(request.args.entryId) : ''
-    return Boolean(request && entryId && request.vault.remove(entryId).ok)
-  })
+  handleBrowserPasswordsChannel(
+    'browserPasswords:deleteEntry',
+    (event, raw): boolean => {
+      const request = readBrowserPasswordsVaultRequest(event, raw)
+      const entryId = request ? text(request.args.entryId) : ''
+      return Boolean(request && entryId && request.vault.remove(entryId).ok)
+    },
+    ipc
+  )
 
   handleBrowserPasswordsChannel(
     'browserPasswords:deleteAll',
-    async (event, raw): Promise<boolean> => {
+    async (event, raw): Promise<BrowserPasswordProtectedActionResult> => {
       const request = readBrowserPasswordsVaultRequest(event, raw)
       if (!request) {
-        return false
+        return { ok: false, reason: 'unavailable' }
       }
       if (!(await confirmBrowserPasswordOwner('delete all saved passwords', { always: true }))) {
-        return false
+        return { ok: false, reason: 'auth-failed' }
       }
       return deleteBrowserPasswordVault(request.vault).ok
-    }
+        ? { ok: true }
+        : { ok: false, reason: 'unavailable' }
+    },
+    ipc
   )
 
-  handleBrowserPasswordsChannel('browserPasswords:listNever', (event, raw): string[] | null => {
-    const listed = readBrowserPasswordsVaultRequest(event, raw)?.vault.listNever()
-    return listed?.ok ? listed.value : null
-  })
+  handleBrowserPasswordsChannel(
+    'browserPasswords:listNever',
+    (event, raw): string[] | null => {
+      const listed = readBrowserPasswordsVaultRequest(event, raw)?.vault.listNever()
+      return listed?.ok ? listed.value : null
+    },
+    ipc
+  )
 
-  handleBrowserPasswordsChannel('browserPasswords:removeNever', (event, raw): boolean => {
-    const request = readBrowserPasswordsVaultRequest(event, raw)
-    const origin = request ? toBrowserPasswordOrigin(text(request.args.origin)) : null
-    return Boolean(request && origin && request.vault.removeNever(origin).ok)
-  })
+  handleBrowserPasswordsChannel(
+    'browserPasswords:removeNever',
+    (event, raw): boolean => {
+      const request = readBrowserPasswordsVaultRequest(event, raw)
+      const origin = request ? toBrowserPasswordOrigin(text(request.args.origin)) : null
+      return Boolean(request && origin && request.vault.removeNever(origin).ok)
+    },
+    ipc
+  )
 }

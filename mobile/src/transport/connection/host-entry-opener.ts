@@ -1,18 +1,19 @@
 import { attachPushRegistration } from '../../notifications/push-registration'
-import { recordHostDescriptorFromStatus } from '../hosts/host-descriptor-recorder'
+import { recordHostDescriptorFromStatus } from '../../host-descriptors/host-descriptor-recorder'
 import { startRuntimeStatusProbe } from './runtime-status-probe'
 import {
   connectionLogStore,
   recordConnectionClientSessionStart
 } from '../../diagnostics/connection/persisted-connection-log-store'
-import { loadHosts } from '../hosts/host-store'
+import { loadHosts } from '../../host-catalog/host-store'
 import { openHostLogicalClient } from './host-logical-client'
 import type { HostClientOpenRegistry } from './host-client-open-registry'
 import type { HostOpenRetryScheduler } from './host-open-retry-scheduler'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 import type { ConnectionState } from './connection-state'
-import type { HostProfile } from '../hosts/host-profile'
+import type { HostProfile } from '../../host-catalog/host-profile'
+import { clientIdForStoredToken } from '../../host-credentials/mobile-device-key'
 
 export type HostClientStoreEntry = {
   client: RpcClient
@@ -28,12 +29,18 @@ type HostEntryOpenerState = {
   pendingOpens: HostClientOpenRegistry
   pendingAcquisitions: Map<string, number>
   primedHosts: Map<string, HostProfile>
+  previouslyConnectedHosts: Set<string>
   retryScheduler: HostOpenRetryScheduler
   notifyHostState: (hostId: string, state: ConnectionState) => void
   notifyAllHosts: () => void
 }
 
 type HostOpenFailureCategory = 'catalog-unavailable' | 'host-not-found' | 'client-construction'
+
+// The host names a key-authenticated socket by its device id, whatever token string is stored.
+function hostClientIdOf(client: RpcClient, deviceToken: string): string {
+  return client.getAuthenticatedDeviceKeyId?.() ?? clientIdForStoredToken(deviceToken)
+}
 
 export async function openHostClientEntry(
   state: HostEntryOpenerState,
@@ -108,7 +115,9 @@ export async function openHostClientEntry(
     let client: RpcClient
     try {
       recordConnectionClientSessionStart(hostId)
-      client = openHostLogicalClient(host, (entry) => connectionLogStore.append(hostId, entry))
+      client = openHostLogicalClient(host, (entry) => connectionLogStore.append(hostId, entry), {
+        previouslyConnected: state.previouslyConnectedHosts.has(hostId)
+      })
     } catch {
       failCurrentOpen('client-construction')
       return null
@@ -117,6 +126,7 @@ export async function openHostClientEntry(
       client.close()
       return state.store.get(hostId) ?? null
     }
+    const { deviceToken } = host
     let detachPushRegistration: (() => void) | null = null
     const syncPushRegistration = (next: ConnectionState): void => {
       if (next === 'connected') {
@@ -145,6 +155,10 @@ export async function openHostClientEntry(
       if (!current) {
         return
       }
+      if (next === 'connected') {
+        state.previouslyConnectedHosts.add(hostId)
+        current.clientId = hostClientIdOf(client, deviceToken)
+      }
       syncPushRegistration(next)
       syncDescriptorProbe(next)
       current.state = next
@@ -160,7 +174,7 @@ export async function openHostClientEntry(
       }) ?? (() => {})
     const entry: HostClientStoreEntry = {
       client,
-      clientId: host.deviceToken,
+      clientId: hostClientIdOf(client, deviceToken),
       state: client.getState(),
       refCount: state.pendingAcquisitions.get(hostId) ?? 0,
       unsubState: () => {
@@ -172,8 +186,13 @@ export async function openHostClientEntry(
       },
       unsubConnectionPath
     }
+    // A Retry press with no holder dials once; timed retries need a screen holding the host.
+    client.setHeld?.(entry.refCount > 0)
     state.pendingAcquisitions.delete(hostId)
     state.store.set(hostId, entry)
+    if (entry.state === 'connected') {
+      state.previouslyConnectedHosts.add(hostId)
+    }
     syncPushRegistration(entry.state)
     syncDescriptorProbe(entry.state)
     settle()

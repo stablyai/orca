@@ -5,26 +5,35 @@ import {
   NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS,
   buildNativeChatVisualDocument,
   nativeChatVisualPingMessage,
+  newNativeChatVisualChannel,
   nativeChatVisualThemeMessage,
   readNativeChatVisualFrameMessage,
   readNativeChatVisualPong
-} from '../../../../../../shared/native-chat/native-chat-visual-shell'
+} from '../../../../../../shared/native-chat/visuals/native-chat-visual-shell'
 import type { NativeChatVisualDocument } from './native-chat-visual-read-client'
-import { createNativeChatVisualHeightGovernor } from '../../../../../../shared/native-chat/native-chat-visual-height-governor'
+import { createNativeChatVisualHeightGovernor } from '../../../../../../shared/native-chat/visuals/native-chat-visual-height-governor'
 import type { ReaderGesture } from '../../viewport/scroll/native-chat-autoscroll'
 import { useNativeChatVisualTheme } from './use-native-chat-visual-theme'
-import { useWebviewDragPassthroughActive } from '../../../browser-pane/host-guest/use-webview-drag-passthrough-active'
+import { useWebviewDragPassthroughActive } from '../../../browser-pane/host-guest/drag/use-webview-drag-passthrough-active'
 
 /** Height reserved before a visual reports its own, so the reply below does not jump far. */
 export const NATIVE_CHAT_VISUAL_RESERVED_HEIGHT = 160
+const KEPT_VISUAL_HEIGHTS = 64
+const keptVisualHeights = new Map<string, number>()
+
+function rememberVisualHeight(revision: string, height: number): void {
+  keptVisualHeights.delete(revision)
+  keptVisualHeights.set(revision, height)
+  while (keptVisualHeights.size > KEPT_VISUAL_HEIGHTS) {
+    const oldest = keptVisualHeights.keys().next().value
+    if (oldest === undefined) {
+      break
+    }
+    keptVisualHeights.delete(oldest)
+  }
+}
 // Allow one link per Chromium activation window so one click cannot open multiple pages.
 const LINK_COOLDOWN_MS = 5_000
-
-function newChannel(): string {
-  const bytes = new Uint8Array(16)
-  crypto.getRandomValues(bytes)
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-}
 
 /** Use an opaque script-only frame and restyle in place; unanswered later loads retire it as a tripwire, not a security boundary. */
 export function NativeChatVisualFrame({
@@ -49,29 +58,44 @@ export function NativeChatVisualFrame({
   // The latest theme for the next document build and the load-time post, without rebuilding on it.
   const themeRef = useRef(theme)
   const onReaderGestureRef = useRef(onReaderGesture)
+  const revisionRef = useRef(visual.revision)
   useLayoutEffect(() => {
     themeRef.current = theme
     onReaderGestureRef.current = onReaderGesture
-  }, [onReaderGesture, theme])
-  const [height, setHeight] = useState(NATIVE_CHAT_VISUAL_RESERVED_HEIGHT)
+    revisionRef.current = visual.revision
+  }, [onReaderGesture, theme, visual.revision])
+  const [height, setHeight] = useState(
+    () => keptVisualHeights.get(visual.revision) ?? NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
+  )
   const loadsRef = useRef(0)
   // The latest later load still awaiting an answer, and the timer that retires the frame.
   const unansweredRef = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null)
 
+  // Fail closed: only visuals explicitly verified to have no host-resolved local images get CDN access.
+  const allowExternalOrigins = visual.hasLocalImages === false
+  const staticLinksRef = useRef(visual.staticLinks)
+  const allowExternalOriginsRef = useRef(allowExternalOrigins)
+  useLayoutEffect(() => {
+    staticLinksRef.current = visual.staticLinks
+    allowExternalOriginsRef.current = allowExternalOrigins
+  }, [allowExternalOrigins, visual.staticLinks])
+
   // Built once per revision: the theme at build time paints first, later themes arrive by message.
   const built = useMemo(() => {
-    const channel = newChannel()
+    const channel = newNativeChatVisualChannel()
     return {
       channel,
       srcDoc: buildNativeChatVisualDocument({
         html: visual.html,
         channel,
-        theme: themeRef.current
+        theme: themeRef.current,
+        allowExternalOrigins
       })
     }
-  }, [visual.html])
+  }, [allowExternalOrigins, visual.html])
 
   useEffect(() => {
+    const frame = frameRef.current
     loadsRef.current = 0
     const governor = createNativeChatVisualHeightGovernor()
     let deferred: ReturnType<typeof setTimeout> | null = null
@@ -84,13 +108,13 @@ export function NativeChatVisualFrame({
       }
       const decision = governor.decide(latestReported, performance.now())
       if (decision.kind === 'apply') {
+        rememberVisualHeight(revisionRef.current, decision.height)
         setHeight(decision.height)
       } else if (decision.kind === 'defer') {
         deferred = setTimeout(applyHeight, decision.retryInMs)
       }
     }
     const onMessage = (event: MessageEvent): void => {
-      const frame = frameRef.current
       if (!frame || event.source !== frame.contentWindow) {
         return
       }
@@ -122,6 +146,11 @@ export function NativeChatVisualFrame({
         return
       }
       // Require recent input in this focused frame; this blocks load-time opens but cannot prove the gesture named this link.
+      // When isolated, restrict opens to static <a href> URLs from the pre-inlining HTML to prevent forged dynamic URLs
+      // (static-anchor selection still requires a user gesture and opens a visible system browser tab).
+      if (!allowExternalOriginsRef.current && !staticLinksRef.current?.has(message.url)) {
+        return
+      }
       const now = performance.now()
       if (
         window.document.activeElement !== frame ||
@@ -142,7 +171,7 @@ export function NativeChatVisualFrame({
     }
   }, [built.channel])
 
-  // A frame rebuilt for a new revision, or unmounted, owes no answer.
+  // A frame rebuilt for a new revision, hidden, or unmounted owes no answer.
   useEffect(
     () => () => {
       if (unansweredRef.current) {
@@ -178,9 +207,9 @@ export function NativeChatVisualFrame({
           colorScheme: theme.colorScheme,
           pointerEvents: dragPassthrough ? 'none' : undefined
         }}
-        onLoad={() => {
+        onLoad={(event) => {
           loadsRef.current += 1
-          const frameWindow = frameRef.current?.contentWindow
+          const frameWindow = event.currentTarget.contentWindow
           if (loadsRef.current > 1) {
             // A tripwire for a frame gone blank or to another page (WebKit also loads on `#x`).
             if (unansweredRef.current) {

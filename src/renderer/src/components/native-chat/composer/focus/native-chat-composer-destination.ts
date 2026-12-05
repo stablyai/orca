@@ -6,9 +6,11 @@ import {
 import type { NativeChatComposerHandle } from '../native-chat-composer-types'
 
 type Destination = {
+  root: HTMLElement
   handle: { current: NativeChatComposerHandle | null }
   active: number
   primary: boolean
+  scopeKey?: string
 }
 const destinations = new WeakMap<HTMLElement, Destination>()
 const descendants = new WeakMap<HTMLElement, Set<Destination>>()
@@ -23,10 +25,12 @@ export function registerNativeChatComposerDestination(
   scopeKey?: string
 ): () => void {
   const previous = destinations.get(root)
-  const entry = {
+  const entry: Destination = {
+    root,
     handle,
     active: 0,
-    primary
+    primary,
+    ...(scopeKey ? { scopeKey } : {})
   }
   destinations.set(root, entry)
   const destination = scopeKey ? captureLaunchDraftDestination(scopeKey) : undefined
@@ -72,19 +76,37 @@ export function registerNativeChatComposerDestination(
   }
 }
 
+/** The chat's own message box under `root`, never a queued-message editor; null while it is not shown. */
+export function nativeChatPrimaryComposer(
+  root: HTMLElement | null
+): { scopeKey: string; handle: NativeChatComposerHandle } | null {
+  for (const entry of (root ? descendants.get(root) : undefined) ?? []) {
+    const handle = entry.handle.current
+    // Not while a question card hides it: Reply then does nothing.
+    if (entry.primary && entry.scopeKey && handle && !entry.root.closest('[hidden], [inert]')) {
+      return { scopeKey: entry.scopeKey, handle }
+    }
+  }
+  return null
+}
+
 export function nativeChatComposerDestination(
   root: HTMLElement | null,
   fallback: NativeChatComposerHandle | null
 ): NativeChatComposerHandle | null {
-  return selectDestination((root ? descendants.get(root) : undefined) ?? []) ?? fallback
+  return selectDestination(root ? descendants.get(root) : undefined, true) ?? fallback
 }
 
-function selectDestination(entries: Iterable<Destination>): NativeChatComposerHandle | null {
+function selectDestination(
+  entries: Iterable<Destination> = [],
+  shownOnly = false
+): NativeChatComposerHandle | null {
   let selected: Destination | undefined
   let handle: NativeChatComposerHandle | null = null
   for (const entry of entries) {
     const current = entry.handle.current
-    if (!current) {
+    // A composer hidden behind a question card keeps its draft but must not take its keys or paste.
+    if (!current || (shownOnly && entry.root.closest('[hidden], [inert]'))) {
       continue
     }
     if (

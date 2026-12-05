@@ -1,8 +1,10 @@
 import type { SpawnOptions as NodeSpawnOptions } from 'node:child_process'
 import { buildWindowsCmdShimCommandLine, isCmdInterpretedProgram } from './windows-command-line'
 import { resolveWindowsCmdShim } from './windows-cmd-shim-resolution'
+import { resolveWindowsPathExecutable } from './windows-path-executable'
 import type { ProcessSpec } from './process-spec'
 import { assertWslDistroAllowed } from './wsl-distro-allowlist'
+import { assertWslNotLatchedAbsent } from './wsl-not-installed-latch'
 
 export type ResolvedSpawn = {
   file: string
@@ -13,6 +15,7 @@ export type ResolvedSpawn = {
 /** Host-independent for Windows tests; recognized shim I/O failures fall back to cmd.exe. */
 export function resolveSpawn(spec: ProcessSpec, platform: NodeJS.Platform): ResolvedSpawn {
   const args = spec.args ?? []
+  assertWslNotLatchedAbsent(spec.program)
   assertWslDistroAllowed(spec.program, args)
   const base: NodeSpawnOptions = {
     cwd: spec.cwd,
@@ -28,12 +31,14 @@ export function resolveSpawn(spec: ProcessSpec, platform: NodeJS.Platform): Reso
     ...(spec.terminationBarrier && platform !== 'win32' ? { detached: true } : {})
   }
 
-  if (platform !== 'win32' || !isCmdInterpretedProgram(spec.program)) {
-    return { file: spec.program, args, options: base }
+  const program = resolveWindowsPathExecutable(spec.program, spec.env ?? process.env, platform)
+
+  if (platform !== 'win32' || !isCmdInterpretedProgram(program)) {
+    return { file: program, args, options: base }
   }
 
   // Direct shim resolution avoids cmd escaping, EDR obfuscation flags, and multiline-argument limits.
-  const shim = resolveWindowsCmdShim(spec.program, spec.env ?? process.env)
+  const shim = resolveWindowsCmdShim(program, spec.env ?? process.env)
   if (shim) {
     return {
       file: shim.program,
@@ -51,7 +56,7 @@ export function resolveSpawn(spec: ProcessSpec, platform: NodeJS.Platform): Reso
   const comSpec = spec.env?.ComSpec ?? process.env.ComSpec ?? 'cmd.exe'
   return {
     file: comSpec,
-    args: [buildWindowsCmdShimCommandLine(spec.program, args)],
+    args: [buildWindowsCmdShimCommandLine(program, args)],
     options: { ...base, windowsVerbatimArguments: true }
   }
 }

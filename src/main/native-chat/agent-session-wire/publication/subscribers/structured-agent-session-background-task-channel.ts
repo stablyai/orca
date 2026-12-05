@@ -6,12 +6,13 @@ import type {
   AgentSessionHistoryRequest,
   AgentSessionHistoryResult
 } from '../../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agent-session/agent-session-background-task-wire'
+import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import { structuredChildWorkLegacyTasks } from '../../../../../shared/agent-session/structured-agent-session-child-work-legacy'
+import { structuredChildWorkLegacyTasks } from '../../../../../shared/agent-session/background-tasks/structured-agent-session-child-work-legacy'
 import { structuredRunningChildWork } from '../../../../../shared/agent-status/child-work/agent-child-work-listing'
 import { readStructuredAgentSessionHistoryResult } from '../history/structured-agent-session-history-result'
-import { hostStructuredAgentSessionCurrentWork } from '../../observations/structured-agent-session-host-current-work'
+import { captureJournalFrame, captureRequestFrame } from './agent-session-subscriber-frame-capture'
+import type { StructuredAgentSessionClientDelivery } from './structured-agent-session-client-delivery'
 import type { AgentSessionHistoryScope } from '../history/agent-session-history-page'
 import type { HistoryReader } from '../history/agent-session-history-page-bounds'
 import type { AgentSessionSubscribers } from './structured-agent-session-subscribers'
@@ -22,6 +23,14 @@ import type {
   StructuredAgentSessionHostSession
 } from '../../host/structured-agent-session-host-types'
 import { structuredAgentSessionConversationFence } from '../../host/structured-agent-session-provider-child'
+import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../history/agent-session-history-page-bounds'
+import {
+  commandDetailTupleOf,
+  type AgentSessionCommandDetailTuple
+} from '../../../../../shared/agent-session/background-tasks/agent-session-command-details'
+import type { StructuredCommandDetailRecord } from '../../observations/structured-agent-session-status-ownership'
+import { eligibleStructuredCommandDetail } from '../../command-details/structured-command-detail-eligibility'
+import type { BackgroundTaskLaneRead } from './agent-session-subscriber-frame-fields'
 
 /** Derive modern/legacy rosters from child records; null hides the strip only when no known/unlisted work remains. */
 export class StructuredAgentSessionBackgroundTaskChannel {
@@ -33,15 +42,66 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     private readonly conversation: (
       sessionId: string
     ) => Promise<StructuredAgentSessionHostSession>,
-    private readonly readChildWork: (sessionId: string) => AgentChildWorkView[] | undefined,
-    private readonly childWorkIncomplete: (sessionId: string) => boolean = () => false
-  ) {}
+    private readonly currentWork: StructuredAgentSessionClientDelivery['readCurrentWork'],
+    private readonly childWork: {
+      readChildWork: (sessionId: string) => AgentChildWorkView[] | undefined
+      childWorkIncomplete?: (sessionId: string) => boolean
+      readCommandDetail?: (
+        sessionId: string,
+        childWorkId: string
+      ) => StructuredCommandDetailRecord | null
+    }
+  ) {
+    subscribers.hooks.readBackgroundTaskLane = this.laneRead
+    this.stopRecordWakes = deps.store.onRecordsChanged?.(this.recordsChanged) ?? (() => {})
+  }
+
+  private readonly stopRecordWakes: () => void
+
+  /** Owner, lease and handle commits can withdraw an open command's authority with no child or
+   *  journal event: wake the readers holding credit for it. */
+  private readonly recordsChanged = (sessionIds: readonly string[]): void => {
+    for (const sessionId of sessionIds) {
+      this.publish(sessionId, true)
+    }
+  }
+
+  dispose(): void {
+    this.stopRecordWakes()
+  }
+
+  private readChildWork(sessionId: string): AgentChildWorkView[] | undefined {
+    return this.childWork.readChildWork(sessionId)
+  }
+
+  private childWorkIncomplete(sessionId: string): boolean {
+    return this.childWork.childWorkIncomplete?.(sessionId) ?? false
+  }
 
   handoffStatus = (sessionId: string) => structuredAgentSessionOwnerStatus(this.deps, sessionId)
 
-  /** Full reduction: absence from a bounded page cannot prove a revised/tombstoned item is absent. */
-  journalSnapshot = async (sessionId: string) =>
-    (await this.conversation(sessionId)).journal.snapshot()
+  forkBoundary = async (
+    sessionId: string,
+    itemId: string,
+    inheritedAnchor: string | undefined,
+    compareSubmissions: boolean
+  ) =>
+    (await this.conversation(sessionId)).journal.reads.forkBoundary(
+      itemId,
+      inheritedAnchor,
+      compareSubmissions
+    )
+
+  savedContent = async (sessionId: string) =>
+    (await this.conversation(sessionId)).journal.reads.savedContent()
+
+  historyItem = async (sessionId: string, itemId: string) =>
+    (await this.conversation(sessionId)).journal.reads.itemDetail(itemId)
+
+  conversationOutline = async (sessionId: string) =>
+    (await this.conversation(sessionId)).journal.reads.conversationOutline(
+      HISTORY_PAGE_CONTENT_BUDGET_BYTES
+    )
 
   async history(
     request: AgentSessionHistoryRequest,
@@ -50,22 +110,26 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     replaceNormalizedHistory = true
   ): Promise<AgentSessionHistoryResult> {
     const journal = (await this.conversation(request.sessionId)).journal
-    const work = hostStructuredAgentSessionCurrentWork(
-      { store: this.deps.store, sessions: this.sessions },
-      request.sessionId
+    const { result, queue: captured } = await captureRequestFrame(journal, () =>
+      readStructuredAgentSessionHistoryResult({
+        journal,
+        record: this.deps.store.getConversation(request.sessionId),
+        forkMarker: readForkMarker(this.deps.store, request.sessionId),
+        request,
+        scope,
+        reader,
+        replaceNormalizedHistory,
+        capture: (rows) =>
+          captureJournalFrame(
+            this.subscribers.frameHooks(request.sessionId, journal),
+            request.sessionId,
+            journal,
+            rows
+          )
+      })
     )
-    const result = readStructuredAgentSessionHistoryResult({
-      journal,
-      record: this.deps.store.getConversation(request.sessionId),
-      forkMarker: readForkMarker(this.deps.store, request.sessionId),
-      request,
-      scope,
-      reader,
-      replaceNormalizedHistory,
-      ...(work ? { work } : {})
-    })
+    const queue = captured?.value
     const backgroundTasks = this.read(request.sessionId)
-    const queue = this.subscribers.readQueuePublication(request.sessionId)
     const hostNow = this.deps.now?.() ?? Date.now()
     return {
       ...result,
@@ -87,10 +151,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
 
   async currentRequests(request: AgentSessionCurrentRequestsRead) {
     await this.conversation(request.sessionId)
-    const work = hostStructuredAgentSessionCurrentWork(
-      { store: this.deps.store, sessions: this.sessions },
-      request.sessionId
-    )
+    const work = await this.currentWork(request.sessionId)
     if (!work) {
       throw new Error('Current requests unavailable')
     }
@@ -106,34 +167,92 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     })
   }
 
-  publish(sessionId: string): void {
+  /** With the conversation gone, credited readers still get an availability-only replacement;
+   *  nothing reopens, installs or attaches it. */
+  publish(sessionId: string, creditedOnly = false): void {
+    this.subscribers.republishBackgroundTasks(
+      sessionId,
+      creditedOnly || !this.sessions.get(sessionId)
+    )
+  }
+
+  /** One synchronous read of fence and state, decided when the lane entry runs. */
+  laneRead = (sessionId: string): BackgroundTaskLaneRead => {
+    const fence = structuredAgentSessionConversationFence(this.deps.store, sessionId)
     if (this.sessions.get(sessionId)) {
-      this.subscribers.republishBackgroundTasks(
-        sessionId,
-        structuredAgentSessionConversationFence(this.deps.store, sessionId)
-      )
+      return { kind: 'roster', fence, state: this.read(sessionId) }
     }
+    const detail = this.commandDetailReader(sessionId)
+    return {
+      kind: 'availability',
+      fence,
+      keep: (tuples) => tuples.filter((tuple) => detail(tuple) !== null)
+    }
+  }
+
+  /** The exact command for one listed tuple, or null; the RPC and availability share it. */
+  commandDetail(sessionId: string, tuple: AgentSessionCommandDetailTuple): string | null {
+    return this.commandDetailReader(sessionId)(tuple)
+  }
+
+  /** Membership and owner authority are sampled at most once per synchronous read, on its first
+   *  tuple, and reused for the rest; the next read samples again. Nothing is cached across reads. */
+  private commandDetailReader(
+    sessionId: string
+  ): (tuple: AgentSessionCommandDetailTuple) => string | null {
+    let sample:
+      | Pick<
+          Parameters<typeof eligibleStructuredCommandDetail>[0],
+          'conversation' | 'membershipCurrent'
+        >
+      | undefined
+    return (tuple) => {
+      sample ??= {
+        membershipCurrent: this.deps.sessionMembershipCurrent?.(sessionId) ?? true,
+        conversation: this.deps.store.getConversation(sessionId)
+      }
+      return eligibleStructuredCommandDetail({
+        ...sample,
+        detail: this.childWork.readCommandDetail?.(sessionId, tuple.childWorkId) ?? null,
+        tuple
+      })
+    }
+  }
+
+  private commandDetailsAvailable(
+    sessionId: string,
+    views: readonly AgentChildWorkView[]
+  ): AgentSessionCommandDetailTuple[] {
+    const detail = this.commandDetailReader(sessionId)
+    return views
+      .filter((view) => view.kind === 'command')
+      .map(commandDetailTupleOf)
+      .filter((tuple) => detail(tuple) !== null)
   }
 
   /** Child records define the roster even after the provider releases the session. */
   read(sessionId: string): AgentSessionBackgroundTaskState | null {
     const session = this.sessions.get(sessionId)
+    const workerDock = this.deps.readWorkerDockPresence?.(sessionId)
     const views = structuredRunningChildWork((session && this.readChildWork(sessionId)) ?? [])
     // Untracked work still needs a visible Stop.
     const incomplete = this.childWorkIncomplete(sessionId)
-    if (!session || (views.length === 0 && !incomplete)) {
+    if (!session || (views.length === 0 && !incomplete && !workerDock)) {
       return null
     }
     const stops = this.deps.adapter.backgroundTaskStops?.(sessionId)
     const { tasks, settledTasks } = structuredChildWorkLegacyTasks(views, session.params.provider)
+    const commandDetailsAvailable = this.commandDetailsAvailable(sessionId, views)
     return {
       state: 'monitoring',
+      ...(workerDock ? { workerDock } : {}),
       ...(tasks ? { tasks } : {}),
       ...(settledTasks ? { settledTasks } : {}),
       ...(stops?.supportsTaskStop ? { supportsTaskStop: true } : {}),
       ...(stops?.supportsStopAll ? {} : { supportsStopAll: false }),
       children: views,
-      ...(incomplete ? { incomplete: true } : {})
+      ...(incomplete ? { incomplete: true } : {}),
+      ...(commandDetailsAvailable.length > 0 ? { commandDetailsAvailable } : {})
     }
   }
 }

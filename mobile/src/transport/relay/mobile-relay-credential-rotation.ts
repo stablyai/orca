@@ -6,12 +6,12 @@ import type {
 import {
   MobileRelayCredentialBundleSchema,
   type MobileRelayCredentialBundle
-} from '../hosts/mobile-relay-credential-bundle'
-import { hashMobileRelayCredential } from './mobile-relay-credential-hash'
+} from '../../host-credentials/mobile-relay-credential-bundle'
 import {
-  relayCredentialProvision,
-  relayPairingEndpointsRead
-} from '../../pairing/mobile-relay-pairing-operations'
+  hashRelayCredential,
+  mintRelayCredential
+} from '../../../../src/shared/remote-runtime/relay/relay-credential-hash'
+import { installRelayResumeCredential } from '../../../../src/shared/remote-runtime/relay/client/relay-resume-credential'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 
 const CREDENTIAL_ROTATION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
@@ -30,12 +30,10 @@ export async function rotateMobileRelayCredential(args: {
   let bundle = args.bundle
   if (!bundle.pending) {
     const randomBytes = args.randomBytes ?? ExpoCrypto.getRandomBytes
-    const token = encodeBase64Url(randomBytes(32))
     bundle = MobileRelayCredentialBundleSchema.parse({
       ...bundle,
       pending: {
-        token,
-        hash: hashMobileRelayCredential(token),
+        ...mintRelayCredential(randomBytes),
         reqId: `rotate-${encodeBase64Url(randomBytes(16))}`
       }
     })
@@ -47,26 +45,11 @@ export async function rotateMobileRelayCredential(args: {
   if (!pending) {
     throw new Error('relay credential rotation pending state missing')
   }
-  let endpoints = await getEndpoints(args.client, pending.reqId)
-  if (endpoints.installStatus?.state !== 'committed') {
-    const installReply = await relayCredentialProvision.request(args.client, {
-      reqId: pending.reqId,
-      newResumeTokenHash: pending.hash,
-      expectedCurrentHash: bundle.current.hash
-    })
-    const installed = relayCredentialProvision.interpret(installReply)
-    endpoints = await getEndpoints(args.client, pending.reqId)
-    if (
-      endpoints.installStatus?.state !== 'committed' ||
-      JSON.stringify(endpoints.installStatus.result) !== JSON.stringify(installed)
-    ) {
-      throw new Error('relay credential rotation was not authoritatively committed')
-    }
-  }
-  if (!endpoints.relay || endpoints.installStatus?.state !== 'committed') {
-    throw new Error('relay credential rotation endpoint state missing')
-  }
-  const installed = endpoints.installStatus.result
+  const { installed, relay } = await installRelayResumeCredential(
+    args.client,
+    pending,
+    bundle.current.hash
+  )
   const next = MobileRelayCredentialBundleSchema.parse({
     ...bundle,
     current: {
@@ -81,7 +64,7 @@ export async function rotateMobileRelayCredential(args: {
     pending: undefined
   })
   await args.writeBundle(next)
-  return { bundle: next, relay: endpoints.relay }
+  return { bundle: next, relay }
 }
 
 export function mobileRelayCredentialNeedsRotation(
@@ -89,8 +72,7 @@ export function mobileRelayCredentialNeedsRotation(
   now: number
 ): boolean {
   // Repair pre-release decoded-byte hashes over authenticated direct connectivity using the stored hash.
-  const malformedCurrentHash =
-    bundle.current.hash !== hashMobileRelayCredential(bundle.current.token)
+  const malformedCurrentHash = bundle.current.hash !== hashRelayCredential(bundle.current.token)
   return (
     Boolean(bundle.pending) ||
     malformedCurrentHash ||
@@ -98,11 +80,44 @@ export function mobileRelayCredentialNeedsRotation(
   )
 }
 
+// A committed install can only follow `expectedCurrentHash`, so the relay numbered it current + 1.
+// The relay alone knows its expiry; the lease stays dialable until the relay answers, and a refused one only
+// retries on the slow credential reprobe.
+export function pendingRelayCredentialLease(
+  bundle: MobileRelayCredentialBundle
+): MobileRelayCredentialBundle['current'] | null {
+  if (!bundle.pending) {
+    return null
+  }
+  return {
+    token: bundle.pending.token,
+    hash: bundle.pending.hash,
+    version: bundle.current.version + 1,
+    expiresAt: Number.MAX_SAFE_INTEGER
+  }
+}
+
 export function applyResumeConfirmation(
   bundle: MobileRelayCredentialBundle,
   usedCredentialVersion: number,
   confirmation: DeviceResumeConfirmed
 ): MobileRelayCredentialBundle {
+  const pending = pendingRelayCredentialLease(bundle)
+  const usedPendingOrCurrent =
+    usedCredentialVersion ===
+    (confirmation.acceptedAs === 'current' ? pending?.version : bundle.current.version)
+  if (pending && confirmation.currentVersion === pending.version && usedPendingOrCurrent) {
+    // The relay names pending's version as current, so a rotation committed but its reply was lost.
+    // Adopt it as direct reconciliation would; resumeExpiresAt is always the relay's current expiry.
+    return MobileRelayCredentialBundleSchema.parse({
+      ...bundle,
+      current: { ...pending, expiresAt: confirmation.resumeExpiresAt },
+      grace: confirmation.graceExpiresAt
+        ? { ...bundle.current, expiresAt: confirmation.graceExpiresAt }
+        : undefined,
+      pending: undefined
+    })
+  }
   if (
     confirmation.acceptedAs === 'current' &&
     confirmation.renewed &&
@@ -150,11 +165,6 @@ export async function persistResumeConfirmation(args: {
       ? null
       : (confirmation?.resumeExpiresAt ?? args.session.getResumeExpiresAt())
   return { bundle, leaseExpiry }
-}
-
-async function getEndpoints(client: RpcClient, installReqId: string) {
-  const reply = await relayPairingEndpointsRead.request(client, { installReqId })
-  return relayPairingEndpointsRead.interpret(reply)
 }
 
 function encodeBase64Url(value: Uint8Array): string {

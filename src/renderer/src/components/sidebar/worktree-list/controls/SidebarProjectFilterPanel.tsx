@@ -10,23 +10,38 @@ import {
   CommandList
 } from '@/components/ui/command'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
-import { searchRepos } from '@/lib/repo-search'
-import type { Repo } from '../../../../../../shared/repo-types'
+import {
+  indexOfRepoSearchText,
+  searchRepos,
+  toRepoSearchQuery,
+  type RepoSearchQuery
+} from '@/lib/workspace/catalog/repo-search'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { useTranslate } from '@/i18n/use-translate'
 
+// cmdk calls the filter once per row with the same search; prepare the query once per search string.
+let lastSearch: { search: string; query: RepoSearchQuery } | null = null
+
+function prepareProjectSearch(search: string): RepoSearchQuery {
+  if (lastSearch?.search !== search) {
+    lastSearch = { search, query: toRepoSearchQuery(search) }
+  }
+  return lastSearch.query
+}
+
 function projectCommandFilter(_value: string, search: string, keywords?: string[]): number {
-  const query = search.trim().toLowerCase()
-  if (!query) {
+  const query = prepareProjectSearch(search)
+  if (!query.lower) {
     return 1
   }
 
   const [displayName = '', path = ''] = keywords ?? []
-  const displayNameIndex = displayName.toLowerCase().indexOf(query)
+  const displayNameIndex = indexOfRepoSearchText(displayName, query)
   if (displayNameIndex !== -1) {
     return 2 + 1 / (displayNameIndex + 1)
   }
 
-  const pathIndex = path.toLowerCase().indexOf(query)
+  const pathIndex = indexOfRepoSearchText(path, query)
   if (pathIndex !== -1) {
     return 1 + 1 / (pathIndex + 1)
   }
@@ -170,6 +185,7 @@ export function SidebarProjectFilterPanel({
               <RepoBadgeLabel
                 name={repo.displayName}
                 color={repo.badgeColor}
+                repo={repo}
                 className="max-w-full"
               />
               {repo.connectionId && (
@@ -209,8 +225,8 @@ function SelectedProjectPills({
           <RepoBadgeLabel
             name={repo.displayName}
             color={repo.badgeColor}
+            repo={repo}
             className="max-w-[8rem]"
-            badgeClassName="size-1.5"
           />
           <Button
             type="button"

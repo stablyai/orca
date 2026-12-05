@@ -2,11 +2,12 @@ import {
   BASH_SHELL_LIFECYCLE_INIT,
   BASH_SHELL_LIFECYCLE_EMITTER
 } from '../../bash-shell-lifecycle-integration'
+import { BASH_CWD_REPORT_BLOCK } from '../../pty/shell-startup/shell-cwd-report'
 import { getPosixOmpShellWrapper } from '../../pty/shell-startup/omp-shell-wrapper'
-import { ORCA_CLI_POSIX_PATH_RESTORE } from '../../../shared/orca-cli-shell-path'
-import { MANAGED_DATA_ACCOUNT_POSIX_RESTORE } from '../../../shared/managed-data-account-shell'
-import { getPosixCodexShellLaunchPreflight } from '../../../shared/codex-shell-function'
-import { getPosixClaudeShellFunction } from '../../../shared/claude-shell-function'
+import { ORCA_CLI_POSIX_PATH_RESTORE } from '../../../shared/shell/launch/orca-cli-shell-path'
+import { MANAGED_DATA_ACCOUNT_POSIX_RESTORE } from '../../../shared/shell/launch/agents/managed-data-account-shell'
+import { getPosixCodexShellLaunchPreflight } from '../../../shared/shell/launch/agents/codex-shell-function'
+import { getPosixClaudeShellFunction } from '../../../shared/shell/launch/agents/claude-shell-function'
 import { BASH_PROMPT_COMMAND_COMPOSITION_BLOCK } from '../../pty/shell-startup/bash-prompt-command-composition'
 import {
   BASH_FEATURE_CHANNEL_BLOCK,
@@ -20,7 +21,9 @@ ${SHELL_STARTUP_IDENTITY_MARKER_BLOCK}
 ${BASH_SHELL_LIFECYCLE_INIT}
 # Consume the feature channel before profiles so child processes cannot inherit the selection.
 __orca_ready_marker=""
+__orca_want_markers=""
 __orca_has_feature ready && __orca_ready_marker=1
+__orca_has_feature markers && __orca_want_markers=1
 unset _orca_shell_features
 unset -f __orca_has_feature
 # A system bashrc may already run ble.sh; it never exports this state, so exported copies are inherited.
@@ -56,12 +59,19 @@ ${getPosixOmpShellWrapper()}
 # Preserve the managed CODEX_HOME after user profiles.
 [[ -n "\${ORCA_CODEX_HOME:-}" ]] && export CODEX_HOME="\${ORCA_CODEX_HOME}"
 ${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}
+if [[ -n "$__orca_want_markers" || -n "$__orca_ready_marker" ]]; then
+${BASH_CWD_REPORT_BLOCK}
 # OSC 133 C/D clears stale agent status when a CLI exits without a stop hook.
 __orca_initializing_wrapper=1
 ${BASH_SHELL_LIFECYCLE_EMITTER}
 __orca_osc133_precmd() {
   local exit_code=$?
   __orca_in_prompt_command=1
+  if [[ -n "\${__orca_restore_ready_ps1:-}" ]]; then
+    PS1="\${PS1%'\\[\\e]777;orca-shell-ready\\a\\]'}"
+    unset __orca_restore_ready_ps1
+  fi
+  __orca_osc133_cwd_report
   if [[ -n "\${__orca_in_command:-}" ]]; then
     printf "\\033]133;D;%s\\007" "$exit_code"
     unset __orca_in_command
@@ -112,13 +122,16 @@ __orca_osc133_preexec() {
   [[ -z "\${__orca_in_prompt_command:-}" ]] || return 0
   # Emit C once per foreground command, excluding prompt hooks and repeated chained-trap calls.
   [[ -z "\${__orca_in_command:-}" ]] || return 0
+  # functrace subshells (e.g. PS0 $(...)) inherit this trap but cannot set __orca_in_command here.
+  (( BASH_SUBSHELL == 0 )) || return 0
   printf "\\033]133;C\\007"
   __orca_in_command=1
 }
 # Adopt the latest user trap before reclaiming lifecycle ownership.
 __orca_osc133_epilogue() {
-  unset __orca_in_prompt_command
+  # functrace runs DEBUG inside the adoption helpers; keep the prompt flag set so they cannot emit C.
   __orca_adopt_outer_debug_trap
+  unset __orca_in_prompt_command
   trap '__orca_osc133_preexec' DEBUG
   __orca_osc133_observe prompt
   # Readline renders PS1 after entering raw mode; prompt hooks still run in cooked mode.
@@ -132,6 +145,7 @@ __orca_osc133_epilogue() {
       fi
     else
       PS1="\${PS1-}"'\\[\\e]777;orca-shell-ready\\a\\]'
+      __orca_restore_ready_ps1=1
       __orca_ready_marker=""
     fi
   fi
@@ -154,8 +168,12 @@ unset __orca_debug_trap_spec __orca_debug_trap_command __orca_had_functrace
 unset -f __orca_normalize_prompt_command_part __orca_normalize_prompt_command __orca_prepend_prompt_command __orca_append_prompt_command
 unset __orca_prompt_command_normalized
 # Arm DEBUG after setup so rcfile commands cannot emit a fake lifecycle before the first prompt.
+unset __orca_want_markers
 __orca_initial_prompt=1
 trap '__orca_osc133_preexec' DEBUG
 unset __orca_initializing_wrapper
+else
+unset __orca_want_markers
+fi
 `
 }

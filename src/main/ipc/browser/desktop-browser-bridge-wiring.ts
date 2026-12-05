@@ -1,13 +1,20 @@
 /** Route eligible SSH hosts through their paired orcad connection to this desktop's browser bridge. */
-import { randomUUID } from 'node:crypto'
-import { webContents, type BrowserWindow } from 'electron'
+import { createHash, randomUUID } from 'node:crypto'
+import path from 'node:path'
+import { app, webContents, type BrowserWindow } from 'electron'
 import {
   DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
-  isDesktopBrowserBridgeMethod
-} from '../../../shared/desktop-browser-bridge-protocol'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/electron-remote-runtime-client-capabilities'
+  DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
+  isHostReachableDocument
+} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY } from '../../../shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
+import { DesktopBrowserBridgeHostFiles } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-host-files'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { subscribeRemoteRuntimeTransport } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
@@ -15,26 +22,26 @@ import {
   getOrcadSshDeployment,
   getPreferredPairedRuntimeConnection
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/managed-orcad-ssh-owner'
-import { isRemoteCliControlAllowed } from '../../../shared/ssh-remote-cli-control'
+import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { isRemoteCliControlAllowed } from '../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import {
   DesktopBrowserBridgeManager,
   type DesktopBrowserBridgeCandidate
 } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-manager'
-import {
-  executeDesktopBrowserBridgeRequest,
-  isHostReachableDocument
-} from '../../browser/desktop-browser-bridge/desktop-browser-bridge-executor'
+import { executeDesktopBrowserBridgeRequest } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-executor'
 import { rendererResolveRemoteCliWorkspace } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-renderer-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import type { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import {
+  createDesktopBrowserBridgeRpcDispatcher,
+  dispatchDesktopBrowserBridgeRpc
+} from '../../browser/desktop-browser-bridge/desktop-browser-bridge-rpc-dispatcher'
 import { ensureOrcadManagedTunnel } from '../../managed-server/lifecycle/orcad-managed-tunnel'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
-import { getRuntimeEnvironmentStatus } from '../runtime-environments/runtime-environment-status-probe'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime-environments/runtime-environment-manual-disconnect'
+import { getRuntimeEnvironmentStatus } from '../runtime-environments/status/runtime-environment-status-probe'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
 import {
   isDesktopBrowserBridgeHostStopped,
   setDesktopBrowserBridgeControl
@@ -47,21 +54,46 @@ import {
 import { markRemoteCliDrivenWorkspace } from '../../browser/desktop-browser-bridge/remote-cli-driven-workspaces'
 import { persistedStore } from '../ssh/ssh-ipc-context'
 import { localSshBrowserTargetIdForSession } from '../../browser/routing/local-host-partitions/local-ssh-browser-partitions'
+import { isTeamBrowserUseBlocked } from '../../browser/browser-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 
 const ATTACH_TIMEOUT_MS = 15_000
 const BRIDGE_CLIENT_ID = randomUUID()
 
 let manager: DesktopBrowserBridgeManager | null = null
+// One per host: creating one sweeps its staging, which live transfers still use.
+const hostFilesByEnvironmentId = new Map<string, DesktopBrowserBridgeHostFiles>()
+const hostLabelByEnvironmentId = new Map<string, string>()
+
+function hostFilesFor(candidate: DesktopBrowserBridgeCandidate): DesktopBrowserBridgeHostFiles {
+  const { environmentId } = candidate
+  hostLabelByEnvironmentId.set(environmentId, candidate.hostLabel)
+  let files = hostFilesByEnvironmentId.get(candidate.environmentId)
+  if (!files) {
+    const scope = createHash('sha256').update(candidate.environmentId).digest('hex').slice(0, 16)
+    files = new DesktopBrowserBridgeHostFiles({
+      stagingRoot: path.join(app.getPath('temp'), 'orca-desktop-browser-bridge-files', scope),
+      hostLabel: () => hostLabelByEnvironmentId.get(environmentId) ?? candidate.hostLabel
+    })
+    hostFilesByEnvironmentId.set(candidate.environmentId, files)
+  }
+  return files
+}
 let stopWatchingRoutingSettings: (() => void) | null = null
+let stopWatchingTeamPolicy: (() => void) | null = null
 
 function log(message: string): void {
   console.info(`[desktop-browser-bridge] ${message}`)
 }
 
-export function listDesktopBrowserBridgeCandidates(
+export async function listDesktopBrowserBridgeCandidates(
   userDataPath: string,
   connections: Pick<SshConnectionManager, 'getState'> | null
-): DesktopBrowserBridgeCandidate[] {
+): Promise<DesktopBrowserBridgeCandidate[]> {
+  if (isTeamBrowserUseBlocked()) {
+    return []
+  }
   const candidates: DesktopBrowserBridgeCandidate[] = []
   // Why: a managed host's eligibility follows its orcad claim, not whether it is listed in SSH
   // settings; environment recipes connect runtime-owned targets that are claimed the same way.
@@ -82,7 +114,7 @@ export function listDesktopBrowserBridgeCandidates(
       continue
     }
     try {
-      const environment = resolveEnvironment(userDataPath, environmentId)
+      const environment = await resolveEnvironment(userDataPath, environmentId)
       if (getOrcadSshDeployment(environment)?.sshTargetId !== target.id) {
         continue
       }
@@ -113,17 +145,12 @@ export function installDesktopBrowserBridge(options: {
   registerDesktopBrowserBridgeHostControlIpc(hostControlDeps)
   let dispatcher: RpcDispatcher | null = null
   const getDispatcher = (): RpcDispatcher => {
-    dispatcher ??= new RpcDispatcher({
-      runtime,
-      // Restrict the registry even if an upstream caller misroutes a method.
-      methods: ALL_RPC_METHODS.filter((method) => isDesktopBrowserBridgeMethod(method.name)),
-      callerScope: { kind: 'runtime-paired', grants: [] }
-    })
+    dispatcher ??= createDesktopBrowserBridgeRpcDispatcher(runtime)
     return dispatcher
   }
   manager = new DesktopBrowserBridgeManager({
-    listCandidates: () =>
-      listDesktopBrowserBridgeCandidates(userDataPath, options.getConnectionManager()),
+    listCandidates: async () =>
+      await listDesktopBrowserBridgeCandidates(userDataPath, options.getConnectionManager()),
     supportsBridge: async (environmentId) => {
       const status = await getRuntimeEnvironmentStatus(userDataPath, environmentId, undefined, {
         observeOnly: true
@@ -136,7 +163,7 @@ export function installDesktopBrowserBridge(options: {
     subscribe: (environmentId) => async (callbacks) => {
       await ensureOrcadManagedTunnel(userDataPath, environmentId)
       const connection = getPreferredPairedRuntimeConnection(
-        resolveEnvironment(userDataPath, environmentId)
+        await resolveEnvironment(userDataPath, environmentId)
       )
       return subscribeRemoteRuntimeTransport(
         connection,
@@ -153,12 +180,17 @@ export function installDesktopBrowserBridge(options: {
             ...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
             DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
-            DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY
+            DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
+            DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
+            DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
+            DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
+            DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
+            DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY
           ]
         }
       )
     },
-    execute: (candidate, request, signal, hostRevoked) =>
+    execute: (candidate, request, signal, hostRevoked, host) =>
       executeDesktopBrowserBridgeRequest(
         request,
         {
@@ -172,6 +204,17 @@ export function installDesktopBrowserBridge(options: {
               // The renderer knows tabs, not the popups they open.
               ...(scope.page ? { pageId: browserManager.getOwningTabIdForPage(scope.page) } : {})
             }),
+          resolvePageAlias: async (page) => {
+            if (browserManager.getWorktreeIdForTab(page) !== null) {
+              return page
+            }
+            const { tabs } = await runtime.browserTabList({})
+            return (
+              tabs.find((tab) => tab.browserPageId === page)?.browserPageId ??
+              tabs.find((tab) => tab.unifiedTabId === page)?.browserPageId ??
+              page
+            )
+          },
           markWorkspaceDriven: (workspaceId) => {
             markRemoteCliDrivenWorkspace(workspaceId)
             noticeDesktopBrowserBridgeHostControl(candidate, getMainWindow, hostControlDeps())
@@ -189,15 +232,13 @@ export function installDesktopBrowserBridge(options: {
           worktreeIdForPage: (browserPageId) =>
             browserManager.getWorktreeIdForTab(browserPageId) ?? null,
           dispatch: (method, params) =>
-            // Why: the SSH host's orca CLI is an agent caller; the cursor and tab badge key off it.
-            getDispatcher().dispatch(
-              { id: randomUUID(), authToken: '', method, params },
-              { caller: { kind: 'local-cli' } }
-            ),
+            dispatchDesktopBrowserBridgeRpc(getDispatcher(), method, params),
+          hostFiles: hostFilesFor(candidate),
           audit: (entry) => log(`audit ${JSON.stringify(entry)}`)
         },
         signal,
-        hostRevoked
+        hostRevoked,
+        host
       ),
     log
   })
@@ -212,9 +253,14 @@ export function installDesktopBrowserBridge(options: {
         manager?.reconcile()
       }
     }) ?? null
+  stopWatchingTeamPolicy?.()
+  stopWatchingTeamPolicy = onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserUse, () =>
+    manager?.reconcile()
+  )
   setDesktopBrowserBridgeControl({
     reconcile: () => manager?.reconcile(),
-    resetEnvironment: (environmentId) => manager?.resetEnvironment(environmentId)
+    resetEnvironment: (environmentId) => manager?.resetEnvironment(environmentId),
+    dispose: disposeDesktopBrowserBridge
   })
   manager.reconcile()
 }
@@ -230,6 +276,8 @@ function isSshTargetBrowsingRouted(targetId: string): boolean {
 export function disposeDesktopBrowserBridge(): void {
   stopWatchingRoutingSettings?.()
   stopWatchingRoutingSettings = null
+  stopWatchingTeamPolicy?.()
+  stopWatchingTeamPolicy = null
   setDesktopBrowserBridgeControl(null)
   manager?.dispose()
   manager = null

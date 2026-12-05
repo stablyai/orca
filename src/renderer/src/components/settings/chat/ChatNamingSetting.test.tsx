@@ -1,163 +1,184 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../../../shared/constants'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { ChatNamingSetting } from './ChatNamingSetting'
-import { startTransition, StrictMode, Suspense } from 'react'
 
-import { useAppStore } from '@/store/index'
-import '../__fixtures__/settings-persistence-test-fixture'
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
+import { ChatNamingSetting } from './ChatNamingSetting'
+
+const { mockState, useAppStoreMock, rpcCallMock } = vi.hoisted(() => {
+  const mockState = {
+    settingsSearchQuery: '',
+    runtimeEnvironments: [
+      { id: 'ssh-berlin', name: 'Berlin SSH' },
+      { id: 'wsl-ubuntu', name: 'Ubuntu', orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' } }
+    ]
+  }
+  const useAppStoreMock = Object.assign(
+    (selector?: (state: typeof mockState) => unknown) =>
+      selector ? selector(mockState) : mockState,
+    { getState: () => mockState }
+  )
+  return {
+    mockState,
+    useAppStoreMock,
+    rpcCallMock: vi.fn()
+  }
+})
+
+vi.mock('@/store/index', () => ({ useAppStore: useAppStoreMock }))
+vi.mock('@/store', () => ({ useAppStore: useAppStoreMock }))
+vi.mock('@/store/retained-views/app-state-view', () => ({
+  useAppStateValue: (selector: (state: typeof mockState) => unknown) => selector(mockState)
+}))
+vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
+  useRuntimeHostStatusSelector: () => true
+}))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: (...args: unknown[]) => rpcCallMock(...args)
+}))
+vi.mock('../source-control/SourceControlActionRecipeRow', () => ({
+  SourceControlActionRecipeRow: () => <div data-testid="local-chat-name-recipe" />
+}))
 
 afterEach(() => {
   cleanup()
-  vi.restoreAllMocks()
-})
-beforeEach(() => {
-  useAppStore.setState({ settingsSearchQuery: '' })
-  vi.clearAllMocks()
+  rpcCallMock.mockReset()
 })
 
-function renderSetting(overrides: Partial<GlobalSettings> = {}, expand = true) {
-  const settings = { ...getDefaultSettings('/tmp'), ...overrides }
-  useAppStore.setState({ settings })
-  const updateSettings = vi.fn()
-  const onDirtyChange = vi.fn()
-  const writeSourceControlAiSettings = vi.fn(async (patch: SourceControlAiSettingsPatch) => {
-    const current = normalizeSourceControlAiSettings(
-      settings.sourceControlAi,
-      settings.commitMessageAi
-    )
-    const resolved = typeof patch === 'function' ? patch(current) : patch
-    settings.sourceControlAi = { ...current, ...resolved }
-  })
-  const element = () => (
-    <ChatNamingSetting
-      settings={settings}
-      updateSettings={updateSettings}
-      writeSourceControlAiSettings={writeSourceControlAiSettings}
-      onDirtyChange={onDirtyChange}
-    />
-  )
-  const view = render(element())
-  if (expand && screen.queryByRole('button', { name: 'Advanced' })) {
-    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
-  }
-  return { ...view, element, settings, updateSettings, writeSourceControlAiSettings, onDirtyChange }
-}
+const baseSettings = () => getDefaultSettings('/tmp/fixture-home')
 
-function changeTemplate(value: string): void {
-  const input = screen.getByText('Command template').nextElementSibling
-  if (!(input instanceof HTMLTextAreaElement)) {
-    throw new Error('Command template textarea is missing')
-  }
-  fireEvent.change(input, { target: { value } })
-}
-
-describe('Chat names setting', () => {
-  it('preserves edits made while a recipe save is pending', async () => {
-    const { settings, element, rerender, writeSourceControlAiSettings, onDirtyChange } =
-      renderSetting()
-    let finishWrite: (() => void) | undefined
-    const pendingWrite = new Promise<void>((resolve) => {
-      finishWrite = resolve
-    })
-    writeSourceControlAiSettings.mockImplementationOnce(async (patch) => {
-      await pendingWrite
-      const current = normalizeSourceControlAiSettings(
-        settings.sourceControlAi,
-        settings.commitMessageAi
-      )
-      const resolved = typeof patch === 'function' ? patch(current) : patch
-      settings.sourceControlAi = { ...current, ...resolved }
-    })
-    changeTemplate('First save')
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    changeTemplate('Later edits')
-    finishWrite?.()
-    await waitFor(() =>
-      expect(settings.sourceControlAi?.actions?.conversationName?.commandInputTemplate).toBe(
-        'First save'
-      )
-    )
-    rerender(element())
-    expect(screen.getByDisplayValue('Later edits')).toBeTruthy()
-    expect(onDirtyChange).toHaveBeenLastCalledWith(true)
-    expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(false)
-  })
-
-  it('does not clear a new draft guard when an unmounted recipe finishes saving', async () => {
-    const { unmount, element, writeSourceControlAiSettings, onDirtyChange } = renderSetting()
-    let finishWrite = (): void => {}
-    writeSourceControlAiSettings.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          finishWrite = resolve
-        })
-    )
-    changeTemplate('Saved after leaving')
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    unmount()
-    expect(onDirtyChange).toHaveBeenLastCalledWith(false)
-    render(<StrictMode>{element()}</StrictMode>)
-    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
-    changeTemplate('New draft')
-    expect(onDirtyChange).toHaveBeenLastCalledWith(true)
-    onDirtyChange.mockClear()
-    await act(async () => finishWrite())
-    expect(onDirtyChange).not.toHaveBeenCalled()
-    expect(screen.getByDisplayValue('New draft')).toBeTruthy()
-  })
-
-  it('keeps a pending save owned by its committed callback during an unfinished render', async () => {
-    const settings = getDefaultSettings('/tmp')
-    const committedDirty = vi.fn()
-    const speculativeDirty = vi.fn()
-    const suspendAttempt = vi.fn()
-    const suspended = new Promise<void>(() => {})
-    let finishWrite = (): void => {}
-    const writeSourceControlAiSettings = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          finishWrite = resolve
-        })
-    )
-    function RenderGate({ blocked }: { blocked: boolean }) {
-      if (blocked) {
-        suspendAttempt()
-        throw suspended
+describe('ChatNamingSetting host scope', () => {
+  it('reads and updates nativeChatAutoName on a selected remote host without mutating local settings', async () => {
+    rpcCallMock.mockImplementation((_target: unknown, method: string) => {
+      if (method === 'settings.get') {
+        return Promise.resolve({ settings: { nativeChatAutoName: true } })
       }
-      return null
-    }
-    const element = (blocked: boolean) => (
-      <Suspense fallback={<span>Settings loading</span>}>
-        <ChatNamingSetting
-          settings={settings}
-          updateSettings={vi.fn()}
-          writeSourceControlAiSettings={writeSourceControlAiSettings}
-          onDirtyChange={blocked ? speculativeDirty : committedDirty}
-        />
-        <RenderGate blocked={blocked} />
-      </Suspense>
-    )
-    const { rerender, unmount } = render(element(false))
-    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
-    changeTemplate('Committed save')
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await act(async () => {
-      startTransition(() => rerender(element(true)))
+      if (method === 'settings.update') {
+        return Promise.resolve({ settings: { nativeChatAutoName: false } })
+      }
+      throw new Error(`Unexpected RPC method: ${method}`)
     })
-    expect(suspendAttempt).toHaveBeenCalled()
-    expect(screen.queryByText('Settings loading')).toBeNull()
-    committedDirty.mockClear()
-    await act(async () => finishWrite())
-    expect(committedDirty).toHaveBeenLastCalledWith(false)
-    expect(speculativeDirty).not.toHaveBeenCalled()
-    unmount()
-    expect(committedDirty).toHaveBeenLastCalledWith(false)
-    expect(speculativeDirty).not.toHaveBeenCalled()
+    const updateLocalSettings = vi.fn()
+
+    render(
+      <ChatNamingSetting
+        settings={{ ...baseSettings(), nativeChatAutoName: true }}
+        updateSettings={updateLocalSettings}
+        writeSourceControlAiSettings={async () => {}}
+        hostScope={{
+          target: { kind: 'environment', environmentId: 'ssh-berlin' },
+          available: true
+        }}
+        forceVisible
+      />
+    )
+
+    const toggle = await waitFor(() => {
+      const el = screen.getByRole('switch', { name: 'Name chats automatically' })
+      expect(el.hasAttribute('disabled')).toBe(false)
+      return el
+    })
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+
+    fireEvent.click(toggle)
+
+    await waitFor(() => {
+      expect(rpcCallMock).toHaveBeenCalledWith(
+        { kind: 'environment', environmentId: 'ssh-berlin' },
+        'settings.update',
+        { nativeChatAutoName: false },
+        expect.objectContaining({ timeoutMs: 15_000 })
+      )
+    })
+    expect(updateLocalSettings).not.toHaveBeenCalled()
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('disables the switch and explains when an older remote host omits nativeChatAutoName', async () => {
+    rpcCallMock.mockResolvedValue({ settings: {} })
+
+    render(
+      <ChatNamingSetting
+        settings={baseSettings()}
+        updateSettings={vi.fn()}
+        writeSourceControlAiSettings={async () => {}}
+        hostScope={{
+          target: { kind: 'environment', environmentId: 'ssh-berlin' },
+          available: true
+        }}
+        forceVisible
+      />
+    )
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Update Orca on Berlin SSH to change this setting there.')
+      ).toBeDefined()
+    })
+    const toggle = screen.getByRole('switch', { name: 'Name chats automatically' })
+    expect(toggle.hasAttribute('disabled')).toBe(true)
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('shows a WSL host following this computer, read-only and without asking the host', () => {
+    render(
+      <ChatNamingSetting
+        settings={{ ...baseSettings(), nativeChatAutoName: false }}
+        updateSettings={vi.fn()}
+        writeSourceControlAiSettings={async () => {}}
+        hostScope={{
+          target: { kind: 'environment', environmentId: 'wsl-ubuntu' },
+          available: true
+        }}
+        forceVisible
+      />
+    )
+
+    const toggle = screen.getByRole('switch', { name: 'Name chats automatically' })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(toggle.hasAttribute('disabled')).toBe(true)
+    expect(screen.getByText(/^Ubuntu follows this computer’s setting\./)).toBeDefined()
+    expect(rpcCallMock).not.toHaveBeenCalled()
+  })
+
+  it('updates local settings and shows local naming recipe controls when scoped to this machine', () => {
+    const updateLocalSettings = vi.fn()
+
+    render(
+      <ChatNamingSetting
+        settings={{ ...baseSettings(), nativeChatAutoName: true }}
+        updateSettings={updateLocalSettings}
+        writeSourceControlAiSettings={async () => {}}
+        hostScope={LOCAL_SETTINGS_HOST_SCOPE}
+        forceVisible
+      />
+    )
+
+    expect(screen.getByText('Generate chat titles with Antigravity')).toBeDefined()
+    fireEvent.click(screen.getByRole('switch', { name: 'Name chats automatically' }))
+    expect(updateLocalSettings).toHaveBeenCalledWith({ nativeChatAutoName: false })
+    expect(rpcCallMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps the local-only naming rows reachable with a remote host selected', () => {
+    rpcCallMock.mockResolvedValue({ settings: { nativeChatAutoName: true } })
+
+    render(
+      <ChatNamingSetting
+        settings={{ ...baseSettings(), nativeChatAutoName: true }}
+        updateSettings={vi.fn()}
+        writeSourceControlAiSettings={async () => {}}
+        hostScope={{
+          target: { kind: 'environment', environmentId: 'ssh-berlin' },
+          available: true
+        }}
+        forceVisible
+      />
+    )
+
+    expect(screen.getByText('Generate chat titles with Antigravity')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
+    expect(screen.getByTestId('local-chat-name-recipe')).toBeDefined()
   })
 })

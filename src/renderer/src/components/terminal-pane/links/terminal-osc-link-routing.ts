@@ -3,13 +3,14 @@ import type {
   HttpLinkRoutingPreferenceRequester as TerminalLinkRoutingPreferenceRequester
 } from '@/lib/browser/navigation/http-link-destinations'
 import { resolveFileLinkPath } from './files/terminal-file-link-target'
-import { isWindowsAbsolutePathLike } from '../../../../../shared/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
+import {
+  isWindowsFileLinkHost,
+  toWindowsHostDrivePath
+} from '../../../../../shared/file-links/file-uri-path'
 import type { LinkHandlerDeps } from './files/terminal-link-handlers'
 import { classifyTerminalOscLinkTarget } from '../../../../../shared/terminal/links/terminal-osc-link-target'
-import {
-  isTerminalLinkActionActivation,
-  isTerminalLinkDirectActivation
-} from './gestures/terminal-link-activation'
+import { isTerminalOwnedLinkGesture } from './gestures/terminal-link-activation'
 import { handleTerminalHttpLink } from './http/terminal-url-link-hit-testing'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { TerminalLinkActionContext } from './terminal-link-action-request'
@@ -29,17 +30,6 @@ type TerminalLinkEvent = Pick<MouseEvent, 'metaKey' | 'ctrlKey'> &
     >
   >
 
-function isDesktopOscLinkActivation(event: TerminalLinkEvent | undefined): boolean {
-  if (!event) {
-    return false
-  }
-  if ('button' in event && event.button !== undefined && event.button !== 0) {
-    return false
-  }
-  // Desktop links require an intentional gesture; ordinary clicks/selecting must not open them. Mobile taps use WebView routing.
-  return isTerminalLinkDirectActivation(event) || isTerminalLinkActionActivation(event)
-}
-
 export function handleOscLink(
   rawText: string,
   event: TerminalLinkEvent | undefined,
@@ -56,7 +46,8 @@ export function handleOscLink(
       actionDestinations?: TerminalHttpLinkActionDestinations
     }
 ): boolean {
-  if (!isDesktopOscLinkActivation(event)) {
+  // Desktop links require an intentional gesture; ordinary clicks/selecting must not open them. Mobile taps use WebView routing.
+  if (!isTerminalOwnedLinkGesture(event)) {
     return false
   }
   const finish = (handled: boolean): boolean => {
@@ -70,8 +61,10 @@ export function handleOscLink(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the link handlers read only the MouseEvent fields TerminalLinkEvent picks.
   const mouseEvent = event as MouseEvent
   const cwd = deps.startupCwd || deps.worktreePath
-  const target = classifyTerminalOscLinkTarget(rawText, {
-    windowsPathsFirst: isWindowsAbsolutePathLike(cwd),
+  // Why: stripped before classifying, so a bare `/E:/` drive root stays a non-link.
+  const linkText = toWindowsHostDrivePath(rawText, cwd, deps.worktreePath)
+  const target = classifyTerminalOscLinkTarget(linkText, {
+    windowsPathsFirst: isWindowsFileLinkHost(cwd, deps.worktreePath),
     // Reject foreign file hosts except standard Windows UNC file://server/share paths.
     allowUncHost:
       navigator.userAgent.includes('Windows') &&

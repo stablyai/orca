@@ -1,4 +1,5 @@
 import type { RemoteRuntimeClientError } from '../remote-runtime-client-error'
+import { channelRefusalEndsRetry } from './remote-runtime-authenticated-channel'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
 import type { SharedControlSocketGeneration } from './remote-runtime-shared-control-socket-generation'
 import type { SharedControlLogicalSubscription } from './remote-runtime-shared-control-types'
@@ -8,7 +9,7 @@ export function closeSharedControlAfterError(args: {
   refused: RemoteRuntimeClientError
   socketGeneration: number
   generation: SharedControlSocketGeneration
-  onAuthenticationRejected: (() => Promise<'retry' | 'stop'> | null) | undefined
+  onAuthenticationRejected: (() => Promise<'retry' | 'stop' | null> | null) | undefined
   everReady: boolean
   subscriptions: Map<string, SharedControlLogicalSubscription<unknown>>
   closeSocket: (error: RemoteRuntimeClientError) => void
@@ -38,7 +39,9 @@ export function closeSharedControlAfterError(args: {
   }
   args.markError(error.message)
   if (!recovery) {
-    args.retry()
+    if (!channelRefusalEndsRetry(args.refused)) {
+      args.retry()
+    }
     args.publishDiagnostics()
     return
   }
@@ -46,7 +49,7 @@ export function closeSharedControlAfterError(args: {
   void recovery
     .catch(() => 'retry' as const)
     .then((next) => {
-      if (next === 'retry' && args.isClosed()) {
+      if ((next === 'retry' || next === null) && args.isClosed()) {
         args.retry()
         args.publishDiagnostics()
       }

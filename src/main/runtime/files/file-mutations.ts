@@ -12,7 +12,8 @@ import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 import { constants, copyFile, mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
-import { replaceLocalFileBytesIfUnchanged } from '../../ipc/filesystem/local-disk-bytes-replace'
+import { replaceLocalFileBytesIfUnchanged } from '../../filesystem/local-file-io/local-disk-bytes-replace'
+import { assertWindowsUsableNewPath } from '../../filesystem/windows-entry-name'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
@@ -191,6 +192,7 @@ export class RuntimeFileMutations {
     const store = this.host.requireStore()
     const tempPath = await resolveRuntimeAuthorizedPath(tempTarget.path, store)
     const finalPath = await resolveRuntimeAuthorizedPath(finalTarget.path, store)
+    await assertWindowsUsableNewPath(finalPath)
     await mkdir(dirname(finalPath), { recursive: true })
     await copyFile(tempPath, finalPath, constants.COPYFILE_EXCL)
     await rm(tempPath, { force: true })

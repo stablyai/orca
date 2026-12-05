@@ -1,13 +1,13 @@
-import { AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/agent-session-runtime-capabilities'
-import '../../../../../shared/protocol-version'
-import { AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY } from '../../../../../shared/session-tabs-runtime-capabilities'
-import type { RuntimeCapability } from '../../../../../shared/protocol-version'
-import type { RuntimeMobileSessionAgentTab } from '../../../../../shared/runtime-mobile-session-tab-contracts'
+import { AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeMobileSessionAgentTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../../shared/runtime-session-contracts'
-import type { TabGroupLayoutNode } from '../../../../../shared/tab-types'
+} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   clientRendersStructuredAgent,
   supportsStructuredAgentSessions
@@ -15,8 +15,8 @@ import {
 
 type SessionTabsPayload = RuntimeMobileSessionTabsResult | RuntimeMobileSessionTabsSnapshot
 
-/** Capped at 128px / one line in every shipped mobile build, so ~15-18 characters render. */
-export const STRUCTURED_CHAT_UPDATE_REQUIRED_TAB_TITLE = 'Update to view'
+/** Names the phone app, not desktop, as the update; capped at 128px / one line, so ~15-18 characters render. */
+export const STRUCTURED_CHAT_UPDATE_REQUIRED_TAB_TITLE = 'Update mobile'
 export const CLAUDE_STRUCTURED_CHAT_DESKTOP_ONLY_TAB_TITLE = 'Open on desktop'
 
 function clientCanRenderStructuredAgentSessionTab(
@@ -45,12 +45,21 @@ function resolveMobileStructuredChatFallbackTitle(
     : STRUCTURED_CHAT_UPDATE_REQUIRED_TAB_TITLE
 }
 
+/** A paired client that can't draw chats and isn't a phone gets no chat rows at all. */
+export function sessionTabsHideAllAgentSessions(
+  clientKind: 'mobile' | 'runtime' | undefined,
+  clientCapabilities: readonly RuntimeCapability[] | undefined
+): boolean {
+  return (
+    clientKind !== 'mobile' && !supportsStructuredAgentSessions({ clientKind, clientCapabilities })
+  )
+}
+
 export function projectSessionTabAgentStatus<TPayload extends SessionTabsPayload>(
   payload: TPayload,
   clientKind: 'mobile' | 'runtime' | undefined,
   clientCapabilities: readonly RuntimeCapability[] | undefined
 ): TPayload {
-  const structuredVisible = supportsStructuredAgentSessions({ clientKind, clientCapabilities })
   let projected: TPayload
   if (clientKind === 'mobile') {
     // Keep an actionable fallback row so the chat is discoverable; retaining it needs no layout repair.
@@ -59,9 +68,10 @@ export function projectSessionTabAgentStatus<TPayload extends SessionTabsPayload
       clientCapabilities
     })
   } else {
-    projected = structuredVisible ? payload : projectAgentSessionTabsOut(payload, () => true)
+    const hideAll = sessionTabsHideAllAgentSessions(clientKind, clientCapabilities)
+    projected = hideAll ? projectAgentSessionTabsOut(payload, () => true) : payload
     // Gate chat rows by client rendering support or selection opens neither chat nor terminal.
-    if (structuredVisible && clientKind !== undefined) {
+    if (!hideAll && clientKind !== undefined) {
       projected = projectAgentSessionTabsOut(
         projected,
         (tab) => !clientCanRenderStructuredAgentSessionTab(tab, clientCapabilities)

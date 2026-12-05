@@ -1,14 +1,16 @@
-import { compareAppVersions } from '../../../shared/app-version'
+import { join } from 'node:path'
+import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { pluginUpdateGrowsAccess } from '../../../shared/plugins/approval/plugin-update-access-growth'
 import type {
   PluginAutoUpdateState,
   PluginUpdateHold
 } from '../../../shared/plugins/catalog/plugin-update-policy'
 import {
+  getUserPluginsDir,
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
-} from '../plugin-discovery'
+} from '../discovery/plugin-discovery'
 import {
   installCatalogReleaseWithApproval,
   readApprovedPredecessor,
@@ -16,9 +18,12 @@ import {
   type PluginCatalogInstallOutcome
 } from './plugin-update-approval'
 import type { PluginLockfile } from '../../../shared/plugins/installation/plugin-install-lockfile'
-import type { PluginPolicySource } from '../plugin-activation-policy'
+import type { PluginPolicySource } from '../activation/plugin-activation-policy'
 import type { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
+import { marketplaceInstallOf } from './plugin-marketplace-install-origin'
 import type { PluginReleaseFirstSeenStore } from './plugin-release-first-seen-store'
+import type { PluginServiceOptions } from '../plugin-service-options'
+import { readPluginRolledBackFromVersion } from '../installation/plugin-rollback-candidate'
 
 // Why half the hold: a release first seen one pass ago is old enough by the second pass, not the third.
 export const PLUGIN_AUTO_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000
@@ -26,7 +31,7 @@ export const PLUGIN_AUTO_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000
 export const PLUGIN_AUTO_UPDATE_HOLD_BACK_MS = 12 * 60 * 60 * 1000
 
 type AutoUpdatePluginService = {
-  readonly options: PluginPolicySource
+  readonly options: PluginPolicySource & Pick<PluginServiceOptions, 'userDataPath'>
   getDiscovered: () => readonly DiscoveredPlugin[]
   findValidPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   refresh: () => Promise<void>
@@ -107,13 +112,6 @@ export class PluginAutoUpdater {
     }
     // Why before the refresh: a pass that starts exactly one hold later must see the hold as over.
     const startedAt = (this.options.now ?? Date.now)()
-    await this.options
-      .refreshCatalogs()
-      .catch((error) => console.warn('[plugins] auto-update kept cached catalogs:', error))
-    // Why once, lazily: the kill list can be hours old, so take a fresh copy only when about to install.
-    let killListFresh: Promise<void> | null = null
-    const refreshKillList = (): Promise<void> =>
-      (killListFresh ??= this.options.refreshKillList().then(() => undefined))
     // Why per pass: installs only rewrite their own entry, and preview/install reread the lock.
     let installLock: Promise<PluginLockfile> | null = null
     const readInstallLock = (): Promise<PluginLockfile> =>
@@ -122,6 +120,16 @@ export class PluginAutoUpdater {
         installLock = null
         throw error
       }))
+    // Why: with no catalog installs nothing can update, so skip the catalog clones (#45214).
+    if (await hasMarketplaceInstall(readInstallLock)) {
+      await this.options
+        .refreshCatalogs()
+        .catch((error) => console.warn('[plugins] auto-update kept cached catalogs:', error))
+    }
+    // Why once, lazily: the kill list can be hours old, so take a fresh copy only when about to install.
+    let killListFresh: Promise<void> | null = null
+    const refreshKillList = (): Promise<void> =>
+      (killListFresh ??= this.options.refreshKillList().then(() => undefined))
     const updatedNow: PluginAutoUpdateState['updated'] = {}
     const needsReview: PluginAutoUpdateState['needsReview'] = {}
     const held: Record<string, PluginUpdateHold> = {}
@@ -184,6 +192,11 @@ export class PluginAutoUpdater {
     ) {
       return null
     }
+    // Why: the user rolled back from this release; only a newer one installs unasked.
+    const pluginDir = join(getUserPluginsDir(pluginService.options.userDataPath), plugin.pluginKey)
+    if ((await readPluginRolledBackFromVersion(pluginDir)) === release.version) {
+      return null
+    }
     if (!found.officialCatalog) {
       const firstSeenAt = await this.options.firstSeen.firstSeen(
         plugin.pluginKey,
@@ -228,5 +241,15 @@ export class PluginAutoUpdater {
     return outcome.needsReview
       ? { kind: 'needs-review', version: outcome.version }
       : { kind: 'updated', version: outcome.version }
+  }
+}
+
+async function hasMarketplaceInstall(readLock: () => Promise<PluginLockfile>): Promise<boolean> {
+  try {
+    const lock = await readLock()
+    return Object.values(lock.plugins).some((entry) => marketplaceInstallOf(entry) !== null)
+  } catch {
+    // Why fail open: an unreadable lock must not stop updates for plugins that need them.
+    return true
   }
 }

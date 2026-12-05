@@ -5,14 +5,14 @@ import type {
 import {
   getManagedAgentHookTarget,
   isManagedAgentHookTarget
-} from '../../../shared/managed-agent-hook-targets'
+} from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { GlobalSettings } from '../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { probeClaudeCliVersion } from '../../claude/claude-hook-event-versions'
+import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
@@ -156,6 +156,7 @@ export async function installManagedAgentHooks(
     )
   }
 
+  const { shouldContinue } = options
   const results: AgentHookInstallStatus[] = []
   for (const entry of installers) {
     const [agent] = entry
@@ -163,7 +164,7 @@ export async function installManagedAgentHooks(
       results.push(skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.'))
       continue
     }
-    if (options.shouldContinue && !options.shouldContinue(agent)) {
+    if (shouldContinue && !shouldContinue(agent)) {
       results.push(
         skippedStatus(
           agent,
@@ -191,7 +192,8 @@ export async function installManagedAgentHooks(
     results.push(
       await runInstaller(entry, options.onInstallError, {
         ...(options.userInitiated !== undefined ? { userInitiated: options.userInitiated } : {}),
-        ...(cliVersion ? { cliVersion } : {})
+        ...(cliVersion ? { cliVersion } : {}),
+        ...(shouldContinue ? { shouldContinue: () => shouldContinue(agent) } : {})
       })
     )
   }

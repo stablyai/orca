@@ -1,0 +1,116 @@
+import {
+  decodeSavedLocalTerminalIds,
+  decodeSavedLocalAutomationRun
+} from '../../restoring-sessions/saved-local-terminal-ids'
+import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import {
+  normalizeProjectHostSetupRows,
+  normalizeProjectRows
+} from '../../../../shared/project/catalog/project-catalog-row-normalization'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { parseWorkspaceSessionSalvaging } from '../../../../shared/workspace-session/workspace-session-salvage'
+import { dedupeWorkspaceSessionBrowserWorkspaces } from '../../../../shared/workspace-session/workspace-session-browser-dedupe'
+import {
+  backfillAutomationRunNumbers,
+  pruneAutomationRuns
+} from '../../../../shared/automations/history/automation-run-retention'
+import { markLoadedAutomationRunsUnchanged } from '../automation-state/automation-runs-change-tracker'
+import { repairAnsweredTogetherRun } from '../../../../shared/automations/history/automation-run-answered-together'
+import { withoutTeammateWorkspaces } from '../../window-session-write'
+import {
+  parseWorkspaceSessionsByHostId,
+  workspaceSessionSalvageLogDetails
+} from '../workspace-sessions/workspace-session-partitions'
+
+export function normalizeLoadedLocalSession(
+  parsed: PersistedState,
+  defaults: PersistedState,
+  markNeedsSave: () => void
+): WorkspaceSessionState {
+  if (parsed.workspaceSession === undefined) {
+    return defaults.workspaceSession
+  }
+  const result = parseWorkspaceSessionSalvaging(parsed.workspaceSession)
+  if (!result.ok) {
+    console.error('[persistence] Corrupt workspace session, using defaults:', result.error)
+    return defaults.workspaceSession
+  }
+  if (result.droppedCount > 0) {
+    console.warn(
+      '[persistence] Salvaged workspace session; dropped corrupt entries:',
+      workspaceSessionSalvageLogDetails(result)
+    )
+    // Persist salvaged state so corrupt entries do not recur on every launch.
+    markNeedsSave()
+  }
+  const decoded = decodeSavedLocalTerminalIds(result.value)
+  // Older builds could save a viewed teammate's workspace here; it is dropped once and saved clean.
+  const session = dedupeWorkspaceSessionBrowserWorkspaces(withoutTeammateWorkspaces(decoded))
+  if (session !== result.value) {
+    markNeedsSave()
+  }
+  return { ...defaults.workspaceSession, ...session }
+}
+
+export function normalizeLoadedHostSessions(
+  parsed: PersistedState,
+  defaults: PersistedState,
+  localSession: WorkspaceSessionState,
+  markNeedsSave: () => void
+): PersistedState['workspaceSessionsByHostId'] {
+  const { partitions, repaired } = parseWorkspaceSessionsByHostId(
+    parsed.workspaceSessionsByHostId,
+    defaults.workspaceSession,
+    localSession
+  )
+  if (repaired) {
+    markNeedsSave()
+  }
+  return partitions
+}
+
+export function normalizeLoadedAutomationRuns(
+  parsed: PersistedState,
+  markNeedsSave: () => void
+): PersistedState['automationRuns'] {
+  if (!Array.isArray(parsed.automationRuns)) {
+    return []
+  }
+  const runs = pruneAutomationRuns(backfillAutomationRunNumbers(parsed.automationRuns))
+  let changed = runs.length !== parsed.automationRuns.length
+  if (!changed) {
+    for (let i = 0; i < runs.length; i++) {
+      if (runs[i] !== parsed.automationRuns[i]) {
+        changed = true
+        break
+      }
+    }
+  }
+  const decoded = runs.map((run) => {
+    const next = repairAnsweredTogetherRun(decodeSavedLocalAutomationRun(run))
+    if (next !== run) {
+      changed = true
+    }
+    return next
+  })
+  // Persist pruning/repair even when no unrelated save follows startup.
+  if (changed) {
+    markNeedsSave()
+    return decoded
+  }
+  markLoadedAutomationRunsUnchanged(parsed.automationRuns)
+  return parsed.automationRuns
+}
+
+/** Repair untrusted catalog fields and persist them before republishing to paired clients. */
+export function normalizeLoadedProjectCatalog(
+  parsed: Partial<Pick<PersistedState, 'projects' | 'projectHostSetups'>>,
+  markNeedsSave: () => void
+): Pick<PersistedState, 'projects' | 'projectHostSetups'> {
+  const projects = normalizeProjectRows(parsed.projects ?? [])
+  const projectHostSetups = normalizeProjectHostSetupRows(parsed.projectHostSetups ?? [])
+  if (projects !== parsed.projects || projectHostSetups !== parsed.projectHostSetups) {
+    markNeedsSave()
+  }
+  return { projects, projectHostSetups }
+}

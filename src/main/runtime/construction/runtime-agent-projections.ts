@@ -1,14 +1,15 @@
-import {
-  RuntimeAgentSenderAssociations,
-  type AgentSenderHandleReads
-} from '../agent-senders/runtime-agent-sender-associations'
+import { recordEnvironmentStoreRead } from '../../../shared/remote-runtime/host-store/runtime-environment-store-read-observation'
+import { RuntimeAgentSenderAssociations } from '../agent-senders/runtime-agent-sender-associations'
+import type { TerminalHandleAccess } from '../agent-senders/runtime-agent-sender-dependencies'
 import { fingerprintOrchestrationPeer } from '../orchestration/federation/environment-transport'
+import { AgentOrchestrationGraphRevision } from '../orchestration/crew/agent-orchestration-graph-revision'
+import { createOrchestrationReplyInputs } from '../orchestration/crew/orchestration-reply-inputs'
 import {
   RuntimeAgentOrchestrationProjection,
   type RuntimeAgentOrchestrationDependencies
 } from '../orchestration/crew/runtime-agent-orchestration-projection'
 import type { RuntimeConstructionServices } from './runtime-construction-services'
-import { environmentStoreWriteCount } from '../../../shared/remote-runtime/host-store/runtime-environment-store-file'
+import { environmentStoreWriteCount } from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { AgentSenderPrincipal } from '../agent-senders/agent-sender-principals'
 
 type SenderHost = Pick<
@@ -18,10 +19,11 @@ type SenderHost = Pick<
 
 export function createRuntimeAgentProjections(
   host: SenderHost,
-  dependencies: RuntimeAgentOrchestrationDependencies & AgentSenderHandleReads
+  dependencies: RuntimeAgentOrchestrationDependencies & TerminalHandleAccess
 ) {
   let historyChecked = false
   let peerKey: () => string | null = () => null
+  let fingerprint: { key: string; value: string } | undefined
   // Pairings change only by registry writes; resolving reads several files, so not per Dispatch change.
   const principals = new Map<string, AgentSenderPrincipal | undefined>()
   let pairing = environmentStoreWriteCount()
@@ -41,24 +43,41 @@ export function createRuntimeAgentProjections(
         return null
       }
     },
+    // Every sender refresh reads it; hash only when the key changes.
     peerFingerprint: () => {
       const key = peerKey()
-      return key ? fingerprintOrchestrationPeer(key) : undefined
+      if (!key) {
+        return undefined
+      }
+      if (fingerprint?.key !== key) {
+        fingerprint = { key, value: fingerprintOrchestrationPeer(key) }
+      }
+      return fingerprint.value
     },
     pairingGeneration: environmentStoreWriteCount,
-    principal: (environmentId) => {
+    principal: async (environmentId) => {
       if (pairing !== environmentStoreWriteCount()) {
         pairing = environmentStoreWriteCount()
         principals.clear()
       }
       if (!principals.has(environmentId)) {
-        principals.set(environmentId, resolvePrincipal(host, environmentId))
+        const generation = pairing
+        const principal = await resolvePrincipal(host, environmentId)
+        if (environmentStoreWriteCount() !== generation || pairing !== generation) {
+          return principal
+        }
+        principals.set(environmentId, principal)
       }
+      recordEnvironmentStoreRead(pairing)
       return principals.get(environmentId)
     }
   })
+  const orchestration = new RuntimeAgentOrchestrationProjection(dependencies)
   return {
-    orchestration: new RuntimeAgentOrchestrationProjection(dependencies),
+    orchestration,
+    orchestrationReply: new AgentOrchestrationGraphRevision(orchestration, {
+      readInputs: createOrchestrationReplyInputs(dependencies)
+    }),
     senders,
     /** The RPC server owns the pairing key clients authenticate this host by. */
     setPeerKey: (read: () => string | null) => {
@@ -67,13 +86,13 @@ export function createRuntimeAgentProjections(
   }
 }
 
-function resolvePrincipal(
+async function resolvePrincipal(
   host: SenderHost,
   environmentId: string
-): AgentSenderPrincipal | undefined {
+): Promise<AgentSenderPrincipal | undefined> {
   try {
     const { peerFingerprint, homePeerFingerprint } =
-      host.resolveOrchestrationWorkerServer(environmentId)
+      await host.resolveOrchestrationWorkerServer(environmentId)
     return homePeerFingerprint ? { peerFingerprint, homePeerFingerprint } : undefined
   } catch {
     return undefined

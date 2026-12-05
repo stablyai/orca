@@ -22,23 +22,37 @@ export class PaneLiveFacts<T> {
     { fact: T; awaits?: AwaitedBind; binding?: string }
   >()
 
-  constructor(private readonly changed: () => void) {}
+  constructor(private readonly changed: (paneKey: string) => void) {}
 
   /** With `awaits`, the fact shows only once the pane binds that terminal. */
   set(paneKey: string, fact: T, awaits?: AwaitedBind): void {
     this.byPaneKey.set(paneKey, { fact, ...(awaits ? { awaits } : {}) })
-    this.changed()
+    this.changed(paneKey)
   }
 
   clear(paneKey: string): void {
     if (this.byPaneKey.delete(paneKey)) {
-      this.changed()
+      this.changed(paneKey)
     }
   }
 
   /** The fact as set, without pinning it to a binding (tests and logs). */
   peek(paneKey: string): T | null {
     return this.byPaneKey.get(paneKey)?.fact ?? null
+  }
+
+  /** The fact unless the pane has since bound a terminal other than the one it was published with. */
+  peekBoundTo(paneKey: string, ptyId: string | undefined): T | null {
+    const entry = this.byPaneKey.get(paneKey)
+    if (!entry) {
+      return null
+    }
+    const publishedPtyId =
+      entry.binding?.slice(0, entry.binding.lastIndexOf('#')) ?? entry.awaits?.ptyId
+    if (publishedPtyId !== undefined && publishedPtyId !== (ptyId ?? '')) {
+      return null
+    }
+    return entry.fact
   }
 
   /** The fact while the pane keeps the binding it was first published with; a new bind ends it. */

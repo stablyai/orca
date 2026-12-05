@@ -1,3 +1,8 @@
+import {
+  queueKagiPrivateInitialNavigation,
+  discardKagiPrivateInitialNavigation
+} from '@/lib/kagi-private-initial-navigation'
+import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import type {
   BrowserSlice,
   BrowserSliceGet,
@@ -5,18 +10,20 @@ import type {
   RemoteBrowserPageHandle
 } from '../browser-slice-contract'
 import {
+  assertBrowserPageIdUnused,
   buildBrowserPage,
   findPage,
   findWorkspace,
   mirrorWorkspaceFromActivePage
 } from './browser-page-records'
-import '../../../../../../shared/constants'
+import '../../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
-import { releaseDocPreviewGrant } from '@/lib/doc-preview-grants'
-import { admitBrowserPageMount } from '@/components/browser-pane/host-guest/browser-page-mount-admission'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
+import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
+import { admitBrowserPageMount } from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
+import { forgetBrowserAgentPage } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
 
 export function createBrowserPageCreateActions(
   set: BrowserSliceSet,
@@ -28,15 +35,21 @@ export function createBrowserPageCreateActions(
       if (!workspace) {
         return null
       }
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        assertBrowserPageIdUnused(get(), options?.browserPageId)
+      }
       const page = buildBrowserPage(
         workspaceId,
         workspace.worktreeId,
         url,
         options?.title,
         options?.browserRuntimeEnvironmentId,
-        undefined,
+        ORCA_LAYOUT_OWNER_IS_MAIN ? options?.browserPageId : undefined,
         options?.docLocation
       )
+      if (!options?.browserRuntimeEnvironmentId && !options?.docLocation) {
+        queueKagiPrivateInitialNavigation(page.id, url)
+      }
       if (!options?.browserRuntimeEnvironmentId && !options?.docLocation) {
         admitBrowserPageMount(page.id)
       }
@@ -74,8 +87,8 @@ export function createBrowserPageCreateActions(
             },
             browserTabsByWorktree: {
               ...s.browserTabsByWorktree,
-              [current.worktreeId]: (s.browserTabsByWorktree[current.worktreeId] ?? []).map(
-                (tab) => (tab.id === workspaceId ? nextWorkspace : tab)
+              [current.worktreeId]: (s.browserTabsByWorktree[current.worktreeId] ?? []).map((tab) =>
+                tab.id === workspaceId ? nextWorkspace : tab
               )
             },
             pendingAddressBarFocusByPageId: shouldFocusAddressBar
@@ -120,6 +133,8 @@ export function createBrowserPageCreateActions(
     },
 
     closeBrowserPage: (pageId) => {
+      discardKagiPrivateInitialNavigation(pageId)
+      forgetBrowserAgentPage(pageId)
       const closeHere = (): void => {
         let closedWorkspaceIdForLabel: string | null = null
         let docPageIdToRelease: string | null = null
@@ -154,9 +169,10 @@ export function createBrowserPageCreateActions(
           if (remoteHandle) {
             remotePagesToClose.push({ worktreeId: page.worktreeId, handle: remoteHandle })
           }
-          const nextRemoteBrowserPageHandlesByPageId = {
-            ...s.remoteBrowserPageHandlesByPageId
-          }
+          const nextRemoteBrowserPageHandlesByPageId = copyBrowserPageHandles(
+            s.remoteBrowserPageHandlesByPageId,
+            [pageId]
+          )
           delete nextRemoteBrowserPageHandlesByPageId[pageId]
           const nextBrowserAnnotationsByPageId = { ...s.browserAnnotationsByPageId }
           const nextBrowserAnnotationMarkerIdsByPageId = { ...s.browserAnnotationMarkerIdsByPageId }

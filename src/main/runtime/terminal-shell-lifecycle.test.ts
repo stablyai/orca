@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from './orca-runtime'
 import {
   partialRuntimeStore,
-  storeRepo,
-  storeWorktreeMeta
-} from './orca-runtime-tests/runtime-store-partial-fixture'
+  storeFolderWorkspace
+} from './construction/test-context/runtime-store-partial-fixture'
+import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
 import type { TerminalProcessInspection as PtyProcessInspection } from '../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import { registerBoundPty } from './orca-runtime-tests/bind-first-pane.test-fixture'
+import { registerBoundPty } from './terminal/layout/bind-first-pane.test-fixture'
 import type { HostShellLifecycleObservation } from '../../shared/terminal-shell-lifecycle'
 import { terminalShellLifecycleObservation } from './terminal-shell-lifecycle-observation'
 
@@ -33,19 +33,20 @@ async function createPane(options: {
   onProcessInspection?: () => void
   inspect?: () => Promise<PtyProcessInspection>
 }) {
-  const repo = storeRepo({
-    id: 'repo-1',
-    path: '/repo/app',
-    kind: 'folder',
-    executionHostId: 'local'
+  const workspace = storeFolderWorkspace({
+    id: 'ws',
+    projectGroupId: 'group',
+    folderPath: '/repo/app'
   })
+  let session = getDefaultWorkspaceSession()
   const runtime = new OrcaRuntimeService(
     partialRuntimeStore({
-      getRepos: () => [repo],
-      getRepo: () => repo,
-      getAllWorktreeMeta: () => ({
-        'repo-1::/repo/app': storeWorktreeMeta({ instanceId: 'folder-instance' })
-      })
+      getFolderWorkspaces: () => [workspace],
+      getFolderWorkspace: () => workspace,
+      getWorkspaceSession: () => session,
+      setWorkspaceSession: (next) => {
+        session = next
+      }
     })
   )
   runtime.setPtyController({
@@ -62,7 +63,7 @@ async function createPane(options: {
     }
   })
   const handle = runtime.preAllocateHandleForPty('pty-1')
-  registerBoundPty(runtime, 'pty-1', 'repo-1::/repo/app', null, {
+  registerBoundPty(runtime, 'pty-1', 'folder:ws', null, {
     tabId: 'tab-1',
     leafId: '11111111-1111-4111-8111-111111111111',
     incarnationId: 'inc-1'
@@ -119,7 +120,7 @@ describe('terminal show shell lifecycle', () => {
     })
     const reading = runtime.showTerminal(handle, { includeShellLifecycle: true })
     await vi.waitFor(() => expect(started).toBe(true))
-    registerBoundPty(runtime, 'pty-1', 'repo-1::/repo/app', null, {
+    registerBoundPty(runtime, 'pty-1', 'folder:ws', null, {
       tabId: 'tab-1',
       leafId: '11111111-1111-4111-8111-111111111111',
       incarnationId: 'inc-2'

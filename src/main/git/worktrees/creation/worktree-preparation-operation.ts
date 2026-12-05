@@ -1,50 +1,42 @@
+import {
+  WorktreePreparationDisposal,
+  type SettledPreparationDiscard
+} from './worktree-preparation-disposal'
+import type { PreparationRemovalOutcome } from './worktree-preparation-discard'
 import { WorktreePreparationLockOwnershipError } from './worktree-preparation-lock'
-import { waitForPromiseWithSignal } from '../../../../shared/abort-signal-reason'
-import { sharedPromiseSettlementWaiters } from '../../../../shared/promise-settlement-waiters'
-import { GIT_READ_TIMEOUT_MS } from '../../../../shared/git/commands/git-command-timeout'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { getLocalRepoRefMaintenance } from '../../refs/maintenance/local-repo-ref-maintenance'
 import {
-  resolveWorktreeAddTimeoutMs,
-  WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS,
+  WORKTREE_CREATE_PREPARATION_TTL_MS,
+  preparationWorkBudget,
   type GitWorktreeExecOptions
 } from '../worktree-operation-options'
 
-export const WORKTREE_CREATE_PREPARATION_TTL_MS = 5 * 60_000
-
-export function preparationWorkBudget(options: GitWorktreeExecOptions, refresh: boolean): number {
-  const checkout = resolveWorktreeAddTimeoutMs()
-  const read = options.timeout ?? GIT_READ_TIMEOUT_MS
-  // Include old-Git registration and direct-WSL read fallbacks, each with its own child budget.
-  return (
-    WORKTREE_CREATE_PREPARATION_TTL_MS +
-    (refresh ? 9 * (options.timeout ?? checkout) : 6 * read + 7 * checkout)
-  )
-}
-
-export class WorktreePreparationOperation {
+export class WorktreePreparationOperation extends WorktreePreparationDisposal {
   readonly controller = new AbortController()
   readonly signal: AbortSignal
   private readonly transferred = Promise.withResolvers<void>()
-  private readonly availableUntil = Date.now() + WORKTREE_CREATE_PREPARATION_TTL_MS
   private readonly writers = new Set<Promise<unknown>>()
   private raw: Promise<void> = Promise.resolve()
   private timer?: NodeJS.Timeout
-  private workUntil?: number
+  private workUntil = Infinity
+  private readyUntil = Infinity
   private claimed = false
-  private retirement?: Promise<boolean>
-  private discardAttempt?: Promise<void>
+  private retirement?: Promise<void>
+  private revoked: PreparationRemovalOutcome = 'revoked'
+  private authorityRevoked = false
   private maintenance?: { release: () => void; signal: AbortSignal; finished: boolean }
-  private discardCheckout?: (options: GitWorktreeExecOptions) => Promise<void>
+  private discardCheckout?: (options: GitWorktreeExecOptions) => Promise<PreparationRemovalOutcome>
 
   constructor(
     private readonly options: GitWorktreeExecOptions,
     private readonly expired: () => void = () => {}
   ) {
+    super()
     this.signal = options.signal
       ? AbortSignal.any([options.signal, this.controller.signal])
       : this.controller.signal
     this.signal.addEventListener('abort', this.onAbort, { once: true })
-    this.schedule()
   }
 
   private readonly onAbort = (): void => {
@@ -53,12 +45,17 @@ export class WorktreePreparationOperation {
     this.expired()
   }
 
-  claim(supersedeMaterialization = true): void {
+  claim(supersedeMaterialization = true): boolean {
+    if (this.checkDeadline() <= 0) {
+      return false
+    }
     this.claimed = true
+    this.readyUntil = Infinity
     if (supersedeMaterialization) {
       this.transferred.resolve()
     }
     this.schedule()
+    return true
   }
 
   complete(): void {
@@ -66,8 +63,12 @@ export class WorktreePreparationOperation {
     this.signal.removeEventListener('abort', this.onAbort)
   }
 
-  setDiscard(discard?: (options: GitWorktreeExecOptions) => Promise<void>): void {
-    this.discardCheckout = discard
+  setDiscard(
+    discard?: (options: GitWorktreeExecOptions) => Promise<PreparationRemovalOutcome>
+  ): void {
+    if (!this.authorityRevoked || !discard) {
+      this.discardCheckout = discard
+    }
   }
 
   get isClaimed(): boolean {
@@ -84,7 +85,7 @@ export class WorktreePreparationOperation {
     return {
       ...this.options,
       signal: this.signal,
-      canStart: () => !this.signal.aborted && this.options.canStart?.() !== false,
+      canStart: () => this.current() && !this.signal.aborted && this.options.canStart?.() !== false,
       observeChildTermination: (terminated, writes) => {
         this.options.observeChildTermination?.(terminated, writes)
         this.observeChildTermination(terminated, writes)
@@ -106,15 +107,22 @@ export class WorktreePreparationOperation {
     this.releaseMaintenanceIfSafe()
   }
 
-  private releaseMaintenanceIfSafe(): void {
-    const held = this.maintenance
-    if (held && (held.finished || held.signal.aborted) && this.writers.size === 0) {
+  private releaseMaintenanceIfSafe(held = this.maintenance): void {
+    if (
+      held &&
+      this.maintenance === held &&
+      (held.finished || held.signal.aborted) &&
+      this.writers.size === 0
+    ) {
       held.release()
       this.maintenance = undefined
     }
   }
 
-  async withMaintenancePaused<T>(run: () => Promise<T>, signal = this.signal): Promise<T> {
+  async withMaintenancePaused<T>(
+    run: () => Promise<T>,
+    signal: AbortSignal | undefined = this.signal
+  ): Promise<T> {
     const acquiring = getLocalRepoRefMaintenance().pause('worktree-prepare')
     const release = await waitForPromiseWithSignal(acquiring, signal).catch((error: unknown) => {
       void acquiring.then(
@@ -123,20 +131,28 @@ export class WorktreePreparationOperation {
       )
       throw error
     })
+    return this.runWithMaintenanceLease(run, release, signal)
+  }
+
+  private async runWithMaintenanceLease<T>(
+    run: () => Promise<T>,
+    release: () => void,
+    signal: AbortSignal
+  ): Promise<T> {
     if (signal.aborted) {
       release()
       signal.throwIfAborted()
     }
     const held = { release, signal, finished: false }
     this.maintenance = held
-    const onAbort = (): void => this.releaseMaintenanceIfSafe()
+    const onAbort = (): void => this.releaseMaintenanceIfSafe(held)
     signal.addEventListener('abort', onAbort, { once: true })
     try {
       return await run()
     } finally {
       held.finished = true
       signal.removeEventListener('abort', onAbort)
-      this.releaseMaintenanceIfSafe()
+      this.releaseMaintenanceIfSafe(held)
     }
   }
 
@@ -152,147 +168,158 @@ export class WorktreePreparationOperation {
       if (refresh && this.claimed) {
         return
       }
-      this.workUntil = Date.now() + preparationWorkBudget(this.options, refresh)
-      this.schedule()
+      this.workUntil = performance.now() + preparationWorkBudget(this.options, refresh)
       try {
+        this.schedule()
+        this.signal.throwIfAborted()
         await work()
         await Promise.allSettled(this.writers)
+        this.checkDeadline()
         this.signal.throwIfAborted()
+        if (!refresh && !this.claimed) {
+          this.readyUntil = performance.now() + WORKTREE_CREATE_PREPARATION_TTL_MS
+        }
       } catch (error) {
         if (error instanceof WorktreePreparationLockOwnershipError) {
+          this.authorityRevoked = true
           this.setDiscard(undefined)
+          this.revoked = error.replaced ? 'ownership-lost' : 'revoked'
         }
         this.controller.abort(error)
         throw error
       } finally {
-        this.workUntil = undefined
+        this.workUntil = Infinity
         this.schedule()
       }
     })
     return waitForPromiseWithSignal(this.raw, this.signal)
   }
 
-  private schedule(): void {
-    clearTimeout(this.timer)
-    if (this.signal.aborted) {
-      return
+  /** Aborts once a deadline passes; returns the time left, or 0 once aborted. */
+  private checkDeadline(): number {
+    const remaining = Math.min(this.readyUntil, this.workUntil) - performance.now()
+    if (remaining <= 0 && !this.signal.aborted) {
+      this.controller.abort(new Error('The prepared checkout expired.'))
     }
-    const until = this.claimed
-      ? this.workUntil
-      : Math.min(this.availableUntil, this.workUntil ?? this.availableUntil)
-    if (until === undefined) {
-      return
-    }
-    this.timer = setTimeout(
-      () => {
-        this.controller.abort(new Error('The prepared checkout expired.'))
-      },
-      Math.max(1, until - Date.now())
-    )
-    this.timer.unref()
+    return this.signal.aborted ? 0 : remaining
   }
 
-  retire(): Promise<boolean> {
-    if (this.retirement) {
-      return this.retirement
+  private schedule(): void {
+    clearTimeout(this.timer)
+    const remaining = this.checkDeadline()
+    if (remaining > 0 && remaining !== Infinity) {
+      this.timer = setTimeout(() => this.schedule(), remaining).unref()
     }
-    this.controller.abort()
-    const proof = this.raw
+  }
+
+  supervise<T>(
+    options: GitWorktreeExecOptions,
+    work: (options: GitWorktreeExecOptions) => Promise<T>,
+    rollback = false
+  ): Promise<T> {
+    if (!rollback) {
+      this.signal.throwIfAborted()
+    }
+    this.complete()
+    this.beginFinalization(rollback)
+    this.retirement = undefined
+    let eligible = true
+    const result = Promise.resolve()
+      .then(() =>
+        work({
+          ...options,
+          canStart: () => eligible && this.current() && options.canStart?.() !== false,
+          observeChildTermination: (terminated, writes) => {
+            options.observeChildTermination?.(terminated, writes)
+            this.observeChildTermination(terminated, writes)
+          }
+        })
+      )
+      .catch((error: unknown) => {
+        if (error instanceof WorktreePreparationLockOwnershipError) {
+          this.authorityRevoked = true
+          this.setDiscard(undefined)
+          this.revoked = error.replaced ? 'ownership-lost' : 'revoked'
+        }
+        throw error
+      })
+      .finally(() => {
+        eligible = false
+      })
+    this.raw = result.then(
+      () => {},
+      () => {}
+    )
+    return result
+  }
+
+  physicalSettlement(): Promise<void> {
+    return this.raw
       .catch(() => {})
       .then(async () => {
         await Promise.allSettled(this.writers)
       })
-    this.retirement = sharedPromiseSettlementWaiters(proof)
-      .wait({
-        timeoutMs: WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS
-      })
-      .then(
-        () => true,
-        () => false
-      )
+  }
+
+  retire(): Promise<void> {
+    if (!this.retirement) {
+      this.controller.abort()
+      this.retirement = this.physicalSettlement()
+    }
     return this.retirement
   }
 
-  discard(): Promise<void> {
-    if (!this.discardAttempt) {
-      this.discardAttempt = this.discardOnce()
-      void this.discardAttempt.catch(() => {
-        this.discardAttempt = undefined
-      })
-    }
-    return this.discardAttempt
-  }
-
-  private async discardOnce(): Promise<void> {
-    if (!(await this.retire())) {
-      return
-    }
+  protected async physicalDiscard(
+    eligible: () => boolean,
+    before: () => Promise<boolean>,
+    leaseRetirement: AbortSignal
+  ): Promise<SettledPreparationDiscard> {
     const discard = this.discardCheckout
     if (!discard) {
-      return
+      return { status: this.revoked, attempted: false }
     }
-    let eligible = true
-    const cleanupController = new AbortController()
-    const cleanup = this.withMaintenancePaused(
-      () =>
-        discard({
-          ...this.options,
-          signal: undefined,
-          canStart: () => eligible,
-          observeChildTermination: this.observeChildTermination
-        }),
-      cleanupController.signal
-    )
-    // A rejection is not physical completion; retries also require all writer receipts.
-    const settled = cleanup
-      .then(
-        () => ({ error: undefined }),
-        (error: unknown) => ({ error })
+    let attempted = false
+    // Lease retirement cannot replace the original acquisition's physical settlement.
+    const acquiring = getLocalRepoRefMaintenance().pause('worktree-prepare')
+    const cleanup = acquiring.then((release) =>
+      this.runWithMaintenanceLease(
+        async () => {
+          if (!eligible() || !(await before()) || !eligible()) {
+            return 'skipped' as const
+          }
+          return discard({
+            ...this.options,
+            admissionTier: 'background',
+            signal: undefined,
+            canStart: eligible,
+            observeChildTermination: (terminated, writes) => {
+              if (writes) {
+                attempted = true
+              }
+              this.observeChildTermination(terminated, writes)
+            }
+          })
+        },
+        release,
+        leaseRetirement
       )
-      .then(async (result) => {
-        await Promise.allSettled(this.writers)
-        return result
+    )
+    const result = await cleanup.then(
+      (status): SettledPreparationDiscard => ({ status, attempted }),
+      (error: unknown): SettledPreparationDiscard => ({
+        status:
+          !eligible() && !attempted
+            ? 'skipped'
+            : error instanceof WorktreePreparationLockOwnershipError
+              ? error.replaced
+                ? 'ownership-lost'
+                : 'revoked'
+              : 'failed',
+        attempted: attempted || eligible(),
+        error
       })
-    try {
-      const result = await sharedPromiseSettlementWaiters(settled).wait({
-        timeoutMs: WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS,
-        onAbandon: () => {
-          eligible = false
-          cleanupController.abort()
-        }
-      })
-      if (result.error !== undefined) {
-        throw result.error
-      }
-    } catch (error) {
-      if (!eligible) {
-        this.retirement = Promise.resolve(false)
-        return
-      }
-      throw error
-    } finally {
-      eligible = false
-    }
-  }
-}
-
-export async function runStandalonePreparation<T>(
-  options: GitWorktreeExecOptions,
-  work: (operation: WorktreePreparationOperation) => Promise<T>
-): Promise<T> {
-  const operation = new WorktreePreparationOperation(options)
-  // A direct caller still owns its fetch barrier; only pool handoff supersedes it.
-  operation.claim(false)
-  let result!: T
-  try {
-    await operation.run(async () => {
-      result = await work(operation)
-    })
-    return result
-  } catch (error) {
-    await operation.discard().catch(() => {})
-    throw error
-  } finally {
-    operation.complete()
+    )
+    await Promise.allSettled(this.writers)
+    return { ...result, attempted: result.attempted || attempted }
   }
 }

@@ -8,10 +8,7 @@ import type { ProviderDiagnostic } from '../../../../shared/agent-session/failur
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnJoin } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 
-export {
-  MAX_CODEX_PENDING_DISPATCH_ECHOES,
-  MAX_CODEX_RECORDED_TURN_ENDS
-} from './codex-dispatch-receipt-correlation'
+export { MAX_CODEX_PENDING_DISPATCH_ECHOES, MAX_CODEX_RECORDED_TURN_ENDS }
 
 export type CodexTurnEnd =
   | { status: 'completed' }
@@ -31,21 +28,16 @@ export type CodexDispatchEchoes = {
   answered: (clientMessageId: string, at: number) => void
   /** Only status received after a no-turn answer determines whether that send is held. */
   observeStatus: (active: boolean) => void
-  /** Sends still executing; ended turns release them even without an echo. */
+  /** Sends awaiting admission to a published turn; exact echoes remain independently armed. */
   heldSends: () => ReadonlySet<string>
   /** False at capacity preserves older pending sends. */
   arm: (clientMessageId: string, requestedAt?: number) => boolean
-  expect: (
-    clientMessageId: string,
-    threadId: string,
-    via: AgentJournalTurnJoin,
-    input: readonly Record<string, unknown>[],
-    expectedTurnId?: string
-  ) => void
-  receipt: (
-    identity: Extract<AgentJournalItemIdentity, { provider: 'codex' }>,
-    content: unknown
-  ) => string | null
+  expect: ReturnType<typeof createCodexDispatchReceiptCorrelation>['expect']
+  receipt: ReturnType<typeof createCodexDispatchReceiptCorrelation>['receipt']
+  /** How an armed send was written: into a running turn (`steer`) or as a turn start. A start
+   *  echoed (`echoTurnId`) into a turn already running when it was written joined it: `steer`. */
+  sentVia: (clientMessageId: string, echoTurnId?: string) => AgentJournalTurnJoin | null
+  echoedVia: ReturnType<typeof createCodexDispatchReceiptCorrelation>['echoedVia']
   /** True once, for a send this session armed and has not yet settled. */
   settle: (clientMessageId: string) => boolean
   /** Drops an armed send whose write never reached the provider. */
@@ -63,6 +55,8 @@ export type CodexDispatchEchoes = {
   /** Mark a timed-out open wait so later sends do not wait again. */
   leftUnopened: (threadId: string, turnId: string) => void
   opened: (threadId: string, turnId: string) => void
+  /** The turn's admitted journal writes landed; receipt observation alone cannot release work. */
+  published: (threadId: string, turnId: string) => void
   /** An error naming a never-opened turn counts as its end. */
   hasOpened: (threadId: string, turnId: string) => boolean
   /** Latest answered turn still unopened after its wait was exhausted. */
@@ -105,12 +99,14 @@ export function createCodexDispatchEchoes(
   >()
   let clock = 0
   let status: { active: boolean; at: number } | null = null
+  const publishedTurns = new Set<string>()
   const heldSends = (): Set<string> =>
     new Set(
       [...armed].flatMap(([clientMessageId, entry]) =>
         entry.answeredAt === undefined ||
         (entry.turn
-          ? entry.turnEnded !== true
+          ? entry.turnEnded !== true &&
+            !publishedTurns.has(turnKey(entry.turn.threadId, entry.turn.turnId))
           : status?.active === true && status.at > entry.answeredAt)
           ? [clientMessageId]
           : []
@@ -127,11 +123,26 @@ export function createCodexDispatchEchoes(
     }
     return result
   }
-  const receiptCorrelation = createCodexDispatchReceiptCorrelation(armed)
+  let nextSequence = 0
+  const receiptCorrelation = createCodexDispatchReceiptCorrelation(armed, () => nextSequence++)
+  const forgetReceipt = (id: string): boolean => {
+    const entry = armed.get(id)
+    if (entry) {
+      // Only a proved receipt or unwritten request rules this attempt out of deferred echoes.
+      delete entry.expected
+    }
+    return armed.delete(id)
+  }
+  const settleReadyReceipts = (): void => {
+    for (const { id, identity } of receiptCorrelation.takeReady()) {
+      // The callback reads how the request was written before forgetting it.
+      onReceipt?.(id, identity)
+      forgetReceipt(id)
+    }
+  }
   const endedTurns = new Map<string, CodexTurnEnd>()
   const unopenedTurns = new Set<string>()
   const openedTurns = new Set<string>()
-  let nextSequence = 0
   const turnKey = (threadId: string, turnId: string): string => JSON.stringify([threadId, turnId])
   const settles = (end: CodexTurnEnd): boolean => end.status !== 'completed'
   const leftUnopened = (threadId: string, turnId: string): void => {
@@ -181,13 +192,26 @@ export function createCodexDispatchEchoes(
       if (armed.size >= MAX_CODEX_PENDING_DISPATCH_ECHOES) {
         return false
       }
-      armed.set(clientMessageId, { requestedAt: requestedAt ?? null, sequence: nextSequence++ })
-      return true
+      return reporting(() => {
+        armed.set(clientMessageId, { requestedAt: requestedAt ?? null, sequence: nextSequence++ })
+        return true
+      })
     },
     expect: receiptCorrelation.expect,
     receipt: receiptCorrelation.receipt,
-    settle: (clientMessageId) => reporting(() => armed.delete(clientMessageId)),
-    disarm: (clientMessageId) => reporting(() => void armed.delete(clientMessageId)),
+    sentVia: receiptCorrelation.sentVia,
+    echoedVia: receiptCorrelation.echoedVia,
+    settle: (clientMessageId) =>
+      reporting(() => {
+        const removed = forgetReceipt(clientMessageId)
+        settleReadyReceipts()
+        return removed
+      }),
+    disarm: (clientMessageId) =>
+      reporting(() => {
+        forgetReceipt(clientMessageId)
+        settleReadyReceipts()
+      }),
     bindTurn: (clientMessageId, threadId, turnId, via, answeredAt) =>
       reporting(() => {
         const entry = armed.get(clientMessageId)
@@ -196,11 +220,7 @@ export function createCodexDispatchEchoes(
         }
         entry.turn = { threadId, turnId, via }
         entry.answeredAt = answeredAt ?? ++clock
-        const receipt = receiptCorrelation.take(clientMessageId, threadId, turnId)
-        if (receipt) {
-          armed.delete(clientMessageId)
-          onReceipt?.(clientMessageId, receipt)
-        }
+        settleReadyReceipts()
         const end = endedTurns.get(turnKey(threadId, turnId)) ?? null
         if (end) {
           entry.turnEnded = true
@@ -224,6 +244,16 @@ export function createCodexDispatchEchoes(
         openedTurns.delete(oldest)
       }
     },
+    published: (threadId, turnId) =>
+      reporting(() => {
+        publishedTurns.add(turnKey(threadId, turnId))
+        for (const oldest of publishedTurns) {
+          if (publishedTurns.size <= MAX_CODEX_RECORDED_TURN_ENDS) {
+            break
+          }
+          publishedTurns.delete(oldest)
+        }
+      }),
     hasOpened: (threadId, turnId) => openedTurns.has(turnKey(threadId, turnId)),
     endTurn: (threadId, turnId, end) =>
       reporting(() => {
@@ -286,27 +316,11 @@ export function createCodexDispatchEchoes(
       receiptCorrelation.clear()
       unopenedTurns.clear()
       openedTurns.clear()
+      publishedTurns.clear()
       nextSequence = 0
     },
     get size() {
       return armed.size
     }
   }
-}
-
-export function readCodexDispatchEcho(
-  item: { type: string; id: string } & Record<string, unknown>,
-  identity: AgentJournalItemIdentity,
-  echoes?: CodexDispatchEchoes
-): { clientMessageId: string; providerIdentity: AgentJournalItemIdentity } | null {
-  if (item.type !== 'userMessage' || identity.provider !== 'codex') {
-    return null
-  }
-  const clientMessageId =
-    typeof item.clientId === 'string' && item.clientId.length > 0
-      ? item.clientId
-      : echoes?.receipt(identity, item.content)
-  return typeof clientMessageId === 'string' && clientMessageId.length > 0
-    ? { clientMessageId, providerIdentity: identity }
-    : null
 }

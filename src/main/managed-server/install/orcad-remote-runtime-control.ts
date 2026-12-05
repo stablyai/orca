@@ -1,4 +1,4 @@
-import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/orcad-profile-preflight'
+import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import {
   orcadLaunchCommand,
   parseOrcadReadinessOutput,
@@ -20,7 +20,7 @@ import {
   parseOrcadReadinessWaitOutput
 } from './orcad-remote-readiness-wait'
 import type { OrcadHostTransport } from './orcad-host-transport'
-import { errorMessage } from '../../../shared/error-message'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   execCommand,
   isSshCommandExitError,
@@ -54,7 +54,8 @@ export type OrcadRemoteExecTarget = {
 export async function execOrcadRemote(
   target: OrcadRemoteExecTarget,
   command: string,
-  signal = target.signal
+  signal = target.signal,
+  beforeDispatch?: () => void
 ): Promise<string> {
   const fence = currentOrcadFence()
   const run = (line: string): Promise<string> =>
@@ -64,15 +65,18 @@ export async function execOrcadRemote(
     })
   try {
     if (!fence) {
+      beforeDispatch?.()
       return await run(command)
     }
     if (!isWindowsRemoteHost(target.host)) {
+      beforeDispatch?.()
       return await run(`${posixOrcadFenceGuard(fence)} ${command}`)
     }
     // Host ops check ownership internally; other commands need a preceding check.
     if (!command.includes(ORCAD_WINDOWS_FENCE_ARG) && target.remoteHome) {
       await run(orcadWindowsHomeOpCommand(target.host, target.remoteHome, 'fence-check', []))
     }
+    beforeDispatch?.()
     return await run(command)
   } catch (error) {
     if (isUnconfirmedSshCommandTermination(error)) {

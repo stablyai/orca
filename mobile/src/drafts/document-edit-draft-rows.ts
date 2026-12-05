@@ -1,14 +1,12 @@
 import * as z from 'zod'
 import {
-  DEVICE_STORE_MAX_VALUE_LENGTH,
-  encodeDeviceStoreValue
-} from '../device-store/device-store-value-codec'
-import {
   durableDraftRow,
-  durableDraftRowKey,
+  keepDurableDraftRow,
   pageDraftRowBackend,
-  resetDurableDraftRowsForTests,
-  type DurableDraftRow
+  releaseDurableDraftRow,
+  workspaceDraftRowKey,
+  type DurableDraftRow,
+  type WorkspaceDraftScope
 } from './durable-draft-rows'
 
 /** Unsaved edits to a file or Markdown tab, with the hash of the host's version they were made against. */
@@ -26,41 +24,28 @@ type Slot = {
 }
 const slots = new Map<string, Slot>()
 
-/** The host and remote runtime a worktree lives on, so two hosts' same-named documents never share edits. */
-export type DocumentEditScope = { hostId: string; executionHost?: string; worktreeId: string }
-
-function scopedId(scope: DocumentEditScope, id: string): string {
-  return `${scope.hostId}:${scope.executionHost ?? ''}:${id}`
+export function markdownTabDraftKey(scope: WorkspaceDraftScope, tabId: string): string {
+  return workspaceDraftRowKey('markdownTab', scope, tabId)
 }
 
-export function markdownTabDraftKey(scope: DocumentEditScope, tabId: string): string {
-  return durableDraftRowKey('markdownTab', scope.worktreeId, scopedId(scope, tabId))
-}
-
-export function fileEditDraftKey(scope: DocumentEditScope, path: string): string {
-  return durableDraftRowKey('fileEdit', scope.worktreeId, scopedId(scope, path))
-}
-
-// A value past the store's cap would be refused and leave older edits behind, so it is not kept at all.
-function fitsDeviceStore(draft: DocumentEditDraft): boolean {
-  const json = JSON.stringify(draft)
-  // At most 3 UTF-8 bytes per code unit, gzip barely grows any input, base64 adds a third: most documents skip the encode.
-  if (json.length * 4 + 1024 <= DEVICE_STORE_MAX_VALUE_LENGTH) {
-    return true
-  }
-  return encodeDeviceStoreValue(draft).length <= DEVICE_STORE_MAX_VALUE_LENGTH
+export function fileEditDraftKey(scope: WorkspaceDraftScope, path: string): string {
+  return workspaceDraftRowKey('fileEdit', scope, path)
 }
 
 function slotFor(key: string): Slot {
   let slot = slots.get(key)
-  if (!slot) {
+  if (slot) {
+    // Reopened before a pending release ran, so the row stays with this slot.
+    keepDurableDraftRow(key)
+  } else {
     const created: Slot = {
       draft: null,
       saved: false,
       offered: false,
       row: durableDraftRow(key, {
-        backend: () => pageDraftRowBackend(key),
-        snapshot: () => (created.draft && fitsDeviceStore(created.draft) ? created.draft : null),
+        // The backend clears a draft past the store's cap, so it is encoded once per write.
+        backend: () => pageDraftRowBackend(key, { clearOverCap: true }),
+        snapshot: () => created.draft,
         restore: (value) => {
           const parsed = draftSchema.safeParse(value)
           if (!created.saved && parsed.success) {
@@ -104,7 +89,15 @@ export function dropDocumentEditDraft(key: string): void {
   }
 }
 
-export function resetDocumentEditDraftsForTests(): void {
-  slots.clear()
-  resetDurableDraftRowsForTests()
+/** A closed document with nothing to keep lets its slot and row go once its reads and writes settle. */
+export function releaseDocumentEditDraft(key: string): void {
+  const slot = slots.get(key)
+  if (!slot || slot.draft !== null || slot.offered) {
+    return
+  }
+  releaseDurableDraftRow(key, () => {
+    if (slots.get(key) === slot) {
+      slots.delete(key)
+    }
+  })
 }

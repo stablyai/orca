@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
-import type { GitRuntimeOptions } from '../../git-runtime-options'
+import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 
 export async function detectSparseCheckout(
@@ -33,6 +33,32 @@ export async function resolveGitCommonDir(gitDir: string): Promise<string> {
     // Best effort: no readable commondir pointer.
   }
   return gitDir
+}
+
+/**
+ * O(1) repo-level precheck: when the shared `<commonDir>/config` exists and enables neither
+ * `core.sparseCheckout` nor `extensions.worktreeConfig`, `isSparseCheckoutEnabled` returns `false`
+ * for every worktree sharing that common directory. Returns `false` (do not skip) on any missing
+ * or unreadable config so callers fall back to per-worktree probing.
+ */
+export async function isRepoSparseCheckoutDisabled(
+  repoPath: string,
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+): Promise<boolean> {
+  try {
+    const gitDir = await resolveGitDir(repoPath, options)
+    const commonDir = await resolveGitCommonDir(gitDir)
+    const sharedConfig = await readGitConfigText(join(commonDir, 'config'))
+    if (sharedConfig.length === 0) {
+      return false
+    }
+    return (
+      parseGitConfigFlag(sharedConfig, 'extensions', 'worktreeconfig') !== true &&
+      parseCoreSparseCheckoutFlag(sharedConfig) !== true
+    )
+  } catch {
+    return false
+  }
 }
 
 // Worktree config overrides shared config only while extensions.worktreeConfig is enabled.

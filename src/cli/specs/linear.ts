@@ -1,9 +1,24 @@
-import type { CommandSpec } from '../args'
-import { GLOBAL_FLAGS } from '../args'
+import type { CommandSpec } from '../discovery/command-spec'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { LINEAR_MCP_COMMAND_SPECS } from './linear-mcp'
 
 export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
   ...LINEAR_MCP_COMMAND_SPECS,
+  {
+    path: ['linear', 'connect'],
+    summary: 'Connect Linear on this Orca host with an API key read from stdin',
+    usage: 'orca linear connect [--json] < key-file',
+    allowedFlags: [...GLOBAL_FLAGS],
+    notes: [
+      'Reads the key from stdin so it never lands in shell history or a process list.',
+      'Each Orca host keeps its own Linear connection. For a paired server, run this command on the server itself.'
+    ],
+    examples: [
+      'printf %s "$LINEAR_API_KEY" | orca linear connect',
+      'printf %s "$LINEAR_API_KEY" | orca linear connect --json',
+      '$env:LINEAR_API_KEY | orca linear connect'
+    ]
+  },
   {
     path: ['linear', 'issue'],
     summary: 'Read Linear issue context for agents',
@@ -22,6 +37,7 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
       'workspace',
       'id'
     ],
+    booleanFlags: ['activity'],
     positionalArgs: ['id'],
     examples: [
       'orca linear issue ENG-123',
@@ -162,33 +178,21 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     examples: ['orca linear due-date clear ENG-123 --json']
   },
-  {
-    path: ['linear', 'label', 'add'],
-    summary: 'Add labels to a Linear issue',
-    usage:
-      'orca linear label add [<id>] [--current] --label <labelId-or-exact-name>... [--workspace <id>] [--json]',
+  ...(
+    [
+      ['add', 'Add labels to', '--current'],
+      ['remove', 'Remove labels from', '--current'],
+      ['set', 'Replace labels on', 'ENG-123']
+    ] as const
+  ).map(([verb, summary, target]) => ({
+    path: ['linear', 'label', verb],
+    summary: `${summary} a Linear issue`,
+    usage: `orca linear label ${verb} [<id>] [--current] --label <labelId-or-exact-name>... [--workspace <id>] [--json]`,
     allowedFlags: [...GLOBAL_FLAGS, 'current', 'label', 'workspace', 'id'],
+    repeatableFlags: ['label'],
     positionalArgs: ['id'],
-    examples: ['orca linear label add --current --label Bug --json']
-  },
-  {
-    path: ['linear', 'label', 'remove'],
-    summary: 'Remove labels from a Linear issue',
-    usage:
-      'orca linear label remove [<id>] [--current] --label <labelId-or-exact-name>... [--workspace <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'current', 'label', 'workspace', 'id'],
-    positionalArgs: ['id'],
-    examples: ['orca linear label remove --current --label Bug --json']
-  },
-  {
-    path: ['linear', 'label', 'set'],
-    summary: 'Replace labels on a Linear issue',
-    usage:
-      'orca linear label set [<id>] [--current] --label <labelId-or-exact-name>... [--workspace <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'current', 'label', 'workspace', 'id'],
-    positionalArgs: ['id'],
-    examples: ['orca linear label set ENG-123 --label Bug --json']
-  },
+    examples: [`orca linear label ${verb} ${target} --label Bug --json`]
+  })),
   {
     path: ['linear', 'comment', 'add'],
     summary: 'Add a comment to a Linear issue',
@@ -275,6 +279,7 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
       'write-id',
       'workspace'
     ],
+    repeatableFlags: ['label'],
     examples: [
       'orca linear create --title "Investigate flaky login" --team ENG --project "Launch"',
       'orca linear create --title "Follow-up bug" --parent-current --body-file - --json'

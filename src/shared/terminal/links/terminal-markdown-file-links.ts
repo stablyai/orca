@@ -1,7 +1,7 @@
-import { isWindowsAbsolutePathLike } from '../../cross-platform-path'
-import { routeNativeChatHref } from '../../native-chat/native-chat-href-routing'
+import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
+import { routeNativeChatHref } from '../../native-chat/file-access/native-chat-href-routing'
 import { parseExplicitFileLinkTarget } from '../../file-links/explicit-file-link-target'
-import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
+import { parseTerminalFileUriDestination } from './terminal-file-uri-link'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
 const MAX_DESTINATION_LENGTH = 2048
@@ -95,9 +95,7 @@ function toMarkdownFileLink(
   const displayText = text.slice(destination.start, destination.end)
   const href = unescapeMarkdownDestination(displayText)
   if (/^file:/i.test(href)) {
-    const link = detectTerminalFileUriLinks(href).find(
-      (candidate) => candidate.startIndex === 0 && candidate.endIndex === href.length
-    )
+    const link = parseTerminalFileUriDestination(href)
     return link
       ? { ...link, startIndex: destination.start, endIndex: destination.end, displayText }
       : null
@@ -113,6 +111,7 @@ function toMarkdownFileLink(
   return {
     ...target,
     line: target.line ?? route.line,
+    column: target.column ?? route.column,
     startIndex: destination.start,
     endIndex: destination.end,
     displayText

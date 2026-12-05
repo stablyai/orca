@@ -6,7 +6,7 @@ import {
   SERVE_UPDATE_HANDOFF_PATH_ENV,
   getServeUpdateHandoffPath,
   parseServeUpdateHandoffState
-} from '../../shared/serve-update-handoff'
+} from '../../shared/remote-runtime/serve-supervisor/serve-update-handoff'
 
 const { appMock, getCanonicalUserDataPathMock } = vi.hoisted(() => ({
   appMock: { getVersion: vi.fn(() => '1.0.51'), quit: vi.fn() },
@@ -65,7 +65,10 @@ describe('serve update handoff', () => {
         servingPid: process.pid,
         reason: 'native updater rejected the request'
       })
-      expect(getServeUpdateHandoffFailure()).toBe('native updater rejected the request')
+      expect(getServeUpdateHandoffFailure()).toEqual({
+        reason: 'native updater rejected the request',
+        targetVersion: '1.0.61'
+      })
 
       appMock.getVersion.mockReturnValue('1.0.61')
       expect(getServeUpdateHandoffFailure()).toBeNull()

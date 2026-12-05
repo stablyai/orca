@@ -22,7 +22,7 @@ type StartupBuilders = {
 
 /** What the new workspace's first terminal launches, refusing a disabled agent. */
 export async function resolveManagedWorktreeCreateStartup(
-  args: RuntimeManagedWorktreeCreateArgs,
+  args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,
   disabledTuiAgents: Parameters<typeof isTuiAgentEnabled>[1],
   build: StartupBuilders
 ) {
@@ -51,7 +51,14 @@ export async function resolveManagedWorktreeCreateStartup(
           args
         )
       : null
-  const resolvedStartup = args.startup ?? agentStartup?.startup ?? draftStartup?.startup
+  const resolvedStartupBase = args.startup ?? agentStartup?.startup ?? draftStartup?.startup
+  const resolvedStartup =
+    !args.startup && draftStartup && args.startupAccountEnv
+      ? {
+          ...draftStartup.startup,
+          env: { ...draftStartup.startup.env, ...args.startupAccountEnv }
+        }
+      : resolvedStartupBase
   const effectiveStartup = resolvedStartup
     ? applyRemoteViewerLaunchEnv(
         resolvedStartup,

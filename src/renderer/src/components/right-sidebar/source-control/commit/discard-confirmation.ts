@@ -11,9 +11,13 @@ export type DiscardConfirmationCopy = {
   deleteAction: boolean
 }
 
-/** Discard deletes untracked files; staged additions retain their index version. */
+/** Discard deletes untracked and intent-to-add files; staged additions retain their index version. */
 export function discardDeletesEntryFile(entry: Pick<GitStatusEntry, 'area' | 'status'>): boolean {
-  return entry.area === 'untracked' || entry.status === 'untracked'
+  if (entry.area === 'untracked' || entry.status === 'untracked') {
+    return true
+  }
+  // Worktree-side A and R rows come only from intent-to-add entries, which discard deletes.
+  return entry.area === 'unstaged' && (entry.status === 'added' || entry.status === 'renamed')
 }
 
 export function getDiscardEntryConfirmationCopy(
@@ -24,11 +28,7 @@ export function getDiscardEntryConfirmationCopy(
 
   if (discardDeletesEntryFile(entry)) {
     return {
-      title: t(
-        'auto.components.right.sidebar.source.control.discard.confirmation.96c772bee9',
-        'Delete "{{value0}}"?',
-        { value0: name }
-      ),
+      title: t('common.delete', 'Delete'),
       description: t(
         'auto.components.right.sidebar.source.control.discard.confirmation.d97bf697c9',
         'This will permanently delete this file. This cannot be undone.'
@@ -77,11 +77,7 @@ export function getDiscardAreaConfirmationCopy(
   switch (area) {
     case 'untracked':
       return {
-        title: t(
-          'sourceControl.discard.deleteUntrackedTitle',
-          'Delete {{count}} untracked files?',
-          { count, defaultValue_one: 'Delete {{count}} untracked file?' }
-        ),
+        title: t('common.delete', 'Delete'),
         description:
           count === 1
             ? t(
@@ -98,10 +94,7 @@ export function getDiscardAreaConfirmationCopy(
                 }
               ),
         deleteAction: true,
-        confirmLabel:
-          count === 1
-            ? t('sourceControl.discard.delete', 'Delete')
-            : t('sourceControl.discard.deleteCount', 'Delete {{count}}', { count })
+        confirmLabel: t('common.delete', 'Delete')
       }
     case 'staged':
       return {

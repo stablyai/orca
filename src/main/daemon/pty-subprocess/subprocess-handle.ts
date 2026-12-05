@@ -1,9 +1,4 @@
-import { SHELL_LIFECYCLE_BINDING_ENV } from '../../managed-shell-lifecycle'
-import {
-  SHELL_LIFECYCLE_STATE_ENV,
-  claimShellLifecycleStateFile,
-  releaseShellLifecycleStateFile
-} from '../../managed-shell-lifecycle-state-file'
+import { trackShellLifecycleStateLease } from '../../managed-shell-lifecycle-state-file'
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
 import type { DisposableNativePty } from './native-pty-spawn'
 import type * as pty from 'node-pty'
@@ -11,6 +6,7 @@ import type { RecognizedAgentProcess } from '../../../shared/agent-status/proces
 import { readPtySlavePath } from '../../../shared/terminal/pty/native-process/pty-slave-line-discipline-echo'
 import { signalPosixPtyForegroundGroup } from '../../pty/process-retirement/posix-pty-foreground-group'
 import {
+  hasAsyncPtyForegroundGroupReader,
   observePtyForeground,
   readPtyForegroundGroup,
   ptyForegroundGroupReader
@@ -23,7 +19,8 @@ import { createPtyForegroundProcessTracker } from './foreground-process-tracker'
 import { PtyPreListenerEvents } from './pre-listener-events'
 import { ptyProcessNameIsSpawnFile } from './spawn-file-foreground-process'
 import { inspectSpawnFileWindowsChildProcesses } from './spawn-file-child-processes'
-import type { ConptyStartupEvents } from './conpty-startup-input-reader'
+import { runsOnWinpty, type ConptyStartupEvents } from './conpty-startup-input-reader'
+import { extractRustPtySubprocessMeta } from './rust-pty-subprocess-meta'
 
 export type DaemonPtyPhysicalOwner = ReturnType<typeof createDaemonPtyPhysicalOwner>
 
@@ -47,14 +44,11 @@ export function createDaemonPtySubprocessHandle(args: {
   const reportsChildExitStatus = args.reportsChildExitStatus
   const shellPath = args.shellPath
   const proc = args.process
-  const shellLifecycleStatePath = args.env[SHELL_LIFECYCLE_STATE_ENV]
   // node-pty exposes destroy at runtime but omits it from IPty.
   const nativeProc: DisposableNativePty = proc
   const physical = args.physicalOwner ?? createDaemonPtyPhysicalOwner(proc, args.shellPath)
   physical.observeExit()
-  if (shellLifecycleStatePath) {
-    void physical.completion.then(() => releaseShellLifecycleStateFile(shellLifecycleStatePath))
-  }
+  const lifecycle = trackShellLifecycleStateLease(args.env, physical.completion)
   const events = new PtyPreListenerEvents()
   let dead = false
   // I/O failure is not exit evidence; keep termination and producer flow control available.
@@ -123,7 +117,7 @@ export function createDaemonPtySubprocessHandle(args: {
   const acceptExit = ({ exitCode, signal }: { exitCode: number; signal?: number }): void => {
     // Exit listeners may re-enter cleanup; retire signal authority before notifying them.
     dead = true
-    void releaseShellLifecycleStateFile(shellLifecycleStatePath)
+    void lifecycle.release()
     clearMasterRetiredTimer()
     foreground.markDead()
     // Neutralize kill before an async socket-close SIGHUP can target a recycled PID.
@@ -142,26 +136,48 @@ export function createDaemonPtySubprocessHandle(args: {
   const exitSubscription = physical.onExit(acceptExit)
 
   const slavePath = readPtySlavePath(proc)
-  claimShellLifecycleStateFile(shellLifecycleStatePath)
+  lifecycle.claim()
   const readForegroundGroup = ptyForegroundGroupReader(proc)
+  const readForegroundGroupAsync =
+    process.platform !== 'win32' && hasAsyncPtyForegroundGroupReader(proc)
+      ? () => proc.getForegroundProcessGroupAsync()
+      : undefined
+  const rustPtyMeta = extractRustPtySubprocessMeta({ proc, ...args })
   return {
     pid: proc.pid,
+    ...(rustPtyMeta ? { rustPtyMeta } : {}),
     processNameIsSpawnFile: ptyProcessNameIsSpawnFile(proc),
+    ...(runsOnWinpty(proc) ? { resizeRedrawsOwnScreen: true } : {}),
     // Only the login(1) wrapper hides the shell's exit status, and it forks the shell as its child.
     shellIsRootChild: !reportsChildExitStatus,
     ...(process.platform === 'win32'
       ? {
-          inspectChildProcesses: (fresh?: boolean, ignoreDetached?: boolean) =>
-            inspectSpawnFileWindowsChildProcesses(proc, shellPath, fresh, ignoreDetached)
+          inspectChildProcesses: (
+            fresh?: boolean,
+            ignoreDetached?: boolean,
+            jobMembershipOnly?: boolean,
+            afterMs?: number,
+            signal?: AbortSignal
+          ) =>
+            inspectSpawnFileWindowsChildProcesses(
+              proc,
+              shellPath,
+              fresh,
+              ignoreDetached,
+              jobMembershipOnly,
+              afterMs,
+              signal
+            )
         }
       : {}),
     shellPath: args.shellPath,
-    shellLifecycleBinding: args.env[SHELL_LIFECYCLE_BINDING_ENV],
-    shellLifecycleStatePath,
+    shellLifecycleBinding: lifecycle.binding,
+    shellLifecycleStatePath: lifecycle.path,
     shellCwd: args.spawnCwd,
     shellPathEnv: args.env.PATH,
     ...(slavePath ? { slavePath } : {}),
     ...(readForegroundGroup ? { readForegroundGroup } : {}),
+    ...(readForegroundGroupAsync ? { readForegroundGroupAsync } : {}),
     ...(args.startupCommandDeliveredInShellArgs
       ? { startupCommandDeliveredInShellArgs: true }
       : {}),
@@ -169,6 +185,9 @@ export function createDaemonPtySubprocessHandle(args: {
     getForegroundProcess: foreground.getForegroundProcess,
     confirmForegroundProcess: foreground.confirmForegroundProcess,
     confirmShellForeground: foreground.confirmShellForeground,
+    // Windows proves the agent pid on a full read; POSIX reads carry it in their evidence instead.
+    foregroundAgent: () => (process.platform === 'win32' ? foreground.cachedAgent() : null),
+    pendingForegroundRefresh: foreground.pendingForegroundRefresh,
     write: (data) => {
       if (dead || ioFailed || masterRetired) {
         return
@@ -179,6 +198,19 @@ export function createDaemonPtySubprocessHandle(args: {
         failIo('write')
       }
     },
+    ...(nativeProc.fencedWrite
+      ? {
+          fencedWrite: (expectedFgPgid: number, data: string) => {
+            if (!dead && !ioFailed && !masterRetired) {
+              try {
+                nativeProc.fencedWrite?.(expectedFgPgid, data)
+              } catch {
+                failIo('write')
+              }
+            }
+          }
+        }
+      : {}),
     isInputClosed: () => dead || ioFailed || masterRetired,
     onInputClosed: (cb) => {
       inputClosedListener = cb
@@ -224,9 +256,9 @@ export function createDaemonPtySubprocessHandle(args: {
       }
     },
     terminateOwnedTree: () => terminatePtyJob(proc),
-    forceKill: () => {
+    forceKill: (idleGuard) => {
       if (!dead) {
-        return physical.forceKill()
+        return physical.forceKill(idleGuard)
       }
     },
     signal: (sig) => {
@@ -256,6 +288,18 @@ export function createDaemonPtySubprocessHandle(args: {
     },
     onData: (cb) => events.onData(cb),
     onExit: (cb) => events.onExit(cb),
+    detachWithoutKilling: () => {
+      if (disposed) {
+        return
+      }
+      disposed = true
+      dead = true
+      clearMasterRetiredTimer()
+      inputClosedListener = null
+      exitSubscription.dispose()
+      events.clear()
+      rustPtyMeta?.detachLocally()
+    },
     dispose: () => {
       if (disposed) {
         return

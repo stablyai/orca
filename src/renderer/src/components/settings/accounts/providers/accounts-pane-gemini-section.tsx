@@ -2,7 +2,8 @@ import { translate } from '../../../../i18n/i18n'
 import type { Translate } from '../../../../i18n/use-translate'
 import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
-import { GeminiIcon } from '../../../status-bar/icons'
+import { useAppStore } from '../../../../store'
+import { AgentIcon } from '../../../agent/icons/AgentIcon'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
@@ -18,7 +19,7 @@ export function renderGeminiAccountsSection(
       <SettingsGroup
         title={
           <span className="flex items-center gap-2">
-            <GeminiIcon size={16} />
+            <AgentIcon agent="gemini" size={16} />
             {t('auto.components.settings.AccountsPane.0c64dc2a64', 'Gemini CLI (legacy)')}
           </span>
         }
@@ -73,6 +74,11 @@ export function renderGeminiAccountsSection(
               updateSettings({
                 geminiCliOAuthEnabled: checked
               })
+              // Usage polls only while its status bar item shows; older profiles saved a list without it.
+              const ui = useAppStore.getState()
+              if (checked && !ui.statusBarItems.includes('gemini')) {
+                ui.toggleStatusBarItem('gemini')
+              }
             }}
           />
         </SearchableSetting>

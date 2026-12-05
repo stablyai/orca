@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { safeFit } from '@/lib/pane-manager/pane-fit'
-import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-overlay-focus'
+import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
+import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 
 type ExpandCollapseState = {
   expandedPaneIdRef: React.MutableRefObject<number | null>
@@ -27,14 +27,20 @@ function rememberPaneStyle(
   snapshots.set(el, { display: el.style.display, flex: el.style.flex })
 }
 
+// Recorded at zoom time: a layout reshape while zoomed can rewrap panes, so no snapshot's parent is the root.
+const zoomedRootBySnapshots = new WeakMap<Map<HTMLElement, unknown>, HTMLElement>()
+
 export function restoreExpandedLayoutFrom(
   snapshots: Map<HTMLElement, { display: string; flex: string }>
 ): void {
   for (const [el, prev] of snapshots.entries()) {
     el.style.display = prev.display
     el.style.flex = prev.flex
+    el.removeAttribute('data-pane-zoomed')
   }
   snapshots.clear()
+  zoomedRootBySnapshots.get(snapshots)?.removeAttribute('data-pane-zoomed')
+  zoomedRootBySnapshots.delete(snapshots)
 }
 
 export function applyExpandedLayoutTo(
@@ -78,6 +84,10 @@ export function applyExpandedLayoutTo(
     }
     current = parent
   }
+  // A zoomed pane reads as a single pane, so it drops the split header reservation and the root its cards.
+  targetPane.container.setAttribute('data-pane-zoomed', '')
+  root.setAttribute('data-pane-zoomed', '')
+  zoomedRootBySnapshots.set(snapshots, root)
   return true
 }
 

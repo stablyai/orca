@@ -1,5 +1,5 @@
 import { OrcaRuntimeWithClientTerminalScrollback } from '../../terminal/output/runtime-client-scrollback'
-import type { WslMoveLiveTerminal } from '../../../persistence/moving-wsl-projects/wsl-move-gate-facts'
+import type { WslMoveLiveTerminal } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-gate-facts'
 
 export abstract class OrcaRuntimeWithWslMoveTerminalFacts extends OrcaRuntimeWithClientTerminalScrollback {
   /** The pane a live terminal shows, including one the window has not reopened since a relaunch. */
@@ -13,7 +13,7 @@ export abstract class OrcaRuntimeWithWslMoveTerminalFacts extends OrcaRuntimeWit
     const terminals = new Map<string, WslMoveLiveTerminal>()
     for (const workspaceId of workspaceIds) {
       // Local only: a same-id SSH twin's terminals are another host's.
-      for (const ptyId of this.getLivePtyIdsForWorktree(workspaceId, undefined, {
+      for (const ptyId of this.getLivePtyIdsForWorktree(workspaceId, 'every', undefined, {
         resolvedConnectionId: null
       })) {
         const pty = this.ptysById.get(ptyId)

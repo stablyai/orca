@@ -2,6 +2,10 @@ import type { StructuredAgentDefinition } from '../../native-chat/agent-session-
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  isManagedAgentCli,
+  managedAgentCli
+} from '../../managed-agent-cli/managed-agent-cli-registry'
 
 export function acpAgentName(agent: string): string {
   return isTuiAgent(agent) ? TUI_AGENT_DISPLAY_NAMES[agent] : agent
@@ -16,34 +20,45 @@ export function isAcpStructuredOptionKey(key: string): boolean {
 }
 
 export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAgentDefinition {
-  const { managedRuntime, hostBackend } = spec
+  const { agent, managedRuntime, hostBackend } = spec
   return {
-    agent: spec.agent,
+    agent,
     handleTransport: ACP_HANDLE_TRANSPORT,
     ...spec.account.pin,
+    instructionsEachStart: spec.instructions?.eachStart ?? false,
+    ...(spec.dialect.reactiveWakeups || spec.dialect.wakesOnBackgroundExit
+      ? { wakesOnBackgroundExit: 'fallback' as const }
+      : {}),
     capabilities: {
-      // ACP has no stable rewind or goal methods.
-      rewind: false,
+      // ACP has no stable rewind or goal methods: Orca rewinds into a fresh session.
+      rewind: true,
+      portableRewind: true,
       // Imported tips need native terminal evidence; Grok's importer does not observe it yet.
       ...(spec.transcriptImport && ['omp', 'opencode', 'opencode2'].includes(spec.agent)
-        ? { fork: 'tip' as const }
-        : {}),
+        ? { fork: 'tip' as const, portableFork: true as const }
+        : { fork: 'portable' as const }),
       compact: spec.compaction === true,
       compactInstructions: spec.compactionInstructions === true,
       threadGoal: false,
       contextUsage: true,
       // Narrowed by each agent's advertised startup capabilities.
       imagePrompts: true,
-      steering: 'queue',
+      steering: spec.dialect.sessionSteering || spec.dialect.promptSteers ? 'inject' : 'queue',
       approvalEnforcement: 'orca'
     },
     ...(managedRuntime && { managedRuntime: () => managedRuntime.pin() !== null }),
+    ...(isManagedAgentCli(agent) && { managedRuntime: () => managedAgentCli(agent).available() }),
     ...(hostBackend && { runsHostProgram: (home) => hostBackend.pins(home) }),
+    ...(hostBackend?.ownLogin && { usesOwnLogin: hostBackend.ownLogin }),
     restingOptions: {
-      acceptsKey: isAcpStructuredOptionKey,
+      acceptsKey: (key) =>
+        isAcpStructuredOptionKey(key) ||
+        (spec.dialect.fastConfigId !== undefined && key === 'fastMode') ||
+        (spec.dialect.interactionModes !== undefined && key === 'interactionMode'),
       // Populate catalogs from live agents.
       fallbackModels: () => null,
-      effortDefaultsToModel: false
+      effortDefaultsToModel: false,
+      listedSelection: spec.dialect.listedSelection
     }
   }
 }

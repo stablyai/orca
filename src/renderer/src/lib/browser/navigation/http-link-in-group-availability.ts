@@ -1,13 +1,9 @@
 import { resolveBrowserLinkSession } from './browser-link-session'
 import { createBrowserLinkHostMatcher } from './browser-link-owner'
-import type { AppState } from '@/store/types'
-import type { HttpLinkGroupActionRequest } from './http-link-routing'
-import { captureLinkOpenIntent } from '../../link-open-intent'
-import { getWorkspaceClientCreationActionPolicy } from '../../client-creation-action-policy'
-import {
-  getFloatingWorkspaceOperationRoute,
-  resolveWorktreeOperationRoute
-} from '../../workspace/ownership/worktree-operation-route'
+import { captureLinkOpenIntent } from '../../links/placement/link-open-intent'
+import { getWorkspaceClientCreationActionPolicy } from '../../workspace/creation/surface-policy/client-creation-action-policy'
+import { resolveWorktreeOperationRoute } from '../../workspace/ownership/worktree-operation-route'
+import { getFixedWorkspaceOperationRoute } from '../../workspace/ownership/fixed-workspace-operation-route'
 import {
   isExpectedRuntimeBrowserRoute,
   isSshDeploymentClientBrowserRoute,
@@ -17,7 +13,9 @@ import { selectBrowserLinkDestination } from './browser-link-destination'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
+import type { AppState } from '@/store/types'
+import type { HttpLinkGroupActionRequest } from './http-link-routing'
 
 /** Strict local creation is supported; an unproven runtime route can only reuse a pinned match. */
 export function canOfferHttpLinkGroupAction(
@@ -28,7 +26,7 @@ export function canOfferHttpLinkGroupAction(
     'managed-browser'
   ]
   const route =
-    getFloatingWorkspaceOperationRoute(request.workspaceId) ??
+    getFixedWorkspaceOperationRoute(request.workspaceId) ??
     resolveWorktreeOperationRoute(state, request.workspaceId)
   const intent = captureLinkOpenIntent(state, request.workspaceId, request.sourceTabId, {
     explicitSourceGroup: true

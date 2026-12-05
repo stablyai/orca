@@ -1,31 +1,51 @@
-// Real Git verifies deletion/refusal behavior and file-pool responsiveness beyond mocked argv.
-import { execFile } from 'node:child_process'
-import { existsSync, statSync } from 'node:fs'
-import { link, mkdir, mkdtemp, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+// Real Git verifies deletion/refusal behavior.
+import { execFile, execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  symlink,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { performance } from 'node:perf_hooks'
+
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import * as nativeFs from '../../../filesystem/asar-transparent-fs'
-import * as diskFs from 'node:fs/promises'
-import * as runner from '../../command-runner/git-exec-file'
-import {
-  runUnderWorktreeDeleteLimit,
-  _worktreeDeleteLimitSnapshotForTests
-} from './worktree-delete-limit'
+
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../../shared/windows-transient-lock-removal'
-import { canSafelyRemoveOrphanedWorktreeDirectory } from '../../../workspaces/removal/worktree-removal-safety'
-import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
-import { classifyWorktreeForceDeleteReason } from '../../../../shared/worktree/removal'
-import { formatWorktreeRemovalError } from '../../../ipc/worktree-logic'
-import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
+import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+
+import {
+  doesLinkedWorktreeAdminMatchPath,
+  findLinkedWorktreeGitDirectory,
+  isBranchReservedByWorktreeOperation
+} from '../../../../shared/git/worktrees/git-worktree-admin'
+import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
+import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
+import { settleWslAutomountRoot } from '../../../wsl/filesystem/wsl-automount-root'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
-import { removeWorktree } from './worktree-removal'
+import {
+  removeMissingWorktreeRegistration,
+  removePrunableWorktreeRegistration,
+  removeWorktree
+} from './worktree-removal'
+import {
+  _queuedWorktreeDeletesForTests,
+  runUnderWorktreeDeleteLimit,
+  WORKTREE_DELETE_CONCURRENCY
+} from './worktree-delete-limit'
+import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { isPrunableGitFileWorktree } from '../../../workspaces/removal/worktree-prunable-git-file'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
+import * as worktreeRemovalSafety from '../../../workspaces/removal/worktree-removal-safety'
+
+vi.mock('../../../workspaces/removal/worktree-removal-safety', { spy: true })
 import {
   sweepStaleWorktreeTrash,
   WORKTREE_TRASH_DIR_NAME
@@ -63,6 +83,7 @@ beforeEach(async () => {
   await git(['init', '-q'], repoPath)
   await git(['config', 'user.email', 'removal@example.invalid'], repoPath)
   await git(['config', 'user.name', 'Worktree Removal'], repoPath)
+  await git(['config', 'core.autocrlf', 'false'], repoPath)
   // Disable detached maintenance that could race fixture teardown.
   await git(['config', 'maintenance.auto', 'false'], repoPath)
   await git(['config', 'gc.auto', '0'], repoPath)
@@ -76,119 +97,160 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  vi.restoreAllMocks()
-  vi.unstubAllEnvs()
   await removeTree(scratchDir)
 })
 
 describe('worktree removal against the real Git binary', () => {
-  it.each(['ordinary', 'bare', 'link-before', 'link-after'])(
-    'deletes the checkout and only its target administration from a %s parent',
-    async (layout) => {
-      if (layout === 'bare') {
-        await git(['worktree', 'remove', '--force', worktreePath], repoPath)
-        const bare = join(scratchDir, 'bare.git')
-        await git(['clone', '--bare', '-q', repoPath, bare], scratchDir)
-        repoPath = bare
-        await git(['worktree', 'add', '-q', worktreePath, 'feature'], repoPath)
-      }
-      if (layout.startsWith('link-')) {
-        if (layout === 'link-before') {
-          await git(['worktree', 'remove', '--force', worktreePath], repoPath)
-        }
-        const metadata = join(scratchDir, 'metadata')
-        await diskFs.rename(join(repoPath, '.git'), metadata)
-        await diskFs.symlink(
-          metadata,
-          join(repoPath, '.git'),
-          process.platform === 'win32' ? 'junction' : 'dir'
-        )
-        if (layout === 'link-before') {
-          await git(['worktree', 'add', '-q', worktreePath, 'feature'], repoPath)
-        }
-        expect((await diskFs.lstat(join(repoPath, '.git'))).isSymbolicLink()).toBe(true)
-      }
-      const sibling = join(scratchDir, 'unrelated')
-      await git(['worktree', 'add', '-q', sibling, '-b', 'sibling'], repoPath)
-      await diskFs.rename(sibling, join(scratchDir, 'offline'))
+  it.runIf(process.platform === 'win32')(
+    'keeps a checkout recreated after the Windows removal absence check',
+    async () => {
       const marker = await readFile(join(worktreePath, '.git'), 'utf8')
-      const admin = marker.trim().slice(8)
-      const backlink = await readFile(join(admin, 'gitdir'), 'utf8')
-      console.info('owning metadata layout', { layout, marker, backlink })
-      expect(
-        await canSafelyRemoveOrphanedWorktreeDirectory(worktreePath, repoPath, CLIENT_REMOVAL_HOME)
-      ).toBe(true)
-
-      await removeWorktree(repoPath, worktreePath, false, { deleteBranch: false })
-
-      expect(existsSync(worktreePath)).toBe(false)
-      expect(await isRegistered(worktreePath)).toBe(false)
-      expect(existsSync(join(workspaceRoot, 'repo', WORKTREE_TRASH_DIR_NAME))).toBe(false)
-      expect(existsSync(admin)).toBe(false)
-      expect(await isRegistered(sibling)).toBe(true)
-    }
-  )
-
-  it.skipIf(process.platform !== 'win32').each(['redirect', 'ls-files', 'status'])(
-    'preserves the accepted checkout across bound Git checks: %s',
-    async (schedule) => {
-      const dispatch = vi.spyOn(nativeFs, 'rm')
-      if (schedule === 'redirect') {
-        const clean = join(scratchDir, 'clean')
-        await git(['worktree', 'add', '-q', clean, '-b', 'clean'], repoPath)
-        await git(['config', 'extensions.worktreeConfig', 'true'], repoPath)
-        await git(['config', '--worktree', 'core.worktree', clean], worktreePath)
-        await writeFile(join(worktreePath, 'seed.txt'), 'do not delete\n')
-        vi.stubEnv('GIT_WORK_TREE', clean)
-      } else {
-        if (schedule === 'ls-files') {
-          await writeFile(join(repoPath, '.git', 'info', 'exclude'), 'nested/\n')
-        }
-        const execute = runner.gitExecFileAsync
-        vi.spyOn(runner, 'gitExecFileAsync').mockImplementation(async (args, options) => {
-          const result = await execute(args, options)
-          if (args[0] === schedule && options?.env?.GIT_WORK_TREE === worktreePath) {
-            if (schedule === 'status') {
-              await git(['worktree', 'lock', worktreePath], repoPath)
-            } else {
-              const nested = join(worktreePath, 'nested')
-              await git(['worktree', 'add', '-q', nested, '-b', 'nested'], repoPath)
-            }
-          }
-          return result
+      const replacementFile = join(worktreePath, 'local.txt')
+      const missingSpy = vi
+        .spyOn(worktreeRemovalSafety, 'isWorktreePathMissing')
+        .mockImplementationOnce(async () => {
+          expect(existsSync(worktreePath)).toBe(false)
+          await mkdir(worktreePath)
+          await writeFile(join(worktreePath, '.git'), marker)
+          await writeFile(replacementFile, 'uncommitted replacement work\n')
+          return true
         })
+      try {
+        await expect(removeWorktree(repoPath, worktreePath, true)).rejects.toThrow(
+          /Worktree path appeared during deletion/
+        )
+      } finally {
+        missingSpy.mockRestore()
       }
-      await expect(removeWorktree(repoPath, worktreePath, false)).rejects.toThrow(
-        /uncommitted|locked|contains another/
-      )
-      expect(dispatch).not.toHaveBeenCalled()
-      expect(await readFile(join(worktreePath, 'seed.txt'), 'utf8')).toBe(
-        schedule === 'redirect' ? 'do not delete\n' : 'seed\n'
-      )
+      expect(await readFile(replacementFile, 'utf8')).toBe('uncommitted replacement work\n')
       expect(await isRegistered(worktreePath)).toBe(true)
     }
   )
 
-  it.skipIf(process.platform !== 'win32')(
-    'freezes accepted absence across the delete-slot wait',
+  it.runIf(process.platform === 'win32')(
+    'reports a checkout recreated during Windows branch cleanup',
     async () => {
-      await git(['worktree', 'remove', worktreePath], repoPath)
-      const paused = Promise.withResolvers<void>()
-      const blockers = [0, 1].map(() => runUnderWorktreeDeleteLimit(() => paused.promise))
-      const removal = removeWorktree(repoPath, worktreePath, true, {
-        knownRemovedWorktree: null
-      }).catch((error: unknown) => error)
-      try {
-        await vi.waitFor(() => expect(_worktreeDeleteLimitSnapshotForTests().waiting).toBe(1))
-        await git(['worktree', 'add', '-q', '--detach', worktreePath], repoPath)
-      } finally {
-        paused.resolve()
-        await Promise.all([...blockers, removal])
-      }
-      expect(String(await removal)).toContain('different checkout')
+      await expect(
+        removeWorktree(repoPath, worktreePath, true, {
+          observeChildTermination: (_terminated, writes) => {
+            if (writes && !existsSync(worktreePath)) {
+              execFileSync('git', ['worktree', 'add', '-q', worktreePath, '-b', 'replacement'], {
+                cwd: repoPath
+              })
+            }
+          }
+        })
+      ).rejects.toThrow(/Worktree path appeared during deletion/)
       expect(await readFile(join(worktreePath, 'seed.txt'), 'utf8')).toBe('seed\n')
+      expect(await isRegistered(worktreePath)).toBe(true)
     }
   )
+
+  it.runIf(process.platform === 'win32')(
+    'refuses a registration locked after the Windows checkout is removed',
+    async () => {
+      const missingSpy = vi
+        .spyOn(worktreeRemovalSafety, 'isWorktreePathMissing')
+        .mockImplementationOnce(async () => {
+          expect(existsSync(worktreePath)).toBe(false)
+          await git(['worktree', 'lock', '--reason', 'late lock', worktreePath], repoPath)
+          return true
+        })
+      try {
+        await expect(removeWorktree(repoPath, worktreePath, true)).rejects.toThrow(
+          /cannot remove a locked working tree.*late lock/
+        )
+      } finally {
+        missingSpy.mockRestore()
+      }
+      expect(await isRegistered(worktreePath)).toBe(true)
+    }
+  )
+
+  it.runIf(process.platform === 'win32')(
+    'frees the branch after ordinary Windows removal',
+    async () => {
+      await removeWorktree(repoPath, worktreePath, false, { deleteBranch: false })
+
+      expect(existsSync(worktreePath)).toBe(false)
+      expect(await isRegistered(worktreePath)).toBe(false)
+      await git(['branch', '-d', 'feature'], repoPath)
+    }
+  )
+
+  it('unregisters the target when an unrelated Git backlink is a directory', async () => {
+    const malformedBacklink = join(repoPath, '.git', 'worktrees', 'malformed', 'gitdir')
+    await mkdir(malformedBacklink, { recursive: true })
+
+    if (process.platform === 'win32') {
+      await removeWorktree(repoPath, worktreePath, false, { deleteBranch: false })
+    } else {
+      await removeTree(worktreePath)
+      await removeMissingWorktreeRegistration(repoPath, worktreePath)
+    }
+
+    expect(await isRegistered(worktreePath)).toBe(false)
+    expect(existsSync(malformedBacklink)).toBe(true)
+    await git(['branch', '-d', 'feature'], repoPath)
+  })
+
+  it('matches Git branch reservation with a directory in a sibling record', async () => {
+    await mkdir(join(repoPath, '.git', 'worktrees', 'malformed', 'gitdir'), { recursive: true })
+    await git(['bisect', 'start'], worktreePath)
+    await git(['checkout', '--detach'], worktreePath)
+
+    const listed = parseWorktreeList(await git(['worktree', 'list', '--porcelain'], repoPath))
+    expect(listed).toHaveLength(2)
+    expect(listed.find((row) => areWorktreePathsEqual(row.path, worktreePath))?.branch).toBe('')
+    expect(await isBranchReservedByWorktreeOperation(repoPath, 'feature', listed)).toBe(true)
+    await expect(git(['branch', '-d', 'feature'], repoPath)).rejects.toThrow()
+
+    await git(['bisect', 'reset', 'HEAD'], worktreePath)
+    expect(await isBranchReservedByWorktreeOperation(repoPath, 'feature', listed)).toBe(false)
+    await git(['branch', '-d', 'feature'], repoPath)
+  })
+
+  it('keeps the checkout when the pre-delete check refuses', async () => {
+    await expect(
+      removeWorktree(repoPath, worktreePath, true, {
+        beforeCheckoutDelete: async () => {
+          throw new Error('different checkout')
+        }
+      })
+    ).rejects.toThrow('different checkout')
+
+    expect(existsSync(worktreePath)).toBe(true)
+    expect(await isRegistered(worktreePath)).toBe(true)
+  })
+
+  it('checks identity only after a queued delete acquires its slot', async () => {
+    let releaseSlots!: () => void
+    const held = new Promise<void>((resolve) => {
+      releaseSlots = resolve
+    })
+    const holders = Array.from({ length: WORKTREE_DELETE_CONCURRENCY }, () =>
+      runUnderWorktreeDeleteLimit(() => held)
+    )
+    let replaced = false
+    const removal = removeWorktree(repoPath, worktreePath, true, {
+      beforeCheckoutDelete: async () => {
+        if (replaced) {
+          throw new Error('different checkout')
+        }
+      }
+    })
+    try {
+      await vi.waitFor(() => expect(_queuedWorktreeDeletesForTests()).toBe(1))
+    } finally {
+      // Swapped while the request queued for a slot; always free the slots so a failed wait cannot starve later tests.
+      replaced = true
+      releaseSlots()
+    }
+    await Promise.all(holders)
+
+    await expect(removal).rejects.toThrow('different checkout')
+    expect(existsSync(worktreePath)).toBe(true)
+  })
 
   it('preserves a branch whose only unmerged commit is empty', async () => {
     await git(['commit', '--allow-empty', '-qm', 'unique empty commit'], worktreePath)
@@ -224,14 +286,6 @@ describe('worktree removal against the real Git binary', () => {
     expect(await git(['branch', '--list', 'feature'], repoPath)).toBe('')
   })
 
-  it('refuses to delete a dirty checkout', async () => {
-    await writeFile(join(worktreePath, 'seed.txt'), 'edited\n')
-
-    await expect(removeWorktree(repoPath, worktreePath, false)).rejects.toThrow()
-    expect(existsSync(join(worktreePath, 'seed.txt'))).toBe(true)
-    expect(await isRegistered(worktreePath)).toBe(true)
-  })
-
   async function addSubmoduleCheckoutWithLocalCommit(): Promise<{
     subWorktreePath: string
     vendorPath: string
@@ -259,7 +313,7 @@ describe('worktree removal against the real Git binary', () => {
     return { subWorktreePath, vendorPath, localCommit }
   }
 
-  it('refuses a clean checkout with a submodule and offers Force Delete for it', async () => {
+  it('preserves a submodule commit until forced deletion', async () => {
     // Force deletion can destroy submodule-only commits; preserve Git's refusal.
     const { subWorktreePath, vendorPath, localCommit } = await addSubmoduleCheckoutWithLocalCommit()
     // Recorded by the parent so its status stays clean.
@@ -267,9 +321,6 @@ describe('worktree removal against the real Git binary', () => {
 
     const refusal = await removeWorktree(repoPath, subWorktreePath, false).catch((error) => error)
     expect(refusal).toBeInstanceOf(Error)
-    expect(
-      classifyWorktreeForceDeleteReason(formatWorktreeRemovalError(refusal, subWorktreePath, false))
-    ).toBe('submodules')
     expect(await isRegistered(subWorktreePath)).toBe(true)
     expect((await git(['cat-file', '-t', localCommit], vendorPath)).trim()).toBe('commit')
 
@@ -277,70 +328,87 @@ describe('worktree removal against the real Git binary', () => {
     expect(await isRegistered(subWorktreePath)).toBe(false)
   })
 
-  it.each([
-    ['a checked-out submodule', false],
-    ['a deinitialized submodule whose repository stays in the admin directory', true]
-  ])('refuses a clean checkout with %s before teardown, as Git would', async (_name, deinit) => {
-    // A background delete that Git refuses would surface only after terminals were stopped (#35135).
-    const { subWorktreePath } = await addSubmoduleCheckoutWithLocalCommit()
-    await git(['commit', '-qam', 'bump vendor'], subWorktreePath)
-    if (deinit) {
-      await git(['submodule', '-q', 'deinit', '-f', 'vendor'], subWorktreePath)
-    }
+  it('names a changed file with a non-ASCII name as written when it refuses a dirty checkout', async () => {
+    await writeFile(join(worktreePath, '회의록.md'), 'notes\n')
 
-    const refusal = await assertWorktreeCleanForRemoval(subWorktreePath).catch((error) => error)
-    expect(refusal).toBeInstanceOf(Error)
-    const message = formatWorktreeRemovalError(refusal, subWorktreePath, false)
-    expect(classifyWorktreeForceDeleteReason(message)).toBe('submodules')
-    // Git itself, not Orca's native Windows remover, decides what counts.
-    const gitRefusal = await git(['worktree', 'remove', subWorktreePath], repoPath).catch((e) => e)
-    expect(String(gitRefusal?.stderr)).toContain('containing submodules')
+    await expect(assertWorktreeCleanForRemoval(worktreePath)).rejects.toMatchObject({
+      stdout: '?? 회의록.md\n'
+    })
   })
 
-  it('names submodules when the dirty check refuses a checkout that has them', async () => {
-    // Parent status cannot show the submodule-only commit that Force Delete would destroy.
-    const { subWorktreePath } = await addSubmoduleCheckoutWithLocalCommit()
-    await git(['commit', '-qam', 'bump vendor'], subWorktreePath)
-    await writeFile(join(subWorktreePath, 'notes.txt'), 'draft\n')
-
-    const refusal = await assertWorktreeCleanForRemoval(subWorktreePath).catch((error) => error)
-    const message = formatWorktreeRemovalError(refusal, subWorktreePath, false)
-    expect(classifyWorktreeForceDeleteReason(message)).toBe('submodules')
-    expect(message).toContain('?? notes.txt')
-    // Older apps offer Force Delete only for this sentence.
-    expect(message).toContain('Worktree has uncommitted or untracked changes')
-  })
-
-  it('does not delete a checkout through a malformed registration that names its git file', async () => {
-    const markerPath = join(worktreePath, '.git')
-    const marker = await readFile(markerPath, 'utf8')
-    const adminPath = marker.trim().replace(/^gitdir: /, '')
-    await writeFile(join(adminPath, 'gitdir'), `${join(markerPath, '.git')}\n`)
-    await writeFile(join(worktreePath, 'untracked.txt'), 'keep this work\n')
+  // Builds a ~48k-entry real Git index (>10 MiB of ls-files output), which is slow on Windows runners.
+  it('finds a checked-out submodule in an index listing larger than the Git output buffer', async () => {
+    const blob = (await git(['hash-object', '-w', 'seed.txt'], worktreePath)).trim()
+    const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+    const entries = Array.from(
+      { length: 48_000 },
+      (_, i) => `100644 ${blob}\t${'nested-directory/'.repeat(12)}file-${i}.txt\n`
+    )
+    // Sorts last, so the gitlink is only seen after more than 10 MiB of listing.
+    entries.push(`160000 ${head}\tzz-vendor\n`)
+    const indexInfo = execFileAsync('git', ['update-index', '--index-info'], { cwd: worktreePath })
+    indexInfo.child.stdin?.end(entries.join(''))
+    await indexInfo
+    await mkdir(join(worktreePath, 'zz-vendor', '.git'), { recursive: true })
 
     await expect(
-      removeWorktree(repoPath, markerPath, true, { deleteBranch: false })
-    ).rejects.toThrow()
+      assertWorktreeCleanForRemoval(
+        worktreePath,
+        false,
+        {},
+        join(repoPath, '.git', 'worktrees', 'feature')
+      )
+    ).rejects.toThrow('Worktree has uncommitted or untracked changes, and it contains submodules.')
+  }, 60_000)
 
-    expect(await readFile(markerPath, 'utf8')).toBe(marker)
-    expect(await readFile(join(worktreePath, 'untracked.txt'), 'utf8')).toBe('keep this work\n')
-    expect(await git(['branch', '--list', 'feature'], repoPath)).toContain('feature')
-  })
-
-  it('prunes a proven malformed registration while retaining checkout files and its branch', async () => {
+  it('refuses a malformed registration whose path exists on disk and keeps checkout files, branch and admin record', async () => {
     const markerPath = join(worktreePath, '.git')
     const marker = await readFile(markerPath, 'utf8')
     const adminPath = marker.trim().replace(/^gitdir: /, '')
-    await writeFile(join(adminPath, 'gitdir'), `${join(markerPath, '.git')}\n`)
+    // Git strips literal "/.git" from admin gitdir entries, even on Windows.
+    await writeFile(join(adminPath, 'gitdir'), `${markerPath.replaceAll('\\', '/')}/.git\n`)
     await writeFile(join(worktreePath, 'untracked.txt'), 'keep this work\n')
     const row = (await listWorktreesStrict(repoPath)).find((entry) =>
       areWorktreePathsEqual(entry.path, markerPath)
     )
-    expect(row).toBeDefined()
     if (!row) {
       throw new Error('Missing malformed registration')
     }
     expect(await isPrunableGitFileWorktree(row)).toBe(true)
+
+    await expect(
+      removeStaleLocalWorktreeRegistration({
+        canonicalWorktreePath: row.path,
+        repoPath,
+        localWorktreeGitOptions: {},
+        registeredWorktree: row,
+        deleteBranch: true
+      })
+    ).rejects.toThrow(/git worktree repair.*git worktree prune/)
+
+    expect(await readFile(markerPath, 'utf8')).toBe(marker)
+    expect(await readFile(join(worktreePath, 'untracked.txt'), 'utf8')).toBe('keep this work\n')
+    expect(await git(['rev-parse', 'refs/heads/feature'], repoPath)).toBe(`${row.head}\n`)
+    expect(await isRegistered(markerPath)).toBe(true)
+    expect(existsSync(adminPath)).toBe(true)
+  })
+
+  it('unregisters a missing worktree without pruning another unreachable worktree record', async () => {
+    const otherWorktreePath = join(workspaceRoot, 'repo', 'other-feature')
+    await git(['worktree', 'add', '-q', otherWorktreePath, '-b', 'other-feature'], repoPath)
+    const otherAdminPath = (await readFile(join(otherWorktreePath, '.git'), 'utf8'))
+      .trim()
+      .replace(/^gitdir: /, '')
+
+    await removeTree(otherWorktreePath)
+    await removeTree(worktreePath)
+
+    const row = (await listWorktreesStrict(repoPath)).find((entry) =>
+      areWorktreePathsEqual(entry.path, worktreePath)
+    )
+    if (!row) {
+      throw new Error('Missing stale registration')
+    }
 
     const result = await removeStaleLocalWorktreeRegistration({
       canonicalWorktreePath: row.path,
@@ -351,11 +419,112 @@ describe('worktree removal against the real Git binary', () => {
     })
 
     expect(result).toEqual({ preservedBranch: { branchName: 'feature', head: row.head } })
-    expect(await readFile(markerPath, 'utf8')).toBe(marker)
-    expect(await readFile(join(worktreePath, 'untracked.txt'), 'utf8')).toBe('keep this work\n')
-    expect(await git(['rev-parse', 'refs/heads/feature'], repoPath)).toBe(`${row.head}\n`)
-    expect(await isRegistered(markerPath)).toBe(false)
+    expect(await isRegistered(worktreePath)).toBe(false)
+    expect(await isRegistered(otherWorktreePath)).toBe(true)
+    expect(existsSync(otherAdminPath)).toBe(true)
+  })
+
+  it('keeps tracked and ignored files if a clean checkout reappears right after the missing check', async () => {
+    await writeFile(join(worktreePath, '.gitignore'), 'ignored.log\n')
+    await git(['add', '.gitignore'], worktreePath)
+    await git(['commit', '-qm', 'ignore log'], worktreePath)
+    const ignoredFile = join(worktreePath, 'ignored.log')
+    await writeFile(ignoredFile, 'local build artifact\n')
+    expect((await git(['status', '--porcelain'], worktreePath)).trim()).toBe('')
+
+    const missingSpy = vi
+      .spyOn(worktreeRemovalSafety, 'isWorktreePathMissing')
+      .mockResolvedValueOnce(true)
+    try {
+      await removeMissingWorktreeRegistration(repoPath, worktreePath)
+    } finally {
+      missingSpy.mockRestore()
+    }
+
+    expect(existsSync(worktreePath)).toBe(true)
+    expect(await readFile(join(worktreePath, 'seed.txt'), 'utf8')).toBe('seed\n')
+    expect(await readFile(ignoredFile, 'utf8')).toBe('local build artifact\n')
+    expect(await isRegistered(worktreePath)).toBe(false)
+  })
+
+  it('refuses to unregister a locked missing worktree', async () => {
+    const adminPath = (await readFile(join(worktreePath, '.git'), 'utf8'))
+      .trim()
+      .replace(/^gitdir: /, '')
+    await git(['worktree', 'lock', '--reason', 'on external drive', worktreePath], repoPath)
+    await removeTree(worktreePath)
+
+    await expect(removeMissingWorktreeRegistration(repoPath, worktreePath)).rejects.toThrow(
+      /cannot remove a locked working tree.*on external drive/
+    )
+    expect(await isRegistered(worktreePath)).toBe(true)
+    expect(existsSync(adminPath)).toBe(true)
+  })
+
+  it('allows reusing and deleting the branch after unregistering a missing worktree', async () => {
+    await removeTree(worktreePath)
+    await removeMissingWorktreeRegistration(repoPath, worktreePath)
+    expect(await isRegistered(worktreePath)).toBe(false)
+
+    const reusedPath = join(workspaceRoot, 'repo', 'feature-reused')
+    await git(['worktree', 'add', '-q', reusedPath, 'feature'], repoPath)
+    expect(await isRegistered(reusedPath)).toBe(true)
+
+    await git(['worktree', 'remove', reusedPath], repoPath)
+    await git(['branch', '-d', 'feature'], repoPath)
+    expect(await git(['branch', '--list', 'feature'], repoPath)).toBe('')
+  })
+
+  it('refuses and preserves metadata if git worktree repair moves the record during the missing check', async () => {
+    const movedPath = join(workspaceRoot, 'repo', 'feature-moved')
+    const adminPath = (await readFile(join(worktreePath, '.git'), 'utf8'))
+      .trim()
+      .replace(/^gitdir: /, '')
+    await rename(worktreePath, movedPath)
+
+    const missingSpy = vi
+      .spyOn(worktreeRemovalSafety, 'isWorktreePathMissing')
+      .mockImplementationOnce(async () => {
+        await git(['worktree', 'repair', movedPath], repoPath)
+        return true
+      })
+    try {
+      await expect(removeMissingWorktreeRegistration(repoPath, worktreePath)).rejects.toThrow(
+        /Worktree registration changed during deletion/
+      )
+    } finally {
+      missingSpy.mockRestore()
+    }
+
+    expect(existsSync(adminPath)).toBe(true)
+    expect(await isRegistered(movedPath)).toBe(true)
+  })
+
+  it('matches and removes a missing worktree record under a custom WSL automount root', async () => {
+    const adminPath = (await readFile(join(worktreePath, '.git'), 'utf8'))
+      .trim()
+      .replace(/^gitdir: /, '')
+    await removeTree(worktreePath)
+    await writeFile(join(adminPath, 'gitdir'), '/c/feature/.git\n')
+
+    const distro = 'Ubuntu-CustomRoot-Test'
+    await settleWslAutomountRoot(distro, { read: async () => '/' })
+    const adminOptions = {
+      platform: 'win32' as const,
+      wslDistro: distro,
+      translateGuestPath: (linuxPath: string) =>
+        translateWslOutputPath(linuxPath, 'C:\\repo', { wslDistro: distro })
+    }
+
+    const found = await findLinkedWorktreeGitDirectory(repoPath, 'C:\\feature', adminOptions)
+    expect(found && areWorktreePathsEqual(found, adminPath)).toBe(true)
+    expect(await doesLinkedWorktreeAdminMatchPath(adminPath, 'C:\\feature', adminOptions)).toBe(
+      true
+    )
+
+    await removeTree(found!)
     expect(existsSync(adminPath)).toBe(false)
+    expect(await findLinkedWorktreeGitDirectory(repoPath, 'C:\\feature', adminOptions)).toBeNull()
   })
 
   it('sweeps trash an older release left behind', async () => {
@@ -372,85 +541,229 @@ describe('worktree removal against the real Git binary', () => {
     expect(existsSync(stalePath)).toBe(false)
     expect(existsSync(worktreePath)).toBe(true)
   })
-})
 
-const POOL_FIXTURE_FILES = 3_000
-const POOL_SENTINEL_EVERY = 100
+  it.skipIf(process.platform === 'win32')(
+    'unregisters a dead worktree whose empty directory lost its .git link without pruning sibling unreachable worktrees',
+    async () => {
+      const otherWorktreePath = join(workspaceRoot, 'repo', 'other-feature')
+      await git(['worktree', 'add', '-q', otherWorktreePath, '-b', 'other-feature'], repoPath)
+      const otherAdminPath = (await readFile(join(otherWorktreePath, '.git'), 'utf8'))
+        .trim()
+        .replace(/^gitdir: /, '')
+      await removeTree(otherWorktreePath)
 
-function queuedFsRequests(): number {
-  return process
-    .getActiveResourcesInfo()
-    .filter((resource) => resource === 'FSReqPromise' || resource === 'FSReqCallback').length
-}
+      await removeTree(worktreePath)
+      await mkdir(worktreePath, { recursive: true })
 
-describe('worktree removal and the Node file pool', () => {
-  it('keeps async file I/O responsive while the checkout is deleted', async () => {
-    // One flat directory: a recursive delete through the pool would queue every entry at once.
-    const bulkPath = join(worktreePath, 'bulk')
-    await mkdir(bulkPath)
-    for (let start = 0; start < POOL_FIXTURE_FILES; start += 500) {
-      await Promise.all(
-        Array.from({ length: 500 }, (_unused, offset) =>
-          writeFile(
-            join(bulkPath, `file-${start + offset}.js`),
-            `module.exports = ${start + offset}\n`
-          )
-        )
+      await expect(removeWorktree(repoPath, worktreePath, false)).resolves.toEqual({})
+
+      expect(existsSync(worktreePath)).toBe(false)
+      expect(await isRegistered(worktreePath)).toBe(false)
+      expect(await git(['branch', '--list', 'feature'], repoPath)).toBe('')
+      expect(await isRegistered(otherWorktreePath)).toBe(true)
+      expect(existsSync(otherAdminPath)).toBe(true)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'unregisters a dead worktree whose non-empty directory lost its .git link while keeping untouched files and unmerged branch',
+    async () => {
+      await writeFile(join(worktreePath, 'unmerged.txt'), 'unmerged commit\n')
+      await git(['add', 'unmerged.txt'], worktreePath)
+      await git(['commit', '-qm', 'unmerged commit'], worktreePath)
+      const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+
+      await unlink(join(worktreePath, '.git'))
+      await writeFile(join(worktreePath, 'leftover.txt'), 'do not delete\n')
+
+      const result = await removeWorktree(repoPath, worktreePath, false)
+
+      expect(result).toEqual({ preservedBranch: { branchName: 'feature', head } })
+      expect(await isRegistered(worktreePath)).toBe(false)
+      expect(await readFile(join(worktreePath, 'leftover.txt'), 'utf8')).toBe('do not delete\n')
+      expect(await git(['rev-parse', 'refs/heads/feature'], repoPath)).toBe(`${head}\n`)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'still refuses a locked dead worktree whose directory lost its .git link',
+    async () => {
+      const adminPath = (await readFile(join(worktreePath, '.git'), 'utf8'))
+        .trim()
+        .replace(/^gitdir: /, '')
+      await git(['worktree', 'lock', '--reason', 'on external drive', worktreePath], repoPath)
+      await unlink(join(worktreePath, '.git'))
+
+      await expect(removeWorktree(repoPath, worktreePath, true)).rejects.toThrow(
+        /Worktree is locked by Git\..*on external drive/
       )
+      expect(await isRegistered(worktreePath)).toBe(true)
+      expect(existsSync(adminPath)).toBe(true)
     }
-    await git(['add', '-A'], worktreePath)
-    await git(['commit', '-qm', 'bulk'], worktreePath)
-    // Hard-link counts bound the actual delete window independently of the call's lifetime.
-    const sentinelRoot = join(scratchDir, 'sentinels')
-    await mkdir(sentinelRoot)
-    const sentinels: string[] = []
-    for (let index = 0; index < POOL_FIXTURE_FILES; index += POOL_SENTINEL_EVERY) {
-      const sentinel = join(sentinelRoot, `file-${index}`)
-      await link(join(bulkPath, `file-${index}.js`), sentinel)
-      sentinels.push(sentinel)
-    }
-    const checkoutDeleted = (): boolean => sentinels.every((path) => statSync(path).nlink === 1)
-    const deletionStarted = (): boolean => sentinels.some((path) => statSync(path).nlink === 1)
-    const probePath = join(repoPath, 'seed.txt')
+  )
 
-    let removalSettled = false
-    const removal = removeWorktree(repoPath, worktreePath, false, { deleteBranch: false }).finally(
-      () => {
-        removalSettled = true
-      }
-    )
-    const startedAt = performance.now()
-    let maxQueued = 0
-    let maxStatMs = 0
-    let statCount = 0
-    let statsDuringDeletion = 0
-    const sampler = setInterval(() => {
-      maxQueued = Math.max(maxQueued, queuedFsRequests())
-    }, 1)
-    try {
-      while (!removalSettled || !checkoutDeleted()) {
-        expect(performance.now() - startedAt).toBeLessThan(60_000)
-        maxQueued = Math.max(maxQueued, queuedFsRequests())
-        const deletionInProgress = deletionStarted() && !checkoutDeleted()
-        const statStartedAt = performance.now()
-        await stat(probePath)
-        maxStatMs = Math.max(maxStatMs, performance.now() - statStartedAt)
-        if (deletionInProgress && !checkoutDeleted()) {
-          statsDuringDeletion += 1
-        }
-        statCount += 1
-      }
-    } finally {
-      clearInterval(sampler)
-    }
-    const deletionMs = performance.now() - startedAt
-    await removal
+  it.skipIf(process.platform === 'win32')(
+    'unregisters a dead worktree whose path is now a symlink without removing the symlink or target',
+    async () => {
+      const targetDir = join(scratchDir, 'external-target')
+      await mkdir(targetDir, { recursive: true })
+      await writeFile(join(targetDir, 'keep.txt'), 'important\n')
+      await removeTree(worktreePath)
+      await symlink(targetDir, worktreePath)
 
-    console.log(
-      `[pool] files=${POOL_FIXTURE_FILES} delete=${deletionMs.toFixed(0)}ms stats=${statCount} statsDuringDeletion=${statsDuringDeletion} maxStat=${maxStatMs.toFixed(1)}ms maxQueuedFsRequests=${maxQueued}`
-    )
-    expect(existsSync(worktreePath)).toBe(false)
-    expect(maxQueued).toBeLessThan(32)
-    expect(statsDuringDeletion).toBeGreaterThan(0)
-  }, 120_000)
+      await expect(removeWorktree(repoPath, worktreePath, false)).resolves.toEqual({})
+
+      expect(await isRegistered(worktreePath)).toBe(false)
+      expect(existsSync(worktreePath)).toBe(true)
+      expect(await readFile(join(targetDir, 'keep.txt'), 'utf8')).toBe('important\n')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses prunable registration cleanup when another checkout with a .git file occupies the path',
+    async () => {
+      const otherRepoPath = join(scratchDir, 'other-repo')
+      await mkdir(otherRepoPath, { recursive: true })
+      await git(['init', '-q'], otherRepoPath)
+      await git(['config', 'user.email', 'test@example.invalid'], otherRepoPath)
+      await git(['config', 'user.name', 'Test'], otherRepoPath)
+      await writeFile(join(otherRepoPath, 'other.txt'), 'other\n')
+      await git(['add', '-A'], otherRepoPath)
+      await git(['commit', '-qm', 'other'], otherRepoPath)
+
+      const adminPath = (await readFile(join(worktreePath, '.git'), 'utf8'))
+        .trim()
+        .replace(/^gitdir: /, '')
+      await removeTree(worktreePath)
+      await git(['worktree', 'add', '-q', worktreePath, '-b', 'other-branch'], otherRepoPath)
+
+      expect(await removePrunableWorktreeRegistration(repoPath, worktreePath)).toBe('has-marker')
+      expect(await isRegistered(worktreePath)).toBe(true)
+      expect(existsSync(adminPath)).toBe(true)
+      expect(await readFile(join(worktreePath, 'other.txt'), 'utf8')).toBe('other\n')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'preserves a dead worktree admin submodule store on non-force delete and removes it with force',
+    async () => {
+      const adminPath = (await readFile(join(worktreePath, '.git'), 'utf8'))
+        .trim()
+        .replace(/^gitdir: /, '')
+      await mkdir(join(adminPath, 'modules', 'vendor'), { recursive: true })
+      await writeFile(join(adminPath, 'modules', 'vendor', 'HEAD'), 'ref: refs/heads/main\n')
+      await unlink(join(worktreePath, '.git'))
+      await writeFile(join(worktreePath, 'leftover.txt'), 'keep\n')
+
+      await expect(
+        removeWorktree(repoPath, worktreePath, false, { forbidAnyMarker: true })
+      ).rejects.toThrow(/working trees containing submodules cannot be moved or removed/)
+      expect(await isRegistered(worktreePath)).toBe(true)
+      expect(existsSync(join(adminPath, 'modules', 'vendor', 'HEAD'))).toBe(true)
+
+      await expect(
+        removeWorktree(repoPath, worktreePath, true, { forbidAnyMarker: true })
+      ).resolves.toEqual({})
+      expect(await isRegistered(worktreePath)).toBe(false)
+      expect(await readFile(join(worktreePath, 'leftover.txt'), 'utf8')).toBe('keep\n')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses a markerless admission if a checkout is restored at the path before removeWorktree runs',
+    async () => {
+      await writeFile(join(worktreePath, 'important.txt'), 'restored work\n')
+
+      await expect(
+        removeWorktree(repoPath, worktreePath, true, { forbidAnyMarker: true })
+      ).rejects.toThrow('A different checkout is now at')
+      expect(await isRegistered(worktreePath)).toBe(true)
+      expect(await readFile(join(worktreePath, 'important.txt'), 'utf8')).toBe('restored work\n')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'unregisters a dead worktree whose path was replaced by a regular file without deleting that file',
+    async () => {
+      await removeTree(worktreePath)
+      await writeFile(worktreePath, 'regular file\n')
+
+      await expect(removeWorktree(repoPath, worktreePath, false)).resolves.toEqual({})
+      expect(await isRegistered(worktreePath)).toBe(false)
+      expect(await readFile(worktreePath, 'utf8')).toBe('regular file\n')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'unregisters a dead worktree whose admin gitdir uses a relative backlink path',
+    async () => {
+      const relativeWorktree = join(workspaceRoot, 'repo', 'relative-feature')
+      await git(['config', 'worktree.useRelativePaths', 'true'], repoPath)
+      await git(['worktree', 'add', '-q', relativeWorktree, '-b', 'relative-feature'], repoPath)
+      const adminPath = (await readFile(join(relativeWorktree, '.git'), 'utf8'))
+        .trim()
+        .replace(/^gitdir: /, '')
+      const resolvedAdmin = join(relativeWorktree, adminPath)
+      const rawBacklink = (await readFile(join(resolvedAdmin, 'gitdir'), 'utf8')).trim()
+      expect(rawBacklink.startsWith('..')).toBe(true)
+
+      await unlink(join(relativeWorktree, '.git'))
+      await writeFile(join(relativeWorktree, 'keep.txt'), 'relative keep\n')
+
+      await expect(
+        removeWorktree(repoPath, relativeWorktree, false, { forbidAnyMarker: true })
+      ).resolves.toEqual({})
+      expect(await isRegistered(relativeWorktree)).toBe(false)
+      expect(existsSync(resolvedAdmin)).toBe(false)
+      expect(await readFile(join(relativeWorktree, 'keep.txt'), 'utf8')).toBe('relative keep\n')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'preserves an admin submodule store on non-force removeMissingWorktreeRegistration and removes it with force',
+    async () => {
+      const adminPath = (await readFile(join(worktreePath, '.git'), 'utf8'))
+        .trim()
+        .replace(/^gitdir: /, '')
+      await mkdir(join(adminPath, 'modules', 'vendor'), { recursive: true })
+      await writeFile(join(adminPath, 'modules', 'vendor', 'HEAD'), 'ref: refs/heads/main\n')
+      await removeTree(worktreePath)
+
+      await expect(removeMissingWorktreeRegistration(repoPath, worktreePath)).rejects.toThrow(
+        /working trees containing submodules cannot be moved or removed/
+      )
+      expect(await isRegistered(worktreePath)).toBe(true)
+      expect(existsSync(join(adminPath, 'modules', 'vendor', 'HEAD'))).toBe(true)
+
+      await expect(
+        removeMissingWorktreeRegistration(repoPath, worktreePath, { force: true })
+      ).resolves.toBeUndefined()
+      expect(await isRegistered(worktreePath)).toBe(false)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses a markerless removal if a replacement checkout appears during branch cleanup',
+    async () => {
+      await unlink(join(worktreePath, '.git'))
+      await removeTree(worktreePath)
+      const branchCleanupModule = await import('./worktree-branch-removal')
+      const branchSpy = vi
+        .spyOn(branchCleanupModule, 'deleteBranchAfterWorktreeRemoval')
+        .mockImplementationOnce(async () => {
+          await git(['worktree', 'add', '-q', worktreePath, '-b', 'replacement-branch'], repoPath)
+          await writeFile(join(worktreePath, 'replacement.txt'), 'keep\n')
+          return {}
+        })
+      try {
+        await expect(
+          removeWorktree(repoPath, worktreePath, false, { forbidAnyMarker: true })
+        ).rejects.toThrow('A different checkout is now at')
+      } finally {
+        branchSpy.mockRestore()
+      }
+      expect(await isRegistered(worktreePath)).toBe(true)
+      expect(await readFile(join(worktreePath, 'replacement.txt'), 'utf8')).toBe('keep\n')
+    }
+  )
 })

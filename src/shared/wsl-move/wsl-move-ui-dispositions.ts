@@ -1,5 +1,5 @@
-import type { GlobalSettings } from '../global-settings-types'
-import type { PersistedUIState } from '../persisted-ui-state-types'
+import type { GlobalSettings } from '../settings/global-settings-types'
+import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import {
   moveDisposition,
   notApplicableDisposition,
@@ -24,12 +24,14 @@ export const UI_STATE_DISPOSITIONS = {
   }),
   gitGraphFiltersByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
   showDotfilesByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
+  notificationsMutedByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
   filterRepoIds: moveDisposition(38),
   agentsFilterRepoIds: moveDisposition(38),
   setupScriptPromptDismissedRepoIds: moveDisposition(38),
   acknowledgedAgentsByPaneKey: moveDisposition(38, { note: 'Pane keys are kept.' }),
   activityClearedAtByPaneKey: moveDisposition(38, { note: 'Pane keys are kept.' }),
   manuallyUnreadTurnsByPaneKey: moveDisposition(38, { note: 'Pane keys are kept.' }),
+  teammateActivityMarks: moveDisposition(38, { note: 'Pane keys are kept.' }),
   trustedOrcaHooks: notApplicableDisposition(
     40,
     'Kept by repoId, which the move keeps; wsl-moved-repo-ui-retention.ts stops the trust prune dropping it.'
@@ -73,7 +75,11 @@ export const UI_STATE_DISPOSITIONS = {
     38,
     'Filters belong to the Jira host, not a moved workspace.'
   ),
-  taskResumeState: notApplicableDisposition(38)
+  taskResumeState: notApplicableDisposition(38),
+  hiddenWslMovedProjectKeys: notApplicableDisposition(
+    38,
+    'Names already-moved projects by the ids a move keeps; pruned once a project is no longer moved.'
+  )
 } as const satisfies Partial<Record<keyof PersistedUIState, WslMoveFieldDisposition>>
 
 export const UI_STATE_GLOBAL_FIELDS = [
@@ -84,6 +90,10 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'rightSidebarTab',
   'rightSidebarExplorerView',
   'rightSidebarWidth',
+  'activityBarPosition',
+  'activityBarOrder',
+  'activityBarBotOrder',
+  'activityBarHidden',
   'markdownTocPanelWidth',
   'combinedDiffFileTreeWidth',
   'groupBy',
@@ -102,6 +112,12 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'agentsHideWorkspacesFromOtherDevices',
   'agentsHideAutomationGeneratedWorkspaces',
   'agentsHideCliCreatedWorkspaces',
+  'hideBotCreatedWorkspaces',
+  'botSidebarView',
+  'botsVisibleHostIds',
+  'botChatFolds',
+  'botItemActivityMarks',
+  'activityMarkSeeds',
   'agentsShowChildAgents',
   'agentsCompactMode',
   'agentsShowSearch',
@@ -116,11 +132,14 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'workspaceStatuses',
   'workspaceBoardOpacity',
   'workspaceBoardColumnWidth',
+  'sidebarBotsHeight',
+  'sidebarProjectsFirst',
   'syncTaskStatusFromWorkspaceBoard',
   'statusBarItems',
   'statusBarVisible',
   'usagePercentageDisplay',
   'statusBarUsageMode',
+  'statusBarUsageFormat',
   'dismissedUpdateVersion',
   'dismissedUnexpectedSignoutVersion',
   'lastUpdateCheckAt',
@@ -144,15 +163,23 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'pluginsAlphaNoticeDismissed',
   'codexTerminalServerIsolationNoticeSeen',
   'codexSharedSettingsNoticeSeen',
+  'worktreeCardsUpdateNoticeSeen',
+  'worktreeCardsIntroNoticeSeen',
+  'worktreeCardsV2IntroNoticeSeen',
+  'worktreeCardsMinimalDisplayIntroSeen',
+  'speechModelUpdateNoticeSeen',
   'claudeDiffPanelNoticeSeen',
   'claudeAccountSignInNoticeSeen',
+  'wslMovedSectionCollapsed',
   'browserDefaultUrl',
   'browserDefaultSearchEngine',
   'browserDefaultZoomLevel',
   'browserKagiSessionLink',
   'browserDevToolsDock',
+  'browserExtensionSidePanelWidth',
   'windowBounds',
   'windowMaximized',
+  'windowFullScreen',
   'dashboardPopoutBounds',
   'starNagBaselineAgents',
   'starNagAppVersion',
@@ -174,9 +201,13 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'contextualToursAutoEligible',
   'osc52ClipboardDefaultOnNoticePending',
   '_antigravityStatusBarDefaultAdded',
+  '_antigravityStatusBarDefaultRestored',
   '_cursorStatusBarDefaultAdded',
+  '_copilotStatusBarDefaultAdded',
+  '_deepseekStatusBarDefaultAdded',
   '_expandedWorktreeCardPropertiesDefaulted',
   '_explorerDisplayRootMigrated',
+  '_gitBlameStatusBarDefaultAdded',
   '_grokStatusBarDefaultAdded',
   '_hostWorktreeCardPropertyDefaulted',
   '_inlineAgentsDefaultedForAllUsers',

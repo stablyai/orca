@@ -134,10 +134,17 @@ describe.skipIf(process.platform === 'win32')('managed Bash lifecycle on a real 
             })
           )
         }
-        current.write("read -e -r -p 'READ_ACTIVE> ' answer\r")
-        expect(await current.shellLifecycle.observe('no-children')).toMatchObject({
-          phase: 'unknown'
-        })
+        const fixturePid = current.pid
+        expect(fixturePid).toBeGreaterThan(1)
+        process.kill(fixturePid, 'SIGSTOP')
+        try {
+          current.write("read -e -r -p 'READ_ACTIVE> ' answer\r")
+          expect(await current.shellLifecycle.observe('no-children')).toMatchObject({
+            phase: 'unknown'
+          })
+        } finally {
+          process.kill(fixturePid, 'SIGCONT')
+        }
         await vi.waitFor(() => expect(output).toMatch(/READ_ACTIVE> $/))
         if (functrace) {
           expect((await current.shellLifecycle.observe('no-children')).phase).not.toBe('prompt')

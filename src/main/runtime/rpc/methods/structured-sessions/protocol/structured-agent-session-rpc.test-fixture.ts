@@ -1,4 +1,4 @@
-import { statusFeed } from './structured-agent-session-rpc-status.test-fixture'
+import { statusFeed, prepareStatusFeed } from './structured-agent-session-rpc-status.test-fixture'
 
 import {
   SESSION,
@@ -6,7 +6,7 @@ import {
   OPERATION,
   request
 } from './structured-agent-session-rpc-client.test-fixture'
-import { availableRevealWorkspace } from '../../../../session-tabs/structured-workspace-authority.test-fixture'
+import { availableRevealWorkspace } from '../../../../session-tabs/chat/structured-workspace-authority.test-fixture'
 import { EVERY_AGENT_CHAT } from '../../../../../../shared/native-chat/every-agent-chat.test-fixture'
 import { vi } from 'vitest'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -19,7 +19,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcAnyMethodDeclaration, RpcContext, RpcResponse } from '../../../core'
 import { RpcDispatcher } from '../../../dispatcher'
 import { STRUCTURED_AGENT_SESSION_METHODS } from '../structured-agent-session'
-import { recordingStructuredAgentSessionLogger } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger-test-support'
+import { recordingStructuredAgentSessionLogger } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import { resetStructuredAgentSessionClosesBeforeCreateForTests } from '../creation/structured-agent-session-close-before-create'
 // Share one dispatcher harness; repopulate stable hostCalls/runtimeCalls objects per test so imports keep their identities.
 
@@ -140,6 +140,11 @@ export function dispatcher(
 ): RpcDispatcher {
   reset(runtimeCalls)
   Object.assign(runtimeCalls, {
+    // Switch-on layout-write methods answer through the runtime; no frames here.
+    answerLayoutWrite: vi.fn(async (request: () => Promise<object>) => ({
+      ...(await request()),
+      frameSeq: 0
+    })),
     getStructuredAgentSessionCreateSupport: vi.fn(async () => ({ supported: true })),
     structuredAgentSessionLaunchSeedOptions: vi.fn(() => undefined),
     resolveStructuredAgentSessionCreateIntent: vi.fn(async (params) => ({
@@ -166,6 +171,9 @@ export function dispatcher(
     currentLocalStructuredSessionPresentation: vi.fn(() => null),
     captureStructuredAgentSessionPresentation: vi.fn(() => ({ raw: null, saved: [] })),
     removeCapturedStructuredSessionSavedTabs: vi.fn(),
+    chatTabPerson: vi.fn(() => 'owner' as const),
+    chatTabPeople: vi.fn(() => ['owner' as const]),
+    closeChatTabs: vi.fn(async () => ({ hostList: true })),
     publishStructuredAgentSessionTab: vi.fn<OrcaRuntimeService['publishStructuredAgentSessionTab']>(
       async (input) => input.capture?.({ tableId: null, presentation: { raw: null, saved: [] } })
     )
@@ -180,6 +188,7 @@ export function dispatcher(
     registerSubscriptionCleanup: vi.fn(),
     cleanupSubscription: vi.fn(),
     cleanupSubscriptionsByPrefix: vi.fn(),
+    bots: { list: () => [] },
     ...runtimeCalls,
     ...runtimeOverrides
   }
@@ -214,6 +223,9 @@ export async function openStream(
   runtimeOverrides: Record<string, unknown> = {},
   methods?: readonly RpcAnyMethodDeclaration[]
 ): Promise<RpcResponse[]> {
+  if (method === 'agentSession.subscribeStatus') {
+    await prepareStatusFeed()
+  }
   const replies: RpcResponse[] = []
   await dispatcher(runtimeOverrides, methods).dispatchStreaming(
     request(method, params),

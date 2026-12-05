@@ -1,11 +1,12 @@
 import { quotePosixShellUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
+import { quoteWindowsCmdArgument } from '@orca/process-host/windows-command-line'
 import { existsSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
-import { parseWslUncPath } from '../../shared/wsl-paths'
-import { isVsCodeLauncherExecutable } from '../../shared/remote-ssh-editor-launcher'
-import { resolveCliCommand } from '../../shared/node-cli-command-resolution'
+import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
+import { isVsCodeLauncherExecutable } from '../../shared/editor/launch/remote-ssh-editor-launcher'
+import { resolveCliCommand } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { envWithoutAppImageRuntime } from '../pty/shell-startup/appimage-terminal-env'
 import {
   getLauncherBaseName,
@@ -16,8 +17,11 @@ import {
   isJetBrainsConsoleShim,
   resolveColocatedJetBrainsGuiExecutable
 } from './jetbrains-windows-gui-launchers'
-import { findInstalledVsCodeCli } from './vscode-cli-install-paths'
-import { getCmdExePath, getSpawnArgsForWindows } from '../../shared/windows-batch-spawn'
+import { findBundledEditorCli } from './editor-bundled-cli-paths'
+import {
+  getCmdExePath,
+  getSpawnArgsForWindows
+} from '../../shared/shell/launch/windows-batch-spawn'
 
 export const EXTERNAL_EDITOR_CLI_COMMAND = 'code'
 const WINDOWS_CONSOLE_EDITORS = new Set(['nvim', 'vim'])
@@ -36,6 +40,7 @@ export type ExternalEditorShellLaunchSpec = {
   hideWindowsConsole: boolean
   spawnCmd: string
   spawnArgs: string[]
+  windowsVerbatimArguments?: boolean
 }
 
 export type ExternalEditorLaunchSpec =
@@ -43,7 +48,7 @@ export type ExternalEditorLaunchSpec =
   | ExternalEditorShellLaunchSpec
 
 function escapeWindowsPathForShell(pathValue: string): string {
-  return /^[a-zA-Z0-9_./@:\\-]+$/.test(pathValue) ? pathValue : `"${pathValue}"`
+  return /^[a-zA-Z0-9_./@:\\-]+$/.test(pathValue) ? pathValue : quoteWindowsCmdArgument(pathValue)
 }
 
 function escapePathForShell(pathValue: string, platform: NodeJS.Platform): string {
@@ -132,7 +137,7 @@ function resolveEditorCliCommand(
 ): string {
   const resolved = resolveCliCommand(command, { platform })
   return resolved === command
-    ? (findInstalledVsCodeCli(command, platform, fileExists) ?? command)
+    ? (findBundledEditorCli(command, platform, fileExists) ?? command)
     : resolved
 }
 
@@ -177,7 +182,9 @@ function buildShellLaunchSpec(
       kind: 'shell',
       hideWindowsConsole: !shouldShowWindowsConsole(command, platform, { shellCommand: true }),
       spawnCmd: getCmdExePath(),
-      spawnArgs: ['/d', '/s', '/c', shellCommand]
+      // cmd does not understand Node's backslash quote escaping; /v:off disables delayed !VAR! expansion and /s strips only these outer quotes.
+      spawnArgs: ['/d', '/v:off', '/s', '/c', `"${shellCommand}"`],
+      windowsVerbatimArguments: true
     }
   }
   return {
@@ -241,10 +248,19 @@ function startExternalEditorProcess(launchSpec: ExternalEditorLaunchSpec): Child
     env: process.platform === 'linux' ? envWithoutAppImageRuntime(process.env) : undefined
   } as const
   if (launchSpec.kind === 'shell') {
-    const { spawnCmd, spawnArgs, hideWindowsConsole } = launchSpec
+    const { spawnCmd, spawnArgs, hideWindowsConsole, windowsVerbatimArguments } = launchSpec
     return hideWindowsConsole
-      ? spawnProcess({ program: spawnCmd, args: spawnArgs, ...detachedOptions })
-      : spawn(spawnCmd, spawnArgs, { ...detachedOptions, windowsHide: false })
+      ? spawnProcess({
+          program: spawnCmd,
+          args: spawnArgs,
+          windowsVerbatimArguments,
+          ...detachedOptions
+        })
+      : spawn(spawnCmd, spawnArgs, {
+          ...detachedOptions,
+          windowsHide: false,
+          windowsVerbatimArguments
+        })
   }
   if (launchSpec.hideWindowsConsole && !launchSpec.detachedGui) {
     // process-host preserves quoting for batch launchers and arguments containing spaces.

@@ -1,5 +1,6 @@
-import { toWindowsWslPath } from '../../../shared/wsl-paths'
-import { escapeLiteralPercent, hasNulCharacter } from '../../../shared/osc7-path-text'
+import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { escapeLiteralPercent } from '../../../shared/file-links/file-uri-path'
+import { hasNulCharacter } from '../../../shared/terminal/output/osc7-path-text'
 
 export type ParsedFileUriPath = {
   path: string

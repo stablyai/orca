@@ -1,18 +1,19 @@
-import { githubBodyMediaHeaders } from '../../body-image-urls'
+import { githubBodyMediaHeaders } from '../../attachments/body-image-urls'
 import type {
   GitHubCommentResult,
   GitHubPRReviewCommentInput
-} from '../../../../shared/github/comment-types'
-import {
-  ghExecFileAsync,
-  acquire,
-  release,
-  classifyGhError,
-  type LocalGitExecOptions
-} from '../../gh-utils'
-import { resolveGitHubRepoExecution, type GitHubApiRepository } from '../../github-api-repository'
+} from '../../../../shared/github/comments/comment-types'
+import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { acquire, release } from '../../execution/github-operation-slots'
+import { classifyGhError } from '../../api/gh-error-classification'
+import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
+import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import { mapReviewCommentResponse } from './../map/review-comment-response'
-import { codeHostFailure, classifiedFailure } from '../../../../shared/code-host-failure-copy'
+import {
+  codeHostFailure,
+  classifiedFailure
+} from '../../../../shared/source-control/code-host-failure-copy'
 export async function addPRReviewComment(
   args: GitHubPRReviewCommentInput & {
     connectionId?: string | null
@@ -63,7 +64,7 @@ export async function addPRReviewComment(
     }
     return {
       ok: true,
-      comment: mapReviewCommentResponse(data, args.body, args.path, args.line, args.startLine)
+      comment: await mapReviewCommentResponse(data, args.body, args.path, args.line, args.startLine)
     }
   } catch (err) {
     const stderr = err instanceof Error ? err.message : String(err)
@@ -114,7 +115,7 @@ export async function addPRReviewCommentReply(
     }
     return {
       ok: true,
-      comment: mapReviewCommentResponse(data, body, path, line, undefined, threadId)
+      comment: await mapReviewCommentResponse(data, body, path, line, undefined, threadId)
     }
   } catch (err) {
     const stderr = err instanceof Error ? err.message : String(err)

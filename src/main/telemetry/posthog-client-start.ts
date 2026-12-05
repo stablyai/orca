@@ -29,11 +29,11 @@ export function isStartDeferred(): boolean {
 }
 
 /** Keep capture time for replay; send no later than an eager client would (flushAt or flushInterval). */
-export function holdCapture(message: CaptureMessage, start: () => PostHog | null): void {
+export function holdCapture(message: CaptureMessage, start: () => Promise<PostHog | null>): void {
   heldCaptures.push({ ...message, timestamp: new Date() })
   if (heldCaptures.length >= POSTHOG_FLUSH_AT) {
     // Replaying a full batch trips the SDK's own flushAt send.
-    start()
+    void start()
     return
   }
   if (firstFlushTimer) {
@@ -42,7 +42,7 @@ export function holdCapture(message: CaptureMessage, start: () => PostHog | null
   firstFlushTimer = setTimeout(() => {
     firstFlushTimer = null
     start()
-      ?.flush()
+      .then((client) => client?.flush())
       .catch((err: unknown) => console.warn('[telemetry] first flush failed:', err))
   }, POSTHOG_FLUSH_INTERVAL_MS)
   firstFlushTimer.unref?.()

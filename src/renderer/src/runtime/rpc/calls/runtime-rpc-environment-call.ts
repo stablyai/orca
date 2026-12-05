@@ -15,6 +15,12 @@ async function callRuntimeEnvironmentOnce(args: {
   signal?: AbortSignal
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
+  /** A poll, not the user: no use of an idle WSL host, never a wake of one Orca stopped idle. */
+  background?: boolean
+  /** The user asked for it: it may wake a WSL host Orca stopped idle. */
+  wake?: boolean
+  /** An orchestration write's retry key. Not with `signal`: the abortable path carries none. */
+  orchestrationRequestId?: string
 }): Promise<unknown> {
   if (args.signal) {
     return callAbortableRuntimeEnvironment(
@@ -24,7 +30,9 @@ async function callRuntimeEnvironmentOnce(args: {
       args.timeoutMs,
       args.signal,
       args.expectedEnvironmentPairingRevision,
-      args.expectedEnvironmentRuntimeId
+      args.expectedEnvironmentRuntimeId,
+      args.background,
+      args.wake
     )
   }
   return window.api.runtimeEnvironments.call({
@@ -33,6 +41,9 @@ async function callRuntimeEnvironmentOnce(args: {
     params: args.params,
     timeoutMs: args.timeoutMs,
     expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
-    expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId
+    expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
+    ...(args.background ? { background: true } : {}),
+    ...(args.wake ? { wake: true } : {}),
+    ...(args.orchestrationRequestId ? { orchestrationRequestId: args.orchestrationRequestId } : {})
   })
 }

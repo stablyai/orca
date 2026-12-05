@@ -1,4 +1,4 @@
-import type { OrcaCloudAuthConfig } from '../../orca-profiles/profile-cloud-auth-config'
+import type { OrcaCloudAuthConfig } from '../../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { MobilePairingConnectionContext } from '../rpc/server/runtime-rpc-pairing-types'
 import type { OrcaRuntimeRpcServer } from '../rpc/server/runtime-rpc'
 import type {
@@ -7,23 +7,23 @@ import type {
   PairingGetEndpointsResult,
   PairingProvisionRelayParams
 } from '../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
-import type { RelayHostCloseReason } from '../../../shared/relay-host-close-reason'
-import { readRelayAuthContext } from './relay-auth-context'
-import { relayIdentityKey } from './relay-auth-identity'
-import { RelayAuthCoordinator } from './relay-auth-coordinator'
-import { RelayUnavailableError } from './relay-readiness'
-import { RelaySessionBroker } from './relay-session-broker'
+import type { RelayHostCloseReason } from '../../../shared/remote-runtime/relay/relay-host-close-reason'
+import { readRelayAuthContext } from './authentication/relay-auth-context'
+import { relayIdentityKey } from './authentication/relay-auth-identity'
+import { RelayAuthCoordinator } from './authentication/relay-auth-coordinator'
+import { RelayUnavailableError } from './authentication/relay-readiness'
+import { RelaySessionBroker } from './session-lifecycle/relay-session-broker'
 import type { MobileRelayStatusPublisher } from '../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { PairingRelay } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type {
   RelayRevokeOutbox,
   RelayDeviceBinding,
   RelayRevokeOutboxItem
-} from './relay-revoke-outbox'
-import { pairingAuthorizationForContext } from './relay-pairing-authorization'
-import { deriveRelayHostId } from './relay-http-client'
-import { RelayDemandLedger } from './relay-demand-ledger'
-import { createRelayRegionPreferenceReader } from './relay-region-preference-reader'
+} from './pairing/relay-revoke-outbox'
+import { pairingAuthorizationForContext } from './pairing/relay-pairing-authorization'
+import { deriveRelayHostId } from './director/relay-http-client'
+import { RelayDemandLedger } from './demand/relay-demand-ledger'
+import { createRelayRegionPreferenceReader } from './region-selection/relay-region-preference-reader'
 
 type DesktopRelayServiceOptions = {
   authConfig: OrcaCloudAuthConfig
@@ -58,12 +58,14 @@ export class DesktopRelayService {
     this.revokeOutbox = options.runtimeRpc.getRelayRevokeOutbox()
     this.demandLedger = new RelayDemandLedger({
       deviceRegistry: options.runtimeRpc.getDeviceRegistry()!,
+      botShareDevices: () => options.runtimeRpc.getBotShareDevices()?.list() ?? [],
       revokeOutbox: this.revokeOutbox,
       relayHostId: deriveRelayHostId(keypair.publicKey)
     })
     const regionPreference = createRelayRegionPreferenceReader(options)
     this.coordinator = new RelayAuthCoordinator({
-      readContext: () => readRelayAuthContext(options.authConfig, options.userDataPath),
+      readContext: (authOrigin) =>
+        readRelayAuthContext(options.authConfig, options.userDataPath, authOrigin),
       hasDemand: ({ identity }) => this.demandLedger.hasDemand(relayIdentityKey(identity)),
       openBroker: async ({ context, isCurrent, refreshAccessToken }) => {
         const broker = await RelaySessionBroker.connect({
@@ -75,6 +77,8 @@ export class DesktopRelayService {
           mobileSocketWiring,
           isCurrent,
           refreshAccessToken,
+          // A self-closed broker is neither live nor recovering, so this rebuilds it now.
+          onSelfClose: () => this.ensureLive(),
           resolvePreferredRegion: regionPreference.resolvePreferredRegion,
           measureRegionDecision: regionPreference.measureRegionDecision,
           onAssignedCellActive: regionPreference.noteAssignedCell,
@@ -159,10 +163,11 @@ export class DesktopRelayService {
         return { v: 1, relay: null }
       }
       this.assertRelayHost(context, broker)
+      const relayDeviceId = this.resolveRelayBindingDeviceId(context.deviceId)
       const result: PairingGetEndpointsResult = { v: 1, relay: broker.endpoint }
       if (params.installReqId) {
         result.installStatus = await broker.credentialInstallStatus(
-          context.deviceId,
+          relayDeviceId,
           params.installReqId
         )
       }
@@ -204,18 +209,26 @@ export class DesktopRelayService {
         // Resume confirmation proves renewal, never either initial-install authorization mode.
         throw new Error('relay_provision_authorization_unavailable')
       }
+      const relayDeviceId = this.resolveRelayBindingDeviceId(context.deviceId)
       if (
-        !this.runtimeRpc.setMobileRelayBinding(context.deviceId, {
+        !(await this.runtimeRpc.setRelayDeviceBinding(relayDeviceId, {
           relayHostId: broker.hostId,
-          relayDeviceId: context.deviceId,
+          relayDeviceId,
           ownerIdentityKey: broker.ownerIdentityKey
-        })
+        }))
       ) {
         throw new Error('mobile_device_not_found')
       }
       this.refreshDemand()
-      return await broker.installCredential(context.deviceId, params, authorization)
+      return await broker.installCredential(relayDeviceId, params, authorization)
     })
+  }
+
+  // Migrated mobile device-key rows inherit their parent token row's existing Relay credential family.
+  private resolveRelayBindingDeviceId(deviceId: string): string {
+    const registry = this.runtimeRpc.getDeviceRegistry()
+    const parent = registry?.getDevice(deviceId)?.forkedFrom
+    return parent && registry?.getDevice(parent)?.relayBinding ? parent : deviceId
   }
 
   demandStateChanged(): void {
@@ -242,7 +255,7 @@ export class DesktopRelayService {
   }
 
   private requireMobileDevice(deviceId: string): void {
-    if (this.runtimeRpc.getDeviceRegistry()?.getDevice(deviceId)?.scope !== 'mobile') {
+    if (!this.runtimeRpc.isRelayClientDevice(deviceId)) {
       throw new Error('mobile_device_not_found')
     }
   }

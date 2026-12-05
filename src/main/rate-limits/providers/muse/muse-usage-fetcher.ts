@@ -1,14 +1,14 @@
 import { stat } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
-import { stripAnsiEscapeSequences } from '../../../../shared/ansi-escape-sequences'
+import { stripAnsiEscapeSequences } from '../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
-} from '../../../../shared/rate-limit-types'
+} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
-import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
+import { resolveHiddenProbeCwd, withHiddenProbeCwdRecovery } from '../../../lib/hidden-probe-cwd'
 import { parseMuseUsageStdout } from './muse-usage-response'
 import { readMuseVersionFile, resolveMuseInstall } from './muse-install-layout'
 
@@ -108,13 +108,24 @@ export async function fetchMuseRateLimits(
       )
     }
     const install = await resolveMuseInstall(program)
-    const spec = {
-      program: install.program,
-      env,
-      cwd: (options.resolveCwd ?? resolveHiddenProbeCwd)(),
-      maxOutputBytes: MUSE_MAX_OUTPUT_BYTES,
-      signal: options.signal
-    }
+    let cwd = (options.resolveCwd ?? resolveHiddenProbeCwd)()
+    const runMuseCommand = (args: readonly string[], timeoutMs: number) =>
+      withHiddenProbeCwdRecovery(
+        cwd,
+        (probeCwd) => {
+          cwd = probeCwd ?? cwd
+          return run({
+            program: install.program,
+            env,
+            cwd,
+            maxOutputBytes: MUSE_MAX_OUTPUT_BYTES,
+            signal: options.signal,
+            args,
+            timeoutMs
+          })
+        },
+        { signal: options.signal }
+      )
 
     const needsUpdate = (): ProviderRateLimits =>
       failure(
@@ -132,7 +143,7 @@ export async function fetchMuseRateLimits(
       let listsUsage =
         helpKey !== null && museHelpCache?.key === helpKey ? museHelpCache.listsUsage : null
       if (listsUsage === null) {
-        const help = await run({ ...spec, args: MUSE_HELP_ARGS, timeoutMs: MUSE_HELP_TIMEOUT_MS })
+        const help = await runMuseCommand(MUSE_HELP_ARGS, MUSE_HELP_TIMEOUT_MS)
         if (options.signal?.aborted) {
           return cancelled()
         }
@@ -152,7 +163,7 @@ export async function fetchMuseRateLimits(
       }
     }
 
-    const result = await run({ ...spec, args: MUSE_USAGE_ARGS, timeoutMs: MUSE_USAGE_TIMEOUT_MS })
+    const result = await runMuseCommand(MUSE_USAGE_ARGS, MUSE_USAGE_TIMEOUT_MS)
     if (options.signal?.aborted) {
       return cancelled()
     }

@@ -1,20 +1,19 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { MobileImageSource } from '../../platform/media-picker-contract'
 import type {
   MobileNativeChatSendIntent,
   MobileNativeChatSendOutcome
-} from '../../session/native-chat/mobile-native-chat-send'
-import type { StructuredMobileSendAttachment } from '../../session/use-mobile-structured-send-with-outcome'
+} from '../../session/native-chat/composer/delivery/mobile-native-chat-send'
+import type { StructuredMobileSendAttachment } from '../../session/native-chat/composer/delivery/use-mobile-structured-send-with-outcome'
 import { useMobileImageAttachment } from './use-mobile-image-attachment'
 import {
   useMobileNativeChatImageAttachments,
   type MobileNativeChatImageAttachments
-} from '../../session/native-chat/composer/use-mobile-native-chat-image-attachments'
+} from '../../session/native-chat/composer/attachments/use-mobile-native-chat-image-attachments'
 import {
   useMobileNativeChatFileAttachments,
   type MobileNativeChatFileAttachments
-} from '../../session/native-chat/composer/use-mobile-native-chat-file-attachments'
+} from '../../session/native-chat/composer/attachments/use-mobile-native-chat-file-attachments'
 
 type CurrentRef<T> = { readonly current: T }
 
@@ -23,6 +22,8 @@ type Args = {
   readonly client: RpcClient | null
   readonly activeHandle: string | null
   readonly activeHandleRef: CurrentRef<string | null>
+  readonly activeTabId: string | null
+  readonly activeTabIdRef: CurrentRef<string | null>
   readonly canSend: boolean
   readonly connState: ConnectionState
   readonly deviceTokenRef: CurrentRef<string | null>
@@ -47,7 +48,7 @@ type Args = {
   readonly readSeededLaunchDraft: () => string | null
   readonly showToast: (message: string, durationMs?: number) => void
   readonly onNativeChatSendError: (message: string) => void
-  readonly onSuccess: () => void
+  readonly onUploadStart: () => void
   readonly onError: () => void
 }
 
@@ -57,6 +58,8 @@ export function useMobileSessionImageAttachments({
   agent,
   activeHandle,
   activeHandleRef,
+  activeTabId,
+  activeTabIdRef,
   canSend,
   connState,
   deviceTokenRef,
@@ -71,25 +74,26 @@ export function useMobileSessionImageAttachments({
   readSeededLaunchDraft,
   showToast,
   onNativeChatSendError,
-  onSuccess,
+  onUploadStart,
   onError
-}: Args): {
-  attachImage: (source: MobileImageSource) => Promise<void>
-  isAttaching: boolean
+}: Args): ReturnType<typeof useMobileImageAttachment> & {
   nativeChatImages: MobileNativeChatImageAttachments
   nativeChatFiles: MobileNativeChatFileAttachments
 } {
-  const { attachImage, isAttaching } = useMobileImageAttachment({
+  const terminalAttachments = useMobileImageAttachment({
     client,
     agent,
     activeHandle,
+    activeHandleRef,
+    activeTabId,
+    activeTabIdRef,
     canSend,
     connState,
     deviceTokenRef,
     beforeTerminalSend,
     getActiveWorktreeConnectionId,
     showToast,
-    onSuccess,
+    onUploadStart,
     onError
   })
   const nativeChatFiles = useMobileNativeChatFileAttachments({
@@ -117,8 +121,8 @@ export function useMobileSessionImageAttachments({
     onSendError: onNativeChatSendError,
     baseSend: nativeChatBaseSend,
     readSeededLaunchDraft,
-    onAttachSuccess: onSuccess,
+    onUploadStart,
     onError
   })
-  return { attachImage, isAttaching, nativeChatImages, nativeChatFiles }
+  return { ...terminalAttachments, nativeChatImages, nativeChatFiles }
 }

@@ -1,6 +1,6 @@
 import { defineMethod } from '../../core'
-import { PluginDevRequestParams } from '../../../../../shared/rpc-contract/plugins-params'
-import { requestPluginDevPanelHandler } from '../../../../plugins/plugin-dev-panel-request'
+import { PluginDevRequestParams } from '../../../../../shared/rpc-contract/plugins/plugins-params'
+import { requestPluginDevPanelHandler } from '../../../../plugins/development/plugin-dev-panel-request'
 import { requirePluginService } from './plugins'
 
 export const PLUGIN_DEV_REQUEST_METHODS = [
@@ -8,6 +8,7 @@ export const PLUGIN_DEV_REQUEST_METHODS = [
     // Why host-admin: it runs plugin code on the host, like plugins.devEmit.
     name: 'plugins.devRequest',
     permission: 'host-admin',
+    share: 'not-shared',
     params: PluginDevRequestParams,
     handler: async (params, ctx) => {
       const service = requirePluginService()

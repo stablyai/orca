@@ -1,4 +1,6 @@
+import { captureTerminalPaneNoticeRetirement } from './terminal-pane-notice-retirement'
 import { useAppStore } from '@/store/index'
+import { readLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import {
@@ -118,6 +120,16 @@ export function createTerminalPaneClosedHandler(
       if (isDetachedToTab) {
         transport.detach?.({ preserveExitObserver: false })
       } else {
+        const retireNotice = leafId
+          ? captureTerminalPaneNoticeRetirement({
+              tabId,
+              worktreeId,
+              leafId,
+              ptyId: closedPtyId,
+              transport,
+              getTransports: () => paneTransportsRef.current
+            })
+          : undefined
         const ptyId = suppressIntentionalPaneCloseExit(
           transport,
           useAppStore.getState().suppressPtyExit
@@ -133,6 +145,7 @@ export function createTerminalPaneClosedHandler(
           clearTabPtyId(tabId, ptyId)
         }
         transport.destroy?.()
+        retireNotice?.()
       }
       paneTransportsRef.current.delete(paneId)
     }
@@ -161,7 +174,8 @@ export function createTerminalPaneClosedHandler(
     if (activePane) {
       reportActiveRendererPtyForPane(paneTransportsRef.current, activePane.id)
       syncPaneOutputCadences(panePtyBindingsRef.current)
-      const paneTitles = useAppStore.getState().runtimePaneTitlesByTabId[tabId] ?? {}
+      const paneTitles =
+        readLiveRuntimePaneTitles(useAppStore.getState().runtimePaneTitlesByTabId, tabId) ?? {}
       updateTabTitle(tabId, resolveTabTitleAfterPaneClose(paneTitles, activePane.id))
     }
     scheduleRuntimeGraphSync()

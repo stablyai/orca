@@ -1,7 +1,7 @@
 import { LINEAR_WRITE_BODY_CAP } from '../../../../shared/linear/agent-access'
-import { updateIssueForAgent as updateLinearIssueForAgent } from '../../../linear/linear-issue-mutations'
-import { LinearWriteFailure } from '../../../linear/linear-issue-write-support'
-import { linearError } from '../../../linear/issue-context/errors'
+import { updateIssueForAgent as updateLinearIssueForAgent } from '../../../linear/issues/linear-issue-mutations'
+import { LinearWriteFailure } from '../../../linear/issues/linear-issue-write-support'
+import { linearError } from '../../../linear/issues/context/linear-access-errors'
 import type {
   LinearIssueTaskUpdateRequest,
   LinearSaveIssueRequest
@@ -66,7 +66,7 @@ export class RuntimeLinearSaveCommands extends RuntimeLinearCommentCommands {
         if (Object.keys(fields).length === 0) {
           throw linearError('linear_write_failed', 'No issue fields were provided to save.')
         }
-        const alreadySet = await this.linearSavedIssueMatchesIntent(current, fields)
+        const alreadySet = await this.linearIssueMatchesIntent(current, fields, 'source')
         return { target, current, fields, alreadySet }
       },
       async ({ target, current, fields, alreadySet }, options) => {
@@ -79,7 +79,7 @@ export class RuntimeLinearSaveCommands extends RuntimeLinearCommentCommands {
           target.workspaceId,
           options
         )
-        if (!(await this.linearSavedIssueMatchesIntent(saved, fields))) {
+        if (!(await this.linearIssueMatchesIntent(saved, fields, 'markdown'))) {
           throw new LinearWriteFailure('unconfirmed', 'Linear issue save could not be confirmed.')
         }
         return saved

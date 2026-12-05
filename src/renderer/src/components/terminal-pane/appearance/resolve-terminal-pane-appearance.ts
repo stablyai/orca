@@ -1,36 +1,38 @@
-import type { CSSProperties } from 'react'
-import {
-  DEFAULT_TERMINAL_DIVIDER_DARK,
-  normalizeColor,
-  resolveEffectiveTerminalAppearance
-} from '@/lib/terminal-theme'
+import { resolveEffectiveTerminalAppearance } from '@/lib/terminal/appearance/terminal-theme'
 import {
   isTerminalBackgroundLight,
   resolveOpaqueTerminalBackground
 } from '../../../../../shared/terminal-themes/terminal-title-contrast'
+import type { CSSProperties } from 'react'
+import type { ForcedColorsPalette } from '@/lib/terminal/appearance/forced-colors-terminal-theme'
 import type { TerminalPaneMobileController } from '../controller/use-terminal-pane-mobile-actions'
 
 export function resolveTerminalPaneAppearance({
   isVisible,
   settings,
   shouldMeasureHiddenStartup,
-  systemPrefersDark
+  systemPrefersDark,
+  forcedColors
 }: Pick<
   TerminalPaneMobileController,
   'isVisible' | 'settings' | 'shouldMeasureHiddenStartup' | 'systemPrefersDark'
->) {
+> & { forcedColors: ForcedColorsPalette | null }) {
   const effectiveAppearance = settings
-    ? resolveEffectiveTerminalAppearance(settings, systemPrefersDark)
+    ? resolveEffectiveTerminalAppearance(settings, systemPrefersDark, forcedColors)
     : null
   const terminalBackground = effectiveAppearance?.theme?.background
+  // Why: forced colors paint the terminal opaque, so the title matches the OS canvas.
+  const backgroundOpacity = effectiveAppearance?.forcedColors
+    ? undefined
+    : settings?.terminalBackgroundOpacity
   const titleUsesLightSurface = isTerminalBackgroundLight(terminalBackground, {
     appSurface: effectiveAppearance?.mode,
-    backgroundOpacity: settings?.terminalBackgroundOpacity
+    backgroundOpacity
   })
   const paneTitleBackground =
     resolveOpaqueTerminalBackground(terminalBackground, {
       appSurface: effectiveAppearance?.mode,
-      backgroundOpacity: settings?.terminalBackgroundOpacity
+      backgroundOpacity
     }) ?? (titleUsesLightSurface ? '#ffffff' : '#000000')
   const terminalContentVisible = isVisible || shouldMeasureHiddenStartup
   const hiddenStartupStyle: CSSProperties = shouldMeasureHiddenStartup
@@ -39,13 +41,7 @@ export function resolveTerminalPaneAppearance({
   const terminalContainerStyle: CSSProperties = {
     display: terminalContentVisible ? 'flex' : 'none',
     overflow: 'hidden',
-    ...hiddenStartupStyle,
-    ['--orca-terminal-divider-color' as string]:
-      effectiveAppearance?.dividerColor ?? DEFAULT_TERMINAL_DIVIDER_DARK,
-    ['--orca-terminal-divider-color-strong' as string]: normalizeColor(
-      effectiveAppearance?.dividerColor,
-      DEFAULT_TERMINAL_DIVIDER_DARK
-    )
+    ...hiddenStartupStyle
   }
   return {
     effectiveAppearance,

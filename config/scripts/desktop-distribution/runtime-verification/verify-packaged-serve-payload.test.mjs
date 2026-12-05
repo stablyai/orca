@@ -35,6 +35,17 @@ function packagedResources({ index, assets = [], cli = true }) {
   return resourcesDir
 }
 
+function packagedEntry(files) {
+  const resourcesDir = mkdtempSync(join(tmpdir(), 'verify-packaged-serve-payload-'))
+  roots.push(resourcesDir)
+  const outDir = join(resourcesDir, 'app.asar.unpacked', 'out')
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(outDir, path)), { recursive: true })
+    writeFileSync(join(outDir, path), content)
+  }
+  return resourcesDir
+}
+
 afterEach(() => {
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
@@ -46,6 +57,14 @@ const INDEX =
   '<link rel="stylesheet" href="./assets/web.css">'
 
 describe('assertPackagedWebClient', () => {
+  it('accepts a complete unpacked web client payload', () => {
+    const resourcesDir = packagedResources({
+      index: INDEX,
+      assets: ['assets/web.js', 'assets/web.css']
+    })
+    expect(() => assertPackagedWebClient(resourcesDir)).not.toThrow()
+  })
+
   it('fails a package whose page loads a file that was not shipped', () => {
     const resourcesDir = packagedResources({ index: INDEX, assets: ['assets/web.js'] })
     expect(() => assertPackagedWebClient(resourcesDir)).toThrow(/assets\/web\.css/)
@@ -65,27 +84,25 @@ describe('assertPackagedWebClient', () => {
         'assets/editor.worker.js'
       ])
     )
-    expect(() => assertPackagedWebClient(resourcesDir)).toThrow(/editor.worker.js/)
+    expect(() => assertPackagedWebClient(resourcesDir)).toThrow(/editor\.worker\.js/)
   })
 })
 
 describe('assertPackagedServeSelectionEntry', () => {
-  function packagedEntry(files) {
-    const resourcesDir = mkdtempSync(join(tmpdir(), 'verify-packaged-serve-payload-'))
-    roots.push(resourcesDir)
-    const outDir = join(resourcesDir, 'app.asar.unpacked', 'out')
-    for (const [path, content] of Object.entries(files)) {
-      mkdirSync(dirname(join(outDir, path)), { recursive: true })
-      writeFileSync(join(outDir, path), content)
-    }
-    return resourcesDir
-  }
+  it('accepts a complete unpacked serve-selection entry with resolved chunks', () => {
+    const resourcesDir = packagedEntry({
+      [SERVE_SELECTION_ENTRY]: 'require("../chunks/a.js")',
+      'main/chunks/a.js': 'require("./b.js")',
+      'main/chunks/b.js': 'module.exports = {}'
+    })
+    expect(() => assertPackagedServeSelectionEntry(resourcesDir)).not.toThrow()
+  })
 
   it('fails when a chunk the entry reaches was not unpacked', () => {
     const resourcesDir = packagedEntry({
       [SERVE_SELECTION_ENTRY]: 'require("../chunks/a.js")',
       'main/chunks/a.js': 'require("./b.js")'
     })
-    expect(() => assertPackagedServeSelectionEntry(resourcesDir)).toThrow(/chunks.b\.js/)
+    expect(() => assertPackagedServeSelectionEntry(resourcesDir)).toThrow(/chunks[\\/]b\.js/)
   })
 })

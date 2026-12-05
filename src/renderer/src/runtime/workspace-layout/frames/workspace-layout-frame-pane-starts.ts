@@ -1,21 +1,29 @@
 // Status-only start/resume frames update maps without pane trees, preserving mounted views.
 
 import type { AppState } from '@/store/types'
-import type { TerminalPaneResumeOutcome, TerminalPaneStart } from '@/store/terminals/terminal-state'
+import type {
+  TerminalPaneLaunchStatus,
+  TerminalPaneResumeOutcome,
+  TerminalPaneStart
+} from '@/store/terminals/terminal-state'
 import { paneKeyOf } from '../../../../../shared/workspace-layout/workspace-layout-model'
 import type {
   PublishedPane,
   PublishedWorkspaceLayout
-} from '../../../../../shared/workspace-layout/workspace-layout-published'
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
 type PaneStarts = AppState['terminalPaneStartsByPaneKey']
 type ShownByKey = Map<string, ReadonlySet<string>>
 
 /** The pane keys each workspace last showed, per map, so a fact that ended drops from it. */
-export type FramePaneFactsShown = { starts: ShownByKey; resumeOutcomes: ShownByKey }
+export type FramePaneFactsShown = {
+  starts: ShownByKey
+  resumeOutcomes: ShownByKey
+  launchStatuses: ShownByKey
+}
 
 export function framePaneFactsShown(): FramePaneFactsShown {
-  return { starts: new Map(), resumeOutcomes: new Map() }
+  return { starts: new Map(), resumeOutcomes: new Map(), launchStatuses: new Map() }
 }
 
 type PaneFact<T> = {
@@ -38,6 +46,12 @@ const RESUME_OUTCOME: PaneFact<TerminalPaneResumeOutcome> = {
       : null,
   same: (a, b) =>
     a?.ptyId === b.ptyId && a.ptyGeneration === b.ptyGeneration && a.outcome === b.outcome
+}
+
+const LAUNCH_STATUS: PaneFact<TerminalPaneLaunchStatus> = {
+  of: ({ launchStatus: status, ptyId }) => (status && ptyId ? { ptyId, status } : null),
+  same: (a, b) =>
+    a?.ptyId === b.ptyId && a.status.agent === b.status.agent && a.status.prompt === b.status.prompt
 }
 
 function factsOf<T>(
@@ -105,11 +119,28 @@ export function showFramePaneStarts(
   cache: Readonly<Record<string, PublishedWorkspaceLayout | undefined>>,
   shown: FramePaneFactsShown
 ): void {
+  if (
+    changed.length === 0 &&
+    shown.starts.size === 0 &&
+    shown.resumeOutcomes.size === 0 &&
+    shown.launchStatuses.size === 0
+  ) {
+    return
+  }
   const state = store.getState()
-  const keysOf = (shownByKey: ShownByKey): string[] => [
-    ...changed,
-    ...[...shownByKey.keys()].filter((key) => !(key in cache))
-  ]
+  const keysOf = (shownByKey: ShownByKey): readonly string[] => {
+    if (shownByKey.size === 0) {
+      return changed
+    }
+    let extra: string[] | null = null
+    for (const key of shownByKey.keys()) {
+      if (!(key in cache)) {
+        extra ??= [...changed]
+        extra.push(key)
+      }
+    }
+    return extra ?? changed
+  }
   const starts = state.terminalPaneStartsByPaneKey
   const nextStarts = paneStartsWithFrames(starts, keysOf(shown.starts), cache, shown.starts)
   const outcomes = state.terminalPaneResumeOutcomesByPaneKey
@@ -120,10 +151,19 @@ export function showFramePaneStarts(
     shown.resumeOutcomes,
     RESUME_OUTCOME
   )
-  if (nextStarts !== starts || nextOutcomes !== outcomes) {
+  const launches = state.terminalPaneLaunchStatusesByPaneKey
+  const nextLaunches = paneFactsWithFrames(
+    launches,
+    keysOf(shown.launchStatuses),
+    cache,
+    shown.launchStatuses,
+    LAUNCH_STATUS
+  )
+  if (nextStarts !== starts || nextOutcomes !== outcomes || nextLaunches !== launches) {
     store.setState({
       ...(nextStarts !== starts ? { terminalPaneStartsByPaneKey: nextStarts } : {}),
-      ...(nextOutcomes !== outcomes ? { terminalPaneResumeOutcomesByPaneKey: nextOutcomes } : {})
+      ...(nextOutcomes !== outcomes ? { terminalPaneResumeOutcomesByPaneKey: nextOutcomes } : {}),
+      ...(nextLaunches !== launches ? { terminalPaneLaunchStatusesByPaneKey: nextLaunches } : {})
     })
   }
 }

@@ -1,49 +1,39 @@
 import {
+  isRemoteLoopbackHttpLink,
+  openOwnedSystemHttpLink,
   localhostLabelRouteForHttpLink,
-  openLabeledLocalhostLink,
-  type LocalhostLinkRepo,
-  type LocalhostLinkProject,
-  type LocalhostLinkWorktree
+  openLabeledLocalhostLink
 } from './http-link-localhost-route'
-import type { WorkspacePortScanResult } from '../../../../../shared/workspace-ports'
-
-import type { LinkOpenIntent, LinkSourceState } from '../../link-open-intent'
-import { captureLinkOpenIntent, canOpenLinkInSourceGroup } from '../../link-open-intent'
-import type { AppState } from '@/store/types'
-import { translate } from '@/i18n/i18n'
-import { isFloatingWorkspaceId } from '../../../../../shared/floating-workspace-worktree'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import { toast } from 'sonner'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
-import { reselectWorkspaceKeepingHost } from '../../workspace/ownership/active-workspace-host'
+import type {
+  LocalhostLinkRepo,
+  LocalhostLinkProject,
+  LocalhostLinkWorktree
+} from './http-link-localhost-route'
 import {
-  captureBrowserLinkReveal,
-  type BrowserLinkSelectionSubscriber
-} from './browser-link-reveal'
+  captureLinkOpenIntent,
+  canOpenLinkInSourceGroup
+} from '../../links/placement/link-open-intent'
+import type { LinkOpenIntent, LinkSourceState } from '../../links/placement/link-open-intent'
+import { showBrowserOpenFailure } from '../workspace/workspace-browser-open-failure-toast'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { reselectWorkspaceKeepingHost } from '../../workspace/ownership/active-workspace-host'
+import { captureBrowserLinkReveal } from './browser-link-reveal'
+import type { BrowserLinkSelectionSubscriber } from './browser-link-reveal'
 import {
   isHttpLinkBackgroundOpen,
   openLocalHttpLinkTab,
   prepareRemoteHttpLinkTab,
-  type HttpLinkBrowserTabState
+  resolveHttpLinkBrowserPlacement,
+  showWorkspaceTabs
 } from './http-link-browser-placement'
-
+import type { HttpLinkBrowserTabState } from './http-link-browser-placement'
+import { resolveModifierRouting } from './http-link-modifier-routing'
+import type { WorkspacePortScanResult } from '../../../../../shared/workspace/ports/workspace-ports'
+import type { AppState } from '@/store/types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { OpenHttpLinkOptions, WorkspaceHttpLinkBrowserOpener } from './http-link-destinations'
-
-function settleHttpLinkBrowserOpen(
-  opening: Promise<string | null | void>,
-  reveal: { dispose: () => void },
-  background: boolean,
-  onComplete?: OpenHttpLinkOptions['onBrowserOpenComplete']
-): void {
-  if (onComplete) {
-    void opening
-      .then((pageId) => onComplete({ pageId: pageId ?? null, background }))
-      .catch(reportHttpLinkBrowserOpenFailure)
-      .finally(reveal.dispose)
-    return
-  }
-  void opening.catch(reportHttpLinkBrowserOpenFailure).finally(reveal.dispose)
-}
+import { settleHttpLinkBrowserOpen } from './http-link-browser-completion'
 
 export type HttpLinkSourceOwner =
   | { kind: 'local' }
@@ -135,63 +125,51 @@ export function canHttpLinkOpenInSourceGroup(
   return state ? canOpenLinkInSourceGroup(state, workspaceId, sourceTabId) : false
 }
 
-// Route only external http(s); file/markdown targets stay with resolveMarkdownLinkTarget. Modifier-held resolves the user’s Shift choice; forceSystemBrowser is unconditional.
-/** Shift traditionally forces system browser; the inversion setting instead chooses the other destination when system is already default. */
-function resolveModifierRouting(
-  modifierHeld: boolean,
-  openLinksInApp: boolean,
-  modifierInverts: boolean
-): { wantsOrca: boolean; wantsSystemBrowser: boolean } {
-  if (!modifierHeld) {
-    return { wantsOrca: false, wantsSystemBrowser: false }
-  }
-  if (!modifierInverts) {
-    return { wantsOrca: false, wantsSystemBrowser: true }
-  }
-  return { wantsOrca: !openLinksInApp, wantsSystemBrowser: openLinksInApp }
+/** The one renderer route to the system browser for an address already resolved for it. */
+export async function openSystemHttpLink(url: string): Promise<void> {
+  await openSystemHttpLinkReportingOutcome(url)
 }
 
-function reportHttpLinkBrowserOpenFailure(error: unknown): void {
-  toast.error(
-    error instanceof Error
-      ? error.message
-      : translate('auto.lib.workspace.browser.tab.open.urlFailed', 'Unable to open URL.')
-  )
-}
-
-async function openSystemHttpLink(url: string): Promise<void> {
+/** openSystemHttpLink for a caller that reports success: false when the launch failed, which it
+ *  has already reported. */
+export async function openSystemHttpLinkReportingOutcome(url: string): Promise<boolean> {
   try {
     await window.api.shell.openUrl(url)
+    return true
   } catch {
-    reportHttpLinkBrowserOpenFailure(null)
+    showBrowserOpenFailure(null)
+    return false
   }
 }
 
-export function openHttpLink(url: string, opts: OpenHttpLinkOptions = {}): void {
+export type HttpLinkDestination = 'orca-browser' | 'system-browser' | 'none'
+
+// Route only external http(s); file/markdown targets stay with resolveMarkdownLinkTarget. Modifier-held resolves the user’s Shift choice; forceSystemBrowser is unconditional.
+export function openHttpLink(url: string, opts: OpenHttpLinkOptions = {}): HttpLinkDestination {
   // Ownerless legacy callers retain their default-server classification without asserting an owner.
   const ownerlessRemoteActive =
     !opts.sourceOwner && Boolean(storeAccessor?.()?.settings?.activeRuntimeEnvironmentId?.trim())
-  executeHttpLink(url, opts, ownerlessRemoteActive)
+  return executeHttpLink(url, opts, ownerlessRemoteActive)
 }
 
 export function openOwnedHttpLink(
   url: string,
   opts: OpenHttpLinkOptions & { sourceOwner: HttpLinkSourceOwner }
-): void {
-  executeHttpLink(url, opts, false)
+): HttpLinkDestination {
+  return executeHttpLink(url, opts, false)
 }
 
 function executeHttpLink(
   url: string,
   opts: OpenHttpLinkOptions,
   remoteRuntimeActive: boolean
-): void {
+): HttpLinkDestination {
   if (opts.linkContext?.isCurrentRequest?.() === false) {
-    return
+    return 'none'
   }
   const { worktreeId, allowRemoteInApp, forceSystemBrowser, forceInApp, sourceOwner } = opts
   if (sourceOwner?.kind === 'unknown') {
-    return
+    return 'none'
   }
   const state = storeAccessor?.()
   const effectiveSourceOwner = sourceOwner
@@ -199,16 +177,21 @@ function executeHttpLink(
     ? effectiveSourceOwner.kind === 'local'
     : !remoteRuntimeActive
   const openLinksInApp = state?.settings?.openLinksInApp === true
+  // A client fallback tab browses from this desktop, so it cannot reach the owner's loopback either.
+  const prefersOrca =
+    openLinksInApp ||
+    (!opts.allowClientBrowserFallback &&
+      isRemoteLoopbackHttpLink(url, effectiveSourceOwner, worktreeId))
   const modifier = resolveModifierRouting(
     Boolean(opts.modifierHeld),
-    openLinksInApp,
+    prefersOrca,
     state?.settings?.openLinksInAppModifierInverts === true
   )
   const wantsOrca =
     !forceSystemBrowser &&
     !modifier.wantsSystemBrowser &&
     Boolean(worktreeId) &&
-    (forceInApp || openLinksInApp || modifier.wantsOrca)
+    (forceInApp || prefersOrca || modifier.wantsOrca)
 
   if (
     wantsOrca &&
@@ -219,7 +202,13 @@ function executeHttpLink(
       (!effectiveSourceOwner && remoteRuntimeActive))
   ) {
     if (workspaceHttpLinkBrowserOpener && state) {
-      const fields = prepareRemoteHttpLinkTab(state, worktreeId)
+      const foreground = opts.linkContext?.foreground === true
+      const fields = foreground
+        ? resolveHttpLinkBrowserPlacement(state, worktreeId)
+        : prepareRemoteHttpLinkTab(state, worktreeId)
+      if (foreground) {
+        showWorkspaceTabs(state, worktreeId)
+      }
       const reveal = captureBrowserLinkReveal(
         () => storeAccessor?.() ?? state,
         storeSubscriber,
@@ -232,6 +221,8 @@ function executeHttpLink(
         ...fields,
         linkContext: { linkIntent: null, ...opts.linkContext, canReveal: reveal.canReveal },
         ...(opts.allowClientBrowserFallback ? { allowClientBrowserFallback: true } : {}),
+        // Why: only links that already open in Orca may use a "This device" SSH host's desktop tab.
+        ...(openLinksInApp ? { allowSshDeviceBrowser: true } : {}),
         ...(effectiveSourceOwner?.kind === 'runtime'
           ? { expectedRuntimeEnvironmentId: effectiveSourceOwner.runtimeEnvironmentId }
           : effectiveSourceOwner?.kind === 'ssh'
@@ -241,11 +232,12 @@ function executeHttpLink(
       settleHttpLinkBrowserOpen(
         opening,
         reveal,
-        opts.onBrowserOpenComplete ? isHttpLinkBackgroundOpen(state) : false,
+        !foreground && isHttpLinkBackgroundOpen(state),
         opts.onBrowserOpenComplete
       )
+      return 'orca-browser'
     }
-    return
+    return 'none'
   }
 
   if (wantsOrca && sourceIsLocal && worktreeId && state) {
@@ -282,25 +274,25 @@ function executeHttpLink(
       openLocalHttpLinkTab(getState(), worktreeId, chosenUrl, undefined, activate)
     }
     const localhostRoute = localhostLabelRouteForHttpLink(url, state, sourceOwner)
-    if (!localhostRoute) {
+    if (localhostRoute) {
+      void openLabeledLocalhostLink(url, localhostRoute, openLocal)
+    } else {
       openLocal(url)
-      return
     }
-    void openLabeledLocalhostLink(url, localhostRoute, openLocal)
-    return
+    return 'orca-browser'
   }
 
   const localhostRoute = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
-  if (!localhostRoute) {
-    void openSystemHttpLink(url)
-    return
+  if (localhostRoute) {
+    void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
+      if (opts.linkContext?.isCurrentRequest?.() !== false) {
+        void openSystemHttpLink(labeledUrl)
+      }
+    })
+  } else {
+    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLink)
   }
-  void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
-    if (opts.linkContext?.isCurrentRequest?.() === false) {
-      return
-    }
-    void openSystemHttpLink(labeledUrl)
-  })
+  return 'system-browser'
 }
 
 export async function resolveLocalhostHttpLinkDisplayUrl(

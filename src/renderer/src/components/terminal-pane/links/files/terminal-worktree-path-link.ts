@@ -3,17 +3,17 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import { normalizeAbsolutePath } from '../../../../../../shared/file-links/file-link-path-normalization'
 import { resolveExactWorktreeRoute } from '@/lib/workspace/ownership/worktree-owner-route'
 import {
-  getFloatingWorkspaceOperationRoute,
   resolveWorktreeOperationRouteResult,
   type WorktreeOperationRoute,
   type WorktreeOperationRouteState
 } from '@/lib/workspace/ownership/worktree-operation-route'
+import { getFixedWorkspaceOperationRoute } from '@/lib/workspace/ownership/fixed-workspace-operation-route'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 
 export type WorktreeRootPathLink = {
   id: string
@@ -127,9 +127,9 @@ export function terminalFileSourceHost(
   if (!context?.worktreeId) {
     return 'local'
   }
-  const floatingRoute = getFloatingWorkspaceOperationRoute(context.worktreeId)
-  if (floatingRoute) {
-    return routeExecutionHostId(floatingRoute)
+  const fixedRoute = getFixedWorkspaceOperationRoute(context.worktreeId)
+  if (fixedRoute) {
+    return routeExecutionHostId(fixedRoute)
   }
   // Missing connectionId can mean unknown owner; require resolved ownership before naming the source host.
   const sourceRoute = resolveWorktreeOperationRouteResult(state, context.worktreeId)

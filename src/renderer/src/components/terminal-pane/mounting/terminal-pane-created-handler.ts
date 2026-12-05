@@ -1,13 +1,12 @@
 import { syncPaneOutputCadences } from '../pty-transport/renderer-active-pty'
 import type { ManagedPane, PaneSpawnHints } from '@/lib/pane-manager/pane-manager-types'
 import { useAppStore } from '@/store/index'
-import { isWebClientLocation } from '@/lib/web-client-location'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { createOsc52OscHandler } from '../../../../../shared/osc52-clipboard'
+import { createOsc52OscHandler } from '../../../../../shared/terminal/clipboard/osc52-clipboard'
 import {
   showOsc52ClipboardBlockedToast,
-  showOsc52ClipboardCopyRetryToast,
-  showOsc52ClipboardFailedToast
+  showOsc52ClipboardCopyRetryToast
 } from '../clipboard/osc52-clipboard-toast'
 import { parseOsc7 } from '../emulation/parse-osc7'
 import { mergePaneCwdFromOsc7, settlePaneCwdDeferredSpawn } from '../layout/split/resolve-split-cwd'
@@ -84,7 +83,7 @@ export function createTerminalPaneCreatedHandler(
                 showOsc52ClipboardCopyRetryToast(text, (retry) =>
                   window.api.ui.writeTerminalClipboardText(retry)
                 )
-            : showOsc52ClipboardFailedToast
+            : undefined
         })
       )
     )

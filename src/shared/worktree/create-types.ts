@@ -1,9 +1,9 @@
-import type { WorktreeCatalogVersion } from './catalog-version'
-import type { ExecutionHostId } from '../execution-host'
-import type { ArchiveHookOverride } from './archive-hook-removal-gate'
-import type { WorkspaceSource } from '../workspace-source'
+import type { WorktreeCatalogVersion } from './catalog/catalog-version'
+import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { ArchiveHookOverride } from './removal/archive-hook-removal-gate'
+import type { WorkspaceSource } from '../workspace/creation/workspace-source'
 import type { TaskSourceContext } from '../work-items/task-source-context'
-import type { WorkspaceKey } from '../workspace-scope'
+import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import type {
   GitPushTarget,
@@ -24,25 +24,18 @@ import type {
   WorktreeDefaultTabsLaunch,
   WorktreeSetupLaunch,
   WorktreeStartupLaunch
-} from './launch-types'
+} from './creation/launch-types'
 import type {
   PreparedCheckoutMissReason,
   PreparedCheckoutOrigin,
   PreparedCheckoutReset,
   WorktreeCreateExecutionHost
-} from './create-timing-vocabulary'
+} from './creation/create-timing-vocabulary'
 import type {
   LocalBaseRefRefreshResult,
   LocalBaseRefUpdateSuggestion,
   WorktreeBaseStatusEvent
-} from './base-ref-drift-types'
-
-export type {
-  PreparedCheckoutMissReason,
-  PreparedCheckoutOrigin,
-  PreparedCheckoutReset,
-  WorktreeCreateExecutionHost
-}
+} from './base-refs/base-ref-drift-types'
 
 export type SetupDecision = 'inherit' | 'run' | 'skip'
 
@@ -242,6 +235,34 @@ export type RemoveWorktreeResult = {
   archiveHookOverride?: ArchiveHookOverride
   /** Legacy clients receive acceptance before deletion finishes; capable clients wait for completion. */
   removing?: true
+  /** Git lists a registration at the vacated path (or one could not be ruled out), so host purge was skipped. */
+  replacementCheckoutAtPath?: true
+  /** Only with `replacementCheckoutAtPath`: Git could not be checked, so nothing is known about the path. */
+  replacementCheckoutUnconfirmed?: true
+}
+
+export type KeptForCheckoutAtPath = {
+  replacementCheckoutAtPath: true
+  replacementCheckoutUnconfirmed?: true
+}
+
+/** Forward a kept outcome: the qualifier is rebuilt as a literal only alongside the gate. */
+export function keptForCheckoutAtPath(
+  result: Pick<RemoveWorktreeResult, 'replacementCheckoutUnconfirmed'>
+): KeptForCheckoutAtPath {
+  return result.replacementCheckoutUnconfirmed === true
+    ? { replacementCheckoutAtPath: true, replacementCheckoutUnconfirmed: true }
+    : { replacementCheckoutAtPath: true }
+}
+
+/** Kept-path certainty. 'listed' is a compatibility category only, never proof that a new checkout exists. */
+export function keptCheckoutCertainty(
+  result: Pick<RemoveWorktreeResult, 'replacementCheckoutAtPath' | 'replacementCheckoutUnconfirmed'>
+): 'none' | 'unconfirmed' | 'listed' {
+  if (result.replacementCheckoutAtPath !== true) {
+    return 'none'
+  }
+  return result.replacementCheckoutUnconfirmed === true ? 'unconfirmed' : 'listed'
 }
 
 export type ForceDeleteWorktreeBranchResult = {

@@ -1,20 +1,83 @@
-// Hand desktop-only editors to server main before gating frame drawing (H5d); server-only frames would otherwise drop local open files/drafts.
+// Hand desktop-only editors and browser tabs to server main before gating frame drawing (H5d, L315); server-only frames would otherwise drop them.
+// Restored editors still named by their pre-server owner are re-owned first: frames name the server's file by its own id and would drop the window's draft (L310).
 
+import {
+  desktopOnlyBrowserHandovers,
+  type DesktopTabHandover
+} from './server-layout-browser-handover'
+import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import type { AppState } from '@/store/types'
 import { editorTabContent } from '@/store/slices/editor/tabs/editor-tab-open-through-layout-owner'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/workspace-layout-published'
+import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import { sendToServerMain, type WindowLayoutCommand } from '../commands/layout-apply-send'
 import { serverEditorOpen } from './server-layout-apply'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { RuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
+import { restoredEditorReowns } from './server-layout-restored-editors'
+import { migrateRestoredEditorFileOwner } from '@/components/editor/file-ownership/migrate-restored-editor-file-owner'
 
 type EditorOpen = Extract<WindowLayoutCommand, { type: 'openEditorTab' }>
+type HandedOver = Pick<DesktopTabHandover, 'tabId' | 'entityId' | 'closesByLayout'>
+
+/** Sends each command once the one before was applied; answers with the first refusal, else the last reply. */
+function sendInOrder(
+  environmentId: string,
+  key: string,
+  commands: readonly WindowLayoutCommand[],
+  answer: (reply: LayoutApplyReply | null) => void
+): void {
+  const [command, ...rest] = commands
+  if (!command) {
+    return
+  }
+  sendToServerMain(environmentId, key, command, (reply) =>
+    reply?.ok && rest.length > 0 ? sendInOrder(environmentId, key, rest, answer) : answer(reply)
+  )
+}
+
+/** Closes a handed-over tab on the server; true when it is gone there. */
+function closeServerTab(environmentId: string, key: string, tab: HandedOver): Promise<boolean> {
+  if (!tab.closesByLayout) {
+    return closeWebRuntimeSessionTab({
+      worktreeId: key,
+      tabId: tab.tabId,
+      environmentId,
+      reason: 'user'
+    }).then((outcome) => outcome !== 'failed')
+  }
+  // A desktop's own browser tab is a layout tab there, with no session row to close.
+  return new Promise((resolve) =>
+    sendToServerMain(environmentId, key, { type: 'closeTabs', tabIds: [tab.tabId] }, (reply) =>
+      resolve(reply?.ok === true || reply?.code === 'tab_not_found')
+    )
+  )
+}
+
+/** This desktop's editor tabs and own browser tabs, as server writes. */
+function desktopOnlyHandovers(
+  state: AppState,
+  key: string,
+  layout: PublishedWorkspaceLayout | undefined
+): DesktopTabHandover[] {
+  return [
+    ...desktopOnlyEditorOpens(state, key, layout).map((open) => ({
+      tabId: open.tabId,
+      entityId: open.fileId,
+      commands: [serverEditorOpen(key, open)]
+    })),
+    ...desktopOnlyBrowserHandovers(state, key, layout, readBrowserClientHostId())
+  ]
+}
 
 /** One server stream's hand-overs; a new stream starts with none. */
 export type ServerEditorHandover = {
   /** Whether a workspace not yet gated may gate now; if not, hands its desktop-only tabs over. */
   admits: (key: string) => boolean
+  /** A workspace waits on a restored file with no route yet: closing or moving it may free the gate. */
+  waitsOnFiles: () => boolean
   /** The stream is gone: answers still to come change nothing. */
   close: () => void
 }
@@ -62,10 +125,10 @@ function desktopOnlyEditorOpens(
 function showsDesktopTab(
   state: AppState,
   key: string,
-  open: Pick<EditorOpen, 'tabId' | 'fileId'>
+  open: Pick<DesktopTabHandover, 'tabId' | 'entityId'>
 ): boolean {
   return (state.unifiedTabsByWorktree[key] ?? []).some(
-    (tab) => tab.id === open.tabId && tab.entityId === open.fileId
+    (tab) => tab.id === open.tabId && tab.entityId === open.entityId
   )
 }
 
@@ -77,10 +140,12 @@ export function createServerEditorHandover(options: {
   /** A workspace's hand-overs all answered: it may gate now. */
   onAnswered: () => void
 }): ServerEditorHandover {
-  /** Per workspace: each handed-over tab's id and this desktop's file id for it. */
-  const handedOver = new Map<string, Map<string, string>>()
+  /** Per workspace: each handed-over tab, by its id. */
+  const handedOver = new Map<string, Map<string, HandedOver>>()
   const waiting = new Map<string, number>()
   const notGateable = new Set<string>()
+  /** Workspaces held by a restored file whose route is not known yet. */
+  const awaitingRoute = new Set<string>()
   let closed = false
 
   const answered = (key: string): void => {
@@ -94,19 +159,14 @@ export function createServerEditorHandover(options: {
   }
 
   /** The server holds a tab the user closed meanwhile: its close goes there too. */
-  const closeOnServer = (key: string, tabId: string): void => {
-    void closeWebRuntimeSessionTab({
-      worktreeId: key,
-      tabId,
-      environmentId: options.environmentId,
-      reason: 'user'
-    }).then((outcome) => {
+  const closeOnServer = (key: string, tab: HandedOver): void => {
+    void closeServerTab(options.environmentId, key, tab).then((ok) => {
       if (closed) {
         return
       }
-      if (outcome === 'failed') {
+      if (!ok) {
         // A gate now would draw the server's copy back; an undelivered close replays meanwhile.
-        console.warn('[layout-owner] a closed editor tab could not be closed on the server')
+        console.warn('[layout-owner] a closed tab could not be closed on the server')
         notGateable.add(key)
       }
       answered(key)
@@ -114,27 +174,49 @@ export function createServerEditorHandover(options: {
   }
 
   const answer =
-    (key: string, open: EditorOpen) =>
+    (key: string, open: DesktopTabHandover) =>
     (reply: LayoutApplyReply | null): void => {
       if (closed) {
         return
       }
       if (reply?.ok && !showsDesktopTab(options.getState(), key, open)) {
-        closeOnServer(key, open.tabId)
+        closeOnServer(key, open)
         return
       }
       if (reply?.ok) {
-        const tabs = handedOver.get(key) ?? new Map<string, string>()
-        handedOver.set(key, tabs.set(open.tabId, open.fileId))
+        const tabs = handedOver.get(key) ?? new Map<string, HandedOver>()
+        handedOver.set(key, tabs.set(open.tabId, open))
       } else {
-        console.warn(
-          '[layout-owner] an editor tab stays on this desktop:',
-          reply?.code ?? 'call_failed'
-        )
+        console.warn('[layout-owner] a tab stays on this desktop:', reply?.code ?? 'call_failed')
         notGateable.add(key)
       }
       answered(key)
     }
+
+  /** Re-owns a restored file so the server's frames find the window's file, draft included, under their id. */
+  const reown = (key: string, file: OpenFile, route: RuntimeWorkspaceFileRoute): void => {
+    void migrateRestoredEditorFileOwner(file.id, route, options.environmentId)
+      .then(
+        (result) => result.ok,
+        () => false
+      )
+      .then((ok) => {
+        if (closed) {
+          return
+        }
+        const stillRestored = restoredEditorReowns(
+          options.getState(),
+          key,
+          options.environmentId
+        ).some((left) => left.file.id === file.id)
+        if (!ok && stillRestored) {
+          // A gate now would draw the server's file over this one and drop its unsaved text.
+          console.warn('[layout-owner] a restored editor could not move to the server')
+          notGateable.add(key)
+        }
+        answered(key)
+      })
+  }
 
   return {
     admits: (key) => {
@@ -143,27 +225,46 @@ export function createServerEditorHandover(options: {
       }
       // Recomputed on each ask: a tab opened meanwhile goes too, and a tab closed meanwhile does not.
       const state = options.getState()
+      const reowns = restoredEditorReowns(state, key, options.environmentId)
+      if (reowns.some(({ route }) => !route)) {
+        awaitingRoute.add(key)
+      } else {
+        awaitingRoute.delete(key)
+      }
+      if (reowns.length > 0) {
+        // Hand-overs wait: a re-owned file's tab is then named as the server names it. A file whose
+        // route is not known yet holds the gate until a routing change asks again.
+        const ready = reowns.flatMap(({ file, route }) => (route ? [{ file, route }] : []))
+        if (ready.length > 0) {
+          waiting.set(key, ready.length)
+          for (const { file, route } of ready) {
+            reown(key, file, route)
+          }
+        }
+        return false
+      }
       const tabs = handedOver.get(key)
-      const opens = desktopOnlyEditorOpens(state, key, options.serverLayout(key)).filter(
+      const opens = desktopOnlyHandovers(state, key, options.serverLayout(key)).filter(
         (open) => !tabs?.has(open.tabId)
       )
       // Handed over, then closed here before the gate: the server's frames would draw it back.
-      const closedSince = [...(tabs ?? [])].flatMap(([tabId, fileId]) =>
-        showsDesktopTab(state, key, { tabId, fileId }) ? [] : [tabId]
+      const closedSince = [...(tabs?.values() ?? [])].filter(
+        (tab) => !showsDesktopTab(state, key, tab)
       )
       if (opens.length === 0 && closedSince.length === 0) {
         return true
       }
       waiting.set(key, opens.length + closedSince.length)
-      for (const tabId of closedSince) {
-        tabs?.delete(tabId)
-        closeOnServer(key, tabId)
+      for (const tab of closedSince) {
+        tabs?.delete(tab.tabId)
+        closeOnServer(key, tab)
       }
       for (const open of opens) {
-        sendToServerMain(options.environmentId, key, serverEditorOpen(key, open), answer(key, open))
+        sendInOrder(options.environmentId, key, open.commands, answer(key, open))
       }
       return false
     },
+    waitsOnFiles: () => awaitingRoute.size > 0,
     close: () => {
       closed = true
     }

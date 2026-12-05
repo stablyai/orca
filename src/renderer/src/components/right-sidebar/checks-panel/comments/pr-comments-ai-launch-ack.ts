@@ -1,32 +1,14 @@
-import type { PRComment } from '../../../../../../shared/github/comment-types'
-import type { PRInfo } from '../../../../../../shared/github/pull-request-types'
+import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
+import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
+import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import {
-  getPRCommentGroupRoot as getPRCommentGroupReplyTarget,
-  type PRCommentGroup
-} from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
+import type { PRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
 import { isResolvablePRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comments-resolution-prompt'
-import {
-  buildPRCommentBatchConversationReplyBody,
-  PR_COMMENT_AI_FIXING_REPLY
-} from './pr-comment-fixing-reply-body'
 
 export type PRCommentAiLaunchAckCounts = {
   resolved: number
-  replied: number
   skipped: number
   failed: number
-}
-
-export type PRCommentAiLaunchAckDeps = {
-  /** Resolve a host thread. Always called against the threadId snapshotted at launch. */
-  resolveThread: (threadId: string) => Promise<boolean>
-  /** Provider supports posting a reply (GitHub in the Checks panel today). */
-  canReply: boolean
-  /** Nested review reply API; call only when canPostPRReviewThreadReply allows it. */
-  replyInThread: (comment: PRComment, body: string) => Promise<boolean>
-  /** One conversation post for selected summaries/plain comments without nested-reply endpoints. */
-  replyAsConversation: (body: string) => Promise<boolean>
 }
 
 /** Only inline review-thread comments support nested replies; conversation comments and review summaries do not. */
@@ -93,7 +75,7 @@ export function resolvePRReviewReplyThreadId(args: {
   return siblingThreadIds.size === 1 ? [...siblingThreadIds][0] : undefined
 }
 
-/** Ignore trailing headSha churn so slow agent launches do not abort acknowledgements after head changes. */
+/** Ignore trailing headSha churn so slow agent launches do not abort post-launch resolves after head changes. */
 export function checksPanelReviewStableKey(asyncResultKey: string): string {
   const parts = asyncResultKey.split('::')
   if (parts.length <= 1) {
@@ -104,13 +86,6 @@ export function checksPanelReviewStableKey(asyncResultKey: string): string {
 
 /** Match the shared host client's four-request cap; bulk gh calls are slow over SSH. */
 export const PR_COMMENT_ACK_MAX_CONCURRENCY = 4
-
-const EMPTY_ACK_COUNTS: PRCommentAiLaunchAckCounts = {
-  resolved: 0,
-  replied: 0,
-  skipped: 0,
-  failed: 0
-}
 
 async function mapWithBoundedConcurrency<T, R>(
   items: readonly T[],
@@ -130,130 +105,38 @@ async function mapWithBoundedConcurrency<T, R>(
   return results
 }
 
-type BatchedConversationReply = {
-  counts: PRCommentAiLaunchAckCounts
-  handled: ReadonlySet<PRCommentGroup>
-}
-
-const NO_BATCHED_CONVERSATION_REPLY: BatchedConversationReply = {
-  counts: EMPTY_ACK_COUNTS,
-  handled: new Set()
-}
-
-/** Groups that need a posted reply because the host cannot close them for us. */
-export function getPRCommentGroupsNeedingReply(
-  groups: readonly PRCommentGroup[]
-): PRCommentGroup[] {
-  return groups.filter((group) => !isResolvablePRCommentGroup(group))
-}
-
-export function hasPRCommentGroupNeedingReply(groups: readonly PRCommentGroup[]): boolean {
-  return groups.some((group) => !isResolvablePRCommentGroup(group))
-}
-
-/** Acknowledge launch-snapshotted selections once: resolve closable threads, nest other review replies, and batch remaining comments; bound concurrency. */
+/** Resolve launch-snapshotted closable threads once; never post on the host. Others count as skipped. */
 export async function acknowledgePRCommentsAfterAiLaunch(args: {
   groups: readonly PRCommentGroup[]
-  deps: PRCommentAiLaunchAckDeps
+  /** Always called against the threadId snapshotted at launch. */
+  resolveThread: (threadId: string) => Promise<boolean>
 }): Promise<PRCommentAiLaunchAckCounts> {
-  // Conversation comments lack nested replies; batch them to avoid repeated Fixing timeline posts.
-  const conversationGroups = args.deps.canReply
-    ? getPRCommentGroupsNeedingReply(args.groups).filter(
-        (group) => !canPostPRReviewThreadReply(getPRCommentGroupReplyTarget(group))
-      )
-    : []
-  const batch = await postBatchedConversationReply(conversationGroups, args.deps)
-
-  const perGroup = await mapWithBoundedConcurrency(
+  const outcomes = await mapWithBoundedConcurrency(
     args.groups,
     PR_COMMENT_ACK_MAX_CONCURRENCY,
-    (group) => acknowledgePRCommentGroup(group, args.deps, batch)
-  )
-
-  return [batch.counts, ...perGroup].reduce<PRCommentAiLaunchAckCounts>(
-    (totals, counts) => ({
-      resolved: totals.resolved + counts.resolved,
-      replied: totals.replied + counts.replied,
-      skipped: totals.skipped + counts.skipped,
-      failed: totals.failed + counts.failed
-    }),
-    EMPTY_ACK_COUNTS
-  )
-}
-
-async function postBatchedConversationReply(
-  groups: readonly PRCommentGroup[],
-  deps: PRCommentAiLaunchAckDeps
-): Promise<BatchedConversationReply> {
-  if (groups.length === 0) {
-    return NO_BATCHED_CONVERSATION_REPLY
-  }
-  const replyOk = await deps.replyAsConversation(
-    buildPRCommentBatchConversationReplyBody(groups.map(getPRCommentGroupReplyTarget))
-  )
-  return {
-    // Count the combined host POST once for the toast.
-    counts: { ...EMPTY_ACK_COUNTS, replied: replyOk ? 1 : 0, failed: replyOk ? 0 : 1 },
-    handled: new Set(groups)
-  }
-}
-
-async function acknowledgePRCommentGroup(
-  group: PRCommentGroup,
-  deps: PRCommentAiLaunchAckDeps,
-  batch: BatchedConversationReply
-): Promise<PRCommentAiLaunchAckCounts> {
-  const counts = { ...EMPTY_ACK_COUNTS }
-
-  if (isResolvablePRCommentGroup(group)) {
-    if (await deps.resolveThread(group.threadId)) {
-      counts.resolved += 1
-    } else {
-      counts.failed += 1
+    async (group) => {
+      if (!isResolvablePRCommentGroup(group)) {
+        return 'skipped' as const
+      }
+      return (await args.resolveThread(group.threadId))
+        ? ('resolved' as const)
+        : ('failed' as const)
     }
-    return counts
+  )
+  const counts: PRCommentAiLaunchAckCounts = { resolved: 0, skipped: 0, failed: 0 }
+  for (const outcome of outcomes) {
+    counts[outcome] += 1
   }
-
-  if (!deps.canReply) {
-    counts.skipped += 1
-    return counts
-  }
-  // The combined conversation post already covered this group and counted itself.
-  if (batch.handled.has(group)) {
-    return counts
-  }
-  await postInThreadFixingReply(group, deps, counts)
   return counts
 }
 
-async function postInThreadFixingReply(
-  group: PRCommentGroup,
-  deps: PRCommentAiLaunchAckDeps,
-  counts: PRCommentAiLaunchAckCounts
-): Promise<void> {
-  const replyOk = await deps.replyInThread(
-    getPRCommentGroupReplyTarget(group),
-    PR_COMMENT_AI_FIXING_REPLY
-  )
-  if (replyOk) {
-    counts.replied += 1
-  } else {
-    counts.failed += 1
-  }
-}
-
-/** Pin resolve targets at queue time; prRepo remains optional so degraded PR cache entries can still acknowledge threads. */
+/** Pin resolve targets at queue time; prRepo stays optional so degraded PR cache entries can still resolve threads. */
 export type PendingPRCommentAiAckGithubResolveTarget = {
   ownerHostId?: string
   repoPath: string
   repoId: string
   prNumber: number
   prRepo?: NonNullable<PRInfo['prRepo']>
-}
-
-/** Reply endpoints require the stricter prRepo target. */
-export type PendingPRCommentAiAckGithubTarget = PendingPRCommentAiAckGithubResolveTarget & {
-  prRepo: NonNullable<PRInfo['prRepo']>
 }
 
 /** Snapshotted at queue time so the post-launch ack does not depend on live React state. */
@@ -263,6 +146,8 @@ export type PendingPRCommentAiAckGitlabTarget = {
   iid: number
   /** The MR's credential host, pinned at launch; repo ids can repeat across hosts. */
   ownerHostId: string
+  /** The project the MR was read from, pinned at launch. */
+  projectRef?: GitLabProjectRef
 }
 
 /** What a queued comment-resolution launch must still ack once its prompt is delivered. */
@@ -270,8 +155,6 @@ export type PendingPRCommentAiAck = {
   reviewContextKey: string
   provider: HostedReviewInfo['provider']
   selectedGroups: PRCommentGroup[]
-  /** Reply target: requires prRepo. */
-  githubTarget?: PendingPRCommentAiAckGithubTarget
   githubResolveTarget?: PendingPRCommentAiAckGithubResolveTarget
   gitlabTarget?: PendingPRCommentAiAckGitlabTarget
 }

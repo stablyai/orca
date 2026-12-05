@@ -6,6 +6,11 @@ import {
   getBrowserExtensionProfileIdForSession
 } from '../api-runtime/browser-extension-api-host'
 import { forgetBrowserExtensionActionTab } from '../actions/browser-extension-action-registry'
+import { forgetSidePanelTabOptions } from '../side-panel/browser-extension-side-panel-options'
+import {
+  closeBrowserExtensionSidePanelsForTab,
+  publishBrowserExtensionSidePanels
+} from '../side-panel/browser-extension-side-panel-host'
 import { revokeBrowserExtensionActiveTab } from '../permissions/browser-extension-active-tab'
 import {
   emitDiscardedBrowserTabRemoved,
@@ -13,9 +18,12 @@ import {
   takeDiscardedBrowserTabId
 } from './browser-extension-discarded-tabs'
 import { isBrowserExtensionSupportEnabled } from '../browser-extension-support'
+import { whenBrowserExtensionsReadyForPage } from '../profile-sessions/browser-extension-page-start'
+import { canExtensionSeeTabUrl } from '../permissions/browser-extension-tab-url-access'
 import {
-  canExtensionSeeTabUrl,
   describeBrowserExtensionTab,
+  getActiveBrowserPageId,
+  recordActiveBrowserPage,
   replaceActivatedBrowserTabId,
   resolveBrowserExtensionTab
 } from './browser-extension-tab-model'
@@ -99,6 +107,21 @@ export function announceRegisteredBrowserExtensionTab(
   if (!isBrowserExtensionSupportEnabled() || !contents || contents.isDestroyed()) {
     return
   }
+  // A profile's first tab registers before its extensions have loaded to hear about it.
+  const starting = whenBrowserExtensionsReadyForPage(contents)
+  if (starting) {
+    void starting.then(() => {
+      if (isBrowserExtensionSupportEnabled() && !contents.isDestroyed()) {
+        announceRegisteredTab(contents, browserPageId)
+      }
+    })
+  } else {
+    announceRegisteredTab(contents, browserPageId)
+  }
+}
+
+function announceRegisteredTab(contents: Electron.WebContents, browserPageId: string): void {
+  const webContentsId = contents.id
   pageIdByTabId.set(webContentsId, browserPageId)
   const discarded = takeDiscardedBrowserTabId(browserPageId)
   const replaces = discarded?.session === contents.session
@@ -106,20 +129,23 @@ export function announceRegisteredBrowserExtensionTab(
     // Loaded outside the session it was listed in, so that session's tab is simply gone.
     emitDiscardedBrowserTabRemoved(discarded)
   }
-  if (!markAnnounced(contents)) {
-    return
+  if (markAnnounced(contents)) {
+    if (discarded && replaces) {
+      replaceActivatedBrowserTabId(discarded.tabId, webContentsId)
+      emitBrowserExtensionEvent({ session: contents.session }, 'tabs', 'onReplaced', [
+        webContentsId,
+        discarded.tabId
+      ])
+    } else {
+      emitTabCreated(contents)
+    }
+    if (unannouncedChanges.delete(webContentsId)) {
+      emitTabUpdated(contents, { status: contents.isLoading() ? 'loading' : 'complete' })
+    }
   }
-  if (discarded && replaces) {
-    replaceActivatedBrowserTabId(discarded.tabId, webContentsId)
-    emitBrowserExtensionEvent({ session: contents.session }, 'tabs', 'onReplaced', [
-      webContentsId,
-      discarded.tabId
-    ])
-  } else {
-    emitTabCreated(contents)
-  }
-  if (unannouncedChanges.delete(webContentsId)) {
-    emitTabUpdated(contents, { status: contents.isLoading() ? 'loading' : 'complete' })
+  // Why: activeTabChanged can arrive before guest registration or extension startup finishes.
+  if (getActiveBrowserPageId() === browserPageId) {
+    recordActiveBrowserPage(browserPageId)
   }
 }
 
@@ -152,7 +178,11 @@ export function observeBrowserExtensionTabLifecycle(contents: Electron.WebConten
     const profileId = getBrowserExtensionProfileIdForSession(sess)
     if (profileId) {
       forgetBrowserExtensionActionTab(profileId, tabId)
+      if (forgetSidePanelTabOptions(profileId, tabId)) {
+        publishBrowserExtensionSidePanels()
+      }
     }
+    closeBrowserExtensionSidePanelsForTab(tabId)
     unannouncedChanges.delete(tabId)
     const browserPageId = pageIdByTabId.get(tabId)
     pageIdByTabId.delete(tabId)

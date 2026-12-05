@@ -1,16 +1,16 @@
 import { join } from 'node:path'
-import {
-  KeyedJsonRowCache,
-  parseKeyedJsonRows
-} from '../../../sqlite/row-cache/keyed-json-row-cache'
+import { KeyedJsonRowCache } from '../../../sqlite/row-cache/keyed-json-row-cache'
 import { nextRetryDelayMs } from '../../../sqlite/row-cache/row-cache-failure'
-import type { DeliveredNotificationIdentity } from '../../../../shared/mobile-notification-identity'
+import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
 import {
   applyDismissalEvent,
+  collectDismissalEntryDiff,
+  dismissalEntryKey,
   dismissalRows,
   DISMISSAL_LIMIT,
   isLiveDismissalEntry,
   readDismissalEntries,
+  readDismissalEntry,
   type DeliveredNotificationRecord,
   type DismissalEvent,
   type DismissalRecordEntry
@@ -39,6 +39,8 @@ export class MobileNotificationDismissalStore {
   private historyKnown = false
   private readonly pending: PendingEvent[] = []
   private dirty = false
+  private dirtyKeys: Set<string> | 'full' | null = null
+  private reinsertedKeys = new Set<string>()
   private retryTimer: ReturnType<typeof setTimeout> | undefined
   private retryDelayMs = 0
   private closed = false
@@ -64,7 +66,9 @@ export class MobileNotificationDismissalStore {
       return
     }
     const now = Date.now()
-    this.entries = applyDismissalEvent(this.entries, { ...event, notificationId }, now)
+    const previous = this.entries
+    const next = applyDismissalEvent(previous, { ...event, notificationId }, now)
+    this.entries = next
     if (!this.historyKnown) {
       this.pending.push({ event: { ...event, notificationId }, at: now })
       this.pending.splice(0, Math.max(0, this.pending.length - DISMISSAL_LIMIT))
@@ -73,6 +77,16 @@ export class MobileNotificationDismissalStore {
         this.attempt()
       }
       return
+    }
+    const diff = collectDismissalEntryDiff(previous, next)
+    if (this.dirtyKeys !== 'full') {
+      this.dirtyKeys ??= new Set()
+      for (const key of diff.dirtyKeys) {
+        this.dirtyKeys.add(key)
+      }
+      for (const key of diff.reinsertedKeys) {
+        this.reinsertedKeys.add(key)
+      }
     }
     this.dirty = true
     if (!this.persist() && !this.closed) {
@@ -151,7 +165,17 @@ export class MobileNotificationDismissalStore {
   /** Returns why history stays unread, or undefined once it is read and merged. */
   private hydrate(): { legacy?: DismissalRecordEntry[] } | undefined {
     // A file still present came from an older build unless its receipt shows it was imported.
-    const loaded = this.cache.load(readLegacyHistory)
+    const streamed: DismissalRecordEntry[] = []
+    const loaded = this.cache.loadStreamed(readLegacyHistory, ({ json }) => {
+      try {
+        const entry = readDismissalEntry(JSON.parse(json))
+        if (entry) {
+          streamed.push(entry)
+        }
+      } catch {
+        // Ignore malformed persisted rows just like parseKeyedJsonRows.
+      }
+    })
     if (loaded.kind === 'unavailable') {
       console.warn('[notifications] Could not read dismissal recovery state', loaded.error)
       return { legacy: loaded.legacy }
@@ -166,12 +190,14 @@ export class MobileNotificationDismissalStore {
       }
       entries = loaded.value
     } else {
-      entries = readDismissalEntries(parseKeyedJsonRows(loaded.rows).map(({ value }) => value))
+      entries = loaded.rebuilt ? [] : streamed.slice(-DISMISSAL_LIMIT)
     }
     for (const { event, at } of this.pending) {
       entries = applyDismissalEvent(entries, event, at)
     }
     this.dirty = this.pending.length > 0
+    this.dirtyKeys = this.dirty ? 'full' : null
+    this.reinsertedKeys.clear()
     this.pending.length = 0
     this.entries = entries
     this.historyKnown = true
@@ -183,8 +209,30 @@ export class MobileNotificationDismissalStore {
       return true
     }
     try {
-      this.cache.write(dismissalRows(this.entries))
+      if (this.dirtyKeys && this.dirtyKeys !== 'full') {
+        if (this.dirtyKeys.size > 0) {
+          const changes = new Map<string, string | null>()
+          for (const key of this.dirtyKeys) {
+            changes.set(key, null)
+          }
+          for (const entry of this.entries) {
+            const key = dismissalEntryKey(entry)
+            if (this.dirtyKeys.has(key)) {
+              // Preserve `this.entries` tail order when assigning `seq` for reinserted keys.
+              changes.delete(key)
+              changes.set(key, JSON.stringify(entry))
+            }
+          }
+          this.cache.patch(changes, () => dismissalRows(this.entries), {
+            reinsertKeys: this.reinsertedKeys.size > 0 ? this.reinsertedKeys : undefined
+          })
+        }
+      } else {
+        this.cache.write(dismissalRows(this.entries))
+      }
       this.dirty = false
+      this.dirtyKeys = null
+      this.reinsertedKeys.clear()
       this.retryDelayMs = 0
       return true
     } catch (error) {

@@ -2,14 +2,14 @@ import type {
   RuntimeMobileSessionRetiredTerminalSurface,
   RuntimeMobileSessionTabGroup,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/runtime-session-contracts'
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeMobileSessionSnapshotTab,
   RuntimeMobileSessionTerminalTab
-} from '../../../../shared/runtime-mobile-session-tab-contracts'
-import type { TabGroupLayoutNode } from '../../../../shared/tab-types'
-import { appendRetiredTerminalSurfaceProofs } from '../../../../shared/workspace-layout/terminal-retirement-proof-ledger'
-import { retireLeavesFromTerminalLayout } from '../../../../shared/workspace-layout/terminal-layout-leaf-retirement'
+} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { appendRetiredTerminalSurfaceProofs } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
+import { retireLeavesFromTerminalLayout } from '../../../../shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
 
 export type RetiredTerminalSurface = {
   worktreeId: string
@@ -83,7 +83,8 @@ export function repairMobileSessionTabGroupsAfterRetirement(
   return repaired.length > 0 ? repaired : undefined
 }
 
-function topLevelTabId(tab: RuntimeMobileSessionSnapshotTab): string {
+/** A tab group lists a terminal by its parent tab, every other tab by its own id. */
+export function topLevelTabId(tab: RuntimeMobileSessionSnapshotTab): string {
   return tab.type === 'terminal' ? tab.parentTabId : tab.id
 }
 

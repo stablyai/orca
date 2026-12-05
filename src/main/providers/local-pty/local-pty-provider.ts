@@ -4,11 +4,11 @@ import type * as pty from 'node-pty'
 import {
   getFreshProcessTableSnapshot,
   withEvidenceBudget
-} from '../../../shared/process-table-snapshot-reader'
+} from '../../../shared/process-observation/tables/process-table-snapshot-reader'
 import { inspectSpawnFileChildProcessesFromRows } from '../../daemon/pty-subprocess/spawn-file-child-processes'
-import type { IPtyProvider, PtySpawnOptions } from '../pty-provider-contract'
-import type { PtyProcessInfo } from '../pty-process-info'
-import type { PtySpawnResult } from '../pty-spawn-result'
+import type { IPtyProvider, PtySpawnOptions } from '../pty/provider-contract'
+import type { PtyProcessInfo } from '../pty/process-info'
+import type { PtySpawnResult } from '../pty/spawn-result'
 import {
   WRITE_ACCEPTED,
   writeRefused,
@@ -22,21 +22,18 @@ import {
   inspectLocalPtyChildProcesses
 } from './local-pty-foreground-inspection'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
-import type { PtyProcessInspectionOptions } from '../pty-process-inspection'
+import {
+  steadyPollJudgesByJobMembership,
+  type PtyProcessInspectionOptions
+} from '../pty/process-inspection'
 import type { TerminalProcessInspection as PtyProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { TerminalOscColorQueryReplyColors } from '../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import {
-  _resetPtyOwnerHostColorsForTest,
-  setPtyOwnerHostColors
-} from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
+import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import {
   advanceLoadGeneration,
-  clearPtyState,
-  pendingLocalPtySpawns,
   ptyProcesses,
   ptyIncarnations,
   ptyShellLifecycles,
-  resetLoadGeneration,
   type DataCallback,
   type ExitCallback
 } from './local-pty-provider-state'
@@ -58,7 +55,6 @@ import {
   writeLocalPty
 } from './local-pty-session-operations'
 import { spawnLocalPty } from './local-pty-spawn'
-import { cancelAllPendingLocalPtySpawns } from './local-pty-spawn-state'
 import { killAllLocalPtys, killOrphanedLocalPtys, shutdownLocalPty } from './local-pty-termination'
 
 const SHELL_LIFECYCLE_AUTHORITY = randomUUID()
@@ -218,7 +214,9 @@ export class LocalPtyProvider implements IPtyProvider {
       childProcessEvidence = await inspectLocalPtyChildProcesses(
         id,
         options?.steadyState !== true,
-        options?.ignoreDetached === true
+        options?.ignoreDetached === true,
+        options?.jobMembershipOnly === true ||
+          steadyPollJudgesByJobMembership(options, foregroundProcess)
       )
     }
     const shellLifecycle =
@@ -281,8 +279,7 @@ export class LocalPtyProvider implements IPtyProvider {
   }
 
   async listProcesses(opts?: { ptyIds?: readonly string[] }): Promise<PtyProcessInfo[]> {
-    const rows = await listLocalPtyProcesses()
-    return opts?.ptyIds ? rows.filter((row) => opts.ptyIds?.includes(row.id)) : rows
+    return listLocalPtyProcesses(opts?.ptyIds)
   }
 
   getDefaultShell(): Promise<string> {
@@ -321,14 +318,4 @@ export class LocalPtyProvider implements IPtyProvider {
   killAll(): void {
     killAllLocalPtys()
   }
-}
-
-export function _resetLocalPtyProviderStateForTest(): void {
-  cancelAllPendingLocalPtySpawns()
-  pendingLocalPtySpawns.clear()
-  for (const id of ptyProcesses.keys()) {
-    clearPtyState(id)
-  }
-  resetLoadGeneration()
-  _resetPtyOwnerHostColorsForTest()
 }

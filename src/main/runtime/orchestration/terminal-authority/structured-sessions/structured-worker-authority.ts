@@ -1,10 +1,14 @@
 /** Rehydrate worker identity from durable rows after restart; records, tab index and orchestration state decide custody.
  * Mail reaches agents at rest and starts them, so routing ignores process liveness. Resolve clear successors for every worker-level operation. */
 
-import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/agent-session-conversation-view'
-import { isOrcaSessionId, type OrcaSessionId } from '../../../../../shared/orca-session-address'
+import type { SessionPartyReader } from '../../addressing/session-party-reader'
+import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import {
+  isOrcaSessionId,
+  type OrcaSessionId
+} from '../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
-import type { RuntimeTerminalState } from '../../../../../shared/runtime-terminal-contracts'
+import type { RuntimeTerminalState } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -19,7 +23,7 @@ import {
 } from '../../addressing/session-lineage/structured-session-lineage'
 import {
   captureStructuredWorkerTabVisibility,
-  structuredSessionTabRetired,
+  tabRetiredFromHostAndTeammateList,
   structuredWorkerAddressable
 } from './structured-worker-custody'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -89,7 +93,7 @@ export function resolveStructuredWorkerIdentityForSession(
 /** The worker minted for a lineage root session, rehydrated from its durable row after a restart. */
 export function resolveStructuredWorkerIdentityForRoot(
   rootSessionId: string,
-  db: OrchestrationDb | null | undefined
+  db: SessionPartyReader | null | undefined
 ): StructuredWorkerIdentity | null {
   const known = structuredWorkerIdentities.getBySessionId(rootSessionId)
   if (known) {
@@ -104,15 +108,11 @@ export function resolveStructuredWorkerIdentityForRoot(
 /** Recorded workers must retain handle identity; a missing handle cannot turn one into an ordinary chat caller. */
 export function isRecordedStructuredWorkerSession(
   sessionId: OrcaSessionId,
-  db: OrchestrationDb
+  db: SessionPartyReader
 ): boolean {
-  return Boolean(
-    db.db
-      .prepare(
-        `SELECT 1 FROM dispatch_contexts
-         WHERE assignee_orca_session_id = ? AND process_incarnation = ? LIMIT 1`
-      )
-      .get(sessionId, structuredWorkerProcessIncarnation(sessionId))
+  return db.hasRecordedStructuredWorkerSession(
+    sessionId,
+    structuredWorkerProcessIncarnation(sessionId)
   )
 }
 
@@ -280,7 +280,7 @@ export function observeStructuredSession(sessionId: string): StructuredWorkerObs
   if (record.ownerObservation.claimStatus === 'released' && record.ownerObservation.deathEvidence) {
     return { status: 'exited' }
   }
-  if (record.neverStarted && structuredSessionTabRetired(host, sessionId)) {
+  if (record.neverStarted && tabRetiredFromHostAndTeammateList(host, sessionId, record.location)) {
     // A never-reserved session has no death evidence; with its tab retired nothing can start it.
     // hasSession only means an open conversation, which any history read creates.
     return { status: 'exited' }
@@ -290,7 +290,9 @@ export function observeStructuredSession(sessionId: string): StructuredWorkerObs
   }
   return {
     status: 'unverifiable',
-    reason: 'The session has no attached provider child in this runtime generation.'
+    reason: host.reads.agentStarting(sessionId)
+      ? 'Its agent is still starting; the task is delivered once it is up.'
+      : 'The session has no attached provider child in this runtime generation.'
   }
 }
 

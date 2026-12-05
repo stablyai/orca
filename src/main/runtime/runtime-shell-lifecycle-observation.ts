@@ -1,8 +1,8 @@
 import { OrcaRuntimeWithRestoredHandlePaneStart } from './terminal/surface/restored-handle-pane-start'
-import type { RuntimeTerminalSummary } from '../../shared/runtime-terminal-contracts'
+import type { RuntimeTerminalSummary } from '../../shared/terminal/runtime/runtime-terminal-contracts'
 import { classifyTerminalProcessInspectionFailure } from '../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { terminalShellLifecycleObservation } from './terminal-shell-lifecycle-observation'
-import { withTimeoutResult } from '../../shared/promise-timeout-fallback'
+import { withTimeoutResult } from '../../shared/concurrency/promise-timeout-fallback'
 
 export abstract class OrcaRuntimeWithShellLifecycleObservation extends OrcaRuntimeWithRestoredHandlePaneStart {
   protected abstract assertLiveTerminalHandleTargetsPty(handle: string, expectedPtyId: string): void

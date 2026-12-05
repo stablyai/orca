@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import {
   SettingsRow,
   SettingsSegmentedControl,
@@ -8,6 +8,8 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { TerminalContrastSetting } from './TerminalContrastSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
+import { resolveTerminalBoldBrightColors } from '@/lib/pane-manager/pane-terminal-options'
+import { getTerminalBoldBrightSearchEntry } from './terminal-typography-search'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 type TerminalRenderingSectionProps = {
@@ -20,6 +22,7 @@ export function TerminalRenderingSection({
   updateSettings
 }: TerminalRenderingSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const [boldBright] = getTerminalBoldBrightSearchEntry()
   return (
     <SettingsGroup
       key="rendering"
@@ -30,7 +33,7 @@ export function TerminalRenderingSection({
       )}
     >
       <SearchableSetting
-        title={t('auto.components.settings.TerminalPane.c1fc9e9444', 'GPU Acceleration')}
+        title={t('auto.components.settings.TerminalPane.37389522c6', 'GPU acceleration')}
         description={t(
           'auto.components.settings.TerminalPane.f07dfb4466',
           'Controls whether the terminal uses xterm.js WebGL rendering. Auto tries WebGL when the renderer is supported, with a conservative Linux fallback for software or unknown GPU renderers.'
@@ -47,7 +50,7 @@ export function TerminalRenderingSection({
         ]}
       >
         <SettingsRow
-          label={t('auto.components.settings.TerminalPane.c1fc9e9444', 'GPU Acceleration')}
+          label={t('auto.components.settings.TerminalPane.37389522c6', 'GPU acceleration')}
           description={
             settings.terminalGpuAcceleration === 'off'
               ? t(
@@ -66,7 +69,7 @@ export function TerminalRenderingSection({
           }
           control={
             <SettingsSegmentedControl
-              ariaLabel={t('auto.components.settings.TerminalPane.c1fc9e9444', 'GPU Acceleration')}
+              ariaLabel={t('auto.components.settings.TerminalPane.37389522c6', 'GPU acceleration')}
               value={settings.terminalGpuAcceleration ?? 'auto'}
               onChange={(option) => updateSettings({ terminalGpuAcceleration: option })}
               options={[
@@ -90,8 +93,22 @@ export function TerminalRenderingSection({
 
       <TerminalContrastSetting settings={settings} updateSettings={updateSettings} />
 
+      <SearchableSetting {...boldBright} className="py-2">
+        <SettingsSwitchRow
+          label={boldBright.title}
+          description={boldBright.description}
+          checked={resolveTerminalBoldBrightColors(settings.terminalBoldBrightColors)}
+          onChange={() =>
+            updateSettings({
+              terminalBoldBrightColors: !resolveTerminalBoldBrightColors(
+                settings.terminalBoldBrightColors
+              )
+            })
+          }
+        />
+      </SearchableSetting>
       <SearchableSetting
-        title={t('auto.components.settings.TerminalRenderingSection.6d4c55bacc', 'Inline Images')}
+        title={t('auto.components.settings.TerminalRenderingSection.08db7947d8', 'Inline images')}
         description={t(
           'auto.components.settings.TerminalRenderingSection.fffab5890b',
           'Display images directly in the terminal using SIXEL, iTerm2 (IIP), and Kitty graphics protocols.'
@@ -111,7 +128,7 @@ export function TerminalRenderingSection({
         className="py-2"
       >
         <SettingsSwitchRow
-          label={t('auto.components.settings.TerminalRenderingSection.6d4c55bacc', 'Inline Images')}
+          label={t('auto.components.settings.TerminalRenderingSection.08db7947d8', 'Inline images')}
           description={t(
             'auto.components.settings.TerminalRenderingSection.fffab5890b',
             'Display images directly in the terminal using SIXEL, iTerm2 (IIP), and Kitty graphics protocols.'
@@ -122,6 +139,29 @@ export function TerminalRenderingSection({
               terminalInlineImages: !resolveTerminalInlineImagesEnabled(
                 settings.terminalInlineImages
               )
+            })
+          }
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        title={t('terminal.recentImages.setting', 'Pasted and dropped image previews')}
+        description={t(
+          'terminal.recentImages.settingDescription',
+          'Show recent local images in the pane header after you paste or drop them.'
+        )}
+        keywords={['terminal', 'paste', 'drop', 'image', 'preview']}
+        className="py-2"
+      >
+        <SettingsSwitchRow
+          label={t('terminal.recentImages.setting', 'Pasted and dropped image previews')}
+          description={t(
+            'terminal.recentImages.settingDescription',
+            'Show recent local images in the pane header after you paste or drop them.'
+          )}
+          checked={settings.terminalDroppedImagesPreview !== false}
+          onChange={() =>
+            updateSettings({
+              terminalDroppedImagesPreview: settings.terminalDroppedImagesPreview === false
             })
           }
         />

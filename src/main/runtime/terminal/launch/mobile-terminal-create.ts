@@ -1,21 +1,23 @@
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPublication } from '../../session-tabs/session-tabs-change-publication'
+import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPublication } from '../../session-tabs/publication/session-tabs-change-publication'
 import { OrcaRuntimeWithFailedStartPanes } from './failed-start-pane'
-import type { WorktreeStartupLaunch } from '../../../../shared/worktree/launch-types'
+import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { RuntimeTerminalCreate } from '../../../../shared/runtime-terminal-create-contract'
-import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/runtime-session-contracts'
-import type { RuntimeTerminalPresentation } from '../../../../shared/runtime-terminal-contracts'
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import {
   type RuntimeNavigationTarget,
   navigationTargetsHost
-} from '../../../../shared/runtime-navigation'
+} from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 
+import type { TabPerson } from '../../../bots/team-share/teammate-rules'
+import { personTabListOf, windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { seedResumeLaunchIdentity } from '../../../ipc/pty/pane/resume-launch-identity'
 // Allow lost-response reconnect retries for one minute; later intentional resumes fork fresh.
 const MOBILE_TERMINAL_CREATE_RESULT_TTL_MS = 60_000
@@ -42,6 +44,9 @@ export type MobileTerminalCreateOptions = {
   clientNavigationId?: string
   clientMutationId?: string
   supportsSplitGroupPlacement?: boolean
+  /** A teammate's create in their agent's Home: their own workspace (`person:`) holds it, never the
+   *  host's list. */
+  tabList?: string
   signal?: AbortSignal
 }
 
@@ -62,8 +67,11 @@ export type OwnedMobileTerminalCreateOptions = {
   targetGroupId?: string
   afterDesktopTabId?: string
   presentation?: RuntimeTerminalPresentation
+  surfaceOwner?: false
   supportsSplitGroupPlacement?: boolean
   launchConfig?: SleepingAgentLaunchConfig
+  /** A mail wake's attempt id, so main can tell the process it started. */
+  launchToken?: string
   resumeProviderSession?: AgentProviderSessionMetadata
   resumeOrigin?: 'saved'
   spawnIntent?: SpawnIntent
@@ -122,14 +130,30 @@ export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRun
       // Older mobile clients optimistically append; preserve that placement until they advertise
       // split-group ordering support.
       supportsSplitGroupPlacement?: boolean
+      /** Who opens it: a teammate's in their agent's Home goes to their own workspace. */
+      person: TabPerson
+      /** False when the caller isn't that list's own person (`selectsInList`): picked for them alone. */
+      selectsList?: boolean
       signal?: AbortSignal
-    } = {}
+    }
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
     const navigation = opts.navigation ?? 'all'
     const select = opts.select ?? opts.activate !== false
+    const resolveWorktreeId = async () =>
+      this.getExplicitSessionWorktreeIdSelector(worktreeSelector) ??
+      (await this.resolveWorkspaceSelector(worktreeSelector)).id
+    const list =
+      opts.person === 'owner'
+        ? null
+        : personTabListOf(this.store?.getBots?.() ?? [], await resolveWorktreeId(), opts.person)
+    const tabList = list !== null && !windowOwns(list) ? list : undefined
     const runOpts = {
       ...opts,
-      activate: select && navigationTargetsHost(navigation)
+      // A teammate's own workspace picks it for their devices alone; nothing reaches the host's window.
+      activate: tabList
+        ? select && opts.selectsList !== false
+        : select && navigationTargetsHost(navigation),
+      ...(tabList ? { tabList } : {})
     }
     const mutationId = opts.clientMutationId
     const startRun = async (): Promise<RuntimeMobileSessionCreateTerminalResult> => {
@@ -160,11 +184,12 @@ export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRun
       result = await run
     }
     if (select) {
-      const worktreeId =
-        this.getExplicitSessionWorktreeIdSelector(worktreeSelector) ??
-        (await this.resolveWorkspaceSelector(worktreeSelector)).id
+      // A teammate's own workspace is selected in as the host keeps it, as any list is.
+      const worktreeId = tabList ?? (await resolveWorktreeId())
       this.applyMobileSessionTabNavigation(
-        this.getMobileSessionTabsForWorktree(worktreeId, undefined, { includeAgentSenders: false }),
+        await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
+          includeAgentSenders: false
+        }),
         result.tab.id,
         navigation,
         opts.clientNavigationId

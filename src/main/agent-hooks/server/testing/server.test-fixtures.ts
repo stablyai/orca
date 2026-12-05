@@ -1,4 +1,6 @@
+import './memory-agent-identity-store.test-fixture'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { createProgramStatusProjector } from '../../../../shared/program-status/agent-status-projector'
 import type { AgentHookServer } from '../agent-hook-server'
 
 export const LEAF_1 = '11111111-1111-4111-8111-111111111111'
@@ -44,6 +46,22 @@ export function buildBody(payload: Record<string, unknown>, overrides: Partial<B
   }
 }
 
+/** Feed one OSC 7501 report to the server as the runtime does: its facet, then its status row. */
+export function ingestProgramStatusOsc(server: AgentHookServer, osc: string) {
+  const { payloads, facet } = createProgramStatusProjector().process(osc)
+  server.ingestProgramStatusFacet({ paneKey: PANE, facet: facet ?? null })
+  const event = {
+    paneKey: PANE,
+    tabId: 'tab-1',
+    worktreeId: 'wt-1',
+    connectionId: null,
+    fromProgramStatus: true as const,
+    payload: payloads[0]!.payload
+  }
+  server.ingestTerminalStatus(event)
+  return event
+}
+
 // Stay within the seven-day hydration limit without racing now.
 export function recentTs(offsetMs = 0): number {
   return Date.now() - 60 * 60 * 1000 + offsetMs
@@ -52,12 +70,14 @@ export function recentTs(offsetMs = 0): number {
 export async function postHookEvent(
   server: AgentHookServer,
   body: Body,
-  path: string = '/hook/claude'
+  path: string = '/hook/claude',
+  headers: Record<string, string> = {}
 ): Promise<Response> {
   const env = server.buildPtyEnv()
   return fetch(`http://127.0.0.1:${env.ORCA_AGENT_HOOK_PORT}${path}`, {
     method: 'POST',
     headers: {
+      ...headers,
       'Content-Type': 'application/json',
       // Fake-time advances must not expire a pooled socket before the next hook.
       Connection: 'close',

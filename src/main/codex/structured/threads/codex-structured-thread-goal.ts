@@ -1,11 +1,15 @@
 import { AGENT_SESSION_GOAL_CONTROL_COPY } from '../../../../shared/agent-session/view/agent-session-goal-control-copy'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { resolvedCodexGoalSettings } from '../turns/codex-structured-message-options'
-import { throwIfSignalAborted } from '../../../../shared/abort-signal-reason'
-import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/agent-session-thread-goal-wire'
-import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+import {
+  isCodexAppServerRequestError,
+  isCodexGoalsDisabledError
+} from '../../app-server/codex-app-server-request-error'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 
+type CodexThreadGoalChange = NonNullable<StructuredAgentSessionAdapter['changeThreadGoal']>
 type CodexThreadGoalRequest = {
   method: 'thread/goal/set' | 'thread/goal/clear'
   params: Record<string, unknown>
@@ -70,7 +74,7 @@ export async function changeCodexThreadGoal(
   replacesGoal: boolean,
   timeoutMs: number | undefined,
   signal?: AbortSignal
-): Promise<{ ok: true } | { ok: false; rejected: string }> {
+): ReturnType<CodexThreadGoalChange> {
   let cleared = false
   try {
     for (const request of codexThreadGoalRequests(session.threadId, change, replacesGoal)) {
@@ -85,6 +89,9 @@ export async function changeCodexThreadGoal(
       cleared ||= request.method === 'thread/goal/clear'
     }
   } catch (error) {
+    if (isCodexGoalsDisabledError(error)) {
+      return { ok: false, rejected: error.message, goalsDisabled: true }
+    }
     if (isCodexAppServerRequestError(error)) {
       // Codex words a missing goal with internal ids; say it in the user's terms instead.
       if (change.kind === 'status') {
@@ -109,10 +116,10 @@ export async function changeCodexThreadGoal(
 
 export async function changeCodexThreadGoalWithSettings(
   session: CodexSession,
-  input: Parameters<NonNullable<StructuredAgentSessionAdapter['changeThreadGoal']>>[0],
+  input: Parameters<CodexThreadGoalChange>[0],
   timeoutMs: number | undefined,
   current: () => boolean
-): Promise<{ ok: true } | { ok: false; rejected: string }> {
+): ReturnType<CodexThreadGoalChange> {
   const generation = session.acquisitionGeneration
   const startsWork =
     input.change.kind === 'set' ||
@@ -120,7 +127,16 @@ export async function changeCodexThreadGoalWithSettings(
   try {
     if (startsWork) {
       const requested = resolvedCodexGoalSettings(session, input.executionOptions)
-      const previousApplied = session.appliedTurnOptions
+      let previousApplied = session.appliedTurnOptions
+      let previousInput = session.appliedTurnInputOptions
+      let invalidatedApplied: CodexSession['appliedTurnOptions']
+      let invalidatedInput: CodexSession['appliedTurnInputOptions']
+      const ownsAcquisition = () =>
+        current() &&
+        !session.ended &&
+        !session.connection.closed &&
+        session.fence === input.fence &&
+        session.acquisitionGeneration === generation
       const installed = await session.appliedSettings?.install(
         session.connection,
         session.threadId,
@@ -128,19 +144,44 @@ export async function changeCodexThreadGoalWithSettings(
         timeoutMs,
         input.signal,
         () => {
-          session.appliedTurnOptions = { ...session.appliedTurnOptions, ...requested }
+          if (!ownsAcquisition()) {
+            return
+          }
+          if (session.appliedTurnOptions === invalidatedApplied) {
+            session.appliedTurnOptions = { ...invalidatedApplied, ...requested }
+          }
+          if (session.appliedTurnInputOptions === invalidatedInput) {
+            session.appliedTurnInputOptions = { ...invalidatedInput, ...requested }
+          }
         },
         () => {
-          session.appliedTurnOptions = previousApplied
+          if (!ownsAcquisition()) {
+            return
+          }
+          if (session.appliedTurnOptions === invalidatedApplied) {
+            session.appliedTurnOptions = previousApplied
+          }
+          if (session.appliedTurnInputOptions === invalidatedInput) {
+            session.appliedTurnInputOptions = previousInput
+          }
         },
         () => {
+          previousApplied = session.appliedTurnOptions
+          previousInput = session.appliedTurnInputOptions
           const known = { ...previousApplied }
+          const knownInput = { ...previousInput }
           for (const key of ['model', 'effort'] as const) {
             if (requested[key] !== undefined && requested[key] !== known[key]) {
               delete known[key]
             }
+            if (requested[key] !== undefined && requested[key] !== knownInput[key]) {
+              delete knownInput[key]
+            }
           }
-          session.appliedTurnOptions = known
+          invalidatedApplied = known
+          invalidatedInput = knownInput
+          session.appliedTurnOptions = invalidatedApplied
+          session.appliedTurnInputOptions = invalidatedInput
         }
       )
       if (installed && !installed.ok) {

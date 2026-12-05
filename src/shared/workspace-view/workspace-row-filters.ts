@@ -1,10 +1,11 @@
-import type { ExecutionHostId } from '../execution-host'
-import type { PersistedUIState } from '../persisted-ui-state-types'
+import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import {
-  isHiddenByKindSwitch,
+  WORKSPACE_KINDS,
+  WORKSPACE_KIND_SWITCH,
   type WorkspaceKind,
   type WorkspaceKindSwitches
-} from '../worktree/workspace-kinds'
+} from '../worktree/visibility/workspace-kinds'
 
 /** Persisted Workspace options filters shared across surfaces. */
 export type WorkspaceRowFilters = WorkspaceKindSwitches & {
@@ -51,6 +52,10 @@ export const NO_WORKSPACE_ROW_FILTERS: WorkspaceRowFilters = {
 /** Desktop derives facts from worktrees/tabs; mobile reads host-stamped facts. Missing older-host facts read false to keep rows visible. */
 export type WorkspaceRowFactReader<Row> = {
   isArchived: (row: Row) => boolean
+  /** The row's own host copy of its project is hidden; not a filter, so Clear filters never lifts it. */
+  isInHiddenProject: (row: Row) => boolean
+  /** Every copy of the project is hidden; a filter naming it selects nothing visible, so it is ignored. */
+  isProjectHidden: (repoId: string) => boolean
   /** A folder workspace follows only the host and other-client filters (useSidebarHostVisibleScope). */
   isFolderWorkspace: (row: Row) => boolean
   repoId: (row: Row) => string
@@ -88,10 +93,21 @@ function buildWorkspaceRowPredicate<Row>(
   filters: WorkspaceRowFilters,
   read: WorkspaceRowFactReader<Row>
 ): (row: Row) => boolean {
-  const repoIds = filters.filterRepoIds.length > 0 ? new Set(filters.filterRepoIds) : null
+  const listedFilterIds =
+    filters.filterRepoIds.length > 0
+      ? filters.filterRepoIds.filter((id) => !read.isProjectHidden(id))
+      : filters.filterRepoIds
+  const repoIds = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
   const hostIds = filters.visibleHostIds ? new Set(filters.visibleHostIds) : null
+  let activeKindReaders: (<R>(reader: WorkspaceRowFactReader<R>, item: R) => boolean)[] | undefined
+  for (let i = 0; i < WORKSPACE_KINDS.length; i += 1) {
+    const kind = WORKSPACE_KINDS[i]
+    if (filters[WORKSPACE_KIND_SWITCH[kind]]) {
+      ;(activeKindReaders ??= []).push(KIND_READERS[kind])
+    }
+  }
   return (row) => {
-    if (read.isArchived(row)) {
+    if (read.isArchived(row) || read.isInHiddenProject(row)) {
       return false
     }
     if (filters.hideWorkspacesFromOtherDevices && read.isOtherClient(row)) {
@@ -106,8 +122,12 @@ function buildWorkspaceRowPredicate<Row>(
     if (read.isFolderWorkspace(row)) {
       return true
     }
-    if (isHiddenByKindSwitch(filters, (kind) => KIND_READERS[kind](read, row))) {
-      return false
+    if (activeKindReaders) {
+      for (let i = 0; i < activeKindReaders.length; i += 1) {
+        if (activeKindReaders[i](read, row)) {
+          return false
+        }
+      }
     }
     if (repoIds && !repoIds.has(read.repoId(row))) {
       return false
@@ -163,9 +183,8 @@ function comparableFilterValue(
 export function activeWorkspaceRowFilterKeys(
   filters: WorkspaceRowFilters
 ): (keyof WorkspaceRowFilters)[] {
-  return WORKSPACE_ROW_FILTER_KEYS.filter(
-    (key) => key in changedWorkspaceRowFilters(filters, NO_WORKSPACE_ROW_FILTERS)
-  )
+  const changed = changedWorkspaceRowFilters(filters, NO_WORKSPACE_ROW_FILTERS)
+  return WORKSPACE_ROW_FILTER_KEYS.filter((key) => key in changed)
 }
 
 /** Pluralized "N filter(s)" for an options trigger's tooltip and accessibility label. */
@@ -173,16 +192,12 @@ export function formatActiveFilterLabel(count: number): string {
   return `${count} ${count === 1 ? 'filter' : 'filters'}`
 }
 
-/** The active-filter count as an options trigger's corner badge shows it. */
-export function formatActiveFilterBadge(count: number): string {
-  return count > 9 ? '9+' : String(count)
-}
-
-/** Count narrowing filters plus selected known projects; stale repo IDs do not inflate the badge. */
-export function countActiveWorkspaceFilters(
+/** An effective restriction without a listed project still needs a way to clear it. */
+export function summarizeActiveWorkspaceFilters(
   filters: WorkspaceRowFilters,
-  knownRepoIds: readonly string[]
-): number {
+  knownRepoIds: readonly string[],
+  isProjectHidden: (repoId: string) => boolean
+): { activeFilterCount: number; projectFilterCount: number; selectedRepoCount: number } {
   const counted = activeWorkspaceRowFilterKeys(filters).filter(
     (key) =>
       key !== 'filterRepoIds' &&
@@ -190,5 +205,11 @@ export function countActiveWorkspaceFilters(
       (key !== 'alwaysShowDefaultBranchWorkspace' || filters.hideSleepingWorkspaces)
   )
   const selectedRepoCount = knownRepoIds.filter((id) => filters.filterRepoIds.includes(id)).length
-  return counted.length + selectedRepoCount
+  const projectFilterCount =
+    selectedRepoCount || Number(filters.filterRepoIds.some((id) => !isProjectHidden(id)))
+  return {
+    activeFilterCount: counted.length + projectFilterCount,
+    projectFilterCount,
+    selectedRepoCount
+  }
 }

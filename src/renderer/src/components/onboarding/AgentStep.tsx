@@ -1,17 +1,17 @@
 import { useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Trans } from 'react-i18next'
-import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog'
+import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import { nativeChatPreferenceFor } from '../../../../shared/structured-native-chat-launch-route'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { nativeChatPreferenceFor } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { useScrollEdgeFades } from '@/lib/use-scroll-edge-fades'
-import { cn } from '@/lib/utils'
+import { useScrollEdgeFades } from '@/lib/list-interaction/use-scroll-edge-fades'
+import { cn } from '@/lib/class-names'
 import type { AgentSurface } from './use-onboarding-flow-types'
 import { AgentPickerButton, AgentSectionHeader } from './AgentPickerButton'
 import { YoloPermissionsControl } from './YoloPermissionsControl'
@@ -23,6 +23,7 @@ import {
   TerminalModeChatTip,
   chatAvailableDetail
 } from './AgentStepSurfaceSections'
+import { shownRowCount } from '../../../../shared/list-overflow'
 
 const NO_CHAT_AGENTS: readonly TuiAgent[] = []
 
@@ -94,6 +95,7 @@ export function AgentStep({
   const primary = chatMode ? [] : hasDetected ? detected : agentCatalog.slice(0, 6)
   const listed = new Set([...primary, ...chatSection, ...terminalSection].map((agent) => agent.id))
   const fallbackRest = agentCatalog.filter((agent) => !listed.has(agent.id))
+  const fallbackRestFolds = shownRowCount(fallbackRest.length, 0) < fallbackRest.length
   // Placeholders until detection settles, so labels and the auto-pick don't flip under the pointer.
   const showSkeleton = agentSurface !== undefined && isDetecting && !hasDetected
   const selectedEntry =
@@ -262,7 +264,12 @@ export function AgentStep({
                 </div>
               </div>
             )}
-            {fallbackRest.length > 0 && (
+            {fallbackRest.length > 0 && !fallbackRestFolds && (
+              <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
+                {fallbackRest.map((agent) => renderTile(agent, false))}
+              </div>
+            )}
+            {fallbackRestFolds && (
               <Collapsible open={openState} onOpenChange={setOpenState}>
                 <CollapsibleTrigger className="cursor-pointer text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:mb-3">
                   {fallbackRestLabel}

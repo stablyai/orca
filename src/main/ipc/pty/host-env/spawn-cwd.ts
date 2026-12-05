@@ -1,13 +1,14 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { resolveQualifiedFolderWorkspaceResult } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
   getConnectionExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host'
+} from '../../../../shared/execution-host/execution-host'
 import { stat } from 'node:fs/promises'
 import type { Store } from '../../../persistence/loading-store/store'
-import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
-import { isWslUncPath } from '../../../../shared/wsl-paths'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   resolveTerminalStartupCwdForWorkspace,
   type TerminalStartupCwdMissingDirFallback
@@ -23,9 +24,9 @@ import {
   wslMoveHostDistro,
   wslMoveProjectRefForWorkspace,
   WslMoveProjectFencedError
-} from '../../../persistence/moving-wsl-projects/wsl-move-scope-guard'
+} from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { listLiveDaemonPtyIds } from '../../../daemon/providers/lifecycle/daemon-provider-state'
-import { wslDistroHoldMessage } from '../../../../shared/wsl-distro-stopped-hold'
+import { wslDistroHoldMessage } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import {
   blockedWslDistroForPath,
   runAsWslUserAct,
@@ -46,6 +47,8 @@ export function assertWorkspaceAcceptsNewPty(
   passiveWslRestore?: boolean,
   connectionId?: string | null
 ): Promise<void> | void {
+  // A teammate's own workspace runs in its Home's folder.
+  worktreeId = worktreeId && physicalWorkspaceOf(worktreeId)
   const fencedByCwd = !!cwd && isWslMoveCwdFenced(cwd)
   if (fencedByCwd || isWslMoveWorkspaceBlocked(store, worktreeId)) {
     return assertReattachesLiveSession(sessionId, worktreeId).then(() =>
@@ -136,7 +139,7 @@ export function resolvePtySpawnStartupCwd(
   connectionId?: string | null
 ): string | undefined {
   return resolveTerminalStartupCwdForWorkspace({
-    workspaceId: worktreeId,
+    workspaceId: worktreeId && physicalWorkspaceOf(worktreeId),
     requestedCwd: cwd,
     missingDirFallback,
     resolveFolderWorkspacePath: (folderWorkspaceId) =>

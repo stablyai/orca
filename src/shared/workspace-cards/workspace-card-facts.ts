@@ -1,7 +1,7 @@
 /** Fact model major; minors only add fields, and a missing path reads as `null`. */
 export const WORKSPACE_CARD_FACTS_VERSION = 1
 
-export type WorkspaceCardStyle = 'classic' | 'compact' | 'new'
+export type WorkspaceCardStyle = 'classic' | 'compact' | 'new' | 'v2'
 
 /** The person's card property toggles (Show properties), keyed for expressions. */
 export type WorkspaceCardShowOptions = {
@@ -74,13 +74,19 @@ export type WorkspaceCardFacts = {
   links: {
     /** Linked issues, pull requests and other attachments. */
     count: number
+    /** Linked non-review items (issues) that stay in Line 2 when PRs live on Line 1. */
+    nonReviewCount?: number
+    /** True when a linked review attachment or detected PR/MR is present for TitlePrSlot. */
+    hasReview?: boolean
     /** A GitHub or GitLab issue is linked. */
     issue: boolean
     linearIssue: boolean
     jiraIssue: boolean
   }
-  provenance: { automation: boolean; cli: boolean }
+  /** `bot`: a bot made or owns this workspace. */
+  provenance: { automation: boolean; cli: boolean; bot: boolean }
   ports: { count: number }
+  agents?: { count: number }
   lineage: { childCount: number; collapsed: boolean; toggleable: boolean }
   place: {
     isActive: boolean
@@ -91,10 +97,16 @@ export type WorkspaceCardFacts = {
     affiliateList: boolean
     /** The delete modifier is held over a card that may be deleted. */
     deleteQuickAction: boolean
+    /** A one-line row under a bot, which names its project at the row's end. */
+    compactLine: boolean
+    /** A line on another paired server than its bot's: that server's name, in place of the host mark. */
+    lineHostLabel: string | null
   }
   options: {
     style: WorkspaceCardStyle
     show: WorkspaceCardShowOptions
+    /** Card display's "Details row": the new style draws its row under the name only when on. */
+    detailsRow: boolean
     agentRows: 'full' | 'compact'
   }
   env: { projectGroups: boolean }

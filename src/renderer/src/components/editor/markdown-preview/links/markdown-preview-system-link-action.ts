@@ -1,20 +1,22 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { isLocalPathOpenBlocked, showLocalPathOpenBlockedToast } from '@/lib/local-path-open-guard'
-import { openHttpLink } from '@/lib/browser/navigation/http-link-routing'
-import { getLinkSourceLocalOpenOwner } from '@/lib/link-source-local-open-owner'
+import {
+  isLocalPathOpenBlocked,
+  showLocalPathOpenBlockedToast
+} from '@/lib/files/os-open/local-path-open-guard'
+import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
 import { useAppStore } from '@/store/index'
+import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-external-url-open'
 import {
   absolutePathToFileUri,
   resolveMarkdownLinkTarget
 } from '../../markdown/link-routing/markdown-internal-links'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
-import type { MarkdownPreviewLinkContext } from './markdown-preview-link-actions'
 import {
   getMarkdownPreviewLinkTarget,
-  isMarkdownPreviewSystemBrowserModifier,
-  resolveMarkdownPreviewHttpOpenOptions
+  isMarkdownPreviewSystemBrowserModifier
 } from '../../markdown/link-routing/markdown-preview-links'
+import type { MarkdownPreviewLinkContext } from './markdown-preview-link-actions'
 
 export function handleMarkdownPreviewSystemLinkClick({
   event,
@@ -22,7 +24,7 @@ export function handleMarkdownPreviewSystemLinkClick({
   filePath,
   context
 }: {
-  event: React.MouseEvent<HTMLAnchorElement>
+  event: React.MouseEvent
   href: string
   filePath: string
   context: MarkdownPreviewLinkContext
@@ -45,10 +47,12 @@ export function handleMarkdownPreviewSystemLinkClick({
     return true
   }
   if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-    openHttpLink(
-      parsed.toString(),
-      resolveMarkdownPreviewHttpOpenOptions(event, isMac, sourceRoutingWorktreeId, sourceOwner)
-    )
+    openMarkdownExternalUrl(parsed.toString(), {
+      state: useAppStore.getState(),
+      worktreeId: sourceRoutingWorktreeId,
+      sourceOwner,
+      modifierHeld: true
+    })
     return true
   }
   if (parsed.protocol !== 'file:') {

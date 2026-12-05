@@ -4,7 +4,7 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionTransitionJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-transition'
+import type { JournalHistoryItems } from '../../../native-chat/agent-session-journal/journal-history-items'
 import {
   codexNonMessageIdentity,
   isCodexMessageItemType,
@@ -14,7 +14,9 @@ import type { CodexHistoryObservedTurn, HistoryAnchor } from './codex-history-so
 
 export function codexHistoryAddresses(input: {
   threadId: string
-  journal: StructuredAgentSessionTransitionJournal
+  journal: JournalHistoryItems
+  /** A helper's rows sit in its parent's turn, so only their keys name their own. */
+  helper?: boolean
 }) {
   const row = (key: string) => input.journal.item(input.journal.canonicalItemId(key))
   const sameTurn = (
@@ -22,7 +24,10 @@ export function codexHistoryAddresses(input: {
     key: string,
     turn: CodexHistoryObservedTurn
   ): boolean => {
-    if (saved.turnScope?.kind === 'turn') {
+    if (input.helper && saved.agentId !== input.threadId) {
+      return false
+    }
+    if (!input.helper && saved.turnScope?.kind === 'turn') {
       return input.journal.canonicalItemId(saved.turnScope.turnItemId) === turn.key
     }
     const identity = parseAgentJournalItemKey(key)
@@ -37,7 +42,8 @@ export function codexHistoryAddresses(input: {
       const parts: unknown = JSON.parse(encoded)
       return Array.isArray(parts) && parts[1] === input.threadId && parts[2] === turn.id
     }
-    return false
+    // A live key names no turn; a helper's item ids are its own across turns.
+    return input.helper === true && identity?.provider === 'orca'
   }
   const address = (
     identity: AgentJournalItemIdentity,

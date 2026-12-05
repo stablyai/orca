@@ -3,16 +3,18 @@ package expo.modules.orcamobilewebshell
 import android.content.ActivityNotFoundException
 import android.content.ComponentCallbacks2
 import android.content.Context
-import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import androidx.webkit.WebViewCompat
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
 
 class OrcaMobileWebShellModule : Module() {
   private val main = Handler(Looper.getMainLooper())
@@ -31,6 +33,31 @@ class OrcaMobileWebShellModule : Module() {
 
     @Deprecated("Deprecated in Java")
     override fun onLowMemory() = discardSpare()
+  }
+
+  private fun presentInViewer(
+    uri: String,
+    mime: String,
+    folder: String,
+    allowedMimeByExtension: Map<String, String>,
+    noViewerCode: String
+  ) {
+    val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
+    val (parsedUri, canonicalMime) = validateDocumentViewerTarget(
+      uriString = uri,
+      mime = mime,
+      packageName = activity.packageName,
+      cacheDir = activity.cacheDir,
+      folder = folder,
+      allowedMimeByExtension = allowedMimeByExtension
+    )
+    val intent = buildDocumentViewerIntent(parsedUri, canonicalMime)
+    try {
+      activity.startActivity(intent)
+    } catch (error: ActivityNotFoundException) {
+      // The bridge forwards this code to the page as a refusal it can name.
+      throw CodedException(noViewerCode, "No installed app opens $canonicalMime", error)
+    }
   }
 
   // Callbacks and OnDestroy can run off the main thread, and the pool's WebViews must not.
@@ -57,6 +84,26 @@ class OrcaMobileWebShellModule : Module() {
       discardSpare()
     }
 
+    // Page builds live in filesDir: "Clear cache", cleaner apps and low storage empty cacheDir, which cost a full
+    // download on the next open. allowBackup false and the device-transfer rules keep them on this phone.
+    Function("generationStoreDirectory") { name: String ->
+      val filesDir = appContext.reactContext?.filesDir ?: throw Exceptions.ReactContextLost()
+      val directory = File(filesDir, name)
+      // A full disk can refuse the folder; the caller then keeps the old root.
+      if (!directory.mkdirs() && !directory.isDirectory) throw UnableToCreateGenerationStoreException()
+      Uri.fromFile(directory).toString()
+    }
+
+    // Lets isolation-unavailable name the WebView to update.
+    Function("currentWebViewProvider") {
+      val context = appContext.reactContext ?: return@Function null
+      val info = WebViewCompat.getCurrentWebViewPackage(context) ?: return@Function null
+      val version = info.versionName ?: return@Function null
+      val name = info.applicationInfo?.loadLabel(context.packageManager)?.toString() ?: info.packageName
+      val hasShellFeatures = mobileWebShellNetworkFence(context) != MobileWebShellNetworkFence.UNAVAILABLE
+      mapOf("name" to name, "version" to version, "hasShellFeatures" to hasShellFeatures)
+    }
+
     AsyncFunction("prepareSpareDocument") { directory: String, sessionId: String ->
       val activity = appContext.currentActivity ?: return@AsyncFunction false
       MobileWebShellSparePool.prepare(activity, directory, sessionId)
@@ -72,17 +119,31 @@ class OrcaMobileWebShellModule : Module() {
 
     // Takes a FileProvider content:// URI; the grant lets the chosen viewer read Orca's cache file.
     AsyncFunction("presentPdf") { uri: String ->
+      presentInViewer(
+        uri = uri,
+        mime = PDF_DOCUMENT_MIME,
+        folder = "orca-pdf",
+        allowedMimeByExtension = PDF_MIME_BY_EXTENSION,
+        noViewerCode = "native_pdf_no_viewer"
+      )
+    }
+
+    AsyncFunction("presentDocument") { uri: String, mime: String ->
+      presentInViewer(
+        uri = uri,
+        mime = mime,
+        folder = "orca-document",
+        allowedMimeByExtension = OFFICE_MIME_BY_EXTENSION,
+        noViewerCode = "native_document_no_viewer"
+      )
+    }
+
+    // Check before transferring up to 256 MB over mobile/relay when no installed app handles the type.
+    AsyncFunction("canPresentDocument") { mime: String ->
       val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
-      val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(Uri.parse(uri), "application/pdf")
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-      }
-      try {
-        activity.startActivity(intent)
-      } catch (error: ActivityNotFoundException) {
-        // The bridge forwards this code to the page as a refusal it can name.
-        throw CodedException("native_pdf_no_viewer", "No installed app opens PDFs", error)
-      }
+      val (probeUri, canonicalMime) = buildDocumentProbeTarget(activity.packageName, mime)
+      val intent = buildDocumentViewerIntent(probeUri, canonicalMime)
+      activity.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()
     }
 
     AsyncFunction("shareImage") { uri: String, mime: String ->
@@ -124,3 +185,6 @@ class OrcaMobileWebShellModule : Module() {
     }
   }
 }
+
+private class UnableToCreateGenerationStoreException :
+  CodedException("The page build folder could not be created")

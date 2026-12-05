@@ -1,4 +1,4 @@
-import type { RuntimeTerminalSummary } from '../../shared/runtime-terminal-contracts'
+import type { RuntimeTerminalSummary } from '../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalShellLifecycle } from '../../shared/terminal-shell-lifecycle'
 import type { TerminalProcessInspection as PtyProcessInspection } from '../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 

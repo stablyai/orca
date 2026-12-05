@@ -2,7 +2,8 @@ import type {
   BrowserKeypressResult,
   BrowserTypeResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard-text'
+import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
+import { iterateBrowserTextInsertionChunks } from '../../../../shared/browser/automation/browser-text-insertion-chunks'
 import { BrowserError } from '../../browser-error'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import {
@@ -65,6 +66,26 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
     )
   }
 
+  async keyboardInsertText(
+    text: string,
+    worktreeId?: string,
+    browserPageId?: string
+  ): Promise<unknown> {
+    await assertClipboardTextWriteWithinLimitWithYield(text)
+    return this.enqueuePageAction(
+      worktreeId,
+      browserPageId,
+      async (sessionName, target) => {
+        // Insert text directly over CDP in-process (chunked for large pastes) instead of spawning an external agent-browser CLI.
+        if (text.length > 0) {
+          await this.pressKeysInPage(sessionName, target, iterateBrowserTextInsertionChunks(text))
+        }
+        return { inserted: true }
+      },
+      { ensureSession: false, requireScopedTarget: true }
+    )
+  }
+
   /** Sends each key as keydown and keyup to the page's focused element, as a person typing would. */
   protected async pressKeysInPage(
     sessionName: string,
@@ -91,13 +112,9 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
         if (typeof step === 'string') {
           // Text no key types (emoji, controls) goes in like a paste, between the keys around it.
           await flush()
-          const route = await routePageTextInsertion(wc, { text: step }, send, guardFocus)
-          try {
-            assertExpectedPageUrlForStep()
-            await route.deliver({ text: step })
-          } finally {
-            route.release()
-          }
+          const route = await routePageTextInsertion(wc, send)
+          assertExpectedPageUrlForStep()
+          await route.deliver({ text: step })
           continue
         }
         const event = {

@@ -1,8 +1,11 @@
 import type {
   ClaudeUsageDailyPoint,
   ClaudeUsageSummary
-} from '../../../../shared/claude-usage-types'
-import type { CodexUsageDailyPoint, CodexUsageSummary } from '../../../../shared/codex-usage-types'
+} from '../../../../shared/agent-usage/analytics/claude-usage-types'
+import type {
+  CodexUsageDailyPoint,
+  CodexUsageSummary
+} from '../../../../shared/agent-usage/analytics/codex-usage-types'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
@@ -50,7 +53,7 @@ export function formatDateRange(range: string, intlLocale: string = getIntlLocal
   if (Number.isNaN(days)) {
     return end
   }
-  const start = new Date(now.getTime() - days * 86_400_000)
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1))
   const startStr = start.toLocaleDateString(intlLocale, { month: 'short', day: 'numeric' })
   return `${startStr} – ${end}`
 }

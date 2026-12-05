@@ -1,3 +1,4 @@
+import { isAgentSessionReplyBoundary } from '../../agent-session/journal/agent-session-reply-boundary'
 import {
   isBackgroundTaskBlock,
   isSubagentGroupBlock,
@@ -6,12 +7,12 @@ import {
   type NativeChatBlock,
   type NativeChatMessage
 } from '../native-chat-types'
-import { isKnownHarnessInjectedUserTurnText } from '../../harness-injected-user-turns'
-import { isNoiseMessage } from '../native-chat-noise'
+import { isKnownHarnessInjectedUserTurnText } from '../../agent-session/journal/harness-injected-user-turns'
+import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
 import {
   CODEX_PLAN_UPDATED_FRAME_KIND,
   isWordlessProviderFrameMessage
-} from '../native-chat-provider-frame-summary'
+} from '../transcript/notices/native-chat-provider-frame-summary'
 import {
   FoldedToolResultSources,
   type NativeChatOrphanOrigin
@@ -52,10 +53,11 @@ function isBackgroundTaskMessage(message: NativeChatMessage): boolean {
   return message.blocks.some(isBackgroundTaskBlock)
 }
 
-/** Invisible stored events cannot split runs; plan updates do because desktop renders their task list in place. */
+/** Invisible stored events cannot split runs; plan updates do because desktop renders their task list in place, and a reply boundary does so a wakeup's calls stay out of the earlier reply. */
 export function isUndrawnProviderFrameMessage(message: NativeChatMessage): boolean {
   return (
     isWordlessProviderFrameMessage(message) &&
+    !isAgentSessionReplyBoundary(message) &&
     !message.blocks.some(
       (block) =>
         block.type === 'text' &&

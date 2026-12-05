@@ -1,14 +1,15 @@
 import { defineMethod } from '../../core'
-import { MOBILE_PROJECT_SECTIONS_METHOD } from '../../../../../shared/mobile-project-sections-contract'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-inputs-switch'
-import { readMobileProjectSections } from '../../../sidebar-inputs/mobile-project-sections-snapshot'
-import { requireSwitchedOn } from '../../../sidebar-inputs/require-switched-on'
-import { readSidebarProjectCatalog } from '../../../sidebar-inputs/sidebar-project-catalog'
+import { MOBILE_PROJECT_SECTIONS_METHOD } from '../../../../../shared/sidebar-list/catalog/mobile-project-sections-contract'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { readMobileProjectSections } from '../../../sidebar-inputs/catalog/mobile-project-sections-snapshot'
+import { requireSwitchedOn } from '../../../construction/require-sidebar-inputs-enabled'
+import { readSidebarProjectCatalog } from '../../../sidebar-inputs/catalog/sidebar-project-catalog'
 
 export const MOBILE_PROJECT_SECTIONS_METHODS = [
   defineMethod({
     name: MOBILE_PROJECT_SECTIONS_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     // Switch point: for a page that predates the feed's projectCatalog domain, main's own catalog.
     handler: (_params, { runtime }) =>

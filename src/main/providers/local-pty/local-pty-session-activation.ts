@@ -1,5 +1,5 @@
 import { ptyForegroundGroupReader } from '../../pty/process-retirement/pty-master-foreground-observation'
-import { createGitBashConsoleCapacityDetector } from '../../../shared/git-bash-console-capacity'
+import { createGitBashConsoleCapacityDetector } from '../../../shared/terminal/pty/lifecycle/git-bash-console-capacity'
 import { withInitialOutputDiagnostic } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 
 import type * as pty from 'node-pty'
@@ -9,14 +9,15 @@ import {
   claimShellLifecycleStateFile,
   releaseShellLifecycleStateFile
 } from '../../managed-shell-lifecycle-state-file'
-import { isBracketedPasteSafeShell } from '../../../shared/startup-command-submission'
+import { isBracketedPasteSafeShell } from '../../../shared/shell/launch/startup-command-submission'
 import {
   discardStagedStartupCommand,
   stageStartupCommand,
   startupStagingFailureNotice,
   type StartupCommandStaging
-} from '../../../shared/startup-command-staging'
+} from '../../../shared/shell/launch/startup-command-staging'
 import { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
+import { agentSuppressesOscColorQueryReplies } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import type { PtyIngressEmission } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import { resolvePtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import {
@@ -24,7 +25,7 @@ import {
   resolveProcessExitCause
 } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
-import { getAgentForegroundContextPaths } from '../agent-foreground-context-paths'
+import { getAgentForegroundContextPaths } from '../foreground/context-paths'
 import { getSpawnedShellName } from './local-pty-launch-context'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
@@ -52,12 +53,12 @@ import {
   ptyWslGuestRootById,
   startupIngressByPty
 } from './local-pty-provider-state'
-import { createWslGuestRootObserver } from '../../../shared/wsl-guest-root-marker'
+import { createWslGuestRootObserver } from '../../../shared/shell/wsl/wsl-guest-root-marker'
 import { createLocalPtyShellReadinessSession } from './local-pty-shell-readiness-session'
 import { destroyPtyProcess, createPtyPhysicalExit } from './local-pty-termination'
 import { writeStartupCommandWhenShellReady } from './local-pty-shell-ready-startup-command'
-import type { PtySpawnOptions } from '../pty-provider-contract'
-import type { PtySpawnResult } from '../pty-spawn-result'
+import type { PtySpawnOptions } from '../pty/provider-contract'
+import type { PtySpawnResult } from '../pty/spawn-result'
 
 export function activateLocalPtySession(args: {
   id: string
@@ -139,14 +140,24 @@ export function activateLocalPtySession(args: {
   })
   const initialOutput =
     ownerBackend === 'windows-conpty' ? createGitBashConsoleCapacityDetector(4096) : null
+  const fencedProc: pty.IPty & {
+    fencedWrite?: (expectedFgPgid: number, data: string) => void
+  } = proc
   const startupIngress = new PtyStartupIngress({
     ...(spawn.startupIngress ? { intent: spawn.startupIngress } : {}),
+    suppressColorQueryReplies: agentSuppressesOscColorQueryReplies(spawn.launchAgent),
     ownerBackend,
     readForegroundGroup: ptyForegroundGroupReader(proc),
     write: (data) => proc.write(data),
+    ...(typeof fencedProc.fencedWrite === 'function'
+      ? { fencedWrite: (fgPgid: number, data: string) => fencedProc.fencedWrite?.(fgPgid, data) }
+      : {}),
     onEmission: emitIngressData
   })
   startupIngressByPty.set(id, startupIngress)
+  if (spawn.startupNotice && spawn.command) {
+    startupIngress.accept(spawn.startupNotice)
+  }
 
   const readiness = createLocalPtyShellReadinessSession({
     id,

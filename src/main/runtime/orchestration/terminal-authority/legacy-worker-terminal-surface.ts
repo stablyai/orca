@@ -1,9 +1,9 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type {
   RuntimeTerminalOrphanAdoptionRequest,
   RuntimeTerminalOrphanAdoptionResult
-} from '../../../../shared/runtime-terminal-contracts'
+} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import { resolveTerminalSessionWorktreeId } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { LegacyWorkerTerminalRecoveryPlan } from './release/orchestration-legacy-worker-terminal-recovery'
@@ -20,7 +20,9 @@ import { OrcaRuntimeWithRestoredTerminalPlacement } from '../../workspaces/persi
 export abstract class LegacyWorkerTerminalSurface extends OrcaRuntimeWithRestoredTerminalPlacement {
   protected abstract rebuildLeafPtyIndex(): void
 
-  protected abstract getWorkspaceSessionHostIdForWorktree(worktreeId: string): ExecutionHostId
+  protected abstract getWorkspaceSessionHostIdForWorktree(
+    worktreeId: string
+  ): WorkspaceSessionPartitionId
 
   protected abstract getTerminalTopologyRevision(worktreeId: string): number
 
@@ -31,7 +33,8 @@ export abstract class LegacyWorkerTerminalSurface extends OrcaRuntimeWithRestore
   protected abstract adoptTerminalOrphansFromInventoryUnderMutation(
     request: RuntimeTerminalOrphanAdoptionRequest,
     workspace: TerminalWorkspaceLaunchScope,
-    inventory: PtyControllerInventory
+    inventory: PtyControllerInventory,
+    claimant?: 'client' | 'host'
   ): Promise<RuntimeTerminalOrphanAdoptionResult>
 
   protected rollbackLegacyWorkerTerminalSurface(
@@ -77,6 +80,17 @@ export abstract class LegacyWorkerTerminalSurface extends OrcaRuntimeWithRestore
     }
     if (pty && this.paneOfPty(pty).tabId === candidate.tabId) {
       forgetPtySurface(this.terminalIdentity, pty)
+    }
+    // Why: an exit this run never saw leaves the pane's restored hook row holding the conversation;
+    // a newer terminal already in the pane owns that row.
+    const paneTakenOver =
+      (leaf?.ptyId && leaf.ptyId !== candidate.ptyId) ||
+      [...this.ptysById.values()].some(
+        (other) =>
+          other.ptyId !== candidate.ptyId && this.paneOfPty(other).paneKey === candidate.paneKey
+      )
+    if (!paneTakenOver) {
+      this.reconcileAgentStatusForEndedProcessFn?.([candidate.paneKey])
     }
     this.notifier?.resolveLegacyWorkerTerminalRecovery?.(
       candidate.paneKey,

@@ -3,23 +3,23 @@ import {
   MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE,
   MOBILE_DICTATION_PCM_SAMPLE_RATE
 } from './mobile-dictation-pending-audio-budget'
-import { bytesToBase64 } from './mobile-dictation-session-state'
+import { encodeBase64Bytes } from '../transport/encryption/base64-byte-codec'
 import { dictationAudioChunkSend } from '../dictation/mobile-dictation-operations'
-import { MOBILE_DICTATION_RECONNECT_GRACE_MS } from '../../../src/shared/rpc-contract/speech-params'
+import { MOBILE_DICTATION_RECONNECT_GRACE_MS } from '../../../src/shared/rpc-contract/speech/speech-params'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { rpcPayloadMember } from '../transport/rpc/rpc-reader-payload'
 import { waitForRpcClientReconnected } from '../transport/rpc/rpc-client-reconnect-wait'
 import { probeLivenessWhileWaiting } from '../transport/rpc/rpc-liveness-probe-while-waiting'
-import '../transport/connection/stable-logical-rpc-client'
 import { isLogicalClientCutoverError } from '../transport/connection/logical-client-cutover-error'
 import { isLogicalClientSuspendedError } from '../transport/connection/logical-client-suspended-error'
 import { dictationSessionErrorMessage } from '../dictation/mobile-dictation-setup'
 import type {
   DictationCapture,
   DictationCaptureChunk
-} from '../platform/dictation-capture-contract'
+} from '../platform/audio-capture/dictation-capture-contract'
 import type { MobileDictationPendingAudioBudget } from './mobile-dictation-pending-audio-budget'
 import type { MobileDictationHeldAudio } from './mobile-dictation-held-audio'
+import type { MobileDictationRecording } from './mobile-dictation-recording'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileDictationRun } from './mobile-dictation-engine-run'
 
@@ -35,7 +35,7 @@ type MobileDictationAudioChunkQueue = {
   stopAtAudioLimit: () => void
 }
 
-// Holding: the microphone runs from the tap while the host's start reply is pending, or for a whole on-device dictation.
+// Holding: the microphone runs from the tap while the host's start reply is pending, or while a replay's host start is.
 export type MobileDictationAudioPhase = 'closed' | 'holding' | 'sending'
 
 // Newer hosts report the text so far: shown while speaking, and handed over by a failure instead of dropped.
@@ -122,6 +122,7 @@ export function useMobileDictationAudioChunks(capture: DictationCapture, run: Mo
       failActiveDictation: run.failActiveDictation,
       transcriptSoFar: run.keptTranscript,
       heldAudio: run.heldAudio.current,
+      recording: run.recording.current,
       // Like desktop: stop as the user would, so what the host kept is transcribed and inserted.
       stopAtAudioLimit: () => {
         if (run.status.current === 'recording') {
@@ -142,7 +143,7 @@ export function subscribeMobileDictationAudioChunks(
     getActiveId: () => string | null
     audioPhase: () => MobileDictationAudioPhase
   },
-  queue: Omit<MobileDictationAudioChunkQueue, 'isActive'>
+  queue: Omit<MobileDictationAudioChunkQueue, 'isActive'> & { recording: MobileDictationRecording }
 ): { remove: () => void; sendHeld: () => void } {
   // Reuse wiring on the microphone hot path instead of allocating per chunk.
   const chunkQueue = { ...queue, isActive: (id: string) => source.getActiveId() === id }
@@ -159,11 +160,15 @@ export function subscribeMobileDictationAudioChunks(
   }
   const subscription = capture.onChunk((chunk) => {
     const dictationId = source.getActiveId()
-    const phase = source.audioPhase()
-    if (!dictationId || phase === 'closed') {
+    if (!dictationId) {
       return
     }
-    // An on-device dictation holds its audio with no computer at all.
+    // Kept whatever the phase, so a phone's failure or a failed send can play it to the computer again.
+    queue.recording.keep(chunk)
+    const phase = source.audioPhase()
+    if (phase === 'closed') {
+      return
+    }
     if (phase === 'holding') {
       queue.heldAudio.hold(chunk)
       return
@@ -258,7 +263,7 @@ async function sendAudioChunk(
 ): Promise<void> {
   const params = {
     dictationId,
-    audioBase64: bytesToBase64(bytes),
+    audioBase64: encodeBase64Bytes(bytes),
     sampleRate: MOBILE_DICTATION_PCM_SAMPLE_RATE,
     seq: queue.pendingAudioBudget.nextSeq(bytes.byteLength)
   }

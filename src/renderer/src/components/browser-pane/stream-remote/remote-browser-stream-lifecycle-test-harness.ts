@@ -3,6 +3,14 @@ import { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
 import type { RemoteBrowserPageHandle, RemoteBrowserRpcCall } from './remote-browser-page-session'
 import type { RemoteBrowserScreencastSubscribe } from './remote-browser-screencast-subscription'
 import type { RemoteBrowserViewportSize } from './remote-browser-stream-tokens'
+import type { RemoteBrowserStreamLifecycleDeps } from './remote-browser-stream-lifecycle-deps'
+import {
+  createGate,
+  rpcError,
+  type DialogAsk,
+  type FakeScreencastStream,
+  type Gate
+} from './remote-browser-stream-lifecycle-test-support'
 import {
   canReconnectRemoteBrowserStream,
   isRemoteBrowserStreamBusy,
@@ -10,43 +18,20 @@ import {
   type RemoteBrowserStreamStatus
 } from './remote-browser-stream-status'
 
-export type Gate = {
-  wait: Promise<void>
-  release: () => void
-  fail: (error: unknown) => void
-}
+export {
+  createGate,
+  rpcError,
+  type DialogAsk,
+  type FakeScreencastStream,
+  type Gate
+} from './remote-browser-stream-lifecycle-test-support'
 
-export function createGate(): Gate {
-  let release!: () => void
-  let fail!: (error: unknown) => void
-  const wait = new Promise<void>((resolve, reject) => {
-    release = () => resolve()
-    fail = (error: unknown) => reject(error)
-  })
-  // Why: the gate is released by the test, not by this tick; an unhandled rejection would fail the run.
-  wait.catch(() => {})
-  return { wait, release, fail }
-}
-
-export type FakeScreencastStream = {
-  pageId: string
-  params: unknown
-  viewportWidth: number | undefined
-  unsubscribeCount: number
-  emitReady: () => void
-  emitEnd: () => void
-  emitStreamError: (message: string) => void
-  emitMalformedSuccess: () => void
-  emitResponseFailure: (code: string, message: string) => void
-  emitTransportError: (code: string, message: string) => void
-  emitClose: () => void
-}
-
-export function rpcError(code: string, message: string): Error {
-  return Object.assign(new Error(message), { code })
-}
-
-export function createHarness() {
+/** `transport` replaces the fake host calls, e.g. with a real dispatcher; the fakes stay the default. */
+export function createHarness(
+  transport: Partial<
+    Pick<RemoteBrowserStreamLifecycleDeps, 'callRpc' | 'subscribeScreencast' | 'supportsScreencast'>
+  > = {}
+) {
   const identity = {
     mounted: true,
     active: true,
@@ -59,10 +44,14 @@ export function createHarness() {
   const closedPages: (string | null)[] = []
   const streams: FakeScreencastStream[] = []
   const rpcLog: string[] = []
+  const syncViewportLog: string[] = []
+  const rpcParams = new Map<string, unknown>()
+  const dialogAsks: DialogAsk[] = []
 
   let capabilities: string[] = ['browser.screencast.v1']
   let storedHandle: RemoteBrowserPageHandle | null = null
   let viewportSize: RemoteBrowserViewportSize | null = { width: 800, height: 600 }
+  let trySendBinaryResult = true
   let statusGate: Gate | null = null
   let viewportGate: Gate | null = null
   let tabShowGate: Gate | null = null
@@ -75,6 +64,7 @@ export function createHarness() {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake answers each method with the reply shape its caller reads.
   const callRpc = (async (_target: unknown, method: string, params?: { page?: string }) => {
     rpcLog.push(method)
+    rpcParams.set(method, params)
     if (method === 'status.get') {
       if (statusGate) {
         const gate = statusGate
@@ -133,13 +123,23 @@ export function createHarness() {
       params: args.params,
       viewportWidth: params.viewportWidth,
       unsubscribeCount: 0,
-      emitReady: () =>
+      sentBinary: [],
+      emitReady: (extra) =>
         respond({
           type: 'ready',
           subscriptionId: 'sub-1',
           browserPageId: params.page,
           format: 'jpeg',
-          tab: { url: 'https://example.test/', title: 'Example' }
+          tab: { url: 'https://example.test/', title: 'Example' },
+          ...extra
+        }),
+      emitFrame: (bytes) => callbacks.onBinary?.(bytes),
+      emitViewportUpdated: (viewport) => respond({ type: 'viewportUpdated', ...viewport }),
+      emitViewportUpdateFailed: (message, requestId) =>
+        respond({
+          type: 'viewportUpdateFailed',
+          message,
+          ...(requestId !== undefined ? { requestId } : {})
         }),
       emitEnd: () => respond({ type: 'end', subscriptionId: 'sub-1' }),
       emitStreamError: (message) => respond({ type: 'error', message }),
@@ -152,12 +152,21 @@ export function createHarness() {
           _meta: { runtimeId: 'runtime-1' }
         }),
       emitTransportError: (code, message) => callbacks.onError?.({ code, message }),
-      emitClose: () => callbacks.onClose?.()
+      emitClose: () => callbacks.onClose?.(),
+      emitDialog: (dialogType, message) => respond({ type: 'dialog', dialogType, message }),
+      emitDialogClosed: () => respond({ type: 'dialogClosed' })
     }
     streams.push(stream)
     return {
       unsubscribe: () => {
         stream.unsubscribeCount += 1
+      },
+      sendBinary: (bytes) => {
+        stream.sentBinary.push(bytes)
+      },
+      trySendBinary: (bytes) => {
+        stream.sentBinary.push(bytes)
+        return Promise.resolve(trySendBinaryResult)
       }
     }
   }
@@ -170,9 +179,11 @@ export function createHarness() {
       getEnvironmentId: () => identity.environmentId,
       browserPageExists: () => identity.pageExists
     },
-    callRpc,
-    subscribeScreencast,
+    callRpc: transport.callRpc ?? callRpc,
+    subscribeScreencast: transport.subscribeScreencast ?? subscribeScreencast,
+    supportsScreencast: transport.supportsScreencast,
     getWorktreeSelector: () => 'worktree:wt-1',
+    readCurrentObservation: () => [],
     getCurrentUrl: () => 'https://example.test/',
     readStoredHandle: () => storedHandle,
     writeStoredHandle: (handle) => {
@@ -192,11 +203,22 @@ export function createHarness() {
       return viewportSize
     },
     readViewportSize: () => viewportSize,
-    syncViewport: async () => {},
+    syncViewport: async (pageId) => {
+      syncViewportLog.push(pageId)
+    },
+    askJavaScriptDialog: (dialog, signal) =>
+      new Promise((answer) => dialogAsks.push({ dialog, signal, answer })),
+    askPagePrompt: () => new Promise(() => {}),
+    openExternalAppLink: async () => false,
+    reportPagePromptFailed: () => {},
+    pickFiles: async () => [],
+    stageFilesOnHost: async () => [],
+    reportFilesNotDelivered: () => {},
     getDeviceScaleFactor: () => 1,
     setStatus: (status) => statusLog.push(status),
     clearFrame: () => {},
-    handleFrameBytes: () => {}
+    handleFrameBytes: () => {},
+    viewerEvents: { onPointer: () => {}, onAgentCursor: () => {}, onDriver: () => {} }
   })
 
   return {
@@ -207,6 +229,15 @@ export function createHarness() {
     closedPages,
     streams,
     rpcLog,
+    syncViewportLog,
+    dialogAsks,
+    rpcParams: (method: string): unknown => rpcParams.get(method),
+    get storedHandle(): RemoteBrowserPageHandle | null {
+      return storedHandle
+    },
+    seedStoredHandle: (handle: RemoteBrowserPageHandle | null) => {
+      storedHandle = handle
+    },
     get subscribeAttempts(): number {
       return subscribeAttempts
     },
@@ -232,6 +263,9 @@ export function createHarness() {
     },
     setViewportSize: (next: RemoteBrowserViewportSize | null) => {
       viewportSize = next
+    },
+    setTrySendBinaryResult: (next: boolean) => {
+      trySendBinaryResult = next
     },
     queueSubscribeError: (error: unknown) => {
       subscribeErrorQueue.push(error)

@@ -1,4 +1,4 @@
-import { CancelUsageLimitContinueParams } from '../../../../../../shared/rpc-contract/usage-limit-continue-params'
+import { CancelUsageLimitContinueParams } from '../../../../../../shared/rpc-contract/structured-agent-session/usage-limit-continue-params'
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 
@@ -6,6 +6,7 @@ export const STRUCTURED_AGENT_SESSION_USAGE_LIMIT_CONTINUE_METHODS = [
   defineMethod({
     name: 'agentSession.cancelUsageLimitContinue',
     permission: 'workspace',
+    share: 'not-shared',
     params: CancelUsageLimitContinueParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)

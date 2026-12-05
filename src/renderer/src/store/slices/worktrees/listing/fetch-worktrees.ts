@@ -1,33 +1,52 @@
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { DirectSshWorktreeFetchOptions, WorktreeFetchOptions } from './worktree-fetch-options'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { HostQualifiedDetectedWorktreeResult } from '../../../../../../shared/detected-worktree-provider-contract'
+import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
+import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
+import type { HostQualifiedDetectedWorktreeResult } from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import { isStaleWorktreeCatalogPublication } from './worktree-catalog-version-state'
 import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host'
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { findRepoForHost } from '../../../repos/repo-host-identity'
+import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { listDetectedWorktreesForRepoCoalesced } from './detected-worktree-refresh'
-import { staleDetectedWorktreeProviderResult } from './detected-worktree-refresh-admission'
 import {
-  getKnownWorktreeIdsForPurge,
-  getProjectHostSetupForRepoHost,
-  repoHostId
-} from './worktree-host-ownership'
+  staleDetectedWorktreeProviderResult,
+  worktreeListingRefusal,
+  type WorktreeListingMergeOutcome
+} from './detected-worktree-refresh-admission'
+import { getProjectHostSetupForRepoHost, repoHostId } from './worktree-host-ownership'
+import { getKnownWorktreeIdsForPurge } from './worktree-purge-ids'
 import { fetchKnownSshWorktreesForRepo } from './known-ssh-worktree-fetch'
 import { mergeFetchedWorktrees } from './fetched-worktree-merge'
+import { listingMetadataCoverage } from './workspace-metadata-coverage'
 import { notifyRuntimeScopeForbiddenIfNeeded } from './runtime-scope-forbidden-toast'
 import { refreshRemoteWorktreeLineageBestEffort } from '../metadata/worktree-lineage-refresh'
-import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '../../../workspaces/catalog/workspace-record-fields'
 
 export function createFetchWorktrees(
   set: WorktreeSliceSet,
   get: WorktreeSliceGet
 ): WorktreeSlice['fetchWorktrees'] {
+  // One shared scan result merges once while the repo's slices are still the ones it published.
+  const appliedListings = new WeakMap<
+    DetectedWorktreeListResult,
+    {
+      hostId: ExecutionHostId
+      setup: ProjectHostSetup | undefined
+      worktrees: Worktree[] | undefined
+      detectedWorktrees: DetectedWorktreeListResult | undefined
+    }
+  >()
   // Why declared overloads: the slice type is an overload pair, and a declaration carries it
   // without asserting the implementation into shape.
   function fetchWorktrees(
@@ -51,6 +70,8 @@ export function createFetchWorktrees(
     try {
       const ownerState = get()
       const requestStartedWorktrees = selectWorktreesByRepo(ownerState)[repoId]
+      const requestStartedDetectedWorktrees =
+        selectDetectedWorktreesByRepo(ownerState)[repoId]?.worktrees
       const repoOwners = ownerState.repos.filter((repo) => repo.id === repoId)
       const ownerWasMissingAtStart = repoOwners.length === 0
       const hasLocalOwner = repoOwners.some(
@@ -80,14 +101,24 @@ export function createFetchWorktrees(
         }
         return false
       }
+      const repoKind = repoOwner ? getRepoKind(repoOwner) : undefined
       const refresh = await listDetectedWorktreesForRepoCoalesced(repoId, {
         executionHostId: hostId,
+        repoKind,
         requireAuthoritative: options?.requireAuthoritative,
         directSshAuthority,
         connectionId: repoOwner?.connectionId,
         knownWorktreeIds: getKnownWorktreeIdsForPurge(ownerState, repoId, hostId),
         isStaleCatalogPublication: (result) =>
-          isStaleWorktreeCatalogPublication(get(), repoId, hostId, result.catalogVersion)
+          isStaleWorktreeCatalogPublication(
+            get(),
+            repoId,
+            hostId,
+            result.catalogVersion,
+            result.repoKind ?? repoKind,
+            ownerWasMissingAtStart
+          ),
+        ...(options?.forceFresh ? { forceFresh: true } : {})
       })
       if (refresh.status !== 'admitted') {
         return directCallerAuthority ? refresh.providerResult : false
@@ -95,18 +126,50 @@ export function createFetchWorktrees(
       if (options?.requireAuthoritative && !refresh.result.authoritative) {
         return directCallerAuthority ? (refresh.providerResult ?? false) : false
       }
-      const outcome = mergeFetchedWorktrees(set, get, {
-        repoId,
-        hostId,
-        ownerWasMissingAtStart,
-        missingDirectSshOwnerReposSnapshot:
-          ownerWasMissingAtStart && options?.executionHostId === hostId
-            ? ownerState.repos
-            : undefined,
-        requestStartedWorktrees,
-        setup,
-        refresh
-      })
+      const missingOwnerRepos =
+        ownerWasMissingAtStart && options?.executionHostId === hostId ? ownerState.repos : undefined
+      const current = get()
+      const applied = appliedListings.get(refresh.result)
+      let outcome: WorktreeListingMergeOutcome
+      if (
+        applied?.hostId === hostId &&
+        applied.setup === setup &&
+        applied.worktrees === selectWorktreesByRepo(current)[repoId] &&
+        applied.detectedWorktrees === selectDetectedWorktreesByRepo(current)[repoId]
+      ) {
+        // The fence still runs: a disconnect or newer catalog between waiters must be honored.
+        outcome =
+          worktreeListingRefusal(
+            current,
+            refresh,
+            repoId,
+            hostId,
+            ownerWasMissingAtStart &&
+              (!refresh.directSshAuthority || current.repos === missingOwnerRepos)
+          ) ?? 'applied'
+      } else {
+        const metadata = listingMetadataCoverage(current, repoId, hostId, refresh)
+        outcome = mergeFetchedWorktrees(set, get, {
+          repoId,
+          hostId,
+          ownerWasMissingAtStart,
+          missingDirectSshOwnerReposSnapshot: missingOwnerRepos,
+          requestStartedWorktrees,
+          requestStartedDetectedWorktrees,
+          setup,
+          refresh: metadata.refresh
+        })
+        if (outcome === 'applied') {
+          const published = get()
+          appliedListings.set(refresh.result, {
+            hostId,
+            setup,
+            worktrees: selectWorktreesByRepo(published)[repoId],
+            detectedWorktrees: selectDetectedWorktreesByRepo(published)[repoId]
+          })
+          metadata.settle((id, fetchOptions) => get().fetchWorktrees(id, fetchOptions))
+        }
+      }
       switch (outcome) {
         case 'applied':
           break

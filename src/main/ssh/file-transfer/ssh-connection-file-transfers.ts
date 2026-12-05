@@ -1,16 +1,12 @@
 import type { SFTPWrapper } from 'ssh2'
-import type { SshTarget } from '../../../shared/ssh-types'
-import type { FileUploadSession } from '../../providers/filesystem-provider-contract'
-import {
-  resolveSftpTransferPathIfMapped,
-  type SftpNamespacePathMapping
-} from './sftp/sftp-namespace-resolution'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { FileUploadSession } from '../../providers/filesystem/provider-contract'
+import { resolveSftpTransferPathIfMapped } from './sftp/sftp-namespace-resolution'
 import {
   createLinkedSshFileTransferSignal,
   raceSftpFileTransferWithAbort,
   sftpSessionClosedError
 } from './ssh-file-transfer-abort'
-import type { RemoteHostPlatform } from '../remote-host/ssh-remote-platform'
 import {
   downloadFileViaSystemSsh,
   uploadFileViaSystemSsh,
@@ -21,12 +17,9 @@ import {
   writeFileViaSystemSsh
 } from '../system-transport/file-transfer/system-ssh-file-transfer'
 import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
+import type { SshRemoteFileOptions } from './ssh-remote-file-options'
 
-export type SshRemoteFileOptions = {
-  hostPlatform?: RemoteHostPlatform
-  // Only uploadDirectory and writeFile honor this, and only on the non-Windows ssh2 branch.
-  sftpNamespace?: SftpNamespacePathMapping
-}
+export type { SshRemoteFileOptions }
 
 /** What a transfer reads from its connection; getters so each read sees the live transport. */
 export type SshFileTransferHost = {
@@ -66,7 +59,7 @@ export async function downloadSshFile(
   if (!host.usesSystemSshTransport()) {
     const sftp = await host.sftp()
     try {
-      const { fastGetViaSftp } = await import('../../providers/ssh-filesystem-provider-sftp')
+      const { fastGetViaSftp } = await import('./sftp/sftp-download')
       await fastGetViaSftp(sftp, remotePath, localPath)
     } finally {
       sftp.end()

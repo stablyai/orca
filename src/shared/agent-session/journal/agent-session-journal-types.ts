@@ -1,26 +1,28 @@
+import type { AgentJournalBotMessageFields } from './agent-journal-bot-message-fields'
+import type { AgentJournalTypedBy } from './agent-journal-typed-by'
+import type { AgentJournalStatusItemFields } from './agent-journal-status-item-fields'
+import type {
+  AgentJournalApprovalMatchedAskRule,
+  AgentJournalApprovalSubject
+} from './agent-session-journal-approval-subject'
 import type { AgentJournalCursor, AgentJournalItemIdentity } from './agent-session-journal-identity'
 import type { AgentJournalTurnScope } from './agent-session-journal-turn-scope'
-import type { AgentSessionProviderContextBoundary } from '../agent-session-provider-context'
+import type { AgentJournalTurnLifecycle } from './agent-journal-turn-lifecycle'
 // Persist/republish plain JSON only. Append-only rows are upcast on read, never rewritten;
 // unreadable versions/kinds must refuse writes rather than be skipped or compacted away.
 
 import type { UnreadAgentSessionFailureFact } from '../failures/agent-session-failure'
 import type { AgentSessionFailureRowWords } from '../failures/agent-session-failure-words'
-import type { AgentSessionQuestionAnswer } from '../agent-session-question-answer'
-import type { AgentJournalTurnOutcome } from '../../agent-status/lifecycle/agent-turn-outcome'
+import type { AgentSessionQuestionAnswer } from '../requests/prompts/agent-session-question-answer'
 import type { NativeChatToolMetadata } from '../../native-chat/tools/native-chat-tool-identity'
-import type { AgentSessionContextUsage } from '../agent-session-context-usage'
 import type { NativeChatBlock, NativeChatRole } from '../../native-chat/native-chat-types'
-import type { AgentMessageSource } from '../agent-session-message-source'
-import type { AgentSessionExecutionOptions } from '../options/agent-session-execution-options'
-import type {
-  AgentJournalAgentHandoffItem,
-  AgentJournalAgentStartItem
-} from './agent-journal-creation-facts'
+import type { AgentMessageSource } from './agent-session-message-source'
+import type { AgentSessionExecutionOptions } from '../options/protocol/agent-session-execution-options'
+import type { AgentJournalOrcaCardItem } from '../../agent-journal-orca-card-items'
 export type {
   AgentJournalAgentHandoffItem,
   AgentJournalAgentStartItem
-} from './agent-journal-creation-facts'
+} from '../../agent-journal-orca-card-items'
 
 /** Bump only alongside a read-time upcaster in `journal-row-schema.ts`. */
 /** v3 introduced turn items; other rows stay v2. The first v3 row stops older hosts writing (read-only on released builds, failed load here) rather than allowing truncation. */
@@ -73,19 +75,21 @@ export type AgentJournalMessageItem = {
   sentAs?: AgentJournalMessageSendMode
   /** Present on a conversation command the user sent, such as `/compact`. The text is what the
    *  user typed; this names the command and its instructions so no reader parses it. Open like
-   *  `sentAs`. */
-  command?: { name: string; instructions?: string }
+   *  `sentAs`. `idle`: Orca sent it itself to compact an idle chat. */
+  command?: { name: string; instructions?: string; idle?: true }
   /** The skills the user picked from the menu for this message, by the file the agent selects
    *  each by. The text still carries each `$name`; agents that select by name ignore this. */
   skills?: AgentJournalSkillRef[]
   /** Present on a message another agent sent through Orca; absent, the person's. Host-written,
    *  outside every fingerprint, never sent to the provider. */
   from?: AgentMessageSource
+  /** Where a sent message was typed, from its transport; host-written like `from`. */
+  typedBy?: AgentJournalTypedBy
   /** Reasoning rows only: absence means unknown, never live. observedAt marks the start. */
   state?: AgentJournalMessageState
   /** Host-observed message/turn/stream end; absent for history or crash recovery without a live end, so no duration is claimed. */
   completedAt?: number
-}
+} & AgentJournalBotMessageFields
 
 export type AgentJournalToolCallState = 'running' | 'completed' | 'failed'
 
@@ -112,6 +116,8 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
 export type AgentJournalDiffItem = {
   kind: 'diff'
   path: string
+  /** Every changed file when `path` is a count ("2 files"); absent from older hosts. */
+  paths?: string[]
   patch: AgentJournalBoundedPayload
 }
 
@@ -126,6 +132,8 @@ export type AgentJournalResolution = {
   selectedOptionId: string | null
   /** Question answers. Absent on approvals and on rows written before hosts recorded it. */
   answers?: AgentSessionQuestionAnswer[]
+  /** The person's words sent with a decline, which reached the agent as its reason. */
+  feedback?: string
   /** Opaque client identity of the resolver, for "answered on <device>". */
   resolvedBy: string | null
   /** Read-time device description; never written back into the journal. */
@@ -133,10 +141,27 @@ export type AgentJournalResolution = {
   resolvedAt: number | null
 }
 
+export const AGENT_JOURNAL_PROMPT_INTENTS = [
+  'allow_once',
+  'allow_always',
+  'reject_once',
+  'reject_always'
+] as const
+/** What choosing an approval option means, set by the provider adapter that knows its own options. */
+export type AgentJournalPromptIntent = (typeof AGENT_JOURNAL_PROMPT_INTENTS)[number]
+
+export function isAgentJournalPromptIntent(value: unknown): value is AgentJournalPromptIntent {
+  return AGENT_JOURNAL_PROMPT_INTENTS.some((intent) => intent === value)
+}
+
 export type AgentJournalPromptOption = {
   id: string
   label: string
   description?: string
+  /** A block the user compares before choosing (a mockup or snippet), shown as plain monospace text. */
+  preview?: string
+  /** Approvals only; absent when the option neither grants nor refuses this one call (a stop). */
+  intent?: AgentJournalPromptIntent
 }
 
 export type AgentJournalFreeTextInput = {
@@ -144,6 +169,8 @@ export type AgentJournalFreeTextInput = {
   multiline?: boolean
   initialValue?: string
   placeholder?: string
+  /** The agent checks the text against a type (a number, a date), so no file lines may join it. */
+  typedValue?: true
 }
 
 export type AgentJournalQuestion = {
@@ -155,42 +182,34 @@ export type AgentJournalQuestion = {
   /** Present when the provider accepts an answer outside the offered options. */
   freeTextQuestionId?: string
   freeTextInput?: AgentJournalFreeTextInput
+  /** The provider takes a reply that leaves this question unanswered. Absent from older hosts, whose
+   *  questions must all be answered. */
+  skippable?: true
 }
 
-export type AgentJournalApprovalMatchedAskRule = {
-  source: string
-  toolName: string
-  ruleContent?: string
-}
-
-export type AgentJournalPlanApprovalSubject = {
-  kind: 'plan'
-  text: string
-  filePath?: string
-}
-
-declare const agentJournalUnknownKind: unique symbol
-/** A kind tag this build does not know. Branded, so it never stands in for a known tag. */
-export type AgentJournalUnknownKind = string & { readonly [agentJournalUnknownKind]: true }
-
-/** A subject of a kind a newer Orca wrote: carried as it was, with whatever fields it holds, and
- *  never drawn or approved here. */
-export type AgentJournalUnknownApprovalSubject = { readonly kind: AgentJournalUnknownKind }
-
-/** Open, as the journal schema reads it: narrow with `isPlanApprovalSubject` before reading it. */
-export type AgentJournalApprovalSubject =
-  | AgentJournalPlanApprovalSubject
-  | AgentJournalUnknownApprovalSubject
+export type {
+  AgentJournalApprovalMatchedAskRule,
+  AgentJournalApprovalSubject,
+  AgentJournalPlanApprovalSubject,
+  AgentJournalUrlApprovalSubject,
+  AgentJournalUnknownApprovalSubject,
+  AgentJournalUnknownKind
+} from './agent-session-journal-approval-subject'
 
 export type AgentJournalApprovalItem = {
   kind: 'approval'
   title: string
   displayName?: string
+  /** The tool being asked about, when the provider names one; readers fall back to the title. */
+  toolName?: string
   description?: string
   decisionReason?: string
   blockedPath?: string
   matchedAskRule?: AgentJournalApprovalMatchedAskRule
   subject?: AgentJournalApprovalSubject
+  personOnly?: true
+  /** Its decline (the `reject_once` option) also carries the person's words to the agent. */
+  declineFeedback?: true
   detail: string | null
   options: AgentJournalPromptOption[]
   resolution: AgentJournalResolution
@@ -207,37 +226,11 @@ export type AgentJournalQuestionItem = {
   resolution: AgentJournalResolution
 }
 
-export const AGENT_JOURNAL_TURN_LIFECYCLE_STATES = [
-  'running',
-  'completed',
-  'interrupted',
-  'unverifiable'
-] as const
-export type AgentJournalTurnLifecycleState = (typeof AGENT_JOURNAL_TURN_LIFECYCLE_STATES)[number]
-
-export type AgentJournalTurnLifecycle = {
-  turnId: string
-  state: AgentJournalTurnLifecycleState
-  /** Absent/unrecognized verdict means unknown, never success. completed alone proves nothing: provider API errors also finish turns. */
-  outcome?: AgentJournalTurnOutcome
-  /** Journal key of the user item that opened the turn. A lifecycle row may key
-   *  itself when provider output opened a turn with no user item; absent means
-   *  an older host. */
-  userItemId?: string
-  startedAt?: number
-  /** Host clock at the send that opened this turn, when one is known. `startedAt`
-   *  remains the provider turn-open instant and is never rewritten. */
-  requestedAt?: number
-  completedAt?: number
-  /** The provider's own measured turn duration, preferred over the host interval. */
-  durationMs?: number
-  /** What the provider said about its context window during or after this turn.
-   *  Usually written by a later revision, since the provider answers after the end. */
-  contextUsage?: AgentSessionContextUsage
-  /** On a turn a conversation command opened: the provider turn that carried out the command,
-   *  once the provider opened one. Nothing else re-derives it after the command settles. */
-  providerTurnId?: string
-}
+export {
+  AGENT_JOURNAL_TURN_LIFECYCLE_STATES,
+  type AgentJournalTurnLifecycle,
+  type AgentJournalTurnLifecycleState
+} from './agent-journal-turn-lifecycle'
 
 /** Provider thread-goal lifecycle. Open like other persisted vocabularies: a
  *  status a newer provider reports must not turn a row malformed. */
@@ -268,32 +261,6 @@ export type AgentJournalThreadGoalState =
   | { state: 'set'; goal: AgentJournalThreadGoal }
   | { state: 'cleared' }
 
-type AgentJournalStatusItemFields = {
-  kind: 'status'
-  /** Optional display hints; unknown values retain the ordinary text fallback. */
-  presentation?: string
-  contextClear?: AgentSessionProviderContextBoundary
-  tone?: string
-  /** Legacy carrier of a turn record: written by hosts before v3, and published
-   *  to clients that predate the `turn` item. New code reads turns through
-   *  `readAgentJournalTurn`, never this field. */
-  turnLifecycle?: AgentJournalTurnLifecycle
-  /** Additive fallback for provider traffic this host cannot model yet. Older
-   *  clients still render `text`; newer clients expose the bounded frame. */
-  providerFrame?: {
-    provider: string
-    kind: string
-    payload: AgentJournalBoundedPayload
-  }
-  /** Present on thread-goal transitions; absent on rows from older hosts. */
-  threadGoal?: AgentJournalThreadGoalState
-  /** On the row about a reply Orca's own stop cut off: why Orca stopped. Its cause is open (a newer
-   *  host may name one this build does not know), so read it with `readAgentSessionOrcaStop`. */
-  orcaStop?: { cause: string }
-  /** On the derived "Forked from" row: the chat this one was forked from. */
-  forkedFrom?: { sessionId: string }
-}
-
 /** A status row that reports no failure; its text is its writer's own. */
 export type AgentJournalPlainStatusItem = AgentJournalStatusItemFields & {
   text: string
@@ -317,8 +284,7 @@ export type AgentJournalStatusItem =
 export type AgentJournalTurnItem = { kind: 'turn' } & AgentJournalTurnLifecycle
 
 export type AgentJournalItemBody =
-  | AgentJournalAgentStartItem
-  | AgentJournalAgentHandoffItem
+  | AgentJournalOrcaCardItem
   | AgentJournalMessageItem
   | AgentJournalToolCallItem
   | AgentJournalDiffItem
@@ -337,7 +303,7 @@ export type AgentJournalProducerLinkage = {
   agentId?: string
   /** The producing agent's own parent. Absent ⇒ its parent is the session root. */
   parentAgentId?: string
-  /** Provider tool-call parent reference, not agent identity: resumes announce a new call. Provenance only; producers read it to recover earlier resolved IDs, readers never join on it. */
+  /** The provider tool call that started this run, which producers and subagent views use only as an optional lookup hint, never as agent identity. */
   providerParentRef?: string
   producerKind?: AgentJournalProducerKind
   /** Which run of the agent, when past the first. Identity answers "which agent";
@@ -420,7 +386,9 @@ export type AgentJournalSubmission = {
   /** On `rejected`: the turn a Codex send was answered into, when that turn ended without taking
    *  it. null: the host recorded that it was answered into no turn, as every other rejection is
    *  (Claude, a queued message taken back before handover, restart recovery). Absent: written
-   *  before this field existed, or not rejected. A stored value this build cannot read is null. */
+   *  before this field existed, or not rejected. A stored value this build cannot read is null.
+   *  On `accepted`: the running turn the send joined, which another send opened; absent when it
+   *  opened its own or the provider did not say. */
   answeredInTurn?: AgentJournalAnsweredTurn | null
   /** Set when crash reconciliation resolved the dispatch, not the provider. A live
    *  `unknown` is a send still outstanding; a recovered one outlived its writer. */
@@ -441,6 +409,7 @@ export type AgentJournalSubmission = {
    *  A restart or a close keeps only a person's Send cut short as a card. The snapshot still
    *  carries it; no released client reads it. */
   origin?: 'client' | 'host'
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Who it is from: the kind of its `AgentSessionMessageSource` ('user' or 'agent'), so a restart
    *  or a close keeps only a person's unsent send as a card. Only the kind: the senders stay on the
    *  card, host-only, and publishing them here would need a strip. A newer build's kind is kept as
@@ -454,7 +423,6 @@ export type AgentJournalSubmission = {
    *  absent on older submissions. The host's alone: clients ignore it. */
   options?: AgentSessionExecutionOptions
 }
-
 /** Durable answer to "did my send land?", keyed by client message id. Only an
  *  `accepted` dispatch mints one, and it outlives the journal tail. */
 export type AgentJournalAcceptanceReceipt = {
@@ -463,7 +431,6 @@ export type AgentJournalAcceptanceReceipt = {
   cursor: AgentJournalCursor
   acceptedAt: number
 }
-
 // ─── Snapshots and cursor resume ────────────────────────────────────────────
 
 export type AgentJournalSnapshot = {
@@ -474,11 +441,9 @@ export type AgentJournalSnapshot = {
 }
 
 /** Every cursor-resume failure forces a clean client snapshot reload. */
-export const AGENT_JOURNAL_RESET_REASONS = [
-  'epoch_changed',
-  'cursor_ahead',
-  'cursor_compacted',
-  'journal_gap',
-  'schema_unreadable'
-] as const
-export type AgentJournalResetReason = (typeof AGENT_JOURNAL_RESET_REASONS)[number]
+export type AgentJournalResetReason =
+  | 'epoch_changed'
+  | 'cursor_ahead'
+  | 'cursor_compacted'
+  | 'journal_gap'
+  | 'schema_unreadable'

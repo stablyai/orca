@@ -1,8 +1,16 @@
+import type { BrowserHostGenerationCounter } from './browser-host-generation-counter'
+import type { BrowserHostLeaseReconnectController } from './browser-host-lease-reconnect'
+import {
+  assertBrowserHostLeaseAdmission,
+  type BrowserHostLeaseHandle,
+  type BrowserHostLeaseState
+} from './browser-host-lease-records'
+import { snapshotBrowserHostPageInventory } from '../reconciliation/browser-host-page-inventory-snapshot'
+
 import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { BrowserHostCommandLedger } from '../commands/browser-host-command-ledger'
 import { BrowserExecutionHostGrantRegistry } from './browser-execution-host-grant-registry'
 import { createBrowserHostFence } from './browser-host-lease-fence'
-import type { BrowserHostLeaseState } from './browser-host-lease-records'
 
 export type BrowserHostLeaseAttachInput = {
   browserHostClientId: string
@@ -15,6 +23,8 @@ export type BrowserHostLeaseAttachInput = {
   pageReconciliationProtocolVersion?: 1
   leaseReconnectProtocolVersion?: 1
   fileChannelProtocolVersion?: 1
+  /** A teammate's computer: it hosts only the pages its own list opens there. */
+  teammate?: boolean
 }
 
 export function assertBrowserHostReconnectNegotiation(input: BrowserHostLeaseAttachInput): void {
@@ -78,7 +88,8 @@ export function createBrowserHostLeaseState(options: {
       ...(input.pageReconciliationProtocolVersion
         ? { pageReconciliationProtocolVersion: 1 as const }
         : {}),
-      ...(input.fileChannelProtocolVersion ? { fileChannelProtocolVersion: 1 as const } : {})
+      ...(input.fileChannelProtocolVersion ? { fileChannelProtocolVersion: 1 as const } : {}),
+      ...(input.teammate ? { teammate: true as const } : {})
     }),
     status: 'active',
     fence: createBrowserHostFence(),
@@ -100,4 +111,47 @@ export function createBrowserHostLeaseState(options: {
     })
   }
   return state
+}
+
+export function attachBrowserHostLease(
+  input: BrowserHostLeaseAttachInput,
+  context: {
+    authorityRuntimeId: string
+    authorityEpoch: string
+    leasesByClientId: Map<string, BrowserHostLeaseState>
+    reconnects: BrowserHostLeaseReconnectController
+    generations: BrowserHostGenerationCounter
+    observeInventory(
+      state: BrowserHostLeaseState,
+      inventory: readonly BrowserClientHostedPageInventory[] | undefined
+    ): void
+    fenceLease(state: BrowserHostLeaseState): void
+  }
+): BrowserHostLeaseHandle {
+  const pageInventory = snapshotBrowserHostPageInventory(input)
+  assertBrowserHostReconnectNegotiation(input)
+  const existing = context.leasesByClientId.get(input.browserHostClientId)
+  if (existing && existing.lease.pairedDeviceId !== input.pairedDeviceId) {
+    throw new Error('browser_host_identity_conflict')
+  }
+  assertBrowserHostLeaseAdmission(context.leasesByClientId.values(), input, existing)
+  const restored = existing ? context.reconnects.restore(existing, input, pageInventory) : undefined
+  if (restored && existing) {
+    context.observeInventory(existing, pageInventory)
+    return restored
+  }
+  const generation = context.generations.take('host')
+  if (existing) {
+    context.fenceLease(existing)
+  }
+  const state = createBrowserHostLeaseState({
+    authorityRuntimeId: context.authorityRuntimeId,
+    authorityEpoch: context.authorityEpoch,
+    generation,
+    input,
+    pageInventory
+  })
+  context.leasesByClientId.set(input.browserHostClientId, state)
+  context.observeInventory(state, pageInventory)
+  return context.reconnects.createHandle(state)
 }

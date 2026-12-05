@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
-import { getShortcutPlatform } from '@/lib/shortcut-platform'
-import type { ContextualTourStepId } from '../../../../shared/contextual-tours'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { getClientHostedBrowserTourViewer } from './client-hosted-browser-tour-viewer'
+import type { ContextualTourStepId } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
 
 export type LocalizedContextualTourStepCopy = {
   title: string
@@ -94,16 +95,6 @@ const LOCALIZED_STEP_COPY: Partial<Record<string, StepCopyThunk>> = {
       'Each worktree gets its own branch, so parallel work stays separate.'
     )
   }),
-  'browser-grab': () => ({
-    title: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.browser.grab.title',
-      'Grab page context for agents'
-    ),
-    body: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.browser.grab.body',
-      "Use the grab tool to copy a page element's context for agents."
-    )
-  }),
   'browser-annotate': () => ({
     title: translate(
       'auto.components.contextual.tours.contextual.tour.step.copy.browser.annotate.title',
@@ -124,15 +115,40 @@ const LOCALIZED_STEP_COPY: Partial<Record<string, StepCopyThunk>> = {
       'Bring your existing logins into Orca to stay signed in immediately.'
     )
   }),
+  'browser-extensions-intro': () => ({
+    title: translate(
+      'auto.components.contextual.tours.contextual.tour.step.copy.browser.extensions.intro.title',
+      'Bring your Chrome extensions'
+    ),
+    body: translate(
+      'auto.components.contextual.tours.contextual.tour.step.copy.browser.extensions.intro.body',
+      'Install from the Chrome Web Store and pin them next to the address bar.'
+    ),
+    primaryActionLabel: translate(
+      'auto.components.contextual.tours.contextual.tour.step.copy.browser.extensions.intro.action',
+      'Open Web Store'
+    ),
+    secondaryActionLabel: translate(
+      'auto.components.contextual.tours.contextual.tour.step.copy.browser.extensions.intro.secondaryAction',
+      'Got it'
+    )
+  }),
   'client-hosted-browser-intro': () => ({
     title: translate(
       'auto.components.contextual.tours.contextual.tour.overlay.measurement.client.hosted.browser.intro.title',
       'This page renders on your desktop'
     ),
-    body: translate(
-      'auto.components.contextual.tours.contextual.tour.overlay.measurement.client.hosted.browser.intro.body',
-      'Remote browser tabs now render on this device. Network traffic still goes through the remote host.'
-    ),
+    // A teammate's page sends only loopback through the shared host (browserRouteProxyBypassRules).
+    body:
+      getClientHostedBrowserTourViewer() === 'teammate'
+        ? translate(
+            'components.contextualTours.clientHostedBrowser.intro.teammateBody',
+            'Remote browser tabs now render on this device. Localhost pages go through the shared host; other sites load from your network.'
+          )
+        : translate(
+            'auto.components.contextual.tours.contextual.tour.overlay.measurement.client.hosted.browser.intro.body',
+            'Remote browser tabs now render on this device. Network traffic still goes through the remote host.'
+          ),
     primaryActionLabel: translate(
       'auto.components.contextual.tours.contextual.tour.step.copy.client.hosted.browser.intro.action',
       'Got it'

@@ -1,37 +1,110 @@
 import { describe, expect, it } from 'vitest'
-import { Terminal } from '@xterm/headless'
-import { installTerminalCapabilityReplyHandlers } from './terminal-capability-replies'
+import { Terminal } from '@xterm/xterm'
+import {
+  createDiscardedPixelSizeQueryResponder,
+  installTerminalCapabilityReplyHandlers,
+  rescalePixelMouseReport
+} from './terminal-capability-replies'
+import { PANE_TERMINAL_WINDOW_OPTIONS } from '@/lib/pane-manager/pane-terminal-options'
+import { stub8x16PixelCell } from '../pty-connection/test-fixtures/pty-connection-test-pixel-cell'
 
-function writeTerminal(term: Terminal, data: string): Promise<void> {
-  return new Promise((resolve) => term.write(data, resolve))
+const writeToTerminal = (terminal: Terminal, data: string): Promise<void> =>
+  new Promise((resolve) => terminal.write(data, resolve))
+
+const installReplyCollector = (terminal: Terminal): string[] => {
+  const replies: string[] = []
+  installTerminalCapabilityReplyHandlers({
+    terminal,
+    parser: terminal.parser,
+    sendInput: (reply) => void replies.push(reply),
+    isReplaying: () => false
+  })
+  return replies
+}
+
+const createPixelTerminal = (): Terminal => {
+  const terminal = new Terminal({
+    cols: 80,
+    rows: 24,
+    allowProposedApi: true,
+    windowOptions: PANE_TERMINAL_WINDOW_OPTIONS
+  })
+  stub8x16PixelCell(terminal)
+  return terminal
 }
 
 describe('installTerminalCapabilityReplyHandlers', () => {
-  it.each([
-    ['OSC 11 then CPR', '\x1b]11;?\x1b\\\x1b[6n', ['osc', 'cpr']],
-    ['CPR then OSC 11', '\x1b[6n\x1b]11;?\x1b\\', ['cpr', 'osc']]
-  ] as const)('preserves combined query order (%s)', async (_name, input, expectedKinds) => {
-    const term = new Terminal({ cols: 80, rows: 24, allowProposedApi: true })
-    term.options.theme = { background: '#ffffff' }
-    const replies: string[] = []
-    const disposable = installTerminalCapabilityReplyHandlers({
-      terminal: term as never,
-      parser: term.parser,
-      sendInput: (data) => {
-        replies.push(data)
-      },
-      isReplaying: () => false
-    })
-    const onData = term.onData((data) => replies.push(data))
+  it('answers pixel-size queries in query order alongside xterm replies', async () => {
+    const terminal = createPixelTerminal()
+    const replies = installReplyCollector(terminal)
+    terminal.onData((reply) => void replies.push(reply))
 
-    try {
-      await writeTerminal(term, input)
-      const kinds = replies.map((reply) => (reply.startsWith('\x1b]11;') ? 'osc' : 'cpr'))
-      expect(kinds).toEqual(expectedKinds)
-    } finally {
-      onData.dispose()
-      disposable.dispose()
-      term.dispose()
+    await writeToTerminal(terminal, '\x1b[c\x1b[14t\x1b[16t\x1b[6n\x1b[5n')
+
+    expect(replies).toEqual([
+      '\x1b[?1;2c',
+      '\x1b[4;384;640t',
+      '\x1b[6;16;8t',
+      '\x1b[1;1R',
+      '\x1b[0n'
+    ])
+  })
+
+  it('answers the same pixel-size queries as the dropped-chunk scan', async () => {
+    const queries = '\x1b[14;2t\x1b[16;1t\x1b[14t'
+    const terminal = createPixelTerminal()
+    const parsedReplies = installReplyCollector(terminal)
+    await writeToTerminal(terminal, queries)
+    const scannedReplies: string[] = []
+    createDiscardedPixelSizeQueryResponder(
+      terminal,
+      (reply) => void scannedReplies.push(reply)
+    )(queries)
+
+    expect(parsedReplies).toEqual(['\x1b[4;384;640t'])
+    expect(scannedReplies).toEqual(parsedReplies)
+  })
+})
+
+describe('rescalePixelMouseReport', () => {
+  // Real xterm: the rescale reads xterm's private mouse encoding, so an upgrade that moves it fails here.
+  it('lands every pixel on its drawn cell using the size the app was last told', async () => {
+    const terminal = new Terminal({
+      cols: 120,
+      rows: 38,
+      allowProposedApi: true,
+      windowOptions: PANE_TERMINAL_WINDOW_OPTIONS
+    })
+    let screen = { width: 1234.5, height: 581 }
+    const screenElement = { getBoundingClientRect: () => screen }
+    Object.defineProperty(terminal, 'element', { value: { querySelector: () => screenElement } })
+    await writeToTerminal(terminal, '\x1b[?1016h')
+    const replies = installReplyCollector(terminal)
+    await writeToTerminal(terminal, '\x1b[16t')
+    expect(replies).toEqual(['\x1b[6;15;10t'])
+
+    const misplaced = (): string[] => {
+      const wrong: string[] = []
+      for (let px = 0; px < Math.max(screen.width, screen.height); px++) {
+        const [, x, y] = rescalePixelMouseReport(terminal, `\x1b[<0;${px};${px}M`)
+          .slice(3, -1)
+          .split(';')
+          .map(Number)
+        const drawn = [Math.floor(px / (screen.width / 120)), Math.floor(px / (screen.height / 38))]
+        // The app converts with the 10 x 15 reply until it asks again.
+        if (px < screen.width && Math.floor(x / 10) !== drawn[0]) {
+          wrong.push(`x=${px}`)
+        }
+        if (px < screen.height && Math.floor(y / 15) !== drawn[1]) {
+          wrong.push(`y=${px}`)
+        }
+      }
+      return wrong
     }
+    expect(misplaced()).toEqual([])
+    screen = { width: 120 * 8.362, height: 38 * 18.268 }
+    expect(misplaced()).toEqual([])
+    expect(rescalePixelMouseReport(terminal, 'a')).toBe('a')
+    terminal.dispose()
   })
 })

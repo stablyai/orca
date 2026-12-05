@@ -1,13 +1,14 @@
 import { lstat } from 'node:fs/promises'
-import { basename, dirname } from 'node:path'
+import { basename, join } from 'node:path'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import {
   resolveAuthorizedPath,
   type ResolveAuthorizedPathOptions
 } from '../../ipc/filesystem/access/filesystem-auth'
-import { isENOENT } from '../../ipc/filesystem/access/filesystem-path-containment'
-import { nativeChatScratchRootFor } from '../../native-chat/native-chat-scratch-folder'
+import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { nativeChatScratchRootFor } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { getFloatingWorkspaceFileRoots } from '../../ipc/worktrees/floating-workspace-directory'
 
 const PATH_SELECTOR_PREFIX = 'path:'
 const SCRATCH_FOLDER_NAME = /^[0-9a-f]{32}$/
@@ -21,7 +22,12 @@ export function resolveRuntimeAuthorizedPath(
   store: RuntimeStore,
   options: ResolveAuthorizedPathOptions = {}
 ): Promise<string> {
-  return resolveAuthorizedPath(targetPath, store, { ...options, extraRoots: [chatScratchRoot()] })
+  const floating = getFloatingWorkspaceFileRoots(store)
+  return resolveAuthorizedPath(targetPath, store, {
+    ...options,
+    extraRoots: [chatScratchRoot(), ...floating.extraRoots],
+    exactRoots: floating.exactRoots
+  })
 }
 
 export function isChatScratchWorktreeId(worktreeId: string): boolean {
@@ -34,7 +40,11 @@ export async function resolveChatScratchSelectorFolder(selector: string): Promis
     return null
   }
   const folder = selector.slice(PATH_SELECTOR_PREFIX.length)
-  if (dirname(folder) !== chatScratchRoot() || !SCRATCH_FOLDER_NAME.test(basename(folder))) {
+  // Only the canonical spelling: a trailing separator would make lstat follow a symlinked folder.
+  if (
+    folder !== join(chatScratchRoot(), basename(folder)) ||
+    !SCRATCH_FOLDER_NAME.test(basename(folder))
+  ) {
     return null
   }
   try {

@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type JSX, type MouseEvent } from 'react'
-import { X } from 'lucide-react'
-import { FEATURE_TIPS } from '../../../../shared/feature-tips'
-import { Button } from '@/components/ui/button'
+import { FEATURE_TIPS } from '../../../../shared/feature-education/feature-tips'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -61,14 +60,20 @@ export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.
     }
     focusSwitchedNote.current = event.detail === 0 && document.activeElement === event.currentTarget
     setState({ stage: 'saving' })
-    const saved = await setAgentDefaultSurfaceFromFeatureTip('chat', { confirmWithToast: false })
-    if (mountedRef.current) {
-      setState(
-        saved
-          ? { stage: 'switched', focusSettings: focusSwitchedNote.current }
-          : { stage: 'prompt' }
-      )
+    const result = await setAgentDefaultSurfaceFromFeatureTip('chat', { confirmWithToast: false })
+    if (!mountedRef.current) {
+      return
     }
+    if (result === 'reported') {
+      // The notice already told the user what changed; a second confirmation would contradict it.
+      onClose()
+      return
+    }
+    setState(
+      result === 'saved'
+        ? { stage: 'switched', focusSettings: focusSwitchedNote.current }
+        : { stage: 'prompt' }
+    )
   }
 
   const handleStayInTerminal = (): void => {
@@ -88,25 +93,15 @@ export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.
   }
 
   return (
-    <Card
-      role="complementary"
-      aria-labelledby="chat-ui-here-corner-heading"
-      className="overflow-hidden"
-    >
+    <Card role="complementary" aria-labelledby="chat-ui-here-corner-heading" className="relative">
+      <NoticeCloseButton
+        label={t('featureTips.chatUiHere.dismiss', 'Dismiss')}
+        onClick={handleDismiss}
+      />
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle id="chat-ui-here-corner-heading">
-            {t('featureTips.chatUiHere.title', 'Chat UI is here')}
-          </CardTitle>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            onClick={handleDismiss}
-            aria-label={t('featureTips.chatUiHere.dismiss', 'Dismiss')}
-          >
-            <X className="size-3.5" />
-          </Button>
-        </div>
+        <CardTitle id="chat-ui-here-corner-heading">
+          {t('featureTips.chatUiHere.title', 'Chat UI is here')}
+        </CardTitle>
       </CardHeader>
 
       <div

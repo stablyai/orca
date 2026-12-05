@@ -1,67 +1,63 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { rename } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const { homedirMock } = vi.hoisted(() => ({
-  homedirMock: vi.fn<() => string>()
-}))
-
-vi.mock('os', async () => {
-  const actual = (await vi.importActual('os')) as Record<string, unknown>
-  return {
-    ...actual,
-    homedir: homedirMock
-  }
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof FsPromises>()
+  return { ...fs, rename: vi.fn(fs.rename) }
 })
 
-import { AmpHookService, _internals } from './hook-service'
+import { AmpHookService } from './hook-service'
+import { AMP_PLUGIN_FILE, AMP_PLUGIN_MARKER } from './agent-status-plugin-source'
 
-describe('AmpHookService', () => {
-  let homeDir: string
+let dir: string
+let pluginsDir: string
+const platform = process.platform
 
-  beforeEach(() => {
-    homeDir = mkdtempSync(join(tmpdir(), 'orca-amp-home-'))
-    homedirMock.mockReturnValue(homeDir)
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'amp-plugin-'))
+  pluginsDir = join(dir, '.config', 'amp', 'plugins')
+  vi.stubEnv('HOME', dir)
+  vi.stubEnv('USERPROFILE', dir)
+  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+  vi.mocked(rename).mockReset()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+function refuseFirstRename(onRefuse: () => void = () => {}): void {
+  vi.mocked(rename).mockImplementationOnce(async () => {
+    onRefuse()
+    throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })
+  })
+}
+
+it('installs the plugin through a transient Windows rename EPERM', async () => {
+  refuseFirstRename()
+
+  const status = await new AmpHookService().install()
+
+  expect(status.state).toBe('installed')
+  expect(vi.mocked(rename)).toHaveBeenCalledTimes(2)
+  expect(readFileSync(join(pluginsDir, AMP_PLUGIN_FILE), 'utf8')).toContain(AMP_PLUGIN_MARKER)
+  expect(readdirSync(pluginsDir).filter((name) => name.endsWith('.tmp'))).toEqual([])
+})
+
+it('does not publish the plugin when hooks are disabled during the retry', async () => {
+  let enabled = true
+  refuseFirstRename(() => {
+    enabled = false
   })
 
-  afterEach(() => {
-    vi.clearAllMocks()
-    rmSync(homeDir, { recursive: true, force: true })
-  })
+  await new AmpHookService().install({ shouldContinue: () => enabled })
 
-  it('does not overwrite an existing user-authored Amp plugin file', () => {
-    const pluginPath = _internals.getPluginPath()
-    mkdirSync(dirname(pluginPath), { recursive: true })
-    writeFileSync(pluginPath, 'export default function userPlugin() {}\n', 'utf-8')
-
-    const status = new AmpHookService().install()
-
-    expect(status).toMatchObject({
-      agent: 'amp',
-      state: 'partial',
-      managedHooksPresent: false
-    })
-    expect(readFileSync(pluginPath, 'utf-8')).toBe('export default function userPlugin() {}\n')
-  })
-
-  it('removes only Orca-managed Amp plugin files', () => {
-    const service = new AmpHookService()
-    const installed = service.install()
-    expect(existsSync(installed.configPath)).toBe(true)
-
-    const removed = service.remove()
-
-    expect(removed.state).toBe('not_installed')
-    expect(existsSync(installed.configPath)).toBe(false)
-
-    const pluginPath = _internals.getPluginPath()
-    mkdirSync(dirname(pluginPath), { recursive: true })
-    writeFileSync(pluginPath, 'export default function userPlugin() {}\n', 'utf-8')
-
-    const skipped = service.remove()
-
-    expect(skipped.state).toBe('partial')
-    expect(existsSync(pluginPath)).toBe(true)
-  })
+  expect(existsSync(join(pluginsDir, AMP_PLUGIN_FILE))).toBe(false)
+  expect(readdirSync(pluginsDir)).toEqual([])
 })

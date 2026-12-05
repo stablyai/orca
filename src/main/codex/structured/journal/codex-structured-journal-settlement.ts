@@ -20,7 +20,7 @@ import type { CodexStructuredItemStreams } from '../items/codex-structured-item-
 import type { CodexStructuredSessionEvent } from '../session-lifecycle/codex-structured-session-state'
 import { codexCommandOutlivesTurn } from '../items/codex-command-lifecycle'
 import { codexTurnLifecycleIdentity } from './codex-structured-journal-translation-turns'
-import { agentJournalTurnBody as codexTurnLifecycleBody } from '../../../../shared/agent-session/lifecycle/agent-session-turn-record'
+import { agentJournalTurnBody as codexTurnLifecycleBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { appendCodexLifecycleMutations } from './codex-structured-journal-sink'
 import { interruptedCodexItemBody } from '../items/codex-unfinished-item-body'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
@@ -116,6 +116,8 @@ export function settleCodexJournalTurn(input: {
   attributionFor: CodexRowAttribution
   /** Settle the carried conversation command in the same batch. */
   commandEnd?: readonly JournalLifecycleIdentityMutationInput[]
+  /** A turn reusing a settled command's provider turn id: that command took the plain id. */
+  reuse?: number
 }): StructuredAgentSessionSinkAdmission {
   const mutations: JournalLifecycleIdentityMutationInput[] = []
   const activeItemsToForget: { key: string; threadId: string; itemId: string }[] = []
@@ -159,7 +161,7 @@ export function settleCodexJournalTurn(input: {
   mutations.push(...(input.commandEnd ?? []))
   const admission = appendCodexLifecycleMutations(
     input.sink,
-    `turn-completed:${input.sessionId}:${input.threadId}:${input.turnId}`,
+    `turn-completed:${input.sessionId}:${input.threadId}:${input.turnId}${input.reuse ? `:reuse:${input.reuse}` : ''}`,
     mutations
   )
   if (!admission.accepted) {

@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { UsageCredentialsHostOutdatedError } from '@/runtime/provider-accounts/usage/runtime-usage-credentials-client'
 
 /** Save keys on the host whose usage poller reads them. */
@@ -105,6 +105,22 @@ export function zcodePlanKeyDescription(
     : t(
         'auto.components.settings.ZcodePlanAccountsSection.keyOnHostDescription',
         'Paste the API key from the selected console’s API Keys page. Stored on {{host}} and sent from there only to that site for usage refreshes.',
+        { host: host.label }
+      )
+}
+
+export function deepseekKeyDescription(
+  host: UsageCredentialHost,
+  t: Translate = translate
+): string {
+  return host.label === null
+    ? t(
+        'auto.components.settings.DeepSeekAccountsSection.keyDescription',
+        'Paste an API key from platform.deepseek.com. Stored locally, encrypted when the OS supports it, and sent only to api.deepseek.com for balance checks.'
+      )
+    : t(
+        'auto.components.settings.DeepSeekAccountsSection.keyOnHostDescription',
+        'Paste an API key from platform.deepseek.com. Stored on {{host}} and sent from there only to api.deepseek.com for balance checks.',
         { host: host.label }
       )
 }

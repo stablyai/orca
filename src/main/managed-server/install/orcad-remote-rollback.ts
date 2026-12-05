@@ -3,7 +3,7 @@
 import { logOrcadActivationOutcome } from '../activation/orcad-activation-outcome-log'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import type { OrcadActivationRecord } from '../activation/orcad-activation-record'
-import type { OrcadTerminalCensus } from '../../../shared/orcad-terminal-census'
+import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { OrcadActivationVerdict } from '../activation/orcad-activation-gate'
 import type { OrcadDaemonProtocolFacts } from '../activation/orcad-daemon-protocol-crossing'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
@@ -14,7 +14,7 @@ import {
   withOrcadActivationLock
 } from '../activation/orcad-activation-lock'
 import { orcadActivationFenceRefusal } from '../activation/orcad-activation-fence-hold'
-import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/orcad-profile-preflight'
+import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import { rollbackOrcadLocked } from '../lifecycle/orcad-rollback-transition'
 
 export type OrcadRollbackOptions = {
@@ -28,9 +28,9 @@ export type OrcadRollbackOptions = {
   port: number
   census: OrcadTerminalCensus
   /** Close terminal admission, then recount under the host lock; any failure is unverifiable. */
-  recountCensus: () => Promise<OrcadTerminalCensus>
+  recountCensus: (admissionFenceId?: string) => Promise<OrcadTerminalCensus>
   /** Reopen admission if rollback leaves the incumbent serving. */
-  releaseIncumbentAdmission: () => Promise<void>
+  releaseIncumbentAdmission: (admissionFenceId?: string) => Promise<void>
   /** Expected hash from the client's copy of the rollback target. */
   targetBuildHash: string
   /** Protocol facts from the same target bytes. */

@@ -1,18 +1,21 @@
-import { useAppStore } from '@/store'
+import { useAppStore } from '@/store/index'
 import {
   captureWorkspaceSelection,
-  restoreWorkspaceSelection,
-  type WorkspaceSelection
+  restoreWorkspaceSelection
 } from '@/lib/workspace/ownership/active-workspace-host'
+import type { WorkspaceSelection } from '@/lib/workspace/ownership/active-workspace-host'
 import {
   clearWorktreeSleepIntent,
   markWorktreeSleepIntent,
   withWorktreeSleepTeardown
-} from '@/lib/worktree-sleep-intent'
-import type { HostTerminalStop } from '@/store/terminals/terminal-actions'
-import type { WorkspaceSleepNotice } from '../../../../../../shared/workspace-sleep'
+} from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { preserveSidebarWorktreePosition } from './sleep-worktree-sidebar-position'
+import { markWorktreeTabsForActivationSpawn } from '@/store/slices/tabs/worktree-terminal-tab-respawn'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { toastWorkspaceSleepOutcome } from './sleep-worktree-flow'
+import type { HostTerminalStop } from '@/store/terminals/terminal-actions'
+import type { WorkspaceSleepNotice } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
 
 type FollowedSleep = {
   settle: (stop: HostTerminalStop) => void
@@ -97,8 +100,23 @@ export function followWorkspaceSleep(
   )
   return (entry?.teardown ?? Promise.resolve(null)).then((error) => {
     const state = useAppStore.getState()
+    const reopened = state.activeWorktreeId === worktreeId
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && notice.slept && reopened) {
+      // Reopened before the sleep committed: its activation saw terminals still listed, so remount dead tabs now.
+      useAppStore.setState((current) => {
+        const isWakeable = (tab: { id: string }): boolean =>
+          !tabHasLivePty(current.ptyIdsByTabId, tab.id)
+        if (!(current.tabsByWorktree[worktreeId] ?? []).some(isWakeable)) {
+          return current
+        }
+        return markWorktreeTabsForActivationSpawn(current, worktreeId, {
+          isWakeable,
+          bumpGeneration: true
+        })
+      })
+    }
     // A failed sleep leaves the workspace awake and retryable; one the user reopened is theirs.
-    if (!notice.slept || state.activeWorktreeId === worktreeId) {
+    if (!notice.slept || reopened) {
       clearWorktreeSleepIntent(worktreeId)
     }
     if (!notice.slept && entry?.selectionBeforeSleep && state.activeWorktreeId === null) {

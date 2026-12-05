@@ -166,3 +166,19 @@ export async function readShellLifecycleStateFile(
     return null
   }
 }
+
+export function trackShellLifecycleStateLease(
+  env: Record<string, string>,
+  completion: Promise<unknown>
+) {
+  const path = env[SHELL_LIFECYCLE_STATE_ENV]
+  if (path) {
+    void completion.then(() => releaseShellLifecycleStateFile(path))
+  }
+  return {
+    path,
+    binding: env[SHELL_LIFECYCLE_BINDING_ENV],
+    claim: () => claimShellLifecycleStateFile(path),
+    release: () => releaseShellLifecycleStateFile(path)
+  }
+}

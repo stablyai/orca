@@ -1,22 +1,22 @@
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
-import { shouldPollActiveGitStatus } from '@/lib/passive-macos-app-data-access'
-import { isWindowVisible } from '@/lib/window-visibility-interval'
+import { hasInteractiveActiveGitStatusConsumer } from '@/app-shell/platform/passive-macos-app-data-access'
+import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
-} from '../../../../../../shared/cross-platform-path'
+} from '../../../../../../shared/file-access/cross-platform-path'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import type {
   ActiveRightSidebarTab,
   RightSidebarExplorerView
-} from '../../../../../../shared/ui-chrome-types'
+} from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   ORCA_WORKTREE_FILE_CHANGE_EVENT,
   type WorktreeFileChangeEventDetail
-} from '@/hooks/worktree-file-change-event'
+} from '@/runtime/files/watching/worktree-file-change-event'
 
 const WATCH_REFRESH_DEBOUNCE_MS = 125
 
@@ -30,10 +30,44 @@ type UseGitStatusFileWatchRefreshParams = {
   gitStatusHugeByWorktree: Record<string, unknown> | undefined
   isConnectionReady: (connectionId: string | null | undefined) => boolean
   openFiles: OpenFile[]
+  /** A section scoped to its own owner mounts only while shown, so it needs no sidebar consumer. */
+  ownerScoped: boolean
   rightSidebarExplorerView?: RightSidebarExplorerView
   rightSidebarOpen: boolean
-  rightSidebarTab: ActiveRightSidebarTab
   worktreePath: string | null
+}
+
+/** Watch-driven git refreshes follow a shown consumer, never a Files search the watch now outlives. */
+export function shouldSubscribeGitStatusFileWatchRefresh(args: {
+  enabled: boolean
+  ownerScoped: boolean
+  activeWorktreeId: string | null
+  worktreePath: string | null
+  activeRepoSupportsGit: boolean
+  connectionReady: boolean
+  huge: boolean
+  rightSidebarOpen: boolean
+  shownTab: ActiveRightSidebarTab
+  rightSidebarExplorerView?: RightSidebarExplorerView
+  openFiles: OpenFile[]
+}): boolean {
+  return (
+    args.enabled &&
+    !!args.activeWorktreeId &&
+    !!args.worktreePath &&
+    args.activeRepoSupportsGit &&
+    args.connectionReady &&
+    !args.huge &&
+    (args.ownerScoped ||
+      hasInteractiveActiveGitStatusConsumer({
+        activeWorktreeId: args.activeWorktreeId,
+        worktreePath: args.worktreePath,
+        rightSidebarOpen: args.rightSidebarOpen,
+        rightSidebarTab: args.shownTab,
+        rightSidebarExplorerView: args.rightSidebarExplorerView,
+        openFiles: args.openFiles
+      }))
+  )
 }
 
 export function shouldRefreshGitStatusForFileChange(
@@ -68,11 +102,13 @@ export function useGitStatusFileWatchRefresh({
   gitStatusHugeByWorktree,
   isConnectionReady,
   openFiles,
+  ownerScoped,
   rightSidebarExplorerView,
   rightSidebarOpen,
-  rightSidebarTab,
   worktreePath
 }: UseGitStatusFileWatchRefreshParams): void {
+  // The stored tab can be hidden for this workspace while another tab renders in its place.
+  const shownTab = useAppStore((state) => state.rightSidebarEffectiveTab ?? state.rightSidebarTab)
   const activeRuntimeEnvironmentId = useAppStore((state) =>
     runtimeEnvironmentId !== undefined
       ? runtimeEnvironmentId
@@ -80,21 +116,19 @@ export function useGitStatusFileWatchRefresh({
   )
   const fetchStatusRef = useRef(fetchStatus)
   fetchStatusRef.current = fetchStatus
-  const shouldSubscribe =
-    enabled &&
-    !!activeWorktreeId &&
-    !!worktreePath &&
-    activeRepoSupportsGit &&
-    shouldPollActiveGitStatus({
-      activeWorktreeId,
-      worktreePath,
-      rightSidebarOpen,
-      rightSidebarTab,
-      rightSidebarExplorerView,
-      openFiles
-    }) &&
-    isConnectionReady(activeConnectionId) &&
-    !gitStatusHugeByWorktree?.[activeWorktreeId]
+  const shouldSubscribe = shouldSubscribeGitStatusFileWatchRefresh({
+    enabled,
+    ownerScoped,
+    activeWorktreeId,
+    worktreePath,
+    activeRepoSupportsGit,
+    connectionReady: isConnectionReady(activeConnectionId),
+    huge: !!activeWorktreeId && !!gitStatusHugeByWorktree?.[activeWorktreeId],
+    rightSidebarOpen,
+    shownTab,
+    rightSidebarExplorerView,
+    openFiles
+  })
 
   useEffect(() => {
     if (!shouldSubscribe || !worktreePath) {

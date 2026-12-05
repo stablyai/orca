@@ -1,8 +1,11 @@
-import type { MobileProjectSectionCatalog } from '../../../../shared/mobile-project-sections-contract'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/non-secure-context-uuid'
+import type { MobileProjectSectionCatalog } from '../../../../shared/sidebar-list/catalog/mobile-project-sections-contract'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import type { AppState } from '@/store/types'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/runtime-types'
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/runtime-mobile-session-tab-contracts'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { MobileSessionPublicationSources } from './mobile-session-dirty-workspaces'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   BrowserPagesProjectionCache,
   BrowserWorkspacesProjectionCache,
@@ -10,8 +13,11 @@ import type {
   MobileSessionWorktreeInputs,
   OpenFileIndexes,
   OpenFilesProjectionCache,
-  TabsProjectionCache
+  TabsProjectionCache,
+  UnifiedTabsProjectionCache
 } from './types'
+import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 export const NO_TRANSPORT_GRACE_MS = 10_000
 export const RUNTIME_GRAPH_SYNC_COALESCE_MS = 16
@@ -20,7 +26,6 @@ export const EMPTY_ACTIVE_BROWSER_TAB_ID_BY_WORKTREE: AppState['activeBrowserTab
 export const EMPTY_BROWSER_TABS_BY_WORKTREE: AppState['browserTabsByWorktree'] = {}
 export const EMPTY_BROWSER_PAGES_BY_WORKSPACE: AppState['browserPagesByWorkspace'] = {}
 export const EMPTY_LAYOUT_BY_WORKTREE: AppState['layoutByWorktree'] = {}
-export const EMPTY_AGENT_STATUS_BY_PANE_KEY: AppState['agentStatusByPaneKey'] = {}
 export const EMPTY_NARROWED_BY_KEY: ReadonlyMap<string, never> = new Map<string, never>()
 export const EMPTY_WORKTREE_TERMINAL_TABS: AppState['tabsByWorktree'][string] = []
 export const EMPTY_WORKTREE_BROWSER_WORKSPACES: AppState['browserTabsByWorktree'][string] = []
@@ -34,7 +39,23 @@ function noPublishedProjectSectionCatalog(): MobileProjectSectionCatalog | null 
   return null
 }
 
-const NO_PUBLISHED_ACTIVE_GROUPS: Readonly<Record<string, string>> = {}
+function noUnifiedTabsProjectionCache(): UnifiedTabsProjectionCache | null {
+  return null
+}
+
+function noMobileSessionPublicationSources(): MobileSessionPublicationSources | null {
+  return null
+}
+
+type IdSetCache<TSource> = { source: TSource; ids: ReadonlySet<string> }
+
+function noIdSetCache<TSource>(): IdSetCache<TSource> | null {
+  return null
+}
+
+function noWindowViewSources(): readonly unknown[] | null {
+  return null
+}
 
 export const graphState = {
   syncScheduled: false,
@@ -46,30 +67,95 @@ export const graphState = {
   mobileSessionSnapshotCacheByWorktree: new Map<
     string,
     {
+      /** Workspace-keyed source references the inputs were built from. */
+      sources: readonly unknown[]
       inputs: MobileSessionWorktreeInputs
-      content: unknown
+      content: MobileSessionContent
       snapshot: RuntimeMobileSessionTabsSnapshot
     }
   >(),
+  mobileSessionPublicationSources: noMobileSessionPublicationSources(),
   publishedMobileSessionSnapshotByWorktree: new Map<string, RuntimeMobileSessionTabsSnapshot>(),
   cachedTabsProjection: null as TabsProjectionCache | null,
+  cachedUnifiedTabsProjection: noUnifiedTabsProjectionCache(),
   cachedOpenFilesProjection: null as OpenFilesProjectionCache | null,
   cachedBrowserWorkspacesProjection: null as BrowserWorkspacesProjectionCache | null,
   cachedBrowserPagesProjection: null as BrowserPagesProjectionCache | null,
   cachedOpenFileIndexesSource: null as AppState['openFiles'] | null,
   cachedOpenFileIndexes: null as OpenFileIndexes | null,
   cachedEditorDraftHashes: null as EditorDraftHashCache | null,
+  cachedLiveFolderWorkspaceIds: noIdSetCache<AppState['folderWorkspaces']>(),
+  cachedMobileSessionWorktreeIds: noIdSetCache<readonly unknown[]>(),
   mobileSessionSnapshotVersion: 0,
   /** Last group grid sizes main accepted, so a refit republishes only when one changed. */
   publishedTerminalGroupGridSizesKey: '',
   /** Last sidebar Project catalog main accepted, so the graph carries it only when it changed. */
   publishedProjectSectionCatalog: noPublishedProjectSectionCatalog(),
-  /** Each workspace's active group as main last accepted it (layout-owner builds). */
-  publishedActiveGroups: NO_PUBLISHED_ACTIVE_GROUPS
+  /** Each main-owned workspace's view as main last accepted it, as JSON (layout-owner builds). */
+  publishedWindowViews: new Map<string, string>(),
+  /** The store slices the last view report read; null forces the next one. */
+  windowViewSources: noWindowViewSources()
+}
+
+export function getLiveFolderWorkspaceIds(state: AppState): ReadonlySet<string> {
+  const folderWorkspaces = selectFolderWorkspaces(state)
+  const cached = graphState.cachedLiveFolderWorkspaceIds
+  if (cached && cached.source === folderWorkspaces) {
+    return cached.ids
+  }
+  const ids = new Set((folderWorkspaces ?? []).map((workspace) => workspace.id))
+  graphState.cachedLiveFolderWorkspaceIds = { source: folderWorkspaces, ids }
+  return ids
+}
+
+/** Every workspace with a mobile-publishable surface; rebuilt only when a source collection changes. */
+export function getMobileSessionWorktreeIds(
+  state: AppState,
+  browserTabsByWorktree: AppState['browserTabsByWorktree']
+): ReadonlySet<string> {
+  const sources = [
+    state.tabsByWorktree,
+    state.groupsByWorktree,
+    state.unifiedTabsByWorktree,
+    browserTabsByWorktree,
+    state.openFiles
+  ]
+  const cached = graphState.cachedMobileSessionWorktreeIds
+  if (cached && cached.source.every((source, index) => source === sources[index])) {
+    return cached.ids
+  }
+  // A viewed teammate's workspace is theirs, never published as this window's.
+  const ids = new Set<string>([
+    ...ownWorkspaceKeys(state.tabsByWorktree),
+    ...ownWorkspaceKeys(state.groupsByWorktree),
+    ...ownWorkspaceKeys(state.unifiedTabsByWorktree),
+    ...ownWorkspaceKeys(browserTabsByWorktree),
+    ...state.openFiles
+      .map((file) => file.worktreeId)
+      .filter((worktreeId) => !isPersonWorkspaceKey(worktreeId))
+  ])
+  graphState.cachedMobileSessionWorktreeIds = { source: sources, ids }
+  return ids
 }
 
 /** IDs occurring more than once cannot address the legacy tab-keyed runtime maps safely. */
 export function collectAmbiguousTerminalTabIds(
+  tabsByWorktree: AppState['tabsByWorktree']
+): ReadonlySet<string> {
+  let ambiguous = ambiguousTerminalTabIdsBySource.get(tabsByWorktree)
+  if (!ambiguous) {
+    ambiguous = scanAmbiguousTerminalTabIds(tabsByWorktree)
+    ambiguousTerminalTabIdsBySource.set(tabsByWorktree, ambiguous)
+  }
+  return ambiguous
+}
+
+const ambiguousTerminalTabIdsBySource = new WeakMap<
+  AppState['tabsByWorktree'],
+  ReadonlySet<string>
+>()
+
+function scanAmbiguousTerminalTabIds(
   tabsByWorktree: AppState['tabsByWorktree']
 ): ReadonlySet<string> {
   const seen = new Set<string>()
@@ -84,6 +170,30 @@ export function collectAmbiguousTerminalTabIds(
     }
   }
   return ambiguous
+}
+
+/** Look up a mounted tab directly in its worktree without indexing every worktree in the store. */
+export function findUniqueWorktreeTerminalTab(
+  tabsByWorktree: AppState['tabsByWorktree'],
+  worktreeId: string,
+  tabId: string
+): TerminalTab | undefined {
+  const tabs = tabsByWorktree[worktreeId]
+  if (!tabs) {
+    return undefined
+  }
+  let matched: TerminalTab | undefined
+  for (let i = 0; i < tabs.length; i += 1) {
+    const tab = tabs[i]
+    if (tab.id === tabId) {
+      // Duplicate persisted tab IDs cannot prove mounted PTY ownership.
+      if (matched !== undefined) {
+        return undefined
+      }
+      matched = tab
+    }
+  }
+  return matched
 }
 
 // Structural equality under JSON-serialization semantics (undefined-valued keys are absent).
@@ -121,5 +231,6 @@ export type MobileSessionContent = {
   activeTabType: RuntimeMobileSessionSnapshotTab['type'] | null
   tabGroups?: NonNullable<RuntimeMobileSessionTabsSnapshot['tabGroups']>
   tabGroupLayout?: RuntimeMobileSessionTabsSnapshot['tabGroupLayout']
+  browserPageInventory?: RuntimeMobileSessionTabsSnapshot['browserPageInventory']
   tabs: RuntimeMobileSessionSnapshotTab[]
 }

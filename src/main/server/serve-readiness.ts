@@ -1,5 +1,7 @@
-import type { PairingOfferUnavailableReason } from '../runtime/rpc/server/runtime-rpc-pairing-types'
-import type { OrcadHealth } from '../orcad/orcad-health'
+import type {
+  OrcadHealth,
+  PairingOfferUnavailableReason
+} from '../../shared/remote-runtime/orcad-distribution/orcad-health-types'
 import { describePtyProcessCeiling } from '../../shared/terminal/pty/native-process/pty-process-ceiling-state'
 
 export type ServePairingUnavailableReason = PairingOfferUnavailableReason | 'disabled_by_operator'

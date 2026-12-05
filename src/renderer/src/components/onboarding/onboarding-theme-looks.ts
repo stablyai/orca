@@ -1,5 +1,5 @@
 import type { ITheme } from '@xterm/xterm'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import {
   completePluginAppThemeTokens,
   type PluginThemeRegistration
@@ -12,6 +12,7 @@ import {
 import { resolveTerminalPalette } from '../../../../shared/terminal-themes/terminal-theme-selection'
 import { TERMINAL_THEME_CATALOG } from '../../../../shared/terminal-themes/terminal-theme-catalog'
 import type { Translate } from '../../i18n/use-translate'
+import { paintableThemeColorOr } from '../../../../shared/theme/theme-color-value-policy'
 
 export type ThemeLookBase = 'light' | 'dark'
 
@@ -173,15 +174,44 @@ function pluginLook(
     theme,
     terminal,
     palette: {
-      background: tokens['--background'],
-      sidebar: tokens['--worktree-sidebar'] ?? tokens['--sidebar'] ?? tokens['--background'],
-      foreground: tokens['--foreground'],
-      mutedForeground: tokens['--muted-foreground'] ?? tokens['--foreground'],
-      border: tokens['--border'] ?? mixInto(tokens['--foreground'], tokens['--background'], 16),
-      accent: tokens['--accent'] ?? mixInto(tokens['--foreground'], tokens['--background'], 12),
-      primary: tokens['--primary'] ?? tokens['--foreground'],
+      ...paintableAppPalette({
+        background: tokens['--background'],
+        sidebar: tokens['--worktree-sidebar'] ?? tokens['--sidebar'] ?? tokens['--background'],
+        foreground: tokens['--foreground'],
+        mutedForeground: tokens['--muted-foreground'] ?? tokens['--foreground'],
+        border: tokens['--border'] ?? mixInto(tokens['--foreground'], tokens['--background'], 16),
+        accent: tokens['--accent'] ?? mixInto(tokens['--foreground'], tokens['--background'], 12),
+        primary: tokens['--primary'] ?? tokens['--foreground']
+      }),
       terminal: terminalPalette(terminal?.terminal) ?? currentTerminal(baseline, theme.base)
     }
+  }
+}
+
+type AppPalette = Omit<ThemeLookPalette, 'terminal'>
+
+const APP_PALETTE_FALLBACKS: AppPalette = {
+  background: 'var(--background)',
+  sidebar: 'var(--worktree-sidebar)',
+  foreground: 'var(--foreground)',
+  mutedForeground: 'var(--muted-foreground)',
+  border: 'var(--border)',
+  accent: 'var(--accent)',
+  primary: 'var(--primary)'
+}
+
+/** A plugin theme's preview colors minus ones Orca won't paint, which show the live theme's. */
+function paintableAppPalette(palette: AppPalette): AppPalette {
+  const or = (key: keyof AppPalette): string =>
+    paintableThemeColorOr(palette[key], APP_PALETTE_FALLBACKS[key])
+  return {
+    background: or('background'),
+    sidebar: or('sidebar'),
+    foreground: or('foreground'),
+    mutedForeground: or('mutedForeground'),
+    border: or('border'),
+    accent: or('accent'),
+    primary: or('primary')
   }
 }
 

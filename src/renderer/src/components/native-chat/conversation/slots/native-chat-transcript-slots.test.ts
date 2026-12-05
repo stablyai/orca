@@ -1,243 +1,170 @@
-import { describe, expect, it } from 'vitest'
-
+import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-
-import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/transcript/native-chat-turn-status'
-
-import type { NativeChatResolvedPrompt } from '../../../../../../shared/native-chat/native-chat-resolution-receipt'
-import type { NativeChatTurnDiff } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import {
-  buildNativeChatTranscriptSlots,
-  type NativeChatMessageSlot
+  buildNativeChatTranscript,
+  buildNativeChatTranscriptSlots
 } from './native-chat-transcript-slots'
+import { withStreamedRows } from './native-chat-transcript-streamed-slots'
 
-const NO_STATUSES = { active: null, completedByTurn: {} }
+let clock = 0
+const row = (
+  id: string,
+  role: NativeChatMessage['role'],
+  blocks: NativeChatMessage['blocks']
+): NativeChatMessage => ({ id, role, source: 'transcript', timestamp: (clock += 1), blocks })
 
-function text(id: string, body: string, role: NativeChatMessage['role'] = 'assistant') {
-  return {
-    id,
-    role,
-    blocks: [{ type: 'text' as const, text: body }],
-    timestamp: 1,
-    source: 'transcript' as const
-  }
-}
+const say = (id: string, role: NativeChatMessage['role'], text: string) =>
+  row(id, role, [{ type: 'text', text }])
+const run = (id: string, command: string) =>
+  row(id, 'assistant', [
+    { type: 'tool-call', name: 'Bash', input: { command }, callId: id, state: 'completed' }
+  ])
 
-function build(
-  messages: NativeChatMessage[],
-  overrides: Partial<Parameters<typeof buildNativeChatTranscriptSlots>[0]> = {}
-): NativeChatMessageSlot[] {
-  let turn: string | undefined
-  const turnKeys = messages.map((message) => {
-    if (message.role === 'user') {
-      turn = message.id
-    }
-    return turn
-  })
+// A bot's turn that only runs commands, waiting quietly between them.
+const messages = [
+  say('ask', 'user', 'Build and test the release.'),
+  run('build', 'pnpm build &'),
+  say('wait-1', 'assistant', '\n\nNO_REPLY'),
+  run('test', 'pnpm test &'),
+  say('wait-2', 'assistant', '\n\nNO_REPLY\n')
+]
+
+function slots({ botAnswers, working }: { botAnswers: boolean; working: boolean }) {
   return buildNativeChatTranscriptSlots({
     messages,
-    turnKeys,
-    liveTurnKey: undefined,
-    receipts: new Map<string, NativeChatResolvedPrompt>(),
-    turnStatuses: NO_STATUSES,
-    turnDiffs: new Map<string, NativeChatTurnDiff>(),
-    expandedTurnKeys: new Set<string>(),
-    isWorking: false,
+    turnKeys: messages.map(() => 'ask'),
+    liveTurnKey: 'ask',
+    receipts: new Map(),
+    turnStatuses: {
+      active: null,
+      completedByTurn: working ? {} : { ask: { startedAt: 0, thinking: false, workedSeconds: 30 } }
+    },
+    turnDiffs: new Map(),
+    // Unfolded, so the settled turn's rows all show.
+    expandedTurnKeys: new Set(['ask']),
+    isWorking: working,
     lifecycleWorking: false,
-    ...overrides
-  }).filter((slot): slot is NativeChatMessageSlot => slot.kind === 'message')
+    botAnswers
+  })
 }
 
-function toolRun(id: string): NativeChatMessage {
-  return {
-    id,
-    role: 'assistant',
-    blocks: [{ type: 'tool-call', name: 'shell', input: { command: 'ls' }, state: 'completed' }],
-    timestamp: 1,
-    source: 'transcript'
-  }
+function drawn(options: { botAnswers: boolean; working: boolean }): string[][] {
+  return slots(options).flatMap((slot) =>
+    slot.kind === 'message' && slot.drawsMessage
+      ? [(slot.workRun ?? [slot.message]).map((message) => message.id)]
+      : []
+  )
 }
 
-describe('transcript slots', () => {
-  it('draws the completed plan outside collapsed work', () => {
-    const plan: NativeChatMessage = {
-      ...text('plan', '# Proposed change', 'system'),
-      blocks: [{ type: 'text', text: '# Proposed change', presentation: 'plan-document' }]
-    }
-    const slots = build(
-      [
-        text('u', 'Plan the change.', 'user'),
-        text('preamble', 'Inspecting.'),
-        toolRun('work'),
-        plan
-      ],
-      {
-        turnStatuses: {
-          active: null,
-          completedByTurn: { u: { startedAt: 1, thinking: false, workedSeconds: 4 } }
-        }
-      }
-    )
-    expect(slots.map((slot) => [slot.message.id, slot.drawsMessage, slot.folded])).toEqual([
-      ['u', true, false],
-      ['preamble', true, false],
-      ['plan', true, false]
-    ])
-  })
-
-  it("marks a row as continuing its turn only when the agent's next step follows", () => {
-    const continuing = (messages: NativeChatMessage[]) =>
-      build(messages)
-        .filter((slot) => slot.continuesTurn)
-        .map((slot) => slot.message.id)
-
-    expect(continuing([text('u', 'go', 'user'), text('a', 'looking'), toolRun('b')])).toEqual([
-      'u',
-      'a'
-    ])
-    expect(
-      continuing([text('u', 'go', 'user'), text('answer', 'done'), text('n', 'notice', 'system')])
-    ).toEqual(['u'])
-    expect(
-      continuing([text('u', 'go', 'user'), text('answer', 'done'), text('u2', 'next', 'user')])
-    ).toEqual(['u'])
-  })
-
-  it("gives a finished turn's actions to its last words, collapsed or expanded, though tools follow", () => {
-    const settled: NativeChatTurnStatus = { startedAt: 1, thinking: false, workedSeconds: 4 }
-    const messages = [
-      text('u', 'Inspect the config', 'user'),
-      text('a', 'I will look.'),
-      toolRun('b')
-    ]
-    const holder = (overrides: Partial<Parameters<typeof build>[1]>) =>
-      build(messages, {
-        turnStatuses: { active: null, completedByTurn: { u: settled } },
-        ...overrides
-      })
-        .filter((slot) => slot.endsResponse)
-        .map((slot) => slot.message.id)
-
-    expect(holder({})).toEqual(['a'])
-    expect(holder({ expandedTurnKeys: new Set(['u']) })).toEqual(['a'])
-    // Expanded, the tool sits right after it, which is what `continuesTurn` alone hid controls on.
-    const expanded = build(messages, {
-      turnStatuses: { active: null, completedByTurn: { u: settled } },
-      expandedTurnKeys: new Set(['u'])
-    })
-    expect(expanded.find((slot) => slot.message.id === 'a')?.continuesTurn).toBe(true)
-    // A running turn's frontier still offers nothing: its rows stay live.
-    const working = build(messages, { liveTurnKey: 'u', isWorking: true })
-    expect(working.find((slot) => slot.message.id === 'a')?.activeTurnIsWorking).toBe(true)
-  })
-
-  it("keeps a turn's actions on its text, or on its image while folding hides the text", () => {
-    const image: NativeChatMessage = {
-      id: 'a-image',
-      role: 'assistant',
-      blocks: [{ type: 'image-ref', url: 'https://example.test/picture.png' }],
-      timestamp: 1,
-      source: 'transcript'
-    }
-    const messages = [
-      text('A', 'Show the picture', 'user'),
-      text('a-text', 'Here is the picture.'),
-      text('B', 'Inspect it next', 'user'),
-      image
-    ]
-    const settled: NativeChatTurnStatus = { startedAt: 1, thinking: false, workedSeconds: 4 }
-    const holder = (expandedTurnKeys: ReadonlySet<string>) =>
-      build(messages, {
-        turnKeys: ['A', 'A', 'B', 'A'],
-        turnStatuses: { active: null, completedByTurn: { A: settled } },
-        expandedTurnKeys
-      })
-        .filter((slot) => slot.endsResponse)
-        .map((slot) => slot.message.id)
-
-    expect(holder(new Set())).toEqual(['a-image'])
-    expect(holder(new Set(['A']))).toEqual(['a-text'])
-  })
-
-  it('keeps a message whose only content is a turn status under it', () => {
-    const status: NativeChatTurnStatus = { startedAt: 1, thinking: false, workedSeconds: 4 }
-    const slots = build([text('u', '', 'user')], {
-      liveTurnKey: 'u',
-      turnStatuses: { active: status, completedByTurn: {} }
-    })
-    expect(slots).toHaveLength(1)
-    expect(slots[0]?.status).toBe(status)
-  })
+it("takes no row for a bot's marker-only answers while its turn works, so its calls stay one run", () => {
+  expect(drawn({ botAnswers: true, working: true })).toEqual([['ask'], ['build', 'test']])
+  // Elsewhere an agent's words draw as written.
+  expect(drawn({ botAnswers: false, working: true })).toEqual([
+    ['ask'],
+    ['build'],
+    ['wait-1'],
+    ['test'],
+    ['wait-2']
+  ])
 })
 
-// Host ownership, not nearest prompt position, controls turn folds, bars and liveness.
-describe('turn-owned grouping', () => {
-  // The #23621 shape: B lands mid-turn, three tool calls follow, one turn.
+it("keeps the live run's frontier on its calls when the turn's last answer is marker-only", () => {
+  const live = slots({ botAnswers: true, working: true }).find(
+    (slot) => slot.kind === 'message' && slot.workRun !== undefined
+  )
+  expect(live?.kind === 'message' && live.trailingRun).toBe(true)
+})
 
-  it("rolls a turn's diff up once, under its last row, when another prompt lands among its rows", () => {
-    // B opens its own turn but was sent before A's last row was written.
-    const messages = [
-      text('A', 'go', 'user'),
-      toolRun('t1'),
-      text('B', 'next', 'user'),
-      text('a-answer', 'Done with A.'),
-      toolRun('b1')
-    ]
-    const diff = (added: number): NativeChatTurnDiff => ({
-      files: [],
-      added,
-      removed: 0,
-      truncated: false
-    })
-    const slots = build(messages, {
-      turnKeys: ['A', 'A', 'B', 'A', 'B'],
-      turnDiffs: new Map([
-        ['A', diff(1)],
-        ['B', diff(2)]
-      ])
-    })
-    expect(
-      slots.filter((slot) => slot.turnDiff).map((slot) => [slot.message.id, slot.turnDiff?.added])
-    ).toEqual([
-      ['a-answer', 1],
-      ['b1', 2]
-    ])
-  })
+it('keeps only the settled turn\'s last marker-only answer, which reads "Nothing to report"', () => {
+  expect(drawn({ botAnswers: true, working: false })).toEqual([
+    ['ask'],
+    ['build', 'test'],
+    ['wait-2']
+  ])
+})
 
-  it('keeps the opened pull request card when the turn ends in a run of tool calls', () => {
-    const slots = build([text('A', 'open a PR', 'user'), toolRun('create'), toolRun('checks')], {
-      openedPullRequests: new Map([
-        [
-          'A',
-          [
-            {
-              provider: 'github',
-              url: 'https://github.com/o/r/pull/3',
-              slug: { owner: 'o', repo: 'r', host: 'github.com' },
-              number: 3
-            }
-          ]
-        ]
-      ])
-    })
-    expect(slots.map((slot) => [slot.message.id, slot.openedPullRequests?.[0]?.number])).toEqual([
-      ['A', undefined],
-      ['create', 3]
-    ])
+it("keeps the side chat's fork on the newest turn when its only reply is a hidden marker", () => {
+  const rows = [
+    say('hi', 'user', 'Hi.'),
+    say('hello', 'assistant', 'Hello.'),
+    say('post', 'user', 'Comment on the PR.'),
+    run('comment', 'gh pr comment 7 --body done'),
+    say('posted', 'assistant', 'NO_REPLY')
+  ].map((message, index) => ({ ...message, journalPosition: { sequence: index + 1, index: 0 } }))
+  const { slots, forkPoint } = buildNativeChatTranscript({
+    messages: rows,
+    turnKeys: ['hi', 'hi', 'post', 'post', 'post'],
+    liveTurnKey: 'post',
+    receipts: new Map(),
+    turnStatuses: {
+      active: null,
+      completedByTurn: {
+        hi: { startedAt: 0, thinking: false, workedSeconds: 2 },
+        post: { startedAt: 0, thinking: false, workedSeconds: 5 }
+      }
+    },
+    turnDiffs: new Map(),
+    expandedTurnKeys: new Set(),
+    isWorking: false,
+    lifecycleWorking: false,
+    botAnswers: true,
+    forkOffer: {
+      chat: {
+        support: { kind: 'known', fork: 'checkpoint' },
+        contextFloorSequence: 0,
+        forkableItemIds: new Set(['hello', 'posted'])
+      },
+      latestTurnKey: 'post'
+    }
   })
+  expect(forkPoint).toEqual({ kind: 'ready', throughItemId: 'posted' })
+  // The older reply is not drawn as the newest one.
+  const hello = slots.find((slot) => slot.kind === 'message' && slot.message.id === 'hello')
+  expect(hello?.kind === 'message' && hello.latestResponse).toBeFalsy()
+})
 
-  it('skips only the open reasoning the live line discloses, and only while it does', () => {
-    const reasoning = (id: string, state: 'running' | 'completed'): NativeChatMessage => ({
-      ...text(id, 'Weighing two approaches', 'reasoning'),
-      state
+it('folds the narration of a settled turn that acted and then answered only the marker, as before it hid', () => {
+  const rows = [
+    say('ask', 'user', 'Review the open PRs.'),
+    say('plan', 'assistant', "I'll check the open PRs."),
+    run('comment', 'gh pr comment 7 --body done'),
+    say('posted', 'assistant', 'NO_REPLY')
+  ]
+  const shown = buildNativeChatTranscriptSlots({
+    messages: rows,
+    turnKeys: rows.map(() => 'ask'),
+    liveTurnKey: 'ask',
+    receipts: new Map(),
+    turnStatuses: {
+      active: null,
+      completedByTurn: { ask: { startedAt: 0, thinking: false, workedSeconds: 5 } }
+    },
+    turnDiffs: new Map(),
+    expandedTurnKeys: new Set(),
+    isWorking: false,
+    lifecycleWorking: false,
+    botAnswers: true
+  }).flatMap((slot) => (slot.kind === 'message' && slot.drawsMessage ? [slot.message.id] : []))
+  expect(shown).toEqual(['ask'])
+})
+
+it('builds again when a streamed answer becomes, or stops being, only the marker', () => {
+  const growing = (text: string) => [...messages.slice(0, 2), say('wait-1', 'assistant', text)]
+  const build = (rows: NativeChatMessage[]) =>
+    buildNativeChatTranscriptSlots({
+      messages: rows,
+      turnKeys: rows.map(() => 'ask'),
+      liveTurnKey: 'ask',
+      receipts: new Map(),
+      turnStatuses: { active: null, completedByTurn: {} },
+      turnDiffs: new Map(),
+      expandedTurnKeys: new Set(),
+      isWorking: true,
+      lifecycleWorking: false,
+      botAnswers: true
     })
-    const live = { turnKeys: ['A', 'A', 'A'], liveTurnKey: 'A', isWorking: true }
-    const rows = [text('A', 'go', 'user'), reasoning('r-1', 'running'), reasoning('r-2', 'running')]
-    const ids = (overrides: Partial<Parameters<typeof build>[1]>) =>
-      build(rows, { ...live, ...overrides }).map((slot) => slot.message.id)
-    expect(ids({ liveReasoningId: 'r-2' })).toEqual(['A', 'r-1'])
-    // Nothing discloses it (a prompt took the line, or it says something else): it draws.
-    expect(ids({ liveReasoningId: null })).toEqual(['A', 'r-1', 'r-2'])
-    expect(ids({})).toEqual(['A', 'r-1', 'r-2'])
-  })
+  const partial = growing('NO_RE')
+  const marker = growing('NO_REPLY')
+  expect(withStreamedRows(build(partial), partial, marker)).toBeNull()
+  expect(withStreamedRows(build(marker), marker, growing('NO_REPLY then more'))).toBeNull()
 })

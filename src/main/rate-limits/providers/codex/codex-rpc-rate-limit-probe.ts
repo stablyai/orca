@@ -1,12 +1,12 @@
-import type { ProviderRateLimits } from '../../../../shared/rate-limit-types'
-import { extractCodexAuthError } from '../../../../shared/codex-auth-errors'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { extractCodexAuthError } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { codexSpawnEnoent, isSpawnEnoent } from '../../../codex-cli/windows-only-agent-cli'
 import {
   excerptAgentFailureOutput,
   sanitizeAgentFailureDetail
 } from '../../../../shared/source-control/ai/generation/commit-message-agent-output'
 import { withMacTailscaleDnsHint } from '../../../network/macos-tailscale-dns-diagnostic'
-import { redactString } from '../../../observability/redactor'
+import { redactString } from '../../../../shared/observability/redactor'
 import { mapCodexRpcRateLimits, type RpcRateLimitsResponse } from './codex-rpc-rate-limit-mapper'
 import { classifyCodexRpcErrorFailureKind } from './codex-rpc-failure-kind'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
@@ -50,6 +50,7 @@ type CodexRpcRateLimitProbeOptions = {
   initTimeoutMs: number
   rpcTimeoutMs: number
   fetchOptions?: CodexRateLimitFetchOptions
+  onSpawnError?: (error: Error) => void
   terminate: () => Promise<void>
 }
 
@@ -76,7 +77,7 @@ export function readCodexRateLimitsViaRpc(
       fetchOptions?.signal?.removeEventListener('abort', onAbort)
       child.stdout.off('data', onStdoutData)
       child.stderr.off('data', onStderrData)
-      child.off('error', onError)
+      child.off('error', onChildError)
       child.off('close', onClose)
     }
 
@@ -160,6 +161,11 @@ export function readCodexRateLimitsViaRpc(
       )
     }
 
+    function onChildError(error: Error): void {
+      options.onSpawnError?.(error)
+      onError(error)
+    }
+
     function onStdinError(error: Error): void {
       onError(error)
     }
@@ -236,7 +242,7 @@ export function readCodexRateLimitsViaRpc(
     child.stdin.on('error', onStdinError)
     child.stdout.on('data', onStdoutData)
     child.stderr.on('data', onStderrData)
-    child.on('error', onError)
+    child.on('error', onChildError)
     child.once('close', detachStdinErrorListener)
     child.on('close', onClose)
 

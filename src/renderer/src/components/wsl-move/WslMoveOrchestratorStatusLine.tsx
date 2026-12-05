@@ -5,7 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
-import { revealTerminalPane } from '@/lib/reveal-terminal-pane'
+import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WslMoveBlocker } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { wslMoveBlockerHint, wslMoveBlockerTitle } from './wsl-move-copy'
@@ -99,9 +99,11 @@ export function WslMoveOrchestratorStatusLine({
             </Button>
           ) : null}
           <Button type="button" size="xs" variant="outline" onClick={() => retry(record.distro)}>
-            {line.kind === 'declined'
-              ? t('wslMove.orchestrator.moveAgain', 'Move again')
-              : t('wslMove.orchestrator.checkAgain', 'Check again')}
+            {record.state.kind === 'parked' && record.state.stateLost
+              ? t('wslMove.orchestrator.move', 'Move')
+              : line.kind === 'declined'
+                ? t('wslMove.orchestrator.moveAgain', 'Move again')
+                : t('wslMove.orchestrator.checkAgain', 'Check again')}
           </Button>
         </div>
       </div>

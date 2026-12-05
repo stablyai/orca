@@ -1,14 +1,10 @@
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host'
-import { ensureHooksConfirmed } from '@/lib/ensure-hooks-confirmed'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { ensureHooksConfirmed } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
 import { runtimeTargetForOwnerEnvironment } from '../../../../runtime/rpc/targets/runtime-client-target'
 import { forgetHugeRepoWarningDismissalsForWorktrees } from '@/lib/source-control/warnings/source-control-huge-repo-warning-dismissals'
-import { forgetWorktreeSleepIntent } from '@/lib/worktree-sleep-intent'
-import { readIpcErrorDetail } from '@/lib/ipc-error'
-import { isArchiveHookRemovalError } from '../../../../../../shared/worktree/archive-hook-removal-gate'
+import { forgetWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   resolveWorktreeOperationRouteResult,
   resolveWorktreeOperationRouteResultForHost
@@ -17,20 +13,22 @@ import {
   beginHostQualifiedRemoval,
   completeSameIdHostScopedRemoval,
   findWorktreeOnConfirmedHost,
-  prepareHostScopedRemovalCompletion,
   refuseUnprovableRemoteHostRouting
 } from './host-qualified-worktree-removal'
-import { resolveSameIdSurvivingHostId } from './host-qualified-worktree-row-removal'
 import {
-  classifyWorktreeForceDeleteReason,
-  getLockedWorktreeRemovalReason,
-  isLockedWorktreeRemovalError
-} from '../../../../../../shared/worktree/removal'
-import { preservedBranchCleanupKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
-import { getWorktreeDeleteStateKey } from './worktree-delete-state'
+  resolveSameIdSurvivingHostId,
+  prepareHostScopedRemovalCompletion
+} from './host-qualified-worktree-row-removal'
+import {
+  classifyWorktreeRemovalFailure,
+  getLockedWorktreeRemovalReason
+} from '../../../../../../shared/worktree/removal/removal'
+import { StructuredSessionTeardownRefusedError } from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
+import '../../../../../../shared/git/branches/preserved-branch-cleanup'
+import { getWorktreeDeleteStateKey, keepReplaced } from './worktree-delete-state'
 import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-review-link-mutation'
 import { rememberAuthoritativelyRemovedWorktrees } from '../listing/authoritative-worktree-removal-memory'
-import { preservedBranchRuntimeTargetByCleanupKey } from './preserved-branch-cleanup-target'
+import { rememberPreservedBranchCleanup } from './preserved-branch-cleanup-target'
 import {
   isRuntimeRepoNotFoundError,
   isRuntimeSelectorNotFoundError
@@ -45,6 +43,9 @@ import {
 } from './worktree-state-before-removal'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
+import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
+import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 
 export function createRemoveWorktree(
   set: WorktreeSliceSet,
@@ -166,7 +167,12 @@ export function createRemoveWorktree(
         }
       }
 
-      retireRemovedWorktreeCommitDrafts(worktreeId, requiredExecutionHostId ?? hostId)
+      if (removalResult?.replacementCheckoutAtPath) {
+        return keepReplaced(set, deleteStateKey, removalResult)
+      }
+
+      const targetHostId = requiredExecutionHostId ?? hostId
+      retireRemovedWorktreeCommitDrafts(worktreeId, targetHostId)
       beforeRemoval = retireWorktreeDraftOwners(beforeRemoval)
 
       if (!snapshotPruneHandledByLocalMain) {
@@ -244,23 +250,13 @@ export function createRemoveWorktree(
         confirmedDiscards: options?.confirmedDiscards
       })
       const preservedBranch = removalResult?.preservedBranch
-      const cleanup = preservedBranch
-        ? {
-            worktreeId,
-            branchName: preservedBranch.branchName,
-            expectedHead: preservedBranch.head,
-            ...(hostId ? { hostId } : {}),
-            ...(removalRoute?.runtimeEnvironmentId
-              ? { runtimeEnvironmentId: removalRoute.runtimeEnvironmentId }
-              : {})
-          }
-        : null
-      if (preservedBranch) {
-        preservedBranchRuntimeTargetByCleanupKey.set(preservedBranchCleanupKey(cleanup!), {
-          cleanup: cleanup!,
-          target
-        })
-      }
+      const cleanup = rememberPreservedBranchCleanup(
+        worktreeId,
+        preservedBranch,
+        hostId,
+        removalRoute,
+        target
+      )
       const branchCleanupOptions = {
         ...(hostId ? { hostId } : {}),
         ...(removalRoute?.runtimeEnvironmentId
@@ -293,14 +289,16 @@ export function createRemoveWorktree(
       console.warn('Failed to remove worktree:', err)
       // Strip IPC/channel wrappers so the user-facing refusal leads the toast.
       const error = readIpcErrorDetail(err) ?? (err instanceof Error ? err.message : String(err))
-      const forceDeleteReason = classifyWorktreeForceDeleteReason(
-        error,
-        policy.force,
-        policy.options?.allowUnverifiedPtyStop === true
-      )
-      const locked = isLockedWorktreeRemovalError(error)
+      const sessionRefusal = err instanceof StructuredSessionTeardownRefusedError ? err.data : null
       // Only archive-hook refusal can be retried via waiver rather than state repair; expose that toast choice (#19334).
-      const canWaiveArchiveHook = isArchiveHookRemovalError(error)
+      const { forceDeleteReason, canWaiveArchiveHook, locked } = classifyWorktreeRemovalFailure(
+        error,
+        {
+          force: policy.force === true,
+          allowUnverifiedPtyStop: policy.options?.allowUnverifiedPtyStop === true
+        },
+        sessionRefusal
+      )
       set((s) => ({
         deleteStateByWorktreeId: {
           ...s.deleteStateByWorktreeId,

@@ -21,11 +21,15 @@ const PLUGIN_APP_THEME_CSS_FALLBACKS: Record<
   PluginThemeCssFallbackRule | Record<'light' | 'dark', PluginThemeCssFallbackRule>
 > = {
   '--tab-bar': ['--card'],
-  // Why per base: a white light --card can't be lifted, so light recesses the inactive tabs.
-  '--tab-active': { light: ['--tab-bar'], dark: { mixForeground: 6, into: '--tab-bar' } },
+  // Why the shallow mixes: the contrast check judges a theme's own active-tab text at these
+  // levels; main.css paints deeper (10% / 14%), and tab-contrast-mix.ts lowers that mix when needed
+  // so an app theme's active tab never reads worse than here.
+  '--tab-active': {
+    light: { mixForeground: 4, into: '--tab-bar' },
+    dark: { mixForeground: 6, into: '--tab-bar' }
+  },
   '--tab-active-foreground': ['--foreground'],
-  '--tab-active-indicator': ['--tab-active-foreground'],
-  '--tab-inactive': { light: { mixForeground: 4, into: '--tab-bar' }, dark: ['--tab-bar'] },
+  '--tab-inactive': ['--tab-bar'],
   '--tab-inactive-foreground': ['--muted-foreground'],
   '--worktree-sidebar-active': tint('--worktree-sidebar-foreground', 8, 10),
   '--host-badge': { light: ['--accent'], dark: { tint: '--accent', percent: 80 } },
@@ -44,24 +48,25 @@ const PLUGIN_APP_THEME_CSS_FALLBACKS: Record<
   // At the default chat contrast setting.
   '--chat-canvas': { light: ['--background'], dark: { mixForeground: 5 } },
   '--chat-foreground': {
-    light: { mixForeground: 82, into: '--chat-canvas' },
-    dark: { mixForeground: 78, into: '--chat-canvas' }
+    light: { mixForeground: 88, into: '--chat-canvas' },
+    dark: { mixForeground: 88, into: '--chat-canvas' }
   },
   '--chat-foreground-strong': {
-    light: { mixForeground: 92, into: '--chat-canvas' },
-    dark: { mixForeground: 90, into: '--chat-canvas' }
+    light: { mixForeground: 98, into: '--chat-canvas' },
+    dark: { mixForeground: 98, into: '--chat-canvas' }
   },
   '--chat-user-message': {
     light: { mixForeground: 4, into: '--chat-canvas' },
     dark: { mixForeground: 7, into: '--chat-canvas' }
   },
-  '--chat-bold-foreground': ['--chat-foreground-strong'],
+  '--chat-bold-foreground': ['--chat-foreground'],
   '--chat-muted-foreground': {
     light: ['--muted-foreground'],
     dark: { tint: '--muted-foreground', percent: 83, into: '--chat-canvas' }
   },
   '--chat-code-foreground': { mixForeground: 85, into: '--chat-canvas' },
   '--chat-inline-code-foreground': ['--chat-code-foreground'],
+  '--chat-inline-code-border': tint('--foreground', 9, 8),
   '--chat-inline-code': {
     light: { mixForeground: 4, into: '--chat-canvas' },
     dark: { tint: '--foreground', percent: 6 }
@@ -74,7 +79,9 @@ const PLUGIN_APP_THEME_CSS_FALLBACKS: Record<
     light: { tint: '--text-link', percent: 30, into: '--chat-canvas' },
     dark: { tint: '--text-link', percent: 40, into: '--chat-canvas' }
   },
-  '--chat-selection-foreground': ['--foreground']
+  '--chat-selection-foreground': ['--foreground'],
+  // Monaco paints this one, not main.css (plugin-monaco-theme.ts).
+  '--editor-selection': { tint: '--ring', percent: 30 }
 }
 
 export function pluginAppThemeCssFallback(

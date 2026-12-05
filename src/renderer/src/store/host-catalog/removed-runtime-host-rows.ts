@@ -1,4 +1,8 @@
-import { parseExecutionHostId } from '../../../../shared/execution-host'
+import {
+  parseExecutionHostId,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 
 /** Match only explicitly removed runtime IDs; serving-local runtime stamps may never have belonged to this instance’s saved list, so absence cannot prove removal. */
 export function isRemovedRuntimeHostId(
@@ -18,4 +22,33 @@ export function dropRuntimeHostedCatalogRows<T extends { executionHostId?: strin
     (row) => !isRemovedRuntimeHostId(row.executionHostId, removedEnvironmentIds)
   )
   return kept.length === rows.length ? rows : kept
+}
+
+/** Drop removed-runtime entries from a host-keyed record, preserving identity when unchanged. */
+export function omitRuntimeHostedRecordEntries<T>(
+  record: Partial<Record<ExecutionHostId, T>>,
+  removedEnvironmentIds: ReadonlySet<string>
+): Partial<Record<ExecutionHostId, T>>
+export function omitRuntimeHostedRecordEntries<T>(
+  record: Partial<Record<ExecutionHostId, T>> | undefined,
+  removedEnvironmentIds: ReadonlySet<string>
+): Partial<Record<ExecutionHostId, T>> | undefined
+export function omitRuntimeHostedRecordEntries<T>(
+  record: Partial<Record<ExecutionHostId, T>> | undefined,
+  removedEnvironmentIds: ReadonlySet<string>
+): Partial<Record<ExecutionHostId, T>> | undefined {
+  if (!record) {
+    return record
+  }
+  let next = record
+  for (const environmentId of removedEnvironmentIds) {
+    const hostId = toRuntimeExecutionHostId(environmentId)
+    if (Object.hasOwn(next, hostId)) {
+      if (next === record) {
+        next = { ...record }
+      }
+      delete next[hostId]
+    }
+  }
+  return next
 }

@@ -4,7 +4,8 @@ export type Rgba = readonly [number, number, number, number]
 const BLACK: Rgba = [0, 0, 0, 1]
 const WHITE: Rgba = [255, 255, 255, 1]
 
-function luminance([r, g, b]: Rgba): number {
+/** WCAG relative luminance, 0 (black) to 1 (white). */
+export function luminance([r, g, b]: Rgba): number {
   const channel = (value: number): number => {
     const c = value / 255
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
@@ -46,6 +47,20 @@ export function readableOn(
     }
   }
   return extreme
+}
+
+export function hexToRgb(hex: string): Rgba {
+  let clean = hex.replace('#', '')
+  if (clean.length === 3) {
+    clean = clean
+      .split('')
+      .map((c) => c + c)
+      .join('')
+  }
+  const r = Number.parseInt(clean.slice(0, 2), 16)
+  const g = Number.parseInt(clean.slice(2, 4), 16)
+  const b = Number.parseInt(clean.slice(4, 6), 16)
+  return [r, g, b, 1]
 }
 
 export function rgbaToHex([r, g, b]: Rgba): string {

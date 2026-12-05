@@ -1,9 +1,9 @@
 import React from 'react'
 import { Search, X } from 'lucide-react'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import { formatKeybindingList } from '../../../../../shared/keybindings/formatting'
 import type { KeybindingDefinition } from '../../../../../shared/keybindings/types'
-import { cn } from '../../../lib/utils'
+import { cn } from '../../../lib/class-names'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import type { ShortcutTerminalStatus } from './shortcut-terminal-status'
@@ -18,6 +18,7 @@ export type ShortcutRowModel = {
   groupTitle: string
   effective: readonly string[]
   modified: boolean
+  clearOnly: boolean
   warnings: readonly string[]
   terminalStatus?: ShortcutTerminalStatus
 }
@@ -109,6 +110,7 @@ export function matchesShortcutLocalSearch(
 }
 
 export function ShortcutFilterRail({
+  searchInputRef,
   query,
   onQueryChange,
   filter,
@@ -117,6 +119,7 @@ export function ShortcutFilterRail({
   visibleCount,
   totalCount
 }: {
+  searchInputRef: React.Ref<HTMLInputElement>
   query: string
   onQueryChange: (value: string) => void
   filter: ShortcutFilter
@@ -146,6 +149,7 @@ export function ShortcutFilterRail({
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
+            ref={searchInputRef}
             id="shortcut-filter-search"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}

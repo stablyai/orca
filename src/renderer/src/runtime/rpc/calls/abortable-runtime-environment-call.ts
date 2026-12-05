@@ -1,10 +1,17 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/non-secure-context-uuid'
-import type { RuntimeRpcResponse } from '../../../../../shared/runtime-rpc-envelope'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export function createRuntimeRpcAbortError(): Error {
   const error = new Error('Runtime request aborted')
   error.name = 'AbortError'
   return error
+}
+
+export class RuntimeRpcDeadlineError extends Error {
+  constructor(method: string) {
+    super(`Runtime request timed out before ${method} completed`)
+    this.name = 'RuntimeRpcDeadlineError'
+  }
 }
 
 export async function callAbortableRuntimeEnvironment(
@@ -14,7 +21,9 @@ export async function callAbortableRuntimeEnvironment(
   timeoutMs: number | undefined,
   signal: AbortSignal,
   expectedEnvironmentPairingRevision?: number,
-  expectedEnvironmentRuntimeId?: string
+  expectedEnvironmentRuntimeId?: string,
+  background?: boolean,
+  wake?: boolean
 ): Promise<RuntimeRpcResponse<unknown>> {
   if (signal.aborted) {
     throw createRuntimeRpcAbortError()
@@ -29,7 +38,7 @@ export async function callAbortableRuntimeEnvironment(
       timeoutMs === undefined
         ? null
         : setTimeout(() => {
-            finish(() => reject(new Error(`Runtime request timed out before ${method} completed`)))
+            finish(() => reject(new RuntimeRpcDeadlineError(method)))
           }, timeoutMs)
     const finish = (complete: () => void): void => {
       if (settled) {
@@ -59,7 +68,9 @@ export async function callAbortableRuntimeEnvironment(
           params,
           timeoutMs,
           expectedEnvironmentPairingRevision,
-          expectedEnvironmentRuntimeId
+          expectedEnvironmentRuntimeId,
+          ...(background ? { background: true } : {}),
+          ...(wake ? { wake: true } : {})
         },
         {
           onResponse: (response) => finish(() => resolve(response)),

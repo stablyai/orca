@@ -1,19 +1,15 @@
-import { throwIfAiVaultScanCancelled, waitForAiVaultScan } from '../ai-vault-scan-cancellation'
-import { createQoderSessionResumeState } from '../scanners/qoder/session-scanner-qoder-parser'
+import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
+import {
+  throwIfAiVaultScanCancelled,
+  waitForAiVaultScan
+} from '../scan-lifecycle/ai-vault-scan-cancellation'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { inSessionParseFileLane } from './session-parse-file-lane'
-import { createAntigravitySessionResumeState } from '../scanners/antigravity/session-scanner-antigravity-parser'
-import { createCodexSessionResumeState } from '../scanners/codex/session-scanner-codex-parser'
-import { createDroidSessionResumeState } from '../scanners/droid/session-scanner-droid-parser'
-import { createMessageGraphSessionResumeState } from '../scanners/session-scanner-graph-parsers'
-import { createClaudeSessionResumeState } from '../scanners/claude/session-scanner-primary-parsers'
-import { createCodebuddySessionResumeState } from '../scanners/codebuddy/session-scanner-codebuddy-parser'
-import { createGeminiJsonlSessionResumeState } from '../scanners/gemini/session-scanner-gemini-parsers'
-import { createCopilotSessionResumeState } from '../scanners/copilot/session-scanner-copilot-parser'
-import { createCursorSessionResumeState } from '../scanners/cursor/session-scanner-cursor-parser'
+import { activeAntigravityWorkspaceResolver } from '../scanners/antigravity/antigravity-workspace-scan'
 import { countSubagentTranscripts } from '../scanners/claude/session-scanner-subagent-transcripts'
 import { countOmpSubagentTranscripts } from '../scanners/omp/session-scanner-omp-subagent-transcripts'
-import type { ResumableSessionParseState, SessionFileCandidate } from '../session-scanner-types'
+import type { SessionFileCandidate } from '../session-scanner-types'
+import { resumableStateFactoryFor } from './session-resume-state-factories'
 import { refreshCachedCodexTitle } from '../scanners/codex/session-scanner-codex-cached-title'
 import {
   getSessionParseCacheEntry,
@@ -22,7 +18,6 @@ import {
   storeSessionParseCacheEntry,
   type SessionParseCacheEntry
 } from './session-parse-cache-store'
-import type { TranscriptMessageSink } from '../transcripts/session-transcript-consumers'
 import { sidecarUnchanged } from './session-sidecar-stat'
 import {
   mergeSkippedTranscriptRecords,
@@ -40,55 +35,6 @@ import {
   requestWholeTranscriptRead,
   type TranscriptReadStats
 } from '../transcripts/session-transcript-reader'
-
-// Resume only append-only folds; return factories so cached resumes avoid allocating throwaway state.
-function resumableStateFactoryFor(
-  candidate: SessionFileCandidate
-): ((messages: TranscriptMessageSink) => ResumableSessionParseState) | null {
-  switch (candidate.agent) {
-    case 'claude':
-      return (messages) => createClaudeSessionResumeState(candidate.file, messages)
-    case 'qoder':
-      return (messages) => createQoderSessionResumeState(candidate.file, messages)
-    case 'codebuddy':
-      return (messages) => createCodebuddySessionResumeState(candidate.file, messages)
-    case 'codex':
-      return (messages) =>
-        createCodexSessionResumeState(candidate.file, candidate.codexHome, messages)
-    case 'cursor':
-      return (messages) => createCursorSessionResumeState(candidate.file, messages)
-    case 'copilot':
-      return (messages) => createCopilotSessionResumeState(candidate.file, messages)
-    case 'droid':
-      return (messages) => createDroidSessionResumeState(candidate.file, messages)
-    case 'openclaw':
-    case 'pi':
-    case 'omp':
-    case 'prime-agent': {
-      const agent = candidate.agent
-      return (messages) => createMessageGraphSessionResumeState(agent, candidate.file, messages)
-    }
-    case 'gemini':
-      return candidate.file.path.endsWith('.jsonl')
-        ? (messages) => createGeminiJsonlSessionResumeState(candidate.file, messages)
-        : null
-    case 'antigravity':
-      return (messages) => createAntigravitySessionResumeState(candidate.file, messages)
-    case 'devin':
-    case 'grok':
-    case 'hermes':
-    case 'jcode':
-    case 'cline':
-    case 'kimi':
-    case 'kiro':
-    case 'muse':
-    case 'opencode':
-    case 'opencode2':
-    case 'zcode':
-    case 'rovo':
-      return null
-  }
-}
 
 export type SessionParseStats = TranscriptReadStats & {
   reused: number
@@ -200,7 +146,23 @@ async function parseCachedInLane(
     session: AiVaultSession | null
   ): Promise<AiVaultSession | null> => {
     enriched = await enrichSessionFromSidecar(candidate, session, platform, signal)
-    return enriched.session
+    const resolver =
+      enriched.session && candidate.antigravityHistoryPath
+        ? activeAntigravityWorkspaceResolver()
+        : undefined
+    if (!resolver || !enriched.session || !candidate.antigravityHistoryPath) {
+      return enriched.session
+    }
+    try {
+      return await resolver.enrich(enriched.session, candidate.antigravityHistoryPath)
+    } catch (error) {
+      throwIfAiVaultScanCancelled(signal)
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw error
+      }
+      // Keep readable transcripts indexed while transient metadata failures retry via backfill.
+      return enriched.session
+    }
   }
   const stateFactory = resumableStateFactoryFor(candidate)
   if (stateFactory) {
@@ -265,8 +227,9 @@ async function reuseCachedSession(
     stats.reused++
   }
   let session = entry.session
+  const isJournal = isOrcaJournalSessionPath(candidate.file.path)
   // Zero-turn parents may never change again; recount late subagent transcripts outside the cached file signature.
-  if (session && session.messageCount === 0) {
+  if (session && session.messageCount === 0 && !isJournal) {
     const subagentTranscriptCount =
       session.agent === 'claude'
         ? await countSubagentTranscripts(candidate.file.path, signal)
@@ -281,7 +244,7 @@ async function reuseCachedSession(
     }
   }
   // Index titles can change independently of the transcript signature.
-  if (session && candidate.agent === 'codex') {
+  if (session && candidate.agent === 'codex' && !isJournal) {
     session = await waitForAiVaultScan(refreshCachedCodexTitle(candidate, session), signal)
   }
   throwIfAiVaultScanCancelled(signal)

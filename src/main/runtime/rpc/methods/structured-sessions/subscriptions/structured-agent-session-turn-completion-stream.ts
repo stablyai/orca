@@ -8,10 +8,10 @@ import {
 import {
   AcknowledgeAttentionParams,
   SubscribeTurnCompletionsParams
-} from '../../../../../../shared/rpc-contract/structured-agent-session-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session-queued-edit-params'
+} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
+import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
+import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { structuredAgentSessionTurnCompletionSubscriptionId } from './structured-agent-session-subscription-id'
 import { bindStructuredAgentSessionStream } from './structured-agent-session-status-stream'
 import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
@@ -22,6 +22,7 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
   defineMethod({
     name: 'agentSession.acknowledgeAttention',
     permission: 'workspace',
+    share: 'not-shared',
     params: AcknowledgeAttentionParams,
     handler: async (params, ctx) => {
       requireStructuredCapability(ctx)
@@ -30,21 +31,25 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
         ? host.attentionReads.sessionLocation(params.sessionId)
         : (await ctx.runtime.openAgentSessionRecordStore()).getConversation(params.sessionId)
             ?.location
-      ctx.runtime.acknowledgeNotificationAttention({
-        reads: [
-          {
-            sessionId: params.sessionId,
-            observedCursor: params.observedCursor,
-            ...(scope ? { scope } : {})
-          }
-        ]
-      })
+      ctx.runtime.acknowledgeNotificationAttention(
+        {
+          reads: [
+            {
+              sessionId: params.sessionId,
+              observedCursor: params.observedCursor,
+              ...(scope ? { scope } : {})
+            }
+          ]
+        },
+        ctx.callerScope
+      )
       return { acknowledged: true }
     }
   }),
   defineStreamingMethod({
     name: 'agentSession.subscribeTurnCompletions',
     permission: 'workspace',
+    share: 'not-shared',
     params: SubscribeTurnCompletionsParams,
     handler: async (params, ctx, emit) => {
       const host = requireHost(ctx)

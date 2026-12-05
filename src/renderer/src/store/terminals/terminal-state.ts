@@ -1,20 +1,21 @@
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
-import type { ClosedTerminalTabTombstonesByTabId } from '../../../../shared/workspace-layout/closed-terminal-tab-tombstones'
+import type { ClosedTerminalTabTombstonesByTabId } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
 } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type {
+  PaneLaunchStatus,
   PaneResumeOutcome,
   PaneStartStatus
-} from '../../../../shared/workspace-layout/workspace-layout-published'
+} from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   SavedResumeStartupSource,
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { StartupCommandDelivery } from '../../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { AgentStartedTelemetry } from '../../lib/workspace/creation/worktree-startup-payload'
@@ -32,7 +33,7 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { TerminalActions } from './terminal-actions'
 import type { AgentPaneLaunchRequest } from '../../../../shared/agent-launch/contracts/agent-pane-launch-request'
-import type { PairedTerminalTabCloseIntentSlice } from './paired-terminal-tab-close-intent-actions'
+import type { PairedTerminalTabCloseIntentSlice } from './retirement/paired-terminal-tab-close-intent-actions'
 
 export type TerminalState = {
   tabsByWorktree: Record<string, TerminalTab[]>
@@ -41,6 +42,8 @@ export type TerminalState = {
   activeTabIdByWorktree: Record<string, string | null>
   ptyIdsByTabId: Record<string, string[]>
   runtimePaneTitlesByTabId: Record<string, Record<number, string>>
+  /** Per-tab/pane monotonic revision bumped only on renderer-owned clears (`syncRuntimeGraph: true`). */
+  runtimePaneTitleAuthoritativeRevisionByTabId: Record<string, Record<number, number>>
   /** Scoped exit suppression and reference-counted shutdown ownership prevent teardown races. */
   suppressedPtyExitIds: Record<string, true>
   pendingPtyShutdownIds: Record<string, number>
@@ -54,6 +57,8 @@ export type TerminalState = {
   terminalPaneStartsByPaneKey: Record<string, TerminalPaneStart>
   /** Unsaved main-published agent resume outcome scoped to the named terminal. */
   terminalPaneResumeOutcomesByPaneKey: Record<string, TerminalPaneResumeOutcome>
+  /** Unsaved main-published launch status of a window tab's agent, scoped to the named terminal. */
+  terminalPaneLaunchStatusesByPaneKey: Record<string, TerminalPaneLaunchStatus>
   /** Local-only parked scrollback by tab/leaf; never upload, read via resolveLeafScrollbackBuffers (WorkspaceSessionState.localOnlyScrollbackByTabId). */
   localOnlyScrollbackByTabId: Record<string, Record<string, string>>
   recentQuickCommandIdByGroup: Record<string, string>
@@ -64,7 +69,8 @@ export type TerminalState = {
   pendingStartupByTabId: Record<
     string,
     {
-      command: string
+      /** Absent when the startup carries only spawn env, e.g. a paired viewer's plain terminal (#39852). */
+      command?: string
       delivery?: 'terminal-paste'
       startupCommandDelivery?: StartupCommandDelivery
       env?: Record<string, string>
@@ -152,6 +158,8 @@ export type TerminalStoreGet = Parameters<StateCreator<AppState, [], [], AppStat
 
 export type TerminalPaneStart = { status: PaneStartStatus; reason?: string }
 /** `ptyGeneration` tells two starts under one terminal id apart (a daemon session id is reused). */
+export type TerminalPaneLaunchStatus = { ptyId: string; status: PaneLaunchStatus }
+
 export type TerminalPaneResumeOutcome = {
   ptyId: string
   ptyGeneration?: number

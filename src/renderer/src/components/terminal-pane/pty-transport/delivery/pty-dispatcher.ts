@@ -1,3 +1,5 @@
+import { getTerminalNoticeLifetime } from '../../provider-notices/terminal-notice-lifetime'
+import { captureTerminalNoticeExitHandler } from './pty-notice-exit'
 import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../../shared/terminal/replay/terminal-scrollback-limits'
 import {
   clearProcessedPtyCharTotal,
@@ -249,6 +251,14 @@ export function getEagerPtyBufferHandle(ptyId: string): EagerPtyHandle | undefin
   return eagerPtyHandles.get(ptyId)
 }
 
+export function getEagerPtyBufferIds(): Iterable<string> {
+  return eagerPtyHandles.keys()
+}
+
+export function hasEagerPtyBuffers(): boolean {
+  return eagerPtyHandles.size > 0
+}
+
 // Why: cap matches TerminalPane's scrollback serialization limit so a restored shell (e.g. tail -f) can't grow unbounded.
 const EAGER_BUFFER_MAX_BYTES = TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
 
@@ -321,10 +331,14 @@ export function registerEagerPtyBuffer(
 
   eagerPtyHandles.set(ptyId, handle)
   drainPreHandlerPtyData(ptyId, dataHandler)
+  const deliverBufferedExit = captureTerminalNoticeExitHandler(
+    getTerminalNoticeLifetime(ptyId),
+    exitHandler
+  )
   // Why: defer the pre-handler exit one microtask so the caller receives the returned handle before onExit fires.
   queueMicrotask(() => {
     if (ptyExitHandlers.get(ptyId) === exitHandler) {
-      drainPreHandlerPtyExit(ptyId, exitHandler, incarnationId)
+      drainPreHandlerPtyExit(ptyId, deliverBufferedExit, incarnationId)
     } else {
       clearPreHandlerPtyState(ptyId)
     }

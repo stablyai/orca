@@ -1,14 +1,11 @@
 import { prepareManagedShellLifecycle } from '../../managed-shell-lifecycle-launch'
 import { win32 as pathWin32 } from 'node:path'
 import { shouldUseShellReadyStartupDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
-import { expandWindowsPathEnvironmentVariables } from '../../../shared/windows-environment-expansion'
+import { expandWindowsPathEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
 import { dropInheritedOrcaFishHistory } from '../../pty/history/fish-history-session'
 import { dropIncoherentCondaActivationEnv } from '../../pty/shell-startup/conda-activation-env'
 import { stripLegacyTerminalShimEnv } from '../../pty/shell-startup/legacy-terminal-shim-dir'
-import {
-  POWERLEVEL10K_WIZARD_DISABLE_ENV,
-  seedPowerlevel10kWizardEnv
-} from '../../pty/shell-startup/powerlevel10k-wizard-env'
+import { seedStartupPromptSuppressionEnv } from '../../pty/shell-startup/shell-startup-prompt-suppression-env'
 import {
   POSIX_SHELL_STARTUP_COMMAND_ENV,
   supportsPosixShellStartupCommand
@@ -21,14 +18,14 @@ import {
   logHistoryInjection,
   type HistoryInjectionResult
 } from '../../pty/history/terminal-history'
-import { addWslEnvKeys } from '../../../shared/wsl-env'
+import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { dropInheritedOrcaHistFile } from '../../pty/history/worktree-history-file-path'
 import { promoteAgentTeamsShimPath } from './local-pty-launch-context'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import { getShellLaunchConfig } from './local-pty-shell-ready'
 import { finalizeWindowsLocalPtySpawnEnvironment } from './local-pty-windows-spawn-environment'
-import type { PtySpawnOptions } from '../pty-provider-contract'
+import type { PtySpawnOptions } from '../pty/provider-contract'
 
 export function finalizeLocalPtySpawnEnvironment(args: {
   spawn: PtySpawnOptions
@@ -40,14 +37,11 @@ export function finalizeLocalPtySpawnEnvironment(args: {
   if (process.platform === 'win32') {
     finalizeWindowsLocalPtySpawnEnvironment({ spawn, plan, env })
   }
-  seedPowerlevel10kWizardEnv(env, { envToDelete: spawn.envToDelete })
-  if (
-    env[POWERLEVEL10K_WIZARD_DISABLE_ENV] !== undefined &&
-    process.platform === 'win32' &&
-    pathWin32.basename(plan.shellPath).toLowerCase() === 'wsl.exe'
-  ) {
-    addWslEnvKeys(env, [POWERLEVEL10K_WIZARD_DISABLE_ENV])
-  }
+  seedStartupPromptSuppressionEnv(env, {
+    hasStartupCommand: Boolean(spawn.command),
+    shellPath: plan.shellPath,
+    envToDelete: spawn.envToDelete
+  })
   const requestedEnv = spawn.env
   expandWindowsPathEnvironmentVariables(env)
   promoteAgentTeamsShimPath(
