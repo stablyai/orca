@@ -191,8 +191,9 @@ export function applyJournalSqlSendAdmission(
       if (next.kind === 'needs-custody') {
         return empty(next)
       }
-      queue = next.card !== null
-      staleMail = next.card !== null && next.owed === 'stale'
+      // No picks are passed here, so the selector never asks whether the chat owes work.
+      queue = next.kind === 'selected' && next.card !== null
+      staleMail = queue && next.kind === 'selected' && next.owed === 'stale'
     }
   }
   if (input.targetSelection) {
