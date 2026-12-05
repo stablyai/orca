@@ -39,7 +39,7 @@ type NativeChatHarnessSwitcherPopoverProps = {
 }
 
 // Whole model rows, so the list never ends on a cut-off row.
-const COMPOSER_ROW_PX = 36
+const COMPOSER_ROW_PX = 32
 
 function HarnessSwitcherBody({
   entries,

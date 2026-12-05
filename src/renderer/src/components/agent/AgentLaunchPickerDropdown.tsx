@@ -7,6 +7,7 @@ import {
   AGENT_PICKER_FOOTER_ROW_HEIGHT,
   AgentPickerAgentRail,
   agentPickerBodyHeight,
+  agentPickerWholeRowListHeight,
   AgentPickerBlankTerminalPane,
   returnToAgentRail,
   useAgentPickerRailPane,
@@ -64,9 +65,9 @@ type AgentLaunchPickerDropdownProps = {
   choices?: readonly AgentPickerChoice[]
   /** A tile atop the agent rail, also listed by search; current when the form holds no agent. */
   blankTerminal?: AgentPickerChoice
-  /** Sizes the body in whole rows of this height, for a host with its own row height. */
+  /** Sizes the model list in whole rows of this height, and the body hugs it. */
   rowPx?: number
-  /** A row under the setup, inside the body's height. */
+  /** A row under the setup. */
   footer?: ReactNode
 }
 
@@ -144,21 +145,18 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       // Why: search and two model rows stay whole in a short window; the menu scrolls instead.
       className="scrollbar-sleek flex min-h-0 flex-col overflow-x-hidden overflow-y-auto [&_[cmdk-list]]:min-h-18 [&_[cmdk-root]]:min-h-28"
       // Room for the rows around the rail: leading and trailing choices, effort, permission, Open as.
-      style={{
-        height: props.rowPx
-          ? agentPickerBodyHeight(
-              entries.length,
-              Boolean(blankTerminal),
-              props.rowPx * 2,
-              props.rowPx
-            )
-          : agentPickerBodyHeight(
-              entries.length,
-              Boolean(blankTerminal),
-              AGENT_PICKER_FOOTER_ROW_HEIGHT *
-                (2 + (props.selectAgentOnTab ? 0 : 1.25) + (props.choices?.length ?? 0))
-            )
-      }}
+      style={
+        props.rowPx
+          ? undefined
+          : {
+              height: agentPickerBodyHeight(
+                entries.length,
+                Boolean(blankTerminal),
+                AGENT_PICKER_FOOTER_ROW_HEIGHT *
+                  (2 + (props.selectAgentOnTab ? 0 : 1.25) + (props.choices?.length ?? 0))
+              )
+            }
+      }
       data-agent-launch-picker="true"
       onKeyDownCapture={returnToAgentRail}
     >
@@ -180,6 +178,9 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
         paneRef={railPane.paneRef}
         searchRef={terminalPane && blankTerminal ? undefined : railPane.searchRef}
         searching={searching}
+        listPx={
+          props.rowPx && agentPickerWholeRowListHeight(entries.length, !!blankTerminal, props.rowPx)
+        }
       />
       {terminalPane && blankTerminal ? (
         railPane.frame(

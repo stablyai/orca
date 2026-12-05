@@ -207,3 +207,24 @@ it('keeps the running agent’s CLI update for a model its CLI is too old for', 
   fireEvent.click(screen.getByRole('button', { name: 'Update' }))
   expect(start).toHaveBeenCalled()
 })
+
+it('shows whole model rows at rest, searching, with a pick pending, and both', async () => {
+  const listPx = () => {
+    const row = document.querySelector<HTMLElement>('[data-agent-launch-setup]')?.parentElement
+      ?.parentElement
+    const px = Number(/calc\((\d+)px/.exec(row?.style.height ?? '')?.[1])
+    // 4px of group padding, then whole 32px model rows.
+    return (px - 4) % 32 === 0 && px > 4 ? 'whole' : `cut ${row?.style.height}`
+  }
+  render(<Harness onSwitch={vi.fn()} onSet={vi.fn()} />)
+  const states = [listPx()]
+  await act(async () => fireEvent.change(search(), { target: { value: 'GPT' } }))
+  states.push(listPx())
+  await act(async () => fireEvent.change(search(), { target: { value: '' } }))
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(screen.getByRole('status')).toBeTruthy()
+  states.push(listPx())
+  await act(async () => fireEvent.change(search(), { target: { value: 'GPT' } }))
+  states.push(listPx())
+  expect(states).toEqual(['whole', 'whole', 'whole', 'whole'])
+})
