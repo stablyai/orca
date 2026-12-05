@@ -22432,7 +22432,8 @@
       "tidyUp": {
         "tidiedMemory": "已整理記憶",
         "changes_other": "{{count}} 項變更",
-        "reviewChanges_other": "檢視 {{count}} 項變更"
+        "reviewChanges_other": "檢視 {{count}} 項變更",
+        "turnedOff_other": "整理已關閉：最近 {{count}} 次整理失敗。{{error}}"
       },
       "tookOver": "已接手 {{workspace}}",
       "memoryUpdated": {

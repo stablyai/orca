@@ -24383,6 +24383,9 @@
         "changes_many": "{{count}} mudanças",
         "reviewChanges_one": "Revisar {{count}} mudança",
         "reviewChanges_other": "Revisar {{count}} mudanças",
+        "turnedOff_one": "Arrumação desativada: {{count}} arrumação falhou. {{error}}",
+        "turnedOff_many": "Arrumação desativada: as últimas {{count}} arrumações falharam. {{error}}",
+        "turnedOff_other": "Arrumação desativada: as últimas {{count}} arrumações falharam. {{error}}",
         "reviewChanges_many": "Revisar {{count}} mudanças"
       },
       "tookOver": "Assumiu {{workspace}}"

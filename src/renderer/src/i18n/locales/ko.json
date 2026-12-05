@@ -22014,7 +22014,9 @@
         "changes_one": "변경 {{count}}개",
         "changes_other": "변경 {{count}}개",
         "reviewChanges_one": "변경 {{count}}개 검토",
-        "reviewChanges_other": "변경 {{count}}개 검토"
+        "reviewChanges_other": "변경 {{count}}개 검토",
+        "turnedOff_one": "정리가 꺼졌습니다: 최근 정리 {{count}}회가 실패했습니다. {{error}}",
+        "turnedOff_other": "정리가 꺼졌습니다: 최근 정리 {{count}}회가 실패했습니다. {{error}}"
       },
       "tookOver": "{{workspace}} 인수함",
       "memoryUpdated": {

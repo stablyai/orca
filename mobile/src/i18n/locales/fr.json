@@ -367,6 +367,16 @@
     }
   },
   "chat": {
+    "botContext": {
+      "memory": "Mémoire modifiée en dehors de ce chat",
+      "soul": "Mise à jour de l’âme prise en compte"
+    },
+    "tidyUp": {
+      "tidiedMemory": "Mémoire rangée",
+      "changes_one": "{{count}} modification",
+      "changes_many": "{{count}} modifications",
+      "changes_other": "{{count}} modifications"
+    },
     "ask": {
       "send": "Envoyer",
       "notNow": "Pas maintenant",
@@ -1330,6 +1340,11 @@
       "serverAccess": "Autoriser les agents de {{server}} à envoyer des messages aux bots d’ici ?",
       "allow": "Autoriser",
       "notNow": "Pas maintenant"
+    },
+    "tidyUpOff": {
+      "turnedOff_one": "Rangement désactivé : {{count}} rangement a échoué. {{error}}",
+      "turnedOff_many": "Rangement désactivé : les {{count}} derniers rangements ont échoué. {{error}}",
+      "turnedOff_other": "Rangement désactivé : les {{count}} derniers rangements ont échoué. {{error}}"
     },
     "mcp": {
       "status": {

@@ -22243,6 +22243,9 @@
         "changes_other": "{{count}} cambios",
         "reviewChanges_one": "Revisar {{count}} cambio",
         "reviewChanges_other": "Revisar {{count}} cambios",
+        "turnedOff_one": "Limpieza desactivada: falló {{count}} limpieza. {{error}}",
+        "turnedOff_many": "Limpieza desactivada: fallaron las últimas {{count}} limpiezas. {{error}}",
+        "turnedOff_other": "Limpieza desactivada: fallaron las últimas {{count}} limpiezas. {{error}}",
         "reviewChanges_many": "Revisar {{count}} cambios",
         "changes_many": "{{count}} cambios"
       },

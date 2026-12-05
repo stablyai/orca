@@ -22761,7 +22761,9 @@
         "changes_one": "{{count}} değişiklik",
         "changes_other": "{{count}} değişiklik",
         "reviewChanges_one": "{{count}} değişikliği incele",
-        "reviewChanges_other": "{{count}} değişikliği incele"
+        "reviewChanges_other": "{{count}} değişikliği incele",
+        "turnedOff_one": "Bellek toparlama kapatıldı: son {{count}} toparlama başarısız oldu. {{error}}",
+        "turnedOff_other": "Bellek toparlama kapatıldı: son {{count}} toparlama başarısız oldu. {{error}}"
       },
       "tookOver": "{{workspace}} çalışma alanını devraldı",
       "memoryUpdated": {
