@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
@@ -18,10 +19,14 @@ import {
 } from '../../provider-relay/provider-relay-launch-inventory'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'
-import { acpSharedRelayChatKeyForAttempt } from '../launch/acp-kept-temp-folders'
+import {
+  ACP_KEPT_TEMP_OWNER_FILE,
+  acpKeptTempRoot,
+  acpSharedRelayChatKeyForAttempt
+} from '../launch/acp-kept-temp-folders'
 import { acpRelayFloorsBySession } from '../process/acp-relay-turns'
 import { AcpSharedServer } from './acp-shared-server'
-import { acpSharedServerSpec } from './acp-shared-server-key'
+import { acpCredentialStoreKey, acpSharedServerSpec } from './acp-shared-server-key'
 import { acpSharedRelayAgent, launchRelayedSharedServerProcess } from './acp-shared-server-relay'
 import type {
   AcpSharedServerProcess,
@@ -573,6 +578,49 @@ describe('acp-shared-server warm reattach', () => {
     expect(detachCalls).toEqual(['r-keep'])
     expect(keptProviderRelay(chatKey)?.info.relayId).toBe('r-keep')
     expect(takeProviderRelayRunPlacement(chatKey)).toEqual({ kind: 'direct' })
+
+    // Closing a reattached server with an adopted temp folder before releaseOutput() still emits child exit.
+    canceled = false
+    const launch = { command: '/usr/bin/agy', args: ['acp'], cwd: dir, env: { HOME: dir } }
+    const poolKey = createHash('sha256').update(acpCredentialStoreKey(launch, dir)).digest('hex')
+    const adoptedDir = join(await acpKeptTempRoot(dir, 'antigravity', poolKey), 'run-keep-me')
+    await mkdir(adoptedDir, { recursive: true })
+    await writeFile(
+      join(adoptedDir, ACP_KEPT_TEMP_OWNER_FILE),
+      JSON.stringify({
+        version: 1,
+        attemptId: 'keep-me',
+        agent: 'antigravity',
+        relayId: 'r-keep',
+        createdAtMs: 1,
+        spawnDeadlineAtMs: 100,
+        daemon: { instance: 'd-cancel', pid: process.pid, startedAtMs: 1 }
+      })
+    )
+    const attached = await launchRelayedSharedServerProcess({
+      launch: { command: '/usr/bin/agy', args: ['acp'], cwd: dir, env: { HOME: dir } },
+      dataDirectory: dir,
+      agent: 'antigravity',
+      credentialStoreKey: dir,
+      attach: keptRelay,
+      placement: {
+        kind: 'relayed',
+        relayId: 'r-keep',
+        daemon: { instance: 'd-cancel', pid: process.pid, startedAtMs: 1 }
+      },
+      isCanceled: () => false
+    })
+    expect(attached.kind).toBe('relayed')
+    if (attached.kind === 'relayed') {
+      let childExited = false
+      attached.child.once('exit', () => {
+        childExited = true
+      })
+      const closed = await attached.managed.close()
+      expect(closed).toEqual({ root: 'exited', tree: 'exited' })
+      expect(childExited).toBe(true)
+      expect(attached.child.exited).not.toBeNull()
+    }
   })
 
   it('closes and marks an unclaimed session lost on unrouted TTL discard, and stops idle servers on quit', async () => {

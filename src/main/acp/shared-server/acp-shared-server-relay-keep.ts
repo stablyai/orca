@@ -189,6 +189,7 @@ export function wrapRelayedManagedProcess(
   if (folder) {
     const onOwnerExited = (): void => {
       relayed.child.dropHeldOutput()
+      relayed.child.releaseOutput()
       relayed.child.noteOwnerExited()
     }
     return withProof(relayed.managed, folder, onOwnerExited, releaseClaim)
