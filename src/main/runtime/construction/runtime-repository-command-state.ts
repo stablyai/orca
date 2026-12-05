@@ -9,6 +9,12 @@ import type { RuntimeTerminalAgentStatus } from '../../../shared/terminal/runtim
 import type { HostPRCache } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
 import { RuntimeGitCommands } from '../integrations/git/orca-runtime-git'
 import {
+  localGitOptionsForTarget,
+  requireLocalRuntimeGitRoute
+} from '../integrations/git/runtime-git-command-target'
+import { localAgentRuntimeTargetForTarget } from '../integrations/git/runtime-git-generation-context'
+import type { AiReviewTarget } from '../../ai-review/ai-review-host'
+import {
   LazyRuntimeGitHubRepositoryQueryCommands,
   LazyRuntimeHostedReviewCommands,
   LazyRuntimeRepositoryHooksCommands,
@@ -93,6 +99,23 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   })
 
   protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
+
+  /** The worktree a Review with AI run uses, on this host; SSH hosts this process does not serve throw. */
+  async resolveAiReviewTarget(selector: string): Promise<AiReviewTarget> {
+    const target = await this.resolveRuntimeGitTarget(selector)
+    requireLocalRuntimeGitRoute(target)
+    const settings = this.requireStore().getSettings()
+    return {
+      worktreeId: target.worktree.id,
+      selector: `id:${target.worktree.id}`,
+      cwd: target.worktree.path,
+      gitOptions: localGitOptionsForTarget(target),
+      agentEnvironment: this.accounts.getCommitMessageAgentEnvironment(),
+      agentRuntimeTarget: localAgentRuntimeTargetForTarget(target),
+      agentCmdOverrides: settings.agentCmdOverrides,
+      hostSettings: settings.aiReview
+    }
+  }
 
   abstract notifyBranchRenamed(repoId: string): void
 

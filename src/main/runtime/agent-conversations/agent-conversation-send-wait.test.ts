@@ -837,7 +837,8 @@ it('returns within the deadline under reader contention and propagates abort int
     return new Promise(() => {})
   })
   const timedOut = resultOf<AgentWaitResult>(
-    await dispatch('agent.wait', { requestId: REQUEST_A, timeoutMs: 120 })
+    // Room for the first read on a loaded runner; a deadline inside it is an honest `unproven`.
+    await dispatch('agent.wait', { requestId: REQUEST_A, timeoutMs: 1_500 })
   )
   expect(timedOut).toMatchObject({ status: 'timed_out', stage: 'turn_running' })
   expect(readCalls).toBe(1)

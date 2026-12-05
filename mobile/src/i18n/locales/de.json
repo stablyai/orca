@@ -4996,6 +4996,29 @@
       "unstageAll": "Alle Vormerkungen aufheben",
       "onThisBranch": "Auf diesem Branch {{count}}",
       "versusBase": "vs. {{base}}"
+    },
+    "aiReview": {
+      "branch": "Branch vs. {{baseRef}}",
+      "failed": "„Mit KI prüfen“ ist nicht verfügbar. Aktualisiere Orca auf dem Host dieses Workspaces.",
+      "findingCount": "Befunde: {{total}}",
+      "findings": "Befunde",
+      "interrupted": "Review unterbrochen",
+      "reviewers": "Reviewer",
+      "run": "Review starten",
+      "runAgain": "Erneut ausführen",
+      "severityBlocker": "Blocker",
+      "severityNit": "Kleinigkeit",
+      "severityNote": "Hinweis",
+      "severityShouldFix": "Sollte behoben werden",
+      "stateCanceled": "Abgebrochen",
+      "stateDone": "Fertig",
+      "stateFailed": "Fehlgeschlagen",
+      "stateQueued": "Wartet",
+      "stateRunning": "Prüft…",
+      "status": "Status",
+      "stop": "Review stoppen",
+      "title": "Mit KI prüfen",
+      "uncommitted": "Nicht committet"
     }
   },
   "tasks": {

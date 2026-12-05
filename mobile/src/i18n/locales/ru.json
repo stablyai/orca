@@ -5289,6 +5289,29 @@
       "unstageAll": "Убрать все из индекса",
       "onThisBranch": "В этой ветке: {{count}}",
       "versusBase": "относительно {{base}}"
+    },
+    "aiReview": {
+      "branch": "Ветка против {{baseRef}}",
+      "failed": "Ревью с ИИ недоступно. Обновите Orca на хосте этого рабочего пространства.",
+      "findingCount": "Замечания: {{total}}",
+      "findings": "Замечания",
+      "interrupted": "Ревью прервано",
+      "reviewers": "Ревьюеры",
+      "run": "Запустить ревью",
+      "runAgain": "Запустить снова",
+      "severityBlocker": "Блокер",
+      "severityNit": "Мелочь",
+      "severityNote": "Заметка",
+      "severityShouldFix": "Стоит исправить",
+      "stateCanceled": "Отменено",
+      "stateDone": "Готово",
+      "stateFailed": "Ошибка",
+      "stateQueued": "Ожидание",
+      "stateRunning": "Идёт ревью…",
+      "status": "Статус",
+      "stop": "Остановить ревью",
+      "title": "Ревью с ИИ",
+      "uncommitted": "Незакоммиченные"
     }
   },
   "tasks": {

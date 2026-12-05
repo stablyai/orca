@@ -188,12 +188,13 @@ export function groupMobileSourceControlMenu<T extends { id: string }>(
 /** The Changes ⋯ menu: the git actions that apply, Refresh, then the destructive ones last and red. */
 export function buildChangesMenuGroups<T extends { id: string }>(
   git: { groups: T[][]; forcePush: T | null },
-  extra: { refresh: T; abort: T | null }
+  extra: { refresh: T; abort: T | null; aiReview?: T | null }
 ): (T | (T & { destructive: true }))[][] {
   const destructive = [git.forcePush, extra.abort].flatMap((action) =>
     action ? [{ ...action, destructive: true as const }] : []
   )
-  return [...git.groups, [extra.refresh], ...(destructive.length > 0 ? [destructive] : [])]
+  const tools = extra.aiReview ? [extra.refresh, extra.aiReview] : [extra.refresh]
+  return [...git.groups, tools, ...(destructive.length > 0 ? [destructive] : [])]
 }
 
 export function getMobilePrimaryActionHint(

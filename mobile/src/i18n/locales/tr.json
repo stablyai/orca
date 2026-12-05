@@ -4996,6 +4996,29 @@
       "unstageAll": "Tümünü stage'den çıkar",
       "onThisBranch": "Bu branch'te: {{count}}",
       "versusBase": "{{base}} ile karşılaştır"
+    },
+    "aiReview": {
+      "branch": "Dal ve {{baseRef}}",
+      "failed": "Yapay zekâ ile inceleme kullanılamıyor. Bu çalışma alanının ana makinesindeki Orca'yı güncelleyin.",
+      "findingCount": "Bulgular: {{total}}",
+      "findings": "Bulgular",
+      "interrupted": "İnceleme kesildi",
+      "reviewers": "İnceleyiciler",
+      "run": "İncelemeyi çalıştır",
+      "runAgain": "Yeniden çalıştır",
+      "severityBlocker": "Engelleyici",
+      "severityNit": "Ufak",
+      "severityNote": "Not",
+      "severityShouldFix": "Düzeltilmeli",
+      "stateCanceled": "İptal edildi",
+      "stateDone": "Bitti",
+      "stateFailed": "Başarısız",
+      "stateQueued": "Bekliyor",
+      "stateRunning": "İnceleniyor…",
+      "status": "Durum",
+      "stop": "İncelemeyi durdur",
+      "title": "Yapay zekâ ile incele",
+      "uncommitted": "Commit edilmemiş"
     }
   },
   "tasks": {

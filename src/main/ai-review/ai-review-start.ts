@@ -1,0 +1,140 @@
+import { createHash, randomUUID } from 'node:crypto'
+import type { AiReviewRange, AiReviewRunStatus } from '../../shared/ai-review/ai-review-types'
+import { cancelLocalGeneration } from '../text-generation/execution/source-control-generation-lanes'
+import { collectAiReviewDiff, type AiReviewDiff } from './ai-review-diff'
+import { checkoutAiReviewSnapshot } from './ai-review-snapshot'
+import type { AiReviewHost } from './ai-review-host'
+import { readHostCustomReviewers, resolveAiReviewer } from './ai-review-reviewers'
+import { executeAiReviewRun, type AiReviewRunContext } from './ai-review-runner'
+import {
+  cancelAiReviewRun,
+  getLatestAiReviewRun,
+  isAiReviewRunActive,
+  startAiReviewRun
+} from './ai-review-run-registry'
+
+export type AiReviewRunRequest = {
+  worktree: string
+  range: AiReviewRange
+  reviewers: string[]
+  promptTemplate?: string
+  origin?: string
+  /** Cancel the workspace's running review and start this one, e.g. for a newer agent turn. */
+  supersede?: boolean
+  /** Return the latest run unchanged when it reviewed the same diff with the same reviewers. */
+  skipIfSameDiff?: boolean
+}
+
+export type AiReviewStartResult = { run: AiReviewRunStatus; skipped?: true }
+
+function diffHash(diff: AiReviewDiff, range: AiReviewRange): string {
+  if (diff.treeOid) {
+    return diff.treeOid
+  }
+  return createHash('sha256')
+    .update(JSON.stringify([range, diff.files, diff.untracked]))
+    .update('\0')
+    .update(diff.untrackedBlobs ?? '')
+    .update('\0')
+    .update(diff.patch)
+    .digest('hex')
+}
+
+function sameReview(
+  latest: AiReviewRunStatus | undefined,
+  hash: string,
+  range: AiReviewRange,
+  reviewerIds: readonly string[]
+): latest is AiReviewRunStatus {
+  if (!latest || latest.diffHash !== hash || latest.state === 'interrupted') {
+    return false
+  }
+  // A snapshot's hash is its tree oid; a different base reviews a different diff of it.
+  if (JSON.stringify(latest.range) !== JSON.stringify(range)) {
+    return false
+  }
+  // A reviewer that failed or was canceled has not reviewed this diff, so a retry runs again.
+  const reviewed = new Set(
+    latest.reviewers
+      .filter((reviewer) => reviewer.state !== 'failed' && reviewer.state !== 'canceled')
+      .map((reviewer) => reviewer.reviewerId)
+  )
+  return reviewerIds.every((id) => reviewed.has(id))
+}
+
+/** Collects the diff, then starts the reviewers in parallel and returns at once. */
+export async function startAiReview(
+  host: AiReviewHost,
+  request: AiReviewRunRequest
+): Promise<AiReviewStartResult> {
+  const target = await host.resolveTarget(request.worktree)
+  const reviewerIds = [...new Set(request.reviewers)]
+  if (reviewerIds.length === 0) {
+    throw new Error('Pick at least one reviewer.')
+  }
+  const diff = await collectAiReviewDiff(target.cwd, request.range, target.gitOptions)
+  const hash = diffHash(diff, request.range)
+  const latest = getLatestAiReviewRun(target.worktreeId)
+  if (request.skipIfSameDiff && sameReview(latest, hash, request.range, reviewerIds)) {
+    return { run: latest, skipped: true }
+  }
+  // Reviewers of a snapshot read its own files, never the live working tree.
+  const snapshot = diff.treeOid
+    ? await checkoutAiReviewSnapshot(target.cwd, diff.treeOid, target.gitOptions)
+    : null
+  // No await from this check to the start below, so two callers cannot both pass it.
+  const active = getLatestAiReviewRun(target.worktreeId)
+  if (isAiReviewRunActive(target.worktreeId)) {
+    if (!request.supersede || !active) {
+      await snapshot?.dispose()
+      throw new Error('A review is already running in this workspace.')
+    }
+    cancelAiReviewRun(active.runId, target.worktreeId)
+  }
+  const reviewTarget = snapshot ? { ...target, cwd: snapshot.dir } : target
+  // Custom command reviewers come only from the host's own settings, never from a caller.
+  const customReviewers = readHostCustomReviewers(target.hostSettings?.customReviewers)
+  const runId = randomUUID()
+  let canceled = false
+  const laneId = (reviewerId: string): string => `${runId}:${reviewerId}`
+  const status: AiReviewRunStatus = {
+    runId,
+    worktreeId: target.worktreeId,
+    range: request.range,
+    state: 'running',
+    diffHash: hash,
+    ...(request.origin ? { origin: request.origin } : {}),
+    startedAt: Date.now(),
+    reviewers: reviewerIds.map((reviewerId) => ({
+      reviewerId,
+      label: resolveAiReviewer(reviewerId, request.range, {
+        agentCmdOverrides: target.agentCmdOverrides,
+        customReviewers
+      }).label,
+      state: 'queued'
+    }))
+  }
+  startAiReviewRun(status, () => {
+    canceled = true
+    for (const reviewerId of reviewerIds) {
+      cancelLocalGeneration('code-review', reviewTarget.cwd, laneId(reviewerId))
+    }
+  })
+  const ctx: AiReviewRunContext = {
+    host,
+    target: reviewTarget,
+    runId,
+    range: request.range,
+    customReviewers,
+    ...(request.origin ? { origin: request.origin } : {}),
+    isCanceled: () => canceled,
+    laneId
+  }
+  void executeAiReviewRun(
+    ctx,
+    reviewerIds,
+    diff,
+    request.promptTemplate ?? target.hostSettings?.promptTemplate
+  ).finally(() => snapshot?.dispose())
+  return { run: status }
+}

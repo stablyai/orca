@@ -5,18 +5,35 @@ function isMarkdownComment(comment: Pick<DiffComment, 'source'>): boolean {
 }
 
 // Keep the pasted review-note contract deterministic and quote-safe across clients/agents.
-export function formatDiffComment(c: DiffComment): string {
-  const escaped = c.body
+function escapeBody(body: string): string {
+  return body
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')
     .replace(/\r/g, '\\r')
     .replace(/\n/g, '\\n')
+}
+
+export function formatDiffComment(c: DiffComment): string {
+  const escaped = escapeBody(c.body)
   const locationLabel =
     c.lineNumber === 0
       ? 'Scope: file'
       : c.startLine !== undefined && c.startLine !== c.lineNumber
         ? `Lines: ${c.startLine}-${c.lineNumber}`
         : `Line: ${c.lineNumber}`
+  if (c.aiReview) {
+    return [
+      `File: ${c.filePath}`,
+      locationLabel,
+      `Review finding (${formatAiReviewers(c.aiReview)}): ${oneLine(c.aiReview.title)}`,
+      `Details: "${escaped}"`,
+      // Each reviewer that joined this note keeps its own diagnosis.
+      ...(c.aiReview.also ?? []).flatMap((entry) => [
+        `Also flagged (${oneLine(entry.reviewerLabel)}, ${entry.severity}${alsoLines(entry)}): ${oneLine(entry.title)}`,
+        `Details: "${escapeBody(entry.body)}"`
+      ])
+    ].join('\n')
+  }
   if (!isMarkdownComment(c)) {
     return [`File: ${c.filePath}`, locationLabel, `User comment: "${escaped}"`].join('\n')
   }
@@ -29,6 +46,29 @@ export function formatDiffComment(c: DiffComment): string {
     ...(excerpt ? [`Excerpt:\n${quoteMarkdownNoteExcerpt(excerpt)}`] : []),
     `User comment: "${escaped}"`
   ].join('\n')
+}
+
+// Reviewer text stays on its line so it cannot add fields to the note an agent reads.
+function oneLine(text: string): string {
+  return text.replace(/\s*[\r\n]+\s*/g, ' ').trim()
+}
+
+function alsoLines(entry: { startLine?: number; lineNumber?: number }): string {
+  if (entry.lineNumber === undefined || entry.lineNumber === 0) {
+    return ''
+  }
+  return entry.startLine !== undefined && entry.startLine !== entry.lineNumber
+    ? `, lines ${entry.startLine}-${entry.lineNumber}`
+    : `, line ${entry.lineNumber}`
+}
+
+function formatAiReviewers(tag: NonNullable<DiffComment['aiReview']>): string {
+  return [
+    { reviewerLabel: tag.reviewerLabel, severity: tag.ownSeverity ?? tag.severity },
+    ...(tag.also ?? [])
+  ]
+    .map((entry) => `${oneLine(entry.reviewerLabel)}, ${entry.severity}`)
+    .join('; ')
 }
 
 export function quoteMarkdownNoteExcerpt(text: string): string {

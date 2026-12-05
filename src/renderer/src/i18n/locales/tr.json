@@ -14,6 +14,79 @@
     "terminalPreparationFailed": "{{value0}} için terminal açılamadı. Çalışma alanı bağlantısını ve aracı ayarlarını kontrol edip yeniden deneyin.",
     "terminalPromptFailed": "Orca {{value0}} için bir terminal açtı ancak isteminizi iletemedi. İstemi bu terminalde gönderin."
   },
+  "aiReview": {
+    "action": {
+      "cancel": "İncelemeyi durdur",
+      "rerun": "Yeniden çalıştır",
+      "run": "İncelemeyi çalıştır"
+    },
+    "button": {
+      "idle": "Yapay zekâ ile incele",
+      "running": "İnceleniyor…"
+    },
+    "errors": {
+      "hostTooOld": "Yapay zekâ ile incelemek için bu çalışma alanının çalıştığı ana makinedeki Orca'yı güncelleyin."
+    },
+    "notification": {
+      "body": "Bulgular: {{total}}",
+      "bodyWithFailures": "Bulgular: {{total}}. Başarısız inceleyiciler: {{failed}}",
+      "title": "Yapay zekâ incelemesi bitti"
+    },
+    "popover": {
+      "reviewers": "İnceleyiciler",
+      "title": "Yapay zekâ ile incele"
+    },
+    "range": {
+      "branch": "Dal ve {{baseRef}}",
+      "branchUnavailable": "Dal (karşılaştırma tabanı yok)",
+      "uncommitted": "Commit edilmemiş değişiklikler"
+    },
+    "run": {
+      "done": "İnceleme bitti",
+      "interrupted": "İnceleme kesildi; yazılmış bulgular kalır",
+      "running": "İnceleme sürüyor"
+    },
+    "settings": {
+      "add": "Ekle",
+      "commandLabel": "Komut",
+      "customHint": "Çalışma alanında, kendi ana makinesinde çalışan bir komut. {prompt} istem argümanını gösterir; yoksa istem stdin'e gider.",
+      "customLabel": "Özel inceleyiciler",
+      "description": "Bir çalışma alanının değişikliklerine yönelik yapay zekâ incelemeleri için istem ve özel komut inceleyicileri.",
+      "namePlaceholder": "Ad",
+      "promptHint": "Varsayılan için boş bırakın. İnceleyiciler, varsayılanın istediği JSON bulgu listesiyle yanıt vermelidir. Yer tutucular:",
+      "promptLabel": "İnceleme istemi",
+      "removeReviewer": "{{label}} öğesini kaldır",
+      "title": "Yapay zekâ ile incele",
+      "keywordReview": "inceleme",
+      "keywordReviewer": "inceleyici",
+      "keywordPrompt": "istem",
+      "keywordFindings": "bulgular"
+    },
+    "severity": {
+      "blocker": "Engelleyici",
+      "nit": "Ufak",
+      "note": "Not",
+      "shouldFix": "Düzeltilmeli"
+    },
+    "state": {
+      "canceled": "İptal edildi",
+      "done": "Bitti",
+      "failed": "Başarısız",
+      "queued": "Bekliyor",
+      "running": "İnceleniyor…"
+    },
+    "status": {
+      "findings": "Bulgular: {{total}}",
+      "generalNote": "Yanıtı bir bulgu listesi değildi; tek bir genel not olarak saklandı."
+    },
+    "tag": {
+      "reviewersWithOthers": "{{reviewer}}, ayrıca {{others}}"
+    },
+    "toast": {
+      "finished": "Yapay zekâ incelemesi bitti. Bulgular: {{total}}",
+      "reviewerFailed": "{{reviewer}}: {{error}}"
+    }
+  },
   "csv": {
     "detectingDelimiter": "Ayırıcı algılanıyor…",
     "indexProgress": "CSV dizine ekleniyor… {{percent}}%",

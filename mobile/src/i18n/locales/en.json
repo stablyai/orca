@@ -5234,6 +5234,29 @@
       "unstageAll": "Unstage all",
       "onThisBranch": "On this branch {{count}}",
       "versusBase": "vs {{base}}"
+    },
+    "aiReview": {
+      "branch": "Branch vs {{baseRef}}",
+      "failed": "Review with AI is not available. Update Orca on the host this workspace runs on.",
+      "findingCount": "Findings: {{total}}",
+      "findings": "Findings",
+      "interrupted": "Review interrupted",
+      "reviewers": "Reviewers",
+      "run": "Run review",
+      "runAgain": "Run again",
+      "severityBlocker": "Blocker",
+      "severityNit": "Nit",
+      "severityNote": "Note",
+      "severityShouldFix": "Should fix",
+      "stateCanceled": "Canceled",
+      "stateDone": "Done",
+      "stateFailed": "Failed",
+      "stateQueued": "Waiting",
+      "stateRunning": "Reviewing…",
+      "status": "Status",
+      "stop": "Stop review",
+      "title": "Review with AI",
+      "uncommitted": "Uncommitted"
     }
   },
   "newWorkspace": {

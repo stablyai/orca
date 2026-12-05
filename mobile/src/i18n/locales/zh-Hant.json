@@ -4981,6 +4981,29 @@
       "unstageAll": "全部取消暫存",
       "onThisBranch": "此分支上 {{count}}",
       "versusBase": "對比 {{base}}"
+    },
+    "aiReview": {
+      "branch": "分支對比 {{baseRef}}",
+      "failed": "無法使用 AI 審查。請更新此工作區所在主機上的 Orca。",
+      "findingCount": "發現：{{total}}",
+      "findings": "發現",
+      "interrupted": "審查已中斷",
+      "reviewers": "審查者",
+      "run": "執行審查",
+      "runAgain": "再次執行",
+      "severityBlocker": "阻擋",
+      "severityNit": "小問題",
+      "severityNote": "備註",
+      "severityShouldFix": "應修正",
+      "stateCanceled": "已取消",
+      "stateDone": "完成",
+      "stateFailed": "失敗",
+      "stateQueued": "等待中",
+      "stateRunning": "審查中…",
+      "status": "狀態",
+      "stop": "停止審查",
+      "title": "用 AI 審查",
+      "uncommitted": "未提交"
     }
   },
   "tasks": {

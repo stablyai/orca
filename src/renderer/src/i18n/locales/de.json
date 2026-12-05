@@ -14,6 +14,79 @@
     "terminalPreparationFailed": "Das Terminal für {{value0}} konnte nicht geöffnet werden. Prüfe die Verbindung zum Arbeitsbereich und die Agenteneinstellungen und versuche es erneut.",
     "terminalPromptFailed": "Orca hat ein Terminal für {{value0}} geöffnet, konnte aber deinen Prompt nicht übergeben. Sende den Prompt in diesem Terminal."
   },
+  "aiReview": {
+    "action": {
+      "cancel": "Review stoppen",
+      "rerun": "Erneut ausführen",
+      "run": "Review starten"
+    },
+    "button": {
+      "idle": "Mit KI prüfen",
+      "running": "Prüft…"
+    },
+    "errors": {
+      "hostTooOld": "Aktualisiere Orca auf dem Host dieses Workspaces, um mit KI zu prüfen."
+    },
+    "notification": {
+      "body": "Befunde: {{total}}",
+      "bodyWithFailures": "Befunde: {{total}}. Fehlgeschlagene Reviewer: {{failed}}",
+      "title": "KI-Review abgeschlossen"
+    },
+    "popover": {
+      "reviewers": "Reviewer",
+      "title": "Mit KI prüfen"
+    },
+    "range": {
+      "branch": "Branch vs. {{baseRef}}",
+      "branchUnavailable": "Branch (keine Vergleichsbasis)",
+      "uncommitted": "Nicht committete Änderungen"
+    },
+    "run": {
+      "done": "Review abgeschlossen",
+      "interrupted": "Review unterbrochen; bereits geschriebene Befunde bleiben",
+      "running": "Review läuft"
+    },
+    "settings": {
+      "add": "Hinzufügen",
+      "commandLabel": "Befehl",
+      "customHint": "Ein Befehl, der im Workspace auf dessen Host läuft. {prompt} markiert das Prompt-Argument; ohne ihn geht der Prompt an stdin.",
+      "customLabel": "Eigene Reviewer",
+      "description": "Prompt und eigene Befehls-Reviewer für KI-Reviews der Änderungen eines Workspaces.",
+      "namePlaceholder": "Name",
+      "promptHint": "Leer lassen für den Standard. Reviewer müssen mit der JSON-Befundliste antworten, die der Standard verlangt. Platzhalter:",
+      "promptLabel": "Review-Prompt",
+      "removeReviewer": "{{label}} entfernen",
+      "title": "Mit KI prüfen",
+      "keywordReview": "Review",
+      "keywordReviewer": "Reviewer",
+      "keywordPrompt": "Prompt",
+      "keywordFindings": "Befunde"
+    },
+    "severity": {
+      "blocker": "Blocker",
+      "nit": "Kleinigkeit",
+      "note": "Hinweis",
+      "shouldFix": "Sollte behoben werden"
+    },
+    "state": {
+      "canceled": "Abgebrochen",
+      "done": "Fertig",
+      "failed": "Fehlgeschlagen",
+      "queued": "Wartet",
+      "running": "Prüft…"
+    },
+    "status": {
+      "findings": "Befunde: {{total}}",
+      "generalNote": "Die Antwort war keine Befundliste; als ein allgemeiner Hinweis behalten."
+    },
+    "tag": {
+      "reviewersWithOthers": "{{reviewer}}, auch {{others}}"
+    },
+    "toast": {
+      "finished": "KI-Review abgeschlossen. Befunde: {{total}}",
+      "reviewerFailed": "{{reviewer}}: {{error}}"
+    }
+  },
   "csv": {
     "detectingDelimiter": "Trennzeichen wird erkannt…",
     "indexProgress": "CSV wird indexiert… {{percent}}%",

@@ -14,6 +14,79 @@
     "terminalPreparationFailed": "无法为 {{value0}} 打开终端。请检查工作区连接和智能体设置，然后重试",
     "terminalPromptFailed": "Orca 已为 {{value0}} 打开终端，但无法传递你的提示。请在该终端中发送提示"
   },
+  "aiReview": {
+    "action": {
+      "cancel": "停止审查",
+      "rerun": "再次运行",
+      "run": "运行审查"
+    },
+    "button": {
+      "idle": "用 AI 审查",
+      "running": "审查中…"
+    },
+    "errors": {
+      "hostTooOld": "请更新此工作区所在主机上的 Orca，才能用 AI 审查。"
+    },
+    "notification": {
+      "body": "发现：{{total}}",
+      "bodyWithFailures": "发现：{{total}}。失败的审查者：{{failed}}",
+      "title": "AI 审查已完成"
+    },
+    "popover": {
+      "reviewers": "审查者",
+      "title": "用 AI 审查"
+    },
+    "range": {
+      "branch": "分支对比 {{baseRef}}",
+      "branchUnavailable": "分支（没有比较基准）",
+      "uncommitted": "未提交的更改"
+    },
+    "run": {
+      "done": "审查已完成",
+      "interrupted": "审查已中断；已写入的发现会保留",
+      "running": "审查进行中"
+    },
+    "settings": {
+      "add": "添加",
+      "commandLabel": "命令",
+      "customHint": "在工作区所在主机上运行的命令。{prompt} 标记提示词参数；没有它时提示词通过 stdin 传入。",
+      "customLabel": "自定义审查者",
+      "description": "用于工作区更改 AI 审查的提示词和自定义命令审查者。",
+      "namePlaceholder": "名称",
+      "promptHint": "留空使用默认值。审查者必须按默认值要求返回 JSON 发现列表。占位符：",
+      "promptLabel": "审查提示词",
+      "removeReviewer": "移除 {{label}}",
+      "title": "用 AI 审查",
+      "keywordReview": "审查",
+      "keywordReviewer": "审查者",
+      "keywordPrompt": "提示词",
+      "keywordFindings": "发现"
+    },
+    "severity": {
+      "blocker": "阻塞",
+      "nit": "小问题",
+      "note": "备注",
+      "shouldFix": "应修复"
+    },
+    "state": {
+      "canceled": "已取消",
+      "done": "完成",
+      "failed": "失败",
+      "queued": "等待中",
+      "running": "审查中…"
+    },
+    "status": {
+      "findings": "发现：{{total}}",
+      "generalNote": "其回复不是发现列表；已保留为一条总体备注。"
+    },
+    "tag": {
+      "reviewersWithOthers": "{{reviewer}}，以及 {{others}}"
+    },
+    "toast": {
+      "finished": "AI 审查已完成。发现：{{total}}",
+      "reviewerFailed": "{{reviewer}}：{{error}}"
+    }
+  },
   "app": {
     "saving": {
       "delayedTitle": "配置存储操作耗时比平时更长",

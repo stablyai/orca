@@ -14,6 +14,79 @@
     "terminalPreparationFailed": "{{value0}} のターミナルを開けませんでした。ワークスペースの接続と Agent の設定を確認して、もう一度お試しください。",
     "terminalPromptFailed": "Orca は {{value0}} のターミナルを開きましたが、プロンプトを渡せませんでした。そのターミナルでプロンプトを送信してください。"
   },
+  "aiReview": {
+    "action": {
+      "cancel": "レビューを停止",
+      "rerun": "もう一度実行",
+      "run": "レビューを実行"
+    },
+    "button": {
+      "idle": "AI でレビュー",
+      "running": "レビュー中…"
+    },
+    "errors": {
+      "hostTooOld": "AI でレビューするには、このワークスペースが動くホストの Orca を更新してください。"
+    },
+    "notification": {
+      "body": "指摘: {{total}}",
+      "bodyWithFailures": "指摘: {{total}}。失敗したレビュアー: {{failed}}",
+      "title": "AI レビューが完了しました"
+    },
+    "popover": {
+      "reviewers": "レビュアー",
+      "title": "AI でレビュー"
+    },
+    "range": {
+      "branch": "ブランチ vs {{baseRef}}",
+      "branchUnavailable": "ブランチ（比較ベースなし）",
+      "uncommitted": "未コミットの変更"
+    },
+    "run": {
+      "done": "レビュー完了",
+      "interrupted": "レビューが中断されました。書き込み済みの指摘は残ります",
+      "running": "レビュー実行中"
+    },
+    "settings": {
+      "add": "追加",
+      "commandLabel": "コマンド",
+      "customHint": "ワークスペースのホスト上で実行するコマンド。{prompt} はプロンプト引数の位置です。ない場合、プロンプトは stdin に渡されます。",
+      "customLabel": "カスタムレビュアー",
+      "description": "ワークスペースの変更に対する AI レビューのプロンプトとカスタムコマンドのレビュアー。",
+      "namePlaceholder": "名前",
+      "promptHint": "空欄で既定を使います。レビュアーは既定が求める JSON の指摘リストで答える必要があります。プレースホルダー:",
+      "promptLabel": "レビュープロンプト",
+      "removeReviewer": "{{label}} を削除",
+      "title": "AI でレビュー",
+      "keywordReview": "レビュー",
+      "keywordReviewer": "レビュアー",
+      "keywordPrompt": "プロンプト",
+      "keywordFindings": "指摘"
+    },
+    "severity": {
+      "blocker": "ブロッカー",
+      "nit": "軽微",
+      "note": "メモ",
+      "shouldFix": "修正推奨"
+    },
+    "state": {
+      "canceled": "キャンセル済み",
+      "done": "完了",
+      "failed": "失敗",
+      "queued": "待機中",
+      "running": "レビュー中…"
+    },
+    "status": {
+      "findings": "指摘: {{total}}",
+      "generalNote": "返答が指摘リストではなかったため、1 件の全般メモとして残しました。"
+    },
+    "tag": {
+      "reviewersWithOthers": "{{reviewer}}、ほかに {{others}}"
+    },
+    "toast": {
+      "finished": "AI レビューが完了しました。指摘: {{total}}",
+      "reviewerFailed": "{{reviewer}}：{{error}}"
+    }
+  },
   "app": {
     "saving": {
       "delayedTitle": "プロファイルのストレージ処理に通常より時間がかかっています",

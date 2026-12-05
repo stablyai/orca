@@ -4980,6 +4980,29 @@
       "unstageAll": "すべてのステージを解除",
       "onThisBranch": "このブランチ {{count}}",
       "versusBase": "{{base}} と比較"
+    },
+    "aiReview": {
+      "branch": "ブランチ vs {{baseRef}}",
+      "failed": "AI レビューを利用できません。このワークスペースが動くホストの Orca を更新してください。",
+      "findingCount": "指摘: {{total}}",
+      "findings": "指摘",
+      "interrupted": "レビューが中断されました",
+      "reviewers": "レビュアー",
+      "run": "レビューを実行",
+      "runAgain": "もう一度実行",
+      "severityBlocker": "ブロッカー",
+      "severityNit": "軽微",
+      "severityNote": "メモ",
+      "severityShouldFix": "修正推奨",
+      "stateCanceled": "キャンセル済み",
+      "stateDone": "完了",
+      "stateFailed": "失敗",
+      "stateQueued": "待機中",
+      "stateRunning": "レビュー中…",
+      "status": "状態",
+      "stop": "レビューを停止",
+      "title": "AI でレビュー",
+      "uncommitted": "未コミット"
     }
   },
   "tasks": {

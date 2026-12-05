@@ -14,6 +14,79 @@
     "terminalPreparationFailed": "Não foi possível abrir um terminal para {{value0}}. Verifique a conexão do espaço de trabalho e as configurações do agente e tente novamente.",
     "terminalPromptFailed": "O Orca abriu um terminal para {{value0}}, mas não conseguiu passar seu prompt. Envie o prompt nesse terminal."
   },
+  "aiReview": {
+    "action": {
+      "cancel": "Parar revisão",
+      "rerun": "Executar de novo",
+      "run": "Executar revisão"
+    },
+    "button": {
+      "idle": "Revisar com IA",
+      "running": "Revisando…"
+    },
+    "errors": {
+      "hostTooOld": "Atualize o Orca no host deste espaço de trabalho para revisar com IA."
+    },
+    "notification": {
+      "body": "Achados: {{total}}",
+      "bodyWithFailures": "Achados: {{total}}. Revisores que falharam: {{failed}}",
+      "title": "Revisão com IA concluída"
+    },
+    "popover": {
+      "reviewers": "Revisores",
+      "title": "Revisar com IA"
+    },
+    "range": {
+      "branch": "Branch vs {{baseRef}}",
+      "branchUnavailable": "Branch (sem base de comparação)",
+      "uncommitted": "Alterações não commitadas"
+    },
+    "run": {
+      "done": "Revisão concluída",
+      "interrupted": "Revisão interrompida; os achados já gravados permanecem",
+      "running": "Revisão em andamento"
+    },
+    "settings": {
+      "add": "Adicionar",
+      "commandLabel": "Comando",
+      "customHint": "Um comando executado no espaço de trabalho, no próprio host. {prompt} marca o argumento do prompt; sem ele, o prompt vai para o stdin.",
+      "customLabel": "Revisores personalizados",
+      "description": "Prompt e revisores por comando para revisões com IA das alterações de um espaço de trabalho.",
+      "namePlaceholder": "Nome",
+      "promptHint": "Deixe vazio para usar o padrão. Os revisores devem responder com a lista JSON de achados que o padrão pede. Marcadores:",
+      "promptLabel": "Prompt de revisão",
+      "removeReviewer": "Remover {{label}}",
+      "title": "Revisar com IA",
+      "keywordReview": "revisão",
+      "keywordReviewer": "revisor",
+      "keywordPrompt": "prompt",
+      "keywordFindings": "achados"
+    },
+    "severity": {
+      "blocker": "Bloqueante",
+      "nit": "Detalhe",
+      "note": "Nota",
+      "shouldFix": "Deve corrigir"
+    },
+    "state": {
+      "canceled": "Cancelado",
+      "done": "Concluído",
+      "failed": "Falhou",
+      "queued": "Aguardando",
+      "running": "Revisando…"
+    },
+    "status": {
+      "findings": "Achados: {{total}}",
+      "generalNote": "A resposta não era uma lista de achados; mantida como uma nota geral."
+    },
+    "tag": {
+      "reviewersWithOthers": "{{reviewer}}, também {{others}}"
+    },
+    "toast": {
+      "finished": "Revisão com IA concluída. Achados: {{total}}",
+      "reviewerFailed": "{{reviewer}}: {{error}}"
+    }
+  },
   "common": {
     "new": "Criar",
     "search": "Buscar",

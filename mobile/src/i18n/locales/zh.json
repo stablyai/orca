@@ -4968,6 +4968,29 @@
       "unstageAll": "全部取消暂存",
       "onThisBranch": "此分支上 {{count}}",
       "versusBase": "对比 {{base}}"
+    },
+    "aiReview": {
+      "branch": "分支对比 {{baseRef}}",
+      "failed": "无法使用 AI 审查。请更新此工作区所在主机上的 Orca。",
+      "findingCount": "发现：{{total}}",
+      "findings": "发现",
+      "interrupted": "审查已中断",
+      "reviewers": "审查者",
+      "run": "运行审查",
+      "runAgain": "再次运行",
+      "severityBlocker": "阻塞",
+      "severityNit": "小问题",
+      "severityNote": "备注",
+      "severityShouldFix": "应修复",
+      "stateCanceled": "已取消",
+      "stateDone": "完成",
+      "stateFailed": "失败",
+      "stateQueued": "等待中",
+      "stateRunning": "审查中…",
+      "status": "状态",
+      "stop": "停止审查",
+      "title": "用 AI 审查",
+      "uncommitted": "未提交"
     }
   },
   "tasks": {

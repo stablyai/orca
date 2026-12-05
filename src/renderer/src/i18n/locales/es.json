@@ -14,6 +14,79 @@
     "terminalPreparationFailed": "No se pudo abrir un terminal para {{value0}}. Comprueba la conexión del espacio de trabajo y la configuración del agente e inténtalo de nuevo.",
     "terminalPromptFailed": "Orca abrió un terminal para {{value0}}, pero no pudo pasarle tu instrucción. Envíala en ese terminal."
   },
+  "aiReview": {
+    "action": {
+      "cancel": "Detener revisión",
+      "rerun": "Ejecutar de nuevo",
+      "run": "Ejecutar revisión"
+    },
+    "button": {
+      "idle": "Revisar con IA",
+      "running": "Revisando…"
+    },
+    "errors": {
+      "hostTooOld": "Actualiza Orca en el host de este espacio de trabajo para revisar con IA."
+    },
+    "notification": {
+      "body": "Hallazgos: {{total}}",
+      "bodyWithFailures": "Hallazgos: {{total}}. Revisores que fallaron: {{failed}}",
+      "title": "Revisión con IA terminada"
+    },
+    "popover": {
+      "reviewers": "Revisores",
+      "title": "Revisar con IA"
+    },
+    "range": {
+      "branch": "Rama frente a {{baseRef}}",
+      "branchUnavailable": "Rama (sin base de comparación)",
+      "uncommitted": "Cambios sin confirmar"
+    },
+    "run": {
+      "done": "Revisión terminada",
+      "interrupted": "Revisión interrumpida; los hallazgos ya escritos se conservan",
+      "running": "Revisión en curso"
+    },
+    "settings": {
+      "add": "Añadir",
+      "commandLabel": "Comando",
+      "customHint": "Un comando que se ejecuta en el espacio de trabajo, en su propio host. {prompt} marca el argumento del prompt; sin él, el prompt va a stdin.",
+      "customLabel": "Revisores personalizados",
+      "description": "Prompt y revisores con comando propio para revisiones con IA de los cambios de un espacio de trabajo.",
+      "namePlaceholder": "Nombre",
+      "promptHint": "Déjalo vacío para usar el predeterminado. Los revisores deben responder con la lista JSON de hallazgos que pide el predeterminado. Marcadores:",
+      "promptLabel": "Prompt de revisión",
+      "removeReviewer": "Quitar {{label}}",
+      "title": "Revisar con IA",
+      "keywordReview": "revisión",
+      "keywordReviewer": "revisor",
+      "keywordPrompt": "prompt",
+      "keywordFindings": "hallazgos"
+    },
+    "severity": {
+      "blocker": "Bloqueante",
+      "nit": "Detalle menor",
+      "note": "Nota",
+      "shouldFix": "Debería corregirse"
+    },
+    "state": {
+      "canceled": "Cancelado",
+      "done": "Listo",
+      "failed": "Falló",
+      "queued": "En espera",
+      "running": "Revisando…"
+    },
+    "status": {
+      "findings": "Hallazgos: {{total}}",
+      "generalNote": "Su respuesta no era una lista de hallazgos; se guardó como una nota general."
+    },
+    "tag": {
+      "reviewersWithOthers": "{{reviewer}}, también {{others}}"
+    },
+    "toast": {
+      "finished": "Revisión con IA terminada. Hallazgos: {{total}}",
+      "reviewerFailed": "{{reviewer}}: {{error}}"
+    }
+  },
   "app": {
     "saving": {
       "delayedTitle": "El almacenamiento del perfil está tardando más de lo habitual",

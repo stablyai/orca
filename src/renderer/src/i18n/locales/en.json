@@ -28,6 +28,79 @@
       "unsupportedLaunch": "OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice."
     }
   },
+  "aiReview": {
+    "action": {
+      "cancel": "Stop review",
+      "rerun": "Run again",
+      "run": "Run review"
+    },
+    "button": {
+      "idle": "Review with AI",
+      "running": "Reviewing…"
+    },
+    "errors": {
+      "hostTooOld": "Update Orca on the host this workspace runs on to review with AI."
+    },
+    "notification": {
+      "body": "Findings: {{total}}",
+      "bodyWithFailures": "Findings: {{total}}. Reviewers that failed: {{failed}}",
+      "title": "AI review finished"
+    },
+    "popover": {
+      "reviewers": "Reviewers",
+      "title": "Review with AI"
+    },
+    "range": {
+      "branch": "Branch vs {{baseRef}}",
+      "branchUnavailable": "Branch (no compare base)",
+      "uncommitted": "Uncommitted changes"
+    },
+    "run": {
+      "done": "Review finished",
+      "interrupted": "Review interrupted; findings already written stay",
+      "running": "Review running"
+    },
+    "settings": {
+      "add": "Add",
+      "commandLabel": "Command",
+      "customHint": "A command run in the workspace on its own host. {prompt} marks the prompt argument; without it the prompt goes to stdin.",
+      "customLabel": "Custom reviewers",
+      "description": "Prompt and custom command reviewers for AI review passes on a workspace’s changes.",
+      "namePlaceholder": "Name",
+      "promptHint": "Leave empty for the default. Reviewers must answer with the JSON findings list the default asks for. Placeholders:",
+      "promptLabel": "Review prompt",
+      "removeReviewer": "Remove {{label}}",
+      "title": "Review with AI",
+      "keywordReview": "review",
+      "keywordReviewer": "reviewer",
+      "keywordPrompt": "prompt",
+      "keywordFindings": "findings"
+    },
+    "severity": {
+      "blocker": "Blocker",
+      "nit": "Nit",
+      "note": "Note",
+      "shouldFix": "Should fix"
+    },
+    "state": {
+      "canceled": "Canceled",
+      "done": "Done",
+      "failed": "Failed",
+      "queued": "Waiting",
+      "running": "Reviewing…"
+    },
+    "status": {
+      "findings": "Findings: {{total}}",
+      "generalNote": "Its reply was not a findings list; kept as one general note."
+    },
+    "tag": {
+      "reviewersWithOthers": "{{reviewer}}, also {{others}}"
+    },
+    "toast": {
+      "finished": "AI review finished. Findings: {{total}}",
+      "reviewerFailed": "{{reviewer}}: {{error}}"
+    }
+  },
   "csv": {
     "detectingDelimiter": "Detecting delimiter…",
     "indexProgress": "Indexing CSV… {{percent}}%",

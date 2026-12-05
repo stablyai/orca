@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest'
+import type { DiffComment } from '../file-review/diff-comment-types'
+import { parseAiReviewOutput } from './ai-review-findings-parser'
+import { applyReviewerFindings, findingToNote } from './ai-review-note-merge'
+import type { AiReviewFinding } from './ai-review-types'
+
+let nextId = 0
+function note(reviewerId: string, finding: Partial<AiReviewFinding> = {}): DiffComment {
+  return findingToNote(
+    {
+      filePath: 'src/a.ts',
+      lineNumber: 10,
+      severity: 'should-fix',
+      title: `${reviewerId} title`,
+      body: `${reviewerId} body`,
+      ...finding
+    },
+    {
+      worktreeId: 'w',
+      runId: 'r',
+      reviewerId,
+      reviewerLabel: reviewerId.toUpperCase(),
+      scope: 'unstaged',
+      now: 1,
+      makeId: () => `n${nextId++}`
+    }
+  )
+}
+
+describe('parseAiReviewOutput', () => {
+  it('reads fenced JSON and keeps every unreadable part as the general note', () => {
+    const parsed = parseAiReviewOutput(
+      'Here you go:\n```json\n[{"file":"./src/a.ts","line":4,"endLine":6,"severity":"high","title":"Null deref","body":"x may be null"},{"line":3}]\n```'
+    )
+    expect(parsed.findings).toEqual([
+      {
+        filePath: 'src/a.ts',
+        startLine: 4,
+        lineNumber: 6,
+        severity: 'blocker',
+        title: 'Null deref',
+        body: 'x may be null'
+      }
+    ])
+    expect(parsed.generalNote).toContain('"line": 3')
+    expect(parseAiReviewOutput('LGTM, nothing to flag.')).toEqual({
+      findings: [],
+      generalNote: 'LGTM, nothing to flag.'
+    })
+    expect(parseAiReviewOutput('[]')).toEqual({ findings: [] })
+  })
+})
+
+describe('applyReviewerFindings', () => {
+  it('replaces only the reviewer’s open findings of the same kind and merges overlapping lines across reviewers', () => {
+    const sent = { ...note('claude', { lineNumber: 50 }), sentAt: 5 }
+    const userNote: DiffComment = { ...note('x'), aiReview: undefined, id: 'user' }
+    const first = applyReviewerFindings(
+      [sent, userNote],
+      'claude',
+      [note('claude', { severity: 'nit' })],
+      'uncommitted'
+    )
+    const merged = applyReviewerFindings(
+      first,
+      'codex',
+      [note('codex', { startLine: 9, lineNumber: 12, severity: 'blocker' })],
+      'uncommitted'
+    )
+
+    const open = merged.filter((entry) => entry.aiReview && !entry.sentAt)
+    expect(open).toHaveLength(1)
+    expect(open[0].aiReview?.reviewerId).toBe('claude')
+    expect(open[0].aiReview?.severity).toBe('blocker')
+    expect(open[0].aiReview?.also?.map((entry) => entry.reviewerId)).toEqual(['codex'])
+
+    // Branch and snapshot reviews by claude leave its uncommitted-review findings alone.
+    expect(applyReviewerFindings(merged, 'claude', [], 'branch')).toEqual(merged)
+    expect(applyReviewerFindings(merged, 'claude', [], 'snapshot')).toEqual(merged)
+    // A codex re-run with nothing to say gives claude back its own severity.
+    const codexGone = applyReviewerFindings(merged, 'codex', [], 'uncommitted')
+    expect(codexGone.find((entry) => entry.aiReview && !entry.sentAt)?.aiReview?.severity).toBe(
+      'nit'
+    )
+    // A claude re-run with nothing to say hands the shared note to codex, with codex's own lines.
+    const rerun = applyReviewerFindings(merged, 'claude', [], 'uncommitted')
+    expect(rerun.map((entry) => entry.id)).toEqual(expect.arrayContaining([sent.id, 'user']))
+    const handedOver = rerun.find((entry) => entry.aiReview && !entry.sentAt)
+    expect(handedOver?.aiReview?.reviewerId).toBe('codex')
+    expect(handedOver?.body).toBe('codex body')
+    expect(handedOver?.aiReview?.also).toBeUndefined()
+    expect([handedOver?.startLine, handedOver?.lineNumber]).toEqual([9, 12])
+    expect(handedOver?.aiReview?.severity).toBe('blocker')
+    expect(rerun).toHaveLength(3)
+  })
+})
