@@ -109,7 +109,11 @@ async function buildPreview(
     // would hide it from the preview and from the token that refuses a stale confirmation.
     workers = rows
       .filter(
-        (item) => item.state === 'working' || item.idle === true || item.state === 'unverifiable'
+        (item) =>
+          item.state === null ||
+          item.state === 'working' ||
+          item.idle === true ||
+          item.state === 'unverifiable'
       )
       .map((item) => ({
         id: item.id,

@@ -33,7 +33,9 @@ export function installComposioUpkeep(
             normalizeRuntimePathForComparison(folder)
         )
     }
-    await drainDeletedBotTools(catalog)
+    await drainDeletedBotTools(catalog).catch((error: unknown) =>
+      console.warn('[bots] a deleted bot tool cleanup pass failed; trying again later', error)
+    )
     await events.reconcile(runtime.bots.list().map((bot) => bot.id))
   })
   upkeep.start()

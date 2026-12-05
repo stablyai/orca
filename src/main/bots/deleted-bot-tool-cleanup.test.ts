@@ -91,6 +91,17 @@ describe('deleted bot tool cleanup', () => {
     expect(await pendingDeletedBotTools()).toEqual([])
   })
 
+  it('keeps the entry when a home bot.json cannot be read', async () => {
+    const folder = join(root, 'broken')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'bot.json'), 'not json')
+    await listedThenSettled({ botId: 'old', folder })
+    const forget = vi.fn(async () => {})
+    await drainDeletedBotTools({ hasBot: () => false, holdsFolder: () => false }, forget)
+    expect(forget).not.toHaveBeenCalled()
+    expect(await pendingDeletedBotTools()).toEqual([{ botId: 'old', folder }])
+  })
+
   it('keeps an unreadable list aside instead of treating it as empty', async () => {
     writeFileSync(join(root, 'deleted-bot-tool-cleanup.json'), 'not json')
     expect(await pendingDeletedBotTools()).toEqual([])

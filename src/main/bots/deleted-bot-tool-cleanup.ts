@@ -112,19 +112,24 @@ export async function forgetDeletedBotCredentials({
   revokeBotToolSignIns(await forgetBotToolCredentialsAsync(folder))
 }
 
-/** The bot a home's bot.json names, or null when it names none. */
+/** The bot a home's bot.json names, or null when the file is gone; an unreadable one throws. */
 async function homeOwner(folder: string): Promise<string | null> {
+  let text: string
   try {
-    const record: unknown = JSON.parse(await readFile(join(folder, 'bot.json'), 'utf8'))
-    return typeof record === 'object' &&
-      record !== null &&
-      'id' in record &&
-      typeof record.id === 'string'
-      ? record.id
-      : null
-  } catch {
-    return null
+    text = await readFile(join(folder, 'bot.json'), 'utf8')
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return null
+    }
+    throw error
   }
+  const record: unknown = JSON.parse(text)
+  return typeof record === 'object' &&
+    record !== null &&
+    'id' in record &&
+    typeof record.id === 'string'
+    ? record.id
+    : null
 }
 
 /** This profile's bots: whether one is `botId`, and whether one's home is `folder`. */
