@@ -1,5 +1,4 @@
 import { execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -249,7 +248,8 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
       'dir./file.txt',
       'secret.env:ads',
       'CON',
-      'sub/nul.txt'
+      'sub/nul.txt',
+      'sub/COM\u00b9.txt'
     ]
     for (const root of wslRoots) {
       for (const rel of unsafePaths) {
@@ -351,10 +351,8 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     expect(await listFilesRecursive(lfsObjectsDir)).toEqual(initialLfsObjects)
     expect(await readFile(filterLogPath, 'utf8')).toBe('')
 
-    // Verify raw LFS payload was NOT dumped into .git/objects either
-    const rawBlobOid = createHash('sha1')
-      .update(`blob ${Buffer.byteLength('lfs-v4-final-payload\n')}\0lfs-v4-final-payload\n`)
-      .digest('hex')
+    // Verify raw LFS payload was NOT dumped into .git/objects either (object-format agnostic via git hash-object)
+    const rawBlobOid = await git(repo, ['hash-object', '--no-filters', 'asset.bin'])
     await expect(git(repo, ['cat-file', '-e', rawBlobOid])).rejects.toThrow()
 
     // Also test restore when live .gitattributes was edited during the turn to mark everything LFS!

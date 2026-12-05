@@ -5,6 +5,7 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
+import { snapshotDirectoryTree } from './git-checkpoint-file-identity'
 import {
   chunkPathspecs,
   isGitAttributesPath,
@@ -14,8 +15,9 @@ import {
   isSafeWslHostPosixPath,
   resolveContainedHostTarget
 } from './git-checkpoint-path-containment'
+import type { ApprovedDirectorySnapshot } from './git-checkpoint-raw-backup'
 import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
-import { listCleanDryRunCandidates } from './git-checkpoint-restore-clean'
+import { discoverCleanTargetsPreservingLfs } from './git-checkpoint-restore-clean'
 import {
   listCheckpointGitlinkPaths,
   listPopulatedSubmodules
@@ -27,6 +29,7 @@ type CollidingDirectory = {
   relPath: string
   hostPath: string
   identity: string
+  treeSnapshot: string
 }
 
 function findOwnerDirectory(dirs: readonly CollidingDirectory[], reportedPath: string): string {
@@ -58,8 +61,8 @@ export async function preflightRestoreTargets(input: {
   longPaths: readonly string[]
   scratchEnv: NodeJS.ProcessEnv
   lfsFilters: readonly string[]
-}): Promise<Map<string, string>> {
-  const approvedDirs = new Map<string, string>()
+}): Promise<Map<string, ApprovedDirectorySnapshot>> {
+  const approvedDirs = new Map<string, ApprovedDirectorySnapshot>()
   const collidingDirs: CollidingDirectory[] = []
   const blockingFiles = new Set<string>()
   const seen = new Set<string>()
@@ -99,14 +102,23 @@ export async function preflightRestoreTargets(input: {
       continue
     }
     if (info.isDirectory()) {
+      const treeSnapshot = await snapshotDirectoryTree(resolved.hostPath)
+      if (!treeSnapshot) {
+        throw new Error(`Could not inspect colliding directory before restore: ${relPath}`)
+      }
       collidingDirs.push({
         relPath,
         hostPath: resolved.hostPath,
-        identity: `${info.dev}:${info.ino}`
+        identity: `${info.dev}:${info.ino}`,
+        treeSnapshot
       })
     }
   }
-  const topTarget: CheckpointGitTarget = { ...input.target, cwd: input.topLevel }
+  const topTarget: CheckpointGitTarget = {
+    ...input.target,
+    cwd: input.topLevel,
+    ...(input.wslDistro ? { wslDistro: input.wslDistro } : {})
+  }
   if (blockingFiles.size > 0) {
     const ancestors = [...blockingFiles]
     const stdin = `${ancestors.join('\0')}\0`
@@ -214,24 +226,36 @@ export async function preflightRestoreTargets(input: {
     }
   }
   for (const dir of collidingDirs) {
-    approvedDirs.set(dir.hostPath, dir.identity)
+    const afterSnapshot = await snapshotDirectoryTree(dir.hostPath)
+    if (afterSnapshot !== dir.treeSnapshot) {
+      throw new Error(
+        `Cannot restore checkpoint: colliding directory "${dir.relPath}" changed during preflight inspection.`
+      )
+    }
+    approvedDirs.set(dir.hostPath, {
+      rootIdentity: dir.identity,
+      treeSnapshot: dir.treeSnapshot
+    })
   }
   return approvedDirs
 }
 
-/** On WSL with host-side backup moves, verify clean candidates have safe Windows-host paths before mutating disk. */
+/** On WSL with host-side moves/deletions, verify expanded clean targets have safe Windows-host paths before mutating disk. */
 export async function preflightWslCleanPaths(
   target: CheckpointGitTarget,
   longPaths: readonly string[],
   env: NodeJS.ProcessEnv,
-  wslDistro: string
+  wslDistro: string,
+  lfsFilters: readonly string[]
 ): Promise<void> {
-  const candidates = await listCleanDryRunCandidates(target, longPaths, env)
-  for (const candidate of candidates) {
-    if (!resolveContainedHostTarget(target.cwd, candidate, wslDistro)) {
-      throw new Error(`Could not move untracked path during restore: ${candidate}`)
-    }
-  }
+  await discoverCleanTargetsPreservingLfs({
+    target,
+    longPaths,
+    env,
+    wslDistro,
+    lfsFilters,
+    validateHostPaths: true
+  })
 }
 
 /** Preflight every expected submodule checkpoint ref and WSL path safety before mutating any parent files. */

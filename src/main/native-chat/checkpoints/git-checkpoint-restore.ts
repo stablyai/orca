@@ -75,7 +75,11 @@ export async function restoreGitCheckpoint(
       hasTrackedFilesInCheckpoint(target, commitOid)
     ])
     const topLevel = topLevelResult.stdout.replace(/\r?\n$/, '') || target.cwd
-    const topTarget: CheckpointGitTarget = { ...target, cwd: topLevel }
+    const topTarget: CheckpointGitTarget = {
+      ...target,
+      cwd: topLevel,
+      ...(wslDistro ? { wslDistro } : {})
+    }
     const sparseConfig = hasTracked
       ? await runCheckpointGit(target, ['config', '--bool', 'core.sparseCheckout'], {
           allowNonZeroExit: true
@@ -166,7 +170,7 @@ export async function restoreGitCheckpoint(
         lfsFilters
       })
       if (wslDistro && (options.backup || lfsFilters.length > 0)) {
-        await preflightWslCleanPaths(target, longPaths, scratchEnv, wslDistro)
+        await preflightWslCleanPaths(target, longPaths, scratchEnv, wslDistro, lfsFilters)
       }
       if (options.backup) {
         for (const entry of diffEntries) {
@@ -244,7 +248,15 @@ export async function restoreGitCheckpoint(
       }
     }
     await recreateWorkspace()
-    const cleanInput = { target, longPaths, env: scratchEnv, wslDistro, lfsFilters }
+    const protectedLfsPaths = new Set<string>()
+    const cleanInput = {
+      target,
+      longPaths,
+      env: scratchEnv,
+      wslDistro,
+      lfsFilters,
+      protectedLfsPaths
+    }
     if (options.backup) {
       // Removing a newly-created .gitignore can expose untracked files it hid; repeat up to 4 passes.
       let moved = await cleanByAtomicMove({ ...cleanInput, backup: options.backup })

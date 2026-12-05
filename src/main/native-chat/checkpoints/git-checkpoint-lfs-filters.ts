@@ -128,14 +128,14 @@ export async function listLfsFilteredPaths(
 }
 
 export type DirtyLfsStagePlan = {
-  exclusions: string[]
-  rawGitAttributesPaths: string[]
+  /** When non-null, `git add` must stage ONLY these pre-classified top-relative paths with LFS filters disabled. */
+  explicitStagePaths: string[] | null
 }
 
 /**
- * Git 2.25+ safe discovery of dirty or untracked LFS paths to exclude from `git add`
- * without invoking LFS clean filters or relying on Git 2.43+ `:(attr:)` pathspec magic.
- * Always keeps `.gitattributes` files captured raw so capture and `--cached` restore agree.
+ * Git 2.25+ safe discovery of dirty/untracked paths when LFS filters are configured.
+ * Returns the exact classified non-LFS paths (plus `.gitattributes` raw) so `git add` never
+ * runs LFS clean filters and a late-arriving LFS file can never become a dangling pointer.
  */
 export async function listDirtyLfsExclusionsForStage(input: {
   target: CheckpointGitTarget
@@ -146,7 +146,7 @@ export async function listDirtyLfsExclusionsForStage(input: {
   includeUntracked: boolean
 }): Promise<DirtyLfsStagePlan> {
   if (input.lfsFilters.length === 0) {
-    return { exclusions: [], rawGitAttributesPaths: [] }
+    return { explicitStagePaths: null }
   }
   const wslDistro = checkpointWslDistro(input.target.cwd, input.target.wslDistro)
   const candidates: string[] = []
@@ -204,35 +204,36 @@ export async function listDirtyLfsExclusionsForStage(input: {
     consumeRecord(buffer)
   }
   if (candidates.length === 0) {
-    return { exclusions: [], rawGitAttributesPaths: [] }
+    return { explicitStagePaths: [] }
   }
-  const lfsPaths = await listLfsFilteredPaths(
-    { ...input.target, cwd: input.topLevel },
-    candidates,
-    input.lfsFilters,
-    { env: input.env }
-  )
-  const exclusions: string[] = []
-  const rawGitAttributesPaths: string[] = []
-  for (const relFromTop of lfsPaths) {
-    const resolved = resolveContainedHostTarget(input.topLevel, relFromTop, input.target.wslDistro)
+  const topTarget: CheckpointGitTarget = {
+    ...input.target,
+    cwd: input.topLevel,
+    ...(wslDistro ? { wslDistro } : {})
+  }
+  const lfsPaths = await listLfsFilteredPaths(topTarget, candidates, input.lfsFilters, {
+    env: input.env
+  })
+  const explicitStagePaths: string[] = []
+  for (const relFromTop of candidates) {
+    if (!lfsPaths.has(relFromTop) || isGitAttributesPath(relFromTop)) {
+      explicitStagePaths.push(relFromTop)
+      continue
+    }
+    const resolved = resolveContainedHostTarget(input.topLevel, relFromTop, wslDistro)
     if (resolved) {
       const isDir = await lstat(resolved.hostPath)
         .then((info) => info.isDirectory())
         .catch(() => false)
       if (isDir) {
-        continue
+        explicitStagePaths.push(relFromTop)
       }
     }
-    exclusions.push(`:(top,exclude,literal)${relFromTop}`)
-    if (isGitAttributesPath(relFromTop)) {
-      rawGitAttributesPaths.push(relFromTop)
-    }
   }
-  return { exclusions, rawGitAttributesPaths }
+  return { explicitStagePaths }
 }
 
-/** Stage workspace files while redirecting `lfs.storage`, passing literal exclusions via stdin, and keeping `.gitattributes` raw. */
+/** Stage workspace files safely without ever running LFS clean filters or writing `.git/lfs/objects`. */
 export async function runCheckpointGitAdd(input: {
   target: CheckpointGitTarget
   longPaths: readonly string[]
@@ -240,11 +241,15 @@ export async function runCheckpointGitAdd(input: {
   sparseCheckout: boolean
   updateOnly: boolean
   exclusions: readonly string[]
-  rawGitAttributesPaths: readonly string[]
+  explicitStagePaths: readonly string[] | null
   lfsFilters: readonly string[]
   env: NodeJS.ProcessEnv
   terminationBarrier?: boolean
 }): Promise<void> {
+  const opts = {
+    env: input.env,
+    ...(input.terminationBarrier ? { terminationBarrier: true } : {})
+  }
   const baseArgs = [
     ...CHECKPOINT_INDEX_CONFIG,
     ...input.longPaths,
@@ -254,13 +259,25 @@ export async function runCheckpointGitAdd(input: {
     'core.safecrlf=false',
     '-c',
     `lfs.storage=${input.privateLfs}`,
+    ...(input.explicitStagePaths !== null ? disableLfsFilterConfigArgs(input.lfsFilters) : []),
     'add',
     ...(input.sparseCheckout ? ['--sparse'] : []),
     input.updateOnly ? '-u' : '-A'
   ]
-  const opts = {
-    env: input.env,
-    ...(input.terminationBarrier ? { terminationBarrier: true } : {})
+  if (input.explicitStagePaths !== null) {
+    if (input.explicitStagePaths.length === 0) {
+      return
+    }
+    const pathspecs = [
+      ...input.explicitStagePaths.map((p) => `:(top,literal)${p}`),
+      ...input.exclusions
+    ]
+    await runCheckpointGit(
+      input.target,
+      [...baseArgs, '--pathspec-from-file=-', '--pathspec-file-nul'],
+      { ...opts, stdin: `${pathspecs.join('\0')}\0` }
+    )
+    return
   }
   const addArgs =
     input.exclusions.length === 0
@@ -270,25 +287,4 @@ export async function runCheckpointGitAdd(input: {
     ...opts,
     ...(input.exclusions.length > 0 ? { stdin: `${['.', ...input.exclusions].join('\0')}\0` } : {})
   })
-  if (input.rawGitAttributesPaths.length > 0) {
-    // Stage LFS-matched `.gitattributes` raw (filters disabled) so checkpoint index attributes match capture.
-    const rawArgs = [
-      ...CHECKPOINT_INDEX_CONFIG,
-      ...input.longPaths,
-      '-c',
-      'core.autocrlf=false',
-      '-c',
-      'core.safecrlf=false',
-      ...disableLfsFilterConfigArgs(input.lfsFilters),
-      'add',
-      ...(input.sparseCheckout ? ['--sparse'] : []),
-      input.updateOnly ? '-u' : '-A',
-      '--pathspec-from-file=-',
-      '--pathspec-file-nul'
-    ]
-    await runCheckpointGit(input.target, rawArgs, {
-      ...opts,
-      stdin: `${input.rawGitAttributesPaths.map((p) => `:(top,literal)${p}`).join('\0')}\0`
-    })
-  }
 }

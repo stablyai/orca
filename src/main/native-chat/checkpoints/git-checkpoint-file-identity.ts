@@ -6,7 +6,8 @@ import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import { checkpointWslDistro, runCheckpointGit } from './git-checkpoint-env'
 export {
   isSafeWslHostPosixPath,
-  resolveContainedHostTarget
+  resolveContainedHostTarget,
+  snapshotDirectoryTree
 } from './git-checkpoint-path-containment'
 
 const CHUNK_BYTES = 64 * 1024
@@ -243,4 +244,59 @@ export async function isEmptyDirectoryTree(hostPath: string): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+export type RollbackCandidateEntry = {
+  kind: 'absent' | 'file' | 'moved' | 'symlink'
+  baseDir: string
+  relPath: string
+  hostPath: string
+  wslDistro?: string | null
+  commitOid?: string
+  expectedBlobOid?: string
+  blockingAncestor?: boolean
+  preFingerprint?: string
+  backupPath?: string
+}
+
+/** Verify whether a backed-up path can be safely overwritten during rollback without clobbering concurrent edits. */
+export async function canSafelyOverwriteForRollback(
+  entry: RollbackCandidateEntry
+): Promise<'overwrite' | 'already-original' | 'conflict'> {
+  const currentFingerprint = await pathStatFingerprint(entry.hostPath)
+  if (entry.kind === 'moved' && !entry.expectedBlobOid) {
+    return currentFingerprint === 'absent' ? 'overwrite' : 'conflict'
+  }
+  if ((entry.kind === 'file' || entry.kind === 'symlink') && entry.blockingAncestor) {
+    if (currentFingerprint === entry.preFingerprint) {
+      return 'already-original'
+    }
+    return (await isEmptyDirectoryTree(entry.hostPath)) ? 'overwrite' : 'conflict'
+  }
+  if (
+    (entry.kind === 'file' || entry.kind === 'symlink') &&
+    currentFingerprint === entry.preFingerprint &&
+    (entry.kind !== 'file' ||
+      (entry.backupPath !== undefined &&
+        (await filesHaveSameBytes(entry.hostPath, entry.backupPath))))
+  ) {
+    return 'already-original'
+  }
+  if (entry.kind === 'absent' && currentFingerprint === 'absent') {
+    return 'already-original'
+  }
+  if (entry.kind === 'moved' && currentFingerprint === 'absent') {
+    return 'overwrite'
+  }
+  if (!entry.expectedBlobOid) {
+    return 'conflict'
+  }
+  const diskOid = await hashDiskAsGitBlob(entry, entry.expectedBlobOid.length)
+  if (diskOid === entry.expectedBlobOid) {
+    return 'overwrite'
+  }
+  return entry.commitOid &&
+    (await matchesExpectedCheckoutBytes({ ...entry, commitOid: entry.commitOid }))
+    ? 'overwrite'
+    : 'conflict'
 }

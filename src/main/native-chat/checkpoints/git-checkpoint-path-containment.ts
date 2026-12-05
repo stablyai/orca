@@ -1,9 +1,12 @@
+import { createHash } from 'node:crypto'
+import { lstat, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { parseWslUncPath, toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { checkpointWslDistro } from './git-checkpoint-env'
 
 const WINDOWS_UNSAFE_WSL_PUNCTUATION = /[\\:*?"<>|]/
-const WINDOWS_RESERVED_DEVICE_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i
+const WINDOWS_RESERVED_DEVICE_NAME =
+  /^(?:con|prn|aux|nul|(?:com|lpt)[1-9\u00b9\u00b2\u00b3])(?:\.|$)/i
 
 function toHostFsPath(filePath: string, wslDistro: string | undefined): string {
   return wslDistro && process.platform === 'win32'
@@ -101,4 +104,40 @@ export function resolveContainedHostTarget(
     return null
   }
   return { hostBaseDir: rootAbs, hostPath: targetAbs }
+}
+
+/**
+ * Deterministic SHA-256 fingerprint of a directory tree's structure and per-entry identities
+ * (without following symlinks) so post-rename verification detects any concurrent swap or addition.
+ */
+export async function snapshotDirectoryTree(hostDirPath: string): Promise<string | null> {
+  try {
+    const hash = createHash('sha256')
+    const walk = async (current: string, relPrefix: string, isRoot: boolean): Promise<boolean> => {
+      const info = await lstat(current, { bigint: true })
+      if (isRoot && !info.isDirectory()) {
+        return false
+      }
+      // Omit ctimeNs on the root dir because rename() updates the moved directory's ctime when relinking `..`.
+      hash.update(
+        isRoot
+          ? `${relPrefix}\0${info.dev}:${info.ino}:${info.mode}:${info.size}:${info.mtimeNs}\n`
+          : `${relPrefix}\0${info.dev}:${info.ino}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}\n`
+      )
+      if (!info.isDirectory()) {
+        return true
+      }
+      const names = (await readdir(current)).toSorted()
+      for (const name of names) {
+        const childRel = relPrefix ? `${relPrefix}/${name}` : name
+        if (!(await walk(path.join(current, name), childRel, false))) {
+          return false
+        }
+      }
+      return true
+    }
+    return (await walk(hostDirPath, '', true)) ? hash.digest('hex') : null
+  } catch {
+    return null
+  }
 }

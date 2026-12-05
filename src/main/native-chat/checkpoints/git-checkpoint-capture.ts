@@ -193,8 +193,8 @@ async function captureOnce(
         privateLfs,
         sparseCheckout,
         updateOnly: workspaceIgnored,
-        exclusions: [...lfsStagePlan.exclusions, ...exclusions],
-        rawGitAttributesPaths: lfsStagePlan.rawGitAttributesPaths,
+        exclusions,
+        explicitStagePaths: lfsStagePlan.explicitStagePaths,
         lfsFilters,
         env: commitEnv
       })

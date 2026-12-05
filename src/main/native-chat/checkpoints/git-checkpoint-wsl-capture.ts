@@ -125,8 +125,8 @@ export async function captureWslCheckpoint(
       privateLfs: tempLfs,
       sparseCheckout: false,
       updateOnly: false,
-      exclusions: lfsStagePlan.exclusions,
-      rawGitAttributesPaths: lfsStagePlan.rawGitAttributesPaths,
+      exclusions: [],
+      explicitStagePaths: lfsStagePlan.explicitStagePaths,
       lfsFilters,
       env,
       terminationBarrier: true

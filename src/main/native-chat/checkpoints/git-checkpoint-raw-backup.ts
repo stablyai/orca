@@ -3,14 +3,18 @@ import { chmod, copyFile, lstat, mkdir, readlink, rename, rm, symlink } from 'no
 import path from 'node:path'
 import {
   assertParentContainedInRoot,
+  canSafelyOverwriteForRollback,
   copyFileNoFollow,
   filesHaveSameBytes,
-  hashDiskAsGitBlob,
-  isEmptyDirectoryTree,
-  matchesExpectedCheckoutBytes,
   pathStatFingerprint,
-  resolveContainedHostTarget
+  resolveContainedHostTarget,
+  snapshotDirectoryTree
 } from './git-checkpoint-file-identity'
+
+export type ApprovedDirectorySnapshot = {
+  rootIdentity: string
+  treeSnapshot: string
+}
 
 type EntryLocation = {
   baseDir: string
@@ -63,7 +67,7 @@ export class RawWorkspaceBackup {
     expectedBlobOid?: string,
     commitOid?: string,
     blockingAncestor = false,
-    approvedDirectoryIds?: ReadonlyMap<string, string>
+    approvedDirectories?: ReadonlyMap<string, ApprovedDirectorySnapshot>
   ): Promise<void> {
     const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
     if (!resolved) {
@@ -115,12 +119,19 @@ export class RawWorkspaceBackup {
       return
     }
     if (info.isDirectory()) {
-      if (approvedDirectoryIds?.get(hostPath) !== `${info.dev}:${info.ino}`) {
+      const approved = approvedDirectories?.get(hostPath)
+      if (!approved || approved.rootIdentity !== `${info.dev}:${info.ino}`) {
         throw new Error(`Refused to replace unverified directory during restore: ${relPath}`)
       }
       if (
-        (await this.moveOutPath(baseDir, relPath, wslDistro, expectedBlobOid, commitOid)) !==
-        'moved'
+        (await this.moveOutPath(
+          baseDir,
+          relPath,
+          wslDistro,
+          expectedBlobOid,
+          commitOid,
+          approved
+        )) !== 'moved'
       ) {
         throw new Error(`Could not move directory before restore: ${relPath}`)
       }
@@ -176,7 +187,8 @@ export class RawWorkspaceBackup {
     relPath: string,
     wslDistro?: string | null,
     expectedBlobOid?: string,
-    commitOid?: string
+    commitOid?: string,
+    approvedDir?: ApprovedDirectorySnapshot
   ): Promise<'moved' | 'missing' | 'invalid'> {
     const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
     if (!resolved) {
@@ -189,25 +201,43 @@ export class RawWorkspaceBackup {
     } catch {
       return 'missing'
     }
+    if (
+      approvedDir &&
+      (!info.isDirectory() || `${info.dev}:${info.ino}` !== approvedDir.rootIdentity)
+    ) {
+      throw new Error(`Refused to move replaced directory during restore: ${relPath}`)
+    }
     if (!expectedBlobOid && info.isFile() && info.mtimeNs > this.startedAtNs) {
       throw new Error(`Untracked file was modified after rewind started: ${relPath}`)
     }
     await assertParentContainedInRoot(hostBaseDir, hostPath)
     const backupPath = path.join(this.backupDir, `clean-${++this.counter}`)
     await rename(hostPath, backupPath)
-    if (!this.entries.has(hostPath)) {
-      this.entries.set(hostPath, {
-        baseDir,
-        hostBaseDir,
-        relPath,
-        hostPath,
-        wslDistro,
-        kind: 'moved',
-        backupPath,
-        ...(commitOid ? { commitOid } : {}),
-        ...(expectedBlobOid ? { expectedBlobOid } : {})
-      })
+    const recordMoved = () => {
+      if (!this.entries.has(hostPath)) {
+        this.entries.set(hostPath, {
+          baseDir,
+          hostBaseDir,
+          relPath,
+          hostPath,
+          wslDistro,
+          kind: 'moved',
+          backupPath,
+          ...(commitOid ? { commitOid } : {}),
+          ...(expectedBlobOid ? { expectedBlobOid } : {})
+        })
+      }
     }
+    if (approvedDir) {
+      const movedSnapshot = await snapshotDirectoryTree(backupPath)
+      if (movedSnapshot !== approvedDir.treeSnapshot) {
+        await rename(backupPath, hostPath).catch(() => recordMoved())
+        throw new Error(
+          `Refused to replace concurrently modified directory during restore: ${relPath}`
+        )
+      }
+    }
+    recordMoved()
     return 'moved'
   }
 
@@ -232,51 +262,12 @@ export class RawWorkspaceBackup {
     }
   }
 
-  private async canSafelyOverwriteForRollback(
-    entry: BackupEntry
-  ): Promise<'overwrite' | 'already-original' | 'conflict'> {
-    const currentFingerprint = await pathStatFingerprint(entry.hostPath)
-    if (entry.kind === 'moved' && !entry.expectedBlobOid) {
-      return currentFingerprint === 'absent' ? 'overwrite' : 'conflict'
-    }
-    if ((entry.kind === 'file' || entry.kind === 'symlink') && entry.blockingAncestor) {
-      if (currentFingerprint === entry.preFingerprint) {
-        return 'already-original'
-      }
-      return (await isEmptyDirectoryTree(entry.hostPath)) ? 'overwrite' : 'conflict'
-    }
-    if (
-      (entry.kind === 'file' || entry.kind === 'symlink') &&
-      currentFingerprint === entry.preFingerprint &&
-      (entry.kind !== 'file' || (await filesHaveSameBytes(entry.hostPath, entry.backupPath)))
-    ) {
-      return 'already-original'
-    }
-    if (entry.kind === 'absent' && currentFingerprint === 'absent') {
-      return 'already-original'
-    }
-    if (entry.kind === 'moved' && currentFingerprint === 'absent') {
-      return 'overwrite'
-    }
-    if (!entry.expectedBlobOid) {
-      return 'conflict'
-    }
-    const diskOid = await hashDiskAsGitBlob(entry, entry.expectedBlobOid.length)
-    if (diskOid === entry.expectedBlobOid) {
-      return 'overwrite'
-    }
-    return entry.commitOid &&
-      (await matchesExpectedCheckoutBytes({ ...entry, commitOid: entry.commitOid }))
-      ? 'overwrite'
-      : 'conflict'
-  }
-
   /** Best-effort per-entry rollback (LIFO); enforces workspace containment and byte-exact ownership. */
   async rollback(): Promise<{ failed: number; errors: unknown[] }> {
     const errors: unknown[] = []
     for (const entry of [...this.entries.values()].toReversed()) {
       try {
-        const verdict = await this.canSafelyOverwriteForRollback(entry)
+        const verdict = await canSafelyOverwriteForRollback(entry)
         if (verdict === 'already-original') {
           continue
         }

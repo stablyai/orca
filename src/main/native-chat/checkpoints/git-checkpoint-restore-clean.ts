@@ -71,6 +71,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   env: NodeJS.ProcessEnv
   wslDistro: string | undefined
   lfsFilters: readonly string[]
+  protectedLfsPaths?: Set<string>
   validateHostPaths?: boolean
 }): Promise<{ targets: string[]; skippedLfs: boolean }> {
   const candidates = await listCleanDryRunCandidates(input.target, input.longPaths, input.env)
@@ -82,7 +83,8 @@ export async function discoverCleanTargetsPreservingLfs(input: {
       }
     }
   }
-  if (input.lfsFilters.length === 0) {
+  const protectedLfs = input.protectedLfsPaths
+  if (input.lfsFilters.length === 0 && (!protectedLfs || protectedLfs.size === 0)) {
     return { targets: candidates, skippedLfs: false }
   }
   const fileCandidates: string[] = []
@@ -100,7 +102,8 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     env: input.env
   })
   for (const file of fileCandidates) {
-    if (lfsFiles.has(file)) {
+    if (lfsFiles.has(file) || protectedLfs?.has(file)) {
+      protectedLfs?.add(file)
       skippedLfs = true
     } else {
       targets.push(file)
@@ -116,18 +119,29 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     const lfsInDirs = await listLfsFilteredPaths(input.target, dirFiles, input.lfsFilters, {
       env: input.env
     })
-    if (lfsInDirs.size === 0) {
+    const allProtectedInDirs = new Set(lfsInDirs)
+    if (protectedLfs) {
+      for (const file of dirFiles) {
+        if (protectedLfs.has(file)) {
+          allProtectedInDirs.add(file)
+        }
+      }
+      for (const file of lfsInDirs) {
+        protectedLfs.add(file)
+      }
+    }
+    if (allProtectedInDirs.size === 0) {
       targets.push(...dirCandidates)
     } else {
       skippedLfs = true
-      const lfsDirList = [...lfsInDirs]
+      const lfsDirList = [...allProtectedInDirs]
       for (const dir of dirCandidates) {
         if (!lfsDirList.some((entry) => entry.startsWith(dir))) {
           targets.push(dir)
           continue
         }
         for (const file of dirFiles) {
-          if (file.startsWith(dir) && !lfsInDirs.has(file)) {
+          if (file.startsWith(dir) && !allProtectedInDirs.has(file)) {
             if (
               shouldValidate &&
               !resolveContainedHostTarget(input.target.cwd, file, input.wslDistro)
@@ -150,6 +164,7 @@ export async function cleanByAtomicMove(input: {
   env: NodeJS.ProcessEnv
   wslDistro: string | undefined
   lfsFilters: readonly string[]
+  protectedLfsPaths?: Set<string>
   backup: RawWorkspaceBackup
 }): Promise<boolean> {
   const { targets } = await discoverCleanTargetsPreservingLfs({
@@ -176,6 +191,7 @@ export async function cleanWithoutBackup(input: {
   env: NodeJS.ProcessEnv
   wslDistro: string | undefined
   lfsFilters: readonly string[]
+  protectedLfsPaths?: Set<string>
 }): Promise<boolean> {
   const { targets, skippedLfs } = await discoverCleanTargetsPreservingLfs({
     ...input,
@@ -184,7 +200,7 @@ export async function cleanWithoutBackup(input: {
   if (targets.length === 0) {
     return false
   }
-  if (!skippedLfs) {
+  if (!skippedLfs && input.lfsFilters.length === 0) {
     const cleaned = await runCheckpointGit(
       input.target,
       [...input.longPaths, 'clean', '-fd', '--', '.'],
