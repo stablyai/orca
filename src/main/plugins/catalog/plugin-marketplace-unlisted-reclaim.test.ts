@@ -46,11 +46,12 @@ async function fixture(names: string[]) {
     teamPolicy: { orgIds: ['org_test'], internalCatalogs: [] }
   }
   const policy = new PluginMarketplaceTeamPolicy(() => capabilities)
-  const authorize = (source: PluginMarketplaceGitSource): void => {
+  /** Replaces the team catalogs the loaded policy lists. */
+  const authorize = (...sources: PluginMarketplaceGitSource[]): void => {
     capabilities = {
       flags: {},
       refreshedAt: 1,
-      teamPolicy: { orgIds: ['org_test'], internalCatalogs: [source] }
+      teamPolicy: { orgIds: ['org_test'], internalCatalogs: sources }
     }
   }
   const unloadPolicy = (): void => {
@@ -164,6 +165,48 @@ it('retries a failed prune after the snapshot that needed it is gone', async () 
   await vi.advanceTimersByTimeAsync(1_000)
   await vi.waitFor(() => expect(prune).toHaveBeenCalledTimes(2))
   // Once the prune succeeds nothing is pending, so no further retry is scheduled.
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('retries a newer failed prune even when an older prune finishes after its reclaim', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const f = await fixture(['alpha', 'beta'])
+  f.authorize(catalog('beta'))
+  const older = Promise.withResolvers<void>()
+  const newer = Promise.withResolvers<void>()
+  const prune = vi
+    .fn<() => Promise<void>>()
+    .mockReturnValueOnce(older.promise)
+    .mockReturnValueOnce(newer.promise)
+    .mockResolvedValue(undefined)
+  const reclaimer = new UnlistedCatalogReclaimer(
+    f.store,
+    f.policy,
+    f.refreshSettled,
+    prune,
+    [1_000, 1_000]
+  )
+
+  // The older attempt reclaims alpha and its prune sweep is still in flight.
+  const first = reclaimer.reconcile()
+  await vi.waitFor(() => expect(prune).toHaveBeenCalledTimes(1))
+  // The policy drops beta; the newer attempt reclaims it and starts its own prune.
+  f.authorize()
+  const second = reclaimer.reconcile()
+  await vi.waitFor(() => expect(prune).toHaveBeenCalledTimes(2))
+  expect(await f.snapshots()).toEqual([])
+  // The older sweep succeeds, but it began before beta was removed; the newer one fails.
+  older.resolve()
+  await first
+  newer.reject(new Error('cache busy'))
+  await second
+
+  // With no further refresh or policy change, the retry still prunes beta's artwork.
+  expect(vi.getTimerCount()).toBe(1)
+  await vi.advanceTimersByTimeAsync(1_000)
+  await vi.waitFor(() => expect(prune).toHaveBeenCalledTimes(3))
   await new Promise((resolve) => setImmediate(resolve))
   expect(vi.getTimerCount()).toBe(0)
 })

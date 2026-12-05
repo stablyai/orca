@@ -51,9 +51,12 @@ export async function reclaimUnlistedCatalogs(
 export class UnlistedCatalogReclaimer {
   private retry?: ReturnType<typeof setTimeout>
   private attempts = 0
-  // Why a flag: once a snapshot is removed, nothing on disk marks its artwork for pruning, so a
-  // failed prune must be retried on its own rather than wait for another catalog to reclaim.
-  private prunePending = false
+  // Why tracked here: once a snapshot is removed, nothing on disk marks its artwork for pruning,
+  // so a failed prune must be retried on its own. Why generations: attempts overlap when policy
+  // changes during one, and a prune that started before a later reclaim cannot cover what that
+  // reclaim freed, so only a prune that started after it clears it.
+  private reclaimedGeneration = 0
+  private prunedGeneration = 0
 
   constructor(
     private readonly store: PluginMarketplaceStore,
@@ -77,17 +80,23 @@ export class UnlistedCatalogReclaimer {
       this.policy,
       this.refreshSettled
     )
-    this.prunePending ||= reclaimed > 0
-    if (this.prunePending) {
+    if (reclaimed > 0) {
+      this.reclaimedGeneration++
+    }
+    if (this.prunePending()) {
+      const covers = this.reclaimedGeneration
       try {
         await this.prune()
-        this.prunePending = false
+        this.prunedGeneration = Math.max(this.prunedGeneration, covers)
       } catch (error) {
         console.warn('[plugins] could not prune removed team catalog artwork:', error)
       }
     }
-    const delay = failed > 0 || this.prunePending ? this.retryDelaysMs[this.attempts++] : undefined
+    const delay =
+      failed > 0 || this.prunePending() ? this.retryDelaysMs[this.attempts++] : undefined
     if (delay !== undefined) {
+      // Why clear first: an overlapping attempt may already have scheduled a retry.
+      clearTimeout(this.retry)
       this.retry = setTimeout(() => {
         void this.attempt().catch((error: unknown) => {
           console.warn('[plugins] could not reclaim removed team catalogs:', error)
@@ -95,5 +104,9 @@ export class UnlistedCatalogReclaimer {
       }, delay)
       this.retry.unref?.()
     }
+  }
+
+  private prunePending(): boolean {
+    return this.reclaimedGeneration > this.prunedGeneration
   }
 }
