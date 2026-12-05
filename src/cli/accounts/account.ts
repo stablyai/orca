@@ -269,17 +269,24 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
   },
   'account list': async (ctx) => {
     rejectAccountRemoteSelectionFlags(ctx, 'orca account list')
+    const refreshUsageFlag = ctx.flags.get('refresh-usage')
+    if (refreshUsageFlag !== undefined && refreshUsageFlag !== true) {
+      throw new RuntimeClientError('invalid_argument', '--refresh-usage does not take a value.')
+    }
+    const refreshUsage = refreshUsageFlag === true
     const provider = ctx.flags.get('agent')
     if (provider !== undefined) {
-      await listAgentAccounts(ctx, provider)
+      await listAgentAccounts(ctx, provider, { refreshUsage })
       return
     }
     const { client, json } = ctx
     // JSON carries usage: refresh stale windows within throttles; a forced refresh bypasses Retry-After.
-    const response = await client.call<AccountsListSnapshot>('accounts.list', {
-      refreshUsage: false,
-      ...(json ? { refreshStaleUsage: true } : {})
-    })
+    const response = await client.call<AccountsListSnapshot>(
+      'accounts.list',
+      refreshUsage
+        ? { refreshUsage: true }
+        : { refreshUsage: false, ...(json ? { refreshStaleUsage: true } : {}) }
+    )
     // Why separate: Antigravity accounts live in their own native vault, not in the
     // accounts.list snapshot, and an older host simply has none to show.
     const antigravity = await readAntigravityAccountsForList(ctx)
