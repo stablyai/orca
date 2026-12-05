@@ -1,10 +1,10 @@
 name: Sweep idle branch caches
 
 # Branch-scoped caches serve only their branch, and nothing else removes them before LRU eviction
-# reaches main's shared entries. Closed PR merge refs are also swept here as a fallback when
-# ci-closed-pr-caches.yml cannot run (e.g. pull_request_target policy restrictions); tag refs
-# belong to releases. Main keeps only the newest entry per key family plus anything still in use,
-# so superseded lockfile stores and rebuilt artifacts stop evicting current ones at the 10 GB quota.
+# reaches main's shared entries. Closed PR merge refs belong to ci-closed-pr-caches.yml, whose hourly
+# sweep runs before this one; tag refs belong to releases. Main keeps only the newest entry per key
+# family plus anything still in use, so superseded lockfile stores and rebuilt artifacts stop
+# evicting current ones at the 10 GB quota.
 on:
   schedule:
     - cron: '23 */3 * * *'
@@ -17,7 +17,6 @@ on:
 
 permissions:
   actions: write
-  pull-requests: read
 
 concurrency:
   group: ci-branch-cache-sweep
@@ -99,62 +98,9 @@ jobs:
             core.info(`${dryRun ? 'Would remove' : 'Removed'} ${superseded} superseded main caches ` +
               `(${(supersededBytes / 1e9).toFixed(2)} GB)`)
 
-            const prCaches = new Map()
-            for (const cache of caches) {
-              const match = typeof cache.ref === 'string' && /^refs\/pull\/(\d+)\/merge$/.exec(cache.ref)
-              if (!match) continue
-              const prNumber = Number(match[1])
-              if (!Number.isSafeInteger(prNumber) || prNumber <= 0) continue
-              const entries = prCaches.get(prNumber) ?? []
-              entries.push(cache)
-              prCaches.set(prNumber, entries)
-            }
-            let closedPrCount = 0
-            let closedPrBytes = 0
-            const prErrors = []
-            prSweep: for (const [prNumber, entries] of prCaches) {
-              let pr
-              try {
-                ({ data: pr } = await github.rest.pulls.get({
-                  ...context.repo, pull_number: prNumber
-                }))
-              } catch (error) {
-                if (error?.status === 404) continue
-                const detail = `PR #${prNumber} lookup failed (${error?.status ?? error?.message ?? String(error)})`
-                prErrors.push(detail)
-                core.error(detail)
-                if (error?.status === 403 || error?.status === 429) break prSweep
-                continue
-              }
-              if (pr.state !== 'closed') continue
-              for (const cache of entries) {
-                core.info(`${dryRun ? 'Would delete' : 'Deleting'} closed PR #${prNumber} ` +
-                  `${cache.key} (${cache.size_in_bytes} B)`)
-                if (!dryRun) {
-                  try {
-                    await github.rest.actions.deleteActionsCacheById({
-                      ...context.repo, cache_id: cache.id
-                    })
-                  } catch (error) {
-                    if (error?.status !== 404) {
-                      const detail = `PR #${prNumber} cache ${cache.id} delete failed (${error?.status ?? error?.message ?? String(error)})`
-                      prErrors.push(detail)
-                      core.error(detail)
-                      if (error?.status === 403 || error?.status === 429) break prSweep
-                      continue
-                    }
-                  }
-                }
-                closedPrCount += 1
-                closedPrBytes += cache.size_in_bytes ?? 0
-              }
-            }
-            core.info(`${dryRun ? 'Would remove' : 'Removed'} ${closedPrCount} closed PR caches ` +
-              `(${(closedPrBytes / 1e9).toFixed(2)} GB)`)
-
             // Fail visibly before the quota starts evicting main's current entries.
             const total = caches.reduce((sum, cache) => sum + (cache.size_in_bytes ?? 0), 0)
-            const usedGb = (total - bytes - closedPrBytes - supersededBytes) / 1e9
+            const usedGb = (total - bytes - supersededBytes) / 1e9
             for (const [name, entries] of families) {
               const kept = entries.filter((cache, index) =>
                 index === 0 || !(now - Date.parse(cache.last_accessed_at) > idleMs))
@@ -167,7 +113,4 @@ jobs:
             core.info(`Cache usage after sweep: ${usedGb.toFixed(2)} GB`)
             if (usedGb > 7) {
               core.setFailed(`Actions cache usage ${usedGb.toFixed(2)} GB exceeds the 7 GB budget`)
-            }
-            if (prErrors.length > 0) {
-              core.setFailed(`Closed PR cache sweep incomplete (${prErrors.length} error(s)): ${prErrors[0]}`)
             }
