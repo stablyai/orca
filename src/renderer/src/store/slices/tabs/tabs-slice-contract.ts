@@ -155,7 +155,9 @@ export type TabsSlice = {
       tabId: string
       targetGroupId?: string
       precedingTabIds: readonly string[]
-    }
+    },
+    /** A fresh id instead of the root id, which a tab window may hold while this window has no group. */
+    options?: { freshId?: boolean }
   ) => string
   focusGroup: (worktreeId: string, groupId: string) => void
   closeEmptyGroup: (worktreeId: string, groupId: string) => boolean

@@ -17,6 +17,7 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../../shared/worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { resolveUnifiedTabLabel } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 
 function resolveWorkspaceKeyLabel(
   workspaceKey: string,
@@ -37,7 +38,35 @@ function resolveWorkspaceKeyLabel(
   return label || workspaceKey
 }
 
+/** The returned tab's strip name for one tab, "3 tabs" for several; null when a whole workspace moved. */
+function resolveMovedTabsLabel(notice: OwnershipMovedNotice): string | null {
+  const tabIds = notice.tabIds
+  if (!tabIds || tabIds.length === 0) {
+    return null
+  }
+  const state = useAppStore.getState()
+  const workspace = resolveFirstReturnedWorkspace(notice)
+  const tab =
+    tabIds.length === 1 && workspace
+      ? state.unifiedTabsByWorktree[workspace.workspaceKey]?.find((entry) => entry.id === tabIds[0])
+      : undefined
+  const label = tab
+    ? resolveUnifiedTabLabel(tab, state.settings?.tabAutoGenerateTitle === true)
+    : ''
+  return (
+    label ||
+    translate('window.ownership.tabCount', '{{count}} tabs', {
+      count: tabIds.length,
+      defaultValue_one: '{{count}} tab'
+    })
+  )
+}
+
 export function resolveMovedItemLabel(notice: OwnershipMovedNotice): string {
+  const tabsLabel = resolveMovedTabsLabel(notice)
+  if (tabsLabel) {
+    return tabsLabel
+  }
   const state = useAppStore.getState()
   if (notice.closedItem?.kind === 'project') {
     const { repoId, hostId } = notice.closedItem
@@ -78,7 +107,7 @@ export function resolveFirstReturnedWorkspace(notice: OwnershipMovedNotice): {
       hostId: getExecutionHostIdFromWorktreeHostIdentity(firstIdentity)
     }
   }
-  if (notice.closedItem?.kind === 'workspace') {
+  if (notice.closedItem?.kind === 'workspace' || notice.closedItem?.kind === 'group') {
     return {
       workspaceKey: notice.closedItem.workspaceKey,
       hostId: notice.closedItem.hostId

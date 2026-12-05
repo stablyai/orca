@@ -8,7 +8,14 @@ import { setGroupRatioThroughLayoutOwner } from '../../runtime/workspace-layout/
 import '../browser-pane/host-guest/drag/webview-drag-passthrough'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
-import { isWorkspaceWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isSingleWorkspaceWindow,
+  isTabWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  TabWindowStripLeading,
+  TabWindowStripTrailing
+} from '@/app-shell/chrome/TabWindowStripChrome'
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 
 function SplitNode({
@@ -48,7 +55,8 @@ function SplitNode({
   const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
 
   if (node.type === 'leaf') {
-    const hasTopWorkspaceHeader = isWorkspaceWindow()
+    const tabWindow = isTabWindow()
+    const hasTopWorkspaceHeader = isSingleWorkspaceWindow() && !tabWindow
     return (
       <TabGroupPanel
         groupId={node.groupId}
@@ -66,15 +74,23 @@ function SplitNode({
         // A teammate's workspace keeps that space in its viewing row above the strips.
         reserveClosedExplorerToggleSpace={
           !hasTopWorkspaceHeader &&
+          !tabWindow &&
           touchesTopEdge &&
           touchesRightEdge &&
           !isPersonWorkspaceKey(worktreeId)
         }
         reserveCollapsedSidebarHeaderSpace={
           !hasTopWorkspaceHeader &&
+          !tabWindow &&
           touchesTopEdge &&
           touchesLeftEdge &&
           !isPersonWorkspaceKey(worktreeId)
+        }
+        stripLeading={
+          tabWindow && touchesTopEdge && touchesLeftEdge ? <TabWindowStripLeading /> : undefined
+        }
+        stripTrailing={
+          tabWindow && touchesTopEdge && touchesRightEdge ? <TabWindowStripTrailing /> : undefined
         }
         isTabDragActive={isTabDragActive}
         hoveredTabInsertion={

@@ -20,6 +20,10 @@ import { useBotForWorkspace } from '../bots/bot-workspace'
 import { BotPausedBanner } from '../bots/BotPausedBanner'
 import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { SplitPaneLanding } from './landing/SplitPaneLanding'
+import {
+  AllTabsElsewhereNotice,
+  useAllTabsElsewhere
+} from '../terminal/workbench/AllTabsElsewhereNotice'
 import { isSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import { TabGroupEditorSlot } from './TabGroupEditorSlot'
 import { useIsQuickCommandEditorOpen } from '../tab-bar/quick-commands/quick-command-editor-presence'
@@ -37,6 +41,7 @@ type TabGroupBodyState = {
   activeTabContentType: TabContentType | null
   activeTabIsStructured: boolean
   showsSplitLanding: boolean
+  groupIsEmpty: boolean
 }
 
 /** Caches per-workspace bucket identities before searching so unchanged workspaces skip traversal. */
@@ -83,13 +88,15 @@ export function createTabGroupBodyStateSelector(): (
     const activeTabIsStructured =
       activeTab !== undefined && (isStructuredTab(activeTab) || activeTab.contentType === 'room')
     const showsSplitLanding = isSplitLandingGroup(state, worktreeId, group)
+    const groupIsEmpty = (group?.tabOrder.length ?? 0) === 0
     if (
       last &&
       last.activeTabId === activeTabId &&
       last.activeTabEntityId === activeTabEntityId &&
       last.activeTabContentType === activeTabContentType &&
       last.activeTabIsStructured === activeTabIsStructured &&
-      last.showsSplitLanding === showsSplitLanding
+      last.showsSplitLanding === showsSplitLanding &&
+      last.groupIsEmpty === groupIsEmpty
     ) {
       return last
     }
@@ -98,7 +105,8 @@ export function createTabGroupBodyStateSelector(): (
       activeTabEntityId,
       activeTabContentType,
       activeTabIsStructured,
-      showsSplitLanding
+      showsSplitLanding,
+      groupIsEmpty
     }
     return last
   }
@@ -118,6 +126,8 @@ export default function TabGroupPanel({
   suppressRightBorder = false,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
+  stripLeading,
+  stripTrailing,
   hoveredTabInsertion = null
 }: {
   groupId: string
@@ -134,6 +144,9 @@ export default function TabGroupPanel({
   suppressRightBorder?: boolean
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
+  /** Window chrome drawn inside the strip when the strip is the window's only bar (tab windows). */
+  stripLeading?: React.ReactNode
+  stripTrailing?: React.ReactNode
   isTabDragActive?: boolean
   hoveredTabInsertion?: HoveredTabInsertion | null
 }): React.JSX.Element {
@@ -143,8 +156,11 @@ export default function TabGroupPanel({
     activeTabEntityId,
     activeTabContentType,
     activeTabIsStructured,
-    showsSplitLanding
+    showsSplitLanding,
+    groupIsEmpty
   } = useAppStore((state) => selectBodyState(state, worktreeId, groupId))
+  // Every tab moved to tab windows: keep the new-tab landing and say where they went.
+  const allTabsElsewhere = useAllTabsElsewhere(worktreeId, isVisible && groupIsEmpty)
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
   const mountAttachedStrip = tabStrip === 'attached' && (isVisible || quickCommandEditorOpen)
@@ -230,6 +246,8 @@ export default function TabGroupPanel({
           hasSplitGroups={hasSplitGroups}
           reserveClosedExplorerToggleSpace={reserveClosedExplorerToggleSpace}
           reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
+          leading={stripLeading}
+          trailing={stripTrailing}
           hoveredTabInsertion={hoveredTabInsertion}
         />
       ) : (
@@ -280,12 +298,13 @@ export default function TabGroupPanel({
             />
           )}
 
-        {isVisible && showsSplitLanding ? (
+        {isVisible && (showsSplitLanding || allTabsElsewhere) ? (
           <SplitPaneLanding
             worktreeId={worktreeId}
             groupId={groupId}
             autoFocus={isFocused}
             onClosePane={hasSplitGroups ? closeGroup : undefined}
+            header={allTabsElsewhere ? <AllTabsElsewhereNotice windows={allTabsElsewhere} /> : null}
           />
         ) : null}
       </div>

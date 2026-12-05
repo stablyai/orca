@@ -32692,8 +32692,18 @@
       "moreActions": "Window actions",
       "showMainWindow": "Show Main Window"
     },
+    "tabHeader": {
+      "from": "from {{name}}",
+      "moveBackTo": "Move back to {{window}}",
+      "showWindow": "Show {{window}}"
+    },
+    "split": {
+      "allTabsElsewhere": "All tabs are in other windows"
+    },
     "ownership": {
       "workspaceFallback": "Workspace",
+      "tabCount_one": "{{count}} tab",
+      "tabCount_other": "{{count}} tabs",
       "movedBackTitle": "{{name}} moved back",
       "movedBackDescription": "Its agents and terminals kept running.",
       "reopenAction": "Reopen",

@@ -34,8 +34,8 @@ import { addHydratedSshWorktreePlaceholders } from './workspace-terminal-ssh-pla
 import { retainUnverifiedPtyLossTabIds } from '../pty/terminal-unverified-pty-loss'
 import { restoreActiveTabIdByWorktree } from './workspace-terminal-active-tabs'
 import {
-  isWorkspaceWindow,
-  primaryClaimForCurrentWindow
+  currentWindowWorkspaceRef,
+  isSingleWorkspaceWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { retainPairedTerminalTabCloseIntentsForCatalog } from '../../../runtime/web-session-tabs-sync/closing/paired-terminal-tab-close-intents'
 import { knownRuntimeHostIds } from '../../../runtime/hosts/known-runtime-host-ids'
@@ -95,17 +95,16 @@ export function createWorkspaceTerminalHydrationActions(
                 tabsByWorktree
               })?.id ?? null)
             : null
-        const workspaceWindowClaim = isWorkspaceWindow() ? primaryClaimForCurrentWindow() : null
+        const claimed = currentWindowWorkspaceRef()
         const normalizedSessionActiveWorktreeId =
           session.activeWorktreeId && isPersonWorkspaceKey(session.activeWorktreeId)
             ? homeOfPersonWorkspace(session.activeWorktreeId)
             : session.activeWorktreeId
         const activeWorktreeId = (() => {
-          if (isWorkspaceWindow()) {
-            // Never inherit main's active workspace in a pop-out window; wait for this window's own workspace claim.
-            return workspaceWindowClaim?.kind === 'workspace' &&
-              validWorktreeIds.has(workspaceWindowClaim.workspaceKey)
-              ? workspaceWindowClaim.workspaceKey
+          if (isSingleWorkspaceWindow()) {
+            // Never inherit main's active workspace in a pop-out window; wait for this window's own claim.
+            return claimed && validWorktreeIds.has(claimed.workspaceKey)
+              ? claimed.workspaceKey
               : null
           }
           if (
@@ -125,10 +124,8 @@ export function createWorkspaceTerminalHydrationActions(
           : null
         // A shared agent's Home restores on its live share's host, healing a save from an ended share.
         const activeWorkspaceExecutionHostId =
-          activeWorkspaceKey &&
-          workspaceWindowClaim?.kind === 'workspace' &&
-          activeWorktreeId === workspaceWindowClaim.workspaceKey
-            ? workspaceWindowClaim.hostId
+          activeWorkspaceKey && claimed && activeWorktreeId === claimed.workspaceKey
+            ? claimed.hostId
             : activeWorkspaceKey && activeWorktreeId
               ? (agentHomeHostId(activeWorktreeId, {
                   current: session.activeWorkspaceExecutionHostId,

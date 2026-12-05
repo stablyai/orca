@@ -157,6 +157,7 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
       }
       const name = resolveMovedItemLabel(notice)
       const returnedWorkspace = resolveFirstReturnedWorkspace(notice)
+      const movedTabIds = notice.tabIds && notice.tabIds.length > 0 ? notice.tabIds : null
       const toastId = `window-moved-back:${notice.fromWindowKey}`
       if (activeMovedBackToast && activeMovedBackToast.id !== toastId) {
         toast.dismiss(activeMovedBackToast.id)
@@ -164,10 +165,15 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
       activeMovedBackToast = { id: toastId, fromWindowKey: notice.fromWindowKey }
       toast(translate('window.ownership.movedBackTitle', '{{name}} moved back', { name }), {
         id: toastId,
-        description: translate(
-          'window.ownership.movedBackDescription',
-          'Its agents and terminals kept running.'
-        ),
+        // Only a workspace is sure to bring agents and terminals; a tab may be an editor or browser.
+        ...(movedTabIds
+          ? {}
+          : {
+              description: translate(
+                'window.ownership.movedBackDescription',
+                'Its agents and terminals kept running.'
+              )
+            }),
         classNames: TRAILING_ACTIONS_CLASS_NAMES,
         onDismiss: () => {
           if (activeMovedBackToast?.id === toastId) {
@@ -179,18 +185,24 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
             activeMovedBackToast = null
           }
         },
-        action: {
-          label: translate('window.ownership.reopenAction', 'Reopen'),
-          onClick: () => {
-            if (activeMovedBackToast?.fromWindowKey !== notice.fromWindowKey) {
-              return
-            }
-            activeMovedBackToast = null
-            void ownership.reopenLastClosed(notice.fromWindowKey).catch((error: unknown) => {
-              console.warn('[ownership] Reopen closed window failed:', error)
-            })
-          }
-        },
+        // No Reopen without a closed window, or for a closed tab window whose tabs were not recorded.
+        ...((movedTabIds && !notice.closedItem) ||
+        (notice.closedItem?.kind === 'group' && !movedTabIds)
+          ? {}
+          : {
+              action: {
+                label: translate('window.ownership.reopenAction', 'Reopen'),
+                onClick: () => {
+                  if (activeMovedBackToast?.fromWindowKey !== notice.fromWindowKey) {
+                    return
+                  }
+                  activeMovedBackToast = null
+                  void ownership.reopenLastClosed(notice.fromWindowKey).catch((error: unknown) => {
+                    console.warn('[ownership] Reopen closed window failed:', error)
+                  })
+                }
+              }
+            }),
         ...(returnedWorkspace
           ? {
               cancel: {
@@ -202,6 +214,12 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
                       ? { executionHostId: returnedWorkspace.hostId }
                       : undefined
                   )
+                  const firstTabId = movedTabIds?.[0]
+                  if (firstTabId) {
+                    useAppStore
+                      .getState()
+                      .activateTab(firstTabId, { worktreeId: returnedWorkspace.workspaceKey })
+                  }
                 }
               }
             }
