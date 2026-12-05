@@ -19438,6 +19438,7 @@
           "disabled": "Voice dictation is disabled. Enable it in Settings > Voice.",
           "notReady": "Speech model not ready. Download it in Settings > Voice.",
           "modelNeedsUpdate": "Your speech model needs an update to keep working. Update it to the faster version in Settings > Voice.",
+          "whisperFileMissing": "The Whisper model file was moved or deleted. Choose it again in Settings > Voice.",
           "unknownModel": "Selected model is no longer available. Please choose another in Settings > Voice.",
           "5d2c3e7ae3": "No speech detected.",
           "micFallback": "Selected microphone unavailable. Using system default.",
@@ -24633,6 +24634,16 @@
           "columnModel": "Model",
           "columnQuality": "Quality",
           "columnSize": "Size",
+          "fileMissing": "File not found: {{name}}",
+          "changeFile": "Change…",
+          "checkingFile": "Checking…",
+          "chooseFile": "Choose file…",
+          "forgetFile": "Stop using {{name}}. The file stays on disk.",
+          "fileUnreadable": "That file is not a Whisper model. Choose a ggml .bin or .gguf Whisper file.",
+          "fileNotWhisper": "That file is a speech model, but not a Whisper one.",
+          "fileLoadFailed": "The speech engine could not load that file: {{error}}",
+          "fileKeptModel": "Dictation keeps the model it had.",
+          "fileChooseFailed": "Could not check that file.",
           "about": {
             "parakeetV3": "Fast. {{languages}} European languages.",
             "parakeetV2": "Fast. English only, and the most accurate at it.",
@@ -24640,6 +24651,7 @@
             "whisperTiny": "Smallest download. Good for trying dictation out.",
             "whisperTurbo": "Most languages, about 100. Slow without a GPU.",
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
+            "whisperFile": "A Whisper .bin or .gguf file you already have. Orca reads it in place.",
             "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese."
           }
         },
@@ -24693,6 +24705,7 @@
           "needsUpdate": "Update {{model}} below to keep dictating.",
           "downloading": "Works once {{model}} finishes downloading.",
           "noModel": "Download a speech model below to start. It runs on this computer, so your audio stays here.",
+          "fileMissing": "The Whisper model file was moved or deleted. Choose it again below.",
           "ready": "Press {{shortcut}} in any pane.",
           "off": "Turn on to dictate with {{shortcut}} in any pane.",
           "label": "Dictation"

@@ -7,7 +7,8 @@ import {
 import type {
   SpeechModelErrorRate,
   SpeechModelManifest,
-  SpeechModelState
+  SpeechModelState,
+  VoiceSettings
 } from '../../../../../shared/speech/speech-types'
 import { VoiceSpeechModelSection } from './VoiceSpeechModelSection'
 
@@ -76,6 +77,7 @@ const catalog: SpeechModelManifest[] = [
     rates({ en: 5.3, ko: 11.8 })
   ),
   local('whisper-tiny', 'Whisper Tiny', 45_981_088, ['en', 'ko'], rates({ en: 13, ko: 24.9 })),
+  { ...local('whisper-file', 'Whisper model file', 0, ['en', 'ko'], []), type: 'whisper' },
   {
     id: 'openai-gpt-transcribe',
     label: 'GPT Transcribe',
@@ -92,9 +94,10 @@ function render(
   sttModel: string,
   modelStates: SpeechModelState[],
   ratingLanguage: string,
-  setUpModelId?: string
+  setUpModelId?: string,
+  voice: Partial<VoiceSettings> = {}
 ): React.JSX.Element {
-  const voiceSettings = { ...getDefaultVoiceSettings(), enabled: true, sttModel }
+  const voiceSettings = { ...getDefaultVoiceSettings(), enabled: true, sttModel, ...voice }
   return (
     <VoiceSpeechModelSection
       voiceSettings={voiceSettings}
@@ -156,5 +159,34 @@ export const updateAndRetired = defineFixture({
         { id: 'zko', status: 'ready' }
       ],
       'en'
+    )
+})
+
+const whisperFile = '/Users/me/Models/ggml-large-v3-turbo-q8_0.bin'
+
+export const whisperFileInUse = defineFixture({
+  width: 760,
+  render: () =>
+    render(
+      'whisper-file',
+      [
+        { id: 'whisper-file', status: 'ready' },
+        { id: 'sense-voice-zh-en-ja-ko-yue', status: 'ready' }
+      ],
+      'ko',
+      undefined,
+      { whisperModelFile: whisperFile, dictationLanguage: 'ko' }
+    )
+})
+
+export const whisperFileMissing = defineFixture({
+  width: 760,
+  render: () =>
+    render(
+      'whisper-file',
+      [{ id: 'whisper-file', status: 'error', error: 'whisper_model_file_missing' }],
+      'ko',
+      'sense-voice-zh-en-ja-ko-yue',
+      { whisperModelFile: whisperFile, dictationLanguage: 'ko' }
     )
 })

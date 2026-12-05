@@ -1,4 +1,9 @@
-import { Check, Loader2, Trash2 } from 'lucide-react'
+import { Check, Loader2, Trash2, X } from 'lucide-react'
+import {
+  WHISPER_FILE_MODEL_ID,
+  WHISPER_MODEL_FILE_MISSING_ERROR,
+  whisperModelFileName
+} from '../../../../../shared/speech/models/whisper-model-file'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../ui/button'
@@ -15,6 +20,8 @@ export type VoiceSpeechModelRowActions = {
   onSetUpCloud: (modelId: string) => void
   /** Selects, downloads and turns on the recommended model. */
   onSetUp: () => void
+  /** Picks a Whisper file for the file row; it is only kept once the engine loads it. */
+  onChooseFile: () => void
 }
 
 type VoiceSpeechModelRowProps = VoiceSpeechModelRowActions & {
@@ -23,6 +30,9 @@ type VoiceSpeechModelRowProps = VoiceSpeechModelRowActions & {
   recommended: boolean
   setUpPending: boolean
   deletePending: boolean
+  /** The Whisper file the file row reads. */
+  modelFile: string | undefined
+  chooseFilePending: boolean
 }
 
 // Columns shared with the header through subgrid, so every row's button gets the widest label's width.
@@ -36,12 +46,15 @@ export function VoiceSpeechModelRow({
   recommended,
   setUpPending,
   deletePending,
+  modelFile,
+  chooseFilePending,
   onUse,
   onDownload,
   onCancelDownload,
   onDelete,
   onSetUpCloud,
-  onSetUp
+  onSetUp,
+  onChooseFile
 }: VoiceSpeechModelRowProps): React.JSX.Element {
   const t = useTranslate()
   const isCloud = manifest.provider !== 'local'
@@ -50,8 +63,35 @@ export function VoiceSpeechModelRow({
   const downloading = isSpeechModelDownloading(state)
   const needsUpdate = state?.needsUpdate === true && !downloading
   const totalMb = Math.round((manifest.sizeBytes ?? 0) / 1_000_000)
+  // The file row reads a file the user already has: chosen and forgotten, never downloaded or deleted.
+  const fileRow = manifest.id === WHISPER_FILE_MODEL_ID
+  const fileName = fileRow && modelFile ? whisperModelFileName(modelFile) : undefined
+  const fileMissing = fileRow && state?.error === WHISPER_MODEL_FILE_MISSING_ERROR
 
   let subline: React.ReactNode = speechModelDescription(manifest, t)
+  if (fileName) {
+    subline = (
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="truncate" title={modelFile}>
+          {fileMissing
+            ? t('components.settings.voice.models.fileMissing', 'File not found: {{name}}', {
+                name: fileName
+              })
+            : fileName}
+        </span>
+        {ready ? (
+          <button
+            type="button"
+            className="shrink-0 text-foreground underline-offset-2 hover:underline disabled:opacity-50"
+            disabled={chooseFilePending}
+            onClick={onChooseFile}
+          >
+            {t('components.settings.voice.models.changeFile', 'Change…')}
+          </button>
+        ) : null}
+      </span>
+    )
+  }
   if (retired) {
     subline = t(
       'components.settings.voice.models.retired',
@@ -106,6 +146,14 @@ export function VoiceSpeechModelRow({
     action = button(t('speechModelUpdate.update', 'Update'), () => onDownload(manifest.id), {
       primary: true
     })
+  } else if (fileRow && (chooseFilePending || !ready)) {
+    action = button(
+      chooseFilePending
+        ? t('components.settings.voice.models.checkingFile', 'Checking…')
+        : t('components.settings.voice.models.chooseFile', 'Choose file…'),
+      onChooseFile,
+      { disabled: chooseFilePending }
+    )
   } else if (ready && active) {
     action = (
       <span className="inline-flex h-6 w-full items-center justify-center gap-1 text-xs text-muted-foreground">
@@ -134,7 +182,20 @@ export function VoiceSpeechModelRow({
   }
 
   // Deletable files: always offered on the model in use, on hover for the rest.
-  const deletable = !isCloud && !retired && !downloading && (ready || needsUpdate)
+  const deletable = fileRow
+    ? Boolean(fileName)
+    : !isCloud && !retired && !downloading && (ready || needsUpdate)
+  const deleteLabel = fileRow
+    ? t(
+        'components.settings.voice.models.forgetFile',
+        'Stop using {{name}}. The file stays on disk.',
+        {
+          name: fileName
+        }
+      )
+    : t('auto.components.settings.VoicePane.6fa734ed95', 'Delete {{value0}}', {
+        value0: manifest.label
+      })
 
   return (
     <div
@@ -167,7 +228,7 @@ export function VoiceSpeechModelRow({
           SPEECH_MODEL_WIDE_ONLY
         )}
       >
-        {isCloud || retired
+        {isCloud || retired || fileRow
           ? null
           : t('auto.components.settings.VoicePane.91980ce124', '{{value0}} MB', {
               value0: totalMb
@@ -186,13 +247,12 @@ export function VoiceSpeechModelRow({
             type="button"
             variant="ghost"
             size="icon-xs"
-            aria-label={t('auto.components.settings.VoicePane.6fa734ed95', 'Delete {{value0}}', {
-              value0: manifest.label
-            })}
+            aria-label={deleteLabel}
+            title={fileRow ? deleteLabel : undefined}
             disabled={deletePending}
             onClick={() => onDelete(manifest.id)}
           >
-            {deletePending ? <Loader2 className="animate-spin" /> : <Trash2 />}
+            {deletePending ? <Loader2 className="animate-spin" /> : fileRow ? <X /> : <Trash2 />}
           </Button>
         ) : null}
       </div>
