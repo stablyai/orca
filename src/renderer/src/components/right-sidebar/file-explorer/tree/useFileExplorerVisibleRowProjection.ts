@@ -11,6 +11,7 @@ import {
   isPathIgnored
 } from '../../../../../../shared/git/status/git-path-decoration'
 import { useFileExplorerIgnoredPaths } from './use-file-explorer-ignored-paths'
+import { createCompactFileExplorerRowProjection } from './file-explorer-compact-folders'
 
 const EMPTY_RELATIVE_PATHS: string[] = []
 
@@ -18,6 +19,10 @@ type VisibleFileExplorerRowProjectionOptions = {
   ignoredSet: Set<string>
   showDotfiles: boolean
   showGitIgnoredFiles: boolean
+  /** Folds each folder whose only visible child is a folder into that child's row. */
+  compactFolders?: boolean
+  /** Ends a folded chain at this folder: an open create input belongs under its own row. */
+  compactFoldersStopPath?: string | null
 }
 
 type VisibleFileExplorerRowProjectionInput = {
@@ -97,6 +102,14 @@ export function createVisibleFileExplorerRowProjection(
     visitChildren(displayRootPath)
   }
 
+  if (options.compactFolders) {
+    return createCompactFileExplorerRowProjection(
+      visibleFlatRows,
+      // Folding a failed read away would hide its error row.
+      (row) =>
+        row.path === options.compactFoldersStopPath || dirCache[row.path]?.error !== undefined
+    )
+  }
   return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath)
 }
 
@@ -133,7 +146,8 @@ export function useFileExplorerVisibleRowProjection(
   expanded: Set<string>,
   activeRepoSupportsGit: boolean,
   showDotfiles: boolean,
-  displayRootPath: string | null = worktreePath
+  displayRootPath: string | null = worktreePath,
+  compactFoldersStopPath: string | null = null
 ): {
   rowProjection: FileExplorerRowProjection
   ignoredByRelativePath: Set<string>
@@ -143,6 +157,8 @@ export function useFileExplorerVisibleRowProjection(
   const settings = useAppStore((s) => s.settings)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const showGitIgnoredFiles = settings?.showGitIgnoredFiles ?? true
+  const compactFolders = settings?.fileExplorerCompactFolders === true
+  const compactStopPath = compactFolders ? compactFoldersStopPath : null
   const rebuiltRelativePaths = useMemo(
     () =>
       activeRepoSupportsGit
@@ -177,7 +193,9 @@ export function useFileExplorerVisibleRowProjection(
         {
           ignoredSet,
           showDotfiles,
-          showGitIgnoredFiles
+          showGitIgnoredFiles,
+          compactFolders,
+          compactFoldersStopPath: compactStopPath
         }
       ),
     [
@@ -186,6 +204,8 @@ export function useFileExplorerVisibleRowProjection(
       ignoredSet,
       showDotfiles,
       showGitIgnoredFiles,
+      compactFolders,
+      compactStopPath,
       worktreePath,
       displayRootPath
     ]

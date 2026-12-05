@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
@@ -26,7 +26,13 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { translate } from '@/i18n/i18n'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 
-type UseFileExplorerInlineInputParams = {
+export type InlineInputControl = {
+  /** Owned by the caller because the row projection reads the create input's parent folder. */
+  inlineInput: InlineInput | null
+  setInlineInput: React.Dispatch<React.SetStateAction<InlineInput | null>>
+}
+
+type UseFileExplorerInlineInputParams = InlineInputControl & {
   activeWorktreeId: string | null
   worktreePath: string | null
   displayRootPath?: string | null
@@ -83,11 +89,12 @@ export function useFileExplorerInlineInput({
   expanded,
   rowProjection,
   scrollRef,
-  refreshDir
+  refreshDir,
+  inlineInput,
+  setInlineInput
 }: UseFileExplorerInlineInputParams): UseFileExplorerInlineInputResult {
   const toggleDir = useAppStore((s) => s.toggleDir)
   const openFile = useAppStore((s) => s.openFile)
-  const [inlineInput, setInlineInput] = useState<InlineInput | null>(null)
   const scrollFocusFrameRef = useRef<number | null>(null)
 
   const cancelScrollFocusFrame = useCallback((): void => {
@@ -105,7 +112,7 @@ export function useFileExplorerInlineInput({
     if (!worktreePath) {
       setInlineInput(null)
     }
-  }, [worktreePath])
+  }, [setInlineInput, worktreePath])
 
   const scheduleScrollFocus = useCallback((): void => {
     cancelScrollFocusFrame()
@@ -134,7 +141,7 @@ export function useFileExplorerInlineInput({
         operationOwner: getFileExplorerOperationOwner(activeWorktreeId)
       })
     },
-    [activeWorktreeId, displayRootPath, expanded, toggleDir]
+    [activeWorktreeId, displayRootPath, expanded, setInlineInput, toggleDir]
   )
 
   const startRename = useCallback(
@@ -147,13 +154,13 @@ export function useFileExplorerInlineInput({
         existingPath: node.path,
         operationOwner: node.operationOwner
       }),
-    []
+    [setInlineInput]
   )
 
   const dismissInlineInput = useCallback(() => {
     setInlineInput(null)
     scheduleScrollFocus()
-  }, [scheduleScrollFocus])
+  }, [scheduleScrollFocus, setInlineInput])
 
   const handleInlineSubmit = useCallback(
     (value: string) => {
@@ -251,7 +258,15 @@ export function useFileExplorerInlineInput({
       setInlineInput(null)
       scheduleScrollFocus()
     },
-    [inlineInput, activeWorktreeId, worktreePath, refreshDir, openFile, scheduleScrollFocus]
+    [
+      inlineInput,
+      activeWorktreeId,
+      worktreePath,
+      refreshDir,
+      openFile,
+      scheduleScrollFocus,
+      setInlineInput
+    ]
   )
 
   return {

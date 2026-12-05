@@ -250,9 +250,9 @@ export function useFileExplorerReveal({
       return
     }
 
+    // A folder folded into a compact row is revealed as that row.
     const targetRow = rowProjection.getRowByPath(targetPath)
-    const fallbackPath = rowProjection.hasPath(parentDirPath) ? parentDirPath : null
-    const revealPath = targetRow ? targetPath : fallbackPath
+    const revealPath = targetRow?.path ?? rowProjection.getRowByPath(parentDirPath)?.path ?? null
     if (!revealPath) {
       clearPendingExplorerReveal(pendingExplorerReveal)
       return

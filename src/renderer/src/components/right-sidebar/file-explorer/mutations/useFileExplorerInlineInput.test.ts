@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
@@ -10,6 +11,7 @@ import {
   undoFileExplorer
 } from './fileExplorerUndoRedo'
 import type * as UndoRedoModule from './fileExplorerUndoRedo'
+import type { InlineInput } from './file-explorer-inline-input-row'
 import { useFileExplorerInlineInput } from './useFileExplorerInlineInput'
 
 vi.mock('./fileExplorerUndoRedo', async (importOriginal) => {
@@ -61,16 +63,19 @@ function renderInlineInput(): {
       }
     }
   })
-  const { result } = renderHook(() =>
-    useFileExplorerInlineInput({
+  const { result } = renderHook(() => {
+    const [inlineInput, setInlineInput] = useState<InlineInput | null>(null)
+    return useFileExplorerInlineInput({
       activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       worktreePath: '/repo',
       expanded: new Set(),
       rowProjection: createFileExplorerRowProjection([]),
       scrollRef: { current: null },
-      refreshDir: async () => {}
+      refreshDir: async () => {},
+      inlineInput,
+      setInlineInput
     })
-  )
+  })
   const create = async (type: 'file' | 'folder', name: string): Promise<void> => {
     const commits = vi.mocked(commitFileExplorerOp).mock.calls.length
     act(() => result.current.startNew(type, '/repo', 0))
