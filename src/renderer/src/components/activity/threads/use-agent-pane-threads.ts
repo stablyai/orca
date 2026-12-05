@@ -3,6 +3,13 @@ import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import {
+  botHomesKey,
+  botOfWorkspace,
+  selectBotWorkspaceIdsKey
+} from '../inbox/activity-inbox-bot-workspace'
 import { isRunningActivityState } from '../events/activity-event-state'
 import {
   useAgentPaneThreadsDefaultHostId,
@@ -39,6 +46,18 @@ import type { ActivityThreadGroup, AgentPaneThread } from './activity-thread-typ
 const EMPTY_PANE_KEYS: ReadonlySet<string> = new Set()
 const EMPTY_THREADS: AgentPaneThread[] = []
 const EMPTY_GROUPS: ActivityThreadGroup[] = []
+const subscribeToNoBots = (): (() => void) => () => {}
+const readNoBotHomes = (): string => ''
+const readBotHomesKey = (): string => botHomesKey(readBots())
+
+// Made from the key, so the compiled memo rebuilds the groups whenever the bot-owned workspaces change.
+function botThreadPredicate(
+  botWorkspaceKey: string
+): ((thread: AgentPaneThread) => boolean) | undefined {
+  return botWorkspaceKey
+    ? (thread) => botOfWorkspace(useAppStore.getState(), readBots(), thread.worktree) !== null
+    : undefined
+}
 
 const selectAgentsVisibleHostIds = (s: AppState) => s.agentsVisibleHostIds
 const selectAgentsFilterRepoIds = (s: AppState) => s.agentsFilterRepoIds
@@ -217,10 +236,24 @@ export function useAgentPaneThreads(args: {
     [allThreads, showChildAgents, hiddenChildAgentPaneKeys, effectiveSelectedPaneKey, badgeOnly]
   )
 
-  const visibleThreadGroups = useMemo(
-    () => (badgeOnly ? EMPTY_GROUPS : buildActivityThreadGroups(visibleThreads, groupBy)),
-    [visibleThreads, groupBy, badgeOnly]
+  const botsEnabled = useAppStore(selectBotsEnabled)
+  // Only project grouping reads bots. Never useBots(): it would start a bots.list. A relisting that keeps
+  // every home keeps this key, so it neither re-renders nor regroups.
+  const watchBots = !badgeOnly && groupBy === 'project' && botsEnabled
+  const homesKey = useSyncExternalStore(
+    watchBots ? subscribeToBotChanges : subscribeToNoBots,
+    watchBots ? readBotHomesKey : readNoBotHomes
   )
+  // Primitive key of bot-owned workspaces, so unrelated store writes never regroup.
+  const botWorkspaceKey = useAppStoreWithHostStatuses((s, statuses) =>
+    homesKey ? selectBotWorkspaceIdsKey(s, statuses, readBots()) : ''
+  )
+  const visibleThreadGroups = useMemo(() => {
+    if (badgeOnly) {
+      return EMPTY_GROUPS
+    }
+    return buildActivityThreadGroups(visibleThreads, groupBy, botThreadPredicate(botWorkspaceKey))
+  }, [visibleThreads, groupBy, badgeOnly, botWorkspaceKey])
 
   return {
     storeData,
