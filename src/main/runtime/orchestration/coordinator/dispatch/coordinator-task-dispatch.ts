@@ -1,7 +1,3 @@
-import {
-  admitWorkspaceWorker,
-  executionHostOfScope
-} from '../../../workspaces/lifecycle/workspace-worker-lifecycle'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TaskRow } from '../../db/orchestration-records'
 import { buildDispatchPreamble } from '../../workers/launch/worker-dispatch-preamble'
@@ -64,7 +60,7 @@ export async function listAvailableWorkerTerminals(
 
 export async function dispatchTaskToWorker(params: {
   db: OrchestrationDb
-  runtime: CoordinatorRuntime & { getTerminalWorktreeIdForHandle?(handle: string): string | null }
+  runtime: CoordinatorRuntime
   task: TaskRow
   targetHandle: string
   baseDrift: WorktreeDrift
@@ -95,21 +91,14 @@ export async function dispatchTaskToWorker(params: {
     return 'stale-base-refused'
   }
 
-  const locate = () => {
-    const id = runtime.getTerminalWorktreeIdForHandle?.(targetHandle)
-    const scope = runtime.getOrchestrationDispatchAuthority?.(targetHandle)?.hostScope
-    return id ? { id, hostId: executionHostOfScope(scope) } : null
-  }
-  const dispatch = await admitWorkspaceWorker(runtime, locate, () =>
-    db.createDispatchContext({
-      taskId: task.id,
-      assigneeHandle: targetHandle,
-      ...assigneeAuthority(runtime, targetHandle),
-      // This authenticated host-local loop is a system root, independent of CLI callers.
-      creator: { kind: 'system', ...(params.starter ? { starter: params.starter } : {}) },
-      maxDepth: params.nestedWorkerMaxDepth
-    })
-  )
+  const dispatch = db.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: targetHandle,
+    ...assigneeAuthority(runtime, targetHandle),
+    // This authenticated host-local loop is a system root, independent of CLI callers.
+    creator: { kind: 'system', ...(params.starter ? { starter: params.starter } : {}) },
+    maxDepth: params.nestedWorkerMaxDepth
+  })
 
   // Dev workers need orca-dev to reach the dev socket.
   const devMode = process.env.ORCA_USER_DATA_PATH?.includes('orca-dev')
