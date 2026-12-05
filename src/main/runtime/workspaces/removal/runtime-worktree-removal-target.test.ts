@@ -11,6 +11,7 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import { RpcDispatcher } from '../../rpc/dispatcher'
 import { WORKTREE_METHODS } from '../../rpc/methods/workspaces/worktree'
 import { WORKTREE_ARCHIVE_METHODS } from '../../rpc/methods/workspaces/worktree-archive-methods'
+import * as gitdirIdentity from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
@@ -219,6 +220,34 @@ it('refuses deletion when the project registration changes after target resoluti
       runtime.removeManagedWorktree(`id:${target.id}`, { force: true, resolvedTarget: target })
     ).rejects.toThrow('Project registration changed during worktree deletion')
     expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
+it('rejects a conflicting removalCaller before capturing a checkout marker', async () => {
+  const { scratch, canonicalPath, repo } = await initReplacementFixture()
+  try {
+    const runtime = new OrcaRuntimeService(partialRuntimeStore({ getRepos: () => [repo] }))
+    const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+    const worktreeId = `${repo.id}::${canonicalPath}`
+    const captureSpy = vi.spyOn(gitdirIdentity, 'captureAcceptedCheckoutGuard')
+    try {
+      const reply = await rpc.dispatch({
+        id: 'refused-caller',
+        authToken: 'test',
+        method: 'worktree.rm',
+        params: {
+          worktree: `id:${worktreeId}`,
+          hostId: 'local',
+          removalCaller: { worktreeId, worktreePath: canonicalPath, hostId: 'local' }
+        }
+      })
+      expect(reply).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+      expect(captureSpy).not.toHaveBeenCalled()
+    } finally {
+      captureSpy.mockRestore()
+    }
   } finally {
     await removeTree(scratch)
   }

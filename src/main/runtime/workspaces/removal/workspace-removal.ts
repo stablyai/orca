@@ -24,7 +24,8 @@ import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-id
 
 import {
   assertRuntimeWorktreeRemovalRepoUnchanged,
-  assertRuntimeWorktreeRemovalTargetUnchanged
+  assertRuntimeWorktreeRemovalTargetUnchanged,
+  type ResolveWorktreeRemovalTargetOptions
 } from './runtime-worktree-removal-target'
 
 export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorkspaceMetadata {
@@ -35,7 +36,9 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
   ): Promise<void>
   protected abstract resolveWorktreeRemovalTarget(
     worktreeSelector: string,
-    requiredHostId?: ExecutionHostId
+    requiredHostId?: ExecutionHostId,
+    deferRemovalLineage?: never,
+    options?: ResolveWorktreeRemovalTargetOptions
   ): Promise<RuntimeWorktreeRemovalTarget>
   protected abstract joinPendingWorktreeRemoval(
     worktreeId: string,

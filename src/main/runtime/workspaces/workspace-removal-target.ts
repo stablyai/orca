@@ -4,7 +4,10 @@ import type {
   RemoveManagedWorktreeOptions,
   RuntimeWorktreeRemovalTarget
 } from './catalog/runtime-worktree-selection'
-import { resolveRuntimeWorktreeRemovalTarget } from './removal/runtime-worktree-removal-target'
+import {
+  resolveRuntimeWorktreeRemovalTarget,
+  type ResolveWorktreeRemovalTargetOptions
+} from './removal/runtime-worktree-removal-target'
 import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { splitWorktreeId, worktreeIdsEqual } from '../../../shared/worktree/id'
@@ -68,7 +71,8 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
   async resolveWorktreeRemovalTarget(
     worktreeSelector: string,
     requiredHostId?: ExecutionHostId,
-    deferRemovalLineage?: ScopedRemovalLineage
+    deferRemovalLineage?: ScopedRemovalLineage,
+    options?: ResolveWorktreeRemovalTargetOptions
   ): Promise<RuntimeWorktreeRemovalTarget> {
     return resolveRuntimeWorktreeRemovalTarget({
       selector: worktreeSelector,
@@ -82,6 +86,8 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
       resolveExplicitWorktreeIdScoped: (worktreeId, hostId, deferLineage, owner) =>
         this.resolveExplicitWorktreeIdScoped(worktreeId, hostId, undefined, deferLineage, owner),
       requiredHostId,
+      validateSelection: options?.validateSelection,
+      skipCheckoutGuard: options?.skipCheckoutGuard,
       guard: deferRemovalLineage
         ? {
             deferLineage: deferRemovalLineage,

@@ -172,7 +172,12 @@ export abstract class RuntimeNestedWorktreeRemoval extends OrcaRuntimeWithRemove
     hostId?: string
   ): Promise<GitWorktreeInfo[]> {
     const cleanupHostId = parseExecutionHostId(hostId)?.id
-    const target = await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId)
+    const target = await this.resolveWorktreeRemovalTarget(
+      worktreeSelector,
+      cleanupHostId,
+      undefined,
+      { skipCheckoutGuard: true }
+    )
     return previewRuntimeNestedWorktreeRemoval(this.requireStore(), target, cleanupHostId)
   }
 

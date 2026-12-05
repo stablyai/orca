@@ -17,6 +17,7 @@ import {
   stampRepoWorktreeRows,
   type RepoWorktreeRowDeps
 } from '../catalog/repo-worktree-row-resolution'
+import { scanRowsForIdentity, scanRowsForPath } from '../catalog/scoped-worktree-scan-index'
 import type { WorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 
@@ -79,11 +80,9 @@ export async function readExplicitRemovalCandidates(args: {
         return projectRepoWorktreeRows(deps, repo, null, {}, count)
       }
       const scan = await scanRepoWorktreeRows(deps, repo, runtimes, count)
-      const worktrees = scan.worktrees.filter(({ path }) =>
-        exact
-          ? worktreeIdentityKey(composeWorktreeId(repo.id, path)) === identityKey
-          : normalizeRuntimePathForComparison(path) === pathKey
-      )
+      const worktrees = exact
+        ? scanRowsForIdentity(repo, scan.worktrees, identityKey!)
+        : scanRowsForPath(repo, scan.worktrees, pathKey!)
       if (worktrees.length === 0) {
         return []
       }

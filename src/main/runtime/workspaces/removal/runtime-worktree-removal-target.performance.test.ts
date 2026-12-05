@@ -1,4 +1,6 @@
 import { expect, it, vi } from 'vitest'
+import * as worktreeId from '../../../../shared/worktree/id'
+import * as crossPlatformPath from '../../../../shared/file-access/cross-platform-path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -78,6 +80,50 @@ it.each([750, 7_500])(
       }
     } finally {
       ownerReads.mockRestore()
+    }
+  }
+)
+
+it.each([750, 7_500])(
+  'reuses the cached scan index on repeated unchanged id and path resolutions with %i rows',
+  async (count) => {
+    const rows = Array.from({ length: count }, (_, index) => checkout(`/checkouts/topic-${index}`))
+    const path = `/checkouts/topic-${count - 1}`
+    const id = `${repo.id}::${path}`
+    let currentRows = rows
+    class SwappableRemovalRuntime extends RemovalRuntime {
+      protected override async listRepoWorktreesForListing(owner: Repo) {
+        return {
+          ok: true,
+          worktrees: owner.id === repo.id ? currentRows : [checkout(unrelated.path)]
+        }
+      }
+    }
+    const runtime = new SwappableRemovalRuntime(rows)
+    // First calls populate the WeakMap-cached identity and path indexes for this scan array.
+    await runtime.resolveWorktreeRemovalTarget(`id:${id}`, LOCAL_EXECUTION_HOST_ID)
+    await runtime.resolveWorktreeRemovalTarget(`path:${path}`, LOCAL_EXECUTION_HOST_ID)
+
+    const idNorms = vi.spyOn(worktreeId, 'worktreeIdentityKey')
+    const pathNorms = vi.spyOn(crossPlatformPath, 'normalizeRuntimePathForComparison')
+    try {
+      await runtime.resolveWorktreeRemovalTarget(`id:${id}`, LOCAL_EXECUTION_HOST_ID)
+      await runtime.resolveWorktreeRemovalTarget(`path:${path}`, LOCAL_EXECUTION_HOST_ID)
+      // Repeated reads on the same observation normalize only the requested selector/match, never all N rows.
+      expect(idNorms.mock.calls.length).toBeLessThan(20)
+      expect(pathNorms.mock.calls.length).toBeLessThan(20)
+
+      // A replacement observation rebuilds the index and finds its new row.
+      const replacedPath = `/checkouts/replaced-${count}`
+      currentRows = [...rows, checkout(replacedPath)]
+      const replaced = await runtime.resolveWorktreeRemovalTarget(
+        `path:${replacedPath}`,
+        LOCAL_EXECUTION_HOST_ID
+      )
+      expect(replaced).toMatchObject({ id: `${repo.id}::${replacedPath}`, path: replacedPath })
+    } finally {
+      idNorms.mockRestore()
+      pathNorms.mockRestore()
     }
   }
 )

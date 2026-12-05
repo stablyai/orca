@@ -102,6 +102,15 @@ describe('worktree metadata saved under another Unicode spelling of a listed pat
     expect(target).toMatchObject({ id: nfcId, instanceId: saved.instanceId })
     expect(store.getWorktreeMetaForHost(nfcId, 'local')?.preserveBranchOnDelete).toBe(true)
     expect(store.getWorktreeMetaForHost(nfdId, 'local')).toBeUndefined()
+
+    // Repeated explicit resolution of an already-checked Unicode target must not re-scan fleet metadata.
+    const metaScans = vi.spyOn(store, 'getAllWorktreeMeta')
+    try {
+      await new RemovalRuntime(store).resolveWorktreeRemovalTarget(`id:${nfcId}`)
+      expect(metaScans).not.toHaveBeenCalled()
+    } finally {
+      metaScans.mockRestore()
+    }
   })
 
   it.each<[string, (store: Store) => void]>([

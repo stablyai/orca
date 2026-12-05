@@ -29,6 +29,8 @@ type TurnBudget = {
 type AdoptionProgress = {
   // Repos with nothing adoptable left; later listings skip them.
   checkedRepoIds: Set<string>
+  // Single targets already checked before their repo's fleet check completed; dropped once checkedRepoIds covers the repo.
+  checkedTargetIdsByRepo: Map<string, Set<string>>
   // Stale ids the store refused to move, so refusals cannot starve later batches.
   refusedIds: Set<string>
   turn: TurnBudget | null
@@ -43,7 +45,12 @@ const progressByStore = new WeakMap<AdoptStore, AdoptionProgress>()
 function adoptionProgress(store: AdoptStore): AdoptionProgress {
   let progress = progressByStore.get(store)
   if (!progress) {
-    progress = { checkedRepoIds: new Set(), refusedIds: new Set(), turn: null }
+    progress = {
+      checkedRepoIds: new Set(),
+      checkedTargetIdsByRepo: new Map(),
+      refusedIds: new Set(),
+      turn: null
+    }
     progressByStore.set(store, progress)
   }
   return progress
@@ -77,25 +84,36 @@ export function adoptUnicodeVariantWorktreeMeta(
   ) {
     return false
   }
-  // A scoped caller passes only equivalent spellings of its target. Leave fleet migration progress alone.
-  const progress = options.oneTarget ? undefined : adoptionProgress(store)
-  if (progress?.checkedRepoIds.has(repo.id)) {
+  const progress = adoptionProgress(store)
+  if (progress.checkedRepoIds.has(repo.id)) {
     return false
   }
-  // An ASCII path has no other Unicode spelling.
-  if (gitWorktrees.every((row) => isAscii(row.path))) {
-    progress?.checkedRepoIds.add(repo.id)
+  const checkedTargets = options.oneTarget
+    ? progress.checkedTargetIdsByRepo.get(repo.id)
+    : undefined
+  const rows = options.oneTarget
+    ? gitWorktrees.filter(
+        (row) => !isAscii(row.path) && !checkedTargets?.has(composeWorktreeId(repo.id, row.path))
+      )
+    : gitWorktrees
+  // An ASCII path (or an already-checked single target) has no remaining Unicode variant to adopt.
+  if (rows.length === 0 || (!options.oneTarget && rows.every((row) => isAscii(row.path)))) {
+    if (!options.oneTarget) {
+      progress.checkedRepoIds.add(repo.id)
+      progress.checkedTargetIdsByRepo.delete(repo.id)
+    }
     return false
   }
   const start = performance.now()
-  const turn = progress && turnBudget(progress, start)
+  // Scoped target checks bypass the fleet turn budget so budget exhaustion never drops saved retention policy.
+  const turn = options.oneTarget ? undefined : turnBudget(progress, start)
   // Once this turn's budget is spent, later repos wait for the next turn without being marked checked.
   if (turn && start > turn.deadline) {
     return false
   }
   // Identity key -> listed id; null when Git lists two spellings of one path.
   const listedIdByKey = new Map<string, string | null>()
-  for (const row of gitWorktrees) {
+  for (const row of rows) {
     const listedId = composeWorktreeId(repo.id, row.path)
     const key = worktreeIdentityKey(listedId)
     listedIdByKey.set(key, listedIdByKey.has(key) ? null : listedId)
@@ -110,7 +128,7 @@ export function adoptUnicodeVariantWorktreeMeta(
   }
   let adopted = false
   for (const [listedId, staleId] of staleIdByListedId) {
-    if (!staleId || progress?.refusedIds.has(staleId)) {
+    if (!staleId || progress.refusedIds.has(staleId)) {
       continue
     }
     const attemptStart = performance.now()
@@ -124,12 +142,24 @@ export function adoptUnicodeVariantWorktreeMeta(
     if (store.adoptWorktreeIdentity(hostWorktreeTargetForRepo(staleId, repo), listedId)) {
       adopted = true
     } else {
-      progress?.refusedIds.add(staleId)
+      progress.refusedIds.add(staleId)
     }
     if (turn) {
       turn.slowestMs = Math.max(turn.slowestMs, performance.now() - attemptStart)
     }
   }
-  progress?.checkedRepoIds.add(repo.id)
+  if (options.oneTarget) {
+    let seen = progress.checkedTargetIdsByRepo.get(repo.id)
+    if (!seen) {
+      seen = new Set()
+      progress.checkedTargetIdsByRepo.set(repo.id, seen)
+    }
+    for (const row of rows) {
+      seen.add(composeWorktreeId(repo.id, row.path))
+    }
+  } else {
+    progress.checkedRepoIds.add(repo.id)
+    progress.checkedTargetIdsByRepo.delete(repo.id)
+  }
   return adopted
 }

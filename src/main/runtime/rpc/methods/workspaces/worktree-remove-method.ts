@@ -49,7 +49,12 @@ export const WORKTREE_REMOVE_METHOD = defineMethod({
         if (resolved) {
           return resolved
         }
-        const target = await runtime.resolveWorktreeRemovalTarget(params.worktree, hostId)
+        const target = await runtime.resolveWorktreeRemovalTarget(
+          params.worktree,
+          hostId,
+          undefined,
+          { validateSelection }
+        )
         validateSelection(target)
         return target
       }

@@ -35,7 +35,12 @@ import {
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import { readExplicitRemovalCandidates } from './explicit-worktree-removal-candidates'
 
-type RemovalSelection = {
+export type ResolveWorktreeRemovalTargetOptions = {
+  validateSelection?: (target: RuntimeWorktreeRemovalTarget) => void
+  skipCheckoutGuard?: boolean
+}
+
+type RemovalSelection = ResolveWorktreeRemovalTargetOptions & {
   selector: string
   store: RuntimeStore | null
   rowDeps: () => RepoWorktreeRowDeps
@@ -226,6 +231,11 @@ export async function resolveRuntimeWorktreeRemovalTarget(
   args: RemovalSelection
 ): Promise<RuntimeWorktreeRemovalTarget> {
   const target = await resolveSelectedWorktree(args)
+  // Reject caller conflicts before touching the checkout filesystem (e.g. a stopped WSL distro).
+  args.validateSelection?.(target)
+  if (args.skipCheckoutGuard) {
+    return target
+  }
   const checkoutGuard = await captureCheckoutGuardForRemovalTarget(
     args.store,
     target,

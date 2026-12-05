@@ -40,9 +40,14 @@ export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
   const lineage: { read?: Parameters<ScopedRemovalLineage>[0] } = {}
   const pinned = folderIdOfSelector(selector)
     ? null
-    : await runtime.resolveWorktreeRemovalTarget(selector, hostId, (read) => {
-        lineage.read = read
-      })
+    : await runtime.resolveWorktreeRemovalTarget(
+        selector,
+        hostId,
+        (read) => {
+          lineage.read = read
+        },
+        { validateSelection }
+      )
   if (pinned) {
     validateSelection?.(pinned)
   }
