@@ -283,6 +283,7 @@ export function MobileBotItemCommentBox({
             ref={input}
             value={displayedText}
             skillToken={menu.skillToken}
+            dictating={micActive || Boolean(mic?.micStarting) || Boolean(mic?.micProcessing)}
             dictationPreview={shownDictationPreview(dictation.preview)}
             maxHeight={MESSAGE_MAX_HEIGHT}
             onChangeText={menu.onFieldChange}
