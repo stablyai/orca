@@ -124,7 +124,13 @@ function createHarness(rows: Worktree[], projects: readonly string[] = [REPO_A, 
       getMainActiveRepoId: () => REPO_A,
       describeClaimTitles: (claims) => {
         batchTitleCalls += 1
-        return claims.map((claim) => (claim.kind === 'project' ? claim.repoId : claim.workspaceKey))
+        return claims.map((claim) =>
+          claim.kind === 'project'
+            ? claim.repoId
+            : claim.kind === 'bot'
+              ? claim.botId
+              : claim.workspaceKey
+        )
       }
     }
   }

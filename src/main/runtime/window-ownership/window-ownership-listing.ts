@@ -16,11 +16,16 @@ export function mainWindowLabelFor(ports: WindowOwnershipPorts): string {
 }
 
 function fallbackTitleForClaim(claim: WindowClaim): string {
-  return claim.kind === 'project'
-    ? claim.repoId
-    : claim.kind === 'workspace'
-      ? claim.workspaceKey
-      : claim.groupId
+  switch (claim.kind) {
+    case 'project':
+      return claim.repoId
+    case 'bot':
+      return claim.botId
+    case 'workspace':
+      return claim.workspaceKey
+    case 'group':
+      return claim.groupId
+  }
 }
 
 export function describeOwnedWindowTitle(
