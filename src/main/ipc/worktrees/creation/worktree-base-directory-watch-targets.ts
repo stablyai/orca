@@ -33,7 +33,7 @@ const skippedWslWarnings = new Set<string>()
 
 export const WORKTREE_BASE_TARGET_RESOLUTION_CONCURRENCY = 8
 
-function normalizeWatchKey(pathValue: string): string {
+export function normalizeWatchKey(pathValue: string): string {
   return normalizeRuntimePathForComparison(normalize(pathValue))
 }
 

@@ -3,7 +3,14 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { readRepoWorktreeAdminFingerprint } from './repo-worktree-admin-fingerprint'
+import {
+  armWorktreeCatalogWatchCoverage,
+  dropWorktreeCatalogWatchCoverage
+} from '../../../ipc/worktrees/git/worktree-catalog-watch-coverage'
+import {
+  createLocalAdminFingerprintVerifier,
+  readRepoWorktreeAdminFingerprint
+} from './repo-worktree-admin-fingerprint'
 
 let tempDir = ''
 
@@ -44,6 +51,52 @@ afterEach(() => {
 })
 
 describe('repo worktree admin fingerprint', () => {
+  it('reuses a large catalog fingerprint only for the same live watch and checkout state', async () => {
+    const repoDir = path.join(makeTempDir(), 'repo')
+    const commonDir = path.join(repoDir, '.git')
+    const worktreesDir = path.join(commonDir, 'worktrees')
+    const checkout = path.join(tempDir, 'checkout')
+    mkdirSync(worktreesDir, { recursive: true })
+    mkdirSync(checkout)
+    writeFileSync(path.join(commonDir, 'HEAD'), `${'a'.repeat(40)}\n`)
+    for (let i = 0; i < 513; i++) {
+      mkdirSync(path.join(worktreesDir, `wt-${i}`))
+    }
+    writeFileSync(path.join(worktreesDir, 'wt-0', 'gitdir'), `${path.join(checkout, '.git')}\n`)
+
+    const read = () => readRepoWorktreeAdminFingerprint(repoDir)
+    expect(await read()).toBeNull()
+
+    let token = armWorktreeCatalogWatchCoverage(commonDir)
+    try {
+      const initial = await read()
+      expect(initial).not.toBeNull()
+      expect(await read()).toBe(initial)
+      const verifier = createLocalAdminFingerprintVerifier({ id: repoDir, path: repoDir })
+      expect(await verifier.probe({ fresh: true })).toEqual({ fingerprint: null })
+
+      dropWorktreeCatalogWatchCoverage(commonDir, token)
+      expect(await read()).toBeNull()
+      const previousToken = token
+      token = armWorktreeCatalogWatchCoverage(commonDir)
+      dropWorktreeCatalogWatchCoverage(commonDir, previousToken)
+      const rearmed = await read()
+      expect(rearmed).not.toBeNull()
+      expect(rearmed).not.toBe(initial)
+
+      mkdirSync(path.join(worktreesDir, 'new'))
+      const withNewWorktree = await read()
+      expect(withNewWorktree).not.toBeNull()
+      expect(withNewWorktree).not.toBe(rearmed)
+      rmSync(checkout, { recursive: true })
+      const withMissingCheckout = await read()
+      expect(withMissingCheckout).not.toBeNull()
+      expect(withMissingCheckout).not.toBe(withNewWorktree)
+    } finally {
+      dropWorktreeCatalogWatchCoverage(commonDir, token)
+    }
+  })
+
   it('reads per-worktree refs from the linked worktree admin directory', async () => {
     const repoDir = path.join(makeTempDir(), 'repo')
     const linkedAdminDir = path.join(repoDir, '.git', 'worktrees', 'wt-a')
