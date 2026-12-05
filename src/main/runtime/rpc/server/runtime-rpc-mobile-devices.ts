@@ -22,7 +22,7 @@ import type {
   PairingRevokeDeviceResult
 } from '../../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
-import { droppedDelegatedPhones } from './pairing/delegated-mobile-devices'
+import { droppedDelegatedPhones, mayMintDelegatedDevices } from './pairing/delegated-mobile-devices'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
 import { sharedHostPhoneGrants } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
 import { forgetPairedDeviceBrowserTabs } from '../../browser/client-pages/client-hosted-browser-tab-records'
@@ -251,7 +251,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
         : this.declaredDesktopClients.instanceOf(caller.connectionId))
     const registry = this.deviceRegistry
     const parent = registry?.getDevice(parentDeviceId)
-    if (!registry || parent?.scope !== 'runtime') {
+    if (!registry || !parent || !mayMintDelegatedDevices(parent)) {
       throw new Error('delegated_device_parent_unavailable')
     }
     const dropped = droppedDelegatedPhones(
@@ -268,7 +268,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     // A child removed on disk meanwhile is dropped by the save; one rerun mints it fresh.
     if (devices.length < phones.length) {
       const current = registry.getDevice(parentDeviceId)
-      if (current?.scope !== 'runtime') {
+      if (!current || !mayMintDelegatedDevices(current)) {
         throw new Error('delegated_device_parent_unavailable')
       }
       devices = registry.upsertDelegatedMobileDevices(current, phones, originClientInstanceId)

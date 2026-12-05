@@ -117,8 +117,9 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
                 )
             }
           : undefined,
+      // A relayed client's own runtime child never mints children of its own.
       delegatedMobileDevices:
-        device.scope === 'runtime'
+        device.scope === 'runtime' && device.parentDeviceId === undefined
           ? {
               sync: (phones, clientInstanceId) =>
                 this.syncDelegatedMobileDevices(device.deviceId, phones, {
@@ -149,6 +150,8 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
       view?: PersonWorkspaceKey
       /** Caller-read stager when admitted via `stagedReplies.admit(...)`. */
       stager?: AdmittedRpcRequest['stager']
+      /** Stamped on this connection's status.get, beside the runtime's own capabilities. */
+      connectionCapabilities?: readonly string[]
     },
     paired: Pick<
       RpcDispatchStreamingOptions,
@@ -184,7 +187,8 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
     )
     const replyForRequest =
       request.method === 'status.get'
-        ? (response: string): boolean => boundedReply(injectDeviceScope(response, device.scope))
+        ? (response: string): boolean =>
+            boundedReply(injectDeviceScope(response, device.scope, device.connectionCapabilities))
         : boundedReply
 
     const socketConnectionId = ws ? this.mobileSocketWiring?.getConnectionId(ws) : undefined

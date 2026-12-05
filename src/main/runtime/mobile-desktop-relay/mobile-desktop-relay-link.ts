@@ -20,7 +20,9 @@ export type OpenedRelayLink = {
   host: MobileDesktopRelayHost
 }
 
+/** A phone, or (`delegatedScope: 'runtime'`) a paired desktop/web client relayed to a WSL host. */
 export type RelayedPhone = {
+  delegatedScope?: 'runtime'
   connectionId: string
   deviceId: string
   deviceToken: string

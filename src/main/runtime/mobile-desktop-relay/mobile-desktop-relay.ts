@@ -15,6 +15,7 @@ import {
 } from './mobile-desktop-relay-link'
 import { applyRelayedGenerationCancellation } from './relay-generation-cancellation'
 import { DelegatedPhoneGrantCache, type ListRelayedPhones } from './delegated-phone-grant-cache'
+import { relayedGrantOf } from './delegated-phone-grants'
 import type { RelayedPhoneServers } from './relayed-phone-servers'
 import { localHostedBrowserPageRequest } from './hosted-browser-page-route'
 import {
@@ -65,6 +66,16 @@ export class MobileDesktopRelay {
       this.endLink(link, unavailable('The paired desktop stopped relaying.'))
     }
     this.grants.dispose()
+  }
+
+  /** A client's live link there already passed this check when it opened, so per-call admission stays cheap. */
+  isOwnWslHost(environmentId: string, connectionId?: string): Promise<boolean> {
+    const link = connectionId && this.links.get(linkKey(connectionId, environmentId))
+    if (link && link.phone.delegatedScope === 'runtime') {
+      return Promise.resolve(true)
+    }
+    const { hosts } = this.options
+    return hosts.isOwnWslHost?.(environmentId).catch(() => false) ?? Promise.resolve(false)
   }
 
   localRequestFor(request: RpcRequest, environmentId: string): RpcRequest | null {
@@ -253,24 +264,25 @@ export class MobileDesktopRelay {
     if (!host) {
       throw unavailable('The server is not configured on this computer.')
     }
+    // Rechecked at open: a desktop/web client never reaches a server other than an own WSL host.
+    if (
+      phone.delegatedScope === 'runtime' &&
+      !(await link.setup.within(this.isOwnWslHost(host.environmentId)))
+    ) {
+      throw unavailable('Only this computer’s own WSL hosts are relayed to paired clients.')
+    }
     // One budget covers the whole open, so a phone's open still answers in time.
     const grants = await link.setup.within(this.grants.get(host, phone.deviceId))
-    if (grants.kind === 'update-needed') {
-      throw unavailable('The server needs an Orca update to open its workspaces from a phone.')
-    }
     // Sync can outlive phone departure or server retirement; never open a stale link.
-    if (!this.isCurrent(link)) {
+    if (grants.kind === 'ready' && !this.isCurrent(link)) {
       throw unavailable('The relayed request was cancelled.')
     }
-    const grant = grants.grants.get(phone.deviceId)
-    if (!grant || grants.refused.has(phone.deviceId)) {
-      throw unavailable('The server does not accept this phone.')
-    }
+    const { grant, refused } = relayedGrantOf(grants, phone)
     return openRelayedPhoneSocket(
       link,
       host,
       grant,
-      grants,
+      { refused },
       () => this.isCurrent(link),
       (error) => this.endLink(link, error)
     )

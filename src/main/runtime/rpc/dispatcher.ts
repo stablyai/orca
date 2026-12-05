@@ -59,6 +59,16 @@ export class RpcDispatcher {
     await this.lazyLoader.ensureMethodLoaded(methodName)
   }
 
+  /** A method's caller policy, for transports that relay a call instead of dispatching it here;
+   *  null when unregistered here or its lazy group fails to load. */
+  async methodPolicy(name: string): Promise<Pick<RpcMethod, 'permission' | 'share'> | null> {
+    const loaded = await this.lazyLoader.ensureMethodLoaded(name)?.then(
+      () => true,
+      () => false
+    )
+    return loaded === false ? null : (this.lazyLoader.registry.get(name) ?? null)
+  }
+
   async dispatch(request: RpcRequest, options?: RpcDispatchStreamingOptions): Promise<RpcResponse> {
     const meta = this.meta()
     const pendingAdmission = this.admit(

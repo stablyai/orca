@@ -10,6 +10,15 @@ export type DelegatedMobileDeviceEntry = DeviceEntry & {
   token: string
 }
 
+/** Mobile and runtime children alike: only a top-level runtime pairing may hold them. */
+export function mayMintDelegatedDevices(parent: Pick<DeviceEntry, 'scope' | 'parentDeviceId'>) {
+  return parent.scope === 'runtime' && parent.parentDeviceId === undefined
+}
+
+function delegatedScopeOf(phone: DelegatedPhone): DeviceEntry['scope'] {
+  return phone.scope === 'runtime' ? 'runtime' : 'mobile'
+}
+
 export function planDelegatedMobileDevices(
   devices: DeviceEntry[],
   parent: DeviceEntry,
@@ -20,13 +29,22 @@ export function planDelegatedMobileDevices(
   sessionTokens?: ReadonlyMap<string, string>
 ): { nextDevices: DeviceEntry[]; entries: DelegatedMobileDeviceEntry[] } {
   // A parent removed meanwhile (e.g. on disk) must not mint children nobody can revoke with it.
-  if (!devices.some((device) => device.deviceId === parent.deviceId)) {
+  // Only a desktop's own top-level runtime pairing mints: never a phone, nor a delegated child.
+  if (
+    !mayMintDelegatedDevices(parent) ||
+    !devices.some((device) => device.deviceId === parent.deviceId)
+  ) {
     return { nextDevices: devices, entries: [] }
   }
   let nextDevices = devices
   const entries = phones.map((phone) => {
+    const scope = delegatedScopeOf(phone)
+    // A child of another scope under the same key is never widened or narrowed in place.
     const existing = nextDevices.find(
-      (device) => device.parentDeviceId === parent.deviceId && device.phoneKey === phone.phoneKey
+      (device) =>
+        device.parentDeviceId === parent.deviceId &&
+        device.phoneKey === phone.phoneKey &&
+        device.scope === scope
     )
     if (existing) {
       const origin = originClientInstanceId ?? existing.originClientInstanceId
@@ -64,7 +82,8 @@ export function planDelegatedMobileDevices(
       ...credential,
       tokenHash: hashPairingToken(credential.token),
       name: phone.name,
-      scope: 'mobile',
+      // A runtime child gets no grants: pairing-admin and desktop-control never reach it.
+      scope,
       pairedAt: now,
       // QR rotation targets lastSeenAt === 0; delegated children must never be pending offers.
       lastSeenAt: now,
@@ -88,9 +107,12 @@ export function droppedDelegatedPhones(
   phones: readonly DelegatedPhone[],
   originClientInstanceId: string | undefined
 ): DeviceEntry[] {
-  const wanted = new Set(phones.map((phone) => phone.phoneKey))
+  const wanted = new Map(phones.map((phone) => [phone.phoneKey, delegatedScopeOf(phone)]))
   return devices.filter((child) => {
-    if (child.parentDeviceId === undefined || (child.phoneKey && wanted.has(child.phoneKey))) {
+    if (
+      child.parentDeviceId === undefined ||
+      (child.phoneKey && wanted.get(child.phoneKey) === child.scope)
+    ) {
       return false
     }
     const origin = child.originClientInstanceId
