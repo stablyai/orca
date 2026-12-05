@@ -23,6 +23,8 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useBotHostHas } from '@/lib/bot-host-status'
+import { BOTS_SIDEBAR_PIN_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
@@ -36,15 +38,20 @@ import { useDeleteBot } from './use-delete-bot'
 /** Pin or Unpin a Bots row: pinned rows lead the list whatever the sort. */
 export type BotSidebarRowPin = { pinned: boolean; onToggle: () => void }
 
-/** A bot's pin, saved on its record as its place is. */
-export function botRowPin(bot: Bot): BotSidebarRowPin {
-  return {
-    pinned: bot.pinnedAt !== undefined,
-    onToggle: () =>
-      void updateBot(bot, { pinnedAt: bot.pinnedAt === undefined ? Date.now() : null }).catch(
-        (error: unknown) => toast.error(botErrorMessage(error))
-      )
-  }
+/** A bot's pin, saved on its record as its place is; none for a teammate's agent (its record is its
+ *  owner's) or on a host too old to keep one. */
+export function useBotRowPin(bot: Bot): BotSidebarRowPin | undefined {
+  const shared = useSharedBotHostOf(bot.hostId) !== null
+  const takesPin = useBotHostHas(bot.hostId, BOTS_SIDEBAR_PIN_RUNTIME_CAPABILITY)
+  return shared || !takesPin
+    ? undefined
+    : {
+        pinned: bot.pinnedAt !== undefined,
+        onToggle: () =>
+          void updateBot(bot, { pinnedAt: bot.pinnedAt === undefined ? Date.now() : null }).catch(
+            (error: unknown) => toast.error(botErrorMessage(error))
+          )
+      }
 }
 
 export function BotSidebarRowMenuContent({
@@ -170,8 +177,7 @@ export function BotRowContextMenuContent({
   onRename: () => void
 }): React.JSX.Element {
   const offline = useBotHostOffline(bot.hostId)
-  // Only the owner manages a teammate's agent.
-  const shared = useSharedBotHostOf(bot.hostId) !== null
+  const pin = useBotRowPin(bot)
   const workspaceId = folderWorkspaceKey(home.id)
   const isUnread = home.isUnread && !offline
   return (
@@ -181,7 +187,7 @@ export function BotRowContextMenuContent({
       isUnread={isUnread}
       actionsDisabled={offline}
       onRename={onRename}
-      pin={shared ? undefined : botRowPin(bot)}
+      pin={pin}
       menuItems={<BotRowMenuItems bot={bot} home={home} offline={offline} />}
       menuFooter={<BotRowMenuFooter bot={bot} offline={offline} />}
     />

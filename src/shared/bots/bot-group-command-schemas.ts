@@ -58,7 +58,10 @@ export const BotGroupReorder = lazyZodSchema(() =>
   GroupId.extend({
     sidebarOrder: z.number().int().nonnegative().optional(),
     pinnedAt: z.number().int().nonnegative().nullable().optional()
-  })
+  }).refine(
+    (value) => value.sidebarOrder !== undefined || value.pinnedAt !== undefined,
+    'A place or a pin is required.'
+  )
 )
 
 export const BotGroupSend = lazyZodSchema(() =>

@@ -32,8 +32,8 @@ describe('a group’s pin, kept beside its record', () => {
     expect(store.listing()[0]!.pinnedAt).toBeUndefined()
 
     store.setPinnedAt(GROUP.id, 9)
-    // A membership edit writes the record back without the pin, which must stay.
-    store.put({ ...GROUP, revision: 2 })
+    // A record written back from a listing carries the pin; the row stays the one that says it.
+    store.put({ ...GROUP, revision: 2, pinnedAt: 9 })
     const listed = BotGroupSchema.parse(JSON.parse(JSON.stringify(store.listing()[0])))
     expect(listed).toMatchObject({ sidebarOrder: 3, pinnedAt: 9 })
     // What an older build reads keeps working past the new column.

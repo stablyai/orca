@@ -12,7 +12,7 @@ import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
 import { MobileBotsReorderSheet } from './MobileBotsReorderSheet'
-import type { ListedHostBots } from './host-bot-listing'
+import { hostBotsTakePin, type ListedHostBots } from './host-bot-listing'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -160,7 +160,9 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
         actions={botGroupMenuActions({
           t,
           pin:
-            currentActions && scopedClient(currentActions.hostId)
+            currentActions &&
+            scopedClient(currentActions.hostId) &&
+            hostBotsTakePin(controller.bots, currentActions.hostId)
               ? {
                   pinned: currentActions.group.pinnedAt !== undefined,
                   onPress: () => togglePin(currentActions)

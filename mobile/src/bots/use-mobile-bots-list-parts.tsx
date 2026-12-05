@@ -115,11 +115,14 @@ export function useMobileBotsListParts(controller: HostScreenController) {
       />
     ) : null
   }
-  /** A bot row's long press: Pin or Unpin. */
-  const botLongPress = (item: Worktree, view: WorktreeRowView): (() => void) | undefined => {
-    const facts = view.botFacts
-    return facts ? () => botActions.show(item.displayName, facts) : undefined
-  }
+  /** A bot row's long press: Pin or Unpin, where its host keeps pins. */
+  const botLongPress = (
+    item: Worktree,
+    view: WorktreeRowView,
+    isReadOnly: boolean
+  ): (() => void) | undefined =>
+    (view.botFacts && botActions.actionsFor(item.displayName, view.botFacts, isReadOnly)) ??
+    undefined
   return {
     header,
     footer,

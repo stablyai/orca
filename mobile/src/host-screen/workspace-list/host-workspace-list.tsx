@@ -233,7 +233,7 @@ export function HostWorkspaceList({
               // A bot's home goes through the bot's own menu, not the workspace menu.
               onLongPress={
                 view.botFacts
-                  ? bots.botLongPress(item, view)
+                  ? bots.botLongPress(item, view, isReadOnly)
                   : item.botHome === true
                     ? undefined
                     : setActionTarget

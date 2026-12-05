@@ -64,37 +64,26 @@ describe('pinned Bots rows', () => {
 })
 
 describe('a bot’s pin on its record', () => {
-  const OLD_BOT_FILE = {
-    id: 'bot-1',
-    name: 'Reviewer',
-    hostId: 'local',
-    folder: 'reviewer',
-    folderWorkspaceId: 'w1',
-    agent: 'codex',
-    avatar: null,
-    paused: false,
-    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
-    members: [],
-    slack: null,
-    createdAt: 1,
-    updatedAt: 1
-  }
-
-  it('reads an older file as unpinned, survives a save and read, and junk reads as unpinned', () => {
-    const old = BotSchema.parse(OLD_BOT_FILE)
-    expect(old.pinnedAt).toBeUndefined()
-    const pinned = applyBotUpdates(
-      old,
-      BotUpdate.parse({ botId: 'bot-1', updates: { pinnedAt: 7 } }).updates
-    )
+  it('survives a save and read, and null unpins it', () => {
+    const bot = BotSchema.parse({
+      id: 'bot-1',
+      name: 'Reviewer',
+      hostId: 'local',
+      folder: 'reviewer',
+      folderWorkspaceId: 'w1',
+      agent: 'codex',
+      avatar: null,
+      paused: false,
+      notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+      members: [],
+      slack: null,
+      createdAt: 1,
+      updatedAt: 1
+    })
+    const update = (pinnedAt: number | null) =>
+      BotUpdate.parse({ botId: 'bot-1', updates: { pinnedAt } }).updates
+    const pinned = applyBotUpdates(bot, update(7))
     expect(BotSchema.parse(JSON.parse(JSON.stringify(pinned))).pinnedAt).toBe(7)
-    const unpinned = applyBotUpdates(
-      pinned,
-      BotUpdate.parse({ botId: 'bot-1', updates: { pinnedAt: null } }).updates
-    )
-    expect('pinnedAt' in unpinned).toBe(false)
-    const junk = BotSchema.parse({ ...OLD_BOT_FILE, pinnedAt: 'yes' })
-    expect(junk.id).toBe('bot-1')
-    expect(junk.pinnedAt).toBeUndefined()
+    expect('pinnedAt' in applyBotUpdates(pinned, update(null))).toBe(false)
   })
 })

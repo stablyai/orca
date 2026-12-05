@@ -30,7 +30,8 @@ function isBotGroupSidebarRow(
   )
 }
 
-/** Each group with its saved place, pin and newest post. */
+/** Each group with its saved place, pin and newest post; the row alone says the pin, so one a record
+ *  carried back from a listing never outlives an Unpin. */
 export function withBotGroupSidebarRows(
   conn: OrchestrationDbConnection,
   groups: readonly BotGroup[]
@@ -43,7 +44,7 @@ export function withBotGroupSidebarRows(
       rows.set(String(row.group_id), row)
     }
   }
-  return groups.map((group) => {
+  return groups.map(({ pinnedAt: _fromRecord, ...group }) => {
     const row = rows.get(group.id)
     const latest = row?.latest
       ? BotGroupLatestSchema.safeParse(JSON.parse(String(row.latest)))

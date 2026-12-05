@@ -12,6 +12,7 @@ import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution
 import { botPinMenuAction } from './bot-group-menu-actions'
 import { botUpdate } from './bot-sheet-operations'
 import type { MobileBotRowFacts } from './host-bot-row-facts'
+import { hostBotsTakePin } from './host-bot-listing'
 
 type Target = {
   pairedHostId: string
@@ -19,12 +20,13 @@ type Target = {
   name: string
   pinned: boolean
   hostId: ExecutionHostId
-  down: boolean
 }
 
-/** A bot row's long press: Pin or Unpin, saved on the bot's own host as the desktop's row menu does. */
+/** A bot row's long press: Pin or Unpin, saved on the bot's own host as the desktop's row menu does.
+ *  `actionsFor` is null where there is nothing to offer: a read-only list, or a host that is down or
+ *  too old to keep a pin. */
 export function useMobileBotRowActions(controller: HostScreenController): {
-  show: (name: string, facts: MobileBotRowFacts) => void
+  actionsFor: (name: string, facts: MobileBotRowFacts, readOnly: boolean) => (() => void) | null
   sheet: ReactNode
 } {
   const t = useMobileTranslation()
@@ -50,17 +52,19 @@ export function useMobileBotRowActions(controller: HostScreenController): {
       })
   }
   return {
-    show: (name, facts) => {
-      if (hostId) {
+    actionsFor: (name, facts, readOnly) => {
+      const on = facts.host?.id ?? LOCAL_EXECUTION_HOST_ID
+      if (!hostId || readOnly || !hostBotsTakePin(controller.bots, on)) {
+        return null
+      }
+      return () =>
         setTarget({
           pairedHostId: hostId,
           botId: facts.botId,
           name,
           pinned: facts.pinned === true,
-          hostId: facts.host?.id ?? LOCAL_EXECUTION_HOST_ID,
-          down: facts.host?.word !== undefined
+          hostId: on
         })
-      }
     },
     sheet: (
       <ActionSheetModal
@@ -69,16 +73,7 @@ export function useMobileBotRowActions(controller: HostScreenController): {
         onClose={() => setTarget(null)}
         actions={
           current
-            ? [
-                {
-                  ...botPinMenuAction({
-                    t,
-                    pinned: current.pinned,
-                    onPress: () => togglePin(current)
-                  }),
-                  disabled: current.down
-                }
-              ]
+            ? [botPinMenuAction({ t, pinned: current.pinned, onPress: () => togglePin(current) })]
             : []
         }
       />
