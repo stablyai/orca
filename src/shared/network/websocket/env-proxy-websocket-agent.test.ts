@@ -269,10 +269,13 @@ describe('env-proxy-websocket-agent', () => {
       if (!(key in savedEnv)) {
         savedEnv[key] = process.env[key]
       }
+      delete process.env[key]
+    }
+    // Set after every delete: Windows env names ignore case, so deleting http_proxy after
+    // setting HTTP_PROXY would remove the override.
+    for (const key of PROXY_KEYS) {
       const next = overrides[key]
-      if (next === undefined) {
-        delete process.env[key]
-      } else {
+      if (next !== undefined) {
         process.env[key] = next
       }
     }
