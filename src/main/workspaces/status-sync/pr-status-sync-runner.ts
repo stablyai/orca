@@ -1,5 +1,6 @@
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import type { ResolvedWorktree } from '../../runtime/workspaces/catalog/runtime-worktree-path-identity'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -9,6 +10,7 @@ import { resolveHostOwnedSetting } from '../../../shared/settings/host-owned-set
 import { readWorkspaceReviewPR } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import { getPRGroupKeyForState } from '../../../shared/workspace-view/workspace-pr-groups'
 import {
+  DEFAULT_WORKSPACE_STATUS_ID,
   getWorkspaceStatus,
   normalizeWorkspaceStatuses
 } from '../../../shared/workspace/status/workspace-statuses'
@@ -28,6 +30,15 @@ const TRIGGER_EVENTS: ReadonlySet<RuntimeClientEvent['type']> = new Set([
   'worktreesChanged'
 ])
 
+/** identity: names this host's row alone, where a bare id: also matches another host's same-id row;
+ *  a row not yet stamped with an identity has only its id: to go by. */
+export function prStatusSyncWriteSelector(
+  worktree: Pick<ResolvedWorktree, 'id' | 'identity' | 'instanceId' | 'hostId'>
+): string {
+  const identityKey = worktree.identity?.key ?? worktreeMetaIdentityKey(worktree.id, worktree)
+  return identityKey ? `identity:${identityKey}` : `id:${worktree.id}`
+}
+
 type PRStatusSyncRuntime = Pick<
   OrcaRuntimeService,
   'onClientEvent' | 'readResolvedWorktrees' | 'updateManagedWorktreeMeta' | 'getUIState'
@@ -46,8 +57,7 @@ export async function syncWorkspaceStatusFromPRs(
   const statuses = normalizeWorkspaceStatuses(runtime.getUIState().workspaceStatuses)
   const rows: PRStatusSyncRow[] = []
   // The saved status each move is planned from; a write skips the move if it changed since.
-  const savedStatus = new Map<string, string | undefined>()
-  // A bare id: selector matches every host's same-id row; identity: names this host's row alone.
+  const savedStatus = new Map<string, string>()
   const selectors = new Map<string, string>()
   for (const worktree of await runtime.readResolvedWorktrees()) {
     const repo = repos.get(worktree.repoId)
@@ -58,11 +68,9 @@ export async function syncWorkspaceStatusFromPRs(
       continue
     }
     const pr = readWorkspaceReviewPR(worktree, repo, prCache)
-    savedStatus.set(worktree.id, worktree.workspaceStatus)
-    selectors.set(
-      worktree.id,
-      `identity:${worktree.identity?.key ?? worktreeMetaIdentityKey(worktree.id, worktree)}`
-    )
+    // Unset reads as the default status, as the move guard reads the saved row.
+    savedStatus.set(worktree.id, worktree.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID)
+    selectors.set(worktree.id, prStatusSyncWriteSelector(worktree))
     rows.push({
       worktreeId: worktree.id,
       status: getWorkspaceStatus(worktree, statuses),
