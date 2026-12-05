@@ -3,6 +3,7 @@ import path from 'node:path'
 import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import {
+  buildCheckpointEnv,
   checkpointWslDistro,
   runCheckpointGit,
   type CheckpointGitTarget
@@ -81,6 +82,7 @@ export async function hasTrackedFilesInCheckpoint(
     ...(wslDistro ? { wslDistro } : {}),
     ...(target.signal ? { signal: target.signal } : {}),
     ...(target.timeoutMs !== undefined ? { timeoutMs: target.timeoutMs } : {}),
+    env: buildCheckpointEnv(),
     admissionTier: 'interactive',
     onStdout: (chunk) => {
       if (chunk.length > 0) {
