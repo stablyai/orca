@@ -3,6 +3,8 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { ItemGoneEvent } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   workspaceIdentityOf,
@@ -13,6 +15,7 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
+import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 
 export function collectLocalBotIdsByHome(
@@ -54,6 +57,55 @@ export function hasCatalogBot(
     parseExecutionHostId(hostId)?.kind === 'runtime' &&
     parseWorkspaceKey(homeWorkspaceKey)?.type === 'folder'
   )
+}
+
+export function isCatalogBotHome(
+  store: RuntimeStore | null,
+  botsEnabled: boolean,
+  hostId: ExecutionHostId,
+  workspaceKey: string
+): boolean {
+  if (!botsEnabled || hostId !== LOCAL_EXECUTION_HOST_ID) {
+    return false
+  }
+  return (
+    store?.getBots?.().some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceKey) ??
+    false
+  )
+}
+
+export function watchBotsDisabledForOwnership(params: {
+  readonly onClientEvent: (
+    listener: (event: RuntimeClientEvent) => void,
+    options?: { consumesTerminalSideEffects?: boolean }
+  ) => () => void
+  readonly isBotsEnabled: () => boolean
+  readonly onBotsDisabled: () => void
+}): () => void {
+  const unsubSettings = params.onClientEvent(
+    (event) => {
+      if (
+        event.type === 'settingsChanged' &&
+        event.keys.includes('botsEnabled') &&
+        !params.isBotsEnabled()
+      ) {
+        params.onBotsDisabled()
+      }
+    },
+    { consumesTerminalSideEffects: false }
+  )
+  const unsubTeamPolicy = onTeamFeatureBlockChanged(
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.bots,
+    (blocked) => {
+      if (blocked) {
+        params.onBotsDisabled()
+      }
+    }
+  )
+  return () => {
+    unsubSettings()
+    unsubTeamPolicy()
+  }
 }
 
 export function prunePendingWorktreesForItemGone(

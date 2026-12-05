@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import {
@@ -14,11 +16,17 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import type { FolderLineageRecordOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
 import type { Worktree } from '../../../shared/worktree/types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  type WorkspaceKey
+} from '../../../shared/workspace/identity/workspace-scope'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
+import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { hasCatalogBot, isCatalogBotHome } from './runtime-window-ownership-bot-catalog'
 import { closedWindowRecordOf } from './window-group-ownership'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
+import { workspacesInDiff } from './window-ownership-validation'
 
 const HOST: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 const REPO_A = 'repo-a'
@@ -62,6 +70,8 @@ function createBotHarness(options: {
   readySucceeds?: boolean
   heldInput?: Record<string, string>
   waitForInitialRows?: () => Promise<void>
+  initialRowsWaitTimeoutMs?: number
+  isBotHome?: (hostId: ExecutionHostId, workspaceKey: string) => boolean
 }) {
   const { rows } = options
   const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
@@ -75,6 +85,7 @@ function createBotHarness(options: {
   >()
   const closedWindows: string[] = []
   const destroyedWindows: string[] = []
+  const focusedWindows: string[] = []
   const openRequests: { kind: string; windowKey: string; bounds?: unknown }[] = []
   const portCallbacks: {
     onMovePty?: (ptyId: string, toWindowKey: string) => void
@@ -108,7 +119,10 @@ function createBotHarness(options: {
         liveWindows.delete(key)
         readyWindows.delete(key)
       },
-      focusWindow: () => true,
+      focusWindow: (key) => {
+        focusedWindows.push(key)
+        return true
+      },
       requestRelease: async (_windowKey, request) => ({
         transferId: request.transferId,
         heldInput: options.heldInput ?? {}
@@ -172,6 +186,7 @@ function createBotHarness(options: {
         options.bots.some(
           (bot) => bot.botId === botId && bot.homeWorkspaceKey === homeWorkspaceKey
         ),
+      ...(options.isBotHome ? { isBotHome: options.isBotHome } : {}),
       describeClaimTitle: (claim) =>
         claim.kind === 'bot'
           ? (options.bots.find((bot) => bot.botId === claim.botId)?.name ?? claim.botId)
@@ -189,13 +204,19 @@ function createBotHarness(options: {
   }
 
   return {
-    service: new WindowOwnershipService(ports),
+    service: new WindowOwnershipService(
+      ports,
+      options.initialRowsWaitTimeoutMs !== undefined
+        ? { initialRowsWaitTimeoutMs: options.initialRowsWaitTimeoutMs }
+        : undefined
+    ),
     holders,
     heldInputsWritten,
     publishedOwnerChanges,
     persistedPayloads,
     closedWindows,
     destroyedWindows,
+    focusedWindows,
     openRequests,
     portCallbacks
   }
@@ -558,5 +579,204 @@ describe('WindowOwnershipService bot window invariants (B2 File 2)', () => {
     expect(
       await h.service.reopenLastClosedWindow({ expectedWindowKey: open3.windowKey })
     ).toBeNull()
+  })
+
+  it('6. a new worker created or re-parented under a popped-out bot joins the bot window and focusSecondaryTabOwner skips main', async () => {
+    const BOT_HOME = folderWorkspaceKey('bot-home-join')
+    const BOT_HOME_ID = workspaceIdentityOf(HOST, BOT_HOME)
+    const NEW_WORKER = `${REPO_A}::/work/bot-new-w1`
+    const NEW_WORKER_ID = workspaceIdentityOf(HOST, NEW_WORKER)
+    const REPARENTED = `${REPO_A}::/work/reparented-w2`
+    const REPARENTED_ID = workspaceIdentityOf(HOST, REPARENTED)
+    const parentByRow = new Map<string, WorkspaceKey>()
+    const rows = [
+      makeRow(BOT_HOME, { repoId: 'folder-group:bots' }),
+      makeRow(REPARENTED),
+      makeRow(WS_MAIN)
+    ]
+
+    const h = createBotHarness({
+      rows,
+      folderRecordOf: (row) => {
+        const parent = parentByRow.get(row.id)
+        return parent ? { parentWorkspaceKey: parent } : null
+      },
+      bots: [{ botId: 'bot-join', homeWorkspaceKey: BOT_HOME, name: 'Join Bot' }]
+    })
+
+    // Before pop-out, main owns the home: focusSecondaryTabOwner must NOT focus main.
+    h.focusedWindows.length = 0
+    expect(h.service.focusSecondaryTabOwner(BOT_HOME_ID, 'chat-tab-1')).toBe(false)
+    expect(h.focusedWindows).toEqual([])
+
+    const opened = await h.service.claim(
+      { kind: 'bot', hostId: HOST, homeWorkspaceKey: BOT_HOME, botId: 'bot-join' },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(opened.ok).toBe(true)
+    if (!opened.ok) {
+      return
+    }
+    const botWin = opened.windowKey
+    h.focusedWindows.length = 0
+
+    expect(h.service.focusSecondaryTabOwner(BOT_HOME_ID, 'chat-tab-1')).toBe(true)
+    expect(h.focusedWindows).toEqual([botWin])
+
+    // Brand-new worker created under the bot home commits synchronously via reconcileCreatedWorktree.
+    rows.push(makeRow(NEW_WORKER))
+    parentByRow.set(NEW_WORKER, BOT_HOME)
+    await h.service.reconcileCreatedWorktree(HOST, NEW_WORKER)
+    expect(h.service.ownerOf(NEW_WORKER_ID)).toBe(botWin)
+
+    // Re-parenting an existing workspace under the bot home moves it on scheduleMembershipReconcile.
+    parentByRow.set(REPARENTED, BOT_HOME)
+    h.service.scheduleMembershipReconcile()
+    await Promise.resolve()
+    await h.service.waitForOwnershipSettled()
+    expect(h.service.ownerOf(REPARENTED_ID)).toBe(botWin)
+    expect(h.service.ownerOf(WS_MAIN_ID)).toBe(MAIN_WINDOW_KEY)
+  })
+
+  it('7. claim validation, catalog checks, and workspacesInDiff enforce bot refusals and home/workspace conflicts', async () => {
+    const BOT_HOME = folderWorkspaceKey('bot-home-val')
+    const ARCHIVED_HOME = folderWorkspaceKey('bot-home-archived')
+    const MISSING_HOME = folderWorkspaceKey('bot-home-missing')
+    const BOT_CLAIM: BotWindowClaim = {
+      kind: 'bot',
+      hostId: HOST,
+      homeWorkspaceKey: BOT_HOME,
+      botId: 'bot-val'
+    }
+    expect(workspacesInDiff({ changes: [], batches: [] }, BOT_CLAIM)).toEqual([
+      workspaceIdentityOf(HOST, BOT_HOME)
+    ])
+
+    const h = createBotHarness({
+      rows: [
+        makeRow(BOT_HOME, { repoId: 'folder-group:bots' }),
+        makeRow(ARCHIVED_HOME, { repoId: 'folder-group:bots', isArchived: true }),
+        makeRow(WS_MAIN)
+      ],
+      bots: [
+        { botId: 'bot-val', homeWorkspaceKey: BOT_HOME, name: 'Val Bot' },
+        { botId: 'bot-arch', homeWorkspaceKey: ARCHIVED_HOME, name: 'Archived Bot' },
+        { botId: 'bot-miss', homeWorkspaceKey: MISSING_HOME, name: 'Missing Home Bot' }
+      ],
+      isBotHome: (hostId, wsKey) => hostId === HOST && wsKey === BOT_HOME
+    })
+
+    expect(
+      await h.service.claim(
+        { kind: 'bot', hostId: HOST, homeWorkspaceKey: BOT_HOME, botId: 'unknown-bot' },
+        'new-window',
+        { cause: 'user' }
+      )
+    ).toEqual({ ok: false, code: 'item_not_found' })
+    expect(
+      await h.service.claim(
+        { kind: 'bot', hostId: HOST, homeWorkspaceKey: ARCHIVED_HOME, botId: 'bot-arch' },
+        'new-window',
+        { cause: 'user' }
+      )
+    ).toEqual({ ok: false, code: 'workspace_archived' })
+    expect(
+      await h.service.claim(
+        { kind: 'bot', hostId: HOST, homeWorkspaceKey: MISSING_HOME, botId: 'bot-miss' },
+        'new-window',
+        { cause: 'user' }
+      )
+    ).toEqual({ ok: false, code: 'item_not_found' })
+
+    // Bot home cannot be popped out as a plain workspace window before or after bot pop-out.
+    expect(
+      await h.service.claim(
+        { kind: 'workspace', hostId: HOST, workspaceKey: BOT_HOME },
+        'new-window',
+        { cause: 'user' }
+      )
+    ).toEqual({ ok: false, code: 'invalid_target' })
+    expect(await h.service.claim(BOT_CLAIM, 'new-window', { cause: 'user' })).toMatchObject({
+      ok: true
+    })
+    expect(
+      await h.service.claim(
+        { kind: 'workspace', hostId: HOST, workspaceKey: BOT_HOME },
+        'new-window',
+        { cause: 'user' }
+      )
+    ).toEqual({ ok: false, code: 'invalid_target' })
+
+    // Reverse: a bot claim whose home already has a workspace claim is refused.
+    const h2 = createBotHarness({
+      rows: [makeRow(BOT_HOME, { repoId: 'folder-group:bots' })],
+      bots: [{ botId: 'bot-val', homeWorkspaceKey: BOT_HOME, name: 'Val Bot' }]
+    })
+    expect(
+      await h2.service.claim(
+        { kind: 'workspace', hostId: HOST, workspaceKey: BOT_HOME },
+        'new-window',
+        { cause: 'user' }
+      )
+    ).toMatchObject({ ok: true })
+    expect(await h2.service.claim(BOT_CLAIM, 'new-window', { cause: 'user' })).toEqual({
+      ok: false,
+      code: 'invalid_target'
+    })
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double exposes only getBots read by hasCatalogBot/isCatalogBotHome
+    const fakeStore = {
+      getBots: () => [{ id: 'bot-1', folderWorkspaceId: 'home-1' }]
+    } as unknown as RuntimeStore
+    const homeKey = folderWorkspaceKey('home-1')
+    expect(hasCatalogBot(fakeStore, true, HOST, homeKey, 'bot-1')).toBe(true)
+    expect(hasCatalogBot(fakeStore, true, HOST, homeKey, 'wrong')).toBe(false)
+    expect(hasCatalogBot(fakeStore, false, HOST, homeKey, 'bot-1')).toBe(false)
+    expect(
+      hasCatalogBot(fakeStore, true, toRuntimeExecutionHostId('env-1'), homeKey, 'remote')
+    ).toBe(true)
+    expect(hasCatalogBot(fakeStore, true, toSshExecutionHostId('box-1'), homeKey, 'ssh')).toBe(
+      false
+    )
+    expect(isCatalogBotHome(fakeStore, true, HOST, homeKey)).toBe(true)
+    expect(isCatalogBotHome(fakeStore, false, HOST, homeKey)).toBe(false)
+  })
+
+  it('8. bot pop-out awaits initial rows before planning so workers move in the initial commit', async () => {
+    const BOT_HOME = folderWorkspaceKey('bot-home-wait')
+    const BOT_HOME_ID = workspaceIdentityOf(HOST, BOT_HOME)
+    const WORKER_1 = `${REPO_A}::/work/bot-wait-w1`
+    const WORKER_1_ID = workspaceIdentityOf(HOST, WORKER_1)
+    const rows = [makeRow(BOT_HOME, { repoId: 'folder-group:bots' })]
+    let resolveRows!: () => void
+    const rowsLoaded = new Promise<void>((resolve) => {
+      resolveRows = resolve
+    })
+
+    const h = createBotHarness({
+      rows,
+      folderRecordOf: (row) => (row.id === WORKER_1 ? { parentWorkspaceKey: BOT_HOME } : null),
+      bots: [{ botId: 'bot-wait', homeWorkspaceKey: BOT_HOME, name: 'Wait Bot' }],
+      waitForInitialRows: () => rowsLoaded,
+      initialRowsWaitTimeoutMs: 500
+    })
+
+    const claimPromise = h.service.claim(
+      { kind: 'bot', hostId: HOST, homeWorkspaceKey: BOT_HOME, botId: 'bot-wait' },
+      'new-window',
+      { cause: 'user' }
+    )
+    await Promise.resolve()
+    rows.push(makeRow(WORKER_1))
+    resolveRows()
+
+    const result = await claimPromise
+    expect(result.ok).toBe(true)
+    if (!result.ok) {
+      return
+    }
+    expect(h.service.ownerOf(BOT_HOME_ID)).toBe(result.windowKey)
+    expect(h.service.ownerOf(WORKER_1_ID)).toBe(result.windowKey)
   })
 })

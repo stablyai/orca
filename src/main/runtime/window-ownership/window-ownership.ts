@@ -301,8 +301,10 @@ export class WindowOwnershipService {
       ? this.enqueueMutation(() => runDropAllBotClaimsMutation(this.baseCtx()))
       : Promise.resolve()
 
-  focusTabOwner = (ws: WorkspaceIdentity, tabId: string): Promise<boolean> =>
-    this.focusWindowOrReopenMain(this.groups.ownerOfTab(ws, tabId))
+  focusSecondaryTabOwner = (ws: WorkspaceIdentity, tabId: string): boolean => {
+    const owner = this.groups.ownerOfTab(ws, tabId)
+    return owner !== MAIN_WINDOW_KEY && this.focusWindow(owner)
+  }
 
   /** Synchronously flush pending new-project workspace placement only when rows are dirty (F8/R3). Returns true if async reconciliation is still needed. */
   reconcileNewProjectWorkspacesIfDirty(): boolean {

@@ -114,6 +114,7 @@ export type WindowOwnershipCatalogPort = {
   getRestoreCatalogSnapshot(): RestoreCatalogSnapshot
   hasProject(hostId: ExecutionHostId, repoId: string): boolean
   hasBot?(hostId: ExecutionHostId, homeWorkspaceKey: string, botId: string): boolean
+  isBotHome?(hostId: ExecutionHostId, workspaceKey: string): boolean
   findWorkspaceRow(
     hostId: ExecutionHostId,
     workspaceKey: string

@@ -170,19 +170,28 @@ export function installMainWindowAgentStatusListeners(
       return
     }
     // Renderer still owns structured rows; forwarding would give each pane key two writers until that bridge retires.
-    // Still report structured chat status (including bot chats) to the OS window title coordinator (W25).
+    // Still report structured chat status for non-main owners (e.g. bot/tab windows) to the OS window title coordinator (W25).
     if (structuredHost) {
       if (!providerSessionOnly && worktreeId) {
-        windowTitleStatus.notifyWindowTitleAgentStatusEvent(
-          {
-            ...payload,
-            paneKey,
-            ...(restoredUnconfirmed ? { restoredUnconfirmed: true } : {}),
-            ...(programStatusOnly === true ? { programStatusOnly: true } : {}),
-            ...(identityOnly === true ? { identityOnly: true } : {})
-          },
-          resolveAgentStatusWorkspace(worktreeId, connectionId)
-        )
+        const ws = resolveAgentStatusWorkspace(worktreeId, connectionId)
+        if (
+          state.core.runtime?.windowOwnership.hasNonMainOwners() &&
+          ownerOfTab(ws, tabId) !== MAIN_WINDOW_KEY
+        ) {
+          windowTitleStatus.notifyWindowTitleAgentStatusEvent(
+            {
+              ...payload,
+              paneKey,
+              ...(restoredUnconfirmed ? { restoredUnconfirmed: true } : {}),
+              ...(programStatusOnly === true ? { programStatusOnly: true } : {}),
+              ...(identityOnly === true ? { identityOnly: true } : {})
+            },
+            ws,
+            { secondaryOnly: true }
+          )
+        } else {
+          windowTitleStatus.clearWindowTitleAgentStatus(paneKey)
+        }
       }
       return
     }

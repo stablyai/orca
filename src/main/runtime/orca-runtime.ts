@@ -254,7 +254,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     const notifier = this.windowNotifierFor(worktreeId)
     notifier?.focusEditorTab?.(tabId, worktreeId, { userInitiated: true })
     if (notifier) {
-      void this.windowOwnership.focusTabOwner(this.resolveWorkspaceIdentity(worktreeId), tabId)
+      this.windowOwnership.focusSecondaryTabOwner(this.resolveWorkspaceIdentity(worktreeId), tabId)
     }
   }
 

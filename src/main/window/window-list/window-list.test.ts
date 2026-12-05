@@ -742,4 +742,48 @@ describe('window list persistence and sequenced restore', () => {
     expect(result.restoredKeys).toEqual(['proj-async'])
     expect(opened).toEqual(['proj-async'])
   })
+
+  it('orders restored secondary windows project -> bot -> workspace -> tab', () => {
+    const records: PersistedWindowRecord[] = [
+      {
+        windowKey: 'main',
+        kind: 'main',
+        bounds: { x: 0, y: 0, width: 1200, height: 800 },
+        display: { id: 1 }
+      },
+      {
+        windowKey: 'tab-1',
+        kind: 'tab',
+        bounds: { x: 40, y: 40, width: 800, height: 600 },
+        display: { id: 1 }
+      },
+      {
+        windowKey: 'ws-1',
+        kind: 'workspace',
+        bounds: { x: 60, y: 60, width: 1000, height: 720 },
+        display: { id: 1 }
+      },
+      {
+        windowKey: 'bot-1',
+        kind: 'bot',
+        bounds: { x: 80, y: 80, width: 1100, height: 760 },
+        display: { id: 1 }
+      },
+      {
+        windowKey: 'proj-1',
+        kind: 'project',
+        bounds: { x: 20, y: 20, width: 1200, height: 800 },
+        display: { id: 1 }
+      }
+    ]
+    const plan = planWindowRestore(records, {
+      supportedSecondaryKinds: new Set(['project', 'bot', 'workspace', 'tab'])
+    })
+    expect(plan.secondaries.map((entry) => entry.kind)).toEqual([
+      'project',
+      'bot',
+      'workspace',
+      'tab'
+    ])
+  })
 })

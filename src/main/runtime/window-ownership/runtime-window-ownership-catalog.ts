@@ -34,7 +34,11 @@ import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-pa
 import type { WindowOwnershipCatalogPort } from './window-ownership-ports'
 import { describeWindowClaimTitle, describeWindowClaimTitles } from './window-claim-title'
 import { worktreeFromPairedOwnershipRow } from './paired-server-worktree-row'
-import { collectLocalBotIdsByHome, hasCatalogBot } from './runtime-window-ownership-bot-catalog'
+import {
+  collectLocalBotIdsByHome,
+  hasCatalogBot,
+  isCatalogBotHome
+} from './runtime-window-ownership-bot-catalog'
 
 export type RuntimeWindowOwnershipCatalogDeps = {
   readonly getStore: () => RuntimeStore | null
@@ -146,15 +150,13 @@ export function createRuntimeWindowOwnershipCatalog(
       const lineageById = store?.getAllWorktreeLineage?.() ?? {}
       const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
       const ownWorkspaceLineage = store?.getAllWorkspaceLineage?.() ?? {}
+      const pairedMetaOf = (row: Worktree) =>
+        pairedMetaByIdentity.get(workspaceIdentityOf(rowHostOf(row.hostId), row.id))
       const crossStoreLineage = buildCrossStoreLineageViewOfRows(
         rows,
         (row) => {
-          const hostId = normalizeExecutionHostId(row.hostId) ?? LOCAL_EXECUTION_HOST_ID
-          const paired = pairedMetaByIdentity.get(workspaceIdentityOf(hostId, row.id))
-          if (paired) {
-            return paired.crossStoreParent
-          }
-          return ownCrossStore[row.id]
+          const paired = pairedMetaOf(row)
+          return paired ? paired.crossStoreParent : ownCrossStore[row.id]
         },
         installationIdByStoreKey
       )
@@ -163,12 +165,11 @@ export function createRuntimeWindowOwnershipCatalog(
         lineageById,
         crossStoreLineage,
         folderRecordOf: (row) => {
-          const hostId = normalizeExecutionHostId(row.hostId) ?? LOCAL_EXECUTION_HOST_ID
-          const paired = pairedMetaByIdentity.get(workspaceIdentityOf(hostId, row.id))
-          if (paired) {
-            return folderLineageEdgeOf(paired.workspaceLineage ?? null, row.instanceId)
-          }
-          return folderLineageEdgeOf(ownWorkspaceLineage[row.id] ?? null, row.instanceId)
+          const paired = pairedMetaOf(row)
+          return folderLineageEdgeOf(
+            (paired ? paired.workspaceLineage : ownWorkspaceLineage[row.id]) ?? null,
+            row.instanceId
+          )
         }
       }
     },
@@ -188,8 +189,10 @@ export function createRuntimeWindowOwnershipCatalog(
           repoHostIds.add(hostId)
         }
         for (const folder of store.getFolderWorkspaces?.() ?? []) {
-          const hostId = normalizeExecutionHostId(folder.executionHostId) ?? LOCAL_EXECUTION_HOST_ID
-          const identity = workspaceIdentityOf(hostId, folderWorkspaceKey(folder.id))
+          const identity = workspaceIdentityOf(
+            rowHostOf(folder.executionHostId),
+            folderWorkspaceKey(folder.id)
+          )
           existingFolderWorkspaces.add(identity)
           if (folder.isArchived) {
             archivedWorkspaces.add(identity)
@@ -212,8 +215,7 @@ export function createRuntimeWindowOwnershipCatalog(
 
       const { rows } = collectUnfilteredRows()
       for (const row of rows) {
-        const hostId = normalizeExecutionHostId(row.hostId) ?? LOCAL_EXECUTION_HOST_ID
-        const identity = workspaceIdentityOf(hostId, row.id)
+        const identity = workspaceIdentityOf(rowHostOf(row.hostId), row.id)
         if (row.instanceId) {
           knownInstanceIdByWorkspace.set(identity, row.instanceId)
         }
@@ -251,15 +253,17 @@ export function createRuntimeWindowOwnershipCatalog(
       )
     },
 
-    hasBot(hostId, homeWorkspaceKey, botId) {
-      return hasCatalogBot(
+    hasBot: (hostId, homeWorkspaceKey, botId) =>
+      hasCatalogBot(
         deps.getStore(),
         deps.areBotsEnabled?.() !== false,
         hostId,
         homeWorkspaceKey,
         botId
-      )
-    },
+      ),
+
+    isBotHome: (hostId, workspaceKey) =>
+      isCatalogBotHome(deps.getStore(), deps.areBotsEnabled?.() !== false, hostId, workspaceKey),
 
     findWorkspaceRow(hostId, workspaceKey) {
       if (workspaceKey === FLOATING_TERMINAL_WORKTREE_ID) {

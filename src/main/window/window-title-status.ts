@@ -33,24 +33,18 @@ export function classifyAgentPayloadTitleStatus(payload: {
   ) {
     return 'attention'
   }
-  if (payload.state === 'working') {
-    return 'working'
-  }
-  return null
+  return payload.state === 'working' ? 'working' : null
 }
 
-export function formatWindowTitleWithStatus(
+export const formatWindowTitleWithStatus = (
   baseTitle: string,
   level: WindowTitleStatusLevel
-): string {
-  if (level === 'attention') {
-    return `${ATTENTION_GLYPH} ${baseTitle}`
-  }
-  if (level === 'working') {
-    return `${WORKING_GLYPH} ${baseTitle}`
-  }
-  return baseTitle
-}
+): string =>
+  level === 'attention'
+    ? `${ATTENTION_GLYPH} ${baseTitle}`
+    : level === 'working'
+      ? `${WORKING_GLYPH} ${baseTitle}`
+      : baseTitle
 
 export type WindowTitleStatusPorts = {
   /** The window drawing a pane: its tab's, which in a split workspace may be a tab window (R4). */
@@ -65,6 +59,7 @@ export type WindowTitleStatusPorts = {
 type TrackedPaneStatus = {
   readonly ws: WorkspaceIdentity
   readonly level: Exclude<WindowTitleStatusLevel, 'idle'>
+  readonly secondaryOnly?: boolean
 }
 
 function higherTitleStatus(
@@ -89,7 +84,8 @@ export class WindowTitleStatusCoordinator {
   recordPaneStatus(
     paneKey: string,
     ws: WorkspaceIdentity,
-    level: Exclude<WindowTitleStatusLevel, 'idle'> | null
+    level: Exclude<WindowTitleStatusLevel, 'idle'> | null,
+    options?: { readonly secondaryOnly?: boolean }
   ): void {
     const previous = this.paneStatusByKey.get(paneKey)
     if (level === null) {
@@ -100,16 +96,20 @@ export class WindowTitleStatusCoordinator {
       this.syncWindowTitle(this.ports.ownerOf(previous.ws, paneKey))
       return
     }
-    if (previous && previous.ws === ws && previous.level === level) {
+    const secondaryOnly = options?.secondaryOnly === true
+    if (
+      previous?.ws === ws &&
+      previous.level === level &&
+      !!previous.secondaryOnly === secondaryOnly
+    ) {
       return
     }
-    this.paneStatusByKey.set(paneKey, { ws, level })
+    this.paneStatusByKey.set(paneKey, secondaryOnly ? { ws, level, secondaryOnly } : { ws, level })
     const nextOwner = this.ports.ownerOf(ws, paneKey)
-    if (previous && previous.ws !== ws) {
-      const prevOwner = this.ports.ownerOf(previous.ws, paneKey)
-      if (prevOwner !== nextOwner) {
-        this.syncWindowTitle(prevOwner)
-      }
+    const prevOwner =
+      previous && previous.ws !== ws ? this.ports.ownerOf(previous.ws, paneKey) : nextOwner
+    if (prevOwner !== nextOwner) {
+      this.syncWindowTitle(prevOwner)
     }
     this.syncWindowTitle(nextOwner)
   }
@@ -143,6 +143,9 @@ export class WindowTitleStatusCoordinator {
     const levelByWindowKey = new Map<string, Exclude<WindowTitleStatusLevel, 'idle'>>()
     for (const [paneKey, entry] of this.paneStatusByKey) {
       const ownerKey = this.ports.ownerOf(entry.ws, paneKey)
+      if (entry.secondaryOnly && ownerKey === MAIN_WINDOW_KEY) {
+        continue
+      }
       levelByWindowKey.set(ownerKey, higherTitleStatus(levelByWindowKey.get(ownerKey), entry.level))
     }
     const liveKeys = new Set(this.ports.listFullWindowKeys())
@@ -160,6 +163,9 @@ export class WindowTitleStatusCoordinator {
   syncWindowTitle(windowKey: string): void {
     let level: WindowTitleStatusLevel = 'idle'
     for (const [paneKey, entry] of this.paneStatusByKey) {
+      if (entry.secondaryOnly && windowKey === MAIN_WINDOW_KEY) {
+        continue
+      }
       if (this.ports.ownerOf(entry.ws, paneKey) !== windowKey) {
         continue
       }
@@ -199,7 +205,8 @@ function isAgentStatusState(value: unknown): value is AgentStatusPayload['state'
 
 export function notifyWindowTitleAgentStatusEvent(
   event: Record<string, unknown>,
-  ws: WorkspaceIdentity | null
+  ws: WorkspaceIdentity | null,
+  options?: { readonly secondaryOnly?: boolean }
 ): void {
   if (
     !ws ||
@@ -211,18 +218,15 @@ export function notifyWindowTitleAgentStatusEvent(
   ) {
     return
   }
-  const mainAgent =
-    typeof event.mainAgent === 'object' &&
-    event.mainAgent !== null &&
-    'outcome' in event.mainAgent &&
-    event.mainAgent.outcome === 'failure'
-      ? ({ outcome: 'failure' } as const)
+  const outcome =
+    typeof event.mainAgent === 'object' && event.mainAgent !== null && 'outcome' in event.mainAgent
+      ? event.mainAgent.outcome
       : undefined
-  activeCoordinator?.recordPaneStatus(
-    event.paneKey,
-    ws,
-    classifyAgentPayloadTitleStatus({ state: event.state, ...(mainAgent ? { mainAgent } : {}) })
-  )
+  const level = classifyAgentPayloadTitleStatus({
+    state: event.state,
+    ...(outcome === 'failure' ? { mainAgent: { outcome: 'failure' } } : {})
+  })
+  activeCoordinator?.recordPaneStatus(event.paneKey, ws, level, options)
 }
 
 export const clearWindowTitleAgentStatus = (paneKey: string): void =>
@@ -240,21 +244,14 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
       return
     }
     guardedTitleWindows.add(window)
-    window.on('page-title-updated', (event) => {
-      event.preventDefault()
-    })
+    window.on('page-title-updated', (event) => event.preventDefault())
   }
 
   const coordinator = new WindowTitleStatusCoordinator({
     ownerOf: (ws, paneKey) => ownerOfTab(ws, paneKey ? parsePaneKey(paneKey)?.tabId : undefined),
     listFullWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
     getBaseTitle: (windowKey) =>
-      windowKey === MAIN_WINDOW_KEY
-        ? 'Orca'
-        : formatFullWindowBaseTitle(
-            windowKey,
-            runtime.windowOwnership.describeWindowTitle(windowKey)
-          ),
+      formatFullWindowBaseTitle(windowKey, runtime.windowOwnership.describeWindowTitle(windowKey)),
     getAllBaseTitles: () => {
       const titles = new Map<string, string>([[MAIN_WINDOW_KEY, 'Orca']])
       for (const [windowKey, ownedTitle] of runtime.windowOwnership.describeAllWindowTitles()) {
@@ -284,8 +281,8 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
 
   const botNeedsYouSync = installBotWindowTitleNeedsYouSync(runtime, coordinator)
   const unsubscribeOwnership = runtime.windowOwnership.onStateChanged(() => {
-    coordinator.invalidateBaseTitles()
     botNeedsYouSync.syncOnOwnershipChanged()
+    coordinator.invalidateBaseTitles()
   })
   const unsubscribeStore = mainProcessState.store?.onStateWritten((domains, options) => {
     if (
@@ -306,12 +303,12 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
     if (event.entry.trust !== 'full') {
       return
     }
-    if (event.type === 'registered') {
+    if (event.type === 'unregistered') {
+      coordinator.forgetWindow(event.entry.windowKey)
+    } else if (event.type === 'registered') {
       preventHtmlTitleOverwrite(event.entry.window)
       coordinator.forgetWindow(event.entry.windowKey)
       coordinator.syncWindowTitle(event.entry.windowKey)
-    } else if (event.type === 'unregistered') {
-      coordinator.forgetWindow(event.entry.windowKey)
     }
   })
   const onLanguageChanged = (): void => coordinator.invalidateBaseTitles()

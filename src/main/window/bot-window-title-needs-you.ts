@@ -1,19 +1,37 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { workspaceIdentityOf } from '../../shared/window-ownership/window-claims'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import {
+  MAIN_WINDOW_KEY,
+  claimedBotHomesOf,
+  workspaceIdentityOf
+} from '../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { WindowTitleStatusCoordinator } from './window-title-status'
 
 const BOT_NEEDS_YOU_PREFIX = 'bot-needs-you/'
 
-/** Keep bot window OS titles synced with bot renames and Needs-you attention counts. */
+export type BotWindowTitleNeedsYouRuntime = Pick<
+  OrcaRuntimeService,
+  'bots' | 'botItems' | 'onBotsWritten' | 'onClientEvent' | 'windowOwnership'
+>
+
+/** Keep popped-out bot window OS titles synced with bot renames and Needs-you attention counts.
+ * Never sets a bot Needs-you glyph on the main window. */
 export function installBotWindowTitleNeedsYouSync(
-  runtime: OrcaRuntimeService,
-  coordinator: WindowTitleStatusCoordinator
+  runtime: BotWindowTitleNeedsYouRuntime,
+  coordinator: Pick<
+    WindowTitleStatusCoordinator,
+    'recordPaneStatus' | 'clearPaneStatus' | 'invalidateBaseTitles'
+  >
 ): { syncOnOwnershipChanged(): void; dispose(): void } {
   let disposed = false
   let seeded = false
+  let lastCounts: Readonly<Record<string, number>> | null = null
   const trackedKeys = new Set<string>()
+
+  const claimedHomes = () => claimedBotHomesOf(runtime.windowOwnership.claimsSnapshot().claims)
 
   const clearAll = (): void => {
     for (const key of trackedKeys) {
@@ -23,21 +41,26 @@ export function installBotWindowTitleNeedsYouSync(
   }
 
   const syncCounts = (counts: Readonly<Record<string, number>>): void => {
-    if (!runtime.bots.enabled()) {
+    lastCounts = counts
+    const homes = claimedHomes()
+    if (!runtime.bots.enabled() || homes.size === 0) {
       clearAll()
       return
     }
     const activeKeys = new Set<string>()
     for (const bot of runtime.bots.list()) {
+      const home = workspaceIdentityOf(
+        LOCAL_EXECUTION_HOST_ID,
+        folderWorkspaceKey(bot.folderWorkspaceId)
+      )
+      if (!homes.has(home) || runtime.windowOwnership.ownerOf(home) === MAIN_WINDOW_KEY) {
+        continue
+      }
       const key = `${BOT_NEEDS_YOU_PREFIX}${bot.id}`
       if ((counts[bot.id] ?? 0) > 0) {
         activeKeys.add(key)
         trackedKeys.add(key)
-        coordinator.recordPaneStatus(
-          key,
-          workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, folderWorkspaceKey(bot.folderWorkspaceId)),
-          'attention'
-        )
+        coordinator.recordPaneStatus(key, home, 'attention')
       }
     }
     for (const staleKey of trackedKeys) {
@@ -51,7 +74,7 @@ export function installBotWindowTitleNeedsYouSync(
   const seedOnce = (): void => {
     if (
       seeded ||
-      !runtime.windowOwnership.hasSecondaryClaims() ||
+      claimedHomes().size === 0 ||
       !runtime.bots.enabled() ||
       runtime.bots.list().length === 0
     ) {
@@ -66,6 +89,18 @@ export function installBotWindowTitleNeedsYouSync(
         }
       })
       .catch(() => {})
+  }
+
+  const syncOnOwnershipChanged = (): void => {
+    const homes = claimedHomes()
+    if (!runtime.bots.enabled() || homes.size === 0) {
+      clearAll()
+      return
+    }
+    if (lastCounts !== null) {
+      syncCounts(lastCounts)
+    }
+    seedOnce()
   }
 
   seedOnce()
@@ -100,12 +135,22 @@ export function installBotWindowTitleNeedsYouSync(
     { consumesTerminalSideEffects: false }
   )
 
+  const unsubscribeTeamPolicy = onTeamFeatureBlockChanged(
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.bots,
+    (blocked) => {
+      if (blocked) {
+        clearAll()
+      }
+    }
+  )
+
   return {
-    syncOnOwnershipChanged: seedOnce,
+    syncOnOwnershipChanged,
     dispose: () => {
       disposed = true
       unsubscribeBotsWritten()
       unsubscribeClientEvents()
+      unsubscribeTeamPolicy()
       clearAll()
     }
   }

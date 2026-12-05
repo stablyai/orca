@@ -115,6 +115,12 @@ export async function resolveOpenNewWindowClaim(params: {
         'Bots run on this machine or a paired Orca server, not SSH targets.'
       )
     }
+    if (client.isRemote && !hostTarget) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Pass --host <host> when using --new-window --bot with a remote environment; desktop windows open on this machine.'
+      )
+    }
     const claimHostId: ExecutionHostId =
       hostTarget?.kind === 'runtime' ? hostTarget.id : LOCAL_EXECUTION_HOST_ID
     const botsClient =

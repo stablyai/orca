@@ -63,6 +63,7 @@ export function createNoopWindowOwnershipPorts(): WindowOwnershipPorts {
       }),
       hasProject: () => false,
       hasBot: () => false,
+      isBotHome: () => false,
       findWorkspaceRow: () => ({ exists: false, isArchived: false }),
       getMainActiveWorkspace: () => null,
       getMainActiveRepoId: () => null
@@ -193,6 +194,18 @@ export function validateWindowClaimRequest(
       : { ok: false, code: 'item_not_found' }
   }
   if (normalized.kind === 'bot') {
+    const homeId = workspaceIdentityOf(normalized.hostId, normalized.homeWorkspaceKey)
+    for (const claims of claimsByWindow.values()) {
+      if (
+        claims.some(
+          (claim) =>
+            claim.kind === 'workspace' &&
+            workspaceIdentityOf(claim.hostId, claim.workspaceKey) === homeId
+        )
+      ) {
+        return { ok: false, code: 'invalid_target' }
+      }
+    }
     if (
       ports.catalog.hasBot &&
       !ports.catalog.hasBot(normalized.hostId, normalized.homeWorkspaceKey, normalized.botId)
@@ -207,6 +220,20 @@ export function validateWindowClaimRequest(
       return { ok: false, code: 'item_not_found' }
     }
     return { ok: true, claim: normalized }
+  }
+  const wsId = workspaceIdentityOf(normalized.hostId, normalized.workspaceKey)
+  for (const claims of claimsByWindow.values()) {
+    if (
+      claims.some(
+        (claim) =>
+          claim.kind === 'bot' && workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey) === wsId
+      )
+    ) {
+      return { ok: false, code: 'invalid_target' }
+    }
+  }
+  if (ports.catalog.isBotHome?.(normalized.hostId, normalized.workspaceKey)) {
+    return { ok: false, code: 'invalid_target' }
   }
   const row = ports.catalog.findWorkspaceRow(normalized.hostId, normalized.workspaceKey)
   if (!row.exists) {
