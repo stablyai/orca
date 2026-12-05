@@ -58,6 +58,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
   defineMethod({
     name: 'workspaceCleanup.preview',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspaceCleanupPreviewParams,
     handler: async (params, { runtime }) =>
       (await ensureWorkspaceCleanupRunner(runtime)).preview(params.rules)
@@ -65,6 +66,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
   defineMethod({
     name: 'workspaceCleanup.runNow',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspaceCleanupRunNowParams,
     handler: async (params, { runtime }) =>
       (await ensureWorkspaceCleanupRunner(runtime)).runNow(params.trigger ?? 'run-now')
@@ -72,18 +74,21 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
   defineMethod({
     name: 'workspaceCleanup.report',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: async (_params, { runtime }) => (await ensureWorkspaceCleanupRunner(runtime)).report()
   }),
   defineMethod({
     name: 'workspaceCleanup.codexHistoryDiskUsage',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspaceCleanupCodexHistoryDiskUsageParams,
     handler: (params, ctx) => readCodexHistoryDiskUsage(params.consumerId, ctx)
   }),
   defineMethod({
     name: 'workspaceCleanup.releaseCodexHistoryDiskUsage',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,
     handler: (params, { connectionId }) => {
       releaseCodexHistoryDiskUsage(codexHistoryConsumer(connectionId, params.consumerId))
@@ -93,6 +98,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
   defineMethod({
     name: 'workspaceCleanup.reportUnsavedEditors',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspaceCleanupReportUnsavedEditorsParams,
     handler: (params, { runtime, connectionId, signal }) => {
       // Socket-scoped: without a live connection nothing would clear the report.

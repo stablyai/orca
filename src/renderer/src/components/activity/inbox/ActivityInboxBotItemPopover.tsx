@@ -16,6 +16,7 @@ import {
   typeIntoBotItemComment
 } from '@/components/bots/items/bot-item-comment-typing'
 import { registerDictationInputOwner } from '@/components/dictation/dictation-insertion-target'
+import { BotItemLinksInBackgroundContext } from '@/components/bots/items/bot-item-links-background'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 
@@ -243,7 +244,10 @@ function ActivityInboxBotItemPopoverPane({
         </Button>
       </div>
       <fieldset disabled={offline} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {children(commentRef)}
+        {/* A link opened in front would switch workspace and take focus, closing this popover mid-review. */}
+        <BotItemLinksInBackgroundContext value>
+          {children(commentRef)}
+        </BotItemLinksInBackgroundContext>
       </fieldset>
     </div>
   )

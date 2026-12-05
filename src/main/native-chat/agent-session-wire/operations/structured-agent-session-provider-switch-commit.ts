@@ -16,10 +16,7 @@ import { adapterSupportsCreateIfDeclared } from '../providers/structured-agent-s
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { structuredAgentSessionChildOwesWork } from '../recovery/structured-agent-session-outgrown-child'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
-import {
-  canRestorePreviousProviderHandleChain,
-  isProviderHandoffBoundaryIntact
-} from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
+import * as switchRecord from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
 import {
   holdProviderSwitchQueuedTurns,
   pickedSendTakenBack
@@ -28,7 +25,8 @@ import {
   appendHarnessSwitchDivider,
   buildProviderSwitchHandoff,
   ensureCommittedProviderSwitchDivider,
-  hasConversationHistorySinceClear
+  hasConversationHistorySinceClear,
+  queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
 
 export type ProviderSwitchHostContext = Pick<
@@ -114,11 +112,11 @@ export async function commitProviderSwitchOnRecord(
     session.journal,
     record.lease.runtimeFence
   )
-  const previousHandoff = isProviderHandoffBoundaryIntact(record)
+  const previousHandoff = switchRecord.isProviderHandoffBoundaryIntact(record)
     ? record.providerHandoff
     : undefined
   const fromProvider = previousHandoff?.fromProvider ?? record.provider
-  const restorePrevious = canRestorePreviousProviderHandleChain(
+  const restorePrevious = switchRecord.canRestorePreviousProviderHandleChain(
     record,
     target.provider,
     target.accountHome
@@ -256,7 +254,10 @@ export async function commitPendingStructuredAgentSessionProviderSwitch(
     provider: pending.provider,
     accountHome: pending.accountHome,
     options: pending.options,
-    permissionMode: pending.permissionMode
+    // A live downgrade after a queued pick staged holds through its commit.
+    permissionMode: pending.forSubmission
+      ? queuedPickPermissionMode(pending.provider, pending.permissionMode, latest.permissionMode)
+      : pending.permissionMode
   })
   return true
 }

@@ -13,6 +13,13 @@ import type {
 
 export type ConversationKey = { source: ConnectorSource; externalId: string }
 
+/** The delivery that opens a conversation's chat: whose it is, as the cloud stamped them. */
+export type ConversationOpener = {
+  key: ConversationKey
+  asker?: ConnectorAsker
+  memorySource?: string
+}
+
 export type ConversationPane = {
   conversation: ConversationKey
   worktreeId: string

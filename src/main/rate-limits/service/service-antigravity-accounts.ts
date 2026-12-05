@@ -24,6 +24,9 @@ type AntigravityAccountRead = {
 }
 
 export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServiceAntigravityQuotaEvidence {
+  private switchEvidenceVersion = 0
+
+  antigravitySwitchEvidenceVersion = () => this.switchEvidenceVersion
   protected abstract fetchAntigravityOnly(options?: {
     force?: boolean
     allowDisabled?: boolean
@@ -79,6 +82,10 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       }
       if (!sameAntigravityAccountList(this.antigravityAccounts, snapshot.accounts)) {
         this.antigravityAccounts = snapshot.accounts
+        if (target.runtime === 'host') {
+          this.switchEvidenceVersion += 1
+          this.notifySwitchUsage('antigravity')
+        }
         this.pushToRenderer()
       }
     } catch {
@@ -98,7 +105,10 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const targetKey = localAccountRuntimeTargetKey(target)
     const recorder = this.antigravityAccountUsageRecorder
     const previous = this.state.antigravity
-    const outgoingId = options?.outgoingAccountId ?? previous?.usageMetadata?.account?.id ?? null
+    const outgoingId =
+      options?.outgoingAccountId !== undefined
+        ? options.outgoingAccountId
+        : (previous?.usageMetadata?.account?.id ?? null)
     const stampedId = previous?.usageMetadata?.account?.id
     // Clear outgoing active usage synchronously before awaiting cache I/O so old meters never show under the new account.
     this.abortAntigravityUsageFetch()
