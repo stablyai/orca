@@ -8,23 +8,13 @@ import { DEFAULT_TERMINAL_THEME } from '../terminal-webview-html/theme'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../src/shared/terminal/replay/terminal-scrollback-policy'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../src/shared/terminal/input/terminal-word-separator'
 import {
-  createEngineTerminal,
-  createEngineUnicode11Addon,
-  createEngineWebglAddon,
-  installWindowErrorReporter,
-  installWindowHostTransport,
-  paintWindowDocumentBackground,
-  postToReactNativeWebView,
-  windowCapturedEngineErrors,
-  windowHasEngine,
-  windowStart,
-  observeWindowViewport,
-  windowViewportRect,
+  createWindowDocumentHostSeams,
   type TerminalDocumentHost,
   type TerminalDocumentHostSeams
 } from './document-host-seams'
 import type {
   TerminalDocumentDisposable,
+  TerminalDocumentSearchAddon,
   TerminalDocumentTerminal,
   TerminalDocumentTheme,
   TerminalDocumentWebglAddon,
@@ -46,6 +36,11 @@ export type TerminalDocumentState = {
   termObserverDisposables: TerminalDocumentDisposable[]
   initRows: number
   webglAddon: TerminalDocumentWebglAddon | null
+  // The latest engine's; a replay's engine gets its own, so find follows the buffer the reader sees.
+  searchAddon: TerminalDocumentSearchAddon | null
+  findQuery: string
+  /** The search the open find belongs to; its results carry it so older ones can be told apart. */
+  findSearch: number
   webglRecoveryTimer: ReturnType<typeof setTimeout> | null
   terminalThemeInput: TerminalDocumentThemeMessage
   // Carry sub-line wheel travel between events; touch scroll resets it.
@@ -176,6 +171,9 @@ function createTerminalDocumentState(): TerminalDocumentState {
     termObserverDisposables: [],
     initRows: 24,
     webglAddon: null,
+    searchAddon: null,
+    findQuery: '',
+    findSearch: 0,
     webglRecoveryTimer: null,
     terminalThemeInput: null,
     defaultTheme: DEFAULT_TERMINAL_THEME,
@@ -294,28 +292,9 @@ function createTerminalDocumentState(): TerminalDocumentState {
   }
 }
 
-function createTerminalDocumentHostSeams(): TerminalDocumentHostSeams {
-  return {
-    postToHost: postToReactNativeWebView,
-    createTerminal: createEngineTerminal,
-    createUnicode11Addon: createEngineUnicode11Addon,
-    createWebglAddon: createEngineWebglAddon,
-    installErrorReporter: installWindowErrorReporter,
-    capturedEngineErrors: windowCapturedEngineErrors,
-    paintDocumentBackground: paintWindowDocumentBackground,
-    installHostTransport: installWindowHostTransport,
-    hasEngine: windowHasEngine,
-    start: windowStart,
-    viewportRect: windowViewportRect,
-    observeViewport: observeWindowViewport,
-    handsSwipesToPage: false,
-    root: null
-  }
-}
-
 export function createTerminalDocumentScope(
   host: TerminalDocumentHost = {}
 ): TerminalDocumentScope {
   const named = Object.fromEntries(Object.entries(host).filter(([, hook]) => hook !== undefined))
-  return { ...createTerminalDocumentState(), ...createTerminalDocumentHostSeams(), ...named }
+  return { ...createTerminalDocumentState(), ...createWindowDocumentHostSeams(), ...named }
 }

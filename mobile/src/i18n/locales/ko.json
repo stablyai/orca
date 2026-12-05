@@ -3594,7 +3594,8 @@
       "sourceControl": "소스 제어",
       "itemsNeedYou": "항목, {{count}}개 확인 필요",
       "quickCommands": "빠른 명령어",
-      "items": "항목"
+      "items": "항목",
+      "findInTerminal": "터미널에서 찾기"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "에이전트 기록",
@@ -4221,6 +4222,13 @@
       "unavailable": "이 컴퓨터에서는 {{agent}} 채팅을 사용할 수 없습니다.",
       "uncheckable": "Orca가 이 터미널에서 실행 중인 항목을 확인하지 못했습니다. 다시 시도하세요.",
       "unconfirmed": "Orca가 채팅이 열렸는지 확인하지 못했습니다. 다시 시도하기 전에 탭을 확인하세요."
+    },
+    "terminalFind": {
+      "placeholder": "터미널에서 찾기",
+      "noResults": "결과 없음",
+      "previous": "이전 일치 항목",
+      "next": "다음 일치 항목",
+      "close": "찾기 닫기"
     }
   },
   "settings": {

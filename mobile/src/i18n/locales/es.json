@@ -3701,7 +3701,8 @@
       "sourceControl": "Control de código fuente",
       "itemsNeedYou": "Elementos, por atender: {{count}}",
       "quickCommands": "Comandos rápidos",
-      "items": "Elementos"
+      "items": "Elementos",
+      "findInTerminal": "Buscar en la terminal"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historial de agentes",
@@ -4333,6 +4334,13 @@
       "unavailable": "Los chats de {{agent}} no están disponibles en este equipo.",
       "uncheckable": "Orca no pudo comprobar qué se está ejecutando en esta terminal. Vuelve a intentarlo.",
       "unconfirmed": "Orca no pudo confirmar que el chat se abrió. Revisa tus pestañas antes de volver a intentarlo."
+    },
+    "terminalFind": {
+      "placeholder": "Buscar en la terminal",
+      "noResults": "Sin resultados",
+      "previous": "Coincidencia anterior",
+      "next": "Coincidencia siguiente",
+      "close": "Cerrar búsqueda"
     }
   },
   "settings": {

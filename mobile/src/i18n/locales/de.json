@@ -3586,7 +3586,8 @@
       "sourceControl": "Quellcodeverwaltung",
       "itemsNeedYou": "Einträge, {{count}} brauchen dich",
       "quickCommands": "Schnellbefehle",
-      "items": "Einträge"
+      "items": "Einträge",
+      "findInTerminal": "Im Terminal suchen"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agentenverlauf",
@@ -4213,6 +4214,13 @@
       "unavailable": "{{agent}}-Chats sind auf diesem Computer nicht verfügbar.",
       "uncheckable": "Orca konnte nicht prüfen, was in diesem Terminal läuft. Versuche es erneut.",
       "unconfirmed": "Orca konnte nicht bestätigen, dass der Chat geöffnet wurde. Prüfe deine Tabs, bevor du es erneut versuchst."
+    },
+    "terminalFind": {
+      "placeholder": "Im Terminal suchen",
+      "noResults": "Keine Ergebnisse",
+      "previous": "Vorheriger Treffer",
+      "next": "Nächster Treffer",
+      "close": "Suche schließen"
     }
   },
   "settings": {

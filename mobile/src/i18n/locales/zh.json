@@ -3558,6 +3558,7 @@
       "sourceControl": "源代码管理",
       "itemsNeedYou": "事项，{{count}} 个需要你",
       "quickCommands": "快捷命令",
+      "findInTerminal": "在终端中查找",
       "items": "事项"
     },
     "headerMoreActionsSheet": {
@@ -4076,6 +4077,13 @@
       "worktreeDeleted": "工作树已删除",
       "projectRemoved": "项目已从 Orca 中移除",
       "folderWorkspaceRemoved": "文件夹工作区已移除"
+    },
+    "terminalFind": {
+      "placeholder": "在终端中查找",
+      "noResults": "无结果",
+      "previous": "上一个匹配项",
+      "next": "下一个匹配项",
+      "close": "关闭查找"
     },
     "nativeChatView": {
       "linkedMessageMissing": "找不到该消息",

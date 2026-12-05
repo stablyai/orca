@@ -3701,7 +3701,8 @@
       "sourceControl": "Contrôle de code source",
       "itemsNeedYou": "Éléments, {{count}} à traiter",
       "quickCommands": "Commandes rapides",
-      "items": "Éléments"
+      "items": "Éléments",
+      "findInTerminal": "Rechercher dans le terminal"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historique des agents",
@@ -4333,6 +4334,13 @@
       "unavailable": "Les chats {{agent}} ne sont pas disponibles sur cet ordinateur.",
       "uncheckable": "Orca n'a pas pu vérifier ce qui s'exécute dans ce terminal. Réessayez.",
       "unconfirmed": "Orca n'a pas pu confirmer l'ouverture du chat. Vérifiez vos onglets avant de réessayer."
+    },
+    "terminalFind": {
+      "placeholder": "Rechercher dans le terminal",
+      "noResults": "Aucun résultat",
+      "previous": "Résultat précédent",
+      "next": "Résultat suivant",
+      "close": "Fermer la recherche"
     }
   },
   "settings": {

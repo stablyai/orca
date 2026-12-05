@@ -4,6 +4,7 @@ import type { TerminalOscLinkRange } from '../../../../src/shared/terminal/links
 
 export type TerminalFrame = { width: number; height: number }
 
+export type TerminalFindDirection = 'next' | 'previous'
 // Desktop terminal settings the phone follows; scrollback is capped for phone memory.
 export type TerminalHostSettings = { scrollbackRows: number; wordSeparator: string }
 
@@ -45,6 +46,15 @@ export type TerminalWebViewCommand =
   | { type: 'reset-zoom'; id?: number }
   | { type: 'cancel-select'; id?: number }
   | { type: 'do-select-all'; id?: number }
+  | {
+      type: 'find'
+      id?: number
+      query: string
+      direction: TerminalFindDirection
+      incremental: boolean
+      search?: number
+    }
+  | { type: 'clear-find'; id?: number; search?: number }
   | { type: 'set-theme'; id?: number; terminalTheme?: RuntimeMobileTerminalTheme }
   | { type: 'set-chrome'; id?: number; chrome: TerminalChromeColors }
   | ({ type: 'set-host-settings'; id?: number } & TerminalHostSettings)

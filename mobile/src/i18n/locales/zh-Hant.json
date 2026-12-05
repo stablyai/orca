@@ -3574,7 +3574,8 @@
       "sourceControl": "原始碼控制",
       "itemsNeedYou": "項目，{{count}} 個需要你",
       "quickCommands": "快速命令",
-      "items": "項目"
+      "items": "項目",
+      "findInTerminal": "在終端機中尋找"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "代理程式歷史紀錄",
@@ -4198,6 +4199,13 @@
       "unavailable": "此電腦上無法使用 {{agent}} 聊天。",
       "uncheckable": "Orca 無法檢查此終端機中正在執行的內容。請再試一次。",
       "unconfirmed": "Orca 無法確認聊天已開啟。再試一次前請檢查你的分頁。"
+    },
+    "terminalFind": {
+      "placeholder": "在終端機中尋找",
+      "noResults": "沒有結果",
+      "previous": "上一個相符項目",
+      "next": "下一個相符項目",
+      "close": "關閉尋找"
     }
   },
   "settings": {

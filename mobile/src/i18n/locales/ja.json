@@ -3574,7 +3574,8 @@
       "sourceControl": "ソース管理",
       "itemsNeedYou": "アイテム、確認が必要 {{count}} 件",
       "quickCommands": "クイックコマンド",
-      "items": "アイテム"
+      "items": "アイテム",
+      "findInTerminal": "ターミナル内を検索"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent の履歴",
@@ -4197,6 +4198,13 @@
       "unavailable": "このコンピューターでは {{agent}} のチャットを利用できません。",
       "uncheckable": "このターミナルで何が実行中か Orca が確認できませんでした。再試行してください。",
       "unconfirmed": "チャットが開いたことを Orca が確認できませんでした。再試行する前にタブを確認してください。"
+    },
+    "terminalFind": {
+      "placeholder": "ターミナル内を検索",
+      "noResults": "結果なし",
+      "previous": "前の一致",
+      "next": "次の一致",
+      "close": "検索を閉じる"
     }
   },
   "settings": {
