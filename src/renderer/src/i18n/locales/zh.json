@@ -26497,6 +26497,7 @@
       "editorFind": "在编辑器中查找",
       "editorReplace": "在编辑器中替换",
       "editorToggleChangesView": "切换更改视图",
+      "editorRevealInFileManager": "在文件管理器中显示活动文件",
       "fileExplorerUndo": "撤销文件操作",
       "fileExplorerRedo": "重做文件操作",
       "fileExplorerCopyPath": "复制文件路径",

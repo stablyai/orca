@@ -26905,6 +26905,7 @@
       "editorFind": "Im Editor suchen",
       "editorReplace": "Im Editor ersetzen",
       "editorToggleChangesView": "Änderungsansicht ein-/ausschalten",
+      "editorRevealInFileManager": "Aktive Datei im Dateimanager anzeigen",
       "fileExplorerUndo": "Dateivorgang rückgängig machen",
       "fileExplorerRedo": "Dateivorgang wiederholen",
       "fileExplorerCopyPath": "Dateipfad kopieren",

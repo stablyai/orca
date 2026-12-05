@@ -27705,6 +27705,7 @@
       "editorFind": "Find in editor",
       "editorReplace": "Replace in editor",
       "editorToggleChangesView": "Toggle changes view",
+      "editorRevealInFileManager": "Reveal active file in file manager",
       "fileExplorerUndo": "Undo file operation",
       "fileExplorerRedo": "Redo file operation",
       "fileExplorerCopyPath": "Copy file path",
