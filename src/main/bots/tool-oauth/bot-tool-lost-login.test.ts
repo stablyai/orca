@@ -617,6 +617,7 @@ it('preserves Codex stdio name-collision problem over lost-login recovery', asyn
   expect(problems).toEqual({
     'tool-0': {
       kind: 'failed',
+      reason: 'nameTaken',
       detail: botFailureEnglish(botFailure('toolNameTakenByCodexStdio', { name: 'tool-0' }))
     },
     'tool-1': { kind: 'sign-in' }
