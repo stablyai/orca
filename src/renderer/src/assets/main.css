@@ -394,7 +394,7 @@
   --sidebar-accent-foreground: #171717;
   --sidebar-border: #e5e5e5;
   --sidebar-ring: #a1a1a1;
-  --terminal-pane-title-on-dark-fg: rgb(255 255 255 / 0.36);
+  --terminal-pane-title-on-dark-fg: rgb(255 255 255 / 0.49);
   --terminal-pane-title-on-dark-active-fg: rgb(255 255 255 / 0.58);
   --terminal-pane-title-on-dark-input-fg: rgb(255 255 255 / 0.7);
   --terminal-pane-title-on-dark-placeholder: rgb(255 255 255 / 0.28);
@@ -404,7 +404,7 @@
   --terminal-pane-title-on-dark-separator: rgb(255 255 255 / 0.06);
   --terminal-pane-title-on-dark-border: rgb(255 255 255 / 0.08);
   --terminal-pane-title-on-dark-border-active: rgb(255 255 255 / 0.26);
-  --terminal-pane-title-on-light-fg: rgb(24 24 27 / 0.4);
+  --terminal-pane-title-on-light-fg: rgb(24 24 27 / 0.59);
   --terminal-pane-title-on-light-active-fg: rgb(24 24 27 / 0.6);
   --terminal-pane-title-on-light-input-fg: rgb(24 24 27 / 0.82);
   --terminal-pane-title-on-light-placeholder: rgb(24 24 27 / 0.34);
@@ -562,7 +562,7 @@
   --sidebar-accent-foreground: #f0f0f0;
   --sidebar-border: rgb(255 255 255 / 0.07);
   --sidebar-ring: #525252;
-  --terminal-pane-title-on-dark-fg: rgb(255 255 255 / 0.36);
+  --terminal-pane-title-on-dark-fg: rgb(255 255 255 / 0.49);
   --terminal-pane-title-on-dark-active-fg: rgb(255 255 255 / 0.58);
   --terminal-pane-title-on-dark-input-fg: rgb(255 255 255 / 0.7);
   --terminal-pane-title-on-dark-placeholder: rgb(255 255 255 / 0.28);
@@ -572,7 +572,7 @@
   --terminal-pane-title-on-dark-separator: rgb(255 255 255 / 0.06);
   --terminal-pane-title-on-dark-border: rgb(255 255 255 / 0.08);
   --terminal-pane-title-on-dark-border-active: rgb(255 255 255 / 0.26);
-  --terminal-pane-title-on-light-fg: rgb(24 24 27 / 0.4);
+  --terminal-pane-title-on-light-fg: rgb(24 24 27 / 0.59);
   --terminal-pane-title-on-light-active-fg: rgb(24 24 27 / 0.6);
   --terminal-pane-title-on-light-input-fg: rgb(24 24 27 / 0.82);
   --terminal-pane-title-on-light-placeholder: rgb(24 24 27 / 0.34);

@@ -419,7 +419,7 @@
   font-weight: 500;
   letter-spacing: 0.01em;
   font-family: var(--font-sans);
-  color: var(--orca-pane-title-fg, rgb(255 255 255 / 0.36));
+  color: var(--orca-pane-title-fg, rgb(255 255 255 / 0.49));
   pointer-events: auto;
   user-select: none;
   /* Narrow panes drop the sub-label and actions first, then the title (kept in its tooltip). */
