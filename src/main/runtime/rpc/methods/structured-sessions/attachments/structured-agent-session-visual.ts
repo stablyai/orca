@@ -74,8 +74,10 @@ export const STRUCTURED_AGENT_SESSION_VISUAL_METHODS = [
         ...params,
         folder,
         store: ctx.runtime.requireStore(),
-        // A chats-only teammate sees the chat's own folder, never other host files.
-        scratchOnly: ctx.callerScope?.kind === 'bot-share' && !ctx.callerScope.workspaceTier,
+        // A published copy, or a chats-only teammate, gets the chat's own folder, never other host files.
+        scratchOnly:
+          params.sharedCopy === true ||
+          (ctx.callerScope?.kind === 'bot-share' && !ctx.callerScope.workspaceTier),
         windowBytes:
           budget === undefined ? undefined : Math.floor((budget - IMAGE_REPLY_FIELDS_BYTES) / 4) * 3
       })

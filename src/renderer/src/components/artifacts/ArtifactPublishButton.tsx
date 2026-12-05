@@ -55,7 +55,14 @@ export function ArtifactPublishButton({
   const setOpen = onOpenChange ?? setOwnOpen
   const [publishing, setPublishing] = useState(false)
   // A read whose notice the sharer has to see before it goes out.
-  const [held, setHeld] = useState<PreparedArtifactRequest | null>(null)
+  const [heldFor, setHeldFor] = useState<{
+    sourceKey: string
+    prepared: PreparedArtifactRequest
+  } | null>(null)
+  // Only for the source it was read from: a surface that moved on to another file drops it.
+  const held = heldFor?.sourceKey === sourceKey && open ? heldFor.prepared : null
+  const setHeld = (prepared: PreparedArtifactRequest | null): void =>
+    setHeldFor(prepared ? { sourceKey, prepared } : null)
   const [lookupRevision, setLookupRevision] = useState(0)
   const [linkLookup, setLinkLookup] = useState<PublishedLinkLookup | null>(null)
   const lookupSequence = useRef(0)

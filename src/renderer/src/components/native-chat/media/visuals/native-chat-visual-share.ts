@@ -14,6 +14,7 @@ import {
   readNativeChatVisualImages
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-image-loading'
 import type { PreparedArtifactRequest } from '@/components/artifacts/artifact-publish-flow'
+import { findNativeChatVisualImageRefs } from '../../../../../../shared/native-chat/visuals/native-chat-visual-images'
 import {
   nativeChatVisualImageCall,
   nativeChatVisualImageLabels
@@ -29,17 +30,24 @@ const PLACEHOLDER_ROOM_BYTES = 512 * 1024
  */
 export async function withSharedVisualImages(
   request: ArtifactWriteRequest,
-  file: { target: RuntimeClientTarget; path: string }
+  file: { target: RuntimeClientTarget; path: string; sessionId?: string }
 ): Promise<ArtifactWriteRequest | PreparedArtifactRequest> {
   const address = chatScratchFileAddress(file.path)
-  if (request.contentType !== 'text/html' || !address) {
+  // Visuals sit directly in the folder; their relative names resolve there.
+  if (request.contentType !== 'text/html' || !address || /[\\/]/.test(address.relativePath)) {
     return request
   }
   const room =
     ARTIFACT_MAX_CONTENT_BYTES - artifactContentByteLength(request.content) - PLACEHOLDER_ROOM_BYTES
   const images = await readNativeChatVisualImages({
     html: request.content,
-    call: nativeChatVisualImageCall(file.target, { scratchFolder: address.worktreeSelector }),
+    // Only the chat's own files go into a published copy, whatever the page names.
+    call: nativeChatVisualImageCall(
+      file.target,
+      file.sessionId
+        ? { sessionId: file.sessionId, sharedCopy: true }
+        : { scratchFolder: address.worktreeSelector, sharedCopy: true }
+    ),
     previous: () => undefined,
     wanted: () => true,
     // A data: URL spends 4 characters per 3 bytes.
@@ -53,7 +61,10 @@ export async function withSharedVisualImages(
     images,
     nativeChatVisualImageLabels()
   )
-  const left = [...images.reads].filter(([, read]) => !read.ok).map(([src]) => src)
+  // Past the per-page count nothing was read, so those count as left out too.
+  const left = [
+    ...new Set(findNativeChatVisualImageRefs(request.content).map((ref) => ref.src))
+  ].filter((src) => images.reads.get(src)?.ok !== true)
   if (left.length === 0) {
     return { ...request, content }
   }

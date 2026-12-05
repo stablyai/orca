@@ -71,7 +71,7 @@ export function peekCachedNativeChatVisual(
 /** Image reads on the chat's host, for its chat or (for a shared copy) its scratch folder. */
 export function nativeChatVisualImageCall(
   target: RuntimeClientTarget,
-  scope: { sessionId: string } | { scratchFolder: string }
+  scope: ({ sessionId: string } | { scratchFolder: string }) & { sharedCopy?: true }
 ): NativeChatVisualImageCall {
   return async (params) => {
     try {

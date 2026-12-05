@@ -82,7 +82,7 @@ async function readNativeChatVisualShareRequest(
     contentType: 'text/html',
     fileName: basename(outcome.document.path)
   }
-  return withSharedVisualImages(request, { target, path: outcome.document.path })
+  return withSharedVisualImages(request, { target, path: outcome.document.path, sessionId })
 }
 
 /** Mount near the viewport, then keep the frame mounted so interactive state survives scrolling away. */
