@@ -11,6 +11,7 @@ import {
 } from '../persistence/profile-save-domains'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState } from '../startup/main-process-state'
+import { isWorkspaceSessionDomain } from '../persistence/workspace-session-domains'
 import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from './app-window-registry'
 import { ownerOfTab } from './app-window-routing'
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
@@ -298,7 +299,8 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
     }
     if (
       savedWorkspaceCatalog(domains) ||
-      WORKTREE_METADATA_DOMAINS.some((domain) => domains?.includes(domain))
+      WORKTREE_METADATA_DOMAINS.some((domain) => domains?.includes(domain)) ||
+      (runtime.windowOwnership.groups.hasTabWindows() && domains?.some(isWorkspaceSessionDomain))
     ) {
       coordinator.invalidateBaseTitles()
     }

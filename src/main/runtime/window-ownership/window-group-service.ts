@@ -39,6 +39,7 @@ import { editorTabOfFile } from '../../../shared/window-ownership/window-group-l
 import { executeGroupRelease } from './window-group-release'
 import { executeSplitWorkspaceCommand, splitAnchorOf } from './window-group-routing'
 import { executeTabsMove } from './window-group-transfer'
+import { tabWindowTabsOf, type TabWindowTabs } from './window-tab-window-tabs'
 import { layoutReaderOf } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
@@ -111,6 +112,16 @@ export class WindowGroupOwnership {
   /** True while some group of the workspace is in a tab window. */
   isSplitWorkspace(ws: WorkspaceIdentity): boolean {
     return this.state.appliedGroups.has(ws)
+  }
+
+  /** A tab window's tabs and the one it shows (the Window menu's Move Tab needs more than one). */
+  tabWindowTabs(windowKey: string): TabWindowTabs | undefined {
+    return tabWindowTabsOf(this.state, this.ports(), windowKey)
+  }
+
+  /** True while any tab window is open: its title follows the tab it shows, which view saves change. */
+  hasTabWindows(): boolean {
+    return this.state.appliedGroups.size > 0
   }
 
   isTabWindow(windowKey: string): boolean {

@@ -7,7 +7,7 @@ import {
   type LayoutClientVisibility
 } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+import type { LoadedWorkspaceLayoutRead } from '../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { getWorktreeIdFromHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import type {
   LayoutCommandRunOptions,
@@ -19,9 +19,7 @@ import type { WindowOwnershipLayoutPort } from './window-ownership-ports'
 export type SplitWorkspaceLayoutDeps = {
   readonly ownership: WindowOwnershipService
   readonly sessionHostOf: (workspaceKey: string) => ExecutionHostId | null
-  readonly readPartition: (
-    hostId: ExecutionHostId
-  ) => { layout: { workspaces: Record<string, WorkspaceLayout> } } | null
+  readonly readPartition: (hostId: ExecutionHostId) => LoadedWorkspaceLayoutRead | null
   readonly resolveWorkspace: (workspaceKey: string) => WorkspaceIdentity
   readonly apply: (
     command: WindowLayoutCommand,
@@ -32,7 +30,10 @@ export type SplitWorkspaceLayoutDeps = {
 /** The layout port's reads and in-write applies, over main's own layout stream. */
 export function splitWorkspaceLayoutPort(
   deps: SplitWorkspaceLayoutDeps
-): Pick<WindowOwnershipLayoutPort, 'readWorkspace' | 'hasLayoutPartition' | 'applyInCommit'> {
+): Pick<
+  WindowOwnershipLayoutPort,
+  'readWorkspace' | 'hasLayoutPartition' | 'activeTabOfGroup' | 'tabLabel' | 'applyInCommit'
+> {
   const partitionOf = (ws: WorkspaceIdentity) => {
     const hostId = deps.sessionHostOf(getWorktreeIdFromHostIdentity(ws))
     return hostId ? deps.readPartition(hostId) : null
@@ -40,6 +41,21 @@ export function splitWorkspaceLayoutPort(
   return {
     readWorkspace: (ws) => partitionOf(ws)?.layout.workspaces[getWorktreeIdFromHostIdentity(ws)],
     hasLayoutPartition: (ws) => partitionOf(ws) != null,
+    activeTabOfGroup: (ws, groupId) =>
+      partitionOf(ws)?.desktopView.groups[getWorktreeIdFromHostIdentity(ws)]?.[groupId]
+        ?.activeTabId,
+    tabLabel: (ws, tabId) => {
+      const workspaceKey = getWorktreeIdFromHostIdentity(ws)
+      const partition = partitionOf(ws)
+      const tab = partition?.layout.workspaces[workspaceKey]?.tabs.find(
+        (entry) => entry.id === tabId
+      )
+      return (
+        tab?.customTitle?.trim() ||
+        partition?.facts.tabLabels[workspaceKey]?.[tabId]?.trim() ||
+        null
+      )
+    },
     applyInCommit: (_ws, command, commit, visibility) =>
       deps.apply(command, { onApplied: commit, ...(visibility ? { visibility } : {}) })
   }

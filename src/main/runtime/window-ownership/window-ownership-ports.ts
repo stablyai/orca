@@ -76,6 +76,10 @@ export type WindowOwnershipLayoutPort = {
   publishOwnerChange(workspaces: readonly WorkspaceIdentity[]): void
   /** Main's current layout of one workspace; undefined when none is loaded. */
   readWorkspace?(ws: WorkspaceIdentity): WorkspaceLayout | undefined
+  /** The tab a group shows, as its window last saved it. */
+  activeTabOfGroup?(ws: WorkspaceIdentity, groupId: string): string | null | undefined
+  /** A tab's label as main's layout knows it (its custom title, else its content's). */
+  tabLabel?(ws: WorkspaceIdentity, tabId: string): string | null
   /** True when the workspace's host layout is loaded, so a missing workspace is gone, not unloaded. */
   hasLayoutPartition?(ws: WorkspaceIdentity): boolean
   /**

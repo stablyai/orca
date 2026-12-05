@@ -310,7 +310,8 @@ export class WindowOwnershipState {
     const next: WindowOwnershipView = {
       activeWorkspace:
         patch.activeWorkspace !== undefined ? patch.activeWorkspace : current.activeWorkspace,
-      activeRepoId: patch.activeRepoId !== undefined ? patch.activeRepoId : current.activeRepoId
+      activeRepoId: patch.activeRepoId !== undefined ? patch.activeRepoId : current.activeRepoId,
+      ...(current.split ? { split: current.split } : {})
     }
     if (
       next.activeWorkspace?.hostId === current.activeWorkspace?.hostId &&
