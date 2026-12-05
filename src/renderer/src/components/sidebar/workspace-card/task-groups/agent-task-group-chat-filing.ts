@@ -13,6 +13,12 @@ import {
 import { getWorkspacePath } from '@/components/terminal-pane/account-restart/detached/detached-pane-restart-spawn-context'
 import { checkTaskGroupFolder } from './agent-task-group-folder'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  findFirstIndexedWorktree,
+  findIndexedWorktreeOwner,
+  findIndexedWorktreeOwnerForHost
+} from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
@@ -102,15 +108,24 @@ function fileReportedHostTab(
 /**
  * The root of the workspace copy on this host. A git workspace's root comes only from this host's
  * row, since another host can list a workspace with the same id; without that row there is none.
+ * With no host named, it is the row that names none, else the id's only owner, never its first row.
  */
 export function taskGroupWorkspaceRoot(
   state: AppState,
   worktreeId: string,
   executionHostId: ExecutionHostId | undefined
 ): string | null {
-  return parseWorkspaceKey(worktreeId)?.type === 'folder'
-    ? getWorkspacePath(state, worktreeId)
-    : (agentTaskGroupHostRow(state, worktreeId, executionHostId)?.path ?? null)
+  if (parseWorkspaceKey(worktreeId)?.type === 'folder') {
+    return getWorkspacePath(state, worktreeId)
+  }
+  if (executionHostId) {
+    return agentTaskGroupHostRow(state, worktreeId, executionHostId)?.path ?? null
+  }
+  const rows = selectWorktreesByRepo(state) ?? {}
+  const row =
+    findIndexedWorktreeOwnerForHost(rows, worktreeId, 'local') ??
+    (findIndexedWorktreeOwner(rows, worktreeId) ? findFirstIndexedWorktree(rows, worktreeId) : null)
+  return row?.path ?? null
 }
 
 /**
