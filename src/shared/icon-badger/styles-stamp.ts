@@ -92,7 +92,11 @@ export function stSticker(icon: Img, logo: Logo): Img {
   let D = 0
   for (let i = 0; i < 6; i++) {
     st = dieCut(logo, pyRound(box), false, border, 9, [255, 255, 255])
-    bb = bbox(point(channel(st, 3), (v) => (v > 8 ? 255 : 0)))!
+    const found = bbox(point(channel(st, 3), (v) => (v > 8 ? 255 : 0)))
+    if (!found) {
+      throw new Error('The badge is too faint for the sticker style.')
+    }
+    bb = found
     D = Math.max(bb[2] - bb[0], bb[3] - bb[1])
     if (Math.abs(D - target) <= 2) {
       break

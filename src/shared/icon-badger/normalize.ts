@@ -86,7 +86,11 @@ export function normalizeIcon(im: Img): NormalizedIcon {
       }
     }
   }
-  const fill = filled / Math.max(1, squircleMask(Math.max(w, h)).data.filter((v) => v > 128).length)
+  // No opaque pixel: no box, so no fill (the glyph path below takes the icon).
+  const fill =
+    x1 >= 0
+      ? filled / Math.max(1, squircleMask(Math.max(w, h)).data.filter((v) => v > 128).length)
+      : 0
   if (x1 >= 0 && Math.abs(w - h) <= 0.03 * Math.max(w, h) && fill > 0.93) {
     const sc = S / im.width
     const onGrid = [
@@ -114,8 +118,8 @@ export function normalizeIcon(im: Img): NormalizedIcon {
   const gw = Math.trunc(BODY * GLYPH_FILL)
   g =
     g.width >= g.height
-      ? resize(g, gw, Math.trunc((g.height * gw) / g.width))
-      : resize(g, Math.trunc((g.width * gw) / g.height), gw)
+      ? resize(g, gw, Math.max(1, Math.trunc((g.height * gw) / g.width)))
+      : resize(g, Math.max(1, Math.trunc((g.width * gw) / g.height)), gw)
   const p = newImg(BODY, BODY, 4, [255, 255, 255, 255])
   alphaComposite(p, g, Math.floor((BODY - g.width) / 2), Math.floor((BODY - g.height) / 2))
   return { kind: 'glyph on white', ...appleIcon(p) }

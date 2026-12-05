@@ -39,7 +39,8 @@ function fitLogo(
   height?: number
 ) {
   const Rn = minFilter(gray(R), 27).data.map((v) => (v > 128 ? 1 : 0))
-  for (let h = height ?? hmax; h > (height ? height - 1 : 120); h -= hstep) {
+  // The first fit wins; a wide badge that fits nowhere above 120 px gets smaller.
+  for (let h = height ?? hmax; h > (height ? height - 1 : 8); h -= hstep) {
     const lg = logo.onWhite(h)
     const la = channel(lg, 3).data
     for (let t = 10; t < tmax; t += tstep) {
