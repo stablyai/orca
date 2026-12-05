@@ -27,7 +27,7 @@ import {
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat-canvas'
-// One fixed bottom gap: the last row never hangs its controls; rail padding covers its 34px macOS overlay.
+// One fixed 32px bottom gap under the last row; rail padding covers its 34px macOS overlay.
 /** A subagent sheet's header already tops its transcript, so it pads like the sheet's body. */
 export function nativeChatTranscriptOuterClass(railVisible: boolean, inSheet = false): string {
   if (inSheet) {

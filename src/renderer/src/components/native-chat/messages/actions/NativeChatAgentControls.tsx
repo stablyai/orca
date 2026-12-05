@@ -30,9 +30,9 @@ export function NativeChatAgentControls({
     'Scroll this message to top'
   )
   return (
-    // Row chrome, not transcript: find skips it. A 20px row right under the words; its 24px buttons
-    // overhang it evenly, so every reply ends the same distance above the next block. Pulled left by
-    // a button's 5px inset so the first 14px glyph sits on the reply's edge.
+    // Row chrome, not transcript: find skips it. A 20px row right under the words (an earlier reply
+    // may draw it over the gap below instead); its 24px buttons overhang it evenly. Pulled left by a
+    // button's 5px inset so the first 14px glyph sits on the reply's edge.
     <div
       data-native-chat-find-skip
       data-native-chat-reply-actions

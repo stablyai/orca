@@ -53,6 +53,8 @@ export const DEFAULT_ROW_TYPOGRAPHY: NativeChatRowTypography = {
 const PROSE_MIN_LINES = 1
 /** The bubble's padding; its hover-only copy and time row takes no height where a pointer hovers. */
 const USER_BUBBLE_CHROME_PX = 20
+/** That row in flow where nothing hovers: its 24px buttons and the 2px gap above them. */
+const USER_META_ROW_PX = 26
 const USER_FOLD_TOGGLE_PX = 24
 const IMAGE_STRIP_PX = 88
 /** Header margin and vertical padding; its summary can occupy two text lines. */
@@ -227,7 +229,7 @@ export function estimateNativeChatRowHeight(
           ? (NATIVE_CHAT_USER_MESSAGE_FOLDED_PX + USER_FOLD_TOGGLE_PX) * scale
           : content.textLines * typography.lineHeightPx
     if (content.role === 'user' && content.textLines > 0) {
-      height += USER_BUBBLE_CHROME_PX * scale
+      height += (USER_BUBBLE_CHROME_PX + (typography.noHover ? USER_META_ROW_PX : 0)) * scale
     }
     if (content.imageCount > 0) {
       height += IMAGE_STRIP_PX * scale

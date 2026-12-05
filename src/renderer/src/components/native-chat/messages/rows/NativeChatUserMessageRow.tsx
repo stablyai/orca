@@ -70,10 +70,11 @@ function UserMessageMeta({
       className={cn(
         'flex select-none items-center gap-1',
         USER_META_REVEAL,
-        // A 16px strip in the block gap; its 24px buttons overhang it evenly, so while shown it
-        // sits above the next row, whose top its hover fill and focus ring reach into.
+        // A 16px strip in the block gap, spanning the row so a pointer moving down keeps it shown;
+        // its 24px buttons overhang it evenly, so while shown it sits above the next row, whose top
+        // its hover fill and focus ring reach into.
         endsRow &&
-          'can-hover:absolute can-hover:top-full can-hover:right-0 can-hover:h-4 group-hover:z-10 [.group:has(:focus-visible)_&]:z-10'
+          'can-hover:absolute can-hover:inset-x-0 can-hover:top-full can-hover:h-4 can-hover:justify-end group-hover:z-10 [.group:has(:focus-visible)_&]:z-10'
       )}
     >
       {markdown ? <NativeChatCopyButton text={markdown} /> : null}
