@@ -28,7 +28,7 @@ export function useNativeChatPasteLifetime(args: {
   startImageChip: (
     owner: NativeChatAttachmentOwner,
     imageFile: Blob,
-    options: { deferPreview: boolean; canShow: () => boolean }
+    options: { deferPreview: boolean; canShow: () => boolean; pendingName?: string }
   ) => { id: string | null; reveal: () => void }
   /** Register the operation for the native clipboard's picture; `reveal` previews its thumbnail. */
   startClipboardImageChip: (
@@ -38,10 +38,11 @@ export function useNativeChatPasteLifetime(args: {
     id: string | null
     reveal: () => void
   }
-  /** Reserve each macOS file candidate; reveal the clipboard preview and transfer retained chips to file intake for settlement. */
+  /** Reserve each macOS file candidate; reveal the captured image or transfer retained chips to file intake. */
   startClipboardCandidateChips: (
     owner: NativeChatAttachmentOwner,
-    paths: string[]
+    paths: string[],
+    imageFile: Blob
   ) => {
     reserved: NativeChatReservedAttachment[]
     reveal: () => void
@@ -72,10 +73,14 @@ export function useNativeChatPasteLifetime(args: {
     (
       owner: NativeChatAttachmentOwner,
       imageFile: Blob,
-      options: { deferPreview: boolean; canShow: () => boolean }
+      options: { deferPreview: boolean; canShow: () => boolean; pendingName?: string }
     ): { id: string | null; reveal: () => void } => {
       if (options.deferPreview) {
-        const id = beginPendingImageAttachment(undefined, undefined, owner.kind === 'remote')
+        const id = beginPendingImageAttachment(
+          undefined,
+          options.pendingName,
+          owner.kind === 'remote'
+        )
         if (id) {
           pendingClipboardImages.set(id, 'pending')
         }
@@ -95,7 +100,11 @@ export function useNativeChatPasteLifetime(args: {
         return { id: null, reveal: () => {} }
       }
       const previewUrl = URL.createObjectURL(imageFile)
-      const id = beginPendingImageAttachment(previewUrl, undefined, owner.kind === 'remote')
+      const id = beginPendingImageAttachment(
+        previewUrl,
+        options.pendingName,
+        owner.kind === 'remote'
+      )
       if (id) {
         pendingClipboardImages.set(id, 'pending')
       } else {
@@ -129,9 +138,13 @@ export function useNativeChatPasteLifetime(args: {
     [beginPendingImageAttachment, revealPendingImageAttachment]
   )
   const startClipboardCandidateChips = useCallback(
-    (owner: NativeChatAttachmentOwner, paths: string[]) => {
+    (owner: NativeChatAttachmentOwner, paths: string[], imageFile: Blob) => {
       const chips = paths.flatMap((path) => {
-        const chip = startClipboardImageChip(owner, basename(path))
+        const chip = startImageChip(owner, imageFile, {
+          deferPreview: true,
+          canShow: () => true,
+          pendingName: basename(path)
+        })
         return chip.id ? [{ path, chipId: chip.id, reveal: chip.reveal }] : []
       })
       const reserved = chips.map(({ path, chipId }) => ({ path, chipId }))
@@ -146,7 +159,7 @@ export function useNativeChatPasteLifetime(args: {
       }
       return { reserved, reveal: () => chips[0]?.reveal(), transfer }
     },
-    [attachmentScopeKey, startClipboardImageChip]
+    [attachmentScopeKey, startImageChip]
   )
   const dropImagePaste = useCallback(
     (pendingId: string | null) => {
