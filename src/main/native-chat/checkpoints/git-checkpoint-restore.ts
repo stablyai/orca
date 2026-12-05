@@ -10,15 +10,14 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
-import { disableLfsFilterConfigArgs, readLfsFilterNames } from './git-checkpoint-lfs-filters'
-import { resolveCheckpointCommit, resolveLocalGitCommonDir } from './git-checkpoint-repo-probe'
 import {
-  cleanByAtomicMove,
-  cleanWithoutBackup,
-  discoverCleanTargetsPreservingLfs
-} from './git-checkpoint-restore-clean'
-import {
+  disableLfsFilterConfigArgs,
   filterNonLfsCheckpointPaths,
+  readLfsFilterNames
+} from './git-checkpoint-lfs-filters'
+import { resolveCheckpointCommit, resolveLocalGitCommonDir } from './git-checkpoint-repo-probe'
+import { runRestoreCleanPasses, runWithTempApprovedDirBackup } from './git-checkpoint-restore-clean'
+import {
   preflightRestoreTargets,
   preflightSubmoduleCheckpoints,
   preflightWslCleanPaths
@@ -86,53 +85,40 @@ export async function restoreGitCheckpoint(
         })
       : null
     const sparseCheckout = sparseConfig?.stdout.trim() === 'true'
+    const protectedLfsPaths = new Set<string>()
+    const gitInfoExcludePath = localCommonDir ? path.join(localCommonDir, 'info', 'exclude') : null
     if (hasTracked) {
-      const rawLineConfig = ['-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false']
-      const noLfsArgs = disableLfsFilterConfigArgs(lfsFilters)
-      await runCheckpointGit(
-        target,
-        sparseCheckout
-          ? [
-              ...CHECKPOINT_INDEX_CONFIG,
-              ...noLfsArgs,
-              '-c',
-              'index.sparse=true',
-              '-c',
-              'advice.sparseIndexExpanded=false',
-              'read-tree',
-              '--reset',
-              commitOid
-            ]
-          : [...CHECKPOINT_INDEX_CONFIG, ...noLfsArgs, 'read-tree', commitOid],
-        { env: scratchEnv, terminationBarrier: true }
-      )
+      const indexGitArgs = [...CHECKPOINT_INDEX_CONFIG, ...disableLfsFilterConfigArgs(lfsFilters)]
+      const worktreeGitArgs = [
+        ...indexGitArgs,
+        ...longPaths,
+        '-c',
+        'core.autocrlf=false',
+        '-c',
+        'core.safecrlf=false'
+      ]
+      const readTreeArgs = sparseCheckout
+        ? [
+            ...indexGitArgs,
+            '-c',
+            'index.sparse=true',
+            '-c',
+            'advice.sparseIndexExpanded=false',
+            'read-tree',
+            '--reset',
+            commitOid
+          ]
+        : [...indexGitArgs, 'read-tree', commitOid]
+      await runCheckpointGit(target, readTreeArgs, { env: scratchEnv, terminationBarrier: true })
       // Refresh scratch-index stat data without running LFS clean filters so .git/lfs/objects never grows.
-      await runCheckpointGit(
-        target,
-        [
-          ...CHECKPOINT_INDEX_CONFIG,
-          ...longPaths,
-          ...rawLineConfig,
-          ...noLfsArgs,
-          'update-index',
-          '-q',
-          '--refresh'
-        ],
-        { env: scratchEnv, allowNonZeroExit: true, terminationBarrier: true }
-      )
+      await runCheckpointGit(target, [...worktreeGitArgs, 'update-index', '-q', '--refresh'], {
+        env: scratchEnv,
+        allowNonZeroExit: true,
+        terminationBarrier: true
+      })
       const diffRaw = await runCheckpointGit(
         target,
-        [
-          ...CHECKPOINT_INDEX_CONFIG,
-          ...longPaths,
-          ...rawLineConfig,
-          ...noLfsArgs,
-          'diff-files',
-          '--raw',
-          '-z',
-          '--',
-          '.'
-        ],
+        [...worktreeGitArgs, 'diff-files', '--raw', '-z', '--', '.'],
         { env: scratchEnv, allowNonZeroExit: true }
       )
       if (diffRaw.exitCode !== 0) {
@@ -159,15 +145,17 @@ export async function restoreGitCheckpoint(
               scratchEnv
             )
           : []
+      const allRestorePaths = [...diffEntries.map((entry) => entry.relFromTop), ...manual]
       // Preflight both diffEntries and sparse manual paths BEFORE any disk mutation.
       const approvedDirs = await preflightRestoreTargets({
         target,
         topLevel,
-        relPaths: [...diffEntries.map((entry) => entry.relFromTop), ...manual],
+        relPaths: allRestorePaths,
         wslDistro,
         longPaths,
         scratchEnv,
-        lfsFilters
+        lfsFilters,
+        gitInfoExcludePath
       })
       if (wslDistro && (options.backup || lfsFilters.length > 0)) {
         await preflightWslCleanPaths(target, longPaths, scratchEnv, wslDistro, lfsFilters)
@@ -186,99 +174,78 @@ export async function restoreGitCheckpoint(
         }
         await options.backup.verifyPreRestoreUnchanged()
       }
-      const restoreBase = [
-        ...CHECKPOINT_INDEX_CONFIG,
-        ...longPaths,
-        ...rawLineConfig,
-        ...noLfsArgs,
-        'restore',
-        '--no-recurse-submodules',
-        '--source',
-        commitOid,
-        '--worktree',
-        '--staged'
-      ]
-      if (diffEntries.length > 0) {
-        // Restrict restore strictly to backed-up paths so concurrent saves to untouched files are never clobbered.
-        await runCheckpointGit(
+      const restorePaths = (paths: readonly string[], ignoreSkipWorktree: boolean) =>
+        runCheckpointGit(
           target,
           [
-            ...restoreBase,
-            ...(sparseCheckout ? [] : ['--ignore-skip-worktree-bits']),
+            ...worktreeGitArgs,
+            'restore',
+            '--no-recurse-submodules',
+            '--source',
+            commitOid,
+            '--worktree',
+            '--staged',
+            ...(ignoreSkipWorktree ? ['--ignore-skip-worktree-bits'] : []),
             '--pathspec-from-file=-',
             '--pathspec-file-nul'
           ],
           {
             env: scratchEnv,
-            stdin: diffEntries.map((entry) => `:(top,literal)${entry.relFromTop}\0`).join(''),
+            stdin: paths.map((entry) => `:(top,literal)${entry}\0`).join(''),
             terminationBarrier: true
           }
         )
-      }
-      if (manual.length > 0) {
-        if (options.backup) {
-          const oids = await listCheckpointBlobOids(topTarget, commitOid, manual)
-          for (const entry of manual) {
-            await options.backup.capturePath(
-              topLevel,
-              entry,
-              wslDistro,
-              oids.get(entry),
-              commitOid,
-              false,
-              approvedDirs
-            )
-          }
-          await options.backup.verifyPreRestoreUnchanged()
+      const applyTrackedRestore = async () => {
+        if (diffEntries.length > 0) {
+          // Restrict restore strictly to backed-up paths so concurrent saves to untouched files are never clobbered.
+          await restorePaths(
+            diffEntries.map((entry) => entry.relFromTop),
+            !sparseCheckout
+          )
         }
-        await runCheckpointGit(
-          target,
-          [
-            ...restoreBase,
-            '--ignore-skip-worktree-bits',
-            '--pathspec-from-file=-',
-            '--pathspec-file-nul'
-          ],
-          {
-            env: scratchEnv,
-            stdin: manual.map((entry) => `:(top,literal)${entry}\0`).join(''),
-            terminationBarrier: true
+        if (manual.length > 0) {
+          if (options.backup) {
+            const oids = await listCheckpointBlobOids(topTarget, commitOid, manual)
+            for (const entry of manual) {
+              await options.backup.capturePath(
+                topLevel,
+                entry,
+                wslDistro,
+                oids.get(entry),
+                commitOid,
+                false,
+                approvedDirs
+              )
+            }
+            await options.backup.verifyPreRestoreUnchanged()
           }
-        )
+          await restorePaths(manual, true)
+        }
       }
+      await runWithTempApprovedDirBackup(
+        {
+          hasBackup: Boolean(options.backup),
+          topLevel,
+          relPaths: allRestorePaths,
+          approvedDirs,
+          wslDistro,
+          backupParent: localCommonDir ?? target.cwd,
+          commitOid,
+          token
+        },
+        applyTrackedRestore
+      )
     }
-    await recreateWorkspace()
-    const protectedLfsPaths = new Set<string>()
-    const cleanInput = {
+    await runRestoreCleanPasses({
       target,
       longPaths,
       env: scratchEnv,
       wslDistro,
       lfsFilters,
-      protectedLfsPaths
-    }
-    if (options.backup) {
-      // Removing a newly-created .gitignore can expose untracked files it hid; repeat up to 4 passes.
-      let moved = await cleanByAtomicMove({ ...cleanInput, backup: options.backup })
-      for (let pass = 1; pass < 4 && moved; pass++) {
-        await recreateWorkspace()
-        moved = await cleanByAtomicMove({ ...cleanInput, backup: options.backup })
-      }
-      if (moved) {
-        await recreateWorkspace()
-        const remaining = await discoverCleanTargetsPreservingLfs(cleanInput)
-        if (remaining.targets.length > 0) {
-          throw new Error('Could not clean the checkpoint workspace: untracked files remain.')
-        }
-      }
-    } else {
-      for (let pass = 0; pass < 4; pass++) {
-        await recreateWorkspace()
-        if (!(await cleanWithoutBackup(cleanInput))) {
-          break
-        }
-      }
-    }
+      protectedLfsPaths,
+      backup: options.backup,
+      recreateWorkspace
+    })
     for (const sub of submodulesToRestore) {
       const subRestored = await restoreGitCheckpoint({ ...target, cwd: sub.cwd }, checkpointRef, {
         includeSubmodules: false,

@@ -34,12 +34,8 @@ import {
   StaleCaptureIndexError
 } from './git-checkpoint-capture-index'
 import { attributesChangedBetweenTrees } from './git-checkpoint-index-staleness'
-import {
-  disableLfsFilterConfigArgs,
-  listDirtyLfsExclusionsForStage,
-  listLfsFilterNames,
-  runCheckpointGitAdd
-} from './git-checkpoint-lfs-filters'
+import { disableLfsFilterConfigArgs, listLfsFilterNames } from './git-checkpoint-lfs-filters'
+import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
 import { publishPrivateGitObjects } from './git-checkpoint-objects'
 import { captureHeadCheckpoint, resolveCleanHead, seedFromUserIndex } from './git-checkpoint-seed'
 import { captureWslCheckpoint } from './git-checkpoint-wsl-capture'
@@ -178,23 +174,15 @@ async function captureOnce(
         await runCheckpointGit(target, readTreeArgs, { env: commitEnv })
       }
     }
-    const lfsStagePlan = await listDirtyLfsExclusionsForStage({
-      target,
-      topLevel: topLevel ?? target.cwd,
-      longPaths,
-      lfsFilters,
-      env: commitEnv,
-      includeUntracked: !workspaceIgnored
-    })
     const stageFiles = (exclusions: readonly string[]) =>
-      runCheckpointGitAdd({
+      stageCheckpointFilesLfsSafe({
         target,
+        topLevel: topLevel ?? target.cwd,
         longPaths,
         privateLfs,
         sparseCheckout,
         updateOnly: workspaceIgnored,
         exclusions,
-        explicitStagePaths: lfsStagePlan.explicitStagePaths,
         lfsFilters,
         env: commitEnv
       })

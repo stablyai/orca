@@ -7,7 +7,8 @@ import { checkpointWslDistro, runCheckpointGit } from './git-checkpoint-env'
 export {
   isSafeWslHostPosixPath,
   resolveContainedHostTarget,
-  snapshotDirectoryTree
+  snapshotDirectoryTree,
+  snapshotPolicyFilesForPath
 } from './git-checkpoint-path-containment'
 
 const CHUNK_BYTES = 64 * 1024

@@ -5,12 +5,8 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
-import { snapshotDirectoryTree } from './git-checkpoint-file-identity'
-import {
-  chunkPathspecs,
-  isGitAttributesPath,
-  listLfsFilteredPaths
-} from './git-checkpoint-lfs-filters'
+import { snapshotDirectoryTree, snapshotPolicyFilesForPath } from './git-checkpoint-file-identity'
+import { chunkPathspecs, listLfsFilteredPaths } from './git-checkpoint-lfs-filters'
 import {
   isSafeWslHostPosixPath,
   resolveContainedHostTarget
@@ -28,8 +24,10 @@ const LIST_MAX_BUFFER = 16 * 1024 * 1024
 type CollidingDirectory = {
   relPath: string
   hostPath: string
+  hostRoot: string
   identity: string
   treeSnapshot: string
+  policySnapshot: string
 }
 
 function findOwnerDirectory(dirs: readonly CollidingDirectory[], reportedPath: string): string {
@@ -61,6 +59,7 @@ export async function preflightRestoreTargets(input: {
   longPaths: readonly string[]
   scratchEnv: NodeJS.ProcessEnv
   lfsFilters: readonly string[]
+  gitInfoExcludePath?: string | null
 }): Promise<Map<string, ApprovedDirectorySnapshot>> {
   const approvedDirs = new Map<string, ApprovedDirectorySnapshot>()
   const collidingDirs: CollidingDirectory[] = []
@@ -102,15 +101,25 @@ export async function preflightRestoreTargets(input: {
       continue
     }
     if (info.isDirectory()) {
-      const treeSnapshot = await snapshotDirectoryTree(resolved.hostPath)
+      const [treeSnapshot, policySnapshot] = await Promise.all([
+        snapshotDirectoryTree(resolved.hostPath),
+        snapshotPolicyFilesForPath(resolved.hostBaseDir, relPath, input.gitInfoExcludePath)
+      ])
       if (!treeSnapshot) {
         throw new Error(`Could not inspect colliding directory before restore: ${relPath}`)
+      }
+      if (treeSnapshot.hasBareGitRepo) {
+        throw new Error(
+          `Cannot restore checkpoint: directory "${relPath}" contains a bare Git repository that would be lost.`
+        )
       }
       collidingDirs.push({
         relPath,
         hostPath: resolved.hostPath,
+        hostRoot: resolved.hostBaseDir,
         identity: `${info.dev}:${info.ino}`,
-        treeSnapshot
+        treeSnapshot: treeSnapshot.digest,
+        policySnapshot
       })
     }
   }
@@ -226,15 +235,25 @@ export async function preflightRestoreTargets(input: {
     }
   }
   for (const dir of collidingDirs) {
-    const afterSnapshot = await snapshotDirectoryTree(dir.hostPath)
-    if (afterSnapshot !== dir.treeSnapshot) {
+    const [afterSnapshot, afterPolicy] = await Promise.all([
+      snapshotDirectoryTree(dir.hostPath),
+      snapshotPolicyFilesForPath(dir.hostRoot, dir.relPath, input.gitInfoExcludePath)
+    ])
+    if (
+      !afterSnapshot ||
+      afterSnapshot.hasBareGitRepo ||
+      afterSnapshot.digest !== dir.treeSnapshot ||
+      afterPolicy !== dir.policySnapshot
+    ) {
       throw new Error(
         `Cannot restore checkpoint: colliding directory "${dir.relPath}" changed during preflight inspection.`
       )
     }
     approvedDirs.set(dir.hostPath, {
       rootIdentity: dir.identity,
-      treeSnapshot: dir.treeSnapshot
+      treeSnapshot: dir.treeSnapshot,
+      policySnapshot: dir.policySnapshot,
+      gitInfoExcludePath: input.gitInfoExcludePath
     })
   }
   return approvedDirs
@@ -246,7 +265,8 @@ export async function preflightWslCleanPaths(
   longPaths: readonly string[],
   env: NodeJS.ProcessEnv,
   wslDistro: string,
-  lfsFilters: readonly string[]
+  lfsFilters: readonly string[],
+  protectedLfsPaths?: Set<string>
 ): Promise<void> {
   await discoverCleanTargetsPreservingLfs({
     target,
@@ -254,6 +274,7 @@ export async function preflightWslCleanPaths(
     env,
     wslDistro,
     lfsFilters,
+    ...(protectedLfsPaths ? { protectedLfsPaths } : {}),
     validateHostPaths: true
   })
 }
@@ -287,21 +308,4 @@ export async function preflightSubmoduleCheckpoints(
     }
   }
   return submodulesToRestore
-}
-
-/** Exclude paths that carried an LFS filter in the checkpoint index so live `.gitattributes` edits cannot turn rewind into a no-op. */
-export async function filterNonLfsCheckpointPaths(
-  topTarget: CheckpointGitTarget,
-  paths: readonly string[],
-  lfsFilters: readonly string[],
-  scratchEnv: NodeJS.ProcessEnv
-): Promise<string[]> {
-  if (paths.length === 0 || lfsFilters.length === 0) {
-    return [...paths]
-  }
-  const cachedLfs = await listLfsFilteredPaths(topTarget, paths, lfsFilters, {
-    cached: true,
-    env: scratchEnv
-  })
-  return paths.filter((entry) => isGitAttributesPath(entry) || !cachedLfs.has(entry))
 }

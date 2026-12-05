@@ -1,10 +1,11 @@
 import { rm } from 'node:fs/promises'
+import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { decodeGitCQuotedPath } from '../../../shared/git/paths/git-cquoted-path'
 import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
 import { assertParentContainedInRoot } from './git-checkpoint-file-identity'
 import { chunkPathspecs, listLfsFilteredPaths } from './git-checkpoint-lfs-filters'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
-import type { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
+import { RawWorkspaceBackup, type ApprovedDirectorySnapshot } from './git-checkpoint-raw-backup'
 
 const LIST_MAX_BUFFER = 16 * 1024 * 1024
 
@@ -221,4 +222,91 @@ export async function cleanWithoutBackup(input: {
     await rm(resolved.hostPath, { recursive: true, force: true })
   }
   return true
+}
+
+/**
+ * For no-backup restores with colliding directories, atomically move-and-verify each approved
+ * directory before running `fn` so late ignored/LFS files cannot be deleted by `git restore`.
+ */
+export async function runWithTempApprovedDirBackup<T>(
+  input: {
+    hasBackup: boolean
+    topLevel: string
+    relPaths: readonly string[]
+    approvedDirs: ReadonlyMap<string, ApprovedDirectorySnapshot>
+    wslDistro: string | undefined
+    backupParent: string
+    commitOid: string
+    token: string
+  },
+  fn: () => Promise<T>
+): Promise<T> {
+  if (input.hasBackup || input.approvedDirs.size === 0) {
+    return fn()
+  }
+  const parent =
+    input.wslDistro && process.platform === 'win32'
+      ? toWindowsWslUncPath('/tmp', input.wslDistro)
+      : input.backupParent
+  const tempBackup = await RawWorkspaceBackup.create(parent, `dir-${input.token.slice(0, 8)}`)
+  try {
+    for (const relPath of input.relPaths) {
+      const resolved = resolveContainedHostTarget(input.topLevel, relPath, input.wslDistro)
+      if (resolved && input.approvedDirs.has(resolved.hostPath)) {
+        await tempBackup.capturePath(
+          input.topLevel,
+          relPath,
+          input.wslDistro,
+          undefined,
+          input.commitOid,
+          false,
+          input.approvedDirs
+        )
+      }
+    }
+    const result = await fn()
+    await tempBackup.cleanup()
+    return result
+  } catch (error) {
+    const outcome = await tempBackup.rollback()
+    if (outcome.failed === 0) {
+      await tempBackup.cleanup()
+    }
+    throw error
+  }
+}
+
+/** Run up to 4 cleanup passes (handling newly removed `.gitignore` layers) while preserving LFS paths. */
+export async function runRestoreCleanPasses(input: {
+  target: CheckpointGitTarget
+  longPaths: readonly string[]
+  env: NodeJS.ProcessEnv
+  wslDistro: string | undefined
+  lfsFilters: readonly string[]
+  protectedLfsPaths: Set<string>
+  backup: RawWorkspaceBackup | undefined
+  recreateWorkspace: () => Promise<unknown>
+}): Promise<void> {
+  await input.recreateWorkspace()
+  if (input.backup) {
+    let moved = await cleanByAtomicMove({ ...input, backup: input.backup })
+    for (let pass = 1; pass < 4 && moved; pass++) {
+      await input.recreateWorkspace()
+      moved = await cleanByAtomicMove({ ...input, backup: input.backup })
+    }
+    if (moved) {
+      await input.recreateWorkspace()
+      const remaining = await discoverCleanTargetsPreservingLfs(input)
+      if (remaining.targets.length > 0) {
+        throw new Error('Could not clean the checkpoint workspace: untracked files remain.')
+      }
+    }
+    return
+  }
+  for (let pass = 0; pass < 4; pass++) {
+    await input.recreateWorkspace()
+    if (!(await cleanWithoutBackup(input))) {
+      break
+    }
+  }
 }

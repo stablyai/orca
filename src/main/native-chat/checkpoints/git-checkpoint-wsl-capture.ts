@@ -9,12 +9,8 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { isGitAutocrlfActive } from './git-checkpoint-capture-config'
-import {
-  disableLfsFilterConfigArgs,
-  listDirtyLfsExclusionsForStage,
-  readLfsFilterNames,
-  runCheckpointGitAdd
-} from './git-checkpoint-lfs-filters'
+import { disableLfsFilterConfigArgs, readLfsFilterNames } from './git-checkpoint-lfs-filters'
+import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
 import { hasFlaggedIndexEntries, resolveHeadCommit } from './git-checkpoint-repo-probe'
 import { captureHeadCheckpoint, resolveCleanHead } from './git-checkpoint-seed'
 
@@ -111,22 +107,14 @@ export async function captureWslCheckpoint(
         )
       }
     }
-    const lfsStagePlan = await listDirtyLfsExclusionsForStage({
+    await stageCheckpointFilesLfsSafe({
       target,
       topLevel,
-      longPaths: [],
-      lfsFilters,
-      env,
-      includeUntracked: true
-    })
-    await runCheckpointGitAdd({
-      target,
       longPaths: [],
       privateLfs: tempLfs,
       sparseCheckout: false,
       updateOnly: false,
       exclusions: [],
-      explicitStagePaths: lfsStagePlan.explicitStagePaths,
       lfsFilters,
       env,
       terminationBarrier: true

@@ -8,12 +8,15 @@ import {
   filesHaveSameBytes,
   pathStatFingerprint,
   resolveContainedHostTarget,
-  snapshotDirectoryTree
+  snapshotDirectoryTree,
+  snapshotPolicyFilesForPath
 } from './git-checkpoint-file-identity'
 
 export type ApprovedDirectorySnapshot = {
   rootIdentity: string
   treeSnapshot: string
+  policySnapshot: string
+  gitInfoExcludePath?: string | null
 }
 
 type EntryLocation = {
@@ -214,27 +217,40 @@ export class RawWorkspaceBackup {
     const backupPath = path.join(this.backupDir, `clean-${++this.counter}`)
     await rename(hostPath, backupPath)
     const recordMoved = () => {
-      if (!this.entries.has(hostPath)) {
-        this.entries.set(hostPath, {
-          baseDir,
-          hostBaseDir,
-          relPath,
-          hostPath,
-          wslDistro,
-          kind: 'moved',
-          backupPath,
-          ...(commitOid ? { commitOid } : {}),
-          ...(expectedBlobOid ? { expectedBlobOid } : {})
-        })
+      if (this.entries.has(hostPath)) {
+        return
       }
+      this.entries.set(hostPath, {
+        baseDir,
+        hostBaseDir,
+        relPath,
+        hostPath,
+        wslDistro,
+        kind: 'moved',
+        backupPath,
+        ...(commitOid ? { commitOid } : {}),
+        ...(expectedBlobOid ? { expectedBlobOid } : {})
+      })
     }
     if (approvedDir) {
-      const movedSnapshot = await snapshotDirectoryTree(backupPath)
-      if (movedSnapshot !== approvedDir.treeSnapshot) {
-        await rename(backupPath, hostPath).catch(() => recordMoved())
-        throw new Error(
-          `Refused to replace concurrently modified directory during restore: ${relPath}`
+      const [movedSnapshot, currentPolicy] = await Promise.all([
+        snapshotDirectoryTree(backupPath),
+        snapshotPolicyFilesForPath(hostBaseDir, relPath, approvedDir.gitInfoExcludePath)
+      ])
+      const policyChanged = currentPolicy !== approvedDir.policySnapshot
+      const treeChanged =
+        !movedSnapshot ||
+        movedSnapshot.hasBareGitRepo ||
+        movedSnapshot.digest !== approvedDir.treeSnapshot
+      if (treeChanged || policyChanged) {
+        const occupied = await lstat(hostPath).then(
+          () => true,
+          () => false
         )
+        await (occupied
+          ? Promise.resolve(recordMoved())
+          : rename(backupPath, hostPath).catch(recordMoved))
+        throw new Error(`Refused to replace concurrently modified directory: ${relPath}`)
       }
     }
     recordMoved()
