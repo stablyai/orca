@@ -9,6 +9,7 @@ import {
   mutateAiVaultBookmarkState,
   type AiVaultBookmarkState
 } from '../../../../../../shared/ai-vault/bookmarks/ai-vault-bookmarks'
+import { resetAiVaultSessionBookmarksForTests } from '../scope/ai-vault-session-bookmarks'
 import { ConfirmationDialogProvider } from '../../../dismiss/confirmation/confirmation-dialog'
 import { Toaster } from '../../../ui/sonner'
 
@@ -99,6 +100,7 @@ function seedSession(seed: SeedSession): AiVaultSession {
 /** `bookmarked: null` plays an older paired host that keeps no bookmarks. */
 function seedHistory(bookmarked: ReadonlySet<string> | null): () => void {
   return () => {
+    resetAiVaultSessionBookmarksForTests()
     const sessions = SEEDS.map(seedSession)
     window.api.aiVault.listSessions = async () => ({
       sessions,

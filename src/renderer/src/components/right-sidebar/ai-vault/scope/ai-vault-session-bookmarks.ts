@@ -47,6 +47,11 @@ function store(): AiVaultBookmarkStore {
   return bookmarkStore
 }
 
+/** Lets each component fixture start from its own host's list. */
+export function resetAiVaultSessionBookmarksForTests(): void {
+  bookmarkStore = null
+}
+
 function subscribeToBookmarks(listener: () => void): () => void {
   return store().subscribe(listener)
 }
