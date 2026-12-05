@@ -126,6 +126,7 @@ export function createPdfViewerSession({
   }
 
   let restored: ReturnType<typeof buildPdfScrollDestination> | null = null
+  let pendingPage: number | null = null
   let userMoved = false
   let detachInputWatcher: (() => void) | null = null
   const markUserMoved = (): void => {
@@ -135,16 +136,15 @@ export function createPdfViewerSession({
   }
 
   const goToPage = (pageNumber: number): boolean => {
-    if (
-      cancelled ||
-      !Number.isInteger(pageNumber) ||
-      pageNumber < 1 ||
-      pageNumber > viewer.pagesCount
-    ) {
+    if (cancelled || !Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > doc.numPages) {
       return false
     }
     markUserMoved()
-    viewer.scrollPageIntoView({ pageNumber })
+    if (pageNumber > viewer.pagesCount) {
+      pendingPage = pageNumber
+    } else {
+      viewer.scrollPageIntoView({ pageNumber })
+    }
     return true
   }
 
@@ -157,6 +157,12 @@ export function createPdfViewerSession({
   const handlePagesInit = (): void => {
     // Why: pdf.js drops a preset scale set before its page views exist, leaving the PDF at 100%.
     applyPdfScalePreference(viewer, getScalePreference(), scaleBounds)
+    if (pendingPage !== null) {
+      const pageNumber = pendingPage
+      pendingPage = null
+      viewer.scrollPageIntoView({ pageNumber })
+      return
+    }
     const cached = scrollCacheKey ? pdfViewPositionCache.get(scrollCacheKey) : undefined
     const clamped = cached ? clampPdfViewPosition(cached, viewer.pagesCount) : null
     if (!clamped) {
@@ -260,6 +266,7 @@ export function createPdfViewerSession({
       return
     }
     cancelled = true
+    pendingPage = null
     // Why: teardown events must not overwrite the reader's final position.
     detachInputWatcher?.()
     disconnectVisibilityObserver()

@@ -288,6 +288,7 @@ function PdfDocumentViewer({
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        <PdfFind isOpen={findOpen} onClose={closeFindBar} eventBusRef={eventBusRef} />
         {hasOutline ? (
           <PdfOutlinePanel
             id={outlineId}
@@ -300,7 +301,6 @@ function PdfDocumentViewer({
           />
         ) : null}
         <div className="relative isolate min-w-0 flex-1 overflow-hidden">
-          <PdfFind isOpen={findOpen} onClose={closeFindBar} eventBusRef={eventBusRef} />
           {/* PDFViewer needs absolute positioning; isolate pdf.js DOM from Preflight with all:revert, then apply layout on the inner container. */}
           <div style={{ all: 'revert' }}>
             <div
