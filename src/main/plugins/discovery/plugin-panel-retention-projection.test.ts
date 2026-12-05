@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { projectPluginPanelRetention } from './plugin-list-projection'
+import { projectPluginPanelRetention } from './plugin-panel-icon-projection'
 
 it('marks a panel to keep only for an html panel with whenHidden "keep"', () => {
   expect(projectPluginPanelRetention({})).toEqual({})

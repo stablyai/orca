@@ -237,11 +237,12 @@ export function ActivityBarButton({
         RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME,
         isPill
           ? cn(
-              'h-7 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]!',
+              // Why img only: glyphs follow the pill's text color; a plugin's image icon needs opacity to dim.
+              'h-7 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]! [&>img]:transition-opacity',
               showLabel ? 'min-w-0 shrink gap-1.5 px-2' : 'w-7 shrink-0',
               active
                 ? 'bg-pill-active-bg text-tab-active-foreground forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
-                : 'bg-pill-bg text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground'
+                : 'bg-pill-bg text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground [&>img]:opacity-60 hover:[&>img]:opacity-100 forced-colors:[&>img]:opacity-100'
             )
           : cn(
               // The hit area keeps the strip's full size; the selected pill inside it matches a selected tab.
@@ -272,10 +273,11 @@ export function ActivityBarButton({
       ) : (
         <span
           className={cn(
-            'flex size-7 items-center justify-center rounded-md border border-transparent transition-colors group-focus-visible:ring-1 group-focus-visible:ring-ring forced-colors:group-focus-visible:outline-solid! forced-colors:group-focus-visible:outline-2! forced-colors:group-focus-visible:outline-offset-1! forced-colors:group-focus-visible:outline-[Highlight]!',
+            // Why img only: glyphs follow the button's text color; a plugin's image icon needs opacity to dim.
+            'flex size-7 items-center justify-center rounded-md border border-transparent transition-colors group-focus-visible:ring-1 group-focus-visible:ring-ring forced-colors:group-focus-visible:outline-solid! forced-colors:group-focus-visible:outline-2! forced-colors:group-focus-visible:outline-offset-1! forced-colors:group-focus-visible:outline-[Highlight]! [&>img]:transition-opacity',
             active
               ? 'bg-pill-active-bg forced-colors:border-[Highlight] forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
-              : 'bg-pill-bg group-hover:bg-pill-hover-bg'
+              : 'bg-pill-bg group-hover:bg-pill-hover-bg [&>img]:opacity-60 group-hover:[&>img]:opacity-100 forced-colors:[&>img]:opacity-100'
           )}
         >
           <Icon size={isTop ? 16 : 18} />
