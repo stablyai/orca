@@ -101,7 +101,7 @@ export function clearShellConnectorReturnClaim(owner: ShellConnectorReturnOwner)
 /** Forwards a connector return link only to the newest live document that claimed its source. */
 export function forwardConnectorReturnToShell(link: ConnectorLinkDeepLink): boolean {
   const stack = stacks.get(link.source)
-  const owner = stack?.[stack.length - 1]?.owner
+  const owner = stack?.at(-1)?.owner
   return owner !== undefined && owner.deliver(link)
 }
 
