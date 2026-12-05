@@ -61,6 +61,8 @@ export type NativeChatPromptEditorProps = Omit<
   initialValue: string
   disabled: boolean
   placeholder: string
+  /** Empty hides the drawn hint while the box keeps this `placeholder` as its accessible name. */
+  placeholderText?: string
   /** This chat opens side chats: `/btw ` and `/side ` become the side-chat pill. */
   sideChat?: boolean
   onChange: (input: NativeChatComposerInput) => void

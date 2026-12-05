@@ -22468,6 +22468,7 @@
         "noPty": "No live terminal — toggle back to reconnect.",
         "locked": "Input is held by another device.",
         "placeholder": "Ask anything, @ to mention files, / for commands",
+        "emptyShortcutHint": "{{sendShortcut}} to send, {{lineBreakShortcut}} for a new line",
         "loadingFiles": "Loading files...",
         "noFiles": "No matching files",
         "noBots": "No bots",

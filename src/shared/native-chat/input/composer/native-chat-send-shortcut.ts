@@ -75,6 +75,13 @@ export function matchesNativeChatSendShortcut(
   )
 }
 
+/** The key that breaks the line: Shift+Enter while Enter sends, plain Enter once a chord does. */
+export function nativeChatLineBreakBinding(
+  shortcut: NativeChatSendShortcut
+): 'Enter' | 'Shift+Enter' {
+  return shortcut === 'enter' ? 'Shift+Enter' : 'Enter'
+}
+
 /** A chord send leaves bare Enter to the editor, which turns it into a newline. */
 export function nativeChatPlainEnterInsertsNewline(shortcut: NativeChatSendShortcut): boolean {
   return shortcut !== 'enter'
