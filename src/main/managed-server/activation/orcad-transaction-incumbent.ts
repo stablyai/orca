@@ -48,7 +48,9 @@ export async function stopTransactionIncumbent(
   incumbent: OrcadSlotIdentity,
   lock: OrcadActivationLockControl,
   /** Called when the stop signalled a live process: that incumbent was serving and must be relaunched on rollback. */
-  onSignalled?: () => void
+  onSignalled?: () => void,
+  /** The candidate slot, whose runtime can read owner records if the incumbent's broke. */
+  candidateDir?: string
 ): Promise<{ reason: string; stopMayBeUnderway: boolean } | null> {
   const stopped = await stopOrcadSlot(options, incumbent.remoteDir, false)
   if (stopped === 'stopped') {
@@ -60,7 +62,7 @@ export async function stopTransactionIncumbent(
   // No stop was sent: a slot that died before readiness (or exec) has no PID to agree with (#52171).
   if (
     (stopped === 'unknown' || stopped === 'no-pid') &&
-    (await slotProvenStopped(options, incumbent.remoteDir))
+    (await slotProvenStopped(options, incumbent.remoteDir, candidateDir ? [candidateDir] : []))
   ) {
     return null
   }

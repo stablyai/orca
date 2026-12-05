@@ -25,6 +25,7 @@ import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { readWslOrcadIncumbent } from '../../wsl/orcad/wsl-orcad-incumbent'
 import { emptyOrcadActivationRecord } from './orcad-activation-record'
+import { ORCAD_BUILD_TARGET_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
 let root = ''
@@ -223,5 +224,23 @@ describeOnPosix('stopping an incumbent that is serving after all', () => {
       await stopTransactionIncumbent(options(), oldSlot(), lockControl(), signalled)
     ).toBeNull()
     expect(signalled).not.toHaveBeenCalled()
+  })
+})
+
+// The incumbent's own runtime may be what broke (#52171); the candidate's can read the owner records.
+describeOnPosix('proving a stop when the incumbent runtime cannot start', () => {
+  it('reads the data-root owners through the candidate slot', async () => {
+    // A slot that names a Bun build target but has no runtime exits 78 before reading anything.
+    writeFileSync(join(remoteDir, ORCAD_BUILD_TARGET_FILENAME), 'linux-x64')
+    const candidateDir = join(root, '.orca-remote', 'orcad-0.2.0+new')
+    mkdirSync(candidateDir, { recursive: true })
+    expect(await slotProvenStopped(options(), remoteDir)).toBe(false)
+    expect(await slotProvenStopped(options(), remoteDir, [candidateDir])).toBe(true)
+    expect(
+      await stopTransactionIncumbent(options(), oldSlot(), lockControl(), undefined, candidateDir)
+    ).toBeNull()
+    // A live owner read through the candidate still refuses.
+    writeFileSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME), JSON.stringify({ pid: process.pid }))
+    expect(await slotProvenStopped(options(), remoteDir, [candidateDir])).toBe(false)
   })
 })

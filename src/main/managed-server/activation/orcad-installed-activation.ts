@@ -186,9 +186,15 @@ export async function activateInstalledOrcad(
       stop: () => {
         beginMutating()
         // A stop that signalled a live process proves the incumbent was serving after all.
-        return stopTransactionIncumbent(options, incumbent, lock, () => {
-          leaveStopped = false
-        })
+        return stopTransactionIncumbent(
+          options,
+          incumbent,
+          lock,
+          () => {
+            leaveStopped = false
+          },
+          remoteDir
+        )
       },
       stopMayHaveBeenSent: (unstopped) => unstopped === null || unstopped.stopMayBeUnderway
     })

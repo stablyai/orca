@@ -45,6 +45,8 @@ type IncumbentArgs = {
   slot: OrcadSlotOptions
   /** This desktop's enrolled pairing; null before its first pairing. */
   paired?: PairingOffer | null
+  /** The staged candidate, whose runtime can read owner records if the incumbent's broke (#52171). */
+  candidateVersion?: string
 }
 
 const UNREADABLE: WslOrcadIncumbent = {
@@ -159,7 +161,11 @@ async function stoppedIncumbent(
 ): Promise<WslOrcadIncumbent> {
   const remoteDir = managedOrcadInstallDir(args.context, version)
   // A live data-root owner (e.g. orcad_instance_lock_held) means the incumbent survived its PID record.
-  const provenStopped = (): Promise<boolean> => dependencies.provenStopped(args.slot, remoteDir)
+  const fallback = args.candidateVersion
+    ? [managedOrcadInstallDir(args.context, args.candidateVersion)]
+    : []
+  const provenStopped = (): Promise<boolean> =>
+    dependencies.provenStopped(args.slot, remoteDir, fallback)
   try {
     if (!(await provenStopped())) {
       return UNREADABLE
