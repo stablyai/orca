@@ -20552,6 +20552,7 @@
           "openSettings": "Artifact'ler ayarlarını aç",
           "sharing": "Paylaşılıyor…",
           "sharePublicLink": "Bağlantı oluştur",
+          "shareAnyway": "Yine de paylaş",
           "publishedDescription": "Bu bağlantıya sahip olan herkes paylaşılan dosyayı görüntüleyebilir.",
           "checkingLink": "Mevcut bir bağlantı kontrol ediliyor…",
           "checkFailed": "Mevcut bir bağlantı kontrol edilemedi.",
@@ -21569,7 +21570,11 @@
         "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.15'ten eski. Bu sohbet boşta kaldığında arka plandaki bir alt aracı durdurulabilir ve biten bir arka plan komutu bir sonraki mesajınıza kadar görünmeyebilir. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
         "antigravityUpdated": "Antigravity CLI güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
         "orcaStopReboot": "Bu yanıt sürerken {{machine}} yeniden başlatıldı.",
-        "orcaStopRebootUnnamed": "Bu yanıt sürerken uzak sunucu yeniden başlatıldı."
+        "orcaStopRebootUnnamed": "Bu yanıt sürerken uzak sunucu yeniden başlatıldı.",
+        "compactionTokens": "{{before}} → {{after}} token",
+        "compactionTokensBefore": "{{before}} tokendan",
+        "compactionTokensAfter": "şimdi {{after}} token",
+        "idleCompaction": "Bağlam boştayken sıkıştırıldı"
       },
       "composer": {
         "planMode": "Planla",
@@ -21839,7 +21844,8 @@
         "workedFor": "{{value0}} boyunca çalıştı",
         "interruptedAfter": "{{value0}} sonra kesildi",
         "failedAfter": "{{value0}} sonra başarısız oldu",
-        "toggleDetails": "Tur ayrıntılarını aç/kapat"
+        "toggleDetails": "Tur ayrıntılarını aç/kapat",
+        "compacting": "Bağlam sıkıştırılıyor…"
       },
       "backgroundTasks": {
         "monitoring": "Arka plan görevleri izleniyor",
@@ -22224,6 +22230,11 @@
         "showLess": "Daha az göster"
       },
       "visualUnavailable": "Görselleştirme kullanılamıyor",
+      "visualImageNotFound": "Görsel bulunamadı",
+      "visualImageNotAnImage": "Görsel dosyası değil",
+      "visualImageTooLarge": "Görsel çok büyük",
+      "visualImageUnavailable": "Görsel kullanılamıyor",
+      "visualShareImagesLeftOut": "Bazı görseller paylaşılan kopyaya sığmıyor ve yer tutucu olarak görünecek: {{names}}",
       "visualLoading": "Görselleştirme yükleniyor",
       "visualOpenInNewTab": "Yeni sekmede aç",
       "queuedMessages": {
@@ -23749,7 +23760,7 @@
         "composerSpellcheckSearchSpelling": "yazım denetimi",
         "composerSpellcheckSearchAutocorrect": "otomatik düzeltme",
         "usageLimitContinueTitle": "Kullanım sınırı sıfırlandığında sohbetlere otomatik olarak devam et",
-        "usageLimitContinueCopy": "Sınır sıfırlandığında Orca, “Kaldığın yerden devam et.” mesajını gönderir. Bu ayar, sıfırlama zamanı bilinen tüm sohbetler için geçerlidir.",
+        "usageLimitContinueCopy": "Sınır sıfırlandığında Orca, “Continue where you left off. Retry with the same models you were using, including for subagents.” mesajını gönderir. Bu ayar, sıfırlama zamanı bilinen tüm sohbetler için geçerlidir.",
         "usageLimitContinueSearchLimit": "kullanım sınırı",
         "usageLimitContinueSearchReset": "sıfırla",
         "usageLimitContinueToggleLabel": "Kullanım sınırı sıfırlandığında sohbete devam etme özelliğini aç veya kapat",
