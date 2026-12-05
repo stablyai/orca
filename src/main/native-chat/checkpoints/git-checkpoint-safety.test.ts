@@ -5,6 +5,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
 import { captureGitCheckpoint } from './git-checkpoint-capture'
+import { selectCleanDirectoryTargets } from './git-checkpoint-clean-discovery'
 import { resolveContainedHostTarget } from './git-checkpoint-file-identity'
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
@@ -355,18 +356,31 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     const rawBlobOid = await git(repo, ['hash-object', '--no-filters', 'asset.bin'])
     await expect(git(repo, ['cat-file', '-e', rawBlobOid])).rejects.toThrow()
 
-    // Also test restore when live .gitattributes was edited during the turn to mark everything LFS!
-    await writeFile(path.join(repo, '.gitattributes'), '* filter=lfs\n', 'utf8')
-
+    // Restore to Turn 1: non-LFS tracked edits and non-LFS untracked files in mixed dirs are cleaned while LFS files stay intact
     const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23200-restore')
     expect(await restoreGitCheckpoint({ cwd: repo }, ref1, { backup })).toBe(true)
     await backup.cleanup()
 
-    // Non-LFS files (including -filter override and .gitattributes) are restored to Turn 1
     expect(await readFile(path.join(repo, 'code.ts'), 'utf8')).toBe('export const v = 2\n')
     expect(await readFile(path.join(repo, 'sub', 'override.bin'), 'utf8')).toBe('ov-v2\n')
     expect(await readFile(path.join(repo, '.gitattributes'), 'utf8')).toBe('*.bin filter=lfs\n')
     expect(await pathExists(path.join(repo, 'mixed-dir', 'after.txt'))).toBe(false)
+
+    // Also verify tracked non-LFS files still restore when live .gitattributes was edited to `* filter=lfs`
+    await writeFile(path.join(repo, 'code.ts'), 'export const v = 4\n', 'utf8')
+    await writeFile(path.join(repo, 'sub', 'override.bin'), 'ov-v4\n', 'utf8')
+    await writeFile(path.join(repo, '.gitattributes'), '* filter=lfs\n', 'utf8')
+    const starBackup = await RawWorkspaceBackup.create(
+      path.join(repo, '.git'),
+      'sta23200-restore-star'
+    )
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref1, { backup: starBackup })).toBe(true)
+    await starBackup.cleanup()
+
+    // Non-LFS tracked files (including -filter override and .gitattributes) are restored to Turn 1
+    expect(await readFile(path.join(repo, 'code.ts'), 'utf8')).toBe('export const v = 2\n')
+    expect(await readFile(path.join(repo, 'sub', 'override.bin'), 'utf8')).toBe('ov-v2\n')
+    expect(await readFile(path.join(repo, '.gitattributes'), 'utf8')).toBe('*.bin filter=lfs\n')
 
     // All LFS-filtered files (tracked, untracked, mixed dir, lfs-only dir) are preserved intact!
     expect(await readFile(path.join(repo, 'asset.bin'), 'utf8')).toBe('lfs-v4-final-payload\n')
@@ -418,5 +432,259 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     expect(await readFile(path.join(repo, '.gitattributes'), 'utf8')).toBe('* filter=lfs\n')
     expect(await readFile(path.join(repo, 'a.ts'), 'utf8')).toBe('v2-turn1\n')
     expect(await readFile(filterLogPath, 'utf8')).toBe('')
+  })
+
+  it('STA-23280: preserves untracked live-LFS payloads across tracked, untracked, hidden-by-gitignore, and reverse .gitattributes transitions', async () => {
+    const repo = await createTempRepo()
+    const { filterLogPath } = await installMockLfsFilter(repo)
+    await writeFile(path.join(repo, '.gitattributes'), '*.dat filter=lfs\n', 'utf8')
+    await writeFile(path.join(repo, '.gitignore'), '', 'utf8')
+    await writeFile(path.join(repo, 'code.ts'), 'v1\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'init'])
+    await writeFile(filterLogPath, '', 'utf8')
+
+    const ref = 'refs/orca/checkpoints/sta23280/t1'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+
+    // Live workspace adds *.bin LFS rule, hides hidden.bin behind tracked .gitignore, adds untracked subdir .gitattributes, and creates payloads
+    await writeFile(
+      path.join(repo, '.gitattributes'),
+      '*.dat filter=lfs\n*.bin filter=lfs\n',
+      'utf8'
+    )
+    await writeFile(path.join(repo, '.gitignore'), 'hidden.bin\n', 'utf8')
+    await writeFile(path.join(repo, 'payload.bin'), 'top-level-live-lfs\n', 'utf8')
+    await writeFile(path.join(repo, 'hidden.bin'), 'gitignore-hidden-live-lfs\n', 'utf8')
+    await mkdir(path.join(repo, 'mixed'), { recursive: true })
+    await writeFile(path.join(repo, 'mixed', 'payload.bin'), 'mixed-live-lfs\n', 'utf8')
+    await writeFile(path.join(repo, 'mixed', 'extra.txt'), 'remove-me\n', 'utf8')
+    await mkdir(path.join(repo, 'sub-attr'), { recursive: true })
+    await writeFile(path.join(repo, 'sub-attr', '.gitattributes'), '* filter=lfs\n', 'utf8')
+    await writeFile(path.join(repo, 'sub-attr', 'sub-payload.raw'), 'sub-live-lfs\n', 'utf8')
+
+    const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23280-live')
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup })).toBe(true)
+    await backup.cleanup()
+
+    expect(await readFile(path.join(repo, '.gitattributes'), 'utf8')).toBe('*.dat filter=lfs\n')
+    expect(await readFile(path.join(repo, 'payload.bin'), 'utf8')).toBe('top-level-live-lfs\n')
+    expect(await readFile(path.join(repo, 'hidden.bin'), 'utf8')).toBe(
+      'gitignore-hidden-live-lfs\n'
+    )
+    expect(await readFile(path.join(repo, 'mixed', 'payload.bin'), 'utf8')).toBe('mixed-live-lfs\n')
+    expect(await pathExists(path.join(repo, 'mixed', 'extra.txt'))).toBe(false)
+    expect(await pathExists(path.join(repo, 'sub-attr', '.gitattributes'))).toBe(false)
+    expect(await readFile(path.join(repo, 'sub-attr', 'sub-payload.raw'), 'utf8')).toBe(
+      'sub-live-lfs\n'
+    )
+
+    // Reverse transition (live removes checkpoint's *.dat rule) + .git/info/attributes + no-backup path all preserve LFS payloads
+    await writeFile(path.join(repo, '.gitattributes'), '', 'utf8')
+    await writeFile(path.join(repo, 'checkpoint-lfs.dat'), 'checkpoint-rule-lfs\n', 'utf8')
+    await writeFile(path.join(repo, '.git', 'info', 'attributes'), '*.info filter=lfs\n', 'utf8')
+    await writeFile(path.join(repo, 'info-lfs.info'), 'info-rule-lfs\n', 'utf8')
+    await writeFile(path.join(repo, 'ordinary.txt'), 'remove-no-backup\n', 'utf8')
+
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref)).toBe(true)
+    expect(await readFile(path.join(repo, 'checkpoint-lfs.dat'), 'utf8')).toBe(
+      'checkpoint-rule-lfs\n'
+    )
+    expect(await readFile(path.join(repo, 'info-lfs.info'), 'utf8')).toBe('info-rule-lfs\n')
+    expect(await pathExists(path.join(repo, 'ordinary.txt'))).toBe(false)
+
+    // Root `[attr]live-lfs filter=lfs` macro combined with an ignored nested `macro-sub/.gitattributes` applying `*.mbin live-lfs`
+    await writeFile(path.join(repo, '.gitattributes'), '[attr]live-lfs filter=lfs\n', 'utf8')
+    await writeFile(path.join(repo, '.gitignore'), 'macro-sub/\n', 'utf8')
+    await mkdir(path.join(repo, 'macro-sub'), { recursive: true })
+    await writeFile(path.join(repo, 'macro-sub', '.gitattributes'), '*.mbin live-lfs\n', 'utf8')
+    await writeFile(path.join(repo, 'macro-sub', 'asset.mbin'), 'macro-nested-lfs\n', 'utf8')
+    await writeFile(path.join(repo, 'macro-sub', 'drop.txt'), 'macro-drop\n', 'utf8')
+
+    const macroBackup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23280-macro')
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup: macroBackup })).toBe(true)
+    await macroBackup.cleanup()
+
+    expect(await readFile(path.join(repo, 'macro-sub', 'asset.mbin'), 'utf8')).toBe(
+      'macro-nested-lfs\n'
+    )
+    expect(await pathExists(path.join(repo, 'macro-sub', 'drop.txt'))).toBe(false)
+    expect(await readFile(filterLogPath, 'utf8')).toBe('')
+  })
+
+  it('STA-23280: preserves untracked LFS files from both tracked and wholly untracked subdirectory workspaces', async () => {
+    const repo = await createTempRepo()
+    const { filterLogPath } = await installMockLfsFilter(repo)
+    await writeFile(path.join(repo, '.gitattributes'), '*.rootbin filter=lfs\n', 'utf8')
+    await mkdir(path.join(repo, 'packages', 'app'), { recursive: true })
+    await writeFile(path.join(repo, 'packages', 'app', '.gitattributes'), '', 'utf8')
+    await writeFile(path.join(repo, 'packages', 'app', '.gitignore'), '', 'utf8')
+    await writeFile(path.join(repo, 'packages', 'app', 'index.ts'), 'v1\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'init'])
+    await writeFile(filterLogPath, '', 'utf8')
+
+    // Case 1: tracked subdirectory workspace (`cwdPrefix = packages/app/`) with tracked .gitattributes + .gitignore transition
+    const appCwd = path.join(repo, 'packages', 'app')
+    const appRef = 'refs/orca/checkpoints/sta23280/subdir-tracked'
+    await captureGitCheckpoint({ cwd: appCwd }, appRef)
+
+    await writeFile(path.join(appCwd, '.gitattributes'), '*.localbin filter=lfs\n', 'utf8')
+    await writeFile(path.join(appCwd, '.gitignore'), 'hidden.localbin\n', 'utf8')
+    await writeFile(path.join(appCwd, 'hidden.localbin'), 'keep-hidden-subdir\n', 'utf8')
+    await writeFile(path.join(appCwd, 'root-match.rootbin'), 'keep-root-rule\n', 'utf8')
+    await writeFile(path.join(appCwd, 'drop.txt'), 'remove-subdir\n', 'utf8')
+
+    const appBackup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23280-sub-app')
+    expect(await restoreGitCheckpoint({ cwd: appCwd }, appRef, { backup: appBackup })).toBe(true)
+    await appBackup.cleanup()
+
+    expect(await readFile(path.join(appCwd, 'hidden.localbin'), 'utf8')).toBe(
+      'keep-hidden-subdir\n'
+    )
+    expect(await readFile(path.join(appCwd, 'root-match.rootbin'), 'utf8')).toBe('keep-root-rule\n')
+    expect(await pathExists(path.join(appCwd, 'drop.txt'))).toBe(false)
+
+    // Case 2: wholly untracked subdirectory workspace where `git clean -fdn` emits `./x` without a trailing slash
+    const pkgCwd = path.join(repo, 'pkg')
+    await mkdir(pkgCwd, { recursive: true })
+    const pkgRef = 'refs/orca/checkpoints/sta23280/subdir-untracked'
+    await captureGitCheckpoint({ cwd: pkgCwd }, pkgRef)
+
+    await mkdir(path.join(pkgCwd, 'x'), { recursive: true })
+    await writeFile(path.join(pkgCwd, 'a.rootbin'), 'keep-a\n', 'utf8')
+    await writeFile(path.join(pkgCwd, 'b.txt'), 'drop-b\n', 'utf8')
+    await writeFile(path.join(pkgCwd, 'x', 'keep.rootbin'), 'keep-nested\n', 'utf8')
+    await writeFile(path.join(pkgCwd, 'x', 'drop.txt'), 'drop-nested\n', 'utf8')
+
+    const pkgBackup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23280-sub-pkg')
+    expect(await restoreGitCheckpoint({ cwd: pkgCwd }, pkgRef, { backup: pkgBackup })).toBe(true)
+    await pkgBackup.cleanup()
+
+    expect(await readFile(path.join(pkgCwd, 'a.rootbin'), 'utf8')).toBe('keep-a\n')
+    expect(await pathExists(path.join(pkgCwd, 'b.txt'))).toBe(false)
+    expect(await readFile(path.join(pkgCwd, 'x', 'keep.rootbin'), 'utf8')).toBe('keep-nested\n')
+    expect(await pathExists(path.join(pkgCwd, 'x', 'drop.txt'))).toBe(false)
+
+    // Same wholly untracked subdirectory check without backup object
+    await writeFile(path.join(pkgCwd, 'x', 'drop2.txt'), 'drop-no-backup\n', 'utf8')
+    expect(await restoreGitCheckpoint({ cwd: pkgCwd }, pkgRef)).toBe(true)
+    expect(await readFile(path.join(pkgCwd, 'x', 'keep.rootbin'), 'utf8')).toBe('keep-nested\n')
+    expect(await pathExists(path.join(pkgCwd, 'x', 'drop2.txt'))).toBe(false)
+    expect(await readFile(filterLogPath, 'utf8')).toBe('')
+  })
+
+  it.skipIf(process.platform !== 'linux')(
+    'STA-23280: case-variant .GitAttributes beside live .gitattributes on case-sensitive FS does not clobber live LFS rules',
+    async () => {
+      const repo = await createTempRepo()
+      await installMockLfsFilter(repo)
+      await writeFile(path.join(repo, '.gitattributes'), '', 'utf8')
+      await writeFile(path.join(repo, '.gitignore'), '', 'utf8')
+      await git(repo, ['add', '.'])
+      await git(repo, ['commit', '-m', 'init'])
+
+      const ref = 'refs/orca/checkpoints/sta23280/case-variant'
+      await captureGitCheckpoint({ cwd: repo }, ref)
+
+      await writeFile(path.join(repo, '.gitattributes'), '* filter=lfs\n', 'utf8')
+      await writeFile(path.join(repo, '.GitAttributes'), 'lfs-payload-named-case-variant\n', 'utf8')
+      await writeFile(path.join(repo, '.gitignore'), 'hidden.bin\n', 'utf8')
+      await writeFile(path.join(repo, 'hidden.bin'), 'keep-case-sensitive\n', 'utf8')
+
+      const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23280-case')
+      expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup })).toBe(true)
+      await backup.cleanup()
+
+      expect(await readFile(path.join(repo, 'hidden.bin'), 'utf8')).toBe('keep-case-sensitive\n')
+      // On case-sensitive Linux, `.GitAttributes` is an ordinary file matched by `* filter=lfs` and must be preserved.
+      expect(await readFile(path.join(repo, '.GitAttributes'), 'utf8')).toBe(
+        'lfs-payload-named-case-variant\n'
+      )
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'STA-23280: WSL preflight carries live LFS protections through restore without deleting live-LFS payloads',
+    async () => {
+      const repo = await createTempRepo()
+      await installMockLfsFilter(repo)
+      await writeFile(path.join(repo, '.gitattributes'), '', 'utf8')
+      await git(repo, ['add', '.'])
+      await git(repo, ['commit', '-m', 'init'])
+
+      const ref = 'refs/orca/checkpoints/sta23280/wsl'
+      await captureGitCheckpoint({ cwd: repo }, ref)
+
+      await writeFile(path.join(repo, '.gitattributes'), '*.bin filter=lfs\n', 'utf8')
+      await writeFile(path.join(repo, 'wsl-payload.bin'), 'keep-on-wsl\n', 'utf8')
+      await mkdir(path.join(repo, 'wsl-mixed'), { recursive: true })
+      await writeFile(path.join(repo, 'wsl-mixed', 'keep.bin'), 'keep-mixed-wsl\n', 'utf8')
+      await writeFile(path.join(repo, 'wsl-mixed', 'drop.txt'), 'drop-mixed-wsl\n', 'utf8')
+
+      const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23280-wsl')
+      expect(await restoreGitCheckpoint({ cwd: repo, wslDistro: 'Ubuntu' }, ref, { backup })).toBe(
+        true
+      )
+      await backup.cleanup()
+
+      expect(await readFile(path.join(repo, 'wsl-payload.bin'), 'utf8')).toBe('keep-on-wsl\n')
+      expect(await readFile(path.join(repo, 'wsl-mixed', 'keep.bin'), 'utf8')).toBe(
+        'keep-mixed-wsl\n'
+      )
+      expect(await pathExists(path.join(repo, 'wsl-mixed', 'drop.txt'))).toBe(false)
+    }
+  )
+
+  it('STA-23283: selects mixed-LFS directory clean targets linearly with exact prefix boundaries', () => {
+    const dirCandidates: string[] = ['plain/', 'plain-2/', 'lfs-only/', 'deep/']
+    const dirFiles: string[] = [
+      'plain/a.txt',
+      'plain-2/b.txt',
+      'lfs-only/only.bin',
+      'deep/a/b/c/keep.bin',
+      'deep/a/b/c/drop.txt',
+      'deep/top-drop.txt'
+    ]
+    const protectedFiles = new Set<string>(['lfs-only/only.bin', 'deep/a/b/c/keep.bin'])
+
+    const mixedCount = 7500
+    for (let i = 0; i < mixedCount; i++) {
+      const dir = i === 0 ? './dir-0/' : `dir-${i}/`
+      dirCandidates.push(dir)
+      const keep = `dir-${i}/keep.bin`
+      const drop = `dir-${i}/drop.txt`
+      dirFiles.push(keep, drop)
+      protectedFiles.add(keep)
+    }
+    // Common-prefix trap: `dir-1` vs `dir-10` and `prefix/` (non-mixed) vs `prefix-mixed/` (mixed)
+    dirCandidates.push('prefix/', 'prefix-mixed//')
+    dirFiles.push('prefix/ok.txt', 'prefix-mixed/keep.bin', 'prefix-mixed/drop.txt')
+    protectedFiles.add('prefix-mixed/keep.bin')
+
+    const { wholeDirs, mixedFiles } = selectCleanDirectoryTargets(
+      dirCandidates,
+      dirFiles,
+      protectedFiles
+    )
+
+    expect(wholeDirs).toEqual(['plain/', 'plain-2/', 'prefix/'])
+    expect(mixedFiles).toHaveLength(mixedCount + 3)
+    expect(mixedFiles[0]).toBe('deep/a/b/c/drop.txt')
+    expect(mixedFiles[1]).toBe('deep/top-drop.txt')
+    expect(mixedFiles[2]).toBe('dir-0/drop.txt')
+    expect(mixedFiles.at(-1)).toBe('prefix-mixed/drop.txt')
+    expect(mixedFiles.some((file) => protectedFiles.has(file))).toBe(false)
+
+    // Root `./` candidate with protected files must never emit `./` or sibling dirs as whole removable directories
+    const rootResult = selectCleanDirectoryTargets(
+      ['./', 'plain/'],
+      ['a.bin', 'b.txt', 'x/keep.bin', 'x/drop.txt', 'plain/ok.txt'],
+      new Set(['a.bin', 'x/keep.bin'])
+    )
+    expect(rootResult).toEqual({
+      wholeDirs: [],
+      mixedFiles: ['b.txt', 'x/drop.txt', 'plain/ok.txt']
+    })
   })
 })

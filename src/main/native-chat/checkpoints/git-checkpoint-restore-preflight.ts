@@ -13,7 +13,7 @@ import {
 } from './git-checkpoint-path-containment'
 import type { ApprovedDirectorySnapshot } from './git-checkpoint-raw-backup'
 import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
-import { discoverCleanTargetsPreservingLfs } from './git-checkpoint-restore-clean'
+import { discoverCleanTargetsPreservingLfs } from './git-checkpoint-clean-discovery'
 import {
   listCheckpointGitlinkPaths,
   listPopulatedSubmodules
@@ -267,8 +267,8 @@ export async function preflightWslCleanPaths(
   wslDistro: string,
   lfsFilters: readonly string[],
   protectedLfsPaths?: Set<string>
-): Promise<void> {
-  await discoverCleanTargetsPreservingLfs({
+): Promise<string[]> {
+  const { attrPaths } = await discoverCleanTargetsPreservingLfs({
     target,
     longPaths,
     env,
@@ -277,6 +277,7 @@ export async function preflightWslCleanPaths(
     ...(protectedLfsPaths ? { protectedLfsPaths } : {}),
     validateHostPaths: true
   })
+  return attrPaths
 }
 
 /** Preflight every expected submodule checkpoint ref and WSL path safety before mutating any parent files. */

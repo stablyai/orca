@@ -7,6 +7,11 @@ export function isGitAttributesPath(relPath: string): boolean {
   return relPath === '.gitattributes' || relPath.endsWith('/.gitattributes')
 }
 
+export function isCaseVariantGitAttributesPath(relPath: string): boolean {
+  const lower = relPath.toLowerCase()
+  return lower === '.gitattributes' || lower.endsWith('/.gitattributes')
+}
+
 /** Extract configured filter names for `lfs` or any custom filter whose clean/process command invokes Git LFS. */
 export function listLfsFilterNames(configStdout: string): string[] {
   const names = new Set<string>()
