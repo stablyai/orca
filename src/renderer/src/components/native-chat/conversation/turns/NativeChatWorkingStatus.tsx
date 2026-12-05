@@ -98,7 +98,7 @@ export function NativeChatWorkingStatus({
   // `tabular-nums`: the live clock reflows its own label every second otherwise.
   const className = cn(
     'flex min-h-8 items-center gap-1 text-sm text-chat-foreground-faint tabular-nums',
-    !actions && (compactionBelow ? '-mb-2' : 'border-b border-border')
+    !actions && (compactionBelow ? '-mb-2' : 'border-b border-border/60')
   )
   const caret =
     workedSeconds != null && onToggleExpanded ? (
@@ -161,7 +161,7 @@ export function NativeChatWorkingStatus({
     <div
       className={cn(
         'flex min-h-8 items-center gap-2',
-        compactionBelow ? '-mb-2' : 'border-b border-border'
+        compactionBelow ? '-mb-2' : 'border-b border-border/60'
       )}
     >
       <div className="min-w-0 flex-1">{line}</div>

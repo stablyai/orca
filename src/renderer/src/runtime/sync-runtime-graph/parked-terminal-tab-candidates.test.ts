@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import type { AppState } from '@/store/types'
+import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import {
   collectLiveUnmountedTerminalTabs,
   indexTerminalTabIdsByPtyId,
@@ -25,6 +26,21 @@ describe('parked-terminal-tab-candidates', () => {
     expect(index.has('tab-dup')).toBe(false)
     // WeakMap cache returns the same index for the same source identity.
     expect(indexUniqueTerminalTabsById(tabsByWorktree)).toBe(index)
+  })
+
+  it("leaves a viewed person's tabs out, so theirs never shadow or join this window's", () => {
+    const own = makeTab({ id: 'tab-1', worktreeId: 'wt-1' })
+    const viewedKey = personWorkspaceKey({
+      folderWorkspaceId: 'home',
+      botId: 'bot-1',
+      accountId: 'acct-1'
+    })
+    const theirs = makeTab({ id: 'tab-1', worktreeId: viewedKey })
+    const theirOnly = makeTab({ id: 'tab-theirs', worktreeId: viewedKey })
+
+    const index = indexUniqueTerminalTabsById({ 'wt-1': [own], [viewedKey]: [theirs, theirOnly] })
+    expect(index.get('tab-1')).toEqual({ worktreeId: 'wt-1', tab: own })
+    expect(index.has('tab-theirs')).toBe(false)
   })
 
   it('indexes terminal tab ids by saved ptyId and collects only matching non-ambiguous tabs', () => {

@@ -5,14 +5,14 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { readAgentInventoryForTarget } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { runtimeHostPlatform } from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
 import {
   agentSessionInstallCommand,
   agentSessionSignInCommand,
-  agentSessionSignInDisplayCommand,
-  agentSessionSignInEnv
+  agentSessionSignInDisplayCommand
 } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isAgentSessionSetupFailureKind } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
@@ -31,6 +31,7 @@ import { openAgentSettingsAction } from '@/components/settings/navigation/open-a
 import { useNativeChatAgySignIn } from './native-chat-agy-sign-in'
 import { useNativeChatUnresolvedFailureRows } from './use-native-chat-unresolved-failure-rows'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { useNativeChatTerminalSignIn } from './native-chat-terminal-sign-in'
 
 const SIGN_IN_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'notSignedIn',
@@ -135,6 +136,7 @@ export function nativeChatSetupAction(
 
 type NativeChatHostSetupInput = {
   agent: string
+  sessionId: string
   target: RuntimeClientTarget
   worktreeId: string | null
   groupId?: string
@@ -183,7 +185,7 @@ function useNativeChatSignIn(
   const shell = useAppStoreWithHostStatuses((s, statuses) => {
     const status =
       input.target.kind === 'environment'
-        ? lastVerifiedRuntimeStatus(statuses.get(input.target.environmentId))
+        ? lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, input.target.environmentId))
         : null
     const platform = input.target.kind === 'local' ? getRendererAppPlatform() : status?.hostPlatform
     if (!platform) {
@@ -225,18 +227,7 @@ function useNativeChatSignIn(
   }
   const command = agentSessionSignInCommand(input.agent, signInOptions)
   const displayCommand = agentSessionSignInDisplayCommand(input.agent, signInOptions)
-  const { agent } = input
-  const viaTerminal = useMemo(
-    () =>
-      command && terminal
-        ? {
-            signingIn: terminal.opening,
-            signIn: () => void terminal.open(command, agentSessionSignInEnv(agent)),
-            loginCommand: displayCommand ?? command
-          }
-        : null,
-    [agent, command, displayCommand, terminal]
-  )
+  const viaTerminal = useNativeChatTerminalSignIn(input, terminal, command, displayCommand)
   // A managed account owns sign-in: a terminal login after it succeeds would sign in another account.
   return accountId ? managed : (antigravity ?? viaTerminal)
 }

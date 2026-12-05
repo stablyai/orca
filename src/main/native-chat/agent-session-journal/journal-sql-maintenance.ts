@@ -41,6 +41,7 @@ import {
   type JournalDomainImportDiscard
 } from './journal-domain-import-discard'
 import { discardForgottenJournalChatPage } from './journal-forgotten-chats'
+import { applyRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
 import { installAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
 import { storedAgentSessionBackground } from '../../runtime/agent-session/records/agent-session-tab-table'
 import type { JournalSqlStoredRecords } from './journal-sql-database-read'
@@ -213,8 +214,13 @@ export function applyJournalSqlMaintenance(
       return journalDomainImportState(db, operation.sessionId)
     case 'import-discard':
       return discardJournalDomainImportPage(db, operation.sessionId)
-    case 'chat-discard':
-      return discardForgottenJournalChatPage(db, operation.sessionId)
+    case 'chat-discard': {
+      const result = discardForgottenJournalChatPage(db, operation.sessionId)
+      if (result.discarded) {
+        applyRewindCheckpointStorage(db, { kind: 'mark-deleting', sessionId: operation.sessionId })
+      }
+      return result
+    }
     case 'connector-replies-fill':
       return fillJournalConnectorReplies(db, operation.fills, operation.now) > 0
     case 'connector-replies-sent':

@@ -7,20 +7,15 @@ import type { AgentLaunchPreferences } from '../../../../../../../../shared/agen
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import { executeAgentLaunch } from '../../../../../../../agent-launch/agent-launch-executor'
-import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { WORKER_START_VOCABULARY } from '../../../structured-workers/orchestration-worker-start-mode'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { tearDownFailedWorkerStart } from '../readiness/failed-worker-start-teardown'
 import type { WorkerStartInput } from '../worker-start-input'
-import {
-  createExistingWorktreeWorkerTerminal,
-  createStructuredWorkerSessionForWorktree,
-  type WorkerEffect,
-  type WorkerSetupReceipt
-} from './worker-placement-topology'
+import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
 import { createWorkerWorktree, type WorkerWorktreeCreationTarget } from './worker-worktree-creation'
+import { workerSurfaceFactory, type WorkerStructuredSession } from './worker-surface-factory'
 import type { ReopenedWorker, WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import {
   structuredWorkerLaunchReceipt,
@@ -31,7 +26,6 @@ import { resolveWorkerPlacementStartupPrompt } from '../launch/windows-worker-st
 
 /** Name only the two required fields so untyped worktree accessors cannot introduce any into unions. */
 type PlacedWorktree = { id: string; repoId: string }
-type WorkerStructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>>
 
 export type WorkerAgentPlacement = {
   /** The mode that actually ran; a created worktree can settle it later than the caller could. */
@@ -259,74 +253,12 @@ function launchedWorkerReceipt(
   return receipt
 }
 
-/** Create worker-specific background chat/redrive/mailbox or worker-task terminal without moving the sidebar. */
-function workerSurfaceFactory(
-  args: WorkerAgentPlacementArgs,
-  agent: TuiAgent,
-  onTerminalCreation: (terminal: RuntimeTerminalCreate) => void,
-  onStructuredSession: (session: WorkerStructuredSession) => void,
-  startupPrompt: string | undefined,
-  onStartupPromptCarry: ((carried: boolean) => void) | undefined
-): AgentLaunchSurfaceFactory {
-  const recordSurfaceStage = (worktreeId: string): void => {
-    args.db.recordWorkerStage({
-      dispatchId: args.dispatchId,
-      stage: 'terminal_creating',
-      worktreeId,
-      effects: args.effects
-    })
+const requireResolved = <T>(value: T | undefined, label: string): T => {
+  if (!value) {
+    throw new Error(`Worker topology did not resolve ${label}.`)
   }
-  return {
-    createStructuredSession: async ({ worktreeId }) => {
-      recordSurfaceStage(worktreeId)
-      const session = await createStructuredWorkerSessionForWorktree({
-        runtime: args.runtime,
-        worktreeId,
-        agent,
-        dispatchId: args.dispatchId,
-        parentPermission: args.parentPermission,
-        ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
-        effects: args.effects
-      })
-      onStructuredSession(session)
-      return {
-        sessionId: session.identity.sessionId,
-        handle: session.identity.handle,
-        fence: session.fence
-      }
-    },
-    createTerminalAgent: async ({ worktreeId }) => {
-      recordSurfaceStage(worktreeId)
-      const terminal = await createExistingWorktreeWorkerTerminal({
-        runtime: args.runtime,
-        worktreeId,
-        agent,
-        ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
-        ...(startupPrompt ? { startupPrompt } : {}),
-        ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
-        taskId: args.taskId,
-        effects: args.effects
-      })
-      onTerminalCreation(terminal)
-      return {
-        handle: terminal.handle,
-        terminalCreation: terminal,
-        ...(terminal.warning ? { warning: terminal.warning } : {})
-      }
-    }
-  }
+  return value
 }
-
-function requirePlacement<T>(placement: T | undefined): T {
-  if (!placement) {
-    throw new Error('Worker topology did not resolve a placement.')
-  }
-  return placement
-}
-
-function requireAgent(agent: TuiAgent | undefined): TuiAgent {
-  if (!agent) {
-    throw new Error('Worker topology did not resolve an agent.')
-  }
-  return agent
-}
+const requirePlacement = <T>(placement: T | undefined): T =>
+  requireResolved(placement, 'a placement')
+const requireAgent = (agent: TuiAgent | undefined): TuiAgent => requireResolved(agent, 'an agent')

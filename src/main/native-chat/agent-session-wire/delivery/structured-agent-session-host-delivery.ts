@@ -36,7 +36,8 @@ import { structuredAgentSessionImmediatePermission } from '../options/structured
 import {
   createStructuredAgentSessionOutgrownRetirement,
   retireStructuredAgentSessionChildOnOtherAccount,
-  retainedStructuredAgentSessionWork
+  retainedStructuredAgentSessionWork,
+  structuredAgentSessionChildOnOtherAccount
 } from './structured-agent-session-outgrown-retirement'
 import { closeWhatTheUserClosed } from '../structured-agent-session-user-closed-sends'
 import { recoverStructuredAgentSessionKeptOpen } from '../host/structured-agent-session-kept-at-open'
@@ -102,6 +103,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     | 'publishGenerationEnded'
     | 'subscribers'
   >
+  captureTurnBaseline?: StructuredAgentSessionDeliveryLoopDeps['captureTurnBaseline']
 }): StructuredAgentSessionConversationDelivery {
   const { deps, sessions, runtimeState } = input
   const { acquireAborts, deliveryOrder, startFlights, reconcileLeases } = runtimeState
@@ -147,6 +149,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     startProviderChild: input.startProviderChild,
     stopPermissionTransitionChild: (sessionId) => input.stopAgent(sessionId, { cause: 'evict' }),
     retireOutgrownChild,
+    childOnOtherAccount: (sessionId) =>
+      structuredAgentSessionChildOnOtherAccount(deps, sessions, sessionId),
     // A claimed pick still resolving its account parks delivery like a pending switch; it wakes it.
     commitPendingProviderSwitch: async (sessionId) => {
       const session = sessions.get(sessionId)
@@ -169,6 +173,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     conversationFence: (id) => structuredAgentSessionConversationFence(deps.store, id),
     closeWhatTheUserClosed: (sessionId) => closeWhatTheUserClosed(deps, sessions, sessionId),
     turnContext: deps.turnContext,
+    ...(input.captureTurnBaseline ? { captureTurnBaseline: input.captureTurnBaseline } : {}),
     failureTextContext: async (sessionId) =>
       readStructuredAgentSessionFailureWordsContext(
         deps.store.getConversation(sessionId),

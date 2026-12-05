@@ -173,7 +173,7 @@ function idleChatHost(journal: Promise<unknown>, settled: Promise<SendSettled>) 
 
 function chatsOn(host: unknown) {
   return botChatSessions({
-    bots: { list: () => [bot], setChatSession: async () => bot },
+    bots: { list: () => [bot], setHome: async () => bot },
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Chat send reads only getConversation, requireWritableRecord, send and waitForSendSettlement
     host: async () => host as BotChatHost,
     createChat: async () => {},

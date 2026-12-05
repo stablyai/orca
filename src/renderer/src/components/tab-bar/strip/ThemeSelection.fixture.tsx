@@ -1,4 +1,4 @@
-import { Files, GitBranch, LayoutGrid } from 'lucide-react'
+import { Files, GitBranch, House, LayoutGrid, MessagesSquare } from 'lucide-react'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import {
   makeRepo,
@@ -12,7 +12,7 @@ import type { CSSProperties } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { TooltipProvider } from '../../ui/tooltip'
 import { ActivityBarButton } from '../../right-sidebar/activity-bar/activity-bar-buttons'
-import { ACTIVE_TAB_INDICATOR_CLASSES, getTabRootStateClasses } from './drop-indicator'
+import { getTabRootStateClasses } from './drop-indicator'
 
 type ThemeVariables = CSSProperties & Record<`--${string}`, string>
 
@@ -62,19 +62,45 @@ function SelectionPreview({ palette }: { palette?: ThemeVariables }): React.JSX.
   return (
     <TooltipProvider>
       <div style={palette} className="bg-background p-4 text-foreground">
-        <div className="mb-4 flex items-center justify-between border-b border-border">
-          <div className="flex h-10 bg-card">
+        <div className="mb-4 flex items-center justify-between border-b border-strip-border">
+          <div className="flex h-(--workspace-tab-row-height) items-center gap-tab-strip-gap bg-tab-bar px-tab-strip-inset">
             <div
-              className={`relative flex items-center px-4 text-xs ${getTabRootStateClasses(true)}`}
+              className={`relative flex h-pill items-center px-3 text-xs ${getTabRootStateClasses(true)}`}
             >
               Greeting
-              <span className={ACTIVE_TAB_INDICATOR_CLASSES} />
             </div>
-            <div className={`flex items-center px-4 text-xs ${getTabRootStateClasses(false)}`}>
+            <div
+              className={`flex h-pill items-center px-3 text-xs ${getTabRootStateClasses(false)}`}
+            >
               main.go
             </div>
           </div>
-          <div className="flex bg-sidebar">
+          <div className="flex items-center gap-0.5 bg-sidebar">
+            {/* Bot-page labeled pills, which take the same selected and inactive tab fills. */}
+            <ActivityBarButton
+              item={{
+                id: 'bot-activity',
+                icon: House,
+                title: 'Home',
+                shortcut: '',
+                labeledTab: true
+              }}
+              active
+              onClick={() => {}}
+              layout="top"
+            />
+            <ActivityBarButton
+              item={{
+                id: 'bot-chats',
+                icon: MessagesSquare,
+                title: 'Chats',
+                shortcut: '',
+                labeledTab: true
+              }}
+              active={false}
+              onClick={() => {}}
+              layout="top"
+            />
             <ActivityBarButton
               item={{ id: 'explorer', icon: Files, title: 'Files', shortcut: '' }}
               active
@@ -132,7 +158,7 @@ const store: Partial<AppState> = {
   ptyIdsByTabId: { [activeTab.id]: [activeTab.ptyId], [idleTab.id]: [idleTab.ptyId] }
 }
 
-// A plugin theme with accent tokens: the active tool and tab lines take --tab-active-indicator.
+// A plugin theme with accent tokens: pill tabs and the activity bar's selected pills both derive from the theme.
 export const pluginAccents = defineFixture({
   width: 760,
   store,

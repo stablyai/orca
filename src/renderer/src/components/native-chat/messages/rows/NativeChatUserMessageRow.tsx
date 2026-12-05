@@ -2,7 +2,7 @@ import { useContext } from 'react'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
-import { Goal } from 'lucide-react'
+import { Clock, Goal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { AUTOMATION_RESULT_NOTE_COPY } from '../../../../../../shared/bots/bot-automation-result-note'
@@ -25,7 +25,7 @@ import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-cha
 import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
 import { NativeChatAgentMessageSenders } from '../agent-senders/NativeChatAgentMessageSenders'
 import { NativeChatConnectorAskerTag } from '../../NativeChatConnectorAskerTag'
-import { NativeChatTypedByTag } from '../../NativeChatTypedByTag'
+import { NativeChatTypedByTag, useOtherPersonTypist } from '../../NativeChatTypedByTag'
 import {
   NativeChatSlackMirrorPostLine,
   NativeChatSlackMirrorTag,
@@ -106,6 +106,7 @@ export function NativeChatUserMessageRow({
   // settling, with or without a delivery notice, and so does a sending or not-sent row.
   const replyable = deliveryNotice === undefined && !isNativeChatTemporaryUserMessage(message)
   const slackPost = useNativeChatSlackMirrorPost(message.id)
+  const typist = useOtherPersonTypist(message.typist)
   // A bot request's answer shows on its card, not as a mailbox pointer.
   const folded = useFoldedIntoBotRequest(from)
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
@@ -134,9 +135,7 @@ export function NativeChatUserMessageRow({
       )}
     >
       {!from && message.asker ? <NativeChatConnectorAskerTag asker={message.asker} /> : null}
-      {!from &&
-      !message.asker &&
-      (message.itemOwner || message.typedByOther || slackPost?.state === 'posted') ? (
+      {!from && !message.asker && (message.itemOwner || typist || slackPost?.state === 'posted') ? (
         <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
           {message.itemOwner ? (
             <NativeChatAgentMessageSenders
@@ -146,9 +145,9 @@ export function NativeChatUserMessageRow({
               queued
             />
           ) : null}
-          {message.typedByOther ? <NativeChatTypedByTag typist={message.typedByOther} /> : null}
+          {typist ? <NativeChatTypedByTag typist={typist} /> : null}
           {slackPost?.state === 'posted' ? (
-            <NativeChatSlackMirrorTag nameless={message.typedByOther !== undefined} />
+            <NativeChatSlackMirrorTag nameless={typist !== undefined} />
           ) : null}
         </div>
       ) : null}
@@ -257,12 +256,23 @@ function NativeChatDeliveryLine({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="flex max-w-[85%] flex-wrap items-center gap-2 text-2xs text-destructive/80">
+    <div
+      className={cn(
+        'flex max-w-[85%] flex-wrap items-center gap-2 text-2xs',
+        notice.waiting ? 'gap-1.5 text-chat-foreground-faint' : 'text-destructive/80'
+      )}
+    >
+      {notice.waiting ? <Clock className="size-3 shrink-0" aria-hidden /> : null}
       <span className="min-w-0 [overflow-wrap:anywhere]">{notice.text}</span>
       <NativeChatSetupButton failureKind={notice.failureKind} rowId={rowId} />
       {notice.onSend ? (
         <Button type="button" variant="ghost" size="xs" onClick={notice.onSend}>
           {t('components.native-chat.queuedMessages.send', 'Send')}
+        </Button>
+      ) : null}
+      {notice.onSendAgain ? (
+        <Button type="button" variant="ghost" size="xs" onClick={notice.onSendAgain}>
+          {t('components.native-chat.sharedHeld.sendAgain', 'Send again')}
         </Button>
       ) : null}
       {notice.onEdit ? (

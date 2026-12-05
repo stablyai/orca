@@ -9,6 +9,7 @@ import { uniqueCodexSessionsDirs } from '../scanners/codex/session-scanner-codex
 import { clineMessagesPathForMetadata } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isClineSessionMetadataPath } from '../scanners/cline/session-scanner-cline-parser'
 import { cursorChatMetaPath } from '../scanners/cursor/session-scanner-cursor-chat-meta'
+import { DEFAULT_CURSOR_PROJECTS_DIR } from '../scanners/cursor/session-scanner-cursor-desktop-projects'
 import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devin-sources'
 import { devinSessionsDbDependencyPath } from '../scanners/devin/session-scanner-devin-db'
 import { droidSettingsPathForTranscript } from '../scanners/droid/session-scanner-droid-settings'
@@ -36,11 +37,11 @@ import {
 } from './agent-session-directories'
 
 export const DEFAULT_CODEX_HOME_DIR = join(homedir(), '.codex')
+const GEMINI_SESSIONS_DIR = join(homedir(), '.gemini', 'tmp')
 const COPILOT_SESSIONS_DIR = join(
   resolveAbsoluteDirOverride(process.env.COPILOT_HOME, join(homedir(), '.copilot')),
   'session-state'
 )
-const CURSOR_PROJECTS_DIR = join(homedir(), '.cursor', 'projects')
 const CODEBUDDY_PROJECTS_DIR = join(homedir(), '.codebuddy', 'projects')
 const ROVO_SESSIONS_DIR = join(homedir(), '.rovodev', 'sessions')
 export function piSessionHistorySessionsDir(): string {
@@ -125,6 +126,17 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
       !filePath.toLowerCase().endsWith('.zst') ||
       /^rollout-.+\.jsonl\.zst$/.test(basename(filePath))
   },
+  gemini: {
+    rootDirs: (options, wslHomeDirs) =>
+      sessionRootDirs(options.geminiSessionsDir ?? GEMINI_SESSIONS_DIR, wslHomeDirs, [
+        '.gemini',
+        'tmp'
+      ]),
+    extensions: ['.json', '.jsonl'],
+    // Sessions live in each project's chats folder; its logs and checkpoints are not sessions.
+    directoryPredicate: (name, depth) => depth === 0 || (depth === 1 && name === 'chats'),
+    filePredicate: (filePath) => /[\\/]chats[\\/][^\\/]+$/.test(filePath)
+  },
   copilot: {
     rootDirs: (options, wslHomeDirs) =>
       sessionRootDirs(options.copilotSessionsDir ?? COPILOT_SESSIONS_DIR, wslHomeDirs, [
@@ -135,7 +147,7 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   },
   cursor: {
     rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.cursorProjectsDir ?? CURSOR_PROJECTS_DIR, wslHomeDirs, [
+      sessionRootDirs(options.cursorProjectsDir ?? DEFAULT_CURSOR_PROJECTS_DIR, wslHomeDirs, [
         '.cursor',
         'projects'
       ]),

@@ -12,8 +12,12 @@ type NativeChatEffortSliderProps = {
   ariaLabel: string
   /** Shown as the level when there are no stops. */
   emptyReason?: string
+  /** The level column fits the widest of these, so the track starts at one place for every agent and level. */
+  labelSizers: readonly string[]
   /** Announced when the value is not one of the stops (unknown yet, or set elsewhere). */
   unsetLabel?: string
+  /** Shown as the level, and announced unless `unsetLabel` says otherwise, when the value is no stop. */
+  unsetText?: string
   disabled?: boolean
   /** A mode that overrides the level (Ultracode) is on: the level shows but reads as inactive. */
   dimmed?: boolean
@@ -46,7 +50,9 @@ export function NativeChatEffortSlider({
   onValueChange,
   ariaLabel,
   emptyReason,
+  labelSizers,
   unsetLabel,
+  unsetText,
   disabled,
   dimmed,
   busy,
@@ -68,7 +74,7 @@ export function NativeChatEffortSlider({
   const off = disabled || count === 0
   const empty = count === 0
   const fractionOf = (index: number): number => (count <= 1 ? 0 : index / (count - 1))
-  // -1: the current value is no stop, so the thumb rests at the start and names no level.
+  // -1: the current value is no stop, so no thumb or fill claims a level until one is picked.
   const valueIndex = stops.findIndex((stop) => stop.value === value)
   const restIndex = picked && picked.from === value && busy ? picked.index : valueIndex
   // The held stop is found by value, so preview and release agree even if the stops change.
@@ -81,6 +87,8 @@ export function NativeChatEffortSlider({
         ? drag.f
         : fractionOf(index)
   const current = empty || index < 0 ? undefined : stops[index]
+  // Why hide rather than rest at the start: a thumb on the first stop reads as that level chosen.
+  const unplaced = !empty && index < 0
   const glide = { transform: `translateX(${f * 100}%)` }
 
   const commit = (next: number): void => {
@@ -102,16 +110,24 @@ export function NativeChatEffortSlider({
   }
 
   return (
-    <div className={cn('flex min-w-0 flex-1 items-center gap-2.5', className)}>
-      <span
-        aria-hidden
-        className={cn(
-          'w-12 shrink-0 truncate text-xs font-medium transition-opacity duration-180 ease-out motion-reduce:transition-none',
-          off ? 'text-muted-foreground' : 'text-foreground',
-          dimmed && !off && 'opacity-50'
-        )}
-      >
-        {current?.label ?? '—'}
+    <div className={cn('flex min-w-0 flex-1 items-center gap-2', className)}>
+      <span aria-hidden className="relative grid shrink-0 text-xs font-medium">
+        {labelSizers.map((label, sizer) => (
+          <span key={sizer} className="invisible col-start-1 row-start-1 whitespace-nowrap">
+            {label}
+          </span>
+        ))}
+        <span
+          className={cn(
+            'col-start-1 row-start-1 truncate transition-opacity duration-180 ease-out motion-reduce:transition-none',
+            // Overlaid on the sizers so a longer unknown name truncates instead of moving the track.
+            labelSizers.length > 0 && 'absolute inset-0',
+            off ? 'text-muted-foreground' : 'text-foreground',
+            dimmed && !off && 'opacity-50'
+          )}
+        >
+          {current?.label ?? (empty ? undefined : unsetText) ?? '—'}
+        </span>
       </span>
       <div
         ref={track}
@@ -122,7 +138,9 @@ export function NativeChatEffortSlider({
         aria-valuemin={empty ? undefined : 0}
         aria-valuemax={empty ? undefined : count - 1}
         aria-valuenow={empty ? undefined : Math.max(0, index)}
-        aria-valuetext={current ? (current.name ?? current.label) : (unsetLabel ?? emptyReason)}
+        aria-valuetext={
+          current ? (current.name ?? current.label) : (unsetLabel ?? unsetText ?? emptyReason)
+        }
         title={empty ? (unsetLabel ?? emptyReason) : undefined}
         tabIndex={off ? undefined : 0}
         data-dragging={drag?.moved || undefined}
@@ -218,10 +236,14 @@ export function NativeChatEffortSlider({
           aria-hidden
           className={cn(
             'absolute inset-x-0 top-1.5 h-4 overflow-hidden rounded-full bg-primary/20 transition-colors duration-150 ease-out',
-            !off && 'group-hover/effort:bg-primary/28'
+            !off && 'group-hover/effort:bg-primary/28',
+            // With no thumb to carry the focus ring, the track carries the same one.
+            unplaced &&
+              !off &&
+              'outline-ring/50 outline-offset-1 group-focus-visible/effort:outline-3 group-focus-visible/effort:ring-1 group-focus-visible/effort:ring-primary/65'
           )}
         >
-          <span className={GLIDE} style={glide}>
+          <span className={cn(GLIDE, unplaced && 'invisible')} style={glide}>
             {/* Ends under the thumb's centre; the track clips its far-left overhang. */}
             <span className="absolute inset-y-0 right-[calc(100%-11px)] w-[1000%] rounded-full bg-primary" />
           </span>
@@ -231,12 +253,12 @@ export function NativeChatEffortSlider({
             key={stop.value}
             aria-hidden
             data-effort-stop={stop.value}
-            data-on={fractionOf(stopIndex) <= f + 0.001 || undefined}
+            data-on={(!unplaced && fractionOf(stopIndex) <= f + 0.001) || undefined}
             className="absolute top-3 -ml-0.5 size-1 rounded-full bg-primary/45 transition-colors duration-180 ease-out data-[on]:bg-primary-foreground/70 motion-reduce:transition-none"
             style={{ left: along(fractionOf(stopIndex), THUMB_PX / 2) }}
           />
         ))}
-        <span aria-hidden className={GLIDE} style={glide}>
+        <span aria-hidden className={cn(GLIDE, unplaced && 'invisible')} style={glide}>
           <span
             data-effort-thumb=""
             className={cn(

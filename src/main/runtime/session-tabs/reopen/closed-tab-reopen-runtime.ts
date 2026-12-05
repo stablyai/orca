@@ -10,6 +10,7 @@ import { findSavedBrowserPage } from '../../browser/headless/serve-browser-tab-l
 import { ClosedTabReopenStack } from './closed-tab-reopen-stack'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { rebasePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
+import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import {
   recordingLayoutClose,
   recordingUserClose,
@@ -17,7 +18,11 @@ import {
   type ClosedTabReopenHost
 } from './closed-tab-reopen'
 
-type ReopenCaller = { pairedDeviceId?: string; clientKind?: 'mobile' | 'runtime' }
+type ReopenCaller = {
+  pairedDeviceId?: string
+  clientKind?: 'mobile' | 'runtime'
+  person: TabPerson
+}
 
 export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRelayHostNotices {
   abstract override get workspaceLayoutReads(): WorkspaceLayoutReads
@@ -32,7 +37,10 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
     const [worktree, tabId, options] = args
     const close = () => super.closeMobileSessionTab(...args)
     // Switch point: only main-owned layouts keep a reopen stack; the window keeps its own.
-    return ORCA_LAYOUT_OWNER_IS_MAIN && (options?.reason ?? 'user') === 'user'
+    // Teammate closes are not recorded on the owner's single closed-tab stack.
+    return ORCA_LAYOUT_OWNER_IS_MAIN &&
+      (options?.reason ?? 'user') === 'user' &&
+      (options?.person === undefined || options.person === 'owner')
       ? recordingUserClose(this.closedTabReopenHost(), worktree, tabId, close)
       : close()
   }
@@ -77,7 +85,7 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   /** Reopens the newest user-closed tab main recorded for the workspace. */
   async reopenClosedSessionTab(
     worktree: string,
-    caller: ReopenCaller = {}
+    caller: ReopenCaller = { person: 'owner' }
   ): Promise<RuntimeSessionTabsReopenClosedResult> {
     return ORCA_LAYOUT_OWNER_IS_MAIN
       ? reopenClosedTab(this.closedTabReopenHost(caller), worktree, caller.pairedDeviceId)
@@ -85,7 +93,7 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   }
 
   /** `caller`: the client that asked; only its screen follows the reopened tab. */
-  private closedTabReopenHost(caller: ReopenCaller = {}): ClosedTabReopenHost {
+  private closedTabReopenHost(caller: ReopenCaller = { person: 'owner' }): ClosedTabReopenHost {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN || !this.closedTabs) {
       throw new Error('layout_owner_disabled')
     }
@@ -122,6 +130,7 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
           ...(terminal.shellOverride ? { shellOverride: terminal.shellOverride } : {}),
           ...(terminal.groupId ? { targetGroupId: terminal.groupId } : {}),
           activate: true,
+          person: caller.person,
           ...(navigation ? { navigation } : {}),
           ...(caller.pairedDeviceId ? { clientNavigationId: caller.pairedDeviceId } : {})
         })
