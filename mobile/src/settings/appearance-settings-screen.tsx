@@ -14,6 +14,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsScreen, SettingsSection } from './settings-screen-frame'
 import { UiLanguageSettingsSection } from './ui-language-settings-section'
+import { setMobileFeedLayout, useMobileFeedLayout } from '../home/mobile-feed-layout-preference'
 
 export function appearanceOptions(
   t: Translate
@@ -37,6 +38,7 @@ export default function AppearanceSettingsScreen() {
   const router = useRouter()
   const preference = useMobileAppearancePreference()
   const usageDisplay = useUsagePercentageDisplay()
+  const feedLayout = useMobileFeedLayout()
 
   return (
     <SettingsScreen
@@ -80,6 +82,26 @@ export default function AppearanceSettingsScreen() {
             onPress={() => setUsagePercentageDisplay(value)}
           />
         ))}
+      </SettingsSection>
+
+      <SettingsSection
+        radioGroup
+        title={t('settings.appearance.feedLayout.heading', 'Feed layout')}
+        footer={t(
+          'settings.appearance.feedLayout.description',
+          'Simple puts active agents first and folds Computers and Tasks. Bot questions stay visible. Saved on this phone.'
+        )}
+      >
+        <ListRow
+          title={t('settings.appearance.feedLayout.standard', 'Standard')}
+          selected={feedLayout === 'standard'}
+          onPress={() => setMobileFeedLayout('standard')}
+        />
+        <ListRow
+          title={t('settings.appearance.feedLayout.simple', 'Simple')}
+          selected={feedLayout === 'simple'}
+          onPress={() => setMobileFeedLayout('simple')}
+        />
       </SettingsSection>
 
       <UiLanguageSettingsSection />

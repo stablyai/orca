@@ -33,6 +33,12 @@
         "remaining": "Remaining",
         "heading": "Usage percentages",
         "description": "Usage bars on Home and Accounts show how much of each limit is used or left. Saved on this phone."
+      },
+      "feedLayout": {
+        "heading": "Feed layout",
+        "description": "Simple puts active agents first and folds Computers and Tasks. Bot questions stay visible. Saved on this phone.",
+        "standard": "Standard",
+        "simple": "Simple"
       }
     },
     "aboutScreen": {
@@ -950,6 +956,9 @@
     },
     "computers": {
       "pairComputer": "Pair a computer"
+    },
+    "feed": {
+      "computersAndTasks": "Computers and Tasks"
     }
   },
   "hooks": {
