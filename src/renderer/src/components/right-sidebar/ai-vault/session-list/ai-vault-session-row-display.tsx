@@ -3,6 +3,7 @@ import {
   isAntigravityReferenceSession
 } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type React from 'react'
+import { Bookmark } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
@@ -31,6 +32,7 @@ import {
   shouldShowAiVaultSessionWorktreeLine
 } from './ai-vault-session-worktree-affordances'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import { useIsAiVaultSessionBookmarked } from '../scope/ai-vault-session-bookmarks'
 
 export function getSessionDetailsId(sessionId: string): string {
   return `ai-vault-session-details-${sessionId.replace(/[^A-Za-z0-9_-]/g, '-')}`
@@ -54,6 +56,7 @@ export function SessionMetadata({
   const t = useTranslate()
   const modelLabel = sessionModelLabel(session)
   const origin = antigravitySessionOrigin(session.filePath)
+  const bookmarked = useIsAiVaultSessionBookmarked(session)
   return (
     <div
       data-testid="ai-vault-session-metadata"
@@ -65,6 +68,15 @@ export function SessionMetadata({
       <div className="flex min-w-0 items-center gap-1.5">
         {/* Most finished panes are done; reserve dots for live attention states. */}
         {liveState && liveState !== 'done' ? <AgentStateDot state={liveState} /> : null}
+        {/* Why: the mark lives in the metadata line so bookmarked titles keep their full width. */}
+        {bookmarked ? (
+          <Bookmark
+            data-testid="ai-vault-session-bookmarked-mark"
+            className="size-3 shrink-0 fill-current text-foreground/70"
+            aria-label={t('aiVault.bookmarks.bookmarked', 'Bookmarked')}
+            role="img"
+          />
+        ) : null}
         <span className="min-w-0 shrink-[2] truncate">{agentLabel(session.agent)}</span>
         {sourceHostLabel ? (
           <WorktreeHostContextBadge

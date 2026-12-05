@@ -2,6 +2,7 @@ import type { MarkdownDocument } from '../../../shared/file-listing/file-documen
 import type { BotDeepLinkOutcome } from '../../../shared/bot-deep-link'
 import type { BrowserTabCreateRequest } from '../../../shared/browser/workspaces/browser-tab-create-request'
 import { ipcRenderer } from 'electron'
+import { aiVaultBookmarksUiApi } from './ui-ai-vault-bookmarks-api'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import type { KeybindingActionId } from '../../../shared/keybindings/types'
 import type { PreloadApi } from '../../api-types'
@@ -15,6 +16,7 @@ export const uiStateAndMenuCommandsApi = {
   setJiraQuickFilters: (state) => ipcRenderer.invoke('ui:setJiraQuickFilters', state),
   getJiraSavedFilters: () => ipcRenderer.invoke('ui:getJiraSavedFilters'),
   mutateJiraSavedFilters: (mutation) => ipcRenderer.invoke('ui:mutateJiraSavedFilters', mutation),
+  ...aiVaultBookmarksUiApi,
   get: () => ipcRenderer.invoke('ui:get'),
   set: (args) => ipcRenderer.invoke('ui:set', args),
   setWithAck: (args) => ipcRenderer.invoke('ui:set', args),
