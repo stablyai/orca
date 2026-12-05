@@ -8,12 +8,14 @@ import {
   formatOrcaSessionAddress
 } from '../../../../../../../shared/agent-session/identity/orca-session-address'
 import { narrowStructuredLaunchSeedOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { AgentLaunchIntent } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { OrchestrationSessionCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import { supportedStructuredSeedOptions } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import { assertTerminalLaunchAdmissible } from '../../../../../../agent-launch/agent-launch-surface-factories'
 import {
+  resolveFederatedWorkerLaunchPreferences,
   resolveWorkerLaunchPreferences,
   settleWorkerLaunchPreferencesForMode
 } from './launch/worker-launch-preferences'
@@ -145,6 +147,21 @@ describe('withBotLaunchDefaults', () => {
     expect(() => assertTerminalLaunchAdmissible(terminalIntent('dsh'), 'terminal')).toThrow(
       'Agent dsh only supports --model and --effort in Chat mode'
     )
+  })
+
+  it('forwards an inherited model to a remote host for its own mode settlement', () => {
+    const result = resolveFederatedWorkerLaunchPreferences({
+      params: {
+        agent: 'cline',
+        model: 'cline-pass/deepseek-v4-pro',
+        inheritedLaunchPreferences: true
+      },
+      createsWorktree: false,
+      capabilities: [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY],
+      serverName: 'peer'
+    })
+    expect(result.model).toBe('cline-pass/deepseek-v4-pro')
+    expect(result.warning).toBeUndefined()
   })
 
   it('keeps the model in the structured seed Cline accepts', () => {
