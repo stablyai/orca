@@ -7,12 +7,21 @@ import { isWslDistroRunning } from '../wsl/discovery/wsl-background-distro-gate'
 import { getDefaultWslDistro, getWslHome } from '../wsl/discovery/distro-catalog'
 import { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
 import { ClaudeWslProfileRouter } from './profiles/wsl/claude-profile-wsl-router'
+import { ClaudeProfileSurfaceError } from './profiles/claude-profile-report'
+import {
+  inspectClaudeProfileRemoval,
+  removeClaudeProfileFolder
+} from './profiles/claude-profile-removal'
 import {
   installClaudeObservedConfigDirs,
   installClaudeProfileRouter,
   installClaudeWslProfileRouter
 } from './profiles/routing/claude-profile-installed-router'
 import { ClaudeObservedConfigDirs } from './profiles/routing/claude-observed-config-dirs'
+import type {
+  ClaudeAccountRemovalInspection,
+  ClaudeAccountRemovalOptions
+} from '../../shared/agent-accounts/managed-account-types'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
 
@@ -113,22 +122,78 @@ export class ClaudeRuntimeAuthService {
     return { configDir: home, readPath: toWindowsWslPath(home, wsl.distro) }
   }
 
-  async removeAccountFolder(
+  async inspectAccountRemoval(
     accountId: string,
-    target: ClaudeAccountSelectionTarget
-  ): Promise<void> {
+    target: ClaudeAccountSelectionTarget,
+    signal?: AbortSignal
+  ): Promise<ClaudeAccountRemovalInspection> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
-      await this.router.removeAccount(accountId)
+      await this.router.waitForSetup(accountId)
+      return inspectClaudeProfileRemoval({
+        dataRoot: this.dataRoot,
+        accountId,
+        userHome: this.router.userHome,
+        userConfigDir: this.router.userConfigDir(),
+        signal
+      })
+    }
+    if (!(await this.isDistroRunning(wsl.distro))) {
+      return { status: 'unavailable', reason: `WSL distro ${wsl.distro} is not running.` }
+    }
+    try {
+      return await wsl.router.inspectAccountRemoval(wsl.distro, accountId)
+    } catch (error) {
+      return {
+        status: 'unavailable',
+        reason: error instanceof Error ? error.message : String(error)
+      }
+    }
+  }
+
+  async removeAccountFolder(
+    accountId: string,
+    target: ClaudeAccountSelectionTarget,
+    options?: ClaudeAccountRemovalOptions
+  ): Promise<void> {
+    const deleteHistory = options?.deleteHistory === true
+    const wsl = this.wslRouteFor(target)
+    if (!wsl) {
+      await this.router.waitForSetup(accountId)
+      await removeClaudeProfileFolder({
+        dataRoot: this.dataRoot,
+        accountId,
+        userHome: this.router.userHome,
+        userConfigDir: this.router.userConfigDir(),
+        deleteHistory
+      })
       return
     }
-    // Deleted distros must not block account removal.
-    await wsl.router.removeAccount(wsl.distro, accountId).catch((error: unknown) => {
+    if (!(await this.isDistroRunning(wsl.distro))) {
+      if (deleteHistory) {
+        throw new ClaudeProfileSurfaceError(
+          'unreadable',
+          `WSL distro ${wsl.distro} is not running. Start it to delete this account's conversations.`
+        )
+      }
       console.warn(
-        `[claude-profile] Could not delete the Claude account folder in WSL ${wsl.distro}:`,
-        error
+        `[claude-profile] Skipped cleaning the Claude account folder in stopped WSL distro ${wsl.distro}.`
       )
-    })
+      return
+    }
+    if (deleteHistory) {
+      await wsl.router.removeAccount(wsl.distro, accountId, { deleteHistory: true })
+      return
+    }
+    // Deleted distros must not block keep-mode account removal.
+    await wsl.router
+      .removeAccount(wsl.distro, accountId, { deleteHistory: false })
+      .catch((error: unknown) => {
+        console.warn(
+          `[claude-profile] Could not clean the Claude account folder in WSL ${wsl.distro}:`,
+          error
+        )
+      })
   }
 
   /** Install skills and plugins in System default so accounts can share them. */

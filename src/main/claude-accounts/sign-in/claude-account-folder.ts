@@ -1,22 +1,11 @@
 import { fileStatSignature } from '../../filesystem/file-stat-signature'
-import {
-  existsSync,
-  lstatSync,
-  readdirSync,
-  rmdirSync,
-  rmSync,
-  statSync,
-  unlinkSync
-} from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
-import { execSecurityCommand } from '../../macos-keychain/generic-password'
-import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
-import { claudeConfigDirSpellings, claudeKeychainService } from '../runtime-auth/keychain'
+import { readClaudeProfileObject } from '../profiles/claude-profile-paths'
 
 export type ClaudeFolderLogin = {
   email: string
@@ -202,64 +191,4 @@ async function readStateLogin(stateFile: string): Promise<ClaudeFolderLogin | nu
     // Treat unreadable state as signed out.
   }
   return null
-}
-
-/** Removes current profiles only; legacy `claude-accounts/` folders stay untouched. */
-export async function removeClaudeAccountFolder(
-  dataRoot: string,
-  accountId: string
-): Promise<void> {
-  const { home } = describeClaudeProfile(dataRoot, accountId, {
-    executionHostId: 'local',
-    runtime: 'host'
-  })
-  if (process.platform === 'darwin') {
-    for (const spelling of await claudeConfigDirSpellings(home, homedir())) {
-      // Each delete removes only one Keychain item for this service.
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        const deleted = await execSecurityCommand([
-          'delete-generic-password',
-          '-s',
-          claudeKeychainService(spelling)
-        ]).then(
-          () => true,
-          () => false
-        )
-        if (!deleted) {
-          break
-        }
-      }
-    }
-  }
-  const folder = dirname(home)
-  unlinkLinks(folder)
-  rmSync(folder, { recursive: true, force: true })
-}
-
-// Unlink shared history before recursive deletion can follow Windows junctions.
-function unlinkLinks(dir: string): void {
-  let names: string[]
-  try {
-    names = readdirSync(dir)
-  } catch {
-    return
-  }
-  for (const name of names) {
-    const path = join(dir, name)
-    // Entries may vanish after listing.
-    const stat = lstatSync(path, { throwIfNoEntry: false })
-    if (!stat) {
-      continue
-    }
-    if (stat.isSymbolicLink()) {
-      try {
-        unlinkSync(path)
-      } catch {
-        // A Windows directory link is removed as a directory.
-        rmdirSync(path)
-      }
-    } else if (stat.isDirectory()) {
-      unlinkLinks(path)
-    }
-  }
 }

@@ -53,6 +53,7 @@ it('tells chat checks only when a selection settles, and none while it is uncert
     syncForCurrentSelection: vi.fn(async () => {}),
     publishAll: vi.fn(async () => {}),
     prepareAccountFolder: vi.fn(),
+    inspectAccountRemoval: vi.fn(),
     removeAccountFolder: vi.fn(),
     getRuntimeConfigDir: () => '/unused'
   }

@@ -170,7 +170,7 @@
 3 src/main/claude-accounts/profiles/routing/claude-observed-config-dirs.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-installed-router.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts
-11 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
+10 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
 3 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
 14 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
 10 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts
@@ -183,7 +183,7 @@
 1 src/main/claude-accounts/profiles/wsl/claude-profile-wsl-router.ts
 4 src/main/claude-accounts/selection/claude-account-selection.ts
 1 src/main/claude-accounts/service.ts
-3 src/main/claude-accounts/sign-in/claude-account-folder.ts
+1 src/main/claude-accounts/sign-in/claude-account-folder.ts
 2 src/main/claude-accounts/sign-in/claude-account-registration.ts
 7 src/main/claude-accounts/sign-in/claude-command-process.ts
 2 src/main/claude-usage/store.ts

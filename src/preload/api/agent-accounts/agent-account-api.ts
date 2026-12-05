@@ -1,4 +1,5 @@
 import type {
+  ClaudeAccountRemovalInspection,
   ClaudeAccountSelectionChange,
   ClaudeHostRunningSessionsMove,
   ClaudeRateLimitAccountsState,
@@ -69,7 +70,11 @@ export type ClaudeAccountsApi = {
   }) => Promise<ClaudeRateLimitAccountsState>
   /** The pending sign-in's link once Claude hands it over; null if it ends without one. */
   waitForSignInLink: () => Promise<string | null>
-  remove: (args: { accountId: string }) => Promise<ClaudeRateLimitAccountsState>
+  inspectRemoval: (args: { accountId: string }) => Promise<ClaudeAccountRemovalInspection>
+  remove: (args: {
+    accountId: string
+    deleteHistory?: boolean
+  }) => Promise<ClaudeRateLimitAccountsState>
   rename: (args: {
     accountId: string
     displayName: string | null

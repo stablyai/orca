@@ -1,4 +1,5 @@
 import type {
+  ClaudeAccountRemovalOptions,
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
@@ -238,19 +239,20 @@ export function fetchProviderAccountsSnapshot(
   return request
 }
 
-export async function removeClaudeProviderAccount(
+export function removeClaudeProviderAccount(
   target: RuntimeClientTarget,
-  accountId: string
+  accountId: string,
+  options?: ClaudeAccountRemovalOptions
 ): Promise<ClaudeRateLimitAccountsState> {
-  if (target.kind === 'environment') {
-    return callRuntimeRpc<ClaudeRateLimitAccountsState>(
-      target,
-      'accounts.removeClaude',
-      { accountId },
-      { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
-    )
-  }
-  return window.api.claudeAccounts.remove({ accountId })
+  const params =
+    options?.deleteHistory === undefined
+      ? { accountId }
+      : { accountId, deleteHistory: options.deleteHistory }
+  return target.kind === 'environment'
+    ? callRuntimeRpc<ClaudeRateLimitAccountsState>(target, 'accounts.removeClaude', params, {
+        timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS
+      })
+    : window.api.claudeAccounts.remove(params)
 }
 
 export async function removeCodexProviderAccount(

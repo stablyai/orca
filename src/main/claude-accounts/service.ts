@@ -1,4 +1,6 @@
 import type {
+  ClaudeAccountRemovalInspection,
+  ClaudeAccountRemovalOptions,
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
   ClaudeSignInRequest
@@ -16,7 +18,10 @@ import { runClaudeLoginSession } from './sign-in/claude-login-session'
 import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
-import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
+import {
+  getClaudeSelectionTargetForAccount,
+  type ClaudeAccountSelectionTarget
+} from './selection/runtime-selection'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
@@ -54,7 +59,7 @@ export class ClaudeAccountService {
     private readonly store: ClaudeAccountServiceStore,
     rateLimits: ClaudeAccountUsage,
     private readonly runtimeAuth: ClaudeAccountRuntime &
-      Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'>,
+      Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir' | 'inspectAccountRemoval'>,
     private readonly runLoginCommand = runClaudeCommandProcess
   ) {
     this.selection = new ClaudeAccountSelection(store, rateLimits, runtimeAuth, (outcome) =>
@@ -142,9 +147,26 @@ export class ClaudeAccountService {
     return this.serializeMutation(() => this.registration.cancel(signIn))
   }
 
-  removeAccount(accountId: string): Promise<ClaudeRateLimitAccountsState> {
+  inspectAccountRemoval(
+    accountId: string,
+    signal?: AbortSignal
+  ): Promise<ClaudeAccountRemovalInspection> {
+    const account = this.selection.requireAccount(accountId)
+    return this.runtimeAuth.inspectAccountRemoval(
+      accountId,
+      getClaudeSelectionTargetForAccount(account),
+      signal
+    )
+  }
+
+  removeAccount(
+    accountId: string,
+    options?: ClaudeAccountRemovalOptions
+  ): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.trackSelection(() => this.selection.remove(accountId)))
+    return this.serializeMutation(() =>
+      this.trackSelection(() => this.selection.remove(accountId, options))
+    )
   }
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this

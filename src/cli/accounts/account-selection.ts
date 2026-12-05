@@ -1,12 +1,15 @@
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
+import { pluginDevWatchConfirmFor } from '../plugins/dev-watch/plugin-dev-watch-approval'
 import type {
+  ClaudeAccountRemovalInspection,
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState,
   ManagedDataAccountProvider,
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
+import { formatBytes } from '../../shared/text/format-bytes'
 import { getWslAccountTarget } from './account-wsl-location'
 import { getManagedAccountLookupNames } from '../../shared/agent-accounts/managed-account-display-names'
 import { formatAccountsBlock, formatDataAccounts } from './account-list-format'
@@ -42,26 +45,80 @@ type ClaudeCodexSnapshot = {
   codex: CodexRateLimitAccountsState
 }
 
-function claudeAccounts({ client, json }: HandlerContext): ProviderAccounts {
-  const read = () => client.call<ClaudeCodexSnapshot>('accounts.list', { refreshUsage: false })
-  const print = async (method: string, accountId: string | null) =>
-    printResult(
-      await client.call<ClaudeRateLimitAccountsState>(method, { accountId }),
-      json,
-      (state) => formatAccountsBlock('Claude', state)
+async function removeClaudeAccount(
+  { client, json, flags }: HandlerContext,
+  accountId: string
+): Promise<void> {
+  const deleteHistory = flags.get('delete-history') === true
+  const inspection = await client
+    .call<ClaudeAccountRemovalInspection>('accounts.inspectClaudeRemoval', { accountId })
+    .then(
+      (r) => r.result,
+      (error) => {
+        if (error instanceof RuntimeRpcFailureError && error.code === 'method_not_found') {
+          throw new RuntimeClientError(
+            'incompatible_runtime',
+            'Update Orca on this host to remove Claude accounts without deleting their conversations.'
+          )
+        }
+        throw error
+      }
     )
+  if (deleteHistory && inspection.status === 'unavailable') {
+    throw new RuntimeClientError(
+      'runtime_error',
+      `Cannot delete conversation history because its size could not be measured: ${inspection.reason}`
+    )
+  }
+  const hasOwnHistory = inspection.status === 'measured' && inspection.ownHistoryFileCount > 0
+  const size = hasOwnHistory ? formatBytes(inspection.ownHistoryBytes) : null
+  if (deleteHistory && hasOwnHistory && size && flags.get('yes') !== true) {
+    const confirm = pluginDevWatchConfirmFor(json)
+    const count = inspection.ownHistoryFileCount
+    if (!confirm) {
+      const files = `${count} ${count === 1 ? 'file' : 'files'}`
+      throw new RuntimeClientError(
+        'confirmation_required',
+        `Deleting this account's conversations will permanently remove ${size} (${files}). Re-run with --delete-history --yes to confirm.`,
+        { ownHistoryBytes: inspection.ownHistoryBytes, ownHistoryFileCount: count }
+      )
+    }
+    if (!(await confirm(`Permanently delete ${size} of this account's conversations? [y/N] `))) {
+      throw new RuntimeClientError('confirmation_required', 'Cancelled. Account was not removed.')
+    }
+  }
+  const response = await client.call<ClaudeRateLimitAccountsState>('accounts.removeClaude', {
+    accountId,
+    deleteHistory
+  })
+  const detail =
+    hasOwnHistory && size
+      ? deleteHistory
+        ? `\nDeleted ${size} of account conversations.`
+        : `\nKept account conversations (${size}) in ${inspection.profileHomePath}.`
+      : ''
+  printResult(response, json, (state) => `${formatAccountsBlock('Claude', state)}${detail}`)
+}
+
+function claudeAccounts(ctx: HandlerContext): ProviderAccounts {
+  const { client, json } = ctx
+  const read = () => client.call<ClaudeCodexSnapshot>('accounts.list', { refreshUsage: false })
+  const format = (state: ClaudeRateLimitAccountsState) => formatAccountsBlock('Claude', state)
   return {
     label: 'Claude',
     hasSystemDefault: true,
     choices: async () => getManagedAccountLookupNames((await read()).result.claude.accounts),
     list: async () => {
-      const response = await read()
-      printResult({ ...response, result: response.result.claude }, json, (state) =>
-        formatAccountsBlock('Claude', state)
-      )
+      const { result, ...meta } = await read()
+      printResult({ ...meta, result: result.claude }, json, format)
     },
-    select: (accountId) => print('accounts.selectClaude', accountId),
-    remove: (accountId) => print('accounts.removeClaude', accountId)
+    select: async (accountId) =>
+      printResult(
+        await client.call<ClaudeRateLimitAccountsState>('accounts.selectClaude', { accountId }),
+        json,
+        format
+      ),
+    remove: (accountId) => removeClaudeAccount(ctx, accountId)
   }
 }
 
@@ -249,11 +306,20 @@ export async function selectAgentAccount(ctx: HandlerContext): Promise<void> {
 export async function removeAgentAccount(ctx: HandlerContext): Promise<void> {
   const agent = readAgentFlag(ctx)
   const query = readAccountFlag(ctx)
-  if (query === 'system') {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'System credentials are never removed; pass a saved account from `orca account list`.'
-    )
+  const deleteHistory = ctx.flags.get('delete-history')
+  const yes = ctx.flags.get('yes')
+  const flagError =
+    (deleteHistory !== undefined && deleteHistory !== true) || (yes !== undefined && yes !== true)
+      ? '--delete-history and --yes take no value.'
+      : (deleteHistory || yes) && agent !== 'claude'
+        ? '--delete-history is only supported for --agent claude.'
+        : yes && !deleteHistory
+          ? '--yes is only used with --delete-history.'
+          : query === 'system'
+            ? 'System credentials are never removed; pass a saved account from `orca account list`.'
+            : null
+  if (flagError) {
+    throw new RuntimeClientError('invalid_argument', flagError)
   }
   const provider = providerAccounts(ctx, agent)
   await provider.remove(resolveSavedAccountId(provider.label, await provider.choices(), query))

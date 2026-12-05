@@ -3,6 +3,7 @@ import type { ClaudeAccountService } from '../../../claude-accounts/service'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type {
+  ClaudeAccountRemovalOptions,
   ClaudeAccountSelectedHandler,
   ClaudeAccountSelectResult,
   ClaudeAccountSignIn,
@@ -268,21 +269,23 @@ export class RuntimeAccountController {
     return { outcome: result.outcome, scope: result.scope, snapshot }
   }
 
-  removeClaude(accountId: string): Promise<ClaudeRateLimitAccountsState> {
-    return this.requireServices().claudeAccounts.removeAccount(accountId)
+  inspectClaudeRemoval(accountId: string, signal?: AbortSignal) {
+    return this.requireServices().claudeAccounts.inspectAccountRemoval(accountId, signal)
   }
 
-  beginClaudeSignIn(request: ClaudeSignInRequest): Promise<ClaudeAccountSignIn> {
+  removeClaude(accountId: string, options?: ClaudeAccountRemovalOptions) {
+    return this.requireServices().claudeAccounts.removeAccount(accountId, options)
+  }
+
+  beginClaudeSignIn(request: ClaudeSignInRequest) {
     return this.requireServices().claudeAccounts.beginSignIn(request)
   }
 
-  finishClaudeSignIn(
-    signIn: Omit<ClaudeAccountSignIn, 'configDir'>
-  ): Promise<ClaudeRateLimitAccountsState> {
+  finishClaudeSignIn(signIn: Omit<ClaudeAccountSignIn, 'configDir'>) {
     return this.requireServices().claudeAccounts.finishSignIn(signIn)
   }
 
-  cancelClaudeSignIn(signIn: Omit<ClaudeAccountSignIn, 'configDir'>): Promise<void> {
+  cancelClaudeSignIn(signIn: Omit<ClaudeAccountSignIn, 'configDir'>) {
     return this.requireServices().claudeAccounts.cancelSignIn(signIn)
   }
 

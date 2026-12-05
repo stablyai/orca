@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type {
+  ClaudeAccountRemovalInspection,
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
@@ -160,10 +161,16 @@ export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
     cancelPendingLogin: () => Promise.resolve(false),
     reauthenticate: rejectHostOnlySignIn,
     waitForSignInLink: () => Promise.resolve(null),
-    remove: ({ accountId }) =>
+    inspectRemoval: ({ accountId }) =>
+      callRuntimeResult<ClaudeAccountRemovalInspection>(
+        'accounts.inspectClaudeRemoval',
+        { accountId },
+        ACCOUNT_MUTATION_TIMEOUT_MS
+      ),
+    remove: ({ accountId, deleteHistory }) =>
       callRuntimeResult<ClaudeRateLimitAccountsState>(
         'accounts.removeClaude',
-        { accountId },
+        deleteHistory === undefined ? { accountId } : { accountId, deleteHistory },
         ACCOUNT_MUTATION_TIMEOUT_MS
       ),
     rename: ({ accountId, displayName }) =>

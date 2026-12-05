@@ -10,6 +10,7 @@ import {
   withManagedAccountDisplayName
 } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import { ClaudeProfileSurfaceError } from '../profiles/claude-profile-report'
 import { claudeStateFile, readClaudeFolderLogin } from '../sign-in/claude-account-folder'
 import { savedWslClaudeAccountHome } from '../profiles/wsl/claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
@@ -168,7 +169,7 @@ export class ClaudeAccountSelection {
     )
   }
 
-  async remove(accountId: string): Promise<ClaudeRateLimitAccountsState> {
+  async remove(accountId: string, options?: { deleteHistory?: boolean }) {
     const account = this.requireAccount(accountId)
     const settings = this.store.getSettings()
     const target = getClaudeSelectionTargetForAccount(account)
@@ -184,10 +185,12 @@ export class ClaudeAccountSelection {
     })
     this.selectionApplied(wasSelected ? 'moved' : 'unchanged')
     try {
-      await this.runtimeAuth.removeAccountFolder(accountId, target)
+      await this.runtimeAuth.removeAccountFolder(accountId, target, options)
     } catch (error) {
       console.warn('[claude-accounts] Could not delete the account folder:', error)
-      throw new Error(CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE)
+      throw error instanceof ClaudeProfileSurfaceError
+        ? error
+        : new Error(CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE)
     }
     const remaining = this.store.getSettings()
     const names = withManagedAccountDisplayName(

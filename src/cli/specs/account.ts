@@ -58,13 +58,19 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     path: ['account', 'rm'],
     aliases: [['account', 'remove']],
     destructive: true,
-    summary: 'Remove a managed agent account and its private data',
+    summary: 'Remove a managed agent account',
     usage:
-      'orca account rm --agent claude|codex|opencode|devin|antigravity --account <id|email|label> [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
+      'orca account rm --agent claude|codex|opencode|devin|antigravity --account <id|email|label> [--delete-history] [--yes] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account', 'delete-history', 'yes'],
+    booleanFlags: ['delete-history', 'yes'],
     notes: [
-      'Deletes the credentials Orca saved for that account (and, for OpenCode and Devin, the conversation data in its profile). Stop its running agents first. System credentials are never removed.',
+      'Claude accounts keep their own conversation folders on disk by default while deleting saved sign-in and config. Pass --delete-history to permanently delete them (prompts with the measured size; pass --yes to confirm non-interactively or with --json).',
+      'Other providers delete the credentials Orca saved for that account (and, for OpenCode and Devin, the conversation data in its profile). Stop its running agents first. System credentials are never removed.',
       'The Antigravity account agy is signed in to cannot be removed. Removing the selected account clears the selection, so agy launches with its own login.'
+    ],
+    examples: [
+      'orca account rm --agent claude --account me@work.example',
+      'orca account rm --agent claude --account me@work.example --delete-history --yes'
     ]
   }
 ]

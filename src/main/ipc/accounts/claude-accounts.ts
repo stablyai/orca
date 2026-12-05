@@ -30,8 +30,13 @@ export function registerClaudeAccountIpcHandlers(
       claudeAccounts.reauthenticateAccount(args.accountId, args.copyLink)
   )
   ipc.handle('claudeAccounts:waitForSignInLink', () => claudeAccounts.waitForSignInLink())
-  ipc.handle('claudeAccounts:remove', (_event, args: { accountId: string }) =>
-    claudeAccounts.removeAccount(args.accountId)
+  ipc.handle('claudeAccounts:inspectRemoval', (_event, args: { accountId: string }) =>
+    claudeAccounts.inspectAccountRemoval(args.accountId)
+  )
+  ipc.handle(
+    'claudeAccounts:remove',
+    (_event, args: { accountId: string; deleteHistory?: boolean }) =>
+      claudeAccounts.removeAccount(args.accountId, { deleteHistory: args.deleteHistory })
   )
   ipc.handle(
     'claudeAccounts:rename',

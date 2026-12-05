@@ -1,17 +1,29 @@
 import { lstatSync, readdirSync } from 'node:fs'
-import { lstat, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { access, lstat, readdir } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 
 /** Exclude linked history directories to avoid reading them twice. */
-export function isDirectory(path: string): boolean {
+export function isDirectory(path: string, kind?: 'dir' | 'file' | number): boolean {
   try {
-    return lstatSync(path).isDirectory()
+    const info = lstatSync(path)
+    return kind === 'file' ? info.isFile() : info.isDirectory()
   } catch {
     return false
   }
 }
 
-export function listClaudeProfileHomes(dataRoot: string): string[] {
+const activeMarkers = (home: string) => [
+  join(dirname(home), 'profile.json'),
+  join(home, '.claude.json'),
+  join(home, 'settings.json')
+]
+
+// Never add an orphan sweep of claude-profiles/*: unregistered folders hold kept conversations.
+/** Active managed account homes by default; pass `includeRetained` for history readers. */
+export function listClaudeProfileHomes(
+  dataRoot: string,
+  options?: { includeRetained?: boolean }
+): string[] {
   const root = join(dataRoot, 'claude-profiles')
   let ids: string[]
   try {
@@ -19,10 +31,50 @@ export function listClaudeProfileHomes(dataRoot: string): string[] {
   } catch {
     return []
   }
-  return ids.map((id) => join(root, id, 'home')).filter(isDirectory)
+  const includeRetained = options?.includeRetained === true
+  return ids
+    .map((id) => join(root, id, 'home'))
+    .filter((home) => {
+      const checks: [string, 'dir' | 'file'][] = includeRetained
+        ? [[home, 'dir']]
+        : [[home, 'dir'], ...activeMarkers(home).map((m): [string, 'file'] => [m, 'file'])]
+      let okDir = false
+      let hasMarker = includeRetained
+      for (const [target, kind] of checks) {
+        if (isDirectory(target, kind)) {
+          if (kind === 'dir') {
+            okDir = true
+          } else {
+            hasMarker = true
+            break
+          }
+        } else if (kind === 'dir') {
+          return false
+        }
+      }
+      return okDir && hasMarker
+    })
 }
 
 export async function listClaudeProfileHomesAsync(dataRoot: string): Promise<string[]> {
+  const homes = await listClaudeProfileHistoryHomesAsync(dataRoot)
+  const kept = await Promise.all(
+    homes.map(async (home) => {
+      const present = await Promise.all(
+        activeMarkers(home).map((m) =>
+          access(m).then(
+            () => true,
+            () => false
+          )
+        )
+      )
+      return present.some(Boolean) ? home : null
+    })
+  )
+  return kept.filter((home) => home !== null)
+}
+
+export async function listClaudeProfileHistoryHomesAsync(dataRoot: string): Promise<string[]> {
   const root = join(dataRoot, 'claude-profiles')
   const ids = await readdir(root).catch(() => [])
   const homes = await Promise.all(
