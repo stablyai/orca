@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as z from 'zod'
-import type * as WebRuntimeCalls from '../../runtime/client/web-runtime-calls'
+import type * as WebRuntimeSession from '../../runtime/client/web-runtime-session'
 import { webRuntimeState } from '../../runtime/client/web-runtime-session'
 import { getDefaultPersistedState } from '../../../../../shared/orca-profiles/constants'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
@@ -18,10 +18,16 @@ import {
 import { normalizeLoadedUiState } from '../../../../../main/persistence/loading-store/profile-loading/normalize-loaded-ui-state'
 import { hydrateStatusBarItems } from '../../../store/slices/ui/ui-slice-hydration-status-bar-items'
 
-const { callRuntimeResult } = vi.hoisted(() => ({ callRuntimeResult: vi.fn() }))
-vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({
-  ...(await importOriginal<typeof WebRuntimeCalls>()),
-  callRuntimeResult
+const { handleRequest } = vi.hoisted(() => ({ handleRequest: vi.fn() }))
+vi.mock('../../runtime/client/web-runtime-session', async (importOriginal) => ({
+  ...(await importOriginal<typeof WebRuntimeSession>()),
+  getClientForEnvironment: () => ({
+    call: async (method: string, params: unknown, options: { timeoutMs: number }) => {
+      const runtimeId = respondingRuntimeId
+      const result = await handleRequest(method, params, options.timeoutMs)
+      return { id: method, ok: true, result, _meta: { runtimeId } }
+    }
+  })
 }))
 
 import { createWebUiApi } from './web-ui-api'
@@ -37,8 +43,14 @@ const pairedHost = {
   endpoints: []
 }
 
+let respondingRuntimeId: string
+beforeEach(() => {
+  respondingRuntimeId = pairedHost.runtimeId
+  webRuntimeState.activeEnvironment = pairedHost
+})
+
 afterEach(() => {
-  callRuntimeResult.mockReset()
+  handleRequest.mockReset()
   vi.unstubAllGlobals()
   webRuntimeState.activeEnvironment = null
   window.localStorage.clear()
@@ -46,11 +58,11 @@ afterEach(() => {
 
 it("keeps a paired browser's UI zoom in the browser", async () => {
   // An older host still echoes its own zoom on ui.get.
-  callRuntimeResult.mockResolvedValue({ ui: { uiZoomLevel: 0 } })
+  handleRequest.mockResolvedValue({ ui: { uiZoomLevel: 0 } })
   const ui = createWebUiApi()
 
   await ui.set({ uiZoomLevel: 2, editorFontZoomLevel: 1 })
-  expect(callRuntimeResult).toHaveBeenCalledWith('ui.set', { editorFontZoomLevel: 1 }, 15_000)
+  expect(handleRequest).toHaveBeenCalledWith('ui.set', { editorFontZoomLevel: 1 }, 15_000)
 
   await ui.get()
   expect(ui.getZoomLevel()).toBe(2)
@@ -84,8 +96,7 @@ it('saves status bar edits on an older host and preserves visibility choices aft
     _deepseekStatusBarDefaultAdded: true
   }
   let upgraded = false
-  webRuntimeState.activeEnvironment = pairedHost
-  callRuntimeResult.mockImplementation(async (method, params) => {
+  handleRequest.mockImplementation(async (method, params) => {
     if (method === 'ui.set') {
       Object.assign(hostUi, upgraded ? UiUpdate.parse(params) : legacyUiUpdate.parse(params))
     }
@@ -148,8 +159,7 @@ it('saves status bar edits on an older host and preserves visibility choices aft
 it('preserves the host status bar until a failed capability check can be retried', async () => {
   const hostUi: Pick<PersistedUIState, 'statusBarItems'> = { statusBarItems: ['ssh', 'devin'] }
   let readable = false
-  webRuntimeState.activeEnvironment = pairedHost
-  callRuntimeResult.mockImplementation(async (method, params) => {
+  handleRequest.mockImplementation(async (method, params) => {
     if (method === 'ui.get' && !readable) {
       throw new Error('host read failed')
     }
@@ -175,15 +185,14 @@ it('preserves the host status bar until a failed capability check can be retried
 
 it('does not strip Devin after a confirmed legacy host becomes unreachable during refresh', async () => {
   const hostUi: Pick<PersistedUIState, 'statusBarItems'> = { statusBarItems: ['ssh', 'devin'] }
-  webRuntimeState.activeEnvironment = pairedHost
-  callRuntimeResult.mockImplementation(async (method, params) => {
+  handleRequest.mockImplementation(async (method, params) => {
     if (method === 'ui.get') {
       throw new Error('host read failed')
     }
     Object.assign(hostUi, UiUpdate.parse(params))
     return { ui: { ...hostUi } }
   })
-  callRuntimeResult.mockResolvedValueOnce({ ui: { statusBarItems: ['ssh'] } })
+  handleRequest.mockResolvedValueOnce({ ui: { statusBarItems: ['ssh'] } })
 
   const ui = createWebUiApi()
   await ui.get()
@@ -193,7 +202,7 @@ it('does not strip Devin after a confirmed legacy host becomes unreachable durin
   await expect(ui.setWithAck?.(updates)).rejects.toThrow('host read failed')
   expect(hostUi.statusBarItems).toEqual(['ssh', 'devin'])
 
-  callRuntimeResult.mockResolvedValueOnce({ ui: { ...hostUi }, supportsDevinStatusBar: true })
+  handleRequest.mockResolvedValueOnce({ ui: { ...hostUi }, supportsDevinStatusBar: true })
   await ui.setWithAck?.(updates)
   expect(hostUi.statusBarItems).toEqual(['git-blame', 'devin'])
 })
@@ -206,7 +215,7 @@ it('does not send a waiting status bar edit to a replacement pairing', async () 
   }>()
   const replacementUi: Pick<PersistedUIState, 'statusBarItems'> = { statusBarItems: ['ssh'] }
   webRuntimeState.activeEnvironment = { ...pairedHost, pairingRevision: 1 }
-  callRuntimeResult.mockImplementation(async (method, params) => {
+  handleRequest.mockImplementation(async (method, params) => {
     if (method === 'ui.set') {
       Object.assign(replacementUi, UiUpdate.parse(params))
       return { ui: replacementUi }
@@ -224,4 +233,108 @@ it('does not send a waiting status bar edit to a replacement pairing', async () 
 
   await rejected
   expect(replacementUi.statusBarItems).toEqual(['ssh'])
+})
+
+it.each([null, pairedHost.runtimeId])(
+  'discards a delayed UI and capability reply when the starting runtime ID is %s',
+  async (runtimeId) => {
+    webRuntimeState.activeEnvironment = { ...pairedHost, runtimeId }
+    const delayed = Promise.withResolvers<void>()
+    const hostUi: Partial<PersistedUIState> = { statusBarVisible: true, statusBarItems: ['ssh'] }
+    handleRequest
+      .mockImplementationOnce(async () => {
+        await delayed.promise
+        return { ui: { statusBarVisible: false } }
+      })
+      .mockImplementation(async (method, params) => {
+        if (method === 'ui.set') {
+          Object.assign(hostUi, UiUpdate.parse(params))
+        }
+        return { ui: { ...hostUi }, supportsDevinStatusBar: true }
+      })
+
+    const ui = createWebUiApi()
+    const stale = ui.get()
+    respondingRuntimeId = 'replacement'
+    webRuntimeState.activeEnvironment = { ...pairedHost, runtimeId: respondingRuntimeId }
+    await ui.get()
+    delayed.resolve()
+
+    expect((await stale).statusBarVisible).toBe(true)
+    expect(webRuntimeState.activeEnvironment.runtimeId).toBe('replacement')
+    await ui.setWithAck?.({ statusBarItems: ['ssh', 'devin'] })
+    expect(hostUi.statusBarItems).toEqual(['ssh', 'devin'])
+  }
+)
+
+it('accepts the first runtime ID during a write probe and refuses an already-known runtime change', async () => {
+  webRuntimeState.activeEnvironment = { ...pairedHost, runtimeId: null }
+  const hostUi: Partial<PersistedUIState> = { statusBarItems: ['ssh'], statusBarVisible: true }
+  handleRequest.mockImplementation(async (method, params) => {
+    if (method === 'ui.set') {
+      Object.assign(hostUi, UiUpdate.parse(params))
+    }
+    return { ui: { ...hostUi }, supportsDevinStatusBar: true }
+  })
+  const ui = createWebUiApi()
+  await ui.setWithAck?.({ statusBarItems: ['devin'], statusBarVisible: true })
+  expect(webRuntimeState.activeEnvironment.runtimeId).toBe(pairedHost.runtimeId)
+  expect(hostUi.statusBarItems).toEqual(['devin'])
+
+  respondingRuntimeId = 'replacement'
+  hostUi.statusBarVisible = false
+  expect((await ui.get()).statusBarVisible).toBe(true)
+  expect((await ui.get()).statusBarVisible).toBe(false)
+})
+
+it('applies a later visibility edit after a mixed legacy write waiting for its probe', async () => {
+  const probe = Promise.withResolvers<void>()
+  const hostUi: Partial<PersistedUIState> = { statusBarItems: ['claude'], statusBarVisible: true }
+  handleRequest.mockImplementation(async (method, params) => {
+    if (method === 'ui.get') {
+      await probe.promise
+    } else {
+      Object.assign(hostUi, UiUpdate.parse(params))
+    }
+    return { ui: { ...hostUi } }
+  })
+  const ui = createWebUiApi()
+  const first = ui.setWithAck?.({
+    statusBarItems: ['ssh', 'devin'],
+    _devinStatusBarDefaultAdded: true,
+    statusBarVisible: false,
+    usagePercentageDisplay: 'remaining'
+  })
+  const last = ui.set({ statusBarVisible: true })
+  probe.resolve()
+  await Promise.all([first, last])
+
+  expect(hostUi).toEqual({
+    statusBarItems: ['ssh'],
+    statusBarVisible: true,
+    usagePercentageDisplay: 'remaining'
+  })
+})
+
+it('keeps a queued edit off a replacement runtime when an old write acknowledges late', async () => {
+  const ack = Promise.withResolvers<void>()
+  const replacementUi: Partial<PersistedUIState> = { statusBarVisible: false }
+  handleRequest
+    .mockImplementationOnce(() => ack.promise)
+    .mockImplementation(async (_method, params) => {
+      Object.assign(replacementUi, UiUpdate.parse(params))
+      return {}
+    })
+  const ui = createWebUiApi()
+  const first = ui.setWithAck?.({ statusBarVisible: false })
+  const queued = ui.setWithAck?.({ statusBarVisible: true })
+  const rejected = expect(queued).rejects.toThrow('paired Orca server changed')
+  respondingRuntimeId = 'replacement'
+  webRuntimeState.activeEnvironment = { ...pairedHost, runtimeId: respondingRuntimeId }
+  ack.resolve()
+
+  await first
+  await rejected
+  expect(replacementUi.statusBarVisible).toBe(false)
+  expect(webRuntimeState.activeEnvironment.runtimeId).toBe('replacement')
 })

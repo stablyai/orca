@@ -3,7 +3,8 @@ import {
   omitPairingLocalUiFields,
   type PairedUiState
 } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
-import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
+import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
+import { callRuntimeEnvelope } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
 
@@ -20,18 +21,44 @@ function sameRuntime(a: WebEnvironment, b: WebEnvironment): boolean {
   return samePairing(a, b) && a?.runtimeId === b?.runtimeId
 }
 
+// The first RPC can assign a runtime ID to a fresh pairing.
+function matchesKnownRuntime(start: WebEnvironment, current: WebEnvironment): boolean {
+  return (
+    samePairing(start, current) &&
+    (start?.runtimeId == null || start.runtimeId === current?.runtimeId)
+  )
+}
+
 export function createWebUiHostSync() {
   const explorerRoots = createWebExplorerRootSync()
   let devinStatusBarHost:
     | { environment: NonNullable<WebEnvironment>; supported: boolean }
     | undefined
-  let statusBarWrite: Promise<void> | undefined
+  let hostWrite: Promise<void> | undefined
+  const isCurrent = (environment: WebEnvironment) =>
+    sameRuntime(environment, requireActiveEnvironmentOrNull())
   const readHostUI = async (environment: WebEnvironment) => {
     const cached = devinStatusBarHost
-    const result = await callRuntimeResult<{
-      ui: PairedUiState
-      supportsDevinStatusBar?: boolean
-    }>('ui.get', undefined, 15_000).catch((error: unknown) => {
+    try {
+      const response = await callRuntimeEnvelope<{
+        ui: PairedUiState
+        supportsDevinStatusBar?: boolean
+      }>('ui.get', undefined, 15_000, isCurrent)
+      const result = unwrapRuntimeRpcResult(response)
+      const current = requireActiveEnvironmentOrNull()
+      if (
+        !current ||
+        !matchesKnownRuntime(environment, current) ||
+        response._meta?.runtimeId !== current.runtimeId
+      ) {
+        throw new Error('The paired Orca server changed while loading UI preferences')
+      }
+      return {
+        ui: result.ui,
+        environment: current,
+        supported: result.supportsDevinStatusBar === true
+      }
+    } catch (error) {
       // A failed read cannot confirm the host is still legacy after a reconnect.
       if (
         cached?.supported === false &&
@@ -41,15 +68,6 @@ export function createWebUiHostSync() {
         devinStatusBarHost = undefined
       }
       throw error
-    })
-    const current = requireActiveEnvironmentOrNull()
-    if (!samePairing(environment, current)) {
-      throw new Error('The paired Orca server changed while loading UI preferences')
-    }
-    return {
-      ui: result.ui,
-      environment: current,
-      supported: result.supportsDevinStatusBar === true
     }
   }
   const sendHostUpdatesWithAck = (updates: UIUpdates): Promise<void> => {
@@ -58,7 +76,7 @@ export function createWebUiHostSync() {
     const hostUpdates = omitPairingLocalUiFields(updates)
     explorerRoots.prepare(environmentId, hostUpdates)
     const send = async () => {
-      await callRuntimeResult('ui.set', hostUpdates, 15_000)
+      unwrapRuntimeRpcResult(await callRuntimeEnvelope('ui.set', hostUpdates, 15_000, isCurrent))
       explorerRoots.acknowledge(environmentId, hostUpdates)
       if (
         updates.explorerDisplayRootByWorktree !== undefined &&
@@ -67,29 +85,25 @@ export function createWebUiHostSync() {
         throw new Error('Explorer root preference is pending host support')
       }
     }
-    if (
-      hostUpdates.statusBarItems === undefined &&
-      hostUpdates._devinStatusBarDefaultAdded === undefined
-    ) {
-      return send()
-    }
-
-    // Keep edits in order when the first write has to wait for a capability read.
+    // Any ui.set payload can share fields with a write waiting for a capability read.
     const write = async () => {
-      if (!sameRuntime(environment, requireActiveEnvironmentOrNull())) {
-        throw new Error('The paired Orca server changed before saving status bar preferences')
+      const current = requireActiveEnvironmentOrNull()
+      if (!matchesKnownRuntime(environment, current)) {
+        throw new Error('The paired Orca server changed before saving UI preferences')
+      }
+      if (
+        hostUpdates.statusBarItems === undefined &&
+        hostUpdates._devinStatusBarDefaultAdded === undefined
+      ) {
+        return send()
       }
       let capability = devinStatusBarHost
-      if (!capability || !sameRuntime(capability.environment, environment)) {
-        const probe = await readHostUI(environment)
-        if (
-          !environment ||
-          !sameRuntime(environment, probe.environment) ||
-          !sameRuntime(environment, requireActiveEnvironmentOrNull())
-        ) {
+      if (!capability || !sameRuntime(capability.environment, current)) {
+        const probe = await readHostUI(current)
+        if (!isCurrent(probe.environment)) {
           throw new Error('The paired Orca server changed before saving status bar preferences')
         }
-        capability = { environment, supported: probe.supported }
+        capability = { environment: probe.environment, supported: probe.supported }
         devinStatusBarHost = capability
       }
       if (!capability.supported) {
@@ -101,17 +115,15 @@ export function createWebUiHostSync() {
       }
       await send()
     }
-    const request = statusBarWrite ? statusBarWrite.then(write, write) : write()
+    const request = hostWrite ? hostWrite.then(write, write) : write()
     const pending = request.finally(() => {
-      if (statusBarWrite === pending) {
-        statusBarWrite = undefined
+      if (hostWrite === pending) {
+        hostWrite = undefined
       }
     })
-    statusBarWrite = pending
+    hostWrite = pending
     return pending
   }
-  const isCurrent = (environment: WebEnvironment) =>
-    sameRuntime(environment, requireActiveEnvironmentOrNull())
   return {
     isCurrent,
     read: async () => {
@@ -119,10 +131,8 @@ export function createWebUiHostSync() {
       if (!isCurrent(result.environment)) {
         return null
       }
-      if (result.environment) {
-        devinStatusBarHost = { environment: result.environment, supported: result.supported }
-      }
-      await explorerRoots.read(result.environment?.id, result.ui)
+      devinStatusBarHost = { environment: result.environment, supported: result.supported }
+      await explorerRoots.read(result.environment.id, result.ui)
       return result
     },
     write: sendHostUpdatesWithAck
