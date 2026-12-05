@@ -29,13 +29,29 @@ export type AgentLaunchModelPreferenceCheck =
 
 export function isStructuredOnlyWorkerLaunchPreferences(agent: TuiAgent): boolean {
   const catalog = getAgentSessionOptionLaunchCatalog(agent)
-  return (
-    !catalog || Boolean(catalog.supportsWorkerLaunchPreferences && !catalog.modelApply.launchArgs)
-  )
+  return Boolean(catalog?.supportsWorkerLaunchPreferences && !catalog.modelApply.launchArgs)
 }
 
 export function structuredOnlyModelLaunchRefusal(agent: TuiAgent): string {
   return `Agent ${agent} only supports --model and --effort in Chat mode. Switch ${agent} to Chat mode (or pass --surface chat), or omit --model.`
+}
+
+export function launchTimeModelSelectionRefusal(agent: TuiAgent): string {
+  return `Agent ${agent} does not support launch-time model selection. Omit --model to run the model from its own config.`
+}
+
+/** Why a terminal launch cannot carry model/effort for this agent, or undefined when the terminal
+ *  launch arguments can apply them: an agent without a launch catalog never takes one, and a
+ *  structured-only catalog applies its choice in Chat mode only. */
+export function terminalLaunchPreferencesRefusal(agent: TuiAgent): string | undefined {
+  const catalog = getAgentSessionOptionLaunchCatalog(agent)
+  if (!catalog?.supportsWorkerLaunchPreferences) {
+    return launchTimeModelSelectionRefusal(agent)
+  }
+  if (!catalog.modelApply.launchArgs) {
+    return structuredOnlyModelLaunchRefusal(agent)
+  }
+  return undefined
 }
 
 export function checkAgentLaunchModelPreferences(args: {
@@ -81,10 +97,7 @@ export function checkAgentLaunchModelPreferences(args: {
         }
       }
     }
-    return refuse(
-      'invalid_argument',
-      `Agent ${args.agent} does not support launch-time model selection. Omit --model to run the model from its own config.`
-    )
+    return refuse('invalid_argument', launchTimeModelSelectionRefusal(args.agent))
   }
   const structuredOnly = !catalog.modelApply.launchArgs
   if (structuredOnly && args.surface === 'terminal') {
