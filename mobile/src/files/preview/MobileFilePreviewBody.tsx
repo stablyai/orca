@@ -1,7 +1,8 @@
 import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
 import { Alert, Text, View } from 'react-native'
-import { FileText } from 'lucide-react-native'
+import { CircleAlert, FileText } from 'lucide-react-native'
+import type { useMobileFileExplorerShare } from '../explorer/use-mobile-file-explorer-share'
 import type { MobileFilePreviewResult } from './mobile-file-preview-response'
 import { MobileFileMarkdownPreview } from '../markdown/MobileFileMarkdownPreview'
 import type { MobilePreviewMode } from './documents/MobilePreviewSourceTabs'
@@ -26,6 +27,8 @@ import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
 
 type Props = {
   preview: MobileFilePreviewResult
+  sharing: ReturnType<typeof useMobileFileExplorerShare>
+  shareDisabled: boolean
   client?: MobileFilePreviewRpcSender | null
   worktreeId?: string
   relativePath: string
@@ -60,6 +63,59 @@ export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props
     pushPreviewRoute: router.push,
     onOpenFailed: onOpenFileFailed
   })
+  const shareFile =
+    options.sharing && options.worktreeId && !options.shareDisabled
+      ? () =>
+          options.sharing?.share(
+            { name: options.title, relativePath: options.relativePath },
+            () => {}
+          )
+      : null
+  if (options.sharing?.sharing) {
+    return (
+      <MobileStateView
+        loading
+        title={t('files.filePreviewBody.preparingShare', 'Preparing file to share…')}
+        message={options.title}
+        action={{ label: t('common.cancel', 'Cancel'), onPress: options.sharing.cancel }}
+      />
+    )
+  }
+  if (options.sharing?.error) {
+    return (
+      <MobileStateView
+        icon={CircleAlert}
+        title={t('files.filePreviewBody.shareFailed', 'Unable to share file')}
+        message={options.sharing.error}
+        action={shareFile ? { label: t('common.retry', 'Retry'), onPress: shareFile } : null}
+        secondaryAction={{
+          label: t('files.filePreviewBody.backToFile', 'Back to file'),
+          onPress: options.sharing.cancel
+        }}
+      />
+    )
+  }
+  if (preview.status === 'error' && preview.unsupported) {
+    return (
+      <MobileStateView
+        icon={FileText}
+        title={preview.message}
+        message={t(
+          'files.filePreviewBody.shareBinaryFile',
+          'Save this file or send it to another app.'
+        )}
+        action={
+          shareFile
+            ? {
+                label: t('files.documentSharing.shareFile', 'Share / Save to device'),
+                onPress: shareFile
+              }
+            : null
+        }
+      />
+    )
+  }
+
   if (preview.status === 'loading') {
     return <MobileStateView loading title={preview.message} />
   }

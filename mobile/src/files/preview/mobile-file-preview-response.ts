@@ -40,6 +40,7 @@ export type MobileFilePreviewResult =
       status: 'error'
       message: string
       reconnect: boolean
+      unsupported?: true
     }
 
 export function normalizeMobileFilePreviewResult(
@@ -73,11 +74,12 @@ export function previewError(message: string): MobileFilePreviewResult {
   if (normalized === 'binary_file' || normalized.includes('binary_file')) {
     return {
       status: 'error',
+      unsupported: true,
+      reconnect: false,
       message: translate(
         'files.filePreviewResponse.binaryUnavailable',
         'Binary preview unavailable'
-      ),
-      reconnect: false
+      )
     }
   }
   if (normalized === 'file_too_large' || normalized.includes('file_too_large')) {
