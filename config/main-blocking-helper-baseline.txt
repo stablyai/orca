@@ -436,7 +436,7 @@
 2 src/main/daemon/pty-subprocess/spawn-file-foreground-process.ts
 10 src/main/daemon/pty-subprocess/spawn-preflight.ts
 1 src/main/daemon/server/daemon-request-router.ts
-2 src/main/daemon/server/daemon-server.ts
+1 src/main/daemon/server/daemon-server.ts
 1 src/main/daemon/server/daemon-session-background-routing.ts
 1 src/main/daemon/server/daemon-terminal-admission.ts
 7 src/main/daemon/shell-readiness/shell-ready.ts

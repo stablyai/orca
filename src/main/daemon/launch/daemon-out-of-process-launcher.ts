@@ -35,6 +35,7 @@ import {
 } from './daemon-spawner'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { prepareDaemonReplacement } from './daemon-replacement-preflight'
+import { launchStagedHandoverDaemon, trySameProtocolDaemonHandover } from './daemon-live-handover'
 import { resolveDaemonFdClosingExec } from './daemon-fd-closing-exec'
 import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
@@ -174,6 +175,27 @@ export function createOutOfProcessLauncher(
         attributedReason,
         releaseAdoptionClient,
         preserveDaemon,
+        tryLiveHandover:
+          policy.entryFileName === 'daemon-relay-entry.js'
+            ? undefined
+            : () =>
+                trySameProtocolDaemonHandover({
+                  runtimeDir,
+                  socketPath,
+                  tokenPath,
+                  pidPath,
+                  launchStaged: (stagingSocket, stagingToken) =>
+                    launchStagedHandoverDaemon({
+                      launchParams,
+                      runtimeDir,
+                      entryPath,
+                      policy,
+                      appImage,
+                      generation,
+                      stagingSocket,
+                      stagingToken
+                    })
+                }),
         launchNonce
       })
       if (preservedHandle) {

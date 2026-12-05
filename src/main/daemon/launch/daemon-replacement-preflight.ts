@@ -34,6 +34,7 @@ type ReplacementPreflightOptions = {
   attributedReason: DaemonReplaceReason | null
   releaseAdoptionClient: () => void
   preserveDaemon: PreserveDaemon
+  tryLiveHandover?: () => Promise<DaemonProcessHandle | null>
   launchNonce: string
 }
 
@@ -49,6 +50,7 @@ export async function prepareDaemonReplacement(
     attributedReason,
     releaseAdoptionClient,
     preserveDaemon,
+    tryLiveHandover,
     launchNonce
   } = options
   let pendingReplacement:
@@ -136,6 +138,10 @@ export async function prepareDaemonReplacement(
           }
         )
         if (!cleaned) {
+          const handedOver = await tryLiveHandover?.()
+          if (handedOver) {
+            return handedOver
+          }
           console.warn(
             `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
           )
