@@ -2,7 +2,7 @@ import { readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { format } from 'node:util'
-import { syncCodexGlobalInstructionsIntoManagedHome } from '../homes/codex-home-paths'
+import { syncCodexGlobalFilesIntoManagedHome } from '../homes/codex-home-paths'
 import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
 import { getCodexConfigSyncStatus } from './config-sync-stall'
 import { getCodexSettingsBaselinePath } from './config-settings-baseline'
@@ -56,7 +56,7 @@ function syncHome(runtimeHome: string, systemHome: string): CodexConfigSyncWslHo
     warnings.push(format(...args))
   }
   try {
-    syncCodexGlobalInstructionsIntoManagedHome({
+    syncCodexGlobalFilesIntoManagedHome({
       systemHomePath: systemHome,
       managedHomePath: runtimeHome
     })
