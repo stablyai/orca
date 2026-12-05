@@ -14,6 +14,8 @@ export type GitExecOptions = {
   timeoutMsForTest?: number
   stdin?: string
   env?: NodeJS.ProcessEnv
+  /** Keep an explicit env's PATH when it is part of the command's cache identity. */
+  preserveWindowsPath?: true
   signal?: AbortSignal
   /** Cancels admission only; a running child still finishes. */
   admissionSignal?: AbortSignal

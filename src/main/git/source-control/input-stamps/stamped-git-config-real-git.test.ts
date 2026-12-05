@@ -1,0 +1,74 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import {
+  git,
+  observeGit,
+  settleWrites,
+  registerGitConfigFixture
+} from './stamped-git-config.test-fixture'
+import { readStampedGitConfig } from './stamped-git-config'
+
+const fixture = registerGitConfigFixture()
+
+it('invalidates actual system config includes only where Git reads their descendants', async () => {
+  const { root, repoA, repoB } = fixture()
+  const system = join(root, 'system')
+  const leaf = join(root, 'leaf')
+  const conditional = '[includeIf "gitdir:**/a/.git"]\n\tpath = nested\n'
+  await writeFile(system, `[status]\n\tshowUntrackedFiles = normal\n${conditional}`)
+  await writeFile(join(root, 'nested'), '[include]\n\tpath = leaf\n')
+  await writeFile(leaf, '[status]\n\tshowUntrackedFiles = all\n')
+  vi.stubEnv('GIT_CONFIG_SYSTEM', system)
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', undefined)
+  settleWrites()
+
+  await readStampedGitConfig(repoA, {})
+  let a = await readStampedGitConfig(repoA, {})
+  expect(a?.values.get('status.showuntrackedfiles')).toBe('all')
+  expect(a?.files).toContain(leaf)
+  await readStampedGitConfig(repoB, {})
+  const b = await readStampedGitConfig(repoB, {})
+  expect(b?.values.get('status.showuntrackedfiles')).toBe('normal')
+  expect(b?.files).not.toContain(leaf)
+
+  await writeFile(leaf, '[status]\n\tshowUntrackedFiles = no\n')
+  settleWrites()
+  a = await readStampedGitConfig(repoA, {})
+  expect(a?.values.get('status.showuntrackedfiles')).toBe('no')
+  expect(await readStampedGitConfig(repoB, {})).toBe(b)
+
+  await writeFile(system, `[status]\n\tshowUntrackedFiles = all\n${conditional}`)
+  settleWrites()
+  expect((await readStampedGitConfig(repoA, {}))?.values.get('status.showuntrackedfiles')).toBe(
+    'no'
+  )
+  expect((await readStampedGitConfig(repoB, {}))?.values.get('status.showuntrackedfiles')).toBe(
+    'all'
+  )
+})
+
+it('keeps real global conditional descendants and worktree includes out of discovery', async () => {
+  const { root, repoA, repoB } = fixture()
+  const globalLeaf = join(root, 'global-leaf')
+  const worktreeLeaf = join(root, 'worktree-leaf')
+  await writeFile(join(root, 'global'), '[includeIf "gitdir:**/a/.git"]\n\tpath = global-entry\n')
+  await writeFile(join(root, 'global-entry'), '[include]\n\tpath = global-leaf\n')
+  await writeFile(globalLeaf, '[feature]\n\tmanyFiles = true\n')
+  await writeFile(worktreeLeaf, '[status]\n\tshowUntrackedFiles = all\n')
+  git(repoA, 'config', 'extensions.worktreeConfig', 'true')
+  git(repoA, 'config', '--worktree', '--add', 'include.path', worktreeLeaf.replaceAll('\\', '/'))
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', undefined)
+  // Keep discovery enabled in Orca while the real Git child ignores the machine system config.
+  observeGit()
+  settleWrites()
+
+  const a = await readStampedGitConfig(repoA, {})
+  expect(a?.values.get('feature.manyfiles')).toBe('true')
+  expect(a?.values.get('status.showuntrackedfiles')).toBe('all')
+  expect(a?.files).toEqual(expect.arrayContaining([globalLeaf, worktreeLeaf]))
+  const b = await readStampedGitConfig(repoB, {})
+  expect(b).not.toBeNull()
+  expect(b?.files).not.toContain(globalLeaf)
+  expect(b?.files).not.toContain(worktreeLeaf)
+})
