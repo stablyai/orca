@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { BotRosterEntry, BotRosterServer } from '../../shared/bot-roster'
 import { BotAgentReadSchema } from '../../shared/bot-types'
+import { BotLaunchSchema } from '../../shared/bots/bot-launch'
 
 const ROSTER_READ_TIMEOUT_MS = 4_000
 
@@ -14,7 +15,9 @@ const PairedRosterEntry = lazyZodSchema(() =>
     agent: BotAgentReadSchema,
     paused: z.boolean(),
     specialty: z.string().nullable(),
-    linked: z.array(z.string())
+    linked: z.array(z.string()),
+    // A peer's launch shape this version can't read must not hide the bot from the list.
+    launch: BotLaunchSchema.optional().catch(undefined)
   })
 )
 
