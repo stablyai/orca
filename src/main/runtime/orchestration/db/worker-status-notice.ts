@@ -61,33 +61,47 @@ export function installWorkerStatusNotice(
     CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_resource_insert_notice
     AFTER INSERT ON main.worker_terminal_resources
     BEGIN
-      SELECT ${NOTICE_FUNCTION}(NEW.owner_dispatch_id, 'written');
       SELECT ${ARMED_AUTO_RELEASE_FUNCTION}()
         WHERE NEW.auto_release_dispatch_id = NEW.owner_dispatch_id
           AND NEW.ownership_state = 'owned'
           AND NEW.release_state = 'not_requested';
+      SELECT ${NOTICE_FUNCTION}(NEW.owner_dispatch_id, 'written');
     END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_resource_update_notice
     AFTER UPDATE ON main.worker_terminal_resources
     BEGIN
+      SELECT ${ARMED_AUTO_RELEASE_FUNCTION}()
+        WHERE (
+            (
+              OLD.auto_release_dispatch_id = OLD.owner_dispatch_id
+              AND OLD.ownership_state = 'owned'
+              AND OLD.release_state = 'not_requested'
+            )
+            OR (
+              NEW.auto_release_dispatch_id = NEW.owner_dispatch_id
+              AND NEW.ownership_state = 'owned'
+              AND NEW.release_state = 'not_requested'
+            )
+          )
+          AND (
+            OLD.pane_key IS NOT NEW.pane_key
+            OR OLD.owner_dispatch_id IS NOT NEW.owner_dispatch_id
+            OR OLD.auto_release_dispatch_id IS NOT NEW.auto_release_dispatch_id
+            OR OLD.ownership_state IS NOT NEW.ownership_state
+            OR OLD.release_state IS NOT NEW.release_state
+          );
       SELECT ${NOTICE_FUNCTION}(OLD.owner_dispatch_id, 'written')
         WHERE OLD.owner_dispatch_id IS NOT NEW.owner_dispatch_id;
       SELECT ${NOTICE_FUNCTION}(NEW.owner_dispatch_id, 'written');
-      SELECT ${ARMED_AUTO_RELEASE_FUNCTION}()
-        WHERE OLD.pane_key IS NOT NEW.pane_key
-          OR OLD.owner_dispatch_id IS NOT NEW.owner_dispatch_id
-          OR OLD.auto_release_dispatch_id IS NOT NEW.auto_release_dispatch_id
-          OR OLD.ownership_state IS NOT NEW.ownership_state
-          OR OLD.release_state IS NOT NEW.release_state;
     END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_resource_delete_notice
     AFTER DELETE ON main.worker_terminal_resources
     BEGIN
-      SELECT ${NOTICE_FUNCTION}(OLD.owner_dispatch_id, 'deleted');
       SELECT ${ARMED_AUTO_RELEASE_FUNCTION}()
         WHERE OLD.auto_release_dispatch_id = OLD.owner_dispatch_id
           AND OLD.ownership_state = 'owned'
           AND OLD.release_state = 'not_requested';
+      SELECT ${NOTICE_FUNCTION}(OLD.owner_dispatch_id, 'deleted');
     END;
     -- A paired server's own Dispatch: its insert is 'written', as it creates no Dispatch here.
     CREATE TEMP TRIGGER IF NOT EXISTS orca_remote_dispatch_insert_notice

@@ -152,4 +152,36 @@ describe('WorkerAutoReleaseActivity', () => {
       db.close()
     }
   })
+
+  it('invalidates the armed-pane cache before synchronous worker status listeners run', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const paneA = 'tab-a:11111111-1111-4111-8111-111111111111'
+      const paneB = 'tab-b:22222222-2222-4222-8222-222222222222'
+      seedOwnedWorkerResource(db, {
+        dispatchId: 'ctx-listener-1',
+        paneKey: paneA,
+        terminalHandle: 'term-listener-1'
+      })
+      // Prime the empty cache before arming.
+      expect(db.hasAnyArmedWorkerTerminalAutoRelease()).toBe(false)
+
+      const observedDuringNotice: { any: boolean; paneA: boolean; paneB: boolean }[] = []
+      db.workerStatusListener = () => {
+        observedDuringNotice.push({
+          any: db.hasAnyArmedWorkerTerminalAutoRelease(),
+          paneA: db.hasArmedWorkerTerminalAutoReleaseForPane(paneA),
+          paneB: db.hasArmedWorkerTerminalAutoReleaseForPane(paneB)
+        })
+      }
+
+      db.armWorkerTerminalAutoReleaseStatement('ctx-listener-1', 1_000_000)
+      expect(observedDuringNotice.at(-1)).toEqual({ any: true, paneA: true, paneB: false })
+
+      db.rekeyWorkerTerminalResourcePaneKey({ fromPaneKey: paneA, toPaneKey: paneB })
+      expect(observedDuringNotice.at(-1)).toEqual({ any: true, paneA: false, paneB: true })
+    } finally {
+      db.close()
+    }
+  })
 })
