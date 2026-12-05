@@ -2,6 +2,7 @@ import type { AppState } from '@/store/types'
 import { getIndexedWorktreeById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -36,6 +37,17 @@ export function getProjectRuntimeFolder(
         : undefined)
   )
   return result.kind === 'selected' ? result.value : null
+}
+
+export function getLocalFolderRuntimeWorkspace(
+  state: RuntimeWorkspaceState,
+  worktreeId?: string | null
+) {
+  const targetWorktreeId = worktreeId ?? state.activeWorktreeId
+  const folder = targetWorktreeId ? getProjectRuntimeFolder(state, targetWorktreeId) : null
+  return folder && !folder.connectionId && folder.hostId === LOCAL_EXECUTION_HOST_ID
+    ? folder.workspace
+    : null
 }
 
 export function getLocalProjectRuntimeWorkspace(
