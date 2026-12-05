@@ -97,8 +97,8 @@ function seedSession(seed: SeedSession): AiVaultSession {
   }
 }
 
-/** `bookmarked: null` plays an older paired host that keeps no bookmarks. */
-function seedHistory(bookmarked: ReadonlySet<string> | null): () => void {
+/** A host whose bookmark read fails with `bookmarked`, e.g. an older one that keeps none. */
+function seedHistory(bookmarked: ReadonlySet<string> | Error): () => void {
   return () => {
     resetAiVaultSessionBookmarksForTests()
     const sessions = SEEDS.map(seedSession)
@@ -107,9 +107,8 @@ function seedHistory(bookmarked: ReadonlySet<string> | null): () => void {
       issues: [],
       scannedAt: new Date(NOW).toISOString()
     })
-    if (bookmarked === null) {
-      window.api.ui.getAiVaultBookmarks = () =>
-        Promise.reject(new Error(AI_VAULT_BOOKMARKS_UPDATE_REQUIRED))
+    if (bookmarked instanceof Error) {
+      window.api.ui.getAiVaultBookmarks = () => Promise.reject(bookmarked)
       return
     }
     // The host's list, as the desktop's main process keeps it.
@@ -224,7 +223,15 @@ export const rowMenu = defineFixture({
 /** Paired with an older host that keeps no bookmarks: no row toggles, and the scope says why. */
 export const bookmarksHostTooOld = defineFixture({
   width: 380,
-  setup: seedHistory(null),
+  setup: seedHistory(new Error(AI_VAULT_BOOKMARKS_UPDATE_REQUIRED)),
+  render: panel,
+  interact: pickScope('Bookmarks')
+})
+
+/** The host didn't answer the first read: the scope offers a retry instead of loading forever. */
+export const bookmarksLoadFailed = defineFixture({
+  width: 380,
+  setup: seedHistory(new Error('Not connected')),
   render: panel,
   interact: pickScope('Bookmarks')
 })
