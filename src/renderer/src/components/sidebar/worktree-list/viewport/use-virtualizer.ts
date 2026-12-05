@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useReducer, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useReducer, useRef } from 'react'
 import type React from 'react'
 import {
   measureElement as measureVirtualElementSize,
@@ -176,6 +176,16 @@ export function useWorktreeListVirtualizer(args: {
     observeElementOffset: smoothReveal.observeOffset,
     getItemKey: getVirtualItemKey
   })
+
+  const previousSingleLineCardsRef = useRef(args.singleLineCards)
+  useLayoutEffect(() => {
+    if (previousSingleLineCardsRef.current === args.singleLineCards) {
+      return
+    }
+    previousSingleLineCardsRef.current = args.singleLineCards
+    // Why: offscreen rows keep their cached heights even when the size estimate changes.
+    virtualizer.measure()
+  }, [args.singleLineCards, virtualizer])
 
   return {
     virtualizer,
