@@ -11,6 +11,6 @@ invalid:
 ---
 id: no-bare-ripgrep-spawn-tsx
 valid:
-  - "spawnBundledRipgrep([])"
+  - 'spawnBundledRipgrep([])'
 invalid:
   - 'spawn("rg", [])'

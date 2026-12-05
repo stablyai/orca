@@ -17,7 +17,8 @@ export function vagueModuleEntry(file) {
   }
   const segments = file.split('/')
   for (let index = 0; index < segments.length; index++) {
-    const name = index === segments.length - 1 ? segments[index].replace(/\.[^.]+$/, '') : segments[index]
+    const name =
+      index === segments.length - 1 ? segments[index].replace(/\.[^.]+$/, '') : segments[index]
     if (VAGUE_SEGMENT.test(name)) {
       return segments.slice(0, index + 1).join('/')
     }
