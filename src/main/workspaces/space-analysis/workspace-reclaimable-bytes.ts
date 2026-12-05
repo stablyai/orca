@@ -1,6 +1,7 @@
 import type { BigIntStats } from 'node:fs'
-import { lstat, opendir } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { openDirectory } from '../../../shared/open-directory'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
 const MAX_ENTRIES = 200_000
@@ -32,7 +33,7 @@ export async function measureWorkspaceReclaimableBytes(
     let entries = 0
     while (pending.length > 0) {
       const dirPath = pending.pop()!
-      for await (const entry of await opendir(dirPath)) {
+      for await (const entry of await openDirectory(dirPath)) {
         if (++entries > MAX_ENTRIES || performance.now() >= deadline) {
           return null
         }
