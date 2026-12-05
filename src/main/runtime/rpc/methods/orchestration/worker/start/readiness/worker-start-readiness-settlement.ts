@@ -32,6 +32,7 @@ import {
 } from '../placement/worker-placement-topology'
 import { agentChatPermissionModeCopy } from '../../../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { tuiAgentDisplayName } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { firstStartFellBackToAsk } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-refused-auto-fallback'
 
 type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
 
@@ -95,7 +96,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
       })
   const warning = joinWorkerStartWarnings(
     args.terminalRevealWarning,
-    workerPermissionWarning(structuredSession)
+    await workerPermissionWarning(structuredSession)
   )
   effects.push({
     kind: 'dispatch_input',
@@ -237,13 +238,14 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   }
 }
 
-/** A worker created in Auto that its agent turned down on this account runs in Ask. */
-function workerPermissionWarning(session: StructuredSession): string | undefined {
-  if (!session?.createdInAuto) {
+/** A worker whose agent turned its first-start Auto down on this account runs in Ask. */
+async function workerPermissionWarning(session: StructuredSession): Promise<string | undefined> {
+  const record = session?.host.deps.store.getRecord(session.identity.sessionId)
+  if (!session || record?.permissionMode !== 'ask') {
     return undefined
   }
-  const record = session.host.deps.store.getRecord(session.identity.sessionId)
-  if (record?.permissionMode !== 'ask') {
+  const opened = await session.host.conversation(session.identity.sessionId).catch(() => null)
+  if (!firstStartFellBackToAsk(opened)) {
     return undefined
   }
   const agent = record.provider

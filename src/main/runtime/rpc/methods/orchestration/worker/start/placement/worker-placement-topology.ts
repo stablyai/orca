@@ -132,12 +132,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   launchPreferences?: AgentLaunchPreferences
   effects: WorkerEffect[]
   person: NewChatTabPerson
-}): Promise<
-  Awaited<ReturnType<typeof createStructuredWorkerSession>> & {
-    /** Created in Auto, inherited or the new-chat default, which its start may turn into Ask. */
-    createdInAuto?: true
-  }
-> {
+}): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
   const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
   const selection = requested?.model
     ? supportedStructuredSeedOptions(
@@ -179,8 +174,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     sessionId: created.identity.sessionId,
     surface: 'background'
   })
-  const mode = created.host.deps.store.getRecord(created.identity.sessionId)?.permissionMode
-  return mode === 'auto' ? { ...created, createdInAuto: true } : created
+  return created
 }
 
 export function applyWaitForSetupOutcome(

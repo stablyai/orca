@@ -295,6 +295,8 @@ export type StructuredAgentSessionHostDeps = {
   toolFreeSession?: (sessionId: string) => boolean
   /** Orca chose this chat's first mode (a worker's): refused Auto then starts in Ask, not failing. */
   autoFallsBackToAsk?: (sessionId: string) => boolean
+  /** The CLI version an agent's Auto needs beyond its launch minimum (Copilot's); below it Auto falls back too. */
+  autoMinimumVersion?: (agent: string) => string | undefined
   /** The account home a start of this chat would launch under now, read without side effects;
    *  null for an agent whose chats keep the account they were created on. The default read may
    *  throw while that account's folder is missing; `identity` names it regardless. */

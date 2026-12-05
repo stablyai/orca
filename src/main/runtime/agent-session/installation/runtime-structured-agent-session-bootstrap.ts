@@ -35,6 +35,7 @@ import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/antigravity-chat-can-switch-account'
+import { acpLaunchSpecFor } from '../../../acp/launch/acp-launch-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
 
 type StructuredHostDeps = Exclude<
@@ -234,7 +235,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       // The worker itself, not a /clear successor; the DB may be unopened right after a restart.
       autoFallsBackToAsk: (sessionId) =>
         resolveStructuredWorkerIdentityForRoot(sessionId, context.getExistingOrchestrationDb()) !==
-        null
+        null,
+      autoMinimumVersion: (agent) => acpLaunchSpecFor(agent)?.permissionModeConfig?.minimumVersion
     }
   }, request).then(() => {
     if (installs) {
