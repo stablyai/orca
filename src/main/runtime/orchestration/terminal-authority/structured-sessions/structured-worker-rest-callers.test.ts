@@ -7,7 +7,8 @@ import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = join(__dirname, '../../../../../..')
-const PROCESS_VERDICT = /\b(observeStructuredSession|inspectTerminalProcessIncarnationLiveness|structuredSessionCloseSettled|chatWorkerRunLiveness)\(/
+const PROCESS_VERDICT =
+  /\b(observeStructuredSession|inspectTerminalProcessIncarnationLiveness|structuredSessionCloseSettled|chatWorkerRunLiveness)\(/
 
 /** Read the process verdict and keep it: exit proof for close, release, teardown and stop. */
 const PROCESS_READERS = [
@@ -33,8 +34,14 @@ const OVERLAY_SITES = [
 
 function sources(dir: string): string[] {
   return readdirSync(join(ROOT, dir), { recursive: true, encoding: 'utf8' })
-    .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts') && !file.includes('test-fixture'))
-    .map((file) => relative(ROOT, join(ROOT, dir, file)).split('\\').join('/'))
+    .filter(
+      (file) => file.endsWith('.ts') && !file.endsWith('.test.ts') && !file.includes('test-fixture')
+    )
+    .map((file) =>
+      relative(ROOT, join(ROOT, dir, file))
+        .split('\\')
+        .join('/')
+    )
 }
 
 describe('who reads a structured session process verdict', () => {

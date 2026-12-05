@@ -204,10 +204,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
         }
         detail={
           asleep ? (
-            <WorkerSleepingLabel
-              prior={sleepingPrior}
-              className="text-2xs text-muted-foreground"
-            />
+            <WorkerSleepingLabel prior={sleepingPrior} className="text-2xs text-muted-foreground" />
           ) : detail ? (
             <span
               data-worker-dock-detail=""

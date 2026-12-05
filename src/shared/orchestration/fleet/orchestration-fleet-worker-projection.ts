@@ -198,7 +198,11 @@ export function projectOrchestrationFleetWorker(
   const fresh = liveness.verdict === 'live' && Boolean(evidence)
   const activity = evidence?.activity
   const stageActivity =
-    fresh && activity ? (asleep && activity.state === 'working' ? 'unknown' : activity.state) : 'unknown'
+    fresh && activity
+      ? asleep && activity.state === 'working'
+        ? 'unknown'
+        : activity.state
+      : 'unknown'
   // Only a working turn can be waiting on its model; keep checking even if terminal hook freshness
   // decayed to stale while the live watch still confirms the silence.
   const modelWait =

@@ -82,7 +82,9 @@ describe('a worker asleep for inactivity in the fleet projection', () => {
       NOW,
       {
         status: 'asleep',
-        activity: row('working', { backgroundWait: { since: NOW - 95 * 60_000, commands: ['npm test'] } })
+        activity: row('working', {
+          backgroundWait: { since: NOW - 95 * 60_000, commands: ['npm test'] }
+        })
       },
       () => ({ since: NOW - 100 * 60_000 })
     )

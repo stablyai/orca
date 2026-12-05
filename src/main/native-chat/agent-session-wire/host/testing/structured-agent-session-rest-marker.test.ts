@@ -58,7 +58,10 @@ it('reads as a plain exit again once the agent is woken', async () => {
   await released()
   const rest = store.getRecord(SESSION)!.restedAt
   expect(
-    await host.attach(QUEUED_RIG_CALLER, hostTestAttachParams(store.getRecord(SESSION)!.lease.runtimeFence))
+    await host.attach(
+      QUEUED_RIG_CALLER,
+      hostTestAttachParams(store.getRecord(SESSION)!.lease.runtimeFence)
+    )
   ).toMatchObject({ ok: true })
   await eventually(() =>
     expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
