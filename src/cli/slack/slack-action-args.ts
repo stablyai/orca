@@ -173,7 +173,7 @@ export async function actionArgs(
           )
         }
         const { readSlackCardFile, readSlackCardTextFile, withSlackCardText } =
-          await import('./slack-card-file')
+          await import('./slack-card-file.js')
         const card = await readSlackCardFile(path, cwd)
         const text = await readMessageText(flags, cwd, false, readSlackCardTextFile)
         return {
