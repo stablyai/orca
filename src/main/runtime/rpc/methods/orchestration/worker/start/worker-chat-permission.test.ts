@@ -66,6 +66,13 @@ it.each<Case>([
     saved: 'own',
     worker: 'codex',
     global: 'full-access',
+    expected: 'full-access'
+  },
+  {
+    name: 'agent settings for a different agent under global Ask',
+    saved: 'own',
+    worker: 'codex',
+    global: 'ask',
     expected: 'ask'
   },
   {
@@ -84,7 +91,7 @@ it.each<Case>([
     saved: 'own',
     running: 'accept-edits',
     global: 'full-access',
-    expected: 'ask'
+    expected: 'full-access'
   },
   {
     name: 'Claude settings launched as own when Claude reports Accept Edits',

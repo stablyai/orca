@@ -14,8 +14,8 @@ import {
   readBridgeClientMessage,
   type BridgeClientMessage
 } from '../bridge/protocol/bridge-envelope'
-import { BridgePageRouteGrantsSchema } from '../bridge/protocol/bridge-page-route-grants'
-import { BRIDGE_IMPLICIT_NATIVE_VERBS } from '../bridge/native-capabilities/bridge-native-verbs'
+import { parseBridgePageRouteGrants } from '../bridge/protocol/bridge-page-route-grants'
+import { BRIDGE_IMPLICIT_NATIVE_VERBS } from '../bridge/native-capabilities/bridge-browser-verbs'
 import { createBridgeInitFrame } from '../bridge/protocol/bridge-init-frame'
 import { createBridgeHostReplySender } from './bridge-host-reply-sender'
 import { createBridgeHostFrames } from './bridge-host-frames'
@@ -29,20 +29,17 @@ import type { BridgeHost, BridgeHostOptions } from './bridge-host-contract'
 
 // Bind the host structurally to one RPC client; the protocol lets pages name no other host. Native origin checks reject expired sessions, and init caps are enforced here.
 export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
-  const { client, buildId, sessionId, pageRoutes, host } = options
-  const granted = [...BRIDGE_SHELL_GRANTS, ...options.routeGrants, ...BRIDGE_IMPLICIT_NATIVE_VERBS]
+  const { client, buildId, sessionId, pageRoutes, host, readHostStatus, bypassesVerdict } = options
+  const granted: readonly string[] = [
+    ...BRIDGE_SHELL_GRANTS,
+    ...options.routeGrants,
+    ...BRIDGE_IMPLICIT_NATIVE_VERBS
+  ]
   // Validate manifest pairs like the route: a pair refused by the page would invalidate the entire init.
-  const parsedRouteGrants =
-    options.pageRouteGrants === undefined
-      ? null
-      : BridgePageRouteGrantsSchema.safeParse(options.pageRouteGrants)
-  const routeGrantsIssue =
-    parsedRouteGrants !== null && !parsedRouteGrants.success
-      ? (parsedRouteGrants.error.issues[0]?.message ?? 'unknown')
-      : null
+  const routeGrants = parseBridgePageRouteGrants(options.pageRouteGrants)
   const routes = createBridgeHostRoute({
     opened: options.route,
-    refused: routeGrantsIssue !== null,
+    refused: routeGrants.issue !== null,
     sendInit: () => {
       sendInit()
     },
@@ -75,7 +72,8 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   })
   const { postJson, sendJson, send, sendError } = frames
 
-  const verdict = createBridgeVerdictHold(options.readHostStatus, sendError)
+  const verdict = createBridgeVerdictHold(readHostStatus, sendError, bypassesVerdict)
+  void options.bypassesVerdictSettled?.then(() => !closed && verdict.releaseBypassing(dispatch))
   const subscriptions = new BridgeHostSubscriptions({
     client,
     holdReplay: verdict.holdReplay,
@@ -134,9 +132,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
           colorScheme: routes.colorScheme(),
           uiLocale: routes.uiLocale(),
           pageRoutes,
-          ...(parsedRouteGrants?.success === true
-            ? { pageRouteGrants: parsedRouteGrants.data }
-            : {}),
+          ...(routeGrants.grants ? { pageRouteGrants: routeGrants.grants } : {}),
           granted,
           host,
           ownsHostArea: options.ownsHostArea === true,
@@ -287,7 +283,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
 
   if (routes.current() === null) {
     // Report invalid routes at construction so recovery does not depend on a blank page producing a frame.
-    const issue = routeGrantsIssue ? `pageRouteGrants: ${routeGrantsIssue}` : routes.openIssue()
+    const issue = routeGrants.issue ? `pageRouteGrants: ${routeGrants.issue}` : routes.openIssue()
     options.onDiagnostic?.({ kind: 'route-refused', issue })
     options.onRouteRefused(issue)
   }

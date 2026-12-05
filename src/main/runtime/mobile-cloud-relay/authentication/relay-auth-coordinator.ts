@@ -10,12 +10,13 @@ import { shouldRetryRelayConnectionError } from '../director/relay-http-client'
 import {
   RelayReadinessWaiters,
   relayRetryFloorMs,
+  relayUnavailableAfterEntitledRead,
   relayUnavailableFor,
   type RelayUnavailable
 } from './relay-readiness'
 import { RelayRetrySchedule } from './relay-retry-schedule'
 import { RelayLingerTimer } from './relay-linger-timer'
-import { relayIdentityKey, type RelayAuthContext } from './relay-auth-identity'
+import { authLossCloseReason, relayIdentityKey, type RelayAuthContext } from './relay-auth-identity'
 
 export type CoordinatedRelayBroker = {
   closeNow(hostCloseReason?: RelayHostCloseReason): void
@@ -46,11 +47,6 @@ type BrokerOwnership = {
   identityKey: string
   broker: CoordinatedRelayBroker | null
   valid: boolean
-}
-
-// Only null proves session loss; transient reads throw and lost entitlement is not sign-out.
-function authLossCloseReason(context: RelayAuthContext | null): RelayHostCloseReason | undefined {
-  return context ? undefined : RELAY_HOST_CLOSE_REASON.SIGNED_OUT
 }
 
 export class RelayAuthCoordinator {
@@ -199,6 +195,8 @@ export class RelayAuthCoordinator {
         this.publish('offline')
         return
       }
+      // A connect still in flight at a mint deadline must not report an earlier sign-out.
+      this.unavailable = relayUnavailableAfterEntitledRead(this.unavailable)
       if (!(this.options.hasDemand?.(context) ?? true)) {
         this.retry.reset()
         if (this.ownership?.valid && this.ownership.identityKey !== nextIdentityKey) {

@@ -8,6 +8,8 @@ export type ExecutionHostPlatformFact =
       hostKind: ParsedExecutionHost['kind']
       /** A paired server's own Windows terminal shell, when it reported one. */
       terminalWindowsShell?: string | null
+      /** Whether Git Bash is installed on a paired Windows server, when reported. */
+      gitBashAvailable?: boolean
     }
   | {
       kind: 'withheld'

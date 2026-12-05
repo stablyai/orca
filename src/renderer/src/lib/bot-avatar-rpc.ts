@@ -1,8 +1,16 @@
 import type { BotPictureRevision } from '../../../shared/bot-avatar'
 import type { Bot } from '../../../shared/bot-types'
-import { type BotRef, callBotRpc } from './bot-hosts'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { pairedHostAvatarPng } from '@/components/bots/bot-avatar-upload'
+import { type BotRef, botTarget, callBotRpc } from './bot-hosts'
 import { stampBotHost } from './bot-catalog-snapshot'
 import { refreshBotHost } from './bot-host-refresh'
+
+// A paired server closes the connection on a request over its frame limit. Only the desktop's own
+// runtime is reached in-process; Orca Web's 'local' host is the server it is paired with.
+function overPairedConnection(ref: BotRef): boolean {
+  return botTarget(ref).kind !== 'local' || isWebClientLocation()
+}
 
 /** A square 512 px PNG (base64) becomes the bot's picture, kept in its home. With `revision`, refused
  *  (bot_avatar_changed) if another picture, color or outfit write landed since; send it only to a host
@@ -15,7 +23,7 @@ export async function uploadBotAvatar(
   try {
     const { bot } = await callBotRpc<{ bot: Bot }>(ref, 'bots.avatar.upload', {
       botId: ref.id,
-      png,
+      png: overPairedConnection(ref) ? await pairedHostAvatarPng(png) : png,
       expectedAvatarRevision: expected?.revision,
       expectedAvatarEpoch: expected?.epoch
     })

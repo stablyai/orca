@@ -21,7 +21,7 @@ import { BOT_WORKSPACE_LINE_INDENT } from './BotSidebarEntry'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
-// The PR 2 mock's list: two bots here, two on m4 air, one on linux 1, in the owner's order.
+// The PR 2 mock's list: two bots here, two on Work Mac, one on linux 1, in the owner's order.
 const now = Date.now()
 const MIN = 60_000
 const M4: ExecutionHostId = 'runtime:m4'
@@ -64,7 +64,7 @@ const triage = bot('triage', 'Issue triage bot', 'K2', M4)
 const disk = bot('disk', 'Disk Space', 'D1', 'local')
 const builder = bot('builder', 'Builder bot 1', 'F1', LINUX)
 const docs = bot('docs', 'Docs bot', 'M1', M4, 'codex')
-// No chat yet: its row says what it is for, from SOUL.md as m4 air reads it.
+// No chat yet: its row says what it is for, from SOUL.md as Work Mac reads it.
 const planner = bot('planner', 'Planning bot', 'B1', M4)
 const BOTS = [release, triage, disk, builder, docs, planner]
 const SERVER_SOULS = {
@@ -164,7 +164,7 @@ function worker({ id, title, repo: owner }: Line): Worktree {
   }
 }
 
-// Each line's own computer, not its bot's: a bot on m4 air can start workers on linux 1 or here.
+// Each line's own computer, not its bot's: a bot on Work Mac can start workers on linux 1 or here.
 const WORKERS: Record<string, Line[]> = {
   release: [
     {
@@ -326,7 +326,7 @@ function scene(scenes: Scene[], options: { m4Down?: boolean; linuxOld?: boolean 
   return defineFixture({
     width: scenes.reduce((sum, entry) => sum + entry.width + 16, 24),
     store: {
-      runtimeEnvironments: [environment('m4', 'm4 air'), environment('linux', 'linux 1')],
+      runtimeEnvironments: [environment('m4', 'Work Mac'), environment('linux', 'linux 1')],
       runtimeStatusByEnvironmentId: new Map([
         ['m4', runtimeStatus('m4', !m4Down)],
         ['linux', runtimeStatus('linux', true)]
@@ -377,7 +377,7 @@ function scene(scenes: Scene[], options: { m4Down?: boolean; linuxOld?: boolean 
 /** 1 · One list for every computer: a server's bots carry its pill on their second line. */
 export const mixed = scene([{ width: 280 }, { width: 220 }])
 
-/** 2 · m4 air disconnected: its bots dim in place; each worker line keeps its own computer's state. */
+/** 2 · Work Mac disconnected: its bots dim in place; each worker line keeps its own computer's state. */
 export const disconnected = scene(
   [
     { width: 280, expanded: ['triage'] },

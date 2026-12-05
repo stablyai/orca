@@ -3,6 +3,7 @@
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
 import {
   NODE_RUNTIME_ASSETS,
   type ServerTarget
@@ -12,6 +13,7 @@ import {
   ORCAD_VERSION_FILENAME,
   orcadNodeRuntimeRelativePath
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import {
   ORCAD_NATIVE_PREFLIGHT_FLAG,
   parseOrcadNativePreflightReport
@@ -81,25 +83,33 @@ export async function selectServeRuntime(
   }
   const cacheRoot = join(input.userDataPath, 'orcad-artifacts')
   let slotDir: string
+  let isStandalone = false
   try {
     slotDir = await (input.materializeSlot ?? materializeOrcadArtifact)(target, {
       templateDir,
       cacheRoot
     })
-    await placeSlotRuntime(slotDir, target, cacheRoot, input)
+    isStandalone = existsSync(join(slotDir, orcadStandaloneExecutable(target)))
+    if (!isStandalone) {
+      await placeSlotRuntime(slotDir, target, cacheRoot, input)
+    }
   } catch (error) {
     return electron(`the orcad slot for ${target} could not be prepared: ${errorMessage(error)}`)
   }
   let runtime: string | null
-  try {
-    runtime = resolveBundledOrcadRuntime(slotDir)
-  } catch (error) {
-    return electron(`the orcad slot is incomplete: ${errorMessage(error)}`)
+  if (isStandalone) {
+    runtime = join(slotDir, orcadStandaloneExecutable(target))
+  } else {
+    try {
+      runtime = resolveBundledOrcadRuntime(slotDir)
+    } catch (error) {
+      return electron(`the orcad slot is incomplete: ${errorMessage(error)}`)
+    }
   }
   if (!runtime) {
     return electron('the orcad slot names no pinned runtime')
   }
-  const entry = join(slotDir, ORCAD_SERVER_ENTRY_FILENAME)
+  const entry = isStandalone ? '' : join(slotDir, ORCAD_SERVER_ENTRY_FILENAME)
   const report = parseOrcadNativePreflightReport(
     await (input.nativePreflight ?? runNativePreflight)(runtime, entry).catch(() => '')
   )
@@ -165,9 +175,14 @@ async function placeSlotRuntime(
 }
 
 async function runNativePreflight(runtime: string, entry: string): Promise<string> {
+  const env = entry ? undefined : { ...process.env }
+  if (env) {
+    deleteEnvKeys(env, ['BUN_BE_BUN', 'BUN_OPTIONS'])
+  }
   const result = await runProcess({
     program: runtime,
-    args: [entry, ORCAD_NATIVE_PREFLIGHT_FLAG],
+    args: entry ? [entry, ORCAD_NATIVE_PREFLIGHT_FLAG] : [ORCAD_NATIVE_PREFLIGHT_FLAG],
+    ...(env ? { env } : {}),
     timeoutMs: NATIVE_PREFLIGHT_TIMEOUT_MS
   })
   return result.stdout

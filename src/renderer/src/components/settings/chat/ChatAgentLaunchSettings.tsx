@@ -31,7 +31,7 @@ import {
 } from '../../../lib/agent-session/launch/native-chat-provider-choice'
 import { ManagedRuntimeInstallRow } from '../../managed-runtime/ManagedRuntimeInstallRow'
 import { managedRuntimeInstallPending } from '../../managed-runtime/managed-runtime-install-view'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { getChatLaunchEntriesByKey } from './chat-launch-search'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -67,32 +67,31 @@ export function ChatAgentLaunchSettings({
     managedRuntimeChatAgents(LOCAL_EXECUTION_HOST_ID, undefined)
   )
   const entry = getChatLaunchEntriesByKey(t).agents
+  const rows = getAgentCatalog().flatMap((agent) => {
+    const opensAs = recomputeOn([hostAgentsVersion], () =>
+      buildAgentOpensAs({
+        agent: agent.id,
+        cliDetected: detected === null ? null : detected.includes(agent.id),
+        chatProgramHere: chatOnly.has(agent.id),
+        settings,
+        updateSettings
+      })
+    )
+    if (!opensAs) {
+      return []
+    }
+    return managedChatAgents.has(agent.id) && !chatUnavailableOnThisDesktop(agent.id) ? (
+      <ManagedChatAgentRow key={agent.id} agent={agent.id} label={agent.label} opensAs={opensAs} />
+    ) : (
+      <ChatAgentRow key={agent.id} agent={agent.id} label={agent.label} opensAs={opensAs} />
+    )
+  })
   return (
     <SettingsGroup title={entry.title} description={entry.description}>
-      {getAgentCatalog().map((agent) => {
-        const opensAs = recomputeOn([hostAgentsVersion], () =>
-          buildAgentOpensAs({
-            agent: agent.id,
-            cliDetected: detected === null ? null : detected.includes(agent.id),
-            chatProgramHere: chatOnly.has(agent.id),
-            settings,
-            updateSettings
-          })
-        )
-        if (!opensAs) {
-          return null
-        }
-        return managedChatAgents.has(agent.id) && !chatUnavailableOnThisDesktop(agent.id) ? (
-          <ManagedChatAgentRow
-            key={agent.id}
-            agent={agent.id}
-            label={agent.label}
-            opensAs={opensAs}
-          />
-        ) : (
-          <ChatAgentRow key={agent.id} agent={agent.id} label={agent.label} opensAs={opensAs} />
-        )
-      })}
+      {/* Why: one row per agent; past five the card scrolls. */}
+      <SettingsGroupScrollRows rowCount={rows.length} label={entry.title}>
+        {rows}
+      </SettingsGroupScrollRows>
     </SettingsGroup>
   )
 }

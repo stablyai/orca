@@ -103,6 +103,23 @@ describe('OMP ask form input', () => {
     ])
   })
 
+  it('reads a field inside a label that also names it with for, as OMP does', () => {
+    const html = '<form><label for="n">Anything to add? <input id="n" name="n"></label></form>'
+    expect(parseAskFromToolInput('ask', { html })).toEqual({
+      questions: [{ question: 'Anything to add?', multiSelect: false, options: [] }]
+    })
+
+    const withDetached =
+      '<form><label for="notes">Anything to add? <input id="notes" name="notes"></label>' +
+      '<input id="owner" name="owner"><label for="owner">Who owns this?</label></form>'
+    expect(parseAskFromToolInput('ask', { html: withDetached })).toEqual({
+      questions: [
+        { question: 'Anything to add?', multiSelect: false, options: [] },
+        { question: 'Who owns this?', multiSelect: false, options: [] }
+      ]
+    })
+  })
+
   it('keeps the questions read for a form when a fresh snapshot brings it again', () => {
     const asks = Array.from({ length: 150 }, (_, index) => ({
       html: `<form><p>${'Context. '.repeat(250)}</p><label>Ask ${index} <input name="a"></label></form>`

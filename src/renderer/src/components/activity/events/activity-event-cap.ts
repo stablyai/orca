@@ -4,6 +4,7 @@ import type { ActivityEvent } from '../threads/activity-thread-types'
 export const EVENTS_PER_PANE_CAP = 5
 
 const ACTIVITY_EVENTS_CAP = 80
+const NO_EVENTS: ActivityEvent[] = []
 
 const newestFirst = (a: ActivityEvent, b: ActivityEvent): number => b.observedAt - a.observedAt
 
@@ -54,7 +55,24 @@ function mergeNewestFirst(first: ActivityEvent[], second: ActivityEvent[]): Acti
   return merged
 }
 
-export function capActivityEvents(events: ActivityEvent[]): ActivityEvent[] {
+export type CappedActivityEvents = {
+  events: ActivityEvent[]
+  /** Read pane heads past the budget, newest first: only the inbox lists them, since it keeps read rows. */
+  readOverflow: ActivityEvent[]
+  /** Capped non-working events in newest-first order, reusable when only working events change. */
+  history: ActivityEvent[]
+  /** Working events in source order before sorting. */
+  working: ActivityEvent[]
+}
+
+export function mergeActivityEventsWithHistory(
+  history: ActivityEvent[],
+  workingInSourceOrder: ActivityEvent[]
+): ActivityEvent[] {
+  return mergeNewestFirst(history, [...workingInSourceOrder].sort(newestFirst))
+}
+
+export function capActivityEventsWithHistory(events: ActivityEvent[]): CappedActivityEvents {
   // Live turns already have uncapped snapshots; they must not evict retained history.
   const working = events.filter((event) => event.state === 'working')
   const heads = paneHeadIndexes(events)
@@ -62,10 +80,19 @@ export function capActivityEvents(events: ActivityEvent[]): ActivityEvent[] {
     // The reserve pass fills the history budget with pane heads, so older history needs no sorting.
     heads.sort((a, b) => events[b].observedAt - events[a].observedAt || a - b)
     // Unread pane heads must remain reachable even after read panes fill the history budget.
-    const capped = heads
-      .filter((index, rank) => rank < ACTIVITY_EVENTS_CAP || events[index].unread)
-      .map((index) => events[index])
-    return mergeNewestFirst(capped, working.sort(newestFirst))
+    const history: ActivityEvent[] = []
+    const readOverflow: ActivityEvent[] = []
+    heads.forEach((index, rank) => {
+      ;(rank < ACTIVITY_EVENTS_CAP || events[index].unread ? history : readOverflow).push(
+        events[index]
+      )
+    })
+    return {
+      events: mergeActivityEventsWithHistory(history, working),
+      readOverflow,
+      history,
+      working
+    }
   }
   const sorted = events
     .filter((event) => event.state !== 'working')
@@ -102,5 +129,15 @@ export function capActivityEvents(events: ActivityEvent[]): ActivityEvent[] {
     includedEventIds.add(event.id)
     capped.push(event)
   }
-  return [...capped, ...working].sort(newestFirst)
+  const history = capped.sort(newestFirst)
+  return {
+    events: mergeActivityEventsWithHistory(history, working),
+    readOverflow: NO_EVENTS,
+    history,
+    working
+  }
+}
+
+export function capActivityEvents(events: ActivityEvent[]): ActivityEvent[] {
+  return capActivityEventsWithHistory(events).events
 }

@@ -166,3 +166,48 @@ it('lets saves past the WAL ceiling while a live worker stays inside one checkpo
   await batch.run([2], (id) => writer.prepare("INSERT INTO writes VALUES(?, 'saved')").run(id))
   expect(writer.prepare('SELECT body FROM writes WHERE id = 2').get()).toEqual({ body: 'saved' })
 })
+
+it('a released bulk wait stops rechecking WAL pressure', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'journal-checkpoint-release-'))
+  cleanup.push(() => rmSync(root, { recursive: true }))
+  const filename = join(root, 'chat.db')
+  const writer = new Database(filename)
+  cleanup.push(() => writer.close())
+  writer.exec(`PRAGMA page_size=512; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
+    CREATE TABLE writes(id INTEGER PRIMARY KEY, body BLOB);`)
+  // A worker that answers every check without copying, like one held back by a pinned reader.
+  let checks = 0
+  const pinned = Object.assign(new EventEmitter(), {
+    postMessage: (message: { type: string; id?: number }) => {
+      if (message.type === 'stop') {
+        queueMicrotask(() => pinned.emit('exit', 0))
+        return
+      }
+      checks++
+      queueMicrotask(() => pinned.emit('message', { type: 'checked', id: message.id, ran: false }))
+    },
+    unref: () => {},
+    terminate: async () => 0
+  })
+  const owner = new JournalCheckpointOwner(writer, filename, {
+    factory: () => {
+      // The real worker checks once at startup and replies before taking requests.
+      queueMicrotask(() => pinned.emit('message', { type: 'checked', id: 0, ran: false }))
+      return pinned
+    }
+  })
+  cleanup.push(() => owner.close())
+  // Past the bulk ceiling and below the send ceiling.
+  writer.prepare('INSERT INTO writes VALUES(1, zeroblob(20000000))').run()
+  owner.afterCommit()
+  const waiting = owner.beforeWrite(false)
+  await vi.waitFor(() => expect(checks).toBeGreaterThan(3))
+
+  owner.release(false)
+  await waiting
+  const released = checks
+  // ast-grep-ignore: test-no-real-time-wait -- proving a recheck timer stopped needs time to pass
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  expect(checks).toBe(released)
+  expect(owner.admits(false)).toBe(false)
+})

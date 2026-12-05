@@ -70,4 +70,32 @@ describe('the memory snapshot a paired machine receives', () => {
       collectedAt: 1
     })
   })
+
+  it('preserves browserProcesses and includes them in paired totals while stripping agentProcesses', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reply reads only the fields set here.
+    const withBrowser = {
+      ...snapshot,
+      browserProcesses: { cpu: 2, memory: 2_000 },
+      totalCpu: 8,
+      totalMemory: 4_100
+    } as unknown as MemorySnapshot
+    recordPairedReplyParts(withBrowser, {
+      rowsDiffer: true,
+      hasChatOnlyRows: true,
+      readTerminalHistory: () => [100],
+      terminalSeries: [
+        { worktreeId: 'repo::/mixed', usage: { cpu: 1, memory: 100, privateMemory: 0 } }
+      ],
+      hasPrivateMemory: false,
+      restoredSessionIds: new Map([['repo::/mixed', new Set(['s1'])]]),
+      restoredRows: [0],
+      totals: { totalCpu: 4, totalMemory: 3_100 }
+    })
+
+    const reply = toPairedMemoryReply(withBrowser)
+    expect(reply.browserProcesses).toEqual({ cpu: 2, memory: 2_000 })
+    expect(reply.agentProcesses).toBeUndefined()
+    expect(reply.totalCpu).toBe(4)
+    expect(reply.totalMemory).toBe(3_100)
+  })
 })

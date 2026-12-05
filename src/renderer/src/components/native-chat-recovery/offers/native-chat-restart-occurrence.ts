@@ -340,6 +340,7 @@ export function createNativeChatRestartOccurrence(
     refreshNativeChatRestartOffer,
     reopenNativeChatRestartOffer,
     continueNativeChatRestartOffer,
+    actionsBegun: turn.begun,
     dismissNativeChatRestartOffer,
     identity,
     dispose,

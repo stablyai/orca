@@ -148,7 +148,7 @@ index 8fd39543118cd420e36c1614c1af370b6c7bbfbb..fcabb492ab1e21853f7c473f8c4d085e
    }
  
 diff --git a/src/ImageRenderer.ts b/src/ImageRenderer.ts
-index 5854efaec1fdf9dfcb886023542998a563b6d2f2..85448368ec3d65e4f718ac4991a34d6a3fa0ca7d 100644
+index 5854efaec1fdf9dfcb886023542998a563b6d2f2..bccd7e44d2fdcce5ec5b72df44c17b898ebb8713 100644
 --- a/src/ImageRenderer.ts
 +++ b/src/ImageRenderer.ts
 @@ -140,6 +140,10 @@ export class ImageRenderer extends Disposable implements IDisposable {
@@ -310,7 +310,38 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..85448368ec3d65e4f718ac4991a34d6a
      const ctx = canvas.getContext('2d');
      if (ctx) {
        ctx.drawImage(spec.orig!, 0, 0, canvas.width, canvas.height);
-@@ -415,7 +488,11 @@ export class ImageRenderer extends Disposable implements IDisposable {
+@@ -321,7 +394,7 @@ export class ImageRenderer extends Disposable implements IDisposable {
+     this._oldSetRenderer = this._renderService.setRenderer.bind(this._renderService);
+     this._renderService.setRenderer = (renderer: any) => {
+       for (const key of [...this._layers.keys()]) {
+-        this.removeLayerFromDom(key);
++        this.removeLayerFromDom(key, false);
+       }
+       this._oldSetRenderer?.call(this._renderService, renderer);
+     };
+@@ -367,13 +440,20 @@ export class ImageRenderer extends Disposable implements IDisposable {
+     }
+     this._layers.set(layer, ctx);
+     this.clearAll(layer);
++    if (layer === 'bottom') {
++      // Repaint the main renderer transparently over the newly inserted bottom layer (Orca #23871).
++      this.refreshAll();
++    }
+   }
+ 
+-  public removeLayerFromDom(layer: ImageLayer = 'top'): void {
++  public removeLayerFromDom(layer: ImageLayer = 'top', refresh = true): void {
+     const ctx = this._layers.get(layer);
+     if (ctx) {
+       ctx.canvas.remove();
+       this._layers.delete(layer);
++      if (refresh && layer === 'bottom') {
++        this.refreshAll();
++      }
+     }
+   }
+ 
+@@ -415,7 +495,11 @@ export class ImageRenderer extends Disposable implements IDisposable {
      for (let i = 0; i < width; i += bWidth) {
        ctx2.drawImage(blueprint, i, 0);
      }

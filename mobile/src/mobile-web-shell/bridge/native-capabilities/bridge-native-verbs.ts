@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { isChatAttachmentStorePath } from '../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import {
   audioReadParamsSchema,
   audioReadResultSchema,
@@ -21,13 +22,23 @@ import { imageParamsSchema, imageResultSchema } from './bridge-image-verbs'
 import { BRIDGE_SPEECH_VERB, speechParamsSchema, speechResultSchema } from './bridge-speech-verbs'
 import { BRIDGE_STORE_VERB, storeParamsSchema, storeResultSchema } from './bridge-store-verb'
 import {
+  BRIDGE_SHARED_AGENTS_VERB,
+  sharedAgentsParamsSchema,
+  sharedAgentsResultSchema
+} from './bridge-shared-agents-verb'
+import {
   BRIDGE_DIRECT_PAIRINGS_VERB,
   directPairingsParamsSchema,
   directPairingsResultSchema
 } from './bridge-direct-pairings-verb'
 import { PAGE_STORAGE_MAX_KEY_CHARS } from '../../page-storage/page-storage-keys'
-import { mobileFileMediaMime, PDF_MIME_TYPE } from '../../../files/media/mobile-file-media'
+import {
+  isOfficeDocumentMime,
+  mobileFileMediaMime,
+  PDF_MIME_TYPE
+} from '../../../files/media/mobile-file-media'
 import { BRIDGE_MAX_EXTERNAL_LINK_CHARS } from '../protocol/bridge-caps'
+import { BRIDGE_BROWSER_VERB_SCHEMAS } from './bridge-browser-verbs'
 
 // Fence native-prefixed requests on-device; desktop allowlist refusal alone would hide leaked forwarding and depend on desktop version.
 // Native replies use existing frames/in-flight caps without runtime _meta; adding a verb needs a table row and handler, never a new frame kind.
@@ -45,6 +56,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.audio.stop',
   'native.storage.read',
   'native.pdf.view',
+  'native.document.view',
   'native.file.share',
   'native.image.act',
   'native.browser.local',
@@ -53,22 +65,22 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   BRIDGE_STORE_VERB,
   'native.a11y.announce',
   'native.link.open',
+  BRIDGE_SHARED_AGENTS_VERB,
   BRIDGE_DIRECT_PAIRINGS_VERB
 ] as const
 
 export type BridgeNativeVerb = (typeof BRIDGE_NATIVE_VERB_NAMES)[number]
-/** The verbs the shell serves itself once the phone-drawn browser has taken its own. */
-export type ShellChainVerb = Exclude<
+// Served by downloading a workspace file for a system viewer or sheet.
+export type BridgeHostFileVerb = Extract<
   BridgeNativeVerb,
-  'native.browser.local' | 'native.browser.view'
+  'native.pdf.view' | 'native.document.view' | 'native.file.share'
 >
 
-// Verbs the shell grants every page without a manifest declaration: routes are capped at 16 grants, and these only
-// open an in-app view of something the page already shows.
-export const BRIDGE_IMPLICIT_NATIVE_VERBS = [
-  'native.browser.local',
-  'native.browser.view'
-] as const satisfies readonly BridgeNativeVerb[]
+export function isBridgeHostFileVerb(verb: BridgeNativeVerb): verb is BridgeHostFileVerb {
+  return (
+    verb === 'native.pdf.view' || verb === 'native.document.view' || verb === 'native.file.share'
+  )
+}
 
 // Keep clipboard reads text-only; images use media.pick and chunked reads instead of exceeding inline reply limits.
 export const BRIDGE_CLIPBOARD_MIMES = ['text'] as const
@@ -101,21 +113,66 @@ export const storageReadResultSchema = z.strictObject({ value: z.string().nullab
 
 // The shell downloads the file itself; page bytes would need staging verbs and exceed the frame cap.
 // Bridge requests cannot be cancelled, so a preview the user left sends cancel; one verb keeps routes within the grant ceiling.
-export const pdfViewParamsSchema = z.discriminatedUnion('action', [
+// A chat attachment names its file in the host's attachment store instead of a workspace.
+function chatAttachmentOpenSchema(isType: (path: string) => boolean) {
+  return z.strictObject({
+    action: z.literal('open'),
+    attachmentPath: z.string().refine((path) => isChatAttachmentStorePath(path) && isType(path)),
+    executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional()
+  })
+}
+
+export const pdfViewParamsSchema = z.union([
   z.strictObject({
     action: z.literal('open'),
     worktreeId: z.string().min(1),
     relativePath: z.string().refine((path) => mobileFileMediaMime(path) === PDF_MIME_TYPE),
     executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional()
   }),
+  chatAttachmentOpenSchema((path) => mobileFileMediaMime(path) === PDF_MIME_TYPE),
   z.strictObject({ action: z.literal('cancel') })
 ])
 export const pdfViewResultSchema = z.strictObject({})
 
-export type BridgePdfOpenParams = Omit<
-  Extract<z.infer<typeof pdfViewParamsSchema>, { action: 'open' }>,
-  'action'
->
+// Distributes over the workspace and chat-attachment forms of an open.
+type OpenParams<T> = T extends { action: 'open' } ? Omit<T, 'action'> : never
+
+export type BridgePdfOpenParams = OpenParams<z.infer<typeof pdfViewParamsSchema>>
+
+function isSafeBridgeRelativePath(relativePath: string): boolean {
+  if (
+    !relativePath ||
+    relativePath.includes('\0') ||
+    relativePath.startsWith('/') ||
+    /^[a-zA-Z]:[\\/]/.test(relativePath)
+  ) {
+    return false
+  }
+  return relativePath
+    .replace(/\\/g, '/')
+    .split('/')
+    .every((part) => part !== '' && part !== '.' && part !== '..')
+}
+
+// As native.pdf.view, for Office files. A separate verb, so a shell that only opens PDFs never advertises it and the page asks for an update.
+export const documentViewParamsSchema = z.union([
+  z.strictObject({
+    action: z.literal('open'),
+    worktreeId: z.string().min(1),
+    relativePath: z
+      .string()
+      .refine(
+        (path) =>
+          isSafeBridgeRelativePath(path) && isOfficeDocumentMime(mobileFileMediaMime(path) ?? '')
+      ),
+    executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional()
+  }),
+  chatAttachmentOpenSchema((path) => isOfficeDocumentMime(mobileFileMediaMime(path) ?? '')),
+  z.strictObject({ action: z.literal('cancel') })
+])
+export const documentViewResultSchema = z.strictObject({})
+
+export type BridgeDocumentOpenParams = OpenParams<z.infer<typeof documentViewParamsSchema>>
 
 // As native.pdf.view, for any file: the shell downloads it and opens the system share sheet. Cancel abandons a download the user walked away from.
 export const fileShareParamsSchema = z.discriminatedUnion('action', [
@@ -138,81 +195,6 @@ export type BridgeFileShareParams = Omit<
 export const a11yAnnounceParamsSchema = z.strictObject({ message: z.string().min(1).max(500) })
 // announced:false when the shell leaves it to the page's live region (Android, where TalkBack reads it).
 export const a11yAnnounceResultSchema = z.strictObject({ announced: z.boolean() })
-
-// The shell draws a browser tab in its own web view, with traffic through the host; relayed servers stay streamed.
-const browserViewModeSchema = z.enum(['web', 'mobile'])
-// Only shells that serve native.browser.view take a layout; older ones refuse params they do not know.
-export const browserLocalParamsSchema = z.strictObject({
-  worktreeId: z.string().min(1),
-  url: z.string().max(8192),
-  viewMode: browserViewModeSchema.optional()
-})
-export const browserLocalResultSchema = z.strictObject({})
-
-export type BridgeBrowserLocalParams = z.infer<typeof browserLocalParamsSchema>
-
-// The pane's place in the page, in the page's CSS pixels; an empty frame keeps the view alive but hidden.
-const browserViewFrameSchema = z.strictObject({
-  x: z.number().finite().min(-100_000).max(100_000),
-  y: z.number().finite().min(-100_000).max(100_000),
-  width: z.number().finite().min(0).max(100_000),
-  height: z.number().finite().min(0).max(100_000)
-})
-export type BridgeBrowserViewFrame = z.infer<typeof browserViewFrameSchema>
-
-// The shell draws the tab in a native web view placed over the page's pane. show answers when the view ends,
-// so the page learns that the user chose streaming without a shell-to-page message. The id ties move and hide to
-// one show: a hide can arrive while its show is still starting.
-const browserViewIdSchema = z.string().min(1).max(64)
-export const browserViewParamsSchema = z.discriminatedUnion('action', [
-  z.strictObject({
-    action: z.literal('show'),
-    id: browserViewIdSchema,
-    worktreeId: z.string().min(1),
-    url: z.string().max(8192),
-    viewMode: browserViewModeSchema,
-    frame: browserViewFrameSchema,
-    // The network the user picked on the page; the browser settings decide when absent.
-    network: z.enum(['host', 'phone']).optional(),
-    // Opens the view full screen, as when the user picks drawing on the phone from a full-screen streamed tab.
-    fullScreen: z.boolean().optional()
-  }),
-  z.strictObject({
-    action: z.literal('move'),
-    id: browserViewIdSchema,
-    frame: browserViewFrameSchema
-  }),
-  z.strictObject({ action: z.literal('hide'), id: browserViewIdSchema }),
-  // The host's first address for a new tab; the shell ignores it once the user has gone somewhere.
-  z.strictObject({
-    action: z.literal('adopt'),
-    id: browserViewIdSchema,
-    url: z.string().max(8192)
-  })
-])
-// streamed: the user chose streaming (streamedFullScreen: from full screen, which stays); setting: the browser
-// settings stream tabs; replaced: another pane took the view; failed: the tunnel through the host failed.
-export const BRIDGE_BROWSER_VIEW_ENDINGS = [
-  'streamed',
-  'streamedFullScreen',
-  'setting',
-  'replaced',
-  'hidden',
-  'failed'
-] as const
-export const browserViewResultSchema = z.strictObject({
-  ended: z.enum(BRIDGE_BROWSER_VIEW_ENDINGS).optional(),
-  // The layout the user left the view in, which the streamed pane carries on with.
-  viewMode: browserViewModeSchema.optional()
-})
-
-export type BridgeBrowserViewResult = z.infer<typeof browserViewResultSchema>
-export type BridgeBrowserViewParams = z.infer<typeof browserViewParamsSchema>
-export type BridgeBrowserViewShowParams = Omit<
-  Extract<BridgeBrowserViewParams, { action: 'show' }>,
-  'action'
->
-export type BridgeBrowserViewEnding = (typeof BRIDGE_BROWSER_VIEW_ENDINGS)[number]
 
 // The externalLink notify has no reply; this says whether an app on the phone took the link.
 export const linkOpenParamsSchema = z.strictObject({
@@ -266,6 +248,11 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     result: pdfViewResultSchema,
     desktop: true
   },
+  'native.document.view': {
+    params: documentViewParamsSchema,
+    result: documentViewResultSchema,
+    desktop: true
+  },
   'native.file.share': {
     params: fileShareParamsSchema,
     result: fileShareResultSchema,
@@ -283,14 +270,7 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     params: storeParamsSchema,
     result: storeResultSchema
   },
-  'native.browser.local': {
-    params: browserLocalParamsSchema,
-    result: browserLocalResultSchema
-  },
-  'native.browser.view': {
-    params: browserViewParamsSchema,
-    result: browserViewResultSchema
-  },
+  ...BRIDGE_BROWSER_VERB_SCHEMAS,
   'native.a11y.announce': {
     params: a11yAnnounceParamsSchema,
     result: a11yAnnounceResultSchema
@@ -298,6 +278,10 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
   'native.link.open': {
     params: linkOpenParamsSchema,
     result: linkOpenResultSchema
+  },
+  [BRIDGE_SHARED_AGENTS_VERB]: {
+    params: sharedAgentsParamsSchema,
+    result: sharedAgentsResultSchema
   },
   [BRIDGE_DIRECT_PAIRINGS_VERB]: {
     params: directPairingsParamsSchema,

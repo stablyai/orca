@@ -26,3 +26,27 @@ export function sameSnapshot(
     offeredOrcaVersion(a) === offeredOrcaVersion(b)
   )
 }
+
+/** Identity of one followed update: compared by reference, never read. */
+export type SnapshotReadOwner = Record<string, never>
+
+// Updater status reads per computer in use: the newest one started so far, and the newest shown.
+const snapshotReads = new WeakMap<SnapshotReadOwner, { started: number; shown: number }>()
+
+/** Numbers a status read, so a slower older one can't replace what a newer one already showed. */
+export function startSnapshotRead(owner: SnapshotReadOwner): number {
+  const reads = snapshotReads.get(owner) ?? { started: 0, shown: 0 }
+  reads.started += 1
+  snapshotReads.set(owner, reads)
+  return reads.started
+}
+
+/** True once for the newest read to land; an older one landing later is dropped. */
+export function claimSnapshotRead(owner: SnapshotReadOwner, readNumber: number): boolean {
+  const reads = snapshotReads.get(owner)
+  if (!reads || readNumber <= reads.shown) {
+    return false
+  }
+  reads.shown = readNumber
+  return true
+}

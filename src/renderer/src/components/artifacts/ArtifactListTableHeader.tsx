@@ -83,7 +83,8 @@ export function ArtifactListTableHeader({
               className={cn(
                 'flex size-4 shrink-0 items-center justify-center',
                 !selecting &&
-                  'opacity-0 group-hover/artifact-table:opacity-100 group-focus-within/list-table-header:opacity-100'
+                  // Hidden, it takes no pointer or touch hits, the same as the row checkboxes.
+                  'pointer-events-none opacity-0 group-hover/artifact-table:pointer-events-auto group-hover/artifact-table:opacity-100 group-focus-within/list-table-header:pointer-events-auto group-focus-within/list-table-header:opacity-100'
               )}
             >
               <Checkbox

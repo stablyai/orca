@@ -148,9 +148,10 @@ export function formatPreviewByteLength(
       size: byteLength.toLocaleString(intlLocale, { useGrouping: false })
     })
   }
-  if (byteLength < 1024 * 1024) {
+  const kilobytes = Math.round(byteLength / 1024)
+  if (kilobytes < 1024) {
     return t('files.filePreviewResponse.kilobytes', '{{size}} KB', {
-      size: Math.round(byteLength / 1024).toLocaleString(intlLocale, { useGrouping: false })
+      size: kilobytes.toLocaleString(intlLocale, { useGrouping: false })
     })
   }
   return t('files.filePreviewResponse.megabytes', '{{size}} MB', {

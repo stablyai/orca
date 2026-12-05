@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ComponentProps } from 'react'
 import { View } from 'react-native'
 import { translate } from '../i18n/mobile-i18n'
-import type { BridgeBrowserViewEnding } from '../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import type { BridgeBrowserViewEnding } from '../mobile-web-shell/bridge/native-capabilities/bridge-browser-verbs'
 import { useShellLocalBrowser } from '../platform/shell-local-browser'
 import { loadBrowserDrawing, type MobileBrowserDrawing } from '../storage/preferences'
 import type { MobileBrowserViewMode } from './screencast/browser-screencast-request-parameters'
@@ -69,7 +69,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   const tunnel = useMobileBrowserLocalTunnel(client, hostId, worktreeId, mode === 'host')
   // The streamed pane and the drawn tab share the page's desktop or mobile layout.
   const viewMode = (): ReturnType<typeof getInitialMobileBrowserViewMode> =>
-    getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId)
+    getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url)
 
   const choose = (next: MobileBrowserDrawing): void => {
     if (next !== 'stream' && (picked ?? mode) === 'stream') {

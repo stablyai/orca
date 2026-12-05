@@ -7,6 +7,7 @@ import {
   DropdownMenuShortcut
 } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AddRemoteHostMode } from '../../host-admission/ssh/AddRemoteHostDialog'
 import type {
@@ -56,7 +57,8 @@ export function AddProjectMenuOpenContent({
   side,
   align,
   sideOffset,
-  preserveWorkspaceBoardOpen
+  preserveWorkspaceBoardOpen,
+  rowVariant = 'default'
 }: {
   defaultHostId: ExecutionHostId | null
   onOpenEntryRequest: (request: AddRepoDialogEntryRequest) => void
@@ -70,6 +72,7 @@ export function AddProjectMenuOpenContent({
   align: 'start' | 'center' | 'end'
   sideOffset: number
   preserveWorkspaceBoardOpen: boolean
+  rowVariant?: 'default' | 'combobox'
 }): React.JSX.Element {
   const t = useTranslate()
   const [hostSubOpen, setHostSubOpen] = useState(false)
@@ -97,6 +100,7 @@ export function AddProjectMenuOpenContent({
   )
 
   const actionsDisabled = !hostSelection.selectedHostId
+  const isComboboxRows = rowVariant === 'combobox'
   const closeHostSubmenu = (): void => {
     if (hostSubOpen) {
       setHostSubOpen(false)
@@ -108,7 +112,8 @@ export function AddProjectMenuOpenContent({
       side={side}
       align={align}
       sideOffset={sideOffset}
-      className="w-60"
+      collisionPadding={8}
+      className="w-60 max-w-[calc(100vw-16px)]"
       data-add-project-menu=""
       data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
       onCloseAutoFocus={onCloseAutoFocus}
@@ -130,7 +135,12 @@ export function AddProjectMenuOpenContent({
         }
       }}
     >
-      <div className="flex min-h-[26px] items-center justify-between gap-2 py-0.5 pr-1 pl-2.5">
+      <div
+        className={cn(
+          'flex items-center justify-between gap-2',
+          isComboboxRows ? 'h-8 px-2.5' : 'min-h-[26px] py-0.5 pr-1 pl-2.5'
+        )}
+      >
         <span className="shrink-0 text-2xs font-semibold text-muted-foreground select-none">
           {t('auto.components.sidebar.SidebarHeader.addProject', 'Add project')}
         </span>
@@ -152,11 +162,18 @@ export function AddProjectMenuOpenContent({
         <DropdownMenuItem
           key={action}
           ref={action === 'browse' ? browseItemRef : undefined}
+          variant={isComboboxRows ? 'combobox' : 'default'}
           disabled={actionsDisabled}
           onPointerMove={closeHostSubmenu}
           onSelect={() => handleSelectAction(action)}
         >
-          <Icon />
+          {isComboboxRows ? (
+            <span className="flex size-4 shrink-0 items-center justify-center">
+              <Icon className="size-3.5 text-muted-foreground" />
+            </span>
+          ) : (
+            <Icon />
+          )}
           <span className="truncate">{label(t)}</span>
           {showShortcut ? <DropdownMenuShortcut>↵</DropdownMenuShortcut> : null}
         </DropdownMenuItem>

@@ -5,6 +5,7 @@ import {
   getRichMarkdownRoundTripOutput,
   hasRichMarkdownReferenceDefinition
 } from './markdown-round-trip'
+import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
 import { extractFrontMatter } from '../source-scanning/markdown-frontmatter'
 import {
   canRenderMarkdownAtSize,
@@ -209,21 +210,22 @@ function isHtmlOrJsxFragment(fragment: string): boolean {
 }
 
 function stripMarkdownCode(content: string): string {
+  if (!content.includes('`') && !content.includes('~')) {
+    return content
+  }
+  const tracker = createMarkdownFenceTracker()
   let sanitized = ''
-  let activeFence: '`' | '~' | null = null
   let lineStart = 0
 
   while (lineStart <= content.length) {
     const newlineIndex = content.indexOf('\n', lineStart)
     const index = newlineIndex === -1 ? content.length : newlineIndex
     const lineEnd = index > lineStart && content.charCodeAt(index - 1) === 13 ? index - 1 : index
-    const line = content.slice(lineStart, lineEnd)
-    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/)
-    if (fenceMatch) {
-      const fenceMarker = fenceMatch[1][0] as '`' | '~'
-      activeFence = activeFence === fenceMarker ? null : fenceMarker
-    } else if (!activeFence) {
-      sanitized += line.replace(/`+[^`\n]*`+/g, '')
+    const wasInside = tracker.insideFence
+    const isFenceLine = tracker.consumeRange(content, lineStart, lineEnd)
+    if (!wasInside && !isFenceLine) {
+      const line = content.slice(lineStart, lineEnd)
+      sanitized += line.includes('`') ? line.replace(/`+[^`\n]*`+/g, '') : line
     }
 
     if (index < content.length) {

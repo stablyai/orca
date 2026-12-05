@@ -14,9 +14,9 @@ import {
   browserViewParamsSchema,
   type BridgeBrowserViewEnding,
   type BridgeBrowserViewFrame,
-  type BridgeNativeVerb,
   type ShellChainVerb
-} from '../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+} from '../mobile-web-shell/bridge/native-capabilities/bridge-browser-verbs'
+import type { BridgeNativeVerb } from '../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import { BridgeNativeVerbRefusedError } from '../mobile-web-shell/host-bridge/bridge-host-errors'
 import {
   loadBrowserDrawing,

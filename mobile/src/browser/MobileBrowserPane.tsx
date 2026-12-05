@@ -15,7 +15,6 @@ import type {
   BrowserZoomState
 } from './page-interaction/browser-touch-geometry'
 import {
-  clearCachedBrowserFramesForWorktree,
   makeBrowserFrameCacheKey,
   peekCachedBrowserFrame,
   type PinchGesture
@@ -83,7 +82,7 @@ export function MobileBrowserPane({
   drawing
 }: MobileBrowserPaneProps) {
   const [browserViewMode, setBrowserViewMode] = useState<MobileBrowserViewMode>(() =>
-    getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId)
+    getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url)
   )
   const cacheKey = makeBrowserFrameCacheKey(worktreeId, tab.browserPageId, browserViewMode)
   const cachedInitialFrame = peekCachedBrowserFrame(cacheKey)
@@ -114,6 +113,7 @@ export function MobileBrowserPane({
     cachedInitialFrame?.metadata ?? null
   )
   const busyRef = useRef(false)
+  const addressFocusedRef = useRef(false)
   const pageCoveredRef = useRef(false)
   const gestureCancelledRef = useRef(false)
   const lastStreamCacheKeyRef = useRef<string | null>(cacheKey)
@@ -159,7 +159,7 @@ export function MobileBrowserPane({
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState !== 'active') {
-        clearCachedBrowserFramesForWorktree(worktreeId)
+        // Keep last cached frame across brief backgrounding so app resume paints immediately while the stream reconnects.
         setForegroundVisit(null)
         return
       }
@@ -187,6 +187,7 @@ export function MobileBrowserPane({
     // Publish committed gesture/stream refs before passive effects without leaking uncommitted render values.
     frameMetadataRef.current = frameMetadata
     layoutRef.current = layout
+    addressFocusedRef.current = addressFocused
     const pageCovered = dialog !== null || pagePrompts.prompt !== null
     // A touch already down when a card opens must not land its tap or long-press right-click under it.
     if (pageCovered && !pageCoveredRef.current) {
@@ -195,7 +196,7 @@ export function MobileBrowserPane({
     }
     pageCoveredRef.current = pageCovered
     zoomRef.current = zoom
-  }, [cancelPageGesture, dialog, frameMetadata, layout, pagePrompts.prompt, zoom])
+  }, [addressFocused, cancelPageGesture, dialog, frameMetadata, layout, pagePrompts.prompt, zoom])
 
   useEffect(() => {
     lastZoomResetUrlRef.current = tab.url || 'about:blank'
@@ -203,8 +204,8 @@ export function MobileBrowserPane({
   }, [resetBrowserZoomState, tab.browserPageId, tab.url])
 
   useEffect(() => {
-    setBrowserViewMode(getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId))
-  }, [tab.browserPageId, worktreeId])
+    setBrowserViewMode(getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url))
+  }, [tab.browserPageId, tab.url, worktreeId])
 
   const binaryScreencastGranted = useBrowserBinaryScreencastGrant()
 
@@ -217,6 +218,7 @@ export function MobileBrowserPane({
     sendBrowserRequest,
     streamStopped
   } = useMobileBrowserStream({
+    addressFocusedRef,
     binaryScreencastGranted,
     // A desktop relaying to a server must also forward the answers.
     pagePromptsSupported: hostSupport.pagePrompts && relaysPagePrompts,

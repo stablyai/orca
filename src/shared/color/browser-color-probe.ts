@@ -1,12 +1,19 @@
 import type { Rgba } from './rgba-contrast'
+import { isPaintableThemeColorValue } from '../theme/theme-color-value-policy'
 
-/** sRGB channels 0-255 and alpha 0-1, or null when the value is not a CSS color. */
+/** sRGB channels 0-255 and alpha 0-1, or null when the value is not a CSS color or would paint
+ *  differently per element (system colors, currentcolor, light-dark()). */
 export type ColorProbe = (value: string) => Rgba | null
 
 let probeContext: OffscreenCanvasRenderingContext2D | null | undefined
 
 /** Resolves a color through the browser's own parser by painting one pixel. */
 export const browserColorProbe: ColorProbe = (value) => {
+  // Why before the canvas: it resolves system colors in the light scheme only, so a dark document
+  // would paint something else than what was checked.
+  if (!isPaintableThemeColorValue(value)) {
+    return null
+  }
   if (typeof CSS === 'undefined' || !CSS.supports('color', value)) {
     return null
   }

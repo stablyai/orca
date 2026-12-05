@@ -7,6 +7,16 @@ import {
   REPLY_ONLY_REFUSAL
 } from '../bots/bot-look-around-policy'
 
+const READ_ONLY_ASK_REFUSAL =
+  'This call needs a confirmation that no one can give in this run. Carry on without it, and do not retry it outside the sandbox.'
+
+/** Claude still asks past the hook's allow (an unsandboxed retry, a safety check on a network
+ *  path). A read-only run has no one to answer, and the model controls what raises those asks
+ *  (`dangerouslyDisableSandbox`, the paths it reads), so every ask is refused, never approved. */
+export function claudeReadOnlyAskRefusal(mode: ReadOnlySessionMode): string {
+  return mode === 'look-around' ? READ_ONLY_ASK_REFUSAL : REPLY_ONLY_REFUSAL
+}
+
 /** An SDK hook beats the user's allow rules and full access, and covers MCP tools. */
 function preToolUse(mode: ReadOnlySessionMode): HookCallback {
   return async (input) => {

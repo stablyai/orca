@@ -10,12 +10,14 @@ import { RpcClientSocketSession } from './rpc-client-socket-session'
 import { redactSocketEndpoint } from '../../diagnostics/connection/socket-event-debug'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
 import type { ConnectionState } from '../connection/connection-state'
+import type { PrepareMobileDeviceKeyAuth } from '../encryption/mobile-device-key-auth-contract'
 import type { RpcResponse } from './rpc-wire-types'
 
 type SocketFactoryOptions = {
   endpoint: string
   deviceToken: string
   serverPublicKeyB64: string
+  prepareDeviceKeyAuth?: PrepareMobileDeviceKeyAuth
   getCurrentSocket: () => WebSocket | null
   getState: () => ConnectionState
   getReconnectAttempt: () => number
@@ -51,6 +53,7 @@ export class RpcClientSocketFactory {
     },
     onFrame: (listener) => this.tunnelListeners.add(listener)
   }
+  private fallbackToBearerToken = false
 
   constructor(private readonly options: SocketFactoryOptions) {
     // Why: an invalid pairing key fails construction, not every dial.
@@ -82,6 +85,11 @@ export class RpcClientSocketFactory {
       endpoint: this.options.endpoint,
       deviceToken: this.options.deviceToken,
       serverPublicKeyB64: this.options.serverPublicKeyB64,
+      prepareDeviceKeyAuth: this.options.prepareDeviceKeyAuth,
+      shouldPreferBearerToken: () => this.fallbackToBearerToken,
+      onDeviceKeyFallbackToToken: () => {
+        this.fallbackToBearerToken = true
+      },
       framingPolicy: this.framingPolicy,
       getCurrentSocket: this.options.getCurrentSocket,
       getState: this.options.getState,
