@@ -10,6 +10,8 @@ import {
 } from './rich-markdown-image-insertion-target'
 import { translate } from '@/i18n/i18n'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { useAppStore } from '@/store/index'
+import { attachmentPickerDefaultPath } from '@/lib/attachments/attachment-picker-default-path'
 
 export function useLocalImagePick(
   editor: Editor | null,
@@ -18,6 +20,10 @@ export function useLocalImagePick(
   runtimeEnvironmentId?: string | null
 ): () => Promise<void> {
   const pendingTargetsRef = useRef(new Set<RichMarkdownImageInsertionTarget>())
+  // The image picker opens in the note's worktree, when that is this machine's.
+  const pickerDefaultPath = useAppStore((state) =>
+    attachmentPickerDefaultPath(state, worktreeId)
+  )
   useLayoutEffect(() => {
     const pendingTargets = pendingTargetsRef.current
     return () => {
@@ -38,7 +44,9 @@ export function useLocalImagePick(
     await runWithFinally(
       async () => {
         try {
-          const srcPath = await window.api.shell.pickImage()
+          const srcPath = await window.api.shell.pickImage(
+            pickerDefaultPath ? { defaultPath: pickerDefaultPath } : undefined
+          )
           if (!srcPath) {
             return
           }
@@ -71,5 +79,5 @@ export function useLocalImagePick(
         pendingTargetsRef.current.delete(target)
       }
     )
-  }, [editor, filePath, runtimeEnvironmentId, worktreeId])
+  }, [editor, filePath, pickerDefaultPath, runtimeEnvironmentId, worktreeId])
 }
