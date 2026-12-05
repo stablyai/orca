@@ -22,6 +22,9 @@ export type NativeChatFileLinkContext = {
   /** Where relative paths resolve when not worktreePath: a group member's own folder, or the
    *  sub-folder an adopted chat runs in. Opens stay in worktreeId. */
   pathBase?: string
+  /** Web links open their Orca browser tab in the background (no workspace switch, no focus move), for
+   *  a surface floating over the app such as the Activity item popover. */
+  openWebLinksInBackground?: boolean
 }
 
 export type NativeChatFileLinkState = Pick<

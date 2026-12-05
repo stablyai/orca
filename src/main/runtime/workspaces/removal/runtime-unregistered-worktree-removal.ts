@@ -50,12 +50,16 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   finishRemoval: () => void | Promise<void>
 }): Promise<{}> {
   const { repo, target, registeredWorktrees, removedMeta, route } = args
+  await target.checkoutGuard?.verify()
   const removalHome = resolveWorktreeRemovalHome(route)
   let orphanGuard: ProvenOrphanCheckoutGuard | null = null
   if (canCleanupUnregisteredOrcaWorktreeDirectory({ meta: removedMeta })) {
     if (!isDangerousWorktreeRemovalPath(target.path, repo.path, removalHome)) {
-      orphanGuard = await proveOrphanedCheckoutGuard(target.path, args.localOptions, () =>
-        provesLocalOrphanedWorktree(target.path, repo.path, args.localOptions, removalHome)
+      orphanGuard = await proveOrphanedCheckoutGuard(
+        target.path,
+        args.localOptions,
+        () => provesLocalOrphanedWorktree(target.path, repo.path, args.localOptions, removalHome),
+        target.checkoutGuard?.markerOptions
       )
     }
   }
@@ -71,7 +75,9 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     }
     const deletionGuard: ProvenOrphanCheckoutGuard = orphanGuard ?? {
       markerLast: true,
-      ...(await captureAcceptedCheckoutGuard(target.path, args.localOptions)).markerOptions
+      ...(
+        target.checkoutGuard ?? (await captureAcceptedCheckoutGuard(target.path, args.localOptions))
+      ).markerOptions
     }
 
     await deleteUnregisteredDirectory(args, deletionGuard)
