@@ -18,6 +18,13 @@ export function websocketPayloadToUint8Sync(value: unknown): Uint8Array | null |
   return undefined
 }
 
+export function websocketPayloadToUint8SyncOrAsync(
+  value: unknown
+): Uint8Array | null | Promise<Uint8Array | null> {
+  const sync = websocketPayloadToUint8Sync(value)
+  return sync !== undefined ? sync : websocketPayloadToUint8(value)
+}
+
 export async function websocketPayloadToUint8(value: unknown): Promise<Uint8Array | null> {
   const sync = websocketPayloadToUint8Sync(value)
   if (sync !== undefined) {

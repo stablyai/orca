@@ -29,6 +29,7 @@ export type QueuedMessageDrainDeps = {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   conversationFence: (sessionId: string) => number
+  owedWork?: (sessionId: string) => Promise<boolean>
   captureSelection: (
     sessionId: string,
     journal: SqlAgentSessionJournal
@@ -289,7 +290,15 @@ export class StructuredAgentSessionQueuedMessageDrain {
       },
       (source) => this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed',
       this.deps.submissionReceipt?.(sessionId),
-      admit
+      admit,
+      async () => {
+        const owes = (await this.deps.owedWork?.(sessionId)) ?? false
+        // Asked mid-claim: a quit or close meanwhile cancels the claim, as after the capture.
+        if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
+          throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
+        }
+        return owes
+      }
     )
     if (result.kind === 'needs-admission') {
       // A card the guard refuses is held as a failed send.

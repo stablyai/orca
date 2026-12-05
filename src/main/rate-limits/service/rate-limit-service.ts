@@ -18,9 +18,13 @@ import {
   type KimiHomeResolver,
   type ClaudeAuthPreparationResolver,
   type OpenCodeGoRateLimitConfig,
+  type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
   type ProviderUsagePolicyResolver,
+  type ZcodePlanRateLimitConfig,
+  type DeepSeekRateLimitConfig,
+  type GeminiCliOAuthEnabledResolver,
   type InactiveCodexAccountInfo,
   type InternalRateLimitState
 } from './service-types'
@@ -96,6 +100,33 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   ): void {
     this.openCodeGoConfigResolver = resolver
     this.openCodeGoApiKeyResolver = apiKeyResolver ?? null
+  }
+
+  setMiniMaxConfigResolver(
+    resolver: () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
+  ): void {
+    this.miniMaxConfigResolver = resolver
+  }
+
+  setZcodePlanConfigResolver(
+    resolver: () => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>
+  ): void {
+    this.zcodePlanConfigResolver = resolver
+  }
+
+  setGeminiCliOAuthEnabledResolver(resolver: GeminiCliOAuthEnabledResolver): void {
+    this.geminiCliOAuthEnabledResolver = resolver
+  }
+
+  setDeepSeekConfigResolver(
+    resolver: () => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>
+  ): void {
+    this.deepSeekConfigResolver = resolver
+  }
+
+  async refreshDeepSeek(): Promise<RateLimitState> {
+    await this.fetchDeepSeekOnly({ force: true })
+    return this.getState()
   }
 
   setClaudeOAuthUsageEnabledResolver(resolver: ClaudeOAuthUsageEnabledResolver): void {

@@ -1,7 +1,7 @@
 import type { MobileRelayRpcSession } from './mobile-relay-rpc-session-contract'
-import { MobileE2EEAuthenticationError } from '../encryption/mobile-e2ee-v2-physical-channel'
+import { PairedE2EEAuthenticationError } from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 import { RELAY_STABLE_CONNECTION_MS, RelayRetryDelays } from './mobile-relay-retry-delays'
-import { relayDirectorRetryAfterMs } from './mobile-relay-resume-director'
+import { relayDirectorRetryAfterMs } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import {
   evaluateRelayRecoveryDeferral,
   isExplicitCredentialRejection,
@@ -132,7 +132,7 @@ export class RelayReconnectController {
         failure !== null &&
         isTransportDropEligibleForImmediateRedial({
           failure,
-          isAuthError: failure instanceof MobileE2EEAuthenticationError,
+          isAuthError: failure instanceof PairedE2EEAuthenticationError,
           retryAfterMs: relayDirectorRetryAfterMs(failure),
           lastForegroundReturnAt: this.lastForegroundReturnAt,
           now: this.dependencies.now(),
@@ -262,7 +262,7 @@ export class RelayReconnectController {
     )
     this.nextAttemptAt = now + delay
     const nextGate = nextRecoveryGateForFailure(
-      error instanceof MobileE2EEAuthenticationError,
+      error instanceof PairedE2EEAuthenticationError,
       credentialRejected
     )
     if (nextGate) {

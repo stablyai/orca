@@ -58,6 +58,12 @@ function withEarlierRows(
 const isEffortLevels = (descriptor: SessionOptionDescriptor): boolean =>
   descriptor.category === 'thought_level' && descriptor.kind.type === 'select' && !descriptor.action
 
+/** Speed renders as one chip (Fast on/off, or a tier list), so it shares the effort row. */
+const isSpeedChip = (descriptor: SessionOptionDescriptor): boolean =>
+  !descriptor.action &&
+  ((descriptor.kind.type === 'boolean' && descriptor.id === 'fastMode') ||
+    speedButtonTiers(descriptor) !== null)
+
 function LevelSegment(props: {
   optionId: string
   choice: SessionOptionSelectChoice
@@ -160,20 +166,9 @@ function OptionRow(props: {
         onSet={onSet}
       />
     ) : null
+  // Speed always renders as a chip in the effort row's slot.
   if (speedButton) {
-    return layout === 'inline' ? (
-      speedButton
-    ) : (
-      <div
-        className={cn(
-          'flex min-h-7 items-center justify-between gap-3 text-xs text-muted-foreground',
-          layout === 'menu' && 'px-2'
-        )}
-      >
-        {say('speed')}
-        {speedButton}
-      </div>
-    )
+    return speedButton
   }
   if (descriptor.kind.type === 'boolean') {
     return (
@@ -284,15 +279,21 @@ export function NativeChatSessionOptionRows({
   }, [])
   const gone = (descriptor: SessionOptionDescriptor): boolean =>
     !options.some((option) => option.id === descriptor.id)
-  const reasonRow = (descriptor: SessionOptionDescriptor): React.ReactNode => {
+  const unshownReason = (descriptor: SessionOptionDescriptor): string | null => {
     const reason = nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)
-    return reason && !descriptor.settable && reason !== shownReason ? (
-      <div className="px-2 pb-1 text-xs text-muted-foreground">{reason}</div>
-    ) : null
+    return reason && !descriptor.settable && reason !== shownReason ? reason : null
   }
+  const reasonLine = (reason: string | null, key?: string): React.ReactNode =>
+    reason ? (
+      <div key={key} className="px-2 pb-1 text-xs text-muted-foreground">
+        {reason}
+      </div>
+    ) : null
+  const reasonRow = (descriptor: SessionOptionDescriptor): React.ReactNode =>
+    reasonLine(unshownReason(descriptor))
   const renderEffort = (
     descriptor: SessionOptionDescriptor,
-    part?: 'slider' | 'ultracode'
+    part: 'slider' | 'ultracode'
   ): React.ReactNode => (
     <NativeChatEffortControl
       descriptor={descriptor}
@@ -303,26 +304,66 @@ export function NativeChatSessionOptionRows({
       onSet={(value) => onSet(descriptor, value)}
     />
   )
-  const renderRow = (descriptor: SessionOptionDescriptor): React.ReactNode => (
+  /** A footer row renders as its bare chip; its reason, if any, shows under the footer. */
+  const renderRow = (descriptor: SessionOptionDescriptor, chip = false): React.ReactNode => (
     <NativeChatSessionOptionWriteGroup
       key={descriptor.id}
       busy={pendingIds.has(descriptor.id)}
-      className={cn(layout === 'inline' && 'shrink-0')}
+      className={cn(chip && 'shrink-0')}
     >
       <div data-option-id={descriptor.id}>
         <OptionRow
           descriptor={descriptor}
-          layout={layout}
+          layout={chip ? 'inline' : layout}
           gone={gone(descriptor)}
           onSet={(value) => onSet(descriptor, value)}
           onAction={() => onAction(descriptor)}
         />
-        {layout === 'inline' ? null : reasonRow(descriptor)}
+        {chip ? null : reasonRow(descriptor)}
       </div>
     </NativeChatSessionOptionWriteGroup>
   )
   const effortRows = rows.filter(isEffortLevels)
-  const otherRows = rows.filter((row) => !isEffortLevels(row))
+  // Menu rows other than effort and speed stack below the footer; inline shows every row in it.
+  const footerRows =
+    layout === 'inline' ? rows.filter((row) => !isEffortLevels(row)) : rows.filter(isSpeedChip)
+  const restRows =
+    layout === 'inline' ? [] : rows.filter((row) => !isEffortLevels(row) && !isSpeedChip(row))
+  const hasFooter = layout === 'inline' || effortRows.length > 0 || footerRows.length > 0
+  const footer = (
+    <div
+      className={cn(
+        'flex items-center gap-2.5',
+        layout === 'inline' && divided && 'border-t border-border',
+        layout === 'menu' && 'min-h-7 pl-2 pr-1'
+      )}
+    >
+      {effortRows.length ? (
+        effortRows.map((descriptor) => (
+          <div key={descriptor.id} data-option-id={descriptor.id} className="contents">
+            {renderEffort(descriptor, 'slider')}
+          </div>
+        ))
+      ) : (
+        <NativeChatNoEffortSlider />
+      )}
+      {/* The chips sit over an unseen Fast + Ultracode pair, so the track keeps one length for every agent. */}
+      <div className="grid shrink-0 [&>*]:col-start-1 [&>*]:row-start-1">
+        <div className="flex gap-1.5">
+          <NativeChatEffortChipPlaceholder kind="fast" />
+          <NativeChatEffortChipPlaceholder kind="ultracode" />
+        </div>
+        <div className="flex items-center gap-1.5">
+          {effortRows.map((descriptor) => (
+            <Fragment key={`${descriptor.id}:ultracode`}>
+              {renderEffort(descriptor, 'ultracode')}
+            </Fragment>
+          ))}
+          {footerRows.map((descriptor) => renderRow(descriptor, true))}
+        </div>
+      </div>
+    </div>
+  )
   return (
     <div
       ref={frame}
@@ -334,32 +375,7 @@ export function NativeChatSessionOptionRows({
     >
       <div ref={content}>
         {layout === 'inline' ? (
-          <div className={cn('flex items-center gap-2.5', divided && 'border-t border-border')}>
-            {effortRows.length ? (
-              effortRows.map((descriptor) => (
-                <div key={descriptor.id} data-option-id={descriptor.id} className="contents">
-                  {renderEffort(descriptor, 'slider')}
-                </div>
-              ))
-            ) : (
-              <NativeChatNoEffortSlider />
-            )}
-            {/* The chips sit over an unseen Fast + Ultracode pair, so the track keeps one length for every agent. */}
-            <div className="grid shrink-0 [&>*]:col-start-1 [&>*]:row-start-1">
-              <div className="flex gap-1.5">
-                <NativeChatEffortChipPlaceholder kind="fast" />
-                <NativeChatEffortChipPlaceholder kind="ultracode" />
-              </div>
-              <div className="flex items-center gap-1.5">
-                {otherRows.map(renderRow)}
-                {effortRows.map((descriptor) => (
-                  <Fragment key={`${descriptor.id}:ultracode`}>
-                    {renderEffort(descriptor, 'ultracode')}
-                  </Fragment>
-                ))}
-              </div>
-            </div>
-          </div>
+          footer
         ) : rows.length > 0 ? (
           <div className={cn(divided && 'border-t border-border', layout === 'menu' && 'p-1')}>
             <div
@@ -369,26 +385,16 @@ export function NativeChatSessionOptionRows({
                 layout === 'settings' && 'gap-2.5'
               )}
             >
-              {rows.map((descriptor) =>
-                isEffortLevels(descriptor) ? (
-                  <div key={descriptor.id} data-option-id={descriptor.id}>
-                    <div
-                      className={cn(
-                        'flex min-h-7 items-center gap-2.5',
-                        layout === 'menu' && 'pl-2 pr-1'
-                      )}
-                    >
-                      <span className="sr-only">
-                        {nativeChatSessionOptionLabel(descriptor, say)}
-                      </span>
-                      {renderEffort(descriptor)}
-                    </div>
-                    {reasonRow(descriptor)}
-                  </div>
-                ) : (
-                  renderRow(descriptor)
-                )
-              )}
+              {hasFooter ? (
+                <div>
+                  {footer}
+                  {/* Controls sharing the row often share a reason; say it once. */}
+                  {[...new Set([...effortRows, ...footerRows].map(unshownReason))].map((reason) =>
+                    reasonLine(reason, reason ?? '')
+                  )}
+                </div>
+              ) : null}
+              {restRows.map((descriptor) => renderRow(descriptor))}
             </div>
           </div>
         ) : null}

@@ -9,6 +9,7 @@ import remarkFrontmatter from 'remark-frontmatter'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import { remarkMarkdownDocLinks } from '../../markdown/documents/markdown-doc-links'
+import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/markdown-frontmatter'
 import { GITHUB_CALLOUT_SANITIZE_ATTRIBUTE } from '../../../../../../shared/github/markdown/github-callouts'
 import { remarkGitHubCallouts } from '../../../../../../shared/markdown/remark-github-callouts'
 import { remarkLineBreaks } from '../../../../../../shared/markdown/remark-line-breaks'
@@ -70,7 +71,7 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkCjkFriendly,
   remarkGitHubCallouts,
   remarkLineBreaks,
-  remarkFrontmatter,
+  [remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS],
   remarkMath,
   remarkMarkdownDocLinks
 ]

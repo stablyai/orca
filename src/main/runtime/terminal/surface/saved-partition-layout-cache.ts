@@ -1,6 +1,6 @@
 // Share one loaded partition per saved WorkspaceSessionState (incrementally reloading changed workspaces on writes) across chat-tab lookups, sessionTabsOf, and unwatched partition reads.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   diffJsonValues,
@@ -48,14 +48,17 @@ type LastPartition = {
 
 const bySession = new WeakMap<
   WorkspaceSessionState,
-  Map<ExecutionHostId, LoadedWorkspaceLayoutRead>
+  Map<WorkspaceSessionPartitionId, LoadedWorkspaceLayoutRead>
 >()
 
 /** Store or runtime instance owning a host partition cache; released automatically on GC. */
 export type SavedPartitionCacheOwner = WeakKey
 
 // Keyed weakly by the owning store so profile switches release every host's partition automatically.
-const lastByOwner = new WeakMap<SavedPartitionCacheOwner, Map<ExecutionHostId, LastPartition>>()
+const lastByOwner = new WeakMap<
+  SavedPartitionCacheOwner,
+  Map<WorkspaceSessionPartitionId, LastPartition>
+>()
 
 function partitionFacts(loaded: LoadedWorkspaceLayoutRead) {
   const { tabLabels, terminalRows, scrollback, browserTabs } = loaded.facts
@@ -63,7 +66,7 @@ function partitionFacts(loaded: LoadedWorkspaceLayoutRead) {
 }
 
 function verifySavedPartitionRead(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   actual: LoadedWorkspaceLayoutRead,
   source: 'session-cache' | 'incremental-reload'
@@ -158,7 +161,7 @@ function diffChangedWorkspaces(
 }
 
 function storeSessionRead(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   loaded: LoadedWorkspaceLayoutRead
 ): void {
@@ -170,7 +173,9 @@ function storeSessionRead(
   byHost.set(hostId, loaded)
 }
 
-function ownerHosts(owner: SavedPartitionCacheOwner): Map<ExecutionHostId, LastPartition> {
+function ownerHosts(
+  owner: SavedPartitionCacheOwner
+): Map<WorkspaceSessionPartitionId, LastPartition> {
   let hosts = lastByOwner.get(owner)
   if (!hosts) {
     hosts = new Map()
@@ -182,7 +187,7 @@ function ownerHosts(owner: SavedPartitionCacheOwner): Map<ExecutionHostId, LastP
 /** Release one removed host's cached partition, or every host held for `owner` when `hostId` is omitted. */
 export function forgetSavedPartitionLayout(
   owner: SavedPartitionCacheOwner,
-  hostId?: ExecutionHostId
+  hostId?: WorkspaceSessionPartitionId
 ): void {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return
@@ -197,7 +202,7 @@ export function forgetSavedPartitionLayout(
 /** Drop cached partitions for hosts no longer present on `owner`. */
 export function pruneSavedPartitionHosts(
   owner: SavedPartitionCacheOwner,
-  activeHostIds: readonly ExecutionHostId[]
+  activeHostIds: readonly WorkspaceSessionPartitionId[]
 ): void {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return
@@ -216,7 +221,7 @@ export function pruneSavedPartitionHosts(
 
 /** Read-only saved partition layout, loaded once per session reference and incrementally updated across workspace-scoped writes when `owner` is supplied. */
 export function readSavedPartitionLayout(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   owner?: SavedPartitionCacheOwner | null
 ): LoadedWorkspaceLayoutRead {

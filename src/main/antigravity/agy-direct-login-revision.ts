@@ -7,6 +7,7 @@
 // prior-boot IDs on subsequent switches.
 
 import { randomBytes } from 'node:crypto'
+import type { AcpSharedServerRetireScope } from '../acp/launch/acp-launch-contract'
 
 export type DirectLoginChangeOptions = {
   /** True when the caller already stopped idle `agy acp` processes (e.g. in-app sign-in). */
@@ -21,7 +22,7 @@ export type ObserveDirectLoginGrantOptions = DirectLoginChangeOptions & {
 }
 
 type DirectLoginListener = (options: DirectLoginChangeOptions) => void
-export type AgySharedServerRetireScope = 'direct' | 'all'
+export type AgySharedServerRetireScope = AcpSharedServerRetireScope
 type SharedServerRetireListener = (scope: AgySharedServerRetireScope) => void
 
 let bootId = randomBytes(4).toString('hex')
