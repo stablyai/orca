@@ -107,14 +107,17 @@ function diffOfBytes(itemId: string, bytes: number, head: string): AgentJournalR
 }
 
 /** The row as SQL cuts it: its head kept to 16,384 characters and marked truncated. */
-function cutHead(row: AgentJournalRenderItem): AgentJournalRenderItem {
+function cutHead(
+  row: AgentJournalRenderItem,
+  kept = (head: string) => head.slice(0, KEPT_HEAD)
+): AgentJournalRenderItem {
   const { body } = row
   if (body.kind === 'tool-call' && body.output) {
-    const output = { ...body.output, head: body.output.head.slice(0, KEPT_HEAD), truncated: true }
+    const output = { ...body.output, head: kept(body.output.head), truncated: true }
     return { ...row, body: { ...body, output } }
   }
   if (body.kind === 'diff') {
-    const patch = { ...body.patch, head: body.patch.head.slice(0, KEPT_HEAD), truncated: true }
+    const patch = { ...body.patch, head: kept(body.patch.head), truncated: true }
     return { ...row, body: { ...body, patch } }
   }
   throw new Error(`no head to cut on a ${body.kind} row`)
@@ -168,6 +171,22 @@ it('cuts a preview row only past the item ceiling, and only a head longer than t
     expect(preview?.shortened).toBe(true)
     expect(preview).toEqual(projectJournalPreviewRow(JSON.stringify(row)).item)
   }
+})
+
+// SQLite's `length` and `substr` stop at a NUL, so such a head must still be cut, to its NUL.
+it('cuts a preview head holding a NUL within the kept prefix', () => {
+  const db = previewJournalDatabase()
+  databases.push(db)
+  const head = `abc\u0000${'h'.repeat(20_000)}`
+  const rows = {
+    tool: toolOfBytes('tool', MAX + 1, head),
+    diff: diffOfBytes('diff', MAX + 1, head)
+  }
+  for (const item of Object.values(rows)) {
+    insertPreviewRow(db, item)
+  }
+  expect(previewPage(db, ['tool-call']).get('tool')).toEqual(cutHead(rows.tool, () => 'abc'))
+  expect(previewPage(db, ['diff']).get('diff')).toEqual(cutHead(rows.diff, () => 'abc'))
 })
 
 it('reads a message past the ceiling as stored, never cutting a head-shaped field', () => {

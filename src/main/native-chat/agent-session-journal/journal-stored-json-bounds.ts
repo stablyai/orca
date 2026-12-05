@@ -9,7 +9,7 @@ export type StoredJsonShortening = {
   shortenAbove?: number
   /** A cut value past this many bytes comes back NULL (default half the limit). */
   shortenedMaxBytes?: number
-  /** Cut only a head longer than the kept prefix, so a short one keeps its `truncated`. */
+  /** Cut only a head the cut would shorten, so a short one keeps its `truncated`. */
   cutLongerHeadsOnly?: true
   /** Cut only rows whose `kind` column is one of these, so other rows skip JSON parsing. */
   shortenKinds?: readonly string[]
@@ -59,15 +59,17 @@ export function shortenedJsonSql(
   maxBytes = LIMIT / 2,
   options: { cutLongerHeadsOnly?: true } = {}
 ): string {
+  // `length` stops at a NUL and would skip the cut; compare bytes the cut actually keeps.
+  const head = (payload: string) => `json_extract(${json},'${payload}.head')`
   const longer = (payload: string) =>
     options.cutLongerHeadsOnly
-      ? ` AND length(json_extract(${json},'${payload}.head'))>${SHORTENED_HEAD_CHARS}`
+      ? ` AND octet_length(${head(payload)})>octet_length(substr(${head(payload)},1,${SHORTENED_HEAD_CHARS}))`
       : ''
   const cut = (
     payload: string
   ) => `WHEN json_type(${json},'${payload}.head')='text'${longer(payload)}
     THEN json_set(${json},'${payload}.head',
-      substr(json_extract(${json},'${payload}.head'),1,${SHORTENED_HEAD_CHARS}),
+      substr(${head(payload)},1,${SHORTENED_HEAD_CHARS}),
       '${payload}.truncated',json('true'))`
   return `(SELECT CASE WHEN octet_length(shortened)<=${maxBytes} THEN shortened END
     FROM (SELECT CASE ${cut('$.body.output')} ${cut('$.body.patch')} END AS shortened LIMIT 1))`
