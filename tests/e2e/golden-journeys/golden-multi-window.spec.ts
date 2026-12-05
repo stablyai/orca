@@ -498,25 +498,33 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
     })
 
     // 5. Close the split tab inside the tab window, then close the tab window so tabB returns to its old strip and place (S8).
-    await tabPage.evaluate(
-      async ({ ws, tabId }) => {
-        await window.api.runtime.call({
-          method: 'layout.apply',
-          params: { command: { type: 'closeTabs', workspace: ws, tabIds: [tabId] } }
-        })
-      },
-      { ws: wt1, tabId: splitTab.unifiedTabId }
-    )
+    await tabPage.evaluate((tabId) => {
+      window.__store!.getState().closeUnifiedTab(tabId)
+    }, splitTab.unifiedTabId)
     await expect
       .poll(
         () =>
           tabPage.evaluate(
-            (ws) => (window.__store?.getState().groupsByWorktree[ws] ?? []).length,
-            wt1
+            async ({ ws, identity, winKey, closedPtyId }) => {
+              const groups = window.__store?.getState().groupsByWorktree[ws] ?? []
+              if (groups.length !== 1) {
+                return false
+              }
+              const snapshot = await window.api.ownership?.get?.()
+              const splitEntry = snapshot?.splitByWorkspace?.[identity]?.find(
+                (entry) => entry.windowKey === winKey
+              )
+              if (!splitEntry || splitEntry.tabIds.length !== 1) {
+                return false
+              }
+              const sessions = await window.api.pty.listSessions()
+              return !sessions.some((session) => session.id === closedPtyId && !session.exiting)
+            },
+            { ws: wt1, identity: wt1Identity, winKey: tabWindowKey, closedPtyId: splitTab.ptyId }
           ),
-        { timeout: 15_000, message: 'Closing split tab did not leave 1 group in tab window' }
+        { timeout: 15_000, message: 'Closing split tab did not leave 1 group and retire its PTY' }
       )
-      .toBe(1)
+      .toBe(true)
 
     await startInFlightTerminalSequence({
       page: tabPage,
