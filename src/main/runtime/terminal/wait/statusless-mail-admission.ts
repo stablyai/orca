@@ -1,9 +1,15 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   mergeDeferredReservedTypesByMailbox,
   type DeferredReservedTypesByMailbox
 } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import {
+  hasImmediateReadyIdleRules,
+  hasQuietReadyRules
+} from '../../agent-state-rules/agent-state-rules-engine'
 import type { RuledScreen } from './screen-input-veto'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { hasQuietReadyScreen } from './tui-idle-evidence'
@@ -13,7 +19,7 @@ const MAX_DISCOVERY_ATTEMPTS = 3
 
 /** Tracks bounded foreground-agent discovery attempts per PTY with per-attempt tokens so stale
  *  completions never clobber newer attempts and plain shells never poll indefinitely. */
-export class AntigravityDiscoveryRetries {
+export class StatuslessMailDiscoveryRetries {
   private readonly attemptsByPtyId = new Map<string, number>()
   private readonly inFlightTokenByPtyId = new Map<string, number>()
   private readonly reservedByPtyId = new Map<string, DeferredReservedTypesByMailbox | undefined>()
@@ -81,20 +87,20 @@ export class AntigravityDiscoveryRetries {
   }
 }
 
-export type AntigravityQuietComposerDeps = {
+export type StatuslessReadyComposerDeps = {
   getPaneTerminalAgent: (ptyId: string) => TerminalAgent | null
   readCaughtUpRuledScreen: (ptyId: string) => RuledScreen | null
   tuiIdleEvidenceSource: TuiIdleEvidenceSource
 }
 
-export type AntigravityMailAdmissionDeps = AntigravityQuietComposerDeps & {
+export type StatuslessMailAdmissionDeps = StatuslessReadyComposerDeps & {
   getPty: (ptyId: string) => RuntimePtyWorktreeRecord | undefined
   hasDeliverableMail: (ptyId: string, reservedByMailbox?: DeferredReservedTypesByMailbox) => boolean
   refreshForegroundAgent: (ptyId: string) => Promise<boolean>
   isAgentSettledForDelivery: (ptyId: string) => boolean
   markLiveIdleWithoutDelivering: (ptyId: string, title: string) => void
   armDeliveryRecheck: (ptyId: string, reservedByMailbox?: DeferredReservedTypesByMailbox) => void
-  discoveryRetries: AntigravityDiscoveryRetries
+  discoveryRetries: StatuslessMailDiscoveryRetries
 }
 
 export function isStatuslessPty(
@@ -103,33 +109,38 @@ export function isStatuslessPty(
   return !pty.lastAgentStatusObservedLive || pty.lastAgentStatus === null
 }
 
-/** Whether a statusless Antigravity pane shows its own quiet, caught-up ready composer. */
-export function hasQuietAntigravityComposer(
+/** Statusless panes whose own strong idle rule proves rest: from the paint itself, or once the screen is quiet. */
+export function admitsStatuslessMail(agent: TerminalAgent | null): agent is TuiAgent {
+  return isTuiAgent(agent) && (hasImmediateReadyIdleRules(agent) || hasQuietReadyRules(agent))
+}
+
+/** Whether a statusless pane shows a composer its own rules read as ready. */
+export function hasStatuslessReadyComposer(
   pty: RuntimePtyWorktreeRecord,
-  deps: AntigravityQuietComposerDeps
+  deps: StatuslessReadyComposerDeps
 ): boolean {
-  if (
-    deps.getPaneTerminalAgent(pty.ptyId) !== 'antigravity' ||
-    !deps.readCaughtUpRuledScreen(pty.ptyId)
-  ) {
+  const agent = deps.getPaneTerminalAgent(pty.ptyId)
+  if (!admitsStatuslessMail(agent) || !deps.readCaughtUpRuledScreen(pty.ptyId)) {
     return false
   }
   const evidence = ptyTuiIdleEvidence(deps.tuiIdleEvidenceSource, pty, () =>
     readTerminalWaitText(pty)
   )
-  return hasQuietReadyScreen(
-    evidence.record,
-    'antigravity',
-    evidence.readQuietReadyBodyEvidence,
-    evidence.quiescenceMs
-  )
+  // A rule that needs quiet (agy, Codex) waits for the paint to settle; an immediate one reads rest itself.
+  return hasQuietReadyRules(agent)
+    ? hasQuietReadyScreen(
+        evidence.record,
+        agent,
+        evidence.readQuietReadyBodyEvidence,
+        evidence.quiescenceMs
+      )
+    : evidence.readPositiveBodyEvidence()
 }
 
-/** Admit a statusless Antigravity terminal with deliverable mail once its quiet composer settles,
- *  or arm a recheck / bounded foreground discovery when it is not ready or not yet identified. */
-export function prepareUnverifiedAntigravityMail(
+/** Admit deliverable mail once the pane's own ready composer settles, or arm a recheck / discovery. */
+export function prepareUnverifiedStatuslessMail(
   ptyId: string,
-  deps: AntigravityMailAdmissionDeps,
+  deps: StatuslessMailAdmissionDeps,
   options: {
     freshTrigger: boolean
     reservedByMailbox?: DeferredReservedTypesByMailbox
@@ -141,7 +152,7 @@ export function prepareUnverifiedAntigravityMail(
     return
   }
   const agent = deps.getPaneTerminalAgent(ptyId)
-  if (agent !== 'antigravity' && agent !== null) {
+  if (agent !== null && !admitsStatuslessMail(agent)) {
     return
   }
   if (!deps.hasDeliverableMail(ptyId, options.reservedByMailbox)) {
@@ -163,7 +174,7 @@ export function prepareUnverifiedAntigravityMail(
         return
       }
       const { shouldRetry, reservedByMailbox } = outcome
-      if (currentAgent === 'antigravity') {
+      if (admitsStatuslessMail(currentAgent)) {
         options.onIdentified(reservedByMailbox)
       } else if (
         shouldRetry &&
@@ -181,8 +192,8 @@ export function prepareUnverifiedAntigravityMail(
     return
   }
   deps.discoveryRetries.reset(ptyId)
-  if (hasQuietAntigravityComposer(pty, deps) && deps.isAgentSettledForDelivery(ptyId)) {
-    // agy can omit status titles; its own ready paint must also authorize the notice's Enter.
+  if (hasStatuslessReadyComposer(pty, deps) && deps.isAgentSettledForDelivery(ptyId)) {
+    // A statusless agent can omit status titles; its own ready paint must also authorize the notice's Enter.
     deps.markLiveIdleWithoutDelivering(ptyId, pty.lastOscTitle ?? '')
   } else {
     deps.armDeliveryRecheck(ptyId, options.reservedByMailbox)

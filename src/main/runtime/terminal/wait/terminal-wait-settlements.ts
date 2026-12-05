@@ -10,11 +10,11 @@ import { detectExplicitIdleStatusFromTitle } from './terminal-wait-detection'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { evaluateTuiIdle } from './tui-idle-evidence'
 import {
-  AntigravityDiscoveryRetries,
-  hasQuietAntigravityComposer,
+  StatuslessMailDiscoveryRetries,
+  hasStatuslessReadyComposer,
   isStatuslessPty,
-  prepareUnverifiedAntigravityMail
-} from './antigravity-mail-readiness'
+  prepareUnverifiedStatuslessMail
+} from './statusless-mail-admission'
 import {
   mergeDeferredReservedTypesByMailbox,
   type DeferredReservedTypesByMailbox
@@ -36,7 +36,7 @@ const CORROBORATED_HOLDS: ReadonlySet<HoldKind> = new Set(['prompt', 'draft', 'b
 
 export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
   private readonly deliveryRecheckReservedByPtyId = new Map<string, Reserved | undefined>()
-  private readonly antigravityDiscoveryRetries = new AntigravityDiscoveryRetries()
+  private readonly statuslessMailDiscoveryRetries = new StatuslessMailDiscoveryRetries()
 
   protected resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void {
     this.clearDeliveryRecheck(ptyId)
@@ -98,7 +98,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
           this.orchestrationMailboxOwner.resolve(terminal, handle, { routeDirectMail: false }) ??
           handle
         const reservedByMailbox = new Map([[mailboxHandle, reservedTypes]])
-        prepareUnverifiedAntigravityMail(terminal.ptyId, this.antigravityMailAdmissionDeps(), {
+        prepareUnverifiedStatuslessMail(terminal.ptyId, this.statuslessMailAdmissionDeps(), {
           freshTrigger: true,
           reservedByMailbox,
           onIdentified: (merged) => this.deliverPendingMessagesForPty(terminal.ptyId, merged)
@@ -113,7 +113,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   protected deliverPendingMessagesForPty(ptyId: string, reservedByMailbox?: Reserved): void {
     // A PTY edge (title/exit-disproof) retries parked mail without lifting its parked reservations.
     const effectiveReserved = reservedByMailbox ?? this.deliveryRecheckReservedByPtyId.get(ptyId)
-    prepareUnverifiedAntigravityMail(ptyId, this.antigravityMailAdmissionDeps(), {
+    prepareUnverifiedStatuslessMail(ptyId, this.statuslessMailAdmissionDeps(), {
       freshTrigger: false,
       reservedByMailbox: effectiveReserved,
       onIdentified: (merged) => this.deliverPendingMessagesForPty(ptyId, merged)
@@ -145,7 +145,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     )
   }
 
-  private antigravityMailAdmissionDeps() {
+  private statuslessMailAdmissionDeps() {
     return {
       getPty: (ptyId: string) => this.ptysById.get(ptyId),
       getPaneTerminalAgent: (ptyId: string) => this.getPaneTerminalAgent(ptyId),
@@ -163,7 +163,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
         }),
       armDeliveryRecheck: (ptyId: string, reserved?: Reserved) =>
         this.armDeliveryRecheck(ptyId, reserved),
-      discoveryRetries: this.antigravityDiscoveryRetries
+      discoveryRetries: this.statuslessMailDiscoveryRetries
     }
   }
 
@@ -174,7 +174,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       this.deliveryRecheckTimersByPtyId.delete(ptyId)
     }
     this.deliveryRecheckReservedByPtyId.delete(ptyId)
-    this.antigravityDiscoveryRetries.reset(ptyId)
+    this.statuslessMailDiscoveryRetries.reset(ptyId)
   }
 
   protected override armDeliveryRecheck(ptyId: string, reserved?: Reserved): void {
@@ -243,7 +243,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       isMailboxTerminalTakingInput(terminal) ||
       (pty &&
         isStatuslessPty(pty) &&
-        hasQuietAntigravityComposer(pty, this.antigravityMailAdmissionDeps()))
+        hasStatuslessReadyComposer(pty, this.statuslessMailAdmissionDeps()))
     ) {
       return refusal
     }

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import { antigravityComposerHoldsDraft } from '../../../../../shared/terminal/input/antigravity-composer'
-import { AntigravityDiscoveryRetries } from '../../../terminal/wait/antigravity-mail-readiness'
+import { StatuslessMailDiscoveryRetries } from '../../../terminal/wait/statusless-mail-admission'
 import {
   createBoundRun,
   createDatabase,
@@ -38,7 +38,31 @@ function composer(prompt = '>', footer = '? for shortcuts', title = 'Inspect que
   return `\x1b[H\x1b[2J\x1b]0;${title}\x07\x1b[21;1H────────────\r\n${prompt}\r\n────────────\r\n${footer}\x1b[22;2H`
 }
 
-it('only admits an Antigravity ready screen without title status', async () => {
+// Vibe's own empty composer: status rows, a rule, a lone `>`, a rule, and the ctx gauge footer.
+function vibeComposer(statusRows: readonly string[] = []): string {
+  const lines = [
+    ...statusRows,
+    `${'─'.repeat(20)} mistral-medium-3.5[medium] · accept edits ─`,
+    '>',
+    '─'.repeat(40),
+    '← sessions · ~/repo   ctx        0/600k'
+  ]
+  return `\x1b[H\x1b[2J\x1b]0;Vibe\x07\x1b[21;1H${lines.join('\r\n')}`
+}
+
+// Codex paints its own empty composer and idle header, but never repeats the idle title.
+function codexComposer(statusRow = ''): string {
+  const lines = [
+    'openai codex (v0.158)',
+    ...(statusRow ? [statusRow] : []),
+    '',
+    '› ask codex to do anything',
+    '  ? for shortcuts'
+  ]
+  return `\x1b[H\x1b[2J\x1b]0;Inspect queued mail\x07\x1b[30;1H${lines.join('\r\n')}`
+}
+
+it('only admits a statusless screen its own rules read as ready', async () => {
   for (const agent of ['claude', 'codex', 'antigravity'] as const) {
     vi.useFakeTimers()
     const db = createDatabase('orca-agy-mail-admission-')
@@ -70,6 +94,117 @@ it('only admits an Antigravity ready screen without title status', async () => {
     } finally {
       db.close()
     }
+  }
+})
+
+it('delivers queued mail to a statusless Mistral Vibe composer that never goes quiet', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-vibe-mail-admission-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'mistral-vibe',
+    foregroundProcess: 'vibe',
+    size: { cols: 80, rows: 24 }
+  })
+  try {
+    await runtime.listTerminals()
+    runtime.onPtyData(PTY_ID, vibeComposer(), 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+
+    const run = createBoundRun(db, 'Statusless Vibe')
+    const message = insertDirectRunMessage(db, run.id, 'Read this while idle')
+    // No quiet window: Vibe repaints its composer, so only its own rule can prove rest.
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(4_000)
+
+    expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    expect(pointerCount(write)).toBe(1)
+    expect(runtime.readTerminalMailHold(`run:${run.id}`)).toBeNull()
+  } finally {
+    db.close()
+  }
+})
+
+it('holds mail for a statusless Vibe pane whose turn is still generating', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-vibe-mail-working-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'mistral-vibe',
+    foregroundProcess: 'vibe',
+    size: { cols: 80, rows: 24 }
+  })
+  try {
+    await runtime.listTerminals()
+    runtime.onPtyData(
+      PTY_ID,
+      vibeComposer(['⏵ Ran pytest', ' ⡇ Generating… (12s Esc/Ctrl+C to interrupt)']),
+      1
+    )
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+
+    const run = createBoundRun(db, 'Working Vibe')
+    const message = insertDirectRunMessage(db, run.id, 'Do not steer a running turn')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(pointerCount(write)).toBe(0)
+    expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+    expect(runtime.readTerminalMailHold(`run:${run.id}`)?.kind).toBe('unverified')
+  } finally {
+    db.close()
+  }
+})
+
+it('delivers queued mail to a statusless Codex pane once its own quiet composer returns', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-codex-quiet-mail-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'codex',
+    foregroundProcess: 'codex',
+    size: { cols: 120, rows: 40 }
+  })
+  try {
+    await runtime.listTerminals()
+    runtime.onPtyData(PTY_ID, codexComposer(), 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+
+    const run = createBoundRun(db, 'Restored Codex pane')
+    const message = insertDirectRunMessage(db, run.id, 'Read this after a restart')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    expect(pointerCount(write)).toBe(1)
+    expect(runtime.readTerminalMailHold(`run:${run.id}`)).toBeNull()
+  } finally {
+    db.close()
+  }
+})
+
+it('holds statusless Codex mail while its composer shows a running turn', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-codex-busy-mail-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'codex',
+    foregroundProcess: 'codex',
+    size: { cols: 120, rows: 40 }
+  })
+  try {
+    await runtime.listTerminals()
+    runtime.onPtyData(PTY_ID, codexComposer('• Working (12s • esc to interrupt)'), 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+
+    const run = createBoundRun(db, 'Busy Codex pane')
+    const message = insertDirectRunMessage(db, run.id, 'Do not type into a running turn')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+    expect(pointerCount(write)).toBe(0)
+    expect(runtime.readTerminalMailHold(`run:${run.id}`)?.kind).toBe('unverified')
+  } finally {
+    db.close()
   }
 })
 
@@ -534,7 +669,7 @@ it('scopes delayed reservations to their own mailbox when one terminal coordinat
 })
 
 it('ignores stale discovery completions after a newer attempt replaces them', () => {
-  const retries = new AntigravityDiscoveryRetries()
+  const retries = new StatuslessMailDiscoveryRetries()
   const firstMap = new Map([['run:a', new Set(['question'])]])
   const secondMap = new Map([['run:b', new Set(['heartbeat'])]])
 

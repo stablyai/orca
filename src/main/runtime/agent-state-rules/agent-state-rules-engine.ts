@@ -152,6 +152,15 @@ export function hasQuietReadyRules(agent: TuiAgent | null | undefined): boolean 
   return someRule(agent, (rule) => isStrongQuietIdle(rule.verdict))
 }
 
+function isStrongImmediateIdle(verdict: AgentStateVerdict): boolean {
+  return verdict.state === 'idle' && verdict.strength === 'strong' && !verdict.requiresQuiet
+}
+
+/** Rules that read rest from the screen alone; a repainting pane (Vibe) never goes quiet to corroborate. */
+export function hasImmediateReadyIdleRules(agent: TuiAgent | null | undefined): boolean {
+  return someRule(agent, (rule) => isStrongImmediateIdle(rule.verdict))
+}
+
 /** Shut the shared immediate text lane when this agent's ready text must wait for quiet. */
 export function holdsReadyTextToQuiet(agent: TuiAgent | null | undefined): boolean {
   return someRule(agent, (rule) => rule.region === 'text' && isStrongQuietIdle(rule.verdict))
