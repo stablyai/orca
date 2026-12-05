@@ -24,6 +24,8 @@ type AutomationPrecheckExecutionTarget =
       connectionId: string
     }
 
+export type AutomationPrecheckEnv = Record<string, string>
+
 type TailBuffer = {
   content: string
   truncated: boolean
@@ -126,6 +128,7 @@ export function killWindowsPrecheckProcessTree(child: ChildProcess): void {
 
 function runLocalPrecheck(
   precheck: AutomationPrecheck,
+  env: AutomationPrecheckEnv | undefined,
   target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
@@ -140,7 +143,7 @@ function runLocalPrecheck(
     const child = spawn(precheck.command, {
       cwd: target.cwd,
       detached: process.platform !== 'win32',
-      env: process.env,
+      env: { ...process.env, ...env },
       shell: true,
       windowsHide: true
     })
@@ -262,6 +265,7 @@ function runSshChannelPrecheck(args: {
 
 async function runSshPrecheck(
   precheck: AutomationPrecheck,
+  env: AutomationPrecheckEnv | undefined,
   target: Extract<AutomationPrecheckExecutionTarget, { type: 'ssh' }>
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
@@ -271,7 +275,10 @@ async function runSshPrecheck(
     return failedPrecheckResult(precheck, startedAt, 'SSH target is not connected.')
   }
   try {
-    const remoteCommand = `cd ${quotePosixShell(target.cwd)} && ${precheck.command}`
+    const exports = Object.entries(env ?? {}).map(
+      ([name, value]) => `export ${name}=${quotePosixShell(value)} && `
+    )
+    const remoteCommand = `cd ${quotePosixShell(target.cwd)} && ${exports.join('')}${precheck.command}`
     const channel = await connection.execWithClosedStdin(remoteCommand)
     return await runSshChannelPrecheck({ precheck, channel, startedAt })
   } catch (error) {
@@ -282,9 +289,11 @@ async function runSshPrecheck(
 export async function runAutomationPrecheck(args: {
   precheck: AutomationPrecheck
   target: AutomationPrecheckExecutionTarget
+  /** Extra variables for the command, such as the event that started an event run. */
+  env?: AutomationPrecheckEnv
 }): Promise<AutomationPrecheckResult> {
   if (args.target.type === 'ssh') {
-    return await runSshPrecheck(args.precheck, args.target)
+    return await runSshPrecheck(args.precheck, args.env, args.target)
   }
-  return await runLocalPrecheck(args.precheck, args.target)
+  return await runLocalPrecheck(args.precheck, args.env, args.target)
 }
