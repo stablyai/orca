@@ -48,6 +48,7 @@ export function codexConnectionOpener(
     | 'codexVersion'
     | 'customCommand'
     | 'appBoundGrants'
+    | 'ephemeral'
     | 'threadConfig'
   >,
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
@@ -58,15 +59,18 @@ export function codexConnectionOpener(
   if (deps.openConnection) {
     return deps.openConnection
   }
-  // One whose tool grants end with this app starts its own too, but first reattaches the chat's
-  // kept agent, so no second one ever runs beside it.
+  // One whose tool grants or ephemeral thread end with this app starts its own too, but first
+  // reattaches the chat's kept agent, so no second one ever runs beside it.
   if (launch.appBoundGrants) {
     traceRelayFallback('its tools are bound to this app')
+  } else if (launch.ephemeral) {
+    traceRelayFallback('its thread is ephemeral')
   }
+  const appBound = launch.appBoundGrants === true || launch.ephemeral === true
   const wantsShared = deps.sharedServers?.() === true
   const launchOwn = spawnRelayedCodexAppServerConnection({
     chatKey: sessionId,
-    ...(launch.appBoundGrants ? { only: 'reattach' as const } : {}),
+    ...(appBound ? { only: 'reattach' as const } : {}),
     toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
   })
   const own: CodexConnectionOpen = async (connectionLaunch, handlers) => {
@@ -126,8 +130,9 @@ export function codexConnectionOpener(
         skillRoots,
         codexVersion: launch.codexVersion ?? null,
         ...(freshStart ? { freshStart } : {}),
-        // A shared server runs no daemon tool front: a bot's tools here end with this app, so its run does.
-        keepable: !launch.appBoundGrants
+        // A shared server runs no daemon tool front, and an ephemeral thread has no persisted
+        // history to rebuild after a restart, so either ends with this app.
+        keepable: !appBound
       })
       .then((connection) => {
         reportCodexServerLaunch('shared')
