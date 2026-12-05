@@ -21,6 +21,8 @@ import {
   type AttentionPopoverActions
 } from './StatusBarAttentionPopover'
 import { useStatusBarAttention, type AttentionHost } from './use-status-bar-attention'
+import { pendingWslRuntimeUpdateHostIds } from './wsl-runtime-update-hosts'
+import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import type { RestartContinueAdmission } from '../../native-chat-recovery/offers/native-chat-restart-action-turn'
 
 function headlineIcon(headline: AttentionHeadline): React.ReactNode {
@@ -358,6 +360,15 @@ function openUpdate(id: AttentionUpdateId): void {
     state.setUpdateCardCollapsed(false)
   } else if (id === 'servers') {
     state.setRemoteServerUpdateDialogOpen(true)
+  } else if (id === 'wsl-runtime') {
+    // One host opens its own row, with Update; several open the WSL hosts list.
+    const hostIds = pendingWslRuntimeUpdateHostIds(state, wslHostsAvailable())
+    state.openSettingsPage()
+    state.openSettingsTarget({
+      pane: 'servers',
+      repoId: null,
+      sectionId: hostIds.length === 1 ? hostIds[0] : 'wsl-hosts'
+    })
   } else {
     requestSkillFreshnessUpdateDialog()
   }
