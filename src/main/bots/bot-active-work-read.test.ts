@@ -20,8 +20,23 @@ it('finds a Waiting item idle a day behind newer waits, without listing it as a 
     ...Array.from({ length: 15 }, (_, i) => waitingOn(200 + i, now - DAY - i)),
     makeTestBotItem(3, { status: 'waiting', lastActivityAt: now - 5 * DAY })
   ]
-  const read = createBotActiveWorkReader()
-  const section = await read(
+  const section = await readWaiting(waiting, now)
+  expect(section.idle).toEqual([{ number: 3, key: 'e10', chatId: 'chat-home', waiting: true }])
+  expect(section.idleLookItems?.map(({ number }) => number)).toEqual([3])
+  // The rows stay the newest 12; the day-old ones only count toward "N more".
+  expect(section.text).toContain('#100 waiting')
+  expect(section.text).not.toMatch(/#(3|2\d\d) waiting/)
+  expect(section.text).toContain('(16 more:')
+
+  // Moved on between the list and the view: left to the next turn.
+  const moved = await readWaiting(waiting, now, (item) =>
+    item.number === 3 ? { ...item, status: 'working' } : item
+  )
+  expect(moved.idle).toEqual([])
+})
+
+function readWaiting(waiting: readonly BotItem[], now: number, view = (item: BotItem) => item) {
+  return createBotActiveWorkReader()(
     'bot',
     {
       items: async (status, limit, cursor) => {
@@ -37,15 +52,9 @@ it('finds a Waiting item idle a day behind newer waits, without listing it as a 
           .slice(0, limit)
         return { items: page, counts: status === 'waiting' ? { waiting: listed.length } : {} }
       },
-      views: async (items) => items,
+      views: async (items) => items.map(view),
       workers: async () => []
     },
     now
   )
-  expect(section.idle).toEqual([{ number: 3, key: 'e10', chatId: 'chat-home', waiting: true }])
-  expect(section.idleLookItems?.map(({ number }) => number)).toEqual([3])
-  // The rows stay the newest 12; the day-old ones only count toward "N more".
-  expect(section.text).toContain('#100 waiting')
-  expect(section.text).not.toMatch(/#(3|2\d\d) waiting/)
-  expect(section.text).toContain('(16 more:')
-})
+}

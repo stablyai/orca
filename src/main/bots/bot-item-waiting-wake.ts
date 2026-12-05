@@ -9,7 +9,7 @@ function linkWaitHint(itemArg: string): string {
 
 /** One line on `bot item set --status waiting` when no active wait or live worker is linked. */
 export function botItemWaitingNoWakeWarning(number: number): string {
-  return `Warning: no wait or worker is linked to this item. Link the wait that will wake you: ${linkWaitHint(String(number))}`
+  return `Warning: no wait or worker is linked to this item. Unless auto-continue wakes you, link your wait: ${linkWaitHint(String(number))}`
 }
 
 /** The idle note's line on Waiting items nothing linked has woken for a day; '' for none. */

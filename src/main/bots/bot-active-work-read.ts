@@ -57,19 +57,23 @@ export function createBotActiveWorkReader() {
         })
         needsYou.push(...page.items)
       }
-      const [working, waiting, waitingDayOld, workers] = await Promise.all([
+      const [working, waiting, workers] = await Promise.all([
         reads.items('working', WORKING_READ),
         reads.items('waiting', WORKING_READ),
-        // Waiting items untouched for a day, which the newest-first read leaves out once a bot has
-        // more than it reads: one page, only for the idle note, never as rows.
-        reads.items('waiting', PAGE, {
-          at: startedAt - BOT_ITEM_WAITING_IDLE_MS,
-          number: Number.MAX_SAFE_INTEGER
-        }),
         reads.workers()
       ])
+      // Waiting items untouched for a day, which the newest-first read leaves out once a bot has
+      // more than it reads: one page, only for the idle note, never as rows.
       const newest = new Set(waiting.items.map(({ number }) => number))
-      const dayOld = waitingDayOld.items.filter(({ number }) => !newest.has(number))
+      const dayOld =
+        waiting.items.length < (waiting.counts.waiting ?? 0)
+          ? (
+              await reads.items('waiting', PAGE, {
+                at: startedAt - BOT_ITEM_WAITING_IDLE_MS,
+                number: Number.MAX_SAFE_INTEGER
+              })
+            ).items.filter(({ number }) => !newest.has(number))
+          : []
       const views = await reads.views([...needsYou, ...working.items, ...waiting.items, ...dayOld])
       const shown = views.length - dayOld.length
       return botActiveWorkSection(views.slice(0, shown), workers, {
@@ -79,7 +83,8 @@ export function createBotActiveWorkReader() {
           Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         now: startedAt,
-        idleOnly: views.slice(shown),
+        // An item that moved on between the reads is left to the next turn's rows.
+        idleOnly: views.slice(shown).filter(({ status }) => status === 'waiting'),
         lookItemNumbers: new Set(
           [...working.items, ...waiting.items, ...dayOld].map(({ number }) => number)
         )
