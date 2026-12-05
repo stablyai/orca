@@ -65,10 +65,10 @@ import { hydrateWorkspaceFilters } from './ui-slice-hydration-workspace-filters'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { hydrateChatReadMarks } from './hydrate-chat-read-marks'
 import { rebaseWebReadMarks, rebaseWindowActivityMarks } from './activity-mark-write-rebase'
-import { preserveSecondaryWindowChromeOnSync } from './secondary-window-chrome-hydration'
-
-const MAX_LEFT_SIDEBAR_WIDTH = 500
-const MAX_RIGHT_SIDEBAR_WIDTH = 4000
+import {
+  MAX_LEFT_SIDEBAR_WIDTH,
+  MAX_RIGHT_SIDEBAR_WIDTH
+} from '../../../../../shared/ui-chrome/window-chrome-ui-state'
 /** Builds hydration actions that reconcile authoritative UI state without discarding pending local edits. */
 export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
   return {
@@ -237,7 +237,6 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           activeView: source === 'sync' ? s.activeView : sanitizeHydratedActiveView(ui.activeView),
           persistedUIReady: true
         }
-        preserveSecondaryWindowChromeOnSync(hydrated, s, source)
         keepUnchangedHydratedFields(s, hydrated as Partial<UISlice>)
         // Capture authoritative baseline before overlaying dirty/in-flight local fields or their diff vanishes (STA-5781). Nonnumeric width fallback may differ from main until the next drag.
         const authoritative = capturePersistedUIWriteBaseline(hydrated)

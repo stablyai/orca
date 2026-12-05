@@ -109,9 +109,9 @@ export function installDesktopWindowOwnershipAdapter(
           const sourceWindow = focusedFullWindow()
           const sourceUI =
             sourceWindow && sourceWindow.windowKey !== MAIN_WINDOW_KEY
-              ? appWindowList.getWindowUI(sourceWindow.windowKey)
+              ? appWindowList.ui.get(sourceWindow.windowKey)
               : undefined
-          appWindowList.seedWindowUI(request.windowKey, { ...baseUI, ...sourceUI })
+          appWindowList.ui.seed(request.windowKey, { ...baseUI, ...sourceUI })
           const label = runtime.windowOwnership.describeClaimTitle(request.primaryClaim)
           openSecondaryFullWindow({
             kind: request.kind,
@@ -122,6 +122,7 @@ export function installDesktopWindowOwnershipAdapter(
           })
           return true
         } catch (error) {
+          appWindowList.ui.clear(request.windowKey)
           console.warn(`[window-ownership] Failed to open ${request.kind} window:`, error)
           return false
         }

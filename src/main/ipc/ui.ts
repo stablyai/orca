@@ -9,6 +9,7 @@ import {
 import { fullAppWindows, senderIs, windowOfSender } from '../window/app-window-registry'
 import { resolveSenderWindow, sendToMainWindow } from '../window/app-window-routing'
 import { appWindowList } from '../window/window-list/app-window-list-coordinator'
+import type { WindowListUIStore } from '../window/window-list/window-list-metadata'
 import { scheduleRebuildAppMenu } from '../menu/app-menu-rebuild-scheduler'
 import type { Store } from '../persistence/loading-store/store'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
@@ -29,16 +30,13 @@ const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:mutateJiraSavedFilters'
 ] as const
 
-export type SecondaryWindowUIStore = Pick<
-  typeof appWindowList,
-  'getWindowUI' | 'seedWindowUI' | 'updateWindowUI'
->
+export type SecondaryWindowUIStore = Pick<WindowListUIStore, 'get' | 'seed' | 'update'>
 
 export function registerUIHandlers(
   store: Store,
   options?: { windowUIStore?: SecondaryWindowUIStore }
 ): void {
-  const windowUIStore = options?.windowUIStore ?? appWindowList
+  const windowUIStore = options?.windowUIStore ?? appWindowList.ui
   let lastBroadcastUI: PersistedUIState = store.getUI()
 
   store.onUIChanged((ui) => {
@@ -55,8 +53,7 @@ export function registerUIHandlers(
         continue
       }
       const windowUI =
-        windowUIStore.getWindowUI(entry.windowKey) ??
-        windowUIStore.seedWindowUI(entry.windowKey, fallbackChrome)
+        windowUIStore.get(entry.windowKey) ?? windowUIStore.seed(entry.windowKey, fallbackChrome)
       try {
         entry.window.webContents.send('ui:stateChanged', overlayWindowChromeUIState(ui, windowUI))
       } catch {
@@ -73,10 +70,7 @@ export function registerUIHandlers(
     const sharedUI = store.getUI()
     const senderWindow = windowOfSender(event.sender)
     if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
-      const windowUI = windowUIStore.seedWindowUI(
-        senderWindow.windowKey,
-        pickWindowChromeUIState(sharedUI)
-      )
+      const windowUI = windowUIStore.seed(senderWindow.windowKey, pickWindowChromeUIState(sharedUI))
       return overlayWindowChromeUIState(sharedUI, windowUI)
     }
     return sharedUI
@@ -90,7 +84,7 @@ export function registerUIHandlers(
         const { perWindow, shared } = partitionSecondaryUIUpdates(args)
         // Update this window's own chrome before shared updates so any resulting broadcast preserves it.
         if (Object.keys(perWindow).length > 0) {
-          windowUIStore.updateWindowUI(senderWindow.windowKey, perWindow)
+          windowUIStore.update(senderWindow.windowKey, perWindow)
           if ('statusBarVisible' in perWindow) {
             scheduleRebuildAppMenu()
           }

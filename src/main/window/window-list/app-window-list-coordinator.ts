@@ -1,15 +1,8 @@
 import type { BrowserWindow } from 'electron'
-import type { WindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
 import { appWindows, onAppWindowsChanged, type AppWindowEntry } from '../app-window-registry'
 import * as boundsTracker from './window-list-bounds-tracker'
 import type { TrackedWindowState } from './window-list-bounds-tracker'
-import {
-  clearTrackedBoundsTimers,
-  refreshTrackedLiveBounds,
-  trackWindowState,
-  untrackWindowState,
-  WindowListMetadataStore
-} from './window-list-metadata'
+import { WindowListMetadataStore, type WindowListUIStore } from './window-list-metadata'
 import { WindowListPersistence, windowListFilePath } from './window-list-persistence'
 import { planWindowRestore } from './window-list-restore-plan'
 import {
@@ -41,7 +34,12 @@ export class AppWindowListCoordinator {
   private startupSnapshot: PersistedWindowRecord[] = []
   private startupLoadPromise: Promise<PersistedWindowRecord[]> = Promise.resolve([])
   private readonly trackedByWebContentsId = new Map<number, TrackedWindowState>()
-  private readonly metadata = new WindowListMetadataStore()
+  private readonly metadata = new WindowListMetadataStore((windowKey) => {
+    if (boundsTracker.hasTrackedWindowKey(this.trackedByWebContentsId.values(), windowKey)) {
+      this.schedulePersist()
+    }
+  })
+  readonly ui: WindowListUIStore = this.metadata
   private readonly restoredSeedByKey = new Map<string, PlannedSecondaryRestoreWindow>()
   private readonly paintedWindows = new WeakSet<BrowserWindow>()
   private readonly secondaryOpeners = new Map<SecondaryAppWindowKind, SecondaryWindowOpener>()
@@ -54,9 +52,13 @@ export class AppWindowListCoordinator {
 
   constructor(private readonly options: AppWindowListCoordinatorOptions = {}) {}
 
-  private saveDebounceMs = (): number => this.options.saveDebounceMs ?? DEFAULT_BOUNDS_DEBOUNCE_MS
-  private firstPaintFallbackMs = (): number =>
-    this.options.firstPaintFallbackMs ?? DEFAULT_FIRST_PAINT_FALLBACK_MS
+  private get saveDebounceMs(): number {
+    return this.options.saveDebounceMs ?? DEFAULT_BOUNDS_DEBOUNCE_MS
+  }
+
+  private get firstPaintFallbackMs(): number {
+    return this.options.firstPaintFallbackMs ?? DEFAULT_FIRST_PAINT_FALLBACK_MS
+  }
 
   /** Subscribe synchronously and start the async disk read off the primary window's critical path. */
   initialize(profileDirectory: string): Promise<PersistedWindowRecord[]> {
@@ -103,21 +105,13 @@ export class AppWindowListCoordinator {
     options?: { parentWindowKey?: string }
   ): void {
     this.metadata.setPayload(windowKey, payload, options)
-    this.persistIfTracked(windowKey)
+    if (boundsTracker.hasTrackedWindowKey(this.trackedByWebContentsId.values(), windowKey)) {
+      this.schedulePersist()
+    }
   }
 
-  getWindowPayload = (windowKey: string): unknown => this.metadata.getPayload(windowKey)
-  getWindowUI = (windowKey: string): WindowChromeUIState | undefined =>
-    this.metadata.getUI(windowKey)
-  seedWindowUI = (windowKey: string, initialUI: WindowChromeUIState): WindowChromeUIState =>
-    this.metadata.seedUI(windowKey, initialUI)
-
-  updateWindowUI(windowKey: string, patch: WindowChromeUIState): WindowChromeUIState | undefined {
-    const { ui, changed } = this.metadata.updateUI(windowKey, patch)
-    if (changed) {
-      this.persistIfTracked(windowKey)
-    }
-    return ui
+  getWindowPayload(windowKey: string): unknown {
+    return this.metadata.getPayload(windowKey)
   }
 
   registerRestoreFilter(filter: WindowRestoreFilter): () => void {
@@ -167,7 +161,21 @@ export class AppWindowListCoordinator {
     )
     const plan = this.getStartupPlan({ primaryFullScreenDisplayId })
     if (plan.secondaries.length === 0) {
-      await this.settleEmptySecondaryRestore(primaryWindow, plan.prunedKeys.length > 0)
+      if (plan.prunedKeys.length > 0 && !this.frozenForQuit) {
+        await this.withRestoreController(async (signal) => {
+          await waitForWindowFirstPaint(primaryWindow, {
+            alreadyPainted: this.paintedWindows.has(primaryWindow),
+            fallbackMs: this.firstPaintFallbackMs,
+            signal
+          })
+          if (!this.frozenForQuit && !signal.aborted) {
+            this.awaitingLaunchRestore = false
+            await this.persistence?.writeNow(this.snapshot())
+          }
+        })
+      } else {
+        this.awaitingLaunchRestore = false
+      }
       return { restoredKeys: [], failedKeys: [], skippedKeys: [], aborted: false }
     }
 
@@ -182,7 +190,7 @@ export class AppWindowListCoordinator {
           openSecondary: (planned) => this.openRestoredSecondary(planned),
           hasPainted: (window) => this.paintedWindows.has(window),
           signal,
-          firstPaintFallbackMs: this.firstPaintFallbackMs(),
+          firstPaintFallbackMs: this.firstPaintFallbackMs,
           ...(this.options.yieldAfterPaint ? { yieldAfterPaint: this.options.yieldAfterPaint } : {})
         })
       } finally {
@@ -202,13 +210,17 @@ export class AppWindowListCoordinator {
     this.frozenForQuit = true
     this.restoreAbortController?.abort()
     this.restoreAbortController = null
-    clearTrackedBoundsTimers(this.trackedByWebContentsId.values())
+    for (const tracked of this.trackedByWebContentsId.values()) {
+      tracked.clearBoundsTimer()
+    }
     this.persistence?.cancelScheduledWrite()
     // Intentional trade-off: if quit interrupts a pending/active restore, preserve the prior on-disk list so un-restored windows are never lost (even if a restored one was already closed).
     if (this.restoring || this.awaitingLaunchRestore) {
       return
     }
-    refreshTrackedLiveBounds(this.trackedByWebContentsId.values())
+    for (const tracked of this.trackedByWebContentsId.values()) {
+      tracked.refreshLiveBounds()
+    }
     this.persistence?.writeNowSync(this.snapshot())
   }
 
@@ -222,11 +234,12 @@ export class AppWindowListCoordinator {
     }
   }
 
-  snapshot = (): PersistedWindowRecord[] =>
-    boundsTracker.buildWindowListSnapshot(
+  snapshot(): PersistedWindowRecord[] {
+    return boundsTracker.buildWindowListSnapshot(
       this.trackedByWebContentsId.values(),
       this.metadata.asReadonlyMap()
     )
+  }
 
   dispose(): void {
     this.restoreAbortController?.abort()
@@ -234,7 +247,7 @@ export class AppWindowListCoordinator {
     this.unsubscribeRegistry?.()
     this.unsubscribeRegistry = null
     boundsTracker.disposeTrackedWindowMap(this.trackedByWebContentsId)
-    this.metadata.clear()
+    this.metadata.clearAll()
     this.restoredSeedByKey.clear()
     this.secondaryOpeners.clear()
     this.restoreFilter = null
@@ -243,27 +256,6 @@ export class AppWindowListCoordinator {
     this.startupSnapshot = []
     this.startupLoadPromise = Promise.resolve([])
     this.awaitingLaunchRestore = this.restoring = this.frozenForQuit = false
-  }
-
-  private async settleEmptySecondaryRestore(
-    primaryWindow: BrowserWindow,
-    hasPrunedKeys: boolean
-  ): Promise<void> {
-    if (!hasPrunedKeys || this.frozenForQuit) {
-      this.awaitingLaunchRestore = false
-      return
-    }
-    await this.withRestoreController(async (signal) => {
-      await waitForWindowFirstPaint(primaryWindow, {
-        alreadyPainted: this.paintedWindows.has(primaryWindow),
-        fallbackMs: this.firstPaintFallbackMs(),
-        signal
-      })
-      if (!this.frozenForQuit && !signal.aborted) {
-        this.awaitingLaunchRestore = false
-        await this.persistence?.writeNow(this.snapshot())
-      }
-    })
   }
 
   private async withRestoreController<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -294,39 +286,44 @@ export class AppWindowListCoordinator {
     }
   }
 
-  private persistIfTracked(windowKey: string): void {
-    if (boundsTracker.hasTrackedWindowKey(this.trackedByWebContentsId.values(), windowKey)) {
-      this.schedulePersist()
-    }
-  }
-
-  private schedulePersist = (): void => {
+  private schedulePersist(): void {
     if (!this.persistence || this.restoring || this.awaitingLaunchRestore || this.frozenForQuit) {
       return
     }
-    this.persistence.scheduleWrite(this.snapshot, this.saveDebounceMs())
+    this.persistence.scheduleWrite(() => this.snapshot(), this.saveDebounceMs)
   }
 
   private trackEntry(entry: AppWindowEntry): void {
     if (
-      trackWindowState(this.trackedByWebContentsId, {
-        entry,
-        seed: this.restoredSeedByKey.get(entry.windowKey),
-        saveDebounceMs: this.saveDebounceMs(),
-        isFrozen: () => this.frozenForQuit,
-        onPainted: (win) => this.paintedWindows.add(win),
-        onChanged: () => this.schedulePersist()
-      })
+      !boundsTracker.isTrackedWindowListEntry(entry) ||
+      this.trackedByWebContentsId.has(entry.webContentsId)
     ) {
-      this.schedulePersist()
+      return
     }
+    const tracked = boundsTracker.createTrackedWindowState({
+      entry,
+      seed: this.restoredSeedByKey.get(entry.windowKey),
+      saveDebounceMs: this.saveDebounceMs,
+      isFrozen: () => this.frozenForQuit,
+      onPainted: (win) => this.paintedWindows.add(win),
+      onChanged: () => this.schedulePersist()
+    })
+    this.trackedByWebContentsId.set(entry.webContentsId, tracked)
+    this.schedulePersist()
   }
 
   private untrackEntry(entry: AppWindowEntry): void {
-    if (
-      untrackWindowState(this.trackedByWebContentsId, this.metadata, entry) &&
-      !this.frozenForQuit
-    ) {
+    const tracked = this.trackedByWebContentsId.get(entry.webContentsId)
+    if (!tracked) {
+      return
+    }
+    tracked.clearBoundsTimer()
+    tracked.disposeListeners()
+    this.trackedByWebContentsId.delete(entry.webContentsId)
+    if (!boundsTracker.hasTrackedWindowKey(this.trackedByWebContentsId.values(), entry.windowKey)) {
+      this.metadata.delete(entry.windowKey)
+    }
+    if (!this.frozenForQuit) {
       this.schedulePersist()
     }
   }

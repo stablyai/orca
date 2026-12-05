@@ -151,8 +151,8 @@ export function useFloatingWorkspacePanel() {
         restoreReturnFocus()
       }
       setOpen(resolvedOpen)
-      // Persist only an enabled panel in main; secondary W11 summons are ephemeral and must not clobber main's relaunch open state.
-      if (enabledInSettings && isMainWindow()) {
+      // Persist open only in main (secondary W11 summons are ephemeral), while any window may persist close.
+      if (enabledInSettings && (!resolvedOpen || isMainWindow())) {
         persistFloatingTerminalPanelOpen(resolvedOpen)
       }
     },

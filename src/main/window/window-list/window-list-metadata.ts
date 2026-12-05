@@ -1,4 +1,3 @@
-import type { BrowserWindow } from 'electron'
 import { persistedUIValuesEqual } from '../../../shared/collections/persisted-ui-equality'
 import {
   cloneWindowChromeUIState,
@@ -7,13 +6,6 @@ import {
   type WindowChromeUIState
 } from '../../../shared/ui-chrome/window-chrome-ui-state'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import type { AppWindowEntry } from '../app-window-registry'
-import {
-  createTrackedWindowState,
-  hasTrackedWindowKey,
-  isTrackedWindowListEntry,
-  type TrackedWindowState
-} from './window-list-bounds-tracker'
 import type { PlannedSecondaryRestoreWindow } from './window-list-types'
 
 export type WindowListMetadata = {
@@ -23,13 +15,20 @@ export type WindowListMetadata = {
   ui?: WindowChromeUIState
 }
 
-/** Per-window payload, nesting parent, and secondary chrome UI state tracked beside live bounds. */
-export class WindowListMetadataStore {
-  private readonly byKey = new Map<string, WindowListMetadata>()
+export type WindowListUIStore = {
+  get(windowKey: string): WindowChromeUIState | undefined
+  seed(windowKey: string, initialUI: WindowChromeUIState): WindowChromeUIState
+  update(windowKey: string, patch: WindowChromeUIState): WindowChromeUIState | undefined
+  clear(windowKey: string): void
+  onChanged(listener: (windowKey: string) => void): () => void
+}
 
-  get(windowKey: string): WindowListMetadata | undefined {
-    return this.byKey.get(windowKey)
-  }
+/** Per-window payload, nesting parent, and secondary chrome UI state tracked beside live bounds. */
+export class WindowListMetadataStore implements WindowListUIStore {
+  private readonly byKey = new Map<string, WindowListMetadata>()
+  private readonly uiListeners = new Set<(windowKey: string) => void>()
+
+  constructor(private readonly onUIMutated?: (windowKey: string) => void) {}
 
   asReadonlyMap(): ReadonlyMap<string, WindowListMetadata> {
     return this.byKey
@@ -53,25 +52,12 @@ export class WindowListMetadataStore {
     return this.byKey.get(windowKey)?.payload
   }
 
-  getUI(windowKey: string): WindowChromeUIState | undefined {
+  get(windowKey: string): WindowChromeUIState | undefined {
     const ui = this.byKey.get(windowKey)?.ui
     return ui ? cloneWindowChromeUIState(ui) : undefined
   }
 
-  setUI(windowKey: string, ui: WindowChromeUIState | undefined): void {
-    const existing = this.byKey.get(windowKey)
-    const nextUI = ui && Object.keys(ui).length > 0 ? cloneWindowChromeUIState(ui) : undefined
-    this.byKey.set(windowKey, {
-      payload: existing?.payload,
-      hasPayload: existing?.hasPayload ?? false,
-      ...(existing?.parentWindowKey !== undefined
-        ? { parentWindowKey: existing.parentWindowKey }
-        : {}),
-      ...(nextUI ? { ui: nextUI } : {})
-    })
-  }
-
-  seedUI(windowKey: string, initialUI: WindowChromeUIState): WindowChromeUIState {
+  seed(windowKey: string, initialUI: WindowChromeUIState): WindowChromeUIState {
     if (windowKey === MAIN_WINDOW_KEY) {
       return {}
     }
@@ -83,25 +69,51 @@ export class WindowListMetadataStore {
     }
     if (!persistedUIValuesEqual(existing, next)) {
       this.setUI(windowKey, next)
+      this.notifyChanged(windowKey)
+      this.onUIMutated?.(windowKey)
     }
     return cloneWindowChromeUIState(next)
   }
 
-  /** Merge a per-window chrome patch for a secondary window; returns whether persisted state changed. */
-  updateUI(
-    windowKey: string,
-    patch: WindowChromeUIState
-  ): { readonly ui: WindowChromeUIState | undefined; readonly changed: boolean } {
+  update(windowKey: string, patch: WindowChromeUIState): WindowChromeUIState | undefined {
     if (windowKey === MAIN_WINDOW_KEY) {
-      return { ui: undefined, changed: false }
+      return undefined
     }
     const existing = this.byKey.get(windowKey)?.ui
     const next = mergeWindowChromeUIState(existing, patch)
-    const changed = !persistedUIValuesEqual(existing, next)
-    if (changed) {
+    if (!persistedUIValuesEqual(existing, next)) {
       this.setUI(windowKey, next)
+      this.notifyChanged(windowKey)
+      this.onUIMutated?.(windowKey)
     }
-    return { ui: cloneWindowChromeUIState(next), changed }
+    return cloneWindowChromeUIState(next)
+  }
+
+  clear(windowKey: string): void {
+    const existing = this.byKey.get(windowKey)
+    if (!existing?.ui) {
+      return
+    }
+    if (!existing.hasPayload && existing.parentWindowKey === undefined) {
+      this.byKey.delete(windowKey)
+    } else {
+      this.byKey.set(windowKey, {
+        payload: existing.payload,
+        hasPayload: existing.hasPayload,
+        ...(existing.parentWindowKey !== undefined
+          ? { parentWindowKey: existing.parentWindowKey }
+          : {})
+      })
+    }
+    this.notifyChanged(windowKey)
+    this.onUIMutated?.(windowKey)
+  }
+
+  onChanged(listener: (windowKey: string) => void): () => void {
+    this.uiListeners.add(listener)
+    return () => {
+      this.uiListeners.delete(listener)
+    }
   }
 
   applyRestoredSecondary(planned: PlannedSecondaryRestoreWindow): void {
@@ -119,61 +131,31 @@ export class WindowListMetadataStore {
     this.byKey.delete(windowKey)
   }
 
-  clear(): void {
+  clearAll(): void {
     this.byKey.clear()
+    this.uiListeners.clear()
   }
-}
 
-export function trackWindowState(
-  trackedByWebContentsId: Map<number, TrackedWindowState>,
-  options: {
-    entry: AppWindowEntry
-    seed?: PlannedSecondaryRestoreWindow
-    saveDebounceMs: number
-    isFrozen: () => boolean
-    onPainted: (window: BrowserWindow) => void
-    onChanged: () => void
+  private setUI(windowKey: string, ui: WindowChromeUIState | undefined): void {
+    const existing = this.byKey.get(windowKey)
+    const nextUI = ui && Object.keys(ui).length > 0 ? cloneWindowChromeUIState(ui) : undefined
+    this.byKey.set(windowKey, {
+      payload: existing?.payload,
+      hasPayload: existing?.hasPayload ?? false,
+      ...(existing?.parentWindowKey !== undefined
+        ? { parentWindowKey: existing.parentWindowKey }
+        : {}),
+      ...(nextUI ? { ui: nextUI } : {})
+    })
   }
-): boolean {
-  if (
-    !isTrackedWindowListEntry(options.entry) ||
-    trackedByWebContentsId.has(options.entry.webContentsId)
-  ) {
-    return false
-  }
-  trackedByWebContentsId.set(
-    options.entry.webContentsId,
-    createTrackedWindowState({ ...options, entry: options.entry })
-  )
-  return true
-}
 
-export function untrackWindowState(
-  trackedByWebContentsId: Map<number, TrackedWindowState>,
-  metadata: WindowListMetadataStore,
-  entry: AppWindowEntry
-): boolean {
-  const tracked = trackedByWebContentsId.get(entry.webContentsId)
-  if (!tracked) {
-    return false
-  }
-  tracked.clearBoundsTimer()
-  tracked.disposeListeners()
-  trackedByWebContentsId.delete(entry.webContentsId)
-  if (!hasTrackedWindowKey(trackedByWebContentsId.values(), entry.windowKey)) {
-    metadata.delete(entry.windowKey)
-  }
-  return true
-}
-
-export function clearTrackedBoundsTimers(trackedWindows: Iterable<TrackedWindowState>): void {
-  for (const tracked of trackedWindows) {
-    tracked.clearBoundsTimer()
-  }
-}
-
-export function refreshTrackedLiveBounds(trackedWindows: Iterable<TrackedWindowState>): void {
-  for (const tracked of trackedWindows) {
-    tracked.refreshLiveBounds()
+  private notifyChanged(windowKey: string): void {
+    for (const listener of this.uiListeners) {
+      try {
+        listener(windowKey)
+      } catch (error) {
+        console.warn('[window-list] window UI change listener failed:', error)
+      }
+    }
   }
 }

@@ -30,7 +30,7 @@ export type PersistedWindowRecord = {
   readonly parentWindowKey?: string
   /** Opaque JSON-serializable payload owned by higher layers (for example ownership claims). */
   readonly payload?: unknown
-  /** Per-window chrome and sidebar-view state for secondary windows. */
+  /** Per-window chrome state for secondary windows. */
   readonly ui?: WindowChromeUIState
 }
 

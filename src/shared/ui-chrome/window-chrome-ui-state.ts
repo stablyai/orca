@@ -3,11 +3,15 @@ import { clampMarkdownTocPanelWidth } from '../editor/markdown/markdown-toc-pane
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import { isPluginPanelTabKey } from '../plugins/frames/plugin-tab-key'
 import { clampCombinedDiffFileTreeWidth } from '../source-control/diff/combined-diff-file-tree-width'
-import { STATIC_RIGHT_SIDEBAR_TABS, type RightSidebarTab } from './ui-chrome-types'
+import {
+  STATIC_RIGHT_SIDEBAR_TABS,
+  type RightSidebarExplorerView,
+  type RightSidebarTab
+} from './ui-chrome-types'
 
-const MIN_SIDEBAR_WIDTH = 220
-const MAX_LEFT_SIDEBAR_WIDTH = 500
-const MAX_RIGHT_SIDEBAR_WIDTH = 4000
+export const MIN_SIDEBAR_WIDTH = 220
+export const MAX_LEFT_SIDEBAR_WIDTH = 500
+export const MAX_RIGHT_SIDEBAR_WIDTH = 4000
 
 /** PersistedUIState keys owned per window rather than shared across open windows. */
 export const PER_WINDOW_UI_KEYS = [
@@ -20,22 +24,12 @@ export const PER_WINDOW_UI_KEYS = [
   'sidebarWidth',
   'statusBarVisible',
   'markdownTocPanelWidth',
-  'combinedDiffFileTreeWidth',
-  'groupBy',
-  'sortBy',
-  'collapsedGroups',
-  'hideSleepingWorkspaces',
-  'alwaysShowDefaultBranchWorkspace',
-  'hideDefaultBranchWorkspace',
-  'hideAutomationGeneratedWorkspaces',
-  'hideCliCreatedWorkspaces',
-  'hideDetachedHeadWorkspaces',
-  'hideWorkspacesFromOtherDevices'
+  'combinedDiffFileTreeWidth'
 ] as const satisfies readonly (keyof PersistedUIState)[]
 
 export type PerWindowUIKey = (typeof PER_WINDOW_UI_KEYS)[number]
 
-/** Per-window chrome and sidebar-view overrides persisted with a secondary window's restore record. */
+/** Per-window chrome overrides persisted with a secondary window's restore record. */
 export type WindowChromeUIState = Partial<Pick<PersistedUIState, PerWindowUIKey>>
 
 const PER_WINDOW_UI_KEY_SET: ReadonlySet<string> = new Set(PER_WINDOW_UI_KEYS)
@@ -48,14 +42,14 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function clampWidth(value: unknown, min: number, max: number): number | undefined {
+export function clampSidebarWidth(value: unknown, maxWidth: number): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return undefined
   }
-  return Math.min(max, Math.max(min, value))
+  return Math.min(maxWidth, Math.max(MIN_SIDEBAR_WIDTH, value))
 }
 
-function parseRightSidebarTab(value: unknown): RightSidebarTab | undefined {
+export function parseRightSidebarTab(value: unknown): RightSidebarTab | undefined {
   if (typeof value !== 'string') {
     return undefined
   }
@@ -63,48 +57,22 @@ function parseRightSidebarTab(value: unknown): RightSidebarTab | undefined {
   if (staticTab !== undefined) {
     return staticTab
   }
+  // Accept valid plugin panel keys so restored tabs do not fall back to Explorer.
   return isPluginPanelTabKey(value) ? value : undefined
 }
 
-function parseGroupBy(value: unknown): PersistedUIState['groupBy'] | undefined {
-  if (value === 'flat') {
-    return 'none'
+export function parseRightSidebarExplorerView(
+  view: unknown,
+  tab?: unknown
+): RightSidebarExplorerView | undefined {
+  if (view === 'files' || view === 'search') {
+    return view
   }
-  if (
-    value === 'none' ||
-    value === 'workspace-status' ||
-    value === 'repo' ||
-    value === 'pr-status'
-  ) {
-    return value
-  }
-  return undefined
-}
-
-function parseSortBy(value: unknown): PersistedUIState['sortBy'] | undefined {
-  if (
-    value === 'name' ||
-    value === 'smart' ||
-    value === 'recent' ||
-    value === 'repo' ||
-    value === 'manual'
-  ) {
-    return value
+  // Legacy Search tabs lack explorer view; explicit views still take precedence.
+  if (tab === 'search') {
+    return 'search'
   }
   return undefined
-}
-
-function parseCollapsedGroups(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) {
-    return undefined
-  }
-  const unique = new Set<string>()
-  for (const item of value) {
-    if (typeof item === 'string') {
-      unique.add(item)
-    }
-  }
-  return [...unique]
 }
 
 /** Parse and sanitize a persisted or IPC-supplied per-window UI chrome record; returns undefined when empty or invalid. */
@@ -116,11 +84,7 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   if (typeof raw.rightSidebarOpen === 'boolean') {
     out.rightSidebarOpen = raw.rightSidebarOpen
   }
-  const rightSidebarWidth = clampWidth(
-    raw.rightSidebarWidth,
-    MIN_SIDEBAR_WIDTH,
-    MAX_RIGHT_SIDEBAR_WIDTH
-  )
+  const rightSidebarWidth = clampSidebarWidth(raw.rightSidebarWidth, MAX_RIGHT_SIDEBAR_WIDTH)
   if (rightSidebarWidth !== undefined) {
     out.rightSidebarWidth = rightSidebarWidth
   }
@@ -128,10 +92,9 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   if (rightSidebarTab !== undefined) {
     out.rightSidebarTab = rightSidebarTab
   }
-  if (raw.rightSidebarExplorerView === 'files' || raw.rightSidebarExplorerView === 'search') {
-    out.rightSidebarExplorerView = raw.rightSidebarExplorerView
-  } else if (rightSidebarTab === 'search') {
-    out.rightSidebarExplorerView = 'search'
+  const explorerView = parseRightSidebarExplorerView(raw.rightSidebarExplorerView, rightSidebarTab)
+  if (explorerView !== undefined) {
+    out.rightSidebarExplorerView = explorerView
   }
   if (raw.activityBarPosition === 'top' || raw.activityBarPosition === 'side') {
     out.activityBarPosition = raw.activityBarPosition
@@ -139,7 +102,7 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   if (typeof raw.sidebarOpen === 'boolean') {
     out.sidebarOpen = raw.sidebarOpen
   }
-  const sidebarWidth = clampWidth(raw.sidebarWidth, MIN_SIDEBAR_WIDTH, MAX_LEFT_SIDEBAR_WIDTH)
+  const sidebarWidth = clampSidebarWidth(raw.sidebarWidth, MAX_LEFT_SIDEBAR_WIDTH)
   if (sidebarWidth !== undefined) {
     out.sidebarWidth = sidebarWidth
   }
@@ -154,39 +117,6 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
     Number.isFinite(raw.combinedDiffFileTreeWidth)
   ) {
     out.combinedDiffFileTreeWidth = clampCombinedDiffFileTreeWidth(raw.combinedDiffFileTreeWidth)
-  }
-  const groupBy = parseGroupBy(raw.groupBy)
-  if (groupBy !== undefined) {
-    out.groupBy = groupBy
-  }
-  const sortBy = parseSortBy(raw.sortBy)
-  if (sortBy !== undefined) {
-    out.sortBy = sortBy
-  }
-  const collapsedGroups = parseCollapsedGroups(raw.collapsedGroups)
-  if (collapsedGroups !== undefined) {
-    out.collapsedGroups = collapsedGroups
-  }
-  if (typeof raw.hideSleepingWorkspaces === 'boolean') {
-    out.hideSleepingWorkspaces = raw.hideSleepingWorkspaces
-  }
-  if (typeof raw.alwaysShowDefaultBranchWorkspace === 'boolean') {
-    out.alwaysShowDefaultBranchWorkspace = raw.alwaysShowDefaultBranchWorkspace
-  }
-  if (typeof raw.hideDefaultBranchWorkspace === 'boolean') {
-    out.hideDefaultBranchWorkspace = raw.hideDefaultBranchWorkspace
-  }
-  if (typeof raw.hideAutomationGeneratedWorkspaces === 'boolean') {
-    out.hideAutomationGeneratedWorkspaces = raw.hideAutomationGeneratedWorkspaces
-  }
-  if (typeof raw.hideCliCreatedWorkspaces === 'boolean') {
-    out.hideCliCreatedWorkspaces = raw.hideCliCreatedWorkspaces
-  }
-  if (typeof raw.hideDetachedHeadWorkspaces === 'boolean') {
-    out.hideDetachedHeadWorkspaces = raw.hideDetachedHeadWorkspaces
-  }
-  if (typeof raw.hideWorkspacesFromOtherDevices === 'boolean') {
-    out.hideWorkspacesFromOtherDevices = raw.hideWorkspacesFromOtherDevices
   }
   return Object.keys(out).length > 0 ? out : undefined
 }
@@ -212,10 +142,7 @@ export function mergeWindowChromeUIState(
 }
 
 export function cloneWindowChromeUIState(state: WindowChromeUIState): WindowChromeUIState {
-  return {
-    ...state,
-    ...(state.collapsedGroups ? { collapsedGroups: [...state.collapsedGroups] } : {})
-  }
+  return { ...state }
 }
 
 /** Split a secondary window's `ui:set` patch into per-window chrome updates vs shared app-wide updates. */
