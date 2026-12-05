@@ -63,3 +63,12 @@ it('hides a server the restored reply recorded as directly paired until the rela
     listedServerWorkspaces(restored, [host('runtime:direct'), host('runtime:relayed')]).hosts
   ).toHaveLength(2)
 })
+
+it('names the servers it leaves out, so the list opens no section for their projects', () => {
+  const reply = { hosts: [host('runtime:direct'), host('runtime:relayed')], worktrees: [] }
+
+  expect(listedServerWorkspaces(reply, [host('runtime:relayed')]).unlistedHostIds).toEqual([
+    'runtime:direct'
+  ])
+  expect(listedServerWorkspaces(reply, reply.hosts)).toBe(reply)
+})

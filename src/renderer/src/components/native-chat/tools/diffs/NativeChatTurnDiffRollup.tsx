@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID } from '../../../settings/chat/native-chat-turn-diff-setting-target'
 import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
 import { NativeChatDiffCard } from './NativeChatDiffCard'
+import { warmNativeChatDiffHighlighter } from './native-chat-diff-worker-pool'
 import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
 import { useNativeChatChangedFileOpen } from '../../files/use-native-chat-changed-file-open'
 import { useNativeChatFileOpen } from '../../links/actions/native-chat-link-click-context'
@@ -53,18 +54,6 @@ function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.
   return (
     <div>
       <div className="flex min-w-0 items-center gap-0.5">
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="shrink-0"
-          aria-expanded={open}
-          aria-label={t('components.native-chat.turnDiff.showDiff', 'Show diff: {{path}}', {
-            path: file.path
-          })}
-          onClick={() => setOpen(!open)}
-        >
-          <ChevronRight aria-hidden className={open ? 'size-3.5 rotate-90' : 'size-3.5'} />
-        </Button>
         <NativeChatFileCard
           variant="row"
           path={file.path}
@@ -84,6 +73,21 @@ function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.
           // Deleted by this turn: nothing to open, though the chevron still shows what it removed.
           action={file.deleted ? null : openAction}
         />
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="shrink-0"
+          aria-expanded={open}
+          aria-label={t('components.native-chat.turnDiff.showDiff', 'Show diff: {{path}}', {
+            path: file.path
+          })}
+          onClick={() => setOpen(!open)}
+          // Its patches open with the row, before a card of theirs could load the grammar.
+          onPointerEnter={() => warmNativeChatDiffHighlighter(file.path)}
+          onFocus={() => warmNativeChatDiffHighlighter(file.path)}
+        >
+          <ChevronRight aria-hidden className={open ? 'size-3.5 rotate-90' : 'size-3.5'} />
+        </Button>
       </div>
       <NativeChatExpandable open={open}>
         <TurnDiffFilePatches file={file} />

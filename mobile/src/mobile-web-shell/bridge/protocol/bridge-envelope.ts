@@ -5,7 +5,7 @@ import { salvagedOptional } from '../../../../../src/shared/validation/zod-salva
 import { SUPPORTED_UI_LOCALES } from '../../../../../src/shared/i18n/ui-locale'
 import { NODE_PLATFORM_NAMES } from '../../../transport/connection/mobile-runtime-host-platform'
 import { RpcEnvelopeFieldsSchema } from '../../../transport/rpc/rpc-envelope-fields'
-import { isRpcResponse } from '../../../transport/rpc/rpc-response-shape'
+import { isRpcResponse } from '../../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { BridgeConnectionSnapshotSchema } from './bridge-connection-snapshot'
 import { BridgeErrorCaptureSchema } from './bridge-error-capture'
@@ -142,7 +142,9 @@ const BridgeClientMessageSchema = z.discriminatedUnion('type', [
     appInactiveFrames: z.literal(true).optional().catch(undefined),
     // Pages that read `appResumed` frames, and answer each with `swapSafe`, say so.
     appResumedFrames: z.literal(true).optional().catch(undefined),
-    botItemLinks: z.literal(true).optional().catch(undefined)
+    botItemLinks: z.literal(true).optional().catch(undefined),
+    // Pages that scope /h/[hostId]/group/[groupId] by executionHost say so; older pages would run on the paired desktop.
+    relayedGroupRooms: z.literal(true).optional().catch(undefined)
   }),
   z.object({
     v: versionSchema,

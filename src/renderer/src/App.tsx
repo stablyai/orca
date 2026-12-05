@@ -46,6 +46,8 @@ import { PlainSshTerminalPanels } from './components/plain-ssh-terminal/PlainSsh
 import { PluginShotReplayMount } from './components/plugins/view/PluginShotReplayMount'
 import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
+import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
+import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
 import { useAppStore } from './store'
 
 // Only the macOS desktop app has a Dock badge.
@@ -55,6 +57,11 @@ function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
   const tilingWindowMode = useAppStore(
     (s) => supportsLinuxTilingWindowMode && s.settings?.linuxTilingWindowMode === true
+  )
+  const managedAuthBlocked = useAppStore(
+    (s) =>
+      isManagedAuthBlocked(s.orcaProfileAuthStatus) ||
+      (window.api.orcaProfiles?.initialManagedDevice === true && s.orcaProfileAuthStatus === null)
   )
   const windowControlsWidth = tilingWindowMode ? '46px' : WINDOW_CONTROLS_WIDTH
   const compactWorkspaceChrome = tilingWindowMode && layout.workspaceChromeActive
@@ -112,39 +119,49 @@ function App(): React.JSX.Element {
       style={layoutStyle}
     >
       <TooltipProvider>
-        <ConfirmationDialogProvider>
-          <BrowserPagePrompts />
-          <AddToChatPointMenuHost />
-          <LinkRoutingPreferenceDialogProvider>
-            <AppBackgroundServices />
-            {showsDockBadge && (
-              <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
-            )}
-            <SpaceWindowStatePublisher />
-            <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
-            <AppRootSurfaces
-              floatingWorkspace={floatingWorkspace}
-              onboardingGate={onboardingGate}
-            />
-            <BrowserWebAuthnAccountDialog />
-            <BrowserExtensionInstallDialog />
-          </LinkRoutingPreferenceDialogProvider>
-        </ConfirmationDialogProvider>
+        {managedAuthBlocked ? (
+          <ManagedSignInGate />
+        ) : (
+          <>
+            <ConfirmationDialogProvider>
+              <BrowserPagePrompts />
+              <AddToChatPointMenuHost />
+              <LinkRoutingPreferenceDialogProvider>
+                <AppBackgroundServices />
+                {showsDockBadge && (
+                  <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
+                )}
+                <SpaceWindowStatePublisher />
+                <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                <AppRootSurfaces
+                  floatingWorkspace={floatingWorkspace}
+                  onboardingGate={onboardingGate}
+                />
+                <BrowserWebAuthnAccountDialog />
+                <BrowserExtensionInstallDialog />
+              </LinkRoutingPreferenceDialogProvider>
+            </ConfirmationDialogProvider>
+            <PlainSshTerminalPanels />
+            <PluginShotReplayMount />
+            <PluginUpdateReviewHost />
+          </>
+        )}
         {createPortal(
           <Toaster closeButton toastOptions={{ className: 'font-sans text-sm' }} />,
           document.body
         )}
-        <PlainSshTerminalPanels />
-        <PluginShotReplayMount />
-        <PluginUpdateReviewHost />
       </TooltipProvider>
-      <SkillFreshnessNudge />
-      {/* One account-link confirm at a time, over whatever screen the owner is on. */}
-      <WorktreeBaseFallbackDialog />
-      <AccountSwitchDialog agent="claude" />
-      <AccountSwitchDialog agent="antigravity" />
-      <PinnedTabCloseDialog />
-      <RunningTerminalCloseDialog />
+      {!managedAuthBlocked && (
+        <>
+          <SkillFreshnessNudge />
+          {/* One account-link confirm at a time, over whatever screen the owner is on. */}
+          <WorktreeBaseFallbackDialog />
+          <AccountSwitchDialog agent="claude" />
+          <AccountSwitchDialog agent="antigravity" />
+          <PinnedTabCloseDialog />
+          <RunningTerminalCloseDialog />
+        </>
+      )}
       {/* Electron drag hit-testing follows DOM order, ignoring z-index; render controls last to keep them clickable. */}
       {hasCustomTitleBar && <WindowControls closeOnly={tilingWindowMode} />}
     </div>
