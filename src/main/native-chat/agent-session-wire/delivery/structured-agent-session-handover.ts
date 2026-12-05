@@ -1,6 +1,10 @@
 // Commit pending/settlement around an external provider call so concurrent sends remain acceptable.
 
-import { cancelledDispatch, dispatchSafely } from './structured-agent-session-handover-dispatch'
+import {
+  cancelledDispatch,
+  dispatchSafely,
+  runPreDispatchBaseline
+} from './structured-agent-session-handover-dispatch'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
@@ -138,6 +142,17 @@ export async function beginSubmissionHandover(
     released()
     throw error
   }
+  let baselineCaptured = false
+  const ensurePreDispatchBaseline = async (allowSnapshot: boolean): Promise<void> => {
+    if (isSignalAborted(attempt?.signal) || !ownsChild()) {
+      return
+    }
+    const shouldSnapshot = allowSnapshot && !baselineCaptured && body.origin !== 'automation-run'
+    await runPreDispatchBaseline(ctx, clientMessageId, attempt?.signal, !shouldSnapshot)
+    if (shouldSnapshot && !isSignalAborted(attempt?.signal)) {
+      baselineCaptured = true
+    }
+  }
   const prepareFresh = async (fence: number): Promise<AgentJournalMessageItem> => {
     ctx.fence = fence
     carried = await ctx.journal.prepareHandover({
@@ -148,6 +163,9 @@ export async function beginSubmissionHandover(
     })
     await loadProviderHandoff()
     await rideAlong.claim(fence, AGENT_JOURNAL_THREAD_SCOPE)
+    if (!baselineCaptured) {
+      await ensurePreDispatchBaseline(true)
+    }
     return outgoing()
   }
   // Preserve handover time so turn-open cannot re-anchor elapsed work.
@@ -175,6 +193,15 @@ export async function beginSubmissionHandover(
               )
               if (attempt?.signal.aborted !== true && ownsChild()) {
                 await rideAlong.prepareCatchUp(attempt?.signal)
+                await ensurePreDispatchBaseline(turnScope.kind === 'thread')
+                if (
+                  !isSignalAborted(attempt?.signal) &&
+                  ownsChild() &&
+                  ctx.continueInput &&
+                  (await ctx.accountRefreshDue?.(attempt?.signal))
+                ) {
+                  throw new StructuredAgentSessionInputNotAdmitted(undefined, 'account')
+                }
               }
               unwritten = attempt?.signal.aborted === true
               outcome = unwritten
@@ -276,4 +303,8 @@ export async function beginSubmissionHandover(
       }
     }
   }
+}
+
+function isSignalAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true
 }

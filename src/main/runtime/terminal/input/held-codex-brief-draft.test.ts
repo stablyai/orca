@@ -132,3 +132,95 @@ it.each(['typed', 'none'] as const)(
     expect(screen.draft).toBeUndefined()
   }
 )
+
+// Windows Codex reads a long paste as keys and can flush it partly as text and partly as a
+// `[Pasted Content N chars]` chip, in either order (#47412, #57510).
+const PADDED_BRIEF = buildDispatchPreamble({
+  taskId: 'task_47412',
+  dispatchId: 'ctx_47412',
+  taskSpec: [
+    'Task: READ-ONLY repro. Touch no files.',
+    "Run 'git rev-parse --short HEAD', then send worker_done --outcome succeeded.",
+    ...Array.from(
+      { length: 30 },
+      (_, i) =>
+        `Padding line ${i + 1}: this line has no instructions; it only makes the brief longer.`
+    )
+  ].join('\n'),
+  coordinatorHandle: 'term_coordinator',
+  workerHandle: 'term_worker',
+  runsOnNativeWindows: true,
+  canDispatchSubWorkers: true
+})
+// Windows Codex counts 2 more per LF, and 1 for an Enter the burst absorbed.
+const chip = (text: string, windows = false): string =>
+  `[Pasted Content ${[...text].length + (windows ? 2 * (text.split('\n').length - 1) + 1 : 0)} chars]`
+const cutAt = (marker: string): number => PADDED_BRIEF.indexOf(marker) + marker.length - 2
+
+it('holds a Codex brief flushed as chips only', () => {
+  const at = cutAt('Padding line 15: this')
+  const head = PADDED_BRIEF.slice(0, at)
+  const tail = PADDED_BRIEF.slice(at)
+  expect(isHeldAgentPromptDraft(chip(PADDED_BRIEF), PADDED_BRIEF, 1)).toBe(true)
+  expect(isHeldAgentPromptDraft(chip(PADDED_BRIEF, true), PADDED_BRIEF, 1)).toBe(true)
+  expect(isHeldAgentPromptDraft(`${chip(head)}${chip(tail)}`, PADDED_BRIEF, 1)).toBe(true)
+  expect(isHeldAgentPromptDraft(`${chip(PADDED_BRIEF)} #2`, PADDED_BRIEF, 1)).toBe(true)
+})
+
+it.each([
+  ['text then chip', 'Do only this task, yourself'],
+  ['text then chip', 'Padding line 29: this'],
+  ['chip then text', 'Padding line 30: this']
+])('holds a Codex brief flushed as %s split before `%s`', (order, marker) => {
+  const at = cutAt(marker)
+  const head = PADDED_BRIEF.slice(0, at)
+  const tail = PADDED_BRIEF.slice(at)
+  for (const windows of [false, true]) {
+    const draft =
+      order === 'text then chip' ? `${head}${chip(tail, windows)}` : `${chip(head, windows)}${tail}`
+    expect(isHeldAgentPromptDraft(draft, PADDED_BRIEF, 1)).toBe(true)
+  }
+  // A chip short of the rest is a paste still being read; Enter could submit half the brief.
+  const short =
+    order === 'text then chip' ? `${head}${chip(tail.slice(40))}` : `${chip(head.slice(40))}${tail}`
+  expect(isHeldAgentPromptDraft(short, PADDED_BRIEF, 1)).toBe(false)
+})
+
+it('reads a mixed draft whose chip Codex wrapped at its spaces as the held brief', async () => {
+  const at = cutAt('Do only this task, yourself')
+  const head = PADDED_BRIEF.slice(0, at)
+  const rows = `${head}[Pasted`
+    .split('\n')
+    .flatMap((line) => line.match(/.{1,96}/g) ?? [''])
+    .concat(`Content ${PADDED_BRIEF.slice(at).length} chars]`)
+  emulator = new HeadlessEmulator({ cols: 100, rows: rows.length + 6 })
+  const painted = rows.map(
+    (text, index) => `\x1b[${index + 2};${index ? 3 : 1}H${index ? '' : '\x1b[1m›\x1b[22m '}${text}`
+  )
+  const cursor = `\x1b[${rows.length + 1};${rows.at(-1)!.length + 3}H`
+  await emulator.write(
+    `\x1b[2J\x1b[1;3H>_ OpenAI Codex (v0.172.0)${painted.join('')}\x1b[${rows.length + 3};3Hgpt-5.5 medium · Context 0% used${cursor}`
+  )
+  const { draft } = projectTerminalVisibleLines(emulator)
+
+  expect(draft).toContain('[Pasted\nContent')
+  expect(isHeldAgentPromptDraft(draft, PADDED_BRIEF, 1)).toBe(true)
+  // A composer scrolled past the brief's start still shows a long run of it before the chip.
+  const chipAt = draft!.indexOf('[Pasted')
+  expect(isHeldAgentPromptDraft(draft!.slice(chipAt - 200), PADDED_BRIEF, 1)).toBe(true)
+  expect(isHeldAgentPromptDraft(draft!.slice(chipAt - 10), PADDED_BRIEF, 1)).toBe(false)
+})
+
+it('rejects a mixed draft holding text that is not the brief', () => {
+  const at = cutAt('Do only this task, yourself')
+  const head = PADDED_BRIEF.slice(0, at)
+  const tail = PADDED_BRIEF.slice(at)
+  expect(isHeldAgentPromptDraft(`${chip(PADDED_BRIEF)}\nalso push it`, PADDED_BRIEF, 1)).toBe(false)
+  expect(isHeldAgentPromptDraft(`my note ${head}${chip(tail)}`, PADDED_BRIEF, 1)).toBe(false)
+  expect(isHeldAgentPromptDraft(`${head}${chip(tail)} my note`, PADDED_BRIEF, 1)).toBe(false)
+  // The brief's own last words typed after its paste are still the user's.
+  const end = PADDED_BRIEF.trimEnd().slice(-6)
+  expect(
+    isHeldAgentPromptDraft(`${chip(PADDED_BRIEF.trimEnd().slice(0, -6))}${end}`, PADDED_BRIEF, 1)
+  ).toBe(false)
+})

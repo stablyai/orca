@@ -113,8 +113,8 @@ export function antigravityTakesSystemPrompt(initialized: InitializeResponse): b
 // in a new process too (checked live on 1.5.20).
 export const deliverAntigravityInstructions: AcpInstructionsDelivery = {
   ...keptWithSession(async ({ text, cwd }) => {
-    // agy also reads the folder's GEMINI.md, where Gemini CLI chats (bots now on Antigravity) left
-    // Orca's old copy of these instructions.
+    // agy also reads the folder's GEMINI.md, where a bot that ran on Gemini CLI before moving to
+    // Antigravity left Orca's copy of these instructions.
     await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
     return {
       sessionMeta: { antigravity: { systemPrompt: { append: text } } },
@@ -209,6 +209,13 @@ export const deliverKimiInstructions = keptWithSession(async ({ text, cwd }) => 
 export const deliverGooseInstructions = givenEachStart(async ({ text, cwd }) => {
   await writeFolderContextFile(cwd, '.goosehints', 'Goose', text)
   return {}
+})
+
+// Gemini ignores `_meta` and builds its context from the folder's GEMINI.md at every start, a
+// reopen and each compression included, but reads it only in a trusted folder, so the launch trusts it.
+export const deliverGeminiInstructions = givenEachStart(async ({ text, cwd }) => {
+  await writeFolderContextFile(cwd, 'GEMINI.md', 'Gemini', text)
+  return { env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' } }
 })
 
 // Qwen rebuilds its system prompt from the folder's QWEN.md at every start, reopens included

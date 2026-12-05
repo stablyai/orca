@@ -97,6 +97,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'parcel-watcher-process-entry': resolve(
     'src/main/ipc/filesystem/watcher-process/parcel-watcher-process-entry.ts'
   ),
+  'worktree-stat-worker-entry': resolve(
+    'src/main/ipc/worktrees/stat-worker/worktree-stat-worker-entry.ts'
+  ),
   // Why: `orca serve` runs it under ELECTRON_RUN_AS_NODE so the CLI never bundles orcad prep.
   [ORCAD_LOCAL_SERVE_SELECTION_ENTRY]: resolve(
     'src/main/orcad/orcad-local-serve-selection-entry.ts'

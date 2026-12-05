@@ -73,7 +73,9 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
     }
     const text = readActivity(event.method, event.params)
     if (text !== undefined) {
-      deps.sink.setActivity?.(text ? { turnId, text } : null)
+      // A command's activity belongs to its journal turn, such as a /compact's.
+      const journalTurnId = commands.journalTurnId(event.threadId, turnId)
+      deps.sink.setActivity?.(text ? { turnId: journalTurnId, text } : null)
     }
     return admission
   }
