@@ -7,6 +7,8 @@ import {
 } from './acp-select-choices'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { SessionConfigOption, SessionModelState } from '../generated/acp-protocol.generated'
+import { acpThinkingVariantEffortWrite, type AcpOptionWrite } from './acp-option-write'
+export type { AcpOptionWrite }
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
@@ -24,10 +26,6 @@ export function acpChatModel(
   }
   return `${model.slice(0, hash)}/${model.slice(hash + 1)}`
 }
-
-export type AcpOptionWrite =
-  | { method: 'config'; configId: string; value: string }
-  | { method: 'model'; modelId: string }
 
 export function resolveAcpOptionWrite(
   dialect: AcpDialect,
@@ -55,12 +53,16 @@ export function resolveAcpOptionWrite(
         : null
   }
   if (key === 'effort') {
+    const modelOption = acpSelectByCategory(configOptions, 'model')
+    const thinkingVariant = acpThinkingVariantEffortWrite(dialect, modelOption, key, value)
+    if (thinkingVariant) {
+      return thinkingVariant
+    }
     const option = acpEffortOption(configOptions)
     if (option) {
       const wireValue = dialect.wireEffortValue ? dialect.wireEffortValue.toWire(value) : value
       return { method: 'config', configId: option.id, value: wireValue }
     }
-    const modelOption = acpSelectByCategory(configOptions, 'model')
     const rawModels = acpListedModels(modelOption, models)
     const rawCurrent = (modelOption?.currentValue ?? models?.currentModelId) || undefined
     const currentFamily =

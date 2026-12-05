@@ -43,7 +43,8 @@ describe('standing instructions on every start', () => {
       cline: true,
       devin: false,
       codebuddy: true,
-      dsh: true
+      dsh: true,
+      mcode: true
     })
   })
 

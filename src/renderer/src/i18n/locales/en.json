@@ -3157,7 +3157,8 @@
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "mcode_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -22307,8 +22308,9 @@
         "availableAfterSessionStarts": "Available after the session starts.",
         "optionUpdateFailed": "Could not update option",
         "optionValue": {
-          "none": "None",
           "off": "Off",
+          "on": "On",
+          "none": "None",
           "ultracode": "Ultracode",
           "fast": "Fast",
           "minimal": "Minimal",
