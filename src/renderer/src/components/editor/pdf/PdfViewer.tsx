@@ -1,5 +1,14 @@
-import { type JSX, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Image as ImageIcon, RotateCcw, Search, ZoomIn, ZoomOut } from 'lucide-react'
+import {
+  type JSX,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
+import { Image as ImageIcon, ListTree, RotateCcw, Search, ZoomIn, ZoomOut } from 'lucide-react'
 import * as pdfjsLib from 'pdfjs-dist'
 import type {
   EventBus,
@@ -8,6 +17,10 @@ import type {
 } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import 'pdfjs-dist/web/pdf_viewer.css'
 import PdfFind from './PdfFind'
+import { PdfOutlinePanel } from './PdfOutlinePanel'
+import { findActivePdfOutlineId, readPdfOutline, type PdfOutlineItem } from './pdf-outline'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useAppStore } from '@/store/index'
 import { usePdfViewerFindShortcut } from './use-pdf-viewer-find-shortcut'
@@ -34,6 +47,8 @@ const MIN_SCALE = 0.25
 const MAX_SCALE = 5
 const SCALE_STEP = 1.25
 const SCALE_BOUNDS = { min: MIN_SCALE, max: MAX_SCALE, step: SCALE_STEP }
+// Keep at least 384 px for the PDF alongside the 256 px outline panel.
+const MIN_DOCKED_WIDTH = 640
 
 type PdfViewerProps = {
   /** Base64 bytes, for git blobs, diffs and the web client. */
@@ -86,6 +101,13 @@ function PdfDocumentViewer({
   } = usePdfFormEditing(editFileId, rootRef, loaderRef)
   const [pdfError, setPdfError] = useState<string | null>(null)
   const [findOpen, setFindOpen] = useState(false)
+  const [outlineItems, setOutlineItems] = useState<PdfOutlineItem[]>([])
+  const [outlineOpen, setOutlineOpen] = useState(false)
+  const [outlineOverlay, setOutlineOverlay] = useState(true)
+  const [currentPage, setCurrentPage] = useState(1)
+  const outlineId = useId()
+  const outlineToggleRef = useRef<HTMLButtonElement>(null)
+  const goToPageRef = useRef<ReturnType<typeof createPdfViewerSession>['goToPage'] | null>(null)
   const [scale, setScale] = useState(1)
   const keybindings = useAppStore((state) => state.keybindings)
   const findShortcutLabel = useShortcutLabel('editor.find')
@@ -98,6 +120,32 @@ function PdfDocumentViewer({
 
   const filename = useMemo(() => filePath.split(/[/\\]/).pop() || filePath, [filePath])
   const cleanedContent = useMemo(() => content.replace(/\s/g, ''), [content])
+  const hasOutline = !pdfError && outlineItems.length > 0
+  const bookmarksLabel = t('auto.components.editor.PdfViewer.bookmarks', 'Bookmarks')
+
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) {
+      return
+    }
+    const updateLayout = (): void => setOutlineOverlay(root.clientWidth < MIN_DOCKED_WIDTH)
+    updateLayout()
+    const observer = new ResizeObserver(updateLayout)
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [])
+
+  const closeOutline = (): void => {
+    setOutlineOpen(false)
+    outlineToggleRef.current?.focus({ preventScroll: true })
+  }
+
+  const navigateOutline = (pageNumber: number): void => {
+    if (goToPageRef.current?.(pageNumber) && outlineOverlay) {
+      setOutlineOpen(false)
+      containerRef.current?.focus({ preventScroll: true })
+    }
+  }
 
   // All zoom entry points must record preferences so content reloads restore the chosen scale.
   const recordScalePreference = useCallback(
@@ -133,13 +181,29 @@ function PdfDocumentViewer({
           formsEditable: formDraft !== null,
           getScalePreference: () => scalePreferenceRef.current,
           scaleBounds: SCALE_BOUNDS,
+          onPageChanging: setCurrentPage,
           onScaleChanging: setScale,
           onWheelZoom: recordScalePreference
         })
         eventBusRef.current = session.eventBus
         findControllerRef.current = session.findController
         pdfViewerRef.current = session.viewer
+        goToPageRef.current = session.goToPage
+        const outlineAbort = new AbortController()
+        void readPdfOutline(doc, outlineAbort.signal).then(
+          (items) => {
+            if (!outlineAbort.signal.aborted) {
+              setOutlineItems(items)
+            }
+          },
+          () => {}
+        )
         return () => {
+          outlineAbort.abort()
+          goToPageRef.current = null
+          setOutlineItems([])
+          setOutlineOpen(false)
+          setCurrentPage(1)
           runSyncWithFinally(
             () => session.dispose(),
             () => {
@@ -223,35 +287,48 @@ function PdfDocumentViewer({
 
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">
-      <div className="relative flex flex-1 flex-col overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <PdfFind isOpen={findOpen} onClose={closeFindBar} eventBusRef={eventBusRef} />
-        {/* PDFViewer needs absolute positioning; isolate pdf.js DOM from Preflight with all:revert, then apply layout on the inner container. */}
-        <div style={{ all: 'revert' }}>
-          <div
-            ref={containerRef}
-            // Why: explicit so an open can focus it for PageUp/PageDown; 0 keeps Chromium's scroller Tab stop.
-            tabIndex={0}
-            style={{
-              position: 'absolute',
-              inset: '0',
-              overflow: 'auto',
-              background: 'var(--pdf-viewer-bg, #e4e4e7)'
-            }}
-            className="scrollbar-editor outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid dark:[--pdf-viewer-bg:#18181b]"
-          >
-            <div ref={viewerDivRef} className="pdfViewer" />
-          </div>
-        </div>
-        {pdfError ? (
-          <div
-            role="alert"
-            className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background p-8 text-sm text-muted-foreground"
-          >
-            <ImageIcon size={40} />
-            <div>{pdfError}</div>
-            <div className="max-w-md break-all text-center text-xs">{filename}</div>
-          </div>
+        {hasOutline ? (
+          <PdfOutlinePanel
+            id={outlineId}
+            open={outlineOpen}
+            overlay={outlineOverlay}
+            items={outlineItems}
+            activeId={outlineOpen ? findActivePdfOutlineId(outlineItems, currentPage) : null}
+            onClose={closeOutline}
+            onNavigate={navigateOutline}
+          />
         ) : null}
+        <div className="relative isolate min-w-0 flex-1 overflow-hidden">
+          {/* PDFViewer needs absolute positioning; isolate pdf.js DOM from Preflight with all:revert, then apply layout on the inner container. */}
+          <div style={{ all: 'revert' }}>
+            <div
+              ref={containerRef}
+              // Why: explicit so an open can focus it for PageUp/PageDown; 0 keeps Chromium's scroller Tab stop.
+              tabIndex={0}
+              style={{
+                position: 'absolute',
+                inset: '0',
+                overflow: 'auto',
+                background: 'var(--pdf-viewer-bg, #e4e4e7)'
+              }}
+              className="scrollbar-editor outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid dark:[--pdf-viewer-bg:#18181b]"
+            >
+              <div ref={viewerDivRef} className="pdfViewer" />
+            </div>
+          </div>
+          {pdfError ? (
+            <div
+              role="alert"
+              className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background p-8 text-sm text-muted-foreground"
+            >
+              <ImageIcon size={40} />
+              <div>{pdfError}</div>
+              <div className="max-w-md break-all text-center text-xs">{filename}</div>
+            </div>
+          ) : null}
+        </div>
       </div>
       <div className="flex items-center gap-4 border-t px-4 py-2 text-xs text-muted-foreground">
         <div className="flex items-center gap-1">
@@ -283,16 +360,40 @@ function PdfDocumentViewer({
           </button>
           <span className="ml-1 tabular-nums">{zoomPercent}%</span>
         </div>
-        <button
-          type="button"
-          className="rounded p-1 hover:bg-accent hover:text-foreground"
-          onClick={() => setFindOpen(true)}
-          title={t('auto.components.editor.PdfViewer.069ff59932', 'Find in PDF ({{value0}})', {
-            value0: findShortcutLabel
-          })}
-        >
-          <Search size={14} />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            className="rounded p-1 hover:bg-accent hover:text-foreground"
+            onClick={() => setFindOpen(true)}
+            title={t('auto.components.editor.PdfViewer.069ff59932', 'Find in PDF ({{value0}})', {
+              value0: findShortcutLabel
+            })}
+          >
+            <Search size={14} />
+          </button>
+          {hasOutline ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  ref={outlineToggleRef}
+                  type="button"
+                  variant="ghost-muted-disclosure"
+                  size="icon-xs"
+                  className="shrink-0"
+                  aria-label={bookmarksLabel}
+                  aria-expanded={outlineOpen}
+                  aria-controls={outlineId}
+                  onClick={() => setOutlineOpen(!outlineOpen)}
+                >
+                  <ListTree className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {bookmarksLabel}
+              </TooltipContent>
+            </Tooltip>
+          ) : null}
+        </div>
         <span className="min-w-0 truncate" title={filename}>
           {filename}
         </span>
