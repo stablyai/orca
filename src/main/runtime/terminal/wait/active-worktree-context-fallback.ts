@@ -19,6 +19,8 @@ export type ActiveWorkspaceContext = {
   path: string
   branch: string
   displayName: string
+  /** Set when the workspace lives on a paired server: where its terminals are. */
+  executionHostId?: ExecutionHostId
 }
 
 /** The scoped key is set for folder workspaces and remote focus; the legacy id alone misses those. */
@@ -72,7 +74,7 @@ export async function resolveRemoteWorkspaceContext(
   if (paired && hostId && parseExecutionHostId(hostId)?.kind === 'runtime') {
     const context = await paired.workspaceContext(hostId, worktreeId).catch(() => null)
     if (context) {
-      return context
+      return { ...context, executionHostId: hostId }
     }
   }
   return resolveStoredWorkspaceContext(store, worktreeId, hostId)

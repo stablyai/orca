@@ -13,6 +13,7 @@ import { installPluginMcpServerSync } from '../contributions/plugin-mcp-server-s
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import { sharedMcpProcesses } from '../../mcp-servers/shared-process/shared-mcp-processes'
 import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/plugin-resident-worker'
+import type { WorkspaceSleepPlatform } from '../../runtime/workspaces/sleep/workspace-sleep-platform'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
@@ -26,6 +27,10 @@ import {
   type PluginWorkspaceContext,
   type PluginWorkspaceTerminal
 } from '../workers/host-api/plugin-workspace-projection'
+import {
+  listPairedTerminals,
+  pairedEnvironmentId
+} from '../workers/host-api/plugin-paired-terminals'
 
 type PluginEvents = {
   emitEvent(event: PluginEventName, payload: unknown): void
@@ -35,9 +40,11 @@ type PluginEvents = {
 
 type RuntimeDelegateSource = Omit<
   PluginRuntimeDelegate,
-  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime'
+  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime' | 'callEnvironment'
 > & {
   listAgentTasksByPaneKey(): Readonly<Record<string, PluginAgentTask>>
+  /** Desktop access to paired servers; null or absent where none is reachable (headless). */
+  workspaceSleepPlatform?: Pick<WorkspaceSleepPlatform, 'callEnvironment'> | null
 }
 
 type PluginAgentTask = Pick<AgentStatusOrchestrationContext, 'taskTitle' | 'dispatchStatus'>
@@ -82,8 +89,25 @@ export function pluginRuntimeDelegate(
   agentStatuses: () => readonly PluginAgentStatusRow[],
   callRuntime?: PluginRuntimeRpc
 ): PluginRuntimeDelegate {
+  const platform = runtime.workspaceSleepPlatform
   return {
     ...(callRuntime ? { callRuntime } : {}),
+    ...(platform
+      ? {
+          callEnvironment: async (environmentId, method, params, timeoutMs) => {
+            const response = await platform.callEnvironment(
+              environmentId,
+              method,
+              params,
+              timeoutMs
+            )
+            if (response.ok) {
+              return response.result
+            }
+            throw Object.assign(new Error(response.error.message), { code: response.error.code })
+          }
+        }
+      : {}),
     resolveActiveWorktreeContext: () => runtime.resolveActiveWorktreeContext(),
     listTerminals: (...args) => runtime.listTerminals(...args),
     sendTerminal: (...args) => runtime.sendTerminal(...args),
@@ -138,8 +162,13 @@ export function bindPluginRuntime(
 
 async function listWorkspaceTerminals(
   delegate: PluginRuntimeDelegate,
-  worktreeId: string
+  worktreeId: string,
+  executionHostId?: string
 ): Promise<PluginWorkspaceTerminal[]> {
+  const environmentId = pairedEnvironmentId(executionHostId)
+  if (environmentId && delegate.callEnvironment) {
+    return listPairedTerminals(delegate.callEnvironment, environmentId, worktreeId)
+  }
   const { terminals } = await delegate.listTerminals(
     `id:${worktreeId}`,
     PLUGIN_WORKSPACE_TERMINAL_LIMIT,
@@ -224,7 +253,9 @@ export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate)
 }> {
   const context = await delegate.resolveActiveWorktreeContext().catch(() => null)
   const terminals = context
-    ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
+    ? await listWorkspaceTerminals(delegate, context.worktreeId, context.executionHostId).catch(
+        () => []
+      )
     : []
   return {
     change: { context: projectPluginWorkspaceContext(context, terminals) },
