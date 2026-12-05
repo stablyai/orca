@@ -1,8 +1,9 @@
 import type { GitWorktreeInfo, WorktreeHeadIdentity } from '../../../shared/worktree/types'
+import { parseWorktreePreparationPathOwnerPid } from '../../../shared/worktree/creation/create-preparation'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
-/** One `git worktree list`; a confirmed missing/non-repo stays distinct from a failed run. */
+/** One `git worktree list`; a successful empty catalog stays distinct from a failed run. */
 export type WorktreeCatalogOutcome =
   | { kind: 'rows'; worktrees: GitWorktreeInfo[] }
   | { kind: 'true-empty' }
@@ -50,8 +51,9 @@ export type WorktreeCatalogVerifier = {
   /** Full-list ceiling measured from scan start. */
   ceilingMs: number
   /** One outstanding probe per repo, shared by concurrent callers and bounded by its own budget;
-   * 'timeout' reuses rows without proving them (#19312). */
-  probe: () => Promise<WorktreeAdminProbeResult>
+   * 'timeout' reuses rows without proving them (#19312). `fresh` never joins a probe that began
+   * before the call, so its answer describes admin state after anything the caller captured first. */
+  probe: (options?: { fresh?: boolean }) => Promise<WorktreeAdminProbeResult>
   onUnknown?: (reason: string) => void
 }
 
@@ -94,7 +96,12 @@ export function patchWorktreeObservationHeads(
   }
   const updates = new Map<string, { identity: WorktreeHeadIdentity; required: boolean }>()
   for (const identity of changed) {
-    updates.set(canonicalWorktreePath(identity.worktreePath), { identity, required: true })
+    // Hidden `.orca-preparing/<pid>-<uuid>` checkouts are filtered out of visible catalog rows,
+    // so HEAD moves inside them patch only if listed rather than failing as a structural mismatch.
+    updates.set(canonicalWorktreePath(identity.worktreePath), {
+      identity,
+      required: parseWorktreePreparationPathOwnerPid(identity.worktreePath) === null
+    })
   }
   for (const identity of fresh) {
     const key = canonicalWorktreePath(identity.worktreePath)
@@ -146,6 +153,7 @@ export function patchMatchingCatalogEntries<
     repoId: string
     flight: unknown
     success: WorktreeCatalogObservation | null
+    failure: WorktreeCatalogObservation | null
   }
 >(
   entries: Iterable<TEntry>,
@@ -167,6 +175,10 @@ export function patchMatchingCatalogEntries<
       continue
     }
     if (entry.flight !== null || !entry.success || !isCurrentEntry(entry, entry.success)) {
+      return false
+    }
+    // A current failure answers readers before the success; only a full invalidation recovers it.
+    if (entry.failure && isCurrentEntry(entry, entry.failure)) {
       return false
     }
     const patched = patchWorktreeObservationHeads(entry.success, changed, fresh)

@@ -89,7 +89,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
     return this.releaseBuildCache.list(channel, options)
   }
 
-  /** Pin any published channel/tag, including deliberate downgrades. */
+  /** Pin any published channel/tag, including deliberate downgrades that keep the daemon protocol. */
   protected async checkForPinnedBuild(channel: ReleaseChannel, tag: string): Promise<void> {
     if (!app.isPackaged) {
       this.sendStatus({ state: 'not-available', userInitiated: true })

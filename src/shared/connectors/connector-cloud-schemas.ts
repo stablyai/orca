@@ -7,6 +7,7 @@ import {
 } from '../connector-trigger-event-contract'
 import { WebhookNotice } from '../connector-webhook-contract'
 import { PrEvent } from '../connector-pr-event-contract'
+import { SHARE_DELIVERIES } from '../connector-share-contract'
 import { ConnectorAsker } from '../connector-asker-contract'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
@@ -84,6 +85,8 @@ export const ConnectorDelivery = lazyZodSchema(() => {
       prompt: z.string().min(1),
       asker: OptionalAsker,
       automations: OptionalTurnAutomations,
+      // An older cloud omits this fact on starts, which keep their existing admission.
+      mentioned: z.boolean().optional().catch(undefined),
       // A mention of the bot with no words of its own; its text is the cloud's stand-in.
       bareMention: z.literal(true).optional(),
       askedAt: OptionalAskedAt
@@ -140,7 +143,9 @@ export const ConnectorDelivery = lazyZodSchema(() => {
       ...DeliveryBase,
       kind: z.literal('pr_event'),
       event: PrEvent
-    })
+    }),
+    // A shared bot's people (connector-share-contract.ts), on the share's own conversation.
+    ...SHARE_DELIVERIES
   ])
 })
 export type ConnectorDelivery = z.infer<typeof ConnectorDelivery>

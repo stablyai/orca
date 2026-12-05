@@ -57,6 +57,12 @@ export function sendFederatedControlMail(args: {
         : pairedServerSendRefusal(dispatchId, federatedTarget.environment_name, state)
     )
   }
+  if (params.interrupt) {
+    throw new OrchestrationError(
+      'unsupported_capability',
+      `Federated Dispatch ${dispatchId} does not support --interrupt; start a fresh worker after updating its Orca server.`
+    )
+  }
   if (params.type === 'worker_done' || params.type === 'heartbeat') {
     throw new OrchestrationError(
       'invalid_argument',

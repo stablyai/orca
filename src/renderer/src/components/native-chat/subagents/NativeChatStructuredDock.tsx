@@ -1,37 +1,61 @@
-import { useContext } from 'react'
+import type { Bot } from '../../../../../shared/bot-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { BotChatOpenQuestionsProp } from '../bot-items/BotChatOpenQuestionCard'
+import { useBotChatOpenQuestions } from '../bot-items/use-bot-chat-open-questions'
 import { NativeChatWorkerDockFrame } from '../tools/tasks/dock/NativeChatWorkerDockFrame'
 import { WorkerChipPortal } from '../tools/tasks/dock/worker-chip-slot'
 import { NativeChatWorkerApprovalStack } from '../worker-approvals/NativeChatWorkerApprovals'
 import { useNativeChatPinnedWorkerApprovals } from '../worker-approvals/native-chat-worker-approval-feed'
-import {
-  NativeChatCrewContext,
-  useNativeChatCrew
-} from '../../orchestration-crew/use-native-chat-crew'
 
-/** The chat's workers in two places: the worker chip (while the chat has work or a crew: the
- *  suspended crew panel's strip), drawn over the transcript's end above everything docked; and
- *  its workers' open prompts, in the dock above the composer, whenever there are any. */
+/** The chat's workers in two places: the worker chip (while the chat has work), drawn over the
+ *  transcript's end above everything docked; and its workers' open prompts, in the dock above
+ *  the composer, whenever there are any. */
 export function NativeChatStructuredDock(props: {
   part: 'chip' | 'approvals'
   hasWork: boolean
-  strip: React.ReactNode
+  bot?: Bot | null
+  renderStrip?: (botQuestions?: BotChatOpenQuestionsProp) => React.ReactNode
   target: RuntimeClientTarget
   party: string | null
   isVisible: boolean
 }) {
   return props.part === 'chip' ? (
-    <WorkerChip hasWork={props.hasWork} strip={props.strip} />
+    <WorkerChip
+      hasWork={props.hasWork}
+      bot={props.bot ?? null}
+      isVisible={props.isVisible}
+      renderStrip={props.renderStrip}
+    />
   ) : (
     <WorkerApprovals target={props.target} party={props.party} isVisible={props.isVisible} />
   )
 }
 
-function WorkerChip({ hasWork, strip }: { hasWork: boolean; strip: React.ReactNode }) {
-  const crew = useNativeChatCrew(useContext(NativeChatCrewContext))
-  return hasWork || crew ? (
+function WorkerChip({
+  hasWork,
+  bot,
+  isVisible,
+  renderStrip
+}: {
+  hasWork: boolean
+  bot: Bot | null
+  isVisible: boolean
+  renderStrip?: (botQuestions?: BotChatOpenQuestionsProp) => React.ReactNode
+}) {
+  // Subscribe inside the dock leaf so item updates re-render only the dock, never the chat pane root.
+  const openQuestions = useBotChatOpenQuestions(isVisible ? bot : null)
+  const botQuestions: BotChatOpenQuestionsProp | undefined =
+    bot && openQuestions.items.length > 0
+      ? {
+          bot,
+          items: openQuestions.items,
+          onAnswered: openQuestions.markAnswered,
+          onAnswerFailed: openQuestions.clearAnswered
+        }
+      : undefined
+  return hasWork || botQuestions ? (
     <WorkerChipPortal>
-      <NativeChatWorkerDockFrame overlay>{strip}</NativeChatWorkerDockFrame>
+      <NativeChatWorkerDockFrame overlay>{renderStrip?.(botQuestions)}</NativeChatWorkerDockFrame>
     </WorkerChipPortal>
   ) : null
 }

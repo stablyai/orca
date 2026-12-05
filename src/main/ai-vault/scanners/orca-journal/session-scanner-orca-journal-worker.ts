@@ -1,0 +1,235 @@
+import type {
+  AiVaultScanIssue,
+  AiVaultSession
+} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultScanIssueText } from '../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { locateForeignSqliteReaderEntry } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-entry-path'
+import { WorkerThreadRequestQueue } from '../../../worker-threads/worker-thread-request-queue'
+import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
+import type { WorkerThreadFactory } from '../../../worker-threads/worker-thread-transport'
+import { parseOpenCodeSqliteCaptureValue } from '../opencode/reader-transport/session-scanner-opencode-sqlite-worker-response'
+import type {
+  OrcaJournalCaptureValue,
+  OrcaJournalDiscoveryRow,
+  OrcaJournalSqliteRequest,
+  OrcaJournalSqliteResponse
+} from './orca-journal-sqlite-protocol'
+
+const DISCOVER_TIMEOUT_MS = 30_000
+const PARSE_TIMEOUT_MS = 15_000
+const CAPTURE_TIMEOUT_MS = 30_000
+const IDLE_TEARDOWN_MS = 30_000
+const MAX_CONSECUTIVE_DEATHS = 3
+
+class OrcaJournalWorkerUnavailableError extends Error {}
+
+export class OrcaJournalSqliteWorkerClient {
+  private readonly requests: WorkerThreadRequestQueue<
+    OrcaJournalSqliteRequest,
+    OrcaJournalSqliteResponse
+  >
+
+  constructor(options: {
+    workerFactory: WorkerThreadFactory
+    log?: (message: string) => void
+    idleTeardownMs?: number
+  }) {
+    const log = options.log ?? ((message: string) => console.warn(message))
+    this.requests = new WorkerThreadRequestQueue({
+      factory: options.workerFactory,
+      idleTeardownMs: options.idleTeardownMs ?? IDLE_TEARDOWN_MS,
+      queueCap: {
+        maxQueuedCalls: 64,
+        describeFull: () => 'Orca journal SQLite reader queue is full.'
+      },
+      maxConsecutiveDeaths: MAX_CONSECUTIVE_DEATHS,
+      createUnavailableError: (message) => new OrcaJournalWorkerUnavailableError(message),
+      describeTimeout: (ms) => `Orca journal SQLite worker timed out after ${ms}ms`,
+      describeExit: (code) => `Orca journal SQLite worker exited with code ${code}`,
+      describeCrashLoop: (lastError) =>
+        `Orca journal SQLite worker crashed repeatedly; skipping remaining sessions (${lastError})`,
+      onUnavailable: (err) =>
+        log(
+          `Orca journal SQLite worker unavailable; skipping journal history. ${errorMessage(err)}`
+        )
+    })
+  }
+
+  async discover(args: {
+    dbPath: string
+    folderWorkspacePathsById?: Readonly<Record<string, string>>
+    issues: AiVaultScanIssue[]
+    signal?: AbortSignal
+  }): Promise<OrcaJournalDiscoveryRow[]> {
+    try {
+      const response = await this.dispatch(
+        (id) => ({
+          id,
+          kind: 'orcaJournalDiscover',
+          dbPath: args.dbPath,
+          ...(args.folderWorkspacePathsById
+            ? { folderWorkspacePathsById: args.folderWorkspacePathsById }
+            : {})
+        }),
+        DISCOVER_TIMEOUT_MS,
+        args.signal
+      )
+      if (response.kind !== 'orcaJournalDiscover') {
+        throw new Error('Unexpected Orca journal discover response.')
+      }
+      args.issues.push(...response.value.issues)
+      return response.value.rows
+    } catch (err) {
+      if (args.signal?.aborted) {
+        throw err
+      }
+      args.issues.push({
+        agent: 'devin',
+        kind: 'scope',
+        path: args.dbPath,
+        ...(err instanceof OrcaJournalWorkerUnavailableError
+          ? aiVaultScanIssueText('orcaJournalScannerUnavailable')
+          : aiVaultScanIssueText('orcaJournalScanIncomplete', { detail: errorMessage(err) }))
+      })
+      return []
+    }
+  }
+
+  async parse(args: {
+    dbPath: string
+    orcaSessionId: string
+    platform: NodeJS.Platform
+    fullFirstUserPrompt?: boolean
+    folderWorkspacePathsById?: Readonly<Record<string, string>>
+    signal?: AbortSignal
+  }): Promise<AiVaultSession | null> {
+    const response = await this.dispatch(
+      (id) => ({
+        id,
+        kind: 'orcaJournalParse',
+        dbPath: args.dbPath,
+        orcaSessionId: args.orcaSessionId,
+        platform: args.platform,
+        ...(args.fullFirstUserPrompt ? { fullFirstUserPrompt: true } : {}),
+        ...(args.folderWorkspacePathsById
+          ? { folderWorkspacePathsById: args.folderWorkspacePathsById }
+          : {})
+      }),
+      PARSE_TIMEOUT_MS,
+      args.signal
+    )
+    if (response.kind !== 'orcaJournalParse') {
+      throw new Error('Unexpected Orca journal parse response.')
+    }
+    return response.value
+  }
+
+  async capture(args: {
+    dbPath: string
+    orcaSessionId: string
+    platform: NodeJS.Platform
+    folderWorkspacePathsById?: Readonly<Record<string, string>>
+    signal?: AbortSignal
+  }): Promise<OrcaJournalCaptureValue> {
+    const response = await this.dispatch(
+      (id) => ({
+        id,
+        kind: 'orcaJournalCapture',
+        dbPath: args.dbPath,
+        orcaSessionId: args.orcaSessionId,
+        platform: args.platform,
+        ...(args.folderWorkspacePathsById
+          ? { folderWorkspacePathsById: args.folderWorkspacePathsById }
+          : {})
+      }),
+      CAPTURE_TIMEOUT_MS,
+      args.signal
+    )
+    if (response.kind !== 'orcaJournalCapture') {
+      throw new Error('Unexpected Orca journal capture response.')
+    }
+    return parseOpenCodeSqliteCaptureValue(response.value)
+  }
+
+  dispose(): void {
+    this.requests.dispose()
+  }
+
+  private async dispatch(
+    buildRequest: (id: number) => OrcaJournalSqliteRequest,
+    timeoutMs: number,
+    signal?: AbortSignal
+  ): Promise<Extract<OrcaJournalSqliteResponse, { ok: true }>> {
+    const response = await this.requests.dispatch(buildRequest, timeoutMs, signal)
+    if (!response.ok) {
+      throw new Error(response.error)
+    }
+    return response
+  }
+}
+
+let sharedClient: Promise<OrcaJournalSqliteWorkerClient> | null = null
+let reportedMissingBundle = false
+
+export function getOrcaJournalSqliteClient(): Promise<OrcaJournalSqliteWorkerClient> {
+  if (sharedClient) {
+    return sharedClient
+  }
+  const pending = locateForeignSqliteReaderEntry(__dirname).then((workerPath) => {
+    if (!workerPath && sharedClient === pending) {
+      sharedClient = null
+    }
+    if (workerPath) {
+      reportedMissingBundle = false
+    }
+    return new OrcaJournalSqliteWorkerClient({
+      ...(workerPath ? {} : { log: reportMissingBundleOnce }),
+      workerFactory: () => {
+        if (!workerPath) {
+          throw new Error(`Orca journal SQLite worker entry not found under ${__dirname}`)
+        }
+        return spawnWorkerThread(workerPath, { name: 'orca-foreign-sqlite-reader' })
+      }
+    })
+  })
+  sharedClient = pending
+  return pending
+}
+
+function reportMissingBundleOnce(message: string): void {
+  if (!reportedMissingBundle) {
+    reportedMissingBundle = true
+    console.warn(message)
+  }
+}
+
+export async function discoverOrcaJournalRowsViaWorker(args: {
+  dbPath: string
+  folderWorkspacePathsById?: Readonly<Record<string, string>>
+  issues: AiVaultScanIssue[]
+  signal?: AbortSignal
+}): Promise<OrcaJournalDiscoveryRow[]> {
+  return (await getOrcaJournalSqliteClient()).discover(args)
+}
+
+export async function parseOrcaJournalSessionViaWorker(args: {
+  dbPath: string
+  orcaSessionId: string
+  platform: NodeJS.Platform
+  fullFirstUserPrompt?: boolean
+  folderWorkspacePathsById?: Readonly<Record<string, string>>
+  signal?: AbortSignal
+}): Promise<AiVaultSession | null> {
+  return (await getOrcaJournalSqliteClient()).parse(args)
+}
+
+export async function captureOrcaJournalSessionViaWorker(args: {
+  dbPath: string
+  orcaSessionId: string
+  platform: NodeJS.Platform
+  folderWorkspacePathsById?: Readonly<Record<string, string>>
+  signal?: AbortSignal
+}): Promise<OrcaJournalCaptureValue> {
+  return (await getOrcaJournalSqliteClient()).capture(args)
+}

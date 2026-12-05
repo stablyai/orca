@@ -7,6 +7,7 @@ import {
   type ClaudeStreamJsonLaunch
 } from '../claude-stream-json-connection'
 import { launchRelayedProviderProcess } from '../../provider-relay/app-provider-relays'
+import { traceRelayFallback } from '../../provider-relay/provider-relay-route'
 import { CLAUDE_RELAY_WORK_MARKERS, claudeRelayAttachTaskIds } from './claude-relay-markers'
 import { ClaudeKeptAgentResponder } from './claude-kept-agent-responder'
 import { ClaudeKeptAgentQuery } from './claude-kept-agent-query'
@@ -109,8 +110,11 @@ export function claudeChatConnectionOpener(
   launch: ClaudeStreamJsonLaunch,
   handlers: ClaudeStreamJsonConnectionHandlers
 ) => Promise<ClaudeStreamJsonConnection> {
+  if (appBoundGrants) {
+    traceRelayFallback('its tools are bound to this app')
+  }
   return async (launch, handlers) =>
-    // Kept agents were all started without this run's grants.
+    // A kept agent is reattached whatever this launch's grants: it carries the ones it started with.
     (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBoundGrants)) ??
     open(appBoundGrants ? launch : { ...launch, relayChatKey: chatKey }, handlers)
 }

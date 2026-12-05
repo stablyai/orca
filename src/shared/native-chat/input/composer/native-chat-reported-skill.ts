@@ -2,6 +2,7 @@ import type { DiscoveredSkill } from '../../../skills/discovery/skills'
 import type { NativeChatSessionSkill } from '../commands/native-chat-slash-commands'
 import type { NativeChatPickerItem } from './native-chat-picker-items'
 import { isSafeDisplayText, stripUnsafeDisplayCharacters } from '../../../text/display-text-safety'
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 
 export function locatedPickerSkill(
   skill: NativeChatSessionSkill,
@@ -16,11 +17,15 @@ export function locatedPickerSkill(
     id: `skill:${path}`,
     name: skill.name,
     token: `${skillSigil}${skill.name}`,
-    description: description ? stripUnsafeDisplayCharacters(description).slice(0, 240) : null,
+    description: description
+      ? sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(description), 240)
+      : null,
     ...argumentHintCopy(skill),
     sources: scanned ? [{ sourceKind: scanned.sourceKind, skillFilePath: path }] : [],
     path,
-    ...(duplicate ? { location: stripUnsafeDisplayCharacters(path).slice(0, 4096) } : {})
+    ...(duplicate
+      ? { location: sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(path), 4096) }
+      : {})
   }
 }
 
@@ -28,7 +33,7 @@ type ReportedSkillCopy = Pick<NativeChatSessionSkill, 'description' | 'argumentH
 
 function argumentHintCopy(reported: ReportedSkillCopy | undefined): { argumentHint?: string } {
   const hint = reported?.argumentHint
-    ? stripUnsafeDisplayCharacters(reported.argumentHint).slice(0, 80)
+    ? sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(reported.argumentHint), 80)
     : ''
   return hint ? { argumentHint: hint } : {}
 }
@@ -40,7 +45,7 @@ export function withReportedSkillCopy(
   const description =
     skill.description ??
     (reported?.description
-      ? stripUnsafeDisplayCharacters(reported.description).slice(0, 240)
+      ? sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(reported.description), 240)
       : null)
   return { ...skill, description, ...argumentHintCopy(reported) }
 }
