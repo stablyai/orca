@@ -365,7 +365,7 @@ describe('installElectronHeavyWorkerHost worktree catalog folding', () => {
 
     const hostedAgain = requestDetectedGitWorktreesFromWorker(request)
     expect(mocks.inProcessWorkers).toHaveLength(1)
-    expect(child0.posted.filter((msg) => msg.type === 'spawn').at(-1)).toMatchObject({
+    expect(child0.posted.findLast((msg) => msg.type === 'spawn')).toMatchObject({
       name: 'orca-worktree-catalog',
       relayBudgetBytes: 32 * 2 ** 20
     })
