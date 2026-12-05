@@ -41,7 +41,7 @@ export const mcpPanelStylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center'
   },
   pressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   },
   list: {
     borderTopWidth: StyleSheet.hairlineWidth,

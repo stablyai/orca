@@ -97,7 +97,7 @@ export function renderMobileTasksWorkspaceCreateDrawer(
                   />
                 ) : null
               }
-              navigates={workspaceCreateCanPickRepo}
+              picker={workspaceCreateCanPickRepo}
               onPress={
                 workspaceCreateCanPickRepo
                   ? () => setShowWorkspaceCreateRepoPicker(true)
@@ -112,7 +112,7 @@ export function renderMobileTasksWorkspaceCreateDrawer(
               leading={
                 <MobileAgentIcon agentId={workspaceAgentIconId(resolvedWorkspaceAgent)} size={20} />
               }
-              navigates
+              picker
               disabled={workspaceCreateRequiresSshConnection}
               onPress={() => setShowWorkspaceAgentPicker(true)}
               accessibilityLabel={`${agentTitle}, ${agentValue}`}
@@ -152,7 +152,7 @@ export function renderMobileTasksWorkspaceCreateDrawer(
                     (workspaceBaseBranch ? branchRefLabel(workspaceBaseBranch.refName) : null) ??
                     t('tasks.workspaceCreateDrawer.defaultBranch', 'Default branch')
                   }
-                  navigates
+                  picker
                   onPress={() => {
                     setWorkspaceBaseBranchQuery(
                       workspaceBaseBranch ? branchRefLabel(workspaceBaseBranch.refName) : ''

@@ -1,5 +1,7 @@
 // An item's links as the rows its Links section draws, in order: workers, PRs and issues, other links,
 // files. A worker's PR is listed once with the PRs, beside any link to the same PR.
+import { shownRowCount, visibleWithOverflow } from '../list-overflow'
+import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
 import type { BotChatTreeWorker } from './bot-chat-tree'
 import type {
   BotItemIssue,
@@ -35,8 +37,14 @@ export type BotItemLinkRow =
       linear: string | null
     }
   | { kind: 'file'; key: string; path: string; name: string }
-  /** A wait or schedule that will wake the agent for the item; `active` while it exists and is on. */
-  | { kind: 'automation'; key: string; name: string | null; active: boolean }
+  /** A live wait or schedule that will wake the agent for the item; an ended one is not a row. */
+  | {
+      kind: 'automation'
+      key: string
+      ref: string
+      name: string | null
+      on?: AutomationLabelTrigger[]
+    }
 
 /** A GitHub PR or issue on one line; `title` and `state` are null until the host's cache has read it. */
 export type BotItemGitHubRow = {
@@ -150,16 +158,14 @@ export function botItemLinkPage(
   shown: number
 ): { rows: BotItemLinkRow[]; more: number } {
   const { rows, newestAt } = botItemLinkRowsWithRecency(links)
-  if (rows.length <= BOT_ITEM_LINK_ROWS) {
+  if (shownRowCount(rows.length, BOT_ITEM_LINK_ROWS) === rows.length) {
     return { rows, more: 0 }
   }
   const at = (row: BotItemLinkRow) => newestAt.get(row.key) ?? -1
   // Stable: a worker and its PR, from one link, keep the grouped order.
   const newest = rows.toSorted((a, b) => at(b) - at(a))
-  return {
-    rows: newest.slice(0, shown),
-    more: Math.min(Math.max(rows.length - shown, 0), BOT_ITEM_LINK_ROWS)
-  }
+  const page = visibleWithOverflow(newest, shown)
+  return { rows: page.visible, more: Math.min(page.hiddenCount, BOT_ITEM_LINK_ROWS) }
 }
 
 export function botItemLinkRows(links: readonly BotItemLinkView[]): BotItemLinkRow[] {
@@ -251,15 +257,19 @@ export function botItemLinkRowsWithRecency(links: readonly BotItemLinkView[]): {
         push(fileRow(link.ref), index)
         break
       case 'automation':
-        push(
-          {
-            kind: 'automation',
-            key: `automation:${link.ref}`,
-            name: link.name,
-            active: link.active
-          },
-          index
-        )
+        // A wait deletes itself once it ends; its history is the item's Activity, not a chip.
+        if (link.active) {
+          push(
+            {
+              kind: 'automation',
+              key: `automation:${link.ref}`,
+              ref: link.ref,
+              name: link.name,
+              ...(link.on ? { on: link.on } : {})
+            },
+            index
+          )
+        }
         break
     }
   }

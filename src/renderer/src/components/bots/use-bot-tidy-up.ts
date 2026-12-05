@@ -7,8 +7,9 @@ import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { BotTidyUpView } from '../../../../shared/bots/bot-tidy-up'
 
-/** While a run is going, how often its end is looked for. */
-const RUNNING_POLL_MS = 5_000
+/** A failed read tries again this many times, each wait doubling, since no poll follows it. */
+const READ_RETRIES = 3
+const READ_RETRY_MS = 2_000
 
 function tidyNowRefusalText(error: unknown): string {
   const code = error instanceof Error ? error.message : ''
@@ -38,6 +39,7 @@ export function useBotTidyUp(bot: BotRef): BotTidyUpControls {
   const { hostId, id: botId } = bot
   const [view, setView] = useState<BotTidyUpView | null>(null)
   const reads = useRef(0)
+  const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // The bot this hook shows now, so an Undo answered after a switch never lands on another bot.
   const shown = useRef({ hostId, botId })
   // Before paint, so no Undo answer handled after a switch still sees the old bot.
@@ -48,33 +50,39 @@ export function useBotTidyUp(bot: BotRef): BotTidyUpControls {
   const load = useCallback(async (): Promise<void> => {
     // Only the latest read lands, so an older one finishing late cannot overwrite it.
     const read = ++reads.current
-    try {
-      const { tidyUp } = await callBotRpc<{ tidyUp: BotTidyUpView }>(
-        { hostId },
-        'bots.tidyUp.get',
-        { botId }
-      )
-      if (read === reads.current) {
-        setView(tidyUp)
+    clearTimeout(retry.current)
+    async function attempt(failures: number): Promise<void> {
+      try {
+        const { tidyUp } = await callBotRpc<{ tidyUp: BotTidyUpView }>(
+          { hostId },
+          'bots.tidyUp.get',
+          { botId }
+        )
+        if (read === reads.current) {
+          setView(tidyUp)
+        }
+      } catch (error) {
+        console.error('Failed to read Tidy-up:', error)
+        if (read === reads.current && failures < READ_RETRIES) {
+          const wait = READ_RETRY_MS * 2 ** failures
+          retry.current = setTimeout(() => void attempt(failures + 1), wait)
+        }
       }
-    } catch (error) {
-      console.error('Failed to read Tidy-up:', error)
     }
+    await attempt(0)
   }, [botId, hostId])
 
+  // The host notices a run's start, wait for a slot and end, so nothing polls while it runs.
   useEffect(() => {
     void load()
-    return onBotsChanged(() => void load(), hostId, { botId, kinds: BOT_VIEW_KINDS })
-  }, [load, hostId, botId])
-
-  const running = view?.running === true
-  useEffect(() => {
-    if (!running) {
-      return
+    const stop = onBotsChanged(() => void load(), hostId, { botId, kinds: BOT_VIEW_KINDS })
+    return () => {
+      stop()
+      clearTimeout(retry.current)
+      // A read still out lands nowhere and schedules no retry once the view is gone.
+      reads.current += 1
     }
-    const timer = setInterval(() => void load(), RUNNING_POLL_MS)
-    return () => clearInterval(timer)
-  }, [running, load])
+  }, [load, hostId, botId])
 
   const tidyNow = useCallback(async (): Promise<void> => {
     try {

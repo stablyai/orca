@@ -28,7 +28,7 @@ import type { TerminalFontSettings } from '../use-terminal-font-settings'
 function fontOptions(t: Translate): PickerOption<TerminalFontId>[] {
   const onDevice = t('app.terminalSettings.fontsOnDevice', 'On this device')
   const included = t('app.terminalSettings.fontsIncluded', 'Included with Orca')
-  // The phone's OS, not the page's 'web': the session's Text size sheet lists these fonts too.
+  // The phone's OS, not the page's 'web'.
   const ios = hostOs() === 'ios'
   return [
     {
@@ -95,7 +95,7 @@ export function TerminalFontSection({
         key="font"
         title={t('app.terminalSettings.font', 'Font')}
         value={terminalFontLabel(fontStyle.font, t)}
-        navigates
+        picker
         onPress={onOpenFontPicker}
       />
       <TerminalTextSizeRow
@@ -134,7 +134,7 @@ export function terminalPointsLabel(px: number, t: Translate): string {
 }
 
 /** The size row: a slider whose drag previews each step and commits on release. */
-export function TerminalTextSizeRow({
+function TerminalTextSizeRow({
   px,
   value,
   onPreview,

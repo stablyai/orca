@@ -27,7 +27,10 @@ import {
   type WorktreeCardProps
 } from './worktree-card-model'
 import { getDeleteStateForWorktreeHost } from '../../workspace-actions/deletion/worktree-delete-state-host-match'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+import {
+  selectDrawsNewWorktreeCards,
+  selectDrawsWorktreeCardV2
+} from '@/store/appearance/worktree-card-style'
 
 // Non-hook helper so React Compiler does not treat `useAppStore.getState()` as a bare hook reference.
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
@@ -63,7 +66,9 @@ export function useWorktreeCardFoundation({
   const hasProjectGroups = useAppStore((s) => s.projectGroups.length > 0)
   // A one-line card is always the Compact card, which only the default style has.
   const drawsNewCards = useAppStore(selectDrawsNewWorktreeCards)
+  const drawsCardV2 = useAppStore(selectDrawsWorktreeCardV2)
   const newCardStyle = drawsNewCards && !compactLine
+  const newCardStyleV2 = drawsCardV2 && !compactLine
   const compactWorktreeCards = compactLine || settings?.compactWorktreeCards === true
   const cardDetails = useMemo(
     () => getWorktreeCardDetails(cardProps, { compactWorktreeCards, newCardStyle }),
@@ -246,6 +251,7 @@ export function useWorktreeCardFoundation({
     agentActivityDisplayMode,
     hasProjectGroups,
     newCardStyle,
+    newCardStyleV2,
     compactCards,
     cardDetails,
     handleEditIssue,

@@ -65,6 +65,7 @@ export function MobileCommitFailurePanel({ failure, action }: Props) {
         availability={action.availability}
         success={action.launchSuccess}
         error={action.launchError}
+        hostUpdate={action.hostUpdate}
         warning={action.launchWarning}
         undeliveredPrompt={action.undeliveredPrompt}
         opens={action.launchOpens}

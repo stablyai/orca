@@ -12,6 +12,8 @@ import type {
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { withLaunchModelArgs } from '../../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
 export type AgentPaneRestartRefusal =
@@ -52,7 +54,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       /** A chat's own restart resumes with the model it was launched with; account moves keep the recipe as is. */
       keepLaunchModel?: boolean
     },
-    stillCurrent: () => boolean | Promise<boolean> = () => true
+    stillCurrent: () => boolean | Promise<boolean> = () => true,
+    beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
     const pty = this.ptysById.get(ptyId)
     const recorded = this.paneOfPty(pty)
@@ -80,7 +83,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     try {
       // Resolved before the stop, so nothing after it can leave the pane without its agent.
       const { providerSession } = session
-      const resume = await this.resolveTerminalWorkspaceLaunchScope(`id:${pty.worktreeId}`)
+      const resume = await this.resolveTerminalWorkspaceLaunchScope(
+        `id:${physicalWorkspaceOf(pty.worktreeId)}`
+      )
         .then((workspace) =>
           providerSession
             ? this.resolveMobileSessionResumeCommand(workspace, {
@@ -157,6 +162,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       if (refusalBeforeStop) {
         return refuse(refusalBeforeStop)
       }
+      if (!beforeStop(current)) {
+        return refuse('busy')
+      }
       let stopped = false
       // Left as a slept pane is: its next view starts it afresh and resumes the conversation.
       const failedStart = async (): Promise<AgentPaneRestartResult> => {
@@ -193,7 +201,13 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         // The saved binding still names the stopped terminal, which the create would try to reattach.
         const released = await retireReplacedPaneBinding(this.store, {
           ptyId,
-          pane: { worktreeId: pty.worktreeId, tabId, leafId: pane.leafId, hostId: undefined }
+          pane: {
+            worktreeId: pty.worktreeId,
+            tabId,
+            leafId: pane.leafId,
+            // A teammate's pane is saved in their lists' partition.
+            hostId: personWorkspacePartition(pty.worktreeId) ?? undefined
+          }
         })
         if (!released) {
           // Another terminal or a close took the pane meanwhile: nothing is left to resume.

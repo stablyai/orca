@@ -15,7 +15,6 @@ import {
   onStructuredAgentSessionHostChanged
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { SlackMirror } from './slack-mirror'
-import { startThreadStatus } from './thread-status/thread-status-start'
 import { connectorAskerImages } from './connector-asker-images'
 import { postConnectorAction } from '../connector-cloud/connector-actions'
 import { cloudConversation } from '../../shared/connectors/connector-cloud-contract'
@@ -50,6 +49,8 @@ import {
   CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE,
   type ConnectorCloudFeature
 } from '../../shared/connector-cloud-features'
+import { ownsHostReadMarks } from '../bots/team-share/teammate-rules'
+import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
 
 /** The seam is local and subscribes to nothing until watched, so it lives for the process, built on first use. */
 export function installExternalConversations(
@@ -84,8 +85,8 @@ export function installExternalConversations(
   current(): ExternalConversationSeam | null
   /** Posts the owner's Orca-typed messages to their bot chats' Slack threads; lives with the seam. */
   slackMirror(): SlackMirror | null
-  /** A bot thread in this chat is no longer new, on every client. */
-  threadSeen(sessionId: string): void
+  /** A bot thread in this chat is no longer new, on every client; a teammate's read leaves it (rule 6). */
+  threadSeen(sessionId: string, reader: RpcCallerScope | undefined): void
 } {
   if (!store) {
     return { current: () => null, slackMirror: () => null, threadSeen: () => {} }
@@ -113,7 +114,7 @@ export function installExternalConversations(
         signal
       })
     let replyOutbox: ReturnType<typeof connectorReplyOutbox> | null = null
-    const lineDeps: Parameters<typeof leaveLines>[0] = {
+    const lines = leaveLines({
       store,
       cloud: () => runtime.getConnectorCloud?.() ?? null,
       ...(store.flushPendingOrThrowAsync
@@ -128,9 +129,8 @@ export function installExternalConversations(
               ?.deps.store.connectorReplies()
               ?.unsentAnswer(link.sessionId, link, turnId)) === true
         )
-    }
-    const lines = installLeaveLines(leaveLines(lineDeps))
-    startThreadStatus({ ...lineDeps, store }, () => seam)
+    })
+    installLeaveLines(lines)
     const restartCuts = heldTurnEnds(() => seam)
     seam = new ExternalConversationSeam({
       slackMirror: () => mirror,
@@ -220,8 +220,8 @@ export function installExternalConversations(
   return {
     current,
     slackMirror: () => (current(), mirror),
-    threadSeen: (sessionId) => {
-      if (markThreadSeen(store, sessionId)) {
+    threadSeen: (sessionId, reader) => {
+      if (ownsHostReadMarks(reader) && markThreadSeen(store, sessionId)) {
         runtime.onConversationLinked?.()
       }
     }

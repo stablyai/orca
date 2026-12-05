@@ -88,13 +88,20 @@ function parseClaudeAdd(tokens: readonly string[]): AgentMcpConfigEntry {
       return next
     }
     const values = (matches: (word: string) => boolean): string[] => {
-      const taken = [inline ?? tokens[index + 1]]
+      const first = inline ?? tokens[index + 1]
+      if (first === undefined) {
+        throw new McpAddCommandError('invalid')
+      }
       index += inline === undefined ? 2 : 1
+      if (inline !== undefined) {
+        return [first]
+      }
+      const taken = [first]
       while (index < tokens.length && matches(tokens[index]!)) {
         taken.push(tokens[index]!)
         index += 1
       }
-      return taken.filter((word): word is string => word !== undefined)
+      return taken
     }
     switch (flag) {
       case '-t':
@@ -134,7 +141,7 @@ function parseClaudeAdd(tokens: readonly string[]): AgentMcpConfigEntry {
   }
   const remote = transport === undefined ? URL_LIKE.test(target) : transport !== 'stdio'
   if (remote) {
-    if (args.length > 0) {
+    if (args.length > 0 || Object.keys(env).length > 0) {
       throw new McpAddCommandError('invalid')
     }
     return entry(name, {
@@ -142,6 +149,9 @@ function parseClaudeAdd(tokens: readonly string[]): AgentMcpConfigEntry {
       url: target,
       ...(Object.keys(headers).length > 0 ? { headers } : {})
     })
+  }
+  if (Object.keys(headers).length > 0) {
+    throw new McpAddCommandError('invalid')
   }
   return entry(name, {
     type: 'stdio',
@@ -156,8 +166,11 @@ function parseClaudeAddJson(tokens: readonly string[]): AgentMcpConfigEntry {
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index]!
     if (token === '-s' || token === '--scope') {
+      if (index + 1 >= tokens.length) {
+        throw new McpAddCommandError('invalid')
+      }
       index += 1
-    } else if (token === '--client-secret') {
+    } else if (token === '--client-secret' || token.startsWith('--client-secret=')) {
       throw new McpAddCommandError('unsupported')
     } else if (!token.startsWith('--scope=')) {
       positional.push(token)
@@ -166,7 +179,13 @@ function parseClaudeAddJson(tokens: readonly string[]): AgentMcpConfigEntry {
   const [name, json, ...rest] = positional
   const errors: ParseError[] = []
   const raw: unknown = json === undefined ? undefined : parseJsonc(json, errors)
-  if (rest.length > 0 || errors.length > 0 || typeof raw !== 'object' || raw === null) {
+  if (
+    rest.length > 0 ||
+    errors.length > 0 ||
+    typeof raw !== 'object' ||
+    raw === null ||
+    Array.isArray(raw)
+  ) {
     throw new McpAddCommandError('invalid')
   }
   return entry(name, Object.fromEntries(Object.entries(raw)))
@@ -199,7 +218,11 @@ function parseCodexAdd(tokens: readonly string[]): AgentMcpConfigEntry {
       const [key, item] = assignment(value())
       env[key] = item
     } else if (flag === '--url') {
-      url = value()
+      const next = value()
+      if (next === undefined) {
+        throw new McpAddCommandError('invalid')
+      }
+      url = next
     } else if (flag === '--bearer-token-env-var') {
       // The token comes from Codex's own environment, which Orca can't carry.
       throw new McpAddCommandError('unsupported')
@@ -209,7 +232,7 @@ function parseCodexAdd(tokens: readonly string[]): AgentMcpConfigEntry {
       throw new McpAddCommandError('invalid')
     }
   }
-  if (url === undefined) {
+  if (url === undefined || Object.keys(env).length > 0) {
     throw new McpAddCommandError('invalid')
   }
   return entry(name, { type: 'http', url })

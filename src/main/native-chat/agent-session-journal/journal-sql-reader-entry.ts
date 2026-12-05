@@ -15,6 +15,7 @@ import { journalDomainImportState } from './journal-domain-import-rows'
 import * as LegacySource from './database/journal-legacy-source'
 import { compareJournalLegacyChat } from './database/journal-legacy-compare'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
+import { settleJournalLazyOutputs } from './journal-stored-output'
 import { measureJournalReaderReply } from './journal-sql-reader-reply-limit'
 import * as ReplyCredit from './journal-sql-reader-reply-credit'
 
@@ -36,6 +37,8 @@ const conversions = new Map<number, JournalDomainImport['pages']>()
 const replyCredit = creditGrant(workerData.replyCredit)
 let requests = Promise.resolve()
 function reply(message: JournalSqlReaderReply): void {
+  // No getter crosses to main: anything still lazy is restored before it is measured.
+  settleJournalLazyOutputs(message)
   // An oversized reply fails its request instead of the receiving thread running out of memory.
   const { reply: limited, bytes } = measureJournalReaderReply(message)
   // Releases free other readers' state, so they never wait behind credit.

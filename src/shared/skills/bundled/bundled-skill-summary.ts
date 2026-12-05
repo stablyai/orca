@@ -10,6 +10,7 @@ import {
   type BundledSkillPlanEntry
 } from './bundled-skill-plan'
 import type { SkillInstallProviderId } from '../installation/skill-install-providers'
+import { bundledSkillOpPublished } from './bundled-skill-backup-refusal'
 import { bundledSkillLocation, type BundledSkillLocation } from './bundled-skill-locations'
 
 /** Ordered by precedence: a skill shows its highest state. */
@@ -314,7 +315,7 @@ export type BundledSkillResultSummary = {
   ok: boolean
   /** The CLI's exit code: 1 only when an op failed or found the disk changed. */
   exitCode: 0 | 1
-  /** Skills the run changed: "Updated N skills · M skipped". */
+  /** Skills with at least one published operation, including partial successes. */
   changedCount: number
   leftAloneCount: number
   skills: BundledSkillOutcomeSummary[]
@@ -328,8 +329,7 @@ export function summarizeBundledSkillOutcomes(
   return {
     ok,
     exitCode: ok ? 0 : 1,
-    changedCount: skills.filter((skill) => ['Updated', 'Installed', 'Linked'].includes(skill.text))
-      .length,
+    changedCount: result.skills.filter((skill) => skill.ops.some(bundledSkillOpPublished)).length,
     leftAloneCount: skills.filter((skill) => skill.leftAlone.length > 0).length,
     skills
   }

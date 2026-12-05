@@ -4,9 +4,11 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import {
+  activateAiVaultStructuredSession,
   openDesktopStructuredSession,
   structuredSessionOpenFeedbackText
 } from './activate-ai-vault-structured-session'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { showChatOpenUnavailable } from './chat-open-failure-toast'
 import { pairedServerTerminalFeedback } from './paired-server-open'
 import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
@@ -34,7 +36,7 @@ import type { OrchestrationCrewRow } from '../../../../../shared/orchestration/o
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { unreachableOpenFailure } from '../../../../../shared/agent-session/view/structured-session-open-failure-detail'
-import { agentMessageSavedName } from '../../../../../shared/agent-session/view/messages/agent-message-presentation'
+import { agentMessageShownName } from '../../../../../shared/agent-session/view/messages/agent-message-presentation'
 
 type Sender = AgentMessageSource['senders'][number]
 const opensInFlight = new Map<string, Promise<void>>()
@@ -57,8 +59,8 @@ export function openAgentMessageSender(
     target,
     dispatchId
   )
-  // A blank snapshot name names no one, so the unavailable toast keeps its "An agent" subject.
-  const label = name ?? agentMessageSavedName(sender) ?? undefined
+  // A blank snapshot name falls back to what the sender's address calls it.
+  const label = name ?? agentMessageShownName(sender) ?? undefined
   const reopen = () =>
     openAgentMessageSender(source, sender, chatWorktreeId, target, dispatchId, name)
   if (resolved.kind === 'located') {
@@ -275,12 +277,19 @@ export async function openOrchestrationCrewAgent(
       )
       return
     }
+    const session = { workspaceId: target.worktreeId, sessionId: target.sessionId }
+    const retry = () => openOrchestrationCrewAgent(row, host)
+    if (isBotGroupMemberSession(target.sessionId)) {
+      await activateAiVaultStructuredSession(
+        { structuredSession: session, agent: row.label },
+        { feedback, retry },
+        host
+      )
+      return
+    }
     const result = await openDesktopStructuredSession(
-      {
-        kind: 'history',
-        structuredSession: { workspaceId: target.worktreeId, sessionId: target.sessionId }
-      },
-      { target: host, feedback, retry: () => openOrchestrationCrewAgent(row, host) }
+      { kind: 'history', structuredSession: session },
+      { target: host, feedback, retry }
     )
     if (result.kind === 'terminal') {
       await focusTerminal(result.handle, terminalEnvironmentId(host, result), terminalFeedback)

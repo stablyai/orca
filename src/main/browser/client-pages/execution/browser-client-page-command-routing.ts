@@ -30,6 +30,7 @@ export type BrowserClientPageCommandRoute = {
   profileSwitches: BrowserClientProfileSwitches
   assertAvailable(): void
   createPage(event: BrowserClientHostCommandEvent, signal: AbortSignal): Promise<void>
+  restorePage(event: BrowserClientHostCommandEvent, signal: AbortSignal): void
   retirePage(browserPageId: string, pageHostGeneration: number): Promise<boolean>
   cleanupPage(
     page: BrowserClientRetainedPage,
@@ -82,7 +83,8 @@ export function routeBrowserClientPageCommand(
       }
       return reconcilePage(route, event, signal)
     case 'restorePage':
-      return reconcilePage(route, event, signal)
+      route.restorePage(event, signal)
+      return Promise.resolve()
   }
 }
 
@@ -98,14 +100,6 @@ function reconcilePage(
       failedPages: route.failedPages,
       routeWebContents: dependencies.routeWebContents,
       assertAvailable: route.assertAvailable,
-      createPage: route.createPage,
-      navigate: (command, commandSignal) =>
-        navigateBrowserClientPageCommand(
-          pages,
-          dependencies.routeWebContents,
-          command,
-          commandSignal
-        ),
       retirePage: route.retirePage,
       cleanupPage: (page, previousRendererPage) => route.cleanupPage(page, previousRendererPage)
     },

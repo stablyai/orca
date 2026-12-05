@@ -22,8 +22,13 @@ import type { MobileNativeChatInputLockStatus } from './composer/field/MobileNat
 import type { MobileNativeChatPendingItem } from './transcript/projection/mobile-native-chat-render-data'
 import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
 
+// unreachable: the host is out and nothing can wait for it, so the composer gives way to why.
 /** `agent-exited`: the pane's agent is gone, so Send would type into a bare shell. */
-export type MobileNativeChatInputLockReason = 'disconnected' | 'waiting' | 'agent-exited'
+export type MobileNativeChatInputLockReason =
+  | 'disconnected'
+  | 'unreachable'
+  | 'waiting'
+  | 'agent-exited'
 
 export type MobileNativeChatViewProps = MobileNativeChatSendProps &
   Omit<ComponentProps<typeof MobileNativeChatPromptCard>, 'answering' | 'requiresTerminal'> & {

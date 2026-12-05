@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
@@ -15,6 +15,25 @@ import {
 } from './ArtifactsPageStates'
 import { useArtifactPagination } from './useArtifactPagination'
 import { useArtifactDeletion } from './use-artifact-deletion'
+import { ArtifactLiveRegion } from './ArtifactLiveRegion'
+
+/** Why after a frame: the pressed control (pill ×, Clear, Delete, a deleted row) unmounts on commit and
+ * drops focus to body. Only then does focus move: to the Filters button, or to the page itself once the
+ * list and its Filters button are gone (the last row was deleted). Focus anywhere else is left alone. */
+function focusIfDropped(
+  filterButtonRef: React.RefObject<HTMLButtonElement | null>,
+  pageId: string
+) {
+  requestAnimationFrame(() => {
+    const active = document.activeElement
+    if (active && active !== document.body) {
+      return
+    }
+    const filterButton = filterButtonRef.current
+    const target = filterButton?.isConnected ? filterButton : document.getElementById(pageId)
+    target?.focus({ preventScroll: true })
+  })
+}
 
 export default function ArtifactsPage(): React.JSX.Element {
   const t = useTranslate()
@@ -49,13 +68,16 @@ export default function ArtifactsPage(): React.JSX.Element {
     removeArtifact,
     setError
   } = useArtifactPagination(authStatus, refreshAuth)
-  const { deletingSlugs, deleteArtifacts } = useArtifactDeletion({
+  const { deleteBusy, deletingSlugs, deleteArtifacts, deletedAnnouncement } = useArtifactDeletion({
     accountIdentity,
     refreshAuth,
     removeArtifact,
     setError
   })
   const clearSelectionRef = useRef<(() => boolean) | null>(null)
+  const filterButtonRef = useRef<HTMLButtonElement>(null)
+  const pageId = useId()
+  const restoreFocus = (): void => focusIfDropped(filterButtonRef, pageId)
   const selectedArtifact =
     selectedSlug === null
       ? null
@@ -116,7 +138,7 @@ export default function ArtifactsPage(): React.JSX.Element {
   ) : null
 
   return (
-    <RailPage as="main">
+    <RailPage as="main" id={pageId} tabIndex={-1} className="outline-none">
       <RailPageHeader
         title={t('auto.components.artifacts.ArtifactsPage.title', 'Artifacts')}
         count={artifactCount}
@@ -162,7 +184,10 @@ export default function ArtifactsPage(): React.JSX.Element {
       ) : (
         <ArtifactCollection
           artifacts={artifacts}
+          deleteBusy={deleteBusy}
           deletingSlugs={deletingSlugs}
+          filterButtonRef={filterButtonRef}
+          restoreFocus={restoreFocus}
           selectedSlug={selectedSlug}
           selectArtifact={setSelectedSlug}
           deleteArtifacts={deleteArtifacts}
@@ -174,10 +199,24 @@ export default function ArtifactsPage(): React.JSX.Element {
         />
       )}
 
+      {/* Page-level, not in the list: deleting the last artifact unmounts the list before this reads. */}
+      <ArtifactLiveRegion
+        message={
+          deletedAnnouncement
+            ? t('auto.components.artifacts.ArtifactsPage.deleted', '{{count}} artifacts deleted', {
+                count: deletedAnnouncement.count,
+                defaultValue_one: '{{count}} artifact deleted'
+              })
+            : ''
+        }
+        seq={deletedAnnouncement?.seq ?? 0}
+      />
       <ArtifactDetailDrawer
         item={selectedArtifact}
         deleting={selectedArtifact ? deletingSlugs.has(selectedArtifact.artifact.slug) : false}
+        deleteDisabled={deleteBusy}
         onClose={() => setSelectedSlug(null)}
+        onClosed={restoreFocus}
         onDelete={(target) => void deleteArtifacts([target])}
       />
     </RailPage>

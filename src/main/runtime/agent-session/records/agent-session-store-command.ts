@@ -77,7 +77,12 @@ export type AgentSessionStoreCommand =
     }
   | { kind: 'tabs-background-backfill'; sessionIds: readonly string[] }
   | { kind: 'permission-backfill'; fullAccess: ReadonlyMap<string, boolean> }
-  | ({ kind: 'forget-idle'; legacyTabIds: readonly string[] } & AgentSessionIdleForget)
+  | ({
+      kind: 'forget-idle'
+      legacyTabIds: readonly string[]
+      /** Holds no tab and isn't open in the background: the writer then never loads the tab index. */
+      tabless?: boolean
+    } & AgentSessionIdleForget)
   | ({ kind: 'forget-chat'; legacyTabIds: readonly string[] } & AgentSessionChatForget)
 
 export type AgentSessionStoreCommandResult<C extends AgentSessionStoreCommand> = C extends {
@@ -168,7 +173,11 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
     case 'permission-backfill':
       return { recordIds: [], missingPermission: true }
     case 'forget-idle':
-      return { recordIds: [command.sessionId], legacyRecordIds: command.legacyTabIds, tabs: true }
+      return {
+        recordIds: [command.sessionId],
+        legacyRecordIds: command.tabless === true ? [] : command.legacyTabIds,
+        tabs: command.tabless !== true
+      }
     case 'forget-chat':
       return {
         recordIds: [...command.sessionIds],

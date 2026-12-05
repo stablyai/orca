@@ -187,8 +187,12 @@ export function useNativeChatComposerSubmit(args: {
       }
       structuredTransport.onSubmitted?.()
       const isCurrent = structuredTransport.capturePresentation()
-      void threadGoal.setObjective(objective).then((accepted) => {
-        if (!accepted) {
+      void threadGoal.setObjective(objective).then((outcome) => {
+        // Goals stay off until the agent's config changes, so the kept draft goes out as a message next.
+        if (outcome === 'goalsDisabled') {
+          setEntered(false)
+        }
+        if (outcome !== 'accepted') {
           return
         }
         if (!clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted)) {

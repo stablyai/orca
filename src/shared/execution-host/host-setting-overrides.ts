@@ -88,11 +88,9 @@ export function getHostDisplayLabelOverrides(
     return EMPTY_HOST_DISPLAY_LABEL_OVERRIDES
   }
   let result: Map<ExecutionHostId, string> | undefined
-  for (const hostId in hostOverrides) {
-    if (!Object.hasOwn(hostOverrides, hostId)) {
-      continue
-    }
-    const label = normalize(hostOverrides[hostId as ExecutionHostId]?.displayLabel)
+  // Not Object.hasOwn: this module reaches the phone page's startup scripts, held to iOS 15.1.
+  for (const [hostId, override] of Object.entries(hostOverrides)) {
+    const label = normalize(override?.displayLabel)
     if (label) {
       ;(result ??= new Map<ExecutionHostId, string>()).set(hostId as ExecutionHostId, label)
     }

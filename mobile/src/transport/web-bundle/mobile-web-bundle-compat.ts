@@ -10,6 +10,8 @@ export const MOBILE_WEB_PAGE_VERSION_OPENS_TARGETS = 3
 // The first page that draws a desktop's This-device browser tabs instead of streaming them.
 export const MOBILE_WEB_PAGE_VERSION_SHOWS_CLIENT_HOST_ROWS = 4
 
+export const MOBILE_WEB_PAGE_VERSION_DECODES_ACCOUNT_USAGE_UPDATES = 5
+
 // Widen supported schemas only with a shell release; the writer’s current schema may be newer than this shell.
 export const SUPPORTED_MOBILE_WEB_BUNDLE_SCHEMA_VERSIONS = [1] as const
 

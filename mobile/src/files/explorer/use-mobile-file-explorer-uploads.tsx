@@ -5,7 +5,7 @@ import { STAGED_FILE_UPLOAD_RUNTIME_CAPABILITY } from '../../../../src/shared/fi
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { ActionSheetContent } from '../../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import {
   MOBILE_PICKED_FILE_MAX_BYTES,
@@ -106,6 +106,7 @@ export function useMobileFileExplorerUploads(args: {
               return next
             })
           }
+          triggerSelection()
           enqueueUploads({
             scope,
             client,
@@ -131,7 +132,6 @@ export function useMobileFileExplorerUploads(args: {
                 )
                 return
               }
-              triggerSuccess()
               showToast(
                 t('files.fileExplorerUpload.uploaded', 'Uploaded {{count}} files to {{folder}}', {
                   count: uploaded,

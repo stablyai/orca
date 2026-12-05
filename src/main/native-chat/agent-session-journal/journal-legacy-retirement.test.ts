@@ -1,4 +1,4 @@
-import { existsSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import { journalDomainImportState } from './journal-domain-import-rows'
@@ -15,6 +15,7 @@ import {
 import { JournalLegacyIneligibleError } from './journal-legacy-retention-error'
 import { setLegacyJournalRetirementHost } from './journal-legacy-retirement-outcome'
 import { readLegacyProofSessions } from './journal-legacy-content-proof'
+import { removeLeftoverLegacyCompanions } from './journal-legacy-retirement-files'
 
 function rename(filename: string, sessionId: string, name: string) {
   const db = new Database(filename)
@@ -704,4 +705,90 @@ it('converts nothing for the proof or its copies below the disk floor, and both 
     expect(companions(copy.filename).length > 0).toBe(!converted)
     expect(String(copy.errors.at(-1) ?? '')).toContain(converted ? '' : 'deferred for storage')
   }
+})
+
+it('a kill switch that lands after the lock is taken keeps the original', async () => {
+  const { filename, launch, errors } = await profile()
+  let admitted = true
+  const lock = async (name: string) => {
+    // The rollout block turns deletion off while the delete is being prepared.
+    admitted = false
+    return fakeLease(name)
+  }
+  await launch('1.0.1', true, lock, undefined, () => admitted).run()
+
+  expect(errors).toEqual([])
+  expect(existsSync(filename)).toBe(true)
+})
+
+it('a kill switch that lands after companion lstat keeps the leftover WAL and SHM', async () => {
+  const { filename } = await profile()
+  unlinkSync(filename)
+  writeFileSync(`${filename}-wal`, '')
+  writeFileSync(`${filename}-shm`, 'index')
+  let admitted = true
+
+  await removeLeftoverLegacyCompanions(filename, undefined, () => {
+    admitted = false
+    return admitted
+  })
+
+  expect(companions(filename)).toEqual([`${filename}-wal`, `${filename}-shm`])
+})
+
+it('a launch whose cohort kept the original deletes it once the rollout block admits it', async () => {
+  const { filename, launch, errors } = await profile()
+  let admitted = false
+  const retirement = launch('1.0.1', true, undefined, undefined, () => admitted)
+  await retirement.run()
+  expect(existsSync(filename)).toBe(true)
+
+  admitted = true
+  await retirement.run()
+  expect(errors).toEqual([])
+  expect(existsSync(filename)).toBe(false)
+})
+
+it('a launch admitted mid-run waits for an idle boundary before deleting a kept original', async () => {
+  const { filename, launch } = await profile()
+  let admitted = false
+  let idle = true
+  let boundaryCalls = 0
+  const retirement = launch(
+    '1.0.1',
+    true,
+    undefined,
+    undefined,
+    () => admitted,
+    async () => {
+      boundaryCalls++
+      return idle
+    }
+  )
+  await retirement.run()
+  expect(existsSync(filename)).toBe(true)
+  const callsAfterHold = boundaryCalls
+
+  idle = false
+  admitted = true
+  await retirement.run()
+  expect(boundaryCalls).toBeGreaterThan(callsAfterHold)
+  expect(existsSync(filename)).toBe(true)
+})
+
+it('a launch that deferred leftover companions while deletion was off removes them once admitted', async () => {
+  const { filename, launch, errors } = await profile()
+  unlinkSync(filename)
+  writeFileSync(`${filename}-wal`, '')
+  writeFileSync(`${filename}-shm`, 'index')
+  let admitted = false
+  const retirement = launch('1.0.1', true, undefined, undefined, () => admitted)
+
+  await retirement.run()
+  expect(companions(filename)).toEqual([`${filename}-wal`, `${filename}-shm`])
+
+  admitted = true
+  await retirement.run()
+  expect(errors).toEqual([])
+  expect(companions(filename)).toEqual([])
 })
