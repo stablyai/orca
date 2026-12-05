@@ -387,7 +387,8 @@ describe('claude profile removal and inspection', () => {
         return {
           status: 'measured' as const,
           ownHistoryBytes: 10,
-          ownHistoryFileCount: 1
+          ownHistoryFileCount: 1,
+          profileHomePath: '/tmp/home'
         }
       })
     }
