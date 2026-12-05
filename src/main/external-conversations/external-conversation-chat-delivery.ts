@@ -217,19 +217,21 @@ export class ChatDeliveries {
         this.sending.delete(chat.sessionId)
       }
     })
+    const ranNoTurn = 'ranNoTurn' in outcome
+    const ack: Delivery = ranNoTurn ? { outcome: 'accepted' } : outcome
     if (!current()) {
-      return outcome
+      return ack
     }
     // Only a committed send's turn is the delivery's. A bot's title reads what its asker wrote.
-    if (outcome.outcome === 'refused') {
+    if (outcome.outcome === 'refused' || ranNoTurn) {
       if (sent) {
         this.unadmit(chat.sessionId, sent)
       }
-    } else {
-      // Marked first, so a turn the link joins is the delivery's.
-      this.delivered.add(chat.sessionId)
-      this.link(key, chat, delivery.asker?.text ?? delivery.text, delivery.asker)
+      return ack
     }
-    return outcome
+    // Marked first, so a turn the link joins is the delivery's.
+    this.delivered.add(chat.sessionId)
+    this.link(key, chat, delivery.asker?.text ?? delivery.text, delivery.asker)
+    return ack
   }
 }

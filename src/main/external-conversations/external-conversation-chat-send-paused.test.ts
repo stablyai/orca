@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
+import { ChatDeliveries } from './external-conversation-chat-delivery'
 import { deliverToChat } from './external-conversation-chat-send'
 
 vi.mock('../runtime/orchestration/turn-delivery/send-agent-turn', () => ({
@@ -48,7 +49,30 @@ const deliver = (source: string, outboxed: boolean) =>
   })
 
 it('accepts a paused Slack delivery whose outbox row tells it, with no refusal or failure', async () => {
-  expect(await deliver('slack', true)).toEqual({ outcome: 'accepted' })
+  expect(await deliver('slack', true)).toEqual({ outcome: 'accepted', ranNoTurn: true })
+})
+
+// The ACK accepts, yet no turn comes: the chat keeps no delivery mark, so a later local turn (the
+// card's Retry, a message typed in Orca) is never told to the thread as this delivery's answer.
+it('keeps no delivery mark for a paused delivery it accepted', async () => {
+  const link = vi.fn()
+  const deliveries = new ChatDeliveries(link)
+  const chats = { current: () => chat, ensure: async () => chat, onChanged: () => () => {} }
+  const sent = await deliveries.deliver(
+    chats,
+    { source: 'slack', externalId: 'T1:C1:1.2:UBOT' },
+    { worktreeId: 'home', sessionId: 'chat-1', agent: 'antigravity' },
+    {
+      text: 'fix it',
+      deliveryId: 'd1',
+      reply: { account: 'account-a' },
+      signal: new AbortController().signal
+    }
+  )
+  expect(sent).toEqual({ outcome: 'accepted' })
+  expect(deliveries.pending('chat-1')).toBe(false)
+  expect(deliveries.origin('chat-1', null)).toBe('local')
+  expect(link).not.toHaveBeenCalled()
 })
 
 it('still refuses one with no outbox row, and never with model_unavailable', async () => {

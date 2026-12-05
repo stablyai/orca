@@ -20,6 +20,10 @@ import {
 import { callerFor, type ConversationChat } from './external-conversation-chat'
 import { refused, type ConnectorMessage, type Delivery } from './external-conversation-types'
 
+/** Accepted with no turn to come (paused before it reached the agent): its outbox row tells the
+ *  thread, so the chat keeps no delivery mark that a later local turn would answer under. */
+export type PausedDelivery = { outcome: 'accepted'; ranNoTurn: true }
+
 /** Sent as a person's message would be: a busy chat takes it into the running turn. A bot's is
  *  labelled with who asked, where and what came before; the chat shows the message alone. Its
  *  conversation's messages that failed to start go first, in the same turn
@@ -35,7 +39,7 @@ export async function deliverToChat(
     deliveryId?: string
     images?: readonly string[]
   }
-): Promise<Delivery> {
+): Promise<Delivery | PausedDelivery> {
   if (!chat) {
     return refused('agent_not_reachable')
   }
@@ -91,7 +95,7 @@ export async function deliverToChat(
           delivery.deliveryId &&
           answersThroughOutbox(link.source)
         ) {
-          return { outcome: 'accepted' }
+          return { outcome: 'accepted', ranNoTurn: true }
         }
         // Why the agent couldn't take it (signed out, not installed…), or that a person's Stop did.
         return await rejectedSendRefusal(
