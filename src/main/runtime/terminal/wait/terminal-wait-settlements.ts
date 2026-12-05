@@ -31,12 +31,8 @@ import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/deliver
 const DIALOG_HOLD_RECHECK_MS = 2000
 type Reserved = DeferredReservedTypesByMailbox
 export type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
-const CORROBORATED_HOLDS: ReadonlySet<MailboxDeliveryHold['kind']> = new Set([
-  'prompt',
-  'draft',
-  'blocked',
-  'overlay'
-])
+type HoldKind = MailboxDeliveryHold['kind']
+const CORROBORATED_HOLDS: ReadonlySet<HoldKind> = new Set(['prompt', 'draft', 'blocked', 'overlay'])
 
 export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
   private readonly deliveryRecheckReservedByPtyId = new Map<string, Reserved | undefined>()
@@ -303,7 +299,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       facts: this.terminalRunFacts,
       state: this.readWholeScreenModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
-      agent: this.getPaneTerminalAgent(ptyId)
+      agent: this.getPaneTerminalAgent(ptyId),
+      providerHasDraft: this.providerScreenHasComposerDraft(ptyId)
     })
   }
 

@@ -40,6 +40,9 @@ export function createSessionOutputPipeline(
     ...(opts.ownerBackend ? { ownerBackend: opts.ownerBackend } : {}),
     readForegroundGroup: subprocess.readForegroundGroup,
     write: (data) => subprocess.write(data),
+    ...(subprocess.fencedWrite
+      ? { fencedWrite: (fgPgid: number, data: string) => subprocess.fencedWrite?.(fgPgid, data) }
+      : {}),
     onEmission: (emission) => recoveryBarrier.accept(emission)
   })
   return { output, recoveryBarrier, startupIngress }

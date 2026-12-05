@@ -3,9 +3,11 @@ import { basename } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { JobTerminationOutcome } from '../../windows/windows-pty-job'
 import {
+  invokeListenerSafely as invokeSafely,
   isRecord,
   parseInspectResult,
   parsePositiveIntArray,
+  type BufferedPtyEvent,
   type RustPtyInspectResult
 } from './rust-pty-wire'
 
@@ -20,20 +22,10 @@ export type RustPtyBridgeTransport = {
   unregisterHandle: (ptyId: number) => void
 }
 
-function invokeSafely<T>(listeners: Iterable<(arg: T) => void>, arg: T): void {
-  for (const listener of Array.from(listeners)) {
-    try {
-      listener(arg)
-    } catch (error) {
-      console.error('[rust-pty-host] PTY listener threw:', error)
-    }
-  }
-}
-
 export class RustPtyHandle implements pty.IPty {
   readonly isRustPtyHost = true
   readonly processNameIsSpawnFile = true
-  readonly usesSystemConpty = process.platform === 'win32'
+  readonly usesSystemConpty: boolean
   readonly handleId: number
   readonly pid: number
   readonly ptsName: string | undefined
@@ -43,6 +35,7 @@ export class RustPtyHandle implements pty.IPty {
   _writable = true
 
   private processName: string
+  private lastFgPgid: number | null = null
   private readonly hasJob: boolean
   private readonly transport: RustPtyBridgeTransport
   private readonly decoder = new StringDecoder('utf8')
@@ -51,6 +44,7 @@ export class RustPtyHandle implements pty.IPty {
   private readonly closeListeners = new Set<() => void>()
   private readonly errorListeners = new Set<(error?: unknown) => void>()
   private exited = false
+  private exitEvent: { exitCode: number; signal?: number } | null = null
   private disposed = false
   private hostLost = false
 
@@ -62,6 +56,7 @@ export class RustPtyHandle implements pty.IPty {
     shellPath: string
     ptsName?: string
     hasJob?: boolean
+    usesSystemConpty?: boolean
     transport: RustPtyBridgeTransport
   }) {
     this.handleId = params.handleId
@@ -71,6 +66,7 @@ export class RustPtyHandle implements pty.IPty {
     this.processName = basename(params.shellPath) || params.shellPath
     this.ptsName = params.ptsName
     this.hasJob = params.hasJob === true
+    this.usesSystemConpty = params.usesSystemConpty ?? process.platform === 'win32'
     this.transport = params.transport
   }
 
@@ -88,6 +84,20 @@ export class RustPtyHandle implements pty.IPty {
   }
 
   readonly onExit: pty.IEvent<{ exitCode: number; signal?: number }> = (listener) => {
+    if (this.exitEvent && !this.disposed) {
+      const event = this.exitEvent
+      let subscriptionDisposed = false
+      queueMicrotask(() => {
+        if (!subscriptionDisposed && !this.disposed) {
+          invokeSafely([listener], event)
+        }
+      })
+      return {
+        dispose: () => {
+          subscriptionDisposed = true
+        }
+      }
+    }
     this.exitListeners.add(listener)
     return { dispose: () => this.exitListeners.delete(listener) }
   }
@@ -139,7 +149,7 @@ export class RustPtyHandle implements pty.IPty {
   }
 
   clear(): void {
-    if (!this.exited && !this.disposed) {
+    if (!this.exited && !this.disposed && process.platform === 'win32' && !this.usesSystemConpty) {
       this.transport.sendControl({ op: 'clear', ptyId: this.handleId })
     }
   }
@@ -166,17 +176,19 @@ export class RustPtyHandle implements pty.IPty {
     }
     this.disposed = true
     this._writable = false
+    this.lastFgPgid = null
     this.transport.sendControl({ op: 'dispose', ptyId: this.handleId })
     this.transport.unregisterHandle(this.handleId)
     this.clearListeners()
   }
 
   /**
-   * Synchronous foreground-group reads stay undefined so sync callers never act on a stale
-   * cached PGID; async callers use `getForegroundProcessGroupAsync()` for live kernel `tcgetpgrp`.
+   * Returns the foreground PGID sampled by the Rust reader alongside the most recent output frame
+   * (used synchronously by startup query asker-tracking and fenced writes); async idle checks use
+   * `getForegroundProcessGroupAsync()` for a fresh kernel `tcgetpgrp` round-trip.
    */
   getForegroundProcessGroup(): number | null | undefined {
-    return undefined
+    return process.platform === 'win32' ? undefined : this.lastFgPgid
   }
 
   /** Live kernel `tcgetpgrp(master_fd)` query over the stdio bridge for coherent idle checks. */
@@ -191,8 +203,8 @@ export class RustPtyHandle implements pty.IPty {
     return typeof info.fgPgid === 'number' && info.fgPgid > 0 ? info.fgPgid : null
   }
 
-  /** Windows per-PTY Job Object termination hook (`SelfOwnedPty`). */
-  terminateOwnedTree(): JobTerminationOutcome {
+  /** Windows per-PTY Job Object termination hook (`SelfOwnedPty`), awaiting actual bridge verdict. */
+  async terminateOwnedTree(): Promise<JobTerminationOutcome> {
     if (
       process.platform !== 'win32' ||
       !this.hasJob ||
@@ -202,8 +214,15 @@ export class RustPtyHandle implements pty.IPty {
     ) {
       return 'unavailable'
     }
-    this.transport.sendControl({ op: 'terminateJob', ptyId: this.handleId })
-    return 'terminated'
+    try {
+      const raw = await this.transport.callControl(
+        { op: 'terminateJob', ptyId: this.handleId, shellPid: this.pid },
+        2_000
+      )
+      return isRecord(raw) && raw.terminated === true ? 'terminated' : 'unavailable'
+    } catch {
+      return 'unavailable'
+    }
   }
 
   /** Never fabricate sync Windows job membership; async callers use `listOwnedProcessIdsAsync()`. */
@@ -242,6 +261,8 @@ export class RustPtyHandle implements pty.IPty {
       if (result.foregroundProcess) {
         this.processName = result.foregroundProcess
       }
+      this.lastFgPgid =
+        typeof result.fgPgid === 'number' && result.fgPgid > 0 ? result.fgPgid : null
       return result
     } catch {
       return null
@@ -249,9 +270,23 @@ export class RustPtyHandle implements pty.IPty {
   }
 
   /** @internal */
-  handleData(_fgPgid: number, bytes: Buffer): void {
+  deliverBufferedEvent(event: BufferedPtyEvent): void {
+    if (event.type === 'data') {
+      this.handleData(event.fgPgid, event.data)
+    } else if (event.type === 'inputClosed') {
+      this.handleInputClosed(event.reason)
+    } else {
+      this.handleExit(event.exitCode, event.signal)
+    }
+  }
+
+  /** @internal */
+  handleData(fgPgid: number, bytes: Buffer): void {
     if (this.disposed) {
       return
+    }
+    if (process.platform !== 'win32') {
+      this.lastFgPgid = fgPgid > 0 ? fgPgid : null
     }
     const text = this.decoder.write(bytes)
     if (text.length > 0) {
@@ -261,7 +296,7 @@ export class RustPtyHandle implements pty.IPty {
 
   /** @internal */
   handleInputClosed(reason: string): void {
-    if (this.disposed || this.exited) {
+    if (this.disposed || this.exited || reason === 'write_queue_overflow') {
       return
     }
     this._writable = false
@@ -285,6 +320,7 @@ export class RustPtyHandle implements pty.IPty {
     }
     this.exited = true
     this._writable = false
+    this.lastFgPgid = null
     const tail = this.decoder.end()
     if (tail.length > 0 && !this.disposed) {
       invokeSafely(this.dataListeners, tail)
@@ -292,6 +328,7 @@ export class RustPtyHandle implements pty.IPty {
     this.transport.unregisterHandle(this.handleId)
     if (!this.disposed) {
       const event = signal !== undefined ? { exitCode, signal } : { exitCode }
+      this.exitEvent = event
       invokeSafely(this.exitListeners, event)
       this.clearListeners()
     }

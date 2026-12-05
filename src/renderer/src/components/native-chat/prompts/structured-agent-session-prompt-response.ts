@@ -28,7 +28,11 @@ export async function respondToStructuredAgentSessionPrompt({
   let fields: Record<string, unknown>
   if (response.kind === 'option') {
     fields = { ...promptTarget, optionId: response.optionId }
-  } else if (await supportsStructuredAgentSessionQuestionAnswers(action.target)) {
+  } else if (
+    // Files were offered only by a host that takes them, so a failed probe must not drop them.
+    answers.some((answer) => answer.attachments?.length) ||
+    (await supportsStructuredAgentSessionQuestionAnswers(action.target))
+  ) {
     // Negotiated before mutate fingerprints the call: older hosts reject the strict field.
     fields = { ...promptTarget, answers }
   } else {
