@@ -135,7 +135,7 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
     }
     const listed = blank ? null : parseListItem(line.text)
     // A new list may break into a paragraph only with a non-empty item, numbered 1 when ordered.
-    const item =
+    const item: ListItem | null =
       listed &&
       paragraph &&
       !items.some((open) => open.width === listed.width) &&

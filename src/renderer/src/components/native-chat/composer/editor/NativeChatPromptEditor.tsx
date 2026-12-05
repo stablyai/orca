@@ -334,9 +334,7 @@ function NativePromptEditor({
             focus: () => focusMountedNativeChatEditor(editor),
             contains: (node) => mountedEditorView(editor)?.dom.contains(node) === true,
             isCaretOnVisualEdge: (edge) => nativeChatCaretOnVisualEdge(editor, edge),
-            select: () => {
-              editor.commands.selectAll()
-            },
+            select: () => editor.commands.selectAll(),
             setSelectionRange: (from, to) => {
               const { doc } = editor.state
               editor.commands.setTextSelection({
