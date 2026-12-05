@@ -19,8 +19,8 @@ export type OwnerServerRuntime = RemoteOwnedRuntime
 
 // Short: a sleeping server only leaves the row as this Orca recorded it.
 const OWNER_READ_TIMEOUT_MS = 5_000
-// An older server names only the follow-up that took over its terminal, one hop per read; a chain
-// longer than this stays at the last one reached until that server names its newest follow-up.
+// The newest follow-up can change while it is read, and an older server names only the follow-up
+// that took over its terminal, one hop per read; past this many hops the read stays at the last one.
 const MAX_FOLLOW_UPS = 8
 
 const ServerWorkerShow = lazyZodSchema(() =>
@@ -69,12 +69,15 @@ const SERVER_SETTLED: Record<string, OrchestrationSessionWorkerState> = {
 }
 
 /** The open link of the Run a server-owned Dispatch belongs to; a follow-up this Orca never
- *  recorded is found by the workspace it shares with the work it continues. */
+ *  recorded keeps the Run it was read through, else is found by the workspace it shares. */
 export function ownerServerLinkOf(
   runtime: Pick<OwnerServerRuntime, 'getOrchestrationDb'>,
-  worker: Pick<BotWorkWorker, 'dispatchId' | 'host' | 'worktreeId'>
+  worker: Pick<BotWorkWorker, 'dispatchId' | 'host' | 'worktreeId' | 'ownerConversationId'>
 ): RemoteRunLinkRow | undefined {
   const db = runtime.getOrchestrationDb()
+  if (worker.ownerConversationId) {
+    return getOpenRemoteRunLink(db, worker.ownerConversationId)
+  }
   const record =
     getRemoteDispatch(db, worker.dispatchId) ??
     (worker.worktreeId
@@ -120,21 +123,18 @@ export async function readWorkerOnOwningServer(
   try {
     let dispatchId = worker.dispatchId
     let show = await showOnServer(runtime, link, dispatchId)
-    if (show.newestFollowUp !== undefined) {
-      // The server names the lineage's newest follow-up, whatever process each one ran in.
-      if (show.newestFollowUp && show.newestFollowUp !== dispatchId) {
-        dispatchId = show.newestFollowUp
-        show = await showOnServer(runtime, link, dispatchId)
+    // The server names the lineage's newest follow-up, whatever process each one ran in, and each
+    // answer is checked again in case a newer one started meanwhile; an older server names only
+    // the follow-up that took its terminal over.
+    const nextOf = (answer: typeof show) =>
+      answer.newestFollowUp !== undefined ? answer.newestFollowUp : answer.handedOnTo
+    for (let hop = 0; hop < MAX_FOLLOW_UPS; hop++) {
+      const next = nextOf(show)
+      if (!next || next === dispatchId) {
+        break
       }
-    } else {
-      for (
-        let hop = 0;
-        hop < MAX_FOLLOW_UPS && show.handedOnTo && show.handedOnTo !== dispatchId;
-        hop++
-      ) {
-        dispatchId = show.handedOnTo
-        show = await showOnServer(runtime, link, dispatchId)
-      }
+      dispatchId = next
+      show = await showOnServer(runtime, link, dispatchId)
     }
     const settled = show.worker ? SERVER_SETTLED[show.worker.state] : undefined
     const settledAt =
@@ -142,6 +142,7 @@ export async function readWorkerOnOwningServer(
     return {
       ...worker,
       dispatchId,
+      ownerConversationId: link.conversation_id,
       state: settled ?? worker.state,
       stopped: settled === 'stopped' || worker.stopped,
       worktreeId: show.worker?.worktreeId ?? worker.worktreeId,

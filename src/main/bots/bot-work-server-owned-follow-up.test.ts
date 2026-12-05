@@ -266,4 +266,86 @@ describe('a bot work row for a worker a paired server runs', () => {
     })
     expect(methods).toEqual(['worktree.show', 'hostedReview.forBranch'])
   })
+  it('follows a follow-up that starts while the lineage is read', async () => {
+    const first = startOnServer(TASK, 'repo::/first')
+    importQueue()
+    settleOnServer(first)
+    const followUp = startOnServer('task_followup0001', 'repo::/first', first)
+    const record = (await readServerOwnedWorkers(runtime(), [first])).get(first)!
+
+    let newer: string | undefined
+    const asked: string[] = []
+    const owner: OwnerServerRuntime = {
+      ...runtime(),
+      readMachineName: () => 'home',
+      getRuntimeId: () => 'runtime_home',
+      notifyMessageArrived: () => undefined,
+      callOrchestrationWorkerServer: async (_environment, _method, params) => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker-show's params are always { dispatch }.
+        const dispatch = (params as { dispatch: string }).dispatch
+        asked.push(dispatch)
+        // A newer follow-up starts between the first and the second read.
+        if (dispatch === followUp && !newer) {
+          settleOnServer(followUp)
+          newer = startOnServer('task_followup0002', 'repo::/first', followUp)
+        }
+        const worker = server.getWorkerDispatch(dispatch)!
+        return {
+          worker: { state: worker.state, worktreeId: worker.worktree_id },
+          handedOnTo: null,
+          newestFollowUp: newestFollowUpOf(server, dispatch)
+        }
+      }
+    }
+    const read = await readWorkerOnOwningServer(owner, record)
+    expect(asked).toEqual([first, followUp, newer])
+    expect(read).toMatchObject({ dispatchId: newer, state: 'working', settledAt: null })
+  })
+
+  it("reads a follow-up's workspace through the Run it was read through", async () => {
+    const insert = home.db.prepare(
+      `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status, worktree_id)
+       VALUES (?, ?, ?, 'env_server', ?, 'dispatched', 'repo::/shared')`
+    )
+    insert.run('ctx_runa00000001', link.conversation_id, link.run_id, TASK)
+    // Another Run's newer record of the same workspace, its link closed.
+    const other = openRemoteRunLink(
+      home,
+      home.createRun({ objective: 'p', coordinatorHandle: null, coordinatorPaneKey: null }).id,
+      SERVER
+    )
+    insert.run('ctx_runb00000001', other.conversation_id, other.run_id, 'task_otherlink001')
+    closeRemoteRunLink(home, other.conversation_id, 'reset')
+
+    const owner: OwnerServerRuntime = {
+      ...runtime(),
+      readMachineName: () => 'home',
+      getRuntimeId: () => 'runtime_home',
+      notifyMessageArrived: () => undefined,
+      callOrchestrationWorkerServer: async (_environment, method) => {
+        if (method === 'orchestration.workerShow') {
+          return {
+            worker: { state: 'ready', worktreeId: 'repo::/shared' },
+            newestFollowUp: 'ctx_followup0001'
+          }
+        }
+        return method === 'worktree.show'
+          ? { worktree: { displayName: 'report', branch: 'report', head: 'abc123' } }
+          : null
+      }
+    }
+    const worker = {
+      dispatchId: 'ctx_runa00000001',
+      host: 'env_server',
+      worktreeId: 'repo::/shared',
+      state: 'working'
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reads use only these fields.
+    } as BotWorkWorker
+    const read = await readWorkerOnOwningServer(owner, worker)
+    expect(read).toMatchObject({ dispatchId: 'ctx_followup0001' })
+    expect(await readRemoteWorkspace(owner, read!, new Map())).toMatchObject({
+      name: 'report',
+      head: 'abc123'
+    })
+  })
 })
