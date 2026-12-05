@@ -4,6 +4,7 @@ import { spacing } from '../theme/mobile-theme'
 import { useMobileColorScheme, useMobileColors } from '../theme/use-mobile-color-scheme'
 import { SectionHeader } from '../components/list/ListGroup'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultBookmarkKey } from '../../../src/shared/ai-vault/bookmarks/ai-vault-bookmarks'
 import type { MobileAgentHistorySection } from './agent-history-sections'
 import type {
   MobileAgentHistoryCard,
@@ -22,6 +23,7 @@ type Props = {
   onResume?: (session: AiVaultSession) => void | Promise<void>
   primaryAction?: 'resume' | 'handoff'
   onLongPress?: (session: AiVaultSession) => void
+  bookmarkKeys: ReadonlySet<string>
   onRefresh: () => void
   /** Clears the bottom search bar floating over the list. */
   bottomPadding?: number
@@ -36,6 +38,7 @@ export function MobileAgentSessionHistoryList({
   onResume,
   primaryAction,
   onLongPress,
+  bookmarkKeys,
   onRefresh,
   bottomPadding = 0
 }: Props) {
@@ -43,18 +46,23 @@ export function MobileAgentSessionHistoryList({
   const colorScheme = useMobileColorScheme()
 
   const renderItem = useCallback(
-    ({ item }: { item: MobileAgentHistoryCard }) => (
-      <AgentHistorySessionRow
-        card={item}
-        session={sessionsById.get(item.id) ?? null}
-        showCurrentWorktreeBadge={showCurrentWorktreeBadges}
-        resumeActionState={resumeActionStateBySessionId?.get(item.id)}
-        onResume={onResume}
-        primaryAction={primaryAction}
-        onLongPress={onLongPress}
-      />
-    ),
+    ({ item }: { item: MobileAgentHistoryCard }) => {
+      const session = sessionsById.get(item.id) ?? null
+      return (
+        <AgentHistorySessionRow
+          card={item}
+          session={session}
+          showCurrentWorktreeBadge={showCurrentWorktreeBadges}
+          resumeActionState={resumeActionStateBySessionId?.get(item.id)}
+          onResume={onResume}
+          primaryAction={primaryAction}
+          onLongPress={onLongPress}
+          bookmarked={session !== null && bookmarkKeys.has(aiVaultBookmarkKey(session))}
+        />
+      )
+    },
     [
+      bookmarkKeys,
       onLongPress,
       primaryAction,
       onResume,

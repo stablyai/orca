@@ -7,18 +7,25 @@ import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { connectionRetryAction } from '../transport/connection/connection-retry-action'
-import type {
-  AiVaultScanIssue,
-  AiVaultScope,
-  AiVaultSession
+import {
+  AI_VAULT_SCOPE_PATHS_MAX_COUNT,
+  type AiVaultScanIssue,
+  type AiVaultSession
 } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import {
+  aiVaultBookmarkScanScope,
+  type AiVaultBookmark
+} from '../../../src/shared/ai-vault/bookmarks/ai-vault-bookmarks'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { defineHostQuery, readHostQueryLive, useHostQuery } from '../query/host-query'
 import { hostScreenState } from '../query/host-query-screen-state'
 import {
   deriveMobileAiVaultScopePaths,
+  historyInputKey,
   mobileAiVaultScanScopeArgs,
+  type HistoryInput,
+  type MobileAgentHistoryScope,
   type MobileAiVaultProjectSetup
 } from './agent-history-scope-paths'
 import {
@@ -66,11 +73,16 @@ type AgentHistoryRead =
       associationRevision: number
     }
 
-type ScanScope = { scopeFilterPaths: string[]; activeWorktreePath: string | null }
+type ScanScope = {
+  scopeFilterPaths: string[]
+  activeWorktreePath: string | null
+  /** Bookmarks only: the bookmarked folders cover every bookmark, so the host scans them alone. */
+  bookmarksScopeOnly: boolean
+}
 
 async function readAgentHistory(
   client: RpcClient,
-  scope: AiVaultScope,
+  scope: MobileAgentHistoryScope,
   scan: ScanScope,
   force: boolean,
   associationRevision: number
@@ -90,7 +102,7 @@ async function readAgentHistory(
     includeAntigravityIdeSessions: true,
     force,
     // From the query's own scope key, so rows cached under Workspace are always Workspace-only ones.
-    ...mobileAiVaultScanScopeArgs(scope, scan.scopeFilterPaths)
+    ...mobileAiVaultScanScopeArgs(scope, scan.scopeFilterPaths, scan.bookmarksScopeOnly)
   })
   const result = interpretOrThrowRefusalMessage(
     () => agentHistorySessionScan.interpret(reply),
@@ -112,15 +124,15 @@ async function readAgentHistory(
 function agentHistoryQuery(
   scan: ScanScope,
   force: boolean,
-  startRevision: (scope: AiVaultScope) => number
+  startRevision: (input: HistoryInput) => number
 ) {
   return defineHostQuery({
     family: HISTORY_FAMILY,
     staleTime: 30_000,
     // No desktop signal for new transcripts, so foreground revalidates once older than 30 s.
     refetchOnWindowFocus: true,
-    fetch: (client, _target, input: { scope: AiVaultScope }) =>
-      readAgentHistory(client, input.scope, scan, force, startRevision(input.scope))
+    fetch: (client, _target, input: HistoryInput) =>
+      readAgentHistory(client, input.scope, scan, force, startRevision(input))
   })
 }
 
@@ -131,34 +143,50 @@ export type MobileAgentHistoryStateParams = {
   // Distinguish unfetched worktree list from fetched-but-missing workspace; only first holds loading.
   worktreesLoaded: boolean
   projectSetups?: readonly MobileAiVaultProjectSetup[]
+  /** The desktop's bookmarks; the Bookmarks scope scans their folders. */
+  bookmarks: readonly AiVaultBookmark[]
+}
+
+function bookmarkFolderList(encoded: string | null): string[] {
+  const folders: unknown = encoded === null ? [] : JSON.parse(encoded)
+  return Array.isArray(folders)
+    ? folders.filter((folder): folder is string => typeof folder === 'string')
+    : []
 }
 
 export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams) {
   const t = useMobileTranslation()
-  const { hostId, worktreeId, worktrees, worktreesLoaded, projectSetups } = params
+  const { hostId, worktreeId, worktrees, worktreesLoaded, projectSetups, bookmarks } = params
   const { client, state: connState } = useWorkspaceClient(hostId)
   const forceReconnect = useForceReconnect()
   const queryClient = useQueryClient()
   const exec = useWorkspaceExecutionHost() ?? 'local'
-  const [scope, setScope] = useState<AiVaultScope>('workspace')
+  const [scope, setScope] = useState<MobileAgentHistoryScope>('workspace')
   const [refreshing, setRefreshing] = useState(false)
 
   const activeWorktree = useMemo(
     () => worktrees.find((worktree) => worktree.worktreeId === worktreeId) ?? null,
     [worktrees, worktreeId]
   )
+  // Keyed by the folder list and scan mode, not the bookmarks: toggling a bookmark in a folder
+  // already listed scans nothing new. JSON keeps any folder name intact.
+  const bookmarkScan = useMemo(
+    () => aiVaultBookmarkScanScope(bookmarks, AI_VAULT_SCOPE_PATHS_MAX_COUNT),
+    [bookmarks]
+  )
+  const bookmarkFolders = scope === 'bookmarks' ? JSON.stringify(bookmarkScan.scopePaths) : null
+  const bookmarksScopeOnly = scope === 'bookmarks' && bookmarkScan.scopeOnly
   const liveScan = useMemo(
     (): ScanScope => ({
       // Reuse host hint prefixes for client narrowing: host union only widens; All is not narrowed.
-      scopeFilterPaths: deriveMobileAiVaultScopePaths(
-        scope,
-        activeWorktree,
-        worktrees,
-        projectSetups
-      ),
-      activeWorktreePath: activeWorktree?.path ?? null
+      scopeFilterPaths:
+        scope === 'bookmarks'
+          ? bookmarkFolderList(bookmarkFolders)
+          : deriveMobileAiVaultScopePaths(scope, activeWorktree, worktrees, projectSetups),
+      activeWorktreePath: activeWorktree?.path ?? null,
+      bookmarksScopeOnly
     }),
-    [scope, activeWorktree, worktrees, projectSetups]
+    [scope, activeWorktree, worktrees, projectSetups, bookmarkFolders, bookmarksScopeOnly]
   )
   // Subscribed before the query so the feed's stream opens ahead of the first read, on the page bridge as natively.
   const feed = useMemo(() => (client ? mobileStructuredSessionStatusFeed(client) : null), [client])
@@ -172,12 +200,12 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     feed?.getAssociationRevision ?? noRevision,
     noRevision
   )
-  // The revision each scope's latest read started at, kept whether that read lands or fails.
-  const startedRef = useRef(new Map<AiVaultScope, number>())
+  // The revision each query's latest read started at, kept whether that read lands or fails.
+  const startedRef = useRef(new Map<string, number>())
   const startRevision = useCallback(
-    (forScope: AiVaultScope) => {
+    (forInput: HistoryInput) => {
       const revision = feed?.getAssociationRevision() ?? 0
-      startedRef.current.set(forScope, revision)
+      startedRef.current.set(historyInputKey(forInput), revision)
       return revision
     },
     [feed]
@@ -187,7 +215,12 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     [liveScan, startRevision]
   )
   const target = useMemo(() => ({ exec, worktree: worktreeId }), [exec, worktreeId])
-  const input = useMemo(() => ({ scope }), [scope])
+  // Bookmarks' folders and scan mode join the key: a new bookmark's folder needs its own scan, a
+  // folder-only scan is not a recency scan, and neither needs worktree.ps.
+  const input = useMemo(
+    (): HistoryInput => ({ scope, bookmarkFolders, bookmarksScopeOnly }),
+    [scope, bookmarkFolders, bookmarksScopeOnly]
+  )
   const host = useMemo(() => ({ hostId, client }), [hostId, client])
   // Wait for worktree list before fetching to avoid unrelated history; once loaded, proceed even if workspace is missing.
   // Not gated on the connection: the query keeps its connected-edge watcher, and a read while down fails fast.
@@ -199,14 +232,14 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
   // reads again once nothing is out. Cached rows from an earlier visit carry their own start revision.
   const cachedRevision = read?.kind === 'ready' ? read.associationRevision : undefined
   useEffect(() => {
-    const started = startedRef.current.get(scope) ?? cachedRevision
+    const started = startedRef.current.get(historyInputKey(input)) ?? cachedRevision
     const canRead = enabled && connState === 'connected'
     if (canRead && !isFetching && started !== undefined && started !== associationRevision) {
       void refetch()
     }
-  }, [enabled, connState, isFetching, scope, cachedRevision, associationRevision, refetch])
+  }, [enabled, connState, isFetching, input, cachedRevision, associationRevision, refetch])
 
-  const onSelectScope = useCallback((nextScope: AiVaultScope) => {
+  const onSelectScope = useCallback((nextScope: MobileAgentHistoryScope) => {
     setScope(nextScope)
   }, [])
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, History, MessageSquarePlus, Play, RefreshCw } from 'lucide-react-native'
@@ -10,6 +10,9 @@ import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
 import * as AiVault from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import { useMobileAgentHistoryState } from './use-mobile-agent-history-state'
+import { useMobileAgentHistoryBookmarks } from './use-mobile-agent-history-bookmarks'
+import { agentHistoryBookmarkAction } from './agent-history-bookmark-action'
+import { AgentHistoryBookmarksState } from './AgentHistoryBookmarksState'
 import { useAgentHistoryWorkspaceContext } from './use-agent-history-workspace-context'
 import { useRefreshHint } from '../query/refresh-hint'
 import { buildMobileAgentHistorySections } from './agent-history-sections'
@@ -31,6 +34,7 @@ import {
   AgentHistoryHandoffNotice
 } from './AgentHistoryNotices'
 import {
+  AGENT_HISTORY_DEFAULT_SCOPE,
   AGENT_HISTORY_DEFAULT_SORT,
   AgentHistoryBottomBar,
   agentHistoryShowsEveryAgent
@@ -70,7 +74,7 @@ function MobileAgentSessionHistoryPanelContent({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useWorkspaceRouteHandoff()
-  const { client, state: connState } = useWorkspaceClient(hostId)
+  const { client, state: connState, pairedHostClient } = useWorkspaceClient(hostId)
   const claimResumeOwnership = useMobileResumeOperationOwnership(
     hostId,
     worktreeId,
@@ -91,17 +95,45 @@ function MobileAgentSessionHistoryPanelContent({
   const pickingHandoff = origin === 'handoff'
   const [actionSession, setActionSession] = useState<AiVault.AiVaultSession | null>(null)
 
+  // Bookmarks live on the paired desktop, even when a workspace server runs this workspace.
+  const bookmarks = useMobileAgentHistoryBookmarks(pairedHostClient)
   const {
     scope,
     screenState,
-    refreshing,
+    refreshing: refreshingSessions,
     revalidating,
     activeWorktreePath,
     scopeFilterPaths,
     onSelectScope,
-    onRefresh,
+    onRefresh: onRefreshSessions,
     retry
-  } = useMobileAgentHistoryState({ hostId, worktreeId, worktrees, worktreesLoaded, projectSetups })
+  } = useMobileAgentHistoryState({
+    hostId,
+    worktreeId,
+    worktrees,
+    worktreesLoaded,
+    projectSetups,
+    bookmarks: bookmarks.snapshot.bookmarks
+  })
+  const bookmarksUnavailable = bookmarks.snapshot.status === 'unavailable'
+  // A desktop that refuses bookmarks drops the option from the sheet, so it can't stay picked.
+  useEffect(() => {
+    if (scope === 'bookmarks' && bookmarksUnavailable) {
+      onSelectScope(AGENT_HISTORY_DEFAULT_SCOPE)
+    }
+  }, [scope, bookmarksUnavailable, onSelectScope])
+  const [refreshingBookmarks, setRefreshingBookmarks] = useState(false)
+  const refreshing = refreshingSessions || refreshingBookmarks
+  // A refresh re-reads the desktop's bookmarks too, so ones made there since show up; it stays
+  // busy until both reads are in.
+  const onRefresh = async (): Promise<void> => {
+    setRefreshingBookmarks(true)
+    try {
+      await Promise.all([bookmarks.refresh(), onRefreshSessions()])
+    } finally {
+      setRefreshingBookmarks(false)
+    }
+  }
 
   const sessions = screenState.kind === 'ready' ? screenState.sessions : EMPTY_SESSIONS
   // The filter sheet keeps the last loaded sessions' agents while a newly picked scope loads.
@@ -125,11 +157,23 @@ function MobileAgentSessionHistoryPanelContent({
           scope,
           scopeFilterPaths,
           activeWorktreePath,
+          bookmarkKeys: bookmarks.snapshot.keys,
           now
         },
         t
       ),
-    [sessions, query, agents, sort, scope, scopeFilterPaths, activeWorktreePath, now, t]
+    [
+      sessions,
+      query,
+      agents,
+      sort,
+      scope,
+      scopeFilterPaths,
+      activeWorktreePath,
+      bookmarks.snapshot.keys,
+      now,
+      t
+    ]
   )
 
   const showRefreshLine = useRefreshHint(revalidating)
@@ -227,7 +271,10 @@ function MobileAgentSessionHistoryPanelContent({
             </>
           )}
           {sections.length === 0 ? (
-            query ? (
+            // Until the desktop's list is in, no filter can be the reason the Bookmarks scope is empty.
+            scope === 'bookmarks' && bookmarks.snapshot.status !== 'ready' ? (
+              <AgentHistoryBookmarksState bookmarks={bookmarks} bottomInset={searchBarHeight} />
+            ) : query ? (
               <MobileNoMatchState
                 message={t('agentHistory.panel.noSearchResults', 'No sessions match your search.')}
                 onClear={() => setQuery('')}
@@ -239,6 +286,8 @@ function MobileAgentSessionHistoryPanelContent({
                 clearLabel={t('agentHistory.panel.showAllAgents', 'Show all agents')}
                 bottomInset={searchBarHeight}
               />
+            ) : scope === 'bookmarks' ? (
+              <AgentHistoryBookmarksState bookmarks={bookmarks} bottomInset={searchBarHeight} />
             ) : (
               <MobileStateView
                 icon={History}
@@ -256,6 +305,7 @@ function MobileAgentSessionHistoryPanelContent({
               onResume={pickingHandoff ? handoff.open : onResumeSession}
               primaryAction={pickingHandoff ? 'handoff' : 'resume'}
               onLongPress={pickingHandoff ? undefined : setActionSession}
+              bookmarkKeys={bookmarks.snapshot.keys}
               onRefresh={() => void onRefresh()}
               bottomPadding={searchBarHeight}
             />
@@ -271,6 +321,7 @@ function MobileAgentSessionHistoryPanelContent({
           onCoveredHeightChange={setSearchBarHeight}
           sessions={sheetSessions}
           scope={scope}
+          bookmarksAvailable={bookmarks.snapshot.status !== 'unavailable'}
           agents={agents}
           sort={sort}
           onScopeChange={onSelectScope}
@@ -302,7 +353,10 @@ function MobileAgentSessionHistoryPanelContent({
                   icon: MessageSquarePlus,
                   closeBeforePress: true,
                   onPress: () => void handoff.open(actionSession)
-                }
+                },
+                ...[
+                  agentHistoryBookmarkAction(actionSession, bookmarks, t, setResumeMessage)
+                ].filter((action) => action !== null)
               ]
             : []
         }

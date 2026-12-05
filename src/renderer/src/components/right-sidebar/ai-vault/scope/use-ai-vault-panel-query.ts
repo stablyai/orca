@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import type { AiVaultScope } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultPanelScope } from './ai-vault-scope-state'
 
 /** A query belongs to the workspace or project it searched: moving to another clears it, picking a scope keeps it. */
 export function useAiVaultPanelQuery(
@@ -9,14 +9,17 @@ export function useAiVaultPanelQuery(
     activeWorktreeId,
     activeProjectKey
   }: {
-    preferredScope: AiVaultScope
+    preferredScope: AiVaultPanelScope
     activeWorktreeId: string | null
     activeProjectKey: string | null
   }
 ) {
-  const subject = { workspace: activeWorktreeId, project: activeProjectKey, all: null }[
-    preferredScope
-  ]
+  const subject = {
+    workspace: activeWorktreeId,
+    project: activeProjectKey,
+    all: null,
+    bookmarks: null
+  }[preferredScope]
   const [input, setInput] = useState({ text: initialQuery, submitted: initialQuery !== '' })
   const setQuery = useCallback((text: string) => setInput({ text, submitted: false }), [])
   const [typedFor, setTypedFor] = useState({ scope: preferredScope, subject })

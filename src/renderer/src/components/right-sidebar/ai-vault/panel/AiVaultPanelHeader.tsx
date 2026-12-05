@@ -5,9 +5,9 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   AiVaultAgent,
-  AiVaultGroup,
-  AiVaultScope
+  AiVaultGroup
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultPanelScope } from '../scope/ai-vault-scope-state'
 import type { ExecutionHostScope } from '../../../../../../shared/execution-host/execution-host'
 import { VaultHostScopeMenu, VaultScopeSwitch, VaultViewMenu } from './AiVaultPanelControls'
 import type { AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
@@ -20,7 +20,7 @@ type AiVaultPanelHeaderProps = {
   hasScanResult: boolean
   activeWorktreePath: string | null
   activeProjectKey: string | null
-  scope: AiVaultScope
+  scope: AiVaultPanelScope
   executionHostScope: ExecutionHostScope
   hostScopeOptions: readonly AiVaultHostScopeOption[]
   agents: readonly AiVaultAgent[]
@@ -33,7 +33,7 @@ type AiVaultPanelHeaderProps = {
   /** Sees search keys first; a handled key is default-prevented. */
   onSearchKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
   onQueryChange: (query: string) => void
-  onScopeChange: (scope: AiVaultScope) => void
+  onScopeChange: (scope: AiVaultPanelScope) => void
   onExecutionHostScopeChange: (scope: ExecutionHostScope) => void
   onAgentEnabledChange: (agent: AiVaultAgent, enabled: boolean) => void
   onAllAgentsEnabledChange: (enabled: boolean) => void
