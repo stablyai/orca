@@ -207,8 +207,8 @@ async function cleanupAwaitingReply(
   await vi.waitFor(() =>
     expect(host.effects.merges).toBe(cleanupReply === 'refuse' ? merges : merges + 1)
   )
-  const answer = () => {
-    host.mergeReplyGate = undefined
+  const answer = (nextReply?: Promise<void>) => {
+    host.mergeReplyGate = nextReply
     reply.resolve()
   }
   return { ...setup, cleared, merges, requests, answer }
@@ -260,6 +260,46 @@ describe('protected delivered cleanup on its own floor', () => {
     }
   )
 
+  it.each([
+    ['local', 'ok', true],
+    ['local', 'no-snapshot', true],
+    ['paired', 'ok', true],
+    ['paired', 'no-snapshot', true],
+    ['local', 'no-snapshot', false],
+    ['paired', 'no-snapshot', false]
+  ] as const)(
+    'gates an edit queued during the promoted add on a %s copy (receipt %s, peer %s)',
+    async (kind, receipt, peer) => {
+      const { host, edit, cleared, answer, requests, shown } = await cleanupAwaitingReply(
+        kind,
+        receipt
+      )
+      const first = edit('X', 'first')
+      if (peer) {
+        host.peer(() => [peerCopy()])
+      }
+      const addReply = deferred()
+      host.nextMerges.push(receipt)
+      answer(addReply.promise)
+      expect(await cleared).toBe(true)
+      await vi.waitFor(() => expect(sentMerges(host.requests.slice(requests))).toHaveLength(1))
+      expect(shown()).toEqual(['X=first'])
+
+      const second = edit('X', 'second')
+      host.mergeReplyGate = undefined
+      addReply.resolve()
+
+      expect(await first).toBe(!peer)
+      expect(await second).toBe(!peer)
+      expect(host.notes()).toEqual([peer ? 'X=peer' : 'X=second'])
+      const sent = sentMerges(host.requests.slice(requests))
+      expect(sent[0].diffCommentsBase).toEqual([])
+      expect(sent.map((request) => request.diffComments.map((entry) => entry.body))).toEqual(
+        peer ? [['first']] : [['first'], ['second']]
+      )
+    }
+  )
+
   it('reports the younger edit as not saved when the host refuses it, keeping the removal', async () => {
     const original = delivered()
     const { host, owner, clearDelivered, failOnce, edit } = setupFolderNotes('local', [original])
@@ -292,19 +332,23 @@ describe('protected delivered cleanup whose removal committed but whose reply di
   ] as const)(
     'refuses the edits made from the delivered revision on a %s copy (%s), keeping the peer re-add',
     async (kind, cleanupReply) => {
-      const { host, edit, cleared, answer, merges, requests } = await cleanupAwaitingReply(
+      const { host, edit, cleared, answer, merges, requests, shown } = await cleanupAwaitingReply(
         kind,
         cleanupReply
       )
       const edited = edit('X', 'edited')
       const editedAgain = edit('X', 'edited again')
       host.peer(() => [peerCopy()])
+      expect(shown()).toEqual(['X=edited again'])
       answer()
 
       expect(await cleared).toBe(false)
       expect(await edited).toBe(false)
       expect(await editedAgain).toBe(false)
       expect(host.notes()).toEqual(['X=peer'])
+      if (kind === 'paired') {
+        expect(shown()).toEqual(['X=delivered'])
+      }
       // Only the cleanup reached the host: no edit was sent over the peer's note.
       expect(host.effects.merges).toBe(merges + 1)
       expect(sentMerges(host.requests.slice(requests))).toEqual([])

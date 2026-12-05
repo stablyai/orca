@@ -43,6 +43,7 @@ import {
 } from './folder-note-protected-copy'
 import { afterSettle } from './folder-note-reconcile'
 import { unmetDependencies } from './folder-note-dependencies'
+import { borrowPromotedEditVersions } from './folder-note-removed-revision'
 
 export { awaitProtectedFolderNoteDependency } from './folder-note-dependencies'
 
@@ -88,6 +89,7 @@ export function trackFolderNoteAction(args: {
     if (args.previous !== copy.shown || copy.authoritative === undefined) {
       observe(copy, args.previous)
     }
+    borrowPromotedEditVersions(copy.pending, action)
     copy.pending.push(action)
     copy.actionSeq += 1
     copy.shown = args.next

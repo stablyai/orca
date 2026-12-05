@@ -153,11 +153,17 @@ export function captureFolderDeliveredCleanup(args: {
             // The host may have removed the delivered revision and a peer re-added the id: an edit
             // made from that revision would replace the re-add, so it is refused before it is sent.
             const ids = new Set(expected.keys())
-            refuseEditsFromRemoved(
+            const refused = refuseEditsFromRemoved(
               copy,
               firstEditsAfter(copy.pending, seq, incarnation, ids),
               expected
             )
+            if (refused) {
+              reconcileFloor(
+                () => null,
+                () => publish(copy, get, set)
+              )
+            }
           }
         }
       }

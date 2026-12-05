@@ -43,6 +43,29 @@ function sameVersion(a: DiffComment | undefined, b: DiffComment | undefined): bo
   return a === b || diffCommentVersion(a) === diffCommentVersion(b)
 }
 
+export function borrowPromotedEditVersions(
+  pending: readonly FolderNoteAction[],
+  action: FolderNoteAction
+): void {
+  if (pending.length === 0 || action.delta.size === 0) {
+    return
+  }
+  const remaining = new Set(action.delta.keys())
+  for (let index = pending.length - 1; index >= 0 && remaining.size > 0; index -= 1) {
+    const earlier = pending[index]
+    for (const [id, after] of earlier.delta) {
+      // Promotion is the only path that removes a changed id from before or adds it to borrowed.
+      if (
+        remaining.delete(id) &&
+        (!earlier.before.has(id) || earlier.borrowed.has(id)) &&
+        sameVersion(action.before.get(id), after)
+      ) {
+        action.borrowed.set(id, earlier)
+      }
+    }
+  }
+}
+
 /**
  * `first`, then each later queued action on `id` made from the version the one before it left. An
  * action made from another version (a peer's note the display showed meanwhile) ends the chain.
@@ -85,7 +108,8 @@ export function refuseEditsFromRemoved(
   copy: ProtectedCopy,
   edits: ReadonlyMap<string, FolderNoteAction>,
   expected: ReadonlyMap<string, DiffCommentDeliverySnapshot>
-): void {
+): boolean {
+  let refused = false
   for (const [id, first] of edits) {
     if (!madeFromDelivered(first, id, expected)) {
       continue
@@ -94,9 +118,11 @@ export function refuseEditsFromRemoved(
       if (!action.refusedUnsent && !sentActions.has(action)) {
         action.refusedUnsent = 'unconfirmed'
         settle(copy, action, NOTHING_SATISFIED)
+        refused = true
       }
     }
   }
+  return refused
 }
 
 /**
