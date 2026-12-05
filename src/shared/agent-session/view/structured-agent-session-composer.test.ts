@@ -140,7 +140,9 @@ describe('/new alias for clear', () => {
       [newSkill]
     )
     const items = buildNativeChatPickerItems(commands, [newSkill], 'new', '/', undefined)
-    expect(items.map((item) => ({ kind: item.kind, token: item.token }))).toEqual([
+    expect(
+      items.map((item) => ({ kind: item.kind, token: 'token' in item ? item.token : null }))
+    ).toEqual([
       { kind: 'command', token: '/new' },
       { kind: 'skill', token: '/new' }
     ])

@@ -3,7 +3,11 @@ import * as reportedSkills from './native-chat-reported-skill'
 import type * as Commands from '../commands/native-chat-slash-commands'
 import { stripUnsafeDisplayCharacters } from '../../../text/display-text-safety'
 import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
-import { rankItems } from './native-chat-picker-ranking'
+import {
+  nativeChatPromptMatchKey,
+  nativeChatPromptRank,
+  rankItems
+} from './native-chat-picker-ranking'
 import {
   compareDiscoveredSkills,
   comparePickerSkills,
@@ -40,6 +44,23 @@ export type NativeChatPickerItem =
       /** Distinguishes same-named reported files independently of description or scanner scope. */
       location?: string
     }
+  | {
+      kind: 'prompt'
+      id: string
+      /** The saved label, shortened for the row. */
+      name: string
+      /** The whole label, normalized, which the query matches. */
+      matchKey: string
+      /** What a pick puts in place of the typed `/query`; never sent as a command. */
+      text: string
+      /** `text` on one line, for the row. */
+      preview: string
+      /** The host it is saved on, when the chat lists prompts from more than one. */
+      host?: string
+    }
+
+/** A saved prompt the `/` menu offers: a Quick Command whose action is `agent-prompt`. */
+export type NativeChatPromptSource = { id: string; label: string; text: string; host?: string }
 
 export type NativeChatSkillDiscoverySnapshot = {
   status: 'idle' | 'loading' | 'ready' | 'error'
@@ -76,6 +97,7 @@ function normalizedDescription(description: string | null | undefined): string {
 }
 
 const COMMAND_RESULT_LIMIT = 50
+const PROMPT_RESULT_LIMIT = 50
 const SKILL_RESULT_LIMIT = 500
 
 export function buildNativeChatPickerItems(
@@ -84,11 +106,12 @@ export function buildNativeChatPickerItems(
   query: string,
   skillSigil: '/' | '$',
   sessionSkills?: readonly Commands.NativeChatSessionSkill[],
-  /** Override both group limits; a caller that needs every skill passes Infinity. */
+  /** Override every group limit; a caller that needs every skill passes Infinity. */
   limit?: number,
   /** `$` matches skill names only, so a shell word like `$CODEX_HOME` never hits a description. */
   trigger: '/' | '$' = '/',
-  commandAvailable?: (name: string) => boolean
+  commandAvailable?: (name: string) => boolean,
+  prompts: readonly NativeChatPromptSource[] = []
 ): NativeChatPickerItem[] {
   // Only shared sigils collide: /review and $review remain separate.
   const sharedSigil = skillSigil === '/'
@@ -145,8 +168,33 @@ export function buildNativeChatPickerItems(
   const skillLimit = limit ?? SKILL_RESULT_LIMIT
   return [
     ...commandItems.slice(0, limit ?? COMMAND_RESULT_LIMIT),
+    ...(trigger === '/' ? promptPickerItems(prompts, query, limit ?? PROMPT_RESULT_LIMIT) : []),
     ...(query ? skillItems.slice(0, skillLimit) : limitSkillsAcrossScopes(skillItems, skillLimit))
   ]
+}
+
+function promptPickerItems(
+  prompts: readonly NativeChatPromptSource[],
+  query: string,
+  limit: number
+): Extract<NativeChatPickerItem, { kind: 'prompt' }>[] {
+  return prompts
+    .map((prompt, order) => {
+      const matchKey = nativeChatPromptMatchKey(prompt.label)
+      return { prompt, order, matchKey, rank: nativeChatPromptRank(matchKey, query) }
+    })
+    .filter((entry): entry is typeof entry & { rank: number } => entry.rank !== null)
+    .sort((a, b) => a.rank - b.rank || a.order - b.order)
+    .slice(0, limit)
+    .map(({ prompt, matchKey }) => ({
+      kind: 'prompt' as const,
+      id: `prompt:${prompt.id}`,
+      name: sanitizePickerText(prompt.label, 80),
+      matchKey,
+      text: prompt.text,
+      preview: sanitizePickerText(prompt.text.replace(/\s+/g, ' ').trim(), 240),
+      ...(prompt.host ? { host: prompt.host } : {})
+    }))
 }
 
 function mergeNativeChatSkills(

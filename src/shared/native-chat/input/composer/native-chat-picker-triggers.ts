@@ -40,17 +40,22 @@ export function applyPickerSuggestion(
   }
   const tokenStart = before.length - query.length - 1
   // Absorb the rest of a typed name the picked name or alias contains, plus one space.
-  const names = [item.token.slice(1), ...(item.kind === 'command' ? (item.aliases ?? []) : [])]
-  const rest = draft.slice(caret).match(/^[\w:-]*/)?.[0] ?? ''
+  const rest = draft.slice(caret).match(item.kind === 'prompt' ? /^\S*/ : /^[\w:-]*/)?.[0] ?? ''
   const typedName = `${query}${rest}`.toLowerCase()
-  const completesName = query !== '' && names.some((name) => name.toLowerCase().includes(typedName))
+  const completesName =
+    item.kind === 'prompt' ||
+    (query !== '' &&
+      [item.token.slice(1), ...(item.kind === 'command' ? (item.aliases ?? []) : [])].some((name) =>
+        name.toLowerCase().includes(typedName)
+      ))
   const nameEnd = caret + (completesName ? rest.length : 0)
   const replacedEnd = nameEnd + (draft[nameEnd] === ' ' ? 1 : 0)
-  const nextBefore = `${before.slice(0, tokenStart)}${item.token} `
+  const inserted = item.kind === 'prompt' ? item.text.trimEnd() : item.token
+  const nextBefore = `${before.slice(0, tokenStart)}${inserted} `
   return {
     draft: nextBefore + draft.slice(replacedEnd),
     caret: nextBefore.length,
-    insertedToken: item.token,
+    insertedToken: inserted,
     replacedEnd
   }
 }

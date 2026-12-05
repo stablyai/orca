@@ -3,7 +3,7 @@ import type { RefObject } from 'react'
 import { MobileNativeChatComposerMenuLayer } from './MobileNativeChatComposerMenuLayer'
 import { Pressable, ScrollView, StyleSheet, Text, View, type HostInstance } from 'react-native'
 import { AtSign, FileText, Folder, Package, Terminal } from 'lucide-react-native'
-import type { NativeChatPickerItem } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
+import type { MobileMenuPickerItem } from './mobile-native-chat-composer-menu'
 import { isFolderPath } from '../../../../../../src/shared/quick-open/quick-open-folder-paths'
 import { radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -17,7 +17,7 @@ import { MobileNativeChatComposerBotRow } from './MobileNativeChatComposerBotRow
 export type ComposerRoomMention = { name: string; icon?: React.ReactNode }
 
 export type ComposerMenuRow =
-  | NativeChatPickerItem
+  | MobileMenuPickerItem
   | { kind: 'file'; id: string; path: string }
   | { kind: 'member'; id: string; name: string; icon?: React.ReactNode }
   | MentionBotRow

@@ -181,7 +181,6 @@
 2 src/renderer/src/components/native-chat/composer/controls/NativeChatComposerToolbar.tsx
 8 src/renderer/src/components/native-chat/composer/editor/NativeChatPromptEditor.tsx
 1 src/renderer/src/components/native-chat/composer/editor/use-native-chat-composer-keydown.ts
-2 src/renderer/src/components/native-chat/composer/pickers/NativeChatAutocompleteMenus.tsx
 2 src/renderer/src/components/native-chat/composer/pickers/use-native-chat-skills.ts
 1 src/renderer/src/components/native-chat/conversation/projection/use-native-chat-context-clear-floor.ts
 2 src/renderer/src/components/native-chat/conversation/projection/use-native-chat-transcript-projection.ts

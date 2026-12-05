@@ -9,6 +9,7 @@ import type {
 import {
   buildNativeChatPickerItems,
   type NativeChatPickerItem,
+  type NativeChatPromptSource,
   type NativeChatSkillDiscoverySnapshot
 } from './native-chat-picker-items'
 import {
@@ -16,6 +17,7 @@ import {
   MID_PROMPT_SLASH_TRIGGER,
   matchSkillSigil
 } from './native-chat-picker-triggers'
+import { nativeChatPromptMatchKey, nativeChatPromptRank } from './native-chat-picker-ranking'
 
 type PickerAutocomplete = {
   query: string
@@ -28,6 +30,7 @@ type PickerAutocomplete = {
   grouped: boolean
   commandsEnabled: boolean
   skillsEnabled: boolean
+  promptsEnabled?: boolean
   skillStatus: NativeChatSkillDiscoverySnapshot['status']
   skillErrorKind?: NativeChatSkillDiscoverySnapshot['errorKind']
   /** The host is checking for skills added since its last list, so an empty filter may fill in. */
@@ -66,7 +69,8 @@ export function deriveComposerAutocomplete(
   dismissedTriggerKey: string | null = null,
   sessionSkills?: readonly NativeChatSessionSkill[],
   commandAvailable?: (name: string) => boolean,
-  mentionNameMatches?: (query: string) => boolean
+  mentionNameMatches?: (query: string) => boolean,
+  prompts: readonly NativeChatPromptSource[] = []
 ): ComposerAutocomplete {
   const before = draft.slice(0, caret)
   const leadingMatch = before.match(LEADING_SLASH_TRIGGER)
@@ -80,16 +84,21 @@ export function deriveComposerAutocomplete(
       discovery,
       dismissedTriggerKey,
       sessionSkills,
-      commandAvailable
+      commandAvailable,
+      prompts
     )
   }
   // Mid-prompt slash tokens use the command menu without dispatch; dollar tokens open the agent’s skills-only menu.
   const sigilQuery = profile?.skillPrefix === '$' ? matchSkillSigil(before) : null
-  const midQuery =
-    sigilQuery ??
-    (profile || (sessionSkills?.length ?? 0) > 0
-      ? before.match(MID_PROMPT_SLASH_TRIGGER)?.[1]
-      : undefined)
+  const slashQuery = before.match(MID_PROMPT_SLASH_TRIGGER)?.[1]
+  const hasAgentMenu = profile !== null || (sessionSkills?.length ?? 0) > 0
+  const slashWordNamesPrompt =
+    !hasAgentMenu &&
+    slashQuery !== undefined &&
+    prompts.some(
+      (prompt) => nativeChatPromptRank(nativeChatPromptMatchKey(prompt.label), slashQuery) !== null
+    )
+  const midQuery = sigilQuery ?? (hasAgentMenu || slashWordNamesPrompt ? slashQuery : undefined)
   const midPrefix = sigilQuery !== null ? '$' : '/'
   const midPosition = before.length - (midQuery?.length ?? 0) - 1
   const midPrompt = (): ComposerAutocomplete =>
@@ -99,12 +108,13 @@ export function deriveComposerAutocomplete(
           midPrefix,
           midQuery,
           midPosition,
-          midPrefix === '$' ? [] : agentCommands,
+          midPrefix === '$' || slashWordNamesPrompt ? [] : agentCommands,
           profile,
           discovery,
           dismissedTriggerKey,
           sessionSkills,
-          commandAvailable
+          commandAvailable,
+          prompts
         )
   const mention = matchMentionTrigger(before, mentionNameMatches)
   if (mention) {
@@ -137,7 +147,8 @@ function deriveSlashAutocomplete(
   discovery: NativeChatSkillDiscoverySnapshot,
   dismissedTriggerKey: string | null,
   sessionSkills: readonly NativeChatSessionSkill[] | undefined,
-  commandAvailable?: (name: string) => boolean
+  commandAvailable: ((name: string) => boolean) | undefined,
+  prompts: readonly NativeChatPromptSource[]
 ): ComposerAutocomplete {
   const triggerKey = `${prefix}:${triggerPosition}`
   if (dismissedTriggerKey === triggerKey) {
@@ -153,7 +164,8 @@ function deriveSlashAutocomplete(
     sessionSkills,
     undefined,
     prefix,
-    commandAvailable
+    commandAvailable,
+    prompts
   )
   return {
     mode: 'slash',
@@ -161,9 +173,10 @@ function deriveSlashAutocomplete(
     triggerKey,
     prefix,
     dispatchable: prefix === '/' && triggerPosition === 0,
-    grouped: skillsEnabled && prefix === '/',
+    grouped: (skillsEnabled || prompts.length > 0) && prefix === '/',
     commandsEnabled: agentCommands.length > 0,
     skillsEnabled,
+    promptsEnabled: prompts.length > 0 && prefix === '/',
     items,
     skillStatus:
       profile !== null && sessionSkills === undefined

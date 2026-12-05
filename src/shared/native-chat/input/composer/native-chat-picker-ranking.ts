@@ -1,6 +1,8 @@
 import type { NativeChatPickerItem } from './native-chat-picker-items'
 
-export function rankItems<T extends NativeChatPickerItem>(
+type NamedPickerItem = Exclude<NativeChatPickerItem, { kind: 'prompt' }>
+
+export function rankItems<T extends NamedPickerItem>(
   entries: { item: T; stableOrder: number }[],
   query: string,
   matchDescriptions = true
@@ -15,7 +17,7 @@ export function rankItems<T extends NativeChatPickerItem>(
     .map((entry) => entry.item)
 }
 
-// Commands render before skills, and Enter uses this index into that same order.
+// Commands, prompts and skills render in that order, and Enter uses this index into it.
 // An exact name in the later section has to beat a fuzzy name in the earlier one.
 export function preferredNativeChatPickerIndex(
   items: readonly NativeChatPickerItem[],
@@ -24,7 +26,11 @@ export function preferredNativeChatPickerIndex(
   let bestIndex = 0
   let bestRank = Number.POSITIVE_INFINITY
   for (let index = 0; index < items.length; index += 1) {
-    const rank = getMatchRank(items[index], query, true)
+    const item = items[index]
+    const rank =
+      item.kind === 'prompt'
+        ? nativeChatPromptRank(item.matchKey, query)
+        : getMatchRank(item, query, true)
     if (rank !== null && rank < bestRank) {
       bestRank = rank
       bestIndex = index
@@ -36,7 +42,7 @@ export function preferredNativeChatPickerIndex(
 const NO_ALIASES: readonly string[] = []
 
 function getMatchRank(
-  item: Pick<NativeChatPickerItem, 'name' | 'description'> & { aliases?: readonly string[] },
+  item: Pick<NamedPickerItem, 'name' | 'description'> & { aliases?: readonly string[] },
   query: string,
   matchDescriptions: boolean
 ): number | null {
@@ -82,4 +88,30 @@ function isSubsequence(query: string, value: string): boolean {
     }
   }
   return false
+}
+
+/** A prompt's label matches on the tiers a name does (exact, prefix, substring), lowercase and
+ *  without diacritics or spaces, so `/revisar` finds "Revisar mudanças". */
+export function nativeChatPromptRank(matchKey: string, query: string): number | null {
+  const typed = nativeChatPromptMatchKey(query)
+  if (matchKey === typed) {
+    return 0
+  }
+  if (matchKey.startsWith(typed)) {
+    return 1
+  }
+  return matchKey.includes(typed) ? 2 : null
+}
+
+const COMBINING_MARKS = /\p{M}/gu
+// Letters with a stroke have no decomposition, so NFD leaves them whole.
+const STROKE_LETTERS: Readonly<Record<string, string>> = { ł: 'l', ø: 'o', đ: 'd' }
+
+export function nativeChatPromptMatchKey(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(COMBINING_MARKS, '')
+    .toLowerCase()
+    .replace(/[łøđ]/g, (letter) => STROKE_LETTERS[letter] ?? letter)
+    .replace(/\s+/g, '')
 }

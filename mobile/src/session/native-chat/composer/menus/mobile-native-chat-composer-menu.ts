@@ -171,16 +171,21 @@ export function mobileComposerSkillTokens(catalog: MobileComposerCatalog): Reado
   )
 }
 
-export function boundedMenuItems(items: readonly NativeChatPickerItem[]): NativeChatPickerItem[] {
+export type MobileMenuPickerItem = Exclude<NativeChatPickerItem, { kind: 'prompt' }>
+
+export function boundedMenuItems(items: readonly NativeChatPickerItem[]): MobileMenuPickerItem[] {
   const counts = { command: 0, skill: 0 }
-  return items.filter((item) => ++counts[item.kind] <= MENU_ROWS_PER_GROUP)
+  return items.filter(
+    (item): item is MobileMenuPickerItem =>
+      item.kind !== 'prompt' && ++counts[item.kind] <= MENU_ROWS_PER_GROUP
+  )
 }
 
 // If narrowing leaves no rows, show all: idle chats may report skills as plain commands.
 export function narrowedMenuItems(
-  items: NativeChatPickerItem[],
-  kind: NativeChatPickerItem['kind'] | null
-): NativeChatPickerItem[] {
+  items: MobileMenuPickerItem[],
+  kind: MobileMenuPickerItem['kind'] | null
+): MobileMenuPickerItem[] {
   const narrowed = kind ? items.filter((item) => item.kind === kind) : []
   return narrowed.length > 0 ? narrowed : items
 }

@@ -47,6 +47,7 @@ export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
   const commands = autocomplete.items.filter(
     (item): item is Extract<NativeChatPickerItem, { kind: 'command' }> => item.kind === 'command'
   )
+  const prompts = autocomplete.items.filter((item) => item.kind === 'prompt')
   const skills = autocomplete.items.filter(
     (item): item is Extract<NativeChatPickerItem, { kind: 'skill' }> => item.kind === 'skill'
   )
@@ -59,8 +60,7 @@ export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
     autocomplete.skillStatus === 'loading' || autocomplete.skillStatus === 'error'
   const showCommandsHeading = autocomplete.grouped && commands.length > 0
   const showSkillsHeading = autocomplete.grouped && (skills.length > 0 || hasSkillStatus)
-  const noMatches =
-    autocomplete.skillStatus === 'ready' && commands.length === 0 && skills.length === 0
+  const noMatches = autocomplete.skillStatus === 'ready' && autocomplete.items.length === 0
   const checkingSkills = noMatches && autocomplete.skillsChecking && autocomplete.skillsEnabled
   const emptyText = noMatches ? nativeChatPickerEmptyText(autocomplete, t, checkingSkills) : null
   const collision = commands.find((item) => item.skillCollision)
@@ -74,24 +74,23 @@ export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
         )
       : t('components.native-chat.composer.skillsLoadFailed', "Couldn't load skills")
 
-  let optionIndex = 0
+  const option = (item: NativeChatPickerItem, index: number) => (
+    <PickerOption
+      key={item.id}
+      item={item}
+      index={index}
+      activeIndex={activeIndex}
+      listboxId={listboxId}
+      activeItemRef={activeItemRef}
+      onChoose={onChoose}
+    />
+  )
   return (
     <PickerListbox id={listboxId}>
       {showCommandsHeading ? <PickerGroupHeading kind="commands" /> : null}
-      {commands.map((item) => {
-        const index = optionIndex++
-        return (
-          <PickerOption
-            key={item.id}
-            item={item}
-            index={index}
-            activeIndex={activeIndex}
-            listboxId={listboxId}
-            activeItemRef={activeItemRef}
-            onChoose={onChoose}
-          />
-        )
-      })}
+      {commands.map(option)}
+      {prompts.length > 0 ? <PickerGroupHeading kind="prompts" /> : null}
+      {prompts.map((item, index) => option(item, commands.length + index))}
       {showSkillsHeading ? <PickerGroupHeading kind="skills" /> : null}
       {autocomplete.skillStatus === 'loading' ? (
         <PickerStatus busy>
@@ -114,20 +113,7 @@ export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
           ) : null}
         </PickerStatus>
       ) : null}
-      {skills.map((item) => {
-        const index = optionIndex++
-        return (
-          <PickerOption
-            key={item.id}
-            item={item}
-            index={index}
-            activeIndex={activeIndex}
-            listboxId={listboxId}
-            activeItemRef={activeItemRef}
-            onChoose={onChoose}
-          />
-        )
-      })}
+      {skills.map((item, index) => option(item, commands.length + prompts.length + index))}
       {noMatches ? <PickerStatus busy={checkingSkills}>{emptyText}</PickerStatus> : null}
       <div aria-live="polite" className="sr-only">
         {autocomplete.skillStatus === 'loading'
