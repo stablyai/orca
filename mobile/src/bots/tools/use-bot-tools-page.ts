@@ -41,10 +41,13 @@ const toolsCells = connectorReadCells(
     problems: ToolProblems
     basis?: string | null
     listBasis?: string | null
+    listSequence?: number
   }> => ({
     value: { tools: null, problems: {} }
   })
 )
+
+let nextListSequence = 0
 
 function shareTools(
   hostKey: string | undefined,
@@ -54,6 +57,7 @@ function shareTools(
     problems?: ToolProblems
     /** With `problems`: the settings they were checked under. With `own`: the list's. */
     basis?: string | null
+    listSequence?: number
   }
 ) {
   if (!hostKey) {
@@ -74,6 +78,13 @@ function shareTools(
     })
     return
   }
+  if (
+    update.listSequence !== undefined &&
+    current.listSequence !== undefined &&
+    update.listSequence < current.listSequence
+  ) {
+    return
+  }
   const own = update.own ?? current.tools?.own
   const listBasis = update.basis === undefined ? current.listBasis : update.basis
   // The list names other settings than the last check ran under: its problems are old.
@@ -83,6 +94,7 @@ function shareTools(
     tools: own ? { own, problems } : null,
     problems,
     listBasis,
+    listSequence: update.listSequence ?? current.listSequence,
     ...(stale ? {} : { basis: current.basis })
   })
 }
@@ -103,12 +115,17 @@ export function useSharedBotTools(
     }
     // An answer after the panel closed (Settings opened, where Connectors reads newer) is dropped.
     let live = true
+    const listSequence = ++nextListSequence
     void botToolsListRead
       .request(client, { botId })
       .then((response) => {
         if (live) {
           const read = botToolsListRead.interpret(response)
-          shareTools(hostKey, botId, { own: read.own ?? [], basis: read.checkBasis ?? null })
+          shareTools(hostKey, botId, {
+            own: read.own ?? [],
+            basis: read.checkBasis ?? null,
+            listSequence
+          })
         }
       })
       // Unread, Needs you keeps what it showed.
@@ -164,7 +181,7 @@ export function useBotToolsPage(
         scope === 'all' ? own : own.filter((tool) => isBotAppTool(tool) && !tool.keyMissing)
       if (!client || checked.length === 0) {
         setProblems({})
-        shareTools(hostKey, botId, { problems: {} })
+        shareTools(hostKey, botId, { problems: {}, basis: basis.current.list })
         return
       }
       const gen = check.current.generation
@@ -232,6 +249,7 @@ export function useBotToolsPage(
         return Promise.resolve()
       }
       const gen = (lists.current.generation += 1)
+      const listSequence = ++nextListSequence
       lists.current.recheck ||= recheck
       const settled = (async (): Promise<void> => {
         try {
@@ -253,7 +271,7 @@ export function useBotToolsPage(
             lists.current.recheck = true
           }
           setTools(next)
-          shareTools(hostKey, botId, { own: next.own, basis: basis.current.list })
+          shareTools(hostKey, botId, { own: next.own, basis: basis.current.list, listSequence })
           setError(null)
           if (lists.current.recheck) {
             lists.current.recheck = false
