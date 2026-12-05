@@ -23,13 +23,9 @@ import { mergeWorktree } from '../metadata/worktree-metadata-merge'
 import { resolveWorktreeMetaWithDiscoveryBackfill } from './worktree-discovery-metadata'
 
 const META_DOMAINS: readonly string[] = WORKTREE_METADATA_DOMAINS
-
-function countRepoOwners(store: Store, repoId: string): number {
-  return (
-    store.getRepoRegistrations?.(repoId).length ??
-    store.getRepos().filter((candidate) => candidate.id === repoId).length
-  )
-}
+const countRepoOwners = (store: Store, repoId: string): number =>
+  store.getRepoRegistrations?.(repoId).length ??
+  store.getRepos().filter((candidate) => candidate.id === repoId).length
 
 function createOwnedMetaReader(store: Store, repo: Repo, ownerCount: number) {
   let allMeta: Record<string, WorktreeMeta> | undefined
@@ -60,12 +56,10 @@ function needsDiscoveryBackfill(
   meta: WorktreeMeta | undefined,
   own: { projectId?: string; hostId?: Repo['executionHostId']; projectHostSetupId?: string }
 ): boolean {
-  if (!meta?.instanceId) {
-    return true
-  }
   const same =
-    meta.projectHostSetupId === undefined || meta.projectHostSetupId === own.projectHostSetupId
+    meta?.projectHostSetupId === undefined || meta.projectHostSetupId === own.projectHostSetupId
   return (
+    !meta?.instanceId ||
     (same && meta.projectId !== own.projectId) ||
     (same && meta.hostId === undefined && own.hostId !== undefined) ||
     (meta.projectHostSetupId === undefined && own.projectHostSetupId !== undefined)
@@ -98,11 +92,12 @@ export async function buildDetectedGitWorktreesAsync(
   const preReader = createOwnedMetaReader(store, repo, preOwnerCount)
   const metaFlagsById: Record<string, number> = {}
   const preMetaById = new Map<string, WorktreeMeta>()
-  const ids = gitWorktrees.map((w) => composeWorktreeId(repo.id, w.path))
+  const paths = gitWorktrees.map((w) => w.path)
   if (repo.folderUpgradeGitRootPath) {
-    ids.push(composeWorktreeId(repo.id, repo.path))
+    paths.push(repo.path)
   }
-  for (const id of ids) {
+  for (const path of paths) {
+    const id = composeWorktreeId(repo.id, path)
     if (!(id in metaFlagsById)) {
       const meta = preReader.read(id)
       if (meta !== undefined) {
@@ -111,7 +106,6 @@ export async function buildDetectedGitWorktreesAsync(
       }
     }
   }
-
   let metaRev = 0
   let settingsRev = 0
   let repoRev = 0
@@ -127,7 +121,6 @@ export async function buildDetectedGitWorktreesAsync(
       repoRev += 1
     }
   })
-
   try {
     const result = await requestDetectedGitWorktreesFromWorker({
       repo: toDetectedListingRepoSnapshot(repo),
@@ -141,13 +134,14 @@ export async function buildDetectedGitWorktreesAsync(
     }
     const repoRevAfterAwait = repoRev
     const liveSettings = store.getSettings()
-    const fallbackIfNeeded =
+    const reread = !hasRevision || metaRev > 0
+    if (
       settingsRev > 0 ||
       (!hasRevision &&
         (liveSettings.workspaceDir !== workspaceDir ||
-          liveSettings.nestWorkspaces !== nestWorkspaces))
-    const reread = !hasRevision || metaRev > 0
-    if (fallbackIfNeeded || (result.collapsedDuplicates && reread)) {
+          liveSettings.nestWorkspaces !== nestWorkspaces)) ||
+      (result.collapsedDuplicates && reread)
+    ) {
       return options.fallback()
     }
     const liveOwnerCount = reread ? countRepoOwners(store, repo.id) : preOwnerCount
@@ -174,13 +168,8 @@ export async function buildDetectedGitWorktreesAsync(
         if ((!hasRevision || repoRev !== repoRevAfterAwait) && !options.isCurrent()) {
           return null
         }
-        meta = resolveWorktreeMetaWithDiscoveryBackfill(
-          store,
-          repo,
-          row.id,
-          liveReader.ensureAllMeta(),
-          liveOwnerCount
-        )
+        const all = liveReader.ensureAllMeta()
+        meta = resolveWorktreeMetaWithDiscoveryBackfill(store, repo, row.id, all, liveOwnerCount)
       }
       detected.push({
         ...mergeWorktree(repo.id, row.gitWorktree, meta, repo.displayName, row),
