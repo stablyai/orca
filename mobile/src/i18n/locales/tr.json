@@ -5467,7 +5467,8 @@
       "trustFailed": "Kurulum betiği güvenilir olarak işaretlenemedi."
     },
     "worktreeCreateRetry": {
-      "createFailed": "Çalışma alanı oluşturulamadı"
+      "createFailed": "Çalışma alanı oluşturulamadı",
+      "hostBusy": "Bu sunucu meşgul. Biraz sonra tekrar deneyin."
     },
     "filterSheet": {
       "issueSource": "Sorun kaynağı",

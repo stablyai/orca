@@ -5531,7 +5531,8 @@
       "trustFailed": "Das Einrichtungsskript konnte nicht als vertrauenswürdig markiert werden."
     },
     "worktreeCreateRetry": {
-      "createFailed": "Arbeitsbereich konnte nicht erstellt werden."
+      "createFailed": "Arbeitsbereich konnte nicht erstellt werden.",
+      "hostBusy": "Dieser Host ist ausgelastet. Versuche es gleich erneut."
     },
     "jiraConnect": {
       "title": "Jira verbinden",
