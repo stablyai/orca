@@ -87,7 +87,7 @@ export function botIdleItemsNote(
 ): BotTurnNote | null {
   const own = idle.filter((item) => sessionForChat(item.chatId) === sessionId)
   const said = memo.get(sessionId) ?? new Map<number, string>()
-  const fresh = own.filter((item) => said.get(item.number) !== item.key)
+  const fresh = own.filter((item) => said.get(item.number) !== saidKey(item))
   if (fresh.length === 0) {
     return null
   }
@@ -102,11 +102,21 @@ export function botIdleItemsNote(
     unsaid.delete(number)
   }
   const text = [workingIdleText(working), waitingIdleText(waiting)].filter(Boolean).join('\n')
+  // Waiting items come from a partial read, so one said and missing from this read stays said.
+  const ownNumbers = new Set(own.map(({ number }) => number))
+  const keptWaiting = [...said]
+    .filter(([number, key]) => key.startsWith(WAITING_SAID) && !ownNumbers.has(number))
+    .slice(-IDLE_MEMO_MAX)
   const given = (): void => {
     memo.delete(sessionId)
     memo.set(
       sessionId,
-      new Map(own.filter((item) => !unsaid.has(item.number)).map((item) => [item.number, item.key]))
+      new Map([
+        ...keptWaiting,
+        ...own
+          .filter((item) => !unsaid.has(item.number))
+          .map((item): [number, string] => [item.number, saidKey(item)])
+      ])
     )
     if (memo.size > IDLE_MEMO_MAX) {
       memo.delete(memo.keys().next().value ?? '')
@@ -114,6 +124,10 @@ export function botIdleItemsNote(
   }
   return { text, given }
 }
+
+const WAITING_SAID = 'w:'
+const saidKey = (item: BotItemInChat): string =>
+  item.waiting ? `${WAITING_SAID}${item.key}` : item.key
 
 function workingIdleText(numbers: readonly number[]): string {
   if (numbers.length === 0) {

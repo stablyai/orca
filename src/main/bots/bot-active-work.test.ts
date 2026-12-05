@@ -225,6 +225,25 @@ describe('a Waiting item nothing linked will wake', () => {
     expect(botIdleItemsNote(memo, 'chat', idle, (id) => id)).toBeNull()
   })
 
+  it('stays said while a later read leaves it out, until the item changes', () => {
+    const memo = new Map<string, Map<number, string>>()
+    const say = (idle: { number: number; key: string; chatId: string; waiting: true }[]) => {
+      const note = botIdleItemsNote(memo, 'chat', idle, (id) => id)
+      note?.given()
+      return note?.text ?? null
+    }
+    const item = (number: number, key = 'e1') => ({
+      number,
+      key,
+      chatId: 'chat',
+      waiting: true as const
+    })
+    expect(say([item(5)])).toContain('Item 5 ')
+    expect(say([item(6)])).toContain('Item 6 ')
+    expect(say([item(5)])).toBeNull()
+    expect(say([item(5, 'e2')])).toContain('Item 5 ')
+  })
+
   it('is not idle while a PR watch will wake the bot for it; In progress still is', () => {
     const items = [
       makeTestBotItem(1, { status: 'waiting', lastActivityAt: now - DAY }),

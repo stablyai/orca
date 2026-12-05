@@ -13,9 +13,9 @@ type Shown = Awaited<ReturnType<BotActiveWorkReads['views']>>[number]
 type Cursor = { at: number; number: number }
 type Page<R extends Listed> = Awaited<ReturnType<BotActiveWorkReads<R>['items']>>
 
-/** Its bound: pages of 100 read, idle items found, how long a read is reused, and how long a turn
- *  waits on a fresh one before going without. */
-export const IDLE_WAITING_READ = { pages: 3, page: 100, found: 48, freshMs: 60_000, waitMs: 400 }
+/** Its bound: pages of 100 read, idle items found (as many as a note names), how long a read is
+ *  reused, and how long a turn waits on a fresh one before going without. */
+export const IDLE_WAITING_READ = { pages: 3, page: 100, found: 12, freshMs: 60_000, waitMs: 400 }
 const KEYS_MAX = 500
 
 export type IdleWaitingRead = { items: Shown[]; read: readonly Listed[] }
@@ -35,6 +35,7 @@ async function readIdleWaiting<R extends Listed>(
   const items: Shown[] = []
   const read: R[] = []
   let cursor = from
+  let wrapped = false
   for (let count = 0; count < pages; count += 1) {
     const page = await reads.items('waiting', size, cursor, true)
     const dayOld = page.items.filter(
@@ -42,10 +43,15 @@ async function readIdleWaiting<R extends Listed>(
     )
     const [views, watched] = await Promise.all([
       (reads.wakeViews ?? reads.views)(dayOld),
-      reads.prWatched?.(dayOld) ?? []
+      // A failed PR-watch read counts each item as watched: none is said this time.
+      reads.prWatched?.(dayOld).catch(() => dayOld.map(({ number }) => number)) ?? []
     ])
     const watchedSet = new Set(watched)
     read.push(...dayOld)
+    // Once wrapped, an item this read already had is not had again.
+    for (const { number } of dayOld) {
+      skip.add(number)
+    }
     // An item that moved on between the list and its view is left to the next read.
     items.push(
       ...views.filter(
@@ -65,7 +71,13 @@ async function readIdleWaiting<R extends Listed>(
     }
     const last = page.items.at(-1)
     if (!last || page.items.length < size || last.lastActivityAt > cutoff) {
-      return { items, read }
+      // A read that resumed goes on from the oldest; one that started there is done.
+      if (cursor === undefined || from === undefined || wrapped) {
+        return { items, read }
+      }
+      wrapped = true
+      cursor = undefined
+      continue
     }
     cursor = { at: last.lastActivityAt, number: last.number }
   }

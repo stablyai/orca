@@ -87,8 +87,8 @@ function read(
 
 it('reads the oldest past the rows a page at a time, within its bound', async () => {
   const now = 100 * DAY
-  // 412 Waiting items a day old or more: the newest 12 are rows; past them, the oldest 3 pages
-  // are read, and of those the first 48 idle ones are kept.
+  // 412 Waiting items a day old or more: the newest 12 are rows; past them, the oldest are read a
+  // page at a time, up to 3, until 12 idle ones are found.
   const waiting = Array.from({ length: 412 }, (_, i) =>
     makeTestBotItem(i + 1, { status: 'waiting', lastActivityAt: now - (2 + i) * DAY })
   )
@@ -97,7 +97,7 @@ it('reads the oldest past the rows a page at a time, within its bound', async ()
   expect(light).toEqual(Array.from({ length: 100 }, (_, i) => 412 - i))
   expect(section.idle?.map(({ number }) => number)).toEqual([
     ...Array.from({ length: 12 }, (_, i) => i + 1),
-    ...Array.from({ length: 48 }, (_, i) => 412 - i)
+    ...Array.from({ length: 12 }, (_, i) => 412 - i)
   ])
   // With waits on the oldest 200, it reads on to the third page.
   const waited = waiting.map((item) =>
@@ -108,13 +108,13 @@ it('reads the oldest past the rows a page at a time, within its bound', async ()
   const reread = await readWaiting(waited, now)
   expect(reread.idle?.map(({ number }) => number)).toEqual([
     ...Array.from({ length: 12 }, (_, i) => i + 1),
-    ...Array.from({ length: 48 }, (_, i) => 212 - i)
+    ...Array.from({ length: 12 }, (_, i) => 212 - i)
   ])
 })
 
 it('resumes where the last idle read stopped, so later idle items come up too', async () => {
   const now = 100 * DAY
-  const waiting = Array.from({ length: 72 }, (_, i) =>
+  const waiting = Array.from({ length: 36 }, (_, i) =>
     makeTestBotItem(i + 1, { status: 'waiting', lastActivityAt: now - (2 + i) * DAY })
   )
   const reader = createBotActiveWorkReader()
@@ -122,8 +122,8 @@ it('resumes where the last idle read stopped, so later idle items come up too', 
     (await read(reader, waiting, at, (item) => item, []))
       .idle!.map(({ number }) => number)
       .filter((number) => number > 12)
-  // 60 past the rows: the oldest 48, then the 12 after them, then from the oldest again.
-  expect(await idleOnly(now)).toEqual(Array.from({ length: 48 }, (_, i) => 72 - i))
+  // 24 past the rows: the oldest 12, then the 12 after them, then from the oldest again.
+  expect(await idleOnly(now)).toEqual(Array.from({ length: 12 }, (_, i) => 36 - i))
   expect(await idleOnly(now + 61_000)).toEqual(Array.from({ length: 12 }, (_, i) => 24 - i))
-  expect(await idleOnly(now + 122_000)).toEqual(Array.from({ length: 48 }, (_, i) => 72 - i))
+  expect(await idleOnly(now + 122_000)).toEqual(Array.from({ length: 12 }, (_, i) => 36 - i))
 })
