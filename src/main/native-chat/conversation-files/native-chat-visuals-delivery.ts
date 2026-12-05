@@ -6,6 +6,7 @@ import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/st
 import { nativeChatScratchFolderFor } from './native-chat-scratch-folder'
 import {
   NATIVE_CHAT_VISUALS_SKILL_NAME,
+  NATIVE_CHAT_CARDS_SKILL_NAME,
   resolveNativeChatVisualsSkillLocation,
   type NativeChatVisualsSkillLocation
 } from './native-chat-visuals-skill-location'
@@ -93,16 +94,22 @@ export function nativeChatVisualsScratchNote(scratchFolder: string): string {
   return `\`ORCA_CHAT_SCRATCH_DIR\` is intentionally unset in this shared server process environment; ignore any check for it and save inline visual HTML files directly to \`${scratchFolder}\`.`
 }
 
+/** Points an agent that loads the skill at it: a listing with many skills can drop its description. */
+export const NATIVE_CHAT_CARDS_POINTER =
+  'This chat runs in Orca, which draws native interactive cards. When the user should pick, confirm or fill in something, or a small table, chart or set of numbers says it better than prose, use the orca-chat-cards skill.'
+
 /** Standing instructions that point an agent which cannot load skills at the visuals skill. */
 export function nativeChatVisualsSection(
   skill: NativeChatVisualsSkillLocation,
   scratchFolder?: string
 ): string {
   const file = join(skill.skillsRoot, NATIVE_CHAT_VISUALS_SKILL_NAME, 'SKILL.md')
+  const cards = join(skill.skillsRoot, NATIVE_CHAT_CARDS_SKILL_NAME, 'SKILL.md')
   return [
     '## Inline visuals',
     '',
     `Orca can show a chart, diagram, table, report or mockup inline in this chat as an HTML page. When a visual would help, read ${file} first and follow it.`,
+    `Orca can also draw native interactive cards (choices, short forms, tables, metrics, charts) from an \`orca-ui\` code block, and sends the user's click back to you. When the user should pick, confirm or fill in something, read ${cards} first and follow it.`,
     ...(scratchFolder ? [nativeChatVisualsScratchNote(scratchFolder)] : [])
   ].join('\n')
 }

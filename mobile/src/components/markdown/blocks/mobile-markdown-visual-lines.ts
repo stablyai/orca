@@ -1,7 +1,9 @@
 import {
+  NATIVE_CHAT_CARD_DIRECTIVE_MARKER,
   NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER,
   NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE,
   NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER,
+  parseNativeChatCardDirectiveLine,
   parseNativeChatVisualDirectiveLine,
   withLegacyNativeChatIdeasAsList,
   type NativeChatVisualDirective
@@ -11,6 +13,7 @@ import {
   type NativeChatDirectiveBotCard
 } from '../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import { mobileMarkdownCodeLines } from '../parsing/mobile-markdown-tree'
+import { ORCA_UI_FILE_FENCE_LANGUAGE } from './mobile-markdown-orca-ui'
 // Private-use delimiters, as the preview normalizer's own code placeholders use.
 const PLACEHOLDER_PREFIX = '\uE000ORCA_VISUAL_'
 const PLACEHOLDER = /^\uE000ORCA_VISUAL_(\d+)\uE000$/
@@ -36,9 +39,11 @@ export function protectMobileMarkdownVisualLines(raw: string): MobileMarkdownVis
   if (
     content.includes(PLACEHOLDER_PREFIX) ||
     content.includes(CARD_PREFIX) ||
-    ![NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER, NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER].some((marker) =>
-      content.includes(marker)
-    )
+    ![
+      NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER,
+      NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER,
+      NATIVE_CHAT_CARD_DIRECTIVE_MARKER
+    ].some((marker) => content.includes(marker))
   ) {
     return { text: content, directives: [], cards: [] }
   }
@@ -46,9 +51,19 @@ export function protectMobileMarkdownVisualLines(raw: string): MobileMarkdownVis
   const code = mobileMarkdownCodeLines(normalized)
   const directives: NativeChatVisualDirective[] = []
   const cards: NativeChatDirectiveBotCard[] = []
+  let cardFiles = 0
   const next = normalized.split('\n').map((line, index) => {
     if (code.has(index)) {
       return line
+    }
+    // A card file line becomes a fence naming the file, which the markdown draws as the card.
+    const cardFile =
+      cardFiles < NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE
+        ? parseNativeChatCardDirectiveLine(line)?.file
+        : undefined
+    if (cardFile) {
+      cardFiles += 1
+      return `\n\`\`\`${ORCA_UI_FILE_FENCE_LANGUAGE}\n${cardFile}\n\`\`\`\n`
     }
     const card = nativeChatBotDirectiveCardOf(line)
     if (card) {

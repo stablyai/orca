@@ -1,5 +1,6 @@
 // Loaded on first host install: the host, router and every provider adapter stay out of startup.
 
+import { installNativeChatCardRepair } from '../../../native-chat/cards/native-chat-card-repair'
 import { writeStructuredAgentSessionOrcaNote } from '../../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { readTurnEndedItems } from '../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { bindAtRestCommandContexts } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
@@ -188,6 +189,7 @@ export async function installOnJournal(
       }
     })
   }
+  installNativeChatCardRepair(host)
   const turnReplied = deps.turnContext?.turnReplied
   if (turnReplied) {
     // Held ends too: a reply is final when its turn ends, even if a later turn supersedes it before its work finishes.

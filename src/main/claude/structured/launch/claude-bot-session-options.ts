@@ -1,6 +1,7 @@
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
 import { claudeLaunchServers } from '../../../bots/bot-tools-claude'
 import { botToolsOffInstruction } from '../../../bots/bot-launch-tools'
+import { NATIVE_CHAT_CARDS_POINTER } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import {
@@ -22,7 +23,9 @@ export async function claudeBotSessionOptions(
   },
   linked: readonly LinkedSkillProject[],
   tools: SessionMcpTools,
-  refused: { mcpConfig: boolean }
+  refused: { mcpConfig: boolean },
+  /** The cards skill is loaded: point at it, since a long skill listing can drop its description. */
+  cardsLoaded = false
 ): Promise<
   Pick<ClaudeAgentSdkOptions, 'systemPrompt' | 'mcpServers' | 'mcpServersDelivery'> &
     ClaudeReadOnlyOptions
@@ -33,11 +36,16 @@ export async function claudeBotSessionOptions(
   const toolsOff = tools.servers.length > 0 && refused.mcpConfig
   // Only a bot's own tools are announced off; the host list's go quietly (its settings page says why).
   const ownOff = toolsOff && tools.servers.length > tools.hostNames.size
-  const instructions = ownOff
-    ? [own, botToolsOffInstruction("your organization's Claude Code managed settings refuse them")]
-        .filter(Boolean)
-        .join('\n\n')
-    : own
+  const instructions =
+    [
+      own,
+      ownOff
+        ? botToolsOffInstruction("your organization's Claude Code managed settings refuse them")
+        : null,
+      cardsLoaded ? NATIVE_CHAT_CARDS_POINTER : null
+    ]
+      .filter(Boolean)
+      .join('\n\n') || null
   return {
     ...(instructions
       ? { systemPrompt: { type: 'preset', preset: 'claude_code', append: instructions } }

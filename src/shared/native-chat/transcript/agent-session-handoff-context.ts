@@ -74,7 +74,9 @@ function prioritizeConversation(messages: readonly NativeChatMessage[]): Convers
       let text = fallbacks.get(blockIndex) ?? ''
       if (block.type === 'text' && !isWordlessProviderFrameBlock(block)) {
         text =
-          message.role === 'user' ? block.text : withoutNativeChatVisualDirectiveLines(block.text)
+          message.role === 'user'
+            ? block.text
+            : withoutNativeChatVisualDirectiveLines(block.text, { keepCards: true })
       } else if (block.type === 'image-ref') {
         text = `[image] ${excerpt(block.path ?? (block.url && !isInlineDataUrl(block.url) ? block.url : null) ?? block.alt ?? 'image omitted', MAX_MESSAGE_CHARS / 2)}`
       }

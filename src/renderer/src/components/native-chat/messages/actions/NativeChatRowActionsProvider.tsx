@@ -13,6 +13,11 @@ import { useNativeChatTabOwnerWorktreeId } from '@/components/native-chat/pane/o
 import type { NativeChatStructuredViewProps } from '@/components/native-chat/native-chat-view-types'
 import type { NativeChatRewindSurface } from '@/components/native-chat/messages/actions/use-native-chat-rewind-host'
 import type { NativeChatPaneForks } from '@/components/native-chat/messages/actions/use-native-chat-fork'
+import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
+import {
+  NativeChatFollowUpSendContext,
+  useNativeChatFollowUpSend
+} from '../follow-up/native-chat-follow-up-send'
 import {
   NativeChatWaitingAgentMailContext,
   NativeChatWaitingAgentMailRowsContext,
@@ -27,7 +32,10 @@ export function NativeChatRowActionsProvider({
   forks,
   children
 }: {
-  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'agent' | 'target'>
+  /** With the composer's transport: card clicks and other transcript sends go through it. */
+  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'agent' | 'target'> & {
+    transport: NativeChatStructuredComposerTransport
+  }
   chat: {
     rewind: { surface: NativeChatRewindSurface | undefined }
     waitingAgentMail: NativeChatWaitingAgentMail
@@ -39,6 +47,7 @@ export function NativeChatRowActionsProvider({
 }): React.JSX.Element {
   const worktreeId = useNativeChatTabOwnerWorktreeId(pane.tabId)
   const { agent, target } = pane
+  const followUp = useNativeChatFollowUpSend(pane.transport, agent)
   // An unreachable host cannot open the source, so its divider shows plain words until it returns.
   const sourceOpenable = useAppStoreWithHostStatuses(
     (state, statuses) =>
@@ -67,7 +76,9 @@ export function NativeChatRowActionsProvider({
           <NativeChatForkedFromContext.Provider value={openSource}>
             <NativeChatWaitingAgentMailContext.Provider value={chat.waitingAgentMail}>
               <NativeChatWaitingAgentMailRowsContext.Provider value={chat.waitingAgentRows}>
-                {children}
+                <NativeChatFollowUpSendContext value={followUp}>
+                  {children}
+                </NativeChatFollowUpSendContext>
               </NativeChatWaitingAgentMailRowsContext.Provider>
             </NativeChatWaitingAgentMailContext.Provider>
           </NativeChatForkedFromContext.Provider>

@@ -11,9 +11,39 @@ import { NativeChatHighlightedCode } from './NativeChatHighlightedCode'
 import { NativeChatHtmlPreview, NativeChatHtmlViewToggle } from './NativeChatHtmlPreview'
 import { isHtmlDocumentCodeBlock } from '../../../../../../shared/markdown/html-document-fences'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
+import { isOrcaUiFenceLanguage } from '../../../../../../shared/native-chat/cards/orca-ui-fence'
+import { NativeChatCardBlock } from '../../media/cards/NativeChatCardBlock'
+
+/** A ```orca-ui fence draws as a native card; every other fence as code. */
+export function NativeChatCodeBlock(props: {
+  children?: React.ReactNode
+  language?: string
+  sourceLine?: number
+  fenceClosed?: boolean
+  plain?: boolean
+  deferHighlight?: boolean
+}): React.JSX.Element {
+  const { cards } = useContext(NativeChatMarkdownCodeBlockContext)
+  return cards && !props.plain && isOrcaUiFenceLanguage(props.language) ? (
+    <NativeChatCardFence code={extractCodeText(props.children)} fenceClosed={props.fenceClosed} />
+  ) : (
+    <NativeChatCodeFence {...props} />
+  )
+}
+
+function NativeChatCardFence({
+  code,
+  fenceClosed = false
+}: {
+  code: string
+  fenceClosed?: boolean
+}): React.JSX.Element {
+  const { growing } = useContext(NativeChatMarkdownCodeBlockContext)
+  return <NativeChatCardBlock source={code} final={fenceClosed || !growing} />
+}
 
 /** Code fences need their own copy target rather than the whole chat message. */
-export function NativeChatCodeBlock({
+function NativeChatCodeFence({
   children,
   language,
   sourceLine,

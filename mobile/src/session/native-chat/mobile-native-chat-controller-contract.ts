@@ -78,6 +78,8 @@ export type MobileNativeChatController = {
   nativeChatCanStop: boolean
   /** While the agent works on a host that queues: what a tap on Send does and whether holding it offers the other way; null otherwise. */
   nativeChatSendFollowUp: NativeChatSendFollowUp | null
+  /** The structured chat's raw send, for a visual's follow-up; null for a terminal chat. */
+  nativeChatSendWithOutcome: ((text: string) => Promise<MobileNativeChatSendOutcome>) | null
   nativeChatStreamingText?: string
   nativeChatPermission: MobileChatPermission | null
   /** A coordinator chat's workers' open permission prompts, answered on their host. */

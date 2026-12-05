@@ -11,6 +11,7 @@
     ".github/actions/cloud-sql-rollout-lease/**",
     ".anti-slop-plugin/**",
     "src/main/runtime/__fixtures__/*.timing.json",
+    "src/shared/native-chat/cards/__fixtures__/a2ui-v1-spec-cases.json",
     "resources/skills/released-digests.json",
     "src/shared/plugins/languages/protected-copy-keys.json",
     "resources/plugins/declarative/*.mjs",

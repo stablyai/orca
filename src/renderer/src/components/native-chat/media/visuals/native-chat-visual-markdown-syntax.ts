@@ -14,6 +14,7 @@ import type { Processor, PluggableList } from 'unified'
 import {
   NATIVE_CHAT_VISUAL_DIRECTIVE_MAX_LINE_LENGTH,
   NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE,
+  parseNativeChatCardDirectiveLine,
   parseNativeChatVisualDirectiveLine
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { nativeChatBotDirectiveCardOf } from '../../../../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
@@ -28,19 +29,29 @@ const NONCE_PROPERTY = 'dataOrcaVisual'
 const FILE_PROPERTY = 'dataOrcaVisualFile'
 const TITLE_PROPERTY = 'dataOrcaVisualTitle'
 const HOOK_PROPERTY = 'dataOrcaVisualHook'
+const CARD_PROPERTY = 'dataOrcaVisualCard'
 export const NATIVE_CHAT_VISUAL_PLACEHOLDER_PROPERTIES = [
   NONCE_PROPERTY,
   FILE_PROPERTY,
   TITLE_PROPERTY,
-  HOOK_PROPERTY
+  HOOK_PROPERTY,
+  CARD_PROPERTY
 ] as const
 
 function parseDirectiveLine(
   line: string
-): { file: string; title: string | null; hookId: null } | { hookId: string } | null {
+):
+  | { file: string; title: string | null; hookId: null }
+  | { hookId: string }
+  | { cardFile: string; hookId: null }
+  | null {
   const visual = parseNativeChatVisualDirectiveLine(line)
   if (visual) {
     return { ...visual, hookId: null }
+  }
+  const cardFile = parseNativeChatCardDirectiveLine(line)?.file
+  if (cardFile) {
+    return { cardFile, hookId: null }
   }
   const card = nativeChatBotDirectiveCardOf(line)
   if (!card) {
@@ -58,6 +69,8 @@ export type NativeChatVisualNode = Node & {
   title: string | null
   /** Set for a webhook card line, whose file and title stay empty. */
   hookId: string | null
+  /** Set for a native card file line (`::orca-ui{file}`), whose file and title stay empty. */
+  cardFile?: string
   /** The line as written, for a directive shown as text instead. */
   source: string
   data?: { hName?: string; hProperties?: Record<string, string> }
@@ -119,7 +132,9 @@ const visualFromMarkdown: FromMarkdownExtension = {
       const source = this.sliceSerialize(token)
       const directive = parseDirectiveLine(source)
       if (node?.type === 'nativeChatVisual' && directive) {
-        if (directive.hookId === null) {
+        if ('cardFile' in directive) {
+          node.cardFile = directive.cardFile
+        } else if (directive.hookId === null) {
           node.file = directive.file
           node.title = directive.title
         } else {
@@ -159,12 +174,14 @@ function placeVisuals(
         hName: 'div',
         hProperties: {
           [NONCE_PROPERTY]: nonce,
-          ...(child.hookId
-            ? { [HOOK_PROPERTY]: child.hookId }
-            : {
-                [FILE_PROPERTY]: child.file,
-                ...(child.title ? { [TITLE_PROPERTY]: child.title } : {})
-              })
+          ...(child.cardFile
+            ? { [CARD_PROPERTY]: child.cardFile }
+            : child.hookId
+              ? { [HOOK_PROPERTY]: child.hookId }
+              : {
+                  [FILE_PROPERTY]: child.file,
+                  ...(child.title ? { [TITLE_PROPERTY]: child.title } : {})
+                })
         }
       }
       return child
