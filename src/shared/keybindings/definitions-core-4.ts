@@ -200,6 +200,15 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     }
   },
   {
+    id: 'botItem.home',
+    title: 'Back to bot Home',
+    group: 'Bots',
+    scope: 'botItem',
+    conflictGroups: ['global', 'tabs', 'editor', 'terminal', 'composer', 'chat', 'botItem'],
+    searchKeywords: ['shortcut', 'bot', 'sidebar', 'home', 'back', 'overview'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'botItem.previous',
     title: 'Previous item',
     group: 'Bots',

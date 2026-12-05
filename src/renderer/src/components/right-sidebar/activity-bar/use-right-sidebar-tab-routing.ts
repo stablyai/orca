@@ -7,6 +7,7 @@ import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
 import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-installed-plugin-route-reconciliation'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { openBotConnectorPage } from '@/components/bots/bot-connector-page'
+import { requestBotHomeOverview } from '@/components/bots/bot-home-overview-navigation'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 
 // The last route request the panel saw, kept across unmounts: Settings unmounts it, and a request
@@ -103,6 +104,9 @@ export function useRightSidebarTabRouting({
     // Connectors again, while it shows a connector's page: back to the list.
     if (tab === 'bot-connectors' && effectiveTab === 'bot-connectors') {
       openBotConnectorPage(null)
+    }
+    if (tab === 'bot-activity' && effectiveTab === 'bot-activity') {
+      requestBotHomeOverview()
     }
     // A mouse switch leaves focus where it is (#46611); keyboard activation moves into Agents search.
     setRightSidebarTab(tab, { focusVaultSearch: fromKeyboard })

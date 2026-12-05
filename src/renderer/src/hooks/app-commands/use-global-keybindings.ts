@@ -39,6 +39,7 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { isAgentTerminalPreviewTarget } from '../../components/dashboard/terminal-preview/agent-terminal-preview-target'
+import { goBackToVisibleBotHome } from '@/components/bots/bot-home-overview-navigation'
 
 /** Register window listeners once; each key event reads the latest committed shortcut state through a ref. */
 export function useGlobalKeybindings(args: {
@@ -244,6 +245,12 @@ export function useGlobalKeybindings(args: {
         if (matchAppShortcut(actionId) && handlers.get(actionId)?.()) {
           return
         }
+      }
+
+      if (canRevealRightSidebar && matchAppShortcut('botItem.home') && goBackToVisibleBotHome()) {
+        input.preventDefault()
+        notifyTerminalCapture('botItem.home')
+        return
       }
 
       // Run this unbound alias after built-ins; claim it only when unsent review notes exist.

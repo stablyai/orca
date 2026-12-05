@@ -14650,7 +14650,8 @@
         },
         "shortcutDefinitionCatalog": {
           "missionControlConflict": "Blocked by Mission Control. Remap here or change it in System Settings.",
-          "bindingConflict": "{{binding}} conflicts with {{actions}}."
+          "bindingConflict": "{{binding}} conflicts with {{actions}}.",
+          "itemComposerConflict": "The item composer takes precedence for {{bindings}} while focused. Choose another shortcut to return to Home from the composer."
         },
         "contrast": {
           "description": "Improve text readability or preserve the colors chosen by terminal programs.",
@@ -27866,6 +27867,7 @@
       "1524825c2c": "Toggle workspace board",
       "d286d1ab85": "Clear pane title",
       "botItemBack": "Back to items",
+      "botItemHome": "Back to bot Home",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
       "pageSearch": "Search this page"

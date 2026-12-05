@@ -16,6 +16,7 @@ import { canBotItemPaneTakeFocus, handleBotItemPaneKeyDown } from './bot-item-co
 import { registerDictationInputOwner } from '../../dictation/dictation-insertion-target'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotAvatar } from '../BotAvatar'
+import { useBotHomeOverviewRequest } from '../bot-home-overview-navigation'
 import type { BotItemWalkState } from './use-bot-item-walk'
 import { BotItemStepper, botItemStepArrow } from './BotItemStepper'
 import { useBotItemChords, type BotItemStepOrigin } from './use-bot-item-chords'
@@ -50,6 +51,7 @@ export function BotItemPane({
   /** Opened from a group's list: the back row names whose item it is. */
   named?: boolean
 }): React.JSX.Element {
+  useBotHomeOverviewRequest(onBack)
   return (
     <BotItemPaneFrame walk={walk} offline={offline} onBack={onBack} owner={named ? bot : null}>
       {(slots) => (

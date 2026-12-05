@@ -132,6 +132,7 @@ export type KeybindingActionId =
   | 'terminal.switchInputSource'
   | 'terminal.toggleNativeChat'
   | 'botItem.back'
+  | 'botItem.home'
   | 'botItem.previous'
   | 'botItem.next'
   | PluginKeybindingActionId
