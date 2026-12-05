@@ -22535,7 +22535,15 @@
         "interruptedAfter": "Interrupted after {{value0}}",
         "failedAfter": "Failed after {{value0}}",
         "toggleDetails": "Toggle turn details",
-        "compacting": "Compacting context…"
+        "compacting": "Compacting context…",
+        "rateLimitedRetryingInAttempts": "Rate limited · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "Rate limited · retrying in {{duration}}",
+        "rateLimitedRetryingAttempts": "Rate limited · retrying ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "Rate limited · retrying",
+        "serverBusyRetryingInAttempts": "Server busy · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "Server busy · retrying in {{duration}}",
+        "serverBusyRetryingAttempts": "Server busy · retrying ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "Server busy · retrying"
       },
       "backgroundTasks": {
         "monitoring": "Monitoring background tasks",

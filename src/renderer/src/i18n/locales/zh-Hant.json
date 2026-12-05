@@ -21593,7 +21593,15 @@
         "interruptedAfter": "{{value0}} 後中斷",
         "failedAfter": "{{value0}} 後失敗",
         "toggleDetails": "切換回合詳細資訊",
-        "compacting": "正在壓縮上下文…"
+        "compacting": "正在壓縮上下文…",
+        "rateLimitedRetryingInAttempts": "已達速率限制 · {{duration}}後重試 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "已達速率限制 · {{duration}}後重試",
+        "rateLimitedRetryingAttempts": "已達速率限制 · 正在重試 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "已達速率限制 · 正在重試",
+        "serverBusyRetryingInAttempts": "伺服器忙碌 · {{duration}}後重試 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "伺服器忙碌 · {{duration}}後重試",
+        "serverBusyRetryingAttempts": "伺服器忙碌 · 正在重試 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "伺服器忙碌 · 正在重試"
       },
       "backgroundTasks": {
         "monitoring": "監控背景任務",
