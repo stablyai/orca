@@ -440,7 +440,8 @@ describe('worker-start --retry-of launch preference rehydration', () => {
     expect(attachCall?.[2]).toMatchObject({
       agent: 'codex',
       model: undefined,
-      effort: undefined
+      effort: undefined,
+      inheritedLaunchPreferences: true
     })
   })
 

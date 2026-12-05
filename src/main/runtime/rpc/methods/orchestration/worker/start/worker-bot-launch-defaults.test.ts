@@ -19,7 +19,10 @@ import {
   resolveWorkerLaunchPreferences,
   settleWorkerLaunchPreferencesForMode
 } from './launch/worker-launch-preferences'
+import { prepareFederationAttachmentWorkerStart } from './launch/worker-start-validation'
 import { withBotLaunchDefaults } from './worker-bot-launch-defaults'
+import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import { FederationAttachStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
 
 const sessionId = createOrcaSessionId(() => '11111111-1111-4111-8111-111111111111')
 const bot = {
@@ -149,7 +152,7 @@ describe('withBotLaunchDefaults', () => {
     )
   })
 
-  it('forwards an inherited model to a remote host for its own mode settlement', () => {
+  it('keeps an inherited model for a remote-owned chat start', () => {
     const result = resolveFederatedWorkerLaunchPreferences({
       params: {
         agent: 'cline',
@@ -158,10 +161,51 @@ describe('withBotLaunchDefaults', () => {
       },
       createsWorktree: false,
       capabilities: [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY],
-      serverName: 'peer'
+      serverName: 'peer',
+      surface: 'chat'
     })
     expect(result.model).toBe('cline-pass/deepseek-v4-pro')
     expect(result.warning).toBeUndefined()
+  })
+
+  it('drops an inherited model for a federated terminal start and says why', () => {
+    const result = resolveFederatedWorkerLaunchPreferences({
+      params: {
+        agent: 'cline',
+        model: 'cline-pass/deepseek-v4-pro',
+        inheritedLaunchPreferences: true
+      },
+      createsWorktree: false,
+      capabilities: [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY],
+      serverName: 'peer',
+      surface: 'terminal'
+    })
+    expect(result.model).toBeUndefined()
+    expect(result.warning).toContain('does not support launch-time model selection')
+  })
+
+  it('settles an inherited model on a federated terminal receiver', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the receiver reads only the launcher validator from the runtime.
+    const runtime = {
+      validateOrchestrationAgentLauncher: () => {}
+    } as unknown as OrcaRuntimeService
+    const prepared = prepareFederationAttachmentWorkerStart({
+      params: FederationAttachStartParams.parse({
+        dispatchId: 'ctx_dispatch0001',
+        taskId: 'task_00000001',
+        taskSpec: 'work',
+        protocolVersion: 3,
+        worktree: 'id:repo::worktree',
+        agent: 'cline',
+        model: 'cline-pass/deepseek-v4-pro',
+        inheritedLaunchPreferences: true
+      }),
+      createsWorktree: false,
+      runtime
+    })
+    expect(prepared.agent).toBe('cline')
+    expect(prepared.launch.preferences).toBeUndefined()
+    expect(prepared.launch.warning).toContain('does not support launch-time model selection')
   })
 
   it('keeps the model in the structured seed Cline accepts', () => {
