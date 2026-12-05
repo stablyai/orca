@@ -62,16 +62,17 @@ export function ownerOfGroup(
   return owners.groups.get(workspace)?.get(groupId) ?? ownerOf(owners.workspaces, workspace)
 }
 
+/** A group closes when its last tab does, so a group that exists is live; an empty one is a new split
+ * (`createEmptyGroup`, S7) that must stay in its window until its first tab. */
 function liveGroup(
   layoutGroups: LayoutGroupsByWorkspace,
   workspace: WorkspaceIdentity,
   groupId: string
 ): boolean {
-  const groups = layoutGroups.get(workspace)
-  return !groups || (groups.get(groupId)?.length ?? 0) > 0
+  return layoutGroups.get(workspace)?.has(groupId) ?? true
 }
 
-/** Pure: each group claim's window, skipping claims whose group is missing or empty in a read layout (S5). */
+/** Pure: each group claim's window, skipping claims whose group is gone from a read layout (S5). */
 export function desiredGroupOwners(
   windowClaims: readonly WindowClaims[],
   layoutGroups: LayoutGroupsByWorkspace
@@ -167,7 +168,7 @@ export function workspaceShareOf(
   return groupIds.size ? { kind: 'groups', groupIds } : { kind: 'none' }
 }
 
-/** Drop group claims whose group is gone or holds no tab in a read layout (S5); an emptied tab window closes. */
+/** Drop group claims whose group is gone from a read layout (S5); a tab window left with none closes. */
 export function pruneGroupClaimsForLayouts(
   windows: readonly WindowClaims[],
   layoutGroups: LayoutGroupsByWorkspace
