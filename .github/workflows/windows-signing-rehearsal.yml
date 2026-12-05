@@ -25,6 +25,7 @@ jobs:
     uses: ./.github/workflows/qualified-orcad-template.yml
     with:
       ref: ${{ github.sha }}
+      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   rehearse:
     needs: orcad-template
@@ -113,6 +114,7 @@ jobs:
       - name: Package Windows app and export the NSIS uninstaller
         shell: pwsh
         env:
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           # Keep capture under runner.temp; all-negation files would include checkout leftovers in app.asar.
           ORCA_WIN_UNINSTALLER_EXPORT_PATH: ${{ runner.temp }}\uninstaller-signing\unsigned\orca-uninstaller.exe
         run: |
@@ -162,6 +164,9 @@ jobs:
           }
           if (-not ($list | Where-Object { $_ -like '*conpty_console_list.node' })) {
             throw 'node-pty conpty_console_list.node was not staged; this is the file from issue #7785.'
+          }
+          if (-not ($list -contains 'resources\bin\orca-terminal-host.exe')) {
+            throw 'resources\bin\orca-terminal-host.exe was not staged for signing; unpacked layout changed?'
           }
 
           Set-Content -Path 'inner-signing-list.txt' -Value ($list -join "`n")

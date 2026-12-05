@@ -22,6 +22,8 @@ Every key an app theme may set in `tokens` (see [plugin themes](plugin-themes.md
 | `--accent` | Hover and selected fills | no | `--foreground` mixed 12% into `--background` |
 | `--accent-foreground` | Text on `--accent` | no | same as `--foreground` |
 | `--border` | Borders and separators | no | `--foreground` mixed 16% into `--background` |
+| `--floating-border` | Outlines of menus, popovers, select lists, hover cards, dialogs, sheets and the command palette | no | same as `--border` |
+| `--menu-separator` | Separator lines inside menus and menu-style command lists | no | same as `--border` |
 | `--input` | Input borders | no | same as `--border` |
 | `--ring` | Focus rings | no | same as `--primary` |
 | `--chart-1` | Chart series 1 | no | same as `--primary` |
@@ -41,17 +43,18 @@ Every key an app theme may set in `tokens` (see [plugin themes](plugin-themes.md
 | `--worktree-sidebar-foreground` | Text on `--worktree-sidebar` | no | same as `--sidebar-foreground` |
 | `--worktree-sidebar-accent` | Hover and multi-selected rows in the workspace sidebar | no | same as `--sidebar-accent` |
 | `--worktree-sidebar-accent-foreground` | Text on `--worktree-sidebar-accent` | no | same as `--sidebar-accent-foreground` |
-| `--worktree-sidebar-border` | Workspace sidebar borders | no | same as `--sidebar-border` |
+| `--worktree-sidebar-border` | Workspace sidebar borders, including its edge beside the workspace | no | same as `--sidebar-border` |
+| `--worktree-sidebar-section-divider` | Line between Bots and Projects in the workspace sidebar | no | Orca's built-in color |
 | `--worktree-sidebar-ring` | Focus rings in the workspace sidebar | no | same as `--sidebar-ring` |
 | `--worktree-sidebar-active` | The current workspace row; may be translucent, it paints over `--worktree-sidebar` | no | light: `--worktree-sidebar-foreground` at 8% opacity; dark: `--worktree-sidebar-foreground` at 10% opacity |
 | `--worktree-sidebar-active-border` | Border of the current workspace row | no | a mix of `--worktree-sidebar-border` |
 | `--host-badge` | Execution-host badge on workspaces (for example `Local`, an SSH host) | no | light: same as `--accent`; dark: `--accent` at 80% opacity |
 | `--host-badge-foreground` | Text on `--host-badge` | no | same as `--muted-foreground` |
-| `--tab-bar` | Strip behind tabs, including the title bar when tabs sit in it | no | same as `--card` |
-| `--tab-active` | Active tab | no | light: same as `--tab-bar`; dark: `--foreground` mixed into `--tab-bar`, up to 11%, as deep as keeps the active tab text and line as readable as at 6% (never under 6%) |
+| `--tab-bar` | Strip behind tabs (including the title bar when tabs sit in it), the seams between split groups, and the area behind pane cards | no | same as `--card` |
+| `--tab-active` | Active tab pill | no | light: `--foreground` mixed into `--tab-bar`, up to 10%, as deep as keeps active tab text as readable as at 4% (never under 4%); dark: `--foreground` mixed into `--tab-bar`, up to 14%, as deep as keeps active tab text as readable as at 6% (never under 6%) |
 | `--tab-active-foreground` | Active tab text, and inactive tab text on hover | no | same as `--foreground` |
-| `--tab-active-indicator` | Line marking the active tab and the active right sidebar tool | no | tab line: same as `--tab-active-foreground`; right sidebar tool line: same as `--foreground` |
-| `--tab-inactive` | Inactive tabs | no | light: `--foreground` mixed into `--tab-bar`, up to 8%, as deep as keeps tab text as readable as at 4% (never under 4%); dark: same as `--tab-bar` |
+| `--tab-active-indicator` | Deprecated (ignored; accepted so existing themes load without errors) | no | ignored |
+| `--tab-inactive` | Inactive tabs | no | transparent over `--tab-bar` |
 | `--tab-inactive-foreground` | Inactive tab text | no | same as `--muted-foreground` |
 | `--split-divider` | Divider between split tab groups | no | Orca's built-in color |
 | `--split-divider-hover` | Split divider while hovered or dragged | no | Orca's built-in color |
@@ -60,6 +63,7 @@ Every key an app theme may set in `tokens` (see [plugin themes](plugin-themes.md
 | `--chat-muted-foreground` | Secondary chat text: tool rows, status lines, timestamps and hunk headers | no | `--muted-foreground` as chat paints it |
 | `--chat-inline-code` | Inline code in chat; may be translucent, it paints over the chat | no | `--foreground` mixed lightly into the chat background |
 | `--chat-inline-code-foreground` | Inline code text in chat | no | `--foreground` mixed 85% into the chat background |
+| `--chat-inline-code-border` | Border around inline code in chat; `transparent` removes it | no | `--foreground` at 9% light and 8% dark over the chat |
 | `--chat-code-block` | Code blocks, tool output and diffs in chat; may be translucent, it paints over the chat | no | `--foreground` mixed lightly into the chat background |
 | `--chat-selection` | Selected text in chat; may be translucent, it paints over the chat | no | `--text-link` (else Orca's link blue) mixed into the chat background, up to 30% light and 40% dark, as deep as keeps selected text 4.5:1 (never under 15%) |
 | `--chat-selection-foreground` | Text inside a chat selection | no | same as `--foreground` |
