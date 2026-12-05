@@ -189,30 +189,14 @@ export function createHostProviderSwitchHooks(
     }
   }
 ) {
-  const getContext = (): ProviderSwitchHostContext => ({
-    deps: input.deps,
-    sessions: input.sessions,
-    serialize: input.serialize,
-    openConversation: input.openConversation,
-    publish: (id, journal) => input.clientDelivery.subscribers.publish(id, journal),
-    publishWorkChanged: (id) => input.clientDelivery.publishGenerationEnded(id),
-    readChildWork: input.clientDelivery.readChildWork,
-    childWorkOpen: input.clientDelivery.childWorkOpen,
-    readStopping: input.clientDelivery.readStopping,
-    stopAgent: input.stopAgent,
-    ...(input.startFlights ? { startFlights: input.startFlights } : {}),
-    ...(input.reconcileLeases ? { reconcileLeases: input.reconcileLeases } : {}),
-    now: () => input.deps.now?.() ?? Date.now()
-  })
   return {
     clearProviderHandoff: async (sessionId: string): Promise<void> => {
-      const ctx = getContext()
-      if (!ctx.deps.store.getRecord(sessionId)?.providerHandoff) {
+      if (!input.deps.store.getRecord(sessionId)?.providerHandoff) {
         return
       }
-      await ctx.deps.store.updateRecord(sessionId, {
+      await input.deps.store.updateRecord(sessionId, {
         kind: 'clear-provider-handoff',
-        now: ctx.now()
+        now: input.deps.now?.() ?? Date.now()
       })
     }
   }
