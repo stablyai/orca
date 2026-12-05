@@ -46,7 +46,7 @@ import { useAgentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/
 import { shouldAllowComposerEnterSubmitTarget } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { newWorkspaceAgentSetupHost } from './new-workspace-agent-setup-host'
+import { newWorkspaceAgentSetupDisabled } from './new-workspace-agent-setup-host'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation/workspace-composer-initial-focus'
@@ -208,16 +208,15 @@ function QuickTabBody({
   const chipAgentIds =
     offeredAgentIds &&
     new Set([...offeredAgentIds, ...(quickAgent && choicePending(quickAgent) ? [quickAgent] : [])])
-  // Why keyed by agent: a pick repaired to another agent must not carry the old one's surface.
+  // Keyed by agent and context so a repaired pick or switched host never carries an old setup or surface.
   const [quickAgentPick, setQuickAgentPick] = useState<
     Omit<NonNullable<ComposerModalData['recovery']>, 'note'>
   >(modalData.recovery ?? { agent: null })
-  const pickerDraft =
+  const matchingPick =
     quickAgentPick.agent === quickAgent && quickAgentPick.contextKey === observation.contextKey
-      ? quickAgentPick.draft
+      ? quickAgentPick
       : undefined
-  const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
-  const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
+  const launchSelection = observation.selectionFor(quickAgent, matchingPick?.surface)
   const createDisabled = formDisabled || !launchSelection.ready
 
   const handleQuickAgentChange = useCallback(
@@ -273,8 +272,8 @@ function QuickTabBody({
         })
       },
       ...quickWorkspacePickerInputs(
-        pickerDraft,
-        quickAgentPick.entry,
+        matchingPick?.draft,
+        matchingPick?.entry,
         launchSelection.choice?.executionHostId
       )
     })
@@ -283,7 +282,7 @@ function QuickTabBody({
     quickAgent,
     launchSelection.choice,
     submitQuick,
-    pickerDraft,
+    matchingPick,
     quickAgentPick,
     isSubmissionCancelled,
     modalData,
@@ -341,7 +340,7 @@ function QuickTabBody({
     return () => removeAppKeyListener('keydown', onKeyDown)
   }, [active, composerRef, createDisabled, handleCreate, nestedDialogOpen])
 
-  const hasUnsavedDraft = hasComposerModalUnsavedDraft(cardProps, modalData, pickerDraft)
+  const hasUnsavedDraft = hasComposerModalUnsavedDraft(cardProps, modalData, matchingPick?.draft)
   const handleManageProjects = useManageProjectsSettingsAction(hasUnsavedDraft)
   const handleManageHosts = useManageHostsSettingsAction(hasUnsavedDraft)
 
@@ -371,11 +370,8 @@ function QuickTabBody({
         onComposerNodeChange={onComposerNodeChange}
         nameInputRef={nameInputRef}
         quickAgent={quickAgent}
-        agentPickerDraft={pickerDraft}
-        agentSetupDisabled={
-          observation.model.state !== 'settled' ||
-          !newWorkspaceAgentSetupHost(observation.model.pickerContext?.executionHostId)
-        }
+        agentPickerDraft={matchingPick?.draft}
+        agentSetupDisabled={newWorkspaceAgentSetupDisabled(observation, isFolderWorkspaceTarget)}
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
         // Chips list offered agents, keeping a pick whose chat is still being learned.
@@ -386,7 +382,7 @@ function QuickTabBody({
             ? {
                 model: observation.model,
                 selection: launchSelection,
-                surface: quickAgentSurface,
+                surface: matchingPick?.surface,
                 contextKey: observation.contextKey,
                 onPick: handleQuickAgentChange
               }

@@ -25,6 +25,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { readHostAgentLaunchDefaults } from '../../runtime/agent-launch-settings/agent-launch-settings-transport'
+import { findRepoForExecutionHost } from './launch-menu/agent-menu-launch-facts'
 import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-model'
 import { buildRouteInputForStatuses } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -102,12 +103,10 @@ export function useAgentLaunchPickerInventorySource(
         target?.kind === 'local' ? null : context?.runtimeId
       )
   )
-  const repo = context?.workspace.repoId
-    ? store.getState().repos.find((candidate) => candidate.id === context.workspace.repoId)
-    : undefined
+  const state = store.getState()
+  const repo = findRepoForExecutionHost(state.repos, context?.workspace.repoId, executionHostId)
   const workspaceId = worktreeId ?? context?.workspace.worktreeId
   const selector = workspaceId ? `id:${workspaceId}` : repo ? `path:${repo.path}` : undefined
-  const state = store.getState()
   const hostId = parseExecutionHostId(executionHostId)?.id
   const worktrees = selectWorktreesByRepo(state)
   const folders = selectFolderWorkspaces(state)
