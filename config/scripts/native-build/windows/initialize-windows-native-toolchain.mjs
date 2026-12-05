@@ -31,8 +31,9 @@ export function parseWindowsCompilerEnvironment(output, arch) {
   if (!value('VCINSTALLDIR') || !value('VSCMD_VER') || !value('WindowsSDKVersion')) {
     throw new Error('Developer environment lacks the compiler or Windows SDK')
   }
+  // VsDevCmd in Visual Studio 2026 reports a two-part VSCMD_VER such as 18.0.
   if (
-    !/^\d+\.\d+\./.test(value('VSCMD_VER')) ||
+    !/^\d+\.\d+(\.|$)/.test(value('VSCMD_VER')) ||
     !/^\d+\.\d+\.\d+\.\d+\\?$/.test(value('WindowsSDKVersion'))
   ) {
     throw new Error('Developer environment has an invalid compiler or Windows SDK version')
