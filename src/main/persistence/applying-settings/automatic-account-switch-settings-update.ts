@@ -5,6 +5,7 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
   requested: Partial<GlobalSettings> & { experimentalAccountSwitching?: boolean },
   updates: Partial<GlobalSettings>
 ): void {
+  delete updates.automaticAccountSwitchHistory
   const legacyOptOut = requested.experimentalAccountSwitching === false
   if (requested.automaticAccountSwitching === undefined && !legacyOptOut) {
     return

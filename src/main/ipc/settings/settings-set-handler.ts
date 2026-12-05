@@ -43,6 +43,7 @@ export async function handleSettingsSet(
   // Cooldowns and handled cut identities are written only by the host's automatic account switch.
   delete sanitizedArgs.accountCooldowns
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
+  delete sanitizedArgs.automaticAccountSwitchHistory
   if ('automaticUpdateMode' in sanitizedArgs) {
     Object.assign(
       sanitizedArgs,
