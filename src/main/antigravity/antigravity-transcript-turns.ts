@@ -14,12 +14,13 @@ import {
   type AntigravityTranscriptSource
 } from './antigravity-transcript-source-discovery'
 import {
-  candidateAntigravityUserDigests,
   digestAntigravityText,
   extractAntigravityMessageText,
-  normalizeAntigravityText,
-  type AntigravityTranscriptTurn,
-  type DecodedAntigravityStep
+  normalizeAntigravityText
+} from './antigravity-transcript-prompt-digests'
+import type {
+  AntigravityTranscriptTurn,
+  DecodedAntigravityStep
 } from './antigravity-transcript-turn-matching'
 
 const LINES_PER_YIELD = 256
@@ -45,6 +46,25 @@ function isDamagedConversationRecord(record: Record<string, unknown>): boolean {
   return typeof step !== 'string' || !/^\d+$/.test(step) || typeof record.content !== 'string'
 }
 
+function extractFirstCloserAntigravityUserRequest(content: unknown): string | undefined {
+  if (typeof content !== 'string') {
+    return undefined
+  }
+  const opener = '<USER_REQUEST>'
+  const startIndex = content.indexOf(opener)
+  if (startIndex === -1) {
+    return undefined
+  }
+  const bodyStart = startIndex + opener.length
+  const firstEnd = content.indexOf('</USER_REQUEST>', bodyStart)
+  const lastEnd = content.lastIndexOf('</USER_REQUEST>')
+  if (firstEnd === -1 || firstEnd === lastEnd) {
+    return undefined
+  }
+  const trimmed = normalizeAntigravityText(content.slice(bodyStart, firstEnd))
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
 function finalizeTranscriptTurn(
   user: DecodedAntigravityStep | null,
   assistants: DecodedAntigravityStep[]
@@ -63,8 +83,6 @@ function finalizeTranscriptTurn(
   )
   return {
     user,
-    userFullDigests: user ? candidateAntigravityUserDigests(user.fullText) : [],
-    userBoundedDigests: user ? candidateAntigravityUserDigests(user.boundedText) : [],
     assistants,
     hasAssistText: fullAssist.length > 0 || boundedAssist.length > 0,
     fullAssistDigest: fullAssist.length > 0 ? digestAntigravityText(fullAssist) : null,
@@ -126,6 +144,10 @@ export async function readAntigravityTranscriptTurns(input: {
             const body = legacyItemBody(decoded.message, LEGACY_IMPORT_BLOCK_LIMITS)
             const boundedText = extractAntigravityMessageText(body).text
             const serializedBody = JSON.stringify(body)
+            const altFullText =
+              decoded.message.role === 'user'
+                ? extractFirstCloserAntigravityUserRequest(parsedRecord.content)
+                : undefined
             const step: DecodedAntigravityStep = {
               recordId: decoded.recordId,
               role: decoded.message.role,
@@ -133,6 +155,7 @@ export async function readAntigravityTranscriptTurns(input: {
               bodyDigest: digestAntigravityText(serializedBody),
               fullText,
               boundedText,
+              ...(altFullText !== undefined ? { altFullText } : {}),
               ...(decoded.message.timestamp != null
                 ? { observedAt: decoded.message.timestamp }
                 : {})
@@ -184,6 +207,9 @@ export async function readAntigravityTranscriptTurns(input: {
   }
   return {
     ok: true,
-    turns: rawTurns.map((turn) => finalizeTranscriptTurn(turn.user, turn.assistants))
+    // Orca journals `/compact` as a command turn excluded from journal turns; drop matching transcript steps so they cannot shift alignment.
+    turns: rawTurns
+      .filter((turn) => turn.user?.fullText !== '/compact')
+      .map((turn) => finalizeTranscriptTurn(turn.user, turn.assistants))
   }
 }

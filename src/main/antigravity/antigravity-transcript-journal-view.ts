@@ -15,17 +15,19 @@ import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-
 import { isStructuredAgentSessionCommandTurnId } from '../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import {
   buildAntigravityJournalTurns,
-  captureOptimisticJournalSnapshot,
-  classifyAntigravityTurnOwnership,
-  isForeignAntigravityMessage,
-  maxJournalPosition,
-  positionOfJournalItem,
   type CompactRootJournalItem
 } from './antigravity-transcript-journal-turns'
 import {
   digestAntigravityText,
-  extractAntigravityMessageText,
+  extractAntigravityMessageText
+} from './antigravity-transcript-prompt-digests'
+import {
+  captureOptimisticJournalSnapshot,
+  classifyAntigravityTurnOwnership,
   isAntigravityTurnUnsettled,
+  isForeignAntigravityMessage,
+  maxJournalPosition,
+  positionOfJournalItem,
   type AntigravityJournalTurn,
   type PositionedJournalItem
 } from './antigravity-transcript-turn-matching'
