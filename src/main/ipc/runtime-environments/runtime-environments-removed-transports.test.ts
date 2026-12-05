@@ -69,6 +69,7 @@ vi.mock(
 )
 
 import { startRemovedServerFixture } from './catalog/removed-server.test-fixture'
+import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
 import {
   invalidateRuntimeEnvironmentTransport,
   registerRuntimeEnvironmentHandlers
@@ -105,21 +106,24 @@ const remove = (id: string): void => {
   saved.delete(id)
   write()
 }
-// Applies `change` in one registry write and settles once a removal scan has acted on that write.
-// Only a completed scan retires a sentinel: one is saved and connected first, then dropped in the
-// same write, so its going proves the reconciler read the write and retired what it removed. A
-// registry read alone (the session cleanup reads too) is no proof.
+// Settles once a removal pass that started after this call has finished. A socket for a server
+// that was never saved publishes, and only a completed pass retires it. Passes run one at a time,
+// and a pass already reading when this starts may retire the first one from its older snapshot,
+// so the second is opened only after that: the pass that retires it read the registry after now.
+// A registry read alone is no proof (the session cleanup reads too).
 let sentinels = 0
+const afterPasses = async (): Promise<void> => {
+  for (let i = 0; i < 2; i++) {
+    const sentinel = `sentinel-${++sentinels}`
+    fixture.dial(sentinel)
+    await vi.waitFor(() => expect(fixture.held().has(sentinel)).toBe(false), { timeout: 5_000 })
+  }
+}
+// Applies `change` in one registry write and settles once a removal pass has acted on that write.
 const writeAndScan = async (change: () => void = () => {}): Promise<void> => {
-  const sentinel = `sentinel-${++sentinels}`
-  saved.set(sentinel, undefined)
-  write()
-  fixture.dial(sentinel)
-  await vi.waitFor(() => expect(fixture.held().has(sentinel)).toBe(true), { timeout: 5_000 })
-  saved.delete(sentinel)
   change()
   write()
-  await vi.waitFor(() => expect(fixture.held().has(sentinel)).toBe(false), { timeout: 5_000 })
+  await afterPasses()
 }
 
 // Opened, a later pass runs, then used again: a live cached socket is reused and publishes once.
@@ -176,9 +180,21 @@ describe('desktop: a server removed outside Settings stops redialing', () => {
   it('retires a transport that publishes after the removal scan, with no further write', async () => {
     await writeAndScan(() => saved.delete('late'))
     expect(fixture.held().has('late')).toBe(false)
+    // The watch's own event for that write has fired (only its callback runs the session cleanup,
+    // and that cleanup has now read the list without `late`), and the pass it started is over.
+    await vi.waitFor(
+      () =>
+        expect(
+          vi
+            .mocked(reconcileOrphanedRuntimeSessions)
+            .mock.calls.some(([, known]) => known !== null && !known.has('late'))
+        ).toBe(true),
+      { timeout: 5_000 }
+    )
+    await afterPasses()
 
-    // A caller that resolved `late` before the write opens its socket only now. Nothing writes the
-    // registry again, so only the publication can start the pass that retires it.
+    // A caller that resolved `late` before the write opens its socket only now. No registry event
+    // or pass is pending, so only the publication can start the pass that retires it.
     fixture.dial('late')
     expect(fixture.held().has('late')).toBe(true)
 
