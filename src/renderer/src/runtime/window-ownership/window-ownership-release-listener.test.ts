@@ -11,6 +11,10 @@ import type {
 
 type MockReleaseState = {
   openFiles: { id: string; worktreeId: string }[]
+  unifiedTabsByWorktree: Record<
+    string,
+    { id: string; entityId: string; groupId: string; contentType: string }[]
+  >
   tabsByWorktree: Record<string, { id: string; ptyId?: string }[]>
   terminalLayoutsByTabId: Record<string, { ptyIdsByLeafId?: Record<string, string> }>
   editorFlushCalls: string[]
@@ -20,6 +24,7 @@ type MockReleaseState = {
 
 const mockState = vi.hoisted((): MockReleaseState => ({
   openFiles: [{ id: 'file-1', worktreeId: 'repo-a::/ws1' }],
+  unifiedTabsByWorktree: {},
   tabsByWorktree: {},
   terminalLayoutsByTabId: {},
   editorFlushCalls: [],
@@ -51,6 +56,7 @@ vi.mock('@/components/native-chat/drafts/native-chat-composer-draft-persistence'
 }))
 
 import { installWindowOwnershipReleaseListener } from './window-ownership-release-listener'
+import { captureOwnershipHeldInput } from './pty-ownership-release-hold'
 
 describe('window ownership release draft flush (F2)', () => {
   const originalWindow = globalThis.window
@@ -134,6 +140,105 @@ describe('window ownership release draft flush (F2)', () => {
       dispose()
       warnSpy.mockRestore()
       vi.useRealTimers()
+    }
+  })
+})
+
+describe('group-scoped release hold', () => {
+  const originalWindow = globalThis.window
+  const WS = 'repo-a::/ws1'
+
+  afterEach(() => {
+    if (originalWindow === undefined) {
+      Reflect.deleteProperty(globalThis, 'window')
+    } else {
+      globalThis.window = originalWindow
+    }
+    mockState.unifiedTabsByWorktree = {}
+    mockState.tabsByWorktree = {}
+    mockState.terminalLayoutsByTabId = {}
+  })
+
+  function install(): {
+    release: (request: OwnershipReleaseRequest) => void
+    dispose: () => void
+  } {
+    const releaseRef: { handler: ((request: OwnershipReleaseRequest) => void) | null } = {
+      handler: null
+    }
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      writable: true,
+      value: {
+        api: {
+          ownership: {
+            windowKey: MAIN_WINDOW_KEY,
+            windowKind: 'main',
+            onRelease: (cb: (request: OwnershipReleaseRequest) => void) => {
+              releaseRef.handler = cb
+              return () => {}
+            },
+            onReleaseAborted: () => () => {},
+            onMoved: () => () => {},
+            replyReleased: () => {}
+          },
+          pty: { write: () => {} }
+        }
+      }
+    })
+    const dispose = installWindowOwnershipReleaseListener({
+      flushPendingSessionWrite: async () => {}
+    })
+    return { release: (request) => releaseRef.handler?.(request), dispose }
+  }
+
+  function seedTwoGroups(): void {
+    mockState.unifiedTabsByWorktree = {
+      [WS]: [
+        { id: 'u-out', entityId: 't-out', groupId: 'g-out', contentType: 'terminal' },
+        { id: 'u-stay', entityId: 't-stay', groupId: 'g-stay', contentType: 'terminal' }
+      ]
+    }
+    mockState.tabsByWorktree = {
+      [WS]: [
+        { id: 't-out', ptyId: 'pty-out' },
+        { id: 't-stay', ptyId: 'pty-stay' }
+      ]
+    }
+    mockState.terminalLayoutsByTabId = {
+      't-out': { ptyIdsByLeafId: { left: 'pty-out', right: 'pty-out-split' } }
+    }
+  }
+
+  it('holds keys only for the moving groups terminals, split panes included', () => {
+    seedTwoGroups()
+    const { release, dispose } = install()
+    try {
+      release({
+        transferId: 'tx-group',
+        workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, WS)],
+        groupIds: ['g-out']
+      })
+      expect(captureOwnershipHeldInput('pty-out', 'a')).toBe(true)
+      expect(captureOwnershipHeldInput('pty-out-split', 'b')).toBe(true)
+      expect(captureOwnershipHeldInput('pty-stay', 'c')).toBe(false)
+    } finally {
+      dispose()
+    }
+  })
+
+  it('holds every terminal of the workspace for an unscoped release', () => {
+    seedTwoGroups()
+    const { release, dispose } = install()
+    try {
+      release({
+        transferId: 'tx-workspace',
+        workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, WS)]
+      })
+      expect(captureOwnershipHeldInput('pty-out', 'a')).toBe(true)
+      expect(captureOwnershipHeldInput('pty-stay', 'c')).toBe(true)
+    } finally {
+      dispose()
     }
   })
 })

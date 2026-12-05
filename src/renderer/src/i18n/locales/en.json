@@ -32522,8 +32522,8 @@
     },
     "ownership": {
       "workspaceFallback": "Workspace",
-      "tabCount": "{{count}} tabs",
-      "tabFallback": "1 tab",
+      "tabCount_one": "{{count}} tab",
+      "tabCount_other": "{{count}} tabs",
       "movedBackTitle": "{{name}} moved back",
       "movedBackDescription": "Its agents and terminals kept running.",
       "reopenAction": "Reopen",

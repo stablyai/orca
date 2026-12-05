@@ -62,28 +62,32 @@ export function WindowHeaderLeadingChrome({
   )
 }
 
-/** Release every claim of this window; the window closes once main commits the move. */
-export function useMoveBackAction(): {
+/** Release every claim of these windows in turn (one transfer per workspace at a time); each closes once main commits. */
+export function useMoveBackAction(windowKeys?: readonly string[]): {
   readonly movingBack: boolean
   readonly moveBack: () => void
 } {
   const [movingBack, setMovingBack] = useState(false)
   const movingBackRef = useRef(false)
+  const keysKey = windowKeys?.join('\n')
   const moveBack = useCallback(() => {
     if (movingBackRef.current) {
       return
     }
     movingBackRef.current = true
     setMovingBack(true)
-    void releaseWindowItem(currentWindowKey())
-      .catch((error: unknown) => {
-        console.warn('[ownership] Move back failed:', error)
-      })
-      .finally(() => {
-        movingBackRef.current = false
-        setMovingBack(false)
-      })
-  }, [])
+    const keys = keysKey === undefined ? [currentWindowKey()] : keysKey.split('\n').filter(Boolean)
+    void (async () => {
+      for (const windowKey of keys) {
+        await releaseWindowItem(windowKey).catch((error: unknown) => {
+          console.warn('[ownership] Move back failed:', error)
+        })
+      }
+    })().finally(() => {
+      movingBackRef.current = false
+      setMovingBack(false)
+    })
+  }, [keysKey])
   return { movingBack, moveBack }
 }
 

@@ -122,17 +122,21 @@ export function currentWindowWorkspaceRef(
     : null
 }
 
-/** Tab windows holding groups of this workspace; empty when no tab of it is popped out. */
-export function splitWindowsOfWorkspace(
+/** Tab windows other than this one holding groups of this workspace; empty when none is popped out. */
+export function splitWindowsElsewhere(
   workspaceKey: string,
   executionHostId?: ExecutionHostId | null,
-  snapshot: WindowOwnershipSnapshot = currentSnapshot
+  snapshot: WindowOwnershipSnapshot = currentSnapshot,
+  thisWindowKey: string = currentWindowKey()
 ): readonly WorkspaceSplitWindow[] {
-  const split = snapshot.splitByWorkspace
-  if (!split) {
+  const entries =
+    snapshot.splitByWorkspace?.[workspaceIdentityForRenderer(workspaceKey, executionHostId)]
+  if (!entries || entries.length === 0) {
     return NO_SPLIT_WINDOWS
   }
-  return split[workspaceIdentityForRenderer(workspaceKey, executionHostId)] ?? NO_SPLIT_WINDOWS
+  // A tab window is listed under its own workspace; it is never "elsewhere" to itself.
+  const elsewhere = entries.filter((entry) => entry.windowKey !== thisWindowKey)
+  return elsewhere.length === entries.length ? entries : elsewhere
 }
 
 export function currentWindowProjectClaim(

@@ -17,6 +17,7 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../../shared/worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { resolveUnifiedTabLabel } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 
 function resolveWorkspaceKeyLabel(
   workspaceKey: string,
@@ -37,22 +38,22 @@ function resolveWorkspaceKeyLabel(
   return label || workspaceKey
 }
 
-/** "zsh" for one returned tab, "3 tabs" for several; null when the notice moved a whole workspace. */
+/** The returned tab's strip name for one tab, "3 tabs" for several; null when a whole workspace moved. */
 function resolveMovedTabsLabel(notice: OwnershipMovedNotice): string | null {
   const tabIds = notice.tabIds
   if (!tabIds || tabIds.length === 0) {
     return null
   }
-  if (tabIds.length > 1) {
-    return translate('window.ownership.tabCount', '{{count}} tabs', { count: tabIds.length })
-  }
+  const state = useAppStore.getState()
   const workspace = resolveFirstReturnedWorkspace(notice)
-  const tab = workspace
-    ? useAppStore
-        .getState()
-        .unifiedTabsByWorktree[workspace.workspaceKey]?.find((entry) => entry.id === tabIds[0])
-    : undefined
-  return tab ? (tab.customLabel ?? tab.label) : translate('window.ownership.tabFallback', '1 tab')
+  const tab =
+    tabIds.length === 1 && workspace
+      ? state.unifiedTabsByWorktree[workspace.workspaceKey]?.find((entry) => entry.id === tabIds[0])
+      : undefined
+  const label = tab
+    ? resolveUnifiedTabLabel(tab, state.settings?.tabAutoGenerateTitle === true)
+    : ''
+  return label || translate('window.ownership.tabCount', '{{count}} tabs', { count: tabIds.length })
 }
 
 export function resolveMovedItemLabel(notice: OwnershipMovedNotice): string {

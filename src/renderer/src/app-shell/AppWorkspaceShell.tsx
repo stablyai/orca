@@ -21,7 +21,6 @@ import { useRailPageFocusRecovery } from './chrome/use-rail-page-focus-recovery'
 import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
 import { WorkspaceWindowHeader } from './chrome/WorkspaceWindowHeader'
-import { TabWindowHeader } from './chrome/TabWindowHeader'
 import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
@@ -219,12 +218,9 @@ export function AppWorkspaceShell(props: {
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
         data-rail-page-active={layout.listHiddenByRailPage ? '' : undefined}
       >
-        {layout.workspaceWindowMode ? (
-          isTabWindow() ? (
-            <TabWindowHeader layout={layout} />
-          ) : (
-            <WorkspaceWindowHeader layout={layout} />
-          )
+        {/* A tab window has no header row: its tab strip is the bar. */}
+        {layout.workspaceWindowMode && !isTabWindow() ? (
+          <WorkspaceWindowHeader layout={layout} />
         ) : null}
         <div
           className={

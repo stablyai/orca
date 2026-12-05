@@ -165,10 +165,15 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
       activeMovedBackToast = { id: toastId, fromWindowKey: notice.fromWindowKey }
       toast(translate('window.ownership.movedBackTitle', '{{name}} moved back', { name }), {
         id: toastId,
-        description: translate(
-          'window.ownership.movedBackDescription',
-          'Its agents and terminals kept running.'
-        ),
+        // Only a workspace is sure to bring agents and terminals; a tab may be an editor or browser.
+        ...(movedTabIds
+          ? {}
+          : {
+              description: translate(
+                'window.ownership.movedBackDescription',
+                'Its agents and terminals kept running.'
+              )
+            }),
         classNames: TRAILING_ACTIONS_CLASS_NAMES,
         onDismiss: () => {
           if (activeMovedBackToast?.id === toastId) {
@@ -180,8 +185,9 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
             activeMovedBackToast = null
           }
         },
-        // A group moved back while its tab window stays open has no closed window to reopen.
-        ...(movedTabIds && !notice.closedItem
+        // No Reopen without a closed window, or for a closed tab window whose tabs were not recorded.
+        ...((movedTabIds && !notice.closedItem) ||
+        (notice.closedItem?.kind === 'group' && !movedTabIds)
           ? {}
           : {
               action: {

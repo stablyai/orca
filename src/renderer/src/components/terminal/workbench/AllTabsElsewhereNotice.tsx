@@ -1,16 +1,37 @@
-import { useRef, useState } from 'react'
-import { AppWindow, ArrowLeft } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useMoveBackAction } from '@/app-shell/chrome/single-workspace-window-chrome'
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
 import {
   focusWindowByKey,
-  releaseWindowItem,
-  splitWindowsOfWorkspace,
+  isTabWindow,
+  splitWindowsElsewhere,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { WorkspaceSplitWindow } from '../../../../../shared/window-ownership/window-claims'
+
+const NONE: readonly WorkspaceSplitWindow[] = []
+
+/** The tab windows holding this workspace's groups, when they hold all of its tabs; null otherwise. */
+export function useAllTabsElsewhere(
+  worktreeId: string,
+  enabled: boolean
+): readonly WorkspaceSplitWindow[] | null {
+  const snapshot = useWindowOwnershipSnapshot()
+  const hostId = useAppStore((s) =>
+    enabled && s.activeWorktreeId === worktreeId ? s.activeWorkspaceExecutionHostId : null
+  )
+  // A tab window only draws groups it holds; "elsewhere" is the workspace's own window's view.
+  const windows =
+    enabled && !isTabWindow() ? splitWindowsElsewhere(worktreeId, hostId, snapshot) : NONE
+  // Why gated: the selector runs on every store change and almost no workspace is split.
+  const noTabHere = useAppStore(
+    (s) => windows.length > 0 && (s.unifiedTabsByWorktree[worktreeId]?.length ?? 0) === 0
+  )
+  return noTabHere ? windows : null
+}
 
 export function AllTabsElsewhereNoticeView({
   windowLabel,
@@ -25,73 +46,33 @@ export function AllTabsElsewhereNoticeView({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div
-      className="absolute inset-0 z-10 flex items-center justify-center bg-background"
-      data-testid="all-tabs-elsewhere"
-    >
-      <div className="flex max-w-xs flex-col items-center gap-3 text-center">
-        <AppWindow className="size-5 text-muted-foreground" aria-hidden />
-        <p className="text-sm text-foreground">
-          {t('window.split.allTabsElsewhere', 'All tabs are in other windows')}
-        </p>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={onShowWindow}>
-            {t('window.tabHeader.showWindow', 'Show {{window}}', { window: windowLabel })}
-          </Button>
-          <Button variant="ghost" size="sm" disabled={movingBack} onClick={onMoveBack}>
-            <ArrowLeft className="size-3.5" aria-hidden />
-            {t('window.workspaceHeader.moveBack', 'Move back')}
-          </Button>
-        </div>
+    <div className="flex flex-col items-center gap-2 text-center" data-testid="all-tabs-elsewhere">
+      <p className="text-sm text-muted-foreground">
+        {t('window.split.allTabsElsewhere', 'All tabs are in other windows')}
+      </p>
+      <div className="flex items-center gap-2">
+        <Button variant="outline" size="sm" onClick={onShowWindow}>
+          {t('window.tabHeader.showWindow', 'Show {{window}}', { window: windowLabel })}
+        </Button>
+        <Button variant="ghost" size="sm" disabled={movingBack} onClick={onMoveBack}>
+          <ArrowLeft className="size-3.5" aria-hidden />
+          {t('window.workspaceHeader.moveBack', 'Move back')}
+        </Button>
       </div>
     </div>
   )
 }
 
-/** The workspace's own window when every one of its groups is held by tab windows. */
+/** Shown above the new-tab landing in the workspace's window while tab windows hold every tab. */
 export function AllTabsElsewhereNotice({
-  worktreeId,
-  executionHostId
+  windows
 }: {
-  worktreeId: string | null
-  executionHostId: ExecutionHostId | null
+  windows: readonly WorkspaceSplitWindow[]
 }): React.JSX.Element | null {
   const snapshot = useWindowOwnershipSnapshot()
-  const splitWindows = worktreeId
-    ? splitWindowsOfWorkspace(worktreeId, executionHostId, snapshot)
-    : []
-  const hasSplit = splitWindows.length > 0
-  // Why gated: the selector runs on every store change and almost no workspace is split.
-  const showsNoTab = useAppStore(
-    (state) =>
-      hasSplit &&
-      worktreeId !== null &&
-      (state.unifiedTabsByWorktree[worktreeId]?.length ?? 0) === 0
-  )
-  const [movingBack, setMovingBack] = useState(false)
-  const movingBackRef = useRef(false)
-
-  const moveBack = (windowKeys: readonly string[]): void => {
-    if (movingBackRef.current) {
-      return
-    }
-    movingBackRef.current = true
-    setMovingBack(true)
-    void (async () => {
-      // One transfer per workspace at a time, so release the windows in turn.
-      for (const windowKey of windowKeys) {
-        await releaseWindowItem(windowKey).catch((error: unknown) => {
-          console.warn('[ownership] Move back failed:', error)
-        })
-      }
-    })().finally(() => {
-      movingBackRef.current = false
-      setMovingBack(false)
-    })
-  }
-
-  const first = splitWindows[0]
-  if (!showsNoTab || !first) {
+  const { movingBack, moveBack } = useMoveBackAction(windows.map((entry) => entry.windowKey))
+  const first = windows[0]
+  if (!first) {
     return null
   }
   return (
@@ -101,7 +82,26 @@ export function AllTabsElsewhereNotice({
       onShowWindow={() => {
         void focusWindowByKey(first.windowKey)
       }}
-      onMoveBack={() => moveBack(splitWindows.map((entry) => entry.windowKey))}
+      onMoveBack={moveBack}
     />
+  )
+}
+
+/** The workspace's window with no group left to draw a landing in: the notice alone, centered. */
+export function AllTabsElsewhereSurface({
+  worktreeId,
+  hasLayout
+}: {
+  worktreeId: string | null
+  hasLayout: boolean
+}): React.JSX.Element | null {
+  const windows = useAllTabsElsewhere(worktreeId ?? '', worktreeId !== null && !hasLayout)
+  if (!windows) {
+    return null
+  }
+  return (
+    <div className="absolute inset-0 flex items-center justify-center">
+      <AllTabsElsewhereNotice windows={windows} />
+    </div>
   )
 }

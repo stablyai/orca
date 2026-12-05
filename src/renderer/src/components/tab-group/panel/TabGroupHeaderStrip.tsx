@@ -25,6 +25,8 @@ type TabGroupHeaderStripProps = {
   hasSplitGroups: boolean
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
+  leading?: React.ReactNode
+  trailing?: React.ReactNode
   hoveredTabInsertion: HoveredTabInsertion | null
 }
 
@@ -36,6 +38,8 @@ export function TabGroupHeaderStrip({
   hasSplitGroups,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
+  leading,
+  trailing,
   hoveredTabInsertion
 }: TabGroupHeaderStripProps): React.JSX.Element {
   const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
@@ -86,6 +90,7 @@ export function TabGroupHeaderStrip({
       {reserveCollapsedSidebarHeaderSpace && !sidebarOpen ? (
         <div className="shrink-0" style={{ width: 'var(--collapsed-sidebar-header-width)' }} />
       ) : null}
+      {leading}
       <div
         className="flex min-w-0 flex-1 items-stretch pr-1"
         data-terminal-focus-release-surface="true"
@@ -224,6 +229,7 @@ export function TabGroupHeaderStrip({
           />
         ) : null}
       </div>
+      {trailing}
     </div>
   )
 }

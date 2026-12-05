@@ -7,7 +7,14 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { setGroupRatioThroughLayoutOwner } from '../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import '../browser-pane/host-guest/drag/webview-drag-passthrough'
 
-import { isSingleWorkspaceWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isSingleWorkspaceWindow,
+  isTabWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  TabWindowStripLeading,
+  TabWindowStripTrailing
+} from '@/app-shell/chrome/TabWindowStripChrome'
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 
 function SplitNode({
@@ -47,7 +54,8 @@ function SplitNode({
   const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
 
   if (node.type === 'leaf') {
-    const hasTopWorkspaceHeader = isSingleWorkspaceWindow()
+    const tabWindow = isTabWindow()
+    const hasTopWorkspaceHeader = isSingleWorkspaceWindow() && !tabWindow
     return (
       <TabGroupPanel
         groupId={node.groupId}
@@ -63,10 +71,16 @@ function SplitNode({
         suppressLeftBorder={suppressLeftBorder}
         suppressRightBorder={suppressRightBorder}
         reserveClosedExplorerToggleSpace={
-          !hasTopWorkspaceHeader && touchesTopEdge && touchesRightEdge
+          !hasTopWorkspaceHeader && !tabWindow && touchesTopEdge && touchesRightEdge
         }
         reserveCollapsedSidebarHeaderSpace={
-          !hasTopWorkspaceHeader && touchesTopEdge && touchesLeftEdge
+          !hasTopWorkspaceHeader && !tabWindow && touchesTopEdge && touchesLeftEdge
+        }
+        stripLeading={
+          tabWindow && touchesTopEdge && touchesLeftEdge ? <TabWindowStripLeading /> : undefined
+        }
+        stripTrailing={
+          tabWindow && touchesTopEdge && touchesRightEdge ? <TabWindowStripTrailing /> : undefined
         }
         isTabDragActive={isTabDragActive}
         hoveredTabInsertion={
