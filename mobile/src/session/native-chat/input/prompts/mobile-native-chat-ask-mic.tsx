@@ -3,7 +3,6 @@ import { insertDictationText } from '../../../../dictation/mobile-dictation-text
 import { MobileNativeChatComposerMic } from '../../composer/dictation/MobileNativeChatComposerMic'
 import {
   blurMobileNativeChatTextDestination,
-  focusMobileNativeChatTextDestination,
   MOBILE_NATIVE_CHAT_ASK_SCOPE_PREFIX,
   registerMobileNativeChatTextDestination
 } from '../../composer/drafts/mobile-native-chat-text-destinations'
@@ -16,8 +15,8 @@ export function useMobileNativeChatAskMic(answer: {
   questionKeys: readonly string[] | undefined
   otherText: readonly string[]
   setOther: (qi: number, value: string) => void
-  disabled: boolean
-}): { onFocus: () => void; trailing: React.JSX.Element | undefined } {
+  submitting: boolean
+}): { trailing: React.JSX.Element | undefined } {
   const mic = useContext(MobileQueuedMessageComposerContext)
   const scope = `${MOBILE_NATIVE_CHAT_ASK_SCOPE_PREFIX}${useId()}`
   const answerRef = useRef(answer)
@@ -48,7 +47,6 @@ export function useMobileNativeChatAskMic(answer: {
     }
   }, [scope])
   return {
-    onFocus: () => focusMobileNativeChatTextDestination(scope),
     trailing: mic?.onMicPress ? (
       <MobileNativeChatComposerMic
         onMicPress={mic.onMicPress}
@@ -59,7 +57,7 @@ export function useMobileNativeChatAskMic(answer: {
         onMicPressIn={mic.onMicPressIn}
         onMicPressOut={mic.onMicPressOut}
         targetScope={scope}
-        disabled={answer.disabled}
+        disabled={answer.submitting}
       />
     ) : undefined
   }

@@ -119,13 +119,7 @@ export function MobileNativeChatAsk({
   useEffect(() => onStepChange?.(index), [index, onStepChange])
   const busy = (): boolean => requestOut() || held || answerPending
   const submitting = held || answerPending
-  const mic = useMobileNativeChatAskMic({
-    index,
-    questionKeys,
-    otherText,
-    setOther,
-    disabled: submitting
-  })
+  const mic = useMobileNativeChatAskMic({ index, questionKeys, otherText, setOther, submitting })
   const cancelBusy = busyControl === 'cancel' && held
   const confirmBusy = submitting && !cancelBusy
   const [shownKeys, setShownKeys] = useState(questionKeys)
@@ -377,10 +371,7 @@ export function MobileNativeChatAsk({
         {otherSelected || typesOnly(index) ? (
           <MessageBox
             inputRef={inputRef}
-            onFocus={() => {
-              revealReply()
-              mic.onFocus()
-            }}
+            onFocus={revealReply}
             trailing={mic.trailing}
             style={styles.other}
             value={otherText[index] ?? ''}
