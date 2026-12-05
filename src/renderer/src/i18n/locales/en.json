@@ -24011,6 +24011,10 @@
           "empty": "A chat name can't be empty",
           "failed": "Couldn't rename this chat"
         }
+      },
+      "group": {
+        "restoreSplit": "Restore split",
+        "maximizePane": "Maximize pane"
       }
     },
     "workspace": {
@@ -27868,7 +27872,8 @@
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
-      "pageSearch": "Search this page"
+      "pageSearch": "Search this page",
+      "tabGroupToggleMaximize": "Maximize / restore tab group"
     },
     "group": {
       "global": "Global",

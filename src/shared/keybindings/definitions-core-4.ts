@@ -217,5 +217,28 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     conflictGroups: ['global', 'tabs', 'botItem'],
     searchKeywords: ['shortcut', 'bot', 'item', 'items', 'next', 'down'],
     defaultBindings: platformBindings(['Mod+Alt+ArrowDown'])
+  },
+  {
+    id: 'tabGroup.toggleMaximize',
+    title: 'Maximize / restore tab group',
+    group: 'Tabs',
+    scope: 'tabs',
+    searchKeywords: [
+      'shortcut',
+      'tab',
+      'group',
+      'pane',
+      'split',
+      'maximize',
+      'restore',
+      'zoom',
+      'expand',
+      'collapse',
+      'fullscreen'
+    ],
+    // Why: unbound — Mod+Shift+Z is redo in editors and shells; the tab context menu keeps this discoverable.
+    defaultBindings: platformBindings([]),
+    allowInTerminal: true,
+    allowInTextField: 'non-default-chords'
   }
 ]

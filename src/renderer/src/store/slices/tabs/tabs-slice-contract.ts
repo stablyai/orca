@@ -32,6 +32,8 @@ export type TabsSlice = {
   activeGroupIdByWorktree: Record<string, string>
   /** Window-only: group id to worktree id for groups a chat split opened as a chooser. Never saved or sent. */
   splitLandingGroupIds: Record<string, string>
+  /** Window-only: the focused group maximized over the worktree area; never saved or sent. */
+  maximizedGroupIdByWorktree: Record<string, string>
   layoutByWorktree: Record<string, TabGroupLayoutNode>
   createUnifiedTab: (
     worktreeId: string,
@@ -158,6 +160,8 @@ export type TabsSlice = {
     }
   ) => string
   focusGroup: (worktreeId: string, groupId: string) => void
+  /** Maximizes a split group over the worktree area, or restores the split; defaults to the focused group. */
+  toggleTabGroupMaximize: (worktreeId: string, groupId?: string) => void
   closeEmptyGroup: (worktreeId: string, groupId: string) => boolean
   createEmptySplitGroup: (
     worktreeId: string,

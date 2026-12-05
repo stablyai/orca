@@ -13,6 +13,7 @@ import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { resolveBrowserTabReferencePageId } from '../pane-actions/tab-reference'
 import { BrowserTabOpenExternallyItem } from './browser-tab-open-externally-item'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
+import { ToggleTabGroupMaximizeMenuItem } from '../pane-actions/ToggleTabGroupMaximizeMenuItem'
 
 export function BrowserTabContextMenu({
   tab,
@@ -102,6 +103,11 @@ export function BrowserTabContextMenu({
         <CopyX className="size-3.5" />
         {t('components.tab.bar.BrowserTab.closeOthers', 'Close Others')}
       </ContextMenuItem>
+      <ToggleTabGroupMaximizeMenuItem
+        menuKind="context"
+        worktreeId={tab.worktreeId}
+        groupId={groupId}
+      />
       <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
       <BrowserTabOpenExternallyItem tab={tab} onOpen={onOpenExternally} />
     </ContextMenuContent>

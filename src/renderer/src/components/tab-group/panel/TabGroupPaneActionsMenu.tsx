@@ -12,6 +12,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatQuickCommandsMenu } from '../../native-chat/pane/actions/use-native-chat-quick-commands-menu'
 import { focusStripActionsReturnTarget } from './strip-actions-return-focus'
 import { isGroupFocusedInStore } from './is-group-focused-in-store'
+import { ToggleTabGroupMaximizeMenuItem } from '../../tab-bar/pane-actions/ToggleTabGroupMaximizeMenuItem'
 
 type TabGroupPaneActionsMenuProps = {
   isFocused: boolean
@@ -128,11 +129,19 @@ export function TabGroupPaneActionsMenu({
                 {onCloseGroup ? <DropdownMenuSeparator /> : null}
               </>
             ) : null}
+            <ToggleTabGroupMaximizeMenuItem
+              menuKind="dropdown"
+              worktreeId={worktreeId}
+              groupId={groupId}
+            />
             {onCloseGroup ? (
-              <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
-                <X className="size-4" />
-                {t('auto.components.tab.group.TabGroupPanel.closePaneColumn', 'Close split pane')}
-              </DropdownMenuItem>
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
+                  <X className="size-4" />
+                  {t('auto.components.tab.group.TabGroupPanel.closePaneColumn', 'Close split pane')}
+                </DropdownMenuItem>
+              </>
             ) : null}
           </DropdownMenuContent>
         </DropdownMenu>

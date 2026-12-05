@@ -76,6 +76,14 @@ export const uiTabAndBrowserCommandsApi = {
     ipcRenderer.on('ui:toggleProjectsCollapse', listener)
     return () => ipcRenderer.removeListener('ui:toggleProjectsCollapse', listener)
   },
+  onToggleTabGroupMaximize: (
+    callback: (payload: { worktreeId?: string }) => void
+  ): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: { worktreeId?: string }) =>
+      callback(payload)
+    ipcRenderer.on('ui:toggleTabGroupMaximize', listener)
+    return () => ipcRenderer.removeListener('ui:toggleTabGroupMaximize', listener)
+  },
   onFocusBrowserAddressBar: (
     callback: (target: BrowserPageCommandTarget) => void
   ): (() => void) => {

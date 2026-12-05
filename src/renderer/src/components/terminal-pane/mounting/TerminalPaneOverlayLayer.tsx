@@ -15,6 +15,7 @@ import { TerminalOverlaySlot } from './TerminalOverlaySlot'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { TerminalRestoringPlaceholder } from './TerminalRestoringPlaceholder'
 import { useTerminalTabColdParking } from '../parking/lifecycle/use-terminal-tab-cold-parking'
+import { selectMaximizedGroupId } from '@/store/slices/tabs/tab-group-maximize'
 
 type TerminalOverlayAssignment = {
   unifiedTabId: string
@@ -67,6 +68,8 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   )
   const focusGroup = useAppStore((state) => state.focusGroup)
   const consumeSuppressedPtyExit = useAppStore((state) => state.consumeSuppressedPtyExit)
+  // A maximized group covers the whole worktree, so every other group's panes hide instead of tracking a dead anchor.
+  const maximizedGroupId = useAppStore((state) => selectMaximizedGroupId(state, worktreeId))
 
   useNativeChatToggleShortcut(worktreeId, isWorktreeActive && ownsNativeChatToggleShortcut)
 
@@ -136,7 +139,11 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     <>
       {terminalTabs.map((terminalTab) => {
         const assignment = assignments.get(terminalTab.id)
-        const isVisible = Boolean(isWorktreeActive && assignment?.isActiveInGroup)
+        const isVisible = Boolean(
+          isWorktreeActive &&
+          assignment?.isActiveInGroup &&
+          (maximizedGroupId === undefined || assignment.groupId === maximizedGroupId)
+        )
         if (!shouldMountBackgroundWorktreeTab(backgroundMountTabIds, terminalTab.id)) {
           // Only startup holds remain visible here; other visible deferred tabs are admitted in this render.
           return isVisible ? (
