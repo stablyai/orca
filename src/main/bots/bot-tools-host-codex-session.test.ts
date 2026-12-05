@@ -556,6 +556,16 @@ describe('a Codex bot’s tools check', () => {
     expect(session.methods).toEqual(['config/read'])
   })
 
+  it('says a name Codex’s config runs as a command is taken, in a remote check that opens nothing', async () => {
+    const cli = codexBot()
+    await addBotTool(cli, { name: 'linear', url: LINEAR, transport: 'http' })
+    // No layer named for github, so the thread can't be shown to turn it off.
+    session.loaded = { linear: { command: 'npx' }, github: { command: 'gh-mcp' } }
+    session.origins = {}
+    expect(await botToolProblems(cli, { remote: true })).toEqual({ linear: taken('linear') })
+    expect(session.methods).toEqual(['config/read'])
+  })
+
   it('opens nothing for a remote check without evidence a thread’s config wins over every layer', async () => {
     const cli = codexBot()
     await addBotTool(cli, { name: 'linear', url: LINEAR, transport: 'http' })
