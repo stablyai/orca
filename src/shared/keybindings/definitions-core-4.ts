@@ -259,6 +259,31 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+Alt+ArrowDown'])
   },
   {
+    id: 'bot.selectByIndex',
+    title: 'Select Bot 1–9',
+    group: 'Bots',
+    scope: 'global',
+    // Why: main intercepts this range globally; an explicit tab/workspace override of the same chord must win.
+    implicitDefaultYields: true,
+    searchKeywords: [
+      'shortcut',
+      'bot',
+      'bots',
+      'select',
+      'switch',
+      'number',
+      'digit',
+      '1-9',
+      'index'
+    ],
+    // Why: Ctrl+1–9 switches bots on Windows/Linux, where it used to jump workspaces; macOS keeps Cmd+1–9 for workspaces and Ctrl+1–9 for tabs, so it starts unbound there.
+    defaultBindings: {
+      darwin: [],
+      linux: ['Ctrl+1'],
+      win32: ['Ctrl+1']
+    }
+  },
+  {
     id: 'editor.navigateBack',
     title: 'Navigate Back',
     group: 'Editors',

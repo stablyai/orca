@@ -67,19 +67,27 @@ export function roomOpenedByGroup(group: BotGroup): string | null {
  * Restores the group's last local thread when returning, or opens the requested room. With no thread
  * asked for, a window elsewhere holding the home picks the room it last showed.
  */
-export async function openBotGroup(group: BotGroup, threadId?: string): Promise<string | null> {
+export async function openBotGroup(
+  group: BotGroup,
+  threadId?: string,
+  stillCurrent?: () => boolean
+): Promise<string | null> {
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
   const state = useAppStore.getState()
   // Activation can change the remembered tab, so resolve the destination before opening the home.
   const front = threadId === undefined ? threadToRestore(state, group) : null
   const roomId = threadId ?? front?.threadId ?? group.id
-  const current = front
+  const frontCurrent = front
     ? () => {
         const shown = lastShownThread(useAppStore.getState(), group)
         return shown?.tab.id === front.tab.id && shown.threadId === roomId
       }
     : undefined
+  const current =
+    frontCurrent || stillCurrent
+      ? () => frontCurrent?.() !== false && stillCurrent?.() !== false
+      : undefined
   const label = botGroupRoomLabel(group, roomId === group.id ? undefined : roomId)
   const opened = await openRoom(group, roomId, label, { current, picked: threadId !== undefined })
   return opened ? roomId : null
