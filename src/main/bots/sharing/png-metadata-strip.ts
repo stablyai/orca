@@ -1,6 +1,18 @@
 // A shared avatar keeps only the chunks that draw it: text, EXIF, time and other metadata stay home.
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-const DRAWING_CHUNKS = new Set(['IHDR', 'PLTE', 'tRNS', 'gAMA', 'sRGB', 'IDAT', 'IEND'])
+// The animation chunks draw frames too, so an APNG stays animated once it is shared.
+const DRAWING_CHUNKS = new Set([
+  'IHDR',
+  'PLTE',
+  'tRNS',
+  'gAMA',
+  'sRGB',
+  'acTL',
+  'fcTL',
+  'fdAT',
+  'IDAT',
+  'IEND'
+])
 
 /** The PNG with every non-drawing chunk dropped; null when it isn't a well-formed PNG. */
 export function stripPngMetadata(png: Uint8Array): Buffer | null {
