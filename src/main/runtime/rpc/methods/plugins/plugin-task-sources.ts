@@ -8,6 +8,7 @@ export const PLUGIN_TASK_SOURCE_METHODS = [
     name: 'plugins.invokeTaskSource',
     // Why: lists and reads a task source's items, like plugins.readPanelEntry; it runs no commands.
     permission: 'workspace',
+    share: 'not-shared',
     params: PluginInvokeTaskSourceParams,
     handler: async (params) => {
       const service = requirePluginService()
