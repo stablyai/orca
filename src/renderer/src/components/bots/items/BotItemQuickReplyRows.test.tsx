@@ -62,7 +62,8 @@ it('wraps long option labels instead of truncating on both Items page and popove
         onOther={() => {}}
         onAnswerInBox={() => {}}
         surface={surface}
-      />
+      />,
+      { wrapper: TooltipProvider }
     )
     const optionText = view.getByText(longLabel)
     expect(optionText.className).toContain('whitespace-normal')
