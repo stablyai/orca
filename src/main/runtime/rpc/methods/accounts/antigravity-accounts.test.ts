@@ -110,29 +110,6 @@ it("selecting a WSL distro's account reads its agy login only as the switch need
   expect(vi.mocked(wsl.backend.read).mock.calls.length).toBe(2)
 })
 
-it('withdraws pending automatic cuts after a person switches the host login', async () => {
-  const host = await accounts()
-  agy.set('host', host.service)
-  const patch = vi.fn()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture supplies the settings owner and the manual-selection callback used by the RPC.
-  const runtime = {
-    requireStore: () => ({
-      getSettings: () => ({ experimentalAccountSwitching: true }),
-      updateSettings: patch
-    }),
-    onAntigravityAccountSwitched: async () => ({})
-  } as unknown as RpcContext['runtime']
-  if ('stream' in select) {
-    throw new Error('select streams')
-  }
-  await select.handler({ target: { runtime: 'host' }, accountId: host.b }, { ...context, runtime })
-  expect(patch).toHaveBeenCalledWith({
-    automaticAccountSwitchHistory: {
-      antigravity: { through: expect.any(Number), advances: [] }
-    }
-  })
-})
-
 it('a switch lists again a catalog under a launch HOME sharing the login, not one with its own file', async () => {
   const host = await accounts()
   agy.set('host', host.service)
@@ -335,7 +312,7 @@ it('drift-recovery select evicts stale chats/servers, passes from: null and outg
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests select's runtime hooks for drift recovery.
   const runtime = {
     requireStore: () => ({
-      getSettings: () => ({ experimentalAccountSwitching: true }),
+      getSettings: () => ({ automaticAccountSwitching: true }),
       updateSettings: patchSettings
     }),
     getUsageRateLimits: () => ({

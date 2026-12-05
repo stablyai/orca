@@ -67,7 +67,8 @@ export function describeRelayHostListing(
         ...(identity.stoppedOnDesktop ? { stoppedOnDesktop: true as const } : {}),
         ...(identity.unavailableOnDesktop ? { unavailableOnDesktop: true as const } : {}),
         ...(publishesRowChanges(answer) ? { rowChanges: true as const } : {}),
-        ...(getManagedOrcadSshTargetId(identity) ? { managedOverSsh: true as const } : {})
+        ...(getManagedOrcadSshTargetId(identity) ? { managedOverSsh: true as const } : {}),
+        ...(identity.wslDistro ? { wsl: { distro: identity.wslDistro } } : {})
       }
     ]
   })

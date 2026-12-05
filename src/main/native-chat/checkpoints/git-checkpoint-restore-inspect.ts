@@ -7,6 +7,7 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
+import { isSafeWslHostPosixPath } from './git-checkpoint-file-identity'
 
 export function isPathWithinCheckpointRoot(
   root: string,
@@ -36,6 +37,9 @@ export async function listPopulatedSubmodules(target: CheckpointGitTarget): Prom
   const resolveSubPath = (rel: string): string =>
     isPosix ? path.posix.resolve(baseRoot, rel) : path.resolve(baseRoot, rel)
   const pathExistsOnHost = async (candidate: string): Promise<boolean> => {
+    if (wslDistro && candidate.startsWith('/') && !isSafeWslHostPosixPath(candidate)) {
+      return false
+    }
     const hostPath =
       wslDistro && process.platform === 'win32' && candidate.startsWith('/')
         ? toWindowsWslUncPath(candidate, wslDistro)
