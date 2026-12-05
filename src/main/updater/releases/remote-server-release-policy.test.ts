@@ -355,6 +355,38 @@ describe('resolveRemoteServerReleaseTarget', () => {
         probeTagReadiness: async () => ({ readiness: 'unavailable', daemonProtocolVersion: null })
       })
     ).resolves.toEqual({ kind: 'unavailable' })
+
+    const delayedPolicy = {
+      teamPolicy: { orgIds: ['org'], updateDelayDays: 7 },
+      emergencyFloor: null,
+      memberChannel: null,
+      getUpdateDelayDays: () => 0
+    }
+    const delayedNoCandidates = async () => ({
+      tags: [],
+      state: 'no-newer' as const,
+      hadChannelCandidates: false,
+      releaseDelay: {
+        heldRelease: null,
+        isTagOldEnough: (tag: string) => tag === 'v2.0.5'
+      }
+    })
+
+    stubLatestRedirect('v2.1.0')
+    await expect(
+      resolveRemoteServerReleaseTarget(target, {}, delayedPolicy, {
+        fetchReleaseTags: delayedNoCandidates,
+        probeTagReadiness: async () => ({ readiness: 'not-ready', daemonProtocolVersion: null })
+      })
+    ).resolves.toEqual({ kind: 'not-available', delayedUpdate: null })
+
+    stubLatestRedirect('v2.0.5')
+    await expect(
+      resolveRemoteServerReleaseTarget(target, {}, delayedPolicy, {
+        fetchReleaseTags: delayedNoCandidates,
+        probeTagReadiness: async () => ({ readiness: 'not-ready', daemonProtocolVersion: null })
+      })
+    ).resolves.toEqual({ kind: 'not-ready' })
   })
 })
 

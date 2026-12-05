@@ -277,13 +277,15 @@ export async function resolveRemoteServerReleaseTarget(
   }
   // Atom feed timeout/outage with zero delay still falls back to /releases/latest for stable releases.
   const fetchLatest = deps.fetchLatestStableTag ?? fetchLatestStableReleaseTag
-  const { tag: stableTag, notReady } = await fetchLatest(currentVersion, 0, {
+  const { tag: stableTag, notReadyTag } = await fetchLatest(currentVersion, 0, {
     probeTagReadiness: probeManifestStatus,
     skipDaemonProtocolHold: true,
     signal: deps.signal
   })
-  if (notReady) {
-    return { kind: 'not-ready' }
+  if (notReadyTag) {
+    return result.releaseDelay && !result.releaseDelay.isTagOldEnough(notReadyTag)
+      ? { kind: 'not-available', delayedUpdate }
+      : { kind: 'not-ready' }
   }
   if (stableTag && compareVersions(normalizeTagToVersion(stableTag), currentVersion) > 0) {
     if (result.releaseDelay && !result.releaseDelay.isTagOldEnough(stableTag)) {

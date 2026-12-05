@@ -52,8 +52,8 @@ export type LatestStableReleaseTagResult = {
   tag: string | null
   /** The latest stable tag, held because it would downgrade the daemon protocol. */
   daemonProtocolHeldTag?: string
-  /** True when the latest stable release is newer than currentVersion but its asset is not ready. */
-  notReady?: true
+  /** The latest stable tag when it is newer than currentVersion but its asset is not ready. */
+  notReadyTag?: string
 }
 
 export async function fetchLatestStableReleaseTag(
@@ -80,7 +80,7 @@ export async function fetchLatestStableReleaseTag(
     )
     if (manifest.readiness !== 'ready') {
       return manifest.readiness === 'not-ready' && compareVersions(version, currentVersion) > 0
-        ? { tag: null, notReady: true }
+        ? { tag: null, notReadyTag: tag }
         : { tag: null }
     }
     return !options.skipDaemonProtocolHold &&
