@@ -23,6 +23,10 @@ declare module 'monaco-editor/esm/vs/basic-languages/cpp/cpp.js' {
   export const language: languages.IMonarchLanguage
 }
 
+declare module 'monaco-editor/esm/vs/basic-languages/swift/swift.js' {
+  export const language: languages.IMonarchLanguage
+}
+
 // Monaco contributions lack public types; declare only Orca’s paste-override surface.
 declare module 'monaco-editor/esm/vs/editor/contrib/clipboard/browser/clipboard.js' {
   type PasteImplementation = () => boolean | Promise<unknown>
@@ -161,6 +165,17 @@ declare global {
     __endLocalLayoutStreamE2E?: LocalLayoutStreamE2EEnd
     /** E2E builds only: whether a paired server's layout frames, not the mirror, draw the workspace. */
     __isFrameDrawnServerWorkspaceE2E?: (environmentId: string, worktreeId: string) => boolean
+    /** E2E builds only: pause a paired browser create after its reply (web-runtime-browser-creation-e2e-fault.ts). */
+    __webRuntimeBrowserCreationFault?: {
+      arm: () => void
+      release: () => boolean
+      reset: () => void
+      snapshot: () => { createdPageId: string | null }
+    }
+    /** Main's layout path, which preload copies from argv before any page script (layout-owner-startup.ts). */
+    __orcaLayoutOwner?: 'window' | 'main'
+    /** E2E/test builds only: layout cache oracle errors recorded in this window. */
+    __orcaLayoutCacheOracleErrors?: string[]
     /** Chromium Local Font Access; not yet in TypeScript's DOM lib. */
     queryLocalFonts?: () => Promise<{ family: string }[]>
   }

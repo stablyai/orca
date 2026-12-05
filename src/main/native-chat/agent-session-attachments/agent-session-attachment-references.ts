@@ -4,12 +4,43 @@ import {
   sanitizeAgentSessionAttachmentName
 } from '../../../shared/agent-session/agent-session-attachments'
 import type { AgentSessionExpiredAttachment } from '../../../shared/agent-session/failures/agent-session-expired-attachments'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalQuestionItem,
+  AgentJournalToolCallItem
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
+
+/** Items that name store uploads: messages, tool calls' returned images, question answers' files. */
+export type AgentSessionAttachmentReferrer =
+  | AgentJournalMessageItem
+  | AgentJournalToolCallItem
+  | Pick<AgentJournalQuestionItem, 'kind' | 'resolution'>
+
+type ReferenceBlock = AgentJournalMessageItem['blocks'][number]
+
+function referenceBlocks(body: AgentSessionAttachmentReferrer): readonly ReferenceBlock[] {
+  if (body.kind === 'message') {
+    return body.blocks
+  }
+  const paths =
+    body.kind === 'question'
+      ? (body.resolution.answers ?? []).flatMap((answer) => answer.attachments ?? [])
+      : (body.outputImagePaths ?? [])
+  return paths.map((path): ReferenceBlock => ({ type: 'image-ref', path }))
+}
 
 export const AGENT_SESSION_ATTACHMENT_PART_FILE = '.upload.part'
 
 const UPLOAD_ID_SOURCE = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const UPLOAD_ID = new RegExp(`^${UPLOAD_ID_SOURCE}$`)
+
+export function isAgentSessionAttachmentPartFile(name: string): boolean {
+  return (
+    name === AGENT_SESSION_ATTACHMENT_PART_FILE ||
+    (name.startsWith(`${AGENT_SESSION_ATTACHMENT_PART_FILE}-`) &&
+      isAgentSessionAttachmentUploadId(name.slice(AGENT_SESSION_ATTACHMENT_PART_FILE.length + 1)))
+  )
+}
 
 export function agentSessionAttachmentStoreRoot(stateDirectory: string): string {
   return join(stateDirectory, AGENT_SESSION_ATTACHMENTS_DIR_NAME)
@@ -37,7 +68,7 @@ export function parseAgentSessionAttachmentStorePath(
     !uploadId ||
     !name ||
     !isAgentSessionAttachmentUploadId(uploadId) ||
-    name === AGENT_SESSION_ATTACHMENT_PART_FILE
+    isAgentSessionAttachmentPartFile(name)
   ) {
     return null
   }
@@ -54,48 +85,88 @@ function normalizedRoot(root: string, platform: NodeJS.Platform): string {
 
 type AttachmentReference = {
   uploadId: string
-  block: AgentJournalMessageItem['blocks'][number]
+  block: ReferenceBlock
   text: string
   rootStart: number
   idEnd: number
 }
 
+const REFERENCE_SOURCE = `${AGENT_SESSION_ATTACHMENTS_DIR_NAME}[\\\\/](${UPLOAD_ID_SOURCE})(?![0-9a-z-])`
+// matchAll iterates a copy, so the shared patterns keep no lastIndex between texts.
+const REFERENCE_PATTERN = new RegExp(REFERENCE_SOURCE, 'g')
+const WINDOWS_REFERENCE_PATTERN = new RegExp(REFERENCE_SOURCE, 'gi')
+
 /** Match exact decoded store roots; quoting/spaces cannot hide references and Windows accepts either separator. */
+function* textReferences(
+  root: string,
+  text: string,
+  platform: NodeJS.Platform
+): Generator<Omit<AttachmentReference, 'block'>> {
+  const ownRoot = normalizedRoot(root, platform)
+  for (const match of text.matchAll(
+    platform === 'win32' ? WINDOWS_REFERENCE_PATTERN : REFERENCE_PATTERN
+  )) {
+    const rootEnd = match.index + AGENT_SESSION_ATTACHMENTS_DIR_NAME.length
+    const rootStart = rootEnd - root.length
+    const uploadId = match[1]?.toLowerCase()
+    if (
+      uploadId &&
+      rootStart >= 0 &&
+      !PATH_CHARACTER.test(text.charAt(rootStart - 1)) &&
+      normalizedRoot(text.slice(rootStart, rootEnd), platform) === ownRoot
+    ) {
+      yield { uploadId, text, rootStart, idEnd: match.index + match[0].length }
+    }
+  }
+}
+
 function* attachmentReferences(
   root: string,
-  body: AgentJournalMessageItem,
+  body: AgentSessionAttachmentReferrer,
   platform: NodeJS.Platform
 ): Generator<AttachmentReference> {
-  const ownRoot = normalizedRoot(root, platform)
-  const pattern = new RegExp(
-    `${AGENT_SESSION_ATTACHMENTS_DIR_NAME}[\\\\/](${UPLOAD_ID_SOURCE})(?![0-9a-z-])`,
-    platform === 'win32' ? 'gi' : 'g'
-  )
-  for (const block of body.blocks) {
+  for (const block of referenceBlocks(body)) {
     const text =
       block.type === 'text' ? block.text : block.type === 'image-ref' ? block.path : undefined
-    if (!text) {
-      continue
-    }
-    for (const match of text.matchAll(pattern)) {
-      const rootEnd = match.index + AGENT_SESSION_ATTACHMENTS_DIR_NAME.length
-      const rootStart = rootEnd - root.length
-      const uploadId = match[1]?.toLowerCase()
-      if (
-        uploadId &&
-        rootStart >= 0 &&
-        !PATH_CHARACTER.test(text.charAt(rootStart - 1)) &&
-        normalizedRoot(text.slice(rootStart, rootEnd), platform) === ownRoot
-      ) {
-        yield { uploadId, block, text, rootStart, idEnd: match.index + match[0].length }
+    if (text) {
+      for (const reference of textReferences(root, text, platform)) {
+        yield { ...reference, block }
       }
     }
   }
 }
 
+/** The uploads a text names by this store's exact root, as a message's claim would read them. */
+export function agentSessionAttachmentTextReferences(
+  root: string,
+  text: string,
+  platform: NodeJS.Platform = process.platform
+): Set<string> {
+  return new Set(Array.from(textReferences(root, text, platform), ({ uploadId }) => uploadId))
+}
+
+/** The text with each listed upload's store root and id cut from every reference to it, leaving the
+ *  file name the reference gave and every other character as it was. */
+export function withoutAgentSessionAttachmentUploads(
+  root: string,
+  text: string,
+  uploadIds: ReadonlySet<string>,
+  platform: NodeJS.Platform = process.platform
+): string {
+  let kept = ''
+  let from = 0
+  for (const { uploadId, rootStart, idEnd } of textReferences(root, text, platform)) {
+    if (uploadIds.has(uploadId) && rootStart >= from) {
+      kept += text.slice(from, rootStart)
+      from = /[\\/]/.test(text.charAt(idEnd)) ? idEnd + 1 : idEnd
+    }
+  }
+  return from === 0 ? text : kept + text.slice(from)
+}
+
 export function agentSessionAttachmentReferences(
   root: string,
-  body: AgentJournalMessageItem,
+  body: AgentSessionAttachmentReferrer,
   platform: NodeJS.Platform = process.platform
 ): Set<string> {
   const uploadIds = new Set<string>()
@@ -103,6 +174,25 @@ export function agentSessionAttachmentReferences(
     uploadIds.add(uploadId)
   }
   return uploadIds
+}
+
+/** Claim only the remaining uploads when an older outbox entry refers to files already lost. */
+export function agentSessionAttachmentClaimWithoutUploads(
+  root: string,
+  body: AgentJournalMessageItem,
+  excluded: ReadonlySet<string>
+): AgentJournalMessageItem {
+  const kept = new Map<string, string>()
+  for (const { uploadId, text, rootStart, idEnd } of attachmentReferences(
+    root,
+    body,
+    process.platform
+  )) {
+    if (!excluded.has(uploadId)) {
+      kept.set(uploadId, text.slice(rootStart, idEnd))
+    }
+  }
+  return { ...body, blocks: [...kept.values()].map((text) => ({ type: 'text' as const, text })) }
 }
 
 /** An image block is the whole path; a text reference ends at its quote, or at whitespace because only paths without any go unquoted. */
@@ -125,7 +215,7 @@ function referencedFileName({ block, text, rootStart, idEnd }: AttachmentReferen
 /** Each listed upload with the file name the message gave it, or its id when it gave none, since an expired upload has nothing left on disk to read one from. */
 export function agentSessionAttachmentReferenceNames(
   root: string,
-  body: AgentJournalMessageItem,
+  body: AgentSessionAttachmentReferrer,
   uploadIds: readonly string[],
   platform: NodeJS.Platform = process.platform
 ): AgentSessionExpiredAttachment[] {

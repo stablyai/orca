@@ -24,6 +24,15 @@ export type DaemonPtyPhysicalOwner = ReturnType<typeof createDaemonPtyPhysicalOw
 // Normal exit also retires the master first; let the exit report win before calling input closed.
 export const MASTER_CLOSE_EXIT_GRACE_MS = 1_000
 
+function hasAsyncForegroundGroupReader(
+  proc: pty.IPty
+): proc is pty.IPty & { getForegroundProcessGroupAsync(): Promise<number | null> } {
+  return (
+    'getForegroundProcessGroupAsync' in proc &&
+    typeof proc.getForegroundProcessGroupAsync === 'function'
+  )
+}
+
 export function createDaemonPtySubprocessHandle(args: {
   process: pty.IPty
   physicalOwner?: DaemonPtyPhysicalOwner
@@ -132,6 +141,10 @@ export function createDaemonPtySubprocessHandle(args: {
 
   const slavePath = readPtySlavePath(proc)
   const readForegroundGroup = ptyForegroundGroupReader(proc)
+  const readForegroundGroupAsync =
+    process.platform !== 'win32' && hasAsyncForegroundGroupReader(proc)
+      ? () => proc.getForegroundProcessGroupAsync()
+      : undefined
   return {
     pid: proc.pid,
     processNameIsSpawnFile: ptyProcessNameIsSpawnFile(proc),
@@ -143,14 +156,18 @@ export function createDaemonPtySubprocessHandle(args: {
           inspectChildProcesses: (
             fresh?: boolean,
             ignoreDetached?: boolean,
-            jobMembershipOnly?: boolean
+            jobMembershipOnly?: boolean,
+            afterMs?: number,
+            signal?: AbortSignal
           ) =>
             inspectSpawnFileWindowsChildProcesses(
               proc,
               shellPath,
               fresh,
               ignoreDetached,
-              jobMembershipOnly
+              jobMembershipOnly,
+              afterMs,
+              signal
             )
         }
       : {}),
@@ -159,6 +176,7 @@ export function createDaemonPtySubprocessHandle(args: {
     shellPathEnv: args.env.PATH,
     ...(slavePath ? { slavePath } : {}),
     ...(readForegroundGroup ? { readForegroundGroup } : {}),
+    ...(readForegroundGroupAsync ? { readForegroundGroupAsync } : {}),
     ...(args.startupCommandDeliveredInShellArgs
       ? { startupCommandDeliveredInShellArgs: true }
       : {}),
@@ -166,6 +184,9 @@ export function createDaemonPtySubprocessHandle(args: {
     getForegroundProcess: foreground.getForegroundProcess,
     confirmForegroundProcess: foreground.confirmForegroundProcess,
     confirmShellForeground: foreground.confirmShellForeground,
+    // Windows proves the agent pid on a full read; POSIX reads carry it in their evidence instead.
+    foregroundAgent: () => (process.platform === 'win32' ? foreground.cachedAgent() : null),
+    pendingForegroundRefresh: foreground.pendingForegroundRefresh,
     write: (data) => {
       if (dead || ioFailed || masterRetired) {
         return
@@ -176,6 +197,19 @@ export function createDaemonPtySubprocessHandle(args: {
         failIo('write')
       }
     },
+    ...(nativeProc.fencedWrite
+      ? {
+          fencedWrite: (expectedFgPgid: number, data: string) => {
+            if (!dead && !ioFailed && !masterRetired) {
+              try {
+                nativeProc.fencedWrite?.(expectedFgPgid, data)
+              } catch {
+                failIo('write')
+              }
+            }
+          }
+        }
+      : {}),
     isInputClosed: () => dead || ioFailed || masterRetired,
     onInputClosed: (cb) => {
       inputClosedListener = cb
@@ -221,9 +255,9 @@ export function createDaemonPtySubprocessHandle(args: {
       }
     },
     terminateOwnedTree: () => terminatePtyJob(proc),
-    forceKill: () => {
+    forceKill: (idleGuard) => {
       if (!dead) {
-        return physical.forceKill()
+        return physical.forceKill(idleGuard)
       }
     },
     signal: (sig) => {

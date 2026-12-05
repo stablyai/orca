@@ -10,6 +10,10 @@ import {
   type CodexAppServerRequestError
 } from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import {
+  waitForCodexThreadClosings,
+  waitForCodexWriterRelease
+} from '../../app-server/codex-thread-closings'
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import {
@@ -60,6 +64,18 @@ function isCodexArchivedThreadError(
   )
 }
 
+function isCodexActiveWriterError(
+  error: unknown,
+  threadId: string
+): error is CodexAppServerRequestError {
+  return (
+    isCodexAppServerRequestError(error) &&
+    error.method === 'thread/resume' &&
+    error.code === -32600 &&
+    /\bthread\s+(\S+)\s+already has an active writer\b/i.exec(error.message)?.[1] === threadId
+  )
+}
+
 /** Set keys merge after Codex's inheritance filter, preserving Orca identity under inherit = core. */
 function shellEnvironmentSetConfig(
   env: Record<string, string> | undefined
@@ -99,6 +115,8 @@ export async function openCodexThread(
       'thread/start',
       {
         ...threadSettings,
+        // Codex shows a server's form in Full Access only on a user thread.
+        threadSource: 'user',
         ...(launch.model ? { model: launch.model } : {}),
         // A resumed thread keeps the instructions it started with; Codex ignores new ones.
         ...(launch.developerInstructions
@@ -118,7 +136,7 @@ export async function openCodexThread(
       threadId: resumeThreadId,
       ...threadSettings
     }
-    const resume = (): Promise<unknown> => {
+    const requestResume = (): Promise<unknown> => {
       throwIfSignalAborted(signal)
       return connection.request(
         'thread/resume',
@@ -126,6 +144,28 @@ export async function openCodexThread(
         { timeoutMs }
       )
     }
+    let retriedClosing = false
+    let retriedWriter = false
+    const resume = (): Promise<unknown> =>
+      requestResume().catch(async (error: unknown) => {
+        if (
+          !retriedClosing &&
+          isCodexAppServerRequestError(error) &&
+          error.method === 'thread/resume' &&
+          error.code === -32600 &&
+          /\bthread\s+(\S+)\s+is closing\b/i.exec(error.message)?.[1] === resumeThreadId
+        ) {
+          retriedClosing = true
+          await waitForCodexThreadClosings(resumeThreadId, signal)
+          return resume()
+        }
+        if (!retriedWriter && isCodexActiveWriterError(error, resumeThreadId)) {
+          retriedWriter = true
+          await waitForCodexWriterRelease(resumeThreadId, signal)
+          return resume()
+        }
+        throw error
+      })
     // An archived thread was saved, so it is never replaced by a new one.
     let archived = false
     try {
@@ -150,13 +190,7 @@ export async function openCodexThread(
       })
     } catch (error) {
       throwIfSignalAborted(signal)
-      if (
-        isCodexAppServerRequestError(error) &&
-        error.method === 'thread/resume' &&
-        error.code === -32600 &&
-        /\bthread\s+(\S+)\s+already has an active writer\b/i.exec(error.message)?.[1] ===
-          resumeThreadId
-      ) {
+      if (isCodexActiveWriterError(error, resumeThreadId)) {
         throw withProviderDiagnostic(
           Object.assign(
             new AgentSessionAcquisitionRefusal(error.message, 'conversationOpenElsewhere'),
@@ -229,23 +263,12 @@ export function reportedCodexPermissionMode(reply: Record<string, unknown>): str
   if (approval === 'on-request' && reviewer === 'auto_review' && workspace) {
     return 'auto'
   }
-  if (approval === 'never' && reviewer === 'user' && full) {
-    return 'full-access'
-  }
-  if (sandboxType === 'readOnly' || sandboxType === 'read-only') {
+  if (readOnly) {
     return 'read-only'
   }
-  if (
-    (sandboxType === 'dangerFullAccess' || sandboxType === 'danger-full-access') &&
-    approval === 'never'
-  ) {
+  if (full && approval === 'never') {
     return 'full-access'
   }
-  if (
-    (sandboxType === 'workspaceWrite' || sandboxType === 'workspace-write') &&
-    approval === 'on-request'
-  ) {
-    return reviewer === 'auto_review' ? 'auto' : reviewer === 'user' ? 'ask' : null
-  }
+  // Orca's Ask is read-only, so a writable workspace is never named Ask: it edits without asking.
   return null
 }

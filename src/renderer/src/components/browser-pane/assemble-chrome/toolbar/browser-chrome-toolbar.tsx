@@ -1,6 +1,4 @@
 import { useRef } from 'react'
-import { X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import {
   BrowserNavigationControlRow,
   type BrowserNavigationControls
@@ -13,14 +11,7 @@ import {
   type BrowserChromeMarkupTool,
   type BrowserChromeNoteActions
 } from './browser-annotate-tool-button'
-import { useFloatingSplitBrowserClose } from './use-floating-split-browser-close'
 import { MarkupDrawButton } from '../../annotate/markup-tools/MarkupDrawButton'
-
-export type BrowserChromeToolAction = {
-  onSelect: () => void
-  label: string
-  disabled?: boolean
-}
 
 export type BrowserChromeOverflowMenuProps = {
   triggerRef: React.RefObject<HTMLButtonElement | null>
@@ -46,7 +37,6 @@ export function BrowserChromeToolbar({
   notes,
   shareControl,
   overflowMenu,
-  closeTabOwner,
   showTourAnchors = false
 }: {
   controls: BrowserNavigationControls
@@ -67,15 +57,9 @@ export function BrowserChromeToolbar({
   /** Share beside a document chip, which can't hold a nested button the way the address field does. */
   shareControl?: React.ReactNode
   overflowMenu: (props: BrowserChromeOverflowMenuProps) => React.ReactNode
-  /** The page whose tab the toolbar X closes in a floating split, where the panel's one tab row may be showing another split. */
-  closeTabOwner: { worktreeId: string; browserPageId: string }
   /** Only the browsing pane anchors the contextual tour; a second anchor would steal its steps. */
   showTourAnchors?: boolean
 }): React.JSX.Element {
-  const closeTab = useFloatingSplitBrowserClose(
-    closeTabOwner.worktreeId,
-    closeTabOwner.browserPageId
-  )
   const rowRef = useRef<HTMLDivElement>(null)
   const overflowTriggerRef = useRef<HTMLButtonElement>(null)
   const folded = useBrowserChromeToolFold(rowRef, extensionActions == null ? [] : ['extensions'])
@@ -128,21 +112,6 @@ export function BrowserChromeToolbar({
           annotateToolItems: <BrowserAnnotateToolMenuItems tools={elementTools} markup={markup} />
         })}
       </span>
-      {closeTab ? (
-        <>
-          <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden />
-          <Button
-            size="icon-xs"
-            variant="muted-field-icon"
-            onClick={closeTab.onSelect}
-            title={closeTab.label}
-            aria-label={closeTab.label}
-            disabled={closeTab.disabled}
-          >
-            <X className="size-3.5" />
-          </Button>
-        </>
-      ) : null}
     </BrowserNavigationControlRow>
   )
 }

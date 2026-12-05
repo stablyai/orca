@@ -73,7 +73,15 @@ export type AgentSessionProviderHandleChain = readonly AgentSessionProviderHandl
 /** Bounded so one session cannot grow an unbounded persisted record. */
 export const MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS = 256
 
-const LINK_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
+export const MAX_AGENT_SESSION_PROVIDER_HANDLE_LINK_ID_LENGTH = 128
+
+const LINK_ID_PATTERN = new RegExp(
+  `^[A-Za-z0-9_-]{1,${MAX_AGENT_SESSION_PROVIDER_HANDLE_LINK_ID_LENGTH}}$`
+)
+
+export function isAgentSessionProviderHandleLinkId(value: string): boolean {
+  return LINK_ID_PATTERN.test(value)
+}
 
 /** Every field, resume cursor included: a resume that only moved the adapter's state is still news. */
 export function agentSessionProviderHandlesEqual(
@@ -119,7 +127,7 @@ export function isAgentSessionProviderHandleLink(
     link.origin === 'forked'
   return (
     typeof link.linkId === 'string' &&
-    LINK_ID_PATTERN.test(link.linkId) &&
+    isAgentSessionProviderHandleLinkId(link.linkId) &&
     originValid &&
     Number.isSafeInteger(link.mintedAtFence) &&
     (link.mintedAtFence as number) >= 0 &&

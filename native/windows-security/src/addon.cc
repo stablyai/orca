@@ -7,6 +7,7 @@
 #include <sddl.h>
 #include <wincred.h>
 
+#include "connection-owner.h"
 #include "isolated-spawn.h"
 
 #include <functional>
@@ -223,22 +224,13 @@ Napi::Value SidString(Napi::Env env, PSID sid) {
 
 Napi::Value CurrentUserSid(const Napi::CallbackInfo& info) {
   auto env = info.Env();
-  HANDLE token = nullptr;
-  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
-    ToError(env, Fail("OpenProcessToken", GetLastError())).ThrowAsJavaScriptException();
+  std::u16string sid;
+  DWORD code = ERROR_SUCCESS;
+  if (const char* failed = ReadProcessUserSid(GetCurrentProcess(), &sid, &code)) {
+    ToError(env, Fail(failed, code)).ThrowAsJavaScriptException();
     return env.Undefined();
   }
-  DWORD size = 0;
-  GetTokenInformation(token, TokenUser, nullptr, 0, &size);
-  std::vector<BYTE> buffer(size);
-  BOOL queried = size > 0 && GetTokenInformation(token, TokenUser, buffer.data(), size, &size);
-  DWORD queryError = GetLastError();
-  CloseHandle(token);
-  if (!queried) {
-    ToError(env, Fail("GetTokenInformation", queryError)).ThrowAsJavaScriptException();
-    return env.Undefined();
-  }
-  return SidString(env, reinterpret_cast<TOKEN_USER*>(buffer.data())->User.Sid);
+  return Napi::String::New(env, sid);
 }
 
 Napi::Value DaclValue(Napi::Env env, PSECURITY_DESCRIPTOR rawDescriptor, PACL dacl) {
@@ -366,6 +358,37 @@ struct CredentialDeleter {
 };
 using CredentialPtr = std::unique_ptr<CREDENTIALW, CredentialDeleter>;
 
+constexpr size_t kMaxGenericCredentialBytes = 2560;
+
+bool IsUint8Array(const Napi::Value& value) {
+  return value.IsTypedArray() &&
+         value.As<Napi::TypedArray>().TypedArrayType() == napi_uint8_array;
+}
+
+void ThrowCredReadError(Napi::Env env, DWORD error) {
+  auto failure = ToError(env, Fail("CredReadW", error));
+  failure.Set("syscall", Napi::String::New(env, "CredReadW"));
+  failure.Set("win32Code", Napi::Number::New(env, error));
+  failure.ThrowAsJavaScriptException();
+}
+
+Win32Result WriteCredentialBlob(std::u16string* target, std::u16string* user,
+                                const CREDENTIALW* existing, BYTE* data, size_t length) {
+  CREDENTIALW created{};
+  created.Type = CRED_TYPE_GENERIC;
+  created.TargetName = reinterpret_cast<LPWSTR>(target->data());
+  created.UserName = reinterpret_cast<LPWSTR>(user->data());
+  created.Persist = CRED_PERSIST_LOCAL_MACHINE;
+  // Replacing only the blob retains every writable field in an existing credential.
+  CREDENTIALW replacement = existing ? *existing : created;
+  replacement.CredentialBlob = length > 0 ? data : nullptr;
+  replacement.CredentialBlobSize = static_cast<DWORD>(length);
+  if (!CredWriteW(&replacement, 0)) {
+    return Fail("CredWriteW", GetLastError());
+  }
+  return {};
+}
+
 Napi::Value ReadGenericCredential(const Napi::CallbackInfo& info) {
   auto env = info.Env();
   if (info.Length() < 1 || !info[0].IsString())
@@ -375,10 +398,7 @@ Napi::Value ReadGenericCredential(const Napi::CallbackInfo& info) {
   if (!CredReadW(reinterpret_cast<LPCWSTR>(target.c_str()), CRED_TYPE_GENERIC, 0, &raw)) {
     DWORD error = GetLastError();
     if (error == ERROR_NOT_FOUND) return env.Null();
-    auto failure = ToError(env, Fail("CredReadW", error));
-    failure.Set("syscall", Napi::String::New(env, "CredReadW"));
-    failure.Set("win32Code", Napi::Number::New(env, error));
-    failure.ThrowAsJavaScriptException();
+    ThrowCredReadError(env, error);
     return env.Undefined();
   }
   CredentialPtr owned(raw);
@@ -387,12 +407,12 @@ Napi::Value ReadGenericCredential(const Napi::CallbackInfo& info) {
 
 Napi::Value WriteGenericCredential(const Napi::CallbackInfo& info) {
   auto env = info.Env();
-  if (info.Length() < 3 || !info[0].IsString() || !info[1].IsString() || !info[2].IsTypedArray())
+  if (info.Length() < 3 || !info[0].IsString() || !info[1].IsString() || !IsUint8Array(info[2]))
     return ThrowTypeError(env, "writeGenericCredential(target: string, user: string, data: Uint8Array)");
   auto target = info[0].As<Napi::String>().Utf16Value();
   auto user = info[1].As<Napi::String>().Utf16Value();
   auto bytes = info[2].As<Napi::Uint8Array>();
-  if (bytes.ByteLength() > 2560) {
+  if (bytes.ByteLength() > kMaxGenericCredentialBytes) {
     ToError(env, Fail("CredWriteW", ERROR_INVALID_PARAMETER)).ThrowAsJavaScriptException();
     return env.Undefined();
   }
@@ -400,24 +420,71 @@ Napi::Value WriteGenericCredential(const Napi::CallbackInfo& info) {
   if (!CredReadW(reinterpret_cast<LPCWSTR>(target.c_str()), CRED_TYPE_GENERIC, 0, &raw)) {
     DWORD error = GetLastError();
     if (error != ERROR_NOT_FOUND) {
-      ToError(env, Fail("CredReadW", error)).ThrowAsJavaScriptException();
+      ThrowCredReadError(env, error);
       return env.Undefined();
     }
   }
   CredentialPtr owned(raw);
-  CREDENTIALW created{};
-  created.Type = CRED_TYPE_GENERIC;
-  created.TargetName = reinterpret_cast<LPWSTR>(target.data());
-  created.UserName = reinterpret_cast<LPWSTR>(user.data());
-  created.Persist = CRED_PERSIST_LOCAL_MACHINE;
-  // Replacing only the blob retains every writable field in an existing credential.
-  CREDENTIALW replacement = raw ? *raw : created;
-  PCREDENTIALW credential = &replacement;
-  credential->CredentialBlob = bytes.Data();
-  credential->CredentialBlobSize = static_cast<DWORD>(bytes.ByteLength());
-  if (!CredWriteW(credential, 0))
-    ToError(env, Fail("CredWriteW", GetLastError())).ThrowAsJavaScriptException();
+  auto result = WriteCredentialBlob(&target, &user, raw, bytes.Data(), bytes.ByteLength());
+  if (!result.ok()) {
+    ToError(env, result).ThrowAsJavaScriptException();
+  }
   return env.Undefined();
+}
+
+Napi::Value CompareAndWriteGenericCredential(const Napi::CallbackInfo& info) {
+  auto env = info.Env();
+  if (info.Length() < 4 || !info[0].IsString() || !info[1].IsString() || !IsUint8Array(info[2]) ||
+      (!info[3].IsNull() && !IsUint8Array(info[3]))) {
+    return ThrowTypeError(
+        env,
+        "compareAndWriteGenericCredential(target: string, user: string, data: Uint8Array, "
+        "expected: Uint8Array | null)");
+  }
+  auto target = info[0].As<Napi::String>().Utf16Value();
+  auto user = info[1].As<Napi::String>().Utf16Value();
+  auto bytes = info[2].As<Napi::Uint8Array>();
+  if (bytes.ByteLength() > kMaxGenericCredentialBytes) {
+    ToError(env, Fail("CredWriteW", ERROR_INVALID_PARAMETER)).ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+  const bool expectNull = info[3].IsNull();
+  Napi::Uint8Array expected;
+  if (!expectNull) {
+    expected = info[3].As<Napi::Uint8Array>();
+    if (expected.ByteLength() > kMaxGenericCredentialBytes) {
+      ToError(env, Fail("CredWriteW", ERROR_INVALID_PARAMETER)).ThrowAsJavaScriptException();
+      return env.Undefined();
+    }
+  }
+  PCREDENTIALW raw = nullptr;
+  if (!CredReadW(reinterpret_cast<LPCWSTR>(target.c_str()), CRED_TYPE_GENERIC, 0, &raw)) {
+    DWORD error = GetLastError();
+    if (error != ERROR_NOT_FOUND) {
+      ThrowCredReadError(env, error);
+      return env.Undefined();
+    }
+  }
+  CredentialPtr owned(raw);
+  if (expectNull) {
+    if (raw != nullptr) {
+      return Napi::Boolean::New(env, false);
+    }
+  } else {
+    const size_t expectedLength = expected.ByteLength();
+    if (raw == nullptr || static_cast<size_t>(raw->CredentialBlobSize) != expectedLength ||
+        (expectedLength > 0 &&
+         (raw->CredentialBlob == nullptr || expected.Data() == nullptr ||
+          std::memcmp(raw->CredentialBlob, expected.Data(), expectedLength) != 0))) {
+      return Napi::Boolean::New(env, false);
+    }
+  }
+  auto result = WriteCredentialBlob(&target, &user, raw, bytes.Data(), bytes.ByteLength());
+  if (!result.ok()) {
+    ToError(env, result).ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+  return Napi::Boolean::New(env, true);
 }
 
 Napi::Value CreateFileWithDaclJs(const Napi::CallbackInfo& info) {
@@ -557,6 +624,8 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("readFileWithDacl", Napi::Function::New(env, ReadFileWithDacl));
   exports.Set("readGenericCredential", Napi::Function::New(env, ReadGenericCredential));
   exports.Set("writeGenericCredential", Napi::Function::New(env, WriteGenericCredential));
+  exports.Set("compareAndWriteGenericCredential",
+              Napi::Function::New(env, CompareAndWriteGenericCredential));
   exports.Set("setDaclSddl", Napi::Function::New(env, SetDaclSddl));
   exports.Set("setDaclSddlAsync", Napi::Function::New(env, SetDaclSddlAsync));
   exports.Set("createFileWithDacl", Napi::Function::New(env, CreateFileWithDaclJs));
@@ -564,6 +633,7 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("grantAccessAsync", Napi::Function::New(env, GrantAccessAsync));
   exports.Set("clearStdHandleInheritance", Napi::Function::New(env, ClearStdHandleInheritance));
   exports.Set("spawnDetachedIsolated", Napi::Function::New(env, SpawnDetachedIsolated));
+  exports.Set("tcpClientOwnerAsync", Napi::Function::New(env, TcpClientOwnerAsync));
   exports.Set("isolatedSpawnBreaksAwayFromJob",
               Napi::Function::New(env, IsolatedSpawnBreaksAwayFromJob));
   return exports;

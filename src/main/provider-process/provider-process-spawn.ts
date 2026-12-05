@@ -1,5 +1,6 @@
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
+import { dirname } from 'node:path'
 import type { PipedProcessSpec, ProcessSpec } from '@orca/process-host/process-spec'
 import type { ProviderChild } from './provider-child'
 import { supervisedPosixLaunch, type ProviderSpawnSpec } from './provider-process-supervisor'
@@ -12,6 +13,12 @@ import {
   type HostedCwdReporter,
   type ProviderHostRoute
 } from './hosted-provider-launch'
+import { launchProviderOwnerOnWorker } from './worker-provider-owner-launch'
+import { PROVIDER_BOOTSTRAP_DEADLINE_MS } from './provider-bootstrap-status'
+import { OWNERSHIP_PROOF_WINDOW_MS } from './provider-ownership-launch-proof'
+import { spawnWorkerReadyNow } from '../worker-thread-child-process/worker-thread-child-process'
+
+const WORKER_START_BUDGET_MS = PROVIDER_BOOTSTRAP_DEADLINE_MS - OWNERSHIP_PROOF_WINDOW_MS - 1_000
 
 export type ProviderProcessSpawner = (spec: ProcessSpec) => ChildProcess
 
@@ -43,12 +50,19 @@ export function spawnProviderProcess(
         stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe']
       })
     const route = allowHost ? hostRoute : null
+    const allowWorkerFallback = spawnImpl === spawnProcess && process.platform !== 'win32'
     if (!route) {
+      if (allowWorkerFallback && spawnWorkerReadyNow()) {
+        const owner = new DeferredProviderOwner()
+        const child = new DirectProviderChild(owner, spec, bootId)
+        void launchProviderOwnerOnWorker(owner, spec, spawnOwner, WORKER_START_BUDGET_MS)
+        return child
+      }
       return new DirectProviderChild(spawnOwner(), spec, bootId)
     }
     const owner = new DeferredProviderOwner()
     const child = new DirectProviderChild(owner, spec, bootId)
-    void launchProviderOwner(owner, spec, route, spawnOwner)
+    void launchProviderOwner(owner, spec, route, spawnOwner, allowWorkerFallback)
     return child
   }
   const raw = spawnImpl(
@@ -86,7 +100,8 @@ function createLegacyProviderSpawnSpec(spec: ProviderSpawnSpec): PipedProcessSpe
     program: legacy.command,
     args: legacy.args,
     env: legacy.env,
-    cwd: spec.cwd,
+    // Keep the supervisor itself out of untrusted repo cwds (it forwards spec.cwd to the provider).
+    cwd: dirname(process.execPath),
     detached: true,
     stdio: ['pipe', 'pipe', 'pipe', 'ipc']
   }

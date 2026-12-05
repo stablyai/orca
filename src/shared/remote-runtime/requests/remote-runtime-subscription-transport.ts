@@ -7,7 +7,10 @@ import {
   formatRemoteRuntimeCloseMessage,
   ignoreSettledRemoteRuntimeSocketError
 } from '../remote-runtime-client-handshake'
-import { createRemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
+import {
+  clearRemoteRuntimeHostAes256GcmSupport,
+  createRemoteRuntimeClientHandshake
+} from '../remote-runtime-client-framing'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import {
   remoteRuntimeConnectFailureMessage,
@@ -22,15 +25,15 @@ import { remoteRuntimeClientCapabilities } from '../remote-runtime-client-capabi
 import { RemoteRuntimeSubscriptionFrameRouter } from './remote-runtime-subscription-frame-router'
 import { RemoteRuntimeSubscriptionOutbound } from './remote-runtime-subscription-outbound'
 import { RemoteRuntimeSubscriptionRequestChannel } from './remote-runtime-subscription-request-channel'
-import {
-  startRemoteRuntimeSocketLiveness,
-  type RemoteRuntimeSocketLivenessMonitor
-} from '../remote-runtime-socket-liveness'
+import { startRemoteRuntimeSocketLiveness } from '../remote-runtime-socket-liveness'
+import type { RemoteRuntimeSocketLivenessMonitor } from '../remote-runtime-socket-liveness'
 import type {
   RemoteRuntimeSubscriptionOptions,
   RemoteRuntimeTransportSubscription,
   RemoteRuntimeTransportSubscriptionCallbacks
 } from './remote-runtime-subscription-contract'
+import * as oneLinks from '../control/remote-runtime-one-link'
+import { pairedRuntimeConnectionToken } from '../pairing/paired-runtime-connection'
 
 export async function subscribeRemoteRuntimeTransport<TResult>(
   connection: PairedRuntimeConnection,
@@ -41,12 +44,22 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
   options?: RemoteRuntimeSubscriptionOptions
 ): Promise<RemoteRuntimeTransportSubscription> {
   throwIfSignalAborted(options?.signal)
+  const oneLink = oneLinks.remoteRuntimeOneLinkFor(connection)
+  if (oneLink) {
+    return await oneLink.subscribe(method, params, timeoutMs, callbacks, options?.signal, {
+      binaryChannel: true,
+      channelCapabilities: remoteRuntimeClientCapabilities(options?.clientCapabilities),
+      idlePassive: options?.idlePassive
+    })
+  }
+  oneLinks.refuseRelayOnlyHostWithoutLink(connection)
   const requestId = randomUUID()
   const serializedRequest = serializeRemoteRuntimeRpcRequest({
     requestId,
-    deviceToken: connection.credential.deviceToken,
+    deviceToken: pairedRuntimeConnectionToken(connection),
     method,
-    params
+    params,
+    idlePassive: options?.idlePassive
   })
   return await new Promise((resolve, reject) => {
     const handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64)
@@ -71,10 +84,9 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
     const frameRouter = new RemoteRuntimeSubscriptionFrameRouter({
       handshake,
       sealAuth: () =>
-        handshake.sealAuth(
-          { kind: 'token', deviceToken: connection.credential.deviceToken },
-          { clientCapabilities: remoteRuntimeClientCapabilities(options?.clientCapabilities) }
-        ),
+        handshake.sealAuth(connection.credential, {
+          clientCapabilities: remoteRuntimeClientCapabilities(options?.clientCapabilities)
+        }),
       isSettled: () => terminalFailure || closing,
       serializedRequest,
       requestId,
@@ -154,7 +166,11 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
       ) {
         return false
       }
-      return outbound.enqueueBinary(ws, Buffer.from(handshake.channel.sealBinary(bytes)))
+      const sealed = handshake.channel.sealBinary(bytes)
+      return outbound.enqueueBinary(
+        ws,
+        Buffer.from(sealed.buffer, sealed.byteOffset, sealed.byteLength)
+      )
     }
 
     const succeed = (): void => {
@@ -199,10 +215,11 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
       onAbort()
       return
     }
+    const disableDeflate = options?.perMessageDeflate === false || method === 'browser.screencast'
     const connectOptions = remoteRuntimeConnectOptions(
       {
         maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES,
-        ...(options?.perMessageDeflate === false ? { perMessageDeflate: false } : {})
+        ...(disableDeflate ? { perMessageDeflate: false } : {})
       },
       options?.connectTimeoutMs
     )
@@ -237,6 +254,9 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
         )
       )
       if (!settled) {
+        if (code === 4001) {
+          clearRemoteRuntimeHostAes256GcmSupport(connection.hostPublicKeyB64)
+        }
         settled = true
         reject(
           new RemoteRuntimeClientError(

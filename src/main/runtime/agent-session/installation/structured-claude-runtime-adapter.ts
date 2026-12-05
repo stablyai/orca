@@ -1,3 +1,7 @@
+import {
+  agentSessionProviderHandleChainHead,
+  agentSessionProviderHandlesEqual
+} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { ClaudeEnvDeps } from '../../../claude/structured/launch/claude-structured-child-env'
 import { ClaudeStructuredSessionAdapter } from '../../../claude/structured/claude-structured-session-adapter'
@@ -13,7 +17,12 @@ import {
 } from '../../../claude/command-catalog/claude-at-rest-commands'
 import type { ClaudeCommandCatalogProbe } from '../../../claude/command-catalog/claude-command-catalog-probe'
 import { openClaudeStreamJsonConnection } from '../../../claude/claude-stream-json-connection'
-import type { ClaudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
+import {
+  CLAUDE_MCP_CONFIG_FLAG,
+  claudeManagedSettingsRefuse,
+  type ClaudeCliFlagSupport
+} from '../../../claude/cli-capabilities/claude-cli-flag-support'
+import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
 import { prewarmClaudeCliFlags } from '../../../claude/cli-capabilities/claude-cli-flag-prewarm'
 
 export type StructuredClaudeRuntimeAdapterDeps = {
@@ -34,6 +43,7 @@ export type StructuredClaudeRuntimeAdapterDeps = {
   /** Which version-gated flags a Claude CLI takes; absent never passes one. */
   claudeCliFlags?: ClaudeCliFlagSupport
   openClaudeConnection?: ClaudeStructuredSessionAdapterDeps['openConnection']
+  bindAccountRateLimits?: ClaudeStructuredSessionAdapterDeps['bindAccountRateLimits']
   readProcessStartTime?: ClaudeStructuredSessionAdapterDeps['readProcessStartTime']
   onLifecycleEvent: (event: StructuredAgentSessionLifecycleEvent) => void
   onDispatchSettledLate?: ClaudeStructuredSessionAdapterDeps['onDispatchSettledLate']
@@ -96,6 +106,7 @@ export function createStructuredClaudeRuntimeAdapter(
       ...(deps.atRestDiscovery ? { discovery: deps.atRestDiscovery } : {})
     }),
     resolveLaunch: deps.resolveLaunch,
+    ...(deps.bindAccountRateLimits ? { bindAccountRateLimits: deps.bindAccountRateLimits } : {}),
     ...(deps.namingInputs
       ? {
           namingInputs: deps.namingInputs,
@@ -103,7 +114,19 @@ export function createStructuredClaudeRuntimeAdapter(
         }
       : {}),
     persistHandle: async ({ sessionId, providerSessionId, leafUuid, fence }) => {
-      const currentFence = store.getRecord(sessionId)?.lease.runtimeFence ?? fence
+      const record = store.getRecord(sessionId)
+      const currentFence = record?.lease.runtimeFence ?? fence
+      const head = record ? agentSessionProviderHandleChainHead(record.providerHandleChain) : null
+      if (
+        head &&
+        agentSessionProviderHandlesEqual(
+          head.handle,
+          claudeProviderHandle(providerSessionId, leafUuid)
+        ) &&
+        (head.mintedAtFence === currentFence || record?.lease.provenHandleLinkId === head.linkId)
+      ) {
+        return
+      }
       const observedAt = Date.now()
       await store.updateRecord(sessionId, {
         kind: 'provider-handle',
@@ -171,6 +194,9 @@ export function openClaudeConnectionOf(
               },
               args[0]
             )
+            if (claudeManagedSettingsRefuse(args[0], CLAUDE_MCP_CONFIG_FLAG.option)) {
+              noteClaudeMcpConfigRefused(true)
+            }
             handlers.onExit?.(...args)
           }
         },

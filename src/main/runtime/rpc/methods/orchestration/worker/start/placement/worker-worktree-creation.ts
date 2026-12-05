@@ -1,4 +1,6 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { ExecutionHostId } from '../../../../../../../../shared/execution-host/execution-host'
+import { admitWorkspaceWorker } from '../../../../../../workspaces/lifecycle/workspace-worker-lifecycle'
 /** Create PTY worktrees agent-first; structured workers create sessions afterwards without startup agents. Setup/default tabs/lineage stay identical. */
 
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -15,11 +17,14 @@ import {
 } from '../../../../../../../../shared/workspace/identity/workspace-scope'
 import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
 import type { CrossStoreParentRef } from '../../../../../../../../shared/worktree/lineage-types'
+import { bindWorkerTerminal } from '../../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
 
 /** The repo a new worker worktree is created in, and its parent for `new-child`. */
 export type WorkerWorktreeCreationTarget = {
   repoSelector: string
   parentWorktreeId?: string
+  parentHostId?: ExecutionHostId | null
+  parentInstanceId?: string
   /** Set instead of `parentWorktreeId` when the caller is a folder workspace (a bot's home, say). */
   parentFolderWorkspace?: WorkspaceKey
   /** The paired coordinator's own workspace, on its machine. */
@@ -77,7 +82,13 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
     })
   return {
     repoSelector: repo ?? callerWorktree.repoId,
-    ...(requestedWorktree === 'new-child' ? { parentWorktreeId: callerWorktree.id } : {})
+    ...(requestedWorktree === 'new-child'
+      ? {
+          parentWorktreeId: callerWorktree.id,
+          parentHostId: callerWorktree.hostId,
+          parentInstanceId: callerWorktree.instanceId
+        }
+      : {})
   }
 }
 
@@ -137,6 +148,8 @@ export async function createWorkerWorktree(args: {
   promisedAgentChat?: boolean
   onWorkspaceCreated?: (worktreeId: string) => void
   launchPreferences?: AgentLaunchPreferences
+  startupPrompt?: string
+  onStartupPromptCarry?: (carried: boolean) => void
   effects: WorkerEffect[]
 }): Promise<{
   worktree: Awaited<ReturnType<OrcaRuntimeService['showManagedWorktree']>>
@@ -150,8 +163,8 @@ export async function createWorkerWorktree(args: {
     params.setup
   )
   let terminalCreation: RuntimeTerminalCreate | undefined
-  db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
-  const created = await runtime.createManagedWorktree({
+  const parentId = target.parentWorktreeId ?? target.parentFolderWorkspace
+  const createArgs: Parameters<OrcaRuntimeService['createManagedWorktree']>[0] = {
     onStartupTerminalCreated: (terminal) => {
       terminalCreation = terminal
     },
@@ -168,12 +181,26 @@ export async function createWorkerWorktree(args: {
     observeSetupCompletion: true,
     createdWithAgent: args.agent,
     ...(args.promisedAgentChat ? { promisedAgentChat: true } : {}),
-    ...(args.onWorkspaceCreated ? { onWorkspaceCreated: args.onWorkspaceCreated } : {}),
+    onWorkspaceCreated: (worktreeId) => {
+      const { changes } = db.withoutWorkerStatusNotice(() =>
+        db.db
+          .prepare(
+            'UPDATE worker_dispatches SET worktree_id = ?, updated_at = ? WHERE dispatch_id = ?'
+          )
+          .run(worktreeId, new Date().toISOString(), dispatchId)
+      )
+      if (changes !== 1) {
+        throw new OrchestrationError('dispatch_not_found', `Dispatch ${dispatchId} was not found.`)
+      }
+      args.onWorkspaceCreated?.(worktreeId)
+    },
     ...(args.withAgentTerminal
       ? {
           startupAgent: args.agent,
           startupLaunchSource: 'orchestration',
           startupSuppressUpdatePrompt: true,
+          ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
+          ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
           ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {})
         }
       : {}),
@@ -192,8 +219,25 @@ export async function createWorkerWorktree(args: {
           callerTerminalHandle: params.from,
           orchestrationContext: args.orchestrationContext
         }
-  })
-  const terminalHandle = created.startupTerminal?.handle
+  }
+  const runCreate = () => {
+    if (parentId) {
+      runtime.assertWorkerWorkspaceCurrent({
+        id: parentId,
+        hostId: target.parentHostId,
+        instanceId: target.parentInstanceId
+      })
+    }
+    db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
+    return runtime.createManagedWorktree(createArgs)
+  }
+  const created = parentId
+    ? await admitWorkspaceWorker(
+        runtime,
+        () => ({ id: parentId, hostId: target.parentHostId }),
+        runCreate
+      )
+    : await runCreate()
   effects.push({
     kind: 'worktree',
     action: requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level',
@@ -207,6 +251,7 @@ export async function createWorkerWorktree(args: {
     effects,
     residualResources: effects
   })
+  const terminalHandle = created.startupTerminal?.handle
   const setupReceipt = {
     requested: params.setup ?? 'inherit',
     effective: setupDecision,
@@ -223,14 +268,20 @@ export async function createWorkerWorktree(args: {
   })
   const setupTerminalHandle = created.setupReceipt?.terminalHandle
   for (const terminal of listed.terminals) {
+    const role =
+      terminal.handle === terminalHandle
+        ? 'agent'
+        : terminal.handle === setupTerminalHandle
+          ? 'setup'
+          : 'configured_tab'
+    const paneKey = role === 'agent' ? null : runtime.getTerminalPaneKey(terminal.handle)
+    if (role !== 'agent' && paneKey) {
+      // They close with the worker; release checks each handle still names this pane.
+      bindWorkerTerminal(db, { dispatchId, terminalHandle: terminal.handle, paneKey, role })
+    }
     effects.push({
       kind: 'terminal',
-      role:
-        terminal.handle === terminalHandle
-          ? 'agent'
-          : terminal.handle === setupTerminalHandle
-            ? 'setup'
-            : 'configured_tab',
+      role,
       // Agent-first creation made every listed terminal; reused_agent_terminal incorrectly mixed role with lifecycle.
       action: 'created',
       id: terminal.handle,

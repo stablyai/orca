@@ -1,4 +1,7 @@
-import { settleBeforeDeadline } from '../removal/settle-before-deadline'
+import {
+  abortSignalReason,
+  throwIfSignalAborted
+} from '../../../../shared/concurrency/abort-signal-reason'
 
 /** Shared spawns avoid serial multi-tab startup; exclusive sleep/adoption fences mutations. Once an exclusive waiter queues, later spawns wait so sleep cannot starve. */
 /** shared permits parallel spawns; exclusive sleep/adoption cannot interleave with spawns or each other. */
@@ -7,12 +10,16 @@ export type WorktreeTerminalMutationKind = 'shared' | 'exclusive'
 type Waiter = {
   kind: WorktreeTerminalMutationKind
   grant: () => void
+  previous?: Waiter
+  next?: Waiter
 }
 
 type LockEntry = {
   activeSpawns: number
   activeSleep: boolean
-  queue: Waiter[]
+  first?: Waiter
+  last?: Waiter
+  exclusiveWaiters: number
 }
 
 export const WORKTREE_TERMINAL_SLEEP_TIMEOUT_ERROR = 'terminal_worktree_sleep_timeout'
@@ -32,9 +39,15 @@ export class WorktreeTerminalMutationLock {
   async acquire(
     key: string,
     kind: WorktreeTerminalMutationKind,
-    deadline?: number
+    deadline?: number,
+    signal?: AbortSignal
   ): Promise<() => void> {
-    const entry = this.entries.get(key) ?? { activeSpawns: 0, activeSleep: false, queue: [] }
+    throwIfSignalAborted(signal)
+    const entry: LockEntry = this.entries.get(key) ?? {
+      activeSpawns: 0,
+      activeSleep: false,
+      exclusiveWaiters: 0
+    }
     this.entries.set(key, entry)
 
     if (this.canGrantImmediately(entry, kind)) {
@@ -42,33 +55,73 @@ export class WorktreeTerminalMutationLock {
       return this.createRelease(key, entry, kind)
     }
 
-    let grant!: () => void
-    const granted = new Promise<void>((resolve) => {
-      grant = resolve
-    })
-    const waiter: Waiter = { kind, grant }
-    entry.queue.push(waiter)
-
-    try {
-      await (deadline === undefined
-        ? granted
-        : settleBeforeDeadline(
-            () => granted,
-            undefined,
-            deadline,
-            new Error(WORKTREE_TERMINAL_SLEEP_TIMEOUT_ERROR)
-          ))
-    } catch (error) {
-      // Remove timed-out waiters synchronously before draining so they can never acquire later and stop terminals after the caller abandoned them.
-      const index = entry.queue.indexOf(waiter)
-      if (index !== -1) {
-        entry.queue.splice(index, 1)
-      }
-      this.drain(key, entry)
-      throw error
+    const remaining = deadline === undefined ? undefined : deadline - Date.now()
+    if (remaining !== undefined && remaining <= 0) {
+      throw new Error(WORKTREE_TERMINAL_SLEEP_TIMEOUT_ERROR)
     }
 
-    return this.createRelease(key, entry, kind)
+    return new Promise<() => void>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const cancel = (error: Error): void => {
+        this.unlink(entry, waiter)
+        cleanup()
+        reject(error)
+        this.drain(key, entry)
+      }
+      const onAbort = signal ? () => cancel(abortSignalReason(signal)) : undefined
+      const cleanup = (): void => {
+        if (timer !== undefined) {
+          clearTimeout(timer)
+        }
+        if (onAbort) {
+          signal?.removeEventListener('abort', onAbort)
+        }
+      }
+      const waiter: Waiter = {
+        kind,
+        previous: entry.last,
+        grant: () => {
+          cleanup()
+          resolve(this.createRelease(key, entry, kind))
+        }
+      }
+      if (entry.last) {
+        entry.last.next = waiter
+      } else {
+        entry.first = waiter
+      }
+      entry.last = waiter
+      if (kind === 'exclusive') {
+        entry.exclusiveWaiters++
+      }
+      if (onAbort) {
+        signal?.addEventListener('abort', onAbort, { once: true })
+      }
+      if (remaining !== undefined) {
+        timer = setTimeout(
+          () => cancel(new Error(WORKTREE_TERMINAL_SLEEP_TIMEOUT_ERROR)),
+          remaining
+        )
+        timer.unref?.()
+      }
+    })
+  }
+
+  private unlink(entry: LockEntry, waiter: Waiter): void {
+    if (waiter.previous) {
+      waiter.previous.next = waiter.next
+    } else {
+      entry.first = waiter.next
+    }
+    if (waiter.next) {
+      waiter.next.previous = waiter.previous
+    } else {
+      entry.last = waiter.previous
+    }
+    waiter.next = waiter.previous = undefined
+    if (waiter.kind === 'exclusive') {
+      entry.exclusiveWaiters--
+    }
   }
 
   private canGrantImmediately(entry: LockEntry, kind: WorktreeTerminalMutationKind): boolean {
@@ -76,10 +129,10 @@ export class WorktreeTerminalMutationLock {
       return false
     }
     if (kind === 'exclusive') {
-      return entry.activeSpawns === 0 && entry.queue.length === 0
+      return entry.activeSpawns === 0 && !entry.first
     }
     // Writer preference: a queued exclusive blocks later shared acquires.
-    return !entry.queue.some((waiter) => waiter.kind === 'exclusive')
+    return entry.exclusiveWaiters === 0
   }
 
   private markActive(entry: LockEntry, kind: WorktreeTerminalMutationKind): void {
@@ -112,16 +165,16 @@ export class WorktreeTerminalMutationLock {
 
   private drain(key: string, entry: LockEntry): void {
     // Granting a sleep sets activeSleep, which ends the loop on the next test.
-    while (!entry.activeSleep && entry.queue.length > 0) {
-      const next = entry.queue[0]!
+    while (!entry.activeSleep && entry.first) {
+      const next = entry.first
       if (next.kind === 'exclusive' && entry.activeSpawns > 0) {
         break
       }
-      entry.queue.shift()
+      this.unlink(entry, next)
       this.markActive(entry, next.kind)
       next.grant()
     }
-    if (entry.activeSpawns === 0 && !entry.activeSleep && entry.queue.length === 0) {
+    if (entry.activeSpawns === 0 && !entry.activeSleep && !entry.first) {
       if (this.entries.get(key) === entry) {
         this.entries.delete(key)
       }

@@ -15,7 +15,8 @@ const RIGHT_SIDEBAR_SUPPRESSED_VIEWS = new Set<ActiveView>([
   'space',
   'skills',
   'artifacts',
-  'mobile'
+  'mobile',
+  'plugins'
 ])
 
 /** Main pages, including plugin pages, must not mount an auxiliary sidebar copy. */

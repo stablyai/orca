@@ -2,7 +2,7 @@ import React from 'react'
 import { Activity, CircleCheck, CircleDashed } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import {
@@ -20,31 +20,32 @@ import type { AgentListStatus } from '../../../../../shared/agent-status/present
 
 export type AgentDotState = AgentListStatus
 
-/** Return the accessible label shared by every visual agent-state marker. */
-export function agentStateLabel(state: AgentDotState): string {
+/** Return the accessible label shared by every visual agent-state marker. Pass the render's t
+ *  where a memoized caller must follow a language switch. */
+export function agentStateLabel(state: AgentDotState, t: Translate = translate): string {
   switch (state) {
     case 'working':
-      return translate('auto.components.AgentStateDot.working', 'Working')
+      return t('auto.components.AgentStateDot.working', 'Working')
     case 'monitoring':
-      return translate('auto.components.AgentStateDot.monitoring', 'Monitoring background tasks')
+      return t('auto.components.AgentStateDot.monitoring', 'Monitoring background tasks')
     case 'blocked':
-      return translate('auto.components.AgentStateDot.blocked', 'Blocked')
+      return t('auto.components.AgentStateDot.blocked', 'Blocked')
     case 'waiting':
-      return translate('auto.components.AgentStateDot.waiting', 'Waiting for input')
+      return t('auto.components.AgentStateDot.waiting', 'Waiting for input')
     case 'interrupted':
-      return translate('auto.components.AgentStateDot.interrupted', 'Interrupted')
+      return t('auto.components.AgentStateDot.interrupted', 'Interrupted')
     case 'failed':
-      return translate('auto.components.AgentStateDot.failed', 'Failed')
+      return t('auto.components.AgentStateDot.failed', 'Failed')
     case 'done':
-      return translate('auto.components.AgentStateDot.done', 'Done')
+      return t('auto.components.AgentStateDot.done', 'Done')
     case 'idle':
-      return translate('auto.components.AgentStateDot.idle', 'Idle')
+      return t('auto.components.AgentStateDot.idle', 'Idle')
     case 'unverifiable':
-      return translate('auto.components.AgentStateDot.unverifiable', 'No recent update')
+      return t('auto.components.AgentStateDot.unverifiable', 'No recent update')
     case 'unconfirmed':
-      return translate('auto.components.AgentStateDot.unconfirmed', 'Couldn’t confirm')
+      return t('auto.components.AgentStateDot.unconfirmed', 'Couldn’t confirm')
     case 'permission':
-      return translate('auto.components.AgentStateDot.permission', 'Needs attention')
+      return t('auto.components.AgentStateDot.permission', 'Needs attention')
   }
 }
 
@@ -105,11 +106,13 @@ export const AgentStateDot = React.memo(function AgentStateDot({
   const icon = size === 'md' ? 'size-3' : 'size-2.5'
   const ring = progressRing(state, progress)
   const announceUnread = unread && state === 'done'
+  // Pass t: React Compiler caches these on their inputs, so module translate() would keep the old language.
+  const stateLabel = agentStateLabel(state, t)
   const label = announceUnread
     ? t('workspace.activity.unreadLabel', '{{status}} · Unread', {
-        status: agentStateLabel(state)
+        status: stateLabel
       })
-    : withRingPercent(agentStateLabel(state), ring)
+    : withRingPercent(stateLabel, ring)
   const tooltipLabel = title === null ? null : (title ?? label)
 
   let indicator: React.JSX.Element
@@ -125,7 +128,7 @@ export const AgentStateDot = React.memo(function AgentStateDot({
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
-        aria-label={agentStateLabel(state)}
+        aria-label={stateLabel}
       >
         <AgentWorkingSpinner className={inner} />
       </span>
@@ -134,9 +137,13 @@ export const AgentStateDot = React.memo(function AgentStateDot({
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
-        aria-label={agentStateLabel(state)}
+        aria-label={stateLabel}
       >
-        <Activity className={cn('text-agent-working', icon)} aria-hidden="true" />
+        <Activity
+          className={cn('text-agent-working-text', icon)}
+          strokeWidth={2.4}
+          aria-hidden="true"
+        />
       </span>
     )
   } else if (state === 'done') {
@@ -154,16 +161,17 @@ export const AgentStateDot = React.memo(function AgentStateDot({
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
-        aria-label={agentStateLabel(state)}
+        aria-label={stateLabel}
       >
         <CircleDashed className={cn('text-amber-500', icon)} aria-hidden="true" />
       </span>
     )
-  } else if (state === 'permission' || state === 'waiting') {
+  } else if (state === 'permission' || state === 'waiting' || state === 'blocked') {
+    // Blocked waits on the user like waiting/permission, so it shares the needs-you glyph; red stays for failed.
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
-        aria-label={agentStateLabel(state)}
+        aria-label={stateLabel}
       >
         <AgentQuestionIcon className={icon} />
       </span>
@@ -172,13 +180,13 @@ export const AgentStateDot = React.memo(function AgentStateDot({
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
-        aria-label={agentStateLabel(state)}
+        aria-label={stateLabel}
       >
         <span
           className={cn(
             'block rounded-full',
             inner,
-            state === 'blocked' || state === 'failed'
+            state === 'failed'
               ? 'bg-red-500'
               : // User Stop is muted, not a fault or completion.
                 state === 'interrupted'

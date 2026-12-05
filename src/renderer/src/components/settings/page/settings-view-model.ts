@@ -1,5 +1,5 @@
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { SettingsNavGroup } from '@/components/settings/navigation/settings-navigation-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -10,7 +10,13 @@ import {
   cancelPendingSettingsDeepLinkTargetWatch,
   getSettingsNavGroupDefinitionsForSearch
 } from '../navigation/settings-navigation-foundations'
+import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
 import type { SettingsSearchResult } from '../navigation/settings-search-results'
+import {
+  getSettingsEntryHostSelection,
+  getSettingsProjectSelectedSetup,
+  type SettingsProjectHostSelection
+} from '../navigation/settings-project-list'
 
 export function useSettingsNavigationActions(
   model: Pick<
@@ -18,8 +24,12 @@ export function useSettingsNavigationActions(
     | 'setHighlightedSettingsTarget'
     | 'generalSubPage'
     | 'setGeneralSubPage'
+    | 'setMcpServerSubPage'
     | 'activeSectionId'
     | 'setActiveSectionId'
+    | 'settingsProjectList'
+    | 'settingsNavigationTarget'
+    | 'setSettingsProjectHostSelection'
     | 'setPendingNavRequestTick'
     | 'setSettingsSearchQuery'
     | 'settingsSearchQuery'
@@ -31,7 +41,11 @@ export function useSettingsNavigationActions(
     activeSectionId,
     setHighlightedSettingsTarget,
     setGeneralSubPage,
+    setMcpServerSubPage,
     setActiveSectionId,
+    settingsNavigationTarget,
+    settingsProjectList,
+    setSettingsProjectHostSelection,
     setPendingNavRequestTick,
     setSettingsSearchQuery,
     settingsSearchQuery,
@@ -42,10 +56,34 @@ export function useSettingsNavigationActions(
     contentScrollRef,
     pendingNavSectionRef,
     pendingScrollTargetRef,
-    pendingScrollTargetWatchRef
+    pendingScrollTargetWatchRef,
+    pendingFocusTargetRef,
+    pendingFocusWatchRef
   } = interactions
+
+  const activeProjectRef = useRef<{ sectionId: string; selectionKey: string } | null>(null)
+  useEffect(() => {
+    const project = settingsProjectList.find(
+      (entry) => `repo-${entry.representativeRepoId}` === activeSectionId
+    )
+    if (project) {
+      activeProjectRef.current = { sectionId: activeSectionId, selectionKey: project.selectionKey }
+      return
+    }
+    // If the representative was removed, keep the page on its surviving checkouts.
+    const previous = activeProjectRef.current
+    if (previous?.sectionId === activeSectionId && !settingsNavigationTarget) {
+      const surviving = settingsProjectList.find(
+        (entry) => entry.selectionKey === previous.selectionKey
+      )
+      if (surviving) {
+        setActiveSectionId(`repo-${surviving.representativeRepoId}`)
+      }
+    }
+  }, [activeSectionId, setActiveSectionId, settingsNavigationTarget, settingsProjectList])
+
   const scrollToSection = useCallback(
-    async (sectionId: string): Promise<void> => {
+    async (sectionId: string, checkout?: SettingsProjectHostSelection): Promise<void> => {
       if (sectionId !== activeSectionId && !(await confirmDiscardSourceControlAiPromptChanges())) {
         return
       }
@@ -62,9 +100,14 @@ export function useSettingsNavigationActions(
       pendingNavSectionRef.current = null
       pendingScrollTargetRef.current = null
       cancelPendingSettingsDeepLinkTargetWatch(pendingScrollTargetWatchRef)
+      cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
       setHighlightedSettingsTarget(null)
       setGeneralSubPage(null)
+      setMcpServerSubPage(null)
       releaseNativeAccounts()
+      if (checkout) {
+        setSettingsProjectHostSelection(checkout.selectionKey, checkout.hostId, checkout.setupId)
+      }
       setActiveSectionId(sectionId)
     },
     [
@@ -75,8 +118,12 @@ export function useSettingsNavigationActions(
       pendingNavSectionRef,
       pendingScrollTargetRef,
       pendingScrollTargetWatchRef,
+      pendingFocusTargetRef,
+      pendingFocusWatchRef,
       setActiveSectionId,
+      setSettingsProjectHostSelection,
       setGeneralSubPage,
+      setMcpServerSubPage,
       setHighlightedSettingsTarget,
       setSettingsSearchQuery,
       settingsSearchQuery
@@ -94,6 +141,7 @@ export function useSettingsNavigationActions(
       }
       cancelSettingsListReveal()
       setHighlightedSettingsTarget(null)
+      cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
       pendingNavSectionRef.current = sectionId
       pendingScrollTargetRef.current = result.targetId
       // Pending refs cannot schedule the jump effect; trigger a render.
@@ -104,6 +152,8 @@ export function useSettingsNavigationActions(
       confirmDiscardSourceControlAiPromptChanges,
       pendingNavSectionRef,
       pendingScrollTargetRef,
+      pendingFocusTargetRef,
+      pendingFocusWatchRef,
       releaseNativeAccounts,
       setHighlightedSettingsTarget,
       setPendingNavRequestTick
@@ -114,6 +164,7 @@ export function useSettingsNavigationActions(
     if (!(await confirmDiscardSourceControlAiPromptChanges())) {
       return
     }
+    cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
     pendingNavSectionRef.current = 'computer-use'
     pendingScrollTargetRef.current = 'computer-use'
     if (settingsSearchQuery !== '') {
@@ -126,6 +177,8 @@ export function useSettingsNavigationActions(
     confirmDiscardSourceControlAiPromptChanges,
     pendingNavSectionRef,
     pendingScrollTargetRef,
+    pendingFocusTargetRef,
+    pendingFocusWatchRef,
     setPendingNavRequestTick,
     setSettingsSearchQuery,
     settingsSearchQuery
@@ -137,7 +190,15 @@ export function useSettingsNavigationActions(
 export type SettingsNavigationActions = ReturnType<typeof useSettingsNavigationActions>
 
 export function buildSettingsViewModel(
-  model: Pick<SettingsStoreModel, 'repos' | 'settingsSearchQuery' | 'activeSectionId'>,
+  model: Pick<
+    SettingsStoreModel,
+    | 'repos'
+    | 'settingsSearchQuery'
+    | 'activeSectionId'
+    | 'settingsProjectList'
+    | 'settingsProjectHostSelection'
+    | 'settingsProjectSetupSelection'
+  >,
   navigation: Pick<SettingsNavigationModel, 'visibleNavSections' | 'neededSectionIds'>,
   t: Translate = translate
 ) {
@@ -155,6 +216,20 @@ export function buildSettingsViewModel(
       sections: generalNavSections.filter((section) => section.group === group.id)
     }))
     .filter((group) => group.sections.length > 0 || group.id === 'setup')
+  const projectBySection = new Map(
+    model.settingsProjectList.map((project) => [`repo-${project.representativeRepoId}`, project])
+  )
+  const activeProject = projectBySection.get(model.activeSectionId)
+  const selection = activeProject
+    ? getSettingsEntryHostSelection(
+        activeProject,
+        model.settingsProjectHostSelection,
+        model.settingsProjectSetupSelection
+      )
+    : undefined
+  const activeCheckout = activeProject
+    ? getSettingsProjectSelectedSetup(activeProject.setups, selection?.hostId, selection?.setupId)
+    : undefined
   const repoNavSections = navigation.visibleNavSections
     .filter((section) => section.group === 'repositories')
     .map((section) => {
@@ -162,9 +237,10 @@ export function buildSettingsViewModel(
       return {
         ...section,
         badgeColor: repo?.badgeColor,
-        isRemote: !!repo?.connectionId,
         repoIcon: repo?.repoIcon,
-        upstream: repo?.upstream
+        upstream: repo?.upstream,
+        project: projectBySection.get(section.id),
+        activeCheckout: section.id === model.activeSectionId ? activeCheckout : undefined
       }
     })
   const isSectionMounted = (sectionId: string): boolean =>

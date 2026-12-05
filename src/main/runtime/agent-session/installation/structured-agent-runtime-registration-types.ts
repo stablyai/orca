@@ -38,6 +38,8 @@ export type StructuredAgentRuntimeAdapter = StructuredAgentSessionAdapter & {
   closeAll: () => Promise<void>
   /** Resolves once exits the agent observed have been published; absent when it publishes at once. */
   drainObservedExits?: () => Promise<void>
+  /** Resolves once background persistence writes launched during close/exit have settled. */
+  drainPendingWrites?: () => Promise<void>
 }
 
 /** Which account home a chat of an agent pins, asked on the host that runs it. */
@@ -102,7 +104,9 @@ export type StructuredAgentLaunchCheck = {
   resolveLaunch: (
     env: Record<string, string>,
     commandSettings: StructuredAgentCommandSettings
-  ) => { command: string; prefixArgs: string[]; env: Record<string, string> }
+  ) =>
+    | Promise<{ command: string; prefixArgs: string[]; env: Record<string, string> }>
+    | { command: string; prefixArgs: string[]; env: Record<string, string> }
   /** The ascending releases that binary's `--version` must reach; see `agentCliMinimumVersion`. */
   minimumVersions: readonly string[]
   /** Arguments before `--version`. */
@@ -143,6 +147,9 @@ export type StructuredAgentRuntimeMetadata = StructuredAgentCliConversations & {
   /** Whether a start of an existing chat launches under the account `resolveAccountHome` picks now
    *  rather than the one its record pins; absent keeps the record's. */
   launchFollowsSelection?: () => boolean
+  /** A chat with no conversation yet follows the selection: its launch, model list and sign-in
+   *  verdict use the account `resolveAccountHome` picks now. */
+  followsSelectionBeforeFirstTurn?: true
 }
 
 export type StructuredAgentRuntimeRegistration = StructuredAgentRuntimeMetadata & {

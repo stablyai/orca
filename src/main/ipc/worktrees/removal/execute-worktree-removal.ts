@@ -11,14 +11,19 @@ import {
   SshHostNotServedError,
   SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE
 } from '../../../providers/ssh-host-not-served-error'
-import { resolveWorktreeRemovalMetadata } from '../../../workspaces/removal/worktree-removal-repo-owner'
+import {
+  resolveWorktreeRemovalMetadata,
+  type ResolvedWorktreeRemovalOwner
+} from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
   authorizeUnregisteredWindowsRemoval,
   nativeWindowsMarkerMissing,
   usesNativeWindowsRemoval
 } from '../../../git/worktrees/removal/windows-worktree-removal'
 import { isPrunableGitFileWorktree } from '../../../workspaces/removal/worktree-prunable-git-file'
-import { findRegisteredDeletableWorktree } from '../../../workspaces/removal/worktree-removal-safety'
+import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
+import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/removal/died-worktree-add-lock'
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
@@ -46,7 +51,8 @@ export async function executeWorktreeRemoval(
   repo: Repo,
   repoId: string,
   worktreePath: string,
-  removalHostId: ExecutionHostId
+  removalHostId: ExecutionHostId,
+  owner?: ResolvedWorktreeRemovalOwner
 ): Promise<RemoveWorktreeResult> {
   const { mainWindow, store, runtime } = context
   if (isFolderRepo(repo)) {
@@ -61,37 +67,46 @@ export async function executeWorktreeRemoval(
   const registeredWorktrees = hasLocalWorktreeGitOptions
     ? await listGitWorktreesStrict(repo.path, localWorktreeGitOptions)
     : await listGitWorktreesStrict(repo.path)
-  const removedMeta = resolveWorktreeRemovalMetadata(store, repoId, args.worktreeId, removalHostId)
+  const removedMeta = resolveWorktreeRemovalMetadata(
+    store,
+    repoId,
+    args.worktreeId,
+    removalHostId,
+    owner?.ownerCount
+  )
   const removedPushTarget = removedMeta?.pushTarget
-  const registeredWorktree = findRegisteredDeletableWorktree(
+  const registeredWorktree = await findRegisteredWorktreeReleasingDiedAddLock(
     repo.path,
     worktreePath,
     registeredWorktrees,
-    resolveWorktreeRemovalHomeForHost(removalHostId)
+    resolveWorktreeRemovalHomeForHost(removalHostId),
+    localWorktreeGitOptions
   )
   if (args.expectedCheckout) {
     assertNestedWorktreeRemovalApproval(registeredWorktree ? [registeredWorktree] : [], [
       args.expectedCheckout
     ])
   }
-  await authorizeUnregisteredWindowsRemoval(
-    !!registeredWorktree,
-    repo.path,
-    worktreePath,
-    args.force ?? false,
-    localWorktreeGitOptions
-  )
   if (
     await retryFailedRemovalUnlessRegistered(
       args.worktreeId,
       worktreePath,
       registeredWorktrees,
       localWorktreeGitOptions,
-      () => retryFailedLocalWorktreeRemoval(context, args, removalHostId)
+      () => retryFailedLocalWorktreeRemoval(context, args, removalHostId, owner),
+      args.force
     )
   ) {
     return { removing: true }
   }
+  await authorizeUnregisteredWindowsRemoval(
+    !!registeredWorktree,
+    repo.path,
+    worktreePath,
+    args.force ?? false,
+    localWorktreeGitOptions,
+    Boolean(removedMeta)
+  )
   if (!registeredWorktree) {
     return removeUnregisteredWorktree(
       context,
@@ -148,6 +163,7 @@ export async function executeWorktreeRemoval(
       removedPushTarget
     )
     runtime.clearOptimisticReconcileToken(args.worktreeId)
+    clearFailedWorktreeRemovalRecord(args.worktreeId)
     await removeDeletedCheckoutMetadataAndTransientState(
       { store, runtime },
       args.worktreeId,
@@ -168,7 +184,8 @@ export async function executeWorktreeRemoval(
   if (
     archiveScript &&
     !args.skipArchive &&
-    !(await nativeWindowsMarkerMissing(canonicalWorktreePath, localWorktreeGitOptions))
+    !(await nativeWindowsMarkerMissing(canonicalWorktreePath, localWorktreeGitOptions)) &&
+    !(await isCheckoutMarkerAbsentForArchiveHook(canonicalWorktreePath, localWorktreeGitOptions))
   ) {
     await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
       const result = await runHook(
@@ -192,7 +209,7 @@ export async function executeWorktreeRemoval(
     args,
     repo,
     repoId,
-    canonicalWorktreePath,
+    registeredWorktree,
     removalHostId,
     removedPushTarget,
     localWorktreeGitOptions,

@@ -23,6 +23,7 @@ import {
   buildConfiguredProxyEnv,
   type NetworkProxySettings
 } from '../../../shared/network/network-proxy'
+import { CLAUDE_CLI_NOT_FOUND_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
 
 const MAX_COMMAND_OUTPUT_CHARS = 4_000
 const CLAUDE_AUTH_DENIED_PATTERN =
@@ -185,11 +186,14 @@ export function runClaudeCommandProcess(
           return
         }
         const trimmedOutput = output.trim()
+        // A bare name means no install was found; the console that said so has already closed.
         rejectPromise(
           new Error(
             trimmedOutput
               ? `Claude command failed: ${trimmedOutput}`
-              : `Claude command exited with code ${code ?? 'unknown'}.`
+              : interactiveLogin && hostClaudeCommand() === 'claude'
+                ? CLAUDE_CLI_NOT_FOUND_MESSAGE
+                : `Claude command exited with code ${code ?? 'unknown'}.`
           )
         )
       })
