@@ -178,6 +178,22 @@ describe('where a bot automation says its results go', () => {
     )
   })
 
+  it("names a teammate's Home Chat, not the bot's, when the automation is a teammate's", () => {
+    const teammate = 'acct-teammate'
+    expect(
+      formatAutomationResultsTo({ runsIn: 'new', resultsTo: 'chat', home: teammate }, undefined)
+    ).toBe('results to: the Home Chat of the teammate it is for')
+    const inThread = {
+      runsIn: 'chat' as const,
+      chat: { sessionId: 'chat-2', homeIfGone: true as const, toConversation: true as const },
+      resultsTo: 'chat' as const,
+      home: teammate
+    }
+    expect(formatAutomationResultsTo(inThread, 'chat-2')).toBe(
+      'results to: the conversation this chat is replying in; if this chat is closed, the Home Chat of the teammate it is for'
+    )
+  })
+
   it('refuses thread results on a reminder or a chat-run event wait by saying what answers in the thread', () => {
     const hint =
       /For a reminder or wait made while replying in a thread, leave out --runs-in and --results-to \(and --agent, --model and --effort\): it answers in that thread\./
