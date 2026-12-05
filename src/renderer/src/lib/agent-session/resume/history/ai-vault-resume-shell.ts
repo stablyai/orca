@@ -128,16 +128,11 @@ export function getAiVaultResumeWorkspaceWslDistro(
   ) {
     return null
   }
-  const hasAmbiguousFolderRepos =
-    isFolder &&
-    findFolderWorkspaceCandidateRepos(runtimeState, workspaceKey.folderWorkspaceId).length > 1
-  const runtime = hasAmbiguousFolderRepos
-    ? undefined
-    : getLocalProjectExecutionRuntimeContext(
-        runtimeState,
-        workspaceKey?.type === 'worktree' ? workspaceKey.worktreeId : workspaceId,
-        CLIENT_PLATFORM
-      )
+  const runtime = getLocalProjectExecutionRuntimeContext(
+    runtimeState,
+    workspaceKey?.type === 'worktree' ? workspaceKey.worktreeId : workspaceId,
+    CLIENT_PLATFORM
+  )
   if (runtime?.status === 'repair-required') {
     return undefined
   }
@@ -165,5 +160,8 @@ export function getAiVaultResumeWorkspaceWslDistro(
     // Match PTY spawn: local Windows tabs opening wsl.exe belong to the configured distro (or unknown default).
     return state.settings?.terminalWindowsWslDistro?.trim() || undefined
   }
-  return hasAmbiguousFolderRepos ? undefined : null
+  return isFolder &&
+    findFolderWorkspaceCandidateRepos(runtimeState, workspaceKey.folderWorkspaceId).length > 1
+    ? undefined
+    : null
 }

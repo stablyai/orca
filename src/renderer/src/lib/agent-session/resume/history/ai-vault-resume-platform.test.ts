@@ -113,6 +113,64 @@ describe('resuming from a Windows folder workspace', () => {
     }
   })
 
+  it('keeps native Windows eligibility when a local-pinned folder resolves one local windows-host repo alongside an SSH repo', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a folder workspace reads only these fields.
+    const state = {
+      activeRepoId: null,
+      activeWorktreeId: WORKSPACE,
+      folderWorkspaces: [
+        {
+          id: 'scratch',
+          projectGroupId: 'group',
+          name: 'scratch',
+          folderPath: 'C:\\Users\\me\\scratch',
+          executionHostId: 'local',
+          linkedTask: null,
+          comment: '',
+          isArchived: false,
+          isUnread: false
+        }
+      ],
+      projectGroups: [{ id: 'group', parentGroupId: null }],
+      projects: [
+        {
+          id: 'proj-local',
+          sourceRepoIds: ['repo-local'],
+          localWindowsRuntimePreference: { kind: 'windows-host' }
+        }
+      ],
+      repos: [
+        { id: 'repo-local', path: 'C:\\Users\\me\\local', projectGroupId: 'group' },
+        {
+          id: 'repo-ssh',
+          path: '/srv/remote',
+          projectGroupId: 'group',
+          executionHostId: 'ssh:remote'
+        }
+      ],
+      worktreesByRepo: {},
+      settings: {
+        terminalWindowsShell: 'wsl.exe',
+        terminalWindowsWslDistro: 'Ubuntu'
+      }
+    } as unknown as AiVaultResumePlatformState
+
+    expect(
+      resolveAiVaultSessionLaunchTarget({
+        sessionFilePath: WINDOWS_TRANSCRIPT,
+        activeWorktreeId: WORKSPACE,
+        targetState: state
+      }).status
+    ).toBe('ready')
+    expect(
+      resolveAiVaultSessionLaunchTarget({
+        sessionFilePath: UBUNTU_TRANSCRIPT,
+        activeWorktreeId: WORKSPACE,
+        targetState: state
+      }).status
+    ).toBe('unsupported')
+  })
+
   it('keeps the UNC path and rejects WSL launch targets when tabs open PowerShell or Git Bash', () => {
     for (const shell of ['powershell.exe', 'git-bash']) {
       expect(resumeCommand(shell)).toContain('wsl.localhost')
