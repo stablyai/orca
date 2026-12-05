@@ -26,7 +26,7 @@ export const PLUGIN_THEME_VIDEO_BACKGROUND_SINCE = '1.4.254'
 /** First release that draws a panel `icon` given as inline SVG path data. */
 export const PLUGIN_PANEL_PATH_ICON_SINCE = '1.4.274'
 /** First release that draws a panel `icon` given as a PNG or WebP image. */
-export const PLUGIN_PANEL_IMAGE_ICON_SINCE = '1.4.279'
+export const PLUGIN_PANEL_IMAGE_ICON_SINCE = '1.4.291'
 /** First release that reads panel `whenHidden`, so an html panel can keep its page while hidden. */
 export const PLUGIN_PANEL_WHEN_HIDDEN_SINCE = '1.4.291'
 
