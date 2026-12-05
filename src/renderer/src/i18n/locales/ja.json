@@ -9194,7 +9194,8 @@
           "workerAutoReleaseKeywordClose": "閉じる",
           "workerAutoReleaseKeywordRelease": "解放",
           "coordinatorApprovalsTitle": "コーディネーターがワーカーの許可プロンプトを承認できるようにする",
-          "coordinatorApprovalsDescription": "コーディネーター Agent が、理由を添えてワーカーの許可プロンプトを許可できます。「許可」と「拒否」は引き続き表示され、最初の回答が優先されます。このコンピュータで実行中のワーカーに適用されます。",
+          "coordinatorApprovalsDescription": "コーディネーター Agent が、理由を添えてワーカーの許可プロンプトを許可できます。「許可」と「拒否」は引き続き表示され、最初の回答が優先されます。",
+          "coordinatorApprovalsDescriptionOnHost": "コーディネーター Agent が、理由を添えてワーカーの許可プロンプトを許可できます。「許可」と「拒否」は引き続き表示され、最初の回答が優先されます。{{host}} で実行中のワーカーに適用されます。",
           "coordinatorApprovalsKeywordApprove": "承認",
           "coordinatorApprovalsKeywordPermission": "許可",
           "8a94078d05": "Agent オーケストレーション"
