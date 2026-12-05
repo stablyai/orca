@@ -86,10 +86,22 @@ function replyOutcomeOf(turn: AgentJournalTurnLifecycle) {
 
 const disposals: (() => Promise<void>)[] = []
 
-afterEach(async () => {
-  for (const dispose of disposals.splice(0)) {
-    await dispose()
+async function runAllCleanups(steps: (() => Promise<void> | void)[], label: string): Promise<void> {
+  const errors: unknown[] = []
+  for (const step of steps) {
+    try {
+      await step()
+    } catch (error) {
+      errors.push(error)
+    }
   }
+  if (errors.length > 0) {
+    throw new AggregateError(errors, label)
+  }
+}
+
+afterEach(async () => {
+  await runAllCleanups(disposals.splice(0).toReversed(), 'Fixture disposal failed')
 })
 
 type OpenOptions = {
@@ -109,6 +121,7 @@ async function openChat(options: OpenOptions = {}) {
   const agents: AcpScriptedAgent[] = []
   let getHost: (() => StructuredAgentSessionHost) | undefined
   const appDataDir = await mkdtemp(join(tmpdir(), 'orca-acp-close-verdict-agy-'))
+  disposals.push(() => rm(appDataDir, { recursive: true, force: true }))
   const launch = async (input?: {
     identity?: { providerHandle?: { nativeId: string } | null }
   }) => {
@@ -190,12 +203,16 @@ async function openChat(options: OpenOptions = {}) {
     hostDeps: { agents: registry, adapter: router }
   })
   getHost = () => rig.host
-  disposals.push(async () => {
-    await router.closeAll()
-    await rig.dispose()
-    agents.forEach((scripted) => scripted.close())
-    await rm(appDataDir, { recursive: true, force: true })
-  })
+  disposals.push(() =>
+    runAllCleanups(
+      [
+        () => router.closeAll(),
+        () => rig.dispose(),
+        ...agents.map((scripted) => () => scripted.close())
+      ],
+      'Chat fixture disposal failed'
+    )
+  )
 
   const sendMessage = (
     text: string,
@@ -393,10 +410,9 @@ function createSharedServerPool(): {
       return process
     }
   })
-  disposals.push(async () => {
-    await pool.closeAll()
-    agent.close()
-  })
+  disposals.push(() =>
+    runAllCleanups([() => pool.closeAll(), () => agent.close()], 'Shared server disposal failed')
+  )
   return { pool, agent, closedIds, cancelledIds, closeEvents, spawnCount: () => spawns }
 }
 
@@ -440,7 +456,7 @@ describe('ACP close wind-down vs person Stop turn verdicts', () => {
     ])
 
     const launch = Promise.withResolvers<void>()
-    const { recovery, fill } = chat.startRecovery(launch.promise)
+    const { recovery } = chat.startRecovery(launch.promise)
     await recovery.boot()
     // Boot must defer while continuations are pending instead of posting "Stopped on <host>."
     const deferredRows = await chat.replyRows()
@@ -477,18 +493,9 @@ describe('ACP close wind-down vs person Stop turn verdicts', () => {
       ])
     })
 
-    const [, resumedTurn] = await chat.turns()
-    await fill({
-      sessionId: HOST_TEST_SESSION,
-      turnItemId: `item:${resumedTurn!.turnId}`,
-      stamps: claim!.origin,
-      openerItemId: agentJournalSubmissionKey(resumed.id),
-      outcome: 'success',
-      prose: 'Outage summary ready.',
-      bot: false,
-      links: []
-    })
+    // Drive production reply recovery so it reads the persisted continuation turn and answer from SQLite.
     launch.resolve()
+    await recovery.boot()
     expect(await chat.replyRows()).toMatchObject([
       {
         deliveryId: 'd-update',

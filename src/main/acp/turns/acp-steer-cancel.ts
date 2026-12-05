@@ -19,11 +19,14 @@ export class AcpSteerCancel<TSend> {
   is = (state: 'recycling' | 'recycled'): boolean => this.state === state
   isCancelled = (send: TSend): boolean => this.active === send || this.state === 'recycling'
 
-  /** Why the prompt's end was asked for: a Stop or close wins, else a waiting steer, else the active cancel. */
+  /** Why the prompt's end was asked for: a Stop wins, else a close or waiting steer, else the active cancel. */
   cause(
     send: TSend,
     stopCancel: Exclude<AcpPromptCancel, 'steer'> | null
   ): AcpPromptCancel | undefined {
+    if (stopCancel === 'stop' || (this.isCancelled(send) && this.reason === 'stop')) {
+      return 'stop'
+    }
     if (stopCancel !== null) {
       return stopCancel
     }

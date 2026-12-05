@@ -164,14 +164,18 @@ export class AcpTurnFlight {
       }
       return
     }
-    if (this.ctx.stopCancel() !== null) {
+    const stopCancel = this.ctx.stopCancel()
+    if (
+      interrupted === 'stop' ||
+      (stopCancel === null && (interrupted !== null || this.ctx.isPreparingSteers()))
+    ) {
+      this.cancelForSteer(interrupted ?? 'steer')
+      return
+    }
+    if (stopCancel !== null) {
       // Re-issue cancel in case the first notification landed before the agent picked up this prompt.
       this.ctx.deps.withdrawRequests()
       void this.ctx.deps.connection.cancel().catch(() => undefined)
-      return
-    }
-    if (interrupted !== null || this.ctx.isPreparingSteers()) {
-      this.cancelForSteer(interrupted ?? 'steer')
       return
     }
     if (!this.ctx.steerCancel.is('recycling')) {
