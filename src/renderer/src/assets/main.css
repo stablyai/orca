@@ -1831,9 +1831,9 @@ html.native-shell .app-layout {
   transform: translateX(-50%);
 }
 
-/* Right sidebar handle overlays the panel's left border (x = 0..1px); center the band on that 1px seam. */
+/* The right sidebar handle sits on the pane-card gap before its card; center the band in that gap. */
 .panel-drag-handle.is-vertical.is-edge-left > .panel-drag-handle-band {
-  left: 0.5px;
+  left: calc(var(--pane-card-gap) / 2);
 }
 
 .panel-drag-handle.is-horizontal > .panel-drag-handle-band {
@@ -1871,7 +1871,7 @@ html.native-shell .app-layout {
   transform: translateY(-50%);
 }
 
-/* The right sidebar's borderLeft paints the resting 1px line, and card gutters have none; reveal the handle line only when active. */
+/* Card edges paint the resting lines beside the right sidebar gap and card gutters; reveal the handle line only when active. */
 .panel-drag-handle:is(.is-edge-left, .is-gutter) > .panel-drag-handle-band::before {
   background-color: color-mix(
     in srgb,
@@ -1985,17 +1985,13 @@ html.native-shell .app-layout {
   /* Why: in workspace view this strip sits directly above the worktree
      sidebar — match its surface so the left column reads as one panel. */
   background: var(--worktree-sidebar);
-  /* Use inset shadow instead of border to preserve 36px content height and y=18 alignment with native traffic lights. */
-  box-shadow: inset 0 -1px 0 var(--border);
   -webkit-app-region: drag;
   user-select: none;
 }
 
-/* Why: when the sidebar is collapsed this header floats over the tab strip, so it takes the strip's canvas
-   and drops the hairline under it. */
+/* Why: when the sidebar is collapsed this header floats over the tab strip, so it takes the strip's canvas. */
 .titlebar-left-floating {
   background: var(--bg-titlebar, var(--app-canvas));
-  box-shadow: none;
 }
 
 .titlebar-traffic-light-pad {

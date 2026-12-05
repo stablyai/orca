@@ -154,7 +154,7 @@ export function TopActivityOverflowMenu({
           {hiddenItemStatus && (
             <div
               className={cn(
-                'absolute top-[8px] right-[4px] size-[7px] rounded-full ring-1 ring-sidebar',
+                'absolute top-[8px] right-[4px] size-[7px] rounded-full ring-1 ring-[var(--activity-bar-surface,var(--app-canvas))]',
                 ACTIVITY_BAR_STATUS_DOT_COLOR[hiddenItemStatus]
               )}
             />
@@ -273,7 +273,7 @@ export function ActivityBarButton({
       {effectiveStatus && effectiveStatus !== 'neutral' && (
         <div
           className={cn(
-            'absolute rounded-full size-[7px] ring-1 ring-sidebar',
+            'absolute rounded-full size-[7px] ring-1 ring-[var(--activity-bar-surface,var(--app-canvas))]',
             isPill
               ? 'top-0.5 right-0.5'
               : isTop
