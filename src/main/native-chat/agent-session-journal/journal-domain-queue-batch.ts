@@ -197,7 +197,8 @@ export function admitJournalQueueBatch(
   const compatible = queueBatchCompatibility(
     rows.map(({ card }) => card),
     work.record.provider,
-    operation.picksApply === true
+    operation.picksApply === true,
+    work.record.providerSwitchedAtFence
   )
   if (compatible.block) {
     refuseBatch(compatible.block)

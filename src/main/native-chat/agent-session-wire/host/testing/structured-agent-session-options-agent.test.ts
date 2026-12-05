@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { queuedCardTurnOptions } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { queueBatchCompatibility } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
+import { hasAcceptedOrdinarySubmissionAfter } from '../../../agent-session-journal/journal-sql-history-existence'
+import { withTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -209,5 +211,103 @@ describe('optionsAgent on queued cards replaces providerSwitchedAt', () => {
     expect(JSON.stringify(current.dispatch.mock.calls[before + 1]![0])).not.toContain(
       'Prior Claude context.'
     )
+  })
+
+  it('late acceptance of a pre-switch unknown submission neither clears providerHandoff nor marks handoff consumed', async () => {
+    const current = await createRig()
+    const first = await current.workingSend()
+    current.providerEvents().appendItem(
+      { provider: 'claude', sessionId: THREAD, uuid: 't1-reply' },
+      {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'text', text: 'Pre-switch history.' }]
+      },
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await current.host.flushStreamedEvents(SESSION)
+    await current.settleAccepted(first, 'first')
+
+    // Start a second Claude turn, then mark it unknown+recovered (uncertain delivery before switch).
+    const preSwitch = await current.workingSend()
+    await current.host.settleLateDispatch({
+      sessionId: SESSION,
+      clientMessageId: preSwitch,
+      state: 'unknown',
+      reason: 'uncertain before switch'
+    })
+
+    // Hold the Codex child open so we can deliver the late pre-switch receipt after the switch commits, before Codex dispatches.
+    const releaseCodexStart = current.holdNextStart()
+    const toCodex = await current.send('First Codex after unknown', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    expect(toCodex).toMatchObject({ ok: true })
+    await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+    expect(current.store.getRecord(SESSION)?.providerHandoff).toBeDefined()
+
+    // Late receipt for the pre-switch Claude submission arrives at the post-switch fence.
+    await current.settleAccepted(preSwitch, 'late-pre-switch')
+    expect(current.store.getRecord(SESSION)?.providerHandoff).toBeDefined()
+
+    // Now let Codex start and verify the first Codex turn STILL receives prior Claude context.
+    const before = current.dispatch.mock.calls.length
+    releaseCodexStart()
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(JSON.stringify(current.dispatch.mock.calls[before]![0])).toContain('Pre-switch history.')
+  })
+
+  it('drops untagged legacy card options on records that already switched (even gate off) and keeps them on unswitched records', () => {
+    expect(
+      queuedCardTurnOptions({ options: { model: 'claude-opus-4-8' } }, false, {
+        provider: 'codex',
+        providerSwitchedAtFence: 2
+      })
+    ).toBeUndefined()
+    expect(
+      queuedCardTurnOptions({ options: { model: 'claude-opus-4-8' } }, false, {
+        provider: 'claude'
+      })
+    ).toEqual({ model: 'claude-opus-4-8' })
+  })
+
+  it('hasAcceptedOrdinarySubmissionAfter fetches zero bodies for pre-switch accepted rows', async () => {
+    const current = await createRig()
+    for (let i = 0; i < 18; i += 1) {
+      const id = await current.workingSend()
+      await current.settleAccepted(id, `pre-${i}`)
+    }
+    const epoch = current.host
+      .collaboratorsForTests()
+      .sessions.get(SESSION)!
+      .journal.physicalCursor().epoch
+    const currentFence = current.store.getConversation(SESSION)!.currentFence
+
+    await withTestAgentSessionDatabase(current.root, (db) => {
+      const prepareSpy = vi.spyOn(db, 'prepare')
+      const consumed = hasAcceptedOrdinarySubmissionAfter(
+        db,
+        { sessionId: SESSION, epoch },
+        currentFence + 1,
+        currentFence + 2,
+        'sub:exclude'
+      )
+      expect(consumed).toBe(false)
+      const bodyQueries = prepareSpy.mock.calls.filter(([sql]) =>
+        sql.includes('admission_body_json')
+      )
+      expect(bodyQueries).toHaveLength(0)
+
+      // Positive control: checking at currentFence finds the pre-existing accepted ordinary turn.
+      expect(
+        hasAcceptedOrdinarySubmissionAfter(
+          db,
+          { sessionId: SESSION, epoch },
+          currentFence,
+          currentFence + 1,
+          'sub:exclude'
+        )
+      ).toBe(true)
+    })
   })
 })
