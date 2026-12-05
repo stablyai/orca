@@ -58,8 +58,14 @@ import { terminalSendHandler } from './terminal-send'
 const DEFAULT_TERMINAL_WAIT_RPC_TIMEOUT_MS = 5 * 60 * 1000
 
 const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }) => {
-  const terminal = await getTerminalHandle(flags, cwd, client)
   const here = flags.get('here') === true
+  if (here && client.isRemote && !client.environmentSelector) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'terminal switch --here needs a saved environment. Save it with `orca environment add --name <name> --pairing-code <code>`, then retry with --environment <name>.'
+    )
+  }
+  const terminal = await getTerminalHandle(flags, cwd, client)
   if (here && client.isRemote) {
     // 'caller' validates the handle without moving the host's own window.
     const result = await client.call<TerminalFocusResult>('terminal.focus', {

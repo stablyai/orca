@@ -1,5 +1,6 @@
 import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { useAppStore } from '../../../store/index'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { TerminalPaneRevealTarget } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
@@ -22,12 +23,44 @@ function toWindowTabId(target: TerminalPaneRevealTarget): string {
     : target.tabId
 }
 
+async function revealWindowTerminalPane(target: TerminalPaneRevealTarget): Promise<boolean> {
+  const tabId = toWindowTabId(target)
+  if (!revealTerminalPane({ ...target, tabId })) {
+    return false
+  }
+  // Focus runs on the next frame. Still answer if a hidden window suspends frames.
+  await new Promise<void>((resolve) => {
+    const frame = requestAnimationFrame(() => {
+      clearTimeout(timer)
+      resolve()
+    })
+    const timer = setTimeout(() => {
+      cancelAnimationFrame(frame)
+      resolve()
+    }, 250)
+  })
+  const state = useAppStore.getState()
+  const activeTab = state.getActiveTab(target.worktreeId)
+  const pane = findRegisteredTerminalTab(tabId, target.worktreeId)
+    ?.tab.getManager()
+    ?.getActivePane()
+  return (
+    state.activeTabIdByWorktree[target.worktreeId] === tabId &&
+    (!activeTab || (activeTab.contentType === 'terminal' && activeTab.entityId === tabId)) &&
+    (!target.executionHostId ||
+      (activeTab?.executionHostId ?? state.activeWorkspaceExecutionHostId) ===
+        target.executionHostId) &&
+    !!pane?.container.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+    (target.leafId === null || pane.leafId === target.leafId)
+  )
+}
+
 export function registerTerminalPaneRevealIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
-    window.api.ui.onRevealTerminalPane(({ requestId, ...target }) => {
+    window.api.ui.onRevealTerminalPane(async ({ requestId, ...target }) => {
       let revealed = false
       try {
-        revealed = revealTerminalPane({ ...target, tabId: toWindowTabId(target) })
+        revealed = await revealWindowTerminalPane(target)
       } catch (error) {
         console.error('Failed to reveal terminal pane:', error)
       } finally {
