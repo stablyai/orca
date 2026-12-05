@@ -47,14 +47,13 @@ export function getBranchPrefixIssue(rawPrefix: string): 'invalid-characters' | 
     // Empty after normalization means "no prefix" — valid.
     return null
   }
-  // Match Git rules without overrejecting valid mid-segment dots/hyphens: forbid controls/spaces/reserved chars, .., @{, leading -, trailing ., dot-leading segments and .lock suffixes.
+  // Git allows a trailing dot here because the branch name continues after the prefix.
   if (
     hasControlOrSpace(normalized) ||
     INVALID_BRANCH_PREFIX_CHARS.test(normalized) ||
     normalized.includes('..') ||
     normalized.includes('@{') ||
     normalized.startsWith('-') ||
-    normalized.endsWith('.') ||
     normalized.split('/').some((seg) => seg.startsWith('.') || seg.endsWith('.lock'))
   ) {
     return 'invalid-characters'
