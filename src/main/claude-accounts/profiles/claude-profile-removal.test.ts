@@ -1,3 +1,4 @@
+import type { IpcMainInvokeEvent } from 'electron'
 import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
@@ -21,7 +22,9 @@ import {
 import { inspectClaudeProfileRemoval, removeClaudeProfileFolder } from './claude-profile-removal'
 import { ClaudeProfileSurfaceError } from './claude-profile-report'
 import { assertWslDistroCanRemoveAccount } from '../runtime-auth-service'
+import type { ClaudeAccountService } from '../service'
 import { registerClaudeAccountIpcHandlers } from '../../ipc/accounts/claude-accounts'
+import type { IpcHandleListener } from '../../ipc/lazy-ipc-handle-group'
 import {
   parseWslClaudeRemovalInspection,
   WSL_INSPECT_CLAUDE_REMOVAL_SCRIPT,
@@ -224,9 +227,15 @@ describe('claude profile removal and inspection', () => {
     const { dataRoot, userHome, defaultHome } = setupRoot()
     const { home } = createProfile(dataRoot, 'acct-nested-rev')
     mkdirSync(join(home, 'projects', 'shared-p'), { recursive: true })
+    mkdirSync(join(home, 'projects', 'peer-p'), { recursive: true })
     mkdirSync(join(home, 'projects', 'private-p'), { recursive: true })
     writeFileSync(join(home, 'projects', 'shared-p', 'keep.jsonl'), 'shared-content')
+    writeFileSync(join(home, 'projects', 'peer-p', 'peer.jsonl'), 'peer-content')
     writeFileSync(join(home, 'projects', 'private-p', 'drop.jsonl'), '12345')
+    // Sibling home resolves inside account/home (descendant) while System default links another subtree.
+    const peerFolder = join(dataRoot, 'claude-profiles', 'acct-desc-peer')
+    mkdirSync(peerFolder, { recursive: true })
+    symlinkSync(join(home, 'projects', 'peer-p'), join(peerFolder, 'home'), linkType)
     symlinkSync(
       join(home, 'projects', 'shared-p'),
       join(defaultHome, 'projects', 'shared-p'),
@@ -252,6 +261,9 @@ describe('claude profile removal and inspection', () => {
       deleteHistory: true
     })
     expect(existsSync(join(home, 'projects', 'private-p'))).toBe(false)
+    expect(readFileSync(join(home, 'projects', 'peer-p', 'peer.jsonl'), 'utf8')).toBe(
+      'peer-content'
+    )
     expect(readFileSync(join(home, 'projects', 'shared-p', 'keep.jsonl'), 'utf8')).toBe(
       'shared-content'
     )
@@ -358,13 +370,13 @@ describe('claude profile removal and inspection', () => {
   })
 
   it('cancels prior local IPC removal inspection on cancel or superseded open', async () => {
-    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const handlers = new Map<string, IpcHandleListener>()
     const signals: AbortSignal[] = []
     let releaseFirst!: () => void
     const firstGate = new Promise<void>((resolve) => {
       releaseFirst = resolve
     })
-    const claudeAccounts = {
+    const claudeAccounts: Pick<ClaudeAccountService, 'inspectAccountRemoval'> = {
       inspectAccountRemoval: vi.fn(async (_id: string, signal?: AbortSignal) => {
         if (signal) {
           signals.push(signal)
@@ -380,28 +392,31 @@ describe('claude profile removal and inspection', () => {
       })
     }
     registerClaudeAccountIpcHandlers(
-      claudeAccounts as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test only invokes inspectRemoval and cancelInspectRemoval
+      claudeAccounts as ClaudeAccountService,
       vi.fn(async () => undefined),
       {
-        handle: (channel: string, listener: (...args: unknown[]) => unknown) => {
+        handle: (channel, listener) => {
           handlers.set(channel, listener)
         }
-      } as never
+      }
     )
     const sender = { id: 7, once: vi.fn(), removeListener: vi.fn() }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler only reads event.sender id and lifecycle hooks
+    const event = { sender } as unknown as IpcMainInvokeEvent
     const inspect = handlers.get('claudeAccounts:inspectRemoval')!
     const cancel = handlers.get('claudeAccounts:cancelInspectRemoval')!
 
-    const p1 = inspect({ sender }, { accountId: 'a1' }) as Promise<unknown>
+    const p1 = Promise.resolve(inspect(event, { accountId: 'a1' }))
     expect(signals[0]?.aborted).toBe(false)
-    const p2 = inspect({ sender }, { accountId: 'a2' }) as Promise<unknown>
+    const p2 = Promise.resolve(inspect(event, { accountId: 'a2' }))
     expect(signals[0]?.aborted).toBe(true)
     expect(signals[1]?.aborted).toBe(false)
     releaseFirst()
     await Promise.all([p1, p2])
 
-    const p3 = inspect({ sender }, { accountId: 'a3' }) as Promise<unknown>
-    cancel({ sender })
+    const p3 = Promise.resolve(inspect(event, { accountId: 'a3' }))
+    cancel(event)
     expect(signals[2]?.aborted).toBe(true)
     await p3
   })
@@ -413,10 +428,15 @@ describe('claude profile removal and inspection', () => {
       const profilesRoot = join(dataRoot, 'claude-profiles')
       const { folder, home } = createProfile(dataRoot, 'acct-wsl')
       mkdirSync(join(home, 'projects', 'shared-p'), { recursive: true })
+      mkdirSync(join(home, 'projects', 'peer-p'), { recursive: true })
       mkdirSync(join(home, 'projects', 'private-p'), { recursive: true })
       mkdirSync(join(home, 'transcripts', 'empty-sub'), { recursive: true })
       writeFileSync(join(home, 'projects', 'shared-p', 'keep.jsonl'), 'shared-wsl')
+      writeFileSync(join(home, 'projects', 'peer-p', 'peer.jsonl'), 'peer-wsl')
       writeFileSync(join(home, 'projects', 'private-p', 'wsl.jsonl'), '1234567')
+      const peerFolder = join(profilesRoot, 'acct-wsl-peer')
+      mkdirSync(peerFolder, { recursive: true })
+      symlinkSync(join(home, 'projects', 'peer-p'), join(peerFolder, 'home'))
       symlinkSync(join(home, 'projects', 'shared-p'), join(defaultHome, 'projects', 'shared-p'))
       linkSync(join(defaultHome, 'history.jsonl'), join(home, 'history.jsonl'))
 
@@ -459,6 +479,7 @@ describe('claude profile removal and inspection', () => {
         'delete'
       ])
       expect(existsSync(join(home, 'projects', 'private-p'))).toBe(false)
+      expect(readFileSync(join(home, 'projects', 'peer-p', 'peer.jsonl'), 'utf8')).toBe('peer-wsl')
       expect(readFileSync(join(home, 'projects', 'shared-p', 'keep.jsonl'), 'utf8')).toBe(
         'shared-wsl'
       )

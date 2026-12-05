@@ -100,8 +100,11 @@ export async function collectReverseSharedTargets(
     if (!real) {
       continue
     }
-    if (pathsOverlap(homeReal, real)) {
+    if (pathsContains(real, homeReal)) {
       return [real]
+    }
+    if (pathsContains(homeReal, real)) {
+      targets.push(real)
     }
     existingSiblings.push(sibling)
   }
