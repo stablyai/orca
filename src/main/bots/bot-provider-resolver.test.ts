@@ -412,7 +412,7 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
     ).rejects.toMatchObject({ code: 'unverified_base_url' })
 
     // After connection test marks verifiedBaseUrl matching normalized URL, launch succeeds
-    await providerStore.markVerified(customProv.id, 'https://proxy.example.com/v1')
+    await providerStore.markVerified(customProv.id, 'https://proxy.example.com')
     const verifiedRun = await resolveBotExecutionContext({
       bot: customBot,
       runId: 'run-h5-verified',
@@ -421,7 +421,7 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
       credentialStore,
       isolatedConfigRoot: isolatedRoot
     })
-    expect(verifiedRun.context.baseUrl).toBe('https://proxy.example.com/v1')
+    expect(verifiedRun.context.baseUrl).toBe('https://proxy.example.com')
 
     // Changing baseUrl invalidates verification and blocks launch again
     await providerStore.update(customProv.id, { baseUrl: 'https://other-proxy.example.com' })
@@ -610,6 +610,61 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
     expect(winEnv.Aws_Session_Token).toBeUndefined()
     expect(winEnv.aws_profile).toBeUndefined()
     expect(winEnv.Google_Application_Credentials).toBeUndefined()
+    expect(winEnv.ANTHROPIC_API_KEY).toBe(fakeKey)
+  })
+
+  it('strips inherited AWS_CONTAINER_AUTHORIZATION_TOKEN and AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE while keeping enterprise proxy pass-through', async () => {
+    const prov = await providerStore.create({
+      displayName: 'AWS Container Isolation Provider',
+      adapter: 'claude',
+      protocol: 'anthropic-messages'
+    })
+    const fakeKey = 'sk-ant-mock-aws-container-key'
+    await credentialStore.save({
+      providerId: prov.id,
+      credentialRef: prov.credentialRef,
+      executionHostId: 'local',
+      apiKey: fakeKey
+    })
+    const resolved = await resolveBotExecutionContext({
+      bot: makeBot({ execution: { authMode: 'provider', providerId: prov.id } }),
+      runId: 'run-aws-container',
+      executionHostId: 'local',
+      providerStore,
+      credentialStore,
+      isolatedConfigRoot: isolatedRoot
+    })
+
+    const posixEnv = applyBotProviderLaunchEnv(
+      {
+        PATH: '/usr/bin',
+        HTTPS_PROXY: 'https://corp-proxy.internal:8443',
+        HTTP_PROXY: 'http://corp-proxy.internal:8080',
+        NO_PROXY: 'localhost,127.0.0.1',
+        AWS_CONTAINER_AUTHORIZATION_TOKEN: 'ecs-host-secret-token',
+        AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE: '/var/run/secrets/eks.amazonaws.com/token'
+      },
+      resolved.launchPlan!,
+      { platform: 'darwin' }
+    )
+    expect(posixEnv.AWS_CONTAINER_AUTHORIZATION_TOKEN).toBeUndefined()
+    expect(posixEnv.AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE).toBeUndefined()
+    expect(posixEnv.HTTPS_PROXY).toBe('https://corp-proxy.internal:8443')
+    expect(posixEnv.HTTP_PROXY).toBe('http://corp-proxy.internal:8080')
+    expect(posixEnv.NO_PROXY).toBe('localhost,127.0.0.1')
+    expect(posixEnv.ANTHROPIC_API_KEY).toBe(fakeKey)
+
+    const winEnv = applyBotProviderLaunchEnv(
+      {
+        Path: 'C:\\Windows\\System32',
+        Aws_Container_Authorization_Token: 'win-ecs-secret',
+        aws_container_authorization_token_file: 'C:\\secrets\\aws-token'
+      },
+      resolved.launchPlan!,
+      { platform: 'win32' }
+    )
+    expect(winEnv.Aws_Container_Authorization_Token).toBeUndefined()
+    expect(winEnv.aws_container_authorization_token_file).toBeUndefined()
     expect(winEnv.ANTHROPIC_API_KEY).toBe(fakeKey)
   })
 })

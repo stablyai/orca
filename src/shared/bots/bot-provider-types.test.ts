@@ -184,7 +184,11 @@ describe('bot-provider-types (A01, A06, A11)', () => {
     })
     expect(validateProviderBaseUrl('http://localhost:8080/v1/')).toEqual({
       ok: true,
-      normalizedUrl: 'http://localhost:8080/v1'
+      normalizedUrl: 'http://localhost:8080'
+    })
+    expect(validateProviderBaseUrl('https://gateway.example/anthropic/v1')).toEqual({
+      ok: true,
+      normalizedUrl: 'https://gateway.example/anthropic'
     })
     expect(validateProviderBaseUrl('http://127.0.0.1:4312')).toEqual({
       ok: true,

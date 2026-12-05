@@ -5,6 +5,7 @@ import {
   type BotProviderErrorCode
 } from '../../shared/bots/bot-provider-errors'
 import {
+  buildProviderMessagesEndpoint,
   providerEffectiveBaseUrl,
   validateProviderBaseUrl
 } from '../../shared/bots/bot-provider-types'
@@ -12,7 +13,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-h
 import type { BotProviderCredentialStore } from './bot-provider-credentials'
 import type { BotProviderStore } from './bot-provider-store'
 
-const DEFAULT_TEST_MODEL = 'claude-3-5-haiku-latest'
+const DEFAULT_TEST_MODEL = 'claude-haiku-5-5'
 const CONNECTION_TEST_TIMEOUT_MS = 15_000
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 
@@ -51,12 +52,6 @@ export type TestBotProviderConnectionInput = {
 
 function isJsonRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function buildMessagesEndpoint(normalizedBaseUrl: string): string {
-  return normalizedBaseUrl.endsWith('/v1')
-    ? `${normalizedBaseUrl}/messages`
-    : `${normalizedBaseUrl}/v1/messages`
 }
 
 /** Tests a configured provider with redirect: 'manual' so credentials are never forwarded across origins. */
@@ -108,7 +103,7 @@ export async function testBotProviderConnection(
     }
   }
 
-  const endpoint = buildMessagesEndpoint(urlCheck.normalizedUrl)
+  const endpoint = buildProviderMessagesEndpoint(urlCheck.normalizedUrl)
   const origin = new URL(endpoint).origin
   const model = input.modelOverride?.trim() || provider.defaultModel || DEFAULT_TEST_MODEL
   const fetchFn = input.fetchImpl ?? globalThis.fetch

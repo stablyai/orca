@@ -151,7 +151,9 @@ export function journalClaudeMessage(
   ) {
     openOutputTurn()
   }
-  const usageLimit = ctx.usageLimits.assistant(message, ctx.turn)
+  const usageLimitMessage =
+    activeSecrets.length > 0 ? redactProviderSecretsDeep(message, activeSecrets) : message
+  const usageLimit = ctx.usageLimits.assistant(usageLimitMessage, ctx.turn)
   const body =
     ctx.assistantFailures.assistant(message, ctx.turn.id) ??
     usageLimit ??

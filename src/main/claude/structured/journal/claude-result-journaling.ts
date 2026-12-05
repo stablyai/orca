@@ -132,8 +132,15 @@ export function journalClaudeResult(
     (command.failed !== null || failure !== null)
       ? { ...command.failed, rejections: command.rejections }
       : undefined
+  const activeSecrets = botProviderSecrets?.() ?? []
+  const sanitizedMessage = redactProviderSecretsDeep(message, activeSecrets)
   const usageLimit = settlesTurn
-    ? usageLimits.result(message, !command && failure !== null, usageEvidence, compactionFailure)
+    ? usageLimits.result(
+        sanitizedMessage,
+        !command && failure !== null,
+        usageEvidence,
+        compactionFailure
+      )
     : null
   // A sign-in notice from the hidden reply outranks quota, as on an ordinary send. Claude also
   // labels a 403 access denial authentication_failed; its result, not sign-in guidance, says why.
@@ -203,8 +210,6 @@ export function journalClaudeResult(
     return
   }
   const alreadyShown = assistantFailures.resultAlreadyShown(message)
-  const activeSecrets = botProviderSecrets?.() ?? []
-  const sanitizedMessage = redactProviderSecretsDeep(message, activeSecrets)
   // Only a still-starting acquisition that fails its open with this failure may take over its row.
   if (
     failure &&

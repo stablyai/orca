@@ -145,8 +145,27 @@ describe('claudeStructuredLaunchPart Bot provider resume & naming isolation (N2,
     )
 
     const existingHandle = claudeProviderHandle(oldProviderSessionId, oldLeafUuid)
+    const hostAuthRecord = makeRecord('sess-bot-n2-host', folderWorkspaceKey('fw-n2'), {
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: hostClaudeDir },
+      providerHandleChain: [
+        {
+          linkId: 'link-n2-host',
+          handle: existingHandle,
+          origin: 'created',
+          mintedAtFence: 1,
+          observedAt: 1700000001000
+        }
+      ]
+    })
     const baseRecord = makeRecord('sess-bot-n2', folderWorkspaceKey('fw-n2'), {
       accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: hostClaudeDir },
+      launchedAccount: {
+        fence: 1,
+        accountHome: {
+          variable: 'CLAUDE_CONFIG_DIR',
+          path: join(tempRoot, 'bot-provider-profiles', 'bot-n2', 'prov-prev', 'ep')
+        }
+      },
       providerHandleChain: [
         {
           linkId: 'link-n2-1',
@@ -165,6 +184,11 @@ describe('claudeStructuredLaunchPart Bot provider resume & naming isolation (N2,
       credentialStore: credentials,
       isolatedConfigRoot: isolatedRoot
     })
+
+    // 0. Pre-existing host-authenticated record must be refused rather than launched with Provider A credentials.
+    await expect(resolveBotProviderLaunch(hostAuthRecord)).rejects.toThrowError(
+      /prior host-authenticated history/
+    )
 
     const resolver = createClaudeStructuredLaunchResolver({
       store: {
@@ -318,6 +342,13 @@ describe('claudeStructuredLaunchPart Bot provider resume & naming isolation (N2,
     const existingHandle = claudeProviderHandle(oldProviderSessionId, oldLeafUuid)
     const bot = makeBot('bot-baseurl', 'fw-baseurl', { authMode: 'provider', providerId: prov.id })
     const record = makeRecord('sess-bot-baseurl', folderWorkspaceKey('fw-baseurl'), {
+      launchedAccount: {
+        fence: 1,
+        accountHome: {
+          variable: 'CLAUDE_CONFIG_DIR',
+          path: join(tempRoot, 'bot-provider-profiles', 'bot-baseurl', prov.id, 'gateway-a')
+        }
+      },
       providerHandleChain: [
         {
           linkId: 'link-baseurl-1',

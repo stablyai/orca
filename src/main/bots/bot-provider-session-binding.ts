@@ -79,11 +79,30 @@ export function isBotProviderIsolatedRecord(record: SessionRecordForProvider): b
   )
 }
 
+function hasHostLaunchedAccountEvidence(record: SessionRecordForProvider): boolean {
+  if (
+    record.launchedAccount &&
+    !isBotProviderIsolatedConfigPath(readNestedHomePath(record.launchedAccount))
+  ) {
+    return true
+  }
+  if (
+    record.acquiredAccount &&
+    !isBotProviderIsolatedConfigPath(readNestedHomePath(record.acquiredAccount))
+  ) {
+    return true
+  }
+  return false
+}
+
 function hasPriorHostAuthEvidence(record: SessionRecordForProvider): boolean {
+  if (hasHostLaunchedAccountEvidence(record)) {
+    return true
+  }
   return (
-    Boolean(record.launchedAccount) ||
-    Boolean(record.acquiredAccount) ||
-    (Array.isArray(record.providerHandleChain) && record.providerHandleChain.length > 0)
+    Array.isArray(record.providerHandleChain) &&
+    record.providerHandleChain.length > 0 &&
+    !isBotProviderIsolatedRecord(record)
   )
 }
 
@@ -96,12 +115,12 @@ export function isReusableBotChatForProvider(
     return false
   }
   if (!botRequiresProviderBinding(normalizeBotExecutionConfig(bot.execution))) {
-    return true
+    return !isBotProviderIsolatedRecord(record)
   }
   if (record.location.workspaceId !== folderWorkspaceKey(bot.folderWorkspaceId)) {
     return false
   }
-  return isBotProviderIsolatedRecord(record) || !hasPriorHostAuthEvidence(record)
+  return !hasPriorHostAuthEvidence(record)
 }
 
 export function assertReusableBotChatForProvider(
@@ -148,6 +167,13 @@ export function createBotProviderSessionResolver(deps: {
 
     const execution = normalizeBotExecutionConfig(bot.execution)
     if (execution.authMode === 'host_default') {
+      if (previouslyIsolated) {
+        throw new BotProviderError(
+          'missing_provider_config',
+          `Session "${record.sessionId}" was previously bound to an isolated Bot provider profile; refusing to resume it under host default authentication.`,
+          { executionHostId: record.location.executionHostId }
+        )
+      }
       return null
     }
 
@@ -167,6 +193,14 @@ export function createBotProviderSessionResolver(deps: {
         )
       }
       return null
+    }
+
+    if (hasPriorHostAuthEvidence(record)) {
+      throw new BotProviderError(
+        'incompatible_provider_adapter',
+        `Session "${record.sessionId}" has prior host-authenticated history; refusing to launch it with Bot "${bot.name}"'s independent provider credentials.`,
+        { executionHostId: record.location.executionHostId }
+      )
     }
 
     if (!isBotAgent(record.provider)) {

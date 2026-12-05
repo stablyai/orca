@@ -28,6 +28,19 @@ function readStringField(row: unknown, key: string): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null
 }
 
+function sessionLineageCandidates(sessionId: string): string[] {
+  const candidates = new Set<string>()
+  if (isOrcaSessionId(sessionId)) {
+    try {
+      candidates.add(canonicalOrcaSessionId(sessionId))
+    } catch {
+      // Minimal test hosts may omit clear-lineage store indexes; keep checking the exact session ID.
+    }
+  }
+  candidates.add(sessionId)
+  return [...candidates]
+}
+
 /** Walks OrchestrationDb dispatches by assignee session ID only (never by shared worktree) to find the root creator session. */
 export function createOrchestrationWorkerLineageLookup(deps: {
   getOrchestrationDb: () => OrchestrationDb | null
@@ -57,7 +70,13 @@ export function createOrchestrationWorkerLineageLookup(deps: {
         }
       }
       try {
-        const initialDispatch = findLatestDispatchForSession(db, sessionId)
+        let initialDispatch: DispatchContextRow | null = null
+        for (const candidateId of sessionLineageCandidates(sessionId)) {
+          initialDispatch = findLatestDispatchForSession(db, candidateId)
+          if (initialDispatch) {
+            break
+          }
+        }
         if (!initialDispatch) {
           return { status: 'not_worker' }
         }
@@ -105,19 +124,21 @@ function walkDispatchToRootCreatorSession(
 ): WorkerLineageResolution {
   const visited = new Set<string>()
   let current: DispatchContextRow = start
-  let lastCreatorSession: string | null = start.creator_orca_session_id ?? null
 
-  while (!visited.has(current.id)) {
+  while (true) {
     visited.add(current.id)
-    if (current.creator_orca_session_id) {
-      lastCreatorSession = current.creator_orca_session_id
-    }
     const parentId =
       current.creator_dispatch_id ??
       current.follow_up_of_dispatch_id ??
       current.retry_of_dispatch_id
-    if (!parentId || visited.has(parentId)) {
+    if (!parentId) {
       break
+    }
+    if (visited.has(parentId)) {
+      return {
+        status: 'unresolved',
+        reason: `Cycle detected at dispatch "${parentId}" while resolving worker lineage for session "${sessionId}".`
+      }
     }
     const parent = db.getDispatchContextById(parentId)
     if (!parent) {
@@ -129,13 +150,14 @@ function walkDispatchToRootCreatorSession(
     current = parent
   }
 
-  if (!lastCreatorSession) {
+  const rootCreatorSession = current.creator_orca_session_id?.trim() || null
+  if (!rootCreatorSession) {
     return {
       status: 'unresolved',
       reason: `Root dispatch "${current.id}" has no creator session ID for worker "${sessionId}".`
     }
   }
-  return { status: 'resolved', creatorSessionId: lastCreatorSession }
+  return { status: 'resolved', creatorSessionId: rootCreatorSession }
 }
 
 /** Identifies live or persisted orchestration Worker sessions so byHome never injects Provider Bot credentials into them. */
@@ -144,14 +166,7 @@ export function isWorkerSessionForProviderBinding(
   executionHostId: string,
   getOrchestrationDb?: () => OrchestrationDb | null
 ): boolean {
-  const candidateIds = new Set<string>([sessionId])
-  if (isOrcaSessionId(sessionId)) {
-    try {
-      candidateIds.add(canonicalOrcaSessionId(sessionId))
-    } catch {
-      // Minimal test hosts may omit clear-lineage store indexes; keep checking the exact session ID.
-    }
-  }
+  const candidateIds = sessionLineageCandidates(sessionId)
   for (const id of candidateIds) {
     if (structuredWorkerIdentities.getBySessionId(id) !== null) {
       return true

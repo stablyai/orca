@@ -243,6 +243,9 @@ export function BotProviderSettingsSection({
           })
         }
         onSelectIndependentProvider={() => {
+          if (isBoundProvider) {
+            return
+          }
           const first = providers.find((item) =>
             isBotAgentCompatibleWithProvider(bot.agent, item.adapter)
           )

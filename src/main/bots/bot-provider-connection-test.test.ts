@@ -9,6 +9,7 @@ import {
   type SecretStore
 } from '../../shared/secure-storage/secret-store'
 import { BotProviderCredentialStore } from './bot-provider-credentials'
+import { resolveBotExecutionContext } from './bot-provider-resolver'
 import { BotProviderStore } from './bot-provider-store'
 import { testBotProviderConnection } from './bot-provider-connection-test'
 
@@ -371,6 +372,183 @@ describe('testBotProviderConnection with mock provider server (A04, A06, A09, A1
       expect(redirResult.requestId).toContain('[REDACTED]')
     } finally {
       await Promise.all([okServer.close(), redirectServer.close()])
+    }
+  })
+
+  it('uses current non-retired default model claude-haiku-5-5 when modelOverride and defaultModel are omitted, keeping override precedence', async () => {
+    const seenModels: string[] = []
+    const server = await startMockServer((req, res, body) => {
+      seenModels.push(parseMockRequest(req, body).model)
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(
+        JSON.stringify({
+          id: 'msg_default',
+          type: 'message',
+          content: [{ type: 'text', text: 'ok' }]
+        })
+      )
+    })
+
+    try {
+      const noDefaultProv = await providers.create({
+        displayName: 'No Default Model Provider',
+        adapter: 'claude',
+        protocol: 'anthropic-messages',
+        baseUrl: server.url
+      })
+      await credentials.save({
+        providerId: noDefaultProv.id,
+        credentialRef: noDefaultProv.credentialRef,
+        apiKey: 'sk-ant-default-model-key-1111'
+      })
+
+      const fallbackRes = await testBotProviderConnection({
+        providerId: noDefaultProv.id,
+        providers,
+        credentials
+      })
+      expect(fallbackRes.ok).toBe(true)
+      if (fallbackRes.ok) {
+        expect(fallbackRes.model).toBe('claude-haiku-5-5')
+      }
+
+      const withDefaultProv = await providers.create({
+        displayName: 'With Default Model Provider',
+        adapter: 'claude',
+        protocol: 'anthropic-messages',
+        baseUrl: server.url,
+        defaultModel: 'claude-haiku-4-5'
+      })
+      await credentials.save({
+        providerId: withDefaultProv.id,
+        credentialRef: withDefaultProv.credentialRef,
+        apiKey: 'sk-ant-default-model-key-2222'
+      })
+
+      const defaultRes = await testBotProviderConnection({
+        providerId: withDefaultProv.id,
+        providers,
+        credentials
+      })
+      expect(defaultRes.ok).toBe(true)
+      if (defaultRes.ok) {
+        expect(defaultRes.model).toBe('claude-haiku-4-5')
+      }
+
+      const overrideRes = await testBotProviderConnection({
+        providerId: withDefaultProv.id,
+        modelOverride: 'claude-sonnet-5-5',
+        providers,
+        credentials
+      })
+      expect(overrideRes.ok).toBe(true)
+      if (overrideRes.ok) {
+        expect(overrideRes.model).toBe('claude-sonnet-5-5')
+      }
+
+      expect(seenModels).toEqual(['claude-haiku-5-5', 'claude-haiku-4-5', 'claude-sonnet-5-5'])
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('normalizes trailing /v1 base URLs so connection test and launch ANTHROPIC_BASE_URL target the exact same /v1/messages endpoint', async () => {
+    const requestedPaths: string[] = []
+    const server = await startMockServer((req, res) => {
+      requestedPaths.push(req.url ?? '')
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(
+        JSON.stringify({ id: 'msg_v1', type: 'message', content: [{ type: 'text', text: 'ok' }] })
+      )
+    })
+
+    try {
+      const rootV1Prov = await providers.create({
+        displayName: 'Gateway Root v1',
+        adapter: 'claude',
+        protocol: 'anthropic-messages',
+        baseUrl: `${server.url}/v1`
+      })
+      const prefixV1Prov = await providers.create({
+        displayName: 'Gateway Prefix v1',
+        adapter: 'claude',
+        protocol: 'anthropic-messages',
+        baseUrl: `${server.url}/proxy/v1/`
+      })
+      await credentials.save({
+        providerId: rootV1Prov.id,
+        credentialRef: rootV1Prov.credentialRef,
+        apiKey: 'sk-ant-v1-root-key-1111'
+      })
+      await credentials.save({
+        providerId: prefixV1Prov.id,
+        credentialRef: prefixV1Prov.credentialRef,
+        apiKey: 'sk-ant-v1-prefix-key-2222'
+      })
+
+      const rootTest = await testBotProviderConnection({
+        providerId: rootV1Prov.id,
+        providers,
+        credentials
+      })
+      const prefixTest = await testBotProviderConnection({
+        providerId: prefixV1Prov.id,
+        providers,
+        credentials
+      })
+
+      expect(rootTest.ok).toBe(true)
+      expect(prefixTest.ok).toBe(true)
+      expect(requestedPaths).toEqual(['/v1/messages', '/proxy/v1/messages'])
+
+      const makeBot = (id: string, providerId: string) => ({
+        id,
+        name: id,
+        hostId: 'local' as const,
+        folder: id,
+        folderWorkspaceId: `fw-${id}`,
+        agent: 'claude' as const,
+        avatar: null,
+        paused: false,
+        notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+        members: [],
+        slack: null,
+        linear: null,
+        github: null,
+        chatSessionId: null,
+        execution: { authMode: 'provider' as const, providerId },
+        createdAt: 1700000000000,
+        updatedAt: 1700000000000
+      })
+
+      const resolvedRoot = await resolveBotExecutionContext({
+        bot: makeBot('bot-v1-root', rootV1Prov.id),
+        runId: 'run-v1-root',
+        executionHostId: 'local',
+        providerStore: providers,
+        credentialStore: credentials,
+        isolatedConfigRoot: join(tempRoot, 'isolated-v1')
+      })
+      const resolvedPrefix = await resolveBotExecutionContext({
+        bot: makeBot('bot-v1-prefix', prefixV1Prov.id),
+        runId: 'run-v1-prefix',
+        executionHostId: 'local',
+        providerStore: providers,
+        credentialStore: credentials,
+        isolatedConfigRoot: join(tempRoot, 'isolated-v1')
+      })
+
+      // Anthropic SDK appends /v1/messages to ANTHROPIC_BASE_URL; both probe and launch must target the exact same URL.
+      expect(resolvedRoot.launchPlan?.envToInject.ANTHROPIC_BASE_URL).toBe(server.url)
+      expect(`${resolvedRoot.launchPlan?.envToInject.ANTHROPIC_BASE_URL}/v1/messages`).toBe(
+        `${server.url}/v1/messages`
+      )
+      expect(resolvedPrefix.launchPlan?.envToInject.ANTHROPIC_BASE_URL).toBe(`${server.url}/proxy`)
+      expect(`${resolvedPrefix.launchPlan?.envToInject.ANTHROPIC_BASE_URL}/v1/messages`).toBe(
+        `${server.url}/proxy/v1/messages`
+      )
+    } finally {
+      await server.close()
     }
   })
 })

@@ -40,7 +40,10 @@ import {
   CLAUDE_INFORMATIONAL_FRAME_KIND,
   claudeInformationalRowBody
 } from '../journal/claude-informational-row'
-import { redactProviderSecretsDeep } from '../../../../shared/bots/bot-provider-errors'
+import {
+  redactProviderSecrets,
+  redactProviderSecretsDeep
+} from '../../../../shared/bots/bot-provider-errors'
 
 export function claudeProviderFrameKind(message: Record<string, unknown>): string {
   const type = claudeText(message.type) ?? 'unknown'
@@ -158,6 +161,7 @@ export function createClaudeProviderFrameFallback(
     append: (kind, rawPayload, rawDisplay, beforeAppend, options, stamp, stopReading) => {
       sequence += 1
       const activeSecrets = secrets?.() ?? []
+      const journalKind = redactProviderSecrets(kind, activeSecrets)
       const payload = redactProviderSecretsDeep(rawPayload, activeSecrets)
       const display =
         rawDisplay !== undefined && rawDisplay !== null
@@ -192,7 +196,7 @@ export function createClaudeProviderFrameFallback(
       }
       const translated = unhandledProviderFrameJournalItem(
         'claude',
-        kind,
+        journalKind,
         payload,
         PROVIDER_FRAME_PAYLOAD_LIMITS,
         options
@@ -218,7 +222,7 @@ export function createClaudeProviderFrameFallback(
           stopReading.stopped &&
           unhandledProviderFrameJournalItem(
             'claude',
-            kind,
+            journalKind,
             payload,
             PROVIDER_FRAME_PAYLOAD_LIMITS,
             stopReading.stopped.options

@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import {
   formatOrcaSessionAddress,
-  isOrcaSessionId
+  isOrcaSessionId,
+  type OrcaSessionId
 } from '../../shared/agent-session/identity/orca-session-address'
 import { agentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { Bot } from '../../shared/bot-types'
@@ -22,7 +23,10 @@ import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wi
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createClaudeStructuredLaunchResolver } from '../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { peerCoordinatorCaller } from '../runtime/orchestration/addressing/orchestration-caller-identity'
+import {
+  peerCoordinatorCaller,
+  type OrchestrationSessionCaller
+} from '../runtime/orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import {
   mintStructuredWorkerHandle,
@@ -31,6 +35,7 @@ import {
   structuredWorkerProcessIncarnation
 } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { prepareWorkerStart } from '../runtime/rpc/methods/orchestration/worker/worker-start-method'
+import { resolveWorkerStartWithBotProviderGate } from '../runtime/rpc/methods/orchestration/worker/start/admission/worker-start-bot-provider-gate'
 import { BotProviderCredentialStore } from './bot-provider-credentials'
 import { createBotProviderSessionResolver } from './bot-provider-session-binding'
 import { BotProviderStore } from './bot-provider-store'
@@ -405,5 +410,152 @@ describe('Bot provider worker-start landing-workspace gate and Worker byHome iso
     const directChildEnv = await resolveClaudeStreamJsonChildEnv(directLaunch)
     expect(directChildEnv.ANTHROPIC_API_KEY).toBe(fakeKey)
     expect(directLaunch.botProviderBinding).toMatchObject({ authMode: 'provider' })
+  })
+
+  it('blocks a Worker running in a host_default Bot home workspace when its creator lineage starts at a Provider Bot', async () => {
+    const hostBot = makeBot({
+      id: 'bot-c11-host',
+      name: 'Host Default Bot C11',
+      folderWorkspaceId: 'fw-c11-host',
+      execution: { authMode: 'host_default' }
+    })
+    const asOrcaSessionId = (value: string): OrcaSessionId => {
+      if (!isOrcaSessionId(value)) {
+        throw new Error(`Invalid Orca session ID: ${value}`)
+      }
+      return value
+    }
+    const provSessionId = asOrcaSessionId('00000000-0000-4000-8000-00000000c111')
+    const workerInHostBotHomeId = asOrcaSessionId('00000000-0000-4000-8000-00000000c112')
+    const hostBotOwnChatId = asOrcaSessionId('00000000-0000-4000-8000-00000000c113')
+    const isolatedCreatorId = asOrcaSessionId('00000000-0000-4000-8000-00000000c114')
+    const workerFromIsolatedInHostHomeId = asOrcaSessionId('00000000-0000-4000-8000-00000000c115')
+
+    db.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (
+          id, run_id, task_id, contract_version, status, failure_count, depth,
+          assignee_orca_session_id, creator_orca_session_id, dispatched_at
+        ) VALUES (?, 'run_legacy_local', ?, 1, 'dispatched', 0, 1, ?, ?, datetime('now'))`
+      )
+      .run('disp-c11-from-prov', 'task-c11-1', workerInHostBotHomeId, provSessionId)
+    db.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (
+          id, run_id, task_id, contract_version, status, failure_count, depth,
+          assignee_orca_session_id, creator_orca_session_id, dispatched_at
+        ) VALUES (?, 'run_legacy_local', ?, 1, 'dispatched', 0, 1, ?, ?, datetime('now'))`
+      )
+      .run(
+        'disp-c11-from-isolated',
+        'task-c11-2',
+        workerFromIsolatedInHostHomeId,
+        isolatedCreatorId
+      )
+
+    const hostBotWorkspace = folderWorkspaceKey(hostBot.folderWorkspaceId)
+    const makePartialRecord = (
+      sessionId: OrcaSessionId,
+      workspaceId: string,
+      accountHomePath: string
+    ): AgentSessionRecord =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal record fixture containing all fields read by the worker-start gate.
+      ({
+        sessionId,
+        provider: 'claude',
+        location: { executionHostId: 'local', workspaceId },
+        accountHome: agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, accountHomePath)
+      }) as unknown as AgentSessionRecord
+
+    const records = new Map<string, AgentSessionRecord>([
+      [
+        provSessionId,
+        makePartialRecord(
+          provSessionId,
+          folderWorkspaceKey(providerBot.folderWorkspaceId),
+          '/Users/example/.claude'
+        )
+      ],
+      [
+        workerInHostBotHomeId,
+        makePartialRecord(workerInHostBotHomeId, hostBotWorkspace, '/Users/example/.claude')
+      ],
+      [
+        hostBotOwnChatId,
+        makePartialRecord(hostBotOwnChatId, hostBotWorkspace, '/Users/example/.claude')
+      ],
+      [
+        isolatedCreatorId,
+        makePartialRecord(
+          isolatedCreatorId,
+          'wt-former-isolated',
+          join(tempRoot, 'bot-provider-profiles', 'former-bot', 'prov-1', 'ep')
+        )
+      ],
+      [
+        workerFromIsolatedInHostHomeId,
+        makePartialRecord(
+          workerFromIsolatedInHostHomeId,
+          hostBotWorkspace,
+          '/Users/example/.claude'
+        )
+      ]
+    ])
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal structured host store stub supplying getConversation and listRecords for gate checks.
+    setStructuredAgentSessionHost({
+      deps: {
+        store: {
+          getConversation: (id: string) => records.get(id) ?? null,
+          listRecords: () => [...records.values()]
+        }
+      }
+    } as unknown as StructuredAgentSessionHost)
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime stub for resolveWorkerStartWithBotProviderGate.
+    const runtime = {
+      bots: { list: () => [providerBot, hostBot] },
+      getOrchestrationDb: () => db,
+      getTerminalPaneKey: () => null
+    } as unknown as OrcaRuntimeService
+
+    const sessionCaller = (id: OrcaSessionId): OrchestrationSessionCaller => {
+      const address = formatOrcaSessionAddress(id)
+      return {
+        address,
+        terminalHandle: address,
+        paneKey: null,
+        orcaSessionId: id,
+        sessionId: id,
+        workspaceId: hostBotWorkspace
+      }
+    }
+
+    // Worker in host_default Bot home whose creator is a Provider Bot must be refused.
+    await expect(
+      resolveWorkerStartWithBotProviderGate({
+        runtime,
+        from: formatOrcaSessionAddress(workerInHostBotHomeId),
+        callerSession: sessionCaller(workerInHostBotHomeId)
+      })
+    ).rejects.toThrowError(/Provider Bot/)
+
+    // Worker in host_default Bot home whose creator is a previously isolated session must be refused.
+    await expect(
+      resolveWorkerStartWithBotProviderGate({
+        runtime,
+        from: formatOrcaSessionAddress(workerFromIsolatedInHostHomeId),
+        callerSession: sessionCaller(workerFromIsolatedInHostHomeId)
+      })
+    ).rejects.toThrowError(/Provider Bot/)
+
+    // The host_default Bot's own non-worker chat in the same home workspace remains allowed.
+    await expect(
+      resolveWorkerStartWithBotProviderGate({
+        runtime,
+        from: formatOrcaSessionAddress(hostBotOwnChatId),
+        callerSession: sessionCaller(hostBotOwnChatId)
+      })
+    ).resolves.toBeDefined()
   })
 })

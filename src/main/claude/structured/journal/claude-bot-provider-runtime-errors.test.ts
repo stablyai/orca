@@ -310,4 +310,99 @@ describe('Claude Bot provider runtime error classification (M-A10)', () => {
     expect(serialized).not.toContain(fakeKey)
     expect(serialized).toContain('[REDACTED]')
   })
+
+  it('redacts active provider API key from persisted quota usage-limit terminal failure rows', () => {
+    const { sink, appended } = createMemorySink()
+    const fakeKey = 'gw_live_quota_result_secret_112233'
+    const translator = createClaudeJournalTranslator({
+      sink,
+      botProviderId: () => 'prov-quota-secret',
+      botProviderSecrets: () => [fakeKey]
+    })
+
+    // Open a root turn so endedTurnIdentity is set and writeClaudeTerminalFailure persists the usageLimit row.
+    translator.handle({
+      type: 'message',
+      sessionId: 'sess-quota-secret',
+      observedAt: 1000,
+      startsTurn: true,
+      message: {
+        type: 'user',
+        session_id: 'claude-quota-1',
+        uuid: 'u-quota-user-1',
+        parent_tool_use_id: null,
+        message: {
+          role: 'user',
+          content: [{ type: 'text', text: 'hello' }]
+        }
+      }
+    })
+
+    translator.handle({
+      type: 'message',
+      sessionId: 'sess-quota-secret',
+      observedAt: 1100,
+      message: {
+        type: 'result',
+        subtype: 'error_during_execution',
+        is_error: true,
+        session_id: 'claude-quota-1',
+        user_message_uuid: 'u-quota-user-1',
+        api_error_status: 429,
+        result: `All available accounts have exhausted a shared session or weekly usage limit for key ${fakeKey}; earliest reset at 2026-12-06T00:00:00Z`
+      }
+    })
+
+    const warningRows = appended.filter(
+      (entry) => entry.body.kind === 'status' && entry.body.tone === 'warning'
+    )
+    expect(warningRows.length).toBeGreaterThan(0)
+    const serialized = JSON.stringify(appended)
+    expect(serialized).not.toContain(fakeKey)
+    expect(serialized).toContain('[REDACTED]')
+  })
+
+  it('redacts active provider API key from unmodeled content types in providerFrame.kind and fallback status text', () => {
+    const { sink, appended } = createMemorySink()
+    const fakeKey = 'gw_live_unmodeled_kind_secret_445566'
+    const translator = createClaudeJournalTranslator({
+      sink,
+      botProviderId: () => 'prov-kind-secret',
+      botProviderSecrets: () => [fakeKey]
+    })
+
+    translator.handle({
+      type: 'message',
+      sessionId: 'sess-kind-secret',
+      observedAt: 1000,
+      startsTurn: true,
+      message: {
+        type: 'assistant',
+        session_id: 'claude-kind-1',
+        uuid: 'u-kind-1',
+        message: {
+          role: 'assistant',
+          content: [
+            {
+              type: `vendor_chunk_${fakeKey}`,
+              opaque: `token=${fakeKey}`
+            }
+          ]
+        }
+      }
+    })
+
+    // Also cover a raw provider-frame without explicit display text (where status text embeds providerFrame.kind).
+    translator.handle({
+      type: 'provider-frame',
+      sessionId: 'sess-kind-secret',
+      kind: `message:custom:${fakeKey}`,
+      payload: { code: 'unhandled' }
+    })
+
+    expect(appended.length).toBeGreaterThanOrEqual(2)
+    const serialized = JSON.stringify(appended)
+    expect(serialized).not.toContain(fakeKey)
+    expect(serialized).toContain('[REDACTED]')
+  })
 })

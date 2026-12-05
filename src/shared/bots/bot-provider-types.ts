@@ -53,8 +53,13 @@ export function validateProviderBaseUrl(rawUrl: string): ProviderBaseUrlValidati
       reason: 'Remote provider endpoints must use HTTPS; HTTP is only allowed for localhost.'
     }
   }
-  const normalizedPath = parsed.pathname.replace(/\/+$/, '')
+  const normalizedPath = parsed.pathname.replace(/\/+$/, '').replace(/\/v1$/, '')
   return { ok: true, normalizedUrl: `${parsed.origin}${normalizedPath}` }
+}
+
+/** Shared Anthropic Messages endpoint URL matching Anthropic SDK's `${ANTHROPIC_BASE_URL}/v1/messages`. */
+export function buildProviderMessagesEndpoint(normalizedBaseUrl: string): string {
+  return `${normalizedBaseUrl}/v1/messages`
 }
 
 const ProviderBaseUrlSchema = lazyZodSchema(() =>

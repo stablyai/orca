@@ -241,9 +241,8 @@ export async function assertWorkerStartAllowedForBotProvider(args: {
       if (coordinatorPreviouslyIsolated) {
         refuse(`发起会话 ${coordinatorLabel} 曾绑定隔离 Provider 配置`)
       }
-      return
     }
-    if (coordinatorPreviouslyIsolated) {
+    if (!coordinatorBot && coordinatorPreviouslyIsolated) {
       refuse(`发起会话 ${coordinatorLabel} 曾绑定隔离 Provider 配置，但无法确认所属 Bot`)
     }
     const lineage = createOrchestrationWorkerLineageLookup({
@@ -278,7 +277,7 @@ export async function assertWorkerStartAllowedForBotProvider(args: {
         refuse(`无法解析发起会话 "${lineage.creatorSessionId}" 的归属工作区`)
       }
     }
-    if (!coordinatorWorkspaceId) {
+    if (!coordinatorBot && !coordinatorWorkspaceId) {
       refuse(`无法确认发起会话 ${coordinatorLabel} 的归属工作区`)
     }
     return
