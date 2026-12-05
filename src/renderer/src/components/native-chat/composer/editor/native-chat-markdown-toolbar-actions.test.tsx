@@ -38,6 +38,30 @@ it('keeps a picked skill and its path when formatting the line around it', () =>
   ])
 })
 
+it('deletes the row asked for when two rows hold the same skill name', () => {
+  const inputRef = createRef<NativeChatComposerInput>()
+  render(
+    <NativeChatPromptEditor
+      scopeKey="markdown-toolbar-rows"
+      inputRef={inputRef}
+      initialValue={'| h |\n| --- |\n| |\n| |'}
+      disabled={false}
+      placeholder="Message"
+      onChange={noop}
+      onSelect={noop}
+    />
+  )
+  const input = inputRef.current!
+  act(() => input.insertSkill!(20, 20, '/review', '/second/SKILL.md'))
+  act(() => input.insertSkill!(16, 16, '/review', '/first/SKILL.md'))
+  act(() => input.setSelectionRange(16, 16))
+  act(() => applyMarkdownCommand(input, 'tableDeleteRow'))
+
+  expect(
+    promptSkillRefs(readNativeChatDraftDocument('markdown-toolbar-rows', input.value))
+  ).toEqual([{ name: 'review', path: '/second/SKILL.md' }])
+})
+
 it('clears the formatting around a bot mention, which is a link in the text', () => {
   const inputRef = createRef<NativeChatComposerInput>()
   render(

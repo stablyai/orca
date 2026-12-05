@@ -136,14 +136,31 @@ function linkEdit(text: string, start: number, end: number): MarkdownFormatEdit 
     const label = 'text'
     return edit(start, end, `[${label}](${LINK_TARGET})`, start + 1, start + 1 + label.length)
   }
-  const targetStart = start + selected.length + 3
+  const label = linkLabel(selected)
+  const targetStart = start + label.length + 3
   return edit(
     start,
     end,
-    `[${selected}](${LINK_TARGET})`,
+    `[${label}](${LINK_TARGET})`,
     targetStart,
     targetStart + LINK_TARGET.length
   )
+}
+
+/** A bracket without a partner would end the label early, so it is escaped; pairs stay. */
+function linkLabel(text: string): string {
+  const open: number[] = []
+  const unmatched = new Set<number>()
+  // An escaped character is consumed with its backslash, so it opens and closes nothing.
+  for (const match of text.matchAll(/\\[\s\S]|[[\]]/g)) {
+    if (match[0] === '[') {
+      open.push(match.index)
+    } else if (match[0] === ']' && open.pop() === undefined) {
+      unmatched.add(match.index)
+    }
+  }
+  const lone = new Set([...unmatched, ...open])
+  return text.replace(/[[\]]/g, (bracket, at: number) => (lone.has(at) ? `\\${bracket}` : bracket))
 }
 
 function codeBlockEdit(text: string, start: number, end: number): MarkdownFormatEdit {

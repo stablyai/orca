@@ -2,6 +2,10 @@ import {
   renderTableRow,
   splitTableCells
 } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-tables'
+import {
+  applyMarkdownTextEdit,
+  type MarkdownTextChange
+} from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import { markdownNodes } from './markdown/native-chat-composer-markdown-syntax'
 import type { MarkdownFormatEdit } from './native-chat-markdown-format'
 
@@ -19,11 +23,18 @@ type Row = { prefix: string; body: string }
 
 type Table = { first: number; rows: Row[] }
 
-type RowPlan = { rows: Row[]; caretLine: number }
+/** `removed` lists, per row, what a column takes with it; `dropped` is a row that goes whole. */
+type RowPlan = {
+  rows: Row[]
+  caretLine: number
+  removed?: MarkdownTextChange[][]
+  dropped?: number
+}
 
 // The delimiter row, under the header.
 const SEPARATOR = 1
 const CONTINUATION_PREFIX = /^[ \t>]*/
+const NO_SELECTION = { start: 0, end: 0 }
 
 /** The table holding line `caret`, as the parser bounds it. */
 function tableAt(text: string, lines: readonly string[], caret: number): Table | null {
@@ -75,7 +86,7 @@ function planRowDelete(table: Table, caret: number): RowPlan | null {
     return null
   }
   const rows = table.rows.filter((_, index) => index !== caret)
-  return { rows, caretLine: Math.min(caret, rows.length - 1) }
+  return { rows, caretLine: Math.min(caret, rows.length - 1), dropped: caret }
 }
 
 function planColumnInsert(
@@ -99,12 +110,47 @@ function planColumnDelete(table: Table, caretLine: number, caretCell: number): R
     return null
   }
   const column = Math.min(caretCell, columns - 1)
-  // A row too short to reach the column keeps every cell it has.
-  const rows = table.rows.map(({ prefix, body }) => ({
+  const removed = table.rows.map(({ body }) => cellRemoval(body, column))
+  const rows = table.rows.map(({ prefix, body }, index) => ({
     prefix,
-    body: renderTableRow(splitTableCells(body).filter((_, index) => index !== column))
+    body: applyMarkdownTextEdit(body, { changes: removed[index], selection: NO_SELECTION })
   }))
-  return { rows, caretLine }
+  return { rows, caretLine, removed }
+}
+
+/** Where each cell's text sits in a row, as `splitTableCells` splits it. */
+function cellRanges(body: string): { from: number; to: number }[] {
+  // An escaped character is consumed with its backslash, so `\|` splits nothing.
+  const pipes = [...body.matchAll(/\\[\s\S]|\|/g)].filter((m) => m[0] === '|').map((m) => m.index)
+  const first = body.trimStart().startsWith('|') ? pipes.shift()! : -1
+  const edges = [first, ...pipes, body.length]
+  const ranges = edges.slice(1).map((end, index) => {
+    const cell = body.slice(edges[index] + 1, end)
+    const from = edges[index] + 1 + cell.length - cell.trimStart().length
+    return { from, to: from + cell.trim().length }
+  })
+  // A closing pipe leaves nothing after it, which is not a cell.
+  const closed = ranges.length > 1 && body.slice(edges.at(-2)! + 1).trim() === ''
+  return closed ? ranges.slice(0, -1) : ranges
+}
+
+/** The changes taking one column out of a row, without touching the text of the cells that stay. */
+function cellRemoval(body: string, column: number): MarkdownTextChange[] {
+  const ranges = cellRanges(body)
+  // A row too short to reach the column keeps every cell it has.
+  if (column >= ranges.length) {
+    return []
+  }
+  const kept = ranges.filter((_, index) => index !== column)
+  if (kept.length === 0) {
+    return [{ from: 0, to: body.length, text: renderTableRow(['']) }]
+  }
+  const gaps = [
+    { from: 0, to: kept[0].from, text: '| ' },
+    ...kept.slice(1).map((cell, index) => ({ from: kept[index].to, to: cell.from, text: ' | ' })),
+    { from: kept.at(-1)!.to, to: body.length, text: ' |' }
+  ]
+  return gaps.filter(({ from, to, text }) => body.slice(from, to) !== text)
 }
 
 function planFor(
@@ -175,6 +221,24 @@ export function tableEdit(
     to: blockEnd,
     insert: next.join('\n'),
     selectionStart: caretAt,
-    selectionEnd: caretAt
+    selectionEnd: caretAt,
+    changes: removalChanges(lines, table, plan)
   }
+}
+
+/** A deleted row or column as changes to the whole text; undefined for an operation that adds. */
+function removalChanges(
+  lines: readonly string[],
+  table: Table,
+  plan: RowPlan
+): MarkdownTextChange[] | undefined {
+  if (plan.dropped !== undefined) {
+    // The row goes with the newline before it; the header above always has one to give.
+    const from = lineOffset(lines, table.first + plan.dropped) - 1
+    return [{ from, to: from + 1 + lines[table.first + plan.dropped].length, text: '' }]
+  }
+  return plan.removed?.flatMap((changes, index) => {
+    const body = lineOffset(lines, table.first + index) + table.rows[index].prefix.length
+    return changes.map(({ from, to, text }) => ({ from: body + from, to: body + to, text }))
+  })
 }

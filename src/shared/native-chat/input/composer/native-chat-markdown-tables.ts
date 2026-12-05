@@ -9,9 +9,10 @@ import {
 
 const DELIMITER_CELL = /^:?-+:?$/
 const OUTER_ROW = /^[ \t]*\|.*\|[ \t]*$/
-// A quote, a heading, a rule or HTML ends a table, as a blank line, a list item and a fence do.
-const OTHER_BLOCK =
-  /^ {0,3}(?:>|#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$|<(?:[!?]|\/?[a-z][a-z0-9-]*(?:[\s/>]|$)))/i
+// A quote, a heading or a rule ends a table, as a blank line, a list item, HTML and a fence do.
+const OTHER_BLOCK = /^ {0,3}(?:>|#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/
+// A tag or comment, not an `<https://…>` address.
+const HTML_LINE = /^ {0,3}<(?:[!?]|\/?[a-z][a-z0-9-]*(?:[\s/>]|$))/i
 
 /** Cell texts of a row, without the outer pipes; a pipe after an odd run of backslashes is text. */
 export function splitTableCells(line: string): string[] {
@@ -74,11 +75,25 @@ function rowsAbove(text: string, start: number): string[] {
   return rows
 }
 
+/** HTML runs to the next blank line, so a table's shape inside it is only HTML. */
+function inHtml(text: string, line: { start: number; text: string }): boolean {
+  const code = fencedLineStarts(text.slice(0, line.start))
+  for (let at = line; at.text.trim() !== ''; at = lineAt(text, at.start - 1)) {
+    if (!code.has(at.start) && HTML_LINE.test(at.text)) {
+      return true
+    }
+    if (at.start === 0) {
+      break
+    }
+  }
+  return false
+}
+
 /** Shift+Enter at the end of a table line: an empty row with the caret in its first cell, preceded
  *  by the separator row when the line is a header that has none. Null leaves a plain newline. */
 export function tableLineBreak(text: string, caret: number) {
   const line = lineAt(text, caret)
-  if (text.slice(caret, line.end).trim() !== '' || !canBeRow(line.text)) {
+  if (text.slice(caret, line.end).trim() !== '' || !canBeRow(line.text) || inHtml(text, line)) {
     return null
   }
   const above = rowsAbove(text, line.start)

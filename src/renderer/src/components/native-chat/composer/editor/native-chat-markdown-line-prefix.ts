@@ -1,3 +1,9 @@
+import type { MarkdownTextChange } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import {
+  columns,
+  leadingSpace
+} from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
+
 /** Replaces text in [from, to) with `insert`, then selects [selectionStart, selectionEnd). */
 export type MarkdownFormatEdit = {
   from: number
@@ -5,6 +11,8 @@ export type MarkdownFormatEdit = {
   insert: string
   selectionStart: number
   selectionEnd: number
+  /** The same edit as exact changes, for one that removes text which may repeat. */
+  changes?: MarkdownTextChange[]
 }
 
 export type LinePrefixCommand = 'bulletList' | 'numberedList' | 'taskList' | 'quote'
@@ -62,7 +70,7 @@ export function transformLines(
 function nextNumber(above: readonly string[], indent: number): number {
   for (let at = above.length - 1; at >= 0; at--) {
     const line = above[at]
-    const width = line.length - line.trimStart().length
+    const width = columns(leadingSpace(line))
     if (line.trim() === '' || width > indent) {
       continue
     }
@@ -111,9 +119,10 @@ function nester() {
 }
 
 /** The column the text of the line's list marker starts at, or null without one. */
-function contentColumn(line: string, indent: number): number | null {
-  const marker = NEST_MARKER.exec(line.slice(indent))
-  return marker ? indent + marker[0].length : null
+function contentColumn(line: string): number | null {
+  const space = leadingSpace(line)
+  const marker = NEST_MARKER.exec(line.slice(space.length))
+  return marker ? columns(space) + marker[0].length : null
 }
 
 /** The new lines for the selection, then for the unselected lines nested under it that must move. */
@@ -132,21 +141,20 @@ function addLinePrefix(
     if (command === 'quote') {
       return `${indent}${LINE_MARKERS.quote}${rest}`
     }
-    const marker = command === 'numberedList' ? number(indent.length) : LINE_MARKERS[command]
-    const moved = nest.indent(indent.length)
+    // Nesting goes by columns, as markdown counts a tab.
+    const column = columns(indent)
+    const marker = command === 'numberedList' ? number(column) : LINE_MARKERS[command]
+    const moved = nest.indent(column)
     // A task's checkbox is its text; only the bullet sets where nested items go.
     const width = command === 'numberedList' ? marker.length : LINE_MARKERS.bulletList.length
-    nest.push({
-      indent: indent.length,
-      content: contentColumn(line, indent.length),
-      movedContent: moved + width
-    })
+    nest.push({ indent: column, content: contentColumn(line), movedContent: moved + width })
     return `${' '.repeat(moved)}${marker}${rest}`
   })
   const moved: string[] = []
   let changed = 0
   for (const line of below) {
-    const indent = line.length - line.trimStart().length
+    const space = leadingSpace(line)
+    const indent = columns(space)
     const root = nest.top()
     if (line.trim() !== '' && (root === undefined || indent <= root)) {
       break
@@ -156,11 +164,11 @@ function addLinePrefix(
       continue
     }
     const to = nest.indent(indent)
-    const content = contentColumn(line, indent)
+    const content = contentColumn(line)
     if (content !== null) {
       nest.push({ indent, content, movedContent: to + content - indent })
     }
-    moved.push(`${' '.repeat(to)}${line.slice(indent)}`)
+    moved.push(`${' '.repeat(to)}${line.slice(space.length)}`)
     changed = to === indent ? changed : moved.length
   }
   return { selected, moved: moved.slice(0, changed) }

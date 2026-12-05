@@ -3,10 +3,15 @@ import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/inpu
 import type { MarkdownFormatEdit } from './native-chat-markdown-line-prefix'
 
 // Markers are tokens of their own, so adding one beside a word never rewrites the word.
-const TOKENS = /\n|[^\S\n]+|[*~`[\]()|#>]|[^\s*~`[\]()|#>]+/g
+const TOKENS = /\n|[^\S\n]+|[*~`[\]()|#>\\]|[^\s*~`[\]()|#>\\]+/g
 
 /** The smallest text changes that make `edit`, so what it leaves alone, pills included, stays put. */
 export function markdownTextEdit(text: string, edit: MarkdownFormatEdit): MarkdownTextEdit {
+  const selection = { start: edit.selectionStart, end: edit.selectionEnd }
+  // A removal says which text goes: comparing cannot tell two alike rows or cells apart.
+  if (edit.changes) {
+    return { changes: edit.changes, selection }
+  }
   const changes: MarkdownTextEdit['changes'] = []
   const parts = diffArrays(
     text.slice(edit.from, edit.to).match(TOKENS) ?? [],
@@ -32,5 +37,5 @@ export function markdownTextEdit(text: string, edit: MarkdownFormatEdit): Markdo
       open.text += value
     }
   }
-  return { changes, selection: { start: edit.selectionStart, end: edit.selectionEnd } }
+  return { changes, selection }
 }

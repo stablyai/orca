@@ -93,7 +93,7 @@ function indentCode(
 }
 
 // Spaces only: a tab reaches the fourth column, which makes the line indented code.
-const QUOTE_PREFIX = /^ {0,3}(?:>[ \t]?)+/
+const QUOTE_PREFIX = /^ {0,3}>(?:[ \t]{0,3}>)*[ \t]?/
 
 /** Shift+Enter on a quoted line keeps the quote; on an empty quoted line it ends it. */
 function quoteLineBreak(text: string, caret: number): MarkdownTextChange[] | null {

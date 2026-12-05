@@ -33,6 +33,13 @@ function runStarting(text: string, char: string): number {
   return count
 }
 
+/** The run after `end`, less a first marker that a backslash before it makes literal. */
+function runAfter(text: string, end: number, char: string): number {
+  const count = runStarting(text.slice(end), char)
+  const slashes = /\\*$/.exec(text.slice(0, end))![0].length
+  return count > 0 && slashes % 2 === 1 ? count - 1 : count
+}
+
 // Three stars are bold and italic at once; any other run holds only its own style.
 function carries(run: number, marker: string): boolean {
   if (marker === '*') {
@@ -46,7 +53,7 @@ function toggleWrap(text: string, start: number, end: number, marker: string): M
   const char = marker[0]
   if (
     carries(runEnding(text.slice(0, start), char), marker) &&
-    carries(runStarting(text.slice(end), char), marker)
+    carries(runAfter(text, end, char), marker)
   ) {
     return edit(
       start - marker.length,

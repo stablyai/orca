@@ -127,6 +127,22 @@ describe('markdown formatting round trips', () => {
     expect(clear('see `https://example.com`')).toBe('see https://example.com')
   })
 
+  it('reads escapes, tabs and brackets the way markdown does', () => {
+    const run = (
+      text: string,
+      command: 'italic' | 'clearFormatting' | 'numberedList' | 'link',
+      from = 0,
+      to = text.length
+    ) => applyEdit(text, markdownFormatEdit(text, from, to, command))
+    expect(run('*hi\\*', 'italic', 1, 4)).toBe('**hi\\**')
+    // Shows as `a\|b`: the backslash and the pipe are each escaped.
+    expect(run('`a\\|b`', 'clearFormatting')).toBe('a\\\\\\|b')
+    expect(run('**# heading** and __1. one__', 'clearFormatting')).toBe('\\# heading and 1. one')
+    expect(run('> **1. one**', 'clearFormatting')).toBe('> 1\\. one')
+    expect(run('- a\n\t- b\n    - c', 'numberedList')).toBe('1. a\n     1. b\n     2. c')
+    expect(run('a]b [c]', 'link')).toBe('[a\\]b [c]](https://)')
+  })
+
   it('carries a list on from the numbered item above at the same level', () => {
     const below = (text: string) =>
       applyEdit(text, markdownFormatEdit(text, text.length, text.length, 'numberedList'))

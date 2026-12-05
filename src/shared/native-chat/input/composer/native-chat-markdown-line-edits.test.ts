@@ -120,6 +120,7 @@ describe('markdown line edits', () => {
   it('continues a quote, and ends it from an empty quoted line', () => {
     expect(lineBreak('> a|')).toBe('> a\n> |')
     expect(lineBreak('>> a|b')).toBe('>> a\n>> |b')
+    expect(lineBreak('>  > a|')).toBe('>  > a\n>  > |')
     expect(lineBreak('> a\n> |')).toBe('> a\n|')
     expect(lineBreak('>|')).toBe('|')
     expect(lineBreak('|> a')).toBeNull()

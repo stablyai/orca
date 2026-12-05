@@ -46,6 +46,7 @@ describe('Shift+Enter on a markdown table', () => {
     expect(lineBreak('| a |\n^')).toBeNull()
     expect(lineBreak('| a |\n| --- |\n# heading^')).toBeNull()
     expect(lineBreak('| a |\n| --- |\n<div>keep</div>^')).toBeNull()
+    expect(lineBreak('<div>\n| a |\n| --- |\n| b |^')).toBeNull()
     // Four columns of indent make indented code, not a table.
     expect(lineBreak('    | a | b |^')).toBeNull()
     expect(lineBreak('```\n| a |\n```\ntext | x^')).toBeNull()
