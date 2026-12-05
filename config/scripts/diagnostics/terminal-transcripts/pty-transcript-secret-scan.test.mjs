@@ -139,8 +139,8 @@ describe('pty transcript secret scan', () => {
       ['home-directory-user', 'Qz Jane Doe'],
       ['home-directory-user', "Qz O'Neil (Ops)"],
       ['home-directory-user', 'Qz José'],
-      // No separator closes this one, so the prose after it is not part of the name.
-      ['home-directory-user', 'qzrec']
+      // Everything up to the next separator is the component, so no part of it is left readable.
+      ['home-directory-user', 'qzrec is at ']
     ])
     const redacted = redactTranscript(text).text
     expect(redacted).toBe(
@@ -148,7 +148,7 @@ describe('pty transcript secret scan', () => {
         `C:\\Users\\${'x'.repeat(11)}\\AppData`,
         `"cwd": "C:\\\\Users\\\\${'x'.repeat(15)}\\\\repo"`,
         `file:///c:/Users/${'x'.repeat(7)}/repo`,
-        'C:\\Users\\xxxxx is at /tmp/x'
+        `C:\\Users\\${'x'.repeat(12)}/tmp/x`
       ].join('\n')
     )
     expect(redacted).toHaveLength(text.length)
@@ -166,6 +166,79 @@ describe('pty transcript secret scan', () => {
     expect(redacted).toBe('C:\\Users\\xxxxxxx\\AppData whoami: xxxxxxx')
     expect(redacted).toHaveLength(text.length)
     expect(scanTranscriptForSecrets(redacted)).toEqual([])
+  })
+
+  // Each component fails a narrower name rule (a trailing space, `@`, over 64 characters, a character
+  // Windows forbids), which once let a shorter rule claim a prefix and leave the rest readable.
+  const longProfile = `Qz ${'a'.repeat(70)}`
+  const awkwardProfiles = [
+    'Qz Jane Doe ',
+    'qz.jane@corp',
+    'qz.jane@corp.io',
+    longProfile,
+    'Qz:Jane|Doe*',
+    'Qz<Jane>?'
+  ]
+
+  it.each(awkwardProfiles)('redacts the whole Windows profile %j and rescans clean', (profile) => {
+    const text = [
+      `C:\\Users\\${profile}\\AppData`,
+      `"cwd": "C:\\\\Users\\\\${profile}\\\\repo"`,
+      `file:///c:/Users/${profile}/repo`,
+      `x \\\\\\Users\\${profile}\\y`,
+      `x \\home\\${profile}\\y`
+    ].join('\n')
+    const redacted = redactTranscript(text)
+    const name = 'x'.repeat(profile.length)
+    expect(redacted.text).toBe(
+      [
+        `C:\\Users\\${name}\\AppData`,
+        `"cwd": "C:\\\\Users\\\\${name}\\\\repo"`,
+        `file:///c:/Users/${name}/repo`,
+        `x \\\\\\Users\\${name}\\y`,
+        `x \\home\\${name}\\y`
+      ].join('\n')
+    )
+    expect(redacted.text).toHaveLength(text.length)
+    expect(redacted.residual).toEqual([])
+    expect(scanTranscriptForSecrets(redacted.text)).toEqual([])
+  })
+
+  it.each([...awkwardProfiles, 'Qz Jane Doe@x'])(
+    'redacts the whole Windows profile %j when the scanning account knows all or part of it',
+    (profile) => {
+      for (const username of [profile, profile.slice(0, 5), 'qzscanuser']) {
+        mockHost({ username, hostname: 'qzscanhost' })
+        const text = `C:\\Users\\${profile}\\AppData whoami: ${username}`
+        const redacted = redactTranscript(text)
+        // The standalone name gets its own kind's placeholder (an address keeps an email shape).
+        expect(redacted.text.startsWith(`C:\\Users\\${'x'.repeat(profile.length)}\\AppData `)).toBe(
+          true
+        )
+        expect(redacted.text).toHaveLength(text.length)
+        expect(redacted.text).not.toContain(username)
+        expect(redacted.residual).toEqual([])
+        expect(scanTranscriptForSecrets(redacted.text)).toEqual([])
+      }
+    }
+  )
+
+  it('ends a Windows profile that no separator closes at a character Windows forbids', () => {
+    const text = [
+      'PS C:\\Users\\Qz Jane Doe> claude --resume',
+      '"cwd":"C:\\\\Users\\\\Qz Jane","b":"D:\\\\x"',
+      'C:\\Users\\Qz Jane is signed in'
+    ].join('\n')
+    const redacted = redactTranscript(text)
+    expect(redacted.text).toBe(
+      [
+        `PS C:\\Users\\${'x'.repeat(11)}> claude --resume`,
+        `"cwd":"C:\\\\Users\\\\${'x'.repeat(7)}","b":"D:\\\\x"`,
+        `C:\\Users\\${'x'.repeat('Qz Jane is signed in'.length)}`
+      ].join('\n')
+    )
+    expect(redacted.residual).toEqual([])
+    expect(scanTranscriptForSecrets(redacted.text)).toEqual([])
   })
 
   it('keeps approved placeholders stable on a host whose account name is one of them', () => {

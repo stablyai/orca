@@ -13,20 +13,26 @@ const PATH_BOUNDARY = /(?:^|[^\w.~-]|\x1b\[[0-?]*[ -/]*[@-~]|file:\/\/[\w.-]*)/.
 // `/users/` without a drive is usually a URL route, so only a drive or a backslash opens that spelling.
 const WINDOWS_SEPARATOR = String.raw`(?:\\{1,2}|\/)`
 const WINDOWS_USERS = String.raw`(?:[A-Za-z]:${WINDOWS_SEPARATOR}|(?<!\\)\\{1,2})[Uu][Ss][Ee][Rr][Ss]${WINDOWS_SEPARATOR}`
-const UNIX_HOME = String.raw`[\\/](?:Users|home)[\\/]`
+// Any backslash makes it a Windows-style path, so its name follows the Windows rule below.
+const BACKSLASH_HOME = String.raw`(?:\\(?:Users|home)[\\/]|\/(?:Users|home)\\)`
+const UNIX_HOME = String.raw`\/(?:Users|home)\/`
 // A whole-name UUID or an email's local part belongs to those patterns, which own their placeholders.
-const UUID_NAME = String.raw`[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![\w.-])`
+// A Windows profile keeps only the whole-UUID case: an `@` there must not split the component.
+const UUID_HEX = String.raw`[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}`
+const UUID_NAME = String.raw`${UUID_HEX}(?![\w.-])`
 const EMAIL_TAIL = String.raw`[\w.%+-]*@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`
 const HOME_NAME = String.raw`(?!${UUID_NAME})[A-Za-z0-9._-]+(?!${EMAIL_TAIL})`
-// A Windows profile folder may hold spaces and punctuation, so when the next separator closes it the
-// whole component is the span; otherwise `Jane Doe` would leave ` Doe` readable. Windows trims a
-// trailing space, and `@` stays out so an email profile keeps its own redaction. Bounded so a
-// sentence after a profile cannot be swallowed up to some distant slash.
-const WINDOWS_PROFILE_EDGE = String.raw`[^\\/:*?"<>|@\s\x00-\x1f\x7f]`
-const WINDOWS_PROFILE = String.raw`(?!${UUID_NAME}[\\/])${WINDOWS_PROFILE_EDGE}(?:[^\\/:*?"<>|@\x00-\x1f\x7f]{0,62}${WINDOWS_PROFILE_EDGE})?(?=[\\/])`
-// Windows first: UNIX_HOME also matches `\Users\`, and the first alternative to match owns the span.
+// A Windows profile is never claimed in part: any shorter rule would leave the rest of the folder
+// name readable while a rescan saw only the placeholder and passed. When a separator closes it, the
+// span is everything up to that separator whatever it holds (spaces, `@`, any length). Otherwise it
+// is the run of characters legal in a Windows file name, so a prompt's `>` or a closing quote ends it.
+// A `"` or a control character always ends it: Windows forbids both in a name, and a `"` closes the
+// JSON or shell string the path sits in (JSON escapes one inside a string as `\"`, a separator).
+const WINDOWS_COMPONENT_CHAR = String.raw`[^\\/"\x00-\x1f\x7f]`
+const WINDOWS_LEGAL_CHAR = String.raw`[^\\/:*?"<>|\x00-\x1f\x7f]`
+const WINDOWS_PROFILE = String.raw`(?!${UUID_HEX}[\\/])${WINDOWS_COMPONENT_CHAR}+(?=[\\/])|(?!${UUID_HEX}(?!${WINDOWS_LEGAL_CHAR}))${WINDOWS_LEGAL_CHAR}+`
 const HOME_DIRECTORY_USER_RE = new RegExp(
-  String.raw`(?<=${PATH_BOUNDARY}${WINDOWS_USERS})(?:${WINDOWS_PROFILE}|${HOME_NAME})|(?<=${PATH_BOUNDARY}${UNIX_HOME})${HOME_NAME}`,
+  String.raw`(?<=${PATH_BOUNDARY}(?:${WINDOWS_USERS}|${BACKSLASH_HOME}))(?:${WINDOWS_PROFILE})|(?<=${PATH_BOUNDARY}${UNIX_HOME})${HOME_NAME}`,
   'g'
 )
 

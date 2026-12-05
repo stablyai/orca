@@ -2,12 +2,17 @@ import { createHash } from 'node:crypto'
 import { errorMonitor } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { redactTranscript } from '../terminal-transcripts/pty-transcript-secret-scan.mjs'
+import {
+  redactTranscript,
+  scanTranscriptForSecrets
+} from '../terminal-transcripts/pty-transcript-secret-scan.mjs'
 
 const MAX_RECORDS = 32
 const MAX_EVENTS = 256
 const ESC = String.fromCharCode(27)
 const CONTROL_SEQUENCE = new RegExp(`${ESC}(?:\\[[0-?]*[ -/]*[@-~]|[@-_])`, 'g')
+// Reported in place of any text the scrub could not fully clean, so a finding never reaches the report.
+export const WITHHELD_STRESS_TEXT = '[withheld: redaction incomplete]'
 
 export function sanitizeStressText(text) {
   const source = String(text ?? '')
@@ -25,16 +30,21 @@ export function sanitizeStressText(text) {
     controls.push({ sequence, index: scanIndex })
     return ''
   })
-  const firstPass = redactTranscript(scanText).text
-  // A local identity can mask a wider email finding in the first pass.
-  const sanitized = redactTranscript(firstPass).text
+  // redactTranscript already rescans until clean; what it could not clean is withheld, not reported.
+  const { text: sanitized, residual } = redactTranscript(scanText)
+  if (residual.length > 0 || sanitized.length !== scanText.length) {
+    return WITHHELD_STRESS_TEXT
+  }
   let result = ''
   let cursor = 0
   for (const { sequence, index } of controls) {
     result += sanitized.slice(cursor, index) + sequence
     cursor = index
   }
-  return result + sanitized.slice(cursor)
+  result += sanitized.slice(cursor)
+  // Restored escapes can open a match the stripped text lacked (a home folder flush against one), so
+  // verify the exact text the report carries.
+  return scanTranscriptForSecrets(result).length > 0 ? WITHHELD_STRESS_TEXT : result
 }
 
 export function loadedStressInputHashes(addonPath, resolveModule) {
