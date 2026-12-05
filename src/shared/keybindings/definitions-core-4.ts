@@ -57,6 +57,15 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.fixSpelling',
+    title: 'Fix spelling',
+    group: 'Chat',
+    scope: 'chat',
+    searchKeywords: ['shortcut', 'chat', 'spelling', 'spellcheck', 'typo', 'quick fix'],
+    // Same chord as the Quick Fix that shows spelling suggestions in VS Code.
+    defaultBindings: platformBindings(['Mod+Period'])
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',

@@ -4,6 +4,7 @@ import {
   type OrchestrationAgentReference
 } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import type { HTMLAttributes, RefObject } from 'react'
+import type { PromptTextRun } from './native-chat-prompt-document'
 import { linkedSelectionText } from '../../paste/native-chat-pasted-links'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
 import { applyMentionSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
@@ -43,6 +44,10 @@ export type NativeChatComposerInput = Pick<
   stagePastedText?: (token: string) => void
   /** True only for collapsed carets at the first/last visual line, including wraps. */
   isCaretOnVisualEdge?: (edge: 'start' | 'end') => boolean
+  /** The typed text, without pills, as runs starting at their offset in `value`. */
+  textRuns?: () => PromptTextRun[]
+  /** Replaces `from`..`to` with plain text as its own undo step. */
+  replaceText?: (from: number, to: number, text: string) => void
 }
 
 export type NativeChatPromptEditorProps = Omit<

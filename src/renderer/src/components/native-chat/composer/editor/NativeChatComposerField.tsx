@@ -5,6 +5,8 @@ import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
+import { NativeChatSpellingMenu } from '../pickers/NativeChatSpellingMenu'
+import { useNativeChatSpellingFix } from './use-native-chat-spelling-fix'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
 import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
@@ -102,6 +104,16 @@ export function NativeChatComposerField({
       : autocomplete.mode === 'mention'
         ? mentionFiles.files.length
         : 0
+  const spelling = useNativeChatSpellingFix(textareaRef)
+  const listOpen = autocomplete.mode !== 'none' || spelling.fix !== null
+  // One listbox id: the spelling list only opens while no `/` or `@` list is.
+  const activeOption = spelling.fix
+    ? spelling.fix.suggestions.length > 0
+      ? spelling.fix.active
+      : null
+    : optionCount > 0
+      ? Math.min(activeSuggestion, optionCount - 1)
+      : null
   // Value the IME started from, and whether a programmatic clear was dropped on top of it.
   const compositionBaseRef = useRef('')
   const imageRow = useMemo(() => imageAttachments.map(({ id }) => id), [imageAttachments])
@@ -131,8 +143,14 @@ export function NativeChatComposerField({
       ? suggestion
       : undefined
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (imeEnterGesture.ownsKeyDown(event)) {
+      return
+    }
+    // An open `/` or `@` list keeps its keys.
+    if (autocomplete.mode === 'none' && spelling.onKeyDown(event)) {
+      return
+    }
     if (
-      !imeEnterGesture.ownsKeyDown(event) &&
       !acceptNativeChatPromptSuggestion(
         event,
         placeholderSuggestion,
@@ -151,6 +169,7 @@ export function NativeChatComposerField({
     )
   })
   const editorBlur = useLatestHandler(() => {
+    spelling.close()
     const compositionWasActive = imeEnterGesture.isComposing()
     imeEnterGesture.reset()
     if (compositionWasActive) {
@@ -233,6 +252,14 @@ export function NativeChatComposerField({
             onChooseMention={onChooseMentionFile}
             onHoverMention={onHoverMentionOption}
           />
+          {spelling.fix ? (
+            <NativeChatSpellingMenu
+              fix={spelling.fix}
+              listboxId={pickerListboxId}
+              onChoose={spelling.choose}
+              onHover={spelling.setActive}
+            />
+          ) : null}
           <NativeChatComposerNotices
             notices={notices.map((notice) =>
               // A dismissed row takes its focused × with it; the message box gets focus back.
@@ -299,13 +326,12 @@ export function NativeChatComposerField({
                 onCompositionEnd={editorCompositionEnd}
                 onPasteCapture={editorPaste}
                 onSelect={editorSelect}
-                aria-expanded={autocomplete.mode !== 'none'}
-                aria-controls={autocomplete.mode !== 'none' ? pickerListboxId : undefined}
+                onMouseDown={spelling.close}
+                aria-expanded={listOpen}
+                aria-controls={listOpen ? pickerListboxId : undefined}
                 aria-describedby={saveReason ? saveReasonId : undefined}
                 aria-activedescendant={
-                  optionCount > 0
-                    ? `${pickerListboxId}-option-${Math.min(activeSuggestion, optionCount - 1)}`
-                    : undefined
+                  activeOption === null ? undefined : `${pickerListboxId}-option-${activeOption}`
                 }
                 placeholder={
                   launchPrompt

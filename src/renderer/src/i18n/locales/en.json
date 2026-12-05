@@ -23944,6 +23944,9 @@
         "automationCreated": "Automation created",
         "automationUpdated": "Automation updated",
         "waitOver": "Wait over"
+      },
+      "spelling": {
+        "noSuggestions": "No spelling suggestions"
       }
     },
     "tab": {
@@ -27834,7 +27837,8 @@
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
-      "pageSearch": "Search this page"
+      "pageSearch": "Search this page",
+      "chatFixSpelling": "Fix spelling"
     },
     "group": {
       "global": "Global",

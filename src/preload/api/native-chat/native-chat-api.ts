@@ -69,6 +69,11 @@ export type NativeChatReadSessionOptions = {
 export type NativeChatApi = {
   /** Desktop-only appearance snapshot for ordinary chat-created HTML file guests. */
   publishVisualGuestTheme?: (theme: NativeChatVisualTheme) => void
+  /** Desktop-only: the window's spellchecker, the one behind the composer's red underlines. */
+  spelling?: {
+    isMisspelled: (word: string) => boolean
+    suggestions: (word: string) => string[]
+  }
   /** Reads the latest limit turns; the hook-reported transcriptPath takes precedence over ID globbing. */
   readSession: (
     agent: AgentType,
