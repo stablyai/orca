@@ -108,6 +108,7 @@ describe('filterUsableAgentPickerEntries', () => {
       catalogRead: 'unsupported',
       recoveryReason: 'unavailable'
     })
+    expect(missingRecovery[0]?.rows[0]?.executionHostId).toBe('runtime:env-1')
     const afterSwitch = filterUsableAgentPickerEntries(raw, {
       disabled: ['codex'],
       selectedAgent: 'claude',

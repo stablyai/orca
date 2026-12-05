@@ -97,7 +97,6 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
         choices={props.choices}
         disabled={props.disabled}
         emptyMessage={props.emptyMessage}
-        onClose={props.onClose}
         onOpenAgentSettings={props.onOpenAgentSettings}
       />
     )
@@ -323,14 +322,7 @@ function AgentLaunchPickerPane({
       onSearchQueryChange={onSearchQueryChange}
       frame={frame}
       searchSlot={searchSlot}
-      onOpenAgentSettings={
-        onOpenAgentSettings
-          ? () => {
-              onClose()
-              onOpenAgentSettings()
-            }
-          : undefined
-      }
+      onOpenAgentSettings={onOpenAgentSettings}
       search={{
         entries,
         current: agent ? { agent, model: currentModel } : undefined,

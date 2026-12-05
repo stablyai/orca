@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
 import { AgentLaunchPicker } from './AgentLaunchPicker'
 import {
   useAgentMenuObservation,
@@ -98,7 +99,7 @@ describe('AgentLaunchPicker usable harness filtering', () => {
     await waitFor(() => expect(tabLabels()).toEqual(['Claude']))
   })
 
-  it('keeps an ineligible selected agent as a pinned recovery entry until a usable agent is picked', async () => {
+  it('keeps an ineligible selected agent as a pinned recovery entry until a usable agent is picked and suppresses (CLI) trigger tag', async () => {
     const model = settledModel([{ kind: 'chat', agent: 'claude' }], ['claude', 'codex'], ['codex'])
     function Harness() {
       const [agent, setAgent] = useState<TuiAgent>('codex')
@@ -106,17 +107,106 @@ describe('AgentLaunchPicker usable harness filtering', () => {
         <AgentLaunchPicker
           model={model}
           agent={agent}
+          cli
           selectAgentOnTab
           onPick={(next) => setAgent(next)}
         />
       )
     }
     renderWithTooltip(<Harness />)
+    const trigger = document.querySelector<HTMLElement>('[data-agent-launch-picker-trigger]')
+    expect(trigger?.textContent?.trim()).toBe('Codex')
     openPicker()
     await waitFor(() => expect(tabLabels()).toEqual(['Codex', 'Claude']))
     expect(screen.getByText('Codex is disabled in Agent settings.')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Claude' }))
     await waitFor(() => expect(tabLabels()).toEqual(['Claude']))
+    expect(trigger?.textContent?.trim()).toBe('Claude (CLI)')
+  })
+
+  it('shows recovery copy, Agent settings, and hides recovery rows from search in non-local setupDisabled mode', async () => {
+    const model = settledModel(
+      [{ kind: 'chat-unavailable', agent: 'claude', reason: 'not-on-host' }],
+      [],
+      [],
+      'runtime:env-1'
+    )
+    const onOpenSettings = vi.fn()
+    renderWithTooltip(
+      <AgentLaunchPicker
+        model={model}
+        agent="claude"
+        cli
+        setupDisabled
+        onOpenAgentSettings={onOpenSettings}
+        onPick={() => {}}
+      />
+    )
+    const trigger = document.querySelector<HTMLElement>('[data-agent-launch-picker-trigger]')
+    expect(trigger?.textContent?.trim()).toBe('Claude')
+    openPicker()
+    await waitFor(() =>
+      expect(screen.getByText("Claude isn't installed on this host.")).toBeTruthy()
+    )
+    expect(screen.getByRole('menuitem', { name: 'Agent settings…' })).toBeTruthy()
+    const input = screen.getByPlaceholderText('Search agents…')
+    fireEvent.change(input, { target: { value: 'claude' } })
+    await waitFor(() => expect(screen.getByText('No agents match your search.')).toBeTruthy())
+    expect(screen.queryByText("Claude isn't installed on this host.")).toBeNull()
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Agent settings…' }))
+    expect(onOpenSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes AgentSessionContinuationDialog when opening Agent settings from the empty picker', async () => {
+    const worktree = makeWorktree({
+      id: `${TEST_REPO.id}::/handoff`,
+      repoId: TEST_REPO.id,
+      hostId: 'local'
+    })
+    const openSettingsPage = vi.fn()
+    const openSettingsTarget = vi.fn()
+    useAppStore.setState({
+      repos: [TEST_REPO],
+      worktreesByRepo: { [TEST_REPO.id]: [worktree] },
+      settings: {
+        ...getDefaultSettings('/synthetic'),
+        agentDefaultSurface: 'chat',
+        nativeChatProviders: {},
+        disabledTuiAgents: ['claude']
+      },
+      ensureDetectedAgents: async () => ['claude'],
+      openSettingsPage,
+      openSettingsTarget
+    })
+    useAppStore.setState({ detectedAgentIds: ['claude'] })
+    const onOpenChange = vi.fn()
+    renderWithTooltip(
+      <AgentSessionContinuationDialog
+        open
+        onOpenChange={onOpenChange}
+        request={{
+          worktreeId: worktree.id,
+          workspacePath: worktree.path,
+          launchSource: 'sidebar',
+          source: {
+            sourceAgent: 'claude',
+            sourceTitle: 'Test chat',
+            capturedText: 'hello'
+          }
+        }}
+      />
+    )
+    await waitFor(() =>
+      expect(
+        document.querySelector<HTMLButtonElement>('[data-agent-launch-picker-trigger]')?.disabled
+      ).toBe(false)
+    )
+    openPicker()
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Agent settings…' }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(openSettingsTarget).toHaveBeenCalledWith({ pane: 'agents', repoId: null })
+    expect(openSettingsPage).toHaveBeenCalledTimes(1)
   })
 
   it('renders a concise empty state with Blank Terminal and Agent settings when 0 usable agents exist', async () => {

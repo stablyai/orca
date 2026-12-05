@@ -315,6 +315,12 @@ export function AgentSessionContinuationDialog({
             agent={selectedAgent}
             cli={selection.cli}
             value={currentPick?.draft}
+            onOpenAgentSettings={() => {
+              onOpenChange(false)
+              const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
+              openSettingsTarget({ pane: 'agents', repoId: null })
+              openSettingsPage()
+            }}
             onPick={(agent, draft, entry) =>
               setPick({ request, agent, surface: draft?.surface, draft, entry })
             }

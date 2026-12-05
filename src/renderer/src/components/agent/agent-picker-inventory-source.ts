@@ -12,6 +12,8 @@ import {
   filterUsableAgentPickerEntries,
   type AgentPickerEntry
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { agentMenuRowReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-model'
 
 /**
@@ -74,6 +76,23 @@ export type AgentPickerAcquisitionReads = {
   refreshOnInvalidation?: (entry: AgentPickerEntry) => boolean
   subscribeInvalidation?: (listener: () => void) => () => void
   support: (entry: AgentPickerEntry) => Promise<AgentPickerEntry['structured'] | undefined>
+}
+
+export function observesAgentPickerHostCatalog(
+  model: NewTabAgentMenuModel,
+  usableOnly: boolean,
+  disabledTuiAgents: Iterable<unknown> | null | undefined,
+  refreshOnInvalidation: (row: { agent: TuiAgent }) => boolean
+): boolean {
+  return (
+    model.state === 'settled' &&
+    model.rows.some(
+      (row) =>
+        (!usableOnly ||
+          (agentMenuRowReady(row) && isTuiAgentEnabled(row.agent, disabledTuiAgents))) &&
+        refreshOnInvalidation(row)
+    )
+  )
 }
 
 export function buildAgentPickerInventoryEntries(args: {

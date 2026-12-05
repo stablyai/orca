@@ -249,17 +249,15 @@ export const AgentLaunchPicker = memo(
       return agentLaunchSetupSummary(entry, parsed, pickedModel, defaultModelLabel).join(' · ')
     }, [entry, summaryKey, pickedModel, defaultModelLabel])
     const surface =
-      entry &&
-      entry.surfaces.length > 0 &&
-      !setupDisabled &&
-      !selectAgentOnTab &&
-      !entry.textGeneration
-        ? cli
-          ? 'terminal'
-          : (draft?.surface ?? entry.defaultSurface)
-        : cli
-          ? 'terminal'
-          : undefined
+      entry && entry.surfaces.length === 0
+        ? undefined
+        : entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
+          ? cli
+            ? 'terminal'
+            : (draft?.surface ?? entry.defaultSurface)
+          : cli
+            ? 'terminal'
+            : undefined
     const selectLabel = t('agentPicker.select', 'Select agent')
     const agentLabel = agent
       ? surface === 'terminal'
@@ -390,6 +388,7 @@ export const AgentLaunchPicker = memo(
                 onSelectAgent={selectAgent}
                 defaultAgent={defaultAgent}
                 onSetDefault={onSetDefault}
+                onOpenAgentSettings={handleOpenAgentSettings}
                 runLaunch={runLaunch}
               />
             ) : (

@@ -253,9 +253,22 @@ export function filterUsableAgentPickerEntries(
   const existing = entries.find((entry) => entry.agent === selected)
   const disabled = !isTuiAgentEnabled(selected, options.disabled)
   const executionHostId = existing?.rows[0]?.executionHostId ?? options.executionHostId
+  const recoveryRows = existing?.rows.length
+    ? existing.rows.map((row) =>
+        row.executionHostId || !executionHostId ? row : { ...row, executionHostId }
+      )
+    : [
+        {
+          kind: 'chat-unavailable' as const,
+          agent: selected,
+          reason: 'not-installed' as const,
+          ...(executionHostId ? { executionHostId } : {})
+        }
+      ]
   const recovery: AgentPickerEntry = existing
     ? {
         ...existing,
+        rows: recoveryRows,
         surfaces: [],
         catalog: { origin: 'unknown' },
         catalogRead: 'unsupported',
@@ -264,14 +277,7 @@ export function filterUsableAgentPickerEntries(
     : {
         agent: selected,
         label: options.label(selected),
-        rows: [
-          {
-            kind: 'chat-unavailable',
-            agent: selected,
-            reason: 'not-installed',
-            ...(executionHostId ? { executionHostId } : {})
-          }
-        ],
+        rows: recoveryRows,
         surfaces: [],
         defaultSurface: 'terminal',
         terminal: {},

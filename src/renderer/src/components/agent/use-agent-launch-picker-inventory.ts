@@ -4,6 +4,7 @@ import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-cata
 import {
   buildAgentPickerInventoryEntries,
   createAgentPickerInventorySource,
+  observesAgentPickerHostCatalog,
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
 } from './agent-picker-inventory-source'
@@ -44,7 +45,6 @@ import {
 } from './agent-launch-picker-acquisition'
 import type { AgentPickerDefaultSettings } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import { agentMenuRowReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 
 export type AgentLaunchPickerInventoryOptions = {
   /** Keep only harnesses enabled in settings and ready on the target host. */
@@ -173,11 +173,12 @@ export function useAgentLaunchPickerInventorySource(
   const usableOnly = options?.usableOnly === true
   const disabledTuiAgents = settings?.disabledTuiAgents
   const reads = agentPickerModelCatalogReads({ target, worktree: selector, cliDiscoveryRuntime })
-  const observesHostCatalog =
-    model.state === 'settled' &&
-    model.rows.some(
-      (row) => (!usableOnly || agentMenuRowReady(row)) && reads.refreshOnInvalidation(row)
-    )
+  const observesHostCatalog = observesAgentPickerHostCatalog(
+    model,
+    usableOnly,
+    disabledTuiAgents,
+    reads.refreshOnInvalidation
+  )
   const key = useMemo(
     () =>
       fingerprintString(

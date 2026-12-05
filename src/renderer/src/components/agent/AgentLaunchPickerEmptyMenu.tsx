@@ -10,14 +10,12 @@ export function AgentLaunchPickerEmptyMenu({
   choices,
   disabled,
   emptyMessage,
-  onClose,
   onOpenAgentSettings
 }: {
   blankTerminal?: AgentPickerChoice
   choices?: readonly AgentPickerChoice[]
   disabled?: boolean
   emptyMessage?: string
-  onClose: () => void
   onOpenAgentSettings?: () => void
 }) {
   const t = useTranslate()
@@ -40,14 +38,7 @@ export function AgentLaunchPickerEmptyMenu({
             t('auto.components.tab.bar.QuickLaunchButton.e518f544b1', 'No agents detected')}
         </span>
       </DropdownMenuItem>
-      {onOpenAgentSettings ? (
-        <AgentSettingsMenuItem
-          onSelect={() => {
-            onClose()
-            onOpenAgentSettings()
-          }}
-        />
-      ) : null}
+      {onOpenAgentSettings ? <AgentSettingsMenuItem onSelect={onOpenAgentSettings} /> : null}
     </div>
   )
 }
