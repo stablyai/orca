@@ -1,187 +1,304 @@
-/** Used by both the page overlay and the isolated picker. Keep the methods self-contained for injection. */
-export class BrowserPickerFrameDom {
-  private static isShadowRoot(node: Node | null): node is ShadowRoot {
-    return node?.nodeType === 11 && 'host' in node
-  }
+type FrameBounds = {
+  x: number
+  y: number
+  width: number
+  height: number
+  scaleX: number
+  scaleY: number
+}
+type FrameBoundsCache = Map<Element, FrameBounds | null>
 
-  private static parent(element: Element): Element | null {
-    const slot = element.assignedSlot
-    if (slot?.localName === 'slot') {
-      return slot
-    }
-    const parent = element.parentNode
-    return this.isShadowRoot(parent) ? parent.host : element.parentElement
-  }
-
-  private static isFrame(element: Element): element is HTMLIFrameElement | HTMLFrameElement {
-    return (
-      element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-      (element.localName === 'iframe' || element.localName === 'frame')
-    )
-  }
-
-  static childDocument(element: Element): Document | null {
-    return this.isFrame(element) ? element.contentDocument : null
-  }
-
-  static framesTo(owner: Document, root: Document): Element[] | null {
-    const frames: Element[] = []
-    for (let current = owner; current !== root;) {
-      const frame = current.defaultView?.frameElement
-      if (!frame?.isConnected || this.childDocument(frame) !== current) {
+/** Used by both the page overlay and the isolated picker. Keep this factory self-contained (no class/named-const functions) for injection. */
+function createBrowserPickerFrameDom() {
+  return {
+    isNode(value: unknown): value is Node {
+      return typeof value === 'object' && value !== null && 'nodeType' in value
+    },
+    isElement(value: unknown): value is Element {
+      return this.isNode(value) && value.nodeType === 1
+    },
+    isDocument(value: unknown): value is Document {
+      return this.isNode(value) && value.nodeType === 9
+    },
+    isShadowRoot(value: unknown): value is ShadowRoot {
+      return this.isNode(value) && value.nodeType === 11 && 'host' in value
+    },
+    nativeProp(
+      key: 'ownerDocument' | 'isConnected' | 'parentNode' | 'assignedSlot',
+      target: Node | null
+    ): unknown {
+      try {
+        if (!target) {
+          return undefined
+        }
+        const proto = (key === 'assignedSlot' ? globalThis.Element : globalThis.Node)?.prototype
+        const getter = proto ? Object.getOwnPropertyDescriptor(proto, key)?.get : undefined
+        const value: unknown = getter ? getter.call(target) : undefined
+        return value !== undefined
+          ? value
+          : key === 'assignedSlot'
+            ? this.isElement(target)
+              ? target.assignedSlot
+              : undefined
+            : target[key]
+      } catch {
+        return undefined
+      }
+    },
+    eachSafe<T>(items: Iterable<T>, fn: (item: T) => void): void {
+      for (const item of items) {
+        try {
+          fn(item)
+        } catch {}
+      }
+    },
+    px(a: string, b?: string): number {
+      return Number.parseFloat(a) + (b ? Number.parseFloat(b) : 0)
+    },
+    ownerDocument(node: Node | null): Document | null {
+      const doc = this.nativeProp('ownerDocument', node)
+      return this.isDocument(doc) ? doc : null
+    },
+    isConnected(node: Node | null): boolean {
+      return Boolean(this.nativeProp('isConnected', node))
+    },
+    parentNode(node: Node | null): Node | null {
+      const p = this.nativeProp('parentNode', node)
+      return this.isNode(p) && typeof p.nodeType === 'number' ? p : null
+    },
+    parentElement(node: Node | null): Element | null {
+      const p = this.parentNode(node)
+      return this.isElement(p) ? p : null
+    },
+    shadowRoot(el: Element): ShadowRoot | null {
+      try {
+        return this.isShadowRoot(el.shadowRoot) ? el.shadowRoot : null
+      } catch {
         return null
       }
-      frames.push(frame)
-      current = frame.ownerDocument
-    }
-    return frames
-  }
-
-  private static frameBounds(frame: Element, child: Document) {
-    const view = child.defaultView
-    const outer = frame.ownerDocument.defaultView
-    if (!view?.innerWidth || !view.innerHeight || !outer) {
-      return null
-    }
-    const box = frame.getBoundingClientRect()
-    const style = outer.getComputedStyle(frame)
-    // A bounding rectangle can map translation and positive scale, including CSS zoom.
-    for (let node: Element | null = frame; node; node = this.parent(node)) {
-      const computed = node === frame ? style : outer.getComputedStyle(node)
-      const transform = computed.transform
-      if (transform && transform !== 'none') {
-        const matrix = new DOMMatrixReadOnly(transform)
-        if (!matrix.is2D || matrix.b || matrix.c || matrix.a <= 0 || matrix.d <= 0) {
+    },
+    parent(el: Element): Element | null {
+      const slot = this.nativeProp('assignedSlot', el)
+      const parent = this.isElement(slot) && slot.localName === 'slot' ? slot : this.parentNode(el)
+      const resolved = this.isShadowRoot(parent) ? parent.host : parent
+      return this.isElement(resolved) ? resolved : null
+    },
+    childDocument(element: Element): Document | null {
+      try {
+        const isFrame =
+          element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+          (element.localName === 'iframe' || element.localName === 'frame')
+        const doc = isFrame && 'contentDocument' in element ? element.contentDocument : null
+        return this.isDocument(doc) ? doc : null
+      } catch {
+        return null
+      }
+    },
+    framesTo(owner: Document | null, root: Document): Element[] | null {
+      if (!this.isDocument(owner)) {
+        return null
+      }
+      const frames: Element[] = []
+      const seen = new Set<Document>()
+      try {
+        for (let current: Document | null = owner; current !== root;) {
+          if (!current || seen.has(current)) {
+            return null
+          }
+          seen.add(current)
+          const frame = current.defaultView?.frameElement ?? null
+          if (!frame || !this.isConnected(frame) || this.childDocument(frame) !== current) {
+            return null
+          }
+          frames.push(frame)
+          current = this.ownerDocument(frame)
+        }
+        return frames
+      } catch {
+        return null
+      }
+    },
+    frameBounds(frame: Element, child: Document, cache?: FrameBoundsCache): FrameBounds | null {
+      if (cache?.has(frame)) {
+        return cache.get(frame) ?? null
+      }
+      const bounds = this.measureFrame(frame, child)
+      cache?.set(frame, bounds)
+      return bounds
+    },
+    measureFrame(frame: Element, child: Document): FrameBounds | null {
+      const view = child.defaultView
+      const outer = this.ownerDocument(frame)?.defaultView
+      if (!view?.innerWidth || !view.innerHeight || !outer) {
+        return null
+      }
+      try {
+        const box = frame.getBoundingClientRect()
+        const style = outer.getComputedStyle(frame)
+        // A bounding rectangle can map translation and positive scale, including CSS zoom.
+        const seen = new Set<Element>()
+        for (let node: Element | null = frame; node && !seen.has(node); node = this.parent(node)) {
+          seen.add(node)
+          const computed = node === frame ? style : outer.getComputedStyle(node)
+          const transform = computed.transform
+          if (transform && transform !== 'none') {
+            const m =
+              typeof DOMMatrixReadOnly === 'function' ? new DOMMatrixReadOnly(transform) : null
+            if (!m?.is2D || m.b || m.c || m.a <= 0 || m.d <= 0) {
+              return null
+            }
+          }
+          if (
+            (computed.rotate && computed.rotate !== 'none' && computed.rotate !== '0deg') ||
+            computed.scale?.split(/\s+/).some((v) => Number.parseFloat(v) <= 0) ||
+            (computed.perspective && computed.perspective !== 'none') ||
+            (computed.offsetPath && computed.offsetPath !== 'none')
+          ) {
+            return null
+          }
+        }
+        const left = this.px(style.borderLeftWidth, style.paddingLeft)
+        const right = this.px(style.borderRightWidth, style.paddingRight)
+        const top = this.px(style.borderTopWidth, style.paddingTop)
+        const bottom = this.px(style.borderBottomWidth, style.paddingBottom)
+        const width = this.px(style.width) + (style.boxSizing === 'border-box' ? 0 : left + right)
+        const height = this.px(style.height) + (style.boxSizing === 'border-box' ? 0 : top + bottom)
+        if (!(width > left + right && height > top + bottom && box.width > 0 && box.height > 0)) {
           return null
         }
-      }
-      if (
-        (computed.rotate && computed.rotate !== 'none' && computed.rotate !== '0deg') ||
-        computed.scale?.split(' ').some((value) => Number.parseFloat(value) < 0) ||
-        (computed.perspective && computed.perspective !== 'none') ||
-        (computed.offsetPath && computed.offsetPath !== 'none')
-      ) {
+        const sx = box.width / width
+        const sy = box.height / height
+        const vw = (width - left - right) * sx
+        const vh = (height - top - bottom) * sy
+        return {
+          x: box.x + left * sx,
+          y: box.y + top * sy,
+          width: vw,
+          height: vh,
+          scaleX: vw / view.innerWidth,
+          scaleY: vh / view.innerHeight
+        }
+      } catch {
         return null
       }
-    }
-    const left = Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.paddingLeft)
-    const right = Number.parseFloat(style.borderRightWidth) + Number.parseFloat(style.paddingRight)
-    const top = Number.parseFloat(style.borderTopWidth) + Number.parseFloat(style.paddingTop)
-    const bottom =
-      Number.parseFloat(style.borderBottomWidth) + Number.parseFloat(style.paddingBottom)
-    const borderBox = style.boxSizing === 'border-box'
-    const width = Number.parseFloat(style.width) + (borderBox ? 0 : left + right)
-    const height = Number.parseFloat(style.height) + (borderBox ? 0 : top + bottom)
-    if (!(width > left + right && height > top + bottom && box.width > 0 && box.height > 0)) {
-      return null
-    }
-    const scaleX = box.width / width
-    const scaleY = box.height / height
-    const viewportWidth = (width - left - right) * scaleX
-    const viewportHeight = (height - top - bottom) * scaleY
-    return {
-      x: box.x + left * scaleX,
-      y: box.y + top * scaleY,
-      width: viewportWidth,
-      height: viewportHeight,
-      scaleX: viewportWidth / view.innerWidth,
-      scaleY: viewportHeight / view.innerHeight
-    }
-  }
-
-  static hit(root: Document, x: number, y: number): Element | null {
-    let scope: Document | ShadowRoot = root
-    let last: Element | null = null
-    for (;;) {
-      if (typeof scope.elementFromPoint !== 'function') {
-        return last
-      }
-      const element: Element | null = scope.elementFromPoint(x, y)
-      if (!element || element === last) {
-        return last
-      }
-      if (
-        scope !== root &&
-        (element === element.ownerDocument.body ||
-          element === element.ownerDocument.documentElement)
-      ) {
-        return last
-      }
-      last = element
-      const shadow = element.shadowRoot
-      if (this.isShadowRoot(shadow)) {
-        scope = shadow
-        continue
-      }
-      const child = this.childDocument(element)
-      const bounds = child && this.frameBounds(element, child)
-      if (!child || !bounds) {
-        return last
-      }
-      x = (x - bounds.x) / bounds.scaleX
-      y = (y - bounds.y) / bounds.scaleY
-      scope = child
-    }
-  }
-
-  static rect(element: Element, root: Document): DOMRect | null {
-    if (!element.isConnected) {
-      return null
-    }
-    const frames = this.framesTo(element.ownerDocument, root)
-    if (!frames) {
-      return null
-    }
-    let rect = element.getBoundingClientRect()
-    let child = element.ownerDocument
-    for (const frame of frames) {
-      const bounds = this.frameBounds(frame, child)
-      if (!bounds) {
+    },
+    hit(root: Document, x: number, y: number, boundsCache?: FrameBoundsCache): Element | null {
+      let scope: Document | ShadowRoot = root
+      let last: Element | null = null
+      let backgroundHost: Element | null = null
+      try {
+        for (let depth = 0; depth < 64; depth += 1) {
+          if (typeof scope.elementFromPoint !== 'function') {
+            return last
+          }
+          const element = scope.elementFromPoint(x, y)
+          if (!element || element === last || element === backgroundHost) {
+            return last
+          }
+          backgroundHost = null
+          const doc = this.ownerDocument(element)
+          const shadow = this.shadowRoot(element)
+          if (scope !== root && doc && (element === doc.body || element === doc.documentElement)) {
+            if (!shadow) {
+              return last
+            }
+            backgroundHost = element
+            scope = shadow
+            continue
+          }
+          last = element
+          if (shadow) {
+            scope = shadow
+            continue
+          }
+          const child = this.childDocument(element)
+          const bounds = child && this.frameBounds(element, child, boundsCache)
+          if (!child || !bounds) {
+            return last
+          }
+          x = (x - bounds.x) / bounds.scaleX
+          y = (y - bounds.y) / bounds.scaleY
+          scope = child
+        }
+      } catch {}
+      return last
+    },
+    rect(
+      element: Element,
+      root: Document,
+      clip: 'visible' | 'edge' = 'visible',
+      boundsCache?: FrameBoundsCache
+    ): DOMRect | null {
+      const owner = this.isConnected(element) ? this.ownerDocument(element) : null
+      const frames = this.framesTo(owner, root)
+      if (!frames || !owner) {
         return null
       }
-      const left = Math.max(0, rect.left * bounds.scaleX)
-      const top = Math.max(0, rect.top * bounds.scaleY)
-      const right = Math.min(bounds.width, rect.right * bounds.scaleX)
-      const bottom = Math.min(bounds.height, rect.bottom * bounds.scaleY)
-      if (right <= left || bottom <= top) {
+      try {
+        let rect = element.getBoundingClientRect()
+        let child = owner
+        for (const frame of frames) {
+          const bounds = this.frameBounds(frame, child, boundsCache)
+          const frameOwner = bounds ? this.ownerDocument(frame) : null
+          if (!bounds || !frameOwner) {
+            return null
+          }
+          const left = Math.min(bounds.width, Math.max(0, rect.left * bounds.scaleX))
+          const top = Math.min(bounds.height, Math.max(0, rect.top * bounds.scaleY))
+          const right = Math.max(0, Math.min(bounds.width, rect.right * bounds.scaleX))
+          const bottom = Math.max(0, Math.min(bounds.height, rect.bottom * bounds.scaleY))
+          if (clip === 'visible' && (right <= left || bottom <= top)) {
+            return null
+          }
+          rect = new DOMRect(
+            bounds.x + left,
+            bounds.y + top,
+            Math.max(0, right - left),
+            Math.max(0, bottom - top)
+          )
+          child = frameOwner
+        }
+        return rect
+      } catch {
         return null
       }
-      rect = new DOMRect(bounds.x + left, bounds.y + top, right - left, bottom - top)
-      child = frame.ownerDocument
-    }
-    return rect
-  }
-
-  static observe(element: Element, root: Document, refresh: () => void): () => void {
-    const frames = this.framesTo(element.ownerDocument, root) ?? []
-    const scrollTargets = new Set<EventTarget>()
-    const windows = new Set<Window>()
-    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(refresh) : null
-    for (const node of [element, ...frames]) {
-      resize?.observe(node, { box: 'border-box' })
-      const { defaultView, documentElement } = node.ownerDocument
-      if (defaultView && !windows.has(defaultView)) {
-        windows.add(defaultView)
-        scrollTargets.add(defaultView)
-        resize?.observe(documentElement)
-      }
-      for (let ancestor: Element | null = node; ancestor; ancestor = this.parent(ancestor)) {
-        const parent = ancestor.parentNode
-        if (this.isShadowRoot(parent)) {
-          scrollTargets.add(parent)
+    },
+    observe(element: Element, root: Document, refresh: () => void): () => void {
+      const frames = this.framesTo(this.ownerDocument(element), root) ?? []
+      const scrollTargets = new Set<EventTarget>()
+      const windows = new Set<Window>()
+      const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(refresh) : null
+      for (const node of [element, ...frames]) {
+        this.eachSafe([node], (n) => resize?.observe(n, { box: 'border-box' }))
+        const doc = this.ownerDocument(node)
+        if (doc?.defaultView && !windows.has(doc.defaultView)) {
+          windows.add(doc.defaultView)
+          scrollTargets.add(doc.defaultView)
+          this.eachSafe(doc.documentElement ? [doc.documentElement] : [], (el) =>
+            resize?.observe(el)
+          )
+        }
+        const seen = new Set<Element>()
+        for (let anc: Element | null = node; anc && !seen.has(anc); anc = this.parent(anc)) {
+          seen.add(anc)
+          const parent = this.parentNode(anc)
+          if (this.isShadowRoot(parent)) {
+            scrollTargets.add(parent)
+          }
         }
       }
-    }
-    scrollTargets.forEach((target) => target.addEventListener('scroll', refresh, true))
-    windows.forEach((view) => view.addEventListener('resize', refresh))
-    frames.forEach((frame) => frame.addEventListener('load', refresh))
-    return () => {
-      resize?.disconnect()
-      scrollTargets.forEach((target) => target.removeEventListener('scroll', refresh, true))
-      windows.forEach((view) => view.removeEventListener('resize', refresh))
-      frames.forEach((frame) => frame.removeEventListener('load', refresh))
+      this.eachSafe(scrollTargets, (t) => t.addEventListener('scroll', refresh, true))
+      this.eachSafe(windows, (view) => view.addEventListener('resize', refresh))
+      this.eachSafe(frames, (frame) => frame.addEventListener('load', refresh))
+      return () => {
+        this.eachSafe(resize ? [resize] : [], (r) => r.disconnect())
+        this.eachSafe(scrollTargets, (t) => t.removeEventListener('scroll', refresh, true))
+        this.eachSafe(windows, (view) => view.removeEventListener('resize', refresh))
+        this.eachSafe(frames, (frame) => frame.removeEventListener('load', refresh))
+      }
     }
   }
 }
 
-export const BROWSER_PICKER_FRAME_DOM_SCRIPT = `const pickerFrameDom = (${BrowserPickerFrameDom.toString()});\n`
+export const BrowserPickerFrameDom = createBrowserPickerFrameDom()
+export const BROWSER_PICKER_FRAME_DOM_SCRIPT = `const pickerFrameDom = (${createBrowserPickerFrameDom.toString()})();\n`

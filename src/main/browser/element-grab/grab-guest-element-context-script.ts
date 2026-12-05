@@ -1,5 +1,6 @@
 export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSubset(el) {
-    var cs = window.getComputedStyle(el);
+    var doc = pickerFrameDom.ownerDocument(el) || document;
+    var cs = (doc.defaultView || window).getComputedStyle(el);
     var result = {};
     for (var i = 0; i < STYLE_PROPS.length; i++) {
       result[STYLE_PROPS[i]] = cs.getPropertyValue(
@@ -76,10 +77,10 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   function buildSelector(el) {
     var parts = [];
     var current = el;
-    var doc = el.ownerDocument;
+    var doc = pickerFrameDom.ownerDocument(el) || document;
     while (current && current.nodeType === Node.ELEMENT_NODE && current !== doc.body && parts.length < 10) {
       var part = buildSelectorPart(current);
-      var parent = current.parentElement;
+      var parent = pickerFrameDom.parentElement(current);
       if (parent && !isUniqueSelector(doc, parts.concat([part]).reverse().join(' > '))) {
         part += getNthOfTypeSuffix(current);
       }
@@ -96,7 +97,8 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   function buildReadablePath(el) {
     var parts = [];
     var current = el;
-    while (current && current !== el.ownerDocument.documentElement && parts.length < 6) {
+    var root = (pickerFrameDom.ownerDocument(el) || document).documentElement;
+    while (current && current !== root && parts.length < 6) {
       var tag = current.tagName.toLowerCase();
       if (tag === 'html' || tag === 'body') break;
       var label = tag;
@@ -113,7 +115,7 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
         label = '.' + cssEscape(stableClasses[0]);
       }
       parts.unshift(label);
-      current = current.parentElement;
+      current = pickerFrameDom.parentElement(current);
     }
     return clampStr(parts.join(' > '), BUDGET.pathMaxLength);
   }
@@ -121,16 +123,17 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   function buildFullPath(el) {
     var parts = [];
     var current = el;
-    while (current && current.nodeType === Node.ELEMENT_NODE && current !== el.ownerDocument.documentElement && parts.length < 20) {
+    var root = (pickerFrameDom.ownerDocument(el) || document).documentElement;
+    while (current && current.nodeType === Node.ELEMENT_NODE && current !== root && parts.length < 20) {
       parts.unshift(buildSelectorPart(current));
-      current = current.parentElement;
+      current = pickerFrameDom.parentElement(current);
     }
     return clampStr(parts.join(' > '), BUDGET.pathMaxLength);
   }
 
   function getNearbyText(el) {
     var results = [];
-    var parent = el.parentElement;
+    var parent = pickerFrameDom.parentElement(el);
     if (!parent) return results;
 
     function addSiblingText(sibling) {
@@ -171,18 +174,19 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
 
   function getAncestorPath(el) {
     var path = [];
-    var current = el.parentElement;
-    while (current && current !== el.ownerDocument.documentElement && path.length < BUDGET.ancestorPathMaxEntries) {
+    var current = pickerFrameDom.parentElement(el);
+    var root = (pickerFrameDom.ownerDocument(el) || document).documentElement;
+    while (current && current !== root && path.length < BUDGET.ancestorPathMaxEntries) {
       var tag = current.tagName.toLowerCase();
       var role = current.getAttribute('role');
       path.push(role ? tag + '[role=' + role + ']' : tag);
-      current = current.parentElement;
+      current = pickerFrameDom.parentElement(current);
     }
     return path;
   }
 
   function getNearbyElements(el) {
-    var parent = el.parentElement;
+    var parent = pickerFrameDom.parentElement(el);
     if (!parent) return [];
     var result = [];
 

@@ -30,9 +30,10 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
   var currentEl = null;
 ${GRAB_GUEST_LABEL_PLACEMENT_SCRIPT}
 ${GRAB_GUEST_DOM_NAV_SCRIPT}
-  function updateHighlight(el) {
-    var rect = el && el !== el.ownerDocument.documentElement && el !== el.ownerDocument.body
-      ? pickerFrameDom.rect(el, document)
+  function updateHighlight(el, boundsCache) {
+    var doc = el ? pickerFrameDom.ownerDocument(el) : null;
+    var rect = el && doc && el !== doc.documentElement && el !== doc.body
+      ? pickerFrameDom.rect(el, document, 'visible', boundsCache)
       : null;
     if (!rect) {
       highlightBox.style.display = 'none';
@@ -67,12 +68,13 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
 
   var lastPointer = null;
   var hoverMarked = null;
-  function hitAt(x, y) {
+  var hoverFrame = 0;
+  function hitAt(x, y, boundsCache) {
     // Exclude the overlay from hit testing to find the page element underneath.
     var previous = host.style.pointerEvents;
     host.style.pointerEvents = 'none';
     try {
-      return pickerFrameDom.hit(document, x, y);
+      return pickerFrameDom.hit(document, x, y, boundsCache);
     } finally {
       host.style.pointerEvents = previous;
     }
@@ -84,7 +86,8 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
       return;
     }
     if (!lastPointer) return;
-    updateHighlight(hitAt(lastPointer.x, lastPointer.y));
+    var boundsCache = new Map();
+    updateHighlight(hitAt(lastPointer.x, lastPointer.y, boundsCache), boundsCache);
   }
 
   function onPointerMove(e) {
@@ -97,9 +100,13 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
       }
       resetDomNav();
     }
-    var el = hitAt(e.clientX, e.clientY);
-    if (el) {
-      requestAnimationFrame(function() { if (!navActive) updateHighlight(el); });
+    if (!hoverFrame) {
+      hoverFrame = requestAnimationFrame(function() {
+        hoverFrame = 0;
+        if (navActive || !lastPointer) return;
+        var boundsCache = new Map();
+        updateHighlight(hitAt(lastPointer.x, lastPointer.y, boundsCache), boundsCache);
+      });
     }
   }
 
@@ -121,6 +128,10 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
   }
 
   function stopPointerInput() {
+    if (hoverFrame) {
+      cancelAnimationFrame(hoverFrame);
+      hoverFrame = 0;
+    }
     window.removeEventListener('mousemove', onPointerMove, true);
     window.removeEventListener('keydown', onOverlayKeyDown, true);
     PRESS_EVENTS.forEach(function(type) { window.removeEventListener(type, onPress, true); });
@@ -185,7 +196,9 @@ ${GRAB_GUEST_SELECTION_TRACKING_SCRIPT}
       stopTrackingSelection();
       resetDomNav();
       currentEl = null;
-      if (hoverMarked) hoverMarked.removeAttribute(${JSON.stringify(BROWSER_GRAB_HOVER_ATTRIBUTE)});
+      if (hoverMarked) {
+        try { hoverMarked.removeAttribute(${JSON.stringify(BROWSER_GRAB_HOVER_ATTRIBUTE)}); } catch(e) {}
+      }
       hoverMarked = null;
       try { host.remove(); } catch(e) {}
     }

@@ -10,7 +10,7 @@ export const GRAB_GUEST_SELECTION_TRACKING_SCRIPT = `  var selectedAttribute = $
 
   function refreshFrozenHighlight() {
     frozenFrame = 0;
-    if (selectedEl && selectedEl.isConnected) {
+    if (selectedEl && pickerFrameDom.isConnected(selectedEl)) {
       updateHighlight(selectedEl);
     } else {
       highlightBox.style.display = 'none';
@@ -27,10 +27,12 @@ export const GRAB_GUEST_SELECTION_TRACKING_SCRIPT = `  var selectedAttribute = $
     stopWatchingSelection = null;
     if (frozenFrame) cancelAnimationFrame(frozenFrame);
     frozenFrame = 0;
-    if (selectedEl && selectedEl.getAttribute(selectedAttribute) === selectedValue) {
+    if (selectedEl) {
       try {
-        if (previousSelectedValue === null) selectedEl.removeAttribute(selectedAttribute);
-        else selectedEl.setAttribute(selectedAttribute, previousSelectedValue);
+        if (selectedEl.getAttribute(selectedAttribute) === selectedValue) {
+          if (previousSelectedValue === null) selectedEl.removeAttribute(selectedAttribute);
+          else selectedEl.setAttribute(selectedAttribute, previousSelectedValue);
+        }
       } catch(e) {}
     }
     selectedEl = null;

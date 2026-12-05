@@ -92,8 +92,11 @@ ${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
       let found = findMarked(document);
       if (found.length === 0) {
         // The marker is set before the selection reaches this bridge, so one shadow walk per selection suffices.
-        const keep = current && current.isConnected && current.getAttribute(selectedAttribute) === selectionId &&
-          pickerFrameDom.framesTo(current.ownerDocument, document);
+        const keep =
+          current &&
+          pickerFrameDom.isConnected(current) &&
+          current.getAttribute(selectedAttribute) === selectionId &&
+          pickerFrameDom.framesTo(pickerFrameDom.ownerDocument(current), document);
         if (keep) found = [current];
         else if (state.searchedSelectionId !== selectionId) {
           state.searchedSelectionId = selectionId;
@@ -111,7 +114,7 @@ ${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
   };
 
   const readTarget = (target) => {
-    const rect = target && pickerFrameDom.rect(target, document);
+    const rect = target && pickerFrameDom.rect(target, document, 'edge');
     return rect && { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   };
 

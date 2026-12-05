@@ -93,14 +93,27 @@ export const GRAB_GUEST_REACT_SCRIPT = `  function isElementFixed(el) {
     }
   }
 
+  function buildScopedFrameSelector(frame) {
+    var parts = [];
+    for (var current = frame; current; ) {
+      parts.unshift(buildSelector(current));
+      var root = current.getRootNode ? current.getRootNode() : null;
+      current = root && root.nodeType === 11 && root.host ? root.host : null;
+    }
+    return parts.join(' → ');
+  }
+
   function extractPayload(el) {
     var rect = pickerFrameDom.rect(el, document);
     if (!rect) throw new Error('Element is outside the picker viewport');
-    var frames = pickerFrameDom.framesTo(el.ownerDocument, document);
+    var doc = pickerFrameDom.ownerDocument(el) || document;
+    var frames = pickerFrameDom.framesTo(doc, document) || [];
     var outerFrame = frames[frames.length - 1];
-    var framePath = frames.reverse().map(buildSelector);
-    var elementPath = framePath.concat(buildReadablePath(el)).join(' → ');
-    var fullPath = framePath.concat(buildFullPath(el)).join(' → ');
+    var framePath = frames.slice().reverse().map(buildScopedFrameSelector);
+    var readablePath = buildReadablePath(el);
+    var rawFullPath = buildFullPath(el);
+    var elementPath = (readablePath ? framePath.concat(readablePath) : framePath).join(' → ');
+    var fullPath = (rawFullPath ? framePath.concat(rawFullPath) : framePath).join(' → ');
     var react = getReactMetadata(el);
     return {
       page: {
@@ -122,7 +135,7 @@ export const GRAB_GUEST_REACT_SCRIPT = `  function isElementFixed(el) {
           ? '[redacted]'
           : clampStr(el.getAttribute('class') || '', BUDGET.cssClassesMaxLength),
         nearbyElements: getNearbyElements(el),
-        selectedText: getSelectedText(el.ownerDocument) || null,
+        selectedText: getSelectedText(doc) || null,
         isFixed: isElementFixed(outerFrame || el),
         reactComponents: react.reactComponents,
         sourceFile: react.sourceFile,

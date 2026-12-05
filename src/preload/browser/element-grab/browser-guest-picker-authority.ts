@@ -46,11 +46,16 @@ export type BrowserGuestPickerAuthority = {
    * A frozen pick is the node the trusted press hit, a hover read the node under the trusted pointer; either must
    * carry the marker the page world set on the element its payload describes.
    */
-  resolvePick: (host: Element | null, kind: 'held' | 'hover', marker: string) => Element | null
+  resolvePick: (
+    host: Element | null,
+    kind: 'held' | 'hover',
+    marker: string,
+    pickId?: string
+  ) => Element | null
   /** Walks the DOM hierarchy through this isolated world's bindings for IPC-driven keyboard navigation. */
   navigate: (direction: BrowserDomNavDirection, owned: Element | null) => Element | null
-  present: (element: Element) => boolean
-  snapshot: (element: Element) => PickedSnapshot | false
+  present: (element: Element, pickId?: string) => boolean
+  snapshot: (element: Element, pickId?: string) => PickedSnapshot | false
   /** The page world's target description with its tag and box taken from the trusted node; null if it is gone. */
   trustedTarget: (
     element: Element,
@@ -80,6 +85,26 @@ export function createBrowserGuestPickerAuthority(
   let pressed: Element | null = null
   const queuedAdditivePicks: Element[] = []
   const MAX_QUEUED_ADDITIVE_PICKS = 16
+  // Per-pick owning document (at most one held + one hover slot) so cross-frame adoption fails closed.
+  const pickDocuments = new Map<string, WeakRef<Document>>()
+  const pickIdByKind: Partial<Record<'held' | 'hover', string>> = {}
+  const recordPickDocument = (
+    kind: 'held' | 'hover',
+    pickId: string | undefined,
+    element: Element | null
+  ): Element | null => {
+    if (element && pickId) {
+      if (pickIdByKind[kind]) {
+        pickDocuments.delete(pickIdByKind[kind])
+      }
+      pickIdByKind[kind] = pickId
+      const owner = BrowserPickerFrameDom.ownerDocument(element)
+      if (owner) {
+        pickDocuments.set(pickId, new WeakRef(owner))
+      }
+    }
+    return element
+  }
   const recordPressed = (element: Element | null, additive: boolean): void => {
     pressed = element
     if (additive && element) {
@@ -172,18 +197,33 @@ export function createBrowserGuestPickerAuthority(
       }
     }
   }
-  function snapshot(element: Element): PickedSnapshot | false {
-    const rect = BrowserPickerFrameDom.rect(element, document)
-    if (!rect) {
+  function isOwned(element: Element, pickId?: string): boolean {
+    const owner = BrowserPickerFrameDom.isConnected(element)
+      ? BrowserPickerFrameDom.ownerDocument(element)
+      : null
+    if (!owner) {
       return false
     }
-    return {
-      x: rect.x,
-      y: rect.y,
-      width: rect.width,
-      height: rect.height,
-      viewportWidth: window.innerWidth
+    if (
+      pickId !== undefined &&
+      pickDocuments.has(pickId) &&
+      owner !== (pickDocuments.get(pickId)?.deref() ?? null)
+    ) {
+      return false
     }
+    return BrowserPickerFrameDom.framesTo(owner, document) !== null
+  }
+  function snapshot(element: Element, pickId?: string): PickedSnapshot | false {
+    const rect = isOwned(element, pickId) ? BrowserPickerFrameDom.rect(element, document) : null
+    return rect
+      ? {
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+          viewportWidth: window.innerWidth
+        }
+      : false
   }
   return {
     observeArm: async (run) => {
@@ -228,7 +268,7 @@ export function createBrowserGuestPickerAuthority(
       }
     },
     noOverlayHost: () => document.querySelector(`[id="${HOST_ID}"]`) === null,
-    resolvePick: (owned, kind, marker) => {
+    resolvePick: (owned, kind, marker, pickId) => {
       if (!marker) {
         return null
       }
@@ -237,7 +277,9 @@ export function createBrowserGuestPickerAuthority(
         if (!element || element === owned) {
           return null
         }
-        return element.getAttribute(BROWSER_GRAB_HOVER_ATTRIBUTE) === marker ? element : null
+        return element.getAttribute(BROWSER_GRAB_HOVER_ATTRIBUTE) === marker
+          ? recordPickDocument(kind, pickId, element)
+          : null
       }
       if (
         pressed &&
@@ -248,16 +290,16 @@ export function createBrowserGuestPickerAuthority(
         if (matchIndex !== -1) {
           queuedAdditivePicks.splice(matchIndex, 1)
         }
-        return pressed
+        return recordPickDocument(kind, pickId, pressed)
       }
       const queuedIndex = queuedAdditivePicks.findIndex(
         (candidate) =>
           candidate !== owned &&
-          candidate.isConnected &&
+          BrowserPickerFrameDom.isConnected(candidate) &&
           candidate.getAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE) === marker
       )
       if (queuedIndex !== -1) {
-        return queuedAdditivePicks.splice(queuedIndex, 1)[0]
+        return recordPickDocument(kind, pickId, queuedAdditivePicks.splice(queuedIndex, 1)[0])
       }
       return null
     },
@@ -269,9 +311,7 @@ export function createBrowserGuestPickerAuthority(
       }
       return stepped
     },
-    present: (element) =>
-      element.isConnected &&
-      BrowserPickerFrameDom.framesTo(element.ownerDocument, document) !== null,
+    present: isOwned,
     snapshot,
     trustedTarget: (element, described) => {
       const box = snapshot(element)

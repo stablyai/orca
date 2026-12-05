@@ -131,8 +131,9 @@ export const GRAB_GUEST_CONTENT_SCRIPT = `  function getSelectedText(doc) {
     } else if (ariaLabelledBy) {
       var parts = getAriaLabelledByIds(ariaLabelledBy);
       var names = [];
+      var doc = pickerFrameDom.ownerDocument(el) || document;
       for (var i = 0; i < parts.length; i++) {
-        var ref = el.ownerDocument.getElementById(parts[i]);
+        var ref = doc.getElementById(parts[i]);
         if (ref) names.push(getBoundedText(ref, 100));
       }
       if (names.length) accessibleName = names.join(' ');
