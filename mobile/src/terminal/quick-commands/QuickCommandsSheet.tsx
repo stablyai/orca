@@ -26,6 +26,7 @@ type Props = {
   repoName: string | null
   agentPromptMaxLength: number | null
   onLaunch: (command: TerminalQuickCommand) => boolean
+  onInsertPrompt?: (prompt: string) => boolean
 }
 
 type SheetView = 'list' | 'editor' | 'agent'
@@ -37,7 +38,8 @@ export function QuickCommandsSheet({
   repoId,
   repoName,
   agentPromptMaxLength,
-  onLaunch
+  onLaunch,
+  onInsertPrompt
 }: Props) {
   const t = useMobileTranslation()
   const { commands, loading, ready, error, persist } = useQuickCommands({
@@ -224,6 +226,15 @@ export function QuickCommandsSheet({
           error={error}
           onQueryChange={setQuery}
           onLaunch={handleLaunch}
+          onInsertPrompt={
+            onInsertPrompt
+              ? (prompt) => {
+                  if (onInsertPrompt(prompt)) {
+                    onClose()
+                  }
+                }
+              : undefined
+          }
           onEdit={openEditor}
           onDelete={handleDelete}
           onAdd={() => openEditor()}

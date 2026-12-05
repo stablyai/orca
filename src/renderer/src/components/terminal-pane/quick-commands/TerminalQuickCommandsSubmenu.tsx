@@ -29,6 +29,8 @@ type TerminalQuickCommandsSubmenuProps = {
   onAdd: (hostId: ExecutionHostId) => void
   onClose: () => void
   onRun: (command: TerminalQuickCommand, historyId: string) => void
+  onInsertPrompt?: (prompt: string) => void
+  insertPromptDisabled?: boolean
 }
 
 type TerminalQuickCommandAddMenuItemsProps = {
@@ -104,7 +106,9 @@ export function TerminalQuickCommandsSubmenu({
   showInsertHint = true,
   onAdd,
   onClose,
-  onRun
+  onRun,
+  onInsertPrompt,
+  insertPromptDisabled
 }: TerminalQuickCommandsSubmenuProps): React.JSX.Element {
   const t = useTranslate()
   const nonEmptyHosts = hosts.filter(
@@ -112,30 +116,51 @@ export function TerminalQuickCommandsSubmenu({
   )
   const showHostOwnership = shouldShowTerminalQuickCommandHostOwnership(hosts)
   const singleHost = hosts[0]
-  const renderCommand = (hostId: ExecutionHostId, command: TerminalQuickCommand) => (
-    <DropdownMenuItem
-      key={`${hostId}:${command.id}`}
-      onSelect={() => onRun(command, getHostedTerminalQuickCommandKey(hostId, command.id))}
-    >
-      {isTerminalAgentQuickCommand(command) ? (
-        <span className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground">
+  const renderCommand = (hostId: ExecutionHostId, command: TerminalQuickCommand) =>
+    isTerminalAgentQuickCommand(command) && onInsertPrompt ? (
+      <DropdownMenuSub key={`${hostId}:${command.id}`}>
+        <DropdownMenuSubTrigger>
           <AgentIcon agent={command.agent} size={14} />
-        </span>
-      ) : (
-        <Play
-          className="size-3.5 shrink-0 text-muted-foreground"
-          fill="currentColor"
-          strokeWidth={0}
-        />
-      )}
-      <span className="min-w-0 flex-1 truncate">{command.label}</span>
-      {showInsertHint && !isTerminalAgentQuickCommand(command) && !command.appendEnter ? (
-        <DropdownMenuShortcut className="shrink-0">
-          {t('auto.components.terminal.pane.TerminalContextMenu.c2f0b72b8d', 'Insert')}
-        </DropdownMenuShortcut>
-      ) : null}
-    </DropdownMenuItem>
-  )
+          <span className="min-w-0 flex-1 truncate">{command.label}</span>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent>
+          <DropdownMenuItem
+            disabled={insertPromptDisabled}
+            onSelect={() => onInsertPrompt(command.prompt)}
+          >
+            {t('quickCommands.insertIntoCurrentChat', 'Insert into current chat')}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => onRun(command, getHostedTerminalQuickCommandKey(hostId, command.id))}
+          >
+            {t('quickCommands.startNewAgent', 'Start new agent')}
+          </DropdownMenuItem>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    ) : (
+      <DropdownMenuItem
+        key={`${hostId}:${command.id}`}
+        onSelect={() => onRun(command, getHostedTerminalQuickCommandKey(hostId, command.id))}
+      >
+        {isTerminalAgentQuickCommand(command) ? (
+          <span className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground">
+            <AgentIcon agent={command.agent} size={14} />
+          </span>
+        ) : (
+          <Play
+            className="size-3.5 shrink-0 text-muted-foreground"
+            fill="currentColor"
+            strokeWidth={0}
+          />
+        )}
+        <span className="min-w-0 flex-1 truncate">{command.label}</span>
+        {showInsertHint && !isTerminalAgentQuickCommand(command) && !command.appendEnter ? (
+          <DropdownMenuShortcut className="shrink-0">
+            {t('auto.components.terminal.pane.TerminalContextMenu.c2f0b72b8d', 'Insert')}
+          </DropdownMenuShortcut>
+        ) : null}
+      </DropdownMenuItem>
+    )
 
   return (
     <DropdownMenuSub>

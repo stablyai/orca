@@ -37,6 +37,7 @@ import { NativeChatSelectionQuote } from '../../selection-quotes/NativeChatSelec
 import { NativeChatPaneMenuItems } from './NativeChatPaneMenuItems'
 import { NativeChatStructuredPaneMenuItems } from './NativeChatStructuredPaneMenuItems'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
+import { insertSavedPrompt, savedPromptDestination } from './native-chat-saved-prompt-insertion'
 import { AgentSessionContinuationMenuItem } from '@/components/agent-session-continuation/AgentSessionContinuationMenuItem'
 import { AgentSessionContextCopyMenuItem } from '@/components/terminal-pane/clipboard/AgentSessionContextCopyMenuItem'
 import {
@@ -60,6 +61,7 @@ type NativeChatContextMenuState = {
   point: { x: number; y: number }
   selectedText: string
   canPaste: boolean
+  canInsertPrompt: boolean
   image?: NativeChatCopyImage
   target: NativeChatContextMenuTarget
   returnFocusTo: Element | null
@@ -165,6 +167,7 @@ export function useNativeChatContextMenu({
     point: { x: 0, y: 0 },
     selectedText: '',
     canPaste: false,
+    canInsertPrompt: false,
     target: noNativeChatContextMenuTarget,
     returnFocusTo: null
   })
@@ -215,6 +218,7 @@ export function useNativeChatContextMenu({
         point: { x: event.clientX, y: event.clientY },
         selectedText: missesSelection ? '' : selectedText,
         canPaste: isEditableTarget(event.target),
+        canInsertPrompt: savedPromptDestination(root) !== null,
         returnFocusTo: rootRef.current?.ownerDocument.activeElement ?? null,
         image: readNativeChatCopyImage(event.target),
         target: readNativeChatContextMenuTarget(event.target, {
@@ -238,7 +242,12 @@ export function useNativeChatContextMenu({
   const standaloneMenu = useNativeChatStandaloneMenu({
     pane: showTerminalPaneActions ? undefined : chatPane,
     source: showTerminalPaneActions ? undefined : chatSession,
-    close: () => setState((prev) => ({ ...prev, open: false }))
+    close: () => setState((prev) => ({ ...prev, open: false })),
+    insertPromptDisabled: !state.canInsertPrompt,
+    onInsertPrompt: (prompt) =>
+      insertSavedPrompt(rootRef.current, prompt, () =>
+        flushSync(() => setState((prev) => ({ ...prev, open: false })))
+      )
   })
   return {
     onContextMenuCapture,

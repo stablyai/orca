@@ -2770,7 +2770,9 @@
       "nothingToCopy": "Nothing to copy",
       "runCommand": "Run {{label}}",
       "editCommand": "Edit {{label}}",
-      "deleteCommand": "Delete {{label}}"
+      "deleteCommand": "Delete {{label}}",
+      "insertPromptLabel": "Insert {{label}} into current chat",
+      "insertPrompt": "Insert into current chat"
     },
     "quickCommandsList": {
       "searchPlaceholder": "Search quick commands...",

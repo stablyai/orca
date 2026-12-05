@@ -29,6 +29,7 @@ type ListProps = {
   error: string | null
   onQueryChange: (value: string) => void
   onLaunch: (command: TerminalQuickCommand) => void
+  onInsertPrompt?: (prompt: string) => void
   onEdit: (command: TerminalQuickCommand) => void
   onDelete: (command: TerminalQuickCommand) => void
   onAdd: () => void
@@ -44,6 +45,7 @@ export function QuickCommandsList({
   error,
   onQueryChange,
   onLaunch,
+  onInsertPrompt,
   onEdit,
   onDelete,
   onAdd
@@ -96,6 +98,7 @@ export function QuickCommandsList({
           label={t('session.quickCommandsList.projectGroup', 'This project')}
           commands={repoCommands}
           onLaunch={onLaunch}
+          onInsertPrompt={onInsertPrompt}
           onEdit={onEdit}
           onDelete={onDelete}
           disabled={disabled}
@@ -107,6 +110,7 @@ export function QuickCommandsList({
           label={t('session.quickCommandsList.globalGroup', 'Global')}
           commands={globalCommands}
           onLaunch={onLaunch}
+          onInsertPrompt={onInsertPrompt}
           onEdit={onEdit}
           onDelete={onDelete}
           disabled={disabled}
@@ -136,6 +140,7 @@ function QuickCommandGroup({
   label,
   commands,
   onLaunch,
+  onInsertPrompt,
   onEdit,
   onDelete,
   disabled
@@ -143,6 +148,7 @@ function QuickCommandGroup({
   label: string
   commands: TerminalQuickCommand[]
   onLaunch: (command: TerminalQuickCommand) => void
+  onInsertPrompt?: (prompt: string) => void
   onEdit: (command: TerminalQuickCommand) => void
   onDelete: (command: TerminalQuickCommand) => void
   disabled: boolean
@@ -158,6 +164,7 @@ function QuickCommandGroup({
             command={command}
             first={index === 0}
             onLaunch={onLaunch}
+            onInsertPrompt={onInsertPrompt}
             onEdit={onEdit}
             onDelete={onDelete}
             disabled={disabled}

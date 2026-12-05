@@ -32639,5 +32639,9 @@
     "removal": {
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
     }
+  },
+  "quickCommands": {
+    "insertIntoCurrentChat": "Insert into current chat",
+    "startNewAgent": "Start new agent"
   }
 }
