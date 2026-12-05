@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readEditorPanelFileContent } from './editor-panel-file-reads'
+import { assertReadOnlyNotebookFits } from '../../../../../shared/editor/notebooks/notebook-file-size-limit'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   getConnectionIdForFile,
@@ -232,6 +233,8 @@ export function useEditorPanelFileContentLoader({
         if (!requestCurrent()) {
           return
         }
+        // A read-only notebook can only show raw JSON, so it keeps the text-file limit.
+        assertReadOnlyNotebookFits(filePath, result, restoredOpenFile?.readOnly)
         if (result.csvPreview && useAppStore.getState().editorDrafts[id] !== undefined) {
           throw new Error(
             translate(

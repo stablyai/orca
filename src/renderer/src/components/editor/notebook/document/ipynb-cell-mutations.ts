@@ -1,4 +1,5 @@
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { serializeNotebookLike } from '../../../../../../shared/editor/notebooks/notebook-json-format'
 import { isRecord, type IpynbCellKind } from './ipynb-parse'
 
 function splitIpynbSource(source: string): string[] {
@@ -39,14 +40,10 @@ function ensureCell(root: Record<string, unknown>, index: number): Record<string
   return cells[index]
 }
 
-function serializeNotebook(root: Record<string, unknown>): string {
-  return `${JSON.stringify(root, null, 1)}\n`
-}
-
 export function updateIpynbCellSource(content: string, index: number, source: string): string {
   const root = parseNotebookRoot(content)
   ensureCell(root, index).source = splitIpynbSource(source)
-  return serializeNotebook(root)
+  return serializeNotebookLike(root, content)
 }
 
 export function updateIpynbCellSources(
@@ -60,7 +57,7 @@ export function updateIpynbCellSources(
   for (const update of updates) {
     ensureCell(root, update.index).source = splitIpynbSource(update.source)
   }
-  return serializeNotebook(root)
+  return serializeNotebookLike(root, content)
 }
 
 // Why: like VS Code's serializer, a cell in the notebook's own language carries no
@@ -92,7 +89,7 @@ export function updateIpynbCellKind(content: string, index: number, kind: IpynbC
     delete cell.outputs
     delete cell.execution_count
   }
-  return serializeNotebook(root)
+  return serializeNotebookLike(root, content)
 }
 
 function nbformatMinor(root: Record<string, unknown>): number {
@@ -118,7 +115,7 @@ export function insertIpynbCell(content: string, index: number, kind: IpynbCellK
     nextCell.outputs = []
   }
   cells.splice(Math.min(Math.max(index, 0), cells.length), 0, nextCell)
-  return serializeNotebook(root)
+  return serializeNotebookLike(root, content)
 }
 
 export function deleteIpynbCell(content: string, index: number): string {
@@ -136,7 +133,7 @@ export function deleteIpynbCell(content: string, index: number): string {
   } else {
     cells.splice(index, 1)
   }
-  return serializeNotebook(root)
+  return serializeNotebookLike(root, content)
 }
 
 export function moveIpynbCell(content: string, index: number, direction: -1 | 1): string {
@@ -148,7 +145,7 @@ export function moveIpynbCell(content: string, index: number, direction: -1 | 1)
   }
   const [cell] = cells.splice(index, 1)
   cells.splice(nextIndex, 0, cell)
-  return serializeNotebook(root)
+  return serializeNotebookLike(root, content)
 }
 
 export function updateIpynbCellRun(
@@ -159,7 +156,7 @@ export function updateIpynbCellRun(
 ): string {
   const root = parseNotebookRoot(content)
   applyIpynbCellRun(root, index, outputs, executionCount)
-  return serializeNotebook(root)
+  return serializeNotebookLike(root, content)
 }
 
 function applyIpynbCellRun(
@@ -196,7 +193,7 @@ export function updateIpynbCellRuns(
       break
     }
   }
-  return changed ? serializeNotebook(root) : content
+  return changed ? serializeNotebookLike(root, content) : content
 }
 
 export function clearIpynbOutputs(content: string): string {
@@ -207,7 +204,7 @@ export function clearIpynbOutputs(content: string): string {
       cell.execution_count = null
     }
   }
-  return serializeNotebook(root)
+  return serializeNotebookLike(root, content)
 }
 
 /** Gives every cell an nbformat 4.5 id, as Jupyter does when it upgrades a 4.4 notebook. */
@@ -221,5 +218,5 @@ export function withIpynbCellIds(content: string): string {
     cell.id = typeof cell.id === 'string' ? cell.id : createBrowserUuid()
   }
   root.nbformat_minor = Math.max(nbformatMinor(root), 5)
-  return serializeNotebook(root)
+  return serializeNotebookLike(root, content)
 }

@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import EditorViewToggle, {
   CSV_VIEW_MODE_METADATA,
   CUSTOM_EDITOR_SOURCE_METADATA,
+  NOTEBOOK_TOO_LARGE_FOR_SOURCE,
   NOTEBOOK_VIEW_MODE_METADATA,
   SVG_VIEW_MODE_METADATA
 } from '../../view-mode/EditorViewToggle'
@@ -39,6 +40,8 @@ type EditorPanelHeaderProps = {
   isMarkdown: boolean
   isCsv: boolean
   isNotebook: boolean
+  /** A notebook past the Source limit: Source is shown, disabled. */
+  isNotebookSourceTooLarge?: boolean
   isSvg?: boolean
   /** Titles of the file's plugin editors, by toggle value; empty when none apply. */
   customEditorTitles?: Readonly<Record<CustomEditorToggleValue, string>>
@@ -78,6 +81,7 @@ export function EditorPanelHeader({
   isMarkdown,
   isCsv,
   isNotebook,
+  isNotebookSourceTooLarge = false,
   isSvg = false,
   customEditorTitles = NO_CUSTOM_EDITOR_TITLES,
   hasEditorToggle,
@@ -140,6 +144,7 @@ export function EditorPanelHeader({
       value={effectiveToggleValue}
       modes={availableEditorToggleModes}
       onChange={onEditorToggleChange}
+      unavailableModes={isNotebookSourceTooLarge ? NOTEBOOK_TOO_LARGE_FOR_SOURCE : undefined}
       metadataOverride={
         isCsv
           ? CSV_VIEW_MODE_METADATA

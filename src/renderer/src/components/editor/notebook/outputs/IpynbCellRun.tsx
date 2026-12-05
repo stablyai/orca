@@ -34,8 +34,12 @@ export function IpynbCellRunPrompt({
 export const IpynbCellRunOutputs = memo(function IpynbCellRunOutputs({
   filePath,
   cellKey,
-  cell
-}: CellRunProps & { cell: IpynbCell }): React.JSX.Element | null {
+  cell,
+  hiddenOutputs
+}: CellRunProps & {
+  cell: IpynbCell
+  hiddenOutputs: ReadonlySet<IpynbOutput> | null
+}): React.JSX.Element | null {
   const { run } = useCellRun(filePath, cellKey)
   const live = useMemo(
     () =>
@@ -50,5 +54,6 @@ export const IpynbCellRunOutputs = memo(function IpynbCellRunOutputs({
         : null,
     [cell, run]
   )
-  return <IpynbCellOutputs cell={live ?? cell} />
+  // Live runs are bounded by the kernel output budget; the draw budget covers saved outputs.
+  return <IpynbCellOutputs cell={live ?? cell} hiddenOutputs={live ? null : hiddenOutputs} />
 })
