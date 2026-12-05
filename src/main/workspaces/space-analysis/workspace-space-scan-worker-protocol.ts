@@ -8,11 +8,11 @@ export type WorkspaceSpaceScanWorkerRequest =
   | {
       id: number
       kind: 'reclaimable'
-      targets: readonly ReclaimableWorkspaceTarget[]
+      target: ReclaimableWorkspaceTarget
       budgetMs: number
     }
 
 export type WorkspaceSpaceScanWorkerResponse =
   | { id: number; ok: true; row: WorkspaceSpaceWorktree }
-  | { id: number; ok: true; sizes: (number | null)[] }
+  | { id: number; ok: true; bytes: number | null }
   | { id: number; ok: false; error: string }

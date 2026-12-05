@@ -1,15 +1,15 @@
 import { dirname, resolve } from 'node:path'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { measureReclaimableBytesViaWorker } from '../space-analysis/workspace-space-scan-worker-client'
-import type { DecidedCleanupWorkspace } from './workspace-cleanup-enabled-rules'
 
 export async function measureRemovalSizes(
-  removals: readonly DecidedCleanupWorkspace[],
+  removals: readonly { ref: { path: string; sizeBytes?: number } }[],
   signal: AbortSignal
 ): Promise<void> {
   if (removals.length === 0) {
     return
   }
+  const deadline = performance.now() + 10_000
   const targets = removals.map(({ ref }) => ({
     path: resolve(ref.path),
     excludePaths: new Array<string>()
@@ -29,13 +29,16 @@ export async function measureRemovalSizes(
       }
     }
   }
-  const sizes = await measureReclaimableBytesViaWorker(targets, { budgetMs: 10_000, signal })
-  removals.forEach(({ ref }, index) => {
-    const bytes = sizes?.[index]
+  for (const [index, { ref }] of removals.entries()) {
+    const budgetMs = deadline - performance.now()
+    const bytes =
+      budgetMs > 0 && !signal.aborted
+        ? await measureReclaimableBytesViaWorker(targets[index], budgetMs, signal)
+        : null
     if (bytes == null) {
       delete ref.sizeBytes
     } else {
       ref.sizeBytes = bytes
     }
-  })
+  }
 }

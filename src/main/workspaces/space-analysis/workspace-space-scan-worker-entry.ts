@@ -19,11 +19,8 @@ async function scan(
 ): Promise<WorkspaceSpaceScanWorkerResponse> {
   if ('kind' in request) {
     const deadline = performance.now() + request.budgetMs
-    const sizes: (number | null)[] = []
-    for (const target of request.targets) {
-      sizes.push(await measureWorkspaceReclaimableBytes(target, deadline))
-    }
-    return { id: request.id, ok: true, sizes }
+    const bytes = await measureWorkspaceReclaimableBytes(request.target, deadline)
+    return { id: request.id, ok: true, bytes }
   }
   const row = await scanLocalWorkspaceSpaceWorktree(
     request.repo,

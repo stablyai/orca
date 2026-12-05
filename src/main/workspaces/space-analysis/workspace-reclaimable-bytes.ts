@@ -38,7 +38,7 @@ export async function measureWorkspaceReclaimableBytes(
         }
         const path = join(dirPath, entry.name)
         const key = canonicalWorktreePath(path)
-        if (excluded.has(key)) {
+        if (entry.isSymbolicLink() || excluded.has(key)) {
           continue
         }
         const child = await lstat(path, { bigint: true })

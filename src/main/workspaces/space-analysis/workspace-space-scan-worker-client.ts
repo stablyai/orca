@@ -20,6 +20,7 @@ import type { ReclaimableWorkspaceTarget } from './workspace-reclaimable-bytes'
 const WORKER_FILENAME = 'workspace-space-scan-worker-entry.js'
 const WORKER_TIMEOUT_MS = 5 * 60_000
 const IDLE_TEARDOWN_MS = 10_000
+const RECLAIMABLE_RESPONSE_GRACE_MS = 1_000
 
 function workerEntryPath(): string {
   return resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), WORKER_FILENAME)
@@ -82,29 +83,36 @@ export async function scanLocalWorkspaceSpaceWorktreeViaWorker(
 }
 
 export async function measureReclaimableBytesViaWorker(
-  targets: readonly ReclaimableWorkspaceTarget[],
-  { budgetMs, signal }: { budgetMs: number; signal?: AbortSignal }
-): Promise<(number | null)[] | undefined> {
+  target: ReclaimableWorkspaceTarget,
+  budgetMs: number,
+  signal: AbortSignal
+): Promise<number | null> {
   try {
-    signal?.throwIfAborted()
+    signal.throwIfAborted()
     const deadline = performance.now() + budgetMs
-    const path = workerEntryPath()
-    const available = await withTimeout(
-      access(path).then(() => true),
-      budgetMs,
-      false
-    )
-    const remainingMs = Math.floor(deadline - performance.now())
-    if (!available || remainingMs <= 0) {
-      return undefined
+    if (!reclaimableQueue) {
+      const path = workerEntryPath()
+      const available = await withTimeout(
+        access(path).then(() => true),
+        budgetMs,
+        false
+      )
+      if (!available) {
+        return null
+      }
+      reclaimableQueue ??= createQueue(() => spawnScanWorker(path))
     }
-    const response = await (reclaimableQueue ??= createQueue(() => spawnScanWorker(path))).dispatch(
-      (id) => ({ id, kind: 'reclaimable', targets, budgetMs: remainingMs }),
-      remainingMs,
+    const remainingMs = Math.floor(deadline - performance.now())
+    if (remainingMs <= 0) {
+      return null
+    }
+    const response = await reclaimableQueue.dispatch(
+      (id) => ({ id, kind: 'reclaimable', target, budgetMs: remainingMs }),
+      remainingMs + RECLAIMABLE_RESPONSE_GRACE_MS,
       signal
     )
-    return response.ok && 'sizes' in response ? response.sizes : undefined
+    return response.ok && 'bytes' in response ? response.bytes : null
   } catch {
-    return undefined
+    return null
   }
 }
