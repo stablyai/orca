@@ -52,6 +52,13 @@ import {
 import { ownsHostReadMarks } from '../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
 
+type SlackMirrorCloudRuntime = SlackMirrorCloud & {
+  refResolver(): ConnectorRefResolver | null
+  orcaAccountName(): string
+  repliesFilled(): void
+  reply: LeaveLinesCloud['reply']
+}
+
 type ExternalConversationRuntime = {
   feishuLocal?: { repliesFilled(): void } | null
   getOrchestrationDb: () => DeliveryReceiptDb & OrchestrationDb
@@ -65,12 +72,7 @@ type ExternalConversationRuntime = {
   structuredAgentSessionLaunchContinuation?: {
     continued: Promise<{ cutByLastRun: ReadonlySet<string> }>
   }
-  getConnectorCloud?: () => (SlackMirrorCloud & {
-    refResolver(): ConnectorRefResolver | null
-    orcaAccountName(): string
-    repliesFilled(): void
-    reply: LeaveLinesCloud['reply']
-  }) | null
+  getConnectorCloud?: () => SlackMirrorCloudRuntime | null
 }
 
 /** The seam is local and subscribes to nothing until watched, so it lives for the process, built on first use. */
@@ -274,8 +276,7 @@ function connectorReplyOutbox(
   })
   settleWith(recovery)
   setConnectorClaimSource((sessionId, cut) => recovery.claimFor(sessionId, cut))
-  let unwatchStatus: (() => void) | undefined
-  let unwatchPauses: (() => void) | undefined
+  let unwatchStatus: (() => void) | undefined, unwatchPauses: (() => void) | undefined
   const boot = () => {
     recovery.dispose()
     unwatchStatus?.()
