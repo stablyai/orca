@@ -17,7 +17,6 @@ import {
   savedChatPermissionMode
 } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
-import { acpAutoPermissionDependsOnSession } from '../../../../../../../acp/launch/acp-launch-registry'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
@@ -133,7 +132,12 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   launchPreferences?: AgentLaunchPreferences
   effects: WorkerEffect[]
   person: NewChatTabPerson
-}): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
+}): Promise<
+  Awaited<ReturnType<typeof createStructuredWorkerSession>> & {
+    /** Created in Auto, inherited or the new-chat default, which its start may turn into Ask. */
+    createdInAuto?: true
+  }
+> {
   const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
   const selection = requested?.model
     ? supportedStructuredSeedOptions(
@@ -151,18 +155,12 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
       ? undefined
       : parentPermission?.mode
-  // Why: only a coordinator on the same agent proves its account offers Auto; another agent's worker asks.
-  const accountGatedAuto =
-    parentPermission?.agent !== args.agent &&
-    inheritedMode === 'auto' &&
-    acpAutoPermissionDependsOnSession(args.agent)
+  // Auto its agent turns out not to offer on this account becomes Ask at start (`autoFallsBackToAsk`).
   const options =
     support && inheritedMode !== undefined
       ? {
           ...selection,
-          [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: accountGatedAuto
-            ? 'ask'
-            : savedChatPermissionMode(support, inheritedMode)
+          [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: savedChatPermissionMode(support, inheritedMode)
         }
       : selection
   const created = await createStructuredWorkerSession({
@@ -181,7 +179,8 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     sessionId: created.identity.sessionId,
     surface: 'background'
   })
-  return created
+  const mode = created.host.deps.store.getRecord(created.identity.sessionId)?.permissionMode
+  return mode === 'auto' ? { ...created, createdInAuto: true } : created
 }
 
 export function applyWaitForSetupOutcome(

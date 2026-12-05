@@ -15,7 +15,10 @@ import { SUBMIT_WITHHELD_STAGE } from '../../../../../../orchestration/workers/t
 import { WORKER_AGENT_STARTING_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { reportedWorkerOutcome } from '../worker-start-receipt'
 import { chatAssigneeSessionId } from '../../../../../../orchestration/workers/lifecycle/chat-assignee'
-import type { OrchestrationWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
+import {
+  joinWorkerStartWarnings,
+  type OrchestrationWorkerLaunchReceipt
+} from '../launch/worker-launch-preferences'
 import {
   describeUnobservedWorkerTurnStart,
   observeWorkerTurnStart,
@@ -27,6 +30,10 @@ import {
   type WorkerEffect,
   type WorkerSetupReceipt
 } from '../placement/worker-placement-topology'
+import { agentChatPermissionModeCopy } from '../../../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import { tuiAgentDisplayName } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+
+type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
 
 /** Claim ready only for proven turn start or unsupported observation; supported-but-unobserved starts remain start_unknown. */
 export async function deliverAndSettleWorkerStartReadiness(args: {
@@ -36,7 +43,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   task: TaskRow
   dispatchId: string
   dispatchDepth: number
-  structuredSession: Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
+  structuredSession: StructuredSession
   terminalHandle: string
   coordinatorHandle: string
   devMode: boolean | undefined
@@ -86,6 +93,10 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         launchedAgent: args.launchedAgent,
         readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
       })
+  const warning = joinWorkerStartWarnings(
+    args.terminalRevealWarning,
+    workerPermissionWarning(structuredSession)
+  )
   effects.push({
     kind: 'dispatch_input',
     role: 'agent',
@@ -148,7 +159,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
       residualResources: [],
       nextCommands: [`orca orchestration worker-show --dispatch ${args.dispatchId} --json`],
       next: `Worker ${terminalHandle} (Dispatch ${args.dispatchId}) is live, but its agent hasn't finished starting. Orca holds the task and hands it over once the agent is up; the worker then runs it and reports as usual. If the start fails, or the agent isn't up within ${agentStartCeilingText()}, Orca sends you an error report. Sending the task again would run it twice once the agent is up.`,
-      ...(args.terminalRevealWarning ? { warning: args.terminalRevealWarning } : {})
+      ...(warning ? { warning } : {})
     }
   }
   if (turnStart.verdict === 'unobserved' && !queuedOnOwnWorker && !alreadySettled) {
@@ -200,7 +211,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
           : [`orca terminal read --terminal ${terminalHandle} --screen`]),
         `orca orchestration worker-abandon --dispatch ${args.dispatchId} --json`
       ],
-      ...(args.terminalRevealWarning ? { warning: args.terminalRevealWarning } : {})
+      ...(warning ? { warning } : {})
     }
   }
   const worker = alreadySettled
@@ -222,6 +233,20 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     effects,
     ...(deliveredPrompt ? { prompt: deliveredPrompt } : {}),
     residualResources: [],
-    ...(args.terminalRevealWarning ? { warning: args.terminalRevealWarning } : {})
+    ...(warning ? { warning } : {})
   }
+}
+
+/** A worker created in Auto that its agent turned down on this account runs in Ask. */
+function workerPermissionWarning(session: StructuredSession): string | undefined {
+  if (!session?.createdInAuto) {
+    return undefined
+  }
+  const record = session.host.deps.store.getRecord(session.identity.sessionId)
+  if (record?.permissionMode !== 'ask') {
+    return undefined
+  }
+  const agent = record.provider
+  const label = (mode: 'ask' | 'auto') => agentChatPermissionModeCopy(agent, mode).label
+  return `${tuiAgentDisplayName(agent) ?? agent} doesn't offer ${label('auto')} on this computer or account, so this worker runs in ${label('ask')}.`
 }

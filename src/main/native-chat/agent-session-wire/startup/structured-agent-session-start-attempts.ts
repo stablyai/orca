@@ -29,7 +29,8 @@ import {
 } from './structured-agent-session-start-failure-row'
 import { structuredAgentSessionStartFailure } from './structured-agent-session-failure-text'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
-import { sameProviderChild } from '../host/structured-agent-session-provider-child'
+import { providerChildExitProven } from '../host/structured-agent-session-provider-child'
+import { fallBackFromRefusedAuto } from './structured-agent-session-refused-auto-fallback'
 
 export function registerStructuredAgentSessionStart(
   context: StructuredAgentSessionAttachContext,
@@ -77,6 +78,8 @@ export function registerStructuredAgentSessionStart(
           return { ...failedStructuredAgentSessionStart(), aborted: true }
         }
         result = await run(lock, attemptId)
+        // An acquisition's refusal arrives only once its cleanup proved the child gone.
+        let opened: StructuredAgentSessionProviderChildIdentity | null = null
         if (result.ok) {
           // The child's open owns its outcome; readiness ends once that open gave it.
           const ready = await lock.wait(handle.ended)
@@ -85,6 +88,7 @@ export function registerStructuredAgentSessionStart(
             return result
           }
           const owned = handle.result
+          opened = owned.child
           const generation = owned.child?.generation
           // A kept agent that had ended before it was reattached only showed its output: no
           // start failed, and a send waiting on it goes to a fresh agent.
@@ -95,7 +99,16 @@ export function registerStructuredAgentSessionStart(
                   structuredAgentSessionOpenFailure(context.sessions.get(sessionId), owned)
                 )
         }
-        if (result.ok || result.aborted || result.expired || !result.retry || number === 4) {
+        // The last attempt has none after it to start in Ask.
+        const fellBack =
+          number < 4 && (await fallBackFromRefusedAuto(context, sessionId, result, lock, opened))
+        if (
+          result.ok ||
+          result.aborted ||
+          result.expired ||
+          (!result.retry && !fellBack) ||
+          number === 4
+        ) {
           break
         }
         attempts.abandon(sessionId, attemptId)
@@ -246,12 +259,7 @@ function structuredAgentSessionOpenFailure(
     failure?: AgentSessionStartFailure
   }
 ): StructuredAgentSessionResumeOutcome {
-  const ended = session?.lastEndedChild
-  const exitProven =
-    !!child &&
-    !!ended?.rootGone &&
-    sameProviderChild(ended, child) &&
-    !(session?.child && sameProviderChild(session.child, child))
+  const exitProven = providerChildExitProven(session, child)
   if (!child || !failure || (failure.retry === 'safe' && !exitProven)) {
     return refusedStructuredAgentSessionStart(
       'agent_session_ownership_unknown',

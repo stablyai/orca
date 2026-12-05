@@ -201,8 +201,3 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
 export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {
   return ACP_LAUNCH_SPECS.find((spec) => spec.agent === agent) ?? null
 }
-
-/** Whether Auto may be absent from this agent's session selector on some accounts or hosts. */
-export function acpAutoPermissionDependsOnSession(agent: string): boolean {
-  return acpLaunchSpecFor(agent)?.permissionModeConfig?.checkAutoOffered === true
-}

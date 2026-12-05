@@ -136,7 +136,7 @@ export async function createQueuedMessageTestRig(
       ...(options?.optionsAgent ? { optionsAgent: options.optionsAgent } : {}),
       ...(options?.targetSelection ? { targetSelection: options.targetSelection } : {})
     }
-    const sent = envelope(fields, 'agentSession.send', clientOperationId)
+    const sent = envelope(fields, 'agentSession.send', clientOperationId, options?.sessionId)
     const result = host.send(QUEUED_RIG_CALLER, {
       envelope: { ...sent, expectedRuntimeFence: options?.fence ?? 1 },
       ...fields,
