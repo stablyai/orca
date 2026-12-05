@@ -8,14 +8,13 @@ import type {
   SheetsWriteView
 } from '../../shared/google/google-files-types'
 import { columnLetters, columnNumber, quotedTab, splitA1 } from '../../shared/google/sheets-a1'
+import { sheetsReadRowsInBudget } from '../../shared/google/sheets-read-output'
 import { TOOL_OUTPUT_MAX_CHARS } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { requireDriveId } from './google-drive-files'
 import { requireUniqueUpsertKeys } from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
-// Room under the output cap for Orca's own lines around the table.
-const READ_BUDGET_CHARS = TOOL_OUTPUT_MAX_CHARS - 2_000
 
 export type Cell = string | number | boolean | null
 
@@ -127,27 +126,23 @@ export async function readSheet(
   )
   const where = splitA1(answer.range)
   const rows = answer.values.map((row) => row.map(asText))
-  // Whole rows only, until the answer's budget; the rest is named as the next range.
-  let used = 0
-  let kept = 0
-  for (const row of rows) {
-    used += row.reduce((sum, cell) => sum + cell.length + 3, 8)
-    if (used > READ_BUDGET_CHARS && kept > 0) {
-      break
-    }
-    kept++
-  }
-  const end = /:([A-Za-z]*)(\d*)$/.exec(where.cells)
-  const nextRow = where.row + kept
-  return {
+  const view: SheetsReadView = {
     account: api.email,
     id: sheet.spreadsheetId,
     title: sheet.properties.title,
     link: linkOf(sheet),
     tabs: tabsOf(sheet),
     range: answer.range,
+    values: rows,
+    origin: { row: where.row, column: where.column }
+  }
+  // Budget the same padded, escaped table the CLI displays before advancing its row cursor.
+  const kept = sheetsReadRowsInBudget(view, TOOL_OUTPUT_MAX_CHARS)
+  const end = /:([A-Za-z]*)(\d*)$/.exec(where.cells)
+  const nextRow = where.row + kept
+  return {
+    ...view,
     values: rows.slice(0, kept),
-    origin: { row: where.row, column: where.column },
     ...(kept < rows.length
       ? {
           nextRange: `${columnLetters(where.column)}${nextRow}:${end?.[1] || columnLetters(where.column + rows.reduce((max, row) => Math.max(max, row.length), 0) - 1)}${end?.[2] ?? ''}`
