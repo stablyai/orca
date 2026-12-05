@@ -18,7 +18,7 @@ export type LinearCardConnection = {
   /** Why access cannot be added or removed here; the account is still shown. */
   writeBlockedNote: string | null
   recheck: () => void
-  /** A re-check is already out. Set only by a host read once, which offers Re-check beside its access too. */
+  /** A re-check is already out. */
   rechecking?: boolean
   test: (workspaceId: string) => Promise<Pick<LinearConnectResult, 'ok'> & { error?: string }>
   disconnect: (workspaceId: string) => Promise<void>

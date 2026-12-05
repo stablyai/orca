@@ -347,21 +347,6 @@ function LinearIntegrationCardView({
                 'Each connected Linear workspace has one key stored by the active runtime. Full-access keys can cover all teams the key owner can access; restricted keys can be replaced any time.'
               )}
             </p>
-            {connection.rechecking === undefined ? null : (
-              // A picked host is read once, so its listed access needs a way to be read again.
-              <Button
-                variant="ghost"
-                size="sm"
-                className="self-start"
-                disabled={connection.rechecking}
-                onClick={connection.recheck}
-              >
-                {t(
-                  'auto.components.settings.task.tracker.integration.cards.c90f2ef419',
-                  'Re-check'
-                )}
-              </Button>
-            )}
           </div>
         ) : !checking ? (
           <>
