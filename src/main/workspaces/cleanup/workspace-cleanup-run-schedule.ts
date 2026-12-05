@@ -1,5 +1,6 @@
 import type { WorkspaceCleanupRunTrigger } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { awakeNow } from '../../power/awake-clock'
+import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
 
 // Let the window restore its terminals and session drafts before the first evidence read.
 export const STARTUP_DELAY_MS = 2 * 60 * 1000
@@ -17,7 +18,7 @@ export function scheduledDelayAfterRun(ranMs: number): number {
 
 /** How long a launch waits for its first run: a run that finished before the restart still earns its
  *  idle time, so restarting often does not re-read every workspace each time. */
-export function startupDelayAfterLastRun(
+function startupDelayAfterLastRun(
   lastRun: { startedAt: number; finishedAt: number } | undefined,
   now: number
 ): number {
@@ -31,6 +32,30 @@ export function startupDelayAfterLastRun(
     return STARTUP_DELAY_MS
   }
   return Math.max(STARTUP_DELAY_MS, scheduledDelayAfterRun(ranMs) - sinceMs)
+}
+
+/** Calls `reschedule` with a later startup delay when the last completed run's idle time outlasts the
+ *  usual one. A run that ended in an error (cancelled at quit) read only part of the fleet and earns none. */
+export async function deferStartupRun(
+  historyDirectory: string,
+  reschedule: (delayMs: number) => void
+): Promise<void> {
+  try {
+    const lastRun = (await readWorkspaceCleanupRunHistory(historyDirectory)).find(
+      (run) => run.error === undefined
+    )
+    const delayMs = startupDelayAfterLastRun(lastRun, Date.now())
+    if (delayMs > STARTUP_DELAY_MS) {
+      reschedule(delayMs)
+    }
+  } catch (error) {
+    console.error('[workspace-cleanup] Could not read the last run before startup', error)
+  }
+}
+
+// Startup and user-asked runs read everything fresh; hourly runs reuse unchanged kept rows.
+export function reusesEvidence(trigger: WorkspaceCleanupRunTrigger): boolean {
+  return trigger === 'hourly'
 }
 
 /** Awake milliseconds `run` took; time asleep mid-run must not stretch the backoff. */

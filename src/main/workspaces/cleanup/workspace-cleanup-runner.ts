@@ -41,11 +41,12 @@ import {
 } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
 import {
   awakeMsOf,
+  deferStartupRun,
   reportedWorkspaceCleanupNextRunAt,
+  reusesEvidence,
   scheduledDelayAfterRun,
   SETTINGS_DEBOUNCE_MS,
-  STARTUP_DELAY_MS,
-  startupDelayAfterLastRun
+  STARTUP_DELAY_MS
 } from './workspace-cleanup-run-schedule'
 
 const RUNNER_GIT_CAUSE = { family: 'cleanup', reason: 'cleanup-runner', cache: 'uncached' } as const
@@ -58,11 +59,6 @@ export type WorkspaceCleanupRunnerDeps = {
 }
 
 /** Applies the user's cleanup rules to the workspaces this process owns, one run at a time. */
-// Startup and user-asked runs read everything fresh; hourly runs reuse unchanged kept rows.
-function reusesEvidence(trigger: WorkspaceCleanupRunTrigger): boolean {
-  return trigger === 'hourly'
-}
-
 export class WorkspaceCleanupRunner {
   private readonly deps: WorkspaceCleanupRunnerDeps
   private current: Promise<WorkspaceCleanupRun> | null = null
@@ -102,36 +98,18 @@ export class WorkspaceCleanupRunner {
       { consumesTerminalSideEffects: false }
     )
     this.schedule(STARTUP_DELAY_MS, 'startup')
-    void this.deferStartupAfterLastRun()
-  }
-
-  /** Pushes the startup run out while the last finished run's idle time, earned before the restart, lasts. */
-  private async deferStartupAfterLastRun(): Promise<void> {
-    try {
-      const runs = await readWorkspaceCleanupRunHistory(this.deps.historyDirectory)
-      // A run that could not finish (cancelled at quit) read only part of the fleet; it earns no idle time.
-      const lastRun = runs.find((run) => run.error === undefined)
-      const delayMs = startupDelayAfterLastRun(lastRun, Date.now())
-      // Only the untouched startup timer moves: a rules change or a run asked for meanwhile wins.
-      if (
-        delayMs > STARTUP_DELAY_MS &&
-        this.unsubscribe &&
-        this.timer &&
-        this.nextTrigger === 'startup'
-      ) {
+    // Only the untouched startup timer moves: a rules change or a run asked for meanwhile wins.
+    void deferStartupRun(this.deps.historyDirectory, (delayMs) => {
+      if (this.timer && this.nextTrigger === 'startup') {
         this.schedule(delayMs, 'startup')
       }
-    } catch (error) {
-      console.error('[workspace-cleanup] Could not read the last run before startup', error)
-    }
+    })
   }
 
   stop(): void {
     this.unsubscribe?.()
     this.unsubscribe = null
-    if (this.timer) {
-      clearTimeout(this.timer)
-    }
+    clearTimeout(this.timer ?? undefined)
     this.timer = null
     this.nextRunAt = null
     this.abort.abort()
@@ -204,9 +182,7 @@ export class WorkspaceCleanupRunner {
   }
 
   private schedule(delayMs: number, trigger: WorkspaceCleanupRunTrigger): void {
-    if (this.timer) {
-      clearTimeout(this.timer)
-    }
+    clearTimeout(this.timer ?? undefined)
     this.nextRunAt = Date.now() + delayMs
     this.nextTrigger = trigger
     this.timer = setTimeout(() => {
