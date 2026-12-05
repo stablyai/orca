@@ -3,7 +3,10 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, assert, expect, it, vi } from 'vitest'
 import { SshEgressIndicator } from '@/components/browser-pane/assemble-chrome/feedback/browser-egress-indicator'
-import { environment, status } from '@/components/sidebar/worktree-list/listing/host-status-test-fixtures'
+import {
+  environment,
+  status
+} from '@/components/sidebar/worktree-list/listing/host-status-test-fixtures'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { createWebRuntimeSessionBrowserTab } from '@/runtime/browser/creation/web-runtime-browser-creation'
 import { useAppStore } from '@/store'
@@ -53,7 +56,11 @@ it('keeps a paired bot connector tab on the desktop profile inside its bot works
   publishBots([bot], undefined, hostId)
   useAppStore.setState({
     folderWorkspaces: [
-      makeFolderWorkspace({ id: bot.folderWorkspaceId, folderPath: bot.folder, executionHostId: hostId })
+      makeFolderWorkspace({
+        id: bot.folderWorkspaceId,
+        folderPath: bot.folder,
+        executionHostId: hostId
+      })
     ],
     runtimeEnvironments: [{ ...environment('paired'), name: 'Build Server' }],
     runtimeStatusByEnvironmentId: new Map([
