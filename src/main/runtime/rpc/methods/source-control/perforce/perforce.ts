@@ -27,6 +27,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.detect',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceWorktree,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'detect', params)
@@ -34,12 +35,14 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.info',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceWorktree,
     handler: (params, { runtime }) => runtime.runPerforceOperation(params.worktree, 'info', params)
   }),
   defineMethod({
     name: 'perforce.status',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceStatus,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'status', params)
@@ -47,6 +50,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.history',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceHistory,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'history', params)
@@ -54,12 +58,14 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.diff',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceFile,
     handler: (params, { runtime }) => runtime.runPerforceOperation(params.worktree, 'diff', params)
   }),
   defineMethod({
     name: 'perforce.diffText',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceFiles,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'diffText', params)
@@ -67,6 +73,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.isReadOnlyFile',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceFile,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'isReadOnlyFile', params)
@@ -74,6 +81,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.checkoutIfReadOnly',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceFile,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'checkoutIfReadOnly', params)
@@ -81,24 +89,28 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.open',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceFiles,
     handler: (params, { runtime }) => runtime.runPerforceOperation(params.worktree, 'open', params)
   }),
   defineMethod({
     name: 'perforce.edit',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceFiles,
     handler: (params, { runtime }) => runtime.runPerforceOperation(params.worktree, 'edit', params)
   }),
   defineMethod({
     name: 'perforce.close',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceFiles,
     handler: (params, { runtime }) => runtime.runPerforceOperation(params.worktree, 'close', params)
   }),
   defineMethod({
     name: 'perforce.discard',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceDiscard,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'discard', params)
@@ -106,6 +118,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.submit',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceSubmit,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'submit', params)
@@ -113,12 +126,14 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.sync',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceWorktree,
     handler: (params, { runtime }) => runtime.runPerforceOperation(params.worktree, 'sync', params)
   }),
   defineMethod({
     name: 'perforce.shelve',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceChangelist,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'shelve', params)
@@ -126,6 +141,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.unshelve',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceChangelist,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'unshelve', params)
@@ -133,6 +149,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.unshelveFrom',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceUnshelveFrom,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'unshelveFrom', params)
@@ -140,6 +157,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.shelveAndRevertFiles',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceChangelistFiles,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'shelveAndRevertFiles', params)
@@ -147,6 +165,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.unshelveFiles',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceShelvedFiles,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'unshelveFiles', params)
@@ -154,6 +173,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.deleteShelf',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceChangelist,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'deleteShelf', params)
@@ -161,6 +181,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.deleteChangelistWithFiles',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceChangelist,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'deleteChangelistWithFiles', params)
@@ -168,6 +189,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.createChangelist',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceCreateChangelist,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'createChangelist', params)
@@ -175,6 +197,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.editDescription',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceEditDescription,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'editDescription', params)
@@ -182,6 +205,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.moveToChangelist',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceMoveToChangelist,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'moveToChangelist', params)
@@ -189,6 +213,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.deleteChangelist',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceChangelist,
     handler: (params, { runtime }) =>
       runtime.runPerforceOperation(params.worktree, 'deleteChangelist', params)
@@ -196,12 +221,14 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.generateDescription',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceGenerateDescription,
     handler: (params, { runtime }) => runtime.generatePerforceDescription(params.worktree, params)
   }),
   defineMethod({
     name: 'perforce.copyReadiness',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceProject,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'copyReadiness', params)
@@ -209,6 +236,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.listCopyStreams',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceProject,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'listCopyStreams', params)
@@ -216,6 +244,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.detectProject',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceProject,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'detectProject', params)
@@ -223,6 +252,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.syncCopies',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceProject,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'syncCopies', params)
@@ -230,6 +260,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.previewCopyRemoval',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceCopy,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'previewCopyRemoval', params)
@@ -237,6 +268,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.removeCopy',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceRemoveCopy,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'removeCopy', params)
@@ -244,6 +276,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.previewCopyUp',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceCopy,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'previewCopyUp', params)
@@ -251,6 +284,7 @@ export const PERFORCE_METHODS = [
   defineMethod({
     name: 'perforce.copyUp',
     permission: 'workspace',
+    share: 'not-shared',
     params: PerforceCopyUp,
     handler: (params, { runtime }) =>
       runtime.runPerforceCopyOperation(params.repo, 'copyUp', params)
