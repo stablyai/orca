@@ -1,4 +1,4 @@
-import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
+import { beginTerminalPaneReveal } from '@/lib/workspace/activation/reveal-terminal-pane'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { useAppStore } from '../../../store/index'
@@ -23,22 +23,8 @@ function toWindowTabId(target: TerminalPaneRevealTarget): string {
     : target.tabId
 }
 
-async function revealWindowTerminalPane(target: TerminalPaneRevealTarget): Promise<boolean> {
-  const tabId = toWindowTabId(target)
-  if (!revealTerminalPane({ ...target, tabId })) {
-    return false
-  }
-  // Focus runs on the next frame. Still answer if a hidden window suspends frames.
-  await new Promise<void>((resolve) => {
-    const frame = requestAnimationFrame(() => {
-      clearTimeout(timer)
-      resolve()
-    })
-    const timer = setTimeout(() => {
-      cancelAnimationFrame(frame)
-      resolve()
-    }, 250)
-  })
+function isWindowTerminalPaneSelected(target: TerminalPaneRevealTarget): boolean {
+  const { tabId } = target
   const state = useAppStore.getState()
   const activeTab = state.getActiveTab(target.worktreeId)
   const pane = findRegisteredTerminalTab(tabId, target.worktreeId)
@@ -53,6 +39,35 @@ async function revealWindowTerminalPane(target: TerminalPaneRevealTarget): Promi
     !!pane?.container.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
     (target.leafId === null || pane.leafId === target.leafId)
   )
+}
+
+async function revealWindowTerminalPane(request: TerminalPaneRevealTarget): Promise<boolean> {
+  const target = { ...request, tabId: toWindowTabId(request) }
+  const reveal = beginTerminalPaneReveal(target)
+  if (!reveal) {
+    return false
+  }
+  let frame = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const nextFrame = new Promise<void>((resolve) => {
+    frame = requestAnimationFrame(() => resolve())
+  })
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, 250)
+  })
+  try {
+    await Promise.race([nextFrame, deadline])
+    // Hidden windows can suspend the frame that dispatches focus until main raises the window.
+    reveal.focusPendingPane?.()
+    if (isWindowTerminalPaneSelected(target)) {
+      return true
+    }
+    await deadline
+    return isWindowTerminalPaneSelected(target)
+  } finally {
+    cancelAnimationFrame(frame)
+    clearTimeout(timer)
+  }
 }
 
 export function registerTerminalPaneRevealIpcBridge(unsubs: (() => void)[]): void {

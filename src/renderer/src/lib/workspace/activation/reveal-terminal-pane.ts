@@ -5,14 +5,22 @@ import type { TerminalPaneRevealTarget } from '../../../../../shared/workspace-l
 
 /** Reveal through the workspace dispatcher on local/SSH/server/floating owners. Bare setActiveWorktree skips terminal view, sleeping resume and surface seeding, leaving parked SSH workspaces empty (#16731). Return false for unknown workspaces. */
 export function revealTerminalPane(target: TerminalPaneRevealTarget): boolean {
+  return beginTerminalPaneReveal(target) !== null
+}
+
+export function beginTerminalPaneReveal(
+  target: TerminalPaneRevealTarget
+): { focusPendingPane?: () => void } | null {
   const activated = activateAndRevealWorkspace(
     target.worktreeId,
     target.executionHostId ? { executionHostId: target.executionHostId } : undefined
   )
   if (activated === false) {
-    return false
+    return null
   }
-  activateTabAndFocusPane(target.tabId, target.leafId, { flashFocusedPane: true })
+  const focusPendingPane = activateTabAndFocusPane(target.tabId, target.leafId, {
+    flashFocusedPane: true
+  })
   activateTerminalTabOnOwner(target.worktreeId, target.tabId, target.leafId)
-  return true
+  return { focusPendingPane }
 }
