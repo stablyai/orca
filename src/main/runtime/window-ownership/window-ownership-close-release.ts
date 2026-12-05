@@ -9,6 +9,7 @@ import type { WindowBoundsRect } from '../../../shared/window-ownership/window-o
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
+import type { WindowGroupOwnership } from './window-group-service'
 
 export function resolveParentWindowKeyOfWindow(
   state: WindowOwnershipState,
@@ -31,8 +32,13 @@ export async function runReleaseWindowClaims(params: {
   readonly item?: WindowClaim
   readonly quiesceTimeoutMs: number
   readonly targetReadyTimeoutMs: number
+  readonly groups?: WindowGroupOwnership
 }): Promise<void> {
   const { state, ports, windowKey, item, quiesceTimeoutMs, targetReadyTimeoutMs } = params
+  if (params.groups?.isTabWindow(windowKey)) {
+    await params.groups.releaseNow(windowKey, item, 'release', false)
+    return
+  }
   const claims = state.claimsByWindow.get(windowKey)
   if (!claims || claims.length === 0) {
     return
@@ -82,10 +88,16 @@ export async function runWindowClosedTransfer(params: {
   readonly bounds: WindowBoundsRect | null
   readonly quiesceTimeoutMs: number
   readonly skipQuiesce: boolean
+  readonly groups?: WindowGroupOwnership
 }): Promise<void> {
   const { state, ports, windowKey, bounds, quiesceTimeoutMs, skipQuiesce } = params
   const claims = state.claimsByWindow.get(windowKey)
   if (state.frozenForQuit || !claims || claims.length === 0) {
+    return
+  }
+  // §6.2: a tab window's tabs go back to the workspace's owner.
+  if (params.groups?.isTabWindow(windowKey)) {
+    await params.groups.releaseNow(windowKey, undefined, 'window-closed', skipQuiesce)
     return
   }
   const closedItem = cloneWindowClaim(claims[0])
@@ -113,8 +125,9 @@ export async function runGuardedWindowClosing(params: {
   readonly bounds: WindowBoundsRect | null
   readonly quiesceTimeoutMs: number
   readonly enqueueMutation: (task: () => Promise<void>) => Promise<void>
+  readonly groups?: WindowGroupOwnership
 }): Promise<void> {
-  const { state, ports, windowKey, bounds, quiesceTimeoutMs, enqueueMutation } = params
+  const { state, ports, windowKey, bounds, quiesceTimeoutMs, enqueueMutation, groups } = params
   if (windowKey === MAIN_WINDOW_KEY || state.frozenForQuit || state.closingWindows.has(windowKey)) {
     return
   }
@@ -127,7 +140,8 @@ export async function runGuardedWindowClosing(params: {
         windowKey,
         bounds,
         quiesceTimeoutMs,
-        skipQuiesce: false
+        skipQuiesce: false,
+        groups
       })
     )
   } finally {

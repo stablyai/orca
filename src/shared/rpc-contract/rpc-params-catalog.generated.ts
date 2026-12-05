@@ -1130,6 +1130,7 @@ import {
   WindowClaimParams,
   WindowDestinationsParams,
   WindowFocusParams,
+  WindowMoveTabsParams,
   WindowReleaseParams
 } from './window-ownership/window-ownership-params'
 import {
@@ -2444,6 +2445,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'window.destinations': WindowDestinationsParams,
   'window.focus': WindowFocusParams,
   'window.list': null,
+  'window.moveTabs': WindowMoveTabsParams,
   'window.release': WindowReleaseParams,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
   'workspaceCleanup.getCachedScan': null,

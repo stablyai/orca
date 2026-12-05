@@ -313,9 +313,9 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   }
 
   /** Apply a window command to the partitions that hold its tab. */
-  async applyLayoutCommand(
+  protected async applyRoutedLayoutCommand(
     command: Layout.WindowLayoutCommand,
-    run?: Pick<Layout.LayoutCommandRunOptions, 'admit' | 'visibility'>
+    run?: Pick<Layout.LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied'>
   ): Promise<LayoutApplyReply> {
     // Wait for live terminal placement before creating the first workspace surface.
     const placing = this.livePlacementSettledFor(command)

@@ -27,7 +27,7 @@ import { collectTabGroupLayoutGroupIds } from '../../../../../shared/workspace-l
 import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
 import { getWorktreeIdFromHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import { getEffectiveLayoutForWorktree } from '../../terminal/workspace-mounting/split-group-mount'
-import type { WorkspaceSplitWindow } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import type { WorkspaceSplitWindow } from '../../../../../shared/window-ownership/window-claims'
 
 type ChipStatus = 'permission' | 'working' | null
 

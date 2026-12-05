@@ -4,13 +4,13 @@ import {
   workspaceIdentityOf,
   type GroupWindowClaim,
   type WindowClaim,
-  type WindowOwnershipSnapshot
+  type WindowOwnershipSnapshot,
+  type WorkspaceSplitWindow
 } from '../../../../../shared/window-ownership/window-claims'
 import type {
   ClaimResult,
   TabWindowItem,
-  WindowMoveTabsRequest,
-  WorkspaceSplitWindow
+  WindowMoveTabsRequest
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'

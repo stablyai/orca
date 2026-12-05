@@ -1,7 +1,7 @@
 type TabWindowTabsLookup = (windowKey: string) => { readonly tabIds: readonly string[] } | undefined
 
 /** Window > Move Tab to New Window: off only where it cannot act, the only tab of a tab window. */
-export function canMoveFocusedTabToNewWindow(
+export function isMoveTabToNewWindowEnabled(
   tabWindowTabs: TabWindowTabsLookup | undefined,
   focusedWindowKey: string | null
 ): boolean {

@@ -8,6 +8,12 @@ export type WindowOwnershipReader = {
   ownerOf(ws: WorkspaceIdentity): string
   claimsSnapshot(): WindowOwnershipSnapshot
   hasNonMainOwners?(): boolean
+  /** Stage 2: a split workspace's tabs, PTYs and browser pages may be drawn by a tab window. */
+  readonly groups?: {
+    ownerOfTab(ws: WorkspaceIdentity, tabId: string): string
+    ownerOfPty(ptyId: string): string | undefined
+    ownerOfBrowserPage(ws: WorkspaceIdentity, browserPageId: string): string
+  }
 }
 
 let activeReader: WindowOwnershipReader | null = null
@@ -30,6 +36,24 @@ function requireWindowOwnershipReader(): WindowOwnershipReader {
 
 export function ownerOfWorkspace(ws: WorkspaceIdentity): string {
   return requireWindowOwnershipReader().ownerOf(ws)
+}
+
+/** R4: the window drawing a tab, when the caller knows the tab; else the workspace's owner. */
+export function ownerOfWorkspaceTab(
+  ws: WorkspaceIdentity,
+  tabId: string | null | undefined
+): string {
+  const reader = requireWindowOwnershipReader()
+  return tabId && reader.groups ? reader.groups.ownerOfTab(ws, tabId) : reader.ownerOf(ws)
+}
+
+export function ownerOfWorkspaceBrowserPage(ws: WorkspaceIdentity, browserPageId: string): string {
+  const reader = requireWindowOwnershipReader()
+  return reader.groups ? reader.groups.ownerOfBrowserPage(ws, browserPageId) : reader.ownerOf(ws)
+}
+
+export function ownerOfBoundPty(ptyId: string): string | undefined {
+  return activeReader?.groups?.ownerOfPty(ptyId)
 }
 
 export function windowOwnershipSnapshot(): WindowOwnershipSnapshot {

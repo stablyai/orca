@@ -2,8 +2,10 @@ import {
   WindowClaimParams,
   WindowDestinationsParams,
   WindowFocusParams,
+  WindowMoveTabsParams,
   WindowReleaseParams
 } from '../../../../../shared/rpc-contract/window-ownership/window-ownership-params'
+import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWindowClaim } from '../../../../../shared/window-ownership/window-claims'
 import { defineMethod, type RpcContext } from '../../core'
 
@@ -41,15 +43,40 @@ export const WINDOW_OWNERSHIP_METHODS = [
     params: WindowClaimParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
+      const cause = params.cause ?? (ctx.windowKey ? 'user' : 'agent')
+      const opts = { cause, ...(params.select !== undefined ? { select: params.select } : {}) }
+      if (params.item.kind === 'tab') {
+        const hostId = parseRoutableExecutionHostId(params.item.hostId)?.id
+        return hostId
+          ? ctx.runtime.windowOwnership.groups.claimTab(
+              { ...params.item, hostId },
+              params.target,
+              opts
+            )
+          : { ok: false as const, code: 'item_not_found' as const }
+      }
       const parsed = parseWindowClaim(params.item)
       if (!parsed) {
         return { ok: false as const, code: 'item_not_found' as const }
       }
-      const cause = params.cause ?? (ctx.windowKey ? 'user' : 'agent')
-      return ctx.runtime.windowOwnership.claim(parsed, params.target, {
-        cause,
-        ...(params.select !== undefined ? { select: params.select } : {})
-      })
+      return ctx.runtime.windowOwnership.claim(parsed, params.target, opts)
+    }
+  }),
+  defineMethod({
+    name: 'window.moveTabs',
+    permission: 'desktop-control',
+    share: 'not-shared',
+    params: WindowMoveTabsParams,
+    handler: async (params, ctx) => {
+      assertLocalCaller(ctx)
+      const hostId = parseRoutableExecutionHostId(params.hostId)?.id
+      if (!hostId) {
+        return { ok: false as const, code: 'item_not_found' as const }
+      }
+      return ctx.runtime.windowOwnership.groups.moveTabs(
+        { ...params, hostId },
+        { cause: ctx.windowKey ? 'user' : 'agent' }
+      )
     }
   }),
   defineMethod({

@@ -23,6 +23,8 @@ import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
 import { normalizeMembershipInput } from './window-ownership-validation'
+import { groupOwnersOfClaims } from './window-group-ownership'
+import type { WindowGroupOwnership } from './window-group-service'
 
 export function applyRestoreReserveToState(
   state: WindowOwnershipState,
@@ -34,6 +36,7 @@ export function applyRestoreReserveToState(
   state.claimByItem.clear()
   state.viewsByWindow.clear()
   state.applied.clear()
+  state.appliedGroups.clear()
   state.windowNumberByKey.clear()
   state.parentWindowKeyByWindow.clear()
   for (const record of restorable) {
@@ -56,6 +59,8 @@ export function applyRestoreReserveToState(
     : EMPTY_PROJECT_MEMBERSHIP_ROOTS
   state.syncParentWindowKeys(roots)
   state.applied = desiredOwners(windowClaims, rows, roots)
+  // §8 step 2: reserve claimed groups too, so the owner never draws or attaches a claimed tab.
+  state.appliedGroups = groupOwnersOfClaims(windowClaims)
   state.syncHasClaims()
 }
 
@@ -128,6 +133,7 @@ export async function runFinishRestore(params: {
   readonly ports: WindowOwnershipPorts
   readonly quiesceTimeoutMs: number
   readonly registeredWindowKeys?: ReadonlySet<string>
+  readonly groups?: WindowGroupOwnership
 }): Promise<void> {
   const { state, ports, quiesceTimeoutMs, registeredWindowKeys } = params
   state.restoredRecordsByKey.clear()
@@ -170,6 +176,8 @@ export async function runFinishRestore(params: {
   }
   // Reconcile restored project windows whose rows arrived before they opened (F2).
   await runMembershipReconcile({ state, ports, quiesceTimeoutMs })
+  // §8 step 3: claims on groups the read layout no longer has drop.
+  params.groups?.noteLayoutCommitted()
 }
 
 export async function runItemGoneMutation(params: {
@@ -189,65 +197,6 @@ export async function runItemGoneMutation(params: {
     reason: 'item-gone',
     quiesceTimeoutMs
   })
-}
-
-export function bindWindowPty(
-  state: WindowOwnershipState,
-  ports: WindowOwnershipPorts,
-  ptyId: string,
-  ws: WorkspaceIdentity
-): void {
-  if (!ptyId) {
-    return
-  }
-  const previous = state.workspaceByPty.get(ptyId)
-  if (previous && previous !== ws) {
-    const prevSet = state.ptysByWorkspace.get(previous)
-    prevSet?.delete(ptyId)
-    if (prevSet && prevSet.size === 0) {
-      state.ptysByWorkspace.delete(previous)
-    }
-  }
-  state.workspaceByPty.set(ptyId, ws)
-  let set = state.ptysByWorkspace.get(ws)
-  if (!set) {
-    set = new Set()
-    state.ptysByWorkspace.set(ws, set)
-  }
-  set.add(ptyId)
-  ports.ptys.bindPtyToWindow(ptyId, state.applied.get(ws) ?? MAIN_WINDOW_KEY)
-}
-
-export function unbindWindowPty(
-  state: WindowOwnershipState,
-  ports: WindowOwnershipPorts,
-  ptyId: string
-): void {
-  const ws = state.workspaceByPty.get(ptyId)
-  if (ws !== undefined) {
-    state.workspaceByPty.delete(ptyId)
-    const set = state.ptysByWorkspace.get(ws)
-    set?.delete(ptyId)
-    if (set && set.size === 0) {
-      state.ptysByWorkspace.delete(ws)
-    }
-  }
-  ports.ptys.clearPtyHolder(ptyId)
-}
-
-export function syncWindowPtyHolders(
-  state: WindowOwnershipState,
-  ports: WindowOwnershipPorts,
-  windowKey: string
-): void {
-  for (const [ws, ptyIds] of state.ptysByWorkspace) {
-    if ((state.applied.get(ws) ?? MAIN_WINDOW_KEY) !== windowKey) {
-      continue
-    }
-    for (const ptyId of ptyIds) {
-      ports.ptys.bindPtyToWindow(ptyId, windowKey)
-    }
-  }
 }
 
 export function listDeadClaimedWindowKeys(

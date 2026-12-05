@@ -17,6 +17,8 @@ import type {
 import { commitOwnershipTransferSync, type CommitMutationFn } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import { quiesceAndCommitLoop } from './window-ownership-quiesce-loop'
+import type { WindowGroupOwnership } from './window-group-service'
+import { waitForInitialRowsBounded } from './window-ownership-initial-rows'
 import type { WindowOwnershipState } from './window-ownership-state'
 import {
   initialViewForClaim,
@@ -32,8 +34,16 @@ export async function executeWindowClaim(params: {
   readonly opts: ClaimOptions
   readonly targetReadyTimeoutMs: number
   readonly quiesceTimeoutMs: number
+  readonly groups?: WindowGroupOwnership
+  readonly initialRowsWaitTimeoutMs?: number
 }): Promise<ClaimResult> {
   const { state, ports, item, target, opts, targetReadyTimeoutMs, quiesceTimeoutMs } = params
+  if (item.kind === 'group' && params.groups) {
+    return params.groups.claimGroup(item, target, opts)
+  }
+  if (item.kind === 'project' && params.initialRowsWaitTimeoutMs !== undefined) {
+    await waitForInitialRowsBounded(ports, params.initialRowsWaitTimeoutMs)
+  }
   const validated = validateWindowClaimRequest(state.claimsByWindow, ports, item, target)
   if (!validated.ok) {
     return validated

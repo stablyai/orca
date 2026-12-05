@@ -1,10 +1,15 @@
-import { MAIN_WINDOW_KEY, type WindowClaim } from '../../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  type WindowClaim,
+  type WindowOwnershipView
+} from '../../../shared/window-ownership/window-claims'
 import type {
   WindowListEntry,
   WindowOwnershipListResult
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import { EMPTY_VIEW, type WindowOwnershipState } from './window-ownership-state'
+import { tabWindowTitle } from './window-tab-window-tabs'
 
 export function mainWindowLabelFor(ports: WindowOwnershipPorts): string {
   return ports.windows.translateLabel?.('mainWindow') ?? 'Main Window'
@@ -31,7 +36,9 @@ export function describeOwnedWindowTitle(
     return windowKey
   }
   const floatingTerminalLabel = ports.windows.translateLabel?.('floatingTerminal')
-  const described = ports.catalog.describeClaimTitle?.(primary, { floatingTerminalLabel })?.trim()
+  const described =
+    tabWindowTitle(state, ports, windowKey)?.trim() ||
+    ports.catalog.describeClaimTitle?.(primary, { floatingTerminalLabel })?.trim()
   return described || fallbackTitleForClaim(primary)
 }
 
@@ -59,7 +66,7 @@ export function describeAllOwnedWindowTitles(
         (claim) => ports.catalog.describeClaimTitle?.(claim, { floatingTerminalLabel }) ?? null
       )
   entries.forEach((entry, index) => {
-    const described = titles[index]?.trim()
+    const described = tabWindowTitle(state, ports, entry.windowKey)?.trim() || titles[index]?.trim()
     result.set(entry.windowKey, described || fallbackTitleForClaim(entry.primary))
   })
   return result
@@ -108,7 +115,7 @@ export function buildWindowOwnershipList(
       )
 
   secondaryEntries.forEach((entry, index) => {
-    const described = titles[index]?.trim()
+    const described = tabWindowTitle(state, ports, entry.windowKey)?.trim() || titles[index]?.trim()
     windows.push({
       windowKey: entry.windowKey,
       kind: entry.primary.kind === 'group' ? 'tab' : entry.primary.kind,
@@ -120,4 +127,19 @@ export function buildWindowOwnershipList(
     })
   })
   return { windows, claims: snapshot.claims, ownerByWorkspace: snapshot.ownerByWorkspace }
+}
+
+/** A window's view; main's comes from the catalog, since main holds no claims (D3). */
+export function windowViewOf(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts,
+  windowKey: string
+): WindowOwnershipView {
+  if (windowKey === MAIN_WINDOW_KEY) {
+    return {
+      activeWorkspace: ports.catalog.getMainActiveWorkspace(),
+      activeRepoId: ports.catalog.getMainActiveRepoId()
+    }
+  }
+  return state.viewsByWindow.get(windowKey) ?? EMPTY_VIEW
 }

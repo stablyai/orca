@@ -35,7 +35,8 @@ import {
   type WorkspaceOwnerLookup
 } from './window-view-record-fence'
 
-export { fenceWindowViewRecord, type WorkspaceOwnerLookup } from './window-view-record-fence'
+export { type WorkspaceOwnerLookup } from './window-view-record-fence'
+export { fenceWindowViewRecord } from './window-view-split-fence'
 
 const WORKSPACE_KEYED_FIELD_SET: ReadonlySet<string> = new Set([
   'activeFileIdByWorktree',

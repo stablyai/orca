@@ -13,6 +13,7 @@ import {
   type AppWindowMenuItemState,
   type AppWindowMenuState
 } from '../../menu/app-menu-window'
+import { isMoveTabToNewWindowEnabled } from '../../menu/move-tab-menu-enablement'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import {
   appWindows,
@@ -50,8 +51,11 @@ function canMoveFocusedWorkspaceToNewWindow(): boolean {
 }
 
 function canMoveFocusedTabToNewWindow(): boolean {
-  // The focused window resolves its active tab when the item runs.
-  return state.core.runtime?.windowOwnership !== undefined && focusedFullWindow() !== null
+  const ownership = state.core.runtime?.windowOwnership
+  return isMoveTabToNewWindowEnabled(
+    ownership ? (windowKey) => ownership.groups.tabWindowTabs(windowKey) : undefined,
+    focusedFullWindow()?.windowKey ?? null
+  )
 }
 
 function canMoveFocusedWindowBackToMain(): boolean {
