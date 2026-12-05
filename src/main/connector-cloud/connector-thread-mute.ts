@@ -1,11 +1,13 @@
 // Per-thread mute for a bot's Slack thread, decided before the agent sees the message: once the bot
 // has left the thread (`orca bot reply --leave-thread`), later replies stop reaching it until someone
 // @mentions it. The bot's own posts (a background run's result, an automation) still go out.
+// A bot set to answer its threads only when @mentioned takes every thread's replies the same way.
 import type {
   ConnectorConversation,
   ConnectorDeliveryResult
 } from '../../shared/connectors/connector-cloud-contract'
 import type { RequestDelivery } from './connector-deliveries'
+import { placeLaunchTarget } from './connector-places'
 import { ThreadMuteUnconfirmedError } from './connector-thread-mute-saves'
 import { refused, type Delivery } from '../external-conversations/external-conversation-types'
 
@@ -84,6 +86,9 @@ export type ThreadMuteDeps = {
   /** Whether the cloud marks a reply that @mentions the bot. Without it nothing could bring the bot
    *  back, so a muted thread's replies go on as if it weren't. */
   mentionsKnown?: () => boolean
+  /** Whether the bot answers its channel threads only when @mentioned (its Slack setting); with no
+   *  bot, for a thread not linked yet, whether any bot here does. */
+  mentionsOnly?: (botId: string | null) => boolean
 }
 
 const ACCEPTED = { outcome: 'accepted' } as const
@@ -130,8 +135,16 @@ export function handleThreadMute(
   if (thread === 'not_bot') {
     return null
   }
-  // No link yet (a start in the same poll is still writing it), or not muted: it goes on at once.
-  const applied = thread?.muted && mutes(deps, delivery) ? applyStep(deps, delivery, record) : null
+  if (!thread) {
+    // No link yet (a start ahead of it in the same poll is still writing it, or this start writes
+    // its own): it goes on at once unless its bot may silence it, and is then decided in its place.
+    if (!unmentioned(deps, unlinkedBot(delivery), delivery)) {
+      return null
+    }
+    const decided = inPlace(deps, delivery, record, async () => false)
+    return { decided: hold(deps, id, decided) }
+  }
+  const applied = applyStep(deps, delivery, record, linkedStep(deps, thread, delivery))
   return applied && { decided: hold(deps, id, applied.decided) }
 }
 
@@ -170,13 +183,56 @@ async function decideNow(
   record: RecordHandled
 ): Promise<Decided> {
   const linked = deps.read(delivery.conversation)
+  if (!linked) {
+    // Still no link: a start writes its own, so nothing ahead of it will, and its bot decides it.
+    const bot = unlinkedBot(delivery)
+    return delivery.kind === 'start' && bot !== null && unmentioned(deps, bot, delivery)
+      ? await record(async () => ACCEPTED)
+      : 'send'
+  }
   const applied =
-    linked &&
     linked !== 'not_bot' &&
-    linked.muted &&
-    mutes(deps, delivery) &&
-    applyStep(deps, delivery, record, 'in_place')
+    applyStep(deps, delivery, record, linkedStep(deps, linked, delivery), 'in_place')
   return applied ? await applied.decided : 'send'
+}
+
+/** Whose setting decides a request to a thread with no link: a start's own bot, which its place
+ *  names; null for a send, any bot here, until a start ahead of it has linked the thread. */
+function unlinkedBot(delivery: RequestDelivery): string | null {
+  return delivery.kind === 'start' ? (placeLaunchTarget(delivery.placeId)?.botId ?? null) : null
+}
+
+/** What a request to a linked thread does: the thread's own mute decides first, then its bot's
+ *  setting. */
+function linkedStep(
+  deps: ThreadMuteDeps,
+  thread: { botId: string; muted: boolean },
+  delivery: RequestDelivery
+): ThreadMuteStep {
+  if (thread.muted && mutes(deps, delivery)) {
+    return threadMuteStep(true, delivery)
+  }
+  return unmentioned(deps, thread.botId, delivery) ? 'silence' : 'send'
+}
+
+/** Whether the bot's setting silences the request: the bot answers its threads only when @mentioned and
+ *  this reply doesn't mention it. Nothing is kept, so the next reply without a mention is silenced
+ *  too. Any mention the cloud marks goes on, an app's or another bot's included: the setting only
+ *  narrows what the bot would have answered. A cloud known not to mark mentions lets every reply on. */
+function unmentioned(
+  deps: ThreadMuteDeps,
+  botId: string | null,
+  delivery: RequestDelivery
+): boolean {
+  return (
+    !('resume' in delivery && delivery.resume) &&
+    // A legacy start never said whether it was an explicit mention, so it keeps its admission.
+    (delivery.kind !== 'start' || delivery.mentioned !== undefined) &&
+    !delivery.mentioned &&
+    !delivery.bareMention &&
+    deps.mentionsKnown?.() !== false &&
+    deps.mentionsOnly?.(botId) === true
+  )
 }
 
 // A cloud known not to mark mentions lets every reply through; a bare @mention it still names
@@ -208,11 +264,11 @@ function applyStep(
   deps: ThreadMuteDeps,
   delivery: RequestDelivery,
   record: RecordHandled,
+  step: ThreadMuteStep,
   // Already in its place in the thread's queue, so an unmute saves there and queues nothing more.
   place?: 'in_place'
 ): ThreadMuteOutcome | null {
   const key = delivery.conversation
-  const step = threadMuteStep(true, delivery)
   if (step === 'send') {
     return null
   }

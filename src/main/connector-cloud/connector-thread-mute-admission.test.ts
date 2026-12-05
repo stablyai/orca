@@ -1,7 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 const journal = vi.hoisted(() => {
   const items: unknown[] = []
@@ -23,203 +20,41 @@ vi.mock('../bots/bot-chat-session', () => ({
     })
   })
 }))
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type {
   ConnectorAck,
   ConnectorConversation
 } from '../../shared/connectors/connector-cloud-contract'
 import { DeliveryReceipts } from '../external-conversations/external-conversation-delivery-receipts'
-import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
-import { findLink, writeLink } from '../external-conversations/external-conversation-links'
+import { findLink } from '../external-conversations/external-conversation-links'
 import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
-import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
-import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { closeTestStores, createStore } from '../persistence/persistence-test-harness'
 import { ConversationChain } from '../external-conversations/external-conversation-chain'
-import { dispatchDelivery } from './connector-deliveries'
 import { ConnectorDeliveryAcks } from './connector-delivery-acks'
 import { fakeMachine } from './fake-connector-seam.test-fixture'
 import { placeLaunchTarget } from './connector-places'
-import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
-import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
+import { threadMuteSaves } from './connector-thread-mute-saves'
 import { ProfileStateIndeterminateWriteError } from '../persistence/profile-state/database/profile-state-write-transaction'
 import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connector-leave-thread'
 import {
   leaveLines,
   THREAD_LEFT_LINE
 } from '../external-conversations/external-conversation-leave-lines'
+import {
+  botHome,
+  connector,
+  ELSEWHERE,
+  FIRST,
+  MUTED,
+  orchestrationDb,
+  reopenOrchestration,
+  SECOND,
+  send,
+  start,
+  THREAD,
+  threadMuteStores
+} from './connector-thread-mute-admission.test-fixture'
 
-const THREAD = 'T1:C1:1800000000.000100'
-const FIRST: ConnectorConversation = { source: 'slack', externalId: `${THREAD}:U0BOT` }
-const SECOND: ConnectorConversation = { source: 'slack', externalId: `${THREAD}:U0TWO` }
-// The first bot's link to another thread in the same channel.
-const ELSEWHERE: ConnectorConversation = {
-  source: 'slack',
-  externalId: 'T1:C1:1800000000.000900:U0BOT'
-}
-const MUTED = { outcome: 'accepted', muted: true }
-
-let sent = 0
-const send = (conversation: ConnectorConversation, text: string, extra = {}) => ({
-  kind: 'send',
-  deliveryId: `d${++sent}`,
-  expiresAt: 1_900_000_000_000,
-  conversation,
-  text,
-  asker: {
-    userId: 'U1',
-    role: 'member',
-    place: { kind: 'public_channel', id: 'C1' },
-    text,
-    context: [],
-    messageRef: `slack:${THREAD}:1800000000.000${200 + sent}`
-  },
-  ...extra
-})
-
-const start = (conversation: ConnectorConversation, prompt: string, extra = {}) => ({
-  kind: 'start' as const,
-  deliveryId: `start${++sent}`,
-  expiresAt: 1_900_000_000_000,
-  conversation,
-  agent: 'claude',
-  placeId: Buffer.from(JSON.stringify(['bot', 'bot1'])).toString('base64url'),
-  prompt,
-  asker: {
-    userId: 'U1',
-    role: 'member',
-    place: { kind: 'public_channel', id: 'C1' },
-    text: prompt,
-    context: [],
-    messageRef: `slack:${THREAD}:1800000000.000${200 + sent}`
-  },
-  ...extra
-})
-
-let orchestration: OrchestrationDb
-
-beforeEach(() => {
-  testState.dir = mkdtempSync(join(tmpdir(), 'orca-thread-mute-'))
-  orchestration = new OrchestrationDb(join(testState.dir, 'orchestration.db'))
-})
-
-afterEach(async () => {
-  orchestration.close()
-  await closeTestStores()
-  rmSync(testState.dir, { recursive: true, force: true })
-})
-
-/** A bot home with two bots following one Slack thread, each on its own link. */
-async function botHome(muted: { first?: true; second?: true }) {
-  const store = createStore()
-  const group = store.createProjectGroup({
-    name: 'Bots',
-    parentPath: testState.dir,
-    connectionId: null,
-    parentGroupId: null,
-    createdFrom: 'manual'
-  })
-  const folder = store.createFolderWorkspace({
-    projectGroupId: group.id,
-    folderPath: testState.dir
-  })
-  const workspace = { worktreeId: folderWorkspaceKey(folder.id), sshHostId: null }
-  for (const [key, botId, pane, isMuted] of [
-    [FIRST, 'bot1', 'pane-1', muted.first],
-    [SECOND, 'bot2', 'pane-2', muted.second],
-    [ELSEWHERE, 'bot1', 'pane-3', undefined]
-  ] as const) {
-    writeLink(store, workspace, {
-      ...key,
-      sessionId: `session-${botId}`,
-      agent: 'claude',
-      paneKey: pane,
-      bot: { kind: 'bot', botId },
-      createdAt: 1,
-      ...(isMuted ? { muted: true } : {})
-    })
-  }
-  await store.flushPendingOrThrowAsync()
-  return store
-}
-
-/** The real mute path between the real store and receipts; only the agent's turn is a stand-in. */
-function connector(
-  store: ReturnType<typeof createStore>,
-  receipts = new DeliveryReceipts(() => orchestration),
-  mentionsKnown = true,
-  queue?: ThreadMuteDeps['queued']
-) {
-  const turns: string[] = []
-  const starts: string[] = []
-  const automationsTaken: string[] = []
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mute path calls only these seam members.
-  const seam = {
-    receipts,
-    linkedChat: (key: ConnectorConversation) => {
-      const linked = findLink(store, key)
-      return linked
-        ? { worktreeId: linked.workspace.worktreeId, sessionId: linked.link.sessionId }
-        : null
-    },
-    // As the real seam does, a turn runs under its own durable receipt.
-    send: (_host: unknown, key: ConnectorConversation, id: string, message: { text: string }) =>
-      receipts.run(key, id, 'connector.send', [message.text], async () => {
-        turns.push(message.text)
-        return { outcome: 'accepted' }
-      }),
-    start: async (
-      _host: unknown,
-      key: ConnectorConversation,
-      id: string,
-      input: { agent: string; target: string; prompt: string }
-    ) => ({
-      conversation: key,
-      initial: receipts.run(
-        key,
-        id,
-        'connector.start',
-        [input.agent, input.target, input.prompt],
-        async () => {
-          starts.push(input.prompt)
-          return { outcome: 'accepted' }
-        }
-      )
-    })
-  } as unknown as ExternalConversationSeam
-  const deps = {
-    waiting: new Map<string, Promise<unknown>>(),
-    read: (key: ConnectorConversation) => readThreadMute(store, key),
-    write: threadMuteSaves(store),
-    saving: threadMuteSaving,
-    mentionsKnown: () => mentionsKnown,
-    queued:
-      queue ??
-      ((_key: ConnectorConversation, work?: () => Promise<unknown>) =>
-        Promise.resolve(work?.()).then(() => undefined))
-  }
-  const machine = {
-    runTrigger: async () => false,
-    turnAutomations: (entries: readonly { automationId: string }[]) =>
-      entries.length
-        ? {
-            note: 'automation',
-            record: async () =>
-              entries.forEach((entry) => automationsTaken.push(entry.automationId))
-          }
-        : null,
-    threadMute: (
-      delivery: Parameters<typeof handleThreadMute>[1],
-      record: Parameters<typeof handleThreadMute>[2],
-      carriedBefore?: Promise<boolean>
-    ) => handleThreadMute(deps, delivery, record, carriedBefore)
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stand-in seam never reads its host.
-  const host = {} as ExternalConversationHost
-  const dispatch = (raw: unknown) => dispatchDelivery(seam, host, machine, raw, () => 60_000)
-  const deliver = async (raw: unknown) => await dispatch(raw)?.done
-  return { dispatch, deliver, turns, starts, automationsTaken, seam, host, machine }
-}
+threadMuteStores()
 
 const TURN_ID = 1_800_000_000_300
 
@@ -420,8 +255,7 @@ describe('a muted bot thread', () => {
       expect(before.automationsTaken).toEqual([])
 
       await closeTestStores()
-      orchestration.close()
-      orchestration = new OrchestrationDb(join(testState.dir, 'orchestration.db'))
+      reopenOrchestration()
       const after = connector(createStore())
       const sent: ConnectorAck[] = []
       const acks = new ConnectorDeliveryAcks({
@@ -485,14 +319,13 @@ describe('a muted bot thread', () => {
           : send(FIRST, text, { automations })
       const payload =
         'placeId' in delivery ? [delivery.agent, placeLaunchTarget(delivery.placeId), text] : [text]
-      const receipts = new DeliveryReceipts(() => orchestration)
+      const receipts = new DeliveryReceipts(orchestrationDb)
       // The turn was admitted before the bot left, but the process stopped before recording its automation.
       await receipts.run(FIRST, delivery.deliveryId, `connector.${kind}`, payload, async () => ({
         outcome: 'accepted'
       }))
       await closeTestStores()
-      orchestration.close()
-      orchestration = new OrchestrationDb(join(testState.dir, 'orchestration.db'))
+      reopenOrchestration()
 
       const reopened = connector(createStore())
       expect(await reopened.deliver(delivery)).toEqual({ outcome: 'accepted', inTurn: true })
