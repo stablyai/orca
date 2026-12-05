@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_NOW,
@@ -14,7 +22,8 @@ import {
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 
-// Another agent's mail behind a failed turn runs as the next turn, except after a usage limit; the
+// Another agent's mail behind a failed turn runs as the next turn, except after a usage limit or a
+// refused credential; the
 // person's own queued follow-ups stay held until the chat continues.
 let rig: QueuedMessageTestRig
 
@@ -125,6 +134,41 @@ describe("another agent's mail after a failed turn", () => {
       expect((await rig.submission(pending.id))?.dispatchState).toBe('pending')
     )
     expect(await journal().queuedMessages.failureHolds()).toBe(true)
+  })
+
+  it('waits behind a refused credential, and not behind a plain response failure', async () => {
+    rig = await createQueuedMessageTestRig()
+    const failedTurn = async (name: string, fact: AgentSessionFailureFact) => {
+      const turn = { provider: 'orca' as const, clientMessageId: name }
+      await journal().appendItem(
+        turn,
+        {
+          kind: 'turn',
+          turnId: name,
+          providerTurnId: name,
+          state: 'completed',
+          outcome: 'failure',
+          startedAt: HOST_TEST_NOW,
+          completedAt: HOST_TEST_NOW
+        },
+        { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await journal().appendItem(
+        { provider: 'orca', clientMessageId: `${name}-error` },
+        { kind: 'status', tone: 'error', ...agentSessionFailureWords(fact, { surface: 'row' }) },
+        { fence: 1, turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(turn) } }
+      )
+    }
+    await failedTurn('overloaded', agentSessionFailureFact('providerResponseFailed'))
+    expect(await journal().queuedMessages.failureHolds()).toBe(false)
+    await failedTurn(
+      'banned',
+      agentSessionFailureFact('providerResponseFailed', { retry: { status: 403 } })
+    )
+    expect(await journal().queuedMessages.failureHolds()).toBe(true)
+    const sent = await mail()
+    expect(sent.queued).toBeDefined()
+    expect(await rig.handoff(sent.queued!)).toBeUndefined()
   })
 
   it('a Stop still holds the person’s follow-up', async () => {
