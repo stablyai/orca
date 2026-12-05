@@ -26,18 +26,26 @@ import type {
   McpServer
 } from '../generated/acp-protocol.generated'
 
+export type AcpConversationBackendLaunch = Pick<
+  AcpStructuredLaunch,
+  'antigravityChatAuth' | 'mcpServers' | 'botScopedMcp'
+>
+
+export type AcpConversationBackendReplacementReason = 'backend-changed' | 'mcp-servers-changed'
+
 export type AcpConversationBackend = {
   record(
-    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>,
+    launch: AcpConversationBackendLaunch,
     response: AcpSessionStarted['response'],
     resumedCursor?: string,
     reattach?: { kept: boolean; effectiveModel?: string }
   ): string | undefined
   withModel?(cursor: string | undefined, model: string | undefined): string | undefined
-  movedBeforeResume?(
+  movedBeforeResume?(cursor: string | undefined, launch: AcpConversationBackendLaunch): boolean
+  replacementReasonBeforeResume?(
     cursor: string | undefined,
-    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>
-  ): boolean
+    launch: AcpConversationBackendLaunch
+  ): AcpConversationBackendReplacementReason | undefined
   movedAfterResume?(cursor: string | undefined, response: AcpSessionStarted['response']): boolean
   offeredResumeModel?(
     cursor: string | undefined,
