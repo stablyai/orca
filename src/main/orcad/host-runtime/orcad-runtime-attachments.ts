@@ -8,6 +8,22 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/executio
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { installOrcadRelayAndAccount } from '../orcad-orca-account'
+import { installHostDaemonProviderRelayRoute } from '../../provider-relay/host-daemon-provider-relay-route'
+import { admitOrcadProviderRelaySpawn } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
+
+/** Before the chat journal opens, so chats kept by the daemon across an orcad restart reattach. */
+export function installOrcadDaemonProviderRelayRoute(
+  daemonStartup: Promise<unknown>,
+  store: Pick<Store, 'getSettings' | 'getBots'>
+): boolean {
+  return installHostDaemonProviderRelayRoute({
+    daemonReady: () => daemonStartup,
+    appVersion: getAppEnvironment().getVersion(),
+    settings: () => store.getSettings(),
+    bots: () => store.getBots(),
+    admitSpawn: admitOrcadProviderRelaySpawn
+  })
+}
 
 /** Wires store-backed runtime services that orcad owns once the runtime is constructed. */
 export async function attachOrcadRuntimeServices(args: {

@@ -162,4 +162,32 @@ describe('Claude compaction rows on transcript catch-up', () => {
     const manual = await catchUp([prompt('u1', null, 1), ...manualCompact('u1')], [])
     expect(manual.compactions).toEqual([])
   })
+
+  it("adds nothing for Orca's own /compact, including what its hooks printed", async () => {
+    const userRow = (text: string): AgentJournalItemBody => ({
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text }]
+    })
+    // A PostCompact hook's output lands in the command's stdout row.
+    const rows = manualCompact('u1').map((row) =>
+      row.uuid === 'o1'
+        ? {
+            ...row,
+            message: {
+              role: 'user',
+              content: '<local-command-stdout>Compacted PostCompact hook ran</local-command-stdout>'
+            }
+          }
+        : row
+    )
+    const resumed = await catchUp(
+      [prompt('u1', null, 1), ...rows],
+      [
+        savedRow(promptKey('u1'), userRow('Synthetic turn u1')),
+        savedRow(promptKey('c1'), userRow('/compact'))
+      ]
+    )
+    expect(resumed.keys).toEqual([])
+  })
 })

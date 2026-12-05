@@ -226,7 +226,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     () => this.deps
   )
 
-  launchAccountKey = (): string | null => this.deps.spec.launchAccount?.target() ?? null
+  launchAccountKey = (id: string) =>
+    relayWork.acpChildLaunchAccountKey(this.children.sessions.get(id), this.deps.spec.launchAccount)
 
   permissionModeRequiresAcquisition: NonNullable<
     SessionAdapter['permissionModeRequiresAcquisition']
