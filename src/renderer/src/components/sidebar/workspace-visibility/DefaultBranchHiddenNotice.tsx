@@ -12,6 +12,7 @@ import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qua
 import { computeVisibleWorktrees } from '../worktree-list/listing/compute-visible-worktrees'
 import { buildVisibleWorktreeOptionsFromState } from '../worktree-list/listing/visible-worktree-options-from-state'
 import { showDefaultBranchWorkspaces } from './default-branch-visibility-actions'
+import { useProjectsListBottomInset } from './projects-list-bottom-inset'
 
 type HiddenDefaultBranchInfo = {
   hidesSomething: boolean
@@ -93,8 +94,7 @@ function focusNextSidebarControl(noticeEl: HTMLElement | null): void {
     return
   }
   const container =
-    noticeEl.closest('aside, [data-sidebar-root], [data-testid="sidebar"]') ??
-    noticeEl.parentElement
+    noticeEl.closest('[data-sidebar-content-shell], aside') ?? noticeEl.parentElement
   if (!container) {
     return
   }
@@ -110,6 +110,23 @@ function focusNextSidebarControl(noticeEl: HTMLElement | null): void {
   }
   const fallback = focusables.find((el) => !noticeEl.contains(el))
   fallback?.focus()
+}
+
+const TOAST_CARD_CLASS =
+  'pointer-events-auto flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg border border-(--notice-border) bg-(--notice-surface) py-1.5 pl-3 pr-1.5 text-xs text-popover-foreground shadow-notice'
+
+/** Floats over the bottom of the Projects list; the list pads its scroll end so no row stays covered. */
+function FloatingToastLayer({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const insetRef = useProjectsListBottomInset()
+  return (
+    <div
+      ref={insetRef}
+      data-default-branch-toast-layer=""
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-2 pb-2"
+    >
+      {children}
+    </div>
+  )
 }
 
 type NoticePhase = 'notice' | 'confirmed' | 'reopened' | 'dismissed'
@@ -142,56 +159,58 @@ function DefaultBranchHiddenNoticeRow({
   const dismissLabel = t('sidebar.defaultBranchHiddenNotice.dismiss', 'Dismiss')
 
   return (
-    <section
-      ref={sectionRef}
-      aria-label={t(
-        'sidebar.defaultBranchHiddenNotice.regionAriaLabel',
-        'Default branch hidden notice'
-      )}
-      data-testid="default-branch-hidden-notice"
-      className="mx-1 my-0.5 flex h-7 min-w-0 shrink-0 items-center gap-1.5 pl-[26px] pr-1.5 text-2xs text-muted-foreground"
-    >
-      {branchName ? (
-        <span
-          data-testid="default-branch-hidden-label"
-          className="flex min-w-0 flex-1 items-baseline gap-[3px] leading-tight"
-        >
-          <span className="min-w-0 flex-[0_1_auto] truncate" title={branchName}>
-            {branchName}
+    <FloatingToastLayer>
+      <section
+        ref={sectionRef}
+        aria-label={t(
+          'sidebar.defaultBranchHiddenNotice.regionAriaLabel',
+          'Default branch hidden notice'
+        )}
+        data-testid="default-branch-hidden-notice"
+        className={TOAST_CARD_CLASS}
+      >
+        {branchName ? (
+          <span
+            data-testid="default-branch-hidden-label"
+            className="flex min-w-0 flex-auto items-baseline gap-[3px] leading-snug"
+          >
+            <span className="min-w-0 flex-[0_1_auto] truncate" title={branchName}>
+              {branchName}
+            </span>
+            <span className="shrink-0 whitespace-nowrap">
+              {t('sidebar.defaultBranchHiddenNotice.hiddenSuffix', 'hidden')}
+            </span>
           </span>
-          <span className="shrink-0 whitespace-nowrap">
-            {t('sidebar.defaultBranchHiddenNotice.hiddenSuffix', 'hidden')}
+        ) : (
+          <span
+            data-testid="default-branch-hidden-label"
+            className="min-w-0 flex-auto truncate leading-snug"
+          >
+            {t('sidebar.defaultBranchHiddenNotice.defaultHidden', 'Default branch hidden')}
           </span>
+        )}
+        <span className="ml-auto inline-flex shrink-0 items-center gap-1">
+          <Button ref={showButtonRef} type="button" variant="ghost" size="xs" onClick={onShow}>
+            {t('sidebar.defaultBranchHiddenNotice.show', 'Show')}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost-muted"
+            size="icon-xs"
+            aria-label={dismissLabel}
+            title={dismissLabel}
+            onClick={() => onDismiss(sectionRef.current)}
+            className="shrink-0"
+          >
+            <X className="size-3.5" aria-hidden="true" />
+          </Button>
         </span>
-      ) : (
-        <span
-          data-testid="default-branch-hidden-label"
-          className="min-w-0 flex-1 truncate leading-tight"
-        >
-          {t('sidebar.defaultBranchHiddenNotice.defaultHidden', 'Default branch hidden')}
-        </span>
-      )}
-      <span className="inline-flex shrink-0 items-center gap-1.5">
-        <Button ref={showButtonRef} type="button" variant="outline" size="xs" onClick={onShow}>
-          {t('sidebar.defaultBranchHiddenNotice.show', 'Show')}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost-muted"
-          size="icon-xs"
-          aria-label={dismissLabel}
-          title={dismissLabel}
-          onClick={() => onDismiss(sectionRef.current)}
-          className="shrink-0"
-        >
-          <X className="size-3.5" aria-hidden="true" />
-        </Button>
-      </span>
-    </section>
+      </section>
+    </FloatingToastLayer>
   )
 }
 
-/** Explains the default hide once, with an inline Show button, Undo confirmation, and Dismiss. */
+/** Explains the default hide once as a bottom toast, with Show, an Undo confirmation, and Dismiss. */
 export function DefaultBranchHiddenNotice(): React.JSX.Element | null {
   const t = useTranslate()
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
@@ -240,23 +259,27 @@ export function DefaultBranchHiddenNotice(): React.JSX.Element | null {
 
   if (showConfirmation) {
     return (
-      <div
-        role="status"
-        data-testid="default-branch-shown-confirmation"
-        className="mx-1 mt-0.5 mb-1 flex min-w-0 shrink-0 items-center justify-between gap-1.5 whitespace-nowrap rounded-md border border-theme-accent/35 bg-theme-accent/14 px-1.5 py-1 text-2xs text-worktree-sidebar-foreground"
-      >
-        <span className="min-w-0 truncate">
-          {t('sidebar.defaultBranchHiddenNotice.shownTitle', 'Showing default branch')}
-        </span>
-        <button
-          ref={undoButtonRef}
-          type="button"
-          onClick={handleUndo}
-          className="shrink-0 cursor-pointer rounded-sm px-0.5 text-2xs font-medium text-theme-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent"
+      <FloatingToastLayer>
+        <div
+          role="status"
+          data-testid="default-branch-shown-confirmation"
+          className={TOAST_CARD_CLASS}
         >
-          {t('sidebar.defaultBranchHiddenNotice.undo', 'Undo')}
-        </button>
-      </div>
+          <span className="min-w-0 flex-auto truncate leading-snug">
+            {t('sidebar.defaultBranchHiddenNotice.shownTitle', 'Showing default branch')}
+          </span>
+          <Button
+            ref={undoButtonRef}
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={handleUndo}
+            className="ml-auto shrink-0"
+          >
+            {t('sidebar.defaultBranchHiddenNotice.undo', 'Undo')}
+          </Button>
+        </div>
+      </FloatingToastLayer>
     )
   }
 

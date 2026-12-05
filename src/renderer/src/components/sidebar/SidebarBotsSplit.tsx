@@ -68,7 +68,7 @@ export function SidebarProjectsListSlot({
   return (
     <div
       data-sidebar-projects-list=""
-      className={cn('flex min-h-0 flex-1 flex-col', collapsed && 'hidden')}
+      className={cn('relative flex min-h-0 flex-1 flex-col', collapsed && 'hidden')}
       style={botsShown ? { minHeight: SIDEBAR_PROJECTS_MIN_LIST_HEIGHT } : undefined}
     >
       {children}
