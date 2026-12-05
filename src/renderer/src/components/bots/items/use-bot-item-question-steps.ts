@@ -9,6 +9,7 @@
 // (`intent`), so its lines show as sent and can't be sent twice, whatever its words.
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { useBotItemAnswerSend } from './bot-item-answer-sent'
 import type { Bot } from '../../../../../shared/bot-types'
 import type {
   BotItem,
@@ -71,13 +72,15 @@ export function useBotItemQuestionSteps(
   events: readonly BotItemEvent[],
   /** `questionId`: the ask the text answers, so a reply that lands after a new question is refused;
    *  `plain`: it answers none; `intent`: what it answers, kept on this device. */
-  send: BotItemQuestionStepsSend,
+  sendComment: BotItemQuestionStepsSend,
   pending: readonly BotItemPendingComment[],
   /** The item's Activity is read: until then a question may be there unseen. */
   eventsRead = false,
   /** False on surfaces without a comment box (e.g. the chat popover), so an Items-page draft never holds picks back. */
   hasCommentBox = true
 ) {
+  // An answer sent closes the item where it floats (the Activity popover).
+  const send = useBotItemAnswerSend(sendComment)
   // As cheap as the box's own waiting-line read, on each render.
   const asked = botItemWaitingAsk(item, events)
   const waiting = asked && asked.shape.decisions.length > 1 ? asked : null
