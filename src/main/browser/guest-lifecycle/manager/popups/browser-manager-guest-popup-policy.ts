@@ -72,6 +72,12 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       const request = { url, frameName, disposition, postBody }
       const externalUrl = normalizeExternalBrowserUrl(url)
       const shownToViewers = this.isListedAsServerPage(guest.id)
+      // A paired mobile viewer's tap opens popups hidden on the host and streams them as a tab.
+      const ownerTabId = this.resolveBrowserTabIdForGuestWebContentsId(guest.id)
+      const pairedViewerInitiated =
+        shownToViewers ||
+        this.isPersonCommandRunning(guest.id) ||
+        (ownerTabId !== null && this.pageInputCredit.hasPendingPairedClient(ownerTabId))
       const openExternal = (targetUrl: string): void => {
         const guestId = guest.id
         openPopupInSystemBrowser(targetUrl, (origin) =>
@@ -103,7 +109,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
         if (isNativeBrowserPopupRequest({ disposition, features, frameName })) {
           return allowNativeBrowserPopup({
             opener: guest,
-            options: shownToViewers
+            options: pairedViewerInitiated
               ? { ...SAFE_POPUP_WINDOW_OPTIONS, show: false }
               : SAFE_POPUP_WINDOW_OPTIONS,
             background: disposition === 'background-tab',
@@ -123,7 +129,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
             openAsTabWithoutOpener(options) ??
             this.createPopupChildWindowWithOriginBar(guest, url, {
               ...options,
-              ...(shownToViewers ? { show: false } : {}),
+              ...(pairedViewerInitiated ? { show: false } : {}),
               showWhenAppActive,
               // Bind link-created contents to the opener's session.
               webPreferences: { ...options.webPreferences, session: guest.session }
@@ -246,8 +252,12 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     this.attachGuestPolicies(contents, owner)
     if (fresh) {
       watchBrowserPopupSiteFrameRemoval(contents)
-      if (owner && this.isListedAsServerPage(contents.id)) {
-        this.publishServerPagePopup(contents, owner)
+      if (owner) {
+        const isServerPage = this.isListedAsServerPage(contents.id)
+        const pairedDeviceId = this.pageInputCredit.consume(owner.browserTabId)
+        if (isServerPage || pairedDeviceId) {
+          this.publishServerPagePopup(contents, owner, pairedDeviceId)
+        }
       }
     }
   }
@@ -276,18 +286,21 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     }
   }
 
-  // A server page's popup is listed as a tab; the paired client whose click opened it moves to it.
-  private publishServerPagePopup(contents: Electron.WebContents, owner: PopupOwnerContext): void {
+  // A server or paired-viewer popup is listed as a tab; the paired client whose click opened it moves to it.
+  private publishServerPagePopup(
+    contents: Electron.WebContents,
+    owner: PopupOwnerContext,
+    pairedDeviceId: string | null
+  ): void {
     const worktreeId = this.worktreeIdByTabId.get(owner.browserTabId)
     if (!worktreeId) {
       return
     }
-    // Hidden on the server, so its viewers and agents answer its dialogs, as for the page itself.
+    // Hidden on the host, so its viewers and agents answer its dialogs, as for the page itself.
     installBrowserJavaScriptDialogs(contents, () => null)
     // The opener may already be unregistered when its close takes the popup down.
     contents.once('destroyed', () => this.notifyWorktreeBrowserGuestStateChanged(worktreeId))
     this.notifyWorktreeBrowserGuestStateChanged(worktreeId)
-    const pairedDeviceId = this.pageInputCredit.consume(owner.browserTabId)
     if (pairedDeviceId) {
       this.serverPagePopupPresenter?.({
         worktreeId,

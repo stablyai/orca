@@ -74,6 +74,16 @@ export function openAppHttpLink(
   })
 }
 
+/** Opens a sign-in http(s) link in Orca's browser when `openSignInLinksInApp` is enabled, else the system browser. */
+export function openSignInHttpLink(
+  url: string,
+  options: Pick<OpenAppHttpLinkOptions, 'worktreeId' | 'event'> = {}
+): HttpLinkDestination {
+  const destination =
+    appStateAccessor?.()?.settings?.openSignInLinksInApp === true ? 'orca' : 'system'
+  return openAppHttpLink(url, { ...options, destination })
+}
+
 const LOCAL_OWNER: HttpLinkSourceOwner = { kind: 'local' }
 
 /** The workspace's browser hosts the link under its own owner; without one, the system browser does. */

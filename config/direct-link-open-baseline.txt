@@ -5,9 +5,6 @@
 # opens that route themselves, chat links whose owner is unresolved and windows
 # without a workspace browser stay here.
 # Prune after a fix: pnpm check:direct-link-open-ratchet --prune
-1 src/renderer/src/components/bots/bot-tool-sign-in-state.ts
-1 src/renderer/src/components/bots/composio/composio-client.ts
-1 src/renderer/src/components/bots/google/google-connect-client.ts
 1 src/renderer/src/components/browser-pane/assemble-chrome/browser-page-viewport-overlays.tsx
 1 src/renderer/src/components/browser-pane/assemble-chrome/context-menu/browser-page-context-menu-items.tsx
 1 src/renderer/src/components/browser-pane/navigate/client-hosted-browser-load-failure.tsx
@@ -21,8 +18,6 @@
 1 src/renderer/src/components/native-chat/media/images/NativeChatMarkdownImage.tsx
 1 src/renderer/src/components/onboarding/ThemeLookCarousel.tsx
 1 src/renderer/src/components/onboarding/landing/Landing.tsx
-1 src/renderer/src/components/settings/accounts/codex/CodexLoginLinkNotice.tsx
-1 src/renderer/src/components/settings/accounts/sign-in/HostAccountSignInPrompt.tsx
 1 src/renderer/src/components/settings/general/GeneralSupportSection.tsx
 1 src/renderer/src/components/settings/updates/ReleaseChannelSection.tsx
 1 src/renderer/src/components/standalone-terminal/rendering/preview-terminal-links.ts
@@ -31,5 +26,4 @@
 1 src/renderer/src/components/stats/ShareUsageButton.tsx
 1 src/renderer/src/components/tab-bar/browser-tabs/BrowserTab.tsx
 1 src/renderer/src/lib/browser/navigation/http-link-routing.ts
-1 src/renderer/src/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status.ts
 3 src/renderer/src/web/preload-api/browser/web-shell-api.ts

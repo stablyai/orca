@@ -41,12 +41,31 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     options: BrowserSessionTabSelectionOptions
   ): Promise<void>
 
-  /** Moves only the paired client whose click opened a server page's popup, as with a link it opens. */
+  /** Moves only the paired client whose click opened a page's popup, as with a link it opens. */
   async showServerPagePopupToClient(popup: ServerPagePopupPresentation): Promise<void> {
-    await this.markHeadlessBrowserSessionTabActive(popup.worktreeId, popup.browserPageId, {
-      focusesHost: false,
-      caller: { clientNavigationId: popup.pairedDeviceId, navigation: 'caller', follows: true }
-    })
+    if (this.offscreenBrowserBackend) {
+      await this.markHeadlessBrowserSessionTabActive(popup.worktreeId, popup.browserPageId, {
+        focusesHost: false,
+        caller: { clientNavigationId: popup.pairedDeviceId, navigation: 'caller', follows: true }
+      })
+      return
+    }
+    const snapshot = this.mobileSessionTabsByWorktree.get(popup.worktreeId)
+    if (!snapshot) {
+      return
+    }
+    const result = this.toMobileSessionTabsResult(snapshot)
+    if (
+      result.tabs.some((tab) => tab.type === 'browser' && tab.browserPageId === popup.browserPageId)
+    ) {
+      this.applyMobileSessionTabNavigation(
+        result,
+        popup.browserPageId,
+        'caller',
+        popup.pairedDeviceId,
+        true
+      )
+    }
   }
 
   protected applyMobileSessionTabNavigation(

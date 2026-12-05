@@ -92,6 +92,12 @@ export class BrowserPageInputCredit {
     return credit && isRecentBrowserGuestInput(credit.at, this.now()) ? credit.pairedDeviceId : null
   }
 
+  /** True while a paired client's recent activating input is still eligible to own an opened popup. */
+  hasPendingPairedClient(browserTabId: string): boolean {
+    const credit = this.creditByTabId.get(browserTabId)
+    return Boolean(credit && isRecentBrowserGuestInput(credit.at, this.now()))
+  }
+
   /** Single-use, like the input gesture it accompanies: one click cannot steer a second tab. */
   consume(browserTabId: string): string | null {
     const credit = this.creditByTabId.get(browserTabId)

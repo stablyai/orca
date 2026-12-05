@@ -36,6 +36,10 @@ export type BuildPtyHostEnvOptions = {
   networkProxySettings?: NetworkProxySettings
   /** Headless paired runtimes hand browser launches to the client-hosted Orca browser. */
   routeBrowserOpensToClient?: boolean
+  /** Route terminal CLI browser/sign-in opens (via $BROWSER and open/xdg-open shim) into Orca's browser. */
+  openSignInLinksInApp?: boolean
+  /** Prepared directory containing the `open`/`xdg-open` URL shim when `openSignInLinksInApp` is enabled. */
+  terminalBrowserOpenShimDir?: string | null
   /** The daemon reapplies the Git credential guard after merging its inherited env, so askpass reflects the final pane env. */
   deferGitConfigGuardToDaemon?: boolean
 }

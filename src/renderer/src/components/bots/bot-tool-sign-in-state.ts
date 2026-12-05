@@ -1,5 +1,6 @@
 // Sign-ins started from this window, by tool, as every surface showing them reads them: whether one
 // runs, how the last ended, and the one the bot's host runs for this window.
+import { openSignInHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type {
   BotToolSignInAttemptView,
   BotToolSignInFailure
@@ -74,9 +75,9 @@ export function end(
   changed()
 }
 
-/** A sign-in page, like the connectors' setup: the default browser, where the owner's accounts are. */
+/** A sign-in page, like the connectors' setup: routes per `openSignInLinksInApp`. */
 export function openBotToolSignInPage(url: string): void {
-  void window.api.shell.openUrl(url)
+  openSignInHttpLink(url)
 }
 
 /** Forgets every sign-in this window started. */

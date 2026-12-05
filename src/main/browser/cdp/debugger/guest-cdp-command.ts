@@ -65,10 +65,8 @@ export function sendGuestCdpCommand(
           : guest.debugger.sendCommand(rawMethod, rawParams, rawSessionId)
       )
     return trackRemoteCliInput(guest.id, method, params, () =>
-      method === 'Input.dispatchMouseEvent' &&
-      sessionId === undefined &&
-      params &&
-      guest.isOffscreen()
+      // Route page-level CDP mouse input into cross-origin OOPIF iframes (e.g. Google SSO buttons) on desktop tabs too.
+      method === 'Input.dispatchMouseEvent' && sessionId === undefined && params
         ? sendOffscreenPagePointerInput(guest, sendRaw, params)
         : sendRaw(method, params, sessionId)
     )
