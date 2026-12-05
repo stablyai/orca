@@ -4,6 +4,11 @@ import {
   type ExecutionHostId
 } from '../execution-host/execution-host'
 import { projectGroupIdFromRepoId } from '../folder-workspaces/folder-workspace-worktree'
+import {
+  cloneSplitSelection,
+  parseSplitSelection,
+  type WindowSplitSelection
+} from './window-split-selection'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
 import {
   composeWorktreeHostIdentity,
@@ -28,12 +33,20 @@ export type WorkspaceWindowClaim = {
   readonly instanceId?: string
 }
 
-/** Reserved for stage 2 tab/group windows; typed and parsed, never accepted in stage 1. */
+/** Where a tab popped out of a strip goes back to: its old group, before the tab that followed it. */
+export type GroupClaimReturnTo = {
+  readonly groupId: string
+  readonly beforeTabId: string | null
+}
+
+/** A tab window's claim on one group of a workspace's shared layout; the group stays in that layout. */
 export type GroupWindowClaim = {
   readonly kind: 'group'
   readonly hostId: ExecutionHostId
   readonly workspaceKey: string
   readonly groupId: string
+  /** Set when the group was made by popping a tab out of a strip. */
+  readonly returnTo?: GroupClaimReturnTo
 }
 
 export type WindowClaim = ProjectWindowClaim | WorkspaceWindowClaim | GroupWindowClaim
@@ -41,7 +54,8 @@ export type Stage1WindowClaim = ProjectWindowClaim | WorkspaceWindowClaim
 
 export type WindowClaims = {
   readonly windowKey: string
-  /** claims[0] is the primary claim; dropping it closes the window. */
+  /** claims[0] is the primary claim; dropping it closes the window. A tab window holds only group claims
+   * of one workspace and closes when none is left. */
   readonly claims: readonly WindowClaim[]
   /** Stable monotonic display number assigned once on open (Main = 1, secondary >= 2). */
   readonly windowNumber?: number
@@ -66,6 +80,7 @@ export type WindowWorkspaceRef = {
 export type WindowOwnershipView = {
   readonly activeWorkspace: WindowWorkspaceRef | null
   readonly activeRepoId: string | null
+  readonly split?: WindowSplitSelection
 }
 
 export type WindowOwnershipPayload = {
@@ -152,9 +167,28 @@ export function cloneWindowClaim(claim: WindowClaim): WindowClaim {
         kind: 'group',
         hostId: claim.hostId,
         workspaceKey: claim.workspaceKey,
-        groupId: claim.groupId
+        groupId: claim.groupId,
+        ...(claim.returnTo
+          ? {
+              returnTo: { groupId: claim.returnTo.groupId, beforeTabId: claim.returnTo.beforeTabId }
+            }
+          : {})
       }
   }
+}
+
+/** True for a tab window's claims: group claims only, all of one workspace (S3). */
+export function isTabWindowClaims(claims: readonly WindowClaim[]): boolean {
+  const first = claims[0]
+  if (first?.kind !== 'group') {
+    return false
+  }
+  return claims.every(
+    (claim) =>
+      claim.kind === 'group' &&
+      claim.hostId === first.hostId &&
+      claim.workspaceKey === first.workspaceKey
+  )
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -203,9 +237,30 @@ export function parseWindowClaim(raw: unknown): WindowClaim | null {
     if (!isNonEmptyString(raw.workspaceKey) || !isNonEmptyString(raw.groupId)) {
       return null
     }
-    return { kind: 'group', hostId, workspaceKey: raw.workspaceKey, groupId: raw.groupId }
+    const claim = {
+      kind: 'group',
+      hostId,
+      workspaceKey: raw.workspaceKey,
+      groupId: raw.groupId
+    } as const
+    if (raw.returnTo === undefined) {
+      return claim
+    }
+    const returnTo = parseReturnTo(raw.returnTo)
+    return returnTo ? { ...claim, returnTo } : null
   }
   return null
+}
+
+function parseReturnTo(raw: unknown): GroupClaimReturnTo | null {
+  if (
+    !isPlainObject(raw) ||
+    !isNonEmptyString(raw.groupId) ||
+    (raw.beforeTabId !== null && !isNonEmptyString(raw.beforeTabId))
+  ) {
+    return null
+  }
+  return { groupId: raw.groupId, beforeTabId: raw.beforeTabId }
 }
 
 function parseWindowOwnershipView(raw: unknown): WindowOwnershipView | null {
@@ -227,7 +282,11 @@ function parseWindowOwnershipView(raw: unknown): WindowOwnershipView | null {
   if (raw.activeRepoId !== null && !isNonEmptyString(raw.activeRepoId)) {
     return null
   }
-  return { activeWorkspace, activeRepoId: raw.activeRepoId }
+  if (raw.split === undefined) {
+    return { activeWorkspace, activeRepoId: raw.activeRepoId }
+  }
+  const split = parseSplitSelection(raw.split)
+  return split ? { activeWorkspace, activeRepoId: raw.activeRepoId, split } : null
 }
 
 export function encodeWindowOwnershipPayload(
@@ -243,12 +302,14 @@ export function encodeWindowOwnershipPayload(
             workspaceKey: payload.view.activeWorkspace.workspaceKey
           }
         : null,
-      activeRepoId: payload.view.activeRepoId
+      activeRepoId: payload.view.activeRepoId,
+      ...(payload.view.split ? { split: cloneSplitSelection(payload.view.split) } : {})
     }
   }
 }
 
-/** Strict decoder: unknown version, malformed claim, empty claims, duplicate items, or stage-2 `group` claims return null. */
+/** Strict decoder: unknown version, malformed claim, empty claims, duplicate items, or group claims mixed
+ * with other kinds or spanning workspaces return null. */
 export function decodeWindowOwnershipPayload(raw: unknown): WindowOwnershipPayload | null {
   if (!isPlainObject(raw) || raw.v !== WINDOW_OWNERSHIP_PAYLOAD_VERSION) {
     return null
@@ -264,7 +325,7 @@ export function decodeWindowOwnershipPayload(raw: unknown): WindowOwnershipPaylo
   const seenItems = new Set<ClaimItemIdentity>()
   for (const rawClaim of raw.claims) {
     const parsed = parseWindowClaim(rawClaim)
-    if (!parsed || !isStage1WindowClaim(parsed)) {
+    if (!parsed) {
       return null
     }
     const itemId = claimItemIdentity(parsed)
@@ -273,6 +334,9 @@ export function decodeWindowOwnershipPayload(raw: unknown): WindowOwnershipPaylo
     }
     seenItems.add(itemId)
     claims.push(parsed)
+  }
+  if (claims.some((claim) => claim.kind === 'group') && !isTabWindowClaims(claims)) {
+    return null
   }
   return { v: WINDOW_OWNERSHIP_PAYLOAD_VERSION, claims, view }
 }
