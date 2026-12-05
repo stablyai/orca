@@ -915,7 +915,10 @@
       "emptyTitle": "No usage yet",
       "pairComputer": "Pair a computer to see agent account usage.",
       "addAccountsOnComputer": "Add accounts in Orca on your computer, in Settings → Accounts.",
-      "openComputerAccountsHint": "Opens this computer’s accounts"
+      "openComputerAccountsHint": "Opens this computer’s accounts",
+      "widgetAutomaticDesktop": "Most recently updated",
+      "widgetNoAgent": "None",
+      "widgetResetsIn": "Resets in {{duration}}"
     },
     "activeAgents": {
       "heading": "Active",

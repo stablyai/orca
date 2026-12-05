@@ -2550,7 +2550,10 @@
       "updatedJustNow": "Gerade eben aktualisiert",
       "pairComputer": "Einen Desktop koppeln, um die Nutzung der Agentenkonten zu sehen.",
       "addAccountsOnComputer": "Konten auf dem Desktop unter Einstellungen → Konten hinzufügen.",
-      "openComputerAccountsHint": "Öffnet die Konten dieses Desktops"
+      "openComputerAccountsHint": "Öffnet die Konten dieses Desktops",
+      "widgetAutomaticDesktop": "Zuletzt aktualisiert",
+      "widgetNoAgent": "Keiner",
+      "widgetResetsIn": "Zurücksetzung in {{duration}}"
     },
     "activeAgents": {
       "heading": "Aktiv",
