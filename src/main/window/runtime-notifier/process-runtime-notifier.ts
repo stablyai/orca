@@ -214,7 +214,7 @@ export function ensureProcessRuntimeNotifier(
     workspaceSleepChanged: (notice) =>
       targets.sendToWorktreeOwner(notice.worktreeId, 'ui:workspaceSleep', notice),
     resumeSleepingAgents: (worktreeId, paneKey, prepareOnly, launchToken) => {
-      const ownerWindow = targets.resolveWindowForWorktree(worktreeId)
+      const ownerWindow = targets.resolveWindowForWorktreePane(worktreeId, paneKey)
       if (!ownerWindow) {
         return paneKey ? Promise.reject(new Error('renderer_unavailable')) : undefined
       }

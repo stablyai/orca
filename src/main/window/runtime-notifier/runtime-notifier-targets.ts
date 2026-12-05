@@ -1,5 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import {
   MAIN_WINDOW_KEY,
   type WorkspaceIdentity
@@ -71,6 +72,17 @@ export function createRuntimeNotifierTargets(
   ): BrowserWindow | null =>
     resolveTabOwnerWindow(runtime.resolveWorkspaceIdentity(worktreeId, hostId), tabId)
 
+  /** A pane's window, or with no pane the workspace's (resuming every sleeping agent in it). */
+  const resolveWindowForWorktreePane = (
+    worktreeId: string,
+    paneKey: string | null | undefined
+  ): BrowserWindow | null => {
+    const tabId = paneKey ? parsePaneKey(paneKey)?.tabId : undefined
+    return tabId
+      ? resolveWindowForWorktreeTab(worktreeId, tabId)
+      : resolveWindowForWorktree(worktreeId)
+  }
+
   const sendToWorktreeTabOwner = (
     worktreeId: string,
     tabId: string,
@@ -140,6 +152,7 @@ export function createRuntimeNotifierTargets(
     resolveWindowForWorktree,
     resolveWindowForTab,
     resolveWindowForWorktreeTab,
+    resolveWindowForWorktreePane,
     sendToWorktreeTabOwner,
     sendToTabOwner,
     sendToPtyOwner,

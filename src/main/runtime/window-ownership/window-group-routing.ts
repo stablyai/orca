@@ -3,7 +3,10 @@
 import { joinAnchorGroupClaim } from '../../../shared/window-ownership/window-group-claims'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
-import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type {
+  LayoutApplyReply,
+  LayoutCommandResult
+} from '../../../shared/workspace-layout/workspace-layout-command-types'
 import {
   claimedGroupsOf,
   finishHeld,
@@ -50,6 +53,17 @@ export function splitAnchorOf(command: GroupLayoutCommand): string | undefined {
   }
 }
 
+/** The group a split command made: main mints a split's, a window names an open's or an empty one's. */
+function newGroupIdOf(
+  command: GroupLayoutCommand,
+  result: LayoutCommandResult | null
+): string | undefined {
+  if (command.type === 'splitGroup') {
+    return result?.groupId
+  }
+  return splitAnchorOf(command) !== undefined && 'groupId' in command ? command.groupId : undefined
+}
+
 /** A busy transfer answers as a changed group set: the sender redraws from main's next frame and may retry. */
 const BUSY: LayoutApplyReply = { ok: false, code: 'group_set_changed' }
 
@@ -81,10 +95,12 @@ export async function executeSplitWorkspaceCommand(
       ctx,
       ws,
       command,
-      (windows, result) =>
-        anchor && result?.groupId && result.groupId !== anchor.groupId
-          ? joinAnchorGroupClaim(windows, anchor, result.groupId)
-          : noClaimChange(windows),
+      (windows, result) => {
+        const made = newGroupIdOf(command, result)
+        return anchor && made && made !== anchor.groupId
+          ? joinAnchorGroupClaim(windows, anchor, made)
+          : noClaimChange(windows)
+      },
       held,
       'claim',
       visibility ? { visibility } : {}

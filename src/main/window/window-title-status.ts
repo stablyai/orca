@@ -12,7 +12,8 @@ import {
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState } from '../startup/main-process-state'
 import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from './app-window-registry'
-import { ownerOf } from './app-window-routing'
+import { ownerOfTab } from './app-window-routing'
+import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 
 export type WindowTitleStatusLevel = 'idle' | 'working' | 'attention'
 
@@ -50,7 +51,8 @@ export function formatWindowTitleWithStatus(
 }
 
 export type WindowTitleStatusPorts = {
-  readonly ownerOf: (ws: WorkspaceIdentity) => string
+  /** The window drawing a pane: its tab's, which in a split workspace may be a tab window (R4). */
+  readonly ownerOf: (ws: WorkspaceIdentity, paneKey?: string) => string
   readonly listFullWindowKeys: () => readonly string[]
   readonly getBaseTitle: (windowKey: string) => string
   /** Optional single-scan batch resolver used on ownership/rename/language invalidation. */
@@ -93,16 +95,16 @@ export class WindowTitleStatusCoordinator {
         return
       }
       this.paneStatusByKey.delete(paneKey)
-      this.syncWindowTitle(this.ports.ownerOf(previous.ws))
+      this.syncWindowTitle(this.ports.ownerOf(previous.ws, paneKey))
       return
     }
     if (previous && previous.ws === ws && previous.level === level) {
       return
     }
     this.paneStatusByKey.set(paneKey, { ws, level })
-    const nextOwner = this.ports.ownerOf(ws)
+    const nextOwner = this.ports.ownerOf(ws, paneKey)
     if (previous && previous.ws !== ws) {
-      const prevOwner = this.ports.ownerOf(previous.ws)
+      const prevOwner = this.ports.ownerOf(previous.ws, paneKey)
       if (prevOwner !== nextOwner) {
         this.syncWindowTitle(prevOwner)
       }
@@ -116,7 +118,7 @@ export class WindowTitleStatusCoordinator {
       return
     }
     this.paneStatusByKey.delete(paneKey)
-    this.syncWindowTitle(this.ports.ownerOf(previous.ws))
+    this.syncWindowTitle(this.ports.ownerOf(previous.ws, paneKey))
   }
 
   forgetWindow(windowKey: string): void {
@@ -137,8 +139,8 @@ export class WindowTitleStatusCoordinator {
 
   syncAllWindowTitles(): void {
     const levelByWindowKey = new Map<string, Exclude<WindowTitleStatusLevel, 'idle'>>()
-    for (const entry of this.paneStatusByKey.values()) {
-      const ownerKey = this.ports.ownerOf(entry.ws)
+    for (const [paneKey, entry] of this.paneStatusByKey) {
+      const ownerKey = this.ports.ownerOf(entry.ws, paneKey)
       levelByWindowKey.set(ownerKey, higherTitleStatus(levelByWindowKey.get(ownerKey), entry.level))
     }
     const liveKeys = new Set(this.ports.listFullWindowKeys())
@@ -155,8 +157,8 @@ export class WindowTitleStatusCoordinator {
 
   syncWindowTitle(windowKey: string): void {
     let level: WindowTitleStatusLevel = 'idle'
-    for (const entry of this.paneStatusByKey.values()) {
-      if (this.ports.ownerOf(entry.ws) !== windowKey) {
+    for (const [paneKey, entry] of this.paneStatusByKey) {
+      if (this.ports.ownerOf(entry.ws, paneKey) !== windowKey) {
         continue
       }
       level = higherTitleStatus(level, entry.level)
@@ -248,7 +250,7 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
   }
 
   const coordinator = new WindowTitleStatusCoordinator({
-    ownerOf,
+    ownerOf: (ws, paneKey) => ownerOfTab(ws, paneKey ? parsePaneKey(paneKey)?.tabId : undefined),
     listFullWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
     getBaseTitle: (windowKey) =>
       windowKey === MAIN_WINDOW_KEY
