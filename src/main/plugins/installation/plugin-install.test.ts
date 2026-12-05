@@ -17,6 +17,19 @@ import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orc
 import { initializeActiveTeamProfile } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { loadPluginDevFolder } from '../development/plugin-dev-folders'
 
+// Why: unmocked, a dev folder loads native @parcel/watcher in the test worker, whose in-process
+// fallback ignores `mode: 'shallow'` and recursively watches the shared temp root; Bun aborted there.
+const watchedDevRoots = vi.hoisted((): string[] => [])
+vi.mock('../../ipc/filesystem/watcher-process/parcel-watcher-process', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../ipc/filesystem/watcher-process/parcel-watcher-process')
+  >()),
+  subscribeViaWatcherProcess: async (dir: string) => {
+    watchedDevRoots.push(dir)
+    return { unsubscribe: async () => {} }
+  }
+}))
+
 const roots: string[] = []
 
 async function tempRoot(prefix: string): Promise<string> {
@@ -56,6 +69,7 @@ async function writePluginSource(
 afterEach(async () => {
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
+  watchedDevRoots.length = 0
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -313,6 +327,7 @@ describe('removeInstalledPlugin', () => {
       }
       consents[pluginKey] = development.consentFingerprint
       expect(service.findApprovedPlugin(pluginKey)?.isDev).toBe(true)
+      expect(watchedDevRoots).toContain(source)
 
       applyTeamPolicy(false, [])
       expect(service.findApprovedPlugin(pluginKey)).toBeNull()
