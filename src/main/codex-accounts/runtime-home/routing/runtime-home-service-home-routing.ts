@@ -14,6 +14,7 @@ import {
   syncSystemCodexResourcesIntoManagedHome
 } from '../../../codex/configuration/homes/codex-home-paths'
 import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
+import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../../codex/trust/hooks/codex-hook-trust-queue'
 import { syncWslCodexConfigInDistro } from '../../../codex/configuration/settings/wsl-codex-config-sync'
 import { codexHookService } from '../../../codex/hooks/installation/hook-service'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
@@ -304,7 +305,9 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
     syncSystemCodexResourcesIntoManagedHome()
     // Launch preparation already mirrored these exact files; repeating it costs a full TOML merge.
     if (!(await codexHookService.isConfigPreparationCurrent(mirrorHome))) {
-      syncSystemConfigIntoManagedCodexHome()
+      await runExclusivelyForRuntimeAndSystemTrustConfig(mirrorHome, async () => {
+        syncSystemConfigIntoManagedCodexHome()
+      })
     }
   }
 
