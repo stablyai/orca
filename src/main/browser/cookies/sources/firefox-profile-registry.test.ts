@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { selectBrowserProfile } from './browser-cookie-detection'
 import { detectFirefox, discoverFirefoxProfiles } from './browser-cookie-source-profiles'
+import { firefoxCustomProfileId } from './firefox-profile-registry'
 
 let sandbox: string
 
@@ -84,5 +85,18 @@ describe('Firefox profiles registered in profiles.ini', () => {
     writeProfilesIni([])
     const detected = detectFirefox()
     expect(detected && selectBrowserProfile(detected, 'custom-0000000000000000')).toBeNull()
+  })
+
+  it('keeps one folder per id when a Profiles folder already has a custom profile id as its name', () => {
+    const custom = makeProfile(join(sandbox, 'Work Firefox'))
+    const rootFolder = makeProfile(join(profilesRoot(), firefoxCustomProfileId(custom)))
+    writeProfilesIni([`[Profile0]\r\nName=Work\r\nIsRelative=0\r\nPath=${custom}\r\n`])
+
+    const detected = detectFirefox()
+    expect(discoverFirefoxProfiles()).toHaveLength(1)
+    const selected = detected
+      ? selectBrowserProfile(detected, firefoxCustomProfileId(custom))
+      : null
+    expect(selected?.cookiesPath).toBe(join(rootFolder, 'cookies.sqlite'))
   })
 })

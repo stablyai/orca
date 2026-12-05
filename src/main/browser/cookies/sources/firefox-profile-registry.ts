@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 
 export type FirefoxRegisteredProfile = {
@@ -8,14 +7,8 @@ export type FirefoxRegisteredProfile = {
   folder: string
 }
 
-/** Profiles that `profiles.ini` in `iniDir` registers, relative ones resolved against `iniDir`. */
-export function readFirefoxRegisteredProfiles(iniDir: string): FirefoxRegisteredProfile[] {
-  let text: string
-  try {
-    text = readFileSync(join(iniDir, 'profiles.ini'), 'utf8')
-  } catch {
-    return []
-  }
+/** Profiles that the `profiles.ini` text from `iniDir` registers, relative ones resolved against `iniDir`. */
+export function parseFirefoxProfilesIni(text: string, iniDir: string): FirefoxRegisteredProfile[] {
   const profiles: FirefoxRegisteredProfile[] = []
   let section: Map<string, string> | null = null
   const flush = (): void => {
@@ -45,12 +38,11 @@ export function readFirefoxRegisteredProfiles(iniDir: string): FirefoxRegistered
   return profiles
 }
 
-/** Same folder by the host's file name rules; Windows and macOS profile folders ignore case. */
+/** Same folder for de-duplication. Only Windows folds case: a macOS volume may be case-sensitive,
+ *  and listing one folder twice is harmless while hiding a distinct one is not. */
 export function firefoxProfileFolderKey(folder: string): string {
   const resolved = resolve(folder)
-  return process.platform === 'win32' || process.platform === 'darwin'
-    ? resolved.toLowerCase()
-    : resolved
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
 }
 
 /** A stable id that names a registered folder without exposing or accepting its path. */

@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import {
   firefoxCustomProfileId,
   firefoxProfileFolderKey,
-  readFirefoxRegisteredProfiles
+  parseFirefoxProfilesIni
 } from './firefox-profile-registry'
 import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
 
@@ -188,11 +188,10 @@ export function discoverFirefoxProfiles(): FirefoxProfileFolder[] {
   }
   const folders: FirefoxProfileFolder[] = []
   try {
-    const entries = existsSync(profilesRoot)
-      ? readdirSync(profilesRoot, { withFileTypes: true })
-          .filter((e) => e.isDirectory())
-          .map((e) => e.name)
-      : []
+    // A missing root throws here, which the catch below treats as no listed folders.
+    const entries = readdirSync(profilesRoot, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
     // Firefox usually uses default-release as the primary profile.
     const sorted = entries.sort((a, b) => {
       if (a.includes('default-release')) {
@@ -217,20 +216,26 @@ export function discoverFirefoxProfiles(): FirefoxProfileFolder[] {
     // An unreadable profiles root still leaves the registered folders below.
   }
   const seen = new Set(folders.map((profile) => firefoxProfileFolderKey(profile.folder)))
+  const ids = new Set(folders.map((profile) => profile.directory))
   // macOS and Windows keep profiles.ini one level above Profiles; Linux keeps it beside the profiles.
   const iniDir =
     process.platform === 'darwin' || process.platform === 'win32'
       ? dirname(profilesRoot)
       : profilesRoot
-  for (const registered of readFirefoxRegisteredProfiles(iniDir)) {
+  let iniText = ''
+  try {
+    iniText = readFileSync(join(iniDir, 'profiles.ini'), 'utf8')
+  } catch {
+    // No profiles.ini: Firefox has only ever used the profiles root.
+  }
+  for (const registered of parseFirefoxProfilesIni(iniText, iniDir)) {
     const key = firefoxProfileFolderKey(registered.folder)
-    if (!seen.has(key)) {
+    const id = firefoxCustomProfileId(registered.folder)
+    // Why skip on a taken id: one id must name one folder, or selection could open the other.
+    if (!seen.has(key) && !ids.has(id)) {
       seen.add(key)
-      folders.push({
-        name: registered.name,
-        directory: firefoxCustomProfileId(registered.folder),
-        folder: registered.folder
-      })
+      ids.add(id)
+      folders.push({ name: registered.name, directory: id, folder: registered.folder })
     }
   }
   return folders
