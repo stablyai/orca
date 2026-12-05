@@ -96,6 +96,7 @@ export const CLIENT_UI_METHODS = [
   defineMethod({
     name: 'ui.getAiVaultBookmarks',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: (_params, { runtime }) =>
       normalizeAiVaultBookmarkState(runtime.getUIState().aiVaultBookmarks)
@@ -103,6 +104,7 @@ export const CLIENT_UI_METHODS = [
   defineMethod({
     name: 'ui.mutateAiVaultBookmarks',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultBookmarkMutationParam,
     handler: (params, { runtime }) => {
       const state = mutateAiVaultBookmarkState(runtime.getUIState().aiVaultBookmarks, params)
