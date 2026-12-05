@@ -242,7 +242,7 @@
 5 src/renderer/src/runtime/web-session-tabs-sync/subscriptions/use-runtime-session-mirror-environment-key.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/tracking/tracking-decisions.ts
 3 src/renderer/src/runtime/web-session-tabs-sync/use-web-session-tabs-sync.ts
-9 src/renderer/src/store/index.ts
+8 src/renderer/src/store/index.ts
 2 src/renderer/src/store/project-groups/project-group-mutations.ts
 1 src/renderer/src/store/repos/all-host-repo-catalog-actions.ts
 3 src/renderer/src/store/repos/create-repo-slice.ts
@@ -259,9 +259,7 @@
 7 src/renderer/src/store/slices/browser/profiles/browser-profile-list-actions.ts
 4 src/renderer/src/store/slices/browser/tabs/browser-tab-actions.ts
 1 src/renderer/src/store/slices/browser/tabs/paired-browser-tab-creator.ts
-1 src/renderer/src/store/slices/editor/create-editor-slice.ts
 1 src/renderer/src/store/slices/editor/markdown/markdown-preview-actions.ts
-1 src/renderer/src/store/slices/editor/opening/open-file-action.ts
 1 src/renderer/src/store/slices/editor/opening/open-file-apply.ts
 1 src/renderer/src/store/slices/hosted-review/hosted-review-cache-identity.ts
 1 src/renderer/src/store/slices/hosted-review/refresh/visible-hosted-review-refresh-targets.ts

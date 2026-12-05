@@ -227,6 +227,11 @@ export function useGlobalKeybindings(args: {
       }
 
       const handlers = createAppCommandHandlers(state, input, context)
+      for (const actionId of ['editor.goBack', 'editor.goForward'] as const) {
+        if (matchAppShortcut(actionId) && handlers.get(actionId)?.()) {
+          return
+        }
+      }
       if (
         matchAppShortcut('sidebar.childWorkspaces.toggle') &&
         handlers.get('sidebar.childWorkspaces.toggle')?.()

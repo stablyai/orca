@@ -75,6 +75,7 @@ export function renameWorktreeLayoutKeys(
   )
   assign('activeBrowserTabIdByWorktree', rekey(s.activeBrowserTabIdByWorktree))
   assign('activeFileIdByWorktree', rekey(s.activeFileIdByWorktree))
+  assign('editorNavigationHistoryByWorktree', rekey(s.editorNavigationHistoryByWorktree))
   assign('activeTabTypeByWorktree', rekey(s.activeTabTypeByWorktree))
   assign('activeTabIdByWorktree', rekey(s.activeTabIdByWorktree))
   assign('tabBarOrderByWorktree', rekey(s.tabBarOrderByWorktree))

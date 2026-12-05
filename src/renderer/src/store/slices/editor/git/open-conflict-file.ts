@@ -11,11 +11,8 @@ import { joinPath } from '@/lib/path'
 import type { OpenFile } from '../types/open-file'
 import { toOpenConflictMetadata } from './git-status-reconciliation'
 import { resolveEditorPreviewIntent } from '../tabs/editor-preview-tab-setting'
-import {
-  getReplaceablePreviewFileId,
-  openWorkspaceEditorItem,
-  removeEditorStateForReplacedPreview
-} from '../tabs/workspace-editor-item'
+import { getReplaceablePreviewFileId, openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
+import { replaceEditorPreviewWithNavigation } from '../navigation/editor-navigation-preview-replacement'
 
 export function createOpenConflictFile(
   set: EditorSet,
@@ -104,10 +101,11 @@ export function createOpenConflictFile(
           )
           if (replaceablePreviewIndex !== -1) {
             return {
-              openFiles: s.openFiles.map((file, index) =>
-                index === replaceablePreviewIndex ? newFile : file
+              ...replaceEditorPreviewWithNavigation(
+                s,
+                s.openFiles[replaceablePreviewIndex],
+                newFile
               ),
-              ...removeEditorStateForReplacedPreview(s, s.openFiles[replaceablePreviewIndex], id),
               ...buildEditorActiveResult(s, placementId, id),
               trackedConflictPathsByWorktree:
                 nextTracked === s.trackedConflictPathsByWorktree[worktreeId]
@@ -131,6 +129,7 @@ export function createOpenConflictFile(
         intent.finish(null)
         return
       }
+      get().recordEditorNavigation(worktreeId, absolutePath, { lineNumber: 1, column: 1 })
       intent.finish(() =>
         openWorkspaceEditorItem(
           get(),

@@ -1,6 +1,5 @@
 import type { RuntimeFileOpenPosition } from '../../../../../shared/file-access/runtime-editor-file-open'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import {
   isEventTargetInsideFloatingWorkspacePanel,
@@ -51,13 +50,13 @@ export function createRuntimeFilePositionQueue(
       (file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID ||
         useAppStore.getState().activeWorktreeId === store.activeWorktreeId) &&
       selectedEditorTab(useAppStore.getState(), file.worktreeId)?.id === tab.id
-    scheduleEditorLineReveal(
-      useAppStore.getState,
+    store.navigateTo(
+      file.worktreeId,
       file.filePath,
-      position.line,
-      position.column,
-      fileId,
+      { lineNumber: position.line, column: position.column ?? 1 },
       {
+        open: false,
+        fileId,
         viewStateId: tab.id,
         canApply,
         beforePublish: () => {

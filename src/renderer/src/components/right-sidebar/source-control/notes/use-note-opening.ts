@@ -1,4 +1,4 @@
-import { useCallback, useRef, type RefObject } from 'react'
+import { useCallback, type RefObject } from 'react'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { getDiffCommentSource } from '@/lib/source-control/review/comments/diff-comment-compat'
 import { joinPath } from '@/lib/path'
@@ -14,10 +14,7 @@ import {
   sourceControlScopeRuntimeEnvironmentId,
   useSourceControlScope
 } from '../panel/worktree-scope'
-import {
-  cancelSourceControlEditorRevealFrames,
-  requestSourceControlEditorRevealFrame
-} from './editor-reveal-frames'
+import { cancelPendingEditorLineRevealFrames } from '@/store/slices/editor/focus/editor-focus-reveal'
 
 export type SourceControlNoteOpening = {
   handleOpenComment: (comment: DiffComment) => void
@@ -47,13 +44,8 @@ export function useSourceControlNoteOpening({
   const placementWorkspaceId = scope?.placementWorkspaceId
   const executionHostId = scope?.executionHostId
   const runtimeEnvironmentId = sourceControlScopeRuntimeEnvironmentId(scope)
-  const pendingCommentEditorRevealFrameIdsRef = useRef<number[]>([])
   const setSourceControlRoot = useCallback(
     (node: HTMLDivElement | null) => {
-      // Cancel surface-owned reveal frames on ref detach instead of waiting for passive effect cleanup.
-      if (node === null) {
-        cancelSourceControlEditorRevealFrames(pendingCommentEditorRevealFrameIdsRef)
-      }
       sourceControlRef.current = node
     },
     [sourceControlRef]
@@ -80,36 +72,25 @@ export function useSourceControlNoteOpening({
         : undefined
       const scopedRuntime = runtimeEnvironmentId === undefined ? {} : { runtimeEnvironmentId }
       // Clear any dangling prior scroll request; only the diff branches below re-stamp it.
-      cancelSourceControlEditorRevealFrames(pendingCommentEditorRevealFrameIdsRef)
+      cancelPendingEditorLineRevealFrames()
+      useAppStore.getState().setPendingEditorReveal(null)
       useAppStore.getState().setScrollToDiffCommentId(null)
       if (getDiffCommentSource(comment) === 'markdown') {
         const absPath = joinPath(worktreePath, filePath)
         const language = detectLanguage(filePath)
         useAppStore.getState().setEditorViewMode(absPath, 'edit')
         useAppStore.getState().setMarkdownViewMode(absPath, 'source')
-        useAppStore.getState().openFile(
+        useAppStore.getState().navigateTo(
+          activeWorktreeId,
+          absPath,
+          { lineNumber: comment.lineNumber, column: 1 },
           {
-            filePath: absPath,
-            relativePath: filePath,
-            worktreeId: activeWorktreeId,
-            language,
-            mode: 'edit',
-            ...scopedRuntime
-          },
-          placement
+            file: { relativePath: filePath, language, ...scopedRuntime },
+            openOptions: placement,
+            canApply: () => sourceControlRef.current !== null,
+            beforePublish: () => useAppStore.getState().setScrollToDiffCommentId(commentId)
+          }
         )
-        useAppStore.getState().setPendingEditorReveal(null)
-        requestSourceControlEditorRevealFrame(pendingCommentEditorRevealFrameIdsRef, () => {
-          requestSourceControlEditorRevealFrame(pendingCommentEditorRevealFrameIdsRef, () => {
-            useAppStore.getState().setPendingEditorReveal({
-              filePath: absPath,
-              line: comment.lineNumber,
-              column: 1,
-              matchLength: 0
-            })
-            useAppStore.getState().setScrollToDiffCommentId(commentId)
-          })
-        })
         return
       }
       const matches = entries.filter((e) => e.path === filePath)
@@ -161,6 +142,7 @@ export function useSourceControlNoteOpening({
       entries,
       handleOpenDiff,
       openCommittedDiff,
+      sourceControlRef,
       worktreePath
     ]
   )

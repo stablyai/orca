@@ -15,16 +15,15 @@ import { installMonacoE2EProbe } from './monaco-e2e-probe'
 import { matchesPendingEditorFocusRequest } from '../commands/pending-editor-focus-request'
 import { installMonacoEditorInputBindings } from './monaco-editor-input-bindings'
 import type { MonacoEditorMountParams } from './monaco-editor-mount-params'
-import {
-  installMonacoViewStateTracking,
-  restoreMonacoViewState
-} from './monaco-view-state-persistence'
+import { installMonacoViewStateTracking } from './monaco-view-state-persistence'
 import {
   isStaleCachedEditorText,
   mayPushTabTextIntoModel,
   requestStaleCacheReload,
   settleStaleCacheReload
 } from '../model-lifetime/buffer-text/editor-stale-mount-guard'
+import { createMonacoNavigationCursorTracking } from './monaco-navigation-cursor-tracking'
+import { revealMonacoAfterMount } from './monaco-mount-reveal'
 
 function ignoreCursorLine(): void {}
 
@@ -186,12 +185,21 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         setSelectionAnnotationTarget
       })
 
+      const navigationCursor = createMonacoNavigationCursorTracking({
+        editorInstance,
+        worktreeId,
+        fileId: fileIdRef.current,
+        filePath,
+        viewStateId,
+        passiveMirror
+      })
       const { cursorPositionSub, scrollStateSub } = installMonacoViewStateTracking({
         editorInstance,
         fileIdRef,
         viewStateKey,
         scrollThrottleTimerRef,
-        setEditorCursorLine: passiveMirror ? ignoreCursorLine : setEditorCursorLine
+        setEditorCursorLine: passiveMirror ? ignoreCursorLine : setEditorCursorLine,
+        onCursorPositionChange: navigationCursor?.onCursorPositionChange
       })
 
       const gutterMouseDownSub = editorInstance.onMouseDown((e) => {
@@ -211,6 +219,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       })
 
       editorInstance.onDidDispose(() => {
+        navigationCursor?.dispose()
         cursorPositionSub.dispose()
         scrollStateSub.dispose()
         gutterMouseDownSub.dispose()
@@ -228,43 +237,18 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         setCommentPopover(null)
       })
 
-      const reveal = passiveMirror ? null : useAppStore.getState().pendingEditorReveal
-      // Why: scope reveal consumption to the destination file, or the previously mounted editor clears it before openFile switches tabs.
-      const revealMatchesEditor = reveal?.fileId
-        ? reveal.fileId === fileId
-        : reveal?.filePath === filePath
       if (
-        reveal &&
-        revealMatchesEditor &&
-        (!reveal.viewStateId || reveal.viewStateId === viewStateId)
-      ) {
-        if (reveal.canApply?.() === false) {
-          restoreMonacoViewState(editorInstance, viewStateKey, () => false)
-          return
-        }
-        queueReveal(
+        !revealMonacoAfterMount({
           editorInstance,
-          reveal.line,
-          reveal.column,
-          reveal.matchLength,
-          () => {
-            reveal.onApplied?.()
-            if (useAppStore.getState().pendingEditorReveal === reveal) {
-              useAppStore.getState().setPendingEditorReveal(null)
-            }
-          },
-          reveal.canApply
-            ? () =>
-                useAppStore.getState().pendingEditorReveal === reveal &&
-                reveal.canApply?.() !== false
-            : undefined
-        )
-      } else {
-        restoreMonacoViewState(
-          editorInstance,
+          fileId,
+          filePath,
           viewStateKey,
-          reveal?.viewStateId && revealMatchesEditor ? () => false : undefined
-        )
+          viewStateId,
+          passiveMirror,
+          queueReveal
+        })
+      ) {
+        return
       }
 
       // Retire satisfied open handoffs so later rich-mode remounts cannot steal focus back.

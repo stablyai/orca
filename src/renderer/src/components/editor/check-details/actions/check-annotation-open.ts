@@ -1,7 +1,6 @@
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store/index'
-import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import { resolveAnnotationPathInsideWorktree } from './check-annotation-path'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
@@ -27,12 +26,18 @@ export function openAnnotationLocation(params: {
   // Use shared activation so annotation jumps join sidebar, palette and terminal-link navigation history.
   activateAndRevealWorktree(worktreeId, { providesInitialSurface: true, executionHostId })
 
-  const fileId = store.openFile(
-    { filePath: absolutePath, relativePath, worktreeId, language, mode: 'edit' },
-    { forceContentReload: true }
+  store.navigateTo(
+    worktreeId,
+    absolutePath,
+    { lineNumber: line, column: 1 },
+    {
+      file: { relativePath, language },
+      openOptions: { forceContentReload: true },
+      beforeOpen: (fileId) => {
+        if (language === 'markdown') {
+          store.setMarkdownViewMode(fileId, 'source')
+        }
+      }
+    }
   )
-  if (language === 'markdown') {
-    store.setMarkdownViewMode(fileId, 'source')
-  }
-  scheduleEditorLineReveal(useAppStore.getState, absolutePath, line, 1, fileId)
 }

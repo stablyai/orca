@@ -6,6 +6,7 @@ import {
   scrollTopCache,
   setWithLRU
 } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { isCursorTrackSuppressed, suppressCursorTrack } from './monaco-cursor-track-suppression'
 
 type MonacoViewStateTrackingParams = {
   editorInstance: editor.IStandaloneCodeEditor
@@ -13,6 +14,10 @@ type MonacoViewStateTrackingParams = {
   viewStateKey: string
   scrollThrottleTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>
   setEditorCursorLine: (fileId: string, line: number) => void
+  onCursorPositionChange?: (
+    position: { lineNumber: number; column: number },
+    suppressed: boolean
+  ) => void
 }
 
 function editorViewStateKey(
@@ -27,8 +32,14 @@ export function installMonacoViewStateTracking(params: MonacoViewStateTrackingPa
   cursorPositionSub: { dispose: () => void }
   scrollStateSub: { dispose: () => void }
 } {
-  const { editorInstance, fileIdRef, viewStateKey, scrollThrottleTimerRef, setEditorCursorLine } =
-    params
+  const {
+    editorInstance,
+    fileIdRef,
+    viewStateKey,
+    scrollThrottleTimerRef,
+    setEditorCursorLine,
+    onCursorPositionChange
+  } = params
 
   const pos = editorInstance.getPosition()
   if (pos) {
@@ -36,6 +47,7 @@ export function installMonacoViewStateTracking(params: MonacoViewStateTrackingPa
   }
   const cursorPositionSub = editorInstance.onDidChangeCursorPosition((e) => {
     setEditorCursorLine(fileIdRef.current, e.position.lineNumber)
+    onCursorPositionChange?.(e.position, isCursorTrackSuppressed(editorInstance))
   })
 
   // Why: only the resting scroll position matters, so trailing-throttle writes (~150ms) instead of writing every 60fps frame.
@@ -64,16 +76,18 @@ export function restoreMonacoViewState(
   if (savedViewState || savedScrollTop !== undefined || savedSelections) {
     // Why: Monaco renders synchronously so one RAF suffices; focus inside it to avoid a scroll-0 flash before restore.
     requestAnimationFrame(() => {
-      if (savedViewState) {
-        editorInstance.restoreViewState(savedViewState)
-      } else {
-        if (savedSelections) {
-          editorInstance.setSelections(savedSelections)
+      suppressCursorTrack(editorInstance, () => {
+        if (savedViewState) {
+          editorInstance.restoreViewState(savedViewState)
+        } else {
+          if (savedSelections) {
+            editorInstance.setSelections(savedSelections)
+          }
+          if (savedScrollTop !== undefined) {
+            editorInstance.setScrollTop(savedScrollTop)
+          }
         }
-        if (savedScrollTop !== undefined) {
-          editorInstance.setScrollTop(savedScrollTop)
-        }
-      }
+      })
       if (canFocus?.() !== false) {
         editorInstance.focus()
       }

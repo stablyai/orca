@@ -33,6 +33,7 @@ import { installMonacoContextMenuPaste } from '@/components/editor/monaco/instal
 import { runMonacoSetupSteps } from './monaco-setup-steps'
 import { installMonacoTsWorkerIdleStop } from './monaco-ts-worker-idle-stop'
 import { onPluginFontLoadsChanged } from '@/store/plugins/appearance/plugin-fonts'
+import { installMonacoEditorOpener } from '@/components/editor/monaco/monaco-editor-opener'
 
 globalThis.MonacoEnvironment = {
   getWorker(_workerId, label) {
@@ -107,7 +108,11 @@ runMonacoSetupSteps([
 loader.config({ monaco })
 
 const unregisterEditorModelRegistry = editorModelRegistry.register(monaco)
+const unregisterEditorOpener = installMonacoEditorOpener(monaco)
 if (import.meta.hot) {
-  import.meta.hot.dispose(unregisterEditorModelRegistry)
+  import.meta.hot.dispose(() => {
+    unregisterEditorOpener()
+    unregisterEditorModelRegistry()
+  })
 }
 export { monaco }

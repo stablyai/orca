@@ -95,6 +95,8 @@ export type KeybindingActionId =
   | 'browser.showHistory'
   | 'browser.grabElement'
   | 'browser.annotateElement'
+  | 'editor.goBack'
+  | 'editor.goForward'
   | 'editor.find'
   | 'editor.replace'
   | 'editor.save'

@@ -29,6 +29,7 @@ import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishBut
 import { editorArtifactSourceKey } from '../editor-artifact-upload'
 import { useEditorHeaderReloadControls } from '../../external-changes/reload-from-disk/EditorHeaderReloadControls'
 import type { EditorReloadUi } from '../../external-changes/reload-from-disk/editor-reload-from-disk-feedback'
+import { EditorNavigationHistoryControls } from './EditorNavigationHistoryControls'
 
 const NO_CUSTOM_EDITOR_TITLES: Readonly<Record<CustomEditorToggleValue, string>> = {}
 
@@ -158,6 +159,7 @@ export function EditorPanelHeader({
 
   return (
     <div className="editor-header" ref={headerRef}>
+      <EditorNavigationHistoryControls worktreeId={activeFile.worktreeId} />
       <EditorPanelHeaderPath
         activeFile={activeFile}
         copiedPathVisible={copiedPathVisible}

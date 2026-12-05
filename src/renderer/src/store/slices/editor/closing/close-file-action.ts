@@ -23,6 +23,7 @@ import { isSameOwnedDocument } from '../file-ids/same-owned-editor-document'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { closeFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { withClosedEditorNavigation } from '../navigation/editor-navigation-close-state'
 
 export function createCloseFileAction(
   set: EditorSet,
@@ -283,6 +284,7 @@ export function createCloseFileAction(
             editorViewMode: newEditorViewMode,
             markdownFrontmatterVisible: newMarkdownFrontmatterVisible,
             markdownTableOfContentsVisible: newMarkdownTableOfContentsVisible,
+            ...withClosedEditorNavigation(s, preCloseFiles, newFiles),
             ...closedEditorTabOrder(
               s,
               worktreeId ? new Map([[worktreeId, closedTabOrderIds]]) : new Map()

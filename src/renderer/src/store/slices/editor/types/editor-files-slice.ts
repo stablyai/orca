@@ -47,6 +47,8 @@ export type OpenFileOptions = {
   forceContentReload?: boolean
   focusEditor?: boolean
   reopenId?: string
+  /** navigateTo already recorded this open; don't record it a second time. */
+  skipEditorNavigationHistory?: boolean
   selection?: EditorTabSelection
   /** Where in its group a reopened tab goes back to, when the open makes a new tab. */
   groupIndex?: number

@@ -17,7 +17,6 @@ import {
 } from '../../../../../shared/quick-open/quick-open-query-target'
 import { hostAbsentRefusal } from '../../terminal-pane/host-files/host-file-refusal'
 import { hostSavesGrantedFiles } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
-import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
@@ -148,7 +147,7 @@ export async function openQuickOpenFile(
   }
   assertCurrent()
   const store = useAppStore.getState()
-  const fileId = store.openFile({
+  const file = {
     filePath,
     relativePath,
     worktreeId,
@@ -160,20 +159,25 @@ export async function openQuickOpenFile(
       ? { terminalArtifactGrantId, ...(grantReadOnly ? { readOnly: true } : {}) }
       : {}),
     language: detectLanguage(filePath),
-    mode: 'edit'
-  })
-  if (!literalSelected && navigation.line !== undefined) {
-    if (detectLanguage(filePath) === 'markdown') {
-      useAppStore.getState().setMarkdownViewMode(fileId, 'source')
-    }
-    scheduleEditorLineReveal(
-      useAppStore.getState,
-      filePath,
-      navigation.line,
-      navigation.column,
-      fileId
-    )
+    mode: 'edit' as const
   }
+  if (!literalSelected && navigation.line !== undefined) {
+    store.navigateTo(
+      worktreeId,
+      filePath,
+      { lineNumber: navigation.line, column: navigation.column ?? 1 },
+      {
+        file,
+        beforeOpen: (fileId) => {
+          if (file.language === 'markdown') {
+            useAppStore.getState().setMarkdownViewMode(fileId, 'source')
+          }
+        }
+      }
+    )
+    return
+  }
+  store.openFile(file)
 }
 
 function chooseFileNotDirectoryMessage(): string {

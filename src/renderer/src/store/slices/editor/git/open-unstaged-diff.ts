@@ -10,11 +10,8 @@ import {
   resolveEditorOpenTargetGroupId
 } from '../tabs/editor-open-target-group'
 import { resolveEditorPreviewIntent } from '../tabs/editor-preview-tab-setting'
-import {
-  getReplaceablePreviewFileId,
-  openWorkspaceEditorItem,
-  removeEditorStateForReplacedPreview
-} from '../tabs/workspace-editor-item'
+import { getReplaceablePreviewFileId, openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
+import { replaceEditorPreviewWithNavigation } from '../navigation/editor-navigation-preview-replacement'
 
 export function createOpenUnstagedDiff(
   set: EditorSet,
@@ -85,10 +82,11 @@ export function createOpenUnstagedDiff(
           )
           if (replaceablePreviewIndex !== -1) {
             return {
-              openFiles: s.openFiles.map((file, index) =>
-                index === replaceablePreviewIndex ? newFile : file
+              ...replaceEditorPreviewWithNavigation(
+                s,
+                s.openFiles[replaceablePreviewIndex],
+                newFile
               ),
-              ...removeEditorStateForReplacedPreview(s, s.openFiles[replaceablePreviewIndex], id),
               ...activeResult
             }
           }

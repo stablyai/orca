@@ -18,7 +18,7 @@ export function useEditorConflictNavigation(): (
   content: string,
   viewStateId: string
 ) => EditorConflictNavigation | undefined {
-  const setPendingEditorReveal = useAppStore((state) => state.setPendingEditorReveal)
+  const navigateTo = useAppStore((state) => state.navigateTo)
   const [navigationIndexByFile, setNavigationIndexByFile] = useState<Record<string, number>>({})
 
   return useCallback(
@@ -44,21 +44,20 @@ export function useEditorConflictNavigation(): (
           const line = blocks[nextIndex].startLine
           const markerLineLength = getGitConflictMarkerLineLength(content, line)
           setNavigationIndexByFile((previous) => ({ ...previous, [file.id]: nextIndex }))
-          // Why: clear first so a repeated same-location reveal still changes the prop and re-runs the editor's reveal effect.
-          setPendingEditorReveal(null)
-          queueMicrotask(() => {
-            setPendingEditorReveal({
-              filePath: file.filePath,
+          navigateTo(
+            file.worktreeId,
+            file.filePath,
+            { lineNumber: line, column: 1 },
+            {
+              open: false,
               fileId: file.id,
               viewStateId,
-              line,
-              column: 1,
               matchLength: markerLineLength
-            })
-          })
+            }
+          )
         }
       }
     },
-    [navigationIndexByFile, setPendingEditorReveal]
+    [navigationIndexByFile, navigateTo]
   )
 }

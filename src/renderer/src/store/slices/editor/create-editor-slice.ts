@@ -31,6 +31,7 @@ import { createEditorRevealFocusState } from './focus/editor-reveal-focus-state'
 import { createMarkdownLinkAction } from './markdown/markdown-link-action'
 import { createHydrateEditorSession } from './hydration/hydrate-editor-session'
 import { createEditorBufferIdentityActions } from './buffers/editor-buffer-identity-actions'
+import { createEditorNavigationSlice } from './navigation/editor-navigation-slice'
 
 export const createEditorSlice: StateCreator<AppState, [], [], EditorSlice> = (set, get) => ({
   ...createEditorDraftState(set),
@@ -62,5 +63,6 @@ export const createEditorSlice: StateCreator<AppState, [], [], EditorSlice> = (s
   ...createEditorRevealFocusState(set, get),
   ...createMarkdownLinkAction(set, get),
   ...createHydrateEditorSession(set, get),
-  ...createEditorBufferIdentityActions(set, get)
+  ...createEditorBufferIdentityActions(set, get),
+  ...createEditorNavigationSlice(set, get)
 })

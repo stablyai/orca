@@ -46,6 +46,7 @@ export function scheduleEditorLineReveal(
   fileId?: string,
   options?: Pick<PendingEditorReveal, 'viewStateId' | 'canApply' | 'onApplied'> & {
     beforePublish?: () => void
+    matchLength?: number
   }
 ): void {
   // Why: openFile may remount Monaco async; the reveal must land after remount or the old editor clears it.
@@ -56,14 +57,14 @@ export function scheduleEditorLineReveal(
       if (options?.canApply?.() === false) {
         return
       }
-      const { beforePublish, ...revealOptions } = options ?? {}
+      const { beforePublish, matchLength = 0, ...revealOptions } = options ?? {}
       beforePublish?.()
       get().setPendingEditorReveal({
         filePath,
         fileId,
         line,
         column: column ?? 1,
-        matchLength: 0,
+        matchLength,
         ...revealOptions
       })
     })

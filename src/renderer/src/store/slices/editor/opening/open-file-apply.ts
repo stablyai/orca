@@ -33,6 +33,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { emptySplitGroup, insertSplitGroup } from '../../tabs/tabs-group-actions'
 import { translate } from '@/i18n/i18n'
 import { refreshExistingOpenFile } from './open-file-existing-tab-refresh'
+import { withEditorNavigationOpen } from '../navigation/editor-navigation-open-state'
 
 export type OpenFileApplyScratch = {
   editorItemFileId: string
@@ -43,7 +44,7 @@ export type OpenFileApplyScratch = {
   refused: boolean
 }
 
-export function applyOpenFileToState(
+function applyOpenFileState(
   s: AppState,
   file: Omit<OpenFile, 'id' | 'isDirty'>,
   options: OpenFileOptions | undefined,
@@ -247,4 +248,15 @@ export function applyOpenFileToState(
     ...editorOpenTabBarOrder(s, placementId, id),
     ...activeResult
   }
+}
+
+export function applyOpenFileToState(
+  s: AppState,
+  file: Omit<OpenFile, 'id' | 'isDirty'>,
+  options: OpenFileOptions | undefined,
+  scratch: OpenFileApplyScratch,
+  linkIntent: EditorOpenLinkIntent | null = null
+): Partial<AppState> | AppState {
+  const patch = applyOpenFileState(s, file, options, scratch, linkIntent)
+  return withEditorNavigationOpen(s, file, options, patch, scratch.refused)
 }

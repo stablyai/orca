@@ -32,6 +32,7 @@ import type {
 import { shortcutPlatform } from '../../app-shell/chrome/app-window-chrome'
 import '../../hooks/app-commands/use-app-shortcut-actions'
 import type { useAppShortcutActions } from '../../hooks/app-commands/use-app-shortcut-actions'
+import { createEditorNavigationCommandHandlers } from './editor-navigation-command-handlers'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -130,6 +131,7 @@ export function createAppCommandHandlers(
       : false
 
   return new Map<KeybindingActionId, () => boolean>([
+    ...createEditorNavigationCommandHandlers({ activeView, activeWorktreeId, claim }),
     [
       'worktree.history.back',
       () => {

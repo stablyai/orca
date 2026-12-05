@@ -19,10 +19,7 @@ import {
   fileUrlToAbsolutePath,
   resolveMarkdownPreviewHref
 } from '../../markdown/link-routing/markdown-preview-links'
-import {
-  findMarkdownPreviewOpenedEditFileId,
-  findMarkdownPreviewTargetWorktree
-} from './markdown-preview-source-routing'
+import { findMarkdownPreviewTargetWorktree } from './markdown-preview-source-routing'
 import {
   handleMarkdownPreviewSystemLinkClick,
   markdownPreviewLinkEditorOpener
@@ -241,20 +238,19 @@ export async function handleMarkdownPreviewLinkClick({
   }
 
   if (lineTarget) {
-    openFile({
-      filePath: absolutePath,
-      relativePath,
-      worktreeId: targetWorktree.id,
-      runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId,
-      language,
-      mode: 'edit'
-    })
-    const openedState = useAppStore.getState()
-    const targetFileId = findMarkdownPreviewOpenedEditFileId(
-      openedState.openFiles,
-      openedState.activeFileIdByWorktree,
-      { filePath: absolutePath, worktreeId: targetWorktree.id }
+    const navigation = useAppStore.getState().navigateTo(
+      targetWorktree.id,
+      absolutePath,
+      { lineNumber: lineTarget.line, column: lineTarget.column ?? 1 },
+      {
+        file: { relativePath, runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId, language },
+        reveal: false
+      }
     )
+    if (!navigation) {
+      return
+    }
+    const targetFileId = navigation.fileId
     if (language === 'markdown') {
       setMarkdownViewMode(targetFileId, 'source')
     }

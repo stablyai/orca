@@ -26,6 +26,7 @@ import {
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import type { AppState } from '../../../types'
+import { closeEditorNavigationFiles } from '../navigation/editor-navigation-close-state'
 
 export function createRecentlyClosedEditorTabs(
   set: EditorSet,
@@ -115,7 +116,12 @@ export function createRecentlyClosedEditorTabs(
               markdownFrontmatterVisible: keptOnly(s.markdownFrontmatterVisible),
               markdownTableOfContentsVisible: keptOnly(s.markdownTableOfContentsVisible),
               pendingEditorReveal: null,
-              pendingEditorFocusRequest: null
+              pendingEditorFocusRequest: null,
+              editorNavigationHistoryByWorktree: closeEditorNavigationFiles(
+                s.editorNavigationHistoryByWorktree,
+                s.openFiles.filter((file) => !kept.has(file.id)),
+                s.openFiles.filter((file) => kept.has(file.id))
+              )
             }
           }
           const newFiles = s.openFiles.filter(
@@ -220,6 +226,11 @@ export function createRecentlyClosedEditorTabs(
             markdownTableOfContentsVisible: newMarkdownTableOfContentsVisible,
             activeFileIdByWorktree: newActiveFileIdByWorktree,
             activeTabTypeByWorktree: newActiveTabTypeByWorktree,
+            editorNavigationHistoryByWorktree: closeEditorNavigationFiles(
+              s.editorNavigationHistoryByWorktree,
+              closingFiles.filter((file) => !kept.has(file.id)),
+              newFiles
+            ),
             ...closedEditorTabOrder(s, new Map([[activeWorktreeId, closedTabOrderIds]])),
             // Why: clear the one-shot search reveal; keeping it after closing all editors would make a later reopen jump to an old match.
             pendingEditorReveal: null,

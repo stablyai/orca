@@ -4,10 +4,12 @@ import type { ExplorerDirState } from '../explorer/explorer-dir-state'
 import type { RightSidebarState } from '../../right-sidebar/right-sidebar-state'
 import type { EditorFilesSlice } from './editor-files-slice'
 import type { EditorGitSlice } from './editor-git-slice'
+import type { EditorNavigationSlice } from '../navigation/editor-navigation-types'
 
 export type EditorSlice = EditorDraftState &
   EditorViewState &
   ExplorerDirState &
   RightSidebarState &
   EditorFilesSlice &
-  EditorGitSlice
+  EditorGitSlice &
+  EditorNavigationSlice

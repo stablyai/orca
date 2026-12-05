@@ -1,6 +1,7 @@
 import type React from 'react'
 import type { editor } from 'monaco-editor'
 import { computeMonacoRevealRange } from './monaco-reveal-range'
+import { suppressCursorTrack } from './monaco-cursor-track-suppression'
 
 export const MAX_REVEAL_CONTENT_WAIT_FRAMES = 120
 
@@ -29,19 +30,21 @@ export function performReveal(
   })
   const shouldHighlight = matchLength > 0
 
-  ed.setPosition({ lineNumber: range.startLineNumber, column: range.startColumn })
-  if (shouldHighlight) {
-    ed.setSelection(range)
-    ed.revealRangeInCenter(range)
-  } else {
-    ed.setSelection({
-      startLineNumber: range.startLineNumber,
-      startColumn: range.startColumn,
-      endLineNumber: range.startLineNumber,
-      endColumn: range.startColumn
-    })
-    ed.revealPositionInCenter({ lineNumber: range.startLineNumber, column: range.startColumn })
-  }
+  suppressCursorTrack(ed, () => {
+    ed.setPosition({ lineNumber: range.startLineNumber, column: range.startColumn })
+    if (shouldHighlight) {
+      ed.setSelection(range)
+      ed.revealRangeInCenter(range)
+    } else {
+      ed.setSelection({
+        startLineNumber: range.startLineNumber,
+        startColumn: range.startColumn,
+        endLineNumber: range.startLineNumber,
+        endColumn: range.startColumn
+      })
+      ed.revealPositionInCenter({ lineNumber: range.startLineNumber, column: range.startColumn })
+    }
+  })
 
   clearTransientRevealHighlight()
   if (shouldHighlight) {

@@ -73,6 +73,13 @@ export function textFieldClaimsActionKey(
   event: TextKeyEvent,
   actionId?: KeybindingActionId
 ): boolean {
+  if (
+    (actionId === 'editor.goBack' || actionId === 'editor.goForward') &&
+    event.target instanceof Element &&
+    event.target.closest('.monaco-editor') !== null
+  ) {
+    return false
+  }
   if (isNativeChatPromptTarget(event.target)) {
     return nativeChatPromptClaimsShortcut(
       event,

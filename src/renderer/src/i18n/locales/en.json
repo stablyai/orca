@@ -18645,7 +18645,9 @@
           "f0fd4174b5": "Open file tab to use rich markdown editing",
           "a10d9b8337": "Open file",
           "2076ecfc9c": "Previous change",
-          "631dab0df3": "Next change"
+          "631dab0df3": "Next change",
+          "goBack": "Editor: Go Back",
+          "goForward": "Editor: Go Forward"
         },
         "EditorPanelActionsMenu": {
           "fileActions": "File actions"
@@ -27833,7 +27835,9 @@
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
-      "pageSearch": "Search this page"
+      "pageSearch": "Search this page",
+      "editorGoBack": "Editor: Go Back",
+      "editorGoForward": "Editor: Go Forward"
     },
     "group": {
       "global": "Global",

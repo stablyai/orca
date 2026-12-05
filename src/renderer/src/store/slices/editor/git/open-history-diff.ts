@@ -11,11 +11,8 @@ import { withDiffContentReloadRequest } from '../file-ids/editor-file-ids'
 import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
 import { toBranchCompareSnapshot, toCommitCompareSnapshot } from './git-status-reconciliation'
 import { resolveEditorPreviewIntent } from '../tabs/editor-preview-tab-setting'
-import {
-  getReplaceablePreviewFileId,
-  openWorkspaceEditorItem,
-  removeEditorStateForReplacedPreview
-} from '../tabs/workspace-editor-item'
+import { getReplaceablePreviewFileId, openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
+import { replaceEditorPreviewWithNavigation } from '../navigation/editor-navigation-preview-replacement'
 
 export function createOpenHistoryDiff(
   set: EditorSet,
@@ -84,10 +81,11 @@ export function createOpenHistoryDiff(
           )
           if (replaceablePreviewIndex !== -1) {
             return {
-              openFiles: s.openFiles.map((file, index) =>
-                index === replaceablePreviewIndex ? newFile : file
+              ...replaceEditorPreviewWithNavigation(
+                s,
+                s.openFiles[replaceablePreviewIndex],
+                newFile
               ),
-              ...removeEditorStateForReplacedPreview(s, s.openFiles[replaceablePreviewIndex], id),
               ...buildEditorActiveResult(s, placementId, id)
             }
           }
@@ -172,10 +170,11 @@ export function createOpenHistoryDiff(
           )
           if (replaceablePreviewIndex !== -1) {
             return {
-              openFiles: s.openFiles.map((file, index) =>
-                index === replaceablePreviewIndex ? newFile : file
+              ...replaceEditorPreviewWithNavigation(
+                s,
+                s.openFiles[replaceablePreviewIndex],
+                newFile
               ),
-              ...removeEditorStateForReplacedPreview(s, s.openFiles[replaceablePreviewIndex], id),
               ...buildEditorActiveResult(s, placementId, id)
             }
           }
