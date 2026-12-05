@@ -1,3 +1,4 @@
+import { terminalDisplayWidth } from '../display-width/terminal-display-width'
 import type { TerminalCursorContext } from './terminal-composer-draft'
 
 // Why: Pi draws no prompt glyph. Its editor is the rows between two full-width `─` rules. Text can sit
@@ -9,21 +10,47 @@ function isPiEditorRule(row: string | undefined): boolean {
   return trimmed.startsWith('─') && trimmed.endsWith('─')
 }
 
+/** The rows between Pi's rules, cursor-anchored. A draft row can look like a rule (`intro`, `──────`,
+ *  `rest`), so only a rule as wide as the one closing the editor from below bounds it. */
+function piEditorSpan(context: TerminalCursorContext): { top: number; bottom: number } | null {
+  const bottom = context.rowsBelow.findIndex(isPiEditorRule)
+  if (bottom === -1) {
+    return null
+  }
+  const width = terminalDisplayWidth((context.rowsBelow[bottom] ?? '').trimEnd())
+  const cursorIndex = context.rows.length - 1
+  let top = cursorIndex
+  while (
+    top >= 0 &&
+    !(
+      isPiEditorRule(context.rows[top]) &&
+      terminalDisplayWidth((context.rows[top] ?? '').trimEnd()) >= width
+    )
+  ) {
+    top -= 1
+  }
+  return top === -1 || top === cursorIndex ? null : { top, bottom }
+}
+
+/** Pi's composer text: the typed rows between its editor rules, '' when empty and null outside Pi's editor. */
+export function readPiComposerDraft(
+  context: TerminalCursorContext | null | undefined
+): string | null {
+  if (!context) {
+    return null
+  }
+  const span = piEditorSpan(context)
+  if (!span) {
+    return null
+  }
+  return [...context.typedRows.slice(span.top + 1), ...context.typedRowsBelow.slice(0, span.bottom)]
+    .map((row) => row.trim())
+    .join('\n')
+    .trim()
+}
+
 /** Whether Pi's editor shows a typed draft, so mail must wait. False when the cursor is not between
  *  two of Pi's editor rules. Callers check that Pi is the pane's agent. */
 export function piComposerHoldsDraft(context: TerminalCursorContext): boolean {
-  const cursorIndex = context.rows.length - 1
-  let top = cursorIndex
-  while (top >= 0 && !isPiEditorRule(context.rows[top])) {
-    top -= 1
-  }
-  const bottom = context.rowsBelow.findIndex(isPiEditorRule)
-  if (top === -1 || top === cursorIndex || bottom === -1) {
-    return false
-  }
-  const hasText = (row: string): boolean => row.trim() !== ''
-  return (
-    context.typedRows.slice(top + 1).some(hasText) ||
-    context.typedRowsBelow.slice(0, bottom).some(hasText)
-  )
+  return Boolean(readPiComposerDraft(context))
 }

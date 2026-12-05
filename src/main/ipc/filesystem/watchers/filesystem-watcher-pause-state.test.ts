@@ -5,7 +5,10 @@ const { handleMock, subscribeMock, stallListener } = vi.hoisted(() => {
   return { handleMock: vi.fn(), subscribeMock: vi.fn(), stallListener }
 })
 
-vi.mock('electron', () => ({ ipcMain: { handle: handleMock } }))
+vi.mock('electron', () => ({
+  ipcMain: { handle: handleMock },
+  BrowserWindow: { getAllWindows: () => [] }
+}))
 vi.mock('fs/promises', () => ({ stat: vi.fn(async () => ({ isDirectory: () => true })) }))
 vi.mock('../watcher-process/parcel-watcher-process', () => ({
   subscribeViaWatcherProcess: subscribeMock,
@@ -35,6 +38,8 @@ function pauseMessages(sender: ReturnType<typeof createWatcherSender>): unknown[
 const fuseOpen = (): WatcherProcessFailure =>
   new WatcherProcessFailure('watcher unavailable', 'supervisor', 'process_unavailable')
 
+const repo = process.platform === 'win32' ? 'C:\\repo' : '/repo'
+
 describe('local watch pause signal', () => {
   let watchWorktree: WatchHandler
 
@@ -59,8 +64,8 @@ describe('local watch pause signal', () => {
   it('tells a window joining a healthy root that it is not paused', async () => {
     subscribeMock.mockResolvedValue({ unsubscribe: vi.fn().mockResolvedValue(undefined) })
     const sender = createWatcherSender(1)
-    await watchWorktree({ sender }, { worktreePath: '/repo' })
-    expect(pauseMessages(sender)).toEqual([{ worktreePath: '/repo', paused: false }])
+    await watchWorktree({ sender }, { worktreePath: repo })
+    expect(pauseMessages(sender)).toEqual([{ worktreePath: repo, paused: false }])
   })
 
   it('pauses during the crash-fuse cooldown and resumes once the rewatch installs', async () => {
@@ -69,13 +74,13 @@ describe('local watch pause signal', () => {
       .mockRejectedValueOnce(fuseOpen())
       .mockResolvedValue({ unsubscribe: vi.fn().mockResolvedValue(undefined) })
     const sender = createWatcherSender(1)
-    await watchWorktree({ sender }, { worktreePath: '/repo' })
-    expect(pauseMessages(sender)).toEqual([{ worktreePath: '/repo', paused: true }])
+    await watchWorktree({ sender }, { worktreePath: repo })
+    expect(pauseMessages(sender)).toEqual([{ worktreePath: repo, paused: true }])
 
     await vi.advanceTimersByTimeAsync(5 * 60_000)
     expect(pauseMessages(sender)).toEqual([
-      { worktreePath: '/repo', paused: true },
-      { worktreePath: '/repo', paused: false }
+      { worktreePath: repo, paused: true },
+      { worktreePath: repo, paused: false }
     ])
   })
 
@@ -87,14 +92,14 @@ describe('local watch pause signal', () => {
       return { unsubscribe: vi.fn().mockResolvedValue(undefined) }
     })
     const sender = createWatcherSender(1)
-    await watchWorktree({ sender }, { worktreePath: '/repo' })
+    await watchWorktree({ sender }, { worktreePath: repo })
     callbacks[0](
       new WatcherProcessFailure('crashed repeatedly', 'supervisor', 'supervisor_crash_fuse'),
       []
     )
     expect(pauseMessages(sender)).toEqual([
-      { worktreePath: '/repo', paused: false },
-      { worktreePath: '/repo', paused: true }
+      { worktreePath: repo, paused: false },
+      { worktreePath: repo, paused: true }
     ])
   })
 
@@ -102,24 +107,24 @@ describe('local watch pause signal', () => {
     vi.useFakeTimers()
     subscribeMock.mockRejectedValue(fuseOpen())
     const first = createWatcherSender(1)
-    await watchWorktree({ sender: first }, { worktreePath: '/repo' })
+    await watchWorktree({ sender: first }, { worktreePath: repo })
     const second = createWatcherSender(2)
-    await watchWorktree({ sender: second }, { worktreePath: '/repo' })
-    expect(pauseMessages(second)).toContainEqual({ worktreePath: '/repo', paused: true })
+    await watchWorktree({ sender: second }, { worktreePath: repo })
+    expect(pauseMessages(second)).toContainEqual({ worktreePath: repo, paused: true })
     // The joining subscribe retried through an install, which must not flicker "resumed".
-    expect(pauseMessages(first)).not.toContainEqual({ worktreePath: '/repo', paused: false })
+    expect(pauseMessages(first)).not.toContainEqual({ worktreePath: repo, paused: false })
   })
 
   it('pauses installed roots while OS event delivery is stalled', async () => {
     subscribeMock.mockResolvedValue({ unsubscribe: vi.fn().mockResolvedValue(undefined) })
     const sender = createWatcherSender(1)
-    await watchWorktree({ sender }, { worktreePath: '/repo' })
+    await watchWorktree({ sender }, { worktreePath: repo })
     stallListener.current?.(true)
     stallListener.current?.(false)
     expect(pauseMessages(sender)).toEqual([
-      { worktreePath: '/repo', paused: false },
-      { worktreePath: '/repo', paused: true },
-      { worktreePath: '/repo', paused: false }
+      { worktreePath: repo, paused: false },
+      { worktreePath: repo, paused: true },
+      { worktreePath: repo, paused: false }
     ])
   })
 
@@ -130,16 +135,16 @@ describe('local watch pause signal', () => {
       return { unsubscribe: vi.fn().mockResolvedValue(undefined) }
     })
     const sender = createWatcherSender(1)
-    await watchWorktree({ sender }, { worktreePath: '/repo' })
+    await watchWorktree({ sender }, { worktreePath: repo })
     callbacks[0](new Error('root deleted'), [])
     expect(pauseMessages(sender)).toEqual([
-      { worktreePath: '/repo', paused: false },
-      { worktreePath: '/repo', paused: true }
+      { worktreePath: repo, paused: false },
+      { worktreePath: repo, paused: true }
     ])
 
     // Resubscribing installs a fresh root, which supersedes the error.
-    await watchWorktree({ sender }, { worktreePath: '/repo' })
-    expect(pauseMessages(sender).at(-1)).toEqual({ worktreePath: '/repo', paused: false })
+    await watchWorktree({ sender }, { worktreePath: repo })
+    expect(pauseMessages(sender).at(-1)).toEqual({ worktreePath: repo, paused: false })
   })
 
   it('resumes windows carried by an install whose own window went away', async () => {
@@ -148,13 +153,13 @@ describe('local watch pause signal', () => {
       .mockRejectedValueOnce(fuseOpen())
       .mockResolvedValue({ unsubscribe: vi.fn().mockResolvedValue(undefined) })
     const waiting = createWatcherSender(1)
-    await watchWorktree({ sender: waiting }, { worktreePath: '/repo' })
+    await watchWorktree({ sender: waiting }, { worktreePath: repo })
     // A second window's subscribe folds the waiting window into its own install, then reloads.
     let destroyed = false
     const leaving = { ...createWatcherSender(2), isDestroyed: () => destroyed }
-    const install = watchWorktree({ sender: leaving }, { worktreePath: '/repo' })
+    const install = watchWorktree({ sender: leaving }, { worktreePath: repo })
     destroyed = true
     await install
-    expect(pauseMessages(waiting)).toContainEqual({ worktreePath: '/repo', paused: false })
+    expect(pauseMessages(waiting)).toContainEqual({ worktreePath: repo, paused: false })
   })
 })

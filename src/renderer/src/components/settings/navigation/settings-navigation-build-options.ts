@@ -17,10 +17,17 @@ export type SettingsNavigationBuildOptions = {
   managedBrowserCreationEnabled: boolean
   mobileEmulatorCreationEnabled: boolean
   showWorkspaceCardLayout: boolean
+  worktreeCardStyleInSettings: boolean
+  /** Frozen cohort: only profiles from before the new default keep the Floating Workspace section. */
+  floatingWorkspaceInSettings: boolean
+  /** From the keybinding snapshot, so Shortcuts search matches the listed rows. */
+  floatingWorkspaceShortcutsActive: boolean
   isDev: boolean
   /** Opt-in-only experiments stay searchable only while the user has them on. */
   optInOnlyExperiments: OptInOnlyExperimentVisibility
   isLinearConnected: boolean
+  /** Signed-in desktop with the server's `account.selfDelete` capability flag. */
+  accountSelfDeleteAvailable?: boolean
   /** This computer or the default host serves `mcpServers.*`. */
   mcpServersAvailable?: boolean
   projectGroups?: readonly ProjectGroupSettingsEntry[]

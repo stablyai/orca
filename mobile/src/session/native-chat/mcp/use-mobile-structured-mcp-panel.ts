@@ -1,13 +1,18 @@
 import { useCallback, useMemo, useState } from 'react'
-import { useRouter } from 'expo-router'
 import type {
   AgentSessionMcpOperation,
   AgentSessionMcpResult
 } from '../../../../../src/shared/agent-session/options/protocol/agent-session-mcp'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { AGENT_SESSION_MCP_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../../src/shared/mcp-servers/mcp-servers'
 import type { StructuredAgentSessionComposerOptions } from '../../../../../src/shared/agent-session/view/structured-agent-session-composer'
 import type { AgentSessionMcpRequest } from '../../../../../src/shared/agent-session/view/use-agent-session-mcp-panel'
+import { useRouteHandoff } from '../../../navigation/route-handoff'
+import {
+  useWorkspaceExecutionHost,
+  workspaceRouteHref
+} from '../../../navigation/workspace-execution-host'
 import { useRouteRelaysCapability } from '../../../worktree/execution-hosts/workspace-server-context'
 import type { MobileStructuredAgentSessionArgs } from '../agent-session/mobile-structured-agent-session-contract'
 import { callAgentSession } from '../agent-session/mobile-structured-agent-session-rpc'
@@ -46,6 +51,7 @@ export function useMobileStructuredMcpPanel<TCommands extends object>(
 ): { mcpPanel: MobileStructuredMcpPanel | null; commands: TCommands & McpCommands } {
   const { client, sessionId, agent } = session
   const relayed = useRouteRelaysCapability(AGENT_SESSION_MCP_RUNTIME_CAPABILITY)
+  const mcpServersRelayed = useRouteRelaysCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
   // One hook serves every chat tab, so the tray belongs to the conversation that opened it.
   const [openFor, setOpenFor] = useState<string | null>(null)
   const [opens, setOpens] = useState(0)
@@ -80,20 +86,23 @@ export function useMobileStructuredMcpPanel<TCommands extends object>(
     setOpens((count) => count + 1)
   }, [sessionKey])
   const close = useCallback(() => setOpenFor(null), [])
-  const router = useRouter()
+  const router = useRouteHandoff()
+  const executionHost = useWorkspaceExecutionHost()
   const { hostId } = session
-  // Only a host whose MCP servers are on has a page for them; an open tray keeps that through a
-  // reconnect, so a sign-in under way keeps its client.
-  const listsReported = session.hostSupport ? session.hostSupport.mcpServers === true : undefined
+  // Only a host whose MCP servers are on (and relayed by the paired desktop) has a page for them;
+  // an open tray keeps that through a reconnect, so a sign-in under way keeps its client.
+  const listsReported = session.hostSupport
+    ? session.hostSupport.mcpServers === true && mcpServersRelayed
+    : undefined
   const [listsKnown, setListsKnown] = useState(false)
   if (listsReported !== undefined && listsKnown !== listsReported) {
     setListsKnown(listsReported)
   }
-  const hostListsServers = listsReported ?? (trayOpen && listsKnown)
+  const hostListsServers = mcpServersRelayed && (listsReported ?? (trayOpen && listsKnown))
   const manage = useCallback(() => {
     setOpenFor(null)
-    router.push(`/h/${encodeURIComponent(hostId ?? '')}/mcp`)
-  }, [hostId, router])
+    router.push(workspaceRouteHref(`/h/${encodeURIComponent(hostId ?? '')}/mcp`, executionHost))
+  }, [executionHost, hostId, router])
   const request = useCallback(
     async (operation: AgentSessionMcpOperation): Promise<AgentSessionMcpResult> => {
       if (!client || !sessionId) {

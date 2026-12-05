@@ -4,23 +4,41 @@ import type { ActionResult } from '../slack/slack-action-format'
 // notices: why the reply can't wake an Orca bot it mentions.
 export type ConnectorReply = { status: 'posted' | 'queued'; place?: string; notices?: string[] }
 
+export type BotReplyCardResult = {
+  status: 'posted' | 'queued'
+  place: string
+  url?: string
+  unconfirmed?: true
+  notices?: string[]
+}
+
 export type BotReplyResult = {
   reacted?: string
   reply?: ConnectorReply
   attached?: ActionResult & { files: number; posts: number; place?: string; unconfirmed?: true }
   offered?: ActionResult & { choices: number; place?: string; unconfirmed?: true }
+  card?: BotReplyCardResult
+}
+
+export function formatCard(card: BotReplyCardResult): string {
+  const status =
+    card.status === 'posted'
+      ? `Posted the card to ${card.place}.`
+      : `Sent the card; Orca Cloud will post it to ${card.place}.${card.unconfirmed ? " Orca couldn't confirm it posted; read the thread before sending it again." : ''}`
+  return [status, ...(card.url ? [card.url] : []), ...(card.notices ?? [])].join('\n')
 }
 
 export function formatOffered(offered: NonNullable<BotReplyResult['offered']>): string {
   const place = offered.place ?? offered.target?.label ?? 'the thread'
+  const buttons = offered.choices === 1 ? '1 button' : `${offered.choices} buttons`
   // Slack took the words without their buttons: the cloud's note says so, and no press will come.
   if (offered.note) {
     return [`Posted to ${place}.`, offered.note, ...(offered.notices ?? [])].join('\n')
   }
   return [
     offered.queued
-      ? `Sent with ${offered.choices} buttons; Orca Cloud will post it to ${place}.${offered.unconfirmed ? " Orca couldn't confirm it posted; read the thread before sending it again." : ''}`
-      : `Posted to ${place} with ${offered.choices} buttons.`,
+      ? `Sent with ${buttons}; Orca Cloud will post it to ${place}.${offered.unconfirmed ? " Orca couldn't confirm it posted; read the thread before sending it again." : ''}`
+      : `Posted to ${place} with ${buttons}.`,
     // The agent waits on this, so it should know what a press looks like when it comes.
     "A press comes back to you as that person's next message in this thread, with the button's label as its text.",
     ...(offered.notices ?? [])
@@ -49,7 +67,7 @@ export function formatAttached(attached: NonNullable<BotReplyResult['attached']>
   const status = !attached.queued
     ? `${what} posted to ${place}.`
     : attached.unconfirmed
-      ? `${queued} Orca couldn't confirm they posted; read the thread before sending them again.`
+      ? `${queued} Orca couldn't confirm ${one ? 'it' : 'they'} posted; read the thread before sending ${one ? 'it' : 'them'} again.`
       : queued
   return [status, ...(attached.notices ?? [])].join('\n')
 }

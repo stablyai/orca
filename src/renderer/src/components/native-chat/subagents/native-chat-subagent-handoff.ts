@@ -59,6 +59,37 @@ function promptOf(input: unknown): string | null {
   return typeof prompt === 'string' && prompt.trim() ? prompt : null
 }
 
+/** A pre-2.1.77 Claude `Agent({ resume, prompt })` carries the follow-up, not the assignment. */
+function assignmentOf(input: unknown): string | null {
+  return typeof input === 'object' && input !== null && 'resume' in input ? null : promptOf(input)
+}
+
+/** A resumed subagent's launch prompt is on the call named by its first run's rows. */
+function launchPromptOf(
+  journalItems: readonly AgentJournalRenderItem[] | undefined,
+  agentId: string
+): string | null {
+  const items = journalItems ?? []
+  const first = items.findIndex(
+    (item) =>
+      item.agentId === agentId &&
+      item.producerKind !== 'background' &&
+      (item.attempt ?? 1) === 1 &&
+      item.providerParentRef !== undefined
+  )
+  if (first === -1) {
+    return null
+  }
+  const { providerParentRef, parentAgentId } = items[first]!
+  for (let index = first - 1; index >= 0; index -= 1) {
+    const { agentId: owner, body } = items[index]!
+    if (owner === parentAgentId && body.kind === 'tool-call' && body.callId === providerParentRef) {
+      return promptOf(body.input)
+    }
+  }
+  return null
+}
+
 /** The spawn call is Claude's call named by the run, or the Codex `spawn_agent` call naming the child. */
 export function nativeChatSubagentHandoff({
   agentId,
@@ -86,7 +117,10 @@ export function nativeChatSubagentHandoff({
           const result = pairNativeChatToolResults(message.blocks).resultByCall.get(block)
           const text = (result && handBackReport(result.output)) || null
           return {
-            prompt: promptOf(block.input),
+            prompt:
+              assignmentOf(block.input) ??
+              launchPromptOf(journalItems, agentId) ??
+              promptOf(block.input),
             reply: result?.isError ? null : text,
             error: result?.isError ? text : null
           }
@@ -97,5 +131,6 @@ export function nativeChatSubagentHandoff({
       }
     }
   }
-  return NO_HANDOFF
+  const prompt = launchPromptOf(journalItems, agentId)
+  return prompt === null ? NO_HANDOFF : { ...NO_HANDOFF, prompt }
 }

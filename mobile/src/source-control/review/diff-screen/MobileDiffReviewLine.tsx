@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { Platform, Pressable, Text, View, type ViewStyle } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { MessageSquare } from 'lucide-react-native'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -7,7 +7,7 @@ import type { DiffComment } from '../../../../../src/shared/file-review/diff-com
 import type { MobileDiffLine } from '../diff-state/mobile-diff-lines'
 import type { MobileHighlightedDiffLine } from '../../../files/session-documents/mobile-file-syntax'
 import { mobileDiffLineNumber, mobileDiffLinePrefix } from '../diff-state/mobile-diff-format'
-import { typography } from '../../../theme/mobile-theme'
+import { spacing, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { MobileSyntaxSegments } from '../../../components/code-presentation/MobileSyntaxSegments'
@@ -26,10 +26,22 @@ type Props = {
   /** Absent where lines take no notes, e.g. a past commit's files. */
   onSelectLine?: (lineNumber: number) => void
   onEditNote: (comment: DiffComment) => void
+  /** 'file' draws a whole file's line: no +/− cell, and its code can be selected. */
+  variant?: 'diff' | 'file'
 }
 
-function accessibilityLabelForLine(line: MobileDiffLine, t: Translate): string {
+function accessibilityLabelForLine(
+  line: MobileDiffLine,
+  t: Translate,
+  variant: 'diff' | 'file'
+): string {
   const number = mobileDiffLineNumber(line)
+  if (variant === 'file') {
+    return t('components.diffReviewLine.fileLine', 'Line {{number}}, {{text}}', {
+      number,
+      text: line.text
+    })
+  }
   if (line.kind === 'add') {
     return number
       ? t('components.diffReviewLine.addedLineNumber', 'Added line {{number}}', { number })
@@ -56,7 +68,8 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
   selected = false,
   numberWidth,
   onSelectLine,
-  onEditNote
+  onEditNote,
+  variant = 'diff'
 }: Props) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -73,7 +86,7 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
     <View
       style={[styles.row, ...ground]}
       accessible
-      accessibilityLabel={accessibilityLabelForLine(line, t)}
+      accessibilityLabel={accessibilityLabelForLine(line, t, variant)}
       {...(canComment && line.newLineNumber !== undefined
         ? { nativeID: `${DIFF_LINE_ID_PREFIX}${line.newLineNumber}` }
         : {})}
@@ -91,15 +104,17 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
           >
             {lineNumber ? String(lineNumber) : ''}
           </Text>
-          <Text
-            style={[
-              styles.sign,
-              line.kind === 'add' && styles.addedSign,
-              line.kind === 'delete' && styles.deletedSign
-            ]}
-          >
-            {mobileDiffLinePrefix(line.kind)}
-          </Text>
+          {variant === 'diff' ? (
+            <Text
+              style={[
+                styles.sign,
+                line.kind === 'add' && styles.addedSign,
+                line.kind === 'delete' && styles.deletedSign
+              ]}
+            >
+              {mobileDiffLinePrefix(line.kind)}
+            </Text>
+          ) : null}
         </View>
       </View>
       <Pressable
@@ -117,10 +132,10 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
             ? t('components.diffReviewLine.selectLine', 'Select line {{number}}', {
                 number: line.newLineNumber
               })
-            : accessibilityLabelForLine(line, t)
+            : accessibilityLabelForLine(line, t, variant)
         }
       >
-        <Text style={styles.codeText}>
+        <Text style={styles.codeText} selectable={variant === 'file'}>
           <MobileSyntaxSegments segments={line.segments} />
         </Text>
       </Pressable>
@@ -179,9 +194,30 @@ const PROBE_TEXT = '0'.repeat(100)
 const SIGN_WIDTH = 14
 // Room either side of the line number.
 const NUMBER_PADDING = 12
+// The code starts clear of the pinned gutter's edge, so a sideways scroll never slides it under the numbers.
+const CODE_START_PADDING = spacing.xs
+const CODE_END_PADDING = 10
+// The page's default tab-size, so a tabbed line's width matches what it draws.
+const TAB_COLUMNS = 8
 
-export function mobileDiffReviewGutterWidth(numberWidth: number): number {
-  return numberWidth + SIGN_WIDTH
+export function mobileDiffReviewGutterWidth(
+  numberWidth: number,
+  variant: 'diff' | 'file' = 'diff'
+): number {
+  return numberWidth + (variant === 'diff' ? SIGN_WIDTH : 0) + StyleSheet.hairlineWidth
+}
+
+export function mobileCodeLineColumns(text: string): number {
+  let columns = 0
+  for (const char of text) {
+    columns = char === '\t' ? (Math.floor(columns / TAB_COLUMNS) + 1) * TAB_COLUMNS : columns + 1
+  }
+  return columns
+}
+
+/** How wide a row must be to hold the longest line, so every row scrolls sideways together. */
+export function mobileCodeRowWidth(gutterWidth: number, codeColumns: number, charWidth: number) {
+  return Math.ceil(gutterWidth + CODE_START_PADDING + codeColumns * charWidth + CODE_END_PADDING)
 }
 
 export function mobileDiffReviewNumberWidth(digits: number, charWidth: number): number {
@@ -224,17 +260,18 @@ const stylesSheet = themedStyleSheet((colors) => ({
   pinnedRight: {
     right: 0
   },
+  // A hairline marks where the pinned column ends and the sliding code begins.
   gutter: {
     flex: 1,
-    flexDirection: 'row'
+    flexDirection: 'row',
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: colors.separator
   },
   lineNumber: {
     paddingRight: 6,
     textAlign: 'right',
     color: colors.diffLineNumber,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    lineHeight: 18
+    ...type.codeDense
   },
   addedNumber: {
     color: colors.textPrimary,
@@ -248,9 +285,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     width: SIGN_WIDTH,
     textAlign: 'center',
     color: colors.diffLineNumber,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    lineHeight: 18
+    ...type.codeDense
   },
   addedSign: {
     color: colors.diffAddedSign
@@ -261,17 +296,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
   code: {
     flex: 1,
     minWidth: 0,
-    paddingRight: 10
+    paddingLeft: CODE_START_PADDING,
+    paddingRight: CODE_END_PADDING
   },
   codePressed: {
     backgroundColor: colors.translucentFill
   },
   codeText: {
     ...(Platform.OS === 'web' ? { whiteSpace: 'pre' as const } : {}),
-    color: colors.textPrimary,
-    fontFamily: typography.monoFamily,
-    fontSize: 12,
-    lineHeight: 18
+    ...type.codeDense,
+    color: colors.textPrimary
   },
   probe: {
     position: 'absolute',

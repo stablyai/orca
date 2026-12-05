@@ -158,8 +158,21 @@ export class SessionSearchIndexWriter {
     // Replace the session once, hiding old messages through joins; reclaim orphans after commit.
     let replaced = append
     let orphaned: number | null = null
+    let preservedWorkspace: { sessionId: string; cwd: string | null } | null = null
     // Stop buffering after a fence failure rather than opening a doomed transaction per message.
     let fenced = false
+    const captureWorkspace = (rowId: number | null): void => {
+      if (candidate.agent === 'antigravity' && rowId !== null && !preservedWorkspace?.cwd) {
+        preservedWorkspace = this.records.sessionWorkspace(rowId)
+      }
+    }
+    const preserveCwd = <T extends { sessionId: string; cwd: string | null }>(target: T): T =>
+      candidate.agent === 'antigravity' &&
+      !target.cwd &&
+      preservedWorkspace?.cwd &&
+      preservedWorkspace.sessionId === target.sessionId
+        ? { ...target, cwd: preservedWorkspace.cwd }
+        : target
 
     // A missing cursor cannot distinguish a first read from its removed source.
     const current = (): boolean => {
@@ -188,16 +201,27 @@ export class SessionSearchIndexWriter {
               db.exec('ROLLBACK')
               return false
             }
-            if (outcome && !decoded) {
-              // Advance the cursor even without a decoded session to avoid rereading the same empty content.
+            // A sessionless cursor never indexed its prefix (a rejected text task run may grow into a chat).
+            const unindexedPrefix = append && opened?.session_row_id === null && decoded !== null
+            if (outcome && (!decoded || unindexedPrefix)) {
               delta -= this.dropSession(session)
               session = null
-              this.records.upsertFile(candidate, outcome.byteOffset, null, outcome.prefixHash)
+              if (unindexedPrefix) {
+                // A partial cursor forces the whole read that indexes the prefix.
+                this.records.upsertFile(candidate, PARTIAL_FILE_CURSOR, null)
+              } else {
+                // Advance the cursor even without a decoded session to avoid rereading the same empty content.
+                this.records.upsertFile(candidate, outcome.byteOffset, null, outcome.prefixHash)
+              }
             } else {
               if (replaced) {
+                if ((decoded && !decoded.cwd) || (named && !named.cwd)) {
+                  captureWorkspace(session)
+                }
                 session ??= this.records.createSessionRow(candidate)
               } else {
                 const previous = session
+                captureWorkspace(previous)
                 session = this.records.createSessionRow(candidate)
                 if (previous !== null) {
                   this.records.deleteSession(previous)
@@ -210,10 +234,11 @@ export class SessionSearchIndexWriter {
                 delta++
               }
               if (decoded) {
-                this.records.updateSession(decoded, session, hash)
+                // Preserve backfilled Antigravity cwd when unenriched reads (e.g. title lookup) republish.
+                this.records.updateSession(preserveCwd(decoded), session, hash)
               } else if (named) {
                 // Committed chunks need searchable identity even if the read never finishes.
-                this.records.updateProvisionalSession(session, named, candidate)
+                this.records.updateProvisionalSession(session, preserveCwd(named), candidate)
               }
               this.records.upsertFile(
                 candidate,

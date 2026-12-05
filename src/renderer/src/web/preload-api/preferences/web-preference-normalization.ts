@@ -66,6 +66,30 @@ export function stripRetiredWebChatSettings(
   return current
 }
 
+/** Browser-local keys that unrelated host settings.update replies must not overwrite. */
+export function stripBrowserLocalRuntimeSettings(
+  settings: Partial<GlobalSettings>
+): Partial<GlobalSettings> {
+  const current = stripRetiredWebChatSettings(settings)
+  for (const key of [
+    'nativeChatAutoContinueAfterUsageLimit',
+    'agentDefaultSurface',
+    'nativeChatProviders',
+    'voice',
+    'hostNotifications',
+    'newTabMenuLayout',
+    'floatingTerminalNewTabMenuLayout',
+    'terminalThemeDark',
+    'terminalThemeLight',
+    'terminalUseSeparateLightTheme',
+    // What the host accepts from a desktop; a browser never writes those, so it keeps no copy.
+    'hostSettingWrites'
+  ]) {
+    Reflect.deleteProperty(current, key)
+  }
+  return current
+}
+
 type RetiredWebSettings = { experimentalNativeChat?: unknown }
 
 export function needsChatUiChoiceCarry(stored: Partial<GlobalSettings>): boolean {
@@ -174,7 +198,14 @@ export function mergeSettings(
         ? updates.floatingTerminalNewTabMenuLayout
         : base.floatingTerminalNewTabMenuLayout
     ),
-    uiLanguage: normalizeUiLanguage(updates.uiLanguage ?? base.uiLanguage)
+    uiLanguage: normalizeUiLanguage(updates.uiLanguage ?? base.uiLanguage),
+    experimentalActivityCenter:
+      (Object.hasOwn(updates, 'experimentalAppRail')
+        ? updates.experimentalAppRail === true
+        : base.experimentalAppRail === true) &&
+      (Object.hasOwn(updates, 'experimentalActivityCenter')
+        ? updates.experimentalActivityCenter === true
+        : base.experimentalActivityCenter === true)
   }
   return {
     ...merged,

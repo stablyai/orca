@@ -48,12 +48,16 @@ function externalConversationsKey(links: FolderWorkspace['externalConversations'
 
 /** The read's latest value for the bot, re-read whenever its chats, threads, Home chat or work change;
  *  null until the first read lands, or with no bot. `select` (stable) picks what the caller observes,
- *  so a change outside it renders nothing. */
+ *  so a change outside it renders nothing. `rereadHeld` false: a value another surface holds and has
+ *  landed, or is reading, is taken as is (that surface follows the bot's notices); only notices re-read it. */
 export function useBotHostRead<T, S = T>(
   read: BotHostRead<T>,
   bot: Bot | null,
-  select?: (value: T) => S
+  select?: (value: T) => S,
+  kinds?: readonly BotChangeKind[],
+  rereadHeld = true
 ): S | null {
+  const observedKinds = kinds ?? read.kinds
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
   const key = bot ? botRefKey(bot) : null
@@ -104,7 +108,10 @@ export function useBotHostRead<T, S = T>(
       return
     }
     const ref = { hostId, id: botId }
-    read.request(ref)
+    const key = botRefKey(ref)
+    if (rereadHeld || !(read.landed(key) || read.reading(key))) {
+      read.request(ref)
+    }
     // Only a read that shows automations re-reads for their runs (the Items list doesn't).
     if (!read.kinds.includes('automations')) {
       return
@@ -119,7 +126,7 @@ export function useBotHostRead<T, S = T>(
     return () => {
       window.removeEventListener(AUTOMATIONS_CHANGED_EVENT, reload)
     }
-  }, [read, botId, hostId, chatsKey, threadsKey, chatState])
+  }, [read, botId, hostId, chatsKey, threadsKey, chatState, rereadHeld])
 
   // The host says when the bot's work changes; a hidden window reads once it shows again.
   useEffect(() => {
@@ -133,6 +140,7 @@ export function useBotHostRead<T, S = T>(
         read.request(ref, read.partsOf(scope, ref))
       } else {
         missed = true
+        read.noteMissed(ref)
       }
     }
     const onVisible = (): void => {
@@ -142,20 +150,20 @@ export function useBotHostRead<T, S = T>(
       }
     }
     // Only a change to this bot of a kind the read shows; an older host's notice names none and counts.
-    const stopListening = onBotsChanged(onChanged, hostId, { botId, kinds: read.kinds })
+    const stopListening = onBotsChanged(onChanged, hostId, { botId, kinds: observedKinds })
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       stopListening()
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [read, botId, hostId])
+  }, [read, botId, hostId, observedKinds])
 
   const refresh = useCallback(() => {
     if (botId && hostId) {
       read.request({ hostId, id: botId })
     }
   }, [read, botId, hostId])
-  usePairedActivityRefresh((bot?.handedPairedWorkspaces?.length ?? 0) > 0, refresh)
+  usePairedActivityRefresh(rereadHeld && (bot?.handedPairedWorkspaces?.length ?? 0) > 0, refresh)
 
   return value
 }

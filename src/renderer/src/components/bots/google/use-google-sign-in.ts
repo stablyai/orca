@@ -12,6 +12,9 @@ import type {
 import type { GoogleServiceChoice } from '../../../../../shared/google/google-scopes'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { BotRef } from '@/lib/bot-hosts'
+import { useBotHostPagesOpen } from '@/lib/bot-host-page'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { cancelGoogleSignIn, connectGoogle, type GoogleSignInWay } from './google-connect-client'
 
 export type GoogleSignInState =
@@ -114,4 +117,13 @@ export function useGoogleSignIn(
     setState(IDLE)
   }, [readRun, setRun, setState])
   return { state, connect, cancel }
+}
+
+/**
+ * Whether a Google sign-in can finish from here: the web finishes by paste; a desktop opens a
+ * server's page only where that server's pages open (see `connectGoogle`).
+ */
+export function useGoogleSignInOpens(target: RuntimeClientTarget): boolean {
+  const pagesOpen = useBotHostPagesOpen(getRuntimeTargetHostId(target))
+  return pagesOpen || isPairedWebClientWindow()
 }

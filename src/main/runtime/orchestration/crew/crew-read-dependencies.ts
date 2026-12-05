@@ -25,7 +25,10 @@ export type CrewReadDependencies = {
   processForHandle?: (handle: string) => string | null
   callerProjection?: (handle: string) => DispatchCreator
   maxDepth?: () => number
+  /** Every pane's status evidence; a getter that projects the whole fleet on each read. */
   statuses: readonly FleetAgentStatusEvidence[]
+  /** These panes' evidence alone, as `statuses` reads it for them. */
+  statusesOfPanes?: (paneKeys: ReadonlySet<string>) => readonly FleetAgentStatusEvidence[]
   now?: number
   openIdentityRead?: () => CrewIdentityRead
   openRuntimeIdentityRead?: () => TerminalIdentityReadContext

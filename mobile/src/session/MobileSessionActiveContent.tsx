@@ -12,7 +12,7 @@ import { CircleAlert } from 'lucide-react-native'
 import { MobileBrowserTabBody } from '../browser/MobileBrowserTabBody'
 import { TerminalPaneView } from '../terminal/session/pane-layout/TerminalPaneView'
 import { MountedTerminalPanes } from '../terminal/session/pane-layout/mounted-terminal-lru'
-import { MobileNativeChatOverlay } from './native-chat/MobileNativeChatOverlay'
+import { MobileNativeChatOverlay } from './native-chat/MobileNativeChatOverlayVisibility'
 import { useMobileSessionNativeChatHostOutage } from './native-chat/status/mobile-native-chat-host-outage'
 import { MobileAgentMessageProvider } from './native-chat/transcript/agent-messages/MobileAgentMessageProvider'
 import { MobileNativeChatForkProvider } from './MobileNativeChatForkProvider'
@@ -22,13 +22,14 @@ import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mob
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-session-styles'
-import { renderAnimatedToast } from '../components/feedback/TransientToast'
+import { TransientToast } from '../components/feedback/TransientToast'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { useMobileSessionContentKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { useOpenUrlInOrca } from '../browser/tab-navigation/use-open-url-in-orca'
 import { useMobileTerminalLinkOpen } from '../terminal/session/links/use-mobile-terminal-link-open'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useOpenHostAccounts } from '../accounts/use-open-mobile-accounts'
+import { useChatAccountSignIn } from '../accounts/sign-in/use-chat-account-sign-in'
 import { useHostProfile } from '../host-catalog/use-host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { FileReader } from '../files/session-documents/MobileSessionFileReader'
@@ -39,20 +40,19 @@ import { markdownTabDraftKey } from '../drafts/document-edit-draft-rows'
 import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
 import { loadMarkdownPreviewImage } from '../files/markdown/mobile-markdown-image-source'
 
-export function MobileSessionActiveContent({
-  controller
-}: {
+export function MobileSessionActiveContent(props: {
   controller: MobileSessionController
+  onTerminalHeightChange: (height: number) => void
 }) {
+  const { controller, onTerminalHeightChange } = props
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
   const [paneFrame, setPaneFrame] = useState({ width: 0, height: 0 })
-  const windowWidth = useWindowDimensions().width
   const paneDirection = terminalPaneDirection(
     paneFrame,
     controller.terminalSplitLayout,
-    windowWidth
+    useWindowDimensions().width
   )
   const {
     hostId,
@@ -71,7 +71,7 @@ export function MobileSessionActiveContent({
     createError,
     dictationMode,
     dictationEnabled,
-    toastMessage,
+    toast: toastContent,
     handleTerminalInteraction,
     handleTerminalTap,
     browserScreencastSupported,
@@ -121,7 +121,7 @@ export function MobileSessionActiveContent({
     showLoadingState,
     showEmptyState
   } = controller
-  const { keyboardLift, activeTerminalKeyboardLift, toastAnimatedStyle } =
+  const { keyboardLift, activeTerminalKeyboardLift } =
     useMobileSessionContentKeyboardLift(controller)
   const openUrlInOrca = useOpenUrlInOrca(controller)
   const terminalLinks = useMobileTerminalLinkOpen(controller, openUrlInOrca)
@@ -133,6 +133,14 @@ export function MobileSessionActiveContent({
     [client, worktreeId]
   )
   const openNativeChatAccounts = useOpenHostAccounts(controller.router, hostId)
+  // Accounts open on the paired host, so a chat another server runs offers none.
+  const chatAccounts = useChatAccountSignIn({
+    client,
+    onPairedHost: executionHost === undefined,
+    hostName: hostTitle,
+    onSignedIn: showToast,
+    openAccounts: openNativeChatAccounts
+  })
   const navigateToSender = useCallback(
     (senderWorktreeId: string, paneKey: string) => {
       const execution = executionHost ? `&executionHost=${encodeURIComponent(executionHost)}` : ''
@@ -153,7 +161,7 @@ export function MobileSessionActiveContent({
   // Review notes are for working-tree diffs only.
   const fileTabTakesNotes =
     activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
-  const toast = renderAnimatedToast(toastMessage, toastAnimatedStyle)
+  const toast = <TransientToast message={toastContent} bottomInset={0} lift={keyboardLift} />
   const content =
     showLoadingState || showEmptyState || showOfflineState ? (
       <MobileSessionContentState
@@ -326,10 +334,10 @@ export function MobileSessionActiveContent({
         <MobileNativeChatDictationPreviewContext.Provider value={chatDictationPreview}>
           <MobileAgentMessageProvider
             key={JSON.stringify([hostId, executionHost, worktreeId])}
+            {...{ hostId, executionHost, worktreeId, open: openSender }}
             tabs={controller.sessionTabs}
             terminals={controller.terminals}
             scopeKey={nativeChatImageSource}
-            open={openSender}
           >
             <MobileNativeChatForkProvider controller={controller}>
               <MobileBotCardHostProvider {...{ client, hostId, executionHost, hostTitle }}>
@@ -338,6 +346,7 @@ export function MobileSessionActiveContent({
                     controller={nativeChatController}
                     imageSource={nativeChatImageSource}
                     worktreePath={controller.worktreePath}
+                    worktreeHostId={controller.worktreeHostId}
                     connState={controller.connState}
                     activeSessionTabId={controller.activeSessionTab?.id}
                     onOpenFile={handleNativeChatFileTap}
@@ -363,10 +372,9 @@ export function MobileSessionActiveContent({
                     linkOpenMode={controller.linkOpenMode}
                     hostOutage={nativeChatHostOutage}
                     onRunInTerminal={nativeChatTerminalRunner(controller)}
-                    // Accounts open on the paired host, so a chat another server runs offers none.
-                    onOpenAccounts={
-                      executionHost === undefined ? openNativeChatAccounts : undefined
-                    }
+                    onOpenAccounts={chatAccounts.openAccounts}
+                    accountSignIn={chatAccounts.accountSignIn}
+                    onToast={controller.showToast}
                   />
                 </MobileSessionBotIdentity>
               </MobileBotCardHostProvider>
@@ -374,6 +382,7 @@ export function MobileSessionActiveContent({
           </MobileAgentMessageProvider>
         </MobileNativeChatDictationPreviewContext.Provider>
         {terminalLinks.terminalLinkSheet}
+        {chatAccounts.sheet}
         {toast}
       </View>
     )
@@ -384,6 +393,7 @@ export function MobileSessionActiveContent({
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout
         notifyTerminalFrame({ width, height })
+        onTerminalHeightChange(Math.floor(height))
         setPaneFrame((previous) =>
           previous.width === width && previous.height === height ? previous : { width, height }
         )

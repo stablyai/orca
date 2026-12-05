@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { View } from 'react-native'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
@@ -16,12 +17,16 @@ import {
 import {
   AntigravityAccountSection,
   antigravityBusyId,
-  requestAntigravitySelect,
   useProviderAccountSwitch
 } from './antigravity-account-section'
+import { resolveAntigravityAccountView } from './antigravity-account-usage-view'
 import { selectDataAccount } from './provider-account-operations'
-import { useThemedStyles } from '../theme/themed-styles'
-import { stylesSheet } from './mobile-accounts-screen-styles'
+import {
+  antigravitySwitchedMessage,
+  antigravitySwitchFailedTitle,
+  requestAntigravitySelect
+} from './antigravity-account-switch'
+import { triggerError } from '../platform/haptics/haptics'
 
 /** The sections after Claude and Codex: OpenCode and Devin profiles, saved Antigravity accounts, and every other provider's usage. */
 export function ProviderAccountSections({
@@ -34,7 +39,8 @@ export function ProviderAccountSections({
   switchBlocked,
   onBusyAccountId,
   onSwitched,
-  onNotice
+  onNotice,
+  onToast
 }: {
   client: RpcClient | null
   live: boolean
@@ -46,15 +52,52 @@ export function ProviderAccountSections({
   onBusyAccountId: (id: string | null) => void
   onSwitched: () => Promise<void>
   onNotice: (notice: { title: string; message: string }) => void
+  onToast: (message: string) => void
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   const accountSwitch = useProviderAccountSwitch(client, live, reloadKey)
-  if (!snapshot) {
+  const { pendingSwitch, clearPendingSwitch, reloadAntigravity } = accountSwitch
+  const antigravityView = snapshot
+    ? resolveAntigravityAccountView({
+        listedState: accountSwitch.antigravity,
+        snapshot,
+        pendingSwitch
+      })
+    : null
+  const streamActiveId = antigravityView?.streamActiveId ?? null
+  const missingActiveAccountId = antigravityView?.missingActiveAccountId ?? null
+  const lastMissingReloadId = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (
+      pendingSwitch !== null &&
+      (streamActiveId !== pendingSwitch.priorStreamActiveId ||
+        streamActiveId === pendingSwitch.targetId)
+    ) {
+      clearPendingSwitch()
+    }
+  }, [clearPendingSwitch, pendingSwitch, streamActiveId])
+
+  useEffect(() => {
+    if (!client || !live || missingActiveAccountId === null) {
+      lastMissingReloadId.current = null
+      return
+    }
+    if (lastMissingReloadId.current !== missingActiveAccountId) {
+      lastMissingReloadId.current = missingActiveAccountId
+      reloadAntigravity()
+    }
+  }, [client, live, missingActiveAccountId, reloadAntigravity])
+
+  if (!snapshot || !antigravityView) {
     return null
   }
 
-  const runSwitch = async (busyId: string, run: (client: RpcClient) => Promise<void>) => {
+  const runSwitch = async (
+    busyId: string,
+    run: (client: RpcClient) => Promise<void>,
+    failedTitle = t('accounts.screen.switchFailed', 'Could not switch account')
+  ) => {
     if (!client) {
       return
     }
@@ -63,8 +106,9 @@ export function ProviderAccountSections({
       await run(client)
       await onSwitched()
     } catch (e) {
+      triggerError()
       onNotice({
-        title: t('accounts.screen.switchFailed', 'Could not switch account'),
+        title: failedTitle,
         message: e instanceof Error ? e.message : String(e)
       })
     } finally {
@@ -76,11 +120,20 @@ export function ProviderAccountSections({
       selectDataAccount.interpret(await selectDataAccount.request(rpc, { provider, accountId }))
     })
   const selectAntigravity = (accountId: string) =>
-    void runSwitch(antigravityBusyId(accountId), async (rpc) => {
-      accountSwitch.replaceAntigravity(await requestAntigravitySelect(rpc, accountId))
-    })
+    void runSwitch(
+      antigravityBusyId(accountId),
+      async (rpc) => {
+        const next = await requestAntigravitySelect(rpc, accountId)
+        accountSwitch.replaceAntigravity(next, streamActiveId)
+        onToast(antigravitySwitchedMessage(t, next, accountId))
+      },
+      antigravitySwitchFailedTitle(t)
+    )
 
-  const others = getOtherUsageProviders(snapshot)
+  // Keep Antigravity in Other agents whenever the saved-account section does not render the live reading.
+  const others = getOtherUsageProviders(snapshot).filter(
+    (limits) => !(antigravityView.showsLiveInSection && limits.provider === 'antigravity')
+  )
   return (
     <>
       {accountSwitch.supported
@@ -96,7 +149,8 @@ export function ProviderAccountSections({
           ))
         : null}
       <AntigravityAccountSection
-        state={accountSwitch.antigravity}
+        view={antigravityView}
+        now={now}
         busyAccountId={busyAccountId}
         switchBlocked={switchBlocked}
         onSelect={selectAntigravity}
@@ -105,7 +159,7 @@ export function ProviderAccountSections({
       {others.length > 0 ? (
         <View>
           <SectionHeader title={t('accounts.screen.otherAgents', 'Other agents')} />
-          <ListGroup style={styles.group}>
+          <ListGroup>
             {others.map((limits) => (
               <ListRow
                 key={limits.provider}

@@ -8,10 +8,11 @@ import {
 } from '../../../../../shared/bots/bot-item-held-answers'
 import { imageReferenceToken } from '../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import { botItemAskText } from '../../../../../shared/bots/bot-item-ask'
-import type {
-  BotItem,
-  BotItemCommentSkill,
-  BotItemEvent
+import {
+  BOT_ITEM_LIMITS,
+  type BotItem,
+  type BotItemCommentSkill,
+  type BotItemEvent
 } from '../../../../../shared/bots/bot-items'
 import type {
   BotItemPendingComment,
@@ -205,6 +206,18 @@ it('posts the set once a reopened line is folded back by its own pick', () => {
   expect(posted).toEqual([])
   act(() => hook.result.current.steps!.pick(0, 'Yes'))
   expect(posted.map(({ text }) => text)).toEqual([`${HOSTS} → Yes\n${GO} → No\n${PLAN} → Yes`])
+})
+
+it('holds a last answer without posting when another line is about to reopen', () => {
+  const { hook, posted } = steps('hold-only-before-reopen')
+  act(() => hook.result.current.steps!.pick(0, 'Yes'))
+  act(() => hook.result.current.steps!.pick(1, 'No'))
+  // The card's Change: the shown line's words held first, then the picked line reopens.
+  act(() => hook.result.current.steps!.pick(2, 'Yes', true))
+  act(() => hook.result.current.steps!.reopen(0))
+  expect(posted).toEqual([])
+  act(() => hook.result.current.steps!.pick(0, 'No'))
+  expect(posted.map(({ text }) => text)).toEqual([`${HOSTS} → No\n${GO} → No\n${PLAN} → Yes`])
 })
 
 it('swaps a pick for another, and keeps it when picked again', () => {
@@ -446,6 +459,44 @@ it('keeps in the box an answer whose images the held ones would take past one co
   expect(posted).toEqual([])
 })
 
+it('keeps in the box an answer whose words the held ones would take past one comment', () => {
+  const { hook, posted } = steps('too-long')
+  // Each answer fits one comment; together with their "Question →" lines they don't.
+  const words = (line: string) => Array.from({ length: 90 }, () => line).join('\n')
+  act(() => hook.result.current.steps!.pick(0, 'Yes'))
+  act(() => hook.result.current.fromBox(words('a'.repeat(44)), [], `e2:1`))
+  let refused: unknown = null
+  act(() => {
+    refused = hook.result.current.fromBox(words('b'.repeat(44)), [], `e2:2`)
+  })
+  expect(refused).toEqual({ kind: 'text', max: BOT_ITEM_LIMITS.text })
+  expect(hook.result.current.steps!.picks[2]).toBeNull()
+  expect(hook.result.current.waitingLine?.line).toBe(PLAN)
+  expect(posted).toEqual([])
+})
+
+it('refuses a pick or Send that would take the held answers past one comment', () => {
+  const { hook, posted } = steps('too-long-pick')
+  const over = { kind: 'text', max: BOT_ITEM_LIMITS.text }
+  act(() => hook.result.current.fromBox('a'.repeat(3950), [], `e2:0`))
+  act(() => hook.result.current.fromBox('b'.repeat(3950), [], `e2:1`))
+  let refused: unknown = null
+  act(() => {
+    refused = hook.result.current.steps!.pick(2, 'c'.repeat(100))
+  })
+  expect(refused).toEqual(over)
+  act(() => {
+    refused = hook.result.current.steps!.send({ index: 2, words: 'c'.repeat(100) })
+  })
+  expect(refused).toEqual(over)
+  expect(hook.result.current.steps!.picks[2]).toBeNull()
+  expect(posted).toEqual([])
+  // A shorter answer fits, and they all go.
+  act(() => hook.result.current.steps!.pick(2, 'Yes'))
+  expect(posted).toHaveLength(1)
+  expect(posted[0]!.text.length).toBeLessThanOrEqual(BOT_ITEM_LIMITS.text)
+})
+
 it('posts words with no line named at once, the picks along, never answering a line', () => {
   const { hook, posted } = steps('ride-along')
   act(() => hook.result.current.steps!.pick(1, 'Yes'))
@@ -514,7 +565,7 @@ it('locks the lines of a send on its way, and Send then posts nothing', () => {
   hook.rerender({ pending: [entry] })
   expect(hook.result.current.steps!.lines).toEqual([])
   expect(hook.result.current.sent.get(intent.askId)).toEqual(['Yes', 'No', 'Yes'])
-  let outcome = ''
+  let outcome: unknown
   act(() => {
     outcome = hook.result.current.steps!.send()
   })
@@ -620,4 +671,56 @@ it('restores the exact freeform draft after a refused send with a held answer', 
   expect(botItemRefusedReplyText(post!.intent!, post!.text, readNativeChatDraftCache(scope))).toBe(
     text
   )
+})
+
+it('commits an uncommitted shown-line override atomically on send, including clearing a reopened multi line', () => {
+  const uid = 'send-override'
+  const multiAsk = {
+    questions: [
+      { prompt: HOSTS, multi: true, options: [{ label: 'A' }, { label: 'B' }, { label: 'C' }] },
+      { prompt: GO, options: [{ label: 'Yes' }, { label: 'No' }] }
+    ]
+  }
+  const own: BotItemEvent = { ...asking, data: { text: botItemAskText(multiAsk), ask: multiAsk } }
+  const { hook, posted } = steps(uid, own, {
+    ...item,
+    uid,
+    question: { eventId: 'e2', text: botItemAskText(multiAsk) }
+  })
+  act(() => hook.result.current.steps!.pick(1, 'Yes'))
+  // Footer Send commits the shown multi line's checks and held answers in one comment with no skipped lines.
+  act(() => {
+    expect(hook.result.current.steps!.send({ index: 0, words: 'A, C' })).toBe('sent')
+  })
+  expect(posted.map(({ text, skipped }) => ({ text, skipped }))).toEqual([
+    { text: `${HOSTS} → A, C\n${GO} → Yes`, skipped: undefined }
+  ])
+
+  // Reopening line 0 and clearing it via send({ index: 0, words: null }) drops line 0 and marks it skipped.
+  posted.length = 0
+  act(() => hook.result.current.steps!.reopen(0))
+  act(() => {
+    expect(hook.result.current.steps!.send({ index: 0, words: null })).toBe('sent')
+  })
+  expect(posted.map(({ text, skipped }) => ({ text, skipped }))).toEqual([
+    { text: `${GO} → Yes`, skipped: [0] }
+  ])
+  expect(hook.result.current.steps!.picks.map((pick) => pick?.words ?? null)).toEqual([null, 'Yes'])
+})
+
+it('ignores a stale send override for a line another comment already answered', () => {
+  const uid = 'send-override-stale'
+  const { hook, posted } = steps(uid)
+  const answeredFirst: BotItemEvent = {
+    id: 'e3',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: `${HOSTS} → Yes`, answers: 'e2' },
+    at: NOW + 1
+  }
+  hook.rerender({ pending: NO_PENDING, events: [asking, answeredFirst] })
+  act(() => {
+    expect(hook.result.current.steps!.send({ index: 0, words: 'No' })).toBe('empty')
+  })
+  expect(posted).toEqual([])
 })

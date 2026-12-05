@@ -5,7 +5,6 @@ export type CodexStructuredPermissionPolicy =
   | {
       approvalPolicy: 'never'
       sandbox: 'danger-full-access'
-      approvalsReviewer: CodexApprovalsReviewer
     }
   | {
       approvalPolicy: 'on-request'
@@ -18,10 +17,10 @@ export type CodexStructuredPermissionPolicy =
       approvalsReviewer: CodexApprovalsReviewer
     }
 
+// No reviewer: `never` asks no one, and an explicit one fails a managed reviewer requirement.
 const FULL_ACCESS_POLICY = {
   approvalPolicy: 'never',
-  sandbox: 'danger-full-access',
-  approvalsReviewer: 'user'
+  sandbox: 'danger-full-access'
 } as const
 
 // Explicit fields prevent inheriting permissive config or previous thread policies.

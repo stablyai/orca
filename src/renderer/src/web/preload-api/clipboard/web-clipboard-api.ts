@@ -62,12 +62,17 @@ export async function readClipboardImageThumbnail(): Promise<ClipboardImageThumb
     const canvas = document.createElement('canvas')
     canvas.width = thumbnailSize.width
     canvas.height = thumbnailSize.height
-    const context = canvas.getContext('2d')
-    if (!context) {
-      return null
+    try {
+      const context = canvas.getContext('2d')
+      if (!context) {
+        return null
+      }
+      context.drawImage(bitmap, 0, 0, thumbnailSize.width, thumbnailSize.height)
+      return { dataUrl: canvas.toDataURL('image/png'), height: bitmap.height, width: bitmap.width }
+    } finally {
+      canvas.width = 0
+      canvas.height = 0
     }
-    context.drawImage(bitmap, 0, 0, thumbnailSize.width, thumbnailSize.height)
-    return { dataUrl: canvas.toDataURL('image/png'), height: bitmap.height, width: bitmap.width }
   } finally {
     bitmap.close()
   }

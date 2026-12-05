@@ -19,6 +19,7 @@ import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { resolveReplyRecipient } from './recipient-routing'
 import type { TerminalAgentRecipient } from './session-recipient'
 import { creatorSession } from './bot-recipient'
+import { partyReadsRoleMailbox } from '../../../../orchestration/addressing/role-mailbox-reader'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { StructuredMailFollowUp } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 
@@ -83,7 +84,11 @@ export function refusedReplyFollowUp(
   } else if (senderBot) {
     const creator = creatorSession(db, replier.identity).sessionId
     const ownWorker = creator !== null && botOfSession(runtime.bots, creator)?.id === senderBot.id
-    if (ownWorker || replier.identity.address === original.to_handle) {
+    // The mail's reader: its own address, or the Run it coordinates or the Dispatch it holds.
+    const reader =
+      replier.identity.address === original.to_handle ||
+      partyReadsRoleMailbox(db, original.to_handle, replier.identity)
+    if (ownWorker || reader) {
       return null
     }
   } else {

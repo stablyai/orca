@@ -5,6 +5,7 @@ export function nativeChatAskRowCopy(t: Translate, value0?: number) {
     awaiting: t('chat.askRow.awaiting', 'Awaiting user input:'),
     awaitingUnnamed: t('chat.askRow.awaitingUnnamed', 'Awaiting user input'),
     asked: t('chat.askRow.asked', 'Asked:'),
+    waitingForYou: t('chat.askRow.waitingForYou', 'Waiting for your answer'),
     questionCount: t('chat.askRow.questionCount', '{{value0}} questions', { value0 })
   }
 }

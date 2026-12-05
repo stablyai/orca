@@ -1,5 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { formatBotConnectors } from '../../../../shared/bots/bot-connectors-view'
+import { ConnectorCloud } from '../../../connector-cloud/connector-cloud'
+import { hostNeedsConnector } from '../../../connector-cloud/connector-connection-need'
+import type { ConnectorMachine } from '../../../connector-cloud/connector-machine'
 import type { RpcContext } from '../core'
 import { BOT_CONNECTORS_METHOD } from './bots-connectors'
 
@@ -18,26 +24,57 @@ vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', () => ({
     throw gh.error
   }
 }))
-vi.mock('../../../bots/bot-session-tabs', () => ({
-  botOfSession: () => ({ name: 'Ada', github: {}, slack: null, linear: null, google: false })
+vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
+  getStructuredAgentSessionHost: () => ({
+    deps: { store: { getConversation: () => ({ location: { workspaceId: 'folder:ada' } }) } }
+  })
 }))
-vi.mock('../../../google/google-connect', () => ({ getGoogleConnect: () => null }))
-vi.mock('./connector-act', () => ({
-  CONNECTOR_ACT_METHOD: { handler: async () => ({ ok: false, message: 'Not connected.' }) }
-}))
+vi.mock('../../../google/google-connect-slot', () => ({ resolveGoogleConnect: async () => null }))
 
-async function gitHubLine(servesWithoutWindow: boolean): Promise<string | undefined> {
+async function connectorsText(
+  servesWithoutWindow: boolean,
+  account: string | null = 'owner',
+  linked = true
+): Promise<string> {
+  const bots = [
+    { name: 'Ada', folderWorkspaceId: 'ada', slack: null, linear: null, github: linked ? {} : null }
+  ]
+  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-bot-connectors-'))
+  onTestFinished(() => rmSync(userDataPath, { recursive: true, force: true }))
+  const machine = {
+    wantsConnection: () => hostNeedsConnector(bots, []),
+    onHelloInputsChanged: () => {},
+    seam: () => null
+  }
+  const cloud = new ConnectorCloud({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with no seam, reconciliation cannot start the poll client.
+    machine: machine as unknown as ConnectorMachine,
+    userDataPath,
+    origin: 'https://example.test',
+    account: () => account,
+    isFenced: () => false,
+    mintFor: () => {
+      throw new Error('The workspace note should not require a cloud request')
+    }
+  })
+  cloud.connect()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only these runtime members.
   const context = {
     caller: { kind: 'desktop' },
     runtime: {
-      bots: { assertEnabled: () => {} },
+      bots: { assertEnabled: () => {}, enabled: () => true, list: () => bots },
+      getConnectorCloud: () => cloud,
+      lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
       linearStatus: async () => ({ connected: true }),
       servesWithoutWindow: () => servesWithoutWindow
     }
   } as unknown as RpcContext
   const view = await BOT_CONNECTORS_METHOD.handler({ callerSessionId: 'chat-1' }, context)
-  return formatBotConnectors(view).split('\n')[0]
+  return formatBotConnectors(view)
+}
+
+async function gitHubLine(servesWithoutWindow: boolean): Promise<string | undefined> {
+  return (await connectorsText(servesWithoutWindow)).split('\n')[0]
 }
 
 afterEach(() => {
@@ -45,6 +82,29 @@ afterEach(() => {
 })
 
 describe('orca bot connectors', () => {
+  it.each([
+    {
+      state: 'a signed-in host with no linked bots',
+      account: 'owner',
+      linked: false,
+      note: 'No bot on this host is connected to Slack, Linear, or GitHub yet. Run `orca bot connectors --offer <slack|linear|github>` to link one.'
+    },
+    {
+      state: 'a signed-out host',
+      account: null,
+      linked: false,
+      note: "This computer isn't signed in to Orca Cloud: sign in to Orca Cloud on this computer, then try again."
+    },
+    {
+      state: 'a linked bot waiting for a connection',
+      account: 'owner',
+      linked: true,
+      note: "Orca isn't connected to Orca Cloud: sign in to Orca Cloud and connect a bot to Slack, Linear or GitHub, then try again."
+    }
+  ])('explains missing workspace refs on $state', async ({ account, linked, note }) => {
+    expect((await connectorsText(false, account, linked)).split('\n').at(-1)).toBe(note)
+  })
+
   it('names the computer gh is signed out on, unless it is the one with Orca open', async () => {
     expect(await gitHubLine(true)).toBe(
       'GitHub: `gh`, as your owner. gh is signed out on m4-air. Ask your owner to run `gh auth login` on m4-air.'

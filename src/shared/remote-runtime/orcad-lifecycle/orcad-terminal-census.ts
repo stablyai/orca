@@ -17,6 +17,8 @@ export const OrcadTerminalCensusSchema = lazyZodSchema(() =>
     daemonProtocolVersions: z.array(z.number().int().positive()).optional(),
     /** In-process fallback sessions end with orcad, unlike daemon sessions; absent on older hosts. */
     inProcessSessions: CountSchema.optional(),
+    /** Of liveSessions, kept chats with work still owned by a daemon. */
+    liveRelays: CountSchema.optional(),
     /** Native chats with a live provider, which a stop ends; absent on older hosts, so unknown. */
     chatSessions: CountSchema.optional(),
     /** Admission-fence expiry, epoch ms; 0 means reopened. Absence never proves older servers fenced admission. */
@@ -29,6 +31,23 @@ export type OrcadTerminalCensus = z.infer<typeof OrcadTerminalCensusSchema> & {
   answered?: true
   /** Client-side, never on the wire: the check that left an unanswered census uncounted. */
   unansweredBecause?: string
+  /** Client-side, never on the wire: the incumbent orcad is proven not running, so it runs no terminals itself. */
+  incumbentStopped?: true
+}
+
+export function countOrcadTerminals(census: OrcadTerminalCensus): number | null {
+  return census.liveSessions === null
+    ? null
+    : Math.max(0, census.liveSessions - (census.liveRelays ?? 0))
+}
+
+export function describeOrcadLiveWork(liveSessions: number, liveRelays?: number | null): string {
+  const chats = Math.min(liveSessions, liveRelays ?? 0)
+  const terminals = liveSessions - chats
+  return [
+    ...(terminals > 0 ? [`${terminals} live terminal${terminals === 1 ? '' : 's'}`] : []),
+    ...(chats > 0 ? [`${chats} kept chat${chats === 1 ? '' : 's'}`] : [])
+  ].join(' and ')
 }
 
 /** A daemon that could not answer: unknown, never zero. */
@@ -59,6 +78,8 @@ export const OrcadTerminalCensusParamsSchema = lazyZodSchema(() =>
   z.object({
     /** The active version's activation time, epoch ms; sessions created at or after it count. */
     activatedAt: z.number().finite().nonnegative(),
+    /** Managed decommission can release only the fence its transaction acquired. */
+    admissionFenceId: z.uuid().optional(),
     /** Before restart, release unused finished automation terminals; older servers ignore this optional request. */
     releaseFinishedAutomationTerminals: z.literal(true).optional(),
     /** Fence new terminals before the final census/stop; 0 reopens. Older servers ignore this optional request. */

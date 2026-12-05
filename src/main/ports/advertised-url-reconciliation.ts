@@ -2,10 +2,43 @@ import {
   cacheKey,
   scanStateChanged,
   shouldReplace,
+  worktreeIdFromCacheKey,
   type CacheKey,
   type ListenerScanState
 } from './advertised-url-parsing'
 import type { AdvertisedUrl } from './advertised-url-watcher'
+
+export function updateAdvertisedUrlScanSnapshots(
+  scanSnapshots: Map<string, Map<number, number | undefined>>,
+  observations: ReadonlyMap<string, Map<number, number | undefined>>,
+  maxScanSnapshots: number
+): void {
+  for (const [worktreeId, observedByPort] of observations) {
+    scanSnapshots.delete(worktreeId)
+    if (observedByPort.size === 0) {
+      continue
+    }
+    scanSnapshots.set(worktreeId, new Map(observedByPort))
+    while (scanSnapshots.size > maxScanSnapshots) {
+      const oldest = scanSnapshots.keys().next()
+      if (oldest.done || oldest.value === worktreeId) {
+        break
+      }
+      scanSnapshots.delete(oldest.value)
+    }
+  }
+}
+
+export function collectTrackedAdvertisedUrlWorktreeIds(
+  cache: ReadonlyMap<CacheKey, AdvertisedUrl>,
+  scanSnapshots: ReadonlyMap<string, Map<number, number | undefined>>
+): Set<string> {
+  const ids = new Set<string>(scanSnapshots.keys())
+  for (const [key, entry] of cache) {
+    ids.add(worktreeIdFromCacheKey(key, entry.port))
+  }
+  return ids
+}
 
 export function shouldEvictAdvertisedUrlAfterScan(args: {
   key: CacheKey

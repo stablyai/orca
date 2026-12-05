@@ -98,11 +98,11 @@ export function formatByteCount(bytes: number | null): string | null {
   const units = ['KB', 'MB', 'GB', 'TB']
   let value = bytes / 1024
   let unitIndex = 0
-  while (value >= 1024 && unitIndex < units.length - 1) {
+  while (Math.round(value) >= 1024 && unitIndex < units.length - 1) {
     value /= 1024
     unitIndex += 1
   }
-  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unitIndex]}`
+  return `${value.toFixed(Math.round(value * 10) >= 100 ? 0 : 1)} ${units[unitIndex]}`
 }
 
 export function formatLoadFailureTitle(

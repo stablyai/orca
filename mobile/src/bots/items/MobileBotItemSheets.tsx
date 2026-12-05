@@ -1,7 +1,8 @@
-// The sheets an item opens over the bot panel: a row's long-press actions (the desktop's hover ✓ and ⋯),
-// the status picker, Move to for a selection, Waiting with what it waits on, Stale's Cancel all, and
+// What an item opens over the bot panel: a row's long-press menu hanging from the row (the desktop's
+// hover ✓ and ⋯), then the sheets its steps open: the status picker, Move to for a selection, Waiting with what it waits on, Stale's Cancel all, and
 // Snooze. Cancel, like every other move, happens at once.
-import { useState } from 'react'
+import { useState, type RefObject } from 'react'
+import type { HostInstance } from 'react-native'
 import {
   CircleCheck,
   CircleSlash,
@@ -20,6 +21,7 @@ import {
 } from '../../../../src/shared/bots/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { ActionSheetModal, type ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { TextInputSheetContent } from '../../components/sheets/TextInputModal'
@@ -35,7 +37,7 @@ import {
 } from './MobileBotItemSnoozeSheets'
 
 export type BotItemSheet =
-  | { kind: 'row'; item: BotItem }
+  | { kind: 'row'; item: BotItem; anchor: RefObject<HostInstance | null> }
   | { kind: 'status'; item: BotItem }
   | { kind: 'move'; items: readonly BotItem[] }
   | { kind: 'wait'; items: readonly BotItem[] }
@@ -43,7 +45,7 @@ export type BotItemSheet =
   | BotItemSnoozeSheet
 
 export function botItemChatName(item: BotItem, t: Translate): string {
-  return item.chat.kind === 'home'
+  return item.chat.kind === 'home' || item.chat.gone === true
     ? t('bots.items.homeChat', 'Home Chat')
     : (item.chat.title ?? t('bots.items.chatFallback', 'Chat'))
 }
@@ -99,7 +101,12 @@ export function MobileBotItemSheets({
   const toStatus = (items: readonly BotItem[]) => (status: BotItemStatus) =>
     status === 'waiting' ? setSheet({ kind: 'wait', items }) : void move(items, status)
 
-  const row = sheet?.kind === 'row' ? sheet.item : null
+  // The menu keeps its row while it fades out after the sheet moved on.
+  const [menu, setMenu] = useState<Extract<BotItemSheet, { kind: 'row' }> | null>(null)
+  if (sheet?.kind === 'row' && sheet !== menu) {
+    setMenu(sheet)
+  }
+  const row = menu?.item ?? null
   const rowActions: ActionSheetAction[] = row
     ? [
         ...(onSelect
@@ -133,34 +140,37 @@ export function MobileBotItemSheets({
         {
           id: 'chat',
           label: t('bots.items.menu.openChat', 'Open {{chat}}', { chat: botItemChatName(row, t) }),
-          icon: row.chat.kind === 'home' ? House : MessageSquare,
+          icon: row.chat.kind === 'home' || row.chat.gone === true ? House : MessageSquare,
           closeBeforePress: true,
           onPress: () => onOpenChat(row)
-        },
-        ...(isOpenBotItemStatus(row.status)
-          ? [
-              {
-                id: 'cancel',
-                label: t('bots.items.menu.cancelShort', 'Cancel'),
-                icon: CircleSlash,
-                onPress: () => void move([row], 'canceled')
-              }
-            ]
-          : [])
+        }
       ]
     : []
+  const rowCancel: ActionSheetAction[] =
+    row && isOpenBotItemStatus(row.status)
+      ? [
+          {
+            id: 'cancel',
+            label: t('bots.items.menu.cancelShort', 'Cancel'),
+            icon: CircleSlash,
+            onPress: () => void move([row], 'canceled')
+          }
+        ]
+      : []
 
   const status = sheet?.kind === 'status' ? sheet.item : null
   const moving = sheet?.kind === 'move' ? sheet.items : null
   const stale = sheet?.kind === 'stale' ? sheet : null
   return (
     <>
-      <ActionSheetModal
-        visible={row !== null}
-        title={row?.title}
-        actions={rowActions}
-        onClose={() => setSheet(sheet?.kind === 'row' ? null : sheet)}
-      />
+      {menu ? (
+        <PullDownMenu
+          visible={sheet?.kind === 'row'}
+          anchorRef={menu.anchor}
+          groups={[rowActions, rowCancel]}
+          onClose={() => setSheet(sheet?.kind === 'row' ? null : sheet)}
+        />
+      ) : null}
       <ActionSheetModal
         visible={status !== null}
         title={t('bots.items.field.status', 'Status')}

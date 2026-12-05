@@ -5,6 +5,7 @@ import type { AutomationRun } from '../../../shared/automations/history/automati
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { launchAgentOnHost } from '../../runtime/rpc/methods/agent-launch/agent-launch'
 import { reuseAutomationChat } from './automation-chat-session-reuse'
+import { AutomationLaunchWithdrawnError, type AutomationLaunchGate } from './automation-launch-gate'
 import { buildHeadlessAutomationWorkspaceName } from './automation-workspace-create'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
 import { AutomationRunLaunchError, type AutomationLaunch } from './automation-launch'
@@ -26,6 +27,7 @@ export type AutomationChatLaunchRequest = {
   run: Pick<AutomationRun, 'id' | 'title' | 'scheduledFor' | 'createdAt'>
   target: AutomationRepoRunTarget
   runs: readonly AutomationRun[]
+  gate: AutomationLaunchGate
 }
 
 export async function launchAutomationChatAgent(
@@ -33,10 +35,14 @@ export async function launchAutomationChatAgent(
   request: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch> {
   try {
-    return await enrichAutomationRunTarget(runtime, await launchChat(runtime, request))
+    const accepted = await launchChat(runtime, request)
+    // Display lookups after this never fail a run whose prompt the agent took.
+    request.gate.accept({ ...accepted })
+    return await enrichAutomationRunTarget(runtime, accepted)
   } catch (error) {
     // A disabled agent refuses before anything starts, so its own words say what to change.
     if (
+      error instanceof AutomationLaunchWithdrawnError ||
       error instanceof AutomationRunLaunchError ||
       (error instanceof Error && 'code' in error && error.code === 'agent_unconfigured')
     ) {
@@ -53,7 +59,7 @@ async function launchChat(
   runtime: OrcaRuntimeService,
   request: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch> {
-  const { automation, run, target } = request
+  const { automation, run, target, gate } = request
   let published: AutomationChatAgentLaunch | undefined
   if (automation.reuseSession && automation.workspaceId) {
     const reused = await reuseAutomationChat(runtime, request)
@@ -66,6 +72,7 @@ async function launchChat(
     automationCanonicalLaunchSetup(automation)
   )
   const operationId = automationRunOperationId(run, 'fresh-launch')
+  gate.check()
   try {
     const result = await launchAgentOnHost(
       {
@@ -104,7 +111,8 @@ async function launchChat(
       {
         onSurfacePublished: (surface) => {
           published = publishedLaunchTarget(runtime, surface)
-        }
+        },
+        signal: gate.signal
       }
     )
     if (result.prompt?.outcome !== 'journaled' && result.prompt?.outcome !== 'handed-to-terminal') {
@@ -115,6 +123,7 @@ async function launchChat(
     }
     return publishedLaunchTarget(runtime, result)
   } catch (error) {
+    gate.check()
     if (
       error instanceof Error &&
       ('code' in error

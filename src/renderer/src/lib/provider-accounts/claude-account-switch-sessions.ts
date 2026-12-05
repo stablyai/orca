@@ -7,6 +7,7 @@ import type {
   ClaudeHostRunningSessionsMove
 } from '../../../../shared/agent-accounts/managed-account-types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { claudeAccountSwitchCopy } from './account-switch-copy'
 import {
   announceHostMove,
   announceRestart,
@@ -16,6 +17,14 @@ import {
   warnUncheckedSessions
 } from './claude-account-switch-toasts'
 import { getClaudeAccountLabel } from './claude-account-label'
+import {
+  applySmartSwitchSessions,
+  createAccountSwitchPromptStore,
+  currentPtyIds,
+  pickedSwitchSessions,
+  type AccountSwitchPrompt,
+  type AccountSwitchPromptAnswer
+} from './account-switch-prompt'
 import { moveUnheldClaudeSessions } from './claude-account-switch-unheld-sessions'
 import {
   claudeLaunchAccountId,
@@ -34,19 +43,17 @@ export type ClaudeAccountSwitchPromptSessions = {
   cantMove: ClaudeSwitchSessions['cantMove']
 }
 
-export type ClaudeAccountSwitchPrompt = {
-  id: number
+export type ClaudeAccountSwitchPrompt = Omit<AccountSwitchPrompt, 'sessions'> & {
   sessions: ClaudeAccountSwitchPromptSessions
-  /** Opened from the restart toast: the outgoing account's sessions are already restarting. */
-  review?: true
-  previousAccountLabel: string
-  nextAccountLabel: string
 }
 
+const HELD_TOAST_ID = 'claude-account-switch-held'
 let switchGeneration = 0
 const hostAskGenerationByOwner = new Map<string, number>()
-let prompt: ClaudeAccountSwitchPrompt | null = null
-const promptListeners = new Set<() => void>()
+const promptStore = createAccountSwitchPromptStore<ClaudeAccountSwitchPrompt>()
+const setPrompt = promptStore.set
+export const getClaudeAccountSwitchPrompt = promptStore.get
+export const subscribeClaudeAccountSwitchPrompt = promptStore.subscribe
 
 function hostOwnerKey(owner: RuntimeClientTarget): string {
   return owner.kind === 'local' ? 'local' : `environment:${owner.environmentId}`
@@ -63,55 +70,22 @@ function nextHostAskGeneration(ownerKey: string): number {
   return next
 }
 
-function setPrompt(next: ClaudeAccountSwitchPrompt | null): void {
-  prompt = next
-  for (const listener of promptListeners) {
-    listener()
-  }
-}
-
-export function getClaudeAccountSwitchPrompt(): ClaudeAccountSwitchPrompt | null {
-  return prompt
-}
-
-export function subscribeClaudeAccountSwitchPrompt(listener: () => void): () => void {
-  promptListeners.add(listener)
-  return () => promptListeners.delete(listener)
-}
-
 function queueClaudeRestarts(ptyIds: string[]): void {
   useAppStore.getState().queuePaneAccountRestarts(ptyIds, 'claude')
 }
 
-/** Why now: a reattach can rebind a pane while the dialog is open, and a closed pane has none. */
-function currentPtyIds(sessions: readonly ClaudeSessionMoveCandidate[]): string[] {
-  const layouts = useAppStore.getState().terminalLayoutsByTabId
-  return sessions.flatMap((session) => {
-    const ptyId = layouts[session.tabId]?.ptyIdsByLeafId?.[session.leafId]
-    return ptyId ? [ptyId] : []
-  })
-}
-
 /** Answers the open dialog. "Don't ask again" only turns restarts on, as native chat's resume prompt does. */
-export function answerClaudeAccountSwitchPrompt(
-  answer: 'restart' | 'keep',
-  options: {
-    /** The sessions the user ticked; every listed session when absent. */
-    ptyIds?: readonly string[]
-    dontAskAgain?: boolean
-  } = {}
-): void {
-  const request = prompt
+export const answerClaudeAccountSwitchPrompt: AccountSwitchPromptAnswer = (
+  answer,
+  options = {}
+) => {
+  const request = promptStore.get()
   if (!request) {
     return
   }
   setPrompt(null)
   if (answer === 'restart') {
-    const chosen = options.ptyIds
-    // Why filtered: only sessions this question listed may restart.
-    const listed = [...request.sessions.onAccount, ...request.sessions.elsewhere]
-    const picked = chosen ? listed.filter((session) => chosen.includes(session.ptyId)) : listed
-    queueClaudeRestarts(currentPtyIds(picked))
+    queueClaudeRestarts(currentPtyIds(pickedSwitchSessions(request.sessions, options.ptyIds)))
   }
   if (options.dontAskAgain) {
     void useAppStore.getState().updateSettings({ claudeAccountSwitchRunningSessions: 'restart' })
@@ -173,6 +147,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
   const generation = ++switchGeneration
   const ownerGeneration = nextHostAskGeneration(ownerKey)
   setPrompt(null)
+  dismissHostAskToast(HELD_TOAST_ID)
   // Why the new list: main read its folders and logins as it applied the switch.
   const host = args.after.state
   // Why: an accepted restart relaunches on whatever is selected when it runs, so it outlives switches.
@@ -289,17 +264,29 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     }
     return announceHostMove(hostMove, before, after, restartUnheld, toastId)
   }
+  const listed = sessions.elsewhere.length + sessions.cantMove.length
+  const review = listed > 0 ? () => openReview() : undefined
   if (policy === 'restart') {
     queueClaudeRestarts(sessions.onAccount.map((candidate) => candidate.ptyId))
-    const listed = sessions.elsewhere.length + sessions.cantMove.length
     const restarting = sessions.onAccount.length + (hostMove?.restarting ?? 0)
     // The host's terminals have no rows here, so Review lists only this window's.
-    const review = listed > 0 ? () => openReview() : undefined
     announceRestart(restarting, nextAccountLabel, listed + (hostMove?.notMoved ?? 0), review)
     return 'handled'
   }
-  setPrompt({ id: generation, sessions, ...labels })
-  announceHostMove(hostMove, before, after, restartUnheld, toastId)
+  applySmartSwitchSessions({
+    copy: claudeAccountSwitchCopy(),
+    sessions: sessions.onAccount,
+    nextAccountLabel,
+    extraRestarting: hostMove?.restarting ?? 0,
+    otherNotMoved: listed + (hostMove?.notMoved ?? 0),
+    review,
+    toastId: HELD_TOAST_ID,
+    isCurrent: () => generation === switchGeneration,
+    queueRestarts: queueClaudeRestarts
+  })
+  if (hostMove?.canRestart) {
+    announceHostMove(hostMove, before, after, restartUnheld, toastId)
+  }
   return 'handled'
 }
 

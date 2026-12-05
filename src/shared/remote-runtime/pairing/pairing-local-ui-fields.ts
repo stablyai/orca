@@ -11,6 +11,8 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'workspaceHostOrder',
   // A phone-width browser and a desktop window each choose their own left sidebar, and old hosts reject the unknown key.
   'sidebarOpen',
+  // UI zoom scales the window it is set in; a browser's choice would rescale the desktop's windows.
+  'uiZoomLevel',
   // Activity bar placement is a per-viewport layout choice like sidebarOpen; older hosts reject the new key.
   'activityBarPosition',
   'activityBarOrder',
@@ -27,7 +29,10 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   // Bots run on this computer; old hosts reject the unknown key.
   'hideBotCreatedWorkspaces',
   'botSidebarView',
+  'botsVisibleHostIds',
   'botChatFolds',
+  'botItemActivityMarks',
+  'activityMarkSeeds',
   'agentsShowChildAgents',
   'agentsCompactMode',
   'agentsShowSearch',
@@ -35,6 +40,8 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'agentsGroupBy',
   'activityClearedAtByPaneKey',
   'manuallyUnreadTurnsByPaneKey',
+  // Teammates' own marks stay on the host; the owner's devices have no use for them.
+  'teammateActivityMarks',
   // The moved-to-WSL list belongs to the desktop that ran the move; hosts' strict ui.set rejects both.
   'wslMovedSectionCollapsed',
   'hiddenWslMovedProjectKeys'

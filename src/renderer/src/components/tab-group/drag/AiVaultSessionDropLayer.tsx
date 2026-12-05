@@ -178,7 +178,10 @@ export default function AiVaultSessionDropLayer({
       }
       if (payload.structuredSession) {
         // Use Resume’s reveal path because activating a chat by ID alone cannot reopen its closed tab.
-        void activateAiVaultStructuredSession(payload)
+        void activateAiVaultStructuredSession({
+          ...payload,
+          executionHostId: payload.sessionExecutionHostId
+        })
         return true
       }
 

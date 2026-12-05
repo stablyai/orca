@@ -102,7 +102,7 @@ export function EmulatorDevicePicker({
           aria-expanded={open}
           aria-label={chooseLabel}
           disabled={disabled || devices.length === 0}
-          className="h-7 w-56 justify-between"
+          className="h-7 w-56 min-w-7 shrink justify-between"
         >
           <span className="truncate">
             {selected ? `${selected.name} · ${emulatorDeviceDescription(selected)}` : chooseLabel}
@@ -133,13 +133,13 @@ export function EmulatorDevicePicker({
                     aria-expanded={otherOpen}
                     selection="palette"
                   >
-                    <ChevronRight className={otherOpen ? 'rotate-90' : ''} />
                     {serverLabel
                       ? t('emulator.picker.otherOnServer', 'Other devices on {{host}}', {
                           host: serverLabel
                         })
                       : t('emulator.picker.other', 'Other devices on this computer')}{' '}
                     ({groups.other.length})
+                    <ChevronRight className={otherOpen ? 'ml-auto rotate-90' : 'ml-auto'} />
                   </CommandItem>
                 )}
                 {(search || otherOpen) && groups.other.map(renderDevice)}
@@ -154,9 +154,9 @@ export function EmulatorDevicePicker({
                     aria-expanded={unavailableOpen}
                     selection="palette"
                   >
-                    <ChevronRight className={unavailableOpen ? 'rotate-90' : ''} />
                     {t('emulator.picker.unavailable', 'Unavailable runtimes')} (
                     {groups.unavailable.length})
+                    <ChevronRight className={unavailableOpen ? 'ml-auto rotate-90' : 'ml-auto'} />
                   </CommandItem>
                 )}
                 {(search || unavailableOpen) && groups.unavailable.map(renderDevice)}

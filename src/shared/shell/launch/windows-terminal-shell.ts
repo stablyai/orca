@@ -38,6 +38,17 @@ export function resolveWindowsShellStartupFamily(
   return 'powershell'
 }
 
+/** When Git Bash is known to be missing, resolve the saved `git-bash` preference to `powershell.exe`, matching PTY spawn fallback. */
+export function resolveAvailableWindowsTerminalShell(
+  shell: string | null | undefined,
+  gitBashAvailable: boolean | undefined
+): string | null | undefined {
+  if (gitBashAvailable === false && shell?.trim() === WINDOWS_GIT_BASH_SHELL) {
+    return 'powershell.exe'
+  }
+  return shell
+}
+
 /** The shell a command typed into a new pane runs in on its host: the tab's override, then that
  *  host's own Windows shell setting, then the platform default (undefined for a remote host). */
 export function resolveHostAgentStartupShell(args: {
@@ -46,14 +57,17 @@ export function resolveHostAgentStartupShell(args: {
   tabShellOverride?: string | null
   /** The executing host's setting: this client's for a local host, the reported one for a remote host. */
   hostTerminalWindowsShell?: string | null
+  /** When false, a saved/requested `git-bash` shell falls back to PowerShell, matching PTY spawn. */
+  gitBashAvailable?: boolean
 }): AgentStartupShell | undefined {
   if (args.platform !== 'win32') {
     return undefined
   }
-  const shell = args.tabShellOverride?.trim() || args.hostTerminalWindowsShell?.trim()
-  if (!shell) {
+  const rawShell = args.tabShellOverride?.trim() || args.hostTerminalWindowsShell?.trim()
+  if (!rawShell) {
     return args.isRemote ? undefined : resolveWindowsShellStartupFamily(undefined)
   }
+  const shell = resolveAvailableWindowsTerminalShell(rawShell, args.gitBashAvailable) ?? rawShell
   return resolveWindowsShellStartupFamily(canonicalizeWindowsShellOverride(shell) ?? shell)
 }
 
@@ -61,12 +75,14 @@ export function resolveLocalWindowsAgentStartupShell(args: {
   platform: NodeJS.Platform | null | undefined
   isRemote: boolean
   terminalWindowsShell?: string | null
+  gitBashAvailable?: boolean
 }): AgentStartupShell | undefined {
   // Local shell settings cannot describe SSH or paired hosts.
   return resolveHostAgentStartupShell({
     platform: args.platform,
     isRemote: args.isRemote,
-    hostTerminalWindowsShell: args.isRemote ? undefined : args.terminalWindowsShell
+    hostTerminalWindowsShell: args.isRemote ? undefined : args.terminalWindowsShell,
+    gitBashAvailable: args.isRemote ? undefined : args.gitBashAvailable
   })
 }
 

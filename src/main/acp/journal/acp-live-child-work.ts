@@ -4,11 +4,18 @@ import type {
 } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpChildStops } from '../acp-dialects/acp-dialect'
-import { acpBackgroundTaskChildWork } from '../timeline/acp-background-task-child-work'
+import {
+  acpBackgroundTaskChildWork,
+  acpBackgroundTaskStopId
+} from '../timeline/acp-background-task-child-work'
 
 /** More live children than this can't be real; later ones aren't restated. */
 const MAX_LIVE_CHILDREN = 256
 const NO_STOPS: AcpChildStops = { subagents: false, backgroundTasks: false }
+
+/** Evidence as a lane backlog entry; none when there is nothing to publish. */
+export const acpChildWorkEntries = (evidence: AgentChildWorkEvidence[]) =>
+  evidence.length > 0 ? [{ type: 'subagent.work' as const, evidence }] : []
 
 type Restate = (stops: AcpChildStops, at: number) => AgentChildWorkEvidence | undefined
 
@@ -35,10 +42,18 @@ export class AcpLiveChildWork {
     return evidence
   }
 
-  /** A subagent's evidence, Stop only where both the agent and its handle allow it. */
+  /** A subagent's evidence (Stop only where allowed) and explicit live-dock task removals. */
   subagents(evidence: AgentChildWorkEvidence[]): AgentChildWorkEvidence[] {
+    const filtered = evidence.filter(
+      (edge) =>
+        !(
+          edge.type === 'removed' &&
+          acpBackgroundTaskStopId(edge.handle.id) !== undefined &&
+          !this.live.has(edge.handle.id)
+        )
+    )
     const masked = (stops: AcpChildStops) =>
-      evidence.map((edge) =>
+      filtered.map((edge) =>
         edge.type === 'live'
           ? {
               ...edge,
@@ -46,7 +61,7 @@ export class AcpLiveChildWork {
             }
           : edge
       )
-    this.record(evidence, (id) => (stops) => masked(stops).find((edge) => liveId(edge) === id))
+    this.record(filtered, (id) => (stops) => masked(stops).find((edge) => liveId(edge) === id))
     return masked(this.stops() ?? NO_STOPS)
   }
 

@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 
 import { HermesHookService } from './hook-service'
-import { HERMES_PLUGIN_NAME } from './hermes-managed-plugin-source'
+import { HERMES_PLUGIN_MARKER, HERMES_PLUGIN_NAME } from './hermes-managed-plugin-source'
+import { publishHermesSessionToolEnv } from './hermes-session-tool-env'
 
 function createMemorySftp(
   files: Map<string, string>,
@@ -140,6 +141,124 @@ describe('HermesHookService', () => {
       expect(readFileSync(configPath, 'utf-8')).toBe(originalConfig)
     }
   )
+
+  it("covers the active profile a bot runs, and leaves other profiles' choices alone", async () => {
+    const root = makeTempHome()
+    const profile = (name: string) => join(root, 'profiles', name)
+    const userInit = '# user-owned plugin\n'
+    const disabled = `plugins:\n  enabled: [${HERMES_PLUGIN_NAME}]\n  disabled: [${HERMES_PLUGIN_NAME}]\n`
+    for (const name of ['soros', 'other', 'off', 'mine']) {
+      mkdirSync(profile(name), { recursive: true })
+    }
+    writeFileSync(join(root, 'active_profile'), '\uFEFFsoros\r\n')
+    writeFileSync(join(profile('soros'), 'config.yaml'), 'model: x\n')
+    const service = new HermesHookService()
+    const bot = () =>
+      publishHermesSessionToolEnv({
+        env: { HERMES_HOME: root },
+        providerSessionId: 'local-abc',
+        values: {},
+        live: () => true,
+        mustReach: true,
+        agentVersion: '0.23.0'
+      })
+
+    const readSorosFiles = () =>
+      [
+        join(profile('soros'), 'config.yaml'),
+        join(profile('soros'), 'plugins', HERMES_PLUGIN_NAME, '__init__.py')
+      ].map((path) => readFileSync(path, 'utf-8'))
+
+    service.install()
+    const files = readSorosFiles()
+    expect(parse(files[0])).toMatchObject({
+      model: 'x',
+      plugins: { enabled: [HERMES_PLUGIN_NAME] },
+      terminal: { client_env_passthrough: expect.arrayContaining(['ORCA_AGENT_PANE']) }
+    })
+    // Past the hooks check, the bot stops only on this Hermes being too old.
+    await expect(bot()).rejects.toMatchObject({ installation: { minimumVersion: '0.23.1' } })
+    service.install()
+    expect(readSorosFiles()).toEqual(files)
+    expect(existsSync(join(profile('other'), 'plugins'))).toBe(false)
+
+    service.remove()
+    expect(existsSync(join(profile('soros'), 'plugins', HERMES_PLUGIN_NAME))).toBe(false)
+    await expect(bot()).rejects.toMatchObject({ reason: 'botToolsNeedStatusHooks' })
+
+    // A user's own plugin or their disable in the active profile is kept.
+    writeFileSync(join(root, 'active_profile'), 'mine')
+    mkdirSync(join(profile('mine'), 'plugins', HERMES_PLUGIN_NAME), { recursive: true })
+    writeFileSync(join(profile('mine'), 'plugins', HERMES_PLUGIN_NAME, '__init__.py'), userInit)
+    service.install()
+    expect(
+      readFileSync(join(profile('mine'), 'plugins', HERMES_PLUGIN_NAME, '__init__.py'), 'utf-8')
+    ).toBe(userInit)
+    expect(existsSync(join(profile('mine'), 'config.yaml'))).toBe(false)
+    writeFileSync(join(root, 'active_profile'), 'off')
+    writeFileSync(join(profile('off'), 'config.yaml'), disabled)
+    service.install()
+    expect(readFileSync(join(profile('off'), 'config.yaml'), 'utf-8')).toBe(disabled)
+    expect(existsSync(join(profile('off'), 'plugins'))).toBe(false)
+  })
+
+  it('installs the plugin files into an active profile that already enables orca-status', () => {
+    const root = makeTempHome()
+    const home = join(root, 'profiles', 'soros')
+    const pluginDir = join(home, 'plugins', HERMES_PLUGIN_NAME)
+    mkdirSync(home, { recursive: true })
+    writeFileSync(join(root, 'active_profile'), 'soros\n')
+    writeFileSync(join(home, 'config.yaml'), `plugins:\n  enabled: [${HERMES_PLUGIN_NAME}]\n`)
+
+    new HermesHookService().install()
+
+    for (const fileName of ['__init__.py', 'plugin.yaml']) {
+      expect(readFileSync(join(pluginDir, fileName), 'utf-8')).toContain(HERMES_PLUGIN_MARKER)
+    }
+    expect(parse(readFileSync(join(home, 'config.yaml'), 'utf-8'))).toMatchObject({
+      plugins: { enabled: [HERMES_PLUGIN_NAME] },
+      terminal: { client_env_passthrough: expect.arrayContaining(['ORCA_AGENT_PANE']) }
+    })
+
+    // A terminal section Orca cannot edit safely must not keep the plugin out.
+    const anchored = join(root, 'profiles', 'anchored')
+    const anchoredConfig = `plugins:\n  enabled: [${HERMES_PLUGIN_NAME}]\nterminal: &t\n  cwd: .\n`
+    mkdirSync(anchored, { recursive: true })
+    writeFileSync(join(anchored, 'config.yaml'), anchoredConfig)
+    writeFileSync(join(root, 'active_profile'), 'anchored\n')
+    new HermesHookService().install()
+    expect(
+      readFileSync(join(anchored, 'plugins', HERMES_PLUGIN_NAME, '__init__.py'), 'utf-8')
+    ).toContain(HERMES_PLUGIN_MARKER)
+    expect(readFileSync(join(anchored, 'config.yaml'), 'utf-8')).toBe(anchoredConfig)
+  })
+
+  it('covers the active profile of a remote Hermes too', async () => {
+    const profiles = '/home/user/.hermes/profiles'
+    const files = new Map<string, string>([
+      ['/home/user/.hermes/active_profile', 'Soros\n'],
+      [`${profiles}/soros/config.yaml`, 'model: x\n'],
+      [`${profiles}/other/config.yaml`, 'model: y\n']
+    ])
+    const service = new HermesHookService()
+
+    const status = await service.installRemote(createMemorySftp(files), '/home/user')
+
+    expect(status.state).toBe('installed')
+    expect(parse(files.get(`${profiles}/soros/config.yaml`) ?? '')).toMatchObject({
+      plugins: { enabled: [HERMES_PLUGIN_NAME] }
+    })
+    expect(files.get(`${profiles}/soros/plugins/${HERMES_PLUGIN_NAME}/__init__.py`)).toContain(
+      HERMES_PLUGIN_MARKER
+    )
+    const firstPass = new Map(files)
+    await expect(
+      service.installRemote(createMemorySftp(files), '/home/user')
+    ).resolves.toMatchObject({ state: 'installed' })
+    expect(files).toEqual(firstPass)
+    expect(files.get(`${profiles}/other/config.yaml`)).toBe('model: y\n')
+    expect(files.has(`${profiles}/other/plugins/${HERMES_PLUGIN_NAME}/__init__.py`)).toBe(false)
+  })
 
   it('preserves an existing unmanaged remote plugin file instead of overwriting it', async () => {
     const remoteHome = '/home/user'

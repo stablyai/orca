@@ -1,6 +1,8 @@
 /** Durable account binding: existing single-directory records or OpenCode's data context. */
 
 import type { AgentSessionStoredAgent } from '../records/agent-session-stored-agent'
+import type { AgentSessionRecord } from '../agent-session-record'
+import type { StructuredAgentId } from '../provider-handles/agent-session-provider-handle'
 
 /** Account root the chat was created or adopted under, where its history was first written. An agent
  *  whose launch follows the selection starts under the account selected now instead. */
@@ -24,6 +26,13 @@ export type OpenCodeAgentSessionAccountHome = {
 export type AgentSessionAccountHome =
   | LegacyAgentSessionAccountHome
   | OpenCodeAgentSessionAccountHome
+
+/** The account `agent` launches under in a chat's location, for the permission mode it runs with. */
+export type SwitchAccountHomeResolver = (
+  agent: StructuredAgentId,
+  record: AgentSessionRecord,
+  permissionMode?: string
+) => Promise<AgentSessionAccountHome>
 
 export function isLegacyAgentSessionAccountHome(
   home: AgentSessionAccountHome
@@ -87,8 +96,15 @@ export function agentPinsAccountHome(
 }
 
 /** The account a chat's runtime at `fence` launched under; a chat that follows the selection
- *  moves on, so its founding `accountHome` no longer says where it ran. */
-export type AgentSessionLaunchedAccount = { fence: number; accountHome: AgentSessionAccountHome }
+ *  moves on, so its founding `accountHome` no longer says where it ran. `accountId` names the
+ *  saved account where one home holds several (agy swaps its one login); older builds ignore it. */
+export type AgentSessionLaunchedAccount = {
+  fence: number
+  accountHome: AgentSessionAccountHome
+  accountId?: string
+}
+
+const MAX_LAUNCHED_ACCOUNT_ID_CHARS = 200
 
 export function isOptionalAgentSessionLaunchedAccount(
   value: unknown
@@ -102,7 +118,10 @@ export function isOptionalAgentSessionLaunchedAccount(
       Number.isSafeInteger(value.fence) &&
       value.fence > 0 &&
       'accountHome' in value &&
-      isAgentSessionAccountHome(value.accountHome))
+      isAgentSessionAccountHome(value.accountHome) &&
+      (!('accountId' in value) ||
+        value.accountId === undefined ||
+        isBoundedAccountString(value.accountId, MAX_LAUNCHED_ACCOUNT_ID_CHARS)))
   )
 }
 

@@ -1,3 +1,4 @@
+import { parseLineHashFragment, type LineHashLocation } from '../../file-links/file-link-location'
 import { fileUriToFilesystemPath } from '../../file-links/file-uri-path'
 
 export type TerminalFileUrlTarget = {
@@ -10,27 +11,12 @@ export type TerminalFileUrlTargetOptions = {
   allowUncHost?: boolean
 }
 
-type LineHashLocation = { line: number; column: number | null }
-
-function parseFileUrlLineHash(hash: string): LineHashLocation | null {
-  const trimmed = hash.startsWith('#') ? hash.slice(1) : hash
-  // Why: a `#L11-L13` or `#L11-13` range opens at its first line.
-  const match = /^L(\d+)(?:C(\d+))?(?:-L?\d+(?:C\d+)?)?$/i.exec(trimmed)
-  if (!match) {
-    return null
-  }
-  return {
-    line: Number(match[1]),
-    column: match[2] ? Number(match[2]) : null
-  }
-}
-
 /** Splits a trailing `#L<line>` fragment off a plain path; other `#` stay filename characters. */
 export function splitPathLineHash(
   pathText: string
 ): ({ pathText: string } & LineHashLocation) | null {
   const hashIndex = pathText.lastIndexOf('#')
-  const location = hashIndex > 0 ? parseFileUrlLineHash(pathText.slice(hashIndex)) : null
+  const location = hashIndex > 0 ? parseLineHashFragment(pathText.slice(hashIndex)) : null
   return location ? { pathText: pathText.slice(0, hashIndex), ...location } : null
 }
 
@@ -61,7 +47,7 @@ export function resolveTerminalFileUrlTarget(
     return null
   }
 
-  const hashTarget = parseFileUrlLineHash(parsed.hash)
+  const hashTarget = parseLineHashFragment(parsed.hash)
   if (hashTarget) {
     return { filePath, line: hashTarget.line, column: hashTarget.column }
   }

@@ -37,7 +37,8 @@ export function botMemoryHistorySummary(
   // One row for the whole night, so it says so rather than naming one change.
   if (by.kind === 'tidy-up') {
     return t('settings.bots.memoryHistory.tidied', 'Tidied {{count}} lines', {
-      count: added.length + removed.length
+      count: added.length + removed.length,
+      defaultValue_one: 'Tidied {{count}} line'
     })
   }
   if (by.kind === 'kept') {

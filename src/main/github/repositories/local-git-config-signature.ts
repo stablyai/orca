@@ -1,6 +1,8 @@
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coalesced-probe'
 import type { GitHubRepoContext } from './github-repository-identity'
 
@@ -10,10 +12,13 @@ type LocalGitConfigPaths = {
   headPath: string
 }
 
+type ConfigPathStats = { mtimeMs: number; size: number }
+type CachedConfigIncludes = ConfigPathStats & { paths: readonly string[]; onBranch: boolean }
+
 // A dead mount can stall stat before the bounded Git probe; missing signatures use shorter cache lifetimes.
 const CONFIG_SIGNATURE_DEADLINE_MS = 2_000
-
 const localGitConfigSignatureInFlight: CoalescedProbes<string | undefined> = new Map()
+const cachedConfigIncludes = new BoundedMap<string, CachedConfigIncludes>({ maxEntries: 64 })
 
 export async function readLocalGitConfigSignature(
   context: GitHubRepoContext
@@ -79,24 +84,47 @@ async function readConfigPathSignatures(
   }
   visited.add(configPath)
 
-  const ownSignature = await readConfigPathSignature(configPath)
+  const { signature: ownSignature, stats } = await readConfigPathSignature(configPath)
+  if (!stats) {
+    cachedConfigIncludes.delete(configPath)
+    return [ownSignature]
+  }
+
+  const parsed = await readParsedConfigIncludes(configPath, stats)
+  if (!parsed) {
+    return [ownSignature]
+  }
+
+  const includedSignatures = await Promise.all(
+    parsed.paths.map((includedPath) => readConfigPathSignatures(includedPath, readBranch, visited))
+  )
+  // HEAD contents distinguish branch switches even on filesystems with coarse timestamps.
+  const branchSignature = parsed.onBranch ? [await readBranch()] : []
+  return [ownSignature, ...branchSignature, ...includedSignatures.flat()]
+}
+
+async function readParsedConfigIncludes(
+  configPath: string,
+  stats: { mtimeMs: number; size: number }
+): Promise<{ paths: readonly string[]; onBranch: boolean } | null> {
+  const cached = cachedConfigIncludes.get(configPath)
+  if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size) {
+    return cached
+  }
   let configText: string
   try {
     configText = await readFile(configPath, 'utf8')
   } catch {
-    return [ownSignature]
+    return null
   }
-
-  const { paths: includedPaths, onBranch } = parseIncludedConfigPaths(
-    configText,
-    dirname(configPath)
-  )
-  const includedSignatures = await Promise.all(
-    includedPaths.map((includedPath) => readConfigPathSignatures(includedPath, readBranch, visited))
-  )
-  // HEAD contents distinguish branch switches even on filesystems with coarse timestamps.
-  const branchSignature = onBranch ? [await readBranch()] : []
-  return [ownSignature, ...branchSignature, ...includedSignatures.flat()]
+  const parsed = parseIncludedConfigPaths(configText, dirname(configPath))
+  cachedConfigIncludes.set(configPath, {
+    mtimeMs: stats.mtimeMs,
+    size: stats.size,
+    paths: parsed.paths,
+    onBranch: parsed.onBranch
+  })
+  return parsed
 }
 
 async function readBranchSignature(headPath: string): Promise<string> {
@@ -108,12 +136,17 @@ async function readBranchSignature(headPath: string): Promise<string> {
   return head.startsWith('ref:') ? head : 'detached'
 }
 
-async function readConfigPathSignature(configPath: string): Promise<string> {
+async function readConfigPathSignature(
+  configPath: string
+): Promise<{ signature: string; stats: { mtimeMs: number; size: number } | null }> {
   try {
     const stats = await stat(configPath)
-    return `${configPath}\0${stats.mtimeMs}\0${stats.size}`
+    return {
+      signature: `${configPath}\0${stats.mtimeMs}\0${stats.size}`,
+      stats: { mtimeMs: stats.mtimeMs, size: stats.size }
+    }
   } catch {
-    return `${configPath}\0missing`
+    return { signature: `${configPath}\0missing`, stats: null }
   }
 }
 
@@ -124,24 +157,33 @@ function parseIncludedConfigPaths(
   const includedPaths: string[] = []
   let inIncludeSection = false
   let onBranch = false
-  for (const rawLine of configText.split(/\r?\n/)) {
-    let line = rawLine.trim()
-    if (!line || line.startsWith('#') || line.startsWith(';')) {
-      continue
+  let cursor = 0
+  while (cursor <= configText.length) {
+    const newlineIndex = configText.indexOf('\n', cursor)
+    const end = newlineIndex === -1 ? configText.length : newlineIndex
+    const lineEnd = end > cursor && configText.charCodeAt(end - 1) === 13 ? end - 1 : end
+    let line = configText.slice(cursor, lineEnd).trim()
+    if (line && !line.startsWith('#') && !line.startsWith(';')) {
+      if (line.charCodeAt(0) === 91) {
+        const section = parseConfigSection(line)
+        if (section) {
+          inIncludeSection = section.name === 'include' || /^includeif\s/.test(section.name)
+          onBranch ||= /^includeif\s+"onbranch:/.test(section.name)
+          line = section.rest
+        }
+      }
+      if (inIncludeSection) {
+        const includePath = parseIncludedConfigPath(line)
+        if (includePath) {
+          // Detach resolved path so cached entries never pin a multi-hundred-KB .git/config string.
+          includedPaths.push(ownRetainedString(resolveIncludedConfigPath(includePath, baseDir)))
+        }
+      }
     }
-    const section = parseConfigSection(line)
-    if (section) {
-      inIncludeSection = section.name === 'include' || /^includeif\s/.test(section.name)
-      onBranch ||= /^includeif\s+"onbranch:/.test(section.name)
-      line = section.rest
+    if (newlineIndex === -1) {
+      break
     }
-    if (!inIncludeSection) {
-      continue
-    }
-    const includePath = parseIncludedConfigPath(line)
-    if (includePath) {
-      includedPaths.push(resolveIncludedConfigPath(includePath, baseDir))
-    }
+    cursor = newlineIndex + 1
   }
   return { paths: includedPaths, onBranch }
 }

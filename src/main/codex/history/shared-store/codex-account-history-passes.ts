@@ -11,10 +11,9 @@ import {
   isCodexAccountHistoryWorkStopping,
   requestHostCodexIndexHeal
 } from './codex-account-history-index'
-import { shareCodexAccountHistory, unshareCodexAccountHistory } from './codex-account-history-links'
-import {
+import type {
   CodexHistoryImportRunner,
-  type CodexHistoryImportSettings
+  CodexHistoryImportSettings
 } from '../import/codex-history-import-runner'
 
 import { CodexHistoryPassRequests } from './codex-history-pass-queue'
@@ -24,6 +23,7 @@ import {
   type CodexHistoryMoveOutcome
 } from '../../../telemetry/codex-history-move-telemetry'
 import { isLinkedDirectory } from '../../../filesystem/merged-directory-link'
+import { CodexAccountCopiesCleanupRun } from './codex-account-copies-cleanup-run'
 
 const BUSY_RETRY_MS = 5 * 60_000
 // Retries start outside any pass's trace, so each is its own trace instead of nesting forever.
@@ -57,6 +57,8 @@ export class CodexAccountHistoryPasses {
   ) {}
 
   private censusWaiting = false
+  // The newest shared listing a census ran, as given; the copies cleanup reads it, never relisting.
+  private listedSharedHomes: string[] = []
   // The newest listing, which the waiting move census reports on; empty once sharing went off.
   private censusHomes: string[] = []
   private readonly moveReport = new CodexHistoryMoveReport({
@@ -89,28 +91,59 @@ export class CodexAccountHistoryPasses {
   private readonly lockFolderFailedAt = new Map<string, number>()
   private readonly busyRetries = new Map<string, ReturnType<typeof setTimeout>>()
   private activePasses = 0
-  // When each import folder last finished a pass this run.
-  private readonly imports = new CodexHistoryImportRunner({
-    indexPendingDir: INDEX_PENDING_DIR,
-    // Only publishing pauses the index heal: a frozen import folder must not hold it.
-    publish: (job) =>
-      this.requests.enqueue('host', async () => {
-        this.activePasses += 1
-        this.startedPasses += 1
-        try {
-          return await job()
-        } finally {
-          this.activePasses -= 1
+  // Loaded on first importHistory call so profiles without an import folder skip the runner graph.
+  private importsPromise: Promise<CodexHistoryImportRunner> | null = null
+
+  private loadImports(): Promise<CodexHistoryImportRunner> {
+    if (!this.importsPromise) {
+      const pending = import('../import/codex-history-import-runner').then(
+        ({ CodexHistoryImportRunner }) =>
+          new CodexHistoryImportRunner({
+            indexPendingDir: INDEX_PENDING_DIR,
+            // Only publishing pauses the index heal: a frozen import folder must not hold it.
+            publish: (job) =>
+              this.requests.enqueue('host', async () => {
+                this.activePasses += 1
+                this.startedPasses += 1
+                try {
+                  return await job()
+                } finally {
+                  this.activePasses -= 1
+                }
+              }),
+            waitForLaunches: () => this.requests.whenNoLaunchWaiting('host'),
+            requestIndexHeal: () =>
+              requestHostCodexIndexHeal(
+                INDEX_PENDING_DIR(),
+                getSystemCodexHomePath(),
+                this.passProgress
+              ),
+            imported: () => {
+              requestHostCodexIndexHeal(
+                INDEX_PENDING_DIR(),
+                getSystemCodexHomePath(),
+                this.passProgress
+              )
+            }
+          })
+      )
+      this.importsPromise = pending.catch((error) => {
+        if (this.importsPromise === pending) {
+          this.importsPromise = null
         }
-      }),
-    waitForLaunches: () => this.requests.whenNoLaunchWaiting('host'),
-    requestIndexHeal: () =>
-      requestHostCodexIndexHeal(INDEX_PENDING_DIR(), getSystemCodexHomePath(), this.passProgress),
-    imported: () => {
-      requestHostCodexIndexHeal(INDEX_PENDING_DIR(), getSystemCodexHomePath(), this.passProgress)
+        throw error
+      })
     }
-  })
+    return this.importsPromise
+  }
   private startedPasses = 0
+  private readonly copiesCleanup = new CodexAccountCopiesCleanupRun({
+    passRunning: () => this.activePasses > 0,
+    homes: () => this.listedSharedHomes,
+    moveOutcome: (home) => this.moveOutcomeNow(home),
+    markerPath: () =>
+      join(getOrcaUserDataPath(), 'codex-account-history', 'copies-cleanup-sent.json')
+  })
   private readonly passProgress = {
     isPaused: (): boolean => this.activePasses > 0,
     started: (): number => this.startedPasses
@@ -169,6 +202,7 @@ export class CodexAccountHistoryPasses {
     this.censusHomes = shared
       ? accountHomes.map((home) => normalizeRuntimePathForComparison(home))
       : []
+    this.listedSharedHomes = shared ? accountHomes : []
     // One census waits at a time and reports the newest shared listing: a pass that never
     // settles must not gather one per launch.
     if (!shared || this.censusWaiting) {
@@ -180,6 +214,7 @@ export class CodexAccountHistoryPasses {
     this.censusWaiting = true
     void Promise.all(accountHomes.map((home) => this.run(home, shared).catch(() => {})))
       .then(() => this.reportUnlessPending(null))
+      .then(() => this.copiesCleanup.schedule())
       .finally(() => {
         this.censusWaiting = false
       })
@@ -191,11 +226,12 @@ export class CodexAccountHistoryPasses {
   }
 
   /** Copies the import folder's conversations that ~/.codex lacks into it (see the runner). */
-  importHistory(
+  async importHistory(
     getSettings: () => CodexHistoryImportSettings,
     options: { settingChanged?: boolean } = {}
   ): Promise<void> {
-    return this.imports.importHistory(getSettings, options)
+    const imports = await this.loadImports()
+    return imports.importHistory(getSettings, options)
   }
 
   private async runPass(
@@ -204,6 +240,8 @@ export class CodexAccountHistoryPasses {
     shared: boolean,
     forLaunch: boolean
   ): Promise<void> {
+    // A pass may move files in that home's folders: no copy is deleted beside it.
+    await this.copiesCleanup.stop()
     this.settledThisRun.delete(key)
     // Recorded in the trace log, so a home that never moves shows why.
     const outcome = await withSpan('codex-account-history.pass', async (span) => {
@@ -240,6 +278,8 @@ export class CodexAccountHistoryPasses {
     // Whatever this pass settles, an older busy retry no longer speaks for the home.
     this.cancelRetry(key)
     try {
+      const { shareCodexAccountHistory, unshareCodexAccountHistory } =
+        await import('./codex-account-history-links')
       if (!shared) {
         this.lockFolderFailedAt.delete(key)
         if (await unshareCodexAccountHistory({ accountHome, storeHome, onWarning })) {
@@ -276,6 +316,13 @@ export class CodexAccountHistoryPasses {
       onWarning(error)
       return 'failed'
     }
+  }
+
+  // Moved: this run's pass shared it and no pass is due. Turning sharing off or changing the
+  // account queues a pass, and a pass stops the cleanup before it runs; no listing is reread.
+  private moveOutcomeNow(accountHome: string): CodexHistoryMoveOutcome | null {
+    const key = normalizeRuntimePathForComparison(accountHome)
+    return this.settledThisRun.get(key) === true && !this.requests.has(key) ? 'moved' : null
   }
 
   private cancelRetry(key: string): void {
