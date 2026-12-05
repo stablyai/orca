@@ -117,7 +117,7 @@ it('withdraws pending automatic cuts after a person switches the host login', as
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture supplies the settings owner and the manual-selection callback used by the RPC.
   const runtime = {
     requireStore: () => ({
-      getSettings: () => ({ experimentalAccountSwitching: true }),
+      getSettings: () => ({}),
       updateSettings: patch
     }),
     onAntigravityAccountSwitched: async () => ({})

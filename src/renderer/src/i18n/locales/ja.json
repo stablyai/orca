@@ -9194,7 +9194,8 @@
           "workerAutoReleaseKeywordClose": "閉じる",
           "workerAutoReleaseKeywordRelease": "解放",
           "coordinatorApprovalsTitle": "コーディネーターがワーカーの許可プロンプトを承認できるようにする",
-          "coordinatorApprovalsDescription": "コーディネーター Agent が、理由を添えてワーカーの許可プロンプトを許可できます。「許可」と「拒否」は引き続き表示され、最初の回答が優先されます。このコンピュータで実行中のワーカーに適用されます。",
+          "coordinatorApprovalsDescription": "コーディネーター Agent が、理由を添えてワーカーの許可プロンプトを許可できます。「許可」と「拒否」は引き続き表示され、最初の回答が優先されます。",
+          "coordinatorApprovalsDescriptionOnHost": "コーディネーター Agent が、理由を添えてワーカーの許可プロンプトを許可できます。「許可」と「拒否」は引き続き表示され、最初の回答が優先されます。{{host}} で実行中のワーカーに適用されます。",
           "coordinatorApprovalsKeywordApprove": "承認",
           "coordinatorApprovalsKeywordPermission": "許可",
           "8a94078d05": "Agent オーケストレーション"
@@ -19536,6 +19537,7 @@
           "openSettings": "成果物の設定を開く",
           "sharing": "共有中…",
           "sharePublicLink": "リンクを生成",
+          "shareAnyway": "このまま共有",
           "publishedDescription": "このリンクを知っている人は誰でも共有ファイルを閲覧できます。",
           "checkingLink": "既存のリンクを確認しています…",
           "checkFailed": "既存のリンクを確認できませんでした。",
@@ -20767,7 +20769,8 @@
         "workedFor": "{{value0}} で完了",
         "interruptedAfter": "{{value0}} 後に中断",
         "failedAfter": "{{value0}} 後に失敗",
-        "toggleDetails": "ターンの詳細を切り替えます"
+        "toggleDetails": "ターンの詳細を切り替えます",
+        "compacting": "コンテキストを圧縮中…"
       },
       "jumpToLatest": "最新にジャンプ",
       "newRowsAnnouncement": "離れている間に新しいメッセージが届きました",
@@ -20978,7 +20981,11 @@
         "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
         "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
         "orcaStopReboot": "この応答の処理中に {{machine}} が再起動しました。",
-        "orcaStopRebootUnnamed": "この応答の処理中にリモートサーバーが再起動しました。"
+        "orcaStopRebootUnnamed": "この応答の処理中にリモートサーバーが再起動しました。",
+        "compactionTokens": "{{before}} → {{after}} トークン",
+        "compactionTokensBefore": "{{before}} トークンから",
+        "compactionTokensAfter": "現在 {{after}} トークン",
+        "idleCompaction": "アイドル中にコンテキストを圧縮しました"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} バイト"
@@ -21276,6 +21283,11 @@
         "action": "ここに巻き戻す"
       },
       "visualUnavailable": "ビジュアライゼーションを利用できません",
+      "visualImageNotFound": "画像が見つかりません",
+      "visualImageNotAnImage": "画像ファイルではありません",
+      "visualImageTooLarge": "画像が大きすぎます",
+      "visualImageUnavailable": "画像を利用できません",
+      "visualShareImagesLeftOut": "一部の画像は共有コピーに含められず、プレースホルダーで表示されます: {{names}}",
       "visualLoading": "ビジュアライゼーションを読み込み中",
       "visualOpenInNewTab": "新しいタブで開く",
       "resumeCommand": {
@@ -22688,7 +22700,7 @@
         "linkPreviewsSearchUnfurl": "展開",
         "linkPreviewsSearchHover": "ホバーカード",
         "usageLimitContinueTitle": "使用量の上限がリセットされたらチャットを自動的に続ける",
-        "usageLimitContinueCopy": "上限がリセットされると、Orca が「Continue where you left off.」を送信します。リセット時刻がわかっているすべてのチャットに適用されます。",
+        "usageLimitContinueCopy": "上限がリセットされると、Orca が「Continue where you left off. Retry with the same models you were using, including for subagents.」を送信します。リセット時刻がわかっているすべてのチャットに適用されます。",
         "usageLimitContinueSearchLimit": "使用量の上限",
         "usageLimitContinueSearchReset": "リセット",
         "usageLimitContinueToggleLabel": "使用量の上限リセット時にチャットを続けるかを切り替える",

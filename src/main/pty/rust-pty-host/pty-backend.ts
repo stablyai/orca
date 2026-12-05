@@ -5,11 +5,12 @@ import { usesNodePtySpawnHelper } from '../../orcad/native-runtime/node-pty-spaw
 import { getNodePtySpawnHelperCandidates } from '../../providers/local-pty/local-pty-executable-spawn'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
 import { registerWslConsolePtyBackend } from '../../wsl/discovery/wsl-console-running-distros'
-import { resolveRustPtyHostBinaryCandidates } from './rust-pty-binary-path'
+import { isRustPtyHostEnabled, resolveRustPtyHostBinaryCandidates } from './rust-pty-binary-path'
 import { RustPtyHostClient, type RustPtySpawnOptions } from './rust-pty-host-client'
 
 export type UnifiedPtySpawnOptions = RustPtySpawnOptions & {
   name?: string
+  useRustPtyHost?: boolean
 }
 
 const FAILED_BINARY_CACHE_MS = 60_000
@@ -48,7 +49,12 @@ export function hasActiveRustPtyHostClient(): boolean {
   return sharedClient !== null && !sharedClient.isClosed
 }
 
-export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | null> {
+export async function getSharedRustPtyHostClient(options?: {
+  useRustPtyHost?: boolean
+}): Promise<RustPtyHostClient | null> {
+  if (!isRustPtyHostEnabled(options?.useRustPtyHost)) {
+    return null
+  }
   if (sharedClient && !sharedClient.isClosed) {
     return sharedClient
   }
@@ -60,7 +66,7 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
   }
   const epoch = shutdownEpoch
   sharedClientInit = (async () => {
-    const candidates = await resolveRustPtyHostBinaryCandidates()
+    const candidates = await resolveRustPtyHostBinaryCandidates(undefined, options)
     for (const binaryPath of candidates) {
       if (epoch !== shutdownEpoch) {
         return null
@@ -139,7 +145,8 @@ async function raceWithAbortSignal<T>(promise: Promise<T>, signal?: AbortSignal)
 
 /**
  * Spawns a PTY through the thin Rust `orca-terminal-host` stdio bridge when opted in
- * (`ORCA_USE_RUST_PTY_HOST=1`) or running under standalone Bun, otherwise using `node-pty`.
+ * (`experimentalRustTerminalHost` or `ORCA_USE_RUST_PTY_HOST=1`) or running under standalone Bun,
+ * otherwise using `node-pty`.
  */
 export async function spawnUnifiedPty(
   file: string,
@@ -147,7 +154,10 @@ export async function spawnUnifiedPty(
   options: UnifiedPtySpawnOptions = {}
 ): Promise<pty.IPty> {
   options.signal?.throwIfAborted()
-  const rustHost = await raceWithAbortSignal(getSharedRustPtyHostClient(), options.signal)
+  const rustHost = await raceWithAbortSignal(
+    getSharedRustPtyHostClient({ useRustPtyHost: options.useRustPtyHost }),
+    options.signal
+  )
   options.signal?.throwIfAborted()
   if (rustHost) {
     return rustHost.spawnPty(file, args, options)

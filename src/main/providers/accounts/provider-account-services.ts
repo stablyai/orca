@@ -41,7 +41,7 @@ export function createProviderAccountServices(
   const agentView = getClaudeAgentViewService()
   void agentView.reconcile(store.getSettings())
   const rateLimits = new RateLimitService()
-  const accountSwitchingEnabled = () => store.getSettings().experimentalAccountSwitching === true
+  const accountSwitchingEnabled = () => true
   rateLimits.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => store.getSettings()))
   rateLimits.setAccountUsageDeltasEnabled(accountSwitchingEnabled)
   rateLimits.setAccountSwitchingEnabled(accountSwitchingEnabled)

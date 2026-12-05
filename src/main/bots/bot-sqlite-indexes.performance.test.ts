@@ -117,22 +117,17 @@ describe('bot SQLite partial/covering index query plans', () => {
     store.usageLimitWait(waiting.uid, 'Resets soon')
 
     const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
-    expect(store.needsYou()).toHaveLength(1)
-    const unscopedAllSql = String(prepare.mock.calls.at(-1)?.[0])
-    expect(store.needsYou({ actsForAccounts: null })).toHaveLength(1)
-    const ownerAllSql = String(prepare.mock.calls.at(-1)?.[0])
-    expect(
-      store.needsYou({ actsForAccounts: null }, [{ botId: BOT.botId, minActivityAt: null }])
-    ).toHaveLength(1)
-    const ownerNoCutoffSql = String(prepare.mock.calls.at(-1)?.[0])
-    expect(
-      store.needsYou({ actsForAccounts: null }, [{ botId: BOT.botId, minActivityAt: 0 }])
-    ).toHaveLength(1)
-    const ownerCutoffSql = String(prepare.mock.calls.at(-1)?.[0])
-    expect(
-      store.needsYou({ actsForAccounts: ['acct-mate'] }, [{ botId: BOT.botId, minActivityAt: 0 }])
-    ).toHaveLength(0)
-    const teammateCutoffSql = String(prepare.mock.calls.at(-1)?.[0])
+    const now = 1_800_000_000_000
+    expect(store.needsYou([BOT.botId], now).counts).toEqual({ [BOT.botId]: 1 })
+    const queries = prepare.mock.calls.map(([sql]) => sql)
+    const visibleSql = queries.find((sql) => sql.includes('MAX(others_last_event_id)'))!
+    const wakeSql = queries.find((sql) => sql.includes('MIN(snoozed_until)'))!
+    const teammate = { actsForAccounts: ['acct-mate'] }
+    prepare.mockClear()
+    expect(store.needsYou([BOT.botId], now, { [BOT.botId]: 5 }, teammate).counts).toEqual({})
+    const teammateLegacySql = prepare.mock.calls.find(([sql]) =>
+      sql.includes('MIN(activity_at)')
+    )![0]
     prepare.mockRestore()
     expect(store.workingDispatchItemUids()).toEqual([working.uid])
     expect(store.usageLimitWaitUids()).toEqual([waiting.uid])
@@ -140,61 +135,36 @@ describe('bot SQLite partial/covering index query plans', () => {
     const db = new SyncDatabase(path)
     disposables.push({ dispose: () => db.close() })
 
-    const assertItemsPlansCoveringOnly = (plan: string[]) => {
-      const itemsSteps = plan.filter((line) => /\b(SCAN|SEARCH) items\b/.test(line))
-      expect(itemsSteps.length).toBeGreaterThan(0)
-      for (const step of itemsSteps) {
-        expect(step).toContain('USING COVERING INDEX')
-      }
-    }
-
-    for (const [sql, params] of [
-      [unscopedAllSql, []],
-      [ownerAllSql, []],
-      [ownerNoCutoffSql, [BOT.botId]]
-    ] as const) {
-      const plan = explainPlan(db, sql, ...params)
-      expect(
-        plan.some((line) => line.includes('USING COVERING INDEX idx_items_needs_you_covering'))
-      ).toBe(true)
-      assertItemsPlansCoveringOnly(plan)
-    }
-
-    const ownerCutoffPlan = explainPlan(db, ownerCutoffSql, BOT.botId, 0, BOT.botId, 0, 0)
+    const needsYouPlan = explainPlan(db, visibleSql, BOT.botId, now)
     expect(
-      ownerCutoffPlan.some((line) =>
+      needsYouPlan.some((line) =>
         line.includes('USING COVERING INDEX idx_items_needs_you_covering')
       )
     ).toBe(true)
+    expect(needsYouPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
+    const wakePlan = explainPlan(db, wakeSql, BOT.botId, now)
     expect(
-      ownerCutoffPlan.some((line) =>
-        line.includes('USING COVERING INDEX idx_items_needs_you_snoozed')
-      )
+      wakePlan.some((line) => line.includes('USING COVERING INDEX idx_items_needs_you_snoozed'))
     ).toBe(true)
-    assertItemsPlansCoveringOnly(ownerCutoffPlan)
-
-    const teammateCutoffPlan = explainPlan(
+    const cutoff = now - 5 * 86_400_000
+    const accountArgs = JSON.stringify(teammate.actsForAccounts)
+    const teammatePlan = explainPlan(
       db,
-      teammateCutoffSql,
+      teammateLegacySql,
       BOT.botId,
-      0,
-      JSON.stringify(['acct-mate']),
+      cutoff,
+      now,
+      accountArgs,
       BOT.botId,
-      0,
-      0,
-      JSON.stringify(['acct-mate'])
-    )
+      cutoff,
+      now,
+      cutoff,
+      accountArgs
+    ).filter((line) => /\b(SCAN|SEARCH) items\b/.test(line))
+    expect(teammatePlan).toHaveLength(2)
     expect(
-      teammateCutoffPlan.some((line) =>
-        line.includes('USING COVERING INDEX idx_items_needs_you_covering')
-      )
+      teammatePlan.every((line) => line.includes('USING COVERING INDEX idx_items_needs_you_'))
     ).toBe(true)
-    expect(
-      teammateCutoffPlan.some((line) =>
-        line.includes('USING COVERING INDEX idx_items_needs_you_snoozed')
-      )
-    ).toBe(true)
-    assertItemsPlansCoveringOnly(teammateCutoffPlan)
 
     const workingPlan = explainPlan(
       db,
@@ -221,6 +191,68 @@ describe('bot SQLite partial/covering index query plans', () => {
       waitingPlan.some((line) => line.includes('USING COVERING INDEX idx_items_waiting'))
     ).toBe(true)
     expect(waitingPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
+
+    db.exec(`CREATE TRIGGER fail_status_test BEFORE INSERT ON item_events
+      WHEN NEW.kind = 'status' BEGIN SELECT RAISE(ABORT, 'status write failed'); END;`)
+    expect(store.needsYou([BOT.botId], now).counts).toEqual({ [BOT.botId]: 1 })
+    expect(() => store.set(needsYou.uid, { status: 'working' }, BOT, now)).toThrow(
+      'status write failed'
+    )
+    expect(store.needsYou([BOT.botId], now).counts).toEqual({ [BOT.botId]: 1 })
+
+    db.prepare('UPDATE items SET snoozed_until = ? WHERE uid = ?').run(now + 1000, needsYou.uid)
+    expect(store.needsYou([BOT.botId], now)).toEqual({
+      counts: {},
+      othersLast: {},
+      at: now,
+      staleInMs: 1000
+    })
+  })
+
+  // #57100: item changes must leave other owners' counts cached.
+  it.each([20, 200])('recounts only the changed owner among %i bots', (botCount) => {
+    const store = BotItemsStore.open(':memory:')
+    disposables.push(store)
+    const at = 1_800_000_000_000
+    const actors = Array.from({ length: botCount }, (_, i) => ({ ...BOT, botId: `bot-${i}` }))
+    const rows = actors.map((actor) => {
+      const { uid } = store.add(
+        {
+          ownerBotId: actor.botId,
+          chatId: actor.chatId,
+          source: { kind: 'home', title: null },
+          title: 'Old unanswered question',
+          status: 'working',
+          links: []
+        },
+        actor,
+        at - 8 * 86_400_000
+      )
+      store.set(
+        uid,
+        { status: 'needs_you', comment: 'What should we do?' },
+        actor,
+        at - 7 * 86_400_000
+      )
+      return uid
+    })
+    const ids = actors.map(({ botId }) => botId)
+    expect(Object.keys(store.needsYou(ids, at).counts)).toHaveLength(botCount)
+
+    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+    store.set(rows[0], { status: 'working' }, actors[0], at + 1)
+    const { counts } = store.needsYou(ids, at + 1)
+    expect(counts[actors[0].botId]).toBeUndefined()
+    expect(Object.keys(counts)).toHaveLength(botCount - 1)
+    expect(
+      prepare.mock.calls.filter(([sql]) => sql.includes('MAX(others_last_event_id)'))
+    ).toHaveLength(1)
+    prepare.mockClear()
+    store.comment(rows[0], 'Working on it.', actors[0], [], at + 2)
+    expect(store.needsYou(ids, at + 2).counts).toEqual(counts)
+    expect(
+      prepare.mock.calls.filter(([sql]) => sql.includes('MAX(others_last_event_id)'))
+    ).toHaveLength(0)
   })
 
   it('adds the covering status indexes to a shipped bot-items file without changing its version', () => {

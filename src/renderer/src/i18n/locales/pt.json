@@ -9871,7 +9871,8 @@
           "workerAutoReleaseKeywordClose": "fechar",
           "workerAutoReleaseKeywordRelease": "liberar",
           "coordinatorApprovalsTitle": "Permitir que coordenadores aprovem solicitações de permissão de workers",
-          "coordinatorApprovalsDescription": "Um agente coordenador pode permitir uma solicitação de permissão de um worker, com uma justificativa. Você ainda vê Permitir e Negar, e a primeira resposta é a que vale. Aplica-se a workers em execução neste computador.",
+          "coordinatorApprovalsDescription": "Um agente coordenador pode permitir uma solicitação de permissão de um worker, com uma justificativa. Você ainda vê Permitir e Negar, e a primeira resposta é a que vale.",
+          "coordinatorApprovalsDescriptionOnHost": "Um agente coordenador pode permitir uma solicitação de permissão de um worker, com uma justificativa. Você ainda vê Permitir e Negar, e a primeira resposta é a que vale. Aplica-se a workers em execução em {{host}}.",
           "coordinatorApprovalsKeywordApprove": "aprovar",
           "coordinatorApprovalsKeywordPermission": "permissão",
           "8a94078d05": "Orquestração de Agentes"
@@ -19761,6 +19762,7 @@
           "openSettings": "Abrir configurações de Artefatos",
           "sharing": "Compartilhando…",
           "sharePublicLink": "Gerar link",
+          "shareAnyway": "Compartilhar mesmo assim",
           "publishedDescription": "Qualquer pessoa com este link pode visualizar o arquivo compartilhado.",
           "checkingLink": "Verificando se já existe um link…",
           "checkFailed": "Não foi possível verificar se já existe um link.",
@@ -22414,7 +22416,11 @@
         "accountNotMoved": "Não foi possível mover este chat para {{to}}: {{reason}}",
         "forkedFrom": "Ramificado de",
         "modelFallback": "Claude mudou de modelo: {{from}} → {{to}}.",
-        "forkedFromUnknown": "Ramificado de outro chat"
+        "forkedFromUnknown": "Ramificado de outro chat",
+        "compactionTokens": "{{before}} → {{after}} tokens",
+        "compactionTokensBefore": "de {{before}} tokens",
+        "compactionTokensAfter": "agora {{after}} tokens",
+        "idleCompaction": "Contexto compactado enquanto ocioso"
       },
       "composer": {
         "planMode": "Planejar",
@@ -22710,7 +22716,8 @@
         "queueAfterStop": "Colocar uma mensagem na fila para executar após a parada",
         "sendAfterStop": "Enviar uma mensagem para executar após a parada",
         "interruptedAfter": "Interrompido após {{value0}}",
-        "failedAfter": "Falhou após {{value0}}"
+        "failedAfter": "Falhou após {{value0}}",
+        "compacting": "Compactando o contexto…"
       },
       "backgroundTasks": {
         "monitoring": "Monitorando tarefas em segundo plano",
@@ -23343,6 +23350,11 @@
         "showLess": "Mostrar menos"
       },
       "visualUnavailable": "Visualização indisponível",
+      "visualImageNotFound": "Imagem não encontrada",
+      "visualImageNotAnImage": "Não é um arquivo de imagem",
+      "visualImageTooLarge": "Imagem muito grande",
+      "visualImageUnavailable": "Imagem indisponível",
+      "visualShareImagesLeftOut": "Algumas imagens não cabem na cópia compartilhada e aparecerão como espaços reservados: {{names}}",
       "visualLoading": "Carregando visualização",
       "visualOpenInNewTab": "Abrir em nova aba",
       "queuedMessages": {
@@ -24890,7 +24902,7 @@
         "linkPreviewsSearchUnfurl": "prévia de link",
         "linkPreviewsSearchHover": "cartão flutuante",
         "usageLimitContinueTitle": "Continuar chats automaticamente quando o limite de uso for redefinido",
-        "usageLimitContinueCopy": "O Orca envia “Continue where you left off.” quando o limite de uso é redefinido. Isso se aplica a todos os chats com um horário de redefinição conhecido.",
+        "usageLimitContinueCopy": "O Orca envia “Continue where you left off. Retry with the same models you were using, including for subagents.” quando o limite de uso é redefinido. Isso se aplica a todos os chats com um horário de redefinição conhecido.",
         "usageLimitContinueSearchLimit": "limite de uso",
         "usageLimitContinueSearchReset": "reiniciar",
         "usageLimitContinueToggleLabel": "Alternar a continuação dos bate-papos quando um limite de uso for redefinido",

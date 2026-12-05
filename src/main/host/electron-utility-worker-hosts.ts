@@ -152,23 +152,18 @@ export function installElectronWorktreeCatalogHost(): void {
       message: `Worktree catalog host paused after crashing ${CRASH_LIMIT} times in 5 minutes.`,
       onPause: () => {
         setWorktreeCatalogWorkerSpawner(null)
-        console.warn(
-          `[${WORKTREE_CATALOG_HOST_NAME}] paused after repeated crashes; using in-process listing`
-        )
+        console.warn(`[${WORKTREE_CATALOG_HOST_NAME}] paused; using in-process listing`)
       },
       onResume: () => undefined
     },
     WORKTREE_CATALOG_REPLY_CREDIT_BYTES
   )
   app.once('will-quit', shutdownWorktreeCatalogWorkerTransport)
+  const filename = resolveWorkerThreadEntryPath(
+    currentWorkerEntryLayout(__dirname),
+    'worktree-catalog-worker-entry.js'
+  )
   setWorktreeCatalogWorkerSpawner(() =>
-    host.spawn({
-      filename: resolveWorkerThreadEntryPath(
-        currentWorkerEntryLayout(__dirname),
-        'worktree-catalog-worker-entry.js'
-      ),
-      name: 'orca-worktree-catalog',
-      ...largeSendLog()
-    })
+    host.spawn({ filename, name: 'orca-worktree-catalog', ...largeSendLog() })
   )
 }
