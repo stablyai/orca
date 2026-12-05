@@ -21,7 +21,13 @@ export async function detectConflictOperation(
   worktreePath: string,
   options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
 ): Promise<GitConflictOperation> {
-  const operation = await readOperationInProgress(worktreePath, options)
+  return detectConflictOperationInGitDir(await resolveGitDir(worktreePath, options))
+}
+
+export async function detectConflictOperationInGitDir(
+  gitDir: string
+): Promise<GitConflictOperation> {
+  const operation = await readOperationInProgressInGitDir(gitDir)
   return operation === null || operation === 'git am' ? 'unknown' : operation
 }
 
@@ -30,7 +36,12 @@ export async function readOperationInProgress(
   worktreePath: string,
   options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
 ): Promise<Exclude<GitConflictOperation, 'unknown'> | 'git am' | null> {
-  const gitDir = await resolveGitDir(worktreePath, options)
+  return readOperationInProgressInGitDir(await resolveGitDir(worktreePath, options))
+}
+
+async function readOperationInProgressInGitDir(
+  gitDir: string
+): Promise<Exclude<GitConflictOperation, 'unknown'> | 'git am' | null> {
   const mergeHead = path.join(gitDir, 'MERGE_HEAD')
   const cherryPickHead = path.join(gitDir, 'CHERRY_PICK_HEAD')
   const revertHead = path.join(gitDir, 'REVERT_HEAD')

@@ -22,7 +22,8 @@ import {
 import type { GetStatusOptions } from './get-status-options'
 import { statusReadLeaseOwner } from '../git-read-cache-invalidation'
 import { readRebaseIndexObservation } from '../mutations/rebase-index-observation'
-import { detectConflictOperation } from '../mutations/git-conflict-operation'
+import { detectConflictOperationInGitDir } from '../mutations/git-conflict-operation'
+import { resolveGitDir } from '../resolve-git-dir'
 import {
   readOperationRunIdentity,
   readStableRunIdentity
@@ -135,7 +136,8 @@ async function runGetStatus(
 
   // Inside the shared lease, so callers arriving during the wait join this read.
   await waitForIndexLockRelease(worktreePath, options)
-  const conflictOperation = await detectConflictOperation(worktreePath, options)
+  const gitDir = await resolveGitDir(worktreePath, options)
+  const conflictOperation = await detectConflictOperationInGitDir(gitDir)
   // The paused run's identity is read before the porcelain snapshot starts and again after it ends
   // (below); equal readings bracket the snapshot, so its view and identity belong to one run,
   // unless two runs read identically (a best-effort identity; see readOperationRunIdentity).
@@ -149,7 +151,7 @@ async function runGetStatus(
     parser,
     stoppedEarly,
     error: statusError
-  } = await readStatusPorcelain(worktreePath, options, limit)
+  } = await readStatusPorcelain(worktreePath, options, limit, gitDir)
   let didHitLimit = false
   if (statusError === undefined) {
     didHitLimit = stoppedEarly

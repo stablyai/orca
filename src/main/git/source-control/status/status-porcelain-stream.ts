@@ -1,7 +1,10 @@
+import { join } from 'node:path'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
 import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
 import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
+import { readRefFile } from '../../worktrees/creation/git-dir-branch-state'
 import type { GetStatusOptions } from './get-status-options'
 import { listUntrackedDirectoryFiles, readUntrackedScan } from './status-untracked-directories'
 
@@ -28,6 +31,31 @@ function isUntrackedExpansionEnabled(): boolean {
 
 /** Stream porcelain v2 status listing every untracked file as `-uall` does; never rejects. */
 export async function readStatusPorcelain(
+  worktreePath: string,
+  options: GetStatusOptions,
+  limit: number,
+  gitDir: string
+): Promise<StatusPorcelainRead> {
+  const read = await scanStatusPorcelain(worktreePath, options, limit)
+  const { parser } = read
+  const { ambiguousBranchName } = parser
+  if (read.error !== undefined || ambiguousBranchName === undefined || process.env.GIT_DIR) {
+    return read
+  }
+  const headRef = `refs/heads/${ambiguousBranchName}`
+  const headPath = join(gitDir, 'HEAD')
+  const head = await readRefFile(headPath).catch(() => '')
+  if (options.signal?.aborted) {
+    return { parser, stoppedEarly: false, error: abortSignalReason(options.signal) }
+  }
+  // HEAD may move between reads; accept only the name porcelain saw.
+  if (head === `ref: ${headRef}`) {
+    parser.branch.branch = headRef
+  }
+  return read
+}
+
+async function scanStatusPorcelain(
   worktreePath: string,
   options: GetStatusOptions,
   limit: number
