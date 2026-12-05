@@ -8486,16 +8486,16 @@
           "branch": {
             "batch": {
               "toast": {
-                "cea24c2b7d_one": "{{count}} espace de travail supprimé",
-                "cea24c2b7d_other": "{{count}} espaces de travail supprimés",
-                "cea24c2b7d_many": "{{count}} espaces de travail supprimés",
+                "cea24c2b7d_one": "{{count}} espace supprimé",
+                "cea24c2b7d_other": "{{count}} espaces supprimés",
+                "cea24c2b7d_many": "{{count}} espaces supprimés",
                 "e61d78054f": "Suppression des branches locales : {{value0}}",
                 "1e1a5f6763": "Branches locales supprimées : {{value0}}",
                 "43d9395605": "{{value0}} supprimées, {{value1}} non supprimées",
                 "d42f1f14e0_one": "Réessayer {{count}} branche",
                 "d42f1f14e0_other": "Réessayer {{count}} branches",
                 "d42f1f14e0_many": "Réessayer {{count}} branches",
-                "cea24c2b7d": "{{count}} espaces de travail supprimés",
+                "cea24c2b7d": "{{count}} espaces supprimés",
                 "d42f1f14e0": "Réessayer {{count}} branches",
                 "0e0379f24a_one": "{{count}} branche conservée",
                 "0e0379f24a_other": "{{count}} branches conservées",

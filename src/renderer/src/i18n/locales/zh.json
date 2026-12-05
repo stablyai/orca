@@ -27727,6 +27727,16 @@
     "openDiff": "打开差异"
   },
   "bots": {
+    "connectorBrowser": {
+      "openIn": "打开方式…",
+      "regularBrowser": "此电脑的默认浏览器",
+      "regularSignIn": "使用默认浏览器中的 {{service}} 登录状态。",
+      "defaultBrowser": "默认",
+      "localOrcaBrowser": "此电脑上的 Orca 浏览器",
+      "localOrcaSignIn": "使用此电脑的 Orca 浏览器中的 {{service}} 登录状态。",
+      "pairedOrcaBrowser": "{{host}} 上的 Orca 浏览器",
+      "pairedOrcaSignIn": "使用 {{host}} 的 Orca 浏览器中的 {{service}} 登录状态。"
+    },
     "deepLink": {
       "missing": "该对话未在此电脑上打开",
       "unreachable": "无法连接到 {{hosts}}。bot 可能在那里，请在其恢复连接后重新打开链接",
@@ -30762,14 +30772,6 @@
         "kept": "Orca Cloud 会加密保存此令牌，之后在此工作区添加 bots 只需点击一下",
         "label": "配置刷新令牌",
         "accessPasted": "这是 Access Token。请复制它旁边的 Refresh Token",
-        "openIn": "打开方式…",
-        "regularBrowser": "此电脑的默认浏览器",
-        "regularSignIn": "使用默认浏览器中的 Slack 登录状态。",
-        "defaultBrowser": "默认",
-        "localOrcaBrowser": "此电脑上的 Orca 浏览器",
-        "localOrcaSignIn": "使用此电脑的 Orca 浏览器中的 Slack 登录状态。",
-        "pairedOrcaBrowser": "{{host}} 上的 Orca 浏览器",
-        "pairedOrcaSignIn": "使用 {{host}} 的 Orca 浏览器中的 Slack 登录状态。",
         "openSettings": "打开 Slack 应用设置",
         "generate": "为此工作区生成令牌",
         "copyRefresh": "复制 Refresh Token"
