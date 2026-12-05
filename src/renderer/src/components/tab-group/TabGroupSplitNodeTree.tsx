@@ -13,6 +13,7 @@ import '../browser-pane/host-guest/drag/webview-drag-passthrough'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 import {
+  isBotWindow,
   isSingleWorkspaceWindow,
   isTabWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
@@ -49,10 +50,11 @@ function SplitNode({
 }): React.JSX.Element {
   const setTabGroupSplitRatio = useAppStore((state) => state.setTabGroupSplitRatio)
   const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const botSlimHeader = useAppStore((state) => isBotWindow() && !state.sidebarOpen)
 
   if (node.type === 'leaf') {
     const tabWindow = isTabWindow()
-    const hasTopWorkspaceHeader = isSingleWorkspaceWindow() && !tabWindow
+    const hasTopWorkspaceHeader = (isSingleWorkspaceWindow() && !tabWindow) || botSlimHeader
     const edges = edgesByGroupId.get(node.groupId) ?? ALL_OUTER_EDGES
     return (
       <TabGroupPanel

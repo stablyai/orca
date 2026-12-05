@@ -54,30 +54,13 @@ export type BotSidebarEntryDrag = {
   onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
 }
 
-export function BotSidebarEntry({
-  bot,
-  home,
-  isActive,
-  onOpen,
-  drag,
-  beginRename = false,
-  onBeginRenameConsumed
-}: {
-  bot: Bot
-  home: FolderWorkspace
-  isActive: boolean
-  onOpen: () => void
-  drag?: BotSidebarEntryDrag
-  beginRename?: boolean
-  onBeginRenameConsumed?: () => void
-}): React.JSX.Element {
-  // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
-  const offline = useBotHostOffline(bot.hostId)
-  const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
-  const groupKey = getLineageGroupKey(folderWorkspaceKey(home.id))
-  const folded = useAppStore((s) => s.collapsedGroups.has(groupKey))
-  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
-  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
+/** Worker workspaces for one bot's sidebar entry, ordered and filtered by sleeping-worker visibility. */
+export function useBotSidebarEntryWorkspaces(home: FolderWorkspace): {
+  ordered: Worktree[]
+  workspaces: Worktree[]
+  lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
+  activeLine: Worktree | undefined
+} {
   // Full-page Tasks/Activity views have no open workspace line, as in AttachedWorktreeCards.
   const activeWorktreeId = useAppStore((s) =>
     s.activeView === 'tasks' || s.activeView === 'activity'
@@ -115,6 +98,35 @@ export function BotSidebarEntry({
     const sleeping = new Set(sleepingIds.split('\n'))
     return ordered.filter((worktree) => !sleeping.has(worktree.id))
   }, [ordered, sleepingIds])
+  return { ordered, workspaces, lineageChildrenByParentIdentity, activeLine }
+}
+
+export function BotSidebarEntry({
+  bot,
+  home,
+  isActive,
+  onOpen,
+  drag,
+  beginRename = false,
+  onBeginRenameConsumed
+}: {
+  bot: Bot
+  home: FolderWorkspace
+  isActive: boolean
+  onOpen: () => void
+  drag?: BotSidebarEntryDrag
+  beginRename?: boolean
+  onBeginRenameConsumed?: () => void
+}): React.JSX.Element {
+  // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
+  const offline = useBotHostOffline(bot.hostId)
+  const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
+  const groupKey = getLineageGroupKey(folderWorkspaceKey(home.id))
+  const folded = useAppStore((s) => s.collapsedGroups.has(groupKey))
+  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
+  const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
+    useBotSidebarEntryWorkspaces(home)
   // The fold lists every worker; its counts are the viewer's own work alone.
   const statusWorkspaces = useBotStatusWorkers(bot, workspaces)
   const workspaceIds = useMemo(
@@ -194,14 +206,15 @@ export function BotSidebarEntry({
 
 /** An unfolded bot's chats with their workspaces; with no chats read, its workspaces flat.
  *  Nothing until the first read lands, so the workers never flash unfolded before their folded chats. */
-function BotSidebarList({
+export function BotSidebarList({
   bot,
   workspaces,
   allWorkspaces,
   lineageChildrenByParentIdentity,
   activeLine,
   onFoldBot,
-  onOpen
+  onOpen,
+  allowFold = true
 }: {
   bot: Bot
   workspaces: Worktree[]
@@ -209,8 +222,9 @@ function BotSidebarList({
   allWorkspaces: readonly Worktree[]
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   activeLine: Worktree | undefined
-  onFoldBot: () => void
+  onFoldBot?: () => void
   onOpen: () => void
+  allowFold?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const chatTree = useBotOwnChatTree(bot)
@@ -258,20 +272,31 @@ function BotSidebarList({
   return (
     <>
       {/* Names the lines as workspaces, so they don't read as the bot's chat threads; clicking folds them. */}
-      <button
-        type="button"
-        className="flex min-w-0 cursor-pointer items-center gap-1 self-start rounded-sm pt-0.5 pb-px pl-1 text-2xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        aria-expanded
-        onClick={onFoldBot}
-      >
-        <GitBranch className="size-2.5 shrink-0" />
-        <span className="truncate">
-          {t('bots.workspaces.heading', 'Workspaces · {{total}}', {
-            total: workspaces.length
-          })}
-        </span>
-        <ChevronDown className="size-2.5 shrink-0" />
-      </button>
+      {allowFold && onFoldBot ? (
+        <button
+          type="button"
+          className="flex min-w-0 cursor-pointer items-center gap-1 self-start rounded-sm pt-0.5 pb-px pl-1 text-2xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          aria-expanded
+          onClick={onFoldBot}
+        >
+          <GitBranch className="size-2.5 shrink-0" />
+          <span className="truncate">
+            {t('bots.workspaces.heading', 'Workspaces · {{total}}', {
+              total: workspaces.length
+            })}
+          </span>
+          <ChevronDown className="size-2.5 shrink-0" />
+        </button>
+      ) : (
+        <div className="flex min-w-0 items-center gap-1 pt-0.5 pb-px pl-1 text-2xs text-muted-foreground">
+          <GitBranch className="size-2.5 shrink-0" />
+          <span className="truncate">
+            {t('bots.workspaces.heading', 'Workspaces · {{total}}', {
+              total: workspaces.length
+            })}
+          </span>
+        </div>
+      )}
       <AttachedWorktreeCards
         roots={shown}
         lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}

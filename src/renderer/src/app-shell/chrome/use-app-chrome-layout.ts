@@ -6,7 +6,11 @@ import { canShowRightSidebarForView } from '@/components/right-sidebar/visibilit
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { resolveLeftTitlebarChromeLayout } from '@/app-shell/chrome/titlebar-left-chrome'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
-import { isSingleWorkspaceWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isBotWindow,
+  isSingleWorkspaceWindow,
+  isTabWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../../store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { selectActiveTerminalChromeState } from './active-terminal-chrome-selector'
@@ -25,6 +29,7 @@ export type AppChromeLayout = ReturnType<typeof useAppChromeLayout>
 /** Derive titlebar, tab-strip ownership and surface mount decisions from store state. */
 export function useAppChromeLayout() {
   const workspaceWindowMode = isSingleWorkspaceWindow()
+  const botWindowMode = isBotWindow()
   const activeView = useAppStore((s) => s.activeView)
   const savedSidebarOpen = useAppStore((s) => s.sidebarOpen)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
@@ -89,15 +94,19 @@ export function useAppChromeLayout() {
     !creationLayoutActive &&
     showSidebar &&
     sidebarOpen
+  // With the sidebar hidden, a bot window shows the slim workspace header instead of floating controls.
+  const showsSlimWorkspaceHeader =
+    (workspaceWindowMode && !isTabWindow()) || (botWindowMode && !sidebarOpen)
   // Creation retains sidebar chrome; workspaceChromeActive gates the workspace tabs.
-  const leftTitlebarChromeLayout = workspaceWindowMode
-    ? { shouldMount: false, isFloating: false }
-    : resolveLeftTitlebarChromeLayout({
-        workspaceChromeActive,
-        stackedSidebarOpen,
-        creationLayoutActive,
-        sidebarOpen
-      })
+  const leftTitlebarChromeLayout =
+    workspaceWindowMode || showsSlimWorkspaceHeader
+      ? { shouldMount: false, isFloating: false }
+      : resolveLeftTitlebarChromeLayout({
+          workspaceChromeActive,
+          stackedSidebarOpen,
+          creationLayoutActive,
+          sidebarOpen
+        })
 
   // Fit terminals before paint in the width-change frame to avoid transient wrong sizes.
   useLayoutEffect(() => {
@@ -126,6 +135,7 @@ export function useAppChromeLayout() {
     isFullScreen,
     settings?.showTitlebarAppName,
     showSidebar,
+    showsSlimWorkspaceHeader,
     leftTitlebarChromeLayout.isFloating,
     sidebarOpen
   ])
@@ -135,12 +145,14 @@ export function useAppChromeLayout() {
     activePendingCreationId,
     activeTabCanExpand,
     appRailVisible,
+    botWindowMode,
     // Tab strips start right of the rail, so they only reserve the header's overhang past it.
-    collapsedSidebarHeaderWidth: workspaceWindowMode
-      ? 0
-      : appRailVisible
-        ? Math.max(0, collapsedSidebarHeaderWidth - APP_RAIL_WIDTH)
-        : collapsedSidebarHeaderWidth,
+    collapsedSidebarHeaderWidth:
+      workspaceWindowMode || showsSlimWorkspaceHeader
+        ? 0
+        : appRailVisible
+          ? Math.max(0, collapsedSidebarHeaderWidth - APP_RAIL_WIDTH)
+          : collapsedSidebarHeaderWidth,
     creationLayoutActive,
     hasActiveWorktree,
     isFullScreen,
@@ -151,6 +163,7 @@ export function useAppChromeLayout() {
     rightSidebarTab,
     shouldMountTerminalWorkbench,
     showSidebar,
+    showsSlimWorkspaceHeader,
     // Keep the pending composer in the same viewport as the workspace it hands off to.
     showRightSidebarControls: canShowRightSidebarForView(activeView),
     showTitlebarAppName: settings?.showTitlebarAppName !== false,

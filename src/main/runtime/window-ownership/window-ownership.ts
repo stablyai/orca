@@ -116,13 +116,9 @@ export class WindowOwnershipService {
     this.state.setOnHasClaimsChanged(listener)
   }
 
-  hasSecondaryClaims(): boolean {
-    return this.state.hasSecondaryClaims()
-  }
+  hasSecondaryClaims = (): boolean => this.state.hasSecondaryClaims()
 
-  hasNonMainOwners(): boolean {
-    return this.state.hasNonMainOwners()
-  }
+  hasNonMainOwners = (): boolean => this.state.hasNonMainOwners()
 
   /** One Map.get; absent means the main window. */
   ownerOf = (ws: WorkspaceIdentity): string => this.state.applied.get(ws) ?? MAIN_WINDOW_KEY
@@ -130,9 +126,7 @@ export class WindowOwnershipService {
   /** What `windowKey` draws of a workspace: all, none, or some of its groups. */
   shareOf = (windowKey: string, ws: WorkspaceIdentity) => this.groups.shareOf(windowKey, ws)
 
-  isWindowClosing(windowKey: string): boolean {
-    return this.state.closingWindows.has(windowKey)
-  }
+  isWindowClosing = (windowKey: string): boolean => this.state.closingWindows.has(windowKey)
 
   waitForOwnershipSettled(): Promise<void> {
     return this.mutationQueue
