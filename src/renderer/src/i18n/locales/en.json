@@ -22655,8 +22655,11 @@
         "needsNewerOrca": "This request needs a newer version of Orca.",
         "denyAndSend": "Deny and send",
         "sendAndKeepPlanning": "Send and keep planning",
-        "declineWords": "Or tell {{agent}} what to do instead",
-        "declineWordsPlan": "Or tell {{agent}} what to change",
+        "declineWords": "Or tell {{agent}} what to do instead…",
+        "declineWordsPlan": "Or tell {{agent}} what to change…",
+        "cancelWords": "Cancel",
+        "cancelWordsLabel": "Cancel note",
+        "escKey": "Esc",
         "folderTrust": {
           "title": "Trust this folder?",
           "hint": "The agent asks before it can read, edit and run files in this folder.",

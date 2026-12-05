@@ -1,6 +1,6 @@
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useId, useRef } from 'react'
-import { ChevronDown, ShieldQuestion, X } from 'lucide-react'
+import { ShieldQuestion, X } from 'lucide-react'
 import { NativeChatApprovalDetail } from './NativeChatApprovalDetail'
 import { NativeChatApprovalOption } from './NativeChatApprovalOption'
 import { cn } from '@/lib/class-names'
@@ -25,7 +25,10 @@ import { useNativeChatApprovalQuietDetail } from './use-native-chat-approval-qui
 import { useApprovalCardFrameClasses } from './native-chat-approval-card-frame'
 import { useNativeChatDockRefit } from '../pane/dock/use-native-chat-dock-fit'
 import { NativeChatUrlTarget, openUrlRequestPage, urlOptionLabel } from './NativeChatUrlRequest'
-import { NativeChatApprovalDeclineField } from './NativeChatApprovalDeclineField'
+import {
+  NativeChatApprovalActions,
+  type NativeChatApprovalOptionLook
+} from './NativeChatApprovalActions'
 import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 
 export type NativeChatApprovalCardProps = {
@@ -57,7 +60,7 @@ export type NativeChatApprovalCardProps = {
   /** Shown as the title, with mention pills; `approval.title` stays its name for assistive tech. */
   titleContent?: React.ReactNode
   wrapOptions?: boolean
-  /** A reply field under the choices; its words go with the decline. */
+  /** A reply line in the card's footer beside the choices; its words go with the decline. */
   declineWords?: NativeChatApprovalDeclineWords
 }
 
@@ -129,6 +132,38 @@ export function NativeChatApprovalCard({
   ])
   const escape = onCancel ?? (isSubmitting ? undefined : onCollapse)
   const frame = useApprovalCardFrameClasses({ stacked, joined, quiet })
+
+  const renderOption = (
+    opt: ChatApproval['options'][number],
+    i: number,
+    look: NativeChatApprovalOptionLook
+  ): React.JSX.Element => {
+    const opensUrl = url !== null && opt.send === URL_APPROVAL_OPEN_OPTION_ID
+    const sendsWords = withWords !== undefined && opt.send === withWords.optionId
+    return (
+      <NativeChatApprovalOption
+        key={`${opt.label}-${i}`}
+        label={sendsWords ? withWords.sendLabel : urlOptionLabel(t, url, opt)}
+        primary={look.primary}
+        ghost={look.ghost}
+        enterHint={declineWords !== undefined && look.primary}
+        describedBy={hasContext ? contentId : undefined}
+        quiet={quiet}
+        disabled={newerSubject || isSubmitting || (opensUrl && readApprovalUrl(url) === null)}
+        sending={isSubmitting && opt.send === submittingOption}
+        onClick={() => {
+          if (sendsWords) {
+            withWords.onSend()
+            return
+          }
+          if (opensUrl) {
+            openUrlRequestPage(url)
+          }
+          onChoose(opt.send)
+        }}
+      />
+    )
+  }
 
   return (
     <SecuritySurface>
@@ -354,71 +389,22 @@ export function NativeChatApprovalCard({
                   ) : null}
                 </div>
               ) : null}
-              <div
-                data-native-chat-approval-actions="true"
-                data-native-chat-dock-pinned={stacked ? undefined : ''}
-                className={cn(
-                  'flex shrink-0 flex-wrap',
-                  quiet ? 'gap-1.5 pl-5' : 'gap-2',
-                  wrapOptions && '[&>button]:h-auto [&>button]:min-h-6 [&>button]:py-1'
-                )}
-              >
-                {approval.options.map((opt, i) => {
-                  const opensUrl = url !== null && opt.send === URL_APPROVAL_OPEN_OPTION_ID
-                  const sendsWords = withWords !== undefined && opt.send === withWords.optionId
-                  return (
-                    <NativeChatApprovalOption
-                      key={`${opt.label}-${i}`}
-                      label={sendsWords ? withWords.sendLabel : urlOptionLabel(t, url, opt)}
-                      primary={withWords ? sendsWords : i === 0 && !approval.neutralOptions}
-                      describedBy={hasContext ? contentId : undefined}
-                      urlRequest={url !== null}
-                      quiet={quiet}
-                      disabled={
-                        newerSubject || isSubmitting || (opensUrl && readApprovalUrl(url) === null)
-                      }
-                      sending={isSubmitting && opt.send === submittingOption}
-                      onClick={() => {
-                        if (sendsWords) {
-                          withWords.onSend()
-                          return
-                        }
-                        if (opensUrl) {
-                          openUrlRequestPage(url)
-                        }
-                        onChoose(opt.send)
-                      }}
-                    />
-                  )
-                })}
-                {approval.options.length === 0 && onOpenTerminal ? (
-                  <button
-                    type="button"
-                    onClick={onOpenTerminal}
-                    className={cn(
-                      'rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      quiet ? 'h-6 px-2.5 text-xs font-medium' : 'px-4 py-1.5 text-sm font-semibold'
-                    )}
-                  >
-                    {t('components.native-chat.question.openTerminal', 'Answer in terminal')}
-                  </button>
-                ) : null}
-                {showsQuietDetailToggle ? (
-                  <button
-                    type="button"
-                    aria-expanded={quietDetailOpen}
-                    onClick={() => setQuietDetailOpen(!quietDetailOpen)}
-                    className="inline-flex h-6 items-center gap-0.5 rounded-md px-1.5 text-xs font-medium text-chat-foreground-faint transition-colors hover:bg-chat-foreground/5 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {t('components.native-chat.notices.details', 'Details')}
-                    <ChevronDown
-                      className={cn('size-3.5', quietDetailOpen && 'rotate-180')}
-                      aria-hidden
-                    />
-                  </button>
-                ) : null}
-              </div>
-              {declineWords && <NativeChatApprovalDeclineField {...declineWords} quiet={quiet} />}
+              <NativeChatApprovalActions
+                approval={approval}
+                url={url}
+                declineWords={declineWords}
+                quiet={quiet}
+                joined={joined}
+                stacked={stacked}
+                wrapOptions={wrapOptions}
+                renderOption={renderOption}
+                onOpenTerminal={onOpenTerminal}
+                details={
+                  showsQuietDetailToggle
+                    ? { open: quietDetailOpen, setOpen: setQuietDetailOpen }
+                    : null
+                }
+              />
             </div>
           </div>
         </div>

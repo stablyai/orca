@@ -65,12 +65,12 @@ export function useNativeChatApprovalDeclineWords(
     placeholder: plan
       ? t(
           'components.native-chat.approval.declineWordsPlan',
-          'Or tell {{agent}} what to change',
+          'Or tell {{agent}} what to change…',
           agent
         )
       : t(
           'components.native-chat.approval.declineWords',
-          'Or tell {{agent}} what to do instead',
+          'Or tell {{agent}} what to do instead…',
           agent
         ),
     onSend: () => {

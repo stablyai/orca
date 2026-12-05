@@ -127,34 +127,29 @@ function MobileNativeChatPermissionImpl({
         contentContainerStyle={styles.answers}
         onContentSizeChange={answersFloor.onAnswersSize}
         nestedScrollEnabled
-        // The reply field's Send works on the first tap with the keyboard up.
-        keyboardShouldPersistTaps="handled"
       >
-        {permission.options.length > 0 || onAnswerInTerminal ? (
+        {decline.hint}
+        {!decline.typed && (permission.options.length > 0 || onAnswerInTerminal) ? (
           <ListGroup style={askStyles.group}>
             {permission.options.map((option) => {
               const opensUrl =
                 url !== null &&
                 structuredApprovalOptionId(option.send) === URL_APPROVAL_OPEN_OPTION_ID
-              const sendsWords = decline.sends(option.send)
-              const label = sendsWords ? decline.sendLabel : optionLabel(option)
               return (
                 <MobilePendingButton
                   key={`${option.send}:${option.label}`}
-                  label={label}
+                  label={optionLabel(option)}
                   style={askStyles.row}
                   contentStyle={askStyles.rowBody}
                   spinnerColor={colors.textPrimary}
                   pending={pending === option.send}
                   disabled={submitting || newerSubject || (opensUrl && !canOpenUrlRequestPage(url))}
-                  onPress={() =>
-                    sendsWords ? decline.send(option.send) : respond(option, opensUrl)
-                  }
+                  onPress={() => respond(option, opensUrl)}
                 >
                   <Text
                     style={[askStyles.rowTitle, option.declines && askStyles.rowTitleDestructive]}
                   >
-                    {label}
+                    {optionLabel(option)}
                   </Text>
                 </MobilePendingButton>
               )
@@ -173,27 +168,29 @@ function MobileNativeChatPermissionImpl({
             ) : null}
           </ListGroup>
         ) : null}
-        {decline.field}
       </ScrollView>
-      {onCollapse || cancel || notice ? (
+      {(!decline.typed && (onCollapse || cancel)) || notice ? (
         <View style={[askStyles.footer, styles.footer]}>
-          <MobileNativeChatPromptCardNotNow
-            // Folding writes nothing; a card that can't fold offers its cancel, which stops the turn.
-            onFold={onCollapse}
-            onCancel={cancel}
-            cancelStops
-            pending={pending === CANCEL}
-            disabled={submitting}
-          />
+          {decline.typed ? null : (
+            <MobileNativeChatPromptCardNotNow
+              // Folding writes nothing; a card that can't fold offers its cancel, which stops the turn.
+              onFold={onCollapse}
+              onCancel={cancel}
+              cancelStops
+              pending={pending === CANCEL}
+              disabled={submitting}
+            />
+          )}
           {notice ? (
             <Text style={askStyles.notice} accessibilityRole="alert">
               {notice}
             </Text>
           ) : null}
         </View>
-      ) : (
+      ) : decline.line ? null : (
         <View style={styles.bottomPad} />
       )}
+      {decline.line}
     </View>
   )
 }

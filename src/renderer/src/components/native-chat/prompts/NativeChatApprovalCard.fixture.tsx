@@ -141,23 +141,36 @@ const bashApproval = {
   ]
 }
 
-const replyWords = (value: string) => ({
+const planApproval = {
+  title: 'Review proposed plan',
+  subject: {
+    kind: 'plan' as const,
+    text: '## Plan\n\n1. Add a `greeting.txt` with "hello".\n2. Print it with `cat`.'
+  },
+  options: [
+    { label: 'Approve plan', send: 'allow' },
+    { label: 'Keep planning', send: 'deny', declines: true as const }
+  ]
+}
+
+const replyWords = (value: string, plan = false) => ({
   optionId: 'deny',
   value,
   disabled: false,
   onChange: () => {},
   onSend: () => {},
-  sendLabel: 'Deny and send',
-  placeholder: 'Or tell Claude what to do instead'
+  sendLabel: plan ? 'Send and keep planning' : 'Deny and send',
+  placeholder: plan ? 'Or tell Claude what to change…' : 'Or tell Claude what to do instead…'
 })
 
-/** The reply field under a tool approval, empty and with words typed. */
+/** The reply line in a tool approval's footer, empty and with words typed. */
 export const replyField = defineFixture({
   width: 720,
   render: () => (
     <NativeChatApprovalCard
       approval={bashApproval}
       onChoose={() => {}}
+      onCancel={() => {}}
       declineWords={replyWords('')}
     />
   )
@@ -169,7 +182,36 @@ export const replyTyped = defineFixture({
     <NativeChatApprovalCard
       approval={bashApproval}
       onChoose={() => {}}
+      onCancel={() => {}}
       declineWords={replyWords('keep the file, just print its size')}
+    />
+  )
+})
+
+export const replyNarrow = defineFixture({ ...replyField, width: 360 })
+
+export const replyNarrowTyped = defineFixture({ ...replyTyped, width: 360 })
+
+export const planReply = defineFixture({
+  width: 720,
+  render: () => (
+    <NativeChatApprovalCard
+      approval={planApproval}
+      onChoose={() => {}}
+      onCancel={() => {}}
+      declineWords={replyWords('', true)}
+    />
+  )
+})
+
+export const planReplyTyped = defineFixture({
+  width: 720,
+  render: () => (
+    <NativeChatApprovalCard
+      approval={planApproval}
+      onChoose={() => {}}
+      onCancel={() => {}}
+      declineWords={replyWords('make the new line say "goodbye"', true)}
     />
   )
 })
