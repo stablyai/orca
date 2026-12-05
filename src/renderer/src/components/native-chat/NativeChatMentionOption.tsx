@@ -11,6 +11,8 @@ import {
   nativeChatMentionValue,
   type NativeChatRoomMention
 } from './composer/native-chat-composer-types'
+import type { NativeChatMentionChat } from './native-chat-mention-chats'
+import type { NativeChatChatNameMatch } from './composer/pickers/native-chat-mention-chat-search'
 
 function Highlighted({
   text,
@@ -41,6 +43,30 @@ function Highlighted({
   }
   parts.push(text.slice(at))
   return <>{parts}</>
+}
+
+/** One `@` menu row for a bot's chat found by its name: the bot's picture, then "Bot › Chat". */
+export function NativeChatChatNameOption({
+  match,
+  icon
+}: {
+  match: NativeChatChatNameMatch<NativeChatMentionChat>
+  icon: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <>
+      {icon}
+      <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+        <span className="min-w-0 truncate">
+          <span className="text-muted-foreground">{match.botName} › </span>
+          <Highlighted text={match.chat.title} hits={match.hits} />
+        </span>
+        {match.chat.time ? (
+          <span className="ml-auto shrink-0 text-2xs text-muted-foreground">{match.chat.time}</span>
+        ) : null}
+      </span>
+    </>
+  )
 }
 
 /** One `@` menu row: a room member (a bot) by name, or else a workspace file or folder. A paused
@@ -145,8 +171,13 @@ export function NativeChatUnavailableMentions({
 /** A row's hover title: its full name, and what it is for, which the row itself leaves out. */
 export function nativeChatMentionTitle(
   value: string,
-  mentions: readonly NativeChatRoomMention[] | undefined
+  mentions: readonly NativeChatRoomMention[] | undefined,
+  chats?: readonly NativeChatChatNameMatch<NativeChatMentionChat>[]
 ): string {
+  const chat = chats?.find((match) => match.value === value)
+  if (chat) {
+    return `${chat.botName} › ${chat.chat.title}`
+  }
   const member = mentions?.find((mention) => nativeChatMentionValue(mention) === value)
   return member?.detail ? `${member.name} — ${member.detail}` : (member?.name ?? value)
 }
@@ -186,10 +217,22 @@ export function nativeChatMentionAnnouncement(
   bots: number,
   fileCount: number,
   statusText: string | null,
-  pending: boolean
+  pending: boolean,
+  chats = 0
 ): string {
+  const chatText =
+    chats > 0
+      ? translate('components.native-chat.composer.chatCount', '{{count}} chats', {
+          count: chats,
+          defaultValue_one: '{{count}} chat'
+        })
+      : null
   return withFiles !== undefined
-    ? [nativeChatMentionCountText(bots, withFiles ? fileCount : null), pending ? statusText : null]
+    ? [
+        nativeChatMentionCountText(bots, withFiles ? fileCount : null),
+        chatText,
+        pending ? statusText : null
+      ]
         .filter(Boolean)
         .join('. ')
     : (statusText ?? '')
@@ -198,7 +241,8 @@ export function nativeChatMentionAnnouncement(
 export function groupNativeChatMentionValues(
   files: readonly string[],
   mentions: readonly NativeChatRoomMention[] | undefined,
-  agents: readonly NativeChatRoomMention[] | undefined
+  agents: readonly NativeChatRoomMention[] | undefined,
+  chats?: readonly NativeChatChatNameMatch<NativeChatMentionChat>[]
 ) {
   const botValues = new Set(mentions?.map(nativeChatMentionValue))
   const agentValues = new Set(agents?.map(nativeChatMentionValue))
@@ -209,5 +253,8 @@ export function groupNativeChatMentionValues(
   const bots = leading(0, (value) => botValues.has(value))
   const agentCount = leading(bots, (value) => agentValues.has(value))
   const listed = bots + agentCount
-  return { bots, agentCount, listed }
+  // Chats found by their name come after the bots and agents, before the files.
+  const chatValues = new Set(chats?.map((chat) => chat.value))
+  const chatCount = leading(listed, (value) => chatValues.has(value))
+  return { bots, agentCount, listed, chatCount }
 }
