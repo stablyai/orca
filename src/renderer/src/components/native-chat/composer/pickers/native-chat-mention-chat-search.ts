@@ -72,3 +72,10 @@ export function nativeChatMentionKeepsQuery<Chat extends { id: string; title: st
   }
   return nativeChatChatNameMatches(chats, query).length > 0
 }
+
+/** Whether the caret ends an `@` word (up to 64 characters, spaces included) on its line, whether or
+ *  not a name matches it yet. */
+export function nativeChatTypesMention(draft: string, caret: number): boolean {
+  const line = draft.slice(draft.lastIndexOf('\n', caret - 1) + 1, caret)
+  return /(?:^|\s)@[^\s@][^@]{0,63}$/.test(line)
+}

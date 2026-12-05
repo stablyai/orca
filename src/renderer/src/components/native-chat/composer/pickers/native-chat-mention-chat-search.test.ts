@@ -3,6 +3,7 @@ import { rankNativeChatRoomMembers } from '../../../../../../shared/native-chat/
 import {
   nativeChatChatNameMatches,
   nativeChatMentionKeepsQuery,
+  nativeChatTypesMention,
   nativeChatNamedChatValue
 } from './native-chat-mention-chat-search'
 
@@ -94,6 +95,22 @@ describe('nativeChatMentionKeepsQuery', () => {
     expect(keeps('Support ', triage)).toBe(false)
     expect(keeps('Map tiles ')).toBe(false)
     expect(keeps('support tri', triage)).toBe(true)
+  })
+})
+
+describe('nativeChatTypesMention', () => {
+  const at = (draft: string) => nativeChatTypesMention(draft, draft.length)
+
+  it('sees an `@` word with spaces before any name matches it', () => {
+    expect(at('ask @routine j')).toBe(true)
+    expect(at('@rou')).toBe(true)
+  })
+
+  it('ignores an e-mail address, a bare `@`, an earlier line, and a long run of text', () => {
+    expect(at('mail a@b.c')).toBe(false)
+    expect(at('ask @')).toBe(false)
+    expect(at('@routine\nnext line')).toBe(false)
+    expect(at(`@${'x'.repeat(80)}`)).toBe(false)
   })
 })
 

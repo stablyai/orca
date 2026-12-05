@@ -35,7 +35,8 @@ import { nativeChatMentionChatOptions } from './composer/pickers/NativeChatMenti
 import type { NativeChatMentionToken } from './composer/editor/native-chat-composer-input'
 import {
   nativeChatChatNameMatches,
-  nativeChatMentionKeepsQuery
+  nativeChatMentionKeepsQuery,
+  nativeChatTypesMention
 } from './composer/pickers/native-chat-mention-chat-search'
 
 const memberOf = (room: NativeChatComposerRoom | undefined, value: string) =>
@@ -127,8 +128,8 @@ export function useNativeChatComposerMentions(
   // A query also finds a bot's chat by its name, listed after the bots.
   const searchChats = drillPicker?.search
   const chatQuery = drill.open === null && query?.trim() ? query : null
-  // Chat names are read from a bare `@` on, so a space typed later can keep a chat name's query open.
-  const findsChats = drill.open === null && query !== null
+  // Chat names are read while an `@` word is typed, so its spaced query can match one once they load.
+  const findsChats = drill.open === null && (query !== null || nativeChatTypesMention(draft, caret))
   useEffect(() => {
     if (!searchChats || !findsChats) {
       return
