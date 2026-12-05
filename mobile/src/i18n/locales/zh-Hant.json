@@ -941,7 +941,11 @@
       "failed": "{{agent}} 無法從此聊天建立分支。{{detail}}",
       "mark": "分支 ·",
       "markedName": "{{mark}} {{name}}",
-      "accessibleName": "分支：{{name}}"
+      "accessibleName": "分支：{{name}}",
+      "sheet": {
+        "name": "聊天名稱",
+        "nameDefault": "{{name}}（分支）"
+      }
     },
     "selectionQuote": {
       "action": "引用",

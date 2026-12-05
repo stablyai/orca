@@ -986,7 +986,11 @@
       "failed": "{{agent}} não conseguiu ramificar este chat. {{detail}}",
       "mark": "Fork ·",
       "markedName": "{{mark}} {{name}}",
-      "accessibleName": "Fork: {{name}}"
+      "accessibleName": "Fork: {{name}}",
+      "sheet": {
+        "name": "Nome do chat",
+        "nameDefault": "{{name}} (Fork)"
+      }
     },
     "selectionQuote": {
       "action": "Citar",

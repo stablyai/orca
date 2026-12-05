@@ -1,11 +1,13 @@
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import type { NativeChatMessageSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
 import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import {
   AGENT_SESSION_CREATE_FORK_RUNTIME_CAPABILITY,
-  AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY
+  AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CREATE_FORK_WORKTREE_RUNTIME_CAPABILITY
 } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   agentSessionContextFloorSequence,
@@ -25,7 +27,6 @@ import {
   nativeChatForkInventory,
   nativeChatForkRequiresInheritedOriginal,
   nativeChatForkSupport,
-  nativeChatLatestForkItemId,
   type NativeChatForkSupport
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-fork-offer'
 import {
@@ -35,6 +36,10 @@ import {
   type NativeChatSideChatRequest
 } from '@/components/native-chat/messages/actions/native-chat-fork-launch'
 import type { NativeChatStructuredViewProps } from '@/components/native-chat/native-chat-view-types'
+import type { NativeChatForkWindowPreset } from './fork-window/native-chat-fork-window-choices'
+import { nativeChatForkPoint, nativeChatUserForkPoint } from './native-chat-fork-point'
+import { useNativeChatWorktreeForkDialog } from './use-native-chat-worktree-fork-dialog'
+import { captureStructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
 import { beginNativeChatSideChatPlacement } from '@/components/native-chat/messages/actions/native-chat-side-chat-placement'
 import {
   useNativeChatSideChat,
@@ -43,20 +48,51 @@ import {
 
 /** What an offered row's button needs; the same object while support and pending hold. */
 export type NativeChatForkRowAction = {
-  support: Exclude<NativeChatForkSupport, { kind: 'none' }>
+  /** `none`: the agent can't copy the chat, so Fork opens the window for a recap only. */
+  support: NativeChatForkSupport
   /** The row whose fork is opening; every fork action in the chat waits for it. */
   pendingItemId: string | null
   /** Undefined when nothing started: a fork is already opening, or the chat has no workspace. */
   request: (
     throughItemId: string,
-    side?: NativeChatSideChatRequest
+    side?: NativeChatSideChatRequest,
+    destination?: NativeChatForkDestination,
+    draft?: string,
+    /** The fork's name; absent, it keeps the name its host gives it. */
+    name?: string
   ) => Promise<NativeChatForkOutcome | undefined>
+  /** Opens the Fork window with a menu item's starting choices. */
+  openWorktreeFork?: (
+    throughItemId: string,
+    mode?: NativeChatForkWindowPreset,
+    draft?: string
+  ) => void
+  /** The host can fork into a new worktree, so menus offer it as a preset. */
+  worktreeForkOffered?: boolean
+  /** False where a fork cannot be handed a task to start in the background (terminal chats). */
+  subagentOffered?: boolean
+  /** The response a fork from one of your messages copies through: the last one before it. */
+  forkPointBefore?: (messageItemId: string) => string | undefined
+}
+
+/** Another worktree the fork opens in, instead of beside its source. */
+export type NativeChatForkDestination = { worktreeId: string }
+
+/** The response a fork into a new worktree copies through, while its dialog is open. */
+export type NativeChatWorktreeForkDialog = {
+  throughItemId: string
+  mode: NativeChatForkWindowPreset
+  /** Your message, left unsent in the fork's composer. */
+  draft?: string
+  close: () => void
 }
 
 /** What `/fork` did: opened a fork, waited on one already opening, or found no response to copy. */
 export type NativeChatForkLatestOutcome = 'started' | 'pending' | 'none'
 
 export type NativeChatForkSurface = NativeChatForkRowAction & {
+  /** Overrides which rows offer Fork, for chats without a session journal (terminal chats). */
+  offersRow?: (slot: NativeChatMessageSlot) => boolean
   contextFloorSequence: number
   forkableItemIds: ReadonlySet<string>
   inheritedThroughSequence?: number
@@ -67,9 +103,12 @@ export type NativeChatForkSurface = NativeChatForkRowAction & {
 /** The rows' surface plus `/fork`: the same request, through the newest response still in context. */
 export type NativeChatPaneFork = NativeChatForkSurface & {
   forkLatest: () => NativeChatForkLatestOutcome
+  /** Opens the Fork window from the newest response still in context; false when there is none. */
+  openWorktreeForkLatest?: (mode?: NativeChatForkWindowPreset) => boolean
+  worktreeForkDialog: NativeChatWorktreeForkDialog | null
 }
 
-/** The chat's "Fork from this response"; undefined where its agent or host can't fork. */
+/** The chat's "Fork from this response"; recap-only where its agent or host can't copy the chat. */
 export function useNativeChatFork(input: {
   sessionId: string
   tabId: string
@@ -93,12 +132,15 @@ export function useNativeChatFork(input: {
     AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY,
     true
   )
+  const worktreeHost = useStructuredAgentSessionHostCapabilityState(
+    input.target,
+    AGENT_SESSION_CREATE_FORK_WORKTREE_RUNTIME_CAPABILITY
+  )
   const registered = useHostStructuredAgent(input.target, input.agent)
-  const support = nativeChatForkSupport(
-    host,
-    registered,
-    input.sessionForkSupport,
-    inheritedOriginalHost
+  // Kept while its inputs hold, so the rows' action stays the same object.
+  const support = useMemo(
+    () => nativeChatForkSupport(host, registered, input.sessionForkSupport, inheritedOriginalHost),
+    [host, registered, input.sessionForkSupport, inheritedOriginalHost]
   )
   const latest = useRef({ ...input, support })
   useLayoutEffect(() => {
@@ -111,22 +153,20 @@ export function useNativeChatFork(input: {
     'fork-pending',
     null
   )
-  const request = useCallback(
-    (
-      throughItemId: string,
-      side?: NativeChatSideChatRequest
-    ): Promise<NativeChatForkOutcome | undefined> => {
+  const request = useCallback<NativeChatForkRowAction['request']>(
+    (throughItemId, side, destination, draft, name) => {
       const { agent, sessionId, tabId, target, worktreeId } = latest.current
       if (inFlight.current || readPending() !== null || !worktreeId || !isTuiAgent(agent)) {
         return Promise.resolve(undefined)
       }
       inFlight.current = true
       setPendingItemId(throughItemId)
-      const placement = side ? beginNativeChatSideChatPlacement(worktreeId, tabId) : undefined
+      const placement =
+        side && !destination ? beginNativeChatSideChatPlacement(worktreeId, tabId) : undefined
       let outcome: NativeChatForkOutcome = {}
       return launchNativeChatFork({
         agent,
-        worktreeId,
+        worktreeId: destination?.worktreeId ?? worktreeId,
         target,
         forkFrom: { sessionId, throughItemId },
         forkRequiresInheritedOriginal:
@@ -141,8 +181,12 @@ export function useNativeChatFork(input: {
                 }
               )
             : undefined,
-        surfaceAddress: nativeChatForkSurfaceAddress(worktreeId, tabId),
-        ...(side ? { side } : {})
+        surfaceAddress: destination
+          ? captureStructuredLaunchSurfaceAddress(destination.worktreeId)
+          : nativeChatForkSurfaceAddress(worktreeId, tabId),
+        ...(side ? { side } : {}),
+        ...(draft ? { draft } : {}),
+        ...(name ? { name } : {})
       })
         .then((launched) => (outcome = launched))
         .finally(() => {
@@ -179,38 +223,40 @@ export function useNativeChatFork(input: {
   useLayoutEffect(() => {
     forkableRef.current = forkableItemIds
   }, [forkableItemIds])
+  const latestForkItemId = useCallback(() => nativeChatForkPoint(latest.current), [])
+  const forkPointBefore = useCallback(
+    (messageItemId: string): string | undefined =>
+      nativeChatUserForkPoint(latest.current, messageItemId),
+    []
+  )
   const forkLatest = useCallback((): NativeChatForkLatestOutcome => {
     if (inFlight.current || readPending() !== null) {
       return 'pending'
     }
-    const { items, contextFloor, epoch } = latest.current
-    const throughItemId = nativeChatLatestForkItemId(items, {
-      contextFloorSequence: Math.max(
-        latestAgentSessionContextClearSequence(items),
-        agentSessionContextFloorSequence(contextFloor, epoch)
-      ),
-      forkableItemIds: nativeChatForkInventory(items).forkableItemIds
-    })
+    const throughItemId = latestForkItemId()
     if (!throughItemId) {
       return 'none'
     }
     request(throughItemId)
     return 'started'
-  }, [readPending, request])
-  const supportKind = support.kind
-  const fork = support.kind === 'known' ? support.fork : undefined
-  const inheritedOriginal = support.kind === 'known' && support.inheritedOriginal === true
+  }, [latestForkItemId, readPending, request])
+  const worktreeForkOffered = worktreeHost === 'supported'
+  const { openWorktreeFork, openWorktreeForkLatest, worktreeForkDialog } =
+    useNativeChatWorktreeForkDialog(inFlight, latestForkItemId)
   const rowAction = useMemo<NativeChatForkRowAction>(
     () => ({
-      support: fork ? { kind: 'known', fork, inheritedOriginal } : { kind: 'unknown' },
+      support,
       pendingItemId,
-      request
+      request,
+      forkPointBefore,
+      openWorktreeFork,
+      worktreeForkOffered
     }),
-    [fork, inheritedOriginal, pendingItemId, request]
+    [forkPointBefore, openWorktreeFork, pendingItemId, request, support, worktreeForkOffered]
   )
   return useMemo(
     () =>
-      supportKind === 'none' || !input.worktreeId || !isTuiAgent(input.agent)
+      !input.worktreeId || !isTuiAgent(input.agent)
         ? undefined
         : {
             ...rowAction,
@@ -218,7 +264,9 @@ export function useNativeChatFork(input: {
             forkableItemIds,
             inheritedThroughSequence,
             rowAction,
-            forkLatest
+            forkLatest,
+            openWorktreeForkLatest,
+            worktreeForkDialog
           },
     [
       contextFloorSequence,
@@ -228,7 +276,8 @@ export function useNativeChatFork(input: {
       input.agent,
       input.worktreeId,
       rowAction,
-      supportKind
+      openWorktreeForkLatest,
+      worktreeForkDialog
     ]
   )
 }

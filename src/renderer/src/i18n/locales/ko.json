@@ -21885,7 +21885,11 @@
         "markedName": "{{mark}} {{name}}",
         "accessibleName": "분기: {{name}}",
         "sourceTooltip": "{{name}}에서 분기",
-        "unknownSourceTooltip": "다른 채팅에서 분기"
+        "unknownSourceTooltip": "다른 채팅에서 분기",
+        "window": {
+          "chatNameLabel": "채팅 이름",
+          "chatNameDefault": "{{name}} (분기)"
+        }
       },
       "importPlan": {
         "comes": "가져옴",

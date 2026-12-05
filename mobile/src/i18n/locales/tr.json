@@ -898,7 +898,11 @@
       "failed": "{{agent}} bu sohbeti çatallayamadı. {{detail}}",
       "mark": "Çatal ·",
       "markedName": "{{mark}} {{name}}",
-      "accessibleName": "Çatal: {{name}}"
+      "accessibleName": "Çatal: {{name}}",
+      "sheet": {
+        "name": "Sohbet adı",
+        "nameDefault": "{{name}} (Çatal)"
+      }
     },
     "selectionQuote": {
       "action": "Alıntıla",

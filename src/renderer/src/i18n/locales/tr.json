@@ -22612,6 +22612,10 @@
         "accessibleName": "Çatal: {{name}}",
         "sourceTooltip": "{{name}} sohbetinin çatalı",
         "unknownSourceTooltip": "Başka bir sohbetin çatalı",
+        "window": {
+          "chatNameLabel": "Sohbet adı",
+          "chatNameDefault": "{{name}} (Çatal)"
+        },
         "commandDescription": "Bu sohbeti en son yanıtından çatalla",
         "commandNothing": "Henüz çatallanacak bir yanıt yok.",
         "commandTakesNoText": "/fork komutunu tek başına gönderin, ardından yeni sohbete yazın."
