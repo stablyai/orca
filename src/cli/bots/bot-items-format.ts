@@ -23,6 +23,8 @@ export type BotItemWriteView = {
   created?: boolean
   unchanged?: boolean
   advice?: { codes: string[]; tip: string }
+  /** One line from the host, e.g. a Waiting item nothing linked will wake. */
+  warning?: string
 }
 
 export type BotItemListView = {
@@ -76,6 +78,9 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
   ]
   if (view.advice) {
     lines.push(view.advice.tip)
+  }
+  if (view.warning) {
+    lines.push(view.warning)
   }
   return lines.join('\n')
 }

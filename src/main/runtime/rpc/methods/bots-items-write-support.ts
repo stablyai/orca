@@ -33,6 +33,8 @@ export type BotItemWriteResult = {
   unchanged?: boolean
   /** A Needs you ask that may be hard to read: why, and one tip for the bot. */
   advice?: BotItemAskAdvice
+  /** One line for the bot: set Waiting with nothing linked that will wake it. */
+  warning?: string
 }
 
 /** Stops a write when the caller is not a bot chat, before any store work. The writer is the session

@@ -1,6 +1,6 @@
 // Reads a bot's live work for any of its turns: open items and the work record, cached for a few
 // seconds per bot, since the work record checks each worker it lists.
-import type { BotItem } from '../../shared/bots/bot-items'
+import { BOT_ITEM_WAITING_IDLE_MS, type BotItem } from '../../shared/bots/bot-items'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from './bot-active-work'
@@ -8,7 +8,8 @@ import type { BotItemRecord } from './bot-items-schema'
 import { type BotItemAccess, botItemListScope } from './bot-item-access'
 
 const FRESH_MS = 15_000
-/** Items in progress or waiting read, newest first; the block shows at most 12 rows anyway. */
+/** Items in progress or waiting read, newest first (and Waiting ones idle a day, again); the block
+ *  shows at most 12 rows anyway. */
 const WORKING_READ = 12
 /** Needs you items are read whole, a page at a time, so the oldest ask is never the one cut. */
 const PAGE = 100
@@ -57,20 +58,31 @@ export function createBotActiveWorkReader() {
         })
         needsYou.push(...page.items)
       }
-      const [working, waiting, workers] = await Promise.all([
+      const [working, waiting, waitingIdle, workers] = await Promise.all([
         reads.items('working', WORKING_READ),
         reads.items('waiting', WORKING_READ),
+        // Waiting items untouched for a day, which the newest-first read leaves out once a bot has
+        // more than it reads, so the idle note still finds them.
+        reads.items('waiting', WORKING_READ, {
+          at: startedAt - BOT_ITEM_WAITING_IDLE_MS,
+          number: Number.MAX_SAFE_INTEGER
+        }),
         reads.workers()
       ])
-      const items = await reads.views([...needsYou, ...working.items, ...waiting.items])
+      const newest = new Set(waiting.items.map(({ number }) => number))
+      const waitingItems = [
+        ...waiting.items,
+        ...waitingIdle.items.filter(({ number }) => !newest.has(number))
+      ]
+      const items = await reads.views([...needsYou, ...working.items, ...waitingItems])
       return botActiveWorkSection(items, workers, {
         // Items the reads left out still count toward "N more".
         unread:
           Math.max(0, (working.counts.working ?? 0) - working.items.length) +
-          Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
+          Math.max(0, (waiting.counts.waiting ?? 0) - waitingItems.length) +
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         now: startedAt,
-        workingItemNumbers: new Set(working.items.map(({ number }) => number))
+        lookItemNumbers: new Set([...working.items, ...waitingItems].map(({ number }) => number))
       })
     })()
     const entry: Cached = { at: startedAt, section, pending: true }

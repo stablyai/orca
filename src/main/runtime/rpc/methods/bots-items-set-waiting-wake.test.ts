@@ -1,0 +1,85 @@
+import { describe, expect, it, vi } from 'vitest'
+import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
+import type { BotItemLinkView } from '../../../../shared/bots/bot-items'
+import { BotItemsStore } from '../../../bots/bot-items-store'
+import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
+import type * as WriteSupport from './bots-items-write-support'
+
+const BOT = { kind: 'bot', botId: 'bot', chatId: 'home' } as const
+const shown = vi.hoisted(() => ({ links: [] as BotItemLinkView[] }))
+
+vi.mock('./bots-items-write-support', async (actual) => ({
+  ...(await actual<typeof WriteSupport>()),
+  writerOf: () => ({ bot: { id: BOT.botId }, actor: BOT, sessionId: 'home', source: {} }),
+  writeResult: async () => ({
+    item: makeTestBotItem(1, { status: 'waiting', links: shown.links }),
+    eventId: 'e2'
+  })
+}))
+
+describe('bots.items.set --status waiting', () => {
+  async function setWaiting(links: BotItemLinkView[]) {
+    shown.links = links
+    const store = BotItemsStore.open(':memory:')
+    store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Ship it',
+        status: 'working',
+        links: []
+      },
+      BOT
+    )
+    const set = BOT_ITEMS_WRITE_METHODS.find((method) => method.name === 'bots.items.set')!
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these runtime fields.
+    const context = {
+      runtime: {
+        botItems: {
+          store: () => ({
+            byNumber: async (n: number) => store.byNumber(n),
+            get: async (id: string) => store.get(id),
+            set: async (...args: Parameters<BotItemsStore['set']>) => store.set(...args)
+          })
+        }
+      }
+    } as unknown as Parameters<typeof set.handler>[1]
+    const result = await set.handler({ item: '1', status: 'waiting', note: 'CI' }, context)
+    store.dispose()
+    return result as { warning?: string }
+  }
+
+  it('still sets Waiting, and warns once when nothing linked will wake the bot', async () => {
+    const result = await setWaiting([])
+    expect(result.warning).toMatch(/^Warning: nothing linked will wake you for this item\./)
+    expect(result.warning).toContain('bot item link 1 automation:<id>')
+    expect(result.warning).not.toContain('\n')
+  })
+
+  it('says nothing when an active wait or a live worker is linked', async () => {
+    const wait: BotItemLinkView = { kind: 'automation', ref: 'a1', name: 'CI', active: true }
+    const worker: BotItemLinkView = {
+      kind: 'dispatch',
+      ref: 'ctx_1',
+      latest: null,
+      title: 'Fix it',
+      state: 'working',
+      host: null,
+      startedAt: 0,
+      settledAt: null,
+      report: null,
+      pr: null
+    }
+    expect((await setWaiting([wait])).warning).toBeUndefined()
+    expect((await setWaiting([worker])).warning).toBeUndefined()
+    expect(
+      (
+        await setWaiting([
+          { ...wait, active: false },
+          { ...worker, state: 'completed' }
+        ])
+      ).warning
+    ).toBeDefined()
+  })
+})

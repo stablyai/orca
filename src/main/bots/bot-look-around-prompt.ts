@@ -19,9 +19,13 @@ function quotedTitle(title: string): string {
 }
 
 export function lookAroundIdleItemFacts(items: readonly BotIdleItem[]): string {
-  const lines = items.slice(0, BOT_ACTIVE_WORK.rows).map(({ number, title, chat }) => {
+  const lines = items.slice(0, BOT_ACTIVE_WORK.rows).map(({ number, title, chat, status }) => {
     const label = chat.kind === 'home' ? 'Home Chat' : chat.title || 'Chat'
-    return `Item ${number} ${quotedTitle(title)} is In progress with nothing running. Owning chat: ${quotedTitle(label)}${chat.gone ? ' (recorded chat no longer exists)' : ''}.`
+    const state =
+      status === 'waiting'
+        ? 'has been Waiting over a day with nothing linked to wake it'
+        : 'is In progress with nothing running'
+    return `Item ${number} ${quotedTitle(title)} ${state}. Owning chat: ${quotedTitle(label)}${chat.gone ? ' (recorded chat no longer exists)' : ''}.`
   })
   return lines.length === 0
     ? ''

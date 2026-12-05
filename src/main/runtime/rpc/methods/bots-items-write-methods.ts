@@ -9,6 +9,8 @@ import {
 } from '../../../../shared/rpc-contract/bots-items-params'
 
 import { botItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
+import { botItemHasWake } from '../../../../shared/bots/bot-items'
+import { botItemWaitingNoWakeWarning } from '../../../bots/bot-item-waiting-wake'
 import {
   dispatchStarterBotId,
   linksOutsideLinkedChains
@@ -116,7 +118,12 @@ const SET = defineMethod({
     // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
     const advice =
       status === 'needs_you' && result.eventId !== null ? botItemAskAdvice({ comment, ask }) : null
-    return advice ? { ...result, advice } : result
+    // Waiting is still set; the bot only hears that nothing linked will wake it for the item.
+    const warning =
+      status === 'waiting' && !botItemHasWake(result.item)
+        ? botItemWaitingNoWakeWarning(result.item.number)
+        : null
+    return { ...result, ...(advice ? { advice } : {}), ...(warning ? { warning } : {}) }
   }
 })
 

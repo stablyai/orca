@@ -9,6 +9,7 @@ import type { BotItemLinkView } from '../../shared/bots/bot-items'
 import { botActiveWorkSection, botIdleItemsNote } from './bot-active-work'
 import { botNeedsYouInChatNote } from './bot-unanswered-question-note'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
+import { BOT_ORCA_CLI } from './bot-preamble'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 
 const worker = (state: 'working' | 'unknown' | 'completed'): BotItemLinkView => ({
@@ -175,6 +176,65 @@ describe('an In progress item nothing runs for', () => {
       sessionForChat
     )?.text
     expect(multiple).toContain("worker-start --terminal <handle> --item <n> --spec '...'")
+  })
+})
+
+describe('a Waiting item nothing linked will wake', () => {
+  const DAY = 24 * 60 * 60_000
+  const now = 10 * DAY
+
+  it('is idle once untouched a day, and not with a live worker or an active wait', () => {
+    const waiting = (number: number, fields: Parameters<typeof makeTestBotItem>[1] = {}) =>
+      makeTestBotItem(number, { status: 'waiting', lastActivityAt: now - DAY, ...fields })
+    const items = [
+      waiting(1),
+      waiting(2, { lastActivityAt: now - DAY + 1 }),
+      waiting(3, { links: [worker('working')] }),
+      waiting(4, { links: [{ kind: 'automation', ref: 'a1', name: 'CI', active: true }] }),
+      waiting(5, { links: [{ kind: 'automation', ref: 'a2', name: 'CI', active: false }] }),
+      waiting(6, { snoozedUntil: now - 1 })
+    ]
+    const section = botActiveWorkSection(items, [], {
+      now,
+      lookItemNumbers: new Set([1, 2, 3, 4, 5, 6])
+    })
+    expect(section.idle).toEqual([
+      { number: 1, key: 'e10', chatId: 'chat-home', waiting: true },
+      { number: 5, key: 'e10', chatId: 'chat-home', waiting: true }
+    ])
+    expect(section.idleLookItems?.map(({ number, status }) => [number, status])).toEqual([
+      [1, 'waiting'],
+      [5, 'waiting']
+    ])
+  })
+
+  it('gets the Waiting note, apart from In progress ones', () => {
+    const sessionForChat = (id: string) => id
+    const single = botIdleItemsNote(
+      new Map(),
+      'chat',
+      [{ number: 7, key: 'e10', chatId: 'chat', waiting: true }],
+      sessionForChat
+    )?.text
+    expect(single).toBe(
+      `[Orca: Item 7 has been Waiting over a day with nothing linked to wake you: check what it waits on, then link its wait (\`${BOT_ORCA_CLI} bot item link 7 automation:<id>\`), set Needs you, or pick it back up.]`
+    )
+    const mixed = botIdleItemsNote(
+      new Map(),
+      'chat',
+      [
+        { number: 7, key: 'e10', chatId: 'chat', waiting: true },
+        { number: 8, key: 'e11', chatId: 'chat' },
+        { number: 9, key: 'e12', chatId: 'chat', waiting: true }
+      ],
+      sessionForChat
+    )?.text
+    expect(mixed?.split('\n')).toEqual([
+      expect.stringMatching(/^\[Orca: Item 8 is In progress but nothing is running for it: /),
+      expect.stringMatching(
+        /^\[Orca: Items 7, 9 have been Waiting over a day .*item link <n> automation:<id>/
+      )
+    ])
   })
 })
 

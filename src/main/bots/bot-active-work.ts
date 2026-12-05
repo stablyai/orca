@@ -1,12 +1,20 @@
 // The live work a bot's owner turn hears of: items waiting on the owner, workers still running,
 // items in progress or waiting on something else, and finished work whose PR is still open. Built
 // from Items and the work record each time and never stored, so a closed item or a merged PR drops
-// out on its own. An In progress item nothing runs for gets a note to start it or say why it waits.
-import { type BotItem, isBotItemSnoozed, isLiveBotItemWorker } from '../../shared/bots/bot-items'
+// out on its own. An In progress item nothing runs for gets a note to start it or say why it waits,
+// and so does a Waiting item nothing linked will wake once it has sat a day.
+import {
+  BOT_ITEM_WAITING_IDLE_MS,
+  type BotItem,
+  botItemActivityAt,
+  botItemHasWake,
+  isBotItemSnoozed
+} from '../../shared/bots/bot-items'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import { BOT_ORCA_CLI } from './bot-preamble'
+import { botItemLinkWaitHint } from './bot-item-waiting-wake'
 import { cleanBotWorkText } from './bot-work-turn-note'
 
 export const BOT_ACTIVE_WORK = { rows: 12, chars: 1_500, titleChars: 60, prsPerItem: 3 } as const
@@ -16,7 +24,8 @@ export const NOTHING_LIVE_KEY = '[]'
 const LIVE_WORKER = new Set(['working', 'unverifiable'])
 const OPEN_PR = new Set(['open', 'draft'])
 
-/** `idle`: In progress items nothing runs for, each with its owning chat and newest event; their note is said apart
+/** `idle`: In progress items nothing runs for and Waiting items nothing linked has woken for a day, each with its
+ *  owning chat and newest event; their note is said apart
  *  from the section (`botIdleItemsNote`), so another item's change never repeats it. */
 export type BotActiveWorkSection = {
   text: string
@@ -27,7 +36,7 @@ export type BotActiveWorkSection = {
   needsYou?: readonly BotNeedsYouItem[]
 }
 
-export type BotIdleItem = Pick<BotItem, 'number' | 'title' | 'chat'>
+export type BotIdleItem = Pick<BotItem, 'number' | 'title' | 'chat' | 'status'>
 
 type Row = { id: string; state: string; line: string }
 
@@ -44,7 +53,8 @@ type ItemRead = Pick<
 > &
   Partial<Pick<BotItem, 'chat' | 'question'>>
 
-type BotItemInChat = { number: number; key: string; chatId: string }
+/** `waiting`: a Waiting item, said apart from In progress ones. */
+type BotItemInChat = { number: number; key: string; chatId: string; waiting?: true }
 
 /** A Needs you item, with its row as that chat's note lists it. */
 export type BotNeedsYouItem = BotItemInChat & { line: string }
@@ -83,16 +93,13 @@ export function botIdleItemsNote(
 ): BotTurnNote | null {
   const own = idle.filter((item) => sessionForChat(item.chatId) === sessionId)
   const said = memo.get(sessionId) ?? new Map<number, string>()
-  const fresh = own.filter((item) => said.get(item.number) !== item.key).map((item) => item.number)
+  const fresh = own.filter((item) => said.get(item.number) !== item.key)
   if (fresh.length === 0) {
     return null
   }
-  const itemArg = fresh.length === 1 ? String(fresh[0]) : '<n>'
-  const fix = `start the work, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, hand it over with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\` so it counts.`
-  const text =
-    fresh.length === 1
-      ? `[Orca: Item ${fresh[0]} is In progress but nothing is running for it: ${fix}]`
-      : `[Orca: Items ${fresh.join(', ')} are In progress but nothing is running for them: ${fix}]`
+  const working = fresh.filter((item) => !item.waiting).map((item) => item.number)
+  const waiting = fresh.filter((item) => item.waiting).map((item) => item.number)
+  const text = [workingIdleText(working), waitingIdleText(waiting)].filter(Boolean).join('\n')
   const given = (): void => {
     memo.delete(sessionId)
     memo.set(sessionId, new Map(own.map((item) => [item.number, item.key])))
@@ -103,15 +110,37 @@ export function botIdleItemsNote(
   return { text, given }
 }
 
-/** In progress with no live worker and no wait linked: nothing will move it on. */
-function nothingRuns(item: ItemRead): boolean {
+function workingIdleText(numbers: readonly number[]): string {
+  if (numbers.length === 0) {
+    return ''
+  }
+  const itemArg = numbers.length === 1 ? String(numbers[0]) : '<n>'
+  const fix = `start the work, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, hand it over with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\` so it counts.`
+  return numbers.length === 1
+    ? `[Orca: Item ${numbers[0]} is In progress but nothing is running for it: ${fix}]`
+    : `[Orca: Items ${numbers.join(', ')} are In progress but nothing is running for them: ${fix}]`
+}
+
+function waitingIdleText(numbers: readonly number[]): string {
+  if (numbers.length === 0) {
+    return ''
+  }
+  const itemArg = numbers.length === 1 ? String(numbers[0]) : '<n>'
+  const fix = `check what it waits on, then link its wait (${botItemLinkWaitHint(itemArg)}), set Needs you, or pick it back up.`
+  return numbers.length === 1
+    ? `[Orca: Item ${numbers[0]} has been Waiting over a day with nothing linked to wake you: ${fix}]`
+    : `[Orca: Items ${numbers.join(', ')} have been Waiting over a day with nothing linked to wake you: ${fix}]`
+}
+
+/** Nothing will move it on: In progress with no live worker and no wait linked, or Waiting that way
+ *  and untouched for a day. */
+function nothingRuns(item: ItemRead, now: number): boolean {
+  if (botItemHasWake(item)) {
+    return false
+  }
   return (
-    item.status === 'working' &&
-    !item.links.some(
-      (link) =>
-        (link.kind === 'dispatch' && isLiveBotItemWorker(link.state)) ||
-        (link.kind === 'automation' && link.active)
-    )
+    item.status === 'working' ||
+    (item.status === 'waiting' && now - botItemActivityAt(item, now) >= BOT_ITEM_WAITING_IDLE_MS)
   )
 }
 
@@ -144,8 +173,13 @@ export function botActiveWorkSection(
   {
     unread = 0,
     now = Date.now(),
-    workingItemNumbers
-  }: { unread?: number; now?: number; workingItemNumbers?: ReadonlySet<number> } = {}
+    lookItemNumbers
+  }: {
+    unread?: number
+    now?: number
+    /** Items a look-around run may name as idle: those read as In progress or Waiting. */
+    lookItemNumbers?: ReadonlySet<number>
+  } = {}
 ): BotActiveWorkSection {
   // An item its owner snoozed is hidden until then, here as in Items.
   const items = all.filter((item) => !isBotItemSnoozed(item, now))
@@ -210,12 +244,22 @@ export function botActiveWorkSection(
   const idle: BotItemInChat[] = []
   const idleLookItems: BotIdleItem[] = []
   for (const item of items) {
-    if (!item.chat || !nothingRuns(item)) {
+    if (!item.chat || !nothingRuns(item, now)) {
       continue
     }
-    idle.push({ number: item.number, key: item.lastEventId, chatId: item.chat.id })
-    if (workingItemNumbers?.has(item.number)) {
-      idleLookItems.push({ number: item.number, title: item.title, chat: item.chat })
+    idle.push({
+      number: item.number,
+      key: item.lastEventId,
+      chatId: item.chat.id,
+      ...(item.status === 'waiting' ? { waiting: true as const } : {})
+    })
+    if (lookItemNumbers?.has(item.number)) {
+      idleLookItems.push({
+        number: item.number,
+        title: item.title,
+        chat: item.chat,
+        status: item.status
+      })
     }
   }
   const needsYou = items.flatMap((item): BotNeedsYouItem[] =>
