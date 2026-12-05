@@ -3,6 +3,7 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import type { sendStructuredAgentSessionTurn } from '../operations/structured-agent-session-host-mutations'
 import type { UsageLimitCutReads } from './structured-agent-session-usage-limit-cold-cuts'
 import type { MigratedUsageLimitCutRead } from './structured-agent-session-usage-limit-chain'
+import type { SystemMemoryLevel } from '../../../memory/system-memory-pressure'
 
 export type UsageLimitContinueDeps = UsageLimitCutReads & {
   /** Read-only cold lookup that never promotes legacy conversions; used by background cleanup. */
@@ -32,4 +33,6 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
   ) => ReturnType<typeof sendStructuredAgentSessionTurn>
   publish: (id: string) => void
   now: () => number
+  /** Host memory pressure; a resume is deferred while 'critical' (a failed reading reads 'none'). */
+  memoryLevel?: () => SystemMemoryLevel
 }

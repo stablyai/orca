@@ -29,6 +29,7 @@ import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { writeStructuredAgentSessionOrcaNote } from '../structured-agent-session-orca-note'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
+import { readSystemMemoryLevel } from '../../../memory/system-memory-pressure'
 
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   beginAccountSwitch?: ReturnType<typeof beginAccountSwitch>
@@ -243,7 +244,8 @@ export function start(
     send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
     publish: delivery.publishStatus,
     beginAccountSwitch: beginAccountSwitch(context, host, delivery.readUsageLimitCut),
-    now: context.now
+    now: context.now,
+    memoryLevel: () => readSystemMemoryLevel()
   })
   limit.start()
   return limit
