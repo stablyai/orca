@@ -6,10 +6,7 @@ export function isBunVirtualPath(scriptPath: string | undefined): boolean {
 }
 
 function readBunMain(): string | undefined {
-  if (!('Bun' in globalThis)) {
-    return undefined
-  }
-  const bun: unknown = globalThis.Bun
+  const bun: unknown = Object.getOwnPropertyDescriptor(globalThis, 'Bun')?.value
   if (typeof bun === 'object' && bun !== null && 'main' in bun && typeof bun.main === 'string') {
     return bun.main
   }
