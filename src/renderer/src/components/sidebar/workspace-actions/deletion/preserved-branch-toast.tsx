@@ -70,6 +70,7 @@ function PreservedBranchToastBody({
         <div className="min-w-0 max-w-full">
           <WorktreeForceDeleteButton
             menuSide="top"
+            menuAlign="start"
             onForceDelete={onForceDelete}
             onAlwaysForceDelete={onAlwaysForceDelete}
             moreActionsLabel={t(

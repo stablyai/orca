@@ -60,7 +60,7 @@ function PreservedBranchToastStage({
         mobileOffset={offset}
         closeButton
         toastOptions={{ className: 'font-sans text-sm' }}
-        style={toastStyle}
+        {...(toastStyle ? { style: toastStyle } : {})}
       />
     </>
   )
