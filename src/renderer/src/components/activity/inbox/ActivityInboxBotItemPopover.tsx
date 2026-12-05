@@ -16,6 +16,7 @@ import {
   typeIntoBotItemComment
 } from '@/components/bots/items/bot-item-comment-typing'
 import { registerDictationInputOwner } from '@/components/dictation/dictation-insertion-target'
+import { BotItemAnswerSentContext } from '@/components/bots/items/bot-item-answer-sent'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 
@@ -243,7 +244,8 @@ function ActivityInboxBotItemPopoverPane({
         </Button>
       </div>
       <fieldset disabled={offline} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {children(commentRef)}
+        {/* An answer sent closes the popover and hands focus back to its row, as the X does. */}
+        <BotItemAnswerSentContext value={onClose}>{children(commentRef)}</BotItemAnswerSentContext>
       </fieldset>
     </div>
   )
