@@ -16,7 +16,6 @@ import {
   createSshWorktreeMetaIndex,
   listDisconnectedSshWorktrees
 } from './ssh-worktree-fallback'
-import { buildDetectedGitWorktreesAsync } from './hosted-detected-git-worktrees'
 import {
   buildDisconnectedDetectedWorktrees,
   buildFolderDetectedWorktrees
@@ -30,7 +29,6 @@ import {
 } from './detected-worktree-scan-cache'
 import {
   getLocalWorktreeCatalogVersion,
-  isLocalWorktreeScanGenerationCurrent,
   localWorktreeCatalogVersionAt
 } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import {
@@ -70,7 +68,7 @@ export async function listDetectedWorktreesForCapturedRepo(
     providerAbort?.signal.aborted
       ? ({ providerAbortStatus: providerAbort.status() } as const)
       : undefined
-  const readRepoAllMeta = () => readAllWorktreeMetaForRepo(store, repo)
+  const allMeta = isFolderRepo(repo) ? undefined : readAllWorktreeMetaForRepo(store, repo)
   // Read with the metadata, so clients can tell which published metadata records this listing includes.
   const workspaceMetadata = readWorkspaceMetadataCursor(store)
 
@@ -128,7 +126,7 @@ export async function listDetectedWorktreesForCapturedRepo(
       const worktrees = listDisconnectedSshWorktrees(
         store,
         repo,
-        createSshWorktreeMetaIndex(Object.entries(readRepoAllMeta()))
+        createSshWorktreeMetaIndex(Object.entries(allMeta ?? {}))
       )
       return {
         repoId: repo.id,
@@ -195,18 +193,6 @@ export async function listDetectedWorktreesForCapturedRepo(
     }
     loggedWorktreeListFailures.delete(`${repo.id}:${repo.path}`)
     releaseWslStoppedWorktreeRescan(repo.id)
-    const isListingCurrent = (): boolean =>
-      !providerAbort?.signal.aborted &&
-      isCurrent() &&
-      isLocalWorktreeScanGenerationCurrent(repo.id, scan.generation) &&
-      (!scan.authorityCurrent || scan.authorityCurrent())
-    const detected = await buildDetectedGitWorktreesAsync(store, repo, localRows, {
-      isCurrent: isListingCurrent,
-      fallback: () => buildDetectedGitWorktrees(store, repo, localRows)
-    })
-    if (detected === null) {
-      return abortedResult() ?? null
-    }
     // Rows describe scan-start generation, which clients order against applied create/remove replies.
     return {
       repoId: repo.id,
@@ -216,7 +202,7 @@ export async function listDetectedWorktreesForCapturedRepo(
       catalogVersion: localWorktreeCatalogVersionAt(scan.generation),
       ...(workspaceMetadata ? { workspaceMetadata } : {}),
       worktrees: projectPendingWorktreeRemovals(
-        detected,
+        buildDetectedGitWorktrees(store, repo, localRows, allMeta),
         (worktree) => worktree.id,
         true,
         pendingAtScan
@@ -242,7 +228,7 @@ export async function listDetectedWorktreesForCapturedRepo(
         repoKind,
         authoritative: false,
         source: 'metadata-fallback',
-        worktrees: listUnavailableLocalWorktrees(store, repo, readRepoAllMeta()),
+        worktrees: listUnavailableLocalWorktrees(store, repo, allMeta),
         unavailableReason,
         failureKind,
         wslDistroStopped,
@@ -262,7 +248,7 @@ export async function listDetectedWorktreesForCapturedRepo(
       authoritative: false,
       source: 'metadata-fallback',
       worktrees: isUnavailableWorktreeCatalogRoot(err)
-        ? listUnavailableLocalWorktrees(store, repo, readRepoAllMeta())
+        ? listUnavailableLocalWorktrees(store, repo, allMeta)
         : [],
       unavailableReason,
       failureKind,
