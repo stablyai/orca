@@ -53,9 +53,10 @@ export async function deferStartupRun(
   }
 }
 
-// Startup and user-asked runs read everything fresh; hourly runs reuse unchanged kept rows.
+// Scheduled runs reuse unchanged kept rows, startup too since the memo is saved; user-asked runs read fresh.
+// Reuse can only delay a removal: every removal re-reads the workspace's evidence first.
 export function reusesEvidence(trigger: WorkspaceCleanupRunTrigger): boolean {
-  return trigger === 'hourly'
+  return trigger === 'hourly' || trigger === 'startup'
 }
 
 /** Awake milliseconds `run` took; time asleep mid-run must not stretch the backoff. */

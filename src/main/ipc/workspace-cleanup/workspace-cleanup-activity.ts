@@ -188,20 +188,21 @@ async function readMtime(targetPath: string, statPath: StatPath): Promise<number
 export async function resolveWorkspaceCleanupActivityWithTimeout(
   route: WorkspaceCleanupGitRoute,
   worktree: Worktree,
-  onActivityStatsUnavailable: () => void,
+  /** Gets the read that failed or timed out; it settles once the filesystem answers. */
+  onActivityStatsUnavailable: (pendingRead: Promise<unknown>) => void,
   signal?: AbortSignal,
   fsActivityCache?: WorkspaceCleanupFsActivityCache
 ): Promise<Worktree> {
+  const read = resolveWorkspaceCleanupActivityWorktree(
+    route,
+    worktree,
+    undefined,
+    undefined,
+    fsActivityCache
+  )
   try {
     return await withWorkspaceCleanupTimeout(
-      () =>
-        resolveWorkspaceCleanupActivityWorktree(
-          route,
-          worktree,
-          undefined,
-          undefined,
-          fsActivityCache
-        ),
+      () => read,
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out reading worktree activity.',
       signal
@@ -210,7 +211,7 @@ export async function resolveWorkspaceCleanupActivityWithTimeout(
     if (error instanceof WorkspaceCleanupScanCancelledError) {
       throw error
     }
-    onActivityStatsUnavailable()
+    onActivityStatsUnavailable(read)
     console.warn('Workspace cleanup activity scan failed', error)
     return resolvePersistedWorkspaceCleanupActivityWorktree(worktree)
   }
