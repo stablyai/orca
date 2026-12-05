@@ -11,7 +11,7 @@ import {
 } from './external-conversation-chat'
 import { answerConversation } from './external-conversation-answer'
 import { chatPromptFacts } from './external-conversation-chat-prompts'
-import { botChatFor, linkFeishuGroupStart } from './external-conversation-bots'
+import { botChatFor } from './external-conversation-bots'
 import { isBotAgent } from '../../shared/bot-types'
 import {
   ChatDeliveries,
@@ -211,7 +211,6 @@ export class ExternalConversationSeam {
             return refused('unsupported_agent')
           }
           const chat = await botChatFor(this.deps.store, host.bots, key, target, message)
-          linkFeishuGroupStart(this.deps.store, key, chat, prompt)
           return 'outcome' in chat
             ? chat
             : this.deliverToChat(host, key, chat, { ...message, text: prompt, deliveryId }, signal)

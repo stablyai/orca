@@ -6,7 +6,6 @@ import type {
 } from '../../shared/connectors/external-conversation-link'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
-import { writeChatLink } from './external-conversation-link-writes'
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {
@@ -25,18 +24,6 @@ export type ConversationBots = {
   open(target: ExternalConversationBot, opener: ConversationOpener): Promise<LinkableChat>
   /** The pull requests a bot conversation's work opened. */
   workLinks(link: ExternalConversationLink): Promise<ConnectorWorkLink[]>
-}
-
-/** A Feishu group's first launch reads the durable link to pick its reply-only policy. */
-export function linkFeishuGroupStart(
-  store: ExternalConversationLinkStore,
-  key: ConversationKey,
-  chat: LinkableChat | Delivery,
-  prompt: string
-): void {
-  if (key.source === 'feishu-group' && !('outcome' in chat)) {
-    writeChatLink(store, key, chat, prompt)
-  }
 }
 
 /**
