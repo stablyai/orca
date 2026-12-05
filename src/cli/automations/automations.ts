@@ -138,7 +138,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', "--item goes with --bot: a bot's own item")
     }
     if (bot) {
-      const saved = await createBotAutomation(client, flags, bot, schedule, on, once)
+      const saved = await createBotAutomation(client, flags, cwd, bot, schedule, on, once)
       printSavedAutomation(saved, json, on)
       return
     }
@@ -150,7 +150,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     // Built before the destination read so a contradictory flag still fails without a runtime call.
     const create = {
       name: getRequiredStringFlag(flags, 'name'),
-      prompt: getPromptFlag(flags),
+      prompt: await getPromptFlag(flags, cwd),
       precheck: getPrecheckFlag(flags),
       agentId: getProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
