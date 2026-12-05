@@ -276,7 +276,7 @@ export function MobileNativeChatOverlayContent({
       <MobileMarkdownLinksContext.Provider value={markdownLinks}>
         <MobileQueuedMessageComposerContext.Provider value={queuedComposerContext}>
           <View style={styles.overlay}>
-            <MobileNativeChatMedia source={visualSource} messages={session.messages}>
+            <MobileNativeChatMedia source={visualSource} messages={fullContent.messages}>
               <MobileNativeChatFollowUpSendContext value={followUp}>
                 <MobileNativeChatRootItemSourceContext.Provider value={detailSource}>
                   <MobileNativeChatReplyRevealsContext.Provider value={replyReveals}>
