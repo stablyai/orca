@@ -17,6 +17,8 @@ export function createAppProfileHomesBanner(): string {
       userData = (${earlyAppProfileUserData.toString()})(io, process.execPath, process.argv, process.env)
     } catch {}
   }
+  // The layout owner banner reads its flag in this folder.
+  if (userData) globalThis.__orcaAppProfileUserData = userData
   ;(${applyAppProfileHomesCore.toString()})(process.env, userData, ${JSON.stringify(APP_PROFILE_AGENT_HOME_VARIABLES)})
 })();
 `

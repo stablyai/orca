@@ -30,3 +30,14 @@ it('keeps --profile in the args that recovery commands repeat', async () => {
   process.exitCode = 0
   expect(clientArgs.at(-1)?.[5]).toEqual(argv)
 })
+
+it('reports a --profile error as JSON when the command asks for JSON', async () => {
+  vi.stubEnv('ORCA_PROFILES_ROOT', '/nonexistent-orca-profiles-root')
+  const lines: string[] = []
+  vi.spyOn(console, 'log').mockImplementation((line: string) => lines.push(line))
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { main } = await import('../index.js')
+  await main(['--profile', 'missing', 'host', 'list', '--json'], '/')
+  process.exitCode = 0
+  expect(JSON.parse(lines.join('\n'))).toMatchObject({ ok: false })
+})

@@ -65,7 +65,7 @@ export async function runCliMain(
       return
     }
   } catch (error) {
-    reportCliError(error, false)
+    reportCliError(error, invokedArgv.includes('--json'))
     process.exitCode = 1
     return
   }
