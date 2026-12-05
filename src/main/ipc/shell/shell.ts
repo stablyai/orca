@@ -31,12 +31,7 @@ import {
   listAppRuntimeEnvironments,
   type ListRuntimeEnvironments
 } from './shell-editor-ssh-host'
-import {
-  isLocallyOwned,
-  localFileUriPath,
-  resolveOwnedPathTarget,
-  validateLocalPathTarget
-} from './shell-owned-path-target'
+import { localFileUriPath, resolveOwnedPathTarget } from './shell-owned-path-target'
 import { inspectLinkedFile } from './linked-file-inspection'
 import { registerShellPathExistenceHandlers } from './shell-path-existence-handlers'
 
@@ -126,10 +121,7 @@ async function openWithSystemDefault(
   textInEditor: boolean,
   location?: RuntimeFileOpenPosition
 ): Promise<ShellOpenFileResult> {
-  if (!isLocallyOwned(ownerHostId)) {
-    return 'failed'
-  }
-  const target = await validateLocalPathTarget(pathValue)
+  const target = await resolveOwnedPathTarget(pathValue, ownerHostId)
   if (!target.ok) {
     return 'failed'
   }

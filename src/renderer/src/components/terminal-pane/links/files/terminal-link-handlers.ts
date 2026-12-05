@@ -8,7 +8,10 @@ import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { buildCandidateLogicalLinesForBufferPosition } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
 import './terminal-file-open-routing'
-import { shouldOpenTerminalFileWithSystemDefault } from '../../host-files/terminal-file-path-mapping'
+import {
+  getTerminalFileSystemOpenOwnerHostId,
+  shouldOpenTerminalFileWithSystemDefault
+} from '../../host-files/terminal-file-path-mapping'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
 import { fileLinkTargetExists, resolveFileLinkTarget } from './terminal-file-link-target'
 import {
@@ -157,16 +160,17 @@ export function createFilePathLinkProvider(
                 }
               },
               hover: () => {
-                // Only local paths can use the Shift+modifier OS escape hatch.
+                // Only local or Windows-reachable WSL paths can use the Shift+modifier OS escape hatch.
+                const canOpenLocalClientFile = shouldOpenTerminalFileWithSystemDefault(fileContext)
                 const canOpenWithSystemDefault =
-                  shouldOpenTerminalFileWithSystemDefault(fileContext)
+                  getTerminalFileSystemOpenOwnerHostId(fileContext) !== null
                 const showActions = deps.getLinkActionContext
                   ? deps.getLinkActionContext(paneId) !== null
                   : true
                 const hint = target.isKnownWorktreeRoot
                   ? getTerminalWorktreePathOpenHint(canOpenWithSystemDefault, showActions)
                   : canOpenWithSystemDefault
-                    ? isHtmlFilePath(mappedPath)
+                    ? canOpenLocalClientFile && isHtmlFilePath(mappedPath)
                       ? getTerminalHtmlFileOpenHint(localHtmlFileDestinations(), showActions)
                       : showActions
                         ? openLinkHint
