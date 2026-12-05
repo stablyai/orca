@@ -327,7 +327,8 @@ export class WslHostService {
         records: () => this.records(),
         mayWake: (record) => this.mayWake(record),
         status: (environmentId) => this.board.get(environmentId),
-        publish: (record, status) => this.setStatus(record, status)
+        publish: (record, status, connection) => this.setStatus(record, status, connection),
+        onStatusesChanged: (listener) => this.board.onChanged(listener)
       })
     }
   }

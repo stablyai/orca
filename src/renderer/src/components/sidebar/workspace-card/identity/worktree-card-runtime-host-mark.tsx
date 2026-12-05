@@ -69,6 +69,17 @@ function markTooltip(state: RuntimeHostMarkState, hostLabel: string | null, t: T
             'auto.components.sidebar.WorktreeCard.runtimeHostNotConnected',
             'Not connected yet. Open this workspace to connect.'
           )
+    case 'distro-stopped':
+      return hostName
+        ? t(
+            'auto.components.sidebar.WorktreeCard.runtimeHostDistroStoppedNamed',
+            '{{hostName}}’s distro is stopped. Start it to connect.',
+            { hostName }
+          )
+        : t(
+            'auto.components.sidebar.WorktreeCard.runtimeHostDistroStopped',
+            'Distro stopped. Start it to connect.'
+          )
     case 'connecting':
       return hostName
         ? t(
@@ -112,7 +123,7 @@ export function WorktreeCardRuntimeHostMark({
           {/* This surface shows runtime state passively; reconnect controls belong to host management. */}
           {state === 'disconnected' ? (
             <ServerOff className="size-3 text-destructive" />
-          ) : state === 'not-connected' ? (
+          ) : state === 'not-connected' || state === 'distro-stopped' ? (
             <ServerOff className="size-3 text-muted-foreground" />
           ) : state === 'connecting' ? (
             <LoadingSpinner className="size-3" />

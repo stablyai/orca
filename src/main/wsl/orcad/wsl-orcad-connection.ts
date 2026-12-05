@@ -28,7 +28,8 @@ import { trackWslOrcadHostEnvironment } from './wsl-orcad-host-environments'
 import { listenWslOrcadStdioBridgeOnPreferredPort } from './wsl-orcad-stdio-bridge'
 import { wslConnectDeploySpawns } from './wsl-orcad-connect-stop-fence'
 
-export type WslOrcadConnectOptions = Pick<WslOrcadDeployOptions, 'pastUncountedTerminals'> & {
+type DeployPicks = Pick<WslOrcadDeployOptions, 'pastUncountedTerminals' | 'requireInstalled'>
+export type WslOrcadConnectOptions = DeployPicks & {
   environmentId?: string
   label?: string
   /** Rebinds a port a persisted pairing offer already names; 0 or absent picks a free one. */

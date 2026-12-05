@@ -67,6 +67,25 @@ export async function assertWslDistroMayStart(
   }
 }
 
+/** A launch connect (#49559) found no server installed: only the user's own Connect installs one. */
+export class WslOrcadNotInstalledError extends Error {
+  constructor(distro: string) {
+    super(`Orca's server isn't installed in ${distro}; connect it to install it.`)
+    this.name = 'WslOrcadNotInstalledError'
+  }
+}
+
+/** Throws when a connect that must not install finds no active server. */
+export function assertWslOrcadInstalled(
+  distro: string,
+  requireInstalled: boolean | undefined,
+  active: string | null | undefined
+): void {
+  if (requireInstalled && !active) {
+    throw new WslOrcadNotInstalledError(distro)
+  }
+}
+
 /** A no-boot gate refused before anything spawned: stopped, or the running list was unreadable. */
 export function isNoBootRefusal(error: unknown): boolean {
   return (
@@ -76,5 +95,9 @@ export function isNoBootRefusal(error: unknown): boolean {
 
 /** Failures the connection's status must not report as `failed`: liveness owns those verdicts. */
 export function isQuietConnectFailure(error: unknown): boolean {
-  return error instanceof WslOrcadConnectionSupersededError || isNoBootRefusal(error)
+  return (
+    error instanceof WslOrcadConnectionSupersededError ||
+    error instanceof WslOrcadNotInstalledError ||
+    isNoBootRefusal(error)
+  )
 }

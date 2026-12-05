@@ -9,7 +9,13 @@ import type { RuntimeHostConnectionState } from '../../../../../shared/remote-ru
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { WslHostConnectionState } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
-export type RuntimeHostMarkState = 'connected' | 'connecting' | 'not-connected' | 'disconnected'
+export type RuntimeHostMarkState =
+  | 'connected'
+  | 'connecting'
+  | 'not-connected'
+  // Never dialed and its distro is stopped: focus never boots it, so Start (or Connect) does.
+  | 'distro-stopped'
+  | 'disconnected'
 
 /** Never asked and never answered: no dial, no refusal, no lost transport, no last answer. */
 export function isNeverAskedRuntimeHostEntry(
@@ -38,6 +44,9 @@ export function runtimeHostMarkState(
   // The launch connect (or any connect) publishes Connecting before its server answers.
   if (wsl.state === 'connecting' || wsl.state === 'reconnecting') {
     return 'connecting'
+  }
+  if (neverAsked && wsl.state === 'distro-stopped') {
+    return 'distro-stopped'
   }
   if (neverAsked && wsl.state !== 'failed' && wsl.state !== 'unverifiable') {
     return 'not-connected'

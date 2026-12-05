@@ -35,9 +35,10 @@ describe('runtime host mark state', () => {
       'disconnected'
     )
     expect(wslMark(snapshot())).toBe('not-connected')
-    // A stopped distro or a quiet refusal the launch connect took back stays neutral, no spinner.
-    expect(wslMark(snapshot(), 'distro-stopped')).toBe('not-connected')
+    // A quiet refusal the launch connect took back stays neutral, no spinner.
     expect(wslMark(snapshot(), 'closed')).toBe('not-connected')
+    // A stopped distro is neutral too, but says Start: focus never boots it.
+    expect(wslMark(snapshot(), 'distro-stopped')).toBe('distro-stopped')
   })
 
   it('shows a spinner while the launch connect runs', () => {

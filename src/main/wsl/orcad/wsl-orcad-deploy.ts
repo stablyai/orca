@@ -26,7 +26,7 @@ import { pruneWslOrcadVersionsUntilClean } from './wsl-orcad-version-gc-memo'
 import { pruneSupersededOrcadCandidates } from '../../managed-server/lifecycle/orcad-managed-version-gc'
 import { wakeAlreadyActiveOrcad } from '../../managed-server/lifecycle/orcad-already-active-wake'
 import { OrcadActiveReadinessError } from '../../managed-server/activation/orcad-active-readiness'
-import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
+import { assertWslOrcadInstalled, WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import {
   deployOrcad,
   type OrcadDeployOptions
@@ -63,6 +63,7 @@ import { WSL_NODE_RUNTIME_DOWNLOAD_BUDGET } from '../execution/wsl-node-runtime-
 
 /** Until the persisted deployment record (C7) assigns one, the environment is keyed per distro. */
 export { defaultWslOrcadEnvironmentId }
+const userDataPath = (): string => getAppEnvironment().getPath('userData')
 
 export async function deployAndLaunchWslOrcad(
   distro: string,
@@ -124,6 +125,7 @@ async function launchOverTransport(
   if (adoption.outcome === 'adopted') {
     context = { ...context, activationRecord: adoption.record }
   }
+  assertWslOrcadInstalled(name, options.requireInstalled, context.activationRecord.active)
   options.onStage?.('installing-server')
   const localOrcadDir = await materializeOrcadArtifact(context.serverTarget, {
     signal,
@@ -319,8 +321,4 @@ async function launchOverTransport(
         : {})
     }
   }
-}
-
-function userDataPath(): string {
-  return getAppEnvironment().getPath('userData')
 }

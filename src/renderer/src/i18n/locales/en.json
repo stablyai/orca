@@ -8462,6 +8462,8 @@
           "runtimeHostNotConnectedNamed": "{{hostName}} not connected yet. Open this workspace to connect.",
           "runtimeHostConnecting": "Connecting…",
           "runtimeHostConnectingNamed": "Connecting to {{hostName}}…",
+          "runtimeHostDistroStopped": "Distro stopped. Start it to connect.",
+          "runtimeHostDistroStoppedNamed": "{{hostName}}’s distro is stopped. Start it to connect.",
           "ef18787206": "Queued for deletion",
           "notificationsMuted": "Notifications muted"
         },
