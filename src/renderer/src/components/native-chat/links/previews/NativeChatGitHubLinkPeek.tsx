@@ -154,7 +154,7 @@ export function useGitHubLinkPeekPrState(
     if (!lookup || !load) {
       return
     }
-    // Two keys read at a time; a chip that leaves the screen first drops its place in line. An open
+    // Two lookups at a time; a chip that leaves the screen first drops its place in line. An open
     // answer is not polled: a hover, or the chip showing again after a minute, reads it again.
     const controller = new AbortController()
     loadBackgroundGitHubPreview(lookup.load, controller.signal).catch(() => null)
