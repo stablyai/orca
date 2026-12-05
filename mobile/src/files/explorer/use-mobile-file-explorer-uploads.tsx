@@ -82,7 +82,7 @@ export function useMobileFileExplorerUploads(args: {
           } catch (error) {
             triggerError()
             showToast(
-              error instanceof MobileFileTooLargeError
+              error instanceof MobileFileTooLargeError && error.maxBytes !== null
                 ? t(
                     'files.fileExplorerUpload.tooLarge',
                     "Files over {{max}} MB can't be uploaded from the phone yet.",

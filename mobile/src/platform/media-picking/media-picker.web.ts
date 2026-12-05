@@ -26,6 +26,8 @@ import {
 import { isPickedImageMime, mobilePickedFileFallbackName } from './mobile-picked-file-name'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../src/shared/clipboard/clipboard-image'
 
+const PICKED_FILE_KEEP_ALIVE_MS = 2 * 60_000
+
 // Read staged handles in chunks because images exceed reply caps; release every handle, including unused extras, before the eight-item registry fills.
 // Refusals reject; only user cancellation returns an empty selection.
 
@@ -88,7 +90,7 @@ async function pickFileItems(
     return await verbs.pickMedia(from, true)
   } catch (error) {
     throw error instanceof NativeVerbError && error.reason === 'native_media_too_large'
-      ? new MobileFileTooLargeError(null)
+      ? new MobileFileTooLargeError(null, null)
       : error
   }
 }
@@ -98,6 +100,12 @@ async function* readPickedFiles(
   items: readonly BridgeMediaItem[]
 ): AsyncGenerator<PickedMobileFile> {
   const unread = [...items]
+  // Files waiting behind a long upload would pass the shell's idle limit; any read renews them.
+  const keepAlive = setInterval(() => {
+    for (const waiting of unread) {
+      void verbs.readMedia(waiting.handle, 0, 1).catch(() => {})
+    }
+  }, PICKED_FILE_KEEP_ALIVE_MS)
   try {
     let index = 0
     while (unread.length > 0) {
@@ -120,6 +128,7 @@ async function* readPickedFiles(
       }
     }
   } finally {
+    clearInterval(keepAlive)
     await releaseAllStagedMedia(verbs, unread)
   }
 }
