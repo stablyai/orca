@@ -105,14 +105,21 @@ const remove = (id: string): void => {
   saved.delete(id)
   write()
 }
-// One more registry change and the pass it starts, so anything a later pass would do has happened.
-let nudges = 0
-const nudge = async (): Promise<void> => {
-  const before = reads.settled
-  saved.set(`nudge-${++nudges}`, undefined)
+// Applies `change` in one registry write and settles once a removal scan has acted on that write.
+// Only a completed scan retires a sentinel: one is saved and connected first, then dropped in the
+// same write, so its going proves the reconciler read the write and retired what it removed. A
+// registry read alone (the session cleanup reads too) is no proof.
+let sentinels = 0
+const writeAndScan = async (change: () => void = () => {}): Promise<void> => {
+  const sentinel = `sentinel-${++sentinels}`
+  saved.set(sentinel, undefined)
   write()
-  await vi.waitFor(() => expect(reads.settled).toBeGreaterThan(before), { timeout: 5_000 })
-  await nextTurn()
+  fixture.dial(sentinel)
+  await vi.waitFor(() => expect(fixture.held().has(sentinel)).toBe(true), { timeout: 5_000 })
+  saved.delete(sentinel)
+  change()
+  write()
+  await vi.waitFor(() => expect(fixture.held().has(sentinel)).toBe(false), { timeout: 5_000 })
 }
 
 // Opened, a later pass runs, then used again: a live cached socket is reused and publishes once.
@@ -122,7 +129,7 @@ const expectStaysConnected = async (id: string): Promise<void> => {
     published += environmentId === id ? 1 : 0
   })
   fixture.dial(id)
-  await nudge()
+  await writeAndScan()
   fixture.dial(id)
   await nextTurn()
   stop()
@@ -162,18 +169,18 @@ describe('desktop: a server removed outside Settings stops redialing', () => {
     remove('gone')
 
     await vi.waitFor(() => expect(fixture.held().has('gone')).toBe(false), { timeout: 5_000 })
-    await nudge()
+    await writeAndScan()
     expect(fixture.held().has(fixture.keptId)).toBe(true)
   })
 
   it('retires a transport that publishes after the removal scan, with no further write', async () => {
-    const before = reads.settled
-    remove('late')
-    await vi.waitFor(() => expect(reads.settled).toBeGreaterThan(before), { timeout: 5_000 })
-    await vi.waitFor(() => expect(fixture.held().has('late')).toBe(false), { timeout: 5_000 })
+    await writeAndScan(() => saved.delete('late'))
+    expect(fixture.held().has('late')).toBe(false)
 
-    // A caller that resolved `late` before the write opens its socket only now.
+    // A caller that resolved `late` before the write opens its socket only now. Nothing writes the
+    // registry again, so only the publication can start the pass that retires it.
     fixture.dial('late')
+    expect(fixture.held().has('late')).toBe(true)
 
     await vi.waitFor(() => expect(fixture.held().has('late')).toBe(false), { timeout: 5_000 })
   })
@@ -182,9 +189,7 @@ describe('desktop: a server removed outside Settings stops redialing', () => {
     fixture.dial('same')
     remove('same')
     await vi.waitFor(() => expect(fixture.held().has('same')).toBe(false), { timeout: 5_000 })
-    saved.set('same', 2)
-    write()
-    await nudge()
+    await writeAndScan(() => saved.set('same', 2))
 
     await expectStaysConnected('same')
   })
@@ -200,7 +205,9 @@ describe('desktop: a server removed outside Settings stops redialing', () => {
       republished += environmentId === 'readd' ? 1 : 0
     })
     try {
-      // Removed, then re-added under the same id, both while the shares load.
+      // Removed, then re-added under the same id, both while the shares load. No scan can finish
+      // while they load, so these waits only prove each write reached the watch (its session
+      // cleanup read settles); the scan after loading is proved by the sentinel.
       let before = reads.settled
       remove('readd')
       await vi.waitFor(() => expect(reads.settled).toBeGreaterThan(before), { timeout: 5_000 })
@@ -210,7 +217,7 @@ describe('desktop: a server removed outside Settings stops redialing', () => {
       await vi.waitFor(() => expect(reads.settled).toBeGreaterThan(before), { timeout: 5_000 })
 
       sharesLoaded()
-      await nudge()
+      await writeAndScan()
       fixture.dial('readd')
       await nextTurn()
 
@@ -218,6 +225,8 @@ describe('desktop: a server removed outside Settings stops redialing', () => {
       expect(republished).toBe(0)
       expect(fixture.held().has('readd')).toBe(true)
     } finally {
+      // Released even when an assertion failed, so no later test waits on the shares.
+      sharesLoaded()
       stop()
       setSharedHosts(NO_SHARED_HOSTS)
     }
