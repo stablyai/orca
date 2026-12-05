@@ -1,7 +1,8 @@
-import { lstat, opendir, readdir, rm, rmdir } from 'node:fs/promises'
+import { lstat, readdir, rm, rmdir } from 'node:fs/promises'
 import type { BigIntStats } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { openDirectory } from '../../../shared/open-directory'
 import {
   WINDOWS_RM_MAX_RETRIES,
   WINDOWS_RM_RETRY_DELAY_MS
@@ -79,7 +80,7 @@ async function pruneEmptyOwnedDir(dir: string): Promise<void> {
   const pruneBottomUp = async (current: string): Promise<void> => {
     let handle
     try {
-      handle = await opendir(current)
+      handle = await openDirectory(current)
     } catch {
       return
     }

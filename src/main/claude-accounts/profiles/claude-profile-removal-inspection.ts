@@ -1,8 +1,9 @@
-import { opendir, readdir } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import type { BigIntStats } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { ClaudeAccountRemovalInspection } from '../../../shared/agent-accounts/managed-account-types'
+import { openDirectory } from '../../../shared/open-directory'
 import { MERGE_PENDING_SUFFIX } from '../../filesystem/merged-directory-link'
 import { describeClaudeProfile } from './claude-profile-paths'
 import { ClaudeProfileSurfaceError } from './claude-profile-report'
@@ -109,7 +110,7 @@ export async function walkRegularFiles(
   while (stack.length > 0) {
     checkBudget?.()
     const current = stack.pop()!
-    const handle = await opendir(current)
+    const handle = await openDirectory(current)
     try {
       for await (const d of handle) {
         checkBudget?.()

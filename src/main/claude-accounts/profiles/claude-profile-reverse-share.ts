@@ -1,8 +1,9 @@
-import { lstat, opendir, readdir, realpath } from 'node:fs/promises'
+import { lstat, readdir, realpath } from 'node:fs/promises'
 import type { BigIntStats, Dirent } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { openDirectory } from '../../../shared/open-directory'
 import { resolveClaudeDefaultHome } from './claude-profile-paths'
 
 export type ProfileRemovalArgs = {
@@ -46,7 +47,7 @@ async function collectNestedLinks(
   while (stack.length > 0) {
     checkBudget?.()
     const current = stack.pop()!
-    const handle = await opendir(current).catch(() => null)
+    const handle = await openDirectory(current).catch(() => null)
     if (!handle) {
       continue
     }
