@@ -20,9 +20,11 @@ type ProbeNormalizer = (probes: readonly WorkspacePortProbe[]) => NormalizedWork
 
 export class WorkspacePortProbeSnapshot {
   private readonly normalizedByRawPath = new Map<string, string>()
+  private readonly pathByWorktreeId = new Map<string, string>()
   private index: WorkspacePortPathIndex | null = null
-  private hasEffectiveAliases = false
+  private indexGeneration = -1
   private aliasesComplete: boolean
+  private aliasesCompleteGeneration: number
   readonly revision: number
   readonly cacheKey: string
   readonly probes: readonly WorkspacePortProbe[]
@@ -47,6 +49,7 @@ export class WorkspacePortProbeSnapshot {
     const uniquePaths: string[] = []
     for (const entry of normalized) {
       worktreeIds.add(entry.worktree.id)
+      this.pathByWorktreeId.set(entry.worktree.id, entry.worktree.path)
       if (!this.normalizedByRawPath.has(entry.worktree.path)) {
         this.normalizedByRawPath.set(entry.worktree.path, entry.normalizedPath)
         uniquePaths.push(entry.worktree.path)
@@ -55,24 +58,37 @@ export class WorkspacePortProbeSnapshot {
     this.worktreeIds = worktreeIds
     this.uniquePaths = uniquePaths
     this.aliasesComplete = uniquePaths.length === 0
+    this.aliasesCompleteGeneration = this.aliasesComplete ? owner.aliasRemovalGeneration : -1
   }
 
   hasPath(workspacePath: string): boolean {
     return this.normalizedByRawPath.has(workspacePath)
   }
 
+  getPathForWorktreeId(worktreeId: string): string | undefined {
+    return this.pathByWorktreeId.get(worktreeId)
+  }
+
   isAliasesFresh(now: number): boolean {
-    return !this.owner.isAliasRefreshDue(now) && this.aliasesComplete
+    return (
+      !this.owner.isAliasRefreshDue(now) &&
+      this.aliasesComplete &&
+      this.aliasesCompleteGeneration === this.owner.aliasRemovalGeneration
+    )
   }
 
   expireAliasesIfDue(now: number): boolean {
     return this.owner.expireAliasesIfDue(now)
   }
 
-  recordAlias(workspacePath: string, normalizedRealpath: string | null, now: number): void {
-    if (this.revision === this.owner.revision) {
-      this.owner.recordAlias(workspacePath, normalizedRealpath, now)
+  recordAlias(workspacePath: string, normalizedRealpath: string | null, now: number): boolean {
+    if (this.revision !== this.owner.revision) {
+      return false
     }
+    const base = this.normalizedByRawPath.get(workspacePath)
+    return base !== undefined
+      ? this.owner.recordAlias(workspacePath, normalizedRealpath, base, now)
+      : false
   }
 
   invalidateAlias(workspacePath: string): void {
@@ -82,12 +98,14 @@ export class WorkspacePortProbeSnapshot {
   }
 
   refreshAliasesComplete(): boolean {
-    this.aliasesComplete = this.uniquePaths.every((p) => this.owner.aliases.has(p))
-    return this.aliasesComplete
+    const complete = this.uniquePaths.every((p) => this.owner.aliases.has(p))
+    this.aliasesComplete = complete
+    this.aliasesCompleteGeneration = complete ? this.owner.aliasRemovalGeneration : -1
+    return complete
   }
 
   getOrBuildIndex(): WorkspacePortPathIndex {
-    if (this.index !== null) {
+    if (this.index !== null && this.indexGeneration === this.owner.effectiveAliasGeneration) {
       return this.index
     }
     let extraAliases: NormalizedWorkspacePortProbe[] | null = null
@@ -98,47 +116,23 @@ export class WorkspacePortProbeSnapshot {
         extraAliases.push({ ...probe, normalizedPath: resolved })
       }
     }
-    this.hasEffectiveAliases = extraAliases !== null
     this.index = new WorkspacePortPathIndex(
       extraAliases ? [...this.normalized, ...extraAliases] : this.normalized
     )
+    this.indexGeneration = this.owner.effectiveAliasGeneration
     return this.index
-  }
-
-  onAliasChange(
-    workspacePath: string,
-    previous: string | null | undefined,
-    next: string | null | undefined
-  ): void {
-    const base = this.normalizedByRawPath.get(workspacePath)
-    if (base === undefined) {
-      return
-    }
-    if (next === undefined) {
-      this.aliasesComplete = false
-    }
-    const prevEffective = typeof previous === 'string' && previous !== base ? previous : null
-    const nextEffective = typeof next === 'string' && next !== base ? next : null
-    if (prevEffective !== nextEffective) {
-      this.index = null
-    }
-  }
-
-  onAliasesCleared(): void {
-    this.aliasesComplete = this.uniquePaths.length === 0
-    if (this.hasEffectiveAliases) {
-      this.index = null
-      this.hasEffectiveAliases = false
-    }
   }
 }
 
 class StorePortProbeCache {
   revision = 1
+  aliasRemovalGeneration = 0
+  effectiveAliasGeneration = 0
   private builtRevision = 0
   private fullSnapshot: WorkspacePortProbeSnapshot | null = null
   private readonly byRepoId = new Map<string, WorkspacePortProbeSnapshot>()
   readonly aliases = new Map<string, string | null>()
+  private readonly effectiveAliasPaths = new Set<string>()
   private aliasesRefreshedAt = 0
 
   bumpRevision(): void {
@@ -162,40 +156,47 @@ class StorePortProbeCache {
     }
     this.aliases.clear()
     this.aliasesRefreshedAt = 0
-    this.forEachSnapshot((snapshot) => snapshot.onAliasesCleared())
+    this.aliasRemovalGeneration += 1
+    if (this.effectiveAliasPaths.size > 0) {
+      this.effectiveAliasPaths.clear()
+      this.effectiveAliasGeneration += 1
+    }
     return true
   }
 
-  recordAlias(workspacePath: string, normalizedRealpath: string | null, now: number): void {
-    const previous = this.aliases.get(workspacePath)
+  recordAlias(
+    workspacePath: string,
+    normalizedRealpath: string | null,
+    baseNormalized: string,
+    now: number
+  ): boolean {
+    const prev = this.aliases.get(workspacePath)
     this.aliases.set(workspacePath, normalizedRealpath)
-    if (this.aliasesRefreshedAt === 0) {
-      this.aliasesRefreshedAt = now
+    this.aliasesRefreshedAt ||= now
+    const prevEff = typeof prev === 'string' && prev !== baseNormalized ? prev : null
+    const nextEff =
+      typeof normalizedRealpath === 'string' && normalizedRealpath !== baseNormalized
+        ? normalizedRealpath
+        : null
+    if (nextEff !== null) {
+      this.effectiveAliasPaths.add(workspacePath)
+    } else {
+      this.effectiveAliasPaths.delete(workspacePath)
     }
-    if (previous !== normalizedRealpath) {
-      this.forEachSnapshot((s) => s.onAliasChange(workspacePath, previous, normalizedRealpath))
+    if (prevEff === nextEff) {
+      return false
     }
+    this.effectiveAliasGeneration += 1
+    return true
   }
 
   invalidateAlias(workspacePath: string): void {
-    const previous = this.aliases.get(workspacePath)
-    if (previous === undefined) {
+    if (!this.aliases.delete(workspacePath)) {
       return
     }
-    this.aliases.delete(workspacePath)
-    if (this.aliases.size === 0) {
-      this.aliasesRefreshedAt = 0
-    }
-    this.forEachSnapshot((s) => s.onAliasChange(workspacePath, previous, undefined))
-  }
-
-  private forEachSnapshot(visit: (snapshot: WorkspacePortProbeSnapshot) => void): void {
-    if (this.fullSnapshot) {
-      visit(this.fullSnapshot)
-    }
-    for (const snapshot of this.byRepoId.values()) {
-      visit(snapshot)
-    }
+    this.aliasRemovalGeneration += 1
+    this.aliasesRefreshedAt = this.aliases.size === 0 ? 0 : this.aliasesRefreshedAt
+    this.effectiveAliasGeneration += this.effectiveAliasPaths.delete(workspacePath) ? 1 : 0
   }
 
   getSnapshot(
@@ -209,18 +210,22 @@ class StorePortProbeCache {
       const full = new WorkspacePortProbeSnapshot(
         this,
         this.revision,
-        `${this.revision}:*`,
+        `${this.revision}:all`,
         probes,
         normalizeProbes(probes)
       )
+      let removedAny = 0
+      let removedEff = 0
       for (const cachedPath of this.aliases.keys()) {
         if (!full.hasPath(cachedPath)) {
           this.aliases.delete(cachedPath)
+          removedAny = 1
+          removedEff |= this.effectiveAliasPaths.delete(cachedPath) ? 1 : 0
         }
       }
-      if (this.aliases.size === 0) {
-        this.aliasesRefreshedAt = 0
-      }
+      this.aliasRemovalGeneration += removedAny
+      this.effectiveAliasGeneration += removedEff
+      this.aliasesRefreshedAt = this.aliases.size === 0 ? 0 : this.aliasesRefreshedAt
       this.fullSnapshot = full
       this.byRepoId.clear()
       this.builtRevision = this.revision
@@ -228,42 +233,23 @@ class StorePortProbeCache {
     if (!repoId) {
       return this.fullSnapshot
     }
-    let repoSnapshot = this.byRepoId.get(repoId)
-    if (!repoSnapshot) {
-      const probes: WorkspacePortProbe[] = []
-      const normalized: NormalizedWorkspacePortProbe[] = []
-      for (let i = 0; i < this.fullSnapshot.probes.length; i += 1) {
-        if (this.fullSnapshot.probes[i].repoId === repoId) {
-          probes.push(this.fullSnapshot.probes[i])
-          normalized.push(this.fullSnapshot.normalized[i])
-        }
-      }
-      repoSnapshot = new WorkspacePortProbeSnapshot(
-        this,
-        this.revision,
-        `${this.revision}:${repoId}`,
-        probes,
-        normalized
-      )
-      this.byRepoId.set(repoId, repoSnapshot)
+    const existing = this.byRepoId.get(repoId)
+    if (existing) {
+      return existing
     }
-    return repoSnapshot
-  }
-
-  createOneShotSnapshot(
-    cacheKey: string,
-    probes: readonly WorkspacePortProbe[],
-    normalized: readonly NormalizedWorkspacePortProbe[]
-  ): WorkspacePortProbeSnapshot {
-    const snapshot = new WorkspacePortProbeSnapshot(
+    const probes = this.fullSnapshot.probes.filter((p) => p.repoId === repoId)
+    const normalized = this.fullSnapshot.normalized.filter((n) => n.worktree.repoId === repoId)
+    const repoSnapshot = new WorkspacePortProbeSnapshot(
       this,
       this.revision,
-      cacheKey,
+      `${this.revision}:repo:${repoId}`,
       probes,
       normalized
     )
-    this.fullSnapshot = snapshot
-    return snapshot
+    if (probes.length > 0) {
+      this.byRepoId.set(repoId, repoSnapshot)
+    }
+    return repoSnapshot
   }
 }
 
@@ -278,26 +264,23 @@ function getOrCreateStoreCache(store: PortProbeStore): StorePortProbeCache | nul
     const created = new StorePortProbeCache()
     cache = created
     storeCaches.set(store, created)
-    const hasMetaWriteListener = typeof store.onWorktreeMetaWritten === 'function'
+    const hasMetaWrite = typeof store.onWorktreeMetaWritten === 'function'
     store.onStateWritten((domains, options) => {
-      if (domains === undefined || domains.some((domain) => CATALOG_DOMAINS.has(domain))) {
-        created.bumpRevision()
-        return
-      }
-      if (
+      const isCatalog =
+        domains === undefined || domains.some((domain) => CATALOG_DOMAINS.has(domain))
+      const isStructuralMeta =
+        !isCatalog &&
         domains.some((domain) => WORKTREE_META_DOMAINS.has(domain)) &&
-        (!hasMetaWriteListener || !options?.preservesWorktreeMetaKeys)
-      ) {
+        (!hasMetaWrite || !options?.preservesWorktreeMetaKeys)
+      if (isCatalog || isStructuralMeta) {
         created.bumpRevision()
       }
     })
-    if (hasMetaWriteListener) {
-      store.onWorktreeMetaWritten?.(({ previous, next }) => {
-        if (previous?.displayName !== next.displayName) {
-          created.bumpRevision()
-        }
-      })
-    }
+    store.onWorktreeMetaWritten?.(({ previous, next }) => {
+      if (previous?.displayName !== next.displayName) {
+        created.bumpRevision()
+      }
+    })
   }
   return cache
 }
@@ -312,10 +295,13 @@ export function getCachedStoreWorkspacePortProbeSnapshot(
   if (cache) {
     return cache.getSnapshot(store, repoId, buildProbes, normalizeProbes)
   }
+  const oneShot = new StorePortProbeCache()
   const probes = buildProbes(store, repoId)
   const rows = probes.map((w) => `${w.id}\0${w.repoId}\0${w.displayName}\0${w.path}`).sort()
-  return new StorePortProbeCache().createOneShotSnapshot(
-    `uncached:${repoId ?? '*'}:${rows.join('\n')}`,
+  return new WorkspacePortProbeSnapshot(
+    oneShot,
+    oneShot.revision,
+    `uncached:${repoId ? `repo:${repoId}` : 'all'}:${rows.join('\n')}`,
     probes,
     normalizeProbes(probes)
   )

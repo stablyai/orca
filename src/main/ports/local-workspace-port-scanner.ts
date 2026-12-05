@@ -7,6 +7,7 @@ import {
   attributePortsToWorkspaces,
   compareWorkspacePorts,
   enrichPort,
+  refreshMissingTrackedWorktreeAliases,
   resolveCachedWorkspacePortProbes,
   resolveWorkspacePortProbes,
   reconcileAdvertisedUrls
@@ -50,7 +51,29 @@ export async function scanWorkspacePorts(
       complete = resolved.complete
       scannedWorktreeIds = resolved.worktreeIds
       normalizedWorktrees = options.probeCache.normalized
-      attributedPorts = attributePortsToWorkspaces(rawPorts, normalizedWorktrees, resolved.index)
+      attributedPorts = attributePortsToWorkspaces(rawPorts, normalizedWorktrees, resolved.getIndex)
+      if (
+        metadataAvailable &&
+        complete &&
+        rawPorts.length > 0 &&
+        urlWatcher.getTrackedWorktreeIds
+      ) {
+        const refreshed = await refreshMissingTrackedWorktreeAliases(
+          options.probeCache,
+          urlWatcher.getTrackedWorktreeIds(),
+          attributedPorts,
+          resolved.freshlyResolvedPaths
+        )
+        if (!refreshed.complete) {
+          complete = false
+        } else if (refreshed.aliasChanged) {
+          attributedPorts = attributePortsToWorkspaces(
+            rawPorts,
+            normalizedWorktrees,
+            resolved.getIndex
+          )
+        }
+      }
     } else {
       const resolved = await resolveWorkspacePortProbes(worktrees, options.requireMetadata)
       complete = resolved.complete

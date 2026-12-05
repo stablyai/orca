@@ -1,10 +1,5 @@
 import path from 'node:path'
 import { WorkspacePortPathIndex } from './workspace-port-path-index'
-import { realpath } from 'node:fs/promises'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { blockedWslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
-import { mapWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
 import type {
   WorkspacePort,
   WorkspacePortOwner,
@@ -17,56 +12,11 @@ import type {
   RawListeningPort
 } from './local-workspace-port-scan-state'
 import type { WorkspacePortProbeSnapshot } from './workspace-port-probe-cache'
-
-const REALPATH_TIMEOUT_MS = 1_000
-const realpathSlots = new PrioritySemaphore(2)
-let aliasStart = 0
-const pendingRealpaths = new Map<string, Promise<string | null | undefined>>()
-
-function observeRealpath(root: string, deadline: number): Promise<string | null | undefined> {
-  const pending = pendingRealpaths.get(root)
-  if (pending) {
-    return pending
-  }
-  const controller = new AbortController()
-  const lookup = realpathSlots
-    .acquire(0, controller.signal)
-    .then((release) => {
-      if (controller.signal.aborted || Date.now() >= deadline) {
-        release()
-        return undefined
-      }
-      return realpathUnlessWslStopped(root).finally(release)
-    })
-    .catch((error: unknown) =>
-      error instanceof Error &&
-      'code' in error &&
-      (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-        ? null
-        : undefined
-    )
-    .finally(() => {
-      if (pendingRealpaths.get(root) === operation) {
-        pendingRealpaths.delete(root)
-      }
-    })
-  const operation = withTimeout(lookup, Math.max(0, deadline - Date.now()), undefined).finally(() =>
-    controller.abort()
-  )
-  pendingRealpaths.set(root, operation)
-  return operation
-}
-
-/**
- * A WSL root's realpath is a 9P touch that starts a stopped distro (E9). The port scan is background,
- * so it never wakes one: a stopped root's alias stays unknown, as a timed-out lookup's does.
- */
-async function realpathUnlessWslStopped(root: string): Promise<string | undefined> {
-  if (await blockedWslDistroForPath(root)) {
-    return undefined
-  }
-  return normalizeComparablePath(await realpath(root))
-}
+import {
+  refreshMissingTrackedWorktreeAliasesWithRealpath,
+  resolveCachedWorkspacePortProbesWithRealpath,
+  resolveWorkspacePortProbesWithRealpath
+} from './workspace-port-probe-realpath'
 
 const HTTP_PORTS = new Set([80, 3000, 3001, 4200, 5000, 5173, 5174, 8000, 8080, 8888])
 const HTTPS_PORTS = new Set([443, 8443])
@@ -90,81 +40,45 @@ export function normalizeWorkspacePortProbes(
   }))
 }
 
-export async function resolveWorkspacePortProbes(
+export function resolveWorkspacePortProbes(
   worktrees: readonly WorkspacePortProbe[],
   requireFresh = false
 ): Promise<{ probes: NormalizedWorkspacePortProbe[]; complete: boolean }> {
-  const probes = normalizeWorkspacePortProbes(worktrees)
-  const paths = [...new Set(worktrees.map((worktree) => worktree.path))]
-  paths.push(...paths.splice(0, aliasStart++ % (paths.length || 1)))
-  const older = paths.map((workspacePath) => pendingRealpaths.get(workspacePath))
-  if (requireFresh) {
-    // An older observation may release native work, but its alias cannot authorize this request.
-    await Promise.all(older.filter((operation) => operation !== undefined))
-  }
-  const deadline = Date.now() + REALPATH_TIMEOUT_MS
-  const resolvedPaths = new Map<string, string | null | undefined>()
-  await withTimeout(
-    mapWithConcurrency(paths, 2, async (workspacePath, index) => {
-      const old = older[index]
-      const blocked = requireFresh && old && pendingRealpaths.get(workspacePath) === old
-      if (blocked || Date.now() >= deadline) {
-        return
-      }
-      resolvedPaths.set(workspacePath, await observeRealpath(workspacePath, deadline))
-    }),
-    Math.max(0, deadline - Date.now()),
-    []
+  return resolveWorkspacePortProbesWithRealpath(
+    worktrees,
+    normalizeWorkspacePortProbes,
+    normalizeComparablePath,
+    requireFresh
   )
-  const aliases = probes.flatMap((probe) => {
-    const normalizedPath = resolvedPaths.get(probe.worktree.path)
-    return normalizedPath && normalizedPath !== probe.normalizedPath
-      ? [{ ...probe, normalizedPath }]
-      : []
-  })
-  return {
-    probes: [...probes, ...aliases],
-    complete: paths.every((workspacePath) => resolvedPaths.get(workspacePath) !== undefined)
-  }
 }
 
-export async function resolveCachedWorkspacePortProbes(
+export function resolveCachedWorkspacePortProbes(
   snapshot: WorkspacePortProbeSnapshot,
   now = Date.now()
 ): Promise<{
-  index: WorkspacePortPathIndex
+  getIndex: () => WorkspacePortPathIndex
   worktreeIds: ReadonlySet<string>
   complete: boolean
+  freshlyResolvedPaths: ReadonlySet<string>
 }> {
-  snapshot.expireAliasesIfDue(now)
-  if (snapshot.isAliasesFresh(now)) {
-    return { index: snapshot.getOrBuildIndex(), worktreeIds: snapshot.worktreeIds, complete: true }
-  }
-  const missingPaths = snapshot.uniquePaths.filter((p) => !snapshot.aliases.has(p))
-  if (missingPaths.length > 0) {
-    missingPaths.push(...missingPaths.splice(0, aliasStart++ % missingPaths.length))
-    const deadline = Date.now() + REALPATH_TIMEOUT_MS
-    await withTimeout(
-      mapWithConcurrency(missingPaths, 2, async (workspacePath) => {
-        if (Date.now() >= deadline) {
-          return
-        }
-        const resolved = await observeRealpath(workspacePath, deadline)
-        if (resolved !== undefined) {
-          snapshot.recordAlias(workspacePath, resolved, now)
-        } else {
-          snapshot.invalidateAlias(workspacePath)
-        }
-      }),
-      Math.max(0, deadline - Date.now()),
-      []
-    )
-  }
-  return {
-    index: snapshot.getOrBuildIndex(),
-    worktreeIds: snapshot.worktreeIds,
-    complete: snapshot.refreshAliasesComplete()
-  }
+  return resolveCachedWorkspacePortProbesWithRealpath(snapshot, normalizeComparablePath, now)
+}
+
+export function refreshMissingTrackedWorktreeAliases(
+  snapshot: WorkspacePortProbeSnapshot,
+  trackedWorktreeIds: Iterable<string>,
+  attributedPorts: readonly AttributedListeningPort[],
+  freshlyResolvedPaths: ReadonlySet<string>,
+  now = Date.now()
+): Promise<{ aliasChanged: boolean; complete: boolean }> {
+  return refreshMissingTrackedWorktreeAliasesWithRealpath(
+    snapshot,
+    trackedWorktreeIds,
+    attributedPorts,
+    freshlyResolvedPaths,
+    normalizeComparablePath,
+    now
+  )
 }
 
 function attributePortToNormalizedWorkspaces(
@@ -191,17 +105,23 @@ type AttributedListeningPort = { port: RawListeningPort; owner: WorkspacePortOwn
 export function attributePortsToWorkspaces(
   ports: readonly RawListeningPort[],
   worktrees: readonly NormalizedWorkspacePortProbe[],
-  prebuiltIndex?: WorkspacePortPathIndex
+  prebuiltIndex?: WorkspacePortPathIndex | (() => WorkspacePortPathIndex)
 ): AttributedListeningPort[] {
-  let index = prebuiltIndex
+  let index: WorkspacePortPathIndex | undefined
+  const getIndex = (): WorkspacePortPathIndex => {
+    if (!index) {
+      index =
+        typeof prebuiltIndex === 'function'
+          ? prebuiltIndex()
+          : (prebuiltIndex ?? new WorkspacePortPathIndex(worktrees))
+    }
+    return index
+  }
   return ports.map((port) => ({
     port,
     owner:
       port.cwd || port.commandLine
-        ? attributePortToNormalizedWorkspaces(
-            port,
-            (index ??= new WorkspacePortPathIndex(worktrees))
-          )
+        ? attributePortToNormalizedWorkspaces(port, getIndex())
         : undefined
   }))
 }
