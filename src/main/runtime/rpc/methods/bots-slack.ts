@@ -30,6 +30,7 @@ import {
 import { connectorSessionMatches } from '../../../connector-cloud/connector-transport'
 import { UNREADABLE_ANSWER } from '../../../connector-cloud/connector-cloud-request'
 import { CONNECT_ACCOUNT_CHANGED } from '../../../../shared/connectors/connector-cloud-contract'
+import { CONNECTOR_CLOUD_MENTIONED_FEATURE } from '../../../../shared/connector-cloud-features'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
 
@@ -175,11 +176,19 @@ export const BOT_SLACK_METHODS = [
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
     params: BotSlackBot,
-    handler: async ({ botId, teamId }, context) =>
-      viewedAnswer(
-        await withHostCloudClient(context, (client) => client.slackState(botId, teamId)),
+    handler: async ({ botId, teamId }, context) => {
+      const result = await withHostCloudClient(context, (client) =>
+        client.slackState(botId, teamId)
+      )
+      const features = context.runtime.getConnectorCloud()?.cloudFeatures()
+      const slackThreadRepliesSupported = features?.has(CONNECTOR_CLOUD_MENTIONED_FEATURE) === true
+      return viewedAnswer(
+        result.ok
+          ? { ok: true as const, value: { ...result.value, slackThreadRepliesSupported } }
+          : result,
         botShareScopedView(context)?.['bots.slack.state']
       )
+    }
   }),
   defineMethod({
     name: 'bots.slack.setUpApp',
