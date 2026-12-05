@@ -12,6 +12,7 @@ export type HostMessageFields = {
   colorScheme?: unknown
   visible?: unknown
   panelId?: unknown
+  panelWorkspaceId?: unknown
   plugin?: unknown
   workspace?: unknown
   memory?: unknown
@@ -35,6 +36,10 @@ export function readHostMessage(payload: unknown): HostMessageFields {
     colorScheme: 'colorScheme' in payload ? payload.colorScheme : undefined,
     visible: 'visible' in payload ? payload.visible : undefined,
     panelId: typeof panel === 'object' && panel !== null && 'id' in panel ? panel.id : undefined,
+    panelWorkspaceId:
+      typeof panel === 'object' && panel !== null && 'workspaceId' in panel
+        ? panel.workspaceId
+        : undefined,
     plugin: 'plugin' in payload ? payload.plugin : undefined,
     workspace: 'workspace' in payload ? payload.workspace : undefined,
     memory: 'memory' in payload ? payload.memory : undefined,

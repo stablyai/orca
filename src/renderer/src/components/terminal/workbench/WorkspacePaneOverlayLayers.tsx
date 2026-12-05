@@ -19,6 +19,9 @@ const LazyEmulatorPaneOverlayLayer = lazy(
 const LazyStructuredAgentSessionPaneOverlayLayer = lazy(
   () => import('../../native-chat/pane/routing/StructuredAgentSessionPaneOverlayLayer')
 )
+const LazyPluginPanelTabOverlayLayer = lazy(
+  () => import('../../plugin-panel-tab/PluginPanelTabOverlayLayer')
+)
 
 /** Share retained pane hosts across group-tree hosts so retention, parking and browser paint have one lifecycle owner. */
 export function WorkspacePaneOverlayLayers({
@@ -72,6 +75,11 @@ export function WorkspacePaneOverlayLayers({
         (tab) => isStructuredTab(tab) || tab.contentType === 'room'
       ) ?? false
   )
+  const hasPluginPanelTabs = useAppStore(
+    (state) =>
+      state.unifiedTabsByWorktree[worktreeId]?.some((tab) => tab.contentType === 'plugin-panel') ??
+      false
+  )
 
   return (
     <>
@@ -110,6 +118,11 @@ export function WorkspacePaneOverlayLayers({
             isWorktreeActive={isVisible}
             useWindowChatSurface={useWindowChatSurface}
           />
+        </Suspense>
+      ) : null}
+      {hasPluginPanelTabs ? (
+        <Suspense fallback={null}>
+          <LazyPluginPanelTabOverlayLayer worktreeId={worktreeId} isWorktreeActive={isVisible} />
         </Suspense>
       ) : null}
       {surfaceReleased ? null : (

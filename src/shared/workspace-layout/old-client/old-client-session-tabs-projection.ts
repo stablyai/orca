@@ -219,6 +219,9 @@ function projectTab(tab: LayoutTab, scope: Scope): RuntimeMobileSessionSnapshotT
     // Old clients have no room view; a room reopens from its sidebar row.
     case 'room':
       return []
+    // Old clients cannot draw a plugin panel; it reopens from the + menu.
+    case 'plugin-panel':
+      return []
   }
 }
 

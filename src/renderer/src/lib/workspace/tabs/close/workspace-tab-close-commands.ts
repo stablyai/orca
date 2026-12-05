@@ -116,6 +116,8 @@ export function createWorkspaceTabCloseCommands({
       }
     } else if (item.contentType === 'simulator' || item.contentType === 'room') {
       closeUnifiedTab(item.id)
+    } else if (item.contentType === 'plugin-panel') {
+      closeUnifiedTab(item.id)
     } else {
       // Why: a custom editor frame may still hold edits the dirty check must see.
       runAfterEditorFramesFlush(useAppStore.getState(), [item.entityId], (deferred) => {

@@ -27,6 +27,8 @@ export type TabContentType =
   | 'simulator'
   /** A bot group's room; its entity is the group id. */
   | 'room'
+  /** A plugin panel placed in a tab; its entity is the panel's tab key. */
+  | 'plugin-panel'
 
 export type WorkspaceVisibleTabType =
   | 'terminal'
@@ -55,6 +57,8 @@ export const TAB_CONTENT_TRAITS: Record<
   'agent-session': { renderableWithoutRecord: true, visibleType: 'agent-session' },
   browser: { renderableWithoutRecord: false, visibleType: 'browser' },
   simulator: { renderableWithoutRecord: true, visibleType: 'simulator' },
+  // A panel tab is the active surface by its own tab id, with no record behind it, as a room is.
+  'plugin-panel': { renderableWithoutRecord: true, visibleType: 'agent-session' },
   // A room is a chat surface, shown where an agent chat is.
   room: { renderableWithoutRecord: true, visibleType: 'agent-session' }
 }

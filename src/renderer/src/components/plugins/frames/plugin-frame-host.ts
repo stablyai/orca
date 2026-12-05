@@ -73,6 +73,8 @@ export type PluginFrameHostOptions = {
   onPong?: (pingId: number) => void
   /** False while the frame is hidden: its messages then never carry user activation. */
   allowsActivation?: () => boolean
+  /** The workspace the frame's `hello` names, for a tab panel scoped to its workspace. */
+  getWorkspaceId?: () => string | null
   editor?: PluginFrameEditorChannel
   /** Injectable for tests; defaults to the shared per-plugin budget. */
   budget?: PanelMessageBudget
@@ -223,7 +225,10 @@ export function createPluginFrameEnvelopeHandler(
       case 'evt':
         if (message.event === FRAME_EVENTS.ready) {
           post(
-            pluginEvent(FRAME_EVENTS.hello, pluginFrameHello(options.surface, context.transport))
+            pluginEvent(
+              FRAME_EVENTS.hello,
+              pluginFrameHello(options.surface, context.transport, options.getWorkspaceId?.())
+            )
           )
           options.editor?.onReady()
         } else if (message.event === PLUGIN_DECLARATIVE_MESSAGES.render) {

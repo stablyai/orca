@@ -118,6 +118,18 @@ function buildWorkspaceLayoutApplySchema() {
     split: NewGroupSplit
   })
 
+  /** A plugin panel placed in a tab; its entity is the panel's tab key. */
+  const OpenPluginPanelTabCommand = z.object({
+    type: z.literal('openPluginPanelTab'),
+    ...onTab,
+    panelTabKey: z.string().min(1).max(512),
+    groupId: z.string().min(1).optional(),
+    afterTabId: z.string().min(1).optional(),
+    index: z.number().int().nonnegative().optional(),
+    createdAt: z.number().int().nonnegative().optional(),
+    split: NewGroupSplit
+  })
+
   /** A page the window added to a browser tab, under its own id. */
   const OpenBrowserPageCommand = z.object({ type: z.literal('openBrowserPage'), ...onBrowserPage })
   const CloseBrowserPageCommand = z.object({
@@ -239,6 +251,7 @@ function buildWorkspaceLayoutApplySchema() {
       PromotePreviewTabCommand,
       OpenSimulatorTabCommand,
       OpenRoomTabCommand,
+      OpenPluginPanelTabCommand,
       MoveTabToWorkspaceCommand,
       RenameEditorFilesCommand,
       SleepCommand,

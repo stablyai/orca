@@ -30,6 +30,8 @@ import {
 } from './plugin-view-panel-settle'
 import { restoreActedPanel, settleAndActOnPanel } from './plugin-view-capture-acts'
 import { pluginPanelNotShownReason } from './plugin-view-shown'
+import { findPluginViewTabPanel, PLUGIN_VIEW_TAB_PANEL_SHOT_MESSAGE } from './plugin-view-tab-panel'
+import { openPluginPanelTab } from '@/lib/plugins/panels/show-plugin-panel'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
 import { showWorkspaceForFile } from './plugin-view-editor-workspace'
 import { captureOpenEditor } from './plugin-view-editor-capture'
@@ -96,6 +98,17 @@ async function openPanel(
     )
   if (!known) {
     return fail(requestId, 'panel_unavailable', `This window does not list ${tabKey} yet.`)
+  }
+  const tabPanel = findPluginViewTabPanel(tabKey)
+  if (tabPanel) {
+    if (capture) {
+      return fail(requestId, 'panel_unavailable', PLUGIN_VIEW_TAB_PANEL_SHOT_MESSAGE)
+    }
+    const noWorkspace = showWorkspace(requestId, true)
+    if (noWorkspace || !openPluginPanelTab(tabPanel)) {
+      return noWorkspace ?? fail(requestId, PLUGIN_VIEW_NO_WORKSPACE_CODE, NO_WORKSPACE_MESSAGE)
+    }
+    return { requestId, ok: true }
   }
   if (capture?.ifShown) {
     // Never open or switch: the person may have moved on to another tab.

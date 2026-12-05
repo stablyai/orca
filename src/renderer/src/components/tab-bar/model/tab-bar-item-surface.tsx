@@ -7,6 +7,7 @@ import { resolveEditorTabGitStatus, type TabBarItem } from './tab-bar-item-model
 import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from './use-tab-bar-runtime-model'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
+import PluginPanelTabRow from '../plugin-panel-tabs/PluginPanelTabRow'
 import TabBarItemRow from './TabBarItemRow'
 import { computeTabStripGapWidthPx, type TabStripSegment } from '../strip/tab-strip-window'
 
@@ -98,6 +99,9 @@ export function renderTabBarItems({
     if (item.type === 'agent-session' || item.type === 'room') {
       return activeTabType === 'agent-session' && item.id === activeTabId
     }
+    if (item.type === 'plugin-panel') {
+      return activeTabType === 'agent-session' && item.id === activeTabId
+    }
     return (activeTabType === 'editor' || activeTabType === 'simulator') && activeFileId === item.id
   }
 
@@ -106,6 +110,23 @@ export function renderTabBarItems({
   function renderRow(item: TabBarItem, index: number): React.ReactNode {
     // "Close others" enables at tabCount > 1: count what it closes, pinned never.
     const closableOthers = unpinnedCount - (item.isPinned ? 0 : 1)
+    if (item.type === 'plugin-panel') {
+      return (
+        <PluginPanelTabRow
+          key={item.id}
+          item={item}
+          actions={actions}
+          worktreeId={worktreeId}
+          groupId={resolvedGroupId}
+          tabCount={closableOthers + 1}
+          hasTabsToLeft={index > 0}
+          hasTabsToRight={index < items.length - 1}
+          isActive={isActiveItem(item)}
+          dropIndicator={dropIndicatorByVisibleId.get(item.id) ?? null}
+          canCloseSplitPane={props.onCloseSplitPane !== undefined}
+        />
+      )
+    }
     let canToggleViewMode = false
     let isChatView = false
     let viewModeTabId: string | undefined

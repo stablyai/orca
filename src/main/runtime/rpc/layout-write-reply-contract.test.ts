@@ -181,6 +181,12 @@ const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } =
   promotePreviewTab: { type: 'promotePreviewTab', workspace: WS, tabId: 'tab-missing' },
   openSimulatorTab: { type: 'openSimulatorTab', workspace: WS, tabId: 'tab-simulator' },
   openRoomTab: { type: 'openRoomTab', workspace: WS, tabId: 'tab-room', botGroupId: 'room-1' },
+  openPluginPanelTab: {
+    type: 'openPluginPanelTab',
+    workspace: WS,
+    tabId: 'tab-panel',
+    panelTabKey: 'plugin:acme.board/board'
+  },
   moveTabToWorkspace: {
     type: 'moveTabToWorkspace',
     workspace: WS,

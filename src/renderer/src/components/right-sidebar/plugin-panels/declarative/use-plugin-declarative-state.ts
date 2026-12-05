@@ -9,6 +9,7 @@ import {
 import type { PluginPanelStateSnapshot } from '../../../../../../shared/plugins/declarative/plugin-declarative-panel-state'
 import { useAppStore } from '@/store/index'
 import { createPluginDeclarativeRetainedMemory } from './plugin-declarative-retained-memory'
+import { usePluginFrameWorkspaceId } from '../../../plugins/frames/plugin-frame-workspace-id'
 
 type SendToGuest = (event: string, payload: unknown) => void
 
@@ -49,6 +50,11 @@ export function usePluginDeclarativeState(options: {
   const seededRef = useRef<string | null>(null)
   // The document that asked to hydrate; workspace switches re-hydrate only that guest.
   const [readyDocument, setReadyDocument] = useState<string | null>(null)
+  const frameWorkspaceId = usePluginFrameWorkspaceId()
+  const frameWorkspaceIdRef = useRef(frameWorkspaceId)
+  useEffect(() => {
+    frameWorkspaceIdRef.current = frameWorkspaceId
+  })
   const latest = useRef({ panelId, sessionToken, visible, workspace, sendToGuest })
   // The workspace each `ui.hydrate` carried, by its id: a guest's write is stored under the
   // workspace its values came from, not the one active when it arrives.
@@ -79,7 +85,10 @@ export function usePluginDeclarativeState(options: {
       }
       const payload: PluginDeclarativeHydratePayload = {
         hydration,
-        panel: { id: latest.current.panelId },
+        panel: {
+          id: latest.current.panelId,
+          ...(frameWorkspaceIdRef.current ? { workspaceId: frameWorkspaceIdRef.current } : {})
+        },
         visible: latest.current.visible,
         ...(state ? { plugin: state.plugin, workspace: state.workspace } : {}),
         ...(memory ? { memory } : {}),

@@ -31,6 +31,7 @@ import {
 import { closeEmptyGroup, createEmptyGroup } from './commands/workspace-layout-empty-group-commands'
 import { renameEditorFiles } from './editor-tabs/workspace-layout-editor-rekey'
 import { openSimulatorTab } from './commands/workspace-layout-simulator-tab'
+import { openPluginPanelTab } from './commands/workspace-layout-plugin-panel-tab'
 import { updateLegacyPersistence } from './persistence/workspace-layout-legacy-persistence'
 import { runDroppedLeafStep } from './commands/workspace-layout-dropped-leaves'
 import type { WorkspaceLayoutModel } from './workspace-layout-model'
@@ -63,6 +64,7 @@ const CREATES_WORKSPACE = new Set<LayoutCommand['type']>([
   'openBrowserTab',
   'openAgentSessionTab',
   'openSimulatorTab',
+  'openPluginPanelTab',
   'openRoomTab'
 ])
 
@@ -185,6 +187,8 @@ function applyCommand(
       return openInNewGroup(model, command, (next) => openAgentSessionTab(next, command, context))
     case 'openRoomTab':
       return openInNewGroup(model, command, (next) => openRoomTab(next, command, context))
+    case 'openPluginPanelTab':
+      return openInNewGroup(model, command, (next) => openPluginPanelTab(next, command, context))
     case 'startPane':
       return startPane(model, command, context)
     case 'restartPane':

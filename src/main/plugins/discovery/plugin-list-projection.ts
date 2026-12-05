@@ -35,6 +35,7 @@ import {
 import { pluginExecutionProfile } from '../../../shared/plugins/contributions/plugin-execution-profile'
 import { isRequiredTeamPluginInstall } from '../installation/plugin-team-install-policy'
 import { installedPluginReleasePolicyError } from '../activation/plugin-activation-policy'
+import { projectPluginPanelPlacement } from './plugin-panel-placement-projection'
 
 const PLUGIN_LIST_PROJECTION_CONCURRENCY = 4
 
@@ -230,7 +231,8 @@ export async function buildPluginList(
           title: panel.title,
           ...projectPluginPanelIcon(panel.icon),
           tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
-          ...projectPluginPanelRetention(panel)
+          ...projectPluginPanelRetention(panel),
+          ...projectPluginPanelPlacement(panel)
         })),
         customEditors: plugin.manifest.contributes.customEditors.map((editor, index) => ({
           id: editor.id,

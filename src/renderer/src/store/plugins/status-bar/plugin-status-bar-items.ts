@@ -1,6 +1,9 @@
 import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type {
+  PluginHostListEntry,
+  PluginHostPanel
+} from '../../../../../shared/plugins/plugin-list-entry'
 import type { PluginStatusBarOverrides } from '../../../../../shared/plugins/contributions/plugin-status-bar-state'
 import type { PluginDeclarativeTone } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
 import {
@@ -22,6 +25,8 @@ export type ActivePluginStatusBarItem = {
   tone: PluginDeclarativeTone
   tooltip: string
   command: ActivePluginCommand | null
+  /** The panel the item shows when pressed; absent for an item that names none. */
+  panel?: PluginHostPanel
 }
 
 /** Mirrors main's snapshot of `statusBar.update` changes. */
@@ -43,6 +48,17 @@ function watchPluginStatusBar(): void {
     .then((overrides) => usePluginStatusBarStore.setState({ overrides }))
     // Why ignored: an older host has no runtime changes; items keep their manifest values.
     .catch(() => undefined)
+}
+
+/** The panel a status bar item names in its manifest, when the plugin contributes it. */
+function pluginStatusBarItemPanel(
+  plugin: PluginHostListEntry,
+  declared: { panel?: string }
+): { panel?: PluginHostPanel } {
+  const panel = declared.panel
+    ? plugin.panels.find((candidate) => candidate.id === declared.panel)
+    : undefined
+  return panel ? { panel } : {}
 }
 
 export function collectPluginStatusBarItems(
@@ -67,6 +83,7 @@ export function collectPluginStatusBarItems(
           ...(item.icon ? { icon: item.icon } : {}),
           tone: item.tone ?? 'neutral',
           tooltip: item.tooltip || pluginName,
+          ...pluginStatusBarItemPanel(plugin, declared),
           command: command ? fromPlugin(plugin, command, names) : null
         }
       ]

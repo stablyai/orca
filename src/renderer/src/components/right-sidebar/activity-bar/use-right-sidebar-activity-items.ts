@@ -17,11 +17,13 @@ import {
   portsPanelReachesRemoteHost
 } from '../ports/ports-panel-host'
 import {
-  collectInstalledPluginTabKeys,
-  usePluginPanels,
   usePluginPanelsStore,
   type PluginPanelsFetchStatus
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import {
+  collectInstalledSidebarPluginTabKeys,
+  usePluginSidebarPanels
+} from '@/store/plugins/panel-tabs/plugin-tab-panels'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { getActiveChecksStatus } from '../checks-panel/status/active-checks-status'
@@ -90,7 +92,7 @@ export function useRightSidebarActivityItems({
     )
   )
   const pluginSystemEnabled = useAppStore((s) => s.settings?.pluginSystemEnabled === true)
-  const pluginPanels = usePluginPanels()
+  const pluginPanels = usePluginSidebarPanels()
   const visiblePluginPanels = useMemo(
     () => (pluginSystemEnabled ? pluginPanels : []),
     [pluginPanels, pluginSystemEnabled]
@@ -99,7 +101,7 @@ export function useRightSidebarActivityItems({
   const pluginFetchStatus = usePluginPanelsStore((s) => s.fetchStatus)
   const pluginPanelErrors = usePluginPanelsStore((s) => s.panelErrors)
   const installedPluginTabKeys = useMemo(
-    () => collectInstalledPluginTabKeys(installedPlugins),
+    () => collectInstalledSidebarPluginTabKeys(installedPlugins),
     [installedPlugins]
   )
   // Why here: the checks tab announces this status, so a plugin tab's name is judged against it.

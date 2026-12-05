@@ -96,6 +96,13 @@ export function useTabBarItemProjection({
         .map((tab) => tab.id),
     [unifiedTabs, resolvedGroupId]
   )
+  const pluginPanelTabIds = useMemo(
+    () =>
+      unifiedTabs
+        .filter((tab) => tab.groupId === resolvedGroupId && tab.contentType === 'plugin-panel')
+        .map((tab) => tab.id),
+    [unifiedTabs, resolvedGroupId]
+  )
   const agentSessionTabIds = useMemo(
     () => agentSessionTabs?.map((tab) => tab.id) ?? [],
     [agentSessionTabs]
@@ -109,6 +116,7 @@ export function useTabBarItemProjection({
         browserTabIds,
         simulatorTabIds,
         roomTabIds,
+        pluginPanelTabIds,
         agentSessionTabIds,
         terminalMap,
         editorMap,
@@ -123,6 +131,7 @@ export function useTabBarItemProjection({
       browserTabIds,
       simulatorTabIds,
       roomTabIds,
+      pluginPanelTabIds,
       agentSessionTabIds,
       terminalMap,
       editorMap,

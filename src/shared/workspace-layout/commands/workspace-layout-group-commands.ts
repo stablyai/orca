@@ -223,6 +223,7 @@ type NewGroupOpen = CommandOf<
   | 'openAgentSessionTab'
   | 'openSimulatorTab'
   | 'openRoomTab'
+  | 'openPluginPanelTab'
 >
 
 /** Open into the named group or create it beside the split target atomically. A group already held by main takes the open without splitting. */

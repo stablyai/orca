@@ -50,6 +50,10 @@ export function getGroupVisibleTabOrder(
       // Structured chat and room tabs are self-backed: the unified tab is the entity, so none can be stale.
       return { type: 'agent-session', id: tab.entityId, tabId: tab.id }
     }
+    if (tab.contentType === 'plugin-panel') {
+      // A panel tab is self-backed like a room: activating its unified tab is all there is.
+      return { type: 'agent-session', id: tab.entityId, tabId: tab.id }
+    }
     return editorEntityIds.has(tab.entityId)
       ? { type: 'editor', id: tab.entityId, tabId: tab.id }
       : null
@@ -59,6 +63,7 @@ export function getGroupVisibleTabOrder(
     tab.contentType === 'terminal' ||
     tab.contentType === 'browser' ||
     tab.contentType === 'agent-session' ||
+    tab.contentType === 'plugin-panel' ||
     tab.contentType === 'room'
       ? tab.entityId
       : tab.id

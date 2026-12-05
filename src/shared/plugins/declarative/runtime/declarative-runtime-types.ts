@@ -51,7 +51,8 @@ export type OrcaPanelContext = {
   signal: AbortSignal
   /** True while the person can see the panel. */
   visible: OrcaAtom<boolean>
-  panel: { id: string }
+  /** `workspaceId`: the workspace of the tab a workspace-scoped panel was opened in. */
+  panel: { id: string; workspaceId?: string }
 }
 export type OrcaPanelModule = { default?: unknown; setup?: unknown }
 
