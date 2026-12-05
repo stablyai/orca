@@ -5,6 +5,7 @@ import {
   classifyWorktreeForceDeleteReason,
   getLockedWorktreeRemovalReason,
   isLockedWorktreeRemovalError,
+  isStructuredSessionForceDeleteReason,
   isSubmoduleWorktreeRemovalRefusal,
   type WorktreeForceDeleteReason
 } from '../../../../../../shared/worktree/removal/removal'
@@ -25,10 +26,15 @@ function getForceDeleteSummary(
         'worktree.delete.forceExplanation',
         "Git couldn't delete it because it has uncommitted changes."
       )
-    case 'running-agent-session':
+    case 'running-agent-session-live':
       return t(
         'worktree.delete.forceReason.runningAgentSession',
         "Couldn't delete because an agent session is still running."
+      )
+    case 'running-agent-session':
+      return t(
+        'worktree.delete.forceReason.runningAgentSessionUnconfirmed',
+        "Couldn't confirm all agent sessions have closed."
       )
     case 'unstopped-pty':
       return t(
@@ -103,16 +109,26 @@ export function DeleteWorktreeError({
 }): React.JSX.Element {
   const t = useTranslate()
   const authoritativeError = rawMessage ?? message
+  // A stored session reason came from proof, so it outranks every cause re-derived from the text.
+  const sessionReason = isStructuredSessionForceDeleteReason(forceDeleteReason)
+    ? forceDeleteReason
+    : null
   const isSubmodule =
-    isSubmoduleWorktreeRemovalRefusal(authoritativeError) || forceDeleteReason === 'submodules'
+    !sessionReason &&
+    (isSubmoduleWorktreeRemovalRefusal(authoritativeError) || forceDeleteReason === 'submodules')
   const resolvedReason = isSubmodule
     ? 'submodules'
     : canForceDelete
-      ? (classifyWorktreeForceDeleteReason(authoritativeError) ?? forceDeleteReason ?? null)
+      ? (sessionReason ??
+        classifyWorktreeForceDeleteReason(authoritativeError) ??
+        forceDeleteReason ??
+        null)
       : null
   const reasonSummary = getForceDeleteSummary(resolvedReason, canForceDelete, t)
-  const lockedSummary = reasonSummary ? null : getLockedSummary(authoritativeError, t)
-  const detachCause = reasonSummary || lockedSummary ? null : stripDetachPrefix(message, t)
+  const lockedSummary =
+    reasonSummary || sessionReason ? null : getLockedSummary(authoritativeError, t)
+  const detachCause =
+    reasonSummary || lockedSummary || sessionReason ? null : stripDetachPrefix(message, t)
   const summary = reasonSummary ?? lockedSummary ?? detachCause ?? message
   const detailsText = authoritativeError
   const showDetails = summary !== detailsText

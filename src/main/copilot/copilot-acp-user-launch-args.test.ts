@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import { NO_LINKED_SKILLS } from '../native-chat/native-chat-skill-roots'
 import { argumentProblemOf } from '../native-chat/agent-launch/structured-agent-arguments-error'
+import { agentCliInstallationProblemOf } from '../native-chat/agent-launch/agent-cli-installation-error'
 import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
 import type { StructuredAgentLaunchBasis } from '../runtime/agent-session/launch/structured-agent-launch-composition'
 import { readAgentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
@@ -238,13 +239,14 @@ describe('resolveCopilotUserLaunchArgs', () => {
     const hostEnv = { HOME: home, USERPROFILE: home, PATH: '' }
     const resolveLaunch = async (
       launchArgs: string[],
-      overrides: Partial<StructuredAgentLaunchBasis> = {}
+      overrides: Partial<StructuredAgentLaunchBasis> = {},
+      version = '1.0.119'
     ) => {
       const part = acpStructuredLaunchPart(COPILOT_LAUNCH_SPEC, {
         savedSession: { hasProviderTurn: async () => false },
         resolveCommand: () => '/usr/local/bin/copilot',
         resolveLaunchArgs: () => launchArgs,
-        probeVersion: async () => ({ status: 'supported', version: '1.0.119' }),
+        probeVersion: async () => ({ status: 'supported', version }),
         dataDirectory: stateDir
       })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: acpStructuredLaunchPart reads only accountHome and providerHandleChain on record.
@@ -262,6 +264,7 @@ describe('resolveCopilotUserLaunchArgs', () => {
         instructions: async () => null,
         toolServers: async () => SessionMcpTools.none,
         linkedSkills: async () => NO_LINKED_SKILLS,
+        ownSkills: async () => [],
         linkedSkillsRefused: () => {},
         commandSettings: () => ({}),
         readOnly: null,
@@ -302,5 +305,19 @@ describe('resolveCopilotUserLaunchArgs', () => {
       toolFree: true
     })
     expect(toolFreeLaunch.args).toEqual(['--acp'])
+
+    // Copilot 1.0.88-1.0.118 runs Ask/Full access without allow_all and requires 1.0.119 for auto.
+    const legacyAsk = await resolveLaunch([], { permissionMode: 'ask' }, '1.0.116')
+    expect(legacyAsk.spec.permissionModeConfig).toBeUndefined()
+    const modernAuto = await resolveLaunch([], { permissionMode: 'auto' }, '1.0.119')
+    expect(modernAuto.spec.permissionModeConfig?.values.auto).toBe('auto')
+    const legacyAutoError = await resolveLaunch([], { permissionMode: 'auto' }, '1.0.116').catch(
+      (error: unknown) => error
+    )
+    expect(agentCliInstallationProblemOf(legacyAutoError)).toEqual({
+      agent: 'copilot',
+      installedVersion: '1.0.116',
+      minimumVersion: '1.0.119'
+    })
   })
 })

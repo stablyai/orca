@@ -43,6 +43,7 @@ type UsageProviderKey = {
 const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider']> = {
   claude: 'claude',
   codex: 'codex',
+  gemini: 'gemini',
   opencodeGo: 'opencode-go',
   kimi: 'kimi',
   minimax: 'minimax',
@@ -138,7 +139,7 @@ export function isOwnerNotSetUpPlaceholder(provider: ProviderRateLimits): boolea
   return provider.usageMetadata?.ownerNotSetUp !== undefined
 }
 
-function isSetUpHere(local: RateLimitState, key: UsageProviderKey): boolean {
+export function isSetUpHere(local: RateLimitState, key: UsageProviderKey): boolean {
   const provider = local[key]
   return (
     (provider != null && (isProviderConfigured(provider) || hasUsageData(provider))) ||

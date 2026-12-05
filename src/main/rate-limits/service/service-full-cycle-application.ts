@@ -29,9 +29,8 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const devinRefresh = this.refreshDevinUsage(earlyFetchSignal, options?.force ?? false)
     const deepseekBeforeFetch = this.state.deepseek
     const deepseekProviderSignal = this.providerUsageAbortSignal('deepseek')
-    const deepseekCycle = new AbortController()
     const deepseekTask = startDeepSeekUsageFetch({
-      signal: AbortSignal.any([signal, deepseekProviderSignal, deepseekCycle.signal]),
+      signal: AbortSignal.any([earlyFetchSignal, deepseekProviderSignal]),
       enabled: this.isProviderUsageEnabled('deepseek'),
       rateLimitedUntilMs: !options?.force
         ? deepseekBeforeFetch?.usageMetadata?.retryAtMs
@@ -53,16 +52,15 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     try {
       prepared = await this.prepareFetchAllCycle(signal, options)
     } finally {
-      if (!prepared) {
+      if (!prepared || signal.aborted) {
         earlyFetches.abort()
-        deepseekCycle.abort()
         copilotTask.abort()
         await Promise.all([museResultPromise, deepseekTask.promise, copilotTask.promise])
         deepseekTask.restoreIfAborted()
         await devinRefresh
       }
     }
-    if (!prepared) {
+    if (!prepared || signal.aborted) {
       return
     }
     const {
@@ -83,6 +81,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       miniMaxGeneration,
       miniMaxDisabled,
       grokDisabled,
+      geminiDisabled,
       cursorDisabled,
       zcodeConfigChanged,
       zcodeGeneration,
@@ -91,13 +90,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       providerSignals,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
+      geminiResultPromise,
       cursorResultPromise,
       zcodeResultPromise
     } = prepared
-    if (signal.aborted) {
-      deepseekTask.restoreIfAborted()
-      return
-    }
 
     const claude = settleSiblingProviderResult('claude', claudeResult)
     const codex = settleSiblingProviderResult('codex', codexResult)
@@ -203,8 +199,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             reading: this.state.codex
           }
         : null
-    const [grokSettled, cursorSettled, zcodeSettled] = await Promise.all([
+    const [grokSettled, geminiSettled, cursorSettled, zcodeSettled] = await Promise.all([
       grokResultPromise,
+      geminiResultPromise,
       cursorResultPromise,
       zcodeResultPromise
     ])
@@ -213,10 +210,12 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       return
     }
     const shouldApplyGrok = !grokDisabled && isCurrent('grok')
+    const shouldApplyGemini = !geminiDisabled && isCurrent('gemini')
     const shouldApplyCursor = !cursorDisabled && isCurrent('cursor')
     const shouldApplyZcode =
       !zcodeSkipped && isCurrent('zcode') && zcodeGeneration === this.zcodeFetchGeneration
     const grok = settleSiblingProviderResult('grok', grokSettled)
+    const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
     const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
     const zcode =
@@ -241,6 +240,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     if (shouldApplyGrok) {
       this.trackActiveFailureStreak('grok', grok)
     }
+    if (shouldApplyGemini) {
+      this.trackActiveFailureStreak('gemini', gemini)
+    }
     if (shouldApplyCursor) {
       this.trackActiveFailureStreak('cursor', cursor)
     }
@@ -250,6 +252,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     this.updateState({
       ...this.state,
       grok: shouldApplyGrok ? this.applyStalePolicy(grok, previousState.grok) : this.state.grok,
+      gemini: shouldApplyGemini
+        ? this.applyStalePolicy(gemini, previousState.gemini)
+        : this.state.gemini,
       cursor: shouldApplyCursor
         ? cursorAccountChanged
           ? cursor

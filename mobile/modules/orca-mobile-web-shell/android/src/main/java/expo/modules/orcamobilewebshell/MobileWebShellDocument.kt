@@ -95,7 +95,7 @@ internal class MobileWebShellDocument(private val context: Context) {
     blocker = null
     val fence = mobileWebShellNetworkFence(context)
     if (fence == MobileWebShellNetworkFence.DOCUMENT_START_SCRIPT) {
-      blocker = installMobileWebShellNetworkApiBlocker(view, origin)
+      blocker = installMobileWebShellNetworkApiBlocker(view)
     }
     if (fence == MobileWebShellNetworkFence.UNAVAILABLE ||
       (fence == MobileWebShellNetworkFence.DOCUMENT_START_SCRIPT && blocker == null)

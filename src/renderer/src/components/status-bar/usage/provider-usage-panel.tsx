@@ -74,6 +74,18 @@ export function formatResetCreditExpiry(
       })
 }
 
+const AGENT_ICON_PROVIDERS = [
+  'gemini',
+  'kimi',
+  'antigravity',
+  'grok',
+  'zcode',
+  'muse',
+  'cursor',
+  'copilot',
+  'devin'
+] as const
+
 export function ProviderIcon({
   provider,
   size = 13
@@ -87,32 +99,15 @@ export function ProviderIcon({
   if (provider === 'opencode-go') {
     return <OpenCodeGoIcon size={size} />
   }
-  if (provider === 'kimi') {
-    return <AgentIcon agent="kimi" size={size} />
-  }
-  if (provider === 'antigravity') {
-    return <AgentIcon agent="antigravity" size={size} />
-  }
   if (provider === 'minimax') {
     return <MiniMaxIcon size={size} />
   }
-  if (provider === 'grok') {
-    return <AgentIcon agent="grok" size={size} />
-  }
-  if (provider === 'zcode') {
-    return <AgentIcon agent="zcode" size={size} />
-  }
-  if (provider === 'muse' || provider === 'devin') {
-    return <AgentIcon agent={provider} size={size} />
-  }
-  if (provider === 'cursor') {
-    return <AgentIcon agent="cursor" size={size} />
-  }
-  if (provider === 'copilot') {
-    return <AgentIcon agent="copilot" size={size} />
-  }
   if (provider === 'deepseek') {
     return <AgentIcon agent="dsh" size={size} />
+  }
+  const agent = AGENT_ICON_PROVIDERS.find((entry) => entry === provider)
+  if (agent) {
+    return <AgentIcon agent={agent} size={size} />
   }
   return <ClaudeIcon size={size} />
 }

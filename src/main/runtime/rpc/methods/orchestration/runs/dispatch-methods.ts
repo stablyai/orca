@@ -2,9 +2,14 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
+import {
+  buildWindowsDispatchBriefPointerForTarget,
+  shouldUseWindowsDispatchBriefPointer
+} from '../../../../orchestration/workers/launch/dispatch-brief-delivery'
+import { ORCHESTRATION_BRIEF_METHOD } from './dispatch-brief-method'
 import { resolveDispatchCliTarget } from '../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../orchestration/turn-delivery/send-agent-turn'
-import { resolveDispatchCreator } from './dispatch-creator'
+import { resolveDispatchCreator, startingDispatchCreator } from './dispatch-creator'
 import {
   injectRejectedError,
   taskNotStartableError
@@ -31,6 +36,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.dispatch',
     permission: 'workspace',
+    share: 'not-shared',
     params: DispatchParams,
     access: {
       kind: 'writes',
@@ -40,7 +46,13 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     },
     handler: async (
       params,
-      { orchestrationCaller, runtime, revalidateLegacyCoordinator, orchestrationMutation },
+      {
+        orchestrationCaller,
+        runtime,
+        revalidateLegacyCoordinator,
+        orchestrationMutation,
+        callerScope
+      },
       { task }
     ) => {
       const db = runtime.getOrchestrationDb()
@@ -151,11 +163,15 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         hostScope: dispatchAuthority?.hostScope
           ? JSON.stringify(dispatchAuthority.hostScope)
           : null,
-        creator: resolveDispatchCreator(runtime, params.from, orchestrationCaller),
+        creator: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope),
         maxDepth: runtime.getNestedWorkerMaxDepth()
       })
 
       // Build after ctx so worker_done carries this Dispatch's real id.
+      const cliTarget = resolveDispatchCliTarget(
+        runtime.getTerminalOrchestrationCliTarget(to),
+        observedAgent
+      )
       const preamble = buildDispatchPreamble({
         taskId: task.id,
         dispatchId: ctx.id,
@@ -164,7 +180,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
         workerHandle: orcaSessionIdOrHandle(to, db),
         devMode: params.devMode,
-        ...resolveDispatchCliTarget(runtime.getTerminalOrchestrationCliTarget(to), observedAgent)
+        ...cliTarget
       })
 
       let injected = false
@@ -181,15 +197,35 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
             })
             await sendChatTask({ db, dispatch: ctx, from, preamble })
           } else {
+            const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
+              runsOnNativeWindows: cliTarget.runsOnNativeWindows
+            })
+            if (usesBriefPointer && cliTarget.runsInAntigravity !== undefined) {
+              db.recordDispatchBriefContext(ctx.id, {
+                runsInAntigravity: cliTarget.runsInAntigravity
+              })
+            }
+            const turn = usesBriefPointer
+              ? {
+                  purpose: 'dispatch-brief-pointer' as const,
+                  body: buildWindowsDispatchBriefPointerForTarget(
+                    ctx.id,
+                    cliTarget,
+                    params.devMode,
+                    runtime
+                  ),
+                  operationId: orchestrationMutation?.requestId ?? ctx.id
+                }
+              : {
+                  purpose: 'dispatch-preamble' as const,
+                  body: preamble,
+                  operationId: orchestrationMutation?.requestId ?? ctx.id
+                }
             prompt = await sendAgentTurn({
               kind: 'terminal',
               runtime,
               handle: to,
-              turn: {
-                purpose: 'dispatch-preamble',
-                body: preamble,
-                operationId: orchestrationMutation?.requestId ?? ctx.id
-              }
+              turn
             })
           }
           injected = true
@@ -218,6 +254,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.dispatchShow',
     permission: 'workspace',
+    share: 'not-shared',
     params: DispatchShowParams,
     access: { kind: 'reads', targets: { task: 'task' } },
     handler: (params, { runtime }) => {
@@ -254,5 +291,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
 
       return { dispatch: ctx ?? null }
     }
-  })
+  }),
+
+  ORCHESTRATION_BRIEF_METHOD
 ]

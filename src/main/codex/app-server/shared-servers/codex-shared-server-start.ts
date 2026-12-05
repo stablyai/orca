@@ -1,8 +1,8 @@
 import type { spawnCodexAppServerConnection } from '../codex-app-server-connection'
 import { initializeCodexAppServerConnection } from '../codex-app-server-handshake'
+import { isCodexRelayReplay } from '../codex-app-server-relay'
 import type { KeptProviderRelay } from '../../../provider-relay/app-provider-relays'
 import type { CodexSharedServer } from './codex-shared-server'
-import { withCodexSharedRequestDeadlines } from './codex-shared-server-request-deadline'
 import { codexFrameThreadId } from './codex-shared-server-frames'
 import { readProcessStartTimeMs } from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 
@@ -39,17 +39,16 @@ export async function startCodexSharedServer(
   connect: typeof spawnCodexAppServerConnection,
   relayed: CodexSharedServerRelayed | undefined
 ): Promise<void> {
-  const boundedConnect = withCodexSharedRequestDeadlines(connect, server.requestTimedOut)
-  const connection = await boundedConnect(server.spec.launch, {
+  const connection = await connect(server.spec.launch, {
     onNotification: (method, params) => {
       server.turns.observe(method, params)
-      if (method === 'thread/closed' && !replayed(server)) {
+      if (method === 'thread/closed' && !isCodexRelayReplay(server.physicalConnection?.relay)) {
         const threadId = codexFrameThreadId(params)
         if (threadId) {
           server.threadClosings.closed(threadId)
         }
       }
-      if (REBUILT_BY_RESUME.has(method) && replayed(server)) {
+      if (REBUILT_BY_RESUME.has(method) && isCodexRelayReplay(server.physicalConnection?.relay)) {
         return
       }
       server.router.onNotification(method, params)
@@ -89,11 +88,4 @@ export async function startCodexSharedServer(
     // Its replay flows once the kept answer to initialize is in.
     connection.relay.releaseOutput()
   }
-}
-
-/** The line being read now came from a kept server's replay (spooled before this attach). */
-function replayed(server: CodexSharedServer): boolean {
-  const relay = server.physicalConnection?.relay
-  const seq = relay?.recordSeq?.() ?? null
-  return relay?.reattached === true && seq !== null && seq <= (relay.replayThrough?.() ?? 0)
 }

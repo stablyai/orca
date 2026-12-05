@@ -12,6 +12,7 @@ type UsagePolicySettings = {
   disabledTuiAgents: GlobalSettings['disabledTuiAgents']
   claudeManagedAccounts: readonly unknown[]
   codexManagedAccounts: readonly unknown[]
+  geminiCliOAuthEnabled?: boolean
 }
 
 type UsagePolicyUI = {
@@ -60,6 +61,12 @@ export function resolveProviderUsagePolicy(
       return isTuiAgentEnabled('cursor', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
     case 'copilot':
       return isTuiAgentEnabled('copilot', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
+    case 'gemini':
+      return settings.geminiCliOAuthEnabled === true &&
+        isTuiAgentEnabled('gemini', disabled) &&
+        usageSurfaceShown
+        ? 'enabled'
+        : 'disabled'
     case 'muse':
       return isTuiAgentEnabled('muse', disabled) && usageSurfaceShown ? 'enabled' : 'disabled'
     case 'devin':

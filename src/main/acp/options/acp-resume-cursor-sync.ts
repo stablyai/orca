@@ -2,11 +2,16 @@ import type { AgentSessionProviderHandleLink } from '../../../shared/agent-sessi
 import { agentSessionProviderHandleLinkId } from '../../runtime/agent-session/ownership/agent-session-provider-handle-link-id'
 import type { AcpConversationBackend } from '../launch/acp-launch-contract'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
+import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpSessionStarted } from '../protocol/acp-session-setup'
 import { ACP_HANDLE_TRANSPORT } from '../session/acp-structured-agent-definitions'
-import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
+import {
+  ACP_OPTION_WRITE_TIMEOUT_MS,
+  type AcpStructuredSessionAdapterDeps
+} from '../session/acp-structured-session-adapter-deps'
 import type { AcpStructuredChild } from '../session/children/acp-structured-child'
 import type { acpReopenTakeover } from '../session/start/acp-session-reopen-failure'
+import { applyAcpSessionOption } from './acp-session-option-write'
 import type { AcpStructuredOptions } from './acp-structured-options'
 
 type AcpResumeCursorSession = Pick<
@@ -23,19 +28,74 @@ type AcpResumeCursorSession = Pick<
   | 'syncResumeCursor'
 >
 
+export async function completeAcpHandshakeLink(
+  input: {
+    launch: AcpStructuredLaunch
+    connection: AcpStructuredConnection
+    options: AcpStructuredOptions
+    acquire: { fence: number }
+    deps: Pick<AcpStructuredSessionAdapterDeps, 'optionWriteTimeoutMs' | 'now' | 'mintLinkId'>
+    signal: AbortSignal
+  },
+  started: AcpSessionStarted,
+  takeover: Parameters<typeof buildAcpHandshakeLink>[0]['takeover']
+): Promise<ReturnType<typeof buildAcpHandshakeLink>> {
+  const { launch, connection, options, acquire, deps, signal } = input
+  const { spec } = launch
+  const backend = spec.conversationBackend
+  const kept = Boolean(connection.kept)
+  if (started.kind === 'new' && launch.launchModel) {
+    options.adoptLaunchModel(launch.launchModel)
+  }
+  const restoredModel =
+    !kept && started.kind !== 'new'
+      ? backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
+      : undefined
+  if (restoredModel && options.concreteModelId() !== restoredModel) {
+    await applyAcpSessionOption(
+      { spec, connection, options },
+      { key: 'model', value: restoredModel },
+      {
+        agent: spec.agent,
+        timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
+        signal
+      }
+    )
+    if (options.concreteModelId() !== restoredModel) {
+      throw new Error(`${spec.agent} did not restore the saved model ${restoredModel}`)
+    }
+  }
+  return buildAcpHandshakeLink({
+    backend,
+    kept,
+    launch,
+    started,
+    options,
+    restoredModel,
+    takeover,
+    fence: acquire.fence,
+    now: (deps.now ?? Date.now)(),
+    mintLinkId: deps.mintLinkId
+  })
+}
+
 export function buildAcpHandshakeLink(input: {
   backend: AcpConversationBackend | undefined
   kept: boolean
-  launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth' | 'resume' | 'spec'>
+  launch: Pick<
+    AcpStructuredLaunch,
+    'antigravityChatAuth' | 'mcpServers' | 'botScopedMcp' | 'resume' | 'spec'
+  >
   started: AcpSessionStarted
   options: Pick<AcpStructuredOptions, 'concreteModelId'>
+  restoredModel?: string
   takeover: Awaited<ReturnType<typeof acpReopenTakeover>> | null
   fence: number
   now: number
   mintLinkId?: () => string
 }): { link: AgentSessionProviderHandleLink; resumeCursor: string | undefined } {
   const { backend, kept, launch, started, options, takeover, fence, now, mintLinkId } = input
-  const resumeCursor =
+  const recordedCursor =
     kept && !launch.resume?.cursor
       ? undefined
       : backend?.record(
@@ -44,6 +104,9 @@ export function buildAcpHandshakeLink(input: {
           !takeover ? launch.resume?.cursor : undefined,
           kept ? { kept: true, effectiveModel: options.concreteModelId() } : undefined
         )
+  const resumeCursor = input.restoredModel
+    ? (backend?.withModel?.(recordedCursor, input.restoredModel) ?? recordedCursor)
+    : recordedCursor
   const link: AgentSessionProviderHandleLink = {
     linkId:
       mintLinkId?.() ??
@@ -121,4 +184,43 @@ export function syncAcpResumeCursor(
       }
     })
   session.resumeCursorWrite = task
+}
+
+export async function drainAcpResumeCursorWrite(session: {
+  resumeCursorWrite?: Promise<void>
+}): Promise<void> {
+  while (session.resumeCursorWrite) {
+    const pending = session.resumeCursorWrite
+    await pending
+    if (session.resumeCursorWrite === pending) {
+      break
+    }
+  }
+}
+
+export function trackAcpBackgroundWrite(
+  pending: Set<Promise<void>>,
+  write: Promise<void> | undefined
+): void {
+  if (!write) {
+    return
+  }
+  const tracked: Promise<void> = write
+    .catch(() => undefined)
+    .finally(() => void pending.delete(tracked))
+  pending.add(tracked)
+}
+
+export async function drainAcpPendingWrites(
+  pending: ReadonlySet<Promise<void>>,
+  sessions: ReadonlyMap<string, { resumeCursorWrite?: Promise<void> }>
+): Promise<void> {
+  for (;;) {
+    const active = [...sessions.values()]
+    const hasActiveWrites = active.some((session) => session.resumeCursorWrite !== undefined)
+    if (pending.size === 0 && !hasActiveWrites) {
+      return
+    }
+    await Promise.all([...pending, ...active.map((session) => drainAcpResumeCursorWrite(session))])
+  }
 }

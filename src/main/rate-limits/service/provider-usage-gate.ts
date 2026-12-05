@@ -18,6 +18,7 @@ export const GATED_PROVIDER_STATE_SLOTS: readonly (readonly [
 ])[] = [
   ['claude', 'claude'],
   ['codex', 'codex'],
+  ['gemini', 'gemini'],
   ['opencode-go', 'opencodeGo'],
   ['minimax', 'minimax'],
   ['grok', 'grok'],
@@ -176,6 +177,7 @@ export class ProviderUsageGate {
     return {
       claude: this.signal('claude'),
       codex: this.signal('codex'),
+      gemini: this.signal('gemini'),
       'opencode-go': this.signal('opencode-go'),
       minimax: this.signal('minimax'),
       grok: this.signal('grok'),

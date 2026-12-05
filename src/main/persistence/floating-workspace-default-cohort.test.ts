@@ -146,6 +146,7 @@ describe('floating workspace default cohort', () => {
         experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2,
         worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings,
         experimentalAppRail: settings.experimentalAppRail,
+        experimentalActivityCenter: settings.experimentalActivityCenter,
         showMobileButton: settings.showMobileButton,
         worktreeCardsIntroNoticeSeen: ui.worktreeCardsIntroNoticeSeen,
         worktreeCardsUpdateNoticeSeen: ui.worktreeCardsUpdateNoticeSeen,
@@ -171,7 +172,8 @@ describe('floating workspace default cohort', () => {
       experimentalNewWorktreeCardStyle: true,
       experimentalWorktreeCardV2: true,
       worktreeCardStyleInSettings: false,
-      experimentalAppRail: false,
+      experimentalAppRail: true,
+      experimentalActivityCenter: true,
       showMobileButton: false,
       worktreeCardsIntroNoticeSeen: true,
       worktreeCardsUpdateNoticeSeen: true,
@@ -188,6 +190,11 @@ describe('floating workspace default cohort', () => {
     })
     rmSync(testState.dir, { recursive: true, force: true })
     writeDataFile(TELEMETRY_ONLY)
+    updateAgentHookSettingsFromProfileState(offlineLocation(), true)
+    expect(await readCohorts()).toEqual(untouched)
+    rmSync(testState.dir, { recursive: true, force: true })
+    // An already imported telemetry-only SQLite profile must get the same first-load cohorts.
+    writePersistedStateJson(dataFile(), JSON.stringify(TELEMETRY_ONLY))
     updateAgentHookSettingsFromProfileState(offlineLocation(), true)
     expect(await readCohorts()).toEqual(untouched)
   })
@@ -207,7 +214,7 @@ describe('floating workspace default cohort', () => {
   it('seeds a provably empty SQLite authority', () => {
     // A fresh startup leaves an empty revision-zero database before its first write.
     openProfileStateDatabase(profileStateDatabaseFile(testState.dir), 'persistence-test').db.close()
-    updateAgentHookSettingsInProfileState(offlineLocation(), true)
+    updateAgentHookSettingsFromProfileState(offlineLocation(), true)
     const store = createStore()
     expect(store.getSettings().floatingWorkspaceInSettings).toBe(false)
     expect(store.getSettings().floatingTerminalEnabled).toBe(false)
@@ -259,20 +266,26 @@ describe('floating workspace default cohort', () => {
 
   it('rejects an offline write that raced the first save, and its retry keeps the new cohort', async () => {
     openProfileStateDatabase(profileStateDatabaseFile(testState.dir), 'persistence-test').db.close()
+    const winningAudience = { version: 1, membership: 'eligible', basis: 'chat-ui-on' }
     // The startup's first save commits through its own connection after the writer saw revision 0.
     race.afterOfflineRead = () =>
       writePersistedStateJson(
         dataFile(),
         JSON.stringify({
           ...newProfileSeededState(),
+          chatUiLaunchTipAudience: winningAudience,
           settings: { ...newProfileSeededState().settings, theme: 'light' }
         })
       )
-    expect(() => updateAgentHookSettingsInProfileState(offlineLocation(), true)).toThrow(
+    expect(() => updateAgentHookSettingsFromProfileState(offlineLocation(), true)).toThrow(
       ProfileStateRevisionConflictError
     )
-    updateAgentHookSettingsInProfileState(offlineLocation(), true)
-    const settings = createStore().getSettings()
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual(winningAudience)
+    updateAgentHookSettingsFromProfileState(offlineLocation(), true)
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual(winningAudience)
+    const store = createStore()
+    expect(store.getChatUiLaunchTipVariant()).toBe('chat-ui-on')
+    const settings = store.getSettings()
     expect(settings.floatingWorkspaceInSettings).toBe(false)
     expect(settings.floatingTerminalEnabled).toBe(false)
     expect(settings.theme).toBe('light')

@@ -9,6 +9,7 @@ import {
   type GitBranchCleanupExec
 } from './git-branch-cleanup'
 import { GitCapabilityCache } from '../commands/git-capability-cache'
+import { createUnlandedProofMemo, UnlandedBranchProofs } from './git-branch-unlanded-memo'
 import { removeTree } from '../../file-write/windows-transient-lock-removal'
 import { endSubprocessStdin } from '../../process-streams/subprocess-stdin-write'
 
@@ -62,15 +63,23 @@ describe('branch cleanup with real Git', () => {
     await git(remote, ['merge', '-q', '--squash', 'feature'])
     await git(remote, ['commit', '-qm', 'squash feature'])
     await commit(remote, 'dir/main-only')
+    const capabilities = new GitCapabilityCache()
+    capabilities.rememberSupported('merge-tree-write-tree')
+    let readWitness = false
+    const runGitWithWitness: GitBranchCleanupExec = (args, options) => {
+      readWitness ||= args[0] === 'ls-tree'
+      return runGit(args, options)
+    }
 
     await expect(
       branchHasNoUnmergedChangesOnAnyTarget(
-        runGit,
+        runGitWithWitness,
         'feature',
         ['refs/heads/main'],
-        new GitCapabilityCache()
+        capabilities
       )
     ).resolves.toBe(true)
+    expect(readWitness).toBe(true)
   })
 
   it.each([
@@ -108,5 +117,37 @@ describe('branch cleanup with real Git', () => {
         new GitCapabilityCache()
       )
     ).resolves.toBe(squashed)
+  })
+
+  it('never remembers a "not landed" that a failed read produced', async () => {
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commit(remote, 'feature')
+    await git(remote, ['checkout', '-q', 'main'])
+    await git(remote, ['merge', '-q', '--squash', 'feature'])
+    await git(remote, ['commit', '-qm', 'squash feature'])
+    const capabilities = new GitCapabilityCache()
+    capabilities.rememberSupported('merge-tree-write-tree')
+    const proofs = new UnlandedBranchProofs()
+    const prove = (exec: GitBranchCleanupExec) =>
+      branchHasNoUnmergedChangesOnAnyTarget(
+        exec,
+        'feature',
+        ['refs/heads/main'],
+        capabilities,
+        createUnlandedProofMemo({
+          proofs,
+          scope: 'repo',
+          rereadScope: async () => 'repo',
+          runGit: exec,
+          capabilities
+        })
+      )
+    const failingGit: GitBranchCleanupExec = (args, options) =>
+      args[0] === 'rev-parse'
+        ? runGit(args, options)
+        : Promise.reject(Object.assign(new Error('fatal: unable to read'), { code: 128 }))
+
+    await expect(prove(failingGit)).resolves.toBe(false)
+    await expect(prove(runGit)).resolves.toBe(true)
   })
 })

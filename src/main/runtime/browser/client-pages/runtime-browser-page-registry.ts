@@ -1,9 +1,21 @@
 import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
 import { redactExtensionClientPageMetadata } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import {
+  tabListOfPty,
+  toWireWorkspaceId,
+  windowOwns
+} from '../../session-tabs/person/person-workspace-target'
+import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
 } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
+import type {
+  RuntimeBrowserClientPage,
+  RuntimeBrowserClientPageInput,
+  RuntimeBrowserPageMetadata,
+  RuntimeBrowserPageUpdate
+} from './runtime-browser-client-page'
 import {
   AgentPageUse,
   personPickWaits,
@@ -13,51 +25,7 @@ import {
 const DEFAULT_MAX_RUNTIME_BROWSER_PAGES = 256
 const MAX_IDENTITY_LENGTH = 256
 
-export type RuntimeBrowserClientPage = Readonly<{
-  browserPageId: string
-  workspaceId: string
-  browserProfileId: string
-  executionHostKey: string
-  placement: RuntimeBrowserClientPlacement
-  /** Retain paired-device identity after lease loss so returning hosts can authenticate page recovery. */
-  pairedDeviceId?: string
-  url: string
-  title: string
-  loading: boolean
-  canGoBack: boolean
-  canGoForward: boolean
-  /** Remote-safe icon the hosting desktop reported; null until it reports one. */
-  faviconUrl?: string | null
-  active: boolean
-  metadataRevision: number
-}>
-
-type RuntimeBrowserClientPageInput = Pick<
-  RuntimeBrowserClientPage,
-  | 'browserPageId'
-  | 'workspaceId'
-  | 'browserProfileId'
-  | 'executionHostKey'
-  | 'placement'
-  | 'url'
-  | 'loading'
-  | 'active'
-> &
-  Partial<
-    Pick<
-      RuntimeBrowserClientPage,
-      'pairedDeviceId' | 'title' | 'canGoBack' | 'canGoForward' | 'metadataRevision'
-    >
-  >
-
-type RuntimeBrowserPageUpdate = Partial<
-  Pick<RuntimeBrowserClientPage, 'url' | 'title' | 'loading' | 'canGoBack' | 'canGoForward'>
->
-
-type RuntimeBrowserPageMetadata = Pick<
-  RuntimeBrowserClientPage,
-  'url' | 'title' | 'loading' | 'canGoBack' | 'canGoForward' | 'faviconUrl' | 'metadataRevision'
->
+export type { RuntimeBrowserClientPage } from './runtime-browser-client-page'
 
 export class RuntimeBrowserPageRegistry {
   private readonly pages = new Map<string, RuntimeBrowserClientPage>()
@@ -68,6 +36,7 @@ export class RuntimeBrowserPageRegistry {
   readonly agentUse = new AgentPageUse()
   private readonly maxPages: number
   private onRetired?: (page: RuntimeBrowserClientPage) => void
+  private holderOf: (browserPageId: string) => TeammateTabListKey | null = () => null
 
   constructor(options: { maxPages?: number } = {}) {
     this.maxPages = options.maxPages ?? DEFAULT_MAX_RUNTIME_BROWSER_PAGES
@@ -78,6 +47,21 @@ export class RuntimeBrowserPageRegistry {
 
   setRetirementListener(listener: (page: RuntimeBrowserClientPage) => void): void {
     this.onRetired = listener
+  }
+
+  /** Whose a page is as it is published: the teammate whose own workspace opened it, or none. */
+  setHolderLookup(holderOf: (browserPageId: string) => TeammateTabListKey | null): void {
+    this.holderOf = holderOf
+  }
+
+  /** The teammate's list holding a page, published or not (an adoption asks before it publishes). */
+  heldBy(browserPageId: string): TeammateTabListKey | null {
+    return this.holderOf(browserPageId)
+  }
+
+  /** Where page `id` published in workspace `workspaceId` is filed: its teammate's own one there. */
+  workspaceOfPage(id: string, workspaceId: string): string {
+    return tabListOfPty({ worktreeId: workspaceId, holder: this.holderOf(id) ?? undefined })
   }
 
   /** Omitting the picker publishes as asked, as restores and adoptions do. */
@@ -95,16 +79,18 @@ export class RuntimeBrowserPageRegistry {
     if (this.pages.size >= this.maxPages) {
       throw new Error('browser_runtime_page_capacity')
     }
+    const workspaceId = this.workspaceOfPage(input.browserPageId, input.workspaceId)
     const held =
       input.active &&
       picker === 'person' &&
-      this.personPickWaitsIn(input.workspaceId, input.browserPageId)
+      this.personPickWaitsIn(workspaceId, input.browserPageId)
     const active = input.active && !held
     if (active) {
-      this.deactivateWorkspace(input.workspaceId)
+      this.deactivateWorkspace(workspaceId)
     }
     const page = freezePage({
       ...input,
+      workspaceId,
       active,
       placement: Object.freeze({ ...input.placement }),
       title: input.title ?? 'Browser',
@@ -118,7 +104,7 @@ export class RuntimeBrowserPageRegistry {
     } else if (active && picker !== undefined) {
       this.picked(page, picker)
     }
-    if (page.active) {
+    if (page.active && windowOwns(workspaceId)) {
       this.globalActivePageId = page.browserPageId
     }
     return page
@@ -170,7 +156,7 @@ export class RuntimeBrowserPageRegistry {
       this.heldPersonPicks.set(current.workspaceId, browserPageId)
       return current
     }
-    const next = this.select(current)
+    const next = this.select(current, windowOwns(current.workspaceId))
     this.picked(next, picker)
     return next
   }
@@ -184,7 +170,9 @@ export class RuntimeBrowserPageRegistry {
     }
   }
 
-  private select(page: RuntimeBrowserClientPage, takesGlobal = true): RuntimeBrowserClientPage {
+  /** Every list keeps its own selection, a teammate's own workspace's too (as a paired computer's
+   *  server does); only a window's page is the global one unscoped commands follow. */
+  private select(page: RuntimeBrowserClientPage, takesGlobal: boolean): RuntimeBrowserClientPage {
     this.deactivateWorkspace(page.workspaceId)
     const next = freezePage({ ...page, active: true, placement: page.placement })
     this.pages.set(page.browserPageId, next)
@@ -264,7 +252,24 @@ export class RuntimeBrowserPageRegistry {
     return this.pages.get(browserPageId)
   }
 
-  listPages(workspaceId?: string): readonly RuntimeBrowserClientPage[] {
+  /** The pages one workspace's tab list holds (a teammate's own workspace's are theirs), or with
+   *  none named, every page a window may show. The only way to list pages for a caller or act on
+   *  them by index. */
+  pagesOf(workspaceId?: string): readonly RuntimeBrowserClientPage[] {
+    const pages = this.everyPage(workspaceId)
+    return workspaceId === undefined ? pages.filter((page) => windowOwns(page.workspaceId)) : pages
+  }
+
+  /** The list a command naming `named` in `workspaceId` reads: its teammate's own, if in that Home. */
+  pagesNamed(named: RuntimeBrowserClientPage | undefined, workspaceId: string | undefined) {
+    const own = named && !windowOwns(named.workspaceId) ? named.workspaceId : undefined
+    const home = own && toWireWorkspaceId(own)
+    return this.pagesOf(own && (workspaceId ?? home) === home ? own : workspaceId)
+  }
+
+  /** Every page record, whoever's list holds it: only for keeping the records themselves
+   *  (persistence, retirement, a desktop's reconnect inventory), never to list or act for a caller. */
+  everyPage(workspaceId?: string): readonly RuntimeBrowserClientPage[] {
     this.applyHeldPersonPicks(workspaceId)
     const pages = [...this.pages.values()]
     if (workspaceId !== undefined) {

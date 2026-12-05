@@ -10,7 +10,9 @@ Use plain text for routine replies, short status updates, simple lists and brief
 
 ## Sending a card
 
-Save one JSON object as `card.json` and run `ORCA bot reply --card-file card.json` on its own. Validation reports up to 20 issues at a time. If it prints issues, shorten or downsample the data, keep the planned visuals, and send again. After it posts, give the takeaway in your final message or use `NO_REPLY` if the card answers everything.
+Generate a fresh UUID for each reply and use it in the filename `slack-card-UUID.json`. Replace `UUID` with the value you generated before saving one JSON object with your file-writing tool. Threads share the bot's folder, so choose a new UUID if the path already exists.
+
+Run `ORCA bot reply --card-file "<your unique card path>"` on its own, using the path you just wrote. Validation reports up to 20 issues at a time. If it prints issues, shorten or downsample the data, keep the planned visuals, and retry with your draft. Once the card posts, remove your draft and give the takeaway in your final message or use `NO_REPLY` if the card answers everything.
 
 The card has a `title` (up to 150 characters), an optional `subtitle` (up to 3,000), and an ordered `blocks` array with at least one block. The title, optional subtitle and each entry in `blocks` count toward the 50-block limit. The estimated fallback text can be at most 39,000 characters. Use only the keys below. Strings are trimmed and measured in Unicode code points, and must be non-empty except for table cell strings. Numbers must be finite. Use ordinary Markdown in `subtitle`, `text` and field `value`, just as in text replies.
 

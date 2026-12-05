@@ -8,6 +8,7 @@ import { resolveAntigravityChatAuthConfig } from '../../shared/agent-accounts/an
 import { agyCredentialPresence } from './agy-credential-presence'
 import { antigravityKeyringFallbackMarker } from './native-credential-backend'
 import { agySignsInWithPersonalGoogle, isAntigravityHostAccountHome } from './antigravity-host-acp'
+import { agyHomeMayUseFileGateway } from './agy-non-google-auth'
 import {
   agyOrcaHomeArgs,
   antigravityAgyNamingAccount,
@@ -60,7 +61,8 @@ export async function admitsAntigravityNaming(
     method !== 'agent-platform' &&
     (method !== 'oauth-personal' ||
       launch.envToDelete.some((key) => isAgySignInSelector(key)) ||
-      !(await agySignsInWithPersonalGoogle(user)))
+      !(await agySignsInWithPersonalGoogle(user)) ||
+      (await agyHomeMayUseFileGateway(user, launch.env)))
   ) {
     return false
   }

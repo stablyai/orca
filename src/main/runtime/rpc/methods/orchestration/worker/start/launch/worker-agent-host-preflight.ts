@@ -19,6 +19,7 @@ import { lineageModeForResolvedAgent } from '../worker-chat-lineage'
 import type { WorkerStartInput } from '../worker-start-input'
 import type { OrcaSessionId } from '../../../../../../../../shared/agent-session/identity/orca-session-address'
 import { resolveWorkerStartModeOnHost } from '../../../structured-workers/orchestration-worker-start-mode'
+import { structuredAgentChatProgramInstalled } from '../../../../../../agent-session/launch/structured-agent-availability'
 
 export const WORKER_AGENT_UNAVAILABLE = 'worker_agent_unavailable'
 
@@ -84,7 +85,8 @@ export function nameRefusingComputer(error: unknown, computer: string): unknown 
 type PreflightRuntime = Pick<
   OrcaRuntimeService,
   'getStructuredAgentSessionCreateSupport' | 'detectProjectLaunchContext'
->
+> &
+  Partial<Pick<OrcaRuntimeService, 'requireStore'>>
 
 /**
  * Settle the worker's mode, and that its agent can run, on the computer that runs it, before any
@@ -106,29 +108,54 @@ export async function preflightWorkerAgentOnHost(args: {
   const mode = await resolveWorkerStartModeOnHost(runtime, args.mode, place, agent)
   const repoSelector = creationTarget?.repoSelector ?? args.resolvedWorktree?.repoId
   // Installed is checked for every mode: a chat check alone never proves the CLI is there.
-  await refuseUninstalledWorkerAgent(runtime, { agent, repoSelector, terminal: args.terminal })
+  await refuseUninstalledWorkerAgent(runtime, {
+    agent,
+    repoSelector,
+    terminal: args.terminal,
+    mode: mode.mode
+  })
   return mode
 }
 
 /** Every worker start's installed-agent check, before any workspace, terminal or Dispatch exists. An
  *  unreadable host (an unserved SSH target, a folder without one repo) is left to the launch. */
 export async function refuseUninstalledWorkerAgent(
-  runtime: Pick<OrcaRuntimeService, 'detectProjectLaunchContext'>,
-  target: { agent: TuiAgent | undefined; repoSelector: string | undefined; terminal?: string }
+  runtime: Pick<OrcaRuntimeService, 'detectProjectLaunchContext'> &
+    Partial<Pick<OrcaRuntimeService, 'requireStore'>>,
+  target: {
+    agent: TuiAgent | undefined
+    repoSelector: string | undefined
+    terminal?: string
+    mode?: 'structured' | 'terminal'
+  }
 ): Promise<void> {
   const { agent, repoSelector } = target
   if (!agent || target.terminal || !repoSelector) {
     return
   }
-  const installed = await runtime
-    .detectProjectLaunchContext(repoSelector, agent)
-    .then((context): readonly string[] => context.agents)
-    .catch(() => null)
-  if (installed && !installed.includes(agent)) {
-    throw new OrchestrationError(
-      WORKER_AGENT_UNAVAILABLE,
-      workerAgentNotInstalledMessage(agent, THIS_COMPUTER),
-      { effectsApplied: false, agent, reason: 'not_installed' }
-    )
+  const context = await runtime.detectProjectLaunchContext(repoSelector, agent).catch(() => null)
+  if (!context || context.agents.includes(agent)) {
+    return
   }
+  // Chat-only installs (e.g. official `dsh` without `dsh-tui`) still satisfy structured workers on the native host.
+  const localChatHost =
+    target.mode === 'structured' &&
+    context.executionContext.kind === 'host' &&
+    context.executionContext.projectRuntime.status === 'resolved' &&
+    context.executionContext.projectRuntime.runtime.kind !== 'wsl'
+  const requireStore = runtime.requireStore
+  if (
+    localChatHost &&
+    typeof requireStore === 'function' &&
+    (await structuredAgentChatProgramInstalled(agent, {
+      requireStore: () => requireStore.call(runtime)
+    }))
+  ) {
+    return
+  }
+  throw new OrchestrationError(
+    WORKER_AGENT_UNAVAILABLE,
+    workerAgentNotInstalledMessage(agent, THIS_COMPUTER),
+    { effectsApplied: false, agent, reason: 'not_installed' }
+  )
 }

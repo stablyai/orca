@@ -135,7 +135,7 @@ async function targetLacksBranchChange(
 }
 
 /** `merge-tree --write-tree` exits 1 on a conflict after printing the merged tree's ID first. */
-function printedMergedTreeId(error: unknown): boolean {
+export function printedMergedTreeId(error: unknown): boolean {
   if (typeof error !== 'object' || error === null || !('stdout' in error)) {
     return false
   }
@@ -196,6 +196,8 @@ export async function branchMergesIntoTargetWithoutTreeChanges(
 ): Promise<boolean> {
   if (
     mergeBases.length === 1 &&
+    // Why only once supported: an old Git answers false below without a process, so the tree read would only add one.
+    capabilities.isKnownSupported('merge-tree-write-tree') &&
     (await targetLacksBranchChange(runGit, targetOid, branchChanges))
   ) {
     return false

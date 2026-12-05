@@ -11,7 +11,9 @@ export abstract class RateLimitServiceDevinUsage extends RateLimitServiceFullCyc
   private detachDevinSelection: (() => void) | undefined
   private lastDevinAccountId: string | null | undefined
 
-  protected watchDevinAccountSelection(onEnabledChange: () => void): void {
+  protected abstract refreshIfWatched(): Promise<void>
+
+  protected watchDevinAccountSelection(): void {
     if (this.detachDevinSelection || !hasAppEnvironment()) {
       return
     }
@@ -43,8 +45,13 @@ export abstract class RateLimitServiceDevinUsage extends RateLimitServiceFullCyc
     // Reconcile retained quota without bypassing the startup refresh policy.
     invalidateDevinReading()
     this.detachDevinSelection = accounts.onChanged(() => {
-      if (invalidateDevinReading()) {
-        onEnabledChange()
+      if (!invalidateDevinReading()) {
+        return
+      }
+      if (this.isFetching) {
+        this.fullFetchQueued ??= { force: false }
+      } else {
+        void this.refreshIfWatched()
       }
     })
   }
