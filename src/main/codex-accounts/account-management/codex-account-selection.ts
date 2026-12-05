@@ -205,7 +205,6 @@ export class CodexAccountSelection {
     }
     if (
       !beforeCommit &&
-      previousSettings.experimentalAccountSwitching === true &&
       normalizeCodexRuntimeSelection(previousSettings).host !== nextSelection.host
     ) {
       Object.assign(patch, cancelAutomaticAccountSwitchCuts(previousSettings, ['codex']))
