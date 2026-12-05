@@ -6,6 +6,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { LIST_TABLE_ROW_FOCUS_RING_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { JiraIssueRowCopyMenu } from './JiraIssueRowCopyMenu'
 import { JiraLinkedWorkspaceAction } from './JiraLinkedWorkspaceAction'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -144,7 +145,8 @@ function JiraIssueRow({
           }
         }}
         className={cn(
-          'group/row grid min-h-12 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rail-page-row-gutter py-2 text-left transition hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring @3xl:grid-cols-(--jira-cols-md) @3xl:min-w-(--jira-min-md) @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-(--jira-min-lg) @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-(--jira-min-xl)',
+          'group/row grid min-h-12 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rail-page-row-gutter py-2 text-left transition hover:bg-accent focus-visible:after:ring-1 focus-visible:after:ring-ring @3xl:grid-cols-(--jira-cols-md) @3xl:min-w-(--jira-min-md) @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-(--jira-min-lg) @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-(--jira-min-xl)',
+          LIST_TABLE_ROW_FOCUS_RING_CLASS,
           selected && 'bg-accent'
         )}
       >

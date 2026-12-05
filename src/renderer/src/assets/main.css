@@ -1295,6 +1295,17 @@ body[data-modal-overlay-open]
   );
   --list-table-gutter-end: var(--rail-page-row-end);
   scrollbar-gutter: stable;
+  container-type: scroll-state;
+}
+
+/* Why: Chromium stops a stable-gutter scroller's sideways scroll one scrollbar-width short, hiding that much of a
+   wide table's end. The full gutter there leaves the same visible end space as an unscrolled row. */
+@container scroll-state(scrollable: x) {
+  .rail-page-scroll-region > * {
+    --rail-page-row-end: var(--rail-page-gutter);
+    --list-table-gutter-end: var(--rail-page-gutter);
+    --rail-page-scroll-end-hidden: var(--rail-page-scrollbar-width, 0px);
+  }
 }
 
 [data-rail-page-container-gutter] {
