@@ -6,6 +6,8 @@ import {
   parsePersonWorkspaceKey,
   type PersonWorkspaceRef
 } from '../../../../shared/workspace/identity/person-workspace-key'
+import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { teammateOfPty } from './runtime-terminal-state-records'
@@ -41,6 +43,18 @@ export function teammateOfPtyId(ptyId: string, pty?: FiledPty): PersonWorkspaceR
  *  when unplaceable; a workspace's activity) is the owner's: not filed under a teammate's own. */
 export function isOwnerFiled(worktreeId: string | null | undefined): boolean {
   return !isPersonWorkspaceKey(worktreeId)
+}
+
+/** Whether an agent pane belongs to the owner's host lists (sidebar, alerts, badge): a chat pane,
+ *  or a terminal filed under an owner workspace. Unplaced panes (no workspace) are excluded. */
+export function isHostListAgentPane(
+  paneKey: string,
+  worktreeId: string | null | undefined
+): boolean {
+  return (
+    structuredAgentSessionIdOfTab(parsePaneKey(paneKey)?.tabId ?? '') !== null ||
+    (!!worktreeId && isOwnerFiled(worktreeId))
+  )
 }
 
 /** The terminals `viewer` sees of the runtime's records: the owner's, and for a teammate their own

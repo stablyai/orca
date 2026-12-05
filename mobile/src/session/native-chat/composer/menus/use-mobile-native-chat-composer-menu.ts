@@ -5,6 +5,7 @@ import {
   isSkillPickerTriggered
 } from '../../../../../../src/shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import { applyPickerSuggestion } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-triggers'
+import { markdownReturnEdit } from '../../../../../../src/shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import {
   structuredAgentSessionModePickDraft,
   structuredAgentSessionPickEntersGoalMode
@@ -72,6 +73,8 @@ export function useMobileNativeChatComposerMenu(input: {
   skillsOnly?: boolean
   /** Picking `/goal` enters goal mode instead of inserting the command; an edit has no goal mode. */
   goalMode?: { hostSetsGoals: boolean; enter?: () => void }
+  /** The field's text after an edit, without hidden characters the edit put in (a paste). */
+  stripFieldEdit?: (before: string, after: string) => string
   focusField: () => void
 }) {
   const { value, onChangeText, agent, structuredCatalog, filePaths, roomMentions, skillDiscovery } =
@@ -96,8 +99,17 @@ export function useMobileNativeChatComposerMenu(input: {
     }
     onChangeText(next)
   }
-  const onFieldChange = (shown: string): void => {
+  const onFieldChange = (typed: string): void => {
+    // Phones have no paste event, so every field edit is read for what it put in.
+    const shown = input.stripFieldEdit?.(field.display.text, typed) ?? typed
     const edit = field.edit(shown)
+    // Return continues a list or keeps a code line's indent, as Shift+Enter does on desktop.
+    const markdown = markdownReturnEdit(value, edit.draft, cursor)
+    if (markdown) {
+      setDraft(markdown.text)
+      placeCaret(markdown.caret)
+      return
+    }
     const draft = skillToken ? draftAfterSkillEdit(value, edit.draft, skillToken) : edit.draft
     setDraft(draft)
     const caret = draft !== edit.draft ? 0 : edit.caret
