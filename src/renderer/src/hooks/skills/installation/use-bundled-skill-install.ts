@@ -56,8 +56,10 @@ export type BundledSkillInstall = {
     skillNames: readonly string[],
     force?: readonly string[]
   ) => Promise<BundledSkillInstallState | null>
-  /** Reruns this host's last install. */
-  retry: () => void
+  /** Reruns this host's last install, resolving to the settled state or null when none ran. */
+  retry: () => Promise<BundledSkillInstallState | null>
+  /** Clears settled install output for the current host (e.g. after removing the skill). */
+  reset: () => void
 }
 
 const IDLE: BundledSkillInstallState = { kind: 'idle' }
@@ -152,17 +154,30 @@ export function useBundledSkillInstall(
     [mountedRef, onFinished, target, targetKey]
   )
 
-  const retry = useCallback(() => {
+  const retry = useCallback(async (): Promise<BundledSkillInstallState | null> => {
     const request = targetKey ? lastRequestRef.current.get(targetKey) : undefined
-    if (request?.names) {
-      void install(request.names, request.force)
-    }
+    return request?.names ? install(request.names, request.force) : null
   }, [install, targetKey])
+
+  const reset = useCallback(() => {
+    if (!targetKey) {
+      return
+    }
+    setStates((current) => {
+      if (!current.has(targetKey)) {
+        return current
+      }
+      const next = new Map(current)
+      next.delete(targetKey)
+      return next
+    })
+  }, [targetKey])
 
   return {
     state: (targetKey && states.get(targetKey)) || IDLE,
     ready: target !== null,
     install,
-    retry
+    retry,
+    reset
   }
 }

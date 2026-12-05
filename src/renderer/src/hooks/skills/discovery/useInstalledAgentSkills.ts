@@ -1,5 +1,4 @@
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { agentReadsSkill } from '@/lib/skills/agent-skill-coverage'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
@@ -17,8 +16,13 @@ import {
   getRuntimeScopedSkillDiscoveryKey
 } from './installed-agent-skill-discovery'
 import {
+  findInstalledAgentSkillsNamed,
+  hasInstalledAgentSkill,
+  hasInstalledAgentSkillNamed,
+  normalizeSkillName
+} from './installed-agent-skill-match'
+import {
   getInstalledAgentSkillVerdict,
-  isClaudeDesktopSyncedSkill,
   type InstalledAgentSkillScan
 } from './installed-agent-skill-verdict'
 import {
@@ -44,12 +48,6 @@ type InstalledAgentSkillOptions = {
   sourceKinds?: readonly SkillSourceKind[]
 }
 
-type InstalledAgentSkillMatchOptions = {
-  agent?: TuiAgent
-  sources?: readonly SkillDiscoverySource[]
-  sourceKinds?: readonly SkillSourceKind[]
-}
-
 export type InstalledAgentSkillState = {
   installed: boolean
   loading: boolean
@@ -63,48 +61,10 @@ export type InstalledAgentSkillState = {
   refresh: () => Promise<boolean>
 }
 
-function normalizeSkillName(value: string): string {
-  return value.trim().toLowerCase()
-}
+export { findInstalledAgentSkillsNamed, hasInstalledAgentSkill, hasInstalledAgentSkillNamed }
 
 function isOrchestrationSkillName(skillName: string): boolean {
   return normalizeSkillName(skillName) === ORCHESTRATION_SKILL_NAME
-}
-
-function basenameFromPath(pathValue: string): string {
-  return pathValue.split(/[\\/]/).findLast(Boolean) ?? pathValue
-}
-
-export function hasInstalledAgentSkill(
-  skills: readonly DiscoveredSkill[],
-  skillName: string,
-  options: InstalledAgentSkillMatchOptions = {}
-): boolean {
-  return hasInstalledAgentSkillNamed(skills, [skillName], options)
-}
-
-export function hasInstalledAgentSkillNamed(
-  skills: readonly DiscoveredSkill[],
-  skillNames: readonly string[],
-  options: InstalledAgentSkillMatchOptions = {}
-): boolean {
-  const expected = new Set(skillNames.map(normalizeSkillName))
-  return skills.some((skill) => {
-    if (options.agent && !agentReadsSkill(options.agent, skill, options.sources ?? [])) {
-      return false
-    }
-    if (!skill.installed || isClaudeDesktopSyncedSkill(skill)) {
-      return false
-    }
-    if (options.sourceKinds && !options.sourceKinds.includes(skill.sourceKind)) {
-      return false
-    }
-    return (
-      expected.has(normalizeSkillName(skill.name)) ||
-      (skill.bundledName !== undefined && expected.has(normalizeSkillName(skill.bundledName))) ||
-      expected.has(normalizeSkillName(basenameFromPath(skill.directoryPath)))
-    )
-  })
 }
 
 export function notifyInstalledAgentSkillsRefreshed(): void {
