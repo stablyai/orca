@@ -23,6 +23,7 @@ describe('stripHiddenPromptCharacters', () => {
     ['RTL marks', '\u200Fשלום abc\u200E.\n\u061Cمرحبا'],
     ['CJK', '漢字かなカナ한국어'],
     ['ideographic variation', '葛\u{E0100}'],
+    ['standardized variants', '0\uFE00 \u2229\uFE00 \u1000\uFE00 \u3001\uFE01 \u8279\uFE00'],
     ['tabs and newlines', 'a\tb\nc']
   ])('keeps %s', (_name, text) => {
     expect(stripHiddenPromptCharacters(text)).toEqual({ text, removed: null })
@@ -36,6 +37,12 @@ describe('stripHiddenPromptCharacters', () => {
     ['mark run', '\u05D0\u200E\u200F\u200Eb', '\u05D0\u200Eb', ['direction']],
     ['marks in left-to-right text', 'a\u200Eb\u200Fc', 'abc', ['direction']],
     ['a selector on every letter', 'a\uFE00b\uFE0Fc\u{E0100}', 'abc', ['variation-selector']],
+    [
+      'selectors on unregistered letters',
+      '\u00E9\uFE00\u0416\uFE01\u8279\uFE07',
+      '\u00E9\u0416\u8279',
+      ['variation-selector']
+    ],
     [
       'variation selector run',
       '\u2269\uFE00\uFE01\u{E0101}',

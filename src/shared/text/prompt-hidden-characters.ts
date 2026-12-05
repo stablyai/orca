@@ -33,6 +33,10 @@ const OTHER =
 // oxlint-disable-next-line no-misleading-character-class -- VS16 alone before a joiner
 const EMOJI_BEFORE_JOINER = /[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F]/u
 const EMOJI = /\p{Extended_Pictographic}/u
+// Non-ideographic bases with a standardized variant (Unicode StandardizedVariants.txt): any other pair draws nothing.
+const STANDARDIZED_VARIANT_BASE =
+  // oxlint-disable-next-line no-misleading-character-class -- Myanmar bases include vowel signs
+  /[\u0030\u1000\u1002\u1004\u1010\u1011\u1015\u1019\u101A\u101C\u101D\u1022\u1031\u1075\u1078\u107A\u1080\u2018\u2019\u201C\u201D\u210B\u2110\u2112\u211B\u212C\u2130\u2131\u2133\u2205\u2229\u222A\u223D\u2242\u2243\u2248\u2268\u2269\u2272\u2273\u228A\u228B\u2293-\u2295\u2297\u229C\u22CD\u22DA-\u22DD\u29B7\u2A3C\u2A3D\u2A6C\u2A9D\u2A9E\u2AAC\u2AAD\u2ACB\u2ACC\u3001\u3002\u31C0\u31C6\u31C9\u31CF-\u31D2\u31D4\u31D5\u31D7\u31DB-\u31DD\u31E5\uA856\uA85C\uA85E-\uA860\uA868\uAA60-\uAA66\uAA6B\uAA6C\uAA6F\uAA7A\uFF01\uFF0C\uFF0E\uFF10\uFF1A\uFF1B\uFF1F\u{10AC5}\u{10AC6}\u{10AD6}\u{10AD7}\u{10AE1}\u{1D49C}\u{1D49E}\u{1D49F}\u{1D4A2}\u{1D4A5}\u{1D4A6}\u{1D4A9}-\u{1D4AC}\u{1D4AE}-\u{1D4B5}\u{1D4CF}\u{1DB10}\p{sc=Egyptian_Hieroglyphs}]/u
 // Scripts whose words need joiners: Arabic-script ZWNJ, Indic conjuncts and their kin.
 const JOINING_SCRIPT =
   /[\p{sc=Arabic}\p{sc=Syriac}\p{sc=Nko}\p{sc=Devanagari}\p{sc=Bengali}\p{sc=Gurmukhi}\p{sc=Gujarati}\p{sc=Oriya}\p{sc=Tamil}\p{sc=Telugu}\p{sc=Kannada}\p{sc=Malayalam}\p{sc=Sinhala}\p{sc=Myanmar}\p{sc=Khmer}\p{sc=Tibetan}\p{sc=Mongolian}]/u
@@ -80,7 +84,11 @@ function selects(previous: string | undefined, selector: string): boolean {
   if (selector < '\uFE00') {
     return /\p{sc=Mongolian}/u.test(previous!)
   }
-  return previous!.codePointAt(0)! > 0x7f
+  // Ideographs register only VS1 to VS3 (CJK compatibility forms); VS7 and up have no registered pair.
+  if (selector <= '\uFE02' && /\p{Ideographic}/u.test(previous!)) {
+    return true
+  }
+  return selector <= '\uFE06' && STANDARDIZED_VARIANT_BASE.test(previous!)
 }
 
 const ALWAYS_HIDDEN: [RegExp, HiddenCharacterKind][] = [
