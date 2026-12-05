@@ -46,7 +46,7 @@ export function SettingsSearchField({
     <div
       className={cn(
         'border-b px-3 pt-1 pb-2.5 transition-colors',
-        showScrollHairline ? 'border-worktree-sidebar-border' : 'border-transparent'
+        showScrollHairline ? 'border-worktree-sidebar-divider' : 'border-transparent'
       )}
     >
       <div className="relative">

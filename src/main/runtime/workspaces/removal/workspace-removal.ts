@@ -43,7 +43,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
   ): Promise<void>
   protected abstract retryFailedRemoval(
     route: { kind: string },
-    target: { id: string; path: string },
+    target: RuntimeWorktreeRemovalTarget,
     registeredWorktrees: readonly GitWorktreeInfo[],
     options: RemoveManagedWorktreeOptions,
     localOptions: LocalProjectWorktreeGitOptions
@@ -62,7 +62,13 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     } = options
     const store = this.requireStore()
     const cleanupHostId = parseExecutionHostId(hostId)?.id
-    const removalTarget = await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId)
+    const removalTarget =
+      options.resolvedTarget ??
+      (await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId))
+    if (options.resolvedTarget?.instanceId) {
+      const { id, instanceId } = removalTarget
+      this.assertWorkerWorkspaceCurrent({ id, hostId: cleanupHostId, instanceId })
+    }
     const [mods, { removeOrphanOrFolderWorktree }, { removeRuntimeRegisteredLocalWorktree }] =
       await Promise.all([
         import('./workspace-removal-modules'),
@@ -70,13 +76,11 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
         import('./runtime-registered-local-worktree-removal')
       ])
     // The repo row names the host; a caller may omit hostId for a worktree on another host.
-    const fenceOwner = mods.resolveWorktreeRemovalRepoOwner(
-      store,
-      removalTarget.repoId,
-      cleanupHostId
-    )
+    const repoOwner =
+      removalTarget.owner ??
+      mods.resolveWorktreeRemovalRepoOwner(store, removalTarget.repoId, cleanupHostId)
     const fenceHostId =
-      fenceOwner.kind === 'resolved' ? getRepoExecutionHostId(fenceOwner.repo) : cleanupHostId
+      repoOwner.kind === 'resolved' ? getRepoExecutionHostId(repoOwner.repo) : cleanupHostId
     if (isWslMoveSourceHost(fenceHostId)) {
       assertWslMoveWorkspaceWritable(store, removalTarget.id)
     }
@@ -111,11 +115,6 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     }
     const removal = (async (): Promise<RemoveWorktreeResult & { warning?: string }> => {
       return withWorktreeSpan({ stage: 'remove', path: removalTarget.path }, async () => {
-        const repoOwner = mods.resolveWorktreeRemovalRepoOwner(
-          store,
-          removalTarget.repoId,
-          cleanupHostId
-        )
         if (repoOwner.kind === 'ambiguous') {
           throw new Error(
             `Workspace identity is ambiguous across hosts: ${removalTarget.id}. Retry with an explicit host.`
@@ -145,7 +144,8 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           store,
           removalTarget.repoId,
           removalTarget.id,
-          removalHostId!
+          removalHostId!,
+          repoOwner.kind === 'resolved' ? repoOwner.ownerCount : undefined
         )
         const removedPushTarget = removedMeta?.pushTarget ?? removalTarget.pushTarget
         const registeredWorktree = await mods.findRegisteredWorktreeReleasingDiedAddLock(

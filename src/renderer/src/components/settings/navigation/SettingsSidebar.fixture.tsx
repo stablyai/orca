@@ -1,7 +1,6 @@
 import {
   Bot,
   Cpu,
-  FolderGit2,
   Globe,
   KeyRound,
   Keyboard,
@@ -50,9 +49,7 @@ const MOCK_GROUPS = [
 
 const MOCK_REPOS = Array.from({ length: 12 }, (_, index) => ({
   id: `repo-${index + 1}`,
-  title: `sample-workspace-${String(index + 1).padStart(2, '0')}`,
-  icon: FolderGit2,
-  isRemote: index % 4 === 0
+  title: `sample-workspace-${String(index + 1).padStart(2, '0')}`
 }))
 
 const MOCK_SEARCH_CANDIDATES: SettingsSearchResult[] = [
