@@ -399,6 +399,7 @@
       "title": "コンテキスト",
       "left": "コンテキスト残り {{percent}}%",
       "used": "{{percent}}% 使用済み",
+      "tokens": "{{used}} / {{window}} トークン",
       "compact": "圧縮"
     },
     "composerAttachments": {

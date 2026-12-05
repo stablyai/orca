@@ -737,6 +737,7 @@
       "title": "컨텍스트",
       "left": "컨텍스트 {{percent}}% 남음",
       "used": "{{percent}}% 사용",
+      "tokens": "{{used}}/{{window}} 토큰",
       "compact": "압축"
     },
     "composerAttachments": {
