@@ -16,11 +16,13 @@ export const PLUGIN_MARKETPLACE_SOURCE_ID_PATTERN = /^[0-9a-f]{32}$/
 export const sourceIdSchema = lazyZodSchema(() =>
   z.string().regex(PLUGIN_MARKETPLACE_SOURCE_ID_PATTERN)
 )
+const marketplaceCommitSchema = lazyZodSchema(() => z.string().regex(PLUGIN_COMMIT_PATTERN))
+const fetchedAtSchema = lazyZodSchema(() => z.number().finite().nonnegative())
 const snapshotFields = {
   sourceId: sourceIdSchema,
   source: pluginMarketplaceGitSourceSchema,
-  marketplaceCommit: z.string().regex(PLUGIN_COMMIT_PATTERN),
-  fetchedAt: z.number().finite().nonnegative()
+  marketplaceCommit: marketplaceCommitSchema,
+  fetchedAt: fetchedAtSchema
 }
 // Why two cache keys: builds that predate release records parse `<id>.json` strictly, so a
 // downgrade must find only v1-shaped data there and refetch rather than fail.
