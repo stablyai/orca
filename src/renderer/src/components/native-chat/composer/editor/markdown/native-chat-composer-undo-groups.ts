@@ -23,7 +23,9 @@ function changeKind(tr: Transaction): ChangeKind | null {
   }
   const deletes = step.to > step.from
   // Typing adds one character at a time; more at once is a paste, a line or a Markdown key edit.
-  if (step.slice.size === 1 && !deletes) {
+  const typed =
+    step.slice.content.childCount === 1 ? step.slice.content.firstChild?.text : undefined
+  if (typed !== undefined && [...typed].length === 1 && !deletes) {
     return 'insert'
   }
   return step.slice.size === 0 && deletes ? 'delete' : 'other'

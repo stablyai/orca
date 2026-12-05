@@ -34,8 +34,9 @@ describe('composer Markdown syntax', () => {
 
   it('leaves delimiters inside paths and filenames as text', () => {
     expect(
-      styled('edit src/__init__.py, __init__.py and src/*.ts or lib/*.js, but (_src/app.ts_) is')
-        .marks
+      styled(
+        'edit src/__init__.py, [__init__.py](x), __icon__.webmanifest, src/*.ts or lib/*.js, but (_src/app.ts_) is'
+      ).marks
     ).toEqual(['emphasis:_src/app.ts_'])
   })
 

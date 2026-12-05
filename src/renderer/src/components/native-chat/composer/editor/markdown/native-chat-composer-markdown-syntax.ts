@@ -232,24 +232,23 @@ function runLength(text: string, from: number): number {
 }
 
 // A slash, a scheme or a file extension makes a word a path, URL or filename.
-const PATH_LIKE = /[\\/]|:\/\/|\.[A-Za-z0-9]{1,10}$/
+const PATH_LIKE = /[\\/]|:\/\/|\.[A-Za-z0-9]{1,24}$/
+// Whitespace, brackets and quotes end a word; a path is never longer than this.
+const WORD_END = /[\s()[\]{}<>"'`]/
+const MAX_WORD = 256
 
 /** A delimiter inside a path or filename is text: `__init__.py`, `src/*.ts`. One at either end of
- *  the word still delimits, so `_src/app.ts_` is emphasis. */
+ *  the word still delimits, so `_src/app.ts_` and `(_src/app.ts_)` are emphasis. */
 function literalDelimiter(text: string, from: number, to: number): boolean {
   let start = from
-  while (start > 0 && !/\s/.test(text[start - 1])) {
+  while (start > 0 && from - start < MAX_WORD && !WORD_END.test(text[start - 1])) {
     start--
   }
   let end = to
-  while (end < text.length && !/\s/.test(text[end])) {
+  while (end < text.length && end - to < MAX_WORD && !WORD_END.test(text[end])) {
     end++
   }
-  // Brackets and quotes around a word are not part of it: `(_src/app.ts_)` is still emphasis.
-  while (start < from && `([{"'`.includes(text[start])) {
-    start++
-  }
-  const word = text.slice(start, end).replace(/[.,;:!?)\]}'"]+$/, '')
+  const word = text.slice(start, end).replace(/[.,;:!?]+$/, '')
   if (from === start || to >= start + word.length) {
     return false
   }

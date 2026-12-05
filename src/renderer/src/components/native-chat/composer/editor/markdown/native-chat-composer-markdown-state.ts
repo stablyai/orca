@@ -8,7 +8,7 @@ import {
 } from './native-chat-composer-markdown-syntax'
 import { promptTextIndex, type PromptTextIndex } from './native-chat-composer-text-index'
 import type { ComposerCodeHighlights } from './native-chat-composer-code-highlights'
-import { chunkDecorations } from './native-chat-composer-markdown-decorations'
+import { chunkDecorations, framedCodeLines } from './native-chat-composer-markdown-decorations'
 
 export type Styling = {
   enabled: boolean
@@ -17,6 +17,10 @@ export type Styling = {
   syntax: MarkdownSyntax | null
   blocks: MarkdownBlocks
   chunks: MarkdownChunk[]
+  /** What an IME composition changed since the last redraw, as document positions. */
+  dirty: { from: number; to: number } | null
+  /** Off for drafts with more line styles than can be redrawn cheaply on each keystroke. */
+  lineStyles: boolean
   styles: DecorationSet
 }
 
@@ -41,6 +45,8 @@ export const EMPTY_STYLING: Styling = {
   syntax: null,
   blocks: new Map(),
   chunks: [],
+  dirty: null,
+  lineStyles: true,
   styles: DecorationSet.empty
 }
 
@@ -57,9 +63,14 @@ export function applyStyling(
     highlights.keep(new Set())
     return { ...EMPTY_STYLING, focused }
   }
-  // An IME composition keeps the layout it started with; it is redrawn when it ends.
+  // An IME composition keeps the layout it started with; what it changed is redrawn after it.
   if (tr.getMeta('composition') !== undefined) {
-    return { ...previous, focused, styles: previous.styles.map(tr.mapping, tr.doc) }
+    return {
+      ...previous,
+      focused,
+      dirty: union(mapRange(previous.dirty, tr), changedPositions(tr)),
+      styles: previous.styles.map(tr.mapping, tr.doc)
+    }
   }
   if (!tr.docChanged && meta !== true && meta !== 'edited' && previous.enabled) {
     return { ...previous, focused }
@@ -70,35 +81,62 @@ export function applyStyling(
     return { ...EMPTY_STYLING, enabled, focused }
   }
   const { syntax, blocks, chunks } = readMarkdownSyntax(index.text, previous.blocks)
-  highlights.keep(new Set(syntax.code.map((_, ordinal) => ordinal)))
+  const framed = syntax.code.filter((block) => framedCodeLines(index, block) !== null)
+  highlights.keep(new Set(framed.map((block) => syntax.code.indexOf(block))))
+  // Each line style is a node decoration, and ProseMirror checks every one against the document
+  // on each keystroke; past this many, only inline styling stays.
+  const lineCount =
+    syntax.lines.length +
+    framed.reduce((sum, block) => sum + (framedCodeLines(index, block) ?? 0), 0)
+  const lineStyles = lineCount <= MAX_LINE_STYLES
+  const draw = (range: { from: number; to: number }) =>
+    chunkDecorations(index, syntax, highlights, range, lineStyles)
   let styles: DecorationSet
-  if (meta === true || !previous.index || !previous.enabled) {
-    styles = DecorationSet.create(
-      state.doc,
-      chunkDecorations(index, syntax, highlights, { from: 0, to: index.text.length })
-    )
+  if (meta === true || !previous.index || !previous.enabled || previous.lineStyles !== lineStyles) {
+    styles = DecorationSet.create(state.doc, draw({ from: 0, to: index.text.length }))
   } else {
-    // Only the chunks a keystroke touched are redrawn; the rest move with the text.
-    // Steps that replaced text with equal text leave no difference, yet dropped what they covered.
-    let stepFrom = index.text.length
-    let stepTo = 0
-    tr.mapping.maps.forEach((map, step) => {
-      const rest = tr.mapping.slice(step + 1)
-      map.forEach((_oldFrom, _oldTo, from, to) => {
-        stepFrom = Math.min(stepFrom, index.offset(rest.map(from, -1)))
-        stepTo = Math.max(stepTo, index.offset(rest.map(to, 1)))
-      })
-    })
-    const range = changedChunks(previous.index.text, previous.chunks, index.text, chunks, {
-      from: stepFrom,
-      to: stepTo
-    })
+    // Only the chunks an edit touched are redrawn; the rest move with the text. Steps that put
+    // back equal text, and IME compositions, leave no text difference yet dropped what they covered.
+    const touched = union(mapRange(previous.dirty, tr), changedPositions(tr))
+    const range = changedChunks(
+      previous.index.text,
+      previous.chunks,
+      index.text,
+      chunks,
+      touched
+        ? { from: index.offset(touched.from), to: index.offset(touched.to) }
+        : { from: index.text.length, to: 0 }
+    )
     const mapped = previous.styles.map(tr.mapping, state.doc)
     styles = mapped
       .remove(mapped.find(index.position(range.from), index.position(range.to)))
-      .add(state.doc, chunkDecorations(index, syntax, highlights, range))
+      .add(state.doc, draw(range))
   }
-  return { enabled, focused, index, syntax, blocks, chunks, styles }
+  return { enabled, focused, index, syntax, blocks, chunks, dirty: null, lineStyles, styles }
+}
+
+const MAX_LINE_STYLES = 300
+
+type Positions = { from: number; to: number } | null
+
+/** Where a transaction's steps put their content, in the document it produced. */
+function changedPositions(tr: Transaction): Positions {
+  let range: Positions = null
+  tr.mapping.maps.forEach((map, step) => {
+    const rest = tr.mapping.slice(step + 1)
+    map.forEach((_oldFrom, _oldTo, from, to) => {
+      range = union(range, { from: rest.map(from, -1), to: rest.map(to, 1) })
+    })
+  })
+  return range
+}
+
+function mapRange(range: Positions, tr: Transaction): Positions {
+  return range && { from: tr.mapping.map(range.from, -1), to: tr.mapping.map(range.to, 1) }
+}
+
+function union(a: Positions, b: Positions): Positions {
+  return a && b ? { from: Math.min(a.from, b.from), to: Math.max(a.to, b.to) } : (a ?? b)
 }
 
 /** The text range, in whole chunks, that differs between two versions of the draft. A change that
@@ -124,36 +162,41 @@ export function changedChunks(
   }
   const changeStart = Math.min(prefix, replaced.from)
   const changeEnd = Math.max(after.length - suffix, replaced.to)
-  let from = changeStart
-  let to = changeEnd
   const shift = after.length - before.length
-  // Old chunks count too: one that the edit cut short still has drawings past its new end.
-  const oldChangeEnd = changeEnd - shift
-  for (const chunk of beforeChunks) {
-    if (chunk.to >= changeStart - 1 && chunk.from <= oldChangeEnd + 1) {
-      from = Math.min(from, chunk.from)
-      to = Math.max(to, chunk.to > oldChangeEnd ? chunk.to + shift : chunk.to)
+  // Old chunks in the new text's offsets; what lay inside the change lands on its edges.
+  const place = (offset: number, edge: number): number =>
+    offset < changeStart ? offset : offset >= changeEnd - shift ? offset + shift : edge
+  const old = beforeChunks.map((chunk) => ({
+    ...chunk,
+    from: place(chunk.from, changeStart),
+    to: place(chunk.to, changeEnd)
+  }))
+  const range = { from: changeStart, to: changeEnd }
+  // Chunks next to the change count, then any chunk the range reaches into pulls it to its end.
+  let first = true
+  for (let grown = true; grown; first = false) {
+    grown = false
+    for (const chunk of [...old, ...afterChunks]) {
+      const meets = first
+        ? chunk.to >= range.from - 1 && chunk.from <= range.to + 1
+        : chunk.to > range.from && chunk.from < range.to
+      if (meets && (chunk.from < range.from || chunk.to > range.to)) {
+        range.from = Math.min(range.from, chunk.from)
+        range.to = Math.max(range.to, chunk.to)
+        grown = true
+      }
     }
   }
-  // In order, so a chunk the range reaches into pulls the range to its end, and so on.
-  for (const chunk of afterChunks) {
-    if (chunk.to >= changeStart - 1 && chunk.from <= Math.max(changeEnd, to) + 1) {
-      from = Math.min(from, chunk.from)
-      to = Math.max(to, chunk.to)
-    }
-  }
-  let older = beforeChunks.length - 1
-  for (let newer = afterChunks.length - 1; newer >= 0 && afterChunks[newer].from > to; newer--) {
-    const chunk = afterChunks[newer]
-    const old = beforeChunks[older--]
-    if (
-      !old ||
-      old.kind !== chunk.kind ||
-      old.from + shift !== chunk.from ||
-      old.to + shift !== chunk.to
-    ) {
-      return { from, to: after.length }
-    }
-  }
-  return { from, to }
+  // After the range, old and new chunks must line up one for one, or the change reshaped them.
+  const oldTail = old.filter((chunk) => chunk.from > range.to)
+  const newTail = afterChunks.filter((chunk) => chunk.from > range.to)
+  const same =
+    oldTail.length === newTail.length &&
+    oldTail.every(
+      (chunk, index) =>
+        chunk.kind === newTail[index].kind &&
+        chunk.from === newTail[index].from &&
+        chunk.to === newTail[index].to
+    )
+  return same ? range : { from: range.from, to: after.length }
 }

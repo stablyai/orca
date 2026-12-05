@@ -29,7 +29,7 @@ describe('composer Markdown styling state', () => {
     const editor = new Editor({ extensions: nativeChatPromptExtensions() })
     configureComposerMarkdown(editor, { enabled: true, onPickLanguage: null })
     const start =
-      '# Plan\nFix **this** and _that_.\n\n- [ ] one\n- two\n\n```\ncode **not bold**\n```\n\n> quote\n---\ntail `x`'
+      '# Plan\nFix **this** and _that_.\n\n- [ ] one\n- two\n\n```\ncode **not bold**\n```\n~~~\n~~~\n~~~\n\n> quote\n---\ntail `x`'
     let state = EditorState.create({
       doc: editor.schema.nodeFromJSON(promptTextContent(start)),
       plugins: editor.state.plugins
@@ -38,7 +38,7 @@ describe('composer Markdown styling state', () => {
     const redraw = (from: EditorState): EditorState =>
       from.apply(from.tr.insertText('x', 1).delete(1, 2))
     state = redraw(state)
-    const pieces = ['**', '_', '`', '\n', '\n\n', '```', '- ', '# ', 'word ', '> ', '[ ] ']
+    const pieces = ['**', '_', '`', '```', '~~~', '- ', '# ', 'word ', '> ', '[ ] ', '---']
     let seed = 7
     const random = (limit: number): number => {
       seed = (seed * 48271) % 2147483647
@@ -55,11 +55,17 @@ describe('composer Markdown styling state', () => {
         }
       })
       const tr =
-        random(3) === 0
+        random(3) === 0 && at < state.doc.resolve(at).end()
           ? state.tr.delete(at, Math.min(state.doc.resolve(at).end(), at + 1 + random(3)))
-          : state.tr.insertText(pieces[random(pieces.length)].replaceAll('\n', ' '), at)
-      if (random(4) === 0) {
+          : state.tr.insertText(pieces[random(pieces.length)], at)
+      if (random(3) === 0) {
         tr.split(tr.mapping.map(at))
+      }
+      // An IME composition defers its redraw to the next ordinary edit.
+      if (random(8) === 0) {
+        tr.setMeta('composition', 1)
+        state = state.apply(tr)
+        continue
       }
       // A draft adopted whole replaces the document with what may be the same text.
       if (random(10) === 0) {
@@ -71,7 +77,7 @@ describe('composer Markdown styling state', () => {
       styled += drawn(full).length > 0 ? 1 : 0
     }
     // The edits keep producing Markdown to draw, so the comparison is never of two empty sets.
-    expect(styled).toBe(300)
+    expect(styled).toBeGreaterThan(200)
     editor.destroy()
   })
 })

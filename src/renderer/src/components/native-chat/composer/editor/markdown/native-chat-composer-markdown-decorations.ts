@@ -32,7 +32,7 @@ type Range = { from: number; to: number }
 
 // Every line is its own paragraph, and ProseMirror places line decorations in time that grows
 // with lines times decorations; past this a block stays plain text.
-const MAX_FRAMED_CODE_LINES = 400
+const MAX_FRAMED_CODE_LINES = 200
 
 /** Everything drawn for the text in `range` with the caret away: styles, hidden markers, bullets,
  *  checkboxes, rules, code frames, coloring and language buttons. Ranges cover whole chunks, so a
@@ -41,7 +41,8 @@ export function chunkDecorations(
   index: PromptTextIndex,
   syntax: MarkdownSyntax,
   highlights: ComposerCodeHighlights,
-  range: Range
+  range: Range,
+  lineStyles: boolean
 ): Decoration[] {
   const decorations: Decoration[] = []
   const within = (item: Range): boolean => item.from >= range.from && item.to <= range.to
@@ -53,8 +54,10 @@ export function chunkDecorations(
     }
   }
   const line = (number: number, className: string): void => {
-    const { from, to } = index.paragraph(number)
-    decorations.push(Decoration.node(from, to, { class: className }))
+    if (lineStyles) {
+      const { from, to } = index.paragraph(number)
+      decorations.push(Decoration.node(from, to, { class: className }))
+    }
   }
   for (const mark of syntax.marks.filter(within)) {
     inline(mark.from + mark.open, mark.to - mark.close, { class: MARK_CLASS[mark.mark] })
@@ -82,27 +85,33 @@ export function chunkDecorations(
     })
   }
   syntax.code.forEach((block, ordinal) => {
-    const lines = (block.close ?? index.line(block.body.to)) - block.open
     if (
-      lines <= MAX_FRAMED_CODE_LINES &&
+      framedCodeLines(index, block) !== null &&
       block.info.from >= range.from &&
       block.info.from <= range.to
     ) {
-      decorations.push(...codeDecorations(index, block, ordinal, highlights))
+      decorations.push(...codeDecorations(index, block, ordinal, highlights, lineStyles))
     }
   })
   return decorations
+}
+
+/** How many lines a code block's frame spans, or null when it is too long to style. */
+export function framedCodeLines(index: PromptTextIndex, block: CodeBlock): number | null {
+  const lines = (block.close ?? index.line(block.body.to)) - block.open + 1
+  return lines <= MAX_FRAMED_CODE_LINES ? lines : null
 }
 
 function codeDecorations(
   index: PromptTextIndex,
   block: CodeBlock,
   ordinal: number,
-  highlights: ComposerCodeHighlights
+  highlights: ComposerCodeHighlights,
+  lineStyles: boolean
 ): Decoration[] {
   const decorations: Decoration[] = []
   const last = block.close ?? index.line(block.body.to)
-  for (let number = block.open; number <= last; number++) {
+  for (let number = block.open; lineStyles && number <= last; number++) {
     const fence = number === block.open || number === block.close ? ' nc-md-code-fence' : ''
     const first = number === block.open ? ' nc-md-code-first' : ''
     const end = number === last ? ' nc-md-code-last' : ''

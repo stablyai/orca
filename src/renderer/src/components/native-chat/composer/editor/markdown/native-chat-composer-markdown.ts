@@ -202,7 +202,8 @@ function handleStylingClick(
   // Read from where the click landed: mapped decorations keep no offsets that could go stale.
   const offset = (element: Element): number => index.offset(view.posAtDOM(element, 0))
   const language = target.closest<HTMLElement>('[data-nc-md-language]')
-  if (language && view.editable) {
+  // Mid-composition the drawn fences may not match the text yet.
+  if (language && view.editable && !view.composing) {
     event.preventDefault()
     settings?.onPickLanguage?.({
       anchor: language.getBoundingClientRect(),
@@ -213,8 +214,9 @@ function handleStylingClick(
   }
   // A revealed box is raw text being edited, not a checkbox.
   const box = target.closest('.nc-md-task:not(.nc-md-revealed)')
+  const at = box && offset(box)
   const task =
-    box && stylingKey.getState(view.state)?.syntax?.tasks.find((item) => item.from === offset(box))
+    at !== null && stylingKey.getState(view.state)?.syntax?.tasks.find((item) => item.from === at)
   if (task && view.editable) {
     event.preventDefault()
     view.dispatch(
