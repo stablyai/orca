@@ -1384,6 +1384,12 @@
       "stillFailing": "再接続後も失敗しています。",
       "needsNewerOrca": "ここで MCP サーバーを管理するには、{{host}} の Orca を更新してください。",
       "pasteHintCopyLink": "ブラウザを自動で開けませんでした。「リンクをコピー」をタップしてブラウザで開き、最終的なアドレスをここに貼り付けてください。"
+    },
+    "reviewLine": {
+      "approvedLead": "{{reviewer}} が承認:",
+      "changesLead": "{{reviewer}} が変更をリクエスト:",
+      "commentedLead": "{{reviewer}} がコメント:",
+      "comments_other": "コメント {{count}} 件"
     }
   },
   "common": {

@@ -23300,6 +23300,13 @@
         "goneNotAdded": "Die Notizen zu {{name}} wurden nicht hinzugefügt.",
         "closeAdds": "Wird beim Schließen zu deiner Nachricht hinzugefügt",
         "closeAndAdd": "Schließen und Notizen zur Nachricht hinzufügen"
+      },
+      "reviewLine": {
+        "approvedLead": "{{reviewer}} hat genehmigt:",
+        "changesLead": "{{reviewer}} hat Änderungen angefordert:",
+        "commentedLead": "{{reviewer}} hat kommentiert:",
+        "comments_one": "{{count}} Kommentar",
+        "comments_other": "{{count}} Kommentare"
       }
     },
     "tab": {

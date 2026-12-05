@@ -1384,6 +1384,12 @@
       "stillFailing": "重新連線後仍然失敗。",
       "needsNewerOrca": "請更新 {{host}} 上的 Orca，才能在此管理 MCP 伺服器。",
       "pasteHintCopyLink": "瀏覽器無法自動開啟。請點選「複製連結」，在瀏覽器中開啟，然後將最終網址貼回這裡。"
+    },
+    "reviewLine": {
+      "approvedLead": "{{reviewer}} 核准了",
+      "changesLead": "{{reviewer}} 要求修改",
+      "commentedLead": "{{reviewer}} 留言於",
+      "comments_other": "{{count}} 則留言"
     }
   },
   "common": {

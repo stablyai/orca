@@ -1369,6 +1369,12 @@
       "serverAccess": "允许 {{server}} 上的代理向这里的机器人发送消息吗？",
       "allow": "允许",
       "notNow": "暂不"
+    },
+    "reviewLine": {
+      "approvedLead": "{{reviewer}} 批准了",
+      "changesLead": "{{reviewer}} 请求修改",
+      "commentedLead": "{{reviewer}} 评论了",
+      "comments_other": "{{count}} 条评论"
     }
   },
   "common": {

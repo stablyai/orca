@@ -23,6 +23,13 @@ import {
   deletePRPendingHead
 } from './pr-check-event-tables'
 import { deletePRWatchChats, readPRWatchChatIds, readPRChatActions } from './pr-watch-tables'
+import {
+  hasPRPendingReviewDelivery,
+  markPRReviewDelivered,
+  readOldestPRPendingReviewDelivery,
+  readPRPendingReviewDeliveryChatIds,
+  recordPRReviews
+} from './pr-review-event-tables'
 import { pullRequestKey } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import type { PRVerifiedAction } from './pr-pending-action-types'
 
@@ -31,6 +38,7 @@ export type PRWatchRead =
   | { kind: 'next'; after: number }
   | { kind: 'heads'; prKey: string }
   | { kind: 'oldest-delivery'; chatId: string }
+  | { kind: 'oldest-review-delivery'; chatId: string }
   | { kind: 'has-delivery'; chatId: string }
   | { kind: 'owed-chats' }
   | { kind: 'watch-chats' }
@@ -40,6 +48,7 @@ export type PRWatchReadValues = {
   next: number | null
   heads: ReturnType<typeof readPRPendingHeads>
   'oldest-delivery': ReturnType<typeof readOldestPRPendingDelivery>
+  'oldest-review-delivery': ReturnType<typeof readOldestPRPendingReviewDelivery>
   'has-delivery': boolean
   'owed-chats': string[]
   'watch-chats': string[]
@@ -52,6 +61,8 @@ export type PRWatchEffect =
   | { kind: 'head'; read: Parameters<typeof recordPRHeadObservation>[1] }
   | { kind: 'defer'; row: PRPendingActionRow; nextAt: number }
   | { kind: 'delivered'; chatId: string; eventId: number; itemId: string }
+  | { kind: 'reviews'; read: Parameters<typeof recordPRReviews>[1] }
+  | { kind: 'review-delivered'; chatId: string; eventId: number; itemId: string }
   | { kind: 'end'; prKey: string }
   | { kind: 'delete-moved'; prKey: string }
   | { kind: 'delete-head'; prKey: string; headSha: string }
@@ -64,6 +75,8 @@ export type PRWatchEffectValues = {
   head: ReturnType<typeof recordPRHeadObservation>
   defer: void
   delivered: void
+  reviews: string[]
+  'review-delivered': void
   end: void
   'delete-moved': void
   'delete-head': void
@@ -118,10 +131,17 @@ export function readPRWatchStorage(
       return readPRPendingHeads(db, operation.prKey)
     case 'oldest-delivery':
       return readOldestPRPendingDelivery(db, operation.chatId)
+    case 'oldest-review-delivery':
+      return readOldestPRPendingReviewDelivery(db, operation.chatId)
     case 'has-delivery':
-      return hasPRPendingDelivery(db, operation.chatId)
+      return (
+        hasPRPendingDelivery(db, operation.chatId) ||
+        hasPRPendingReviewDelivery(db, operation.chatId)
+      )
     case 'owed-chats':
-      return readPRPendingDeliveryChatIds(db)
+      return [
+        ...new Set([...readPRPendingDeliveryChatIds(db), ...readPRPendingReviewDeliveryChatIds(db)])
+      ]
     case 'watch-chats':
       return readPRWatchChatIds(db)
   }
@@ -148,6 +168,10 @@ export function applyPRWatchStorage(
       return deferPRPendingAction(db, operation.row, operation.nextAt)
     case 'delivered':
       return markPRDeliveryDelivered(db, operation.chatId, operation.eventId, operation.itemId)
+    case 'reviews':
+      return recordPRReviews(db, operation.read)
+    case 'review-delivered':
+      return markPRReviewDelivered(db, operation.chatId, operation.eventId, operation.itemId)
     case 'end':
       return endPRWatchState(db, operation.prKey)
     case 'delete-moved':

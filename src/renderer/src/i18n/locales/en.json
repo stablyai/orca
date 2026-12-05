@@ -24326,6 +24326,13 @@
         "copyRemoteImageUrl": "Copy image URL",
         "loadRemoteImage": "Load image",
         "openRemoteImageInBrowser": "Open in browser"
+      },
+      "reviewLine": {
+        "approvedLead": "{{reviewer}} approved",
+        "changesLead": "{{reviewer}} requested changes on",
+        "commentedLead": "{{reviewer}} commented on",
+        "comments_one": "{{count}} comment",
+        "comments_other": "{{count}} comments"
       }
     },
     "tab": {

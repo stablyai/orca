@@ -24063,6 +24063,15 @@
         "goneNotAdded": "Заметки к {{name}} не добавлены.",
         "closeAdds": "Добавятся в сообщение при закрытии",
         "closeAndAdd": "Закрыть и добавить заметки в сообщение"
+      },
+      "reviewLine": {
+        "approvedLead": "{{reviewer}} одобрил(а)",
+        "changesLead": "{{reviewer}} запросил(а) изменения в",
+        "commentedLead": "{{reviewer}} прокомментировал(а)",
+        "comments_one": "{{count}} комментарий",
+        "comments_few": "{{count}} комментария",
+        "comments_many": "{{count}} комментариев",
+        "comments_other": "{{count}} комментария"
       }
     },
     "tab": {

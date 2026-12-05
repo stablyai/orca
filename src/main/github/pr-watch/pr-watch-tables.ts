@@ -71,6 +71,30 @@ CREATE TABLE IF NOT EXISTS pr_check_contexts (
   pending_seen INTEGER NOT NULL,
   PRIMARY KEY (pr_key, head_sha, context)
 );
+CREATE TABLE IF NOT EXISTS pr_review_events (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  pr_key       TEXT    NOT NULL,
+  review_id    INTEGER NOT NULL,
+  verdict      TEXT    NOT NULL,
+  reviewer     TEXT    NOT NULL,
+  comments     INTEGER NOT NULL,
+  submitted_at INTEGER NOT NULL,
+  observed_at  INTEGER NOT NULL,
+  UNIQUE (pr_key, review_id)
+);
+CREATE TABLE IF NOT EXISTS pr_review_deliveries (
+  chat_id  TEXT    NOT NULL,
+  event_id INTEGER NOT NULL,
+  state    TEXT    NOT NULL,
+  item_id  TEXT,
+  PRIMARY KEY (chat_id, event_id)
+);
+CREATE INDEX IF NOT EXISTS pr_review_deliveries_pending
+  ON pr_review_deliveries (chat_id) WHERE state = 'pending';
+CREATE TABLE IF NOT EXISTS pr_review_baselines (
+  pr_key  TEXT    PRIMARY KEY,
+  read_at INTEGER NOT NULL
+);
 `)
 }
 
@@ -174,7 +198,7 @@ export function readPRWatchChatIds(db: Database.Database): string[] {
     db
       .prepare(
         `SELECT chat_id FROM pr_chat_actions UNION SELECT chat_id FROM pr_event_deliveries
-          UNION SELECT chat_id FROM pr_pending_actions`
+          UNION SELECT chat_id FROM pr_review_deliveries UNION SELECT chat_id FROM pr_pending_actions`
       )
       .all(),
     'chat_id'
@@ -192,10 +216,15 @@ export function deletePRWatchChats(db: Database.Database, chatIds: readonly stri
     deliveries.run(chatId)
     pending.run(chatId)
   }
+  // Seen reviews stay while any chat owns their PR: without them, the next read would report them again.
   db.exec(`
+DELETE FROM pr_review_deliveries WHERE chat_id NOT IN (SELECT chat_id FROM pr_chat_actions);
 DELETE FROM pr_check_events WHERE id NOT IN (SELECT event_id FROM pr_event_deliveries);
 DELETE FROM pr_pending_heads WHERE pr_key NOT IN (SELECT ${PR_KEY_SQL} FROM pr_chat_actions);
 DELETE FROM pr_check_contexts WHERE pr_key NOT IN (SELECT ${PR_KEY_SQL} FROM pr_chat_actions);
+DELETE FROM pr_review_baselines WHERE pr_key NOT IN (SELECT ${PR_KEY_SQL} FROM pr_chat_actions);
+DELETE FROM pr_review_events WHERE pr_key NOT IN (SELECT ${PR_KEY_SQL} FROM pr_chat_actions)
+  AND id NOT IN (SELECT event_id FROM pr_review_deliveries);
 `)
 }
 

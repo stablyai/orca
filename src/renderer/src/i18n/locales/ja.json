@@ -22241,6 +22241,12 @@
         "goneNotAdded": "{{name}} のメモは追加されませんでした。",
         "closeAdds": "閉じるとメッセージに追加されます",
         "closeAndAdd": "閉じてメモをメッセージに追加"
+      },
+      "reviewLine": {
+        "approvedLead": "{{reviewer}} が承認:",
+        "changesLead": "{{reviewer}} が変更をリクエスト:",
+        "commentedLead": "{{reviewer}} がコメント:",
+        "comments_other": "コメント {{count}} 件"
       }
     },
     "tab": {

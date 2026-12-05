@@ -3101,6 +3101,10 @@
         "resolver": "Answered on {{device}}",
         "unavailable": "Selected answer unavailable"
       },
+      "reviewLine": {
+        "comments_one": "{{count}} comment",
+        "comments_other": "{{count}} comments"
+      },
       "sessionOptionErrors": {
         "afterStartOnly": "This option is only available after the session starts.",
         "agentPickerOnly": "This option must be changed in the agent picker.",

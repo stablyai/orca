@@ -4696,6 +4696,13 @@
       "openOnComputer": "This file type can't be previewed on the phone. Open {{name}} on your computer.",
       "hostUpdateFeature": "Attachment previews need a newer version.",
       "loading": "Loading attachment…"
+    },
+    "reviewLine": {
+      "approvedLead": "{{reviewer}} approved",
+      "changesLead": "{{reviewer}} requested changes on",
+      "commentedLead": "{{reviewer}} commented on",
+      "comments_one": "{{count}} comment",
+      "comments_other": "{{count}} comments"
     }
   },
   "sourceControl": {

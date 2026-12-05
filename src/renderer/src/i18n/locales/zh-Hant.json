@@ -22982,6 +22982,12 @@
         "goneNotAdded": "{{name}} 的備註未加入。",
         "closeAdds": "關閉時會加入你的訊息",
         "closeAndAdd": "關閉並將備註加入訊息"
+      },
+      "reviewLine": {
+        "approvedLead": "{{reviewer}} 核准了",
+        "changesLead": "{{reviewer}} 要求修改",
+        "commentedLead": "{{reviewer}} 留言於",
+        "comments_other": "{{count}} 則留言"
       }
     },
     "tab": {

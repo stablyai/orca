@@ -12,8 +12,10 @@ import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
 import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
 import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
+import { NativeChatPullRequestReviewLine } from './NativeChatPullRequestReviewLine'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import { PULL_REQUEST_REVIEW_PRESENTATION } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-review'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -106,6 +108,11 @@ export function NativeChatNoticeRow({
   if (block.presentation === PULL_REQUEST_EVENT_PRESENTATION) {
     return (
       <NativeChatPullRequestEventLine block={block} messageId={messageId} timestamp={timestamp} />
+    )
+  }
+  if (block.presentation === PULL_REQUEST_REVIEW_PRESENTATION) {
+    return (
+      <NativeChatPullRequestReviewLine block={block} messageId={messageId} timestamp={timestamp} />
     )
   }
   const look = nativeChatNoticeLook(block)
