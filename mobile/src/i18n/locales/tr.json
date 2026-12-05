@@ -2517,8 +2517,23 @@
       "openComputerAccountsHint": "Bu masaüstünün hesaplarını açar",
       "widgetAutomaticDesktop": "En son güncellenen",
       "widgetResetsIn": "{{duration}} içinde sıfırlanır",
-      "widgetLimit": "Limit",
-      "widgetLimitAutomatic": "En yüksek kullanım"
+      "widgetLimitAutomatic": "En yüksek kullanım",
+      "widgetNoAgentsTitle": "Seçili ajan yok",
+      "widgetNoAgents": "Bu widget'ın ayarlarından ajan seçin.",
+      "widgetAgents": "Ajanlar",
+      "widgetAgentsAutomatic": "Otomatik (en çok kullanılan)",
+      "widgetAgentsChoose": "Seç",
+      "widgetMoveAgentUp": "{{agent}} öğesini yukarı taşı",
+      "widgetMoveAgentDown": "{{agent}} öğesini aşağı taşı",
+      "widgetUsageWindow": "Kullanım aralığı",
+      "widgetWindowBoth": "{{session}} ve {{weekly}}",
+      "widgetLayout": "Düzen",
+      "widgetLayoutStandard": "Standart",
+      "widgetLayoutSingleBar": "Tek çubuk",
+      "widgetResetTime": "Sıfırlanma süresi",
+      "widgetResetAuto": "Otomatik",
+      "widgetResetShow": "Göster",
+      "widgetResetHide": "Gizle"
     },
     "bottomBar": {
       "newWorkspace": "Yeni çalışma alanı"

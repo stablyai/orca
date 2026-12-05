@@ -48,6 +48,15 @@
     <item name="android:textSize">14sp</item>
   </style>
 
+  <!-- The agent where its percent leads the row: quiet, as the iOS small widget writes it. -->
+  <style name="OrcaUsageWidgetName">
+    <item name="android:ellipsize">end</item>
+    <item name="android:includeFontPadding">false</item>
+    <item name="android:singleLine">true</item>
+    <item name="android:textColor">@color/orca_usage_widget_text_secondary</item>
+    <item name="android:textSize">13sp</item>
+  </style>
+
   <style name="OrcaUsageWidgetValue">
     <item name="android:fontFamily">sans-serif-medium</item>
     <item name="android:fontFeatureSettings">tnum</item>

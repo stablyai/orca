@@ -36,5 +36,14 @@ it('fills each time template to the wording the app formats itself, in every UI 
     expect(fill(labels.percentLeft, 58), locale).toBe(
       translate('accounts.usage.percentLeft', '{{value}}% left', { value: 58 })
     )
+    // Edit widget reads these to TalkBack with the agent's name in the slot.
+    expect(fill(labels.moveUp, 'Claude'), locale).toBe(
+      translate('home.usage.widgetMoveAgentUp', 'Move {{agent}} up', { agent: 'Claude' })
+    )
+    expect(fill(labels.moveDown, 'Claude'), locale).toBe(
+      translate('home.usage.widgetMoveAgentDown', 'Move {{agent}} down', { agent: 'Claude' })
+    )
+    expect(labels.windowBoth, locale).toContain(labels.session)
+    expect(labels.windowBoth, locale).toContain(labels.weekly)
   }
 })

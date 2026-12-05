@@ -5,14 +5,25 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.ImageView
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
 
-/** Edit widget: which desktop it shows and which limit leads each agent. Placing a widget skips it. */
+/** Edit widget: the desktop, the agents and their order, the limits, the layout and reset times. Placing a widget skips it. */
 class OrcaUsageWidgetConfigActivity : Activity() {
+  // What Done saves; kept across a rotation or a light/dark switch, which recreate the screen.
+  private var draft = WidgetSettings()
+  private var labels = UsageLabels(null)
+  /** Id and name of every agent the app last reported, then of chosen agents it no longer reports. */
+  private var offered = emptyList<Pair<String, String>>()
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val widgetId = intent?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
@@ -30,25 +41,45 @@ class OrcaUsageWidgetConfigActivity : Activity() {
     window.setLayout(minOf(resources.displayMetrics.widthPixels, maxWidth), WRAP_CONTENT)
     window.setGravity(Gravity.BOTTOM)
     val payload = UsageWidgetStore.payload(this)
-    val labels = payload?.labels ?: UsageLabels(null)
+    labels = payload?.labels ?: UsageLabels(null)
+    draft = savedInstanceState?.let { state -> WidgetSettings.from { state.getString(it) } } ?: UsageWidgetStore.settings(this, widgetId)
+    val reported = payload?.hosts.orEmpty().flatMap { it.providers }.distinctBy { it.id }.map { it.id to it.title }
+    offered = reported + draft.agents.filter { id -> reported.none { it.first == id } }.map { it to it }
 
-    findViewById<TextView>(R.id.orca_usage_widget_config_desktop_title).text = labels.showUsageFor
-    val desktops = listOf<Pair<String?, String>>(null to labels.automaticDesktop) +
-      payload?.hosts.orEmpty().map { it.id to it.name }
-    val pickDesktop = options(R.id.orca_usage_widget_config_desktops, desktops, UsageWidgetStore.desktop(this, widgetId))
-
-    findViewById<TextView>(R.id.orca_usage_widget_config_limit_title).text = labels.limit
-    val choices = listOf(
-      WindowChoice.AUTOMATIC to labels.limitAutomatic,
+    val desktops = listOf<Pair<String?, String>>(null to labels.automaticDesktop) + payload?.hosts.orEmpty().map { it.id to it.name }
+    options(R.id.orca_usage_widget_config_desktops, R.id.orca_usage_widget_config_desktops_title, labels.showUsageFor, desktops, draft.desktop) {
+      draft = draft.copy(desktop = it)
+    }
+    val agentModes = listOf(false to labels.agentsAutomatic, true to labels.agentsChoose)
+    options(R.id.orca_usage_widget_config_agent_mode, R.id.orca_usage_widget_config_agent_mode_title, labels.agents, agentModes, draft.chooseAgents) { choose ->
+      // Choosing for the first time starts from every agent, so Done doesn't save an empty widget by accident.
+      val agents = if (choose && !draft.chooseAgents && draft.agents.isEmpty()) offered.map { it.first } else draft.agents
+      draft = draft.copy(chooseAgents = choose, agents = agents)
+      showAgents()
+    }
+    val windows = listOf(
+      WindowChoice.BOTH to labels.windowBoth,
+      WindowChoice.HIGHEST to labels.limitAutomatic,
       WindowChoice.SESSION to labels.session,
       WindowChoice.WEEKLY to labels.weekly
     )
-    val pickChoice = options(R.id.orca_usage_widget_config_limits, choices, UsageWidgetStore.windowChoice(this, widgetId))
+    options(R.id.orca_usage_widget_config_windows, R.id.orca_usage_widget_config_windows_title, labels.usageWindow, windows, draft.window) {
+      draft = draft.copy(window = it)
+    }
+    val layouts = listOf(LayoutChoice.STANDARD to labels.layoutStandard, LayoutChoice.SINGLE_BAR to labels.layoutSingleBar)
+    options(R.id.orca_usage_widget_config_layouts, R.id.orca_usage_widget_config_layouts_title, labels.layout, layouts, draft.layout) {
+      draft = draft.copy(layout = it)
+    }
+    val resets = listOf(ResetChoice.AUTO to labels.resetAuto, ResetChoice.SHOW to labels.resetShow, ResetChoice.HIDE to labels.resetHide)
+    options(R.id.orca_usage_widget_config_resets, R.id.orca_usage_widget_config_resets_title, labels.resetTime, resets, draft.reset) {
+      draft = draft.copy(reset = it)
+    }
+    showAgents()
 
     findViewById<Button>(R.id.orca_usage_widget_config_done).apply {
       text = labels.done
       setOnClickListener {
-        UsageWidgetStore.writeSettings(this@OrcaUsageWidgetConfigActivity, widgetId, pickDesktop(), pickChoice())
+        UsageWidgetStore.writeSettings(this@OrcaUsageWidgetConfigActivity, widgetId, draft)
         OrcaUsageWidgetProvider.renderAll(applicationContext)
         setResult(RESULT_OK, result)
         finish()
@@ -56,28 +87,110 @@ class OrcaUsageWidgetConfigActivity : Activity() {
     }
   }
 
-  /** Fills a radio group and returns a reader for the picked value; a value no longer offered picks the first. */
-  private fun <T> options(groupId: Int, options: List<Pair<T, String>>, current: T): () -> T {
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    draft.stored().forEach { (key, value) -> outState.putString(key, value) }
+  }
+
+  /** Titles and fills a radio group; a value no longer offered picks the first. */
+  private fun <T> options(groupId: Int, titleId: Int, title: String, options: List<Pair<T, String>>, current: T, onPick: (T) -> Unit) {
+    findViewById<TextView>(titleId).text = title
     val group = findViewById<RadioGroup>(groupId)
-    // Ids stable across recreation, so a rotation restores the pick not yet saved.
-    val firstId = if (groupId == R.id.orca_usage_widget_config_desktops) DESKTOP_IDS else LIMIT_IDS
     // Ripples stop at the group's round corners.
     group.clipToOutline = true
-    val buttons = options.mapIndexed { index, (_, label) ->
+    // Ids below the 0x7f… range aapt gives resources, and stable, so recreating the screen restores each pick.
+    val firstId = (GROUP_IDS.indexOf(groupId) + 1) shl 16
+    options.forEachIndexed { index, (_, label) ->
       (layoutInflater.inflate(R.layout.orca_usage_widget_config_option, group, false) as RadioButton).apply {
         id = firstId + index
         text = label
         group.addView(this)
       }
     }
-    group.check(buttons[options.indexOfFirst { it.first == current }.coerceAtLeast(0)].id)
-    return { options[buttons.indexOfFirst { it.id == group.checkedRadioButtonId }.coerceAtLeast(0)].first }
+    val shown = options.indexOfFirst { it.first == current }.coerceAtLeast(0)
+    group.check(firstId + shown)
+    // Done saves what the group shows, also where the saved value is no longer offered.
+    onPick(options[shown].first)
+    group.setOnCheckedChangeListener { _, checkedId -> options.getOrNull(checkedId - firstId)?.let { onPick(it.first) } }
+  }
+
+  /** Chosen agents first, in the order the widget shows them, then the rest. [focus] keeps TalkBack on the control just used. */
+  private fun showAgents(focus: Pair<String, Int>? = null) {
+    val list = findViewById<ViewGroup>(R.id.orca_usage_widget_config_agents)
+    list.clipToOutline = true
+    list.visibility = if (draft.chooseAgents) View.VISIBLE else View.GONE
+    list.removeAllViews()
+    if (!draft.chooseAgents) {
+      return
+    }
+    val chosen = draft.agents
+    val rows = chosen.mapNotNull { id -> offered.firstOrNull { it.first == id } } + offered.filter { it.first !in chosen }
+    for ((id, name) in rows) {
+      val position = chosen.indexOf(id)
+      val row = layoutInflater.inflate(R.layout.orca_usage_widget_config_agent, list, false)
+      row.tag = id
+      row.findViewById<TextView>(R.id.orca_usage_widget_title).text = name
+      val icon = providerIcon(id)
+      row.findViewById<ImageView>(R.id.orca_usage_widget_icon).apply { if (icon != null) setImageResource(icon) else visibility = View.GONE }
+      row.findViewById<TextView>(R.id.orca_usage_widget_letter).apply { if (icon == null) text = name.take(1).uppercase() else visibility = View.GONE }
+      // Its stroke is clear until the agent is chosen, so every row keeps one width.
+      row.findViewById<View>(R.id.orca_usage_widget_config_agent_check).isActivated = position >= 0
+      row.contentDescription = name
+      // TalkBack reads the row as a checkbox: its name, then checked or not.
+      row.accessibilityDelegate =
+        object : View.AccessibilityDelegate() {
+          override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.className = CheckBox::class.java.name
+            info.isCheckable = true
+            // The replacement, setChecked(Int), needs API 36.
+            @Suppress("DEPRECATION")
+            info.isChecked = position >= 0
+          }
+        }
+      row.setOnClickListener {
+        draft = draft.copy(agents = if (position >= 0) chosen - id else chosen + id)
+        showAgents(id to View.NO_ID)
+      }
+      arrow(row, R.id.orca_usage_widget_config_agent_up, labels.moveUp, id, name, position, -1)
+      arrow(row, R.id.orca_usage_widget_config_agent_down, labels.moveDown, id, name, position, 1)
+      list.addView(row)
+    }
+    if (focus != null) {
+      // After layout: a view just added can't take accessibility focus yet.
+      list.post {
+        val row = list.findViewWithTag<View>(focus.first) ?: return@post
+        val target = row.findViewById<View>(focus.second)?.takeIf { it.isEnabled && it.visibility == View.VISIBLE } ?: row
+        target.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+      }
+    }
+  }
+
+  /** Moves a chosen agent one place; hidden for an unchosen agent, off at the end of the list. */
+  private fun arrow(row: View, buttonId: Int, label: String, id: String, name: String, position: Int, by: Int) {
+    val chosen = draft.agents
+    row.findViewById<View>(buttonId).apply {
+      contentDescription = label.fill(name)
+      visibility = if (position >= 0) View.VISIBLE else View.GONE
+      isEnabled = position >= 0 && position + by in chosen.indices
+      alpha = if (isEnabled) 1f else DISABLED_ALPHA
+      setOnClickListener {
+        draft = draft.copy(agents = chosen.toMutableList().apply { add(position + by, removeAt(position)) })
+        showAgents(id to buttonId)
+      }
+    }
   }
 
   private companion object {
-    // Below the 0x7f… range aapt gives resource ids.
-    const val DESKTOP_IDS = 0x00100000
-    const val LIMIT_IDS = 0x00200000
+    // Each group's place here numbers its options' ids.
+    val GROUP_IDS = listOf(
+      R.id.orca_usage_widget_config_desktops,
+      R.id.orca_usage_widget_config_agent_mode,
+      R.id.orca_usage_widget_config_windows,
+      R.id.orca_usage_widget_config_layouts,
+      R.id.orca_usage_widget_config_resets
+    )
     const val MAX_WIDTH_DP = 480
+    const val DISABLED_ALPHA = 0.3f
   }
 }

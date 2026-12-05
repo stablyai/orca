@@ -29,6 +29,15 @@
         android:drawablePadding="4dp"
         android:drawableStart="@drawable/orca_usage_widget_dot"
         android:visibility="gone" />
+
+    <!-- The one limit every row shows, as the iOS small widget names it. -->
+    <TextView
+        android:id="@+id/orca_usage_widget_window"
+        style="@style/OrcaUsageWidgetCaption"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:visibility="gone" />
   </LinearLayout>
 
   <LinearLayout

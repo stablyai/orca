@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A narrow widget's row: the icon sits on the title line, and the caption has the line to itself. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/orca_usage_widget_row"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_weight="1"

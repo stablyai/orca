@@ -12,6 +12,19 @@
           android:resource="@xml/orca_usage_widget_info" />
     </receiver>
 
+    <!-- The same widget starting at 2x2, so the picker offers both sizes. -->
+    <receiver
+        android:name="expo.modules.orcausagewidget.OrcaUsageSmallWidgetProvider"
+        android:exported="true"
+        android:label="@string/orca_usage_widget_label_small">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/orca_usage_widget_small_info" />
+    </receiver>
+
     <!-- Its own task, so editing a widget never brings the app's screens forward. -->
     <activity
         android:name="expo.modules.orcausagewidget.OrcaUsageWidgetConfigActivity"

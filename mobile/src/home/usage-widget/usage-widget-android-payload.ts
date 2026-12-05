@@ -44,6 +44,8 @@ function unitTemplate(unit: 'minute' | 'hour' | 'day', t: Translate): string {
 
 function widgetLabels(paired: boolean, t: Translate) {
   const slot = ANDROID_USAGE_WIDGET_SLOT
+  const session = t('accounts.screen.sessionWindow', '5h')
+  const weekly = t('accounts.screen.weeklyWindow', '7d')
   return {
     emptyTitle: t('home.usage.emptyTitle', 'No usage yet'),
     empty: paired
@@ -60,12 +62,27 @@ function widgetLabels(paired: boolean, t: Translate) {
     minute: unitTemplate('minute', t),
     hour: unitTemplate('hour', t),
     day: unitTemplate('day', t),
+    noAgentsTitle: t('home.usage.widgetNoAgentsTitle', 'No agents selected'),
+    noAgents: t('home.usage.widgetNoAgents', 'Choose agents in this widget’s settings.'),
     showUsageFor: t('home.usage.showUsageFor', 'Show usage for'),
     automaticDesktop: t('home.usage.widgetAutomaticDesktop', 'Most recently updated'),
-    limit: t('home.usage.widgetLimit', 'Limit'),
+    agents: t('home.usage.widgetAgents', 'Agents'),
+    agentsAutomatic: t('home.usage.widgetAgentsAutomatic', 'Automatic (most used)'),
+    agentsChoose: t('home.usage.widgetAgentsChoose', 'Choose'),
+    moveUp: t('home.usage.widgetMoveAgentUp', 'Move {{agent}} up', { agent: slot }),
+    moveDown: t('home.usage.widgetMoveAgentDown', 'Move {{agent}} down', { agent: slot }),
+    usageWindow: t('home.usage.widgetUsageWindow', 'Usage window'),
+    windowBoth: t('home.usage.widgetWindowBoth', '{{session}} and {{weekly}}', { session, weekly }),
     limitAutomatic: t('home.usage.widgetLimitAutomatic', 'Highest usage'),
-    session: t('accounts.screen.sessionWindow', '5h'),
-    weekly: t('accounts.screen.weeklyWindow', '7d'),
+    session,
+    weekly,
+    layout: t('home.usage.widgetLayout', 'Layout'),
+    layoutStandard: t('home.usage.widgetLayoutStandard', 'Standard'),
+    layoutSingleBar: t('home.usage.widgetLayoutSingleBar', 'Single bar'),
+    resetTime: t('home.usage.widgetResetTime', 'Reset time'),
+    resetAuto: t('home.usage.widgetResetAuto', 'Auto'),
+    resetShow: t('home.usage.widgetResetShow', 'Show'),
+    resetHide: t('home.usage.widgetResetHide', 'Hide'),
     done: t('common.done', 'Done')
   }
 }

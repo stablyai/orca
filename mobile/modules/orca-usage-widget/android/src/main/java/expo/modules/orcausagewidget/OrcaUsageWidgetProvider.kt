@@ -10,7 +10,7 @@ import android.content.Intent
 import android.os.Bundle
 
 /** Redraws usage widgets from the app's last payload; it never talks to a desktop itself. */
-class OrcaUsageWidgetProvider : AppWidgetProvider() {
+open class OrcaUsageWidgetProvider : AppWidgetProvider() {
   override fun onUpdate(context: Context, manager: AppWidgetManager, widgetIds: IntArray) {
     renderAll(context)
   }
@@ -23,8 +23,9 @@ class OrcaUsageWidgetProvider : AppWidgetProvider() {
     UsageWidgetStore.forget(context, widgetIds)
   }
 
+  // The last widget of one picker entry is gone; the other entry's widgets keep their refresh.
   override fun onDisabled(context: Context) {
-    scheduleRefresh(context, null)
+    renderAll(context)
   }
 
   override fun onReceive(context: Context, intent: Intent) {
@@ -38,9 +39,13 @@ class OrcaUsageWidgetProvider : AppWidgetProvider() {
   companion object {
     private const val ACTION_REFRESH = "expo.modules.orcausagewidget.REFRESH"
 
-    internal fun widgetIds(context: Context): IntArray =
-      AppWidgetManager.getInstance(context)?.getAppWidgetIds(ComponentName(context, OrcaUsageWidgetProvider::class.java))
-        ?: IntArray(0)
+    // Both picker entries: every lookup goes through here, so neither can be left out.
+    private val PROVIDERS = listOf(OrcaUsageWidgetProvider::class.java, OrcaUsageSmallWidgetProvider::class.java)
+
+    internal fun widgetIds(context: Context): IntArray {
+      val manager = AppWidgetManager.getInstance(context) ?: return IntArray(0)
+      return PROVIDERS.flatMap { manager.getAppWidgetIds(ComponentName(context, it)).asList() }.toIntArray()
+    }
 
     internal fun renderAll(context: Context) {
       val manager = AppWidgetManager.getInstance(context) ?: return
@@ -67,3 +72,6 @@ class OrcaUsageWidgetProvider : AppWidgetProvider() {
     }
   }
 }
+
+/** The picker's 2x2 entry: the same widget at another starting size, so nothing here differs. */
+class OrcaUsageSmallWidgetProvider : OrcaUsageWidgetProvider()

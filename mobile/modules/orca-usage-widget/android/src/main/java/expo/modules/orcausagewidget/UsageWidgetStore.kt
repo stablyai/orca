@@ -17,16 +17,16 @@ internal object UsageWidgetStore {
     prefs(context).edit().apply { if (json == null) remove(PAYLOAD) else putString(PAYLOAD, json) }.apply()
   }
 
-  /** A desktop id, or null for the most recently updated one. */
-  fun desktop(context: Context, widgetId: Int): String? = prefs(context).getString("desktop:$widgetId", null)
+  fun settings(context: Context, widgetId: Int): WidgetSettings {
+    val prefs = prefs(context)
+    return WidgetSettings.from { prefs.getString("$it:$widgetId", null) }
+  }
 
-  fun windowChoice(context: Context, widgetId: Int): WindowChoice = WindowChoice.from(prefs(context).getString("window:$widgetId", null))
-
-  fun writeSettings(context: Context, widgetId: Int, desktop: String?, choice: WindowChoice) {
-    prefs(context).edit().putString("desktop:$widgetId", desktop).putString("window:$widgetId", choice.stored).apply()
+  fun writeSettings(context: Context, widgetId: Int, settings: WidgetSettings) {
+    prefs(context).edit().apply { settings.stored().forEach { (key, value) -> putString("$key:$widgetId", value) } }.apply()
   }
 
   fun forget(context: Context, widgetIds: IntArray) {
-    prefs(context).edit().apply { widgetIds.forEach { remove("desktop:$it").remove("window:$it") } }.apply()
+    prefs(context).edit().apply { widgetIds.forEach { id -> WidgetSettings.KEYS.forEach { remove("$it:$id") } } }.apply()
   }
 }

@@ -2643,8 +2643,23 @@
       "openComputerAccountsHint": "Открывает учётные записи этого компьютера",
       "widgetAutomaticDesktop": "Обновлённый последним",
       "widgetResetsIn": "Сброс через {{duration}}",
-      "widgetLimit": "Лимит",
-      "widgetLimitAutomatic": "Наибольшее использование"
+      "widgetLimitAutomatic": "Наибольшее использование",
+      "widgetNoAgentsTitle": "Агенты не выбраны",
+      "widgetNoAgents": "Выберите агентов в настройках этого виджета.",
+      "widgetAgents": "Агенты",
+      "widgetAgentsAutomatic": "Автоматически (самые используемые)",
+      "widgetAgentsChoose": "Выбрать",
+      "widgetMoveAgentUp": "Переместить {{agent}} вверх",
+      "widgetMoveAgentDown": "Переместить {{agent}} вниз",
+      "widgetUsageWindow": "Период использования",
+      "widgetWindowBoth": "{{session}} и {{weekly}}",
+      "widgetLayout": "Макет",
+      "widgetLayoutStandard": "Стандартный",
+      "widgetLayoutSingleBar": "Одна полоса",
+      "widgetResetTime": "Время сброса",
+      "widgetResetAuto": "Авто",
+      "widgetResetShow": "Показывать",
+      "widgetResetHide": "Скрывать"
     },
     "bottomBar": {
       "newWorkspace": "Новое рабочее пространство"
