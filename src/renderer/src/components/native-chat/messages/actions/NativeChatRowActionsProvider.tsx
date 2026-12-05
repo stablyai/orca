@@ -14,6 +14,7 @@ import type { NativeChatStructuredViewProps } from '@/components/native-chat/nat
 import type { NativeChatRewindSurface } from '@/components/native-chat/messages/actions/use-native-chat-rewind-host'
 import type { NativeChatPaneForks } from '@/components/native-chat/messages/actions/use-native-chat-fork'
 import { useAppStore } from '@/store'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { NativeChatWorktreeForkDialogHost } from './NativeChatWorktreeForkDialog'
 import { useNativeChatWorktreeForkRequest } from './native-chat-worktree-fork-requests'
@@ -28,7 +29,7 @@ function chatTabLabel(tabId: string, worktreeId: string): string | undefined {
 
 /** The workspace showing a chat's tab; a fork into a new worktree lives apart from its source. */
 function openChatWorkspaceId(sessionId: string, fallback: string): string {
-  const tabs = Object.values(useAppStore.getState().unifiedTabsByWorktree).flat()
+  const tabs = ownWorkspaceValues(useAppStore.getState().unifiedTabsByWorktree).flat()
   return (
     tabs.find((tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId)
       ?.worktreeId ?? fallback

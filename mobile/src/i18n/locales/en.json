@@ -4173,7 +4173,8 @@
       },
       "mark": "Fork ·",
       "markedName": "{{mark}} {{name}}",
-      "accessibleName": "Fork: {{name}}"
+      "accessibleName": "Fork: {{name}}",
+      "unsupported": "This host runs an older Orca. Update Orca on the host, then try again."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} is offline · as of {{time}}",

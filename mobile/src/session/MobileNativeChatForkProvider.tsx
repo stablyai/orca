@@ -10,7 +10,10 @@ import {
 } from './mobile-structured-chat-worktree-fork'
 import { useMobileWorktreeForkRequest } from './native-chat/mobile-native-chat-worktree-fork-requests'
 import { useNewWorktreeRuntimeCapabilities } from '../new-workspace/creation/worktree-create-capability'
-import { hostNewWorktreeSessionRoute } from '../host-new-worktree-session-route'
+import {
+  createdWorkspaceWarning,
+  hostNewWorktreeSessionRoute
+} from '../host-new-worktree-session-route'
 import {
   useWorkspaceExecutionHost,
   workspaceRouteHref
@@ -75,7 +78,12 @@ export function MobileNativeChatForkProvider({
         openWorktree: (worktreeId, name, warning) =>
           current.router.push(
             workspaceRouteHref(
-              hostNewWorktreeSessionRoute(current.hostId, worktreeId, name, warning),
+              hostNewWorktreeSessionRoute(
+                current.hostId,
+                worktreeId,
+                name,
+                createdWorkspaceWarning(warning)
+              ),
               executionHost
             )
           )
