@@ -12,6 +12,7 @@ import {
   setNativeChatComposerDraftStorageForTests
 } from '../../../drafts/native-chat-composer-draft-storage'
 import {
+  nativeChatComposerDraftWriteSettled,
   nativeChatComposerDraftWritesSettled,
   resetNativeChatComposerDraftPersistenceForTests
 } from '../../../drafts/native-chat-composer-draft-persistence'
@@ -197,4 +198,19 @@ it('drops a pick saved with switching on once it is off, so a cleared draft is d
   const persistence = await import('../../../drafts/native-chat-composer-draft-persistence')
   await persistence.nativeChatComposerDraftWritesSettled()
   expect(restarted.drafts.has(scope)).toBe(false)
+})
+
+it('saves a run of rail picks about once, and the last pick is what is saved', async () => {
+  const hook = renderHook(() => useNativeChatHarnessSwitch(args))
+  const write = vi.spyOn(disk, 'write')
+  await act(async () => {
+    for (let pick = 0; pick < 20; pick += 1) {
+      await hook.result.current?.switchTo(pick % 2 ? 'claude' : 'codex')
+    }
+  })
+  expect(write.mock.calls.length).toBeLessThanOrEqual(2)
+  // The coalesced save is flushed before the window leaves, as typing is.
+  expect(await nativeChatComposerDraftWriteSettled(scope)).toBe(true)
+  expect(disk.drafts.get(scope)?.targetSelection?.agent).toBe('claude')
+  hook.unmount()
 })

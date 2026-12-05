@@ -1,7 +1,12 @@
 import { expect, it } from 'vitest'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
-import { harnessWarmUpHolder, registerHarnessWarmUp } from './HarnessSwitcherEntries'
+import {
+  harnessWarmUpHolder,
+  registerHarnessWarmUp,
+  requestHarnessWarmUp,
+  resetHarnessWarmUpForTests
+} from './HarnessSwitcherWarmUp'
 import {
   buildHarnessSwitcherChatEntries,
   liveHarnessPick
@@ -59,6 +64,9 @@ it('hands the warm agent read to the next shown composer when its holder leaves'
   const [a, b, c] = [Symbol('a'), Symbol('b'), Symbol('c')]
   const releaseA = registerHarnessWarmUp(a)
   const releaseB = registerHarnessWarmUp(b)
+  // Nothing reads until a picker button is first hovered or focused.
+  expect(harnessWarmUpHolder()).toBeNull()
+  requestHarnessWarmUp()
   expect(harnessWarmUpHolder()).toBe(a)
   releaseA()
   expect(harnessWarmUpHolder()).toBe(b)
@@ -67,4 +75,5 @@ it('hands the warm agent read to the next shown composer when its holder leaves'
   expect(harnessWarmUpHolder()).toBe(c)
   releaseC()
   expect(harnessWarmUpHolder()).toBeNull()
+  resetHarnessWarmUpForTests()
 })
