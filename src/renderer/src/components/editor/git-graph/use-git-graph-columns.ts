@@ -167,7 +167,7 @@ export function useGitGraphColumns({
       setResizingColumn(null)
       setDraftLayout(null)
       if (snapshot) {
-        commitColumnWidth(snapshot.layout, snapshot.resolved, column, delta)
+        commitColumnWidth(getGitGraphLayout(), snapshot.resolved, column, delta)
       }
     },
     [commitColumnWidth]
@@ -249,7 +249,7 @@ export function useGitGraphColumns({
     }
     const nextDetails = clampGitGraphDetailsWidth(snapshot.startWidth - delta, snapshot.maxWidth)
     if (nextDetails !== snapshot.startWidth) {
-      setGitGraphLayout({ ...snapshot.layout, details: nextDetails })
+      setGitGraphLayout({ ...getGitGraphLayout(), details: nextDetails })
     }
   }, [])
 

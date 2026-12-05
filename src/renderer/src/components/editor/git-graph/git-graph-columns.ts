@@ -62,11 +62,14 @@ export function getGitGraphColumnBounds(
   currentWidth?: number
 ): ColumnBounds {
   const base = COLUMN_BOUNDS[column]
-  if (column === 'graph') {
-    const graphNeed = Math.round(maxGraphWidth) + GIT_GRAPH_GRAPH_CELL_PADDING_X
+  if (column === 'graph' || column === 'message') {
     const currentMax =
       currentWidth !== undefined && Number.isFinite(currentWidth) ? Math.round(currentWidth) : 0
-    return { ...base, max: Math.max(base.max, graphNeed, currentMax) }
+    const dynamicMax =
+      column === 'graph'
+        ? Math.max(base.max, Math.round(maxGraphWidth) + GIT_GRAPH_GRAPH_CELL_PADDING_X, currentMax)
+        : Math.max(base.max, currentMax)
+    return { ...base, max: dynamicMax }
   }
   return base
 }
