@@ -212,6 +212,22 @@ export class LspStartupFailureTracker {
     return this.record(server.command, worktreePath, error, diagnosed, now, server.name)
   }
 
+  /** No cooldown: only a retry clears it, since the old server may still hold the workspace data. */
+  recordUnverifiedTeardown(
+    server: { name?: string; command: string },
+    worktreePath: string,
+    now = Date.now()
+  ): LspStartupFailure {
+    const name = commandDisplayName(server.name ?? server.command)
+    const failure: LspStartupFailure = {
+      reason: `${name} may still be running after it was stopped; retry once it has exited`,
+      failedAt: now,
+      expiresAt: Number.POSITIVE_INFINITY
+    }
+    this.failures.set(this.key(server.command, worktreePath), failure)
+    return failure
+  }
+
   clear(command: string, worktreePath: string): void {
     this.failures.delete(this.key(command, worktreePath))
   }

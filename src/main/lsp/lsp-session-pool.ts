@@ -92,9 +92,8 @@ export class LspSessionPool {
         return
       }
       this.sessions.delete(entry.key)
-      const disposing = entry.session
-        .dispose()
-        .catch(() => undefined)
+      const disposing = this.retire(entry)
+        .then(() => undefined)
         .finally(() => {
           if (this.disposingSessions.get(entry.key) === disposing) {
             this.disposingSessions.delete(entry.key)
@@ -129,7 +128,7 @@ export class LspSessionPool {
       this.sessions.delete(entry.key)
       this.clearTrackedDiagnostics(entry.key, entry.connectionId)
     }
-    await entry.session.dispose().catch(() => undefined)
+    await this.retire(entry)
   }
 
   getStats(): LspServiceStats {
@@ -202,7 +201,7 @@ export class LspSessionPool {
       }
     } catch (error) {
       this.sessions.delete(key)
-      await entry.session.dispose().catch(() => undefined)
+      await this.retire(entry)
       throw error
     }
     return entry
@@ -219,6 +218,7 @@ export class LspSessionPool {
       languageId: args.languageId,
       connectionId: args.connectionId,
       runtimeEnvironmentId: args.runtimeEnvironmentId,
+      server,
       session: new LspProcessSession({
         rootPath: args.worktreePath,
         languageId: args.languageId,
@@ -248,24 +248,43 @@ export class LspSessionPool {
       this.startupFailures.clear(server.command, args.worktreePath)
       return entry
     } catch (error) {
-      await entry.session.dispose().catch(() => undefined)
+      const blocked = await this.retire(entry)
       if (this.disposed) {
         throw new Error('LSP service is shutting down')
       }
-      const failure = await this.startupFailures.recordFromError(server, args.worktreePath, error)
-      console.warn(`[lsp:${args.languageId}] ${failure.reason}`)
-      publishStartupFailure({
-        worktreePath: args.worktreePath,
-        languageId: args.languageId,
-        reason: failure.reason,
-        failedAt: failure.failedAt,
-        connectionId: args.connectionId,
-        runtimeEnvironmentId: args.runtimeEnvironmentId
-      })
+      const failure =
+        blocked ?? (await this.startupFailures.recordFromError(server, args.worktreePath, error))
+      if (!blocked) {
+        this.announceFailure(entry, failure)
+      }
       throw new Error(failure.reason)
     } finally {
       this.initializingSessions.delete(entry.session)
     }
+  }
+
+  /** An unverified teardown blocks this server for the worktree until a retry, so no replacement
+   *  shares workspace data with a process that may have survived. */
+  private async retire(entry: ManagedSession): Promise<LspStartupFailure | null> {
+    const result = await entry.session.dispose().catch(() => 'unverified')
+    if (result !== 'unverified' || this.disposed) {
+      return null
+    }
+    const failure = this.startupFailures.recordUnverifiedTeardown(entry.server, entry.worktreePath)
+    this.announceFailure(entry, failure)
+    return failure
+  }
+
+  private announceFailure(entry: ManagedSession, failure: LspStartupFailure): void {
+    console.warn(`[lsp:${entry.languageId}] ${failure.reason}`)
+    publishStartupFailure({
+      worktreePath: entry.worktreePath,
+      languageId: entry.languageId,
+      reason: failure.reason,
+      failedAt: failure.failedAt,
+      connectionId: entry.connectionId,
+      runtimeEnvironmentId: entry.runtimeEnvironmentId
+    })
   }
 
   private async reopenTrackedDocuments(entry: ManagedSession): Promise<void> {

@@ -1,3 +1,4 @@
+import type { LanguageServerCommand } from './language-server-registry'
 import type { LspProcessSession, LspProcessStats } from './lsp-process-session'
 import type { SessionKey } from './lsp-session-host'
 
@@ -7,6 +8,7 @@ export type ManagedSession = {
   languageId: string
   connectionId?: string
   runtimeEnvironmentId?: string
+  server: LanguageServerCommand
   session: LspProcessSession
   idleTimer: ReturnType<typeof setTimeout> | null
   activeRequests: number

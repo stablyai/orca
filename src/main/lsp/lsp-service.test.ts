@@ -34,7 +34,7 @@ const mocks = vi.hoisted(() => {
     readonly closeDocument = vi.fn(async (filePath: string) => {
       this.documents.delete(filePath)
     })
-    readonly dispose = vi.fn(async () => {
+    readonly dispose = vi.fn(async (): Promise<'unverified' | void> => {
       this.disposed = true
     })
     readonly isDisposed = vi.fn(() => this.disposed)
@@ -214,6 +214,37 @@ describe('LspService', () => {
     expect(mocks.instances).toHaveLength(2)
     expect(mocks.instances[1].disposed).toBe(false)
     expect(service.getStats().activeSessions).toBe(1)
+    await service.disposeAll()
+  })
+
+  it('starts no replacement until a retry after a teardown it could not verify', async () => {
+    const service = new LspService()
+    await service.openDocument(documentArgs({ content: 'int a;' }))
+    const crashed = mocks.instances[0]
+    crashed.changeDocument.mockImplementationOnce(async () => {
+      crashed.disposed = true
+      throw new Error('server exited')
+    })
+    crashed.dispose.mockResolvedValueOnce('unverified')
+
+    await expect(service.changeDocument(documentArgs({ content: 'int b;' }))).rejects.toThrow(
+      'clangd may still be running after it was stopped'
+    )
+    expect(mocks.instances).toHaveLength(1)
+
+    // Unlike a startup failure, this one does not expire with the cooldown.
+    await vi.advanceTimersByTimeAsync(STARTUP_FAILURE_COOLDOWN_MS * 2)
+    await expect(service.openDocument(documentArgs({ content: 'int c;' }))).rejects.toThrow(
+      'clangd may still be running'
+    )
+    expect(mocks.instances).toHaveLength(1)
+
+    await service.retryServer({ worktreePath: '/repo', languageId: 'c' })
+    await expect(service.openDocument(documentArgs({ content: 'int d;' }))).resolves.toEqual({
+      state: 'available',
+      languageId: 'c'
+    })
+    expect(mocks.instances).toHaveLength(2)
     await service.disposeAll()
   })
 

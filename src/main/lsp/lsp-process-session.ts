@@ -253,9 +253,8 @@ export class LspProcessSession {
     return this.ensureInitialized()
   }
 
-  dispose(): Promise<void> {
-    // The transport already logs a teardown it could not verify.
-    return this.transport.dispose().then(() => undefined)
+  dispose(): ReturnType<LspJsonRpcTransport['dispose']> {
+    return this.transport.dispose()
   }
 
   private ensureInitialized(): Promise<void> {
