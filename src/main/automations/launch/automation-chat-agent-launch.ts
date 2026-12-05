@@ -91,7 +91,11 @@ async function launchChat(
                 kind: 'create-worktree',
                 create: {
                   repo: `id:${target.repo.id}`,
-                  name: buildHeadlessAutomationWorkspaceName(run.title, run.scheduledFor),
+                  name: buildHeadlessAutomationWorkspaceName(
+                    run.title,
+                    run.scheduledFor,
+                    automation.timezone
+                  ),
                   ...(automation.baseBranch ? { baseBranch: automation.baseBranch } : {}),
                   setupDecision: automation.setupDecision ?? 'skip',
                   ...(automation.setupTrustHash
