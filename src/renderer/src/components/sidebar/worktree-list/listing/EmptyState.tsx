@@ -3,6 +3,7 @@ import { CircleX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { ProjectsListScrollEndSpacer } from '../../workspace-visibility/projects-list-bottom-inset'
 import { everyUserProjectHidden } from '../../../../../../shared/project/catalog/hidden-projects'
 
 export function SidebarWorktreeListEmptyState({
@@ -49,6 +50,7 @@ export function SidebarWorktreeListEmptyState({
             </Button>
           )}
         </div>
+        <ProjectsListScrollEndSpacer />
       </div>
     </div>
   )

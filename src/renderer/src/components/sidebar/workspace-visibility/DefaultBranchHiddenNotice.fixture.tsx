@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { DefaultBranchHiddenNotice } from './DefaultBranchHiddenNotice'
-import { PROJECTS_LIST_BOTTOM_INSET_VAR } from './projects-list-bottom-inset'
+import { ProjectsListScrollEndSpacer } from './projects-list-bottom-inset'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 
@@ -74,7 +74,7 @@ const MANY_WORKTREES = Array.from({ length: 22 }, (_, i) => `feature/worktree-${
 function SidebarAlignmentPreview(): React.JSX.Element {
   return (
     <aside className="flex h-[320px] flex-col bg-worktree-sidebar text-worktree-sidebar-foreground">
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div data-sidebar-projects-list="" className="relative flex min-h-0 flex-1 flex-col">
         <div
           role="listbox"
           aria-label="Workspaces list"
@@ -92,10 +92,7 @@ function SidebarAlignmentPreview(): React.JSX.Element {
               <span className="min-w-0 flex-1 truncate">{name}</span>
             </button>
           ))}
-          <div
-            aria-hidden="true"
-            style={{ height: `var(${PROJECTS_LIST_BOTTOM_INSET_VAR}, 0px)` }}
-          />
+          <ProjectsListScrollEndSpacer />
         </div>
         <DefaultBranchHiddenNotice />
       </div>

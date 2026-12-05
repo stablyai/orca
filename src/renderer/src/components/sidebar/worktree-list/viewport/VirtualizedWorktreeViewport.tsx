@@ -38,18 +38,13 @@ import type { RepoHeaderProjectActions } from '../rows/repo-header-project-actio
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
 import { renderWorktreeVirtualRows } from '../rows/virtual-row-dispatch'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
-import { PROJECTS_LIST_BOTTOM_INSET_VAR } from '../../workspace-visibility/projects-list-bottom-inset'
+import { ProjectsListScrollEndSpacer } from '../../workspace-visibility/projects-list-bottom-inset'
 
 const EMPTY_HOST_OPTIONS: NonNullable<VirtualizedWorktreeViewportProps['hostOptions']> = []
 
 const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = {
   // Why: TanStack Virtual owns scroll correction; native overflow anchoring fights it and causes jumps.
   overflowAnchor: 'none'
-}
-
-// Lets the last rows scroll clear of a toast floating over the list's bottom edge.
-const BOTTOM_INSET_SPACER_STYLE: React.CSSProperties = {
-  height: `var(${PROJECTS_LIST_BOTTOM_INSET_VAR}, 0px)`
 }
 
 const EMPTY_DRAG_UNITS_BY_ROW: ReadonlyMap<number, { identity: string }> = new Map()
@@ -421,7 +416,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
           })}
           {renderWorktreeVirtualRows(rowContext, virtualItems, t)}
         </div>
-        <div aria-hidden="true" style={BOTTOM_INSET_SPACER_STYLE} />
+        <ProjectsListScrollEndSpacer />
       </div>
       {showScrollToTop ? <WorktreeListScrollToTopButton onClick={scrollToTop} /> : null}
     </div>
