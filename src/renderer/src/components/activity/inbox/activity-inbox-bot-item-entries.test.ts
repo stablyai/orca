@@ -35,7 +35,7 @@ function item(
 
 function state(read: readonly BotItem[], seen: number | null): BotItemsNeedingYou {
   const { items, open } = botItemsInNeedsYou(read, STALE_DAYS, NOW)
-  return { items, open, seen, landed: true, current: true, source: null }
+  return { items, open, seen, landed: true, current: true, source: null, openSetMarkSeq: null }
 }
 
 describe('botItemsInNeedsYou', () => {
