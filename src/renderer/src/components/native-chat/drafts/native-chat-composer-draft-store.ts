@@ -40,10 +40,7 @@ import {
   sameNativeChatComposerDraftDocument,
   sameNativeChatComposerDraftImages
 } from './native-chat-composer-draft-comparison'
-import {
-  flushNativeChatComposerDrafts,
-  persistNativeChatComposerDraft
-} from './native-chat-composer-draft-persistence'
+import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
 import {
   type DraftAppend,
   hydrateNativeChatComposerDrafts
@@ -118,7 +115,7 @@ export function finishNativeChatComposerSubmission(
 export function updateNativeChatComposerDraft(
   reference: string,
   change: NativeChatComposerDraftChange,
-  persist: 'immediate' | 'deferred' | 'trailing',
+  persist: 'immediate' | 'deferred',
   append?: DraftAppend,
   position?: NativeChatDraftPosition
 ): void {
@@ -184,11 +181,7 @@ export function updateNativeChatComposerDraft(
   if (isNativeChatMemoryOnlyDraft(scopeKey)) {
     return
   }
-  if (persist === 'trailing') {
-    holdPickSave(scopeKey)
-  } else {
-    persistNativeChatComposerDraft(scopeKey, persist, append)
-  }
+  persistNativeChatComposerDraft(scopeKey, persist, append)
   if (!load.hydrated) {
     // Why: a window whose startup never started the load still gets its saved drafts.
     void hydrateNativeChatComposerDrafts()
@@ -273,8 +266,8 @@ export function setNativeChatComposerTargetSelection(
   if (!load.hydrated || load.gaveUp) {
     return false
   }
-  // A pick replacing one from under a second ago waits on a save that each such pick restarts,
-  // so a run of rail picks saves once more after it; a lone pick still saves now.
+  // A pick replacing one from under a second ago is coalesced like typing (flushed before quit),
+  // so a run of rail picks saves the draft about once; a lone pick still saves now.
   const now = Date.now()
   const replacesRecentPick =
     Boolean(records.get(currentDraftScope(scopeKey))?.targetSelection) &&
@@ -283,18 +276,10 @@ export function setNativeChatComposerTargetSelection(
   updateNativeChatComposerDraft(
     scopeKey,
     { targetSelection },
-    replacesRecentPick ? 'trailing' : 'immediate'
+    replacesRecentPick ? 'deferred' : 'immediate'
   )
   return true
 }
 
 const PICK_COALESCE_MS = 1000
-let pickSave: ReturnType<typeof setTimeout> | undefined
-
-// Dirty, so a quit or any other flush saves it first.
-function holdPickSave(scopeKey: string): void {
-  dirtyScopes.add(scopeKey)
-  clearTimeout(pickSave)
-  pickSave = setTimeout(flushNativeChatComposerDrafts, PICK_COALESCE_MS)
-}
 const lastPickAt = new Map<string, number>()

@@ -12,6 +12,7 @@ import {
   setNativeChatComposerDraftStorageForTests
 } from '../../../drafts/native-chat-composer-draft-storage'
 import {
+  nativeChatComposerDraftWriteSettled,
   nativeChatComposerDraftWritesSettled,
   resetNativeChatComposerDraftPersistenceForTests
 } from '../../../drafts/native-chat-composer-draft-persistence'
@@ -199,28 +200,17 @@ it('drops a pick saved with switching on once it is off, so a cleared draft is d
   expect(restarted.drafts.has(scope)).toBe(false)
 })
 
-it('saves a run of rail picks 300 ms apart once after the lone first pick, and keeps the last', async () => {
-  vi.useFakeTimers()
-  try {
-    const hook = renderHook(() => useNativeChatHarnessSwitch(args))
-    const write = vi.spyOn(disk, 'write')
+it('saves a run of rail picks about once, and the last pick is what is saved', async () => {
+  const hook = renderHook(() => useNativeChatHarnessSwitch(args))
+  const write = vi.spyOn(disk, 'write')
+  await act(async () => {
     for (let pick = 0; pick < 20; pick += 1) {
-      await act(async () => {
-        await hook.result.current?.switchTo(pick % 2 ? 'claude' : 'codex')
-      })
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(300)
-      })
+      await hook.result.current?.switchTo(pick % 2 ? 'claude' : 'codex')
     }
-    // The first pick saves now; the 19 that replaced it wait on one save restarted by each.
-    expect(write.mock.calls.length).toBe(1)
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1000)
-    })
-    expect(write.mock.calls.length).toBe(2)
-    expect(disk.drafts.get(scope)?.targetSelection?.agent).toBe('claude')
-    hook.unmount()
-  } finally {
-    vi.useRealTimers()
-  }
+  })
+  expect(write.mock.calls.length).toBeLessThanOrEqual(2)
+  // The coalesced save is flushed before the window leaves, as typing is.
+  expect(await nativeChatComposerDraftWriteSettled(scope)).toBe(true)
+  expect(disk.drafts.get(scope)?.targetSelection?.agent).toBe('claude')
+  hook.unmount()
 })
