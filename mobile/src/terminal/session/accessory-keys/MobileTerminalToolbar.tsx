@@ -132,10 +132,8 @@ export function MobileTerminalToolbar({
   }, [])
   const customById = new Map(customKeys.map((key) => [key.id, key]))
   const items = resolveTerminalToolbarItems(toolbarItemIds, new Set(customById.keys()))
+  // Closing the pad retires its keys' own presses (PlacedKey); other keys' presses stay.
   const padShown = padOpen && items.some((item) => item.id === 'dpad')
-  // Closing the pad unmounts its keys without onPressOut, so a held arrow or ⌫ stops here.
-  const { cancelAccessoryRepeat } = controller
-  useEffect(() => (padShown ? cancelAccessoryRepeat : undefined), [padShown, cancelAccessoryRepeat])
 
   const itemStyle =
     (extra: StyleProp<ViewStyle> = null, off = !canSend) =>
