@@ -2477,7 +2477,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "Voltar aos arquivos",
-      "chooseWorkspaceFile": "Selecione um arquivo neste espaço de trabalho.",
       "discard": "Descartar",
       "discardMessage": "As alterações não salvas serão perdidas.",
       "discardMessageSaving": "O salvamento em andamento pode não ser concluído. As edições não salvas serão perdidas.",

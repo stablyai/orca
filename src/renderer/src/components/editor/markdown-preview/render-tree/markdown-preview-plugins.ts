@@ -15,6 +15,43 @@ import { remarkGitHubCallouts } from '../../../../../../shared/markdown/remark-g
 import { remarkLineBreaks } from '../../../../../../shared/markdown/remark-line-breaks'
 import { remarkAutolinkLiteralProseBoundary } from '@/lib/markdown/remark-autolink-literal-prose-boundary'
 import { MARKDOWN_CODE_LANGUAGES } from '@/lib/markdown/markdown-code-languages'
+import { filesystemPathHrefToFileUri } from '../../../../../../shared/file-links/file-uri-path'
+
+const WINDOWS_DRIVE_PATH_PATTERN = /^[A-Za-z]:[\\/]/
+
+type MdastNodeLike = { type?: unknown; url?: unknown; children?: unknown }
+
+function isMdastNodeLike(value: unknown): value is MdastNodeLike {
+  return typeof value === 'object' && value !== null
+}
+
+// Convert Windows drive paths to file:// URIs before rehypeSanitize mistakes the drive letter for a protocol.
+function remarkWindowsDriveFileLinks() {
+  return (tree: unknown) => {
+    const visit = (node: unknown): void => {
+      if (!isMdastNodeLike(node)) {
+        return
+      }
+      if (
+        (node.type === 'link' || node.type === 'image' || node.type === 'definition') &&
+        typeof node.url === 'string' &&
+        WINDOWS_DRIVE_PATH_PATTERN.test(node.url)
+      ) {
+        try {
+          node.url = filesystemPathHrefToFileUri(node.url)
+        } catch {
+          node.url = ''
+        }
+      }
+      if (Array.isArray(node.children)) {
+        for (const child of node.children) {
+          visit(child)
+        }
+      }
+    }
+    visit(tree)
+  }
+}
 
 // Authored ids are prefixed by the sanitizer; heading slugs are not.
 export const MARKDOWN_PREVIEW_HTML_ID_PREFIX = 'user-content-'
@@ -73,6 +110,7 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkLineBreaks,
   [remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS],
   remarkMath,
+  remarkWindowsDriveFileLinks,
   remarkMarkdownDocLinks
 ]
 export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [

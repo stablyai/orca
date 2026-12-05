@@ -20,40 +20,69 @@ import {
 } from '../../drafts/use-document-edit-draft'
 import { documentEditDraftOfferText } from '../../drafts/DocumentEditDraftOfferBar'
 import { MobileMarkdownNoteBar, type MobileMarkdownNoteBarProps } from './MobileMarkdownNoteBar'
+import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
+import { useMobileSessionMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
+import { loadMarkdownPreviewImage } from '../markdown/mobile-markdown-image-source'
+import { markdownTabDraftKey } from '../../drafts/document-edit-draft-rows'
+import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 
 type ReadyMarkdownDoc = Extract<MarkdownDocState, { status: 'ready' }>
 
 // Nothing floats over the note: its next step waits at the foot while the keyboard is down.
 export function MarkdownReader({
-  documentId,
-  draftKey,
+  tab,
+  session,
   doc,
   onRefresh,
   onChange,
   onSave,
   onCopy,
   onDiscard,
-  loadImageSource,
+  onOpenLink,
+  onOpenFileFailed,
   keyboardLift
 }: {
-  documentId: string
-  draftKey: string
+  tab: { id: string; relativePath: string }
+  session: {
+    client: MobileFilePreviewRpcSender | null
+    hostId: string
+    executionHost?: ExecutionHostId
+    worktreeId: string
+  }
   doc: MarkdownDocState | undefined
   onRefresh: () => void
   onChange: (content: string) => void
   onSave: () => void
   onCopy: (text: string) => void
   onDiscard: () => void
-  loadImageSource?: (path: string) => Promise<string>
+  onOpenLink?: (url: string) => void
+  onOpenFileFailed: (message: string) => void
   /** The session's keyboard lift, which leaves out the safe area under the content. */
   keyboardLift: number
 }) {
+  const { client, hostId, executionHost, worktreeId } = session
+  const documentId = tab.id
+  const documentPath = tab.relativePath
+  const draftKey = markdownTabDraftKey({ hostId, executionHost, worktreeId }, documentId)
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
   const intlLocale = intlLocaleFor(locale)
   const insets = useSafeAreaInsets()
+  const workspaceRouter = useWorkspaceRouteHandoff()
+  const openFile = useMobileSessionMarkdownFileLinkOpener({
+    client,
+    hostId,
+    executionHost,
+    worktreeId,
+    documentPath,
+    pushPreviewRoute: workspaceRouter.push,
+    onOpenFailed: onOpenFileFailed
+  })
+  const loadImageSource = (path: string) =>
+    loadMarkdownPreviewImage(client, worktreeId, documentPath, path)
   const [editing, setEditing] = useState(false)
   const ready = doc?.status === 'ready' ? doc : null
   const editDraft = useDocumentEditDraft({
@@ -87,6 +116,8 @@ export function MarkdownReader({
         content={doc.localContent}
         editable={doc.editable && !doc.saving}
         onChange={onChange}
+        onOpenLink={onOpenLink}
+        onOpenFile={openFile}
         loadImageSource={loadImageSource}
         // Same sum as the terminal dock: the lift plus the safe area it leaves out.
         formatRowBottom={keyboardLift + insets.bottom}

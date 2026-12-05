@@ -1,0 +1,140 @@
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { isRuntimePathAbsolute } from '../../../../src/shared/file-access/cross-platform-path'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { translate } from '../../i18n/mobile-i18n'
+import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
+import type {
+  MobileFilePreviewHref,
+  MobileFilePreviewRouteParams
+} from '../preview/mobile-file-preview-route'
+import { mobileMarkdownFileLink } from './mobile-markdown-file-link'
+import { resolveMobileMarkdownHostFileLink } from './mobile-markdown-host-file-link'
+
+function linkScopeKey(linkParams: MobileFilePreviewRouteParams | null): string {
+  return linkParams
+    ? `${linkParams.hostId}\0${linkParams.executionHost ?? ''}\0${linkParams.worktreeId}\0${linkParams.source ?? ''}\0${linkParams.relativePath ?? linkParams.absolutePath ?? ''}`
+    : ''
+}
+
+/** Opens workspace-relative Markdown links directly and resolves host-absolute or cross-workspace links on the execution host. */
+export function useMobileMarkdownFileLinkOpener({
+  client,
+  linkParams,
+  pushPreviewRoute,
+  onOpenFailed
+}: {
+  client: MobileFilePreviewRpcSender | null | undefined
+  linkParams: MobileFilePreviewRouteParams | null
+  pushPreviewRoute: (href: MobileFilePreviewHref) => void
+  onOpenFailed: (message: string) => void
+}): (pathText: string) => void {
+  const scopeKey = linkScopeKey(linkParams)
+  const mountedRef = useRef(true)
+  const requestSeqRef = useRef(0)
+  const committedScopeRef = useRef({ scopeKey, client })
+  const latestRef = useRef({ client, linkParams, pushPreviewRoute, onOpenFailed })
+
+  // Invalidate in-flight resolutions synchronously on scope/client commit so a resolution settling
+  // before passive effects cannot invoke the new scope's router.
+  useLayoutEffect(() => {
+    mountedRef.current = true
+    if (
+      committedScopeRef.current.scopeKey !== scopeKey ||
+      committedScopeRef.current.client !== client
+    ) {
+      committedScopeRef.current = { scopeKey, client }
+      requestSeqRef.current += 1
+    }
+    latestRef.current = { client, linkParams, pushPreviewRoute, onOpenFailed }
+  }, [client, linkParams, pushPreviewRoute, onOpenFailed, scopeKey])
+
+  useLayoutEffect(() => {
+    return () => {
+      mountedRef.current = false
+      requestSeqRef.current += 1
+    }
+  }, [])
+
+  return useCallback((pathText: string) => {
+    const current = latestRef.current
+    const params = current.linkParams
+    const capturedScope = committedScopeRef.current.scopeKey
+    const capturedClient = current.client
+    if (!params) {
+      current.onOpenFailed(translate('files.filePreviewScreen.openFailed', 'Unable to open file'))
+      return
+    }
+    const directHref = mobileMarkdownFileLink(params, pathText)
+    if (directHref) {
+      requestSeqRef.current += 1
+      current.pushPreviewRoute(directHref)
+      return
+    }
+    if (!capturedClient) {
+      current.onOpenFailed(translate('common.waitingForHost', 'Waiting for host…'))
+      return
+    }
+    const seq = ++requestSeqRef.current
+    const isStillCurrent = (): boolean =>
+      mountedRef.current &&
+      seq === requestSeqRef.current &&
+      committedScopeRef.current.scopeKey === capturedScope &&
+      committedScopeRef.current.client === capturedClient
+
+    void resolveMobileMarkdownHostFileLink(capturedClient, params, pathText).then(
+      (result) => {
+        if (!isStillCurrent()) {
+          return
+        }
+        if (result.ok) {
+          latestRef.current.pushPreviewRoute(result.href)
+        } else {
+          latestRef.current.onOpenFailed(result.message)
+        }
+      },
+      () => {
+        if (isStillCurrent()) {
+          latestRef.current.onOpenFailed(
+            translate('files.filePreviewScreen.openFailed', 'Unable to open file')
+          )
+        }
+      }
+    )
+  }, [])
+}
+
+/** Session-tab variant: builds link params from an open Markdown tab's relative or external absolute path. */
+export function useMobileSessionMarkdownFileLinkOpener({
+  client,
+  hostId,
+  executionHost,
+  worktreeId,
+  documentPath,
+  pushPreviewRoute,
+  onOpenFailed
+}: {
+  client: MobileFilePreviewRpcSender | null | undefined
+  hostId: string
+  executionHost?: ExecutionHostId
+  worktreeId: string
+  documentPath: string | null | undefined
+  pushPreviewRoute: (href: MobileFilePreviewHref) => void
+  onOpenFailed: (message: string) => void
+}): (pathText: string) => void {
+  const linkParams = useMemo<MobileFilePreviewRouteParams | null>(() => {
+    if (!documentPath) {
+      return null
+    }
+    return isRuntimePathAbsolute(documentPath)
+      ? {
+          hostId,
+          executionHost,
+          worktreeId,
+          source: 'terminalArtifact',
+          absolutePath: documentPath
+        }
+      : { hostId, executionHost, worktreeId, source: 'worktree', relativePath: documentPath }
+  }, [documentPath, executionHost, hostId, worktreeId])
+
+  return useMobileMarkdownFileLinkOpener({ client, linkParams, pushPreviewRoute, onOpenFailed })
+}

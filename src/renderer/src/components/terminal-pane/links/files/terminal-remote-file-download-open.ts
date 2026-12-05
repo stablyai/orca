@@ -90,9 +90,13 @@ export async function downloadAndOpenRemoteTerminalFile(
     }
   }
   try {
-    await openRuntimeFileWithDefaultApp(linkFileReadSource(fileContext, filePath, grant))
+    await openRuntimeFileWithDefaultApp(linkFileReadSource(fileContext, filePath, grant), {
+      isCurrent
+    })
   } catch (error) {
-    showDownloadFailedToast(error, linkName(filePath))
+    if (isCurrent()) {
+      showDownloadFailedToast(error, linkName(filePath))
+    }
   }
   return true
 }
