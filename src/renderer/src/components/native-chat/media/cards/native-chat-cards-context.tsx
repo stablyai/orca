@@ -3,7 +3,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import { structuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { AGENT_SESSION_CARDS_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { AgentSessionReadCardStatesResult } from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-card-state-params'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
@@ -52,7 +52,7 @@ export function useNativeChatCardHost(): OrcaUiCardHost | null {
       return null
     }
     const { target, sessionId } = owner
-    let supported: Promise<boolean> | null = null
+    let capability: ReturnType<typeof structuredAgentSessionHostCapabilityState> | null = null
     return {
       peekFile: (file) => peekCachedNativeChatVisual({ target, sessionId, file })?.html,
       readFile: (file) =>
@@ -60,11 +60,17 @@ export function useNativeChatCardHost(): OrcaUiCardHost | null {
           outcome.ok ? outcome.document.html : null
         ),
       readStates: async (surfaceIds) => {
-        supported ??= structuredAgentSessionHostSupports(
+        capability ??= structuredAgentSessionHostCapabilityState(
           target,
           AGENT_SESSION_CARDS_RUNTIME_CAPABILITY
         )
-        return (await supported)
+        const state = await capability
+        if (state === 'unknown') {
+          // Why: an unanswered probe isn't a no; throwing makes the reader ask again shortly.
+          capability = null
+          throw new Error('Card state support is not known yet')
+        }
+        return state === 'supported'
           ? callRuntimeRpc<AgentSessionReadCardStatesResult>(
               target,
               'agentSession.readCardStates',
