@@ -11,6 +11,7 @@ import {
   agentJournalCardReturnedItemIds,
   type AgentJournalCardSubmission
 } from '../../../agent-session/requests/agent-session-queued-submission'
+import { agentJournalSubmissionKey } from '../../../agent-session/journal/agent-session-journal-item-key'
 import { STALE_SESSION_ROW_PREFIX } from '../../../agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import {
   readAgentJournalTurn,
@@ -49,27 +50,48 @@ export type NativeChatOrcaStopCut = {
   cause: AgentSessionOrcaStopCause
 }
 
-/** Latest root turn only if no later request or in-flight send exists; steers, conversation commands and sends a queued card took back do not count as new requests. */
+/** Latest root turn only if no later request or in-flight send exists; steers, conversation commands and sends a queued card took back do not count as new requests.
+ *  When `ignoreUnconfirmedPending` is true, pending/unknown write-ahead submissions do not supersede
+ *  the turn until confirmed accepted or a newer turn appears in the journal. */
 export function latestNativeChatTurnSinceRequest(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalCardSubmission[],
   /** With an indexed body read, only the turns this scan reaches are checked, not all history. */
   bodyOf?: AgentJournalBodyLookup,
   /** Each row the scan passes before it reaches the turn, newest first. */
-  onPassed?: (item: AgentJournalRenderItem) => void
+  onPassed?: (item: AgentJournalRenderItem) => void,
+  options?: {
+    ignoreUnconfirmedPending?: boolean
+    /** A conversation command (e.g. /compact) counts as a request and its turn as the latest
+     *  turn; only steers are skipped. */
+    countCommandTurns?: boolean
+  }
 ): { turnItem: AgentJournalRenderItem; verdict: AgentTurnOutcome | null } | null {
-  if (submissions.some((submission) => submission.dispatchState === 'pending')) {
+  const ignoreUnconfirmedPending = options?.ignoreUnconfirmedPending === true
+  if (
+    !ignoreUnconfirmedPending &&
+    submissions.some((submission) => submission.dispatchState === 'pending')
+  ) {
     return null
   }
-  const commandTurns = commandTurnsOf(items, bodyOf)
-  const returnedToCard = agentJournalCardReturnedItemIds(submissions)
+  const commandTurns = options?.countCommandTurns ? null : commandTurnsOf(items, bodyOf)
+  const ignoredSubmissionIds = agentJournalCardReturnedItemIds(submissions)
+  if (ignoreUnconfirmedPending) {
+    for (const submission of submissions) {
+      if (submission.dispatchState === 'pending' || submission.dispatchState === 'unknown') {
+        ignoredSubmissionIds.add(agentJournalSubmissionKey(submission.clientMessageId))
+      }
+    }
+  }
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
     onPassed?.(item)
     if (
       !isRootAgentJournalItem(item) ||
-      isStructuredAgentSessionNonRequestRow(item, commandTurns) ||
-      returnedToCard.has(item.itemId)
+      (commandTurns === null
+        ? isSteerRow(item)
+        : isStructuredAgentSessionNonRequestRow(item, commandTurns)) ||
+      ignoredSubmissionIds.has(item.itemId)
     ) {
       continue
     }
@@ -85,6 +107,12 @@ export function latestNativeChatTurnSinceRequest(
     }
   }
   return null
+}
+
+function isSteerRow(item: AgentJournalRenderItem): boolean {
+  return (
+    item.body.kind === 'message' && item.body.role === 'user' && item.turnScope?.kind === 'turn'
+  )
 }
 
 export function findInNativeChatTurn<T>(

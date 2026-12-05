@@ -97,6 +97,26 @@ export function structuredAgentSessionCatalogOwnerInputs(
   ]
 }
 
+/** Narrow copy of owner inputs so memoized selectors never retain full store snapshots. */
+export function snapshotStructuredAgentSessionOwnerInputs(
+  state: WorktreeRuntimeOwnerState
+): WorktreeRuntimeOwnerState {
+  return {
+    repos: state.repos,
+    worktreesByRepo: selectWorktreesByRepo(state),
+    detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
+    folderWorkspaces: selectFolderWorkspaces(state),
+    projectGroups: state.projectGroups,
+    runtimeEnvironments: state.runtimeEnvironments,
+    runtimeEnvironmentCatalogHydrated: state.runtimeEnvironmentCatalogHydrated,
+    settings: state.settings,
+    restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey,
+    removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds,
+    activeWorktreeId: state.activeWorktreeId,
+    activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId
+  }
+}
+
 /** Zero-allocation equality check matching `structuredAgentSessionOwnerInputs`. */
 export function sameStructuredAgentSessionOwnerInputs(
   left: WorktreeRuntimeOwnerState,

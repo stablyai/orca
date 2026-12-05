@@ -44,7 +44,8 @@ export type StructuredAgentSessionLaunchContinuationDeps = {
     StructuredAgentSessionRestartResume,
     'adoptCrashCuts' | 'continueAfterRestart' | 'passOverAutomatic' | 'list' | 'listFailures'
   >
-  store: Pick<AgentSessionRecordStore, 'listHeldSessionIds' | 'replacedRuntime'>
+  store: Pick<AgentSessionRecordStore, 'listHeldSessionIds' | 'replacedRuntime'> &
+    Partial<Pick<AgentSessionRecordStore, 'isSessionExplicitlyClosed' | 'readOnly'>>
   /** When this process started: what settlement wrote since then is this start's reading of the crash. */
   startedAt: number
   /** When the run that just ended started; unknown when no earlier run left a record. */
@@ -55,6 +56,13 @@ export type StructuredAgentSessionLaunchContinuationDeps = {
   /** Chats whose detached agent the terminal host idle-stopped after its work ended: not cut. */
   finishedWhileDetached?: () => ReadonlySet<string>
   rebindKeptAgent?: (sessionId: string) => Promise<KeptAgentRebind>
+}
+
+function isExplicitlyClosedSession(
+  store: StructuredAgentSessionLaunchContinuationDeps['store'],
+  sessionId: string
+): boolean {
+  return store.readOnly !== true && store.isSessionExplicitlyClosed?.(sessionId) === true
 }
 
 /** Reattaches are cheap (no agent starts), but a burst of them still shares the startup. */
@@ -90,7 +98,9 @@ export async function continueStructuredAgentSessionsAtLaunch(
       const held = new Set(gone.size > 0 ? deps.store.listHeldSessionIds() : [])
       const cuts = [...gone].flatMap((sessionId) => {
         const replaced = deps.store.replacedRuntime(sessionId)
-        return held.has(sessionId) && replaced?.runtime
+        return held.has(sessionId) &&
+          replaced?.runtime &&
+          !isExplicitlyClosedSession(deps.store, sessionId)
           ? [{ sessionId, crashedRuntime: replaced.runtime }]
           : []
       })
@@ -118,6 +128,7 @@ async function continueColdChats(
       (sessionId) =>
         !kept.has(sessionId) &&
         !finished.has(sessionId) &&
+        !isExplicitlyClosedSession(deps.store, sessionId) &&
         deps.store.replacedRuntime(sessionId)?.runtime !== undefined
     )
   const offers = async () => [
@@ -205,12 +216,14 @@ export function structuredAgentSessionLaunchContinuationDeps(
         resumeWorkOnRestart,
         keptRunning: async () => {
           await listProviderRelaysAtLaunch()
-          // Held chats whose run may still be going, read from the launch's listing of each start.
-          const held = host.deps.store.listHeldSessionIds()
+          // Held chats whose run may still be going; each relayed run asks only its daemon start.
+          const held = host.deps.store
+            .listHeldSessionIds()
+            .filter((sessionId) => !isExplicitlyClosedSession(host.deps.store, sessionId))
           const verdicts = await Promise.all(
             held.map(async (sessionId) => {
               const record = host.deps.store.getRecord(sessionId)
-              return record ? providerRelayRunLiveness(record, { atLaunch: true }) : 'gone'
+              return record ? providerRelayRunLiveness(record) : 'gone'
             })
           )
           return new Set(held.filter((_, index) => verdicts[index] !== 'gone'))

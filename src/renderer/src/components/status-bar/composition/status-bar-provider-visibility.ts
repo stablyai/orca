@@ -4,7 +4,10 @@ import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-pr
 
 export type UsageProviderSettings = Pick<
   GlobalSettings,
-  'codexManagedAccounts' | 'claudeManagedAccounts' | 'opencodeSessionCookie'
+  | 'codexManagedAccounts'
+  | 'claudeManagedAccounts'
+  | 'opencodeSessionCookie'
+  | 'geminiCliOAuthEnabled'
 > & {
   // Why: MiniMax/Grok sign-in live on disk, not in settings; main sets these each poll.
   minimaxCookieConfigured: boolean
@@ -15,18 +18,24 @@ export type UsageProviderSettings = Pick<
   opencodeGoApiKeyConfigured: boolean
   grokAuthConfigured: boolean
   cursorAuthConfigured: boolean
+  copilotAuthConfigured: boolean
+  deepseekApiKeyConfigured?: boolean
 }
 
 type UsageProviderSnapshots = {
   claude: ProviderRateLimits | null | undefined
   codex: ProviderRateLimits | null | undefined
+  gemini: ProviderRateLimits | null | undefined
   opencodeGo: ProviderRateLimits | null | undefined
   kimi: ProviderRateLimits | null | undefined
   minimax: ProviderRateLimits | null | undefined
   grok: ProviderRateLimits | null | undefined
+  antigravity?: ProviderRateLimits | null
   cursor: ProviderRateLimits | null | undefined
+  copilot?: ProviderRateLimits | null
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
+  deepseek?: ProviderRateLimits | null
   mistralVibe?: ProviderRateLimits | null
 }
 
@@ -56,13 +65,16 @@ export function hasUsageProviderSettings(
   return Boolean(
     (settings?.codexManagedAccounts?.length ?? 0) > 0 ||
     (settings?.claudeManagedAccounts?.length ?? 0) > 0 ||
+    settings?.geminiCliOAuthEnabled === true ||
     Boolean(settings?.opencodeSessionCookie?.trim()) ||
     settings?.opencodeGoApiKeyConfigured === true ||
     settings?.minimaxCookieConfigured === true ||
     settings?.minimaxApiKeyConfigured === true ||
     settings?.grokAuthConfigured === true ||
     settings?.cursorAuthConfigured === true ||
-    settings?.zcodePlanApiKeyConfigured === true
+    settings?.copilotAuthConfigured === true ||
+    settings?.zcodePlanApiKeyConfigured === true ||
+    settings?.deepseekApiKeyConfigured === true
   )
 }
 
@@ -79,6 +91,9 @@ export function hasUsageProviderSettingsForProvider(
   if (providerId === 'codex') {
     return (settings.codexManagedAccounts?.length ?? 0) > 0
   }
+  if (providerId === 'gemini') {
+    return settings.geminiCliOAuthEnabled === true
+  }
   if (providerId === 'opencode-go') {
     return (
       Boolean(settings.opencodeSessionCookie?.trim()) ||
@@ -94,8 +109,14 @@ export function hasUsageProviderSettingsForProvider(
   if (providerId === 'cursor') {
     return settings.cursorAuthConfigured === true
   }
+  if (providerId === 'copilot') {
+    return settings.copilotAuthConfigured === true
+  }
   if (providerId === 'zcode') {
     return settings.zcodePlanApiKeyConfigured === true
+  }
+  if (providerId === 'deepseek') {
+    return settings.deepseekApiKeyConfigured === true
   }
   return false
 }
@@ -107,7 +128,9 @@ export function createPendingProviderSnapshot(providerId: UsageProviderId): Prov
     weekly: null,
     ...(providerId === 'opencode-go' ? { monthly: null } : {}),
     // Bucket-backed providers need bucket-shaped pending skeletons to avoid layout changes on their first reading.
-    ...(providerId === 'cursor' ? { buckets: [] } : {}),
+    ...(providerId === 'gemini' || providerId === 'cursor' || providerId === 'copilot'
+      ? { buckets: [] }
+      : {}),
     updatedAt: 0,
     error: null,
     status: 'fetching'
@@ -140,13 +163,19 @@ export function isUsageEmptyState(
   if (
     isProviderSnapshotPending(providers.claude) ||
     isProviderSnapshotPending(providers.codex) ||
+    isProviderSnapshotPending(providers.gemini) ||
     isProviderSnapshotPending(providers.opencodeGo) ||
     isProviderSnapshotPending(providers.kimi) ||
     isProviderSnapshotPending(providers.minimax) ||
     isProviderSnapshotPending(providers.grok) ||
     isProviderSnapshotPending(providers.cursor) ||
+    (providers.copilot !== undefined && isProviderSnapshotPending(providers.copilot)) ||
+    (providers.antigravity !== undefined &&
+      providers.antigravity !== null &&
+      isProviderSnapshotPending(providers.antigravity)) ||
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
     (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
+    (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek)) ||
     (providers.mistralVibe !== undefined && isProviderSnapshotPending(providers.mistralVibe))
   ) {
     return false
@@ -155,13 +184,35 @@ export function isUsageEmptyState(
     !hasUsageProviderSettings(settings) &&
     !isProviderConfigured(providers.claude) &&
     !isProviderConfigured(providers.codex) &&
+    !isProviderConfigured(providers.gemini) &&
     !isProviderConfigured(providers.opencodeGo) &&
     !isProviderConfigured(providers.kimi) &&
     !isProviderConfigured(providers.minimax) &&
     !isProviderConfigured(providers.grok) &&
+    !isProviderConfigured(providers.antigravity) &&
     !isProviderConfigured(providers.cursor) &&
+    !isProviderConfigured(providers.copilot) &&
     !isProviderConfigured(providers.zcode) &&
     !isProviderConfigured(providers.muse) &&
+    !isProviderConfigured(providers.deepseek) &&
     !isProviderConfigured(providers.mistralVibe)
   )
+}
+
+export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): boolean {
+  return [
+    providers.claude,
+    providers.codex,
+    providers.opencodeGo,
+    providers.kimi,
+    providers.antigravity,
+    providers.minimax,
+    providers.grok,
+    providers.cursor,
+    providers.copilot,
+    providers.zcode,
+    providers.muse,
+    providers.deepseek,
+    providers.mistralVibe
+  ].some((provider) => provider?.status === 'fetching')
 }

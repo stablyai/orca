@@ -33,15 +33,6 @@ export function makeBrowserFrameCacheKey(
   return browserPageId ? `${worktreeId}:${browserPageId}:${viewMode}` : null
 }
 
-export function clearCachedBrowserFramesForWorktree(worktreeId: string): void {
-  const prefix = `${worktreeId}:`
-  for (const key of browserFrameCache.keys()) {
-    if (key.startsWith(prefix)) {
-      browserFrameCache.delete(key)
-    }
-  }
-}
-
 export function getCachedBrowserFrame(cacheKey: string | null): BrowserFrameCacheEntry | null {
   if (!cacheKey) {
     return null

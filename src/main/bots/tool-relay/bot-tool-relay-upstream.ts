@@ -2,7 +2,11 @@
 // a deadline for the server's response headers, and the response streamed back at the agent's pace.
 import { once } from 'node:events'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { defaultProxySession } from '../../network/electron-default-proxy-session'
+import { getMainHttpClient } from '../../network/http-client'
+import { isProxySessionApplicationReady } from '../../network/proxy-settings'
 import type { BotToolCredentialAnswer } from '../tool-oauth/bot-tool-credential-source'
+import { fetchOverNodeHttp } from './bot-tool-relay-loopback-fetch'
 import { header, RelayRefusal } from './bot-tool-relay-requests'
 
 export type RelayFetch = (url: string, init: RequestInit) => Promise<Response>
@@ -38,6 +42,43 @@ const DROPPED_RESPONSE_HEADERS = new Set([
   'content-encoding',
   'www-authenticate'
 ])
+
+/**
+ * Follows Orca's proxy settings, except plain-http loopback that Chromium would send direct (only a
+ * `<-loopback>` rule proxies it): its 6 sockets per host let 6 sessions' open event streams stall
+ * every call. Not isLoopbackHttpUrl, which also takes https and 0.0.0.0.
+ */
+export async function fetchRelayUpstream(url: string, init: RequestInit): Promise<Response> {
+  return isPlainHttpLoopback(url) && (await chromiumSendsDirect(url))
+    ? fetchOverNodeHttp(url, init)
+    : getMainHttpClient().fetch(url, init)
+}
+
+/** Without a Chromium session the main client is Node's fetch, which has no per-host cap. */
+async function chromiumSendsDirect(url: string): Promise<boolean> {
+  const proxySession = defaultProxySession()
+  // Until the newest proxy policy applies, the main client waits for it (or fails closed).
+  if (!proxySession || !isProxySessionApplicationReady(proxySession)) {
+    return false
+  }
+  try {
+    return (await proxySession.resolveProxy(url)) === 'DIRECT'
+  } catch {
+    return false
+  }
+}
+
+function isPlainHttpLoopback(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url)
+    return (
+      protocol === 'http:' &&
+      (hostname === 'localhost' || hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(hostname))
+    )
+  } catch {
+    return false
+  }
+}
 
 /** Sends the call with the credential's headers; the 504 deadline covers only the wait for headers. */
 export async function sendUpstream(
@@ -75,7 +116,14 @@ export async function sendUpstream(
     return await fetchUpstream(answer.url, {
       method: req.method,
       headers: { ...headers, ...answer.headers },
-      ...(body ? { body: new Uint8Array(body) } : {}),
+      ...(body
+        ? {
+            body:
+              body.buffer instanceof ArrayBuffer
+                ? new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
+                : new Uint8Array(body)
+          }
+        : {}),
       // fetch keeps custom headers across a redirect to another host, so none is followed.
       redirect: 'manual',
       signal: AbortSignal.any([signal, deadline.signal])
@@ -90,12 +138,8 @@ export async function sendUpstream(
   }
 }
 
-/** Sends the response's headers at once, then its body as fast as the agent takes it. */
-export async function streamUpstreamResponse(
-  res: ServerResponse,
-  upstream: Response,
-  signal: AbortSignal
-): Promise<void> {
+/** Writes upstream response headers (scrubbing hop-by-hop and auth challenge headers) and flushes. */
+export function writeUpstreamHeaders(res: ServerResponse, upstream: Response): void {
   const out: Record<string, string | string[]> = {}
   const named = connectionHeaders(upstream.headers.get('connection') ?? undefined)
   upstream.headers.forEach((value, name) => {
@@ -107,6 +151,15 @@ export async function streamUpstreamResponse(
   res.writeHead(upstream.status === 401 ? 403 : upstream.status, out)
   // Sent now, so an event stream that stays quiet still reaches the agent as open.
   res.flushHeaders()
+}
+
+/** Sends the response's headers at once, then its body as fast as the agent takes it. */
+export async function streamUpstreamResponse(
+  res: ServerResponse,
+  upstream: Response,
+  signal: AbortSignal
+): Promise<void> {
+  writeUpstreamHeaders(res, upstream)
   if (!upstream.body) {
     res.end()
     return

@@ -1,7 +1,5 @@
 import { CODEX_RELAY_CONTINUATION_RETIRED } from '../../app-server/codex-relay-item-continuation'
 import { retireCodexRelayContinuation } from './codex-relay-continuation-retire'
-import { createCodexProviderActivityReader } from '../../../native-chat/agent-session-wire/providers/provider-frame-activity'
-import { recordCodexContextUsage } from './codex-context-usage'
 import { CODEX_TOKEN_USAGE_METHOD } from '../background-work/codex-subagent-activity'
 import {
   CODEX_JOURNAL_ADMITTED,
@@ -25,7 +23,6 @@ import {
   observeCodexExecutionFrame,
   readCodexBackgroundTaskFrame
 } from '../background-work/codex-background-task-frames'
-import type { CodexStructuredSessionEvent } from '../session-lifecycle/codex-structured-session-state'
 
 export function createCodexJournalTranslator(
   deps: CodexJournalTranslatorDeps
@@ -51,6 +48,11 @@ function createCodexTranslation(
     attributionFor,
     genericFrames,
     items,
+    contextUsage,
+    resetActivity,
+    publishActivity,
+    resetActivityReader,
+    clearActivity,
     compactions,
     goals,
     prompts
@@ -59,13 +61,6 @@ function createCodexTranslation(
     items.streams.flush(threadId)
       ? CODEX_JOURNAL_ADMITTED
       : { accepted: false, reason: 'backpressure' }
-  let readActivity = createCodexProviderActivityReader()
-  const resetActivity = (threadId: string): void => {
-    if (threadId === (deps.primaryThreadId?.() ?? null)) {
-      readActivity = createCodexProviderActivityReader()
-      deps.sink.setActivity?.(null)
-    }
-  }
   const turnBoundaries = new CodexJournalTurnBoundaries({
     sink: deps.sink,
     primaryThreadId: () => deps.primaryThreadId?.() ?? null,
@@ -77,6 +72,7 @@ function createCodexTranslation(
     resetActivity,
     attributionFor,
     commands,
+    contextUsage,
     ...(deps.dispatchTurnOpener ? { turnOpener: deps.dispatchTurnOpener } : {}),
     ...(deps.now ? { now: deps.now } : {})
   })
@@ -86,36 +82,18 @@ function createCodexTranslation(
     turnBoundaries,
     genericFrames
   })
-  const publishActivity = (
-    event: Extract<CodexStructuredSessionEvent, { type: 'notification' }>,
-    admission: CodexJournalTranslationAdmission
-  ): CodexJournalTranslationAdmission => {
-    if (!admission.accepted || event.threadId !== (deps.primaryThreadId?.() ?? null)) {
-      return admission
-    }
-    const turnId = readCodexTurnId(event.params) ?? activeTurns.current(event.threadId)
-    if (!turnId) {
-      return admission
-    }
-    const text = readActivity(event.method, event.params)
-    if (text !== undefined) {
-      deps.sink.setActivity?.(text ? { turnId, text } : null)
-    }
-    return admission
-  }
 
   return {
     seedTurnOrdinals: (threadId, turnId, ids) =>
       ids.forEach((id) => items.ordinals.ordinalFor(threadId, turnId, id)),
+    seedSavedRows: (rows) => rows?.forEach((identity, key) => items.identities.set(key, identity)),
     seedRunningItems: (threadId, turnId, running, identities) =>
       running.map((item, i) => items.seedRunning(threadId, turnId, item, identities?.[i])),
     seedRunningOutput: (threadId, itemId, output) =>
       items.streams.seedText(threadId, itemId, output),
     seedKeptTurns: (threadId, turns) => turnBoundaries.seedKept(threadId, turns),
     restoreThread: (threadId, thread) => {
-      if (threadId === (deps.primaryThreadId?.() ?? null)) {
-        readActivity = createCodexProviderActivityReader()
-      }
+      resetActivityReader(threadId)
       return restoreCodexJournalThread({
         threadId,
         thread,
@@ -163,6 +141,7 @@ function createCodexTranslation(
         if (!suppressionAdmission.accepted) {
           return suppressionAdmission
         }
+        const settledTurnIds = new Set<string>()
         const admission = settleCodexJournalSession({
           event,
           sink: deps.sink,
@@ -174,20 +153,22 @@ function createCodexTranslation(
           ordinals: items.ordinals,
           // Exit supplies no provider verdict; the journal's Stop event determines cancellation.
           settledTurnLifecycle: (threadId, turnId) =>
-            turnBoundaries.ownsRecord(threadId, turnId)
-              ? turnBoundaries.settled(threadId, turnId, {
-                  state: 'interrupted',
-                  completedAt: event.observedAt ?? deps.now?.() ?? Date.now()
-                })
-              : null,
+            contextUsage.settledLifecycle(event.sessionId, turnId, settledTurnIds, () =>
+              turnBoundaries.ownsRecord(threadId, turnId)
+                ? turnBoundaries.settled(threadId, turnId, {
+                    state: 'interrupted',
+                    completedAt: event.observedAt ?? deps.now?.() ?? Date.now()
+                  })
+                : null
+            ),
           attributionFor,
           ...(deps.now ? { now: deps.now } : {})
         })
         if (!admission.accepted) {
           return admission
         }
-        readActivity = createCodexProviderActivityReader()
-        deps.sink.setActivity?.(null)
+        contextUsage.sessionSettled(event.sessionId, settledTurnIds)
+        clearActivity()
         items.activeItems.clear()
         prompts.pending.clear()
         turnBoundaries.clear()
@@ -199,6 +180,19 @@ function createCodexTranslation(
         const streamResult = items.streams.handle(event.threadId, event.method, event.params)
         if (streamResult.handled) {
           return publishActivity(event, streamResult.admission)
+        }
+        if (event.method === CODEX_TOKEN_USAGE_METHOD) {
+          const capturedAt = event.observedAt ?? deps.now?.() ?? Date.now()
+          const { threadId, params } = event
+          compactions.observeUsage(threadId, params)
+          contextUsage.recordPrimary(primaryThreadId, {
+            activeTurns,
+            attributionFor,
+            threadId,
+            params,
+            capturedAt
+          })
+          return publishActivity(event, CODEX_JOURNAL_ADMITTED)
         }
       }
       const streamAdmission = flushStreams('threadId' in event ? event.threadId : undefined)
@@ -247,20 +241,6 @@ function createCodexTranslation(
       if (goal) {
         return publishActivity(event, goal)
       }
-      // Child-thread usage must not replace the session's context reading.
-      if (
-        event.method === CODEX_TOKEN_USAGE_METHOD &&
-        event.threadId === (deps.primaryThreadId?.() ?? null)
-      ) {
-        recordCodexContextUsage({
-          sink: deps.sink,
-          activeTurns,
-          attributionFor,
-          threadId: event.threadId,
-          params: event.params,
-          capturedAt: deps.now?.() ?? Date.now()
-        })
-      }
       if (event.method === 'item/started' || event.method === 'item/completed') {
         const routed = routeThreadItem(event)
         // Claimed items still need to publish turn activity.
@@ -299,6 +279,7 @@ function createCodexTranslation(
       genericFrames.flush()
     },
     dispose: () => {
+      contextUsage.dispose()
       items.dispose()
       prompts.dispose()
       genericFrames.dispose()

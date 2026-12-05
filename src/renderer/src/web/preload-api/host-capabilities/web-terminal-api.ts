@@ -12,6 +12,7 @@ import { noopUnsubscribe } from '../web-storage'
 export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
   return {
     spawn: () => Promise.reject(new Error('Local PTYs are unavailable in the web client.')),
+    attachPane: () => Promise.reject(new Error('Local PTYs are unavailable in the web client.')),
     write: () => {},
     writeAccepted: () => Promise.resolve(false),
     resize: () => {},
@@ -47,6 +48,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     hasChildProcesses: () => Promise.resolve(false),
     getForegroundProcess: () => Promise.resolve(null),
     inspectProcess: () => Promise.reject(new Error('terminal_liveness_unavailable')),
+    cancelRunningWorkCheck: () => {},
     // Why: paired web panes cannot provide a local post-boundary process scan.
     confirmForegroundProcess: () => Promise.resolve(null),
     // Why: a paired client's terminals belong to the host, whose Codex settings this client does not own.

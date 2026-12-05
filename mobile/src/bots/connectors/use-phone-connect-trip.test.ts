@@ -11,7 +11,7 @@ import {
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { sendHostStatusRead } from '../../query/host-status-query'
 import { usePastedGoogleSignIn } from './connect-in-phone-browser'
-import { takeConnectorReturn } from './connector-return-link'
+import { publishConnectorReturnReach, takeConnectorReturn } from './connector-return-link'
 import { usePhoneConnectTrips } from './use-phone-connect-trip'
 
 const opened = vi.hoisted((): string[] => [])
@@ -85,6 +85,7 @@ beforeEach(() => {
   opened.length = 0
 })
 afterEach(() => {
+  publishConnectorReturnReach(false)
   act(() => renderer?.unmount())
   renderer = null
   trips = null
@@ -111,7 +112,32 @@ it("keeps today's not-routed on a host that can't take the sign-in back", async 
   expect(opened).toEqual([])
 })
 
+it("keeps Linear's and GitHub's not-routed where Open Orca's link can't reach the waiting trip", async () => {
+  const client = await connected([CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY])
+  await startLinear(client)
+  await answer(client, 'browser.tabCreate', null)
+  expect(trips!.current?.trip).toEqual({ status: 'failed', error: 'not_routed' })
+  await answer(client, 'bots.connect.cancel', { ok: true, value: null })
+
+  trips!.shown.current = { source: 'github', refresh: async () => {} }
+  act(() => trips!.start({ source: 'github', switchAccount: false }))
+  await answer(client, 'bots.connect.start', {
+    ok: true,
+    value: { tripId: 't2', authorizeUrl: 'https://github.com/login/oauth/authorize?state=s' }
+  })
+  await answer(client, 'browser.tabCreate', null)
+  expect(trips!.current).toMatchObject({
+    source: 'github',
+    trip: { status: 'failed', error: 'not_routed' }
+  })
+  expect(client.requests.slice(answered).map((request) => request.method)).toEqual([
+    'bots.connect.cancel'
+  ])
+  expect(opened).toEqual([])
+})
+
 it("opens the page in this phone's browser and redeems its own Open Orca link on its host", async () => {
+  publishConnectorReturnReach(true)
   const client = await connected([CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY])
   await startLinear(client)
   await answer(client, 'browser.tabCreate', null)
@@ -218,6 +244,7 @@ it('resets Google paste state on retry after a failed token exchange', async () 
 })
 
 it('releases a phone-browser return listener and host fallback on unmount', async () => {
+  publishConnectorReturnReach(true)
   const client = await connected([CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY])
   await startLinear(client)
   await answer(client, 'browser.tabCreate', null)
@@ -237,6 +264,7 @@ it('releases a phone-browser return listener and host fallback on unmount', asyn
 })
 
 it('drops a replaced fallback start that finishes in flight without opening or cancelling the newer trip', async () => {
+  publishConnectorReturnReach(true)
   const client = await connected([CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY])
   await startLinear(client)
   await answer(client, 'browser.tabCreate', null)

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, Ref, RefObject } from 'react'
-import { MoreHorizontal } from 'lucide-react'
+import { Clock, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -11,6 +11,12 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
+import { useAppStore } from '@/store'
+import {
+  openUsageLimitContinueSetting,
+  turnOnUsageLimitAutoContinue,
+  type NativeChatUsageLimitAutoContinueState
+} from './native-chat-usage-limit-auto-continue-setting'
 
 /** A 24px icon tool whose tooltip and accessible name are the same words. */
 export function UsageLimitToolButton({
@@ -125,19 +131,26 @@ export type UsageLimitMoreItem = {
 
 export function UsageLimitMoreMenu({
   triggerRef,
-  items
+  items,
+  closing = false,
+  portalOwnerId
 }: {
   triggerRef: Ref<HTMLButtonElement>
   items: readonly UsageLimitMoreItem[]
+  /** True while the card is leaving: closes any open menu and suppresses Radix return-focus. */
+  closing?: boolean
+  /** Stamps the portalled menu with its card instance id so multi-pane focus recovery stays scoped. */
+  portalOwnerId?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const label = t('components.native-chat.usageLimitActions.more', 'More actions')
   const [menuOpen, setMenuOpen] = useState(false)
   const [tooltipOpen, setTooltipOpen] = useState(false)
+  const open = closing ? false : menuOpen
   return (
-    <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
+    <DropdownMenu modal={false} open={open} onOpenChange={(next) => setMenuOpen(!closing && next)}>
       {/* The label would sit over the open menu it names. */}
-      <Tooltip open={tooltipOpen && !menuOpen} onOpenChange={setTooltipOpen}>
+      <Tooltip open={tooltipOpen && !open} onOpenChange={setTooltipOpen}>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
@@ -157,9 +170,11 @@ export function UsageLimitMoreMenu({
       </Tooltip>
       <DropdownMenuContent
         align="end"
-        // A pointer close leaves no keyboard ring on More; keyboard closes still return focus.
+        data-usage-limit-portal={portalOwnerId ?? ''}
+        // A pointer close leaves no keyboard ring on More; keyboard closes still return focus
+        // unless the card itself is leaving (parent handles focus recovery).
         onCloseAutoFocus={(event) => {
-          if (!isKeyboardOrVirtualFocus()) {
+          if (closing || !isKeyboardOrVirtualFocus()) {
             event.preventDefault()
           }
         }}
@@ -171,5 +186,72 @@ export function UsageLimitMoreMenu({
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+export function UsageLimitAutoContinueTool({
+  auto,
+  autoTime,
+  disabled = false
+}: {
+  auto: NativeChatUsageLimitAutoContinueState
+  autoTime: string | null
+  disabled?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const settingOn = useAppStore(
+    (state) => state.settings?.nativeChatAutoContinueAfterUsageLimit === true
+  )
+  if (auto.kind === 'scheduled') {
+    return (
+      <UsageLimitToolButton
+        label={t(
+          'components.native-chat.usageLimitActions.cancelAt',
+          "Don't continue at {{time}}",
+          { time: autoTime }
+        )}
+        pressed
+        disabled={disabled || auto.cancelDisabled}
+        onClick={auto.cancel}
+      >
+        <Clock className="size-3.5" />
+      </UsageLimitToolButton>
+    )
+  }
+  // Off with the setting off: the clock turns it on here, and the host schedules this chat. The
+  // host also says off for a chat it can't continue while the setting is on; that opens Settings.
+  if (auto.kind === 'off' && !settingOn) {
+    return (
+      <UsageLimitToolButton
+        label={t(
+          'components.native-chat.usageLimitActions.turnOnAutoContinue',
+          'Auto-continue on reset'
+        )}
+        pressed={false}
+        disabled={disabled}
+        onClick={turnOnUsageLimitAutoContinue}
+      >
+        <Clock className="size-3.5" />
+      </UsageLimitToolButton>
+    )
+  }
+  return (
+    <UsageLimitToolButton
+      label={
+        auto.kind === 'cancelled'
+          ? t(
+              'components.native-chat.usageLimitActions.wontContinue',
+              "Won't continue automatically"
+            )
+          : t(
+              'components.native-chat.usageLimitActions.autoContinueSettings',
+              'Auto-continue settings'
+            )
+      }
+      disabled={disabled}
+      onClick={openUsageLimitContinueSetting}
+    >
+      <Clock className="size-3.5" />
+    </UsageLimitToolButton>
   )
 }

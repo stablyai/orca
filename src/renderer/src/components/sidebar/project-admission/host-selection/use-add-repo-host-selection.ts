@@ -11,7 +11,7 @@ import type { SshConnectionState } from '../../../../../../shared/remote-runtime
 import { isEphemeralVmRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { AddRepoDialogStep } from '../dialog/add-repo-dialog-types'
 import { useSidebarHostScopeOptions } from '../../worktree-list/controls/use-sidebar-host-scope-options'
-import { canConnectAddRepoHost, canSelectAddRepoHost } from './add-repo-host-availability'
+import { canSelectAddRepoHost } from './add-repo-host-availability'
 import {
   indexExecutionHostsById,
   pickerExecutionHosts
@@ -20,6 +20,9 @@ import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
+import { defaultWslHostForAddProject } from './add-repo-default-wsl-host'
+import { addRepoOpenTargetHostId } from './add-repo-open-target-host'
 
 export function useAddRepoHostSelection({
   isOpen,
@@ -85,21 +88,22 @@ export function useAddRepoHostSelection({
   const focusedHost = isOpen
     ? hostsById.get(getSettingsFocusedExecutionHostId(settings))
     : undefined
-  // A dropped folder's WSL host may still be starting; do not require canSelectAddRepoHost yet.
-  const openTargetHostId =
-    preferredHost && selectableHostOptions.includes(preferredHost)
-      ? preferredHost.id
-      : defaultHost &&
-          selectableHostOptions.includes(defaultHost) &&
-          (canSelectAddRepoHost(defaultHost) ||
-            canConnectAddRepoHost(defaultHost) ||
-            defaultHost.kind === 'ssh')
-        ? defaultHost.id
-        : focusedHost &&
-            selectableHostOptions.includes(focusedHost) &&
-            canSelectAddRepoHost(focusedHost)
-          ? focusedHost.id
-          : (pairedWebRuntimeHost?.id ?? (isWebClient ? null : LOCAL_EXECUTION_HOST_ID))
+  const defaultWslHost = defaultWslHostForAddProject(
+    settings,
+    selectableHostOptions,
+    focusedHost,
+    isWindowsDesktopClient()
+  )
+  const openTargetHostId = addRepoOpenTargetHostId({
+    preferredHost,
+    defaultHost,
+    defaultWslHost,
+    focusedHost,
+    pairedWebRuntimeHost,
+    selectableHosts: selectableHostOptions,
+    isWebClient
+  })
+  // Seeded once per open: a WSL host that comes up later does not move a selection the user may be using.
   const activeOpenToken = isOpen ? (openKey ?? 'open') : null
   const [lastOpenToken, setLastOpenToken] = useState<number | string | null>(activeOpenToken)
   const [selectedAddProjectHostId, setSelectedAddProjectHostId] = useState<ExecutionHostId>(

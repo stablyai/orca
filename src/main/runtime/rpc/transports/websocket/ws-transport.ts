@@ -17,6 +17,7 @@ import { assertPortNotShadowingListener } from './shadowed-port-probe'
 import { REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import {
   classifyNetworkSource,
+  normalizeSourceAddress,
   type NetworkSourceClass
 } from './source-admission/network-source-class'
 import { UnauthenticatedSourceCap } from './source-admission/ws-unauthenticated-source-cap'
@@ -24,6 +25,12 @@ import type { WebSocketSourceGuard } from './source-admission/ws-network-source-
 import { reserveBrowserTunnelOrcaListenerPort } from '../../../../browser/network/tunnels/browser-network-tunnel-destination-policy'
 
 export const WEBSOCKET_TRANSPORT_MAX_MESSAGE_BYTES = REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES
+export type DirectSocketSource = {
+  transport: 'direct'
+  sourceClass?: NetworkSourceClass
+  offComputer?: boolean
+  hasUpgradeOrigin?: boolean
+}
 // Allow many remote-desktop streams so stale ones cannot starve control RPCs.
 const WEBSOCKET_TRANSPORT_MAX_CONNECTIONS = 128
 // Bound pre-upgrade descriptors independently above the WS cap.
@@ -80,10 +87,7 @@ export class WebSocketTransport implements RpcTransport {
   private preAuthTimers = new WeakMap<WebSocket, ReturnType<typeof setTimeout>>()
   private readonly sourceCap = new UnauthenticatedSourceCap()
   // Captured at upgrade: a closed socket no longer reports its peer.
-  private readonly peers = new WeakMap<
-    WebSocket,
-    { socket: Socket; sourceClass: NetworkSourceClass | null }
-  >()
+  private readonly peers = new WeakMap<WebSocket, { socket: Socket; source: DirectSocketSource }>()
 
   constructor({
     host,
@@ -137,8 +141,8 @@ export class WebSocketTransport implements RpcTransport {
     }
   }
 
-  sourceClassOf(ws: WebSocket): NetworkSourceClass | null {
-    return this.peers.get(ws)?.sourceClass ?? null
+  peerSourceOf(ws: WebSocket): DirectSocketSource {
+    return this.peers.get(ws)?.source ?? { transport: 'direct' }
   }
 
   terminateClientConnections(clientId: string): number {
@@ -242,7 +246,10 @@ export class WebSocketTransport implements RpcTransport {
         !this.sourceCap.admit(socket)
       ) {
         socket.destroy()
+        return
       }
+      // Disable Nagle so small interactive terminal/RPC frames don't stall on delayed ACKs.
+      socket.setNoDelay(true)
     })
 
     const wss = new WebSocketServer({
@@ -251,9 +258,20 @@ export class WebSocketTransport implements RpcTransport {
     })
 
     wss.on('connection', (ws, request) => {
+      const { localAddress, remoteAddress } = request.socket
+      const sourceClass = classifyNetworkSource(remoteAddress)
       this.peers.set(ws, {
         socket: request.socket,
-        sourceClass: classifyNetworkSource(request.socket.remoteAddress)
+        source: {
+          transport: 'direct',
+          sourceClass: sourceClass ?? undefined,
+          // A local browser can also open its own serve URL via the computer's LAN address.
+          offComputer:
+            sourceClass !== null &&
+            sourceClass !== 'loopback' &&
+            normalizeSourceAddress(remoteAddress) !== normalizeSourceAddress(localAddress),
+          hasUpgradeOrigin: request.headers.origin !== undefined
+        }
       })
       if (wss.clients.size > WEBSOCKET_TRANSPORT_MAX_CONNECTIONS) {
         rejectNodeWebSocketOverCapacity(ws)

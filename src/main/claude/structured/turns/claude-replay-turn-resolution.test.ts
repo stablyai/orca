@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
 import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
 import { waitForReplay } from '../dispatch/claude-structured-dispatch-waiters'
-import type { ClaudeLateDispatchOutcome, ClaudeSession } from '../claude-structured-session-state'
+import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
+import type { ClaudeSession } from '../claude-structured-session-state'
 
 const SESSION = '00000000-0000-4000-8000-00000000c1a0'
 const SENT = 'ec94ea32-e87c-4cef-9ff1-be319d2e77a5'

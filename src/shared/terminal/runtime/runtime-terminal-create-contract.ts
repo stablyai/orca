@@ -1,9 +1,19 @@
 import type { TerminalLaunchResult } from '../../agent-session/lifecycle/agent-session-resume'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { StartupCwdFallback } from '../../shell/launch/startup-cwd-fallback'
+import type { TerminalOscLinkRange } from '../links/terminal-osc-link-ranges'
+
+export type TerminalColdRestore = {
+  scrollback: string
+  cwd: string
+  cols?: number
+  rows?: number
+  shellPositionAnsi?: string
+  oscLinks?: TerminalOscLinkRange[]
+}
 
 export type RuntimeTerminalCreate = TerminalLaunchResult & {
-  coldRestore?: { scrollback: string; cwd: string; cols?: number; rows?: number }
+  coldRestore?: TerminalColdRestore
   handle: string
   /** Host-owned PTY incarnation used to fence remote identity observations. */
   incarnationId?: string | null

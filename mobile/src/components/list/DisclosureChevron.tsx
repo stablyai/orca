@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Animated, Easing, Platform } from 'react-native'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
-import { SHEET_CURVE, SHEET_HEIGHT_DURATION_MS } from '../motion/sheet-motion-values'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { CONTENT_RESIZE_MS, SHEET_CURVE } from '../motion/content-resize-motion'
 
 /** Turns its chevron with the AutoHeight it discloses: same curve, same duration. */
 export function DisclosureChevron({
@@ -15,22 +15,31 @@ export function DisclosureChevron({
   expandedDeg: number
   children: ReactNode
 }) {
-  const reducedMotion = useReducedMotionEnabled()
+  const reducedMotion = useReduceMotion()
   const turn = useRef(new Animated.Value(expanded ? 1 : 0)).current
+  // Where the chevron rests (NaN once a turn is cut short), so a mount or an unchanged prop runs no frames.
+  const restingAt = useRef(expanded ? 1 : 0)
   useEffect(() => {
     const target = expanded ? 1 : 0
-    if (reducedMotion === true) {
+    if (target === restingAt.current) {
+      return
+    }
+    restingAt.current = target
+    if (reducedMotion) {
       turn.setValue(target)
       return
     }
     const animation = Animated.timing(turn, {
       toValue: target,
-      duration: SHEET_HEIGHT_DURATION_MS,
+      duration: CONTENT_RESIZE_MS,
       easing: Easing.bezier(...SHEET_CURVE),
       useNativeDriver: Platform.OS !== 'web'
     })
     animation.start()
-    return () => animation.stop()
+    return () => {
+      animation.stop()
+      restingAt.current = Number.NaN
+    }
   }, [expanded, reducedMotion, turn])
   const rotate = turn.interpolate({
     inputRange: [0, 1],

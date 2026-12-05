@@ -86,7 +86,6 @@ export function MobileHomeAutomationRunRow(props: {
   now: number
   onOpen: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const list = useThemedStyles(listSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -117,10 +116,10 @@ export function MobileHomeAutomationRunRow(props: {
         </Text>
       </View>
       <View style={list.trailing}>
-        <Text style={styles.age}>
+        <Text style={list.meta}>
           {formatTimeAgo(run.startedAt ?? run.scheduledFor, props.now, t)}
         </Text>
-        <ChevronRight size={16} color={colors.textMuted} />
+        <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
       </View>
     </Pressable>
   )
@@ -136,8 +135,7 @@ function runSpinnerStatus(run: MobileAutomationRun) {
   return run.status === 'dispatch_failed' ? 'failed' : 'inactive'
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  subtitleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: 1 },
-  subtitle: { flexShrink: 1, marginTop: 0 },
-  age: { fontSize: 15, color: colors.textMuted }
+const stylesSheet = themedStyleSheet(() => ({
+  subtitleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  subtitle: { flexShrink: 1 }
 }))

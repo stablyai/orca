@@ -1,4 +1,5 @@
 import type { AuthMethod } from '../generated/acp-protocol.generated'
+import { findInErrorChain } from '../../provider-process/provider-error-chain'
 import { withProviderRequestTimeout } from '../../provider-process/provider-request-timeout'
 import {
   providerDiagnostic,
@@ -76,6 +77,23 @@ export function acpAuthRequiredError(
   return error instanceof AcpSignInPromptError
     ? error
     : new AcpAuthRequiredError(error.message, error.data, authMethods)
+}
+
+const acpAuthenticateFailures = new WeakSet<Error>()
+
+/** Marks a failure from ACP `authenticate` so session reopen never replaces a saved conversation. */
+export function markAcpAuthenticateFailure<T>(error: T): T {
+  if (error instanceof Error) {
+    acpAuthenticateFailures.add(error)
+  }
+  return error
+}
+
+export function isAcpAuthenticateFailure(error: unknown): boolean {
+  return (
+    findInErrorChain(error, (inner) => (acpAuthenticateFailures.has(inner) ? true : undefined)) ===
+    true
+  )
 }
 
 /** Retains the raw answer in `data` and validation failures in `issues`. */

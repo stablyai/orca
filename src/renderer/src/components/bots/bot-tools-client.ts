@@ -18,6 +18,7 @@ import type {
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { isMcpServerTypedFailureCode } from '../../../../shared/mcp-servers/mcp-servers'
 import {
   begin,
   botToolSignInFailure,
@@ -55,7 +56,9 @@ export function botToolErrorMessage(error: unknown): string {
   if (coded) {
     return coded
   }
-  return error instanceof RuntimeRpcCallError && error.code === 'runtime_error' && error.message
+  return error instanceof RuntimeRpcCallError &&
+    (error.code === 'runtime_error' || isMcpServerTypedFailureCode(error.code)) &&
+    error.message
     ? error.message
     : botErrorMessage(error)
 }

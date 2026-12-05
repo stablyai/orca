@@ -25,8 +25,17 @@ export function mergeDetectedWorktreesForHost(
   options?: WorktreeHostMatchOptions
 ): DetectedWorktreeListResult {
   // Why stamp first: a twin's review-clear tombstone matches rows by their owner stamp.
+  let stamped: DetectedWorktree[] | null = null
+  for (let index = 0; index < refreshed.worktrees.length; index++) {
+    const worktree = refreshed.worktrees[index]
+    const next = withRepoHostOwnership(worktree, hostId, listing.setup)
+    if (next !== worktree) {
+      stamped ??= [...refreshed.worktrees]
+      stamped[index] = next
+    }
+  }
   const refreshedForHost = sanitizeHostedReviewLinksForBranchClears(
-    refreshed.worktrees.map((worktree) => withRepoHostOwnership(worktree, hostId, listing.setup)),
+    stamped ?? refreshed.worktrees,
     current?.worktrees
   )
   const worktrees = preserveConcurrentDetectedHeads(

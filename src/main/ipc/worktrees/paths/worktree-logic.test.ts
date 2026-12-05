@@ -5,7 +5,10 @@ import {
   sanitizeWorktreeName
 } from './worktree-logic'
 import { sanitizeWorktreeDisplayName } from '../creation/worktree-display-name'
-import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import {
+  areWorktreePathsEqual,
+  isWorktreePathDescendant
+} from '../../../git/worktrees/catalog/worktree-path-comparison'
 
 describe('sanitizeWorktreeName', () => {
   it('preserves non-ASCII letters and numbers', () => {
@@ -74,5 +77,31 @@ describe('sanitizeWorktreeDisplayName', () => {
 describe('areWorktreePathsEqual', () => {
   it('keeps WSL-owned POSIX paths case-sensitive on Windows', () => {
     expect(areWorktreePathsEqual('/home/dev/Repo', '/home/dev/repo', 'win32')).toBe(false)
+  })
+})
+
+describe('isWorktreePathDescendant', () => {
+  it.each([
+    ['/repo/wt/main', '/repo/wt', 'linux', true],
+    ['/repo/wt', '/repo/wt', 'linux', false],
+    ['/repo/wt-main', '/repo/wt', 'linux', false],
+    ['/repo/WT/main', '/repo/wt', 'win32', false],
+    ['/repo', '/', 'linux', true],
+    ['/private/tmp/p/wt/main', '/tmp/p/wt', 'darwin', true],
+    ['C:/Users/Dev/Project/wt/main', 'c:\\users\\dev\\project\\wt\\', 'win32', true],
+    ['C:/Users/Dev/Project/wt-main', 'C:\\Users\\Dev\\Project\\wt', 'win32', false],
+    ['C:/wt/main', 'C:\\', 'win32', true],
+    ['D:\\wt\\main', 'C:\\', 'win32', false],
+    ['//wsl.localhost/Ubuntu/home', '//wsl.localhost/ubuntu', 'win32', true],
+    ['//wsl.localhost/Ubuntu/home/dev/wt/main', '\\\\wsl$\\ubuntu\\home\\dev\\wt', 'win32', true],
+    [
+      '//wsl.localhost/Ubuntu/home/dev/WT/main',
+      '//wsl.localhost/Ubuntu/home/dev/wt',
+      'win32',
+      false
+    ],
+    ['/home/dev/wt/main', 'C:\\home\\dev\\wt', 'win32', false]
+  ] as const)('%s inside %s on %s: %s', (child, parent, platform, expected) => {
+    expect(isWorktreePathDescendant(child, parent, platform)).toBe(expected)
   })
 })

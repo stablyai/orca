@@ -11,7 +11,7 @@ export function projectWorkerShowCustody(
   dispatchId: string,
   owned: WorkerTerminalResourceRow | undefined
 ) {
-  const fleet = projectFleetWorkerPage(runtime, db, dispatchId)
+  const fleet = projectFleetWorkerPage(runtime, db, dispatchId, { forShow: true })
   const handedOn = fleet?.durable.get(dispatchId)?.handedOn ?? null
   const shown = owned ?? (handedOn ? db.getWorkerTerminalResourceFormerlyOwnedBy(dispatchId) : null)
   return {

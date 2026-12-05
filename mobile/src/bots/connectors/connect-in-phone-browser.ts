@@ -11,7 +11,7 @@ import { connectCancel, connectRedeem, connectStart } from './bot-connector-acco
 import { slackCall } from './bot-slack-operations'
 import { CANCELLED, EXPIRED, TRIP_MS, type HostTrip, type HostTripStart } from './connect-host-trip'
 import { GOOGLE_LINK_HOSTS, openConnectorLink } from './connector-link'
-import { awaitConnectorReturn } from './connector-return-link'
+import { awaitConnectorReturn, connectorReturnReachesTrip } from './connector-return-link'
 import type { ConnectAsk } from './use-phone-connect-trip'
 
 /** The trip again with its page in this phone's browser: "Open Orca" brings its link back to this
@@ -94,6 +94,9 @@ export async function signInHere(
   if (ask.source === 'google') {
     // The host's flow keeps waiting on its loopback; only the page moves, and its address is pasted back.
     return openConnectorLink(host.url, GOOGLE_LINK_HOSTS) ? { ok: true, trip: host } : null
+  }
+  if (!connectorReturnReachesTrip()) {
+    return null
   }
   // A new trip without the host's loopback, which replaces the one started for Orca's browser.
   const started = await beginConnectHere(client, ask.source, ask.switchAccount, current)

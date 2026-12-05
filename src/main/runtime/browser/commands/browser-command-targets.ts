@@ -9,6 +9,8 @@ import { BrowserError } from '../../../browser/browser-error'
 import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
 import { liveBrowserGuest } from '../../../browser/guest-lifecycle/live-browser-guest'
 import {
+  browserPageNotFound,
+  browserPageUnlisted,
   hasLiveRegisteredBrowserPage,
   hasLiveRegisteredBrowserTab
 } from './browser-live-registered-pages'
@@ -28,6 +30,7 @@ import type {
 } from './browser-command-contracts'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { wakeBrowserClientPage } from '../../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
+import { resolveBrowserPageAlias } from '../tabs/browser-page-alias'
 import { throwIfAdmissionAborted, untilAborted } from './browser-page-admission-cancel'
 
 const MAIN_WINDOW_READY_WAIT_MS = 8_000
@@ -42,7 +45,8 @@ export class RuntimeBrowserCommandTargets {
       | 'retireRuntimeOwnedBrowserSessionTab'
       | 'serveBrowserTabs'
       | 'readBrowserTabBar'
-    >
+    > &
+      Partial<Pick<RuntimeBrowserCommandHost, 'getRuntimeBrowserPageRegistry'>>
   ) {}
 
   async withPageOperation<T>(
@@ -54,23 +58,29 @@ export class RuntimeBrowserCommandTargets {
     mode: 'ordinary' | 'recover' | 'answer' = 'ordinary',
     signal?: AbortSignal
   ): Promise<T> {
-    const explicitRelease = params.page ? claimBrowserMemoryPage(params.page, 'operation') : null
-    let release = explicitRelease
+    let release = params.page ? claimBrowserMemoryPage(params.page, 'operation') : null
     // An aborted operation stops waiting and releases its claim; the page's own load continues.
     const until = <R>(work: Promise<R>): Promise<R> => untilAborted(work, signal)
     try {
       const worktreeId = params.worktree
         ? (await until(this.host.resolveWorkspaceSelector(params.worktree))).id
         : undefined
+      const requestedPage = resolveBrowserPageAlias(this.host, params.page, worktreeId)
+      const effectiveParams =
+        requestedPage !== params.page ? { ...params, page: requestedPage } : params
+      if (requestedPage && requestedPage !== params.page) {
+        release?.()
+        release = claimBrowserMemoryPage(requestedPage, 'operation')
+      }
       const bridge = this.host.getAgentBrowserBridge()
       if (
-        params.page &&
-        (bridge?.getRegisteredPageWebContentsId(params.page, worktreeId) !== undefined ||
+        requestedPage &&
+        (bridge?.getRegisteredPageWebContentsId(requestedPage, worktreeId) !== undefined ||
           this.host
             .readBrowserTabBar?.(worktreeId)
-            .some((entry) => entry.browserPageId === params.page))
+            .some((entry) => entry.browserPageId === requestedPage))
       ) {
-        retainBrowserMemoryPageForAgent(params.page)
+        retainBrowserMemoryPageForAgent(requestedPage)
       }
       if (mode === 'answer') {
         const admitAnswer: BrowserAnswerAdmission = (resolved) => {
@@ -84,19 +94,19 @@ export class RuntimeBrowserCommandTargets {
           retainBrowserMemoryPageForAgent(target.browserPageId)
           return { ...resolved, browserPageId: target.browserPageId }
         }
-        return await execute(params, admitAnswer)
+        return await execute(effectiveParams, admitAnswer)
       }
       let browserPageId =
-        params.page ??
+        requestedPage ??
         (bridge && this.coldRoutedPageId(bridge, worktreeId)) ??
         bridge?.getActivePageId(worktreeId)
       if (!browserPageId && bridge) {
-        await until(this.resolveBrowserWorktreeId(params.worktree))
+        await until(this.resolveBrowserWorktreeId(effectiveParams.worktree))
         browserPageId = bridge.getActivePageId(worktreeId) ?? undefined
       }
       if (!browserPageId) {
         throwIfAdmissionAborted(signal)
-        return await execute(params)
+        return await execute(effectiveParams)
       }
       release ??= claimBrowserMemoryPage(browserPageId, 'operation')
       await until(this.ensureBrowserPageActive(worktreeId, browserPageId))
@@ -104,7 +114,7 @@ export class RuntimeBrowserCommandTargets {
       retainBrowserMemoryPageForAgent(browserPageId)
       await until(waitForBrowserPageReady(browserPageId, target.webContents, mode === 'recover'))
       throwIfAdmissionAborted(signal)
-      return await execute(params)
+      return await execute(effectiveParams)
     } finally {
       release?.()
     }
@@ -170,14 +180,15 @@ export class RuntimeBrowserCommandTargets {
     params: BrowserCommandTargetParams,
     options: { waitForFirstLoad?: boolean; passive?: boolean } = {}
   ): Promise<ResolvedBrowserCommandTarget> {
-    const browserPageId =
+    const rawPage =
       typeof params.page === 'string' && params.page.length > 0 ? params.page : undefined
-    if (!browserPageId && !options.passive) {
+    if (!rawPage && !options.passive) {
       return { worktreeId: await this.resolveBrowserWorktreeId(params.worktree) }
     }
     const worktreeId = params.worktree
       ? (await this.host.resolveWorkspaceSelector(params.worktree)).id
       : undefined
+    const browserPageId = resolveBrowserPageAlias(this.host, rawPage, worktreeId)
     const bridge = this.host.getAgentBrowserBridge()
     // Popups never register, so waking for a closed one only stalls; a passive lookup never wakes.
     if (
@@ -252,21 +263,21 @@ export class RuntimeBrowserCommandTargets {
     if (await wakeBrowserClientPage(browserPageId)) {
       return
     }
-    const notFound = (): BrowserError =>
-      new BrowserError(
-        'browser_tab_not_found',
-        `Browser page ${browserPageId} was not found${worktreeId ? ' in this worktree' : ''}`
-      )
+    const notFound = (): BrowserError => browserPageNotFound(browserPageId, worktreeId)
+    // start() waits for a page still opening.
+    const opening = this.host.serveBrowserTabs?.isStarting(browserPageId) === true
     if (
       browserPopupPageWebContentsId(browserPageId) !== null ||
-      this.host
-        .readBrowserTabBar?.(worktreeId)
-        .some((page) => page.browserPageId === browserPageId) === false
+      browserPageUnlisted(this.host, worktreeId, browserPageId)
     ) {
       throw notFound()
     }
     try {
       const startedSavedPage = await this.host.serveBrowserTabs?.start(worktreeId, browserPageId)
+      // A start that failed or was cancelled leaves no page; no window holds one either.
+      if (opening && !startedSavedPage) {
+        throw notFound()
+      }
       if (!startedSavedPage) {
         await this.sendActivateView(worktreeId ? { worktreeId, browserPageId } : { browserPageId })
         await waitForTabRegistration(browserPageId)

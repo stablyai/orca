@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createDeferredCommits } from './generation-deferred-commits'
 import type { StagedGeneration } from './generation-store'
-import { BridgePageReaders } from '../host-bridge/bridge-page-readers'
+import { createBridgeHost } from '../host-bridge/bridge-host'
 import { BRIDGE_APP_RESUMED_FRAME } from '../bridge/page-lifecycle/bridge-app-resumed'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   createMobileWebShellSession,
   reduceMobileWebShellSession
@@ -71,59 +72,112 @@ function gates(overrides: Partial<MobileWebShellGates> = {}): MobileWebShellGate
   }
 }
 
+function stubRpcClient(): RpcClient {
+  return {
+    sendRequest: () => Promise.reject(new Error('unused')),
+    subscribe: () => () => {},
+    updateTerminalSubscriptionViewport: () => {},
+    getState: () => 'connected',
+    getReconnectAttempt: () => 0,
+    getLastConnectedAt: () => null,
+    onStateChange: () => () => {},
+    notifyForeground: () => {},
+    close: () => {}
+  }
+}
+
+function createTestBridgeHost(args: {
+  posted: unknown[]
+  onPageSwapSafe: (safe: boolean, round: number) => void
+}) {
+  return createBridgeHost({
+    client: stubRpcClient(),
+    post: async (json) => {
+      args.posted.push(JSON.parse(json))
+    },
+    buildId: 'build-old',
+    sessionId: 'session-1',
+    route: { pathname: '/h/[hostId]', params: { hostId: 'host-1' } },
+    pageRoutes: ['/h/[hostId]'],
+    routeGrants: [],
+    sessionEstablished: false,
+    host: { id: 'host-1', name: 'Host 1', endpoint: 'ws://127.0.0.1:4100', lastConnected: 0 },
+    readClientIdentity: () => null,
+    readStorage: () => ({ storage: {}, storageOversize: [] }),
+    onStorageWrite: () => {},
+    onNavigate: () => {},
+    serveNativeVerb: () => Promise.reject(new Error('unused')),
+    onExternalLink: () => {},
+    onHaptic: () => {},
+    onNavigateBack: () => 'popped',
+    onPageFault: () => {},
+    onPageReady: () => {},
+    onPagePainted: () => {},
+    onPageBackClaim: () => {},
+    onPageLocation: () => {},
+    onPageSwapSafe: args.onPageSwapSafe,
+    onRouteParamClear: () => {},
+    onRouteRefused: () => {}
+  })
+}
+
 describe('deferred generation swap invariants', () => {
-  it('swaps synchronous legacy readers once after confirmation without recursing, and aborts when any reader is unsafe', () => {
+  it('never synthesizes swap consent or sends appResumed for legacy pages lacking appResumedFrames', () => {
     const deferred = createDeferredCommits()
     deferred.defer(staged('build-new'))
 
     let round = 0
-    const swaps: string[] = []
-    const readers: { answer: (r: number) => void }[] = []
-    const askAgain = (): number => {
-      round += 1
-      const current = round
-      for (const entry of readers) {
-        entry.answer(current)
+    let swaps = 0
+    const swapSafeCalls: { safe: boolean; round: number }[] = []
+    const legacyPosted: unknown[] = []
+
+    const hold = deferred.hold(HOST_KEY, {
+      swap: () => {
+        swaps += 1
+      },
+      askAgain: () => {
+        round += 1
+        legacyHost.sendAppFrame({ type: BRIDGE_APP_RESUMED_FRAME, round, reloading: true })
+        return round
+      },
+      latestRound: () => round
+    })
+
+    const legacyHost = createTestBridgeHost({
+      posted: legacyPosted,
+      onPageSwapSafe: (safe, answeredRound) => {
+        swapSafeCalls.push({ safe, round: answeredRound })
+        hold.answer(answeredRound, safe)
       }
-      return current
-    }
-
-    const legacyPage = new BridgePageReaders(undefined, true, () => {})
-    legacyPage.ready({ v: 1, type: 'ready' })
-
-    let busy = true
-    const holdA = deferred.hold(HOST_KEY, {
-      swap: () => swaps.push('A'),
-      askAgain,
-      latestRound: () => round
     })
-    const holdB = deferred.hold(HOST_KEY, {
-      swap: () => swaps.push('B'),
-      askAgain,
-      latestRound: () => round
+    legacyHost.receive(JSON.stringify({ v: 1, type: 'ready' }))
+    legacyPosted.length = 0
+
+    // Even with zero pending bridge requests, a legacy page cannot report dirty editor state,
+    // so resume must neither deliver appResumed nor synthesize swapSafe consent.
+    round = 1
+    legacyHost.sendAppFrame({ type: BRIDGE_APP_RESUMED_FRAME, round })
+    expect(legacyPosted).toEqual([])
+    expect(swapSafeCalls).toEqual([])
+    expect(swaps).toBe(0)
+    legacyHost.dispose()
+
+    // By contrast, a modern page advertising appResumedFrames receives the probe without synthetic consent.
+    const modernPosted: unknown[] = []
+    const modernSwapSafeCalls: { safe: boolean; round: number }[] = []
+    const modernHost = createTestBridgeHost({
+      posted: modernPosted,
+      onPageSwapSafe: (safe, answeredRound) => {
+        modernSwapSafeCalls.push({ safe, round: answeredRound })
+      }
     })
-    const deliver = (hold: typeof holdA, isBusy: () => boolean) => (currentRound: number) => {
-      const sent: unknown[] = []
-      legacyPage.deliverAppFrame(
-        { type: BRIDGE_APP_RESUMED_FRAME, round: currentRound },
-        true,
-        (msg) => sent.push(msg),
-        (r) => hold.answer(r, !isBusy())
-      )
-      expect(sent).toEqual([])
-    }
-    readers.push({ answer: deliver(holdA, () => false) })
-    readers.push({ answer: deliver(holdB, () => busy) })
+    modernHost.receive(JSON.stringify({ v: 1, type: 'ready', appResumedFrames: true }))
+    modernPosted.length = 0
 
-    // Busy legacy page blocks the swap.
-    askAgain()
-    expect(swaps).toEqual([])
-
-    // Once idle, one resume round confirms and swaps both readers exactly once.
-    busy = false
-    askAgain()
-    expect(swaps).toEqual(['A', 'B'])
-    expect(round).toBe(3)
+    modernHost.sendAppFrame({ type: BRIDGE_APP_RESUMED_FRAME, round: 2 })
+    expect(modernPosted).toEqual([{ v: 1, type: BRIDGE_APP_RESUMED_FRAME, round: 2 }])
+    expect(modernSwapSafeCalls).toEqual([])
+    modernHost.dispose()
   })
 
   it('confirms a modern reader when staging finishes after resume and honors a mid-typing veto', () => {

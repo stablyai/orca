@@ -11,8 +11,16 @@ reject() { printf '${REJECTION_PREFIX}%s\n' "$1" >&2; exit 65; }
 missing_entry() { [ -x . ] || reject inspection; [ ! -e "./$1" ] && [ ! -L "./$1" ]; }
 run_pass() {
   mode=$1; shift
+  found_any=0
+  witness_missing=0
   while [ "$#" -gt 0 ]; do
     expected_kind=$1; root_count=$2; shift 2
+    if [ "$mode" = delete ] && [ "$expected_kind" = 'witness file' ]; then
+      shift "$root_count"
+      rel_count=$1; shift
+      shift "$rel_count"
+      continue
+    fi
     cd -P -- / || reject inspection
     skip=0
     while [ "$root_count" -gt 0 ]; do
@@ -44,19 +52,32 @@ run_pass() {
     done
     [ "$rel_count" -eq 1 ] || reject containment
     leaf=$1; shift
-    [ "$skip" -eq 1 ] && continue
+    if [ "$skip" -eq 1 ]; then
+      [ "$expected_kind" = 'witness file' ] && witness_missing=1
+      continue
+    fi
     leaf_path=/proc/self/fd/3/$leaf
-    s=$(stat -c '%d:%i:%F' -- "$leaf_path" 2>/dev/null) || { exec 3<&-; missing_entry "$leaf" && continue; reject inspection; }
+    s=$(stat -c '%d:%i:%F' -- "$leaf_path" 2>/dev/null) || {
+      exec 3<&-
+      missing_entry "$leaf" && { [ "$expected_kind" = 'witness file' ] && witness_missing=1; continue; }
+      reject inspection
+    }
     case "$expected_kind:$(printf '%s' "$s" | cut -d: -f3-)" in
-      'directory:directory'|'regular file:regular file'|'regular file:regular empty file') ;;
+      'directory:directory'|'regular file:regular file'|'regular file:regular empty file'|'witness file:regular file'|'witness file:regular empty file') ;;
       *) reject kind ;;
     esac
-    if [ "$mode" = delete ]; then
-      flag=-f; [ "$expected_kind" = directory ] && flag=-rf
-      rm "$flag" -- "$leaf_path" || exit 1
+    if [ "$expected_kind" != 'witness file' ]; then
+      found_any=1
+      if [ "$mode" = delete ]; then
+        flag=-f; [ "$expected_kind" = directory ] && flag=-rf
+        rm "$flag" -- "$leaf_path" || exit 1
+      fi
     fi
     exec 3<&-
   done
+  if [ "$mode" = check ] && [ "$found_any" -eq 1 ] && [ "$witness_missing" -eq 1 ]; then
+    reject kind
+  fi
 }
 if [ "$1" = batch ]; then shift; run_pass check "$@"; run_pass delete "$@"; else run_pass delete "$@"; fi
 `
@@ -65,6 +86,8 @@ export type WslContainedDeleteTarget = {
   target: WslPathInfo
   approvedRoots: readonly string[]
   recursive: boolean
+  // Verify presence as a contained regular file without unlinking it.
+  witnessOnly?: boolean
 }
 
 /** Validate all targets before unlinking any when deleting multiple paths in one WSL distro. */
@@ -76,7 +99,7 @@ export function containedBatchDeleteCommand(
     return null
   }
   const encoded: string[] = []
-  for (const { target, approvedRoots, recursive } of entries) {
+  for (const { target, approvedRoots, recursive, witnessOnly } of entries) {
     const targetPath = posix.resolve(target.linuxPath)
     const distroKey = target.distro.toLowerCase()
     const matchedRoot = approvedRoots
@@ -94,7 +117,7 @@ export function containedBatchDeleteCommand(
     }
     const rootParts = matchedRoot.split('/').filter(Boolean)
     encoded.push(
-      recursive ? 'directory' : 'regular file',
+      witnessOnly ? 'witness file' : recursive ? 'directory' : 'regular file',
       String(rootParts.length),
       ...rootParts,
       String(relativeParts.length),
@@ -106,7 +129,7 @@ export function containedBatchDeleteCommand(
     '-c',
     WSL_CONTAINED_DELETE_SCRIPT,
     'orca-wsl-delete',
-    ...(entries.length > 1 ? ['batch'] : []),
+    ...(entries.length > 1 || entries.some((entry) => entry.witnessOnly) ? ['batch'] : []),
     ...encoded
   ]
 }

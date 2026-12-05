@@ -13,6 +13,7 @@ import type {
   TextGenerationOperation
 } from '../source-control-text-generation-types'
 import { parseOpenCodeGenerationOutput } from '../../../shared/text-generation/output/opencode-generation-output'
+import { parseAntigravityGenerationOutput } from '../../../shared/text-generation/output/antigravity-generation-stream'
 import {
   findKimiGenerationFailure,
   parseKimiGenerationOutput
@@ -25,6 +26,11 @@ import {
 } from '../../../shared/text-generation/text-generation-failure-copy'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+
+// Cursor's auto model prints its routing notice on stdout before the answer.
+function stripCursorRoutingNotice(stdout: string): string {
+  return stdout.replace(/^> Auto routed to [^\r\n]+(?:\r?\n|$)/u, '')
+}
 
 export function agentHostFailure(label: string): TextGenerationFailureFields {
   return {
@@ -153,9 +159,11 @@ export function finalizeFromAgentOutput(args: {
   const parsed =
     args.outputFormat === 'opencode-json'
       ? parseOpenCodeGenerationOutput(stdout)
-      : args.outputFormat === 'kimi-stream-json' && code === 0
-        ? parseKimiGenerationOutput(stdout)
-        : null
+      : args.outputFormat === 'antigravity-stream-json'
+        ? parseAntigravityGenerationOutput(stdout)
+        : args.outputFormat === 'kimi-stream-json' && code === 0
+          ? parseKimiGenerationOutput(stdout)
+          : null
   if (code !== 0) {
     console.error('[commit-message] Generator failed:', {
       label,
@@ -190,7 +198,14 @@ export function finalizeFromAgentOutput(args: {
       failureOutput: captureFailureOutput(label, code, stdout, stderr)
     }
   }
-  const cleaned = cleanAgentAnswer(parsed?.ok ? parsed.text : stdout, args.operation)
+  const cleaned = cleanAgentAnswer(
+    parsed?.ok
+      ? parsed.text
+      : args.outputFormat === 'cursor-text'
+        ? stripCursorRoutingNotice(stdout)
+        : stdout,
+    args.operation
+  )
   if (cleaned) {
     return { success: true, rawOutput: cleaned, agentLabel: label }
   }

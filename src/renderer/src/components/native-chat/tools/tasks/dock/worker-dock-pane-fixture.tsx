@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Toaster } from '@/components/ui/sonner'
 import { NativeChatDock, NativeChatDockTranscript } from '../../../pane/dock/NativeChatDock'
 import { NativeChatQuestionCard } from '../../../prompts/NativeChatQuestionCard'
+import { useNativeChatDockJoinedCard } from '../../../pane/dock/native-chat-dock-joined-card'
 import { NativeChatQueuedMessageList } from '../../../queue/NativeChatQueuedMessageList'
 import type { StructuredAgentSessionQueuedMessagesController } from '../../../queue/use-structured-agent-session-queued-messages'
 import {
@@ -124,6 +125,36 @@ function FixtureTranscript({ overlay, end }: { overlay?: FixtureOverlay; end?: R
   )
 }
 
+/** The chat's own question, taking the dock's joined card as the chat's prompt slot does. */
+function FixtureQuestionCard() {
+  return (
+    <NativeChatQuestionCard
+      prompt={{
+        questions: [
+          {
+            header: 'Release notes',
+            question: 'Which change should the release notes lead with?',
+            multiSelect: false,
+            options: [
+              {
+                label: 'Worker reliability',
+                description: 'Show the active work and recent failures.'
+              },
+              {
+                label: 'Composer layout',
+                description: 'Highlight changes to the message box.'
+              }
+            ]
+          }
+        ]
+      }}
+      onAnswer={() => {}}
+      onCancel={() => {}}
+      joinedAbove={useNativeChatDockJoinedCard('prompt')}
+    />
+  )
+}
+
 function FixtureTasks() {
   return (
     <div className="shrink-0 px-3 pb-2 sm:px-4 [:is([data-native-chat-worker-dock],[data-native-chat-worker-chip-slot]):has([data-native-chat-background-tasks])+&]:pt-2">
@@ -200,6 +231,8 @@ export function workerDockFixturePane(
     dockTranscript?: boolean
     /** Rows after the transcript's last line, as a notice ending the chat. */
     transcriptEnd?: React.ReactNode
+    /** Another prompt in the question card's place (an approval, a folded question). */
+    promptCard?: React.ReactNode
   } = {}
 ) {
   const prompt = sections === 'question' || sections === 'both'
@@ -228,31 +261,7 @@ export function workerDockFixturePane(
       <Toaster />
       <NativeChatDock>
         {prompt ? null : more.goal}
-        {prompt ? (
-          <NativeChatQuestionCard
-            prompt={{
-              questions: [
-                {
-                  header: 'Release notes',
-                  question: 'Which change should the release notes lead with?',
-                  multiSelect: false,
-                  options: [
-                    {
-                      label: 'Worker reliability',
-                      description: 'Show the active work and recent failures.'
-                    },
-                    {
-                      label: 'Composer layout',
-                      description: 'Highlight changes to the message box.'
-                    }
-                  ]
-                }
-              ]
-            }}
-            onAnswer={() => {}}
-            onCancel={() => {}}
-          />
-        ) : null}
+        {prompt ? (more.promptCard ?? <FixtureQuestionCard />) : null}
         {sections === 'queue' || sections === 'both' ? (
           <NativeChatQueuedMessageList controller={queue(more.queued ?? 1)} chatWorktreeId={null} />
         ) : null}

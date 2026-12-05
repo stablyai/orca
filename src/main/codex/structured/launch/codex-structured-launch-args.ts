@@ -24,7 +24,10 @@ const DROPPED_VALUE_OPTIONS = new Set([
   '--cd',
   '--add-dir',
   '-i',
-  '--image'
+  '--image',
+  // Terminal-only: a chat runs its own app-server over stdio.
+  '--remote',
+  '--remote-auth-token-env'
 ])
 
 const DROPPED_SWITCHES = new Set([
@@ -74,9 +77,6 @@ export function codexStructuredLaunchArgs(tokens: readonly string[]): string[] {
       break
     }
     const option = optionName(token)
-    if (option === '--remote' || option === '--remote-auth-token-env') {
-      throw new StructuredAgentArgumentsError('Codex', option, 'unsupportedOption')
-    }
     if (DROPPED_SWITCHES.has(option)) {
       continue
     }

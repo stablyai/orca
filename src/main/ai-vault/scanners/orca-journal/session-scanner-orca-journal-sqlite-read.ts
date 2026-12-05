@@ -214,6 +214,7 @@ function readOrcaJournalSessionSync(args: {
           if (!decoded) {
             continue
           }
+          accumulator.messageCount += 1
           if (decoded.role === 'user' && !accumulator.title) {
             accumulator.title = normalizeTitleText(decodedTextParts(decoded).join('\n'))
           }

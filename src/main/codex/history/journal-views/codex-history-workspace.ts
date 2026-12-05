@@ -1,4 +1,8 @@
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem,
+  AgentJournalTurnItem
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readCodexJournalRecord } from '../../structured/journal/codex-structured-journal-translation-values'
 
 export function savedTurnFacts(saved: AgentJournalRenderItem | null): Record<string, unknown> {
@@ -73,4 +77,29 @@ export function retainedSize(value: unknown, saved: AgentJournalRenderItem | nul
     )
   }
   return measure(value)
+}
+
+/** A turn row rebuilt from history keeps the timing, outcome and prompt its saved row holds. */
+export function withSavedTurnTiming(
+  body: AgentJournalTurnItem,
+  saved: AgentJournalItemBody | undefined
+): void {
+  if (saved?.kind !== 'turn') {
+    return
+  }
+  for (const key of [
+    'startedAt',
+    'requestedAt',
+    'completedAt',
+    'durationMs',
+    'outcome',
+    'userItemId'
+  ] as const) {
+    if (saved[key] !== undefined) {
+      Object.assign(body, { [key]: saved[key] })
+    }
+  }
+  if (saved.state === 'interrupted') {
+    body.state = saved.state
+  }
 }

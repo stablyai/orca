@@ -121,9 +121,10 @@ async function workerErrorMail(
   return { opener: body, answersThere }
 }
 
-/** The bot's turn that mail opened ends with FINAL; what its conversation's turn end carries. */
+/** The bot's turn that mail opened ends with FINAL; what events its conversation hears. */
 async function endTurn(link: ExternalConversationLink, opener: AgentJournalMessageItem) {
   const events: ConversationEvent[] = []
+  let read = false
   const chats = new ChatTurns({
     setTimer: () => ({ cancel: () => {} }),
     now: () => 10,
@@ -147,15 +148,19 @@ async function endTurn(link: ExternalConversationLink, opener: AgentJournalMessa
     kind: 'turn-ended',
     sessionId: link.sessionId,
     outcome: 'success',
-    readTurn: async () => ({
-      lastAssistantMessage: FINAL,
-      opener: { itemId: 'mail', revision: 0, sequence: 3, observedAt: 3, body: opener },
-      stamps: []
-    }),
+    readTurn: async () => {
+      read = true
+      return {
+        lastAssistantMessage: FINAL,
+        opener: { itemId: 'mail', revision: 0, sequence: 3, observedAt: 3, body: opener },
+        stamps: []
+      }
+    },
     at: 10
   })
-  await expect.poll(() => events.length).toBe(1)
-  return events[0]
+  await expect.poll(() => read).toBe(true)
+  await new Promise((resolve) => setImmediate(resolve))
+  return events
 }
 
 it.each([
@@ -167,11 +172,13 @@ it.each([
   async (_, link, settled) => {
     const { opener, answersThere } = await workerErrorMail(link, BOT, 'connector', settled)
     expect(answersThere).toBe(true)
-    expect(await endTurn(link, opener)).toMatchObject({
-      kind: 'turn-ended',
-      origin: 'delivery',
-      lastAssistantMessage: FINAL
-    })
+    expect(await endTurn(link, opener)).toEqual([
+      expect.objectContaining({
+        kind: 'turn-ended',
+        origin: 'delivery',
+        lastAssistantMessage: FINAL
+      })
+    ])
   }
 )
 
@@ -183,7 +190,5 @@ it.each([
 ])("keeps the bot's final words in Orca after %s errors", async (_, creator, turnSource) => {
   const { opener, answersThere } = await workerErrorMail(THREAD, creator, turnSource)
   expect(answersThere).toBe(false)
-  const end = await endTurn(THREAD, opener)
-  expect(end).toMatchObject({ kind: 'turn-ended', origin: 'local' })
-  expect(end).not.toHaveProperty('lastAssistantMessage')
+  expect(await endTurn(THREAD, opener)).toEqual([])
 })

@@ -109,7 +109,7 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
             key="font"
             title={t('settings.nativeChatText.font', 'Font')}
             value={fonts.find((option) => option.value === settings.font)?.label}
-            navigates
+            picker
             onPress={() => setFontPickerOpen(true)}
             testID="chat-text-font"
           />

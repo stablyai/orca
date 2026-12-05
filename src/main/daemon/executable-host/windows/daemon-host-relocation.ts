@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir } from 'node:fs/promises'
+import { access, mkdir, readdir } from 'node:fs/promises'
 import { join, win32 as winPath } from 'node:path'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { renameWithWindowsRetry } from '../../../filesystem/windows-rename-retry'
@@ -10,6 +10,7 @@ import {
   buildDaemonHostManifest,
   daemonHostFitsPathBudget,
   daemonHostProcessPackageDir,
+  daemonHostRustPtyBinPath,
   destPath,
   executeManifest,
   toPosixRelative,
@@ -26,9 +27,10 @@ import {
   type DaemonHostBuildInventory,
   type DaemonHostBuildMarker
 } from './daemon-host-build-inventory'
+import { resolveDaemonEntryClosureAsync } from './daemon-host-closure'
 import {
   daemonHostCodeMatcher,
-  inventoryRootsAsync,
+  inventoryRootsWithClosureAsync,
   processHostExportsPresentAsync
 } from './daemon-host-inventory-roots'
 import { daemonHostStagingName } from './daemon-host-reclaim'
@@ -192,14 +194,24 @@ async function relocatedBuildCandidates(
     )
 }
 
-function candidateFilesPresent(
+async function candidateFilesPresent(
   sources: DaemonHostSources,
   candidate: RelocatedBuildCandidate
-): boolean {
-  return (
-    existsSync(candidate.execPath) &&
-    existsSync(candidate.entryPath) &&
-    !missingProcessTreeFiles(destPath(candidate.dest, processTreeRelDir(sources)))
+): Promise<boolean> {
+  if (
+    !existsSync(candidate.execPath) ||
+    !existsSync(candidate.entryPath) ||
+    missingProcessTreeFiles(destPath(candidate.dest, processTreeRelDir(sources)))
+  ) {
+    return false
+  }
+  const rustPtyBin = destPath(
+    candidate.dest,
+    toPosixRelative(sources.appDir, daemonHostRustPtyBinPath(sources))
+  )
+  return access(rustPtyBin).then(
+    () => true,
+    () => false
   )
 }
 
@@ -210,7 +222,7 @@ async function findRelocatedDaemonHostAsync(
   for (const candidate of await relocatedBuildCandidates(sources, fingerprint)) {
     if (
       (await daemonHostBuildInventoryMatchesAsync(candidate.dest, candidate.marker)) &&
-      candidateFilesPresent(sources, candidate)
+      (await candidateFilesPresent(sources, candidate))
     ) {
       return { execPath: candidate.execPath, entryPath: candidate.entryPath }
     }
@@ -244,22 +256,23 @@ async function materializeOnce(): Promise<RelocatedDaemonHost | null> {
     return existing
   }
   // A torn or unreadable source manifest falls back like a missing inventory did.
-  const roots = await inventoryRootsAsync(sources).catch(() => null)
-  if (!roots) {
+  const resolved = await inventoryRootsWithClosureAsync(sources).catch(() => null)
+  if (!resolved) {
     return null
   }
   // With no build to compare against, skip hashing sources up front; the copy fingerprints its own bytes.
   if (!(await hasBuildCandidates())) {
-    return publishRelocatedHost(sources, null)
+    return publishRelocatedHost(sources, null, resolved.daemonChunkPaths)
   }
   // The lookup already hashed these sources, so this pass is stat-only cache hits.
-  const inventory = await collectDaemonHostBuildInventoryAsync(sources, roots)
-  return inventory ? publishRelocatedHost(sources, inventory) : null
+  const inventory = await collectDaemonHostBuildInventoryAsync(sources, resolved.roots)
+  return inventory ? publishRelocatedHost(sources, inventory, resolved.daemonChunkPaths) : null
 }
 
 async function publishRelocatedHost(
   sources: DaemonHostSources,
-  inventory: DaemonHostBuildInventory | null
+  inventory: DaemonHostBuildInventory | null,
+  daemonChunkPaths: readonly string[]
 ): Promise<RelocatedDaemonHost | null> {
   // Reject incomplete sources before copying a runtime the mirror check would refuse anyway.
   if (missingProcessTreeFiles(sources.windowsProcessTreeDir)) {
@@ -278,12 +291,26 @@ async function publishRelocatedHost(
   let published: DaemonHostBuildInventory
   try {
     await mkdir(versionRoot, { recursive: true })
-    const hashes = await executeManifest(buildDaemonHostManifest(sources), staging, {
-      isCode: daemonHostCodeMatcher(sources),
-      ...(inventory
-        ? { expected: new Map(inventory.files.map((file) => [file.path, file.sha256])) }
-        : {})
-    })
+    const hashes = await executeManifest(
+      buildDaemonHostManifest(sources, daemonChunkPaths),
+      staging,
+      {
+        isCode: daemonHostCodeMatcher(sources, daemonChunkPaths),
+        ...(inventory
+          ? { expected: new Map(inventory.files.map((file) => [file.path, file.sha256])) }
+          : {})
+      }
+    )
+    // Confirm the staged daemon entry's relative closure was copied and hashed completely
+    // (guards against an update swapping daemon-entry.js between closure walk and copy).
+    // Leave staging uncached so deleted staging trees never retain cache entries.
+    const stagedEntry = destPath(staging, sources.entryRelPath)
+    const stagedClosure = await resolveDaemonEntryClosureAsync(stagedEntry, { cache: false })
+    for (const stagedChunk of stagedClosure) {
+      if (!hashes.has(toPosixRelative(staging, stagedChunk))) {
+        throw new Error('daemon-host relocation: staged daemon closure is outside the fingerprint')
+      }
+    }
     published =
       inventory ??
       inventoryFromFiles(

@@ -3,6 +3,7 @@ import { refreshRuntimeEnvironmentSshTargetMetadata } from '@/runtime/hosts/ssh/
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '../../../store'
 import { refreshRemoteAgentOrchestration } from '@/runtime/agent-orchestration/remote-agent-orchestration'
+import { readHostActivityMarks } from '@/runtime/activity-marks/activity-mark-host-reads'
 import {
   createRuntimeProjectRefreshScheduler,
   refreshRuntimeProjectWorktreesAndLineage,
@@ -21,6 +22,8 @@ export function createRuntimeProjectCatalogRefreshScheduler(): RuntimeProjectRef
       void refreshBotHost(toRuntimeExecutionHostId(environmentId))
       // Workers that started while this window was away, or the host slept, announced themselves to no one here.
       refreshRemoteAgentOrchestration(environmentId)
+      // Marks other devices set while this window was away.
+      readHostActivityMarks(environmentId)
       const repos = await useAppStore.getState().fetchRuntimeEnvironmentRepos(environmentId)
       // Group/folder edits share reposChanged; refresh groups before folders to resolve their owners.
       const runtimeOwner = { runtimeEnvironmentId: environmentId }

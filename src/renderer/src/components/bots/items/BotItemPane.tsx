@@ -12,9 +12,8 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { BotItemView } from './BotItemView'
 import type { BotItemCommentBoxHandle } from './use-bot-item-comment-box-handle'
-import { typeIntoBotItemComment } from './bot-item-comment-typing'
+import { canBotItemPaneTakeFocus, handleBotItemPaneKeyDown } from './bot-item-comment-typing'
 import { registerDictationInputOwner } from '../../dictation/dictation-insertion-target'
-import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotAvatar } from '../BotAvatar'
 import type { BotItemWalkState } from './use-bot-item-walk'
@@ -59,7 +58,7 @@ export function BotItemPane({
           bot={bot}
           uid={uid}
           listed={listed}
-          takeFocus={takeFocus}
+          takeFocus={canBotItemPaneTakeFocus}
           commentRef={slots.comment}
           nav={slots.nav}
           onShown={slots.onShown}
@@ -170,22 +169,7 @@ export function BotItemPaneFrame({
       data-bot-item-pane=""
       tabIndex={-1}
       className="@container/item-pane flex min-h-0 flex-1 flex-col pt-2 outline-none"
-      onKeyDown={(event) => {
-        // Menus and dialogs are portaled out of this DOM and take their own Escape first.
-        if (event.key !== 'Escape') {
-          typeIntoBotItemComment(event, root.current, comment.current)
-          return
-        }
-        if (
-          event.defaultPrevented ||
-          isImeOwnedKeyboardEvent(event) ||
-          !(event.target instanceof Node && event.currentTarget.contains(event.target))
-        ) {
-          return
-        }
-        event.preventDefault()
-        onBack()
-      }}
+      onKeyDown={(event) => handleBotItemPaneKeyDown(event, root.current, comment.current, onBack)}
     >
       <div className="flex items-center gap-1 px-3.5 pb-1 text-xs text-muted-foreground">
         <Button variant="ghost" size="xs" onClick={onBack}>
@@ -207,12 +191,6 @@ export function BotItemPaneFrame({
       <BotItemAnnouncer ref={announcer} />
     </div>
   )
-}
-
-/** Nothing in the pane holds focus but the pane itself: the item takes it as it shows. */
-function takeFocus(): boolean {
-  const active = document.activeElement
-  return active === null || active === document.body || active.hasAttribute('data-bot-item-pane')
 }
 
 /** After a step that changed the item: focus the arrow or comment box it came from, else the pane. */
