@@ -2,6 +2,7 @@ import type { AgentJournalRenderItem } from '../agent-session/journal/agent-sess
 import { readAgentJournalTurnOutcome } from '../agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionTurnReply } from '../agent-session/requests/structured-agent-session-turn-reply'
 import { journalItemHasSideEffects } from '../agent-session/requests/tool-call-side-effects'
+import { isAskUserQuestionTool } from '../agent-status/lifecycle/agent-question-answered-intent'
 import { isQuietBotResult } from '../bot-quiet-result'
 import { withoutNativeChatVisualDirectiveLines } from '../native-chat/visuals/native-chat-visual-directive'
 import type { BotGroupTurn } from './bot-group-schema'
@@ -48,7 +49,10 @@ export function isQuietBotGroupWake(
     }
     return (
       item === row ||
-      (body.kind === 'tool-call' && body.state === 'completed' && !journalItemHasSideEffects(body))
+      (body.kind === 'tool-call' &&
+        body.state === 'completed' &&
+        !isAskUserQuestionTool(body.name) &&
+        !journalItemHasSideEffects(body))
     )
   })
   if (!quietItems) {
