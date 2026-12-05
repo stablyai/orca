@@ -29,6 +29,7 @@ import { DetailMetric } from './usage-roster-metrics'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
 import { UsageNoteInfo } from './UsageNoteInfo'
+import { UsageStatusLabel } from './UsageStatusLabel'
 
 type ProviderId = ProviderRateLimits['provider']
 
@@ -83,13 +84,10 @@ export function UsageRow({
         </span>
         {!hasUsage ? (
           <>
-            {/* Why one line: a long host would grow the row; the title keeps the full label on hover. */}
-            <span
-              title={state.statusLabel ?? undefined}
-              className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground"
-            >
-              {state.statusLabel}
-            </span>
+            {/* Why one line: a long host would grow the row; the tooltip shows the full label. */}
+            {state.statusLabel ? (
+              <UsageStatusLabel label={state.statusLabel} hasNote={Boolean(state.note)} />
+            ) : null}
             {state.note ? (
               <>
                 <UsageNoteInfo note={state.note} />

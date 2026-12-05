@@ -10,12 +10,23 @@ let stopTracking: (() => void) | null = null
 let keyboardFocusMarked = false
 
 // Why: CSS :focus-visible also matches rows a pointer-opened menu focuses on hover; this marks real keyboard use.
-function setModality(next: FocusModality): void {
-  modality = next
-  const keyboard = next !== 'pointer'
+function markKeyboardFocus(keyboard: boolean): void {
   if (keyboard !== keyboardFocusMarked) {
     keyboardFocusMarked = keyboard
     document.documentElement.toggleAttribute('data-keyboard-focus', keyboard)
+  }
+}
+
+function setModality(next: FocusModality): void {
+  modality = next
+  markKeyboardFocus(next !== 'pointer')
+}
+
+// Why: menus focus the hovered row by script, so after keyboard use a ring would follow the mouse.
+// Only the ring marker clears; the modality (and keyboard-only tooltips) waits for a press.
+function onPointerMove(event: PointerEvent): void {
+  if (keyboardFocusMarked && event.pointerType === 'mouse') {
+    markKeyboardFocus(false)
   }
 }
 
@@ -77,6 +88,7 @@ function startTracking(target: Window & typeof globalThis): () => void {
   target.addEventListener('pointerdown', onPointerDown, true)
   target.addEventListener('mousedown', onPointerDown, true)
   target.addEventListener('pointerup', onPointerUp, true)
+  target.addEventListener('pointermove', onPointerMove, true)
   // A touch that turns into a scroll ends with pointercancel instead of pointerup.
   target.addEventListener('pointercancel', onPointerUp, true)
   target.addEventListener('focusin', onFocusIn, true)
@@ -86,6 +98,7 @@ function startTracking(target: Window & typeof globalThis): () => void {
     target.removeEventListener('pointerdown', onPointerDown, true)
     target.removeEventListener('mousedown', onPointerDown, true)
     target.removeEventListener('pointerup', onPointerUp, true)
+    target.removeEventListener('pointermove', onPointerMove, true)
     target.removeEventListener('pointercancel', onPointerUp, true)
     target.removeEventListener('focusin', onFocusIn, true)
     target.removeEventListener('blur', onWindowBlur, true)

@@ -1,28 +1,24 @@
 import React from 'react'
 import { Info } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
+import { useMenuRowKeyboardHighlight } from './use-menu-row-keyboard-highlight'
 
 /** Decorative info icon; the owning menu item carries the note through aria-describedby. */
 export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
   const iconRef = React.useRef<HTMLSpanElement>(null)
   const [hoverOpen, setHoverOpen] = React.useState(false)
-  const [keyboardOpen, setKeyboardOpen] = React.useState(false)
   const [pinned, setPinned] = React.useState(false)
-  const [menuEl, setMenuEl] = React.useState<HTMLElement | null>(null)
+  const {
+    highlighted: keyboardOpen,
+    clear: clearKeyboardOpen,
+    item,
+    menu: menuEl
+  } = useMenuRowKeyboardHighlight(iconRef)
 
-  // Why: a menu item holds focus while highlighted, so the row's own focus drives the keyboard case.
   React.useEffect(() => {
-    const item = iconRef.current?.closest<HTMLElement>('[role="menuitem"]')
     if (!item) {
       return
     }
-    setMenuEl(item.closest<HTMLElement>('[role="menu"]'))
-    const onFocus = (): void => setKeyboardOpen(isKeyboardOrVirtualFocus())
-    if (document.activeElement === item) {
-      onFocus()
-    }
-    const onBlur = (): void => setKeyboardOpen(false)
     // Why: a click whose press and release straddle the icon boundary lands on the row and must not select it.
     let downOnIcon = false
     let upOnIcon = false
@@ -52,8 +48,6 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
         event.stopPropagation()
       }
     }
-    item.addEventListener('focus', onFocus)
-    item.addEventListener('blur', onBlur)
     item.addEventListener('pointerdown', onPointerDown, true)
     item.addEventListener('pointerup', onPointerUp, true)
     item.addEventListener('pointercancel', resetPress, true)
@@ -62,8 +56,6 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
     item.addEventListener('keydown', resetPress, true)
     item.addEventListener('click', onClick, true)
     return () => {
-      item.removeEventListener('focus', onFocus)
-      item.removeEventListener('blur', onBlur)
       item.removeEventListener('pointerdown', onPointerDown, true)
       item.removeEventListener('pointerup', onPointerUp, true)
       item.removeEventListener('pointercancel', resetPress, true)
@@ -71,7 +63,7 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
       item.removeEventListener('keydown', resetPress, true)
       item.removeEventListener('click', onClick, true)
     }
-  }, [])
+  }, [item])
 
   // Why: a pinned note ends on any press elsewhere, so only one stays pinned across rows.
   React.useEffect(() => {
@@ -125,7 +117,7 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
             event.preventDefault()
             setPinned(false)
             setHoverOpen(false)
-            setKeyboardOpen(false)
+            clearKeyboardOpen()
           }
         }}
         className="max-w-[min(240px,var(--radix-tooltip-content-available-width))]"
