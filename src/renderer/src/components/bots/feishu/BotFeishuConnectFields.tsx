@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -10,6 +11,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 export type FeishuConnectMethod = 'qr' | 'sdk' | 'cli'
 
@@ -57,7 +59,6 @@ export function BotFeishuConnectFields({
   profiles,
   selected,
   onSelected,
-  createCommand,
   busy,
   onError
 }: {
@@ -73,11 +74,14 @@ export function BotFeishuConnectFields({
   profiles: string[]
   selected: string
   onSelected: (value: string) => void
-  createCommand: string
   busy: boolean
   onError: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const [createCommand] = useState(
+    () =>
+      `lark-cli config init --new --name orca-feishu-${createNonSecureContextUuid().slice(0, 8)} --brand feishu`
+  )
   return (
     <>
       {off && sdkAvailable ? (

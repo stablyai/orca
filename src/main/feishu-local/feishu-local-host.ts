@@ -14,6 +14,7 @@ import { feishuStore, type FeishuStore } from './feishu-store-ops'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { listProfiles } from './feishu-cli'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import { reserveFeishuSetup } from './feishu-connect-reservation'
 import { FeishuConnection } from './feishu-connection'
 import { FeishuQrAuth } from './feishu-qr-auth'
 
@@ -39,7 +40,7 @@ export class FeishuLocalHost {
     this.scope = relative(root, profile).split(sep).join('/')
     this.inbox = feishuStore(runtime.botsDb, this.file)
     this.qr = new FeishuQrAuth({
-      connect: (bot, setup) => this.connectBot(bot, setup, { awaitPairing: true }),
+      connect: (bot, setup, signal) => this.connectBot(bot, setup, { awaitPairing: true, signal }),
       log: (message) => console.warn('[feishu-qr]', message)
     })
     this.opening = this.restore().catch(() => {
@@ -99,7 +100,11 @@ export class FeishuLocalHost {
     this.active.set(b.bot, c)
     c.start(secret, pair, awaitingPair)
   }
-  qrBegin(bot: string, setup: FeishuQrRules): Promise<FeishuQrBeginResult> {
+  async qrBegin(bot: string, setup: FeishuQrRules): Promise<FeishuQrBeginResult> {
+    await this.opening
+    if (this.botUnavailable(bot)) {
+      throw new Error('The bot is unavailable or already connected')
+    }
     return this.qr.begin(bot, setup)
   }
   qrStatus(bot: string, sessionId: string): FeishuQrStatus {
@@ -130,54 +135,44 @@ export class FeishuLocalHost {
       this.connecting.delete(pending)
     }
   }
-  private async connectBot(
-    bot: string,
-    setup: FeishuSetup,
-    options: { awaitPairing?: boolean } = {}
-  ): Promise<void> {
-    await this.opening
-    if (
+  private botUnavailable(bot: string): boolean {
+    return (
       this.restoreFailed ||
       this.stopping ||
       this.retiring.has(bot) ||
       this.active.has(bot) ||
       !this.runtime.bots.enabled() ||
       !this.runtime.bots.list().some((b) => b.id === bot && !b.paused)
-    ) {
+    )
+  }
+  private async connectBot(
+    bot: string,
+    setup: FeishuSetup,
+    options: { awaitPairing?: boolean; signal?: AbortSignal } = {}
+  ): Promise<void> {
+    const { signal } = options
+    await this.opening
+    signal?.throwIfAborted()
+    if (this.botUnavailable(bot)) {
       throw new Error('The bot is unavailable or already connected')
     }
-    let reservation: Parameters<FeishuStore['add']>[2]
-    if ('profile' in setup) {
-      const profile = (await listProfiles()).find((p) => p.name === setup.profile)
-      if (!profile) {
-        throw new Error('The Feishu profile is unavailable')
-      }
-      reservation = {
-        ...profile,
-        dmAllowlist: setup.dmAllowlist ?? []
-      }
-    } else {
-      const store = getSecretStore()
-      const sealing = store.describeSealing?.()
-      if (!sealing || sealing.kind === 'none' || !store.isEncryptionAvailable()) {
-        throw new Error('Protected credential storage is unavailable on this host')
-      }
-      const encrypted = await (store.encryptStringAsync?.(setup.appSecret) ??
-        store.encryptString(setup.appSecret))
-      reservation = {
-        appId: setup.appId,
-        sealedSecret: encrypted.toString('base64'),
-        dmAllowlist: setup.dmAllowlist ?? [],
-        ...(setup.group ? { group: setup.group } : {}),
-        ...(options.awaitPairing ? { awaitingPair: true } : {})
-      }
-    }
+    signal?.throwIfAborted()
+    const reservation = await reserveFeishuSetup(setup, options)
+    signal?.throwIfAborted()
     let binding: Binding
     try {
       await (await open(this.file, 'a', 0o600)).close()
       binding = await this.inbox.add(this.scope, bot, reservation)
     } catch {
       throw new Error('Could not reserve this Feishu app for this bot')
+    }
+    if (signal?.aborted) {
+      try {
+        await this.inbox.remove(this.scope, bot, binding.account)
+      } catch {
+        console.warn('[feishu] Could not roll back a cancelled QR binding')
+      }
+      signal.throwIfAborted()
     }
     if (this.stopping || !this.runtime.bots.list().some((b) => b.id === bot && !b.paused)) {
       await this.inbox.remove(this.scope, bot, binding.account)

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  FEISHU_APP_ID,
   isFeishuAuthorizationUrl,
   type FeishuDmAllowlist,
   type FeishuGroupPolicy,
@@ -32,7 +33,7 @@ export type FeishuQrSetup = {
 
 export type FeishuQrAuthOptions = {
   register?: FeishuQrRegister
-  connect: (botId: string, setup: FeishuQrSetup) => Promise<void>
+  connect: (botId: string, setup: FeishuQrSetup, signal?: AbortSignal) => Promise<void>
   /** Session id and error code only; never the authorization URL or secret. */
   log?: (message: string) => void
   qrTimeoutMs?: number
@@ -54,7 +55,6 @@ const TENANT_SCOPES = [
 ] as const
 const TENANT_EVENTS = ['im.message.receive_v1'] as const
 
-const CLIENT_ID = /^cli_[0-9a-fA-F]{16}$/
 const CLIENT_SECRET = /^[\x21-\x7e]{1,256}$/
 
 type Session = {
@@ -80,7 +80,11 @@ export class FeishuQrAuth {
   private readonly sessions = new Map<string, Session>()
   private readonly current = new Map<string, string>()
   private readonly register: FeishuQrRegister
-  private readonly connect: (botId: string, setup: FeishuQrSetup) => Promise<void>
+  private readonly connect: (
+    botId: string,
+    setup: FeishuQrSetup,
+    signal?: AbortSignal
+  ) => Promise<void>
   private readonly log: (message: string) => void
   private readonly qrTimeoutMs: number
   private readonly createSessionId: () => string
@@ -176,6 +180,7 @@ export class FeishuQrAuth {
     this.settle(session)
     session.status = { status: 'error', error: 'cancelled' }
     this.settleBegin(session, { ok: false, error: 'cancelled' })
+    session.authUrl = null
     this.sessions.delete(session.id)
     if (this.current.get(session.botId) === session.id) {
       this.current.delete(session.botId)
@@ -218,7 +223,7 @@ export class FeishuQrAuth {
     this.clearTimer(session)
     const appId = typeof result?.client_id === 'string' ? result.client_id : ''
     const appSecret = typeof result?.client_secret === 'string' ? result.client_secret : ''
-    if (!CLIENT_ID.test(appId) || !CLIENT_SECRET.test(appSecret)) {
+    if (!FEISHU_APP_ID.test(appId) || !CLIENT_SECRET.test(appSecret)) {
       this.fail(session, 'unknown')
       return
     }
@@ -227,12 +232,16 @@ export class FeishuQrAuth {
       return
     }
     try {
-      await this.connect(botId, {
-        appId,
-        appSecret,
-        ...(input.dmAllowlist ? { dmAllowlist: input.dmAllowlist } : {}),
-        ...(input.group ? { group: input.group } : {})
-      })
+      await this.connect(
+        botId,
+        {
+          appId,
+          appSecret,
+          ...(input.dmAllowlist ? { dmAllowlist: input.dmAllowlist } : {}),
+          ...(input.group ? { group: input.group } : {})
+        },
+        session.controller.signal
+      )
     } catch {
       this.fail(session, 'save-failed')
       return
@@ -272,6 +281,7 @@ export class FeishuQrAuth {
     this.settle(session)
     session.status = { status: 'error', error: code }
     this.settleBegin(session, { ok: false, error: code })
+    session.authUrl = null
     if (code !== 'cancelled') {
       this.log(code)
     }

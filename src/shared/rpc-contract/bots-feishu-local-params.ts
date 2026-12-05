@@ -3,7 +3,7 @@ import {
   sanitizeAgentSessionAttachmentName
 } from '../agent-session/agent-session-attachments'
 import { z } from 'zod'
-import { FeishuDmAllowlist, FeishuGroupPolicy } from '../bots/feishu-local'
+import { FEISHU_APP_ID, FeishuDmAllowlist, FeishuGroupPolicy } from '../bots/feishu-local'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 export const FeishuLocalBot = lazyZodSchema(() => z.strictObject({ botId: z.string().min(1) }))
 export const FeishuLocalConnect = lazyZodSchema(() =>
@@ -13,7 +13,7 @@ export const FeishuLocalConnect = lazyZodSchema(() =>
       dmAllowlist: FeishuDmAllowlist.optional()
     }),
     FeishuLocalBot.extend({
-      appId: z.string().regex(/^cli_[0-9a-fA-F]{16}$/),
+      appId: z.string().regex(FEISHU_APP_ID),
       appSecret: z
         .string()
         .min(1)
@@ -26,14 +26,14 @@ export const FeishuLocalConnect = lazyZodSchema(() =>
 )
 export const FeishuLocalQrBegin = lazyZodSchema(() =>
   z.strictObject({
-    botId: z.string().min(1),
+    botId: z.string().min(1).max(128),
     dmAllowlist: FeishuDmAllowlist.optional(),
     group: FeishuGroupPolicy.optional()
   })
 )
 export const FeishuLocalQrSession = lazyZodSchema(() =>
   z.strictObject({
-    botId: z.string().min(1),
+    botId: z.string().min(1).max(128),
     sessionId: z.string().min(1).max(128)
   })
 )

@@ -5,6 +5,7 @@ import {
   type HttpLinkSourceOwner
 } from '@/lib/browser/navigation/http-link-routing'
 import { useTranslate } from '@/i18n/use-translate'
+import { FEISHU_APP_ID } from '../../../../../shared/bots/feishu-local'
 import type { Bot } from '../../../../../shared/bot-types'
 import { feishuCall } from './feishu-local-client'
 
@@ -42,7 +43,7 @@ export function BotFeishuPairingFields({
         <Button size="sm" disabled={busy} onClick={() => void startPairing()}>
           {t('bots.feishu.startPairing', 'Start pairing')}
         </Button>
-        {appId && /^cli_[a-zA-Z0-9]+$/.test(appId) ? (
+        {appId && FEISHU_APP_ID.test(appId) ? (
           <Button
             size="sm"
             variant="outline"

@@ -8,6 +8,7 @@ export type FeishuQrView =
   | { kind: 'idle' }
   | { kind: 'starting' }
   | { kind: 'waiting'; authUrl: string; expireIn: number | null }
+  | { kind: 'replaced' }
   | { kind: 'error'; error: FeishuQrErrorCode }
 
 const ERROR_COPY: Record<FeishuQrErrorCode, readonly [string, string]> = {
@@ -19,7 +20,7 @@ const ERROR_COPY: Record<FeishuQrErrorCode, readonly [string, string]> = {
   ],
   tls: [
     'bots.feishu.qrErrorTls',
-    'This network intercepts Feishu’s sign-in domain and Orca does not trust its certificate. Trust the network’s root certificate, then try again.'
+    'This network intercepts Feishu’s sign-in domain and its certificate is not trusted. Continue only if this is a network your organization manages and you can verify the root certificate with your administrator. Otherwise switch to a trusted network or use App credentials instead.'
   ],
   lark: [
     'bots.feishu.qrErrorLark',
@@ -27,7 +28,7 @@ const ERROR_COPY: Record<FeishuQrErrorCode, readonly [string, string]> = {
   ],
   'save-failed': [
     'bots.feishu.qrErrorSave',
-    'The app was created, but Orca could not save its credentials. Try again, or copy them from the Feishu developer console.'
+    'The app may have been created, but Orca could not finish connecting it. Check that this bot is available and credential storage is unlocked, then try again, or use App credentials.'
   ],
   cancelled: ['bots.feishu.qrErrorCancelled', 'Authorization was cancelled.'],
   unknown: ['bots.feishu.qrErrorUnknown', 'Could not create the app. Try again.']
@@ -96,7 +97,7 @@ export function BotFeishuQrFields({
       <p className="text-sm text-muted-foreground">
         {t(
           'bots.feishu.qrIntro',
-          'Scan a QR code with the Feishu mobile app to create an app in your organization. After scanning, review the permissions and event subscription in the Feishu developer console.'
+          'Scan a QR code with the Feishu mobile app to create an app in your organization. Only scan it yourself; don’t share the QR code or authorization link. After scanning, review the permissions and event subscription in the Feishu developer console.'
         )}
       </p>
       <p className="text-xs text-muted-foreground">
@@ -159,6 +160,21 @@ export function BotFeishuQrFields({
             </Button>
             <Button size="sm" variant="outline" onClick={onCancel}>
               {t('bots.feishu.qrCancel', 'Cancel authorization')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {view.kind === 'replaced' ? (
+        <div className="grid gap-2">
+          <p role="alert" className="text-xs text-destructive">
+            {t(
+              'bots.feishu.qrReplaced',
+              'This QR code was replaced by another scan. Show a new QR code to continue.'
+            )}
+          </p>
+          <div>
+            <Button size="sm" disabled={disabled} onClick={onShow}>
+              {t('bots.feishu.qrShow', 'Show QR code')}
             </Button>
           </div>
         </div>
