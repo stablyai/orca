@@ -91,20 +91,28 @@ function hostRow(number: number, state: 'open' | 'merged' = 'open', checkedAt = 
   return { ...row, state, checks: 'success', checkedAt }
 }
 
-/** This window's PR cache read the same PR in `state` at `fetchedAt`. */
-function cacheRead(number: number, state: 'open' | 'draft' | 'merged', fetchedAt: number) {
-  const data = {
-    number,
-    title: 'Fix',
-    state,
-    url: url(number),
-    checksStatus: 'success'
+/** This window's PR cache read the same PR in `state` at `fetchedAt`, under key `k<number><key>`. */
+function cacheRead(
+  number: number,
+  state: 'open' | 'draft' | 'merged',
+  fetchedAt: number,
+  key = ''
+) {
+  const entry: AppState['prCache'][string] = {
+    data: {
+      number,
+      title: 'Fix',
+      state,
+      url: url(number),
+      checksStatus: 'success',
+      updatedAt: '2026-11-30T00:00:00Z',
+      mergeable: 'UNKNOWN'
+    },
+    fetchedAt
   }
-  useAppStore.setState({
-    prCache: {
-      [`k${number}`]: { data, fetchedAt }
-    } as unknown as AppState['prCache']
-  })
+  useAppStore.setState((current) => ({
+    prCache: { ...current.prCache, [`k${number}${key}`]: entry }
+  }))
 }
 
 it('lets a merged read beat a known open host state, on the chip and after a remount', async () => {
@@ -162,6 +170,17 @@ it.each([
     }
   }
 )
+
+it('keeps a merged PR cache read over a newer open read of the same PR under another key', async () => {
+  cacheRead(91, 'merged', 150, 'a')
+  cacheRead(91, 'open', 300, 'b')
+  const chip = renderHook(() => useBotItemLivePr(hostRow(91), true))
+  await act(async () => {})
+  expect(chip.result.current).toMatchObject({
+    state: 'merged',
+    checkedAt: 150
+  })
+})
 
 it('asks about a cold PR only once it shows', async () => {
   const row = hostRow(71)
