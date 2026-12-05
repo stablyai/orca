@@ -15,7 +15,7 @@ export function shortGitHash(hash: string): string {
   return hash.slice(0, 7)
 }
 
-function commitSubject(message: string): string {
+export function gitHistoryCommitSubject(message: string): string {
   const firstLine = message.split(/\r?\n/, 1)[0]?.trim()
   return firstLine || '(no commit message)'
 }
@@ -159,7 +159,7 @@ export function parseGitHistoryLog(stdout: string): GitHistoryItem[] {
     items.push({
       id: hash,
       parentIds: parents ? parents.split(' ') : [],
-      subject: commitSubject(message),
+      subject: gitHistoryCommitSubject(message),
       message,
       author: authorName || undefined,
       authorEmail: authorEmail || undefined,

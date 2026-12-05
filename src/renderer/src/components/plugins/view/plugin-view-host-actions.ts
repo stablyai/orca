@@ -5,6 +5,11 @@ import type {
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { dispatchAppCommand } from '@/lib/app-commands/app-command-dispatch'
 import { useAppStore } from '@/store'
+import { gitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
+import { captureWorktreeOperationGenerationGuard } from '@/lib/workspace/ownership/worktree-operation-generation'
+import { getRuntimeGitCommitCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
+import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   selectFolderWorkspaces,
@@ -21,16 +26,22 @@ const fail = (requestId: string, code: string, message: string): PluginViewReply
   message
 })
 
+function pluginRelativePathParts(path: string): string[] {
+  return path.split(/[\\/]/).filter((part) => part !== '' && part !== '.')
+}
+
 /** The workspace path and a relative one joined with the workspace's own separator. */
 function workspaceFilePath(worktreePath: string, relativePath: string): string {
   const separator = worktreePath.includes('\\') && !worktreePath.includes('/') ? '\\' : '/'
-  const parts = relativePath.split(/[\\/]/).filter((part) => part !== '' && part !== '.')
+  const parts = pluginRelativePathParts(relativePath)
   return [worktreePath.replace(/[\\/]+$/, ''), ...parts].join(separator)
 }
 
 /** A `workspace.list` id (a worktree id, its host-naming `identity:` key, or a folder key) as
  *  this window's workspace id and folder path. */
-function resolveWorkspace(workspaceId: string): { id: string; root: string } | null {
+function resolveWorkspace(
+  workspaceId: string
+): { id: string; root: string; hostId?: ExecutionHostId } | null {
   const state = useAppStore.getState()
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {
@@ -46,7 +57,13 @@ function resolveWorkspace(workspaceId: string): { id: string; root: string } | n
         .flat()
         .find((entry) => entry.identity?.key === identity)
     : getIndexedWorktreeMap(worktrees).get(workspaceId)
-  return worktree ? { id: worktree.id, root: worktree.path } : null
+  return worktree
+    ? {
+        id: worktree.id,
+        root: worktree.path,
+        hostId: worktree.identity?.executionHostId ?? worktree.hostId
+      }
+    : null
 }
 
 export function openWorkspaceFile(
@@ -68,6 +85,95 @@ export function openWorkspaceFile(
     },
     { preview: false }
   )
+  return { requestId, ok: true }
+}
+
+function gitRootKey(path: string): string {
+  // Git for Windows and the workspace catalog can spell the same drive and separators differently.
+  return isWindowsAbsolutePathLike(path)
+    ? path.replaceAll('\\', '/').replace(/^[a-z]:/, (drive) => drive.toUpperCase())
+    : path
+}
+
+export async function openWorkspaceCommitDiff(
+  request: Extract<PluginViewRequest, { kind: 'open-commit-diff' }>
+): Promise<PluginViewReply> {
+  const { requestId, workspaceId, repoRoot, commitId, path, deadlineAt } = request
+  const workspace = resolveWorkspace(workspaceId)
+  if (!workspace) {
+    return fail(requestId, 'workspace_not_found', 'This window does not list that workspace.')
+  }
+  const scope = gitGraphScope(workspace.id, useAppStore.getState(), workspace.hostId)
+  if (!scope || gitRootKey(repoRoot) !== gitRootKey(scope.worktree.path)) {
+    return fail(requestId, 'action_unavailable', 'The Git root does not match the workspace.')
+  }
+
+  const { worktree, route, target, connectionId } = scope
+  const guard = captureWorktreeOperationGenerationGuard(
+    useAppStore.getState,
+    worktree.id,
+    route,
+    () => new Error('The workspace changed while loading the commit diff.'),
+    () => gitGraphScope(worktree.id, useAppStore.getState(), workspace.hostId)?.route ?? null
+  )
+  const { summary, entries, subject, message } = await getRuntimeGitCommitCompare(
+    {
+      worktreeId: worktree.id,
+      worktreePath: worktree.path,
+      target,
+      connectionId: connectionId ?? undefined
+    },
+    commitId
+  )
+  guard.assertCurrent()
+  if (deadlineAt !== undefined && Date.now() >= deadlineAt) {
+    return fail(requestId, 'action_unavailable', 'The commit diff request timed out.')
+  }
+  if (summary.status !== 'ready' || summary.commitOid !== commitId.toLowerCase()) {
+    return fail(
+      requestId,
+      'commit_unavailable',
+      summary.errorMessage ?? 'Commit could not be read.'
+    )
+  }
+
+  const state = useAppStore.getState()
+  const options = {
+    runtimeEnvironmentId: route.runtimeEnvironmentId,
+    executionHostId: route.executionHostId ?? undefined
+  }
+  if (path === undefined) {
+    state.openCommitAllDiffs(
+      worktree.id,
+      worktree.path,
+      summary,
+      entries,
+      subject,
+      message,
+      options
+    )
+  } else {
+    const gitPath = pluginRelativePathParts(path).join('/')
+    // A backslash can be a literal filename character on POSIX.
+    const entry =
+      entries.find((candidate) => candidate.path === path) ??
+      entries.find((candidate) => candidate.path === gitPath)
+    if (!entry) {
+      return fail(
+        requestId,
+        'path_not_changed',
+        'That file is not among the changes in this commit.'
+      )
+    }
+    state.openCommitDiff(
+      worktree.id,
+      worktree.path,
+      entry,
+      { ...summary, subject, message },
+      detectLanguage(entry.path),
+      options
+    )
+  }
   return { requestId, ok: true }
 }
 

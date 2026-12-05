@@ -1,5 +1,6 @@
 import {
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
+  type PluginCommitDiffTarget,
   type PluginViewReply,
   type PluginViewRequestBody
 } from '../../../shared/plugins/view/plugin-view-protocol'
@@ -9,6 +10,7 @@ import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 /** What a worker's `editor.open` and `commands.run` ask of Orca's window. */
 export type PluginHostRendererActions = {
   openFile(worktreeId: string, relativePath: string): Promise<void>
+  openCommitDiff(target: PluginCommitDiffTarget): Promise<void>
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(folderWorkspaceId: string): Promise<void>
 }
@@ -48,6 +50,7 @@ export function getPluginHostRendererActions(): PluginHostRendererActions | null
     ? {
         openFile: (worktreeId, relativePath) =>
           ask({ kind: 'open-file', worktreeId, relativePath }),
+        openCommitDiff: (target) => ask({ kind: 'open-commit-diff', ...target }),
         runAction: (action) => ask({ kind: 'run-action', action }),
         openFolderWorkspace: (folderWorkspaceId) =>
           ask({ kind: 'open-folder-workspace', folderWorkspaceId })
