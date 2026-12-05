@@ -37,6 +37,7 @@ import { ActivityRowButton } from '../ActivityRowButton'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { BotChatTreeWorkerRow } from '../BotChatTreeWorkerRow'
 import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
+import { BotItemLinksInBackgroundContext } from './bot-item-links-background'
 import {
   BOT_ITEM_LINK_ROWS,
   botItemLinkPage,
@@ -46,6 +47,7 @@ import {
 } from '../../../../../shared/bots/bot-item-link-rows'
 import { openBotItemFile, type BotItemFileContext } from './bot-item-file-open'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
+import { itemAutomationLabel, useItemAutomation } from './ItemAutomationChip'
 import {
   checksLabel,
   GITHUB_RETRY_KEY,
@@ -149,9 +151,10 @@ export function useLinearTitle(identifier: string | null): string | null {
  *  workspace card's link falls through to its anchor. */
 export function useOpenWeb(): (url: string, event: MouseEvent<HTMLElement>) => void {
   const onLinkClick = useNativeChatLinkClick()
+  const background = useContext(BotItemLinksInBackgroundContext)
   return (url, event) => {
     if (!onLinkClick) {
-      openAppHttpLink(url, { event })
+      openAppHttpLink(url, { event, ...(background ? { background } : {}) })
       return
     }
     onLinkClick(event, url)
@@ -343,19 +346,26 @@ function Row({
         />
       )
     case 'automation':
-      return (
-        <LinkRow
-          icon={<Hourglass className="size-3.5 text-muted-foreground" />}
-          title={row.name ?? t('bots.items.link.automation', 'Automation')}
-          tip={
-            row.active
-              ? t('bots.items.link.automationOn', 'Will wake the agent for this item')
-              : t('bots.items.link.automationEnded', 'Ended')
-          }
-          disabled={!row.active}
-        />
-      )
+      return <AutomationRow bot={bot} row={row} />
   }
+}
+
+function AutomationRow({
+  bot,
+  row
+}: {
+  bot: Bot
+  row: Extract<BotItemLinkRow, { kind: 'automation' }>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { facts } = useItemAutomation(bot, row.ref)
+  return (
+    <LinkRow
+      icon={<Hourglass className="size-3.5 text-muted-foreground" />}
+      title={itemAutomationLabel(row, facts, t)}
+      tip={t('bots.items.link.automationOn', 'Will wake the agent for this item')}
+    />
+  )
 }
 
 export function BotItemLinks({

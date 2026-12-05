@@ -33,7 +33,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     ),
     description: translate(
       'components.settings.nativeChat.usageLimitContinueCopy',
-      'Orca sends "Continue where you left off." when the limit resets. Applies to all chats with a known reset time.'
+      'Orca sends "Continue where you left off. Retry with the same models you were using, including for subagents." when the limit resets. Applies to all chats with a known reset time.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -60,6 +60,28 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
         'components.settings.nativeChat.idleStopSearchKeepAlive',
         'keep alive'
       )
+    ]
+  },
+  idleCompaction: {
+    targetSectionId: 'chat-idle-compaction',
+    title: translate(
+      'components.settings.nativeChat.idleCompactionTitle',
+      'Compact idle Claude chats'
+    ),
+    description: translate(
+      'components.settings.nativeChat.idleCompactionCopy',
+      "When a Claude chat over 200k tokens sits idle for most of an hour, compacts it before Claude's prompt cache expires, so your next message costs far less of your usage. Claude Code does the same in a terminal."
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.idleCompactionSearchCompact',
+        'compact'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.idleCompactionSearchCache',
+        'cache'
+      ),
+      ...translateSearchKeyword('components.settings.nativeChat.idleCompactionSearchUsage', 'usage')
     ]
   },
   queueFollowUps: {
@@ -144,6 +166,31 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ...translateSearchKeyword(
         'components.settings.nativeChat.composerSpellcheckSearchAutocorrect',
         'autocorrect'
+      )
+    ]
+  },
+  composerDetails: {
+    targetSectionId: 'chat-composer-details',
+    title: translate(
+      'components.settings.nativeChat.displayFolderAndBranchDetailsTitle',
+      'Display folder and branch details'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerDetailsSearchComposer',
+        'composer'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerDetailsSearchRow',
+        'bottom row'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerDetailsSearchBranch',
+        'branch'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerDetailsSearchFolder',
+        'folder'
       )
     ]
   },

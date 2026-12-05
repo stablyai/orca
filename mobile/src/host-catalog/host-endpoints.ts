@@ -138,6 +138,28 @@ export function mergePairedHostProfile<
   )
 }
 
+/** Edit Host's route edits: a full list replaces the saved routes, a typed address becomes primary. */
+export type HostEndpointEdits = {
+  endpoint?: string
+  /** Full ordered list, primary first; replaces the saved list and makes its head active. */
+  endpoints?: readonly HostEndpoint[]
+}
+
+/** Apply Edit Host's route edits; any explicit address makes the route the user's, not the desktop's. */
+export function withHostEndpointEdits<
+  T extends EndpointFields & { directEndpointOrigin?: 'host' | 'manual' }
+>(host: T, edits: HostEndpointEdits): T {
+  if (edits.endpoints === undefined && edits.endpoint === undefined) {
+    return host
+  }
+  const listed =
+    edits.endpoints === undefined ? host : withPrimaryHostEndpoint(host, edits.endpoints)
+  const updated =
+    edits.endpoint === undefined ? listed : replacePrimaryHostEndpoint(listed, edits.endpoint)
+  // A typed address is the user's, even if it matches the saved one; the desktop never rewrites it.
+  return { ...updated, directEndpointOrigin: 'manual' }
+}
+
 /** Insert by route kind after the active address, keeping the existing primary. */
 export function appendHostEndpoint(
   host: EndpointFields,

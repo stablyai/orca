@@ -6,9 +6,8 @@ import { getNextHostNameFromHosts } from './host-names'
 import { mergeHostNameIdentity, withPersonalName } from './host-name-identity'
 import {
   mergePairedHostProfile,
-  replacePrimaryHostEndpoint,
-  withPrimaryHostEndpoint,
-  type HostEndpoint
+  withHostEndpointEdits,
+  type HostEndpointEdits
 } from './host-endpoints'
 import * as hostListLoads from './host-list-load-sharing'
 import { joinHostCatalogCredentials } from './host-catalog-credential-join'
@@ -16,6 +15,11 @@ import {
   readHostDeviceToken,
   writeHostDeviceToken
 } from '../host-credentials/host-device-token-store'
+import {
+  deleteHostDeviceKey,
+  evictHostDeviceKeyCache,
+  readHostDeviceKey
+} from '../host-credentials/host-device-key-store'
 import {
   cancelPendingHostCredentialCleanup,
   recordHostCredentialCleanupIntent,
@@ -85,13 +89,16 @@ async function doLoadHostListSnapshot(): Promise<hostListLoads.HostListSnapshot>
       deleteUnpairedHostCredentials(hostId, orphanWriteRevisions.get(hostId) ?? 0),
     removeOverlay: removeOrphanOverlayIfUnpaired
   })
-  return joinHostCatalogCredentials({
+  const joined = await joinHostCatalogCredentials({
     storedHosts,
     relays: overlayState.relays,
     tokenCache,
     readToken: readHostDeviceToken,
     getRevision: hostListLoads.getHostListLoadRevision
   })
+  // Warm active device-key cache in parallel so immediate socket opens can sign synchronously.
+  await Promise.all(joined.profiles.map(({ id }) => readHostDeviceKey(id).catch(() => null)))
+  return joined
 }
 
 export async function resolvePairingHostIdentity(
@@ -112,6 +119,7 @@ const deleteUnpairedHostCredentials = createUnpairedHostCredentialDeletion({
     (await readStoredHostProfilesForMutation()).some(({ id }) => id === hostId),
   onDeleted: (hostId) => {
     tokenCache.delete(hostId)
+    evictHostDeviceKeyCache(hostId)
     hostListLoads.dropSharedHostListLoad()
   }
 })
@@ -172,7 +180,10 @@ export async function setRelayRouting(hostId: string, relay: MobileRelayEndpoint
 }
 
 /** Pairing only (a census fences the importers): it creates or re-pairs the whole host. */
-export async function savePairedHost(host: HostProfile): Promise<void> {
+export async function savePairedHost(
+  host: HostProfile,
+  options?: { preserveDeviceKey?: boolean }
+): Promise<void> {
   const validated = HostProfileSchema.parse(host)
   const stored = toStoredHostProfile(validated)
   const duplicateHostIds = new Set<string>()
@@ -190,14 +201,14 @@ export async function savePairedHost(host: HostProfile): Promise<void> {
       let next: StoredHostProfile[]
       if (index !== -1) {
         updatedExistingHost = true
-        const existing = hosts[index]!
         // Pairing just proved this address reachable: keep the saved primary and add the new route.
-        const repaired = mergePairedHostProfile(stored, existing)
         // Deduplicate same-key rows only during authoritative save while preserving host identity.
         next = hosts
           .filter(({ id }) => !duplicateHostIds.has(id))
           .map((candidate) =>
-            candidate.id === stored.id ? mergeHostNameIdentity(repaired, candidate) : candidate
+            candidate.id === stored.id
+              ? mergeHostNameIdentity(mergePairedHostProfile(stored, candidate), candidate)
+              : candidate
           )
       } else {
         next = [...hosts.filter(({ id }) => !duplicateHostIds.has(id)), stored]
@@ -231,6 +242,10 @@ export async function savePairedHost(host: HostProfile): Promise<void> {
   if (!tokenCommittedBeforeMetadata) {
     // Surface token-write failure in the catalog so recovery can retain the host.
     await commitDeviceToken(stored.id, validated.deviceToken)
+  }
+  if (!options?.preserveDeviceKey) {
+    // A fresh bearer re-pair supersedes any earlier Ed25519 key stored for this host id.
+    await deleteHostDeviceKey(stored.id).catch(() => undefined)
   }
   // Cancel cleanup only while this publication remains authoritative; later removal owns its own intent.
   cancelCleanupForStoredHost(stored.id)
@@ -275,6 +290,7 @@ export async function removeHost(hostId: string): Promise<void> {
     throw error
   }
   tokenCache.delete(hostId)
+  evictHostDeviceKeyCache(hostId)
   try {
     await removeMobileRelayHostRouting(hostId)
     hostListLoads.dropSharedHostListLoad()
@@ -302,12 +318,7 @@ export async function retryPendingHostCredentialCleanup(): Promise<{
 // Commit name/endpoint atomically; personalName:null clears the phone override in favor of the reported name.
 export async function updateHostNameAndEndpoint(
   hostId: string,
-  updates: {
-    personalName?: string | null
-    endpoint?: string
-    /** Full ordered list, primary first; replaces the saved list and makes its head active. */
-    endpoints?: readonly HostEndpoint[]
-  }
+  updates: HostEndpointEdits & { personalName?: string | null }
 ): Promise<void> {
   await mutateStoredHosts((hosts) => {
     const index = hosts.findIndex((host) => host.id === hostId)
@@ -315,17 +326,7 @@ export async function updateHostNameAndEndpoint(
       throw new Error('Host not found')
     }
     const current = hosts[index]!
-    let updated: StoredHostProfile =
-      updates.endpoints !== undefined
-        ? withPrimaryHostEndpoint(current, updates.endpoints)
-        : current
-    if (updates.endpoint !== undefined) {
-      updated = replacePrimaryHostEndpoint(updated, updates.endpoint)
-    }
-    if (updates.endpoints !== undefined || updates.endpoint !== undefined) {
-      // A typed address is the user's, even if it matches the saved one; the desktop never rewrites it.
-      updated = { ...updated, directEndpointOrigin: 'manual' }
-    }
+    let updated = withHostEndpointEdits(current, updates)
     if (updates.personalName !== undefined) {
       updated = withPersonalName(updated, updates.personalName, hosts)
     }
@@ -333,4 +334,10 @@ export async function updateHostNameAndEndpoint(
     next[index] = updated
     return next
   })
+}
+
+/** Updates the in-memory token cache after post-auth token scrubbing. */
+export function replaceCachedHostDeviceToken(hostId: string, token: string): void {
+  tokenCache.set(hostId, token)
+  hostListLoads.dropSharedHostListLoad()
 }

@@ -34,9 +34,7 @@ import {
 } from './structured-agent-session-status-ownership'
 
 export class StructuredAgentSessionStatusFeed {
-  private readonly ownership = new StructuredAgentSessionStatusOwnership(() =>
-    this.deps.statusSink?.()
-  )
+  private readonly ownership = new StructuredAgentSessionStatusOwnership(() => this.deps)
   private readonly subscriptions = new StructuredAgentSessionStatusSubscriptions()
   private readonly broadcast = this.subscriptions.broadcast
   // Live chats and shown tabs (all closed chats on stores that can't list tabs); names come from records.
@@ -226,8 +224,10 @@ export class StructuredAgentSessionStatusFeed {
     const inputChanged = publication?.firstInputSubmissionKey !== projection.firstInputSubmissionKey
     const reportOnly = !inputChanged && permissionReportOnly(previous, summary)
     if (!summaryChanged && !inputChanged) {
-      if (publication && projection.work) {
-        this.published.set(sessionId, { ...publication, work: projection.work })
+      if (publication) {
+        // Keep the journal clock current for explicit reads without broadcasting duplicate statuses.
+        publication.summary = summary
+        publication.work = projection.work ?? publication.work
       }
       if (!this.ownership.matchesLocation(sessionId, session.params.location)) {
         this.sink(summary, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
@@ -296,6 +296,9 @@ export class StructuredAgentSessionStatusFeed {
 
   drainChildWork = (sessionId?: string): Promise<void> =>
     this.deps.drainChildWork?.(sessionId) ?? Promise.resolve()
+
+  readCommandDetail = (id: string, childWorkId: string) =>
+    this.ownership.readCommandDetail(id, childWorkId)
 
   readChildWork(sessionId: string): AgentChildWorkView[] | undefined {
     try {

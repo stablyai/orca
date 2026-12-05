@@ -1,8 +1,10 @@
 import { useCallback } from 'react'
+import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import type { AgentSessionPromptResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import type { AgentJournalQuestionItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import {
   AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH,
+  agentSessionPromptQuestions,
   decodeAgentSessionQuestionAnswers,
   isValidAgentSessionQuestionAnswers,
   legacyAgentSessionSelectedOptionId,
@@ -13,10 +15,7 @@ import {
   actionableStructuredApproval,
   actionableStructuredQuestion
 } from './mobile-structured-actionable-prompt'
-import {
-  structuredApprovalResponseTarget,
-  structuredQuestionResponseTarget
-} from './mobile-structured-agent-prompts'
+import { structuredApprovalResponseTarget } from './mobile-structured-agent-prompts'
 import type {
   StructuredAgentSessionMutate,
   StructuredAgentSessionMutationResult
@@ -44,6 +43,8 @@ export function useMobileStructuredPromptResponses(args: {
     stateRef
   } = args
 
+  // Only a newer Orca on this chat's computer takes an answer this long.
+  const hostUpdateLine = useHostUpdateToast().message
   const respondPermission = useCallback(
     async (optionId: string): Promise<boolean> => {
       const target = structuredApprovalResponseTarget(
@@ -79,7 +80,11 @@ export function useMobileStructuredPromptResponses(args: {
           'agentSession.respondTo:question',
           { ...target, ...fields }
         )
-      if (questionAnswersSupported === true) {
+      // Files were offered only by a host that takes them; packing would drop them.
+      if (
+        questionAnswersSupported === true ||
+        answers.some((answer) => answer.attachments?.length)
+      ) {
         return send({ answers })
       }
       const optionId = legacyAgentSessionSelectedOptionId(body, answers)
@@ -91,50 +96,32 @@ export function useMobileStructuredPromptResponses(args: {
         if (questionAnswersSupported === null) {
           return send({ answers })
         }
-        onSendError('Update Orca on this host to send answers this long')
+        onSendError(hostUpdateLine)
         return Promise.resolve(null)
       }
       return send({ optionId })
     },
-    [mutate, onSendError, questionAnswersSupported]
+    [hostUpdateLine, mutate, onSendError, questionAnswersSupported]
   )
 
   const respondQuestion = useCallback(
     async (answer: string, rendered?: MobileChatQuestion['prompt']): Promise<boolean> => {
       const prompt = actionableStructuredQuestion(stateRef.current, questionItemId)
-      if (prompt?.body.questions) {
-        // Claude reuses question ids across prompts, so answers must match the prompt they were picked on.
-        const answers = decodeAgentSessionQuestionAnswers(answer)
-        if (
-          !answers ||
-          rendered?.itemId !== prompt.itemId ||
-          rendered.expectedRevision !== prompt.revision ||
-          !isValidAgentSessionQuestionAnswers(prompt.body.questions, answers)
-        ) {
-          return false
-        }
-        const result = await sendAnswers(
-          { itemId: prompt.itemId, expectedRevision: prompt.revision },
-          prompt.body,
-          answers
-        )
-        if (!result) {
-          return false
-        }
-        if (result.status === 'unknown') {
-          onSendError('Answer unconfirmed — check chat before retrying')
-          return false
-        }
-        return result.status === 'accepted'
-      }
-      const target = structuredQuestionResponseTarget(answer, prompt)
-      if (!target) {
+      // Claude reuses question ids across prompts, so answers must match the prompt they were picked on.
+      const answers = decodeAgentSessionQuestionAnswers(answer)
+      if (
+        !prompt ||
+        !answers ||
+        rendered?.itemId !== prompt.itemId ||
+        rendered.expectedRevision !== prompt.revision ||
+        !isValidAgentSessionQuestionAnswers(agentSessionPromptQuestions(prompt.body), answers)
+      ) {
         return false
       }
       const result = await sendAnswers(
-        { itemId: target.itemId, expectedRevision: target.expectedRevision },
-        prompt?.itemId === target.itemId ? prompt.body : {},
-        [target.answer]
+        { itemId: prompt.itemId, expectedRevision: prompt.revision },
+        prompt.body,
+        answers
       )
       if (!result) {
         return false

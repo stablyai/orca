@@ -20,7 +20,7 @@ import {
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
-import { NativeChatUsageLimitContinueSetting } from './NativeChatUsageLimitContinueSetting'
+import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getChatBehaviorEntriesByKey, getChatBehaviorTitle } from './chat-behavior-search'
 import { getChatPermissionSearchEntry } from './chat-permission-search'
@@ -61,11 +61,13 @@ export function ChatBehaviorSetting({
     entries.resumeOnRestart,
     entries.idleStop,
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
+    entries.idleCompaction,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
     entries.linkPreviews,
     entries.composerSpellcheck,
+    entries.composerDetails,
     entries.promptSuggestions,
     entries.shellEnvironment
   ]
@@ -78,6 +80,7 @@ export function ChatBehaviorSetting({
   const markNewMessages = nativeChatMarksNewMessages(settings)
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
+  const composerDetailsShown = settings.nativeChatComposerDetails === true
   const promptSuggestions = nativeChatShowsPromptSuggestions(settings)
   return (
     <SettingsGroup id="chat-behavior" title={getChatBehaviorTitle(t)}>
@@ -126,14 +129,37 @@ export function ChatBehaviorSetting({
           forceVisible={forceVisible}
           className="max-w-none"
         >
-          <NativeChatUsageLimitContinueSetting
+          <NativeChatHostSwitchSetting
             settings={settings}
             hostScope={hostScope}
+            settingKey="nativeChatAutoContinueAfterUsageLimit"
             label={entries.autoContinueAfterUsageLimit.title}
             description={entries.autoContinueAfterUsageLimit.description}
+            ariaLabel={t(
+              'components.settings.nativeChat.usageLimitContinueToggleLabel',
+              'Toggle continuing chats when a usage limit resets'
+            )}
           />
         </SearchableSetting>
       ) : null}
+      <SearchableSetting
+        {...entries.idleCompaction}
+        id={entries.idleCompaction.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <NativeChatHostSwitchSetting
+          settings={settings}
+          hostScope={hostScope}
+          settingKey="nativeChatIdleCompaction"
+          label={entries.idleCompaction.title}
+          description={entries.idleCompaction.description}
+          ariaLabel={t(
+            'components.settings.nativeChat.idleCompactionToggleLabel',
+            'Toggle compacting idle Claude chats'
+          )}
+        />
+      </SearchableSetting>
       {hostQueuesMessages ? (
         <SearchableSetting
           {...entries.queueFollowUps}
@@ -209,6 +235,18 @@ export function ChatBehaviorSetting({
           onChange={() =>
             updateSettings({ nativeChatComposerSpellcheck: !composerSpellcheckEnabled })
           }
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.composerDetails}
+        id={entries.composerDetails.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.composerDetails.title}
+          checked={composerDetailsShown}
+          onChange={() => updateSettings({ nativeChatComposerDetails: !composerDetailsShown })}
         />
       </SearchableSetting>
       <SearchableSetting

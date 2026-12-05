@@ -227,6 +227,10 @@ export function BrowserProfileRow({
             variant="ghost"
             size="icon"
             className="size-7 text-muted-foreground hover:text-destructive"
+            aria-label={t(
+              'auto.components.settings.BrowserProfileRow.removeProfile',
+              'Remove profile'
+            )}
             onClick={async () => {
               const ok = await useAppStore.getState().deleteBrowserSessionProfile(profile.id)
               if (ok) {
@@ -234,6 +238,14 @@ export function BrowserProfileRow({
                   t(
                     'auto.components.settings.BrowserProfileRow.8e636cae25',
                     'Profile "{{value0}}" removed.',
+                    { value0: translateBrowserSessionProfileLabel(profile.label, profile.id) }
+                  )
+                )
+              } else {
+                toast.error(
+                  t(
+                    'auto.components.settings.BrowserProfileRow.removeFailed',
+                    'Could not remove profile "{{value0}}".',
                     { value0: translateBrowserSessionProfileLabel(profile.label, profile.id) }
                   )
                 )

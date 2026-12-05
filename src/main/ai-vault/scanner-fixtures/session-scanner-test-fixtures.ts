@@ -58,6 +58,7 @@ export function isolatedScanRoots(root: string) {
     antigravityBrainDir: join(root, 'antigravity-brain'),
     copilotSessionsDir: join(root, 'copilot-sessions'),
     cursorProjectsDir: join(root, 'cursor-projects'),
+    cursorWorkspaceStorageDir: join(root, 'cursor-workspace-storage'),
     opencodeStorageDir: join(root, 'opencode-storage'),
     // Avoid discovering the user’s real OpenCode database.
     opencodeDbPaths: [] as readonly string[],
@@ -77,7 +78,9 @@ export function isolatedScanRoots(root: string) {
     kimiSessionsDir: join(root, 'kimi-sessions'),
     museSessionsDir: join(root, 'muse-sessions'),
     jcodeSessionsDir: join(root, 'jcode-sessions'),
-    kiroSessionsDir: join(root, 'kiro-sessions')
+    kiroSessionsDir: join(root, 'kiro-sessions'),
+    kiroV3SessionsDir: join(root, 'kiro-v3-sessions'),
+    orcaJournalDbPath: join(root, 'agent-session-domain.db')
   }
 }
 

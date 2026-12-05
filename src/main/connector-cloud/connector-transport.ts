@@ -1,10 +1,15 @@
 import type { z } from 'zod'
+import { CONNECT_ACCOUNT_CHANGED } from '../../shared/connectors/connector-cloud-contract'
+import { RemoteRuntimeClientError } from '../../shared/remote-runtime/remote-runtime-client-error'
+import type { RuntimeRequestGuard } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { getActiveOrcaSessionAccount } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   requestConnector,
+  UNREADABLE_ANSWER,
+  type ConnectorFailure,
   type ConnectorRequest,
   type ConnectorResult
 } from './connector-cloud-request'
-import { noteSentConnectorCall, type SentConnectorCall } from './connector-sent-calls'
 
 // Renew early so a token cannot lapse between the check and the request.
 const TOKEN_RENEWAL_MARGIN_MS = 60_000
@@ -38,6 +43,33 @@ export type ConnectorCallObserver = {
 
 export type ConnectorCallOptions = Pick<ConnectorRequest, 'method' | 'timeoutMs' | 'signal'> & {
   requests?: ConnectorCallObserver | undefined
+  /** The caller's authority to send, checked again after each token wait. */
+  beforeSend?: () => ConnectorFailure | undefined
+}
+
+/** The connector's linked account and the live session must both authorize setup. */
+export function connectorSessionMatches(
+  expectedAccountId: string,
+  connectorAccount: string | null | undefined
+): boolean {
+  return (
+    connectorAccount === expectedAccountId && getActiveOrcaSessionAccount() === expectedAccountId
+  )
+}
+
+/** Check the desktop account when the transport is about to send the request. */
+export function guardPairedSlackSetupDispatch(
+  expectedAccountId: string,
+  readDesktopConnectorAccount: () => string | null
+): RuntimeRequestGuard {
+  return async () => () => {
+    if (!connectorSessionMatches(expectedAccountId, readDesktopConnectorAccount())) {
+      throw new RemoteRuntimeClientError(
+        CONNECT_ACCOUNT_CHANGED,
+        'The desktop Orca account changed before Slack setup was sent.'
+      )
+    }
+  }
 }
 
 /** Calls to the connector with a connector token, the way the relay is reached with relay tokens. */
@@ -50,8 +82,8 @@ export class ConnectorAccountTransport {
     private readonly mint: ConnectorTokenMint,
     private readonly fetchImpl: typeof globalThis.fetch = globalThis.fetch,
     private readonly now: () => number = Date.now,
-    /** Told each call's request and answer once it settles; it can't change or fail the call. */
-    private readonly observe: SentConnectorCall = noteSentConnectorCall
+    // Every body as it leaves, whichever path sends it (connector-item-links.ts).
+    private readonly outbound?: (path: string, body: unknown) => Promise<unknown>
   ) {}
 
   /** An authorized call; a 401 mints one new token and tries once more. */
@@ -61,32 +93,25 @@ export class ConnectorAccountTransport {
     schema: TSchema,
     options: ConnectorCallOptions = {}
   ): Promise<ConnectorResult<z.infer<TSchema>>> {
-    const result = await this.authorizedCall(path, body, schema, options)
-    try {
-      this.observe(path, body, result)
-    } catch {
-      // Observation never fails a call.
-    }
-    return result
-  }
-
-  private async authorizedCall<TSchema extends z.ZodType>(
-    path: string,
-    body: unknown,
-    schema: TSchema,
-    options: ConnectorCallOptions
-  ): Promise<ConnectorResult<z.infer<TSchema>>> {
     const { requests } = options
     requests?.callStarted()
     try {
+      const sent = this.outbound ? await this.outbound(path, body) : body
+      if (options.signal?.aborted) {
+        return UNREADABLE_ANSWER
+      }
       const token = await this.ensure()
       if (!token.ok) {
         requests?.noRequest('token')
         return token
       }
-      const result = await this.send(token.value, path, body, schema, options, false)
+      const result = await this.send(token.value, path, sent, schema, options, false)
       if (result.ok || result.status !== 401) {
         return result
+      }
+      const revoked = options.signal?.aborted ? UNREADABLE_ANSWER : options.beforeSend?.()
+      if (revoked) {
+        return revoked
       }
       // Drop only the refused token; a concurrent call may already hold its replacement.
       if (this.token === token.value) {
@@ -97,7 +122,7 @@ export class ConnectorAccountTransport {
         requests?.noRequest('token')
         return renewed
       }
-      return await this.send(renewed.value, path, body, schema, options, true)
+      return await this.send(renewed.value, path, sent, schema, options, true)
     } finally {
       requests?.callSettled()
     }
@@ -108,9 +133,13 @@ export class ConnectorAccountTransport {
     path: string,
     body: unknown,
     schema: TSchema,
-    { requests, ...options }: ConnectorCallOptions,
+    { requests, beforeSend, ...options }: ConnectorCallOptions,
     renewal: boolean
   ): Promise<ConnectorResult<z.infer<TSchema>>> {
+    const revoked = options.signal?.aborted ? UNREADABLE_ANSWER : beforeSend?.()
+    if (revoked) {
+      return revoked
+    }
     const url = `${this.origin}${path}`
     // Counted here: requestConnector makes exactly one fetch.
     requests?.requestStarted(renewal)

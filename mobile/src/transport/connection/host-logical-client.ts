@@ -18,14 +18,33 @@ import { createUndialableDirectClient, skipsDirectEndpoint } from './undialable-
 import { hostEndpoints } from '../../host-catalog/host-endpoints'
 import { HostEndpointFallback } from './host-endpoint-fallback'
 import { readvertiseOnPageChange } from './mobile-runtime-capability-negotiation'
+import { watchHostDeviceKeyMigration } from '../../pairing/mobile-host-device-key-migration'
+import { prepareMobileDeviceKeyAuthSession } from '../encryption/mobile-device-key-auth-session'
 
-export function openHostLogicalClient(host: HostProfile, onLog: ConnectionLogSink): RpcClient {
+export function openHostLogicalClient(
+  host: HostProfile,
+  onLog: ConnectionLogSink,
+  options?: { previouslyConnected?: boolean }
+): RpcClient {
   // Keep app-visible RPC/subscription identity stable while replacing physical sockets.
   // Web runs no relay supervisor, so it must keep dialing whatever endpoint it has.
   const logical = createStableLogicalRpcClient(
     Platform.OS !== 'web' && skipsDirectEndpoint(host)
       ? createUndialableDirectClient()
-      : connect(host.endpoint, host.deviceToken, host.publicKeyB64, { onLog, hostId: host.id }),
+      : connect(host.endpoint, host.deviceToken, host.publicKeyB64, {
+          onLog,
+          hostId: host.id,
+          previouslyConnected: options?.previouslyConnected,
+          prepareDeviceKeyAuth:
+            Platform.OS === 'web'
+              ? undefined
+              : (allowDeviceKey) =>
+                  prepareMobileDeviceKeyAuthSession({
+                    hostId: host.id,
+                    allowDeviceKey,
+                    deviceToken: host.deviceToken
+                  })
+        }),
     directPathForEndpoint(host.endpoint)
   )
   if (Platform.OS === 'web') {
@@ -44,22 +63,41 @@ export function openHostLogicalClient(host: HostProfile, onLog: ConnectionLogSin
           activeEndpoint: host.endpoint,
           hasRelay: host.relay !== undefined,
           openDirect: (endpoint) =>
-            connect(endpoint, host.deviceToken, host.publicKeyB64, { onLog, hostId: host.id }),
+            connect(endpoint, host.deviceToken, host.publicKeyB64, {
+              onLog,
+              hostId: host.id,
+              prepareDeviceKeyAuth: (allowDeviceKey) =>
+                prepareMobileDeviceKeyAuthSession({
+                  hostId: host.id,
+                  allowDeviceKey,
+                  deviceToken: host.deviceToken
+                })
+            }),
           isForeground: () => AppState.currentState === 'active',
           onSelected: (endpoint) =>
             setHostReachesOffLan(host.id, host.relay !== undefined || isTailscaleEndpoint(endpoint))
         })
       : null
   endpointFallback?.start()
-  endpointLifecycle.setForeground(AppState.currentState === 'active')
+  let wasBackgrounded = AppState.currentState === 'background'
+  endpointLifecycle.setForeground(AppState.currentState === 'active', false)
   endpointFallback?.setForeground(AppState.currentState === 'active')
   const appStateSubscription = AppState.addEventListener('change', (state) => {
-    endpointLifecycle.setForeground(state === 'active')
-    endpointFallback?.setForeground(state === 'active')
+    if (state === 'background') {
+      wasBackgrounded = true
+    }
+    const active = state === 'active'
+    const fromBackground = active && wasBackgrounded
+    if (active) {
+      wasBackgrounded = false
+    }
+    endpointLifecycle.setForeground(active, fromBackground)
+    endpointFallback?.setForeground(active)
   })
   // A definite revocation (K6): cached screens go at once and stay gone until the desktop accepts this
   // phone again; drafts stay until the host is removed.
   const stopPageCapabilities = readvertiseOnPageChange(host.id, logical)
+  const stopDeviceKeyMigration = watchHostDeviceKeyMigration(host.id, logical)
   const stopRevocationWipe = watchHostRevocation(logical, (revoked) => {
     const store = processDeviceStore()
     store.fenceHostCache(host.id, revoked)
@@ -72,12 +110,15 @@ export function openHostLogicalClient(host: HostProfile, onLog: ConnectionLogSin
   const closeLogical = logical.close
   logical.close = () => {
     stopRevocationWipe()
+    stopDeviceKeyMigration()
     stopPageCapabilities()
     appStateSubscription.remove()
     endpointFallback?.stop()
     endpointLifecycle.stop()
     closeLogical()
   }
+  logical.setHeld = (held) => endpointLifecycle.setHeld?.(held)
+  logical.notifyDemand = () => endpointLifecycle.demand?.()
   const notifyLogicalForeground = logical.notifyForeground
   logical.notifyForeground = (reason = 'focus') => {
     // Foreground nudges probe/replace; re-entering setForeground would suspend healthy relays.

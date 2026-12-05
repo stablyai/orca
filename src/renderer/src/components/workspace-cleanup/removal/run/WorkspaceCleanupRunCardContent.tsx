@@ -1,7 +1,8 @@
 import React from 'react'
-import { Loader2, X } from 'lucide-react'
+import { Loader2, Minus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { Progress } from '@/components/ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
 import { WorkspaceCleanupRunOutcomeIcon } from './workspace-cleanup-run-outcome-icon'
@@ -17,18 +18,39 @@ import {
 
 export function WorkspaceCleanupRunCardContent({
   run,
-  onDismiss
+  onDismiss,
+  onMinimize
 }: {
   run: WorkspaceCleanupRun
   onDismiss: () => void
+  onMinimize?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const counts = getWorkspaceCleanupRunCounts(run)
   const running = getWorkspaceCleanupRunPhase(run) === 'running'
   const finishedTitle = getWorkspaceCleanupRunFinishedTitle(t, counts)
   const runningTitle = t('components.workspace.cleanup.runCard.title', 'Deleting workspaces')
+  const minimizeLabel = t('components.workspace.cleanup.runCard.minimize', 'Minimize')
+
   return (
-    <Card size="notice" role="group" aria-label={runningTitle}>
+    <Card
+      size="notice"
+      role="group"
+      aria-label={runningTitle}
+      className="relative"
+      onKeyDown={(event) => {
+        if (running && onMinimize && event.key === 'Escape' && !event.defaultPrevented) {
+          event.preventDefault()
+          onMinimize()
+        }
+      }}
+    >
+      {!running ? (
+        <NoticeCloseButton
+          label={t('components.workspace.cleanup.runCard.dismiss', 'Dismiss')}
+          onClick={onDismiss}
+        />
+      ) : null}
       {/* Only this line is live, and it changes at start and finish, never per workspace. */}
       <p role="status" className="sr-only">
         {running ? runningTitle : finishedTitle}
@@ -43,29 +65,34 @@ export function WorkspaceCleanupRunCardContent({
           ) : (
             <WorkspaceCleanupRunOutcomeIcon hasFailures={counts.failed > 0} />
           )}
-          <span className="min-w-0 flex-1 text-sm font-semibold" aria-hidden="true">
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold" aria-hidden="true">
             {running ? runningTitle : finishedTitle}
           </span>
           {running ? (
-            <span
-              className="shrink-0 text-xs tabular-nums text-muted-foreground"
-              aria-hidden="true"
-            >
-              {t('components.workspace.cleanup.runCard.progress', '{{done}}/{{total}}', {
-                done: counts.deleted,
-                total: counts.total
-              })}
-            </span>
-          ) : (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t('components.workspace.cleanup.runCard.dismiss', 'Dismiss')}
-              onClick={onDismiss}
-            >
-              <X className="size-3.5" />
-            </Button>
-          )}
+            <>
+              <span
+                className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground"
+                aria-hidden="true"
+              >
+                {t('components.workspace.cleanup.runCard.progress', '{{done}}/{{total}}', {
+                  done: counts.deleted,
+                  total: counts.total
+                })}
+              </span>
+              {onMinimize ? (
+                <Button
+                  variant="ghost-muted"
+                  size="icon-xs"
+                  className="size-[22px] shrink-0"
+                  aria-label={minimizeLabel}
+                  title={minimizeLabel}
+                  onClick={onMinimize}
+                >
+                  <Minus className="size-3.5" aria-hidden="true" />
+                </Button>
+              ) : null}
+            </>
+          ) : null}
         </div>
         {running ? (
           <Progress

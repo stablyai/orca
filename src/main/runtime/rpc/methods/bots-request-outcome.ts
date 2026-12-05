@@ -9,6 +9,7 @@ import { readClientAskOutcome } from './orchestration/messaging/client-ask-card'
 export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
   name: 'bots.request.outcome',
   permission: 'workspace',
+  share: 'not-shared',
   params: BotRequestOutcomeParams,
   handler: ({ messageId, onClient }, context): BotRequestCardReading => {
     const db = context.runtime.getOrchestrationDb()
@@ -26,7 +27,8 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
       return { outcome: null, answer: null, mailIds: [], chatId: null }
     }
     const replies = db.getThreadMessagesFor(request.thread_id ?? request.id, request.from_handle)
-    const answer = replies.find((reply) => isBotAnswerTo(reply.payload, messageId))
+    // The newest answer: an acceptance first, then the result, which the card shows once it lands.
+    const answer = replies.findLast((reply) => isBotAnswerTo(reply.payload, messageId))
     return {
       outcome: db.getBotRequestOutcome(messageId),
       answer: answer?.body ?? null,
