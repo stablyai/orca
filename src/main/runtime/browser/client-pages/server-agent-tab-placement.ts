@@ -3,6 +3,8 @@ import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank
 import {
   assertClientOpenableUrl,
   canPlacePairedPage,
+  createBrowserPageOnPairedHost,
+  DEFAULT_BROWSER_PROFILE_ID,
   type BrowserClientPageOpeningHost
 } from './browser-client-page-opening'
 
@@ -13,11 +15,11 @@ export function opensOnPairedDesktop(
     'getBrowserHostLeaseRegistry' | 'getBrowserHostRequestRegistry'
   >,
   params: { placement?: unknown; worktree?: string; url?: string; page?: string } | undefined,
-  caller: { pairedDeviceId?: string; opensPageLink?: boolean } | undefined,
+  caller: { pairedDeviceId?: string; agent?: true; opensPageLink?: boolean } | undefined,
   hasOwnBrowser: boolean
 ): boolean {
-  // Paired callers choose their own placement, and a page link opens beside its opener.
-  if (params?.placement || caller?.pairedDeviceId || caller?.opensPageLink) {
+  // Non-agent paired callers (desktop/mobile UI) choose their own placement, and a page link opens beside its opener.
+  if (params?.placement || (caller?.pairedDeviceId && !caller.agent) || caller?.opensPageLink) {
     return false
   }
   // Keep what this host's own browser can do better.
@@ -58,4 +60,21 @@ function isDesktopOpenableUrl(url: string | undefined): boolean {
   } catch {
     return false
   }
+}
+
+/** `serverPage` opens it in this server's own browser, which phones stream, when no desktop takes it. */
+export function openBrowserUrlOnClient(
+  host: BrowserClientPageOpeningHost,
+  params: { url: string; worktree: string },
+  signal?: AbortSignal,
+  serverPage?: () => Promise<{ browserPageId: string }>
+): Promise<{ browserPageId: string }> {
+  assertClientOpenableUrl(params.url)
+  return createBrowserPageOnPairedHost(
+    host,
+    { url: params.url, worktree: params.worktree, activate: true, navigation: 'caller' },
+    DEFAULT_BROWSER_PROFILE_ID,
+    serverPage,
+    signal
+  )
 }

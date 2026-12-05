@@ -11,10 +11,10 @@ export async function resolveHermesActiveProfileHome(home: string): Promise<stri
     return home
   }
   const name = await readFile(join(home, 'active_profile'), 'utf-8').then(
-    (text) => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).trim(),
-    () => ''
+    hermesActiveProfileName,
+    () => null
   )
-  if (!name || name === 'default' || !/^[\w.-]+$/u.test(name)) {
+  if (!name) {
     return home
   }
   const profile = join(home, 'profiles', name)
@@ -23,4 +23,11 @@ export async function resolveHermesActiveProfileHome(home: string): Promise<stri
     () => false
   )
   return exists ? profile : home
+}
+
+/** The named profile a root's `active_profile` file selects; null when the root runs itself.
+ *  Lowercased like Hermes' `normalize_profile_name`, since profile dirs are stored lowercase. */
+export function hermesActiveProfileName(text: string): string | null {
+  const name = (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).trim().toLowerCase()
+  return name && name !== 'default' && /^\w[\w.-]*$/u.test(name) ? name : null
 }

@@ -4,6 +4,7 @@ import { ChevronDown, FolderOpen, ArrowRight, ExternalLink } from 'lucide-react'
 import { findLinearIssueWorkspaceAttachmentInIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { cn } from '@/lib/class-names'
+import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
 import { LinearStateCell } from './task-page-linear-state-cell'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -32,7 +33,7 @@ export function TaskPageLinearIssueTable({
   } = model
   let sectionCollapsed = false
   return (
-    <div className="divide-y divide-border/50">
+    <div className={cn('divide-y divide-border/50', LIST_TABLE_SPAN_TRACKS_CLASS)}>
       {linearIssueListRows.map((row) => {
         if (row.type === 'section') {
           const collapsed = collapsedSections.has(row.key)
@@ -53,13 +54,16 @@ export function TaskPageLinearIssueTable({
               }}
               className="flex h-9 w-full cursor-pointer items-center justify-start gap-2 rounded-md bg-muted/35 rail-page-row-gutter py-2 text-left text-sm font-medium whitespace-nowrap transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-accent/50"
             >
-              <ChevronDown
-                className={cn('size-3 shrink-0 text-muted-foreground', collapsed && '-rotate-90')}
-              />
               <span className="min-w-0 truncate text-[13px] font-medium text-foreground">
                 {row.label}
               </span>
               <span className="shrink-0 text-[11px] text-muted-foreground">{row.count}</span>
+              <ChevronDown
+                className={cn(
+                  'size-3 shrink-0 text-muted-foreground transition-transform',
+                  collapsed && '-rotate-90'
+                )}
+              />
             </button>
           )
         }

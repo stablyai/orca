@@ -10,7 +10,7 @@ import { translate } from '@/i18n/i18n'
 import { getWorkspaceCleanupCandidateHostId } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import {
   getSkippedAncestorMessage,
-  isStrictWorkspaceCleanupDescendant,
+  WorkspaceCleanupBlockerIndex,
   type SkippedWorkspaceCleanupAncestor
 } from './workspace-cleanup-ancestor-skips'
 import { createPostBatchLateSettlementReporter } from './workspace-cleanup-post-batch-late-settlement'
@@ -95,7 +95,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
   const removedIdentities: string[] = []
   const failures: WorkspaceCleanupFailure[] = []
   const preservedBranches: NonNullable<WorkspaceCleanupRemoveResult['preservedBranches']> = []
-  const failedCandidates: WorkspaceCleanupCandidate[] = []
+  const blockerIndex = new WorkspaceCleanupBlockerIndex()
   const lateSettlementTrackers: WorkspaceCleanupLateSettlementTracker[] = []
   // Past-deadline rows still remove; ancestor skips and toasts must not call them definitive failures.
   const provisionallyBlocked = new Set<WorkspaceCleanupCandidate>()
@@ -134,13 +134,6 @@ export function startWorkspaceCleanupBackgroundRemoval({
   // Preserve child-before-parent deletion order even with per-row progress.
   const queue = [...candidates].sort((a, b) => b.path.length - a.path.length)
 
-  const findBlockingDescendants = (
-    candidate: WorkspaceCleanupCandidate
-  ): WorkspaceCleanupCandidate[] =>
-    failedCandidates.filter((failedCandidate) =>
-      isStrictWorkspaceCleanupDescendant(candidate, failedCandidate)
-    )
-
   const skipBlockedAncestor = (
     candidate: WorkspaceCleanupCandidate,
     blockers: readonly WorkspaceCleanupCandidate[]
@@ -156,7 +149,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
     if (provisional) {
       provisionallyBlocked.add(candidate)
     }
-    failedCandidates.push(candidate)
+    blockerIndex.add(candidate)
     skippedAncestors.push({ candidate, failure, provisional })
     reportFailures([failure])
     processedCount += 1
@@ -167,9 +160,8 @@ export function startWorkspaceCleanupBackgroundRemoval({
   const resettleSkippedAncestors = (): void => {
     const { unblocked, updatedFailures } = reclassifySkippedWorkspaceCleanupAncestors({
       skippedAncestors,
-      findBlockingDescendants,
+      blockerIndex,
       provisionallyBlocked,
-      failedCandidates,
       failures
     })
     for (const failure of updatedFailures) {
@@ -197,7 +189,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
         if (!candidate) {
           break
         }
-        const blockers = findBlockingDescendants(candidate)
+        const blockers = blockerIndex.findBlockingDescendants(candidate)
         if (blockers.length > 0) {
           skipBlockedAncestor(candidate, blockers)
           continue
@@ -220,7 +212,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
           }
           if (outcome.status === 'unresolved') {
             const timeoutFailure = getWorkspaceCleanupTimeoutFailure(candidate)
-            failedCandidates.push(candidate)
+            blockerIndex.add(candidate)
             provisionallyBlocked.add(candidate)
             pendingSettlementFailures.add(timeoutFailure)
             reportFailures([timeoutFailure])
@@ -235,7 +227,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
                 preservedBranches.push(...(lateResult.preservedBranches ?? []))
                 reportFailures(lateResult.failures)
                 if (lateResult.failures.length === 0) {
-                  removeArrayEntry(failedCandidates, candidate)
+                  blockerIndex.remove(candidate)
                   notifyWorkspaceCleanupRowObserver(onRowRemoved, candidate)
                 }
                 resettleSkippedAncestors()
@@ -250,12 +242,12 @@ export function startWorkspaceCleanupBackgroundRemoval({
           preservedBranches.push(...(result.preservedBranches ?? []))
           reportFailures(result.failures)
           if (result.failures.length > 0) {
-            failedCandidates.push(candidate)
+            blockerIndex.add(candidate)
           } else {
             notifyWorkspaceCleanupRowObserver(onRowRemoved, candidate)
           }
         } catch (error: unknown) {
-          failedCandidates.push(candidate)
+          blockerIndex.add(candidate)
           reportFailures([
             {
               worktreeId: candidate.worktreeId,
@@ -282,7 +274,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
     detachAllLateResultReconcilers(
       createPostBatchLateSettlementReporter({
         skippedAncestors,
-        failedCandidates,
+        failedCandidates: blockerIndex.values(),
         provisionallyBlocked,
         removeCandidates,
         removalTimeoutMs,
@@ -292,6 +284,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
           reportLateWorkspaceCleanupResult(result, onLateResult, pending, canReportFailure)
       })
     )
+    blockerIndex.clear()
     const result: WorkspaceCleanupRemoveResult = {
       removedIds,
       removedIdentities,
@@ -307,6 +300,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
     showWorkspaceCleanupRemovalResultToasts(result, pendingSettlementFailures, canReportFailure)
   })().catch((error: unknown) => {
     detachAllLateResultReconcilers()
+    blockerIndex.clear()
     onError?.(error)
     toast.error(
       translate(

@@ -1,7 +1,5 @@
-import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { toast } from 'sonner'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import {
   isLocalPathOpenBlocked,
   showLocalPathOpenBlockedToast
@@ -11,24 +9,25 @@ import { translate } from '@/i18n/i18n'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { useAppStore } from '@/store/index'
-import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '../../markdown/link-routing/markdown-internal-links'
 import {
   fileUrlToAbsolutePath,
   resolveMarkdownPreviewHref
 } from '../../markdown/link-routing/markdown-preview-links'
-import { parseMarkdownPreviewLineTarget } from './markdown-preview-editor-reveal'
-import {
-  findMarkdownPreviewOpenedEditFileId,
-  findMarkdownPreviewTargetWorktree
-} from './markdown-preview-source-routing'
+import { findMarkdownPreviewTargetWorktree } from './markdown-preview-source-routing'
 import {
   handleMarkdownPreviewSystemLinkClick,
   markdownPreviewLinkEditorOpener
 } from './markdown-preview-system-link-action'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
+import {
+  openRemoteMarkdownPreviewLink,
+  openResolvedMarkdownPreviewTarget
+} from './markdown-preview-link-open'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import type { MarkdownPreviewViewport } from '../viewport/use-markdown-preview-viewport'
 
@@ -111,9 +110,6 @@ export async function handleMarkdownPreviewLinkClick({
     worktreesByRepo,
     sourceWorktree,
     activateMarkdownLink,
-    openFile,
-    openMarkdownPreview,
-    setMarkdownViewMode,
     scrollToAnchor
   } = context
 
@@ -135,8 +131,7 @@ export async function handleMarkdownPreviewLinkClick({
     openMarkdownExternalUrl(target.toString(), {
       state: useAppStore.getState(),
       worktreeId: sourceRoutingWorktreeId,
-      sourceOwner,
-      destination: 'orca'
+      sourceOwner
     })
     return
   }
@@ -155,7 +150,8 @@ export async function handleMarkdownPreviewLinkClick({
   const lineTarget =
     classifiedFileTarget?.line !== undefined
       ? { line: classifiedFileTarget.line, column: classifiedFileTarget.column }
-      : parseMarkdownPreviewLineTarget(target.hash)
+      : null
+  const anchor = target.hash ? target.hash.slice(1) : null
 
   // Why: same-file anchors need no ownership resolution.
   if (absolutePath === filePath && target.hash && !lineTarget) {
@@ -167,6 +163,21 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
+  const isCurrent = beginLinkOpenRequest()
+  if (sourceOwner.kind === 'ssh') {
+    // Why: desktop fs:stat rejects direct ssh connectionId; route SSH links through their served runtime channel.
+    await openRemoteMarkdownPreviewLink({
+      sourceOwner,
+      sourceRoutingWorktreeId,
+      worktreeRoot,
+      absolutePath,
+      lineTarget,
+      anchor,
+      context,
+      isCurrent
+    })
+    return
+  }
   const targetWorktree = findMarkdownPreviewTargetWorktree(
     worktreesByRepo,
     absolutePath,
@@ -174,6 +185,19 @@ export async function handleMarkdownPreviewLinkClick({
     sourceOwner
   )
   if (!targetWorktree) {
+    if (sourceOwner.kind === 'runtime') {
+      await openRemoteMarkdownPreviewLink({
+        sourceOwner,
+        sourceRoutingWorktreeId,
+        worktreeRoot,
+        absolutePath,
+        lineTarget,
+        anchor,
+        context,
+        isCurrent
+      })
+      return
+    }
     if (sourceRoutingWorktreeId && worktreeRoot) {
       void activateMarkdownLink(href, {
         sourceFilePath: filePath,
@@ -204,25 +228,30 @@ export async function handleMarkdownPreviewLinkClick({
   if (relativePath === null) {
     return
   }
-  const language = detectLanguage(absolutePath)
-  const targetConnectionId = getConnectionIdForFile(targetWorktree.id, absolutePath)
-  if (targetConnectionId === undefined) {
+  const targetConnectionId =
+    sourceOwner.kind === 'runtime' ? null : getConnectionIdForFile(targetWorktree.id, absolutePath)
+  if (targetConnectionId !== null) {
     return
   }
   try {
     const stats = await statRuntimePath(
       {
-        target: requireRuntimeTargetForFileOwner(
-          useAppStore.getState(),
-          targetWorktree.id,
-          resolvedSourceRuntimeEnvironmentId
-        ),
+        target:
+          sourceOwner.kind === 'runtime'
+            ? runtimeTargetForOwnerEnvironment(sourceOwner.runtimeEnvironmentId)
+            : requireRuntimeTargetForFileOwner(
+                useAppStore.getState(),
+                targetWorktree.id,
+                resolvedSourceRuntimeEnvironmentId
+              ),
         worktreeId: targetWorktree.id,
-        worktreePath: targetWorktree.path,
-        connectionId: targetConnectionId ?? undefined
+        worktreePath: targetWorktree.path
       },
       absolutePath
     )
+    if (!isCurrent()) {
+      return
+    }
     if (stats.isDirectory) {
       toast.error(
         translate(
@@ -234,6 +263,9 @@ export async function handleMarkdownPreviewLinkClick({
       return
     }
   } catch {
+    if (!isCurrent()) {
+      return
+    }
     toast.error(
       translate('auto.components.editor.MarkdownPreview.6c043947ae', 'File not found: {{value0}}', {
         value0: relativePath
@@ -242,57 +274,13 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
-  if (lineTarget) {
-    openFile({
-      filePath: absolutePath,
-      relativePath,
-      worktreeId: targetWorktree.id,
-      runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId,
-      language,
-      mode: 'edit'
-    })
-    const openedState = useAppStore.getState()
-    const targetFileId = findMarkdownPreviewOpenedEditFileId(
-      openedState.openFiles,
-      openedState.activeFileIdByWorktree,
-      { filePath: absolutePath, worktreeId: targetWorktree.id }
-    )
-    if (language === 'markdown') {
-      setMarkdownViewMode(targetFileId, 'source')
-    }
-    // Why: wait for the tab, then keep its reveal alive after Preview teardown.
-    afterPendingEntityTabs(targetWorktree.id, targetFileId, () =>
-      scheduleEditorLineReveal(
-        useAppStore.getState,
-        absolutePath,
-        lineTarget.line,
-        lineTarget.column,
-        targetFileId
-      )
-    )
-    return
-  }
-
-  if (language === 'markdown') {
-    openMarkdownPreview(
-      {
-        filePath: absolutePath,
-        relativePath,
-        worktreeId: targetWorktree.id,
-        runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId,
-        language
-      },
-      { anchor: target.hash ? target.hash.slice(1) : null }
-    )
-    return
-  }
-
-  openFile({
-    filePath: absolutePath,
-    relativePath,
-    worktreeId: targetWorktree.id,
-    runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId,
-    language,
-    mode: 'edit'
-  })
+  openResolvedMarkdownPreviewTarget(
+    {
+      targetAbsolutePath: absolutePath,
+      targetRelativePath: relativePath,
+      targetWorktreeId: targetWorktree.id,
+      targetRuntimeEnvironmentId: resolvedSourceRuntimeEnvironmentId
+    },
+    { lineTarget, anchor, context, isCurrent }
+  )
 }

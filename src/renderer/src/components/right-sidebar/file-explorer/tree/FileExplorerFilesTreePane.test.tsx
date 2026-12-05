@@ -40,10 +40,6 @@ function renderTree(onDoubleClick = (): void => {}): void {
       displayRootPath="/repo"
       explorerView="files"
       activeFileId={null}
-      hasNameFilter={false}
-      nameFilterSource={null}
-      nameFilterFiles={{ relativePaths: [], loadError: null } as never}
-      handleExpandNameFilterDir={() => {}}
       tree={{ loadingDirPaths: new Set<string>(), rootError: null, dirCache: {} } as never}
       selection={{ selectedPaths: new Set<string>() } as never}
       paneState={

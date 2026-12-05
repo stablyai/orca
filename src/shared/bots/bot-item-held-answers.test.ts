@@ -1,9 +1,11 @@
 import { expect, it } from 'vitest'
 import type { BotItemQuestionShape } from './bot-item-ask'
+import { BOT_ITEM_LIMITS } from './bot-items'
 import {
   botItemHeldAnswer,
   botItemHeldAnswersAfterDelivery,
   botItemHeldAnswersComment,
+  botItemHeldAnswersOverLimit,
   readBotItemHeldAnswers,
   writeBotItemHeldAnswers
 } from './bot-item-held-answers'
@@ -87,4 +89,21 @@ it('clears on delivery only the lines still holding what was sent, and lines of 
       answers: [null, 'changed since']
     })
   ).toBe(writeBotItemHeldAnswers(shape, [null, null, botItemHeldAnswer('appended later')]))
+})
+
+it('measures words with nothing held as sent, not as the quoted held-answers comment', () => {
+  // Each line reads as answering a question, so beside held answers it would be quoted.
+  const words = botItemHeldAnswer(Array.from({ length: 480 }, () => 'Go ahead? → yes').join('\n'))
+  expect(words.words.length).toBeLessThanOrEqual(BOT_ITEM_LIMITS.text)
+  expect(botItemHeldAnswersComment(shape, [null, null, null], words).text.length).toBeGreaterThan(
+    BOT_ITEM_LIMITS.text
+  )
+  expect(botItemHeldAnswersOverLimit(shape, [null, null, null], words)).toBeNull()
+  const photos = Array.from({ length: 21 }, (_, index) => `/tmp/${index}.png`)
+  expect(
+    botItemHeldAnswersOverLimit(shape, [null, null, null], botItemHeldAnswer('see', photos))
+  ).toEqual({ kind: 'images', max: 20 })
+  expect(botItemHeldAnswersOverLimit(shape, [botItemHeldAnswer('all'), null, null], words)).toEqual(
+    { kind: 'text', max: BOT_ITEM_LIMITS.text }
+  )
 })

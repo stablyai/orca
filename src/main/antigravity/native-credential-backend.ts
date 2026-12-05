@@ -2,13 +2,17 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   readAntigravityMacOSCredential,
-  writeAntigravityMacOSCredential
+  readAntigravityMacOSCredentialPresence,
+  readAntigravityMacOSCredentialRevision,
+  writeAntigravityMacOSCredential,
+  type AntigravityKeychainRevision
 } from './native-macos-credentials'
 import {
   readAntigravityLinuxCredential,
   writeAntigravityLinuxCredential
 } from './native-linux-credentials'
 import type { AntigravityCredentialBackend } from './native-account-service'
+import type { AntigravityNativeCredential } from './native-credential-codec'
 import {
   createAntigravityWindowsCredentialBackend,
   getAntigravityWindowsHome
@@ -18,6 +22,7 @@ import {
   isAntigravityContainerOrWslHost,
   isAntigravityFileStorageHost
 } from './native-file-credentials'
+import { markPublishedError } from './native-file-credential-stage'
 export {
   createAntigravityFileCredentialBackend,
   isAntigravityFileStorageHost
@@ -32,12 +37,25 @@ const markerPresent = (path: string): Promise<boolean> =>
 const CONFLICT =
   'The native Antigravity credential changed during selection; refresh before retrying.'
 
-function hostKeyring() {
+function hostKeyring(): {
+  read: () => Promise<AntigravityNativeCredential | null>
+  write: (contents: string, beforeWrite?: () => void) => Promise<void>
+  /** Only where reading the secret can raise a dialog: the Linux keyring refuses when locked. */
+  revision?: () => Promise<AntigravityKeychainRevision | null>
+} {
   if (process.platform === 'darwin') {
-    return { read: readAntigravityMacOSCredential, write: writeAntigravityMacOSCredential }
+    return {
+      read: () => readAntigravityMacOSCredential(),
+      write: (contents, beforeWrite) =>
+        writeAntigravityMacOSCredential(contents, undefined, beforeWrite),
+      revision: readAntigravityMacOSCredentialRevision
+    }
   }
   if (process.platform === 'linux') {
-    return { read: readAntigravityLinuxCredential, write: writeAntigravityLinuxCredential }
+    return {
+      read: readAntigravityLinuxCredential,
+      write: (contents, beforeWrite) => writeAntigravityLinuxCredential(contents, beforeWrite)
+    }
   }
   throw new Error('Native Antigravity account switching is not supported on this host.')
 }
@@ -61,17 +79,34 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   }
   const keyring = hostKeyring()
   const marker = antigravityKeyringFallbackMarker(home)
-  async function read() {
+  async function refuseMarker() {
     if (await markerPresent(marker)) {
       throw new Error(
         'Antigravity has a keyring fallback marker; Orca cannot verify which credential store agy will use.'
       )
     }
+  }
+  async function read() {
+    await refuseMarker()
     return (await keyring.read()) ?? (await file.read())
   }
+  const { revision } = keyring
   return {
+    automaticSelection: async () =>
+      process.platform !== 'darwin' ||
+      (await readAntigravityMacOSCredentialPresence()) !== 'locked',
     read,
-    async write(contents, expected) {
+    ...(revision
+      ? {
+          async readWithoutPrompt() {
+            await refuseMarker()
+            const item = await revision()
+            // With no keychain item agy uses its token file, which reads without a prompt.
+            return item ?? { credential: await file.read() }
+          }
+        }
+      : {}),
+    async write(contents, expected, beforeWrite) {
       if ((await read())?.contents !== (expected ?? undefined)) {
         throw new Error(CONFLICT)
       }
@@ -83,12 +118,16 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
         if (native.contents !== expected) {
           throw new Error(CONFLICT)
         }
-        await keyring.write(contents)
+        await keyring.write(contents, beforeWrite)
       } else {
-        await file.write(contents, expected)
+        await file.write(contents, expected, beforeWrite)
       }
-      if ((await read())?.contents !== contents) {
-        throw new Error(CONFLICT)
+      try {
+        if ((await read())?.contents !== contents) {
+          throw new Error(CONFLICT)
+        }
+      } catch (error) {
+        throw markPublishedError(error)
       }
     }
   }

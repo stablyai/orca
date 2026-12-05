@@ -118,3 +118,15 @@ function readHeadlessTerminalGridRows(terminal: Terminal): HeadlessTerminalRow[]
   }
   return rows
 }
+
+/** Ctrl+L is safe at an empty PSReadLine prompt; PowerShell’s continuation prompt (>>) is excluded. */
+export function isHeadlessCursorOnEmptyPromptLine(terminal: Terminal): boolean {
+  const buffer = terminal.buffer.active
+  const line = buffer.getLine(buffer.baseY + buffer.cursorY)
+  if (!line) {
+    return false
+  }
+  const upToCursor = line.translateToString(true, 0, buffer.cursorX).trimEnd()
+  const fullLine = line.translateToString(true).trimEnd()
+  return fullLine === upToCursor && upToCursor.endsWith('>') && !upToCursor.endsWith('>>')
+}

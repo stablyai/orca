@@ -2,6 +2,10 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it, vi } from 'vitest'
+import {
+  ClaudeControlRequestTimeoutError,
+  createClaudeControlSurface
+} from '../sdk-transport/claude-agent-sdk-control-requests'
 import { ClaudeKeptAgentQuery } from './claude-kept-agent-query'
 
 type Line = Record<string, unknown> & { request_id?: string; request?: Record<string, unknown> }
@@ -78,6 +82,41 @@ function keptRig() {
   }, {})
   return { kept, written }
 }
+
+it('retires only the expired kept control request when replies arrive late', async () => {
+  vi.useFakeTimers()
+  const written: Line[] = []
+  const query = new ClaudeKeptAgentQuery(async (text) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the kept query's own wire lines.
+    written.push(JSON.parse(text) as Line)
+  }, {})
+  const controls = createClaudeControlSurface(query)
+  const expired = expect(
+    controls.setPermissionMode('plan', { timeoutMs: 10 })
+  ).rejects.toBeInstanceOf(ClaudeControlRequestTimeoutError)
+  const live = controls.setPermissionMode('acceptEdits', { timeoutMs: 100 })
+  try {
+    await vi.advanceTimersByTimeAsync(10)
+    await expired
+
+    const reply = (line: Line) => ({
+      type: 'control_response',
+      response: { request_id: line.request_id, subtype: 'success' }
+    })
+    expect(written).toHaveLength(2)
+    const [oldReply, liveReply] = written.map(reply)
+    const expiredStillMatched = query.answers(JSON.stringify(oldReply))
+    expect(query.observe(oldReply)).toBe(true)
+    expect(query.answers(JSON.stringify(liveReply))).toBe(true)
+    expect(query.observe(liveReply)).toBe(true)
+    await live
+    expect(expiredStillMatched).toBe(false)
+  } finally {
+    query.close()
+    await live.catch(() => {})
+    vi.useRealTimers()
+  }
+})
 
 // Each call the chat makes on a running Claude agent, made on the SDK's query and the kept query.
 const CALLS: [string, (query: ClaudeKeptAgentQuery) => Promise<unknown>][] = [

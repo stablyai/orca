@@ -138,7 +138,9 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'value-stdin': '--value-stdin          Read value payload from stdin',
   'window-id': '--window-id <id>      Target a window id from list-windows',
   'window-index': '--window-index <n>   Target a window index from list-windows',
-  element: '--element <ref>        Element ref from snapshot (e.g. e3)',
+  element:
+    '--element <ref|sel>    Element ref from snapshot (e.g. @e3), CSS selector, or xpath=//...',
+  selector: '--selector <css|xpath> CSS selector or xpath=//... (alias for --element)',
   url: '--url <url>            URL to navigate to',
   value: '--value <text>         Value to fill or select',
   input: '--input <text>         Text to type at current focus',

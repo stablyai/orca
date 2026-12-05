@@ -19,13 +19,12 @@ const dotColors = (
   >,
   string
 > => ({
-  done: '#10b981',
+  done: colors.agentDone,
   interrupted: colors.textMuted,
   failed: AGENT_FAILURE_COLOR,
   unconfirmed: colors.statusAmber,
   idle: 'rgba(115,115,115,0.4)'
 })
-export const AGENT_WORKING_COLOR = '#eab308'
 /** The dot's box, so rows can line text up past it. */
 export const AGENT_STATE_DOT_SIZE = 10
 
@@ -82,7 +81,7 @@ export function AgentStateDot({
   if (state === 'working') {
     return (
       <View style={styles.wrapper}>
-        <WorkingRing color={AGENT_WORKING_COLOR} style={styles.spinner} />
+        <WorkingRing color={colors.agentWorking} style={styles.spinner} />
       </View>
     )
   }
@@ -99,7 +98,7 @@ export function AgentStateDot({
             : t('components.agentStateDot.monitoring', 'Monitoring background tasks')
         }
       >
-        <Activity size={10} color={AGENT_WORKING_COLOR} />
+        <Activity size={10} color={colors.agentWorking} />
       </View>
     )
   }

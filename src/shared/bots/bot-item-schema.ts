@@ -11,6 +11,7 @@ import {
   BOT_ITEM_STATUSES,
   type BotItem,
   type BotItemActor,
+  type BotItemAssignee,
   type BotItemChatKind,
   type BotItemEvent,
   type BotItemEventKind,
@@ -43,8 +44,10 @@ const EVENT_KINDS = hostUnionArms<BotItemEventKind>({
   status: true,
   commented: true,
   linked: true,
+  reassigned: true,
   snoozed: true,
-  unsnoozed: true
+  unsnoozed: true,
+  wait_ended: true
 })
 
 const PR_STATES = hostUnionArms<Extract<BotItemPullRequest, { shown: true }>['state']>({
@@ -83,6 +86,8 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
       title: z.string().nullable(),
       // A newer worker state reads as unknown: never claimed as finished.
       state: openEnum(WORKER_STATES, 'unknown'),
+      // Optional and salvaged so an older or newer host cannot drop dispatch rows.
+      agent: salvagedOptional('agent', z.string()),
       host: z.string().nullable(),
       startedAt: z.number().nullable(),
       settledAt: z.number().nullable(),
@@ -104,7 +109,13 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
       kind: z.literal('automation'),
       ref: z.string(),
       name: z.string().nullable(),
-      active: z.boolean()
+      active: z.boolean(),
+      on: salvagedOptional(
+        'on',
+        z.array(
+          z.looseObject({ source: z.string(), event: z.string(), subject: z.string().optional() })
+        )
+      )
     })
   ])
 )
@@ -112,7 +123,11 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
 const actorSchema: z.ZodType<BotItemActor, unknown> = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.looseObject({ kind: z.literal('bot'), botId: z.string(), chatId: z.string() }),
-    z.looseObject({ kind: z.literal('owner'), device: salvagedOptional('device', z.string()) }),
+    z.looseObject({
+      kind: z.literal('owner'),
+      device: salvagedOptional('device', z.string()),
+      person: salvagedOptional('person', z.looseObject({ accountId: z.string(), name: z.string() }))
+    }),
     z.looseObject({ kind: z.literal('orca'), why: z.string() })
   ])
 )
@@ -132,6 +147,13 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
     uid: z.string(),
     number: z.number(),
     owner: z.looseObject({ botId: z.string(), name: z.string().nullable() }),
+    assignee: salvagedOptional(
+      'assignee',
+      z.discriminatedUnion('kind', [
+        z.looseObject({ kind: z.literal('bot'), botId: z.string(), name: z.string().nullable() }),
+        z.looseObject({ kind: z.literal('owner') })
+      ])
+    ),
     title: z.string(),
     description: z.string().nullable(),
     doneMeans: z.string().nullable(),
@@ -144,6 +166,10 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
     madeBy: z
       .looseObject({ botId: z.string(), name: z.string().nullable(), chatId: z.string() })
       .nullable(),
+    people: salvagedOptional(
+      'people',
+      z.array(z.looseObject({ accountId: z.string(), name: z.string() }))
+    ),
     question: z.looseObject({ eventId: z.string(), text: z.string() }).nullable(),
     closeNote: z.string().nullable(),
     // Hosts before Waiting send none.
@@ -193,3 +219,22 @@ export const BotItemShowReadSchema: z.ZodType<BotItemShowRead, unknown> = lazyZo
     earlierCursor: salvagedOptional('earlierCursor', z.string())
   })
 )
+
+export function botItemEventAssignee(v: unknown): BotItemAssignee | null {
+  if (!v || typeof v !== 'object' || !('kind' in v)) {
+    return null
+  }
+  const id = 'botId' in v && typeof v.botId === 'string' ? v.botId : ''
+  const name = 'name' in v && typeof v.name === 'string' && v.name.trim() ? v.name : null
+  return v.kind === 'owner'
+    ? { kind: 'owner' }
+    : v.kind === 'bot'
+      ? { kind: 'bot', botId: id, name }
+      : null
+}
+
+export function isSameBotItemActorAssignee(a: BotItemActor, b: BotItemAssignee | null): boolean {
+  return a.kind === 'owner'
+    ? b?.kind === 'owner'
+    : a.kind === 'bot' && b?.kind === 'bot' && b.botId === a.botId
+}

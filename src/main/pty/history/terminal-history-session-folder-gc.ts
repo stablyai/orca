@@ -6,7 +6,7 @@ import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { parsePtySessionId } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
-import { isTerminalHistorySessionDirRecoveryProtected } from '../../daemon/history/storage/terminal-history-recovery-quarantine'
+import { isTerminalHistorySessionDirRecoveryProtectedAsync } from '../../daemon/history/storage/terminal-history-recovery-quarantine'
 
 export type SessionFolderGcOwners = {
   /** Repos only this machine hosts; only their worktrees can be proven gone by a local stat. */
@@ -52,7 +52,7 @@ export async function isSessionFolderOfGoneWorktree(
   if (
     scan.liveWorktreeIds.has(owner.worktreeId) ||
     scan.liveSessionIds.has(owner.sessionId) ||
-    isTerminalHistorySessionDirRecoveryProtected(entryPath)
+    (await isTerminalHistorySessionDirRecoveryProtectedAsync(entryPath))
   ) {
     return false
   }

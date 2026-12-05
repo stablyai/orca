@@ -199,6 +199,18 @@ function assertMobileWebBundleBuilt(bundleDir = MOBILE_WEB_BUNDLE_DIR) {
   const manifest = parseManifest(bundleDir)
   assertNoUnlistedFiles(bundleDir, manifest)
   for (const asset of servedFiles(manifest)) {
+    // Assets with a brotli copy may omit the duplicate uncompressed file on disk (verified below).
+    if (asset.brotliByteLength !== undefined && asset.path !== ENTRYPOINT) {
+      const assetPath = join(bundleDir, asset.path)
+      try {
+        statSync(assetPath)
+      } catch (error) {
+        if (error && error.code === 'ENOENT') {
+          continue
+        }
+        throw error
+      }
+    }
     const assetPath = join(bundleDir, asset.path)
     const size = statSize(bundleDir, asset.path)
     if (size !== asset.byteLength) {
@@ -223,6 +235,11 @@ function assertMobileWebBundleBuilt(bundleDir = MOBILE_WEB_BUNDLE_DIR) {
       )
     }
     const inflated = brotliDecompressSync(readFileSync(join(bundleDir, path)))
+    if (inflated.byteLength !== asset.byteLength) {
+      throw failure(
+        `${path} inflates to ${String(inflated.byteLength)} bytes, manifest says ${String(asset.byteLength)}. ${REMEDY}`
+      )
+    }
     if (createHash('sha256').update(inflated).digest('hex') !== asset.sha256) {
       throw failure(`${path} does not inflate to ${asset.path}. ${REMEDY}`)
     }

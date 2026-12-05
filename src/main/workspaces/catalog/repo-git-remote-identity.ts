@@ -8,6 +8,7 @@ import {
   type GitRemoteIdentity
 } from '../../../shared/git/remotes/git-remote-identity'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
 
 // Bound probes on hung network mounts or WSL; timeouts remain unavailable and retry later.
@@ -41,14 +42,20 @@ export async function runGitProbeOnHost(
   if (resolveGitRouteForHost(executionHostId).kind !== 'local') {
     return null
   }
-  return gitExecFileAsync(args, {
-    cwd: repoPath,
-    timeout: options.timeoutMs ?? LOCAL_PROBE_TIMEOUT_MS,
-    signal: options.signal,
-    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-    ...(options.hostGit ? { hostGit: options.hostGit } : {}),
-    ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
-  })
+  return withRepositoryGitCause(
+    repoPath,
+    options,
+    { family: 'catalog', reason: 'remote-probe', cache: 'uncached' },
+    () =>
+      gitExecFileAsync(args, {
+        cwd: repoPath,
+        timeout: options.timeoutMs ?? LOCAL_PROBE_TIMEOUT_MS,
+        signal: options.signal,
+        ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
+        ...(options.hostGit ? { hostGit: options.hostGit } : {}),
+        ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
+      })
+  )
 }
 
 export async function probeGitRemoteIdentity(

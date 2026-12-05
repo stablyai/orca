@@ -1,10 +1,10 @@
 import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
-import { Text, View } from 'react-native'
+import { Alert, Text, View } from 'react-native'
 import { FileText } from 'lucide-react-native'
 import type { MobileFilePreviewResult } from './mobile-file-preview-response'
 import { MobileFileMarkdownPreview } from '../markdown/MobileFileMarkdownPreview'
-import type { MarkdownPreviewMode } from '../markdown/MobileMarkdownPreviewModeBar'
+import type { MobilePreviewMode } from './documents/MobilePreviewSourceTabs'
 import { MobileFilePreviewEditableSource } from './MobileFilePreviewEditableSource'
 import { MobileFilePreviewSourceText } from './MobileFilePreviewSourceText'
 import type { MobileFilePreviewLineColumn } from './mobile-file-preview-line-column'
@@ -19,6 +19,10 @@ import {
 } from '../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useCallback } from 'react'
+import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
+import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
+import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
 
 type Props = {
   preview: MobileFilePreviewResult
@@ -27,21 +31,35 @@ type Props = {
   relativePath: string
   title: string
   editable: boolean
-  /** Picked in the nav bar's Preview / Source switch. */
-  markdownMode: MarkdownPreviewMode
+  /** Picked in the nav bar's Preview / Source switch (Markdown, HTML, SVG). */
+  previewMode: MobilePreviewMode
   draftContent: string
   saveError: string
   lineColumn: MobileFilePreviewLineColumn | null
   onDraftChange: (content: string) => void
   onImageError: () => void
-  onOpenFile?: (pathText: string) => void
+  /** The route a Markdown file link resolves against; null where links can't open files. */
+  linkParams: MobileFilePreviewRouteParams | null
   /** Null where the only retry is a re-dial this document cannot make. */
   onRetry: (() => void) | null
 }
 
-export function MobileFilePreviewBody({ preview, ...options }: Props) {
+export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
+  const router = useWorkspaceRouteHandoff()
+  const onOpenFileFailed = useCallback(
+    (message: string) => {
+      Alert.alert(t('files.filePreviewScreen.openFailed', 'Unable to open file'), message)
+    },
+    [t]
+  )
+  const openFile = useMobileMarkdownFileLinkOpener({
+    client: options.client,
+    linkParams,
+    pushPreviewRoute: router.push,
+    onOpenFailed: onOpenFileFailed
+  })
   if (preview.status === 'loading') {
     return <MobileStateView loading title={preview.message} />
   }
@@ -85,7 +103,7 @@ export function MobileFilePreviewBody({ preview, ...options }: Props) {
       <EditablePreviewSource {...options} />
     ) : (
       <MobileFileMarkdownPreview
-        mode={options.markdownMode}
+        mode={options.previewMode}
         relativePath={options.relativePath}
         client={options.client}
         worktreeId={options.worktreeId}
@@ -93,7 +111,7 @@ export function MobileFilePreviewBody({ preview, ...options }: Props) {
         truncated={preview.truncated}
         byteLength={preview.byteLength}
         initialLine={options.lineColumn?.line}
-        onOpenFile={options.onOpenFile}
+        onOpenFile={openFile}
       />
     )
   }
@@ -120,13 +138,14 @@ export function MobileFilePreviewBody({ preview, ...options }: Props) {
       <MobileSvgPreview
         markup={content}
         title={options.title}
+        mode={options.previewMode}
         notice={notice}
         renderSource={renderSource}
       />
     ) : (
       <MobileHtmlPreview
         html={content}
-        initialMode={options.lineColumn?.line ? 'source' : 'preview'}
+        mode={options.previewMode}
         notice={notice}
         renderSource={renderSource}
       />

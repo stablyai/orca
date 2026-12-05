@@ -1,8 +1,10 @@
 // Agents that cannot load Orca's visuals skill learn of it from their standing instructions.
 
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { nativeChatVisualsSection } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
-import type { NativeChatVisualsSkillLocation } from '../../native-chat/conversation-files/native-chat-visuals-skill-location'
+import {
+  nativeChatVisualsSection,
+  type NativeChatVisualsLaunch
+} from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { acpLaunchInstructions, type AcpInstructionsLaunch } from './acp-instructions'
 
@@ -11,24 +13,69 @@ export function visualsByInstructions(spec: AcpLaunchSpec): boolean {
   return spec.instructions !== undefined && !spec.instructionsInWorkspace
 }
 
+export type AcpInstructionsLaunchFields = Pick<
+  AcpInstructionsLaunch,
+  | 'sessionMeta'
+  | 'resumeSessionMeta'
+  | 'takesSessionMeta'
+  | 'sessionMetaOptional'
+  | 'aroundSessionOpen'
+  | 'release'
+>
+
+/** Picks the optional launch fields carried from delivered instructions onto AcpStructuredLaunch. */
+export function acpInstructionsLaunchFields(
+  instructions: AcpInstructionsLaunch | null
+): AcpInstructionsLaunchFields {
+  if (!instructions) {
+    return {}
+  }
+  return {
+    ...(instructions.sessionMeta
+      ? {
+          sessionMeta: instructions.sessionMeta,
+          takesSessionMeta: instructions.takesSessionMeta,
+          ...(instructions.resumeSessionMeta
+            ? { resumeSessionMeta: instructions.resumeSessionMeta }
+            : {}),
+          ...(instructions.sessionMetaOptional ? { sessionMetaOptional: true as const } : {})
+        }
+      : {}),
+    ...(instructions.aroundSessionOpen
+      ? { aroundSessionOpen: instructions.aroundSessionOpen }
+      : {}),
+    ...(instructions.release ? { release: instructions.release } : {})
+  }
+}
+
 /** Adds the visuals section for an unloaded skill; visuals never stop a chat that would start without them. */
 export async function acpInstructionsWithVisuals(
   spec: AcpLaunchSpec,
   deps: { dataDirectory: string; logger?: StructuredAgentSessionLogger },
   input: Parameters<typeof acpLaunchInstructions>[2],
-  unloadedSkill: NativeChatVisualsSkillLocation | null
+  unloadedVisuals: NativeChatVisualsLaunch | null
 ): Promise<{ launch: AcpInstructionsLaunch | null; visuals: boolean }> {
-  if (unloadedSkill && visualsByInstructions(spec)) {
-    const section = nativeChatVisualsSection(unloadedSkill)
+  if (unloadedVisuals && visualsByInstructions(spec)) {
+    const section = nativeChatVisualsSection(
+      unloadedVisuals.skill,
+      spec.sharedServer ? unloadedVisuals.folder : undefined
+    )
+    const resumeSessionMeta = spec.sharedServer
+      ? spec.instructions?.resumeVisualsMeta?.(unloadedVisuals.folder)
+      : undefined
     try {
       const launch = await acpLaunchInstructions(spec, deps.dataDirectory, {
         ...input,
         text: input.text ? `${input.text}\n\n${section}` : section
       })
-      return {
-        launch: launch && !input.text ? { ...launch, sessionMetaOptional: true } : launch,
-        visuals: true
-      }
+      const withMeta = launch
+        ? {
+            ...launch,
+            ...(!input.text ? { sessionMetaOptional: true as const } : {}),
+            ...(resumeSessionMeta ? { resumeSessionMeta } : {})
+          }
+        : null
+      return { launch: withMeta, visuals: true }
     } catch (error) {
       deps.logger?.warn(
         `${spec.agent} cannot take the visuals instructions; the chat has no visuals`,
