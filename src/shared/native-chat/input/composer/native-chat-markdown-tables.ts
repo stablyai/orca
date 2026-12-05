@@ -1,4 +1,5 @@
 import {
+  columns,
   fencedLineStarts,
   leadingSpace,
   lineAt,
@@ -46,9 +47,14 @@ function isDelimiterFor(header: string, row: string): boolean {
   return isDelimiterRow(row) && splitTableCells(header).length === splitTableCells(row).length
 }
 
-function canBeRow(line: string): boolean {
+/** Whether the line could be a header or a row: not blank, another block, or indented code. */
+export function canBeRow(line: string): boolean {
   return (
-    line.trim() !== '' && !OTHER_BLOCK.test(line) && !parseListItem(line) && !openingFence(line)
+    line.trim() !== '' &&
+    columns(leadingSpace(line)) < 4 &&
+    !OTHER_BLOCK.test(line) &&
+    !parseListItem(line) &&
+    !openingFence(line)
   )
 }
 
@@ -78,8 +84,7 @@ export function tableLineBreak(text: string, caret: number) {
   const block = [...above, line.text]
   const delimiter = block.findIndex((row, at) => at > 0 && isDelimiterFor(block[at - 1], row))
   const indent = leadingSpace(line.text)
-  const emptyRow = (columns: number): string =>
-    indent + renderTableRow(Array<string>(columns).fill(''))
+  const emptyRow = (count: number): string => indent + renderTableRow(Array<string>(count).fill(''))
   let rows: string[]
   if (delimiter !== -1) {
     rows = [emptyRow(splitTableCells(block[delimiter - 1]).length)]
@@ -88,10 +93,10 @@ export function tableLineBreak(text: string, caret: number) {
     if (!OUTER_ROW.test(line.text) || isDelimiterFor(line.text, below)) {
       return null
     }
-    const columns = splitTableCells(line.text).length
+    const count = splitTableCells(line.text).length
     const headed = OUTER_ROW.test(above.at(-1) ?? '') || isDelimiterRow(line.text)
-    const separator = indent + renderTableRow(Array<string>(columns).fill('---'))
-    rows = headed ? [emptyRow(columns)] : [separator, emptyRow(columns)]
+    const separator = indent + renderTableRow(Array<string>(count).fill('---'))
+    rows = headed ? [emptyRow(count)] : [separator, emptyRow(count)]
   }
   const insert = `\n${rows.join('\n')}`
   // The caret goes after the last row's "| ".

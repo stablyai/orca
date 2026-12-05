@@ -18,6 +18,7 @@ const LINE_PREFIX: Record<LinePrefixCommand, RegExp> = {
 
 const ANY_LINE_PREFIX = /^(\s*)(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] |> )/
 const NUMBERED_ITEM = /^[ \t]*(\d{1,9})[.)] /
+const NEST_MARKER = /^(?:[-*+]|\d{1,9}[.)]) +/
 
 const LINE_MARKERS: Record<Exclude<LinePrefixCommand, 'numberedList'>, string> = {
   bulletList: '- ',
@@ -85,23 +86,84 @@ function numberer(above: readonly string[]): (indent: number) => string {
   }
 }
 
-function toggleLinePrefix(
-  command: LinePrefixCommand,
-  lines: string[],
-  above: readonly string[]
-): string[] {
-  const pattern = LINE_PREFIX[command]
-  if (lines.every((line) => pattern.test(line))) {
-    return lines.map((line) => line.replace(pattern, '$1'))
+type Level = { indent: number; content: number | null; movedContent: number }
+
+/** Moves each nested line with the item above it, so a wider or narrower marker keeps the nesting. */
+function nester() {
+  const levels: Level[] = []
+  return {
+    top: (): number | undefined => levels[0]?.indent,
+    indent(from: number): number {
+      while (levels.length > 0 && levels.at(-1)!.indent >= from) {
+        levels.pop()
+      }
+      const parent = levels.at(-1)
+      if (!parent) {
+        return from
+      }
+      const shift = parent.content === null ? 0 : parent.movedContent - parent.content
+      return Math.max(parent.movedContent, from + shift)
+    },
+    push(level: Level): void {
+      levels.push(level)
+    }
   }
+}
+
+/** The column the text of the line's list marker starts at, or null without one. */
+function contentColumn(line: string, indent: number): number | null {
+  const marker = NEST_MARKER.exec(line.slice(indent))
+  return marker ? indent + marker[0].length : null
+}
+
+/** The new lines for the selection, then for the unselected lines nested under it that must move. */
+function addLinePrefix(
+  command: LinePrefixCommand,
+  lines: readonly string[],
+  above: readonly string[],
+  below: readonly string[]
+): { selected: string[]; moved: string[] } {
   const number = numberer(above)
-  return lines.map((line) => {
+  const nest = nester()
+  const selected = lines.map((line) => {
     const prefix = ANY_LINE_PREFIX.exec(line)
     const indent = prefix ? prefix[1] : /^\s*/.exec(line)![0]
     const rest = line.slice(prefix ? prefix[0].length : indent.length)
+    if (command === 'quote') {
+      return `${indent}${LINE_MARKERS.quote}${rest}`
+    }
     const marker = command === 'numberedList' ? number(indent.length) : LINE_MARKERS[command]
-    return `${indent}${marker}${rest}`
+    const moved = nest.indent(indent.length)
+    // A task's checkbox is its text; only the bullet sets where nested items go.
+    const width = command === 'numberedList' ? marker.length : LINE_MARKERS.bulletList.length
+    nest.push({
+      indent: indent.length,
+      content: contentColumn(line, indent.length),
+      movedContent: moved + width
+    })
+    return `${' '.repeat(moved)}${marker}${rest}`
   })
+  const moved: string[] = []
+  let changed = 0
+  for (const line of below) {
+    const indent = line.length - line.trimStart().length
+    const root = nest.top()
+    if (line.trim() !== '' && (root === undefined || indent <= root)) {
+      break
+    }
+    if (line.trim() === '') {
+      moved.push(line)
+      continue
+    }
+    const to = nest.indent(indent)
+    const content = contentColumn(line, indent)
+    if (content !== null) {
+      nest.push({ indent, content, movedContent: to + content - indent })
+    }
+    moved.push(`${' '.repeat(to)}${line.slice(indent)}`)
+    changed = to === indent ? changed : moved.length
+  }
+  return { selected, moved: moved.slice(0, changed) }
 }
 
 /** Adds the list or quote marker to the selected lines, or removes it when all of them have it. */
@@ -111,9 +173,22 @@ export function linePrefixEdit(
   end: number,
   command: LinePrefixCommand
 ): MarkdownFormatEdit {
-  const above = text
-    .slice(0, lineBlock(text, start, end).start)
-    .split('\n')
-    .slice(0, -1)
-  return transformLines(text, start, end, (lines) => toggleLinePrefix(command, lines, above))
+  const block = lineBlock(text, start, end)
+  const pattern = LINE_PREFIX[command]
+  if (block.lines.every((line) => pattern.test(line))) {
+    return transformLines(text, start, end, (lines) =>
+      lines.map((line) => line.replace(pattern, '$1'))
+    )
+  }
+  const above = text.slice(0, block.start).split('\n').slice(0, -1)
+  const below = block.end < text.length ? text.slice(block.end + 1).split('\n') : []
+  const { selected, moved } = addLinePrefix(command, block.lines, above, below)
+  const replaced = below.slice(0, moved.length).reduce((sum, line) => sum + line.length + 1, 0)
+  return edit(
+    block.start,
+    block.end + replaced,
+    [...selected, ...moved].join('\n'),
+    block.start,
+    block.start + selected.join('\n').length
+  )
 }

@@ -1,7 +1,9 @@
 import {
+  canBeRow,
   renderTableRow,
   splitTableCells
 } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-tables'
+import { fencedLineStarts } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
 import type { MarkdownFormatEdit } from './native-chat-markdown-format'
 
 export type TableOperation =
@@ -19,8 +21,9 @@ type RowPlan = { lines: string[]; caretLine: number }
 
 const SEPARATOR_CELL = /^:?-+:?$/
 
+// A heading, list item or code line with a pipe in it is its own block, not a row.
 function isTableLine(line: string | undefined): boolean {
-  return line !== undefined && line.includes('|') && line.trim() !== ''
+  return line !== undefined && line.includes('|') && canBeRow(line)
 }
 
 function isSeparatorLine(line: string): boolean {
@@ -125,12 +128,11 @@ function planColumnDelete(
   if (columns <= 1) {
     return null
   }
-  const next = lines.map((line) => {
-    const cells = splitTableCells(line)
-    return renderTableRow(
-      cells.filter((_, index) => index !== Math.min(caretCell, cells.length - 1))
-    )
-  })
+  const column = Math.min(caretCell, columns - 1)
+  // A row too short to reach the column keeps every cell it has.
+  const next = lines.map((line) =>
+    renderTableRow(splitTableCells(line).filter((_, index) => index !== column))
+  )
   return { lines: next, caretLine }
 }
 
@@ -173,7 +175,12 @@ export function tableEdit(
 ): MarkdownFormatEdit | null {
   const lines = text.split('\n')
   const caretLine = text.slice(0, caretOffset).split('\n').length - 1
-  const table = tableAt(lines, caretLine)
+  // Pipes inside a fence are code, so they are blanked before the table is looked for.
+  const code = fencedLineStarts(text)
+  const table = tableAt(
+    lines.map((line, index) => (code.has(lineOffset(lines, index)) ? '' : line)),
+    caretLine
+  )
   if (table === null) {
     return null
   }

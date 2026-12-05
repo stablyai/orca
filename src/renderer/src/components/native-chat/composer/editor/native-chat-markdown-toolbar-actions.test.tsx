@@ -1,0 +1,39 @@
+// @vitest-environment happy-dom
+import { createRef } from 'react'
+import { act, cleanup, render } from '@testing-library/react'
+import { afterEach, expect, it } from 'vitest'
+import { readNativeChatDraftDocument } from '../../drafts/native-chat-draft-views'
+import type { NativeChatComposerInput } from './native-chat-composer-input'
+import { applyMarkdownCommand } from './native-chat-markdown-toolbar-actions'
+import { promptSkillRefs } from './native-chat-prompt-document'
+import { NativeChatPromptEditor } from './NativeChatPromptEditor'
+
+afterEach(cleanup)
+
+const noop = (): void => {}
+const SCOPE = 'markdown-toolbar-pill'
+
+it('keeps a picked skill and its path when formatting the line around it', () => {
+  const inputRef = createRef<NativeChatComposerInput>()
+  render(
+    <NativeChatPromptEditor
+      scopeKey={SCOPE}
+      inputRef={inputRef}
+      initialValue=""
+      disabled={false}
+      placeholder="Message"
+      onChange={noop}
+      onSelect={noop}
+    />
+  )
+  const input = inputRef.current!
+  act(() => input.insertSkill!(0, 0, '/review', '/skills/review/SKILL.md'))
+  act(() => applyMarkdownCommand(input, 'bulletList'))
+  act(() => input.setSelectionRange(2, input.value.length - 1))
+  act(() => applyMarkdownCommand(input, 'bold'))
+
+  expect(input.value).toBe('- **/review** ')
+  expect(promptSkillRefs(readNativeChatDraftDocument(SCOPE, input.value))).toEqual([
+    { name: 'review', path: '/skills/review/SKILL.md' }
+  ])
+})

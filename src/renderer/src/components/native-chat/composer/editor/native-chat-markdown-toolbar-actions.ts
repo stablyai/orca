@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
 import { markdownKeyEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
+import { markdownTextEdit } from './native-chat-markdown-edit-changes'
 import {
   markdownFormatEdit,
   type MarkdownFormatCommand,
@@ -12,16 +13,14 @@ export function applyMarkdownPlan(
   input: NativeChatComposerInput | null,
   plan: (text: string, start: number, end: number) => MarkdownFormatEdit
 ): void {
-  if (!input || input.disabled || !input.insertText) {
+  if (!input || input.disabled || !input.applyTextEdit) {
     return
   }
-  const edit = plan(input.value, input.selectionStart, input.selectionEnd)
+  const { value, selectionStart, selectionEnd } = input
+  const edit = plan(value, selectionStart, selectionEnd)
   input.focus()
-  if (edit.from !== edit.to || edit.insert !== '') {
-    input.setSelectionRange(edit.from, edit.to)
-    input.insertText(edit.insert)
-  }
-  input.setSelectionRange(edit.selectionStart, edit.selectionEnd)
+  // Rewriting the whole range would turn the pills in it back into plain text.
+  input.applyTextEdit(markdownTextEdit(value, edit))
 }
 
 export function applyMarkdownCommand(

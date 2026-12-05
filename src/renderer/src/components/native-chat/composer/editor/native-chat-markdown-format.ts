@@ -1,4 +1,5 @@
 import { renderTableRow } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-tables'
+import { clearInline, wrapEdit } from './native-chat-markdown-inline'
 import { tableEdit, type TableOperation } from './native-chat-markdown-table-edits'
 import {
   edit,
@@ -36,15 +37,7 @@ export type MarkdownFormatCommand =
   | 'tableDelete'
   | 'clearFormatting'
 
-type WrapCommand = 'bold' | 'italic' | 'strike' | 'inlineCode'
 type TableCommand = Extract<MarkdownFormatCommand, `table${string}`>
-
-const WRAP_MARKERS: Record<WrapCommand, string> = {
-  bold: '**',
-  italic: '*',
-  strike: '~~',
-  inlineCode: '`'
-}
 
 const TABLE_OPERATIONS: Record<TableCommand, TableOperation> = {
   tableInsertRowAbove: 'insertRowAbove',
@@ -57,60 +50,8 @@ const TABLE_OPERATIONS: Record<TableCommand, TableOperation> = {
 }
 
 const HEADING_MARKER = /^#{1,6} /
-const LINK = /\[([^\]]*)\]\([^)]*\)/g
-const PAIRED_MARKER = /(\*\*|~~|`)(.+?)\1/g
-const ITALIC = /\*(.+?)\*/g
 const TABLE_LABEL = 'Column'
 const LINK_TARGET = 'https://'
-
-function runEnding(text: string, char: string): number {
-  let count = 0
-  for (let i = text.length - 1; i >= 0 && text[i] === char; i--) {
-    count++
-  }
-  return count
-}
-
-function runStarting(text: string, char: string): number {
-  let count = 0
-  while (count < text.length && text[count] === char) {
-    count++
-  }
-  return count
-}
-
-// A marker run must be exactly the marker's length, so "*" inside "**" is not italic.
-function toggleWrap(text: string, start: number, end: number, marker: string): MarkdownFormatEdit {
-  const selected = text.slice(start, end)
-  const char = marker[0]
-  const wrapped =
-    runEnding(text.slice(0, start), char) === marker.length &&
-    runStarting(text.slice(end), char) === marker.length
-  if (wrapped) {
-    return edit(
-      start - marker.length,
-      end + marker.length,
-      selected,
-      start - marker.length,
-      end - marker.length
-    )
-  }
-  if (
-    selected.length >= marker.length * 2 &&
-    selected.startsWith(marker) &&
-    selected.endsWith(marker)
-  ) {
-    const inner = selected.slice(marker.length, selected.length - marker.length)
-    return edit(start, end, inner, start, start + inner.length)
-  }
-  return edit(
-    start,
-    end,
-    `${marker}${selected}${marker}`,
-    start + marker.length,
-    end + marker.length
-  )
-}
 
 /** Sets the heading level of each selected line; level 0 is a paragraph. Repeating a level removes it. */
 function headingEdit(text: string, start: number, end: number, level: number): MarkdownFormatEdit {
@@ -168,11 +109,10 @@ export function markdownTableInsert(
   ]
   const start = Math.min(selectionStart, selectionEnd)
   const end = Math.max(selectionStart, selectionEnd)
-  return insertBlock(text, start, end, `${lines.join('\n')}\n`, 2, header[0].length)
-}
-
-function clearInline(text: string): string {
-  return text.replace(LINK, '$1').replace(PAIRED_MARKER, '$2').replace(ITALIC, '$1')
+  const after = text.slice(end)
+  // A blank line after it, or the text there would join the table as a row.
+  const gap = after === '' || after.startsWith('\n') ? '\n' : '\n\n'
+  return insertBlock(text, start, end, `${lines.join('\n')}${gap}`, 2, header[0].length)
 }
 
 function insertBlock(
@@ -228,7 +168,7 @@ export function markdownFormatEdit(
     case 'italic':
     case 'strike':
     case 'inlineCode':
-      return toggleWrap(text, start, end, WRAP_MARKERS[command])
+      return wrapEdit(text, start, end, command)
     case 'heading1':
       return headingEdit(text, start, end, 1)
     case 'heading2':

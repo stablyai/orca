@@ -53,7 +53,37 @@ describe('markdown formatting round trips', () => {
   it('numbers each nesting level from 1, and a level that returns carries on', () => {
     const text = 'a\n  b\n    c\n  d\ne\n  f'
     const edit = markdownFormatEdit(text, 0, text.length, 'numberedList')
-    expect(applyEdit(text, edit)).toBe('1. a\n  1. b\n    1. c\n  2. d\n2. e\n  1. f')
+    expect(applyEdit(text, edit)).toBe('1. a\n   1. b\n      1. c\n   2. d\n2. e\n   1. f')
+  })
+
+  it('keeps nested items nested when the marker gets wider or narrower', () => {
+    const list = '- a\n  - b\n- c'
+    const run = (text: string, end: number, command: 'numberedList' | 'bulletList') =>
+      applyEdit(text, markdownFormatEdit(text, 0, end, command))
+    expect(run(list, list.length, 'numberedList')).toBe('1. a\n   1. b\n2. c')
+    expect(run('1. a\n   1. b', 12, 'bulletList')).toBe('- a\n  - b')
+    expect(run(list, 3, 'numberedList')).toBe('1. a\n   - b\n- c')
+  })
+
+  it('keeps the characters a command must not read as its own', () => {
+    const run = (text: string, command: 'clearFormatting' | 'italic' | 'inlineCode' | 'bold') =>
+      applyEdit(text, markdownFormatEdit(text, 0, text.length, command))
+    expect(run('`a*b*c` and **d** 2 * 3 * 4', 'clearFormatting')).toBe('a\\*b\\*c and d 2 * 3 * 4')
+    expect(run('**hi**', 'italic')).toBe('***hi***')
+    expect(run('a`b', 'inlineCode')).toBe('``a`b``')
+    expect(run('foo\n\n- bar', 'bold')).toBe('**foo**\n\n- **bar**')
+  })
+
+  it('leaves the blocks and cells around a table alone', () => {
+    const headed = '| a | b |\n| --- | --- |\n# keep | this'
+    expect(applyEdit(headed, markdownFormatEdit(headed, 2, 2, 'tableDelete'))).toBe('# keep | this')
+    const short = '| a | b |\n| --- | --- |\n| x |'
+    expect(applyEdit(short, markdownFormatEdit(short, 6, 6, 'tableDeleteColumn'))).toBe(
+      '| a |\n| --- |\n| x |'
+    )
+    expect(applyEdit('tail', markdownTableInsert('tail', 0, 0, 1, 1))).toBe(
+      '| Column 1 |\n| --- |\n\ntail'
+    )
   })
 
   it('carries a list on from the numbered item above at the same level', () => {
