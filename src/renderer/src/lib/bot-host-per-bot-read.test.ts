@@ -133,3 +133,21 @@ it('a value read before nothing listened is not current after listening resumes'
   expect(read.peek(bot)).toEqual({ value: 'three' })
   again.unmount()
 })
+
+it('never reads a skipped host, on listening or on its notices', async () => {
+  host.pending.length = 0
+  const read = createBotHostPerBotRead<string, { values: Record<string, string> }>({
+    method: 'test.values',
+    kinds: ['chats'],
+    pick: (reply) => reply.values,
+    same: (a, b) => a === b,
+    skipHost: (hostId) => hostId === 'local'
+  })
+  const row = renderHook(() => read.useValue(bot))
+  act(() => emitBotsChangedWindowEvent('local'))
+  await act(async () => {})
+
+  expect(host.pending).toHaveLength(0)
+  expect(row.result.current).toBeUndefined()
+  row.unmount()
+})

@@ -10,6 +10,10 @@ import { translate } from '@/i18n/i18n'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { createBotHostUnseenCounts } from '@/lib/bot-host-per-bot-read'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import {
+  isSharedBotHost,
+  useSharedBotHosts
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { createBotHostRead, useBotHostRead } from './use-bot-host-read'
 
 export type LookAroundStatus = { setting: BotLookAround; upNext: UpNextState }
@@ -26,12 +30,19 @@ const MAX_TIMER_MS = 2 ** 31 - 1
 /** How soon to look again at a slot that's due, to see it start. */
 const DUE_RECHECK_MS = 60_000
 
+/** Look around is the owner's: a teammate's agent's host refuses it, so it is never asked. */
+function useOwnedBot(bot: Bot | null): Bot | null {
+  useSharedBotHosts()
+  return bot && !isSharedBotHost(bot.hostId) ? bot : null
+}
+
 export function useLookAroundStatus(bot: Bot | null): LookAroundStatus | null {
-  const status = useBotHostRead(statusRead, bot)
+  const owned = useOwnedBot(bot)
+  const status = useBotHostRead(statusRead, owned)
   const nextAt = status?.upNext.nextAt
   const due = status?.upNext.dueNow === true
-  const hostId = bot?.hostId
-  const botId = bot?.id
+  const hostId = owned?.hostId
+  const botId = owned?.id
   // Read again once Next look's time passes, and when the window comes back, so an open page never
   // shows a time already gone by.
   useEffect(() => {
@@ -72,12 +83,16 @@ export function useLookAroundStatus(bot: Bot | null): LookAroundStatus | null {
   return status
 }
 
-const failing = createBotHostUnseenCounts('bots.lookAround.failing', ['lookAround', 'bot'])
+const failing = createBotHostUnseenCounts(
+  'bots.lookAround.failing',
+  ['lookAround', 'bot'],
+  isSharedBotHost
+)
 
 /** Failed looks in a row when the owner should step in (a few while on, or the ones that turned it
  *  off), else 0; for the sidebar badge and the Activity row. */
 export function useLookAroundFailing(bot: Bot | null): number {
-  return failing.useCount(bot)
+  return failing.useCount(useOwnedBot(bot))
 }
 
 /** Asks the bot's host, before an edit that needs it, whether it keeps custom times and a zone.

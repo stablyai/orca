@@ -41,8 +41,10 @@ export function createBotHostPerBotRead<T, Answer>(args: {
   /** The method answers `{ botIds }` for those bots only, so a notice naming bots reads only them. An
    *  older host answers every bot; only the named ones are taken. */
   scoped?: { maxIds: number }
+  /** Hosts never read, nor followed on their notices (a teammate's, for an owner-only method). */
+  skipHost?: (hostId: ExecutionHostId) => boolean
 }): BotHostPerBotRead<T> {
-  const { method, kinds, pick, same, scoped } = args
+  const { method, kinds, pick, same, scoped, skipHost } = args
   // Keyed by host, then bot id: ids are random per host.
   let byHost: ReadonlyMap<ExecutionHostId, ByBot<T>> = new Map()
   // One read in flight per host; what is asked meanwhile joins a single read after it, so every
@@ -116,6 +118,9 @@ export function createBotHostPerBotRead<T, Answer>(args: {
       : next
 
   const readFor = (hostId: ExecutionHostId, wanted: Wanted): Promise<void> => {
+    if (skipHost?.(hostId)) {
+      return Promise.resolve()
+    }
     const running = reads.get(hostId)
     if (running) {
       running.next = joinWanted(running.next, wanted)
@@ -196,11 +201,13 @@ export type BotHostUnseenCounts = {
 /** `method` answers `{ unseen: Record<botId, number> }` for every bot on its host. */
 export function createBotHostUnseenCounts(
   method: string,
-  kinds: readonly BotChangeKind[]
+  kinds: readonly BotChangeKind[],
+  skipHost?: (hostId: ExecutionHostId) => boolean
 ): BotHostUnseenCounts {
   const counts = createBotHostPerBotRead<number, { unseen: Record<string, number> }>({
     method,
     kinds,
+    skipHost,
     pick: (answer) => answer.unseen,
     same: (a, b) => a === b
   })

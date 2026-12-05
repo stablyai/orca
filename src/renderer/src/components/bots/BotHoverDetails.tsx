@@ -60,6 +60,8 @@ export function BotHoverDetails({
   const { workspaceId, status, hostLabel, down, description, line, now } = details
   const t = useTranslate()
   const shareLine = useBotShareLine(bot)
+  // Look around is the owner's: a teammate's agent shows no Look around line.
+  const shared = useSharedBotHostOf(bot.hostId) !== null
   const others = useBotOthersWorkScope(bot)
   const current = useWorktreeAgentRows(workspaceId).find(
     (row) => row.state === 'working' && !others.hasPane(row.paneKey)
@@ -159,7 +161,7 @@ export function BotHoverDetails({
         <BotHoverLatestLine line={line} now={now} belowShareLine={shareLine !== null} />
       )}
       {down || bot.paused ? null : <BotHoverNeedsYou bot={bot} onReview={onOpenHome} />}
-      {down ? null : <BotHoverLookLine bot={bot} />}
+      {down || shared ? null : <BotHoverLookLine bot={bot} />}
     </div>
   )
 }
