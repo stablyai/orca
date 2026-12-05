@@ -36,6 +36,13 @@ type ActiveHandleWorkerRow = {
   agent_terminal_handle: string | null
 }
 
+type LineageEdge = {
+  childId: string
+  parentWorkspaceKey: string
+  parentInstanceId?: string | null
+  childInstanceId?: string | null
+}
+
 const ACTIVE_WORKERS_BY_HANDLES_SQL = `SELECT dc.task_id, dc.process_incarnation, wd.worktree_id, wd.agent_terminal_handle
 FROM worker_dispatches wd
 JOIN dispatch_contexts dc ON dc.id = wd.dispatch_id
@@ -92,27 +99,90 @@ export function assertNoLiveChildWorkerForRuntime(
       return [normKey(workspaceKeyOfRow(id)), { id, isFolder, owner, fence: fenceFor(owner) }]
     })
   )
-  const lineageOf = (id: string) => {
-    const direct = store.getWorkspaceLineage?.(workspaceKeyOfRow(id))
-    const legacy = direct ? undefined : store.getWorktreeLineage?.(id)
-    return (
-      direct ??
-      (legacy && {
-        parentWorkspaceKey: workspaceKeyOfRow(legacy.parentWorktreeId),
+  let foldedTargetChildren: Map<string, LineageEdge> | null = null
+  const getFoldedTargetChildren = (): Map<string, LineageEdge> => {
+    if (foldedTargetChildren) {
+      return foldedTargetChildren
+    }
+    foldedTargetChildren = new Map()
+    for (const [key, row] of Object.entries(store.getAllWorkspaceLineage?.() ?? {})) {
+      if (!byKey.has(normKey(row.parentWorkspaceKey))) {
+        continue
+      }
+      const parsed = parseWorkspaceKey(key)
+      const childId = parsed?.type === 'worktree' ? parsed.worktreeId : key
+      foldedTargetChildren.set(normKey(key), {
+        childId,
+        parentWorkspaceKey: row.parentWorkspaceKey,
+        parentInstanceId: row.parentInstanceId,
+        childInstanceId: row.childInstanceId
+      })
+    }
+    for (const [childId, legacy] of Object.entries(store.getAllWorktreeLineage?.() ?? {})) {
+      const parentWorkspaceKey = workspaceKeyOfRow(legacy.parentWorktreeId)
+      const foldedKey = normKey(workspaceKeyOfRow(childId))
+      if (!byKey.has(normKey(parentWorkspaceKey)) || foldedTargetChildren.has(foldedKey)) {
+        continue
+      }
+      foldedTargetChildren.set(foldedKey, {
+        childId,
+        parentWorkspaceKey,
         parentInstanceId: legacy.parentWorktreeInstanceId,
         childInstanceId: legacy.worktreeInstanceId
       })
-    )
+    }
+    return foldedTargetChildren
   }
-  const matchChild = (childId: string, pty: RuntimePtyWorktreeRecord) => {
-    const lineage = lineageOf(childId)
+  const lineageOf = (id: string): LineageEdge | undefined => {
+    const direct = store.getWorkspaceLineage?.(workspaceKeyOfRow(id))
+    if (direct) {
+      return {
+        childId: id,
+        parentWorkspaceKey: direct.parentWorkspaceKey,
+        parentInstanceId: direct.parentInstanceId,
+        childInstanceId: direct.childInstanceId
+      }
+    }
+    const legacy = store.getWorktreeLineage?.(id)
+    if (legacy) {
+      return {
+        childId: id,
+        parentWorkspaceKey: workspaceKeyOfRow(legacy.parentWorktreeId),
+        parentInstanceId: legacy.parentWorktreeInstanceId,
+        childInstanceId: legacy.worktreeInstanceId
+      }
+    }
+    if (isWindowsAbsolutePathLike(splitWorktreeId(id)?.worktreePath ?? '')) {
+      return getFoldedTargetChildren().get(normKey(workspaceKeyOfRow(id)))
+    }
+    return undefined
+  }
+  // Collect minted handles of direct-child connected PTYs in memory first (zero DB open/query for unrelated work).
+  const byHandle = new Map<
+    string,
+    {
+      pty: RuntimePtyWorktreeRecord
+      target: { id: string; owner?: ExecutionHostId }
+      childId: string
+      childOwner?: ExecutionHostId
+    }
+  >()
+  for (const pty of ptys) {
+    if (!pty.connected) {
+      continue
+    }
+    const handles = getHandles(pty.ptyId)
+    if (handles.length === 0) {
+      continue
+    }
+    const lineage = lineageOf(physicalWorkspaceOf(pty.worktreeId))
     const target = lineage ? byKey.get(normKey(lineage.parentWorkspaceKey)) : undefined
     if (
       !lineage ||
       !target ||
       !worktreePtyBelongsToHost(pty.ptyId, pty.connectionId, target.fence)
     ) {
-      return null
+      continue
     }
     const parent = parseWorkspaceKey(lineage.parentWorkspaceKey)
     const targetInst = target.isFolder
@@ -126,39 +196,15 @@ export function assertNoLiveChildWorkerForRuntime(
       : pty.ptyId.startsWith('remote:')
         ? undefined
         : LOCAL_EXECUTION_HOST_ID
-    const childInst = metaFor(store, childId, childOwner)?.instanceId
+    const childInst = metaFor(store, lineage.childId, childOwner)?.instanceId
     if (
       (lineage.parentInstanceId && targetInst && lineage.parentInstanceId !== targetInst) ||
       (lineage.childInstanceId && childInst && lineage.childInstanceId !== childInst)
     ) {
-      return null
-    }
-    return { target, childId, childOwner }
-  }
-  // Collect minted handles of candidate connected PTYs in memory first (zero DB open/scan for unrelated work).
-  const byHandle = new Map<
-    string,
-    { pty: RuntimePtyWorktreeRecord; match: ReturnType<typeof matchChild> }
-  >()
-  for (const pty of ptys) {
-    if (!pty.connected) {
-      continue
-    }
-    const handles = getHandles(pty.ptyId)
-    if (handles.length === 0) {
-      continue
-    }
-    const childId = physicalWorkspaceOf(pty.worktreeId)
-    const match = matchChild(childId, pty)
-    const winCaseFallback =
-      !match &&
-      !lineageOf(childId) &&
-      isWindowsAbsolutePathLike(splitWorktreeId(childId)?.worktreePath ?? '')
-    if (!match && !winCaseFallback) {
       continue
     }
     for (const handle of handles) {
-      byHandle.set(handle, { pty, match })
+      byHandle.set(handle, { pty, target, childId: lineage.childId, childOwner })
     }
   }
   if (byHandle.size === 0) {
@@ -176,19 +222,15 @@ export function assertNoLiveChildWorkerForRuntime(
     return
   }
   for (const row of rows) {
-    const entry = row.agent_terminal_handle ? byHandle.get(row.agent_terminal_handle) : undefined
+    const hit = row.agent_terminal_handle ? byHandle.get(row.agent_terminal_handle) : undefined
     if (
-      !entry ||
+      !hit ||
       !row.worktree_id ||
-      !ptyFiledIn(entry.pty.worktreeId, row.worktree_id, 'every') ||
+      !ptyFiledIn(hit.pty.worktreeId, row.worktree_id, 'every') ||
       (row.process_incarnation &&
-        entry.pty.incarnationId &&
-        row.process_incarnation !== entry.pty.incarnationId)
+        hit.pty.incarnationId &&
+        row.process_incarnation !== hit.pty.incarnationId)
     ) {
-      continue
-    }
-    const hit = entry.match ?? matchChild(row.worktree_id, entry.pty)
-    if (!hit) {
       continue
     }
     throw new LiveChildWorkerRemovalRefusalError(

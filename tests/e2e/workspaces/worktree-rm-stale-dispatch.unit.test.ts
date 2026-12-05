@@ -565,6 +565,13 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
     expect(() => runtime.assertNoLiveChildWorker(winPtyParent, 'local')).toThrow(
       LiveChildWorkerRemovalRefusalError
     )
+    // Unrelated Windows workers with minted handles trigger zero orchestration DB requests on a childless target.
+    const unrelatedDbSpy = vi.spyOn(runtime, 'getExistingOrchestrationDb')
+    expect(() =>
+      runtime.assertNoLiveChildWorker('other-repo::C:/UnrelatedTarget', 'local')
+    ).not.toThrow()
+    expect(unrelatedDbSpy).not.toHaveBeenCalled()
+    unrelatedDbSpy.mockRestore()
 
     // Legacy upgraded profile with only worktreeLineageById (no workspaceLineageByChildKey mirror) still refuses.
     const legacyParent = addWorktree('legacy-parent')
