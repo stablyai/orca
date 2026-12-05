@@ -1,5 +1,8 @@
+import type { ProviderRelayAckFloor } from '../../provider-relay/relayed-provider-output'
+import { jsonRpcAnswerId } from '../../provider-relay/relayed-json-rpc-lines'
 import { AcpRelayAckFloor, type AcpInheritedCut } from './acp-relay-ack-floor'
 import { AcpRelayItemContinuation } from './acp-relay-item-continuation'
+import { acpSessionUpdateFields } from './acp-session-update-fields'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -16,6 +19,12 @@ export class AcpRelayTurns {
   private readonly promptIds = new Set<number>()
   /** Told when no turn running at an attach can resume: an agent turn's end, a send, an answer. */
   onAgentTurnOver: (() => void) | null = null
+  /** Optional hook notified when a prompt request id starts or ends tracking. */
+  onPromptId: ((id: number, active: boolean) => void) | null = null
+
+  get active(): boolean {
+    return this.activeCount > 0
+  }
 
   /** A fresh floor for each attach, holding a prompt that runs across it. */
   readonly ackFloor = (): AcpRelayAckFloor => {
@@ -46,6 +55,7 @@ export class AcpRelayTurns {
       ended = true
       if (myId !== null) {
         this.promptIds.delete(myId)
+        this.onPromptId?.(myId, false)
       }
       this.activeCount = Math.max(0, this.activeCount - 1)
       if (this.activeCount === 0) {
@@ -61,6 +71,7 @@ export class AcpRelayTurns {
       if (!ended) {
         myId = id
         this.promptIds.add(id)
+        this.onPromptId?.(id, true)
         if (this.current) {
           this.current.promptIds = this.promptIds
         }
@@ -113,4 +124,123 @@ export function acpRelayFloors(childSessions: boolean) {
     return turns.ackFloor()
   }
   return { turns, continuation, ackFloor }
+}
+
+/** Per-session ack floors for one shared ACP relay: floor is the minimum of session floors only. */
+export function acpRelayFloorsBySession(childSessions: boolean) {
+  const bySession = new Map<string, AcpRelayTurns>()
+  const floors = new Map<string, AcpRelayAckFloor>()
+  const promptSession = new Map<number, string>()
+  let attached = false
+  let wakeAck: (() => void) | null = null
+
+  const ensureFloor = (sid: string, turns: AcpRelayTurns): AcpRelayAckFloor => {
+    let floor = floors.get(sid)
+    if (!floor) {
+      floor = turns.ackFloor()
+      if (wakeAck) {
+        floor.wake(wakeAck)
+      }
+      floors.set(sid, floor)
+    }
+    return floor
+  }
+  const turnsFor = (sid: string): AcpRelayTurns => {
+    let turns = bySession.get(sid)
+    if (!turns) {
+      turns = new AcpRelayTurns()
+      turns.onPromptId = (id, active) => {
+        if (active) {
+          promptSession.set(id, sid)
+        } else if (promptSession.get(id) === sid) {
+          promptSession.delete(id)
+        }
+      }
+      turns.onAgentTurnOver = () => {
+        if (![...bySession.values()].some((entry) => entry.active)) {
+          continuation.agentTurnEnded()
+        }
+      }
+      bySession.set(sid, turns)
+      if (attached) {
+        ensureFloor(sid, turns)
+      }
+    }
+    return turns
+  }
+  const continuation = new AcpRelayItemContinuation(
+    childSessions,
+    (cuts, overflow, saved, kids) => {
+      const grouped = new Map<string, AcpInheritedCut[]>()
+      for (const cut of cuts) {
+        grouped.set(cut.session, [...(grouped.get(cut.session) ?? []), cut])
+      }
+      for (const [sid, list] of grouped) {
+        turnsFor(sid).inheritCuts(list, overflow, saved, kids)
+      }
+      if (overflow) {
+        for (const [sid, turns] of bySession) {
+          if (!grouped.has(sid)) {
+            turns.inheritCuts([], true, saved, kids)
+          }
+        }
+      }
+    }
+  )
+  const ackFloor = (): ProviderRelayAckFloor => {
+    continuation.reset()
+    attached = true
+    floors.clear()
+    for (const [sid, turns] of bySession) {
+      ensureFloor(sid, turns)
+    }
+    return {
+      namesEveryAck: true,
+      keepsHeldReplay: true,
+      observe(seq, line) {
+        const update = acpSessionUpdateFields(line)
+        if (update?.sessionId) {
+          floors.get(update.sessionId)?.observe(seq, line)
+          return
+        }
+        const id = !update ? jsonRpcAnswerId(line) : null
+        const sid = typeof id === 'number' ? promptSession.get(id) : undefined
+        if (sid) {
+          floors.get(sid)?.observe(seq, line)
+        }
+      },
+      floor(through) {
+        const vals = [...floors.values()]
+          .map((f) => f.floor(through))
+          .filter((v): v is number => v !== null)
+        return vals.length > 0 ? Math.min(...vals) : null
+      },
+      released: (seq) => floors.forEach((f) => f.released(seq)),
+      tookCut: () => [...floors.values()].some((f) => f.tookCut()),
+      cutKeys: (through) => [...floors.values()].flatMap((f) => f.cutKeys(through)),
+      wake: (ack) => {
+        wakeAck = ack
+        floors.forEach((f) => f.wake(ack))
+      }
+    }
+  }
+  const dropSession = (sid: string): void => {
+    bySession.delete(sid)
+    floors.delete(sid)
+    for (const [id, owner] of promptSession) {
+      if (owner === sid) {
+        promptSession.delete(id)
+      }
+    }
+    wakeAck?.()
+  }
+  return {
+    turnsFor,
+    ackFloor,
+    continuation,
+    dropSession,
+    promptSession,
+    hasActive: () => [...bySession.values()].some((entry) => entry.active),
+    triggerAck: () => wakeAck?.()
+  }
 }

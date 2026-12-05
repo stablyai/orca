@@ -134,7 +134,7 @@ async function attachSharedRelay(
   }
   const child = relayedChild(channel, info.relayId, info.pid, launch, launch.passWhileHeld)
   const attach = await child.start(info.ackedSeq).catch(() => null)
-  if (!attach || attach.exit !== null) {
+  if (!attach || (attach.exit !== null && !providerRelayAgentOpensEnded(info.agent))) {
     channel.release(info.relayId)
     if (attach) {
       void channel.detach(info.relayId).catch(() => {})
