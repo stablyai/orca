@@ -128,15 +128,73 @@ it('paints only with theme tokens, so theme plugins recolor it', () => {
   }
 })
 
-it('names no level for a value outside the stops, and keeps Arguments out of them', () => {
+const thumbOf = (slider: HTMLElement): HTMLElement =>
+  slider.querySelector<HTMLElement>('[data-effort-thumb]')!.parentElement!
+const fillOf = (slider: HTMLElement): HTMLElement =>
+  slider.firstElementChild!.firstElementChild as HTMLElement
+const litStops = (slider: HTMLElement): string[] =>
+  [...slider.querySelectorAll('[data-effort-stop][data-on]')].map((stop) =>
+    stop.getAttribute('data-effort-stop')!
+  )
+
+it('claims no level for a value outside the stops, and keeps Arguments out of them', () => {
   expect(
     effortSliderLevels(['arguments', 'low', 'high'].map(level)).stops.map((stop) => stop.value)
   ).toEqual(['low', 'high'])
   const { slider, onValueChange } = renderSlider({ value: undefined, unsetLabel: 'Unknown' })
   expect(slider.getAttribute('aria-valuetext')).toBe('Unknown')
   expect(screen.getByText('—')).toBeTruthy()
+  // No thumb or fill sits on the first stop, which would read as that level chosen.
+  expect(thumbOf(slider).className).toContain('invisible')
+  expect(fillOf(slider).className).toContain('invisible')
+  expect(slider.querySelectorAll('[data-effort-stop]')).toHaveLength(5)
+  expect(litStops(slider)).toEqual([])
   fireEvent.keyDown(slider, { key: 'ArrowRight' })
   expect(onValueChange).toHaveBeenLastCalledWith('low')
+})
+
+it('shows and announces the unset text for an unknown value, and steps from no stop to the first', () => {
+  const { slider, onValueChange } = renderSlider({ value: undefined, unsetText: 'Default' })
+  expect(slider.previousElementSibling!.textContent).toBe('Default')
+  expect(slider.getAttribute('aria-valuetext')).toBe('Default')
+  expect(thumbOf(slider).className).toContain('invisible')
+  expect(fillOf(slider).className).toContain('invisible')
+  expect(litStops(slider)).toEqual([])
+  fireEvent.keyDown(slider, { key: 'ArrowRight' })
+  expect(onValueChange).toHaveBeenLastCalledWith('low')
+})
+
+it('places the thumb and fill on a known level', () => {
+  const { slider } = renderSlider({ value: 'high', unsetText: 'Default' })
+  expect(slider.previousElementSibling!.textContent).toBe('high')
+  expect(slider.getAttribute('aria-valuetext')).toBe('high')
+  expect(thumbOf(slider).className).not.toContain('invisible')
+  expect(fillOf(slider).className).not.toContain('invisible')
+  expect(thumbOf(slider).style.transform).toBe('translateX(50%)')
+  expect(litStops(slider)).toEqual(['low', 'medium', 'high'])
+})
+
+it('shows the thumb while a click on an unknown value is held and applied', () => {
+  const onValueChange = vi.fn()
+  const props = {
+    stops: STOPS,
+    value: undefined,
+    onValueChange,
+    ariaLabel: 'Effort',
+    labelSizers: [],
+    unsetText: 'Default'
+  }
+  const { rerender } = render(<NativeChatEffortSlider {...props} />)
+  const slider = screen.getByRole('slider', { name: 'Effort' })
+  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 222, 28))
+  fireEvent.pointerDown(slider, { clientX: 111, button: 0, pointerId: 1 })
+  expect(thumbOf(slider).className).not.toContain('invisible')
+  fireEvent.pointerUp(slider, { clientX: 111, pointerId: 1 })
+  expect(onValueChange).toHaveBeenLastCalledWith('high')
+  // The picked level holds while it is applied, so the thumb does not vanish mid-write.
+  rerender(<NativeChatEffortSlider {...props} busy />)
+  expect(thumbOf(slider).className).not.toContain('invisible')
+  expect(slider.getAttribute('aria-valuetext')).toBe('high')
 })
 
 it('ignores steps while the previous level is still being applied', () => {
@@ -177,9 +235,10 @@ it('drops a drag released while a keyed level is still being applied', () => {
 })
 
 it('keeps an enabled slider’s position numeric when its value is unknown', () => {
-  const { slider } = renderSlider({ value: 'unknown', unsetLabel: 'Not set' })
+  const { slider } = renderSlider({ value: 'unknown', unsetText: 'Default' })
   expect(slider.getAttribute('aria-valuenow')).toBe('0')
-  expect(slider.getAttribute('aria-valuetext')).toBe('Not set')
+  expect(slider.getAttribute('aria-valuetext')).toBe('Default')
+  expect(thumbOf(slider).className).toContain('invisible')
 })
 
 it('announces a level by its full name while showing the compact one', () => {
