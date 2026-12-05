@@ -100,7 +100,7 @@ export function AllTabsElsewhereSurface({
   const needsGroup = worktreeId !== null && windows !== null
   useEffect(() => {
     if (needsGroup && worktreeId) {
-      useAppStore.getState().drawEmptyRootGroup(worktreeId)
+      useAppStore.getState().ensureWorktreeRootGroup(worktreeId, undefined, { freshId: true })
     }
   }, [needsGroup, worktreeId])
   return null

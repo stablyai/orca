@@ -149,15 +149,15 @@ export type TabsSlice = {
   closeOtherTabs: (tabId: string) => string[]
   closeTabsToRight: (tabId: string) => string[]
   closeTabsToLeft: (tabId: string) => string[]
-  /** Draw an empty group under a fresh id when the workspace has none here; returns the drawn group's id. */
-  drawEmptyRootGroup: (worktreeId: string) => string
   ensureWorktreeRootGroup: (
     worktreeId: string,
     orderSlot?: {
       tabId: string
       targetGroupId?: string
       precedingTabIds: readonly string[]
-    }
+    },
+    /** A fresh id instead of the root id, which a tab window may hold while this window has no group. */
+    options?: { freshId?: boolean }
   ) => string
   focusGroup: (worktreeId: string, groupId: string) => void
   closeEmptyGroup: (worktreeId: string, groupId: string) => boolean

@@ -13,7 +13,7 @@ it('draws one empty group under a fresh id, never the root id a tab window may h
     activeGroupIdByWorktree: {}
   })
 
-  const drawn = useAppStore.getState().drawEmptyRootGroup(WT)
+  const drawn = useAppStore.getState().ensureWorktreeRootGroup(WT, undefined, { freshId: true })
   const state = useAppStore.getState()
   expect(drawn).not.toBe(workspaceRootGroupId(WT))
   expect(state.groupsByWorktree[WT]).toEqual([
@@ -23,6 +23,8 @@ it('draws one empty group under a fresh id, never the root id a tab window may h
   expect(state.activeGroupIdByWorktree[WT]).toBe(drawn)
 
   // Drawing again while it is there keeps the one group.
-  expect(useAppStore.getState().drawEmptyRootGroup(WT)).toBe(drawn)
+  expect(useAppStore.getState().ensureWorktreeRootGroup(WT, undefined, { freshId: true })).toBe(
+    drawn
+  )
   expect(useAppStore.getState().groupsByWorktree[WT]).toHaveLength(1)
 })
