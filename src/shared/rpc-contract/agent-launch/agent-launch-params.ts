@@ -16,6 +16,7 @@ import { LaunchSourceParam } from './launch-source-param'
 import { TerminalTabIdParam } from '../terminal/agent-session-params'
 import { SessionId } from '../structured-agent-session/structured-agent-session-identifiers'
 import { AgentLaunchAccountEnv } from '../../agent-launch/startup/agent-launch-account-env'
+import { ResumeSource } from '../structured-agent-session/structured-agent-session-resume-params'
 
 const LaunchAgent = lazyZodSchema(() =>
   z.custom<TuiAgent>(isTuiAgent, { message: 'Unknown TUI agent' })
@@ -29,7 +30,7 @@ const tolerantTabLayoutId = lazyZodSchema(() =>
     .optional()
 )
 
-export const AgentLaunch = lazyZodSchema(() =>
+export const AgentLaunchFields = lazyZodSchema(() =>
   z.object({
     agent: LaunchAgent,
     /** Caller-minted retry identity; optional forever for shipped clients. Never mint after an ambiguous launch:
@@ -113,11 +114,38 @@ export const AgentLaunch = lazyZodSchema(() =>
     nativeChatDefault: z.boolean().optional(),
     /** Explicit terminal runs CLI; proven-unsupported chat refuses before creation. Inside replay identity; unknown
      * values refuse. Clients must gate on agent.launch.surface.v1 because older hosts strip this field. */
-    surface: z.enum(AGENT_LAUNCH_SURFACES).optional()
+    surface: z.enum(AGENT_LAUNCH_SURFACES).optional(),
+    /** Continue this provider conversation as a chat. Inside replay identity. Clients must gate on
+     * agent.launch.resume.v1 because older hosts strip this field and start a fresh chat. */
+    resumeFrom: ResumeSource.omit({ cliSource: true }).optional()
   })
+)
+
+/** A resume stays a chat. */
+function refuseInconsistentLaunch(
+  launch: z.infer<typeof AgentLaunchFields>,
+  ctx: z.RefinementCtx
+): void {
+  // A resume is an explicit chat in an existing workspace, so no route can start a fresh conversation.
+  if (
+    launch.resumeFrom &&
+    (launch.surface !== 'chat' || launch.target.kind !== 'existing' || launch.prompt)
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['resumeFrom'],
+      message: 'A resume needs surface chat, an existing workspace and no prompt'
+    })
+  }
+}
+
+export const AgentLaunch = lazyZodSchema(() =>
+  AgentLaunchFields.superRefine(refuseInconsistentLaunch)
 )
 
 export type AgentLaunchParams = z.infer<typeof AgentLaunch>
 
 // A distinct method prevents an older receiver from silently dropping the replay requirement.
-export const AgentLaunchReplay = lazyZodSchema(() => AgentLaunch.required({ operationId: true }))
+export const AgentLaunchReplay = lazyZodSchema(() =>
+  AgentLaunchFields.required({ operationId: true }).superRefine(refuseInconsistentLaunch)
+)
