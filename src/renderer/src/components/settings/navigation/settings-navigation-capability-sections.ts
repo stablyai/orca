@@ -11,6 +11,7 @@ import { getOrcaAccountSettingsSearchEntries } from '@/components/settings/accou
 import { OrcaLogoSettingsIcon } from '@/components/settings/page/orca-logo-settings-icon'
 import { getOrchestrationPaneSearchEntries } from '@/components/settings/orchestration/orchestration-search'
 import { getVoicePaneSearchEntries } from '@/components/settings/voice/voice-pane-search'
+import { getWebVoicePaneSearchEntries } from '@/components/settings/voice/web-voice-pane-search'
 import { getWorkspaceCleanupSettingsSearchEntries } from '@/components/settings/workspace-cleanup/workspace-cleanup-settings-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -140,7 +141,19 @@ export function buildCapabilitySettingsSections(
             group: 'capabilities'
           }
         ]
-      : [])
+      : [
+          {
+            id: 'voice',
+            title: t('auto.hooks.useSettingsNavigationMetadata.6a50cdcd7c', 'Voice'),
+            description: t(
+              'components.settings.voice.web.navDescription',
+              'Dictate with the microphone through a cloud provider on the server.'
+            ),
+            icon: Mic,
+            searchEntries: getWebVoicePaneSearchEntries(),
+            group: 'capabilities'
+          }
+        ])
   ]
 }
 

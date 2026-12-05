@@ -7,6 +7,7 @@ import { ComputerUsePane } from '../computer-use/ComputerUsePane'
 import { LinearAgentSkillPane } from '../skills/linear/LinearAgentSkillPane'
 import { OrchestrationPane } from '../orchestration/OrchestrationPane'
 import { VoicePane } from '../voice/VoicePane'
+import { WebHostVoicePane } from '../voice/WebHostVoicePane'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { McpServersSettings } from '../mcp-servers/McpServersSettings'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
@@ -234,5 +235,19 @@ export function renderDesktopCapabilitySettingsSections(
         ) : null}
       </SettingsSection>
     </>
-  ) : null
+  ) : (
+    <SettingsSection
+      id="voice"
+      title={t('auto.components.settings.Settings.5063bb47a5', 'Voice')}
+      description={t(
+        'components.settings.voice.web.pageDescription',
+        'Dictate with the microphone. The server transcribes, so the provider and key are saved there.'
+      )}
+      searchEntries={navigation.getSectionSearchEntries('voice')}
+    >
+      {view.isSectionMounted('voice') ? (
+        <WebHostVoicePane settings={model.settings} updateSettings={model.updateSettings} />
+      ) : null}
+    </SettingsSection>
+  )
 }
