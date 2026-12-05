@@ -257,7 +257,7 @@
     "pairDescription": "In Orca auf dem Computer Einstellungen → Mobil öffnen und den Code scannen.",
     "deleteTitle": "Diese App löschen",
     "deleteDescription": "Sobald die neue App deine Agenten zeigt. Bis dahin diese App weiter nutzen.",
-    "dataKept": "Deine Agenten, Chats und Workspaces sind auf deinem Computer gespeichert, du findest also alles in der neuen App wieder.",
+    "dataKept": "Deine Agenten, Chats und Arbeitsbereiche sind auf deinem Computer gespeichert, du findest also alles in der neuen App wieder.",
     "banner": {
       "seeHowToSwitch": "So funktioniert der Wechsel"
     }
@@ -2344,7 +2344,7 @@
       "share": "Teilen",
       "shareFailed": "{{name}} konnte nicht geteilt werden",
       "shareTooLarge": "Dateien über 256 MB können nicht vom Telefon geteilt werden",
-      "shareHostOutdated": "Aktualisiere Orca dort, wo dieser Workspace läuft, um Dateien zu teilen",
+      "shareHostOutdated": "Aktualisiere Orca dort, wo dieser Arbeitsbereich läuft, um Dateien zu teilen",
       "uploadHere": "Hierher hochladen",
       "uploadFiles": "Dateien hochladen",
       "noFreeCopyName": "Kein freier Name für eine Kopie von {{name}}"
