@@ -49,8 +49,38 @@ export function armWorkerTerminalAutoReleaseStatement(
   }
 }
 
+function getArmedAutoReleasePaneKeys(db: OrchestrationDb): Set<string> {
+  if (db.armedAutoReleasePaneKeys === null) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT DISTINCT pane_key returns string rows when filtered IS NOT NULL.
+    const rows = db.db
+      .prepare(
+        `SELECT DISTINCT pane_key FROM worker_terminal_resources
+          WHERE ${ARMED_SQL} AND pane_key IS NOT NULL`
+      )
+      .all() as { pane_key: string }[]
+    db.armedAutoReleasePaneKeys = new Set(rows.map((row) => row.pane_key))
+  }
+  return db.armedAutoReleasePaneKeys
+}
+
+/** Whether any settled worker terminal is currently armed for auto-release. */
+export function hasAnyArmedWorkerTerminalAutoRelease(this: OrchestrationDb): boolean {
+  return getArmedAutoReleasePaneKeys(this).size > 0
+}
+
+/** Whether this pane currently has a settled worker terminal armed for auto-release. */
+export function hasArmedWorkerTerminalAutoReleaseForPane(
+  this: OrchestrationDb,
+  paneKey: string
+): boolean {
+  return getArmedAutoReleasePaneKeys(this).has(paneKey)
+}
+
 /** The agent works again: its countdown waits until it next rests. A claimed close is final. */
 export function suspendWorkerTerminalAutoRelease(this: OrchestrationDb, paneKey: string): void {
+  if (!getArmedAutoReleasePaneKeys(this).has(paneKey)) {
+    return
+  }
   const { changes } = this.db
     .prepare(
       `UPDATE worker_terminal_resources SET auto_release_at = NULL, updated_at = datetime('now')
@@ -68,6 +98,9 @@ export function restartWorkerTerminalAutoRelease(
   paneKey: string,
   nowMs = Date.now()
 ): void {
+  if (!getArmedAutoReleasePaneKeys(this).has(paneKey)) {
+    return
+  }
   const { changes } = this.db
     .prepare(
       `UPDATE worker_terminal_resources SET auto_release_at = ?, updated_at = datetime('now')
@@ -215,6 +248,8 @@ export function getLiveWorkerTerminalAutoReleaseAt(
 
 export type WorkerTerminalAutoReleaseMethods = {
   getLiveWorkerTerminalAutoReleaseAt: typeof getLiveWorkerTerminalAutoReleaseAt
+  hasAnyArmedWorkerTerminalAutoRelease: typeof hasAnyArmedWorkerTerminalAutoRelease
+  hasArmedWorkerTerminalAutoReleaseForPane: typeof hasArmedWorkerTerminalAutoReleaseForPane
   armWorkerTerminalAutoReleaseStatement: typeof armWorkerTerminalAutoReleaseStatement
   suspendWorkerTerminalAutoRelease: typeof suspendWorkerTerminalAutoRelease
   restartWorkerTerminalAutoRelease: typeof restartWorkerTerminalAutoRelease
@@ -227,6 +262,8 @@ export type WorkerTerminalAutoReleaseMethods = {
 export function attachWorkerTerminalAutoRelease(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     getLiveWorkerTerminalAutoReleaseAt,
+    hasAnyArmedWorkerTerminalAutoRelease,
+    hasArmedWorkerTerminalAutoReleaseForPane,
     armWorkerTerminalAutoReleaseStatement,
     suspendWorkerTerminalAutoRelease,
     restartWorkerTerminalAutoRelease,

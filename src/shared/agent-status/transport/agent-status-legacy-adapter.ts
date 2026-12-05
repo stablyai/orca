@@ -101,7 +101,9 @@ export type AgentStatusLegacyAdapterOptions = {
 }
 
 function freezeRecursively(value: unknown, seen: WeakSet<object>): void {
-  if (typeof value !== 'object' || value === null || seen.has(value)) {
+  // Every status subtree is frozen through this deep path (or deepFreezeAgentStatusStoreValue),
+  // so already-frozen shared leaves (payload, providerSession) need no walk.
+  if (typeof value !== 'object' || value === null || Object.isFrozen(value) || seen.has(value)) {
     return
   }
   seen.add(value)
@@ -115,6 +117,9 @@ function freezeRecursively(value: unknown, seen: WeakSet<object>): void {
 }
 
 function freezeStatusEntry(entry: AgentHookEventPayload): void {
+  if (Object.isFrozen(entry)) {
+    return
+  }
   freezeRecursively(entry, new WeakSet())
 }
 
