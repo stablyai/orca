@@ -36,6 +36,7 @@ import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { mobileBotCreateOfferSay } from './mobile-bot-card-copy'
+import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { useMobileBotOfferAnswer } from './use-mobile-bot-offer-answer'
 import {
@@ -203,7 +204,9 @@ function MobileSameHostBotOfferCard({
       )
     : null
   const agent = runs?.create === 'ready' ? runs.agent : null
-  const launchLine = view.open ? botCreateOfferLaunchLine(proposal, proposer.agent, say) : null
+  const launchLine = view.open
+    ? botCreateOfferLaunchLine(proposal, proposer.agent, say, mobileNativeChatSessionOptionSay(t))
+    : null
   const edit = () =>
     host.editOffer({
       proposal,

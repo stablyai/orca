@@ -9,6 +9,7 @@ import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
 import { mobileBotCreateOfferSay } from './mobile-bot-card-copy'
+import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
 import { BOT_CARD_AVATAR_SIZE, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
 
 export function MobileRemoteBotOfferCard({
@@ -24,7 +25,12 @@ export function MobileRemoteBotOfferCard({
   const say = mobileBotCreateOfferSay(t)
   const canAccept = useRouteCapability(BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY)
   const host = destination.label
-  const launchLine = botCreateOfferLaunchLine(proposal, undefined, say)
+  const launchLine = botCreateOfferLaunchLine(
+    proposal,
+    undefined,
+    say,
+    mobileNativeChatSessionOptionSay(t)
+  )
   return (
     <MobileBotCardFrame
       avatar={
