@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 
-type CopyTarget = 'web' | 'pairing'
+type CopyTarget = 'web' | 'pairing' | 'command'
 
 /** Copy feedback for generated pairing URLs; the reset timer dies with the Settings surface. */
 export function useRuntimePairingUrlCopy(mountedRef: { current: boolean }): {
@@ -50,10 +50,15 @@ export function useRuntimePairingUrlCopy(mountedRef: { current: boolean }): {
                 'auto.components.settings.RuntimePairingUrlGenerator.13704d635e',
                 'Copied web client URL.'
               )
-            : t(
-                'auto.components.settings.RuntimePairingUrlGenerator.df0aa45a86',
-                'Copied pairing URL.'
-              )
+            : target === 'command'
+              ? t(
+                  'auto.components.settings.RuntimePairingUrlGenerator.copiedCommand',
+                  'Copied command.'
+                )
+              : t(
+                  'auto.components.settings.RuntimePairingUrlGenerator.df0aa45a86',
+                  'Copied pairing URL.'
+                )
         )
       }
     } catch (error) {
