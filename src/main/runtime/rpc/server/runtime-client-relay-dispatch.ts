@@ -41,7 +41,7 @@ export async function relayRuntimeClientCall(
     callerScope: call.callerScope,
     encrypted: socket !== undefined,
     isOwnWslHost: relay
-      ? (environmentId) => relay.isOwnWslHost(environmentId, socket?.connectionId)
+      ? (environmentId) => relay.runtimeClientHosts.owns(environmentId, socket?.connectionId)
       : null,
     methodPolicy: deps.methodPolicy
   })
@@ -60,10 +60,12 @@ export async function relayRuntimeClientCall(
     return true
   }
   // Listed before the sync the link runs, so the host mints this client's runtime child.
-  deps.clients.add(admission.environmentId, device.deviceId)
+  const browser = call.callerScope.kind === 'runtime-paired' && call.callerScope.browser === true
+  const phoneKey = deps.clients.add(admission.environmentId, device.deviceId, browser)
   void relay.forward(
     {
       delegatedScope: 'runtime',
+      phoneKey,
       connectionId: socket.connectionId,
       deviceId: device.deviceId,
       deviceToken: socket.device.clientId,

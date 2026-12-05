@@ -54,19 +54,9 @@ export class RpcDispatcher {
     this.orchestrationRouting = new OrchestrationDispatchRouting(runtime)
   }
 
-  /** Loads the lazy group serving `methodName`, if any, so a caller can recheck state before dispatching. */
-  async ensureMethodLoaded(methodName: string): Promise<void> {
-    await this.lazyLoader.ensureMethodLoaded(methodName)
-  }
-
-  /** A method's caller policy, for transports that relay a call instead of dispatching it here;
-   *  null when unregistered here or its lazy group fails to load. */
-  async methodPolicy(name: string): Promise<Pick<RpcMethod, 'permission' | 'share'> | null> {
-    const loaded = await this.lazyLoader.ensureMethodLoaded(name)?.then(
-      () => true,
-      () => false
-    )
-    return loaded === false ? null : (this.lazyLoader.registry.get(name) ?? null)
+  /** Loads the lazy group serving `methodName`, if any; returns its caller policy, null if unregistered. */
+  async ensureMethodLoaded(methodName: string) {
+    return await this.lazyLoader.loadMethod(methodName)
   }
 
   async dispatch(request: RpcRequest, options?: RpcDispatchStreamingOptions): Promise<RpcResponse> {

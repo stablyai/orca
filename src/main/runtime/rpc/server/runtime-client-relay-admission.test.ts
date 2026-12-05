@@ -33,7 +33,14 @@ const methods = [
   method('test.pairingAdmin', 'pairing-admin'),
   method('test.desktopControl', 'desktop-control'),
   method('pairing.test', 'workspace'),
-  method('mobileRelay.test', 'workspace')
+  method('mobileRelay.test', 'workspace'),
+  defineMethod({
+    name: 'settings.update',
+    permission: 'settings-write',
+    share: 'not-shared',
+    params: null,
+    handler: () => ({ ranHere: true })
+  })
 ]
 
 const StatusCapabilities = z.object({ capabilities: z.array(z.string()) })
@@ -53,27 +60,30 @@ function desktop(options: { relays?: boolean } = {}) {
   if (options.relays !== false) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission reads only these members of the relay.
     server['mobileDesktopRelay'] = {
-      isOwnWslHost,
+      runtimeClientHosts: { owns: isOwnWslHost },
       forward,
       localRequestFor: () => null,
       forwardClientCapabilities: () => {},
       phonesChanged: () => {}
     } as never
   }
-  const socketOf = (row: DeviceEntry & { token?: string }) =>
+  const socketOf = (row: DeviceEntry & { token?: string }, browser: boolean) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields of a signed-in socket.
     ({
       connectionId: `socket-${row.deviceId}`,
       device: { ...devicePrincipalOf(row), deviceToken: row.token },
       transcriptHashB64: null,
       clientCapabilities: [],
-      transport: { transport: 'direct' }
+      // A browser tab's WebSocket upgrade carries an Origin; the desktop app's does not.
+      transport: { transport: 'direct', ...(browser ? { hasUpgradeOrigin: true } : {}) }
     }) as unknown as AuthenticatedMobileSocket
   const call = async (
     row: DeviceEntry & { token?: string },
     name: string,
     executionHost?: unknown,
-    encrypted = true
+    encrypted = true,
+    browser = false,
+    params?: unknown
   ) => {
     const replies: {
       ok: boolean
@@ -84,14 +94,15 @@ function desktop(options: { relays?: boolean } = {}) {
       JSON.stringify({
         id: `${name}-${randomUUID()}`,
         method: name,
-        ...(executionHost === undefined ? {} : { executionHost })
+        ...(executionHost === undefined ? {} : { executionHost }),
+        ...(params === undefined ? {} : { params })
       }),
       (reply: string) => void replies.push(JSON.parse(reply)),
       () => true,
       undefined,
       undefined,
       encrypted ? null : (row.token ?? null),
-      encrypted ? socketOf(row) : undefined
+      encrypted ? socketOf(row, browser) : undefined
     )
     return replies.at(-1)
   }
@@ -213,5 +224,22 @@ describe('relay admission for paired clients', () => {
     expect(await capabilities(other, true, noRelay.call)).not.toContain(
       RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY
     )
+  })
+
+  it('relays a browser tab as its own browser-marked client, and never its desktop-only settings', async () => {
+    const { registry, forward, call } = desktop()
+    const laptop = registry.addDevice('Laptop', 'runtime')
+    await call(laptop, 'test.workspace', OWN_WSL, true, true)
+    expect(forward.mock.calls[0]![0]).toMatchObject({ phoneKey: `browser:${laptop.deviceId}` })
+    await call(laptop, 'test.workspace', OWN_WSL)
+    expect(forward.mock.calls[1]![0]).toMatchObject({ phoneKey: laptop.deviceId })
+
+    forward.mockClear()
+    const reply = await call(laptop, 'settings.update', OWN_WSL, true, true, {
+      nestedWorkerMaxDepth: 9
+    })
+    expect(outcomeOf(reply, forward)).toBe('refused:forbidden')
+    await call(laptop, 'settings.update', OWN_WSL, true, false, { nestedWorkerMaxDepth: 9 })
+    expect(forward).toHaveBeenCalledTimes(1)
   })
 })

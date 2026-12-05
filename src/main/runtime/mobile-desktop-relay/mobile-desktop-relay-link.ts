@@ -23,6 +23,8 @@ export type OpenedRelayLink = {
 /** A phone, or (`delegatedScope: 'runtime'`) a paired desktop/web client relayed to a WSL host. */
 export type RelayedPhone = {
   delegatedScope?: 'runtime'
+  /** Its key in the host's delegated-device sync; the device id unless set. */
+  phoneKey?: string
   connectionId: string
   deviceId: string
   deviceToken: string
@@ -124,6 +126,10 @@ export class RelayLink {
     )
     return false
   }
+}
+
+export function relayedPhoneKey(phone: Pick<RelayedPhone, 'deviceId' | 'phoneKey'>): string {
+  return phone.phoneKey ?? phone.deviceId
 }
 
 export function linkKey(connectionId: string, environmentId: string): string {

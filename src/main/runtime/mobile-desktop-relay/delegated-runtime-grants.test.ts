@@ -92,7 +92,7 @@ describe('relayed desktop/web client grants', () => {
   it('asks a WSL host for a runtime child only for the host the client reached', async () => {
     const desktop = windowsDesktop(true)
     expect(desktop.listPhones('wsl-ubuntu')).toHaveLength(1)
-    desktop.clients.add('wsl-ubuntu', desktop.laptop.deviceId)
+    desktop.clients.add('wsl-ubuntu', desktop.laptop.deviceId, false)
     expect(desktop.listPhones('other-server')).toHaveLength(1)
 
     const grants = await desktop.cache.get(wslHost, desktop.laptop.deviceId)
@@ -117,7 +117,7 @@ describe('relayed desktop/web client grants', () => {
 
   it('sends an older host phones only, and tells the client that host needs an update', async () => {
     const desktop = windowsDesktop(false)
-    desktop.clients.add('wsl-ubuntu', desktop.laptop.deviceId)
+    desktop.clients.add('wsl-ubuntu', desktop.laptop.deviceId, false)
     const grants = await desktop.cache.get(wslHost, desktop.laptop.deviceId)
     // An older host's strict params would refuse `scope`, and with it the phones' sync.
     expect(desktop.synced.at(-1)).toEqual([
@@ -137,7 +137,7 @@ describe('relayed desktop/web client grants', () => {
 
   it('drops the client’s runtime child on the host once the client is revoked here', async () => {
     const desktop = windowsDesktop(true)
-    desktop.clients.add('wsl-ubuntu', desktop.laptop.deviceId)
+    desktop.clients.add('wsl-ubuntu', desktop.laptop.deviceId, false)
     await desktop.cache.get(wslHost, desktop.laptop.deviceId)
     expect(desktop.synced).toHaveLength(1)
 

@@ -273,7 +273,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
         {
           relay: this.mobileDesktopRelay,
           clients: this.relayedRuntimeClients,
-          methodPolicy: (method) => this.dispatcher.methodPolicy(method),
+          methodPolicy: (method) => this.dispatcher.ensureMethodLoaded(method).catch(() => null),
           buildError: (id, code, message) => this.buildError(id, code, message)
         },
         { request, raw, reply, sendBinary, device, callerScope, authenticatedSocket }

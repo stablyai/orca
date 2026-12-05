@@ -21,7 +21,9 @@ const DelegatedPhoneSchema = lazyZodSchema(() =>
       phoneKey: z.string().min(1).max(128),
       name: z.string().min(1).max(DELEGATED_PHONE_NAME_MAX_CHARS),
       // A paired desktop/web client relayed to this host; absent means a phone.
-      scope: z.literal('runtime').optional()
+      scope: z.literal('runtime').optional(),
+      // A browser session of that client: the host marks its child so desktop-only gates refuse it.
+      browser: z.literal(true).optional()
     })
     .strict()
 )

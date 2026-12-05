@@ -15,7 +15,7 @@ import {
 } from './mobile-desktop-relay-link'
 import { applyRelayedGenerationCancellation } from './relay-generation-cancellation'
 import { DelegatedPhoneGrantCache, type ListRelayedPhones } from './delegated-phone-grant-cache'
-import { relayedGrantOf } from './delegated-phone-grants'
+import { RuntimeClientHostWatch } from './runtime-client-host-watch'
 import type { RelayedPhoneServers } from './relayed-phone-servers'
 import { localHostedBrowserPageRequest } from './hosted-browser-page-route'
 import {
@@ -40,6 +40,7 @@ export class MobileDesktopRelay {
   private readonly links = new Map<string, RelayLink>()
   private readonly grants: DelegatedPhoneGrantCache
   private readonly stopRetirementWatch: () => void
+  readonly runtimeClientHosts: RuntimeClientHostWatch
 
   constructor(
     private readonly options: RelayedDesktopDefaults & {
@@ -55,6 +56,9 @@ export class MobileDesktopRelay {
       options.listPhones,
       options.relayedPhoneServers
     )
+    this.runtimeClientHosts = new RuntimeClientHostWatch(options.hosts, this.links, (link, why) =>
+      this.endLink(link, unavailable(why))
+    )
     this.stopRetirementWatch = options.hosts.onEnvironmentRetired((environmentId) =>
       this.retireEnvironment(environmentId)
     )
@@ -62,20 +66,11 @@ export class MobileDesktopRelay {
 
   dispose(): void {
     this.stopRetirementWatch()
+    this.runtimeClientHosts.dispose()
     for (const link of this.links.values()) {
       this.endLink(link, unavailable('The paired desktop stopped relaying.'))
     }
     this.grants.dispose()
-  }
-
-  /** A client's live link there already passed this check when it opened, so per-call admission stays cheap. */
-  isOwnWslHost(environmentId: string, connectionId?: string): Promise<boolean> {
-    const link = connectionId && this.links.get(linkKey(connectionId, environmentId))
-    if (link && link.phone.delegatedScope === 'runtime') {
-      return Promise.resolve(true)
-    }
-    const { hosts } = this.options
-    return hosts.isOwnWslHost?.(environmentId).catch(() => false) ?? Promise.resolve(false)
   }
 
   localRequestFor(request: RpcRequest, environmentId: string): RpcRequest | null {
@@ -259,25 +254,16 @@ export class MobileDesktopRelay {
   }
 
   private async open(link: RelayLink, openingMethod: string): Promise<OpenedRelayLink> {
-    const { phone } = link
     const host = await link.setup.within(link.prepare(this.options.hosts, openingMethod))
     if (!host) {
       throw unavailable('The server is not configured on this computer.')
     }
-    // Rechecked at open: a desktop/web client never reaches a server other than an own WSL host.
-    if (
-      phone.delegatedScope === 'runtime' &&
-      !(await link.setup.within(this.isOwnWslHost(host.environmentId)))
-    ) {
-      throw unavailable('Only this computer’s own WSL hosts are relayed to paired clients.')
-    }
-    // One budget covers the whole open, so a phone's open still answers in time.
-    const grants = await link.setup.within(this.grants.get(host, phone.deviceId))
-    // Sync can outlive phone departure or server retirement; never open a stale link.
-    if (grants.kind === 'ready' && !this.isCurrent(link)) {
-      throw unavailable('The relayed request was cancelled.')
-    }
-    const { grant, refused } = relayedGrantOf(grants, phone)
+    const { grant, refused } = await this.runtimeClientHosts.grantForOpen(
+      link,
+      host,
+      this.grants,
+      () => this.isCurrent(link)
+    )
     return openRelayedPhoneSocket(
       link,
       host,

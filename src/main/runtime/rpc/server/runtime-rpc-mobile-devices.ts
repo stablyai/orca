@@ -39,7 +39,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
         // Like Settings, include unused runtime links because their bearers already grant access.
         .filter(
           (device) =>
-            device.scope === 'runtime' ||
+            (device.scope === 'runtime' && device.parentDeviceId === undefined) ||
             (isPairedMobileDevice(device) && !isSupersededMobileTokenRow(device, devices))
         )
         .sort((a, b) => b.pairedAt - a.pairedAt)

@@ -12,7 +12,7 @@ import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-
 import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { pairedDesktopInstanceId } from '../../ipc/runtime-environments/connections/paired-desktop-instance-id'
-import { unavailable, type RelayedPhone } from './mobile-desktop-relay-link'
+import { relayedPhoneKey, unavailable, type RelayedPhone } from './mobile-desktop-relay-link'
 
 const SyncResultSchema = lazyZodSchema(() =>
   z.object({
@@ -94,7 +94,7 @@ export async function syncDelegatedPhoneGrants(
 /** The grant a relayed phone or client opens its host socket with, or why it may not. */
 export function relayedGrantOf(
   grants: DelegatedPhoneGrants,
-  phone: Pick<RelayedPhone, 'deviceId' | 'delegatedScope'>
+  phone: Pick<RelayedPhone, 'deviceId' | 'phoneKey' | 'delegatedScope'>
 ): { grant: DelegatedPhoneGrant; refused: Set<string> } {
   const runtimeClient = phone.delegatedScope === 'runtime'
   if (grants.kind === 'update-needed' || (runtimeClient && !grants.runtimeDevices)) {
@@ -104,8 +104,9 @@ export function relayedGrantOf(
         : 'The server needs an Orca update to open its workspaces from a phone.'
     )
   }
-  const grant = grants.grants.get(phone.deviceId)
-  if (!grant || grants.refused.has(phone.deviceId)) {
+  const key = relayedPhoneKey(phone)
+  const grant = grants.grants.get(key)
+  if (!grant || grants.refused.has(key)) {
     throw unavailable('The server does not accept this phone.')
   }
   return { grant, refused: grants.refused }

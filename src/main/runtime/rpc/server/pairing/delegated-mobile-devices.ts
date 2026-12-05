@@ -15,8 +15,18 @@ export function mayMintDelegatedDevices(parent: Pick<DeviceEntry, 'scope' | 'par
   return parent.scope === 'runtime' && parent.parentDeviceId === undefined
 }
 
-function delegatedScopeOf(phone: DelegatedPhone): DeviceEntry['scope'] {
-  return phone.scope === 'runtime' ? 'runtime' : 'mobile'
+type DelegatedKind = 'mobile' | 'runtime' | 'runtime-browser'
+
+function wantedKindOf(phone: DelegatedPhone): DelegatedKind {
+  return phone.scope !== 'runtime' ? 'mobile' : phone.browser ? 'runtime-browser' : 'runtime'
+}
+
+function childKindOf(child: DeviceEntry): DelegatedKind {
+  return child.scope !== 'runtime'
+    ? 'mobile'
+    : child.delegatedBrowser
+      ? 'runtime-browser'
+      : 'runtime'
 }
 
 export function planDelegatedMobileDevices(
@@ -38,13 +48,13 @@ export function planDelegatedMobileDevices(
   }
   let nextDevices = devices
   const entries = phones.map((phone) => {
-    const scope = delegatedScopeOf(phone)
-    // A child of another scope under the same key is never widened or narrowed in place.
+    const kind = wantedKindOf(phone)
+    // A child of another scope or browser-ness under the same key is never changed in place.
     const existing = nextDevices.find(
       (device) =>
         device.parentDeviceId === parent.deviceId &&
         device.phoneKey === phone.phoneKey &&
-        device.scope === scope
+        childKindOf(device) === kind
     )
     if (existing) {
       const origin = originClientInstanceId ?? existing.originClientInstanceId
@@ -83,7 +93,8 @@ export function planDelegatedMobileDevices(
       tokenHash: hashPairingToken(credential.token),
       name: phone.name,
       // A runtime child gets no grants: pairing-admin and desktop-control never reach it.
-      scope,
+      scope: kind === 'mobile' ? 'mobile' : 'runtime',
+      ...(kind === 'runtime-browser' ? { delegatedBrowser: true as const } : {}),
       pairedAt: now,
       // QR rotation targets lastSeenAt === 0; delegated children must never be pending offers.
       lastSeenAt: now,
@@ -107,11 +118,11 @@ export function droppedDelegatedPhones(
   phones: readonly DelegatedPhone[],
   originClientInstanceId: string | undefined
 ): DeviceEntry[] {
-  const wanted = new Map(phones.map((phone) => [phone.phoneKey, delegatedScopeOf(phone)]))
+  const wanted = new Map(phones.map((phone) => [phone.phoneKey, wantedKindOf(phone)]))
   return devices.filter((child) => {
     if (
       child.parentDeviceId === undefined ||
-      (child.phoneKey && wanted.get(child.phoneKey) === child.scope)
+      (child.phoneKey && wanted.get(child.phoneKey) === childKindOf(child))
     ) {
       return false
     }
