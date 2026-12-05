@@ -84,6 +84,8 @@ export type NativeChatAppendedPayload = {
         messages: NativeChatMessage[]
         lifecycle?: NativeChatTurnLifecycle
       }
+    /** Desktop-only: rows already shown, rewritten in place under the same ids. */
+    | { type: 'updated'; messages: NativeChatMessage[] }
 }
 
 type LiveSubscription = {
@@ -191,6 +193,12 @@ async function handleSubscribe(event: IpcMainEvent, args: NativeChatSubscribeArg
   const rendererSignal = registerSenderCleanup(sender)
   const canPublish = (): boolean =>
     !sender.isDestroyed() && !rendererSignal.aborted && !pending.controller.signal.aborted
+  const publish = (frame: NativeChatAppendedPayload['frame']): void => {
+    if (canPublish()) {
+      const payload: NativeChatAppendedPayload = { subscriptionId, frame }
+      sender.send('nativeChat:appended', payload)
+    }
+  }
 
   // Only the user's open may start the distro; the watch that follows stays background.
   const opened = openNativeChatTranscript(sessionId, transcriptPath, args.wakeWslDistro === true)
@@ -200,62 +208,23 @@ async function handleSubscribe(event: IpcMainEvent, args: NativeChatSubscribeArg
     transcriptPath: opened.transcriptPath,
     initialLimit: limit,
     sourceOrder: true,
-    onTranscriptPending: () => {
-      if (!canPublish()) {
-        return
-      }
-      // Legacy clients ignore pending but still stop spinning on the empty snapshot.
-      const payload: NativeChatAppendedPayload = {
-        subscriptionId,
-        frame: { type: 'snapshot', messages: [], hasMore: false, pending: true }
-      }
-      sender.send('nativeChat:appended', payload)
-    },
-    onInitialSnapshot: (messages, hasMore, _beforeOffset, error, lifecycle) => {
-      if (!canPublish()) {
-        return
-      }
-      // Put initial drain errors on the first frame so clients cannot remain stuck loading.
-      const payload: NativeChatAppendedPayload = {
-        subscriptionId,
-        frame: {
-          type: 'snapshot',
-          messages,
-          hasMore,
-          ...(error ? { error } : {}),
-          ...(lifecycle ? { lifecycle } : {})
-        }
-      }
-      sender.send('nativeChat:appended', payload)
-    },
-    onReplace: (messages, hasMore, _beforeOffset, lifecycle) => {
-      if (!canPublish()) {
-        return
-      }
-      sender.send('nativeChat:appended', {
-        subscriptionId,
-        frame: {
-          type: 'replacement',
-          messages,
-          hasMore,
-          ...(lifecycle ? { lifecycle } : {})
-        }
-      } satisfies NativeChatAppendedPayload)
-    },
-    onAppend: (messages, lifecycle) => {
-      if (!canPublish()) {
-        return
-      }
-      const payload: NativeChatAppendedPayload = {
-        subscriptionId,
-        frame: {
-          type: 'appended',
-          messages,
-          ...(lifecycle ? { lifecycle } : {})
-        }
-      }
-      sender.send('nativeChat:appended', payload)
-    }
+    // Legacy clients ignore pending but still stop spinning on the empty snapshot.
+    onTranscriptPending: () =>
+      publish({ type: 'snapshot', messages: [], hasMore: false, pending: true }),
+    // Put initial drain errors on the first frame so clients cannot remain stuck loading.
+    onInitialSnapshot: (messages, hasMore, _beforeOffset, error, lifecycle) =>
+      publish({
+        type: 'snapshot',
+        messages,
+        hasMore,
+        ...(error ? { error } : {}),
+        ...(lifecycle ? { lifecycle } : {})
+      }),
+    onReplace: (messages, hasMore, _beforeOffset, lifecycle) =>
+      publish({ type: 'replacement', messages, hasMore, ...(lifecycle ? { lifecycle } : {}) }),
+    onUpdate: (messages) => publish({ type: 'updated', messages }),
+    onAppend: (messages, lifecycle) =>
+      publish({ type: 'appended', messages, ...(lifecycle ? { lifecycle } : {}) })
   }
   let subscription: NativeChatTranscriptSubscription
   try {

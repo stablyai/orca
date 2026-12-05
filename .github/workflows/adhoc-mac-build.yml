@@ -181,6 +181,7 @@ jobs:
     with:
       ref: ${{ needs.resolve-ref.outputs.sha }}
       reuse_windows_prebuild_cache: true
+      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   release-javascript:
     needs: [resolve-ref, orcad-template-support]

@@ -172,10 +172,13 @@ export type PersistedUIState = {
   _grokStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Cursor status item. */
   _cursorStatusBarDefaultAdded?: boolean
+  _copilotStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on ZCode status item. */
   _zcodeStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Muse status item. */
   _museStatusBarDefaultAdded?: boolean
+  /** One-shot migration flag for adding the default-on DeepSeek status item. */
+  _deepseekStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Git blame status item. */
   _gitBlameStatusBarDefaultAdded?: boolean
   statusBarItems: StatusBarItem[]
@@ -206,6 +209,15 @@ export type PersistedUIState = {
   activityClearedAtByPaneKey?: Record<string, number>
   /** Renderer ui:set explicit unread turn stamps survive restart alongside acknowledgments and cutoffs. */
   manuallyUnreadTurnsByPaneKey?: Record<string, number>
+  /** Each workspace teammate's own three Activity marks above, by Orca account; the owner's stay above. */
+  teammateActivityMarks?: Record<
+    string,
+    {
+      acknowledgedAgentsByPaneKey?: Record<string, number>
+      activityClearedAtByPaneKey?: Record<string, number>
+      manuallyUnreadTurnsByPaneKey?: Record<string, number>
+    }
+  >
   /** User-hidden setup-guide sidebar entry; a reversible declutter pref (Help menu stays available), not completion. */
   setupGuideSidebarDismissed?: boolean
   /** One-shot marker for the browser setup-guide milestone; profiles missing it are evaluated once in the renderer (completion needs runtime probes). */
@@ -240,8 +252,10 @@ export type PersistedUIState = {
   worktreeCardsUpdateNoticeSeen?: boolean
   /** One-shot sidebar note inviting Classic users to preview the experimental worktree cards; set when shown. */
   worktreeCardsIntroNoticeSeen?: boolean
-  /** One-shot sidebar note inviting Experimental v1 users to preview Experimental v2 worktree cards; set when shown. */
+  /** One-shot sidebar note inviting PR focused (v1) users to preview Minimal (v2) worktree cards; set when shown. */
   worktreeCardsV2IntroNoticeSeen?: boolean
+  /** One-shot sidebar note showing new Minimal-only users card display toggles after their first agent run; set when shown. */
+  worktreeCardsMinimalDisplayIntroSeen?: boolean
   /** Retired launch card for the speech model update; kept because a paired client from that build still sends it. */
   speechModelUpdateNoticeSeen?: boolean
   /** One-shot pane banner explaining Claude Code's own diff panel; set when the user closes it. */

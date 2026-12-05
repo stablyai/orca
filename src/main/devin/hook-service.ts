@@ -11,11 +11,12 @@ import { readTextFileRemote } from '../agent-hooks/installation/remote/hook-text
 import { writeHooksJsonRemote } from '../agent-hooks/installation/configuration/hooks-json-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
-import { posixCurlCommand } from '../agent-hooks/installation/scripts/hook-post-command'
+import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
   applyDevinManagedHooks,
   DEVIN_EVENTS,
@@ -32,6 +33,7 @@ import {
   mergeHookInstallDetail,
   parseDevinHooksConfigText,
   readConfigFromOrcaOverlapDetail,
+  readDevinHooksConfig,
   readDevinHooksSource,
   serializeDevinHooksConfig
 } from './hook-config-json'
@@ -40,9 +42,9 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
-      'setlocal',
+      'setlocal DisableDelayedExpansion',
       // Refresh endpoint credentials for PTYs that outlive an Orca restart.
-      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookEnvironmentGuardLines(),
       buildWindowsAgentHookPostCommand('devin'),
       'exit /b 0',
@@ -63,19 +65,19 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     '  spool_hook_event',
     '  exit 0',
     'fi',
-    // Form encoding handles filesystem paths containing quotes or newlines.
-    // stdin keeps large payloads off the command line to avoid EDR false positives.
-    `printf '%s' "$payload" | ${posixCurlCommand()} -sS -X POST "http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}/hook/devin" \\`,
-    '  --connect-timeout 0.5 --max-time 1.5 \\',
-    '  -H "Content-Type: application/x-www-form-urlencoded" \\',
-    '  -H "X-Orca-Agent-Hook-Token: ${ORCA_AGENT_HOOK_TOKEN}" \\',
-    '  --data-urlencode "paneKey=${ORCA_PANE_KEY}" \\',
-    '  --data-urlencode "tabId=${ORCA_TAB_ID}" \\',
-    '  --data-urlencode "launchToken=${ORCA_AGENT_LAUNCH_TOKEN}" \\',
-    '  --data-urlencode "worktreeId=${ORCA_WORKTREE_ID}" \\',
-    '  --data-urlencode "env=${ORCA_AGENT_HOOK_ENV}" \\',
-    '  --data-urlencode "version=${ORCA_AGENT_HOOK_VERSION}" \\',
-    '  --data-urlencode "payload@-" >/dev/null 2>&1 || spool_hook_event',
+    // Form encoding handles filesystem paths containing quotes or newlines; stdin and -K keep payloads and tokens off argv.
+    ...buildPosixFormHookPostCommand({
+      pathname: '/hook/devin',
+      includeLaunchToken: true,
+      dataUrlencodeFields: [
+        'paneKey=${ORCA_PANE_KEY}',
+        'tabId=${ORCA_TAB_ID}',
+        'worktreeId=${ORCA_WORKTREE_ID}',
+        'env=${ORCA_AGENT_HOOK_ENV}',
+        'version=${ORCA_AGENT_HOOK_VERSION}'
+      ],
+      suffix: ' >/dev/null 2>&1 || spool_hook_event'
+    }),
     'exit 0',
     ''
   ].join('\n')
@@ -89,14 +91,13 @@ export class DevinHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getDevinConfigPath()
     const scriptPath = getDevinManagedScriptPath()
-    const { config, failureKind } = readDevinHooksSource(configPath)
+    const config = readDevinHooksConfig(configPath)
     if (!config) {
       return {
         agent: 'devin',
         state: 'error',
         configPath,
         managedHooksPresent: false,
-        failureKind,
         detail: 'Could not parse Devin config.json'
       }
     }
@@ -142,23 +143,26 @@ export class DevinHookService {
   install(): AgentHookInstallStatus {
     const configPath = getDevinConfigPath()
     const scriptPath = getDevinManagedScriptPath()
-    const { config, raw, failureKind } = readDevinHooksSource(configPath)
-    if (!config) {
+    const source = readDevinHooksSource(configPath)
+    if (!source) {
       return {
         agent: 'devin',
         state: 'error',
         configPath,
         managedHooksPresent: false,
-        failureKind,
         detail: 'Could not parse Devin config.json'
       }
     }
 
     const command = getDevinManagedCommand(scriptPath)
-    const nextConfig = applyDevinManagedHooks(config, command, getDevinManagedScriptFileName())
+    const nextConfig = applyDevinManagedHooks(
+      source.config,
+      command,
+      getDevinManagedScriptFileName()
+    )
     writeManagedScript(scriptPath, getManagedScript())
     writeHooksJson(configPath, nextConfig, {
-      serialized: serializeDevinHooksConfig(raw, nextConfig)
+      serialized: serializeDevinHooksConfig(source.text, nextConfig)
     })
     return this.getStatus()
   }
@@ -211,24 +215,23 @@ export class DevinHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getDevinConfigPath()
-    const { config, raw, failureKind } = readDevinHooksSource(configPath)
-    if (!config) {
+    const source = readDevinHooksSource(configPath)
+    if (!source) {
       return {
         agent: 'devin',
         state: 'error',
         configPath,
         managedHooksPresent: false,
-        failureKind,
         detail: 'Could not parse Devin config.json'
       }
     }
     const { config: nextConfig, changed } = removeDevinManagedHooks(
-      config,
+      source.config,
       getDevinManagedScriptFileName()
     )
     if (changed) {
       writeHooksJson(configPath, nextConfig, {
-        serialized: serializeDevinHooksConfig(raw, nextConfig)
+        serialized: serializeDevinHooksConfig(source.text, nextConfig)
       })
     }
     return this.getStatus()

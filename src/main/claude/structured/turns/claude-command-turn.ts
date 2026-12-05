@@ -31,6 +31,7 @@ export type ClaudeCommandTurn = {
   rejections: Set<string>
   /** The hidden reply's sign-in notice, written only if the command's failure selects it. */
   notice: AgentJournalItemBody | null
+  idle?: true
 }
 
 export type ClaudeCommandStart = StructuredAgentSessionCommandRun & {
@@ -54,7 +55,8 @@ export function claudeCommandCurrentTurn(start: ClaudeCommandStart): ClaudeCurre
       interruptRequested: false,
       failed: null,
       rejections: new Set(),
-      notice: null
+      notice: null,
+      ...(start.idle ? { idle: true } : {})
     }
   }
 }
@@ -142,7 +144,15 @@ export function claudeCommandEnd(
       : {})
   }
   if (verdict.outcome === 'success') {
-    return { end, row: { kind: 'status', text: 'Context compacted', presentation: 'compaction' } }
+    return {
+      end,
+      row: {
+        kind: 'status',
+        text: 'Context compacted',
+        presentation: 'compaction',
+        ...(command.idle ? { compaction: { idle: true } } : {})
+      }
+    }
   }
   // Provider fallback already renders error results.
   return verdict.failure && !shown

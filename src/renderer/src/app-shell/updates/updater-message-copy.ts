@@ -44,6 +44,11 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
       'updates.failure.updateServerUnreachable',
       UPDATER_FAILURE_COPY.updateServerUnreachable
     ),
+  daemonProtocolDowngrade: () =>
+    translate(
+      'updates.failure.daemonProtocolDowngrade',
+      UPDATER_FAILURE_COPY.daemonProtocolDowngrade
+    ),
   channelUnsupportedPlatform: (param) => {
     const channel = param('channel')
     return channel === null

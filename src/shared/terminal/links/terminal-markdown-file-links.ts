@@ -111,6 +111,7 @@ function toMarkdownFileLink(
   return {
     ...target,
     line: target.line ?? route.line,
+    column: target.column ?? route.column,
     startIndex: destination.start,
     endIndex: destination.end,
     displayText

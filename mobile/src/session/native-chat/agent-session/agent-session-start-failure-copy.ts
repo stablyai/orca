@@ -14,6 +14,11 @@ export function startFailureCopy(t: Translate) {
         values
       ),
     theAgent: (values) => t('session.failure.theAgent', 'The agent', values),
+    claudeBackgroundSessionOwned: () =>
+      t(
+        'session.failure.claudeBackgroundSessionOwned',
+        AGENT_SESSION_FAILURE_COPY.claudeBackgroundSessionOwned
+      ),
     providerStartFailed: (values) =>
       t(
         'session.failure.providerStartFailed',
@@ -206,6 +211,11 @@ export function startFailureCopy(t: Translate) {
         'session.failure.claudeAccountSetupFailed',
         'The selected Claude account could not be set up. Try again or choose another account.',
         values
+      ),
+    codexSystemHomeMissing: () =>
+      t(
+        'session.failure.codexSystemHomeMissing',
+        AGENT_SESSION_FAILURE_COPY.codexSystemHomeMissing
       ),
     agentCommandNotRunnable: (values) =>
       t(

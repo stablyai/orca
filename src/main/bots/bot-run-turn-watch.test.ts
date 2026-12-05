@@ -250,13 +250,7 @@ it('a Codex run steered into a turn waits for it, and fails when that turn fails
   const echoes = createCodexDispatchEchoes()
   const sent = (clientMessageId: string, via: AgentJournalTurnJoin) => {
     echoes.arm(clientMessageId)
-    echoes.expect(
-      clientMessageId,
-      'thread',
-      via,
-      [{ type: 'text', text: clientMessageId }],
-      'turn-1'
-    )
+    echoes.expect(clientMessageId, 'thread', via, 'turn-1')
     return echoes.sentVia(clientMessageId)
   }
   const journal = chatJournal('codex', codexTurnLifecycleIdentity('chat', 'turn-1'))
@@ -470,6 +464,11 @@ it('a bot-run wake reads the operation window without tool output', async () => 
     kind: 'message',
     role: 'assistant',
     blocks: [{ type: 'text', text: 'done' }]
+  })
+  journal.writeTurnItem(codexEcho(3), {
+    kind: 'message',
+    role: 'assistant',
+    blocks: [{ type: 'text', text: 'NO_REPLY' }]
   })
   journal.writeTurn('completed', 'success', agentJournalSubmissionKey('run'))
   emitBatch({ type: 'batch' })

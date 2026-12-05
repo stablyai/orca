@@ -34,6 +34,15 @@ export const BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY =
 
 // Older hosts drop expectUrl and would act unguarded, so the CLI refuses the flag without this.
 export const BROWSER_EXPECT_URL_RUNTIME_CAPABILITY = 'browser.expect-url.v1' as const
+// Older hosts check expectUrl only before mouseClick's press, not before its release.
+export const BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY =
+  'browser.mouse-click-expect-url.v1' as const
+
+export function requiredBrowserExpectUrlCapability(method: string): string {
+  return method === 'browserMouseClick' || method === 'browser.mouseClick'
+    ? BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY
+    : BROWSER_EXPECT_URL_RUNTIME_CAPABILITY
+}
 
 // Older hosts publish server tabs with canGoBack/canGoForward hardcoded false, so clients keep both arrows enabled without this.
 export const BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY = 'browser.tab-history-state.v1' as const
@@ -48,6 +57,9 @@ export const BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY = 'browser.site-display.v1'
 export const BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY = 'browser.stop-hard-reload.v1' as const
 // Older hosts refuse browser.stop from a phone, so the phone keeps Reload while a page loads.
 export const BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY = 'browser.mobile-stop.v1' as const
+// Older hosts refuse browser.tabCreate in the Floating Workspace, so the phone hides Browser there.
+export const BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY =
+  'browser.floating-workspace.v1' as const
 
 // Older hosts have no browser.findInPage, so streamed panes answer Cmd+F with a notice instead of the find bar.
 export const BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY = 'browser.find-in-page.v1' as const
@@ -68,11 +80,13 @@ export const BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY = 'browser.page-prompts.v1'
 // Headless, identity, certificate trust, page zoom, site display, stop/hard reload, find in page, profile switch, audio mute and page prompts are host-conditional, so getStatus adds them itself.
 export const BROWSER_RUNTIME_CAPABILITIES = [
   BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
+  BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
   BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY,
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY,
+  BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_AUTOMATION_RUNTIME_CAPABILITY,

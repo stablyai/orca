@@ -2,6 +2,7 @@ import {
   normalizeAgentStatusPayload,
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
+import { failedMainAgentStatus } from '../../../agent-status/lifecycle/main-agent-status'
 import type { HookListenerState } from '../../listener-state'
 import {
   resolvePrompt,
@@ -79,6 +80,7 @@ export function normalizeKimiEvent(
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     // Why: Kimi ends a cancelled turn with Interrupt and never sends Stop for it.
-    interrupted: eventName === 'Interrupt' ? true : undefined
+    interrupted: eventName === 'Interrupt' ? true : undefined,
+    mainAgent: eventName === 'StopFailure' ? failedMainAgentStatus() : undefined
   })
 }
