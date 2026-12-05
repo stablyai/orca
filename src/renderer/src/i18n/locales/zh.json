@@ -30720,6 +30720,7 @@
           "reply": "收到，马上处理"
         },
         "connectAnother": "连接其他 Slack 工作区",
+        "continue": "继续设置",
         "connect": "连接 Slack",
         "openInSlack": "在 Slack 中给它发消息",
         "cancel": "取消"

@@ -30148,6 +30148,7 @@
         "linkOnce": "(funciona uma vez).",
         "tryIt": "Teste em qualquer canal ou DM",
         "connectAnother": "Conectar outro workspace do Slack",
+        "continue": "Continuar a configuração",
         "connect": "Conectar Slack",
         "openInSlack": "Enviar mensagem no Slack"
       },
