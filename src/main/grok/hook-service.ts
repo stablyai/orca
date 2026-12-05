@@ -13,6 +13,7 @@ import {
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import { isBlankFileContent } from '../../shared/file-content/blank-file-content'
 import { isOrcaOwnedRemnant, removeManagedGrokHookEntries } from './grok-hook-config-cleanup'
 import {
   removeGrokHookBackupEntries,
@@ -59,7 +60,8 @@ function isSymbolicLinkSync(configPath: string): boolean {
 
 function readGrokHookConfigRawSync(configPath: string): string | null {
   try {
-    return readFileSync(configPath, 'utf8')
+    const raw = readFileSync(configPath, 'utf8')
+    return isBlankFileContent(raw) ? null : raw
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return null

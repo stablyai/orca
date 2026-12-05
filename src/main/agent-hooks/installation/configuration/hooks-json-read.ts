@@ -1,6 +1,7 @@
 import { readObservedFileSync as readFileSync } from '../../../filesystem/file-content-observation'
 
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isBlankFileContent } from '../../../../shared/file-content/blank-file-content'
 import type { HooksConfig } from './hook-config-schema'
 
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -8,7 +9,7 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
 }
 
 export type HooksJsonSnapshot = {
-  /** null when the file does not exist or could not be read. */
+  /** null when the file does not exist, could not be read, or holds nothing but whitespace or NUL bytes. */
   raw: string | null
   config: HooksConfig | null
 }
@@ -26,10 +27,12 @@ export function parseHooksJsonText(raw: string): HooksConfig | null {
 
 // Generation guards need raw bytes and parsed config from the same read to detect concurrent saves.
 export function readHooksJsonWithRaw(configPath: string): HooksJsonSnapshot {
-  // Only confirmed absence permits an empty config; unreadable files must not be overwritten.
+  // Only confirmed absence (or a crash-blank file) permits an empty config; unreadable files must not be overwritten.
   try {
     const raw = readFileSync(configPath, 'utf-8')
-    return { raw, config: parseHooksJsonText(raw) }
+    return isBlankFileContent(raw)
+      ? { raw: null, config: {} }
+      : { raw, config: parseHooksJsonText(raw) }
   } catch (error) {
     return isDefinitiveAbsence(error) ? { raw: null, config: {} } : { raw: null, config: null }
   }
