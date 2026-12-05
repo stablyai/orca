@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { PanResponder, Pressable, View, type PressableProps } from 'react-native'
 import {
   BrushCleaning,
@@ -95,7 +95,9 @@ export function MobileTerminalDirectionPad({
     maxBottom
   )
   const latest = useRef({ left, bottom, placement, width, maxBottom, onPlacementChange })
-  latest.current = { left, bottom, placement, width, maxBottom, onPlacementChange }
+  useLayoutEffect(() => {
+    latest.current = { left, bottom, placement, width, maxBottom, onPlacementChange }
+  })
   const start = useRef({ left, bottom })
   const pan = useMemo(() => {
     const moved = (dx: number, dy: number, settled: boolean) => {

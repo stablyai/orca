@@ -17,11 +17,14 @@ import {
   TERMINAL_TOOLBAR_ACTION_IDS,
   TERMINAL_TOOLBAR_MODIFIER_IDS,
   customToolbarItemId,
+  DEFAULT_TERMINAL_TOOLBAR_ITEM_IDS,
+  normalizeTerminalToolbarItemIds,
   resolveTerminalToolbarItems,
   terminalToolbarItem,
   type TerminalToolbarItem
 } from '../../key-input/terminal-toolbar-items'
 import { terminalToolbarItemName } from './terminal-toolbar-item-names'
+import { withVisibleOrder } from './terminal-key-row-entries'
 import { stylesSheet } from './terminal-shortcut-settings-styles'
 import { CustomKeyModal } from './CustomKeyModal'
 import { getResponsiveLayoutMetrics } from '../../../layout/responsive-layout-metrics'
@@ -84,7 +87,7 @@ function ToolbarSection({
     if (value === NEW_TOOLBAR_KEY) {
       setNewKeyAfterPicker(true)
     } else {
-      onEdit((ids) => [...ids, value])
+      onEdit((ids) => (ids.includes(value) ? ids : [...ids, value]))
     }
   }
   const name = (item: TerminalToolbarItem) => terminalToolbarItemName(item, t, customById)
@@ -116,7 +119,9 @@ function ToolbarSection({
           scrollContentHeight={scrollContentHeight}
           onDragActiveChange={onDragActiveChange}
           // Ids saved but not shown (a deleted custom key) are dropped with the new order.
-          onReorder={(ids) => onEdit(() => ids)}
+          onReorder={(ordered) =>
+            onEdit((ids) => withVisibleOrder(ids, new Set(items.map((item) => item.id)), ordered))
+          }
           renderRow={(item) => {
             const { title, detail } = name(item)
             return (
@@ -185,19 +190,23 @@ function ToolbarSection({
   )
 }
 
-/** Toolbar writes through the page's layout update; a first edit saves the shown default. */
+/**
+ * Toolbar writes through the page's layout update; a first edit saves the default. Edits work on
+ * the saved ids, so a custom key whose store hasn't loaded yet keeps its place instead of being
+ * dropped; the toolbar only shows keys that exist.
+ */
 function useTerminalToolbarEdits({
   updateLayout,
   customKeys,
   adoptStoredCustomKeys
 }: Pick<Props, 'updateLayout' | 'customKeys' | 'adoptStoredCustomKeys'>) {
-  const edit = (change: ToolbarChange, keys = customKeys) =>
+  const edit = (change: ToolbarChange) =>
     updateLayout((current) => ({
       ...current,
       toolbarItemIds: change(
-        resolveTerminalToolbarItems(current.toolbarItemIds, new Set(keys.map((key) => key.id))).map(
-          (item) => item.id
-        )
+        normalizeTerminalToolbarItemIds(current.toolbarItemIds) ?? [
+          ...DEFAULT_TERMINAL_TOOLBAR_ITEM_IDS
+        ]
       )
     }))
   return {
@@ -209,7 +218,7 @@ function useTerminalToolbarEdits({
         .filter((key) => !known.has(key.id))
         .map((key) => customToolbarItemId(key.id))
       if (added.length > 0) {
-        edit((ids) => [...ids, ...added], keys)
+        edit((ids) => [...ids, ...added.filter((id) => !ids.includes(id))])
       }
       adoptStoredCustomKeys(keys)
     }

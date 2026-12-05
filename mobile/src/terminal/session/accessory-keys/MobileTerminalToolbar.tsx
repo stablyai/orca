@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   Pressable,
   ScrollView,
@@ -110,10 +110,12 @@ export function MobileTerminalToolbar({
   const [placement, setPlacement] = useState<TerminalDirectionPadPlacement>(
     DEFAULT_DIRECTION_PAD_PLACEMENT
   )
+  // A drag or lock that lands before the saved placement is read is newer than it.
+  const placementEditedRef = useRef(false)
   useEffect(() => {
     let stale = false
     void loadTerminalDirectionPadPlacement().then((loaded) => {
-      if (!stale) {
+      if (!stale && !placementEditedRef.current) {
         setPlacement(loaded)
       }
     })
@@ -124,6 +126,9 @@ export function MobileTerminalToolbar({
   const customById = new Map(customKeys.map((key) => [key.id, key]))
   const items = resolveTerminalToolbarItems(toolbarItemIds, new Set(customById.keys()))
   const padShown = padOpen && items.some((item) => item.id === 'dpad')
+  // Closing the pad unmounts its keys without onPressOut, so a held arrow or ⌫ stops here.
+  const { cancelAccessoryRepeat } = controller
+  useEffect(() => (padShown ? cancelAccessoryRepeat : undefined), [padShown, cancelAccessoryRepeat])
 
   const itemStyle =
     (extra: StyleProp<ViewStyle> = null, off = !canSend) =>
@@ -142,7 +147,8 @@ export function MobileTerminalToolbar({
 
   const action = (id: TerminalToolbarActionId) => {
     const open = (id === 'dpad' && padShown) || (id === 'shortcuts' && shortcutsOpen)
-    const off = id === 'paste' ? !canSend || !canPaste : id !== 'history' && !canSend
+    // History pastes its entry, so it waits for a connection like Paste does.
+    const off = id === 'paste' ? !canSend || !canPaste : !canSend
     const labels: Record<TerminalToolbarActionId, string> = {
       dpad: t('session.terminalToolbar.directionPad', 'D-pad'),
       shortcuts: t('session.terminalToolbar.shortcuts', 'Shortcuts'),
@@ -290,6 +296,7 @@ export function MobileTerminalToolbar({
   }
 
   const persistPlacement = (next: TerminalDirectionPadPlacement, settled: boolean) => {
+    placementEditedRef.current = true
     setPlacement(next)
     if (settled) {
       void saveTerminalDirectionPadPlacement(next).catch(() => {})
