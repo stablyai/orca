@@ -38,6 +38,7 @@ export function configureLocalPtyProvider(args: {
   getSettings?: () => GlobalSettings
   getSelectedCodexHomePath?: GetSelectedCodexHomePath
   trustedTerminalHandleEnv: Set<string>
+  invalidateHiddenRendererPtyTail?: (id: string) => void
 }): void {
   // Daemon providers assemble their own environment; configure only the in-process provider.
   if (!(localProvider instanceof LocalPtyProvider)) {
@@ -172,6 +173,8 @@ export function configureLocalPtyProvider(args: {
         return
       }
       const viewShown = ORCA_LAYOUT_OWNER_IS_MAIN && visibleRendererPtys.has(id)
+      // Flush any withheld hidden-drop marker before teardown wipes drop memory so kept panes still restore final output.
+      args.invalidateHiddenRendererPtyTail?.(id)
       clearProviderPtyState(id, { exitProven: true })
       ptyOwnership.delete(id)
       runtime?.onPtyExit(id, code, incarnationId, {

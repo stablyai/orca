@@ -3,6 +3,9 @@ import type { AgentSessionMcpServer } from '../../../../../shared/agent-session/
 import type { AgentSessionMcpPanelState } from '../../../../../shared/agent-session/view/use-agent-session-mcp-panel'
 import { NativeChatThreadGoalBanner } from '../session/goals/NativeChatThreadGoalBanner'
 import { NativeChatMcpTrayView } from './NativeChatMcpTray'
+import { i18n, loadRendererUiLanguage } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
+import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
 
 function server(
   name: string,
@@ -64,12 +67,47 @@ function fixture(
     underGoal?: boolean
     manageable?: boolean
     agentLabel?: string
+    width?: number
+    shortViewport?: boolean
+    language?: 'en' | 'de' | 'ru'
+    focusFailure?: boolean
+    expandFailure?: boolean
+    fontSize?: number
   } = {}
 ) {
   return defineFixture({
-    width: 640,
+    width: options.width ?? 640,
+    interact: async (frame) => {
+      const language = options.language ?? 'en'
+      await loadRendererUiLanguage(language)
+      useAppStore.setState(({ settings }) =>
+        settings ? { settings: { ...settings, uiLanguage: language } } : {}
+      )
+      await i18n.changeLanguage(language)
+      if (options.focusFailure || options.expandFailure) {
+        const button = frame.querySelector<HTMLButtonElement>('button[aria-expanded]')
+        if (!button) {
+          throw new Error('Failure status button missing')
+        }
+        if (options.expandFailure) {
+          button.click()
+        }
+        if (options.focusFailure) {
+          button.focus({ focusVisible: true })
+        }
+      }
+    },
     render: () => (
-      <div className="native-chat-appearance bg-background py-3">
+      <div
+        style={nativeChatAppearanceStyle(
+          options.fontSize ? { nativeChatAppearance: { fontSize: options.fontSize } } : {}
+        )}
+        className={
+          options.shortViewport
+            ? 'native-chat-appearance flex h-105 flex-col justify-end bg-background py-3'
+            : 'native-chat-appearance bg-background py-3'
+        }
+      >
         {options.underGoal ? (
           <NativeChatThreadGoalBanner
             goal={GOAL}
@@ -151,6 +189,62 @@ export const codexBeforeStart = fixture({
 export const notRunning = fixture({ result: { status: 'not-running' } })
 
 export const readFailed = fixture({ result: { status: 'failed', message: null } })
+
+export const failedShort360 = fixture(
+  { result: { status: 'failed', message: 'Connection timed out.' } },
+  { width: 360, manageable: true, language: 'en' }
+)
+export const failedLong360 = fixture(
+  {
+    result: {
+      status: 'failed',
+      message: 'Couldn’t read servers: connection to the host timed out after 30 seconds'
+    }
+  },
+  { width: 360, manageable: true, language: 'en' }
+)
+export const failedVeryLong360Short = fixture(
+  {
+    result: {
+      status: 'failed',
+      message: `Couldn’t read servers: ${'The connection to the host timed out. '.repeat(8)}`.slice(
+        0,
+        300
+      )
+    }
+  },
+  { width: 360, shortViewport: true, manageable: true, language: 'en' }
+)
+export const failedFocused360 = fixture(
+  { result: { status: 'failed', message: 'The connection to the host timed out. '.repeat(8) } },
+  { width: 360, shortViewport: true, manageable: true, focusFailure: true }
+)
+export const failedExpanded360 = fixture(
+  { result: { status: 'failed', message: 'The connection to the host timed out. '.repeat(8) } },
+  { width: 360, shortViewport: true, manageable: true, expandFailure: true }
+)
+export const failedGerman360 = fixture(
+  { result: { status: 'failed', message: null } },
+  { width: 360, manageable: true, language: 'de' }
+)
+export const failedRussian360 = fixture(
+  { result: { status: 'failed', message: null } },
+  { width: 360, manageable: true, language: 'ru' }
+)
+export const failedLongGerman360 = fixture(
+  {
+    result: { status: 'failed', message: 'Die Verbindung zum Host ist fehlgeschlagen. '.repeat(8) }
+  },
+  { width: 360, shortViewport: true, manageable: true, language: 'de' }
+)
+export const failedLargeGerman360 = fixture(
+  { result: { status: 'failed', message: 'Die Verbindung zum Host ist fehlgeschlagen.' } },
+  { width: 360, shortViewport: true, manageable: true, language: 'de', fontSize: 20 }
+)
+export const failedLongRussian360 = fixture(
+  { result: { status: 'failed', message: 'Не удалось подключиться к серверу. '.repeat(8) } },
+  { width: 360, shortViewport: true, manageable: true, language: 'ru' }
+)
 
 export const underGoal = fixture({ servers: SIGN_IN_SERVERS }, { underGoal: true })
 

@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest'
+import { parseClaudeModelList } from './claude-model-list-probe'
+
+function listing(models: unknown[]): string {
+  return `${JSON.stringify({
+    type: 'control_response',
+    response: { subtype: 'success', response: { models } }
+  })}\n`
+}
+
+describe('parseClaudeModelList labels', () => {
+  it('names aliases and full model ids alike, without the Claude vendor', () => {
+    const rows = parseClaudeModelList(
+      listing([
+        {
+          value: 'default',
+          displayName: 'Default (recommended)',
+          resolvedModel: 'claude-sonnet-5'
+        },
+        { value: 'opus', displayName: 'Opus', resolvedModel: 'claude-opus-5-5' },
+        {
+          value: 'claude-fable-5-2',
+          displayName: 'Claude Fable 5.2',
+          resolvedModel: 'claude-fable-5-2'
+        },
+        { value: 'claude-sonnet-5', displayName: 'Claude Sonnet 5' },
+        { value: 'claude-opus-4-8', displayName: 'Claude Opus 4.8' }
+      ])
+    )
+    expect(rows.map((row) => [row.id, row.label])).toEqual([
+      ['claude-opus-5-5', 'Opus 5.5'],
+      ['claude-fable-5-2', 'Fable 5.2'],
+      ['claude-sonnet-5', 'Sonnet 5'],
+      ['claude-opus-4-8', 'Opus 4.8'],
+      ['opus', 'Opus']
+    ])
+  })
+
+  it('keeps version-first legacy names and labels without a vendor as the CLI wrote them', () => {
+    const rows = parseClaudeModelList(
+      listing([
+        { value: 'claude-3-5-sonnet-20241022', displayName: 'Claude 3.5 Sonnet' },
+        { value: 'my-gateway-model', displayName: 'Team Gateway' },
+        { value: 'custom-route', displayName: 'Claude via Gateway' }
+      ])
+    )
+    expect(rows.map((row) => row.label)).toEqual([
+      'Claude 3.5 Sonnet',
+      'Team Gateway',
+      'Claude via Gateway'
+    ])
+  })
+
+  it("names an alias from its own id when the CLI gives it a listed row's name", () => {
+    const rows = parseClaudeModelList(
+      listing([
+        { value: 'claude-opus-5-5', displayName: 'Claude Opus 5.5' },
+        { value: 'opus', displayName: 'Opus 5.5', resolvedModel: 'claude-opus-5' }
+      ])
+    )
+    expect(rows.map((row) => [row.id, row.label])).toEqual([
+      ['claude-opus-5-5', 'Opus 5.5'],
+      ['claude-opus-5', 'Opus 5'],
+      ['opus', 'Opus']
+    ])
+  })
+})

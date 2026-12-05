@@ -74,6 +74,7 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     const byProvider: Record<ActiveRateLimitProvider, ProviderRateLimits | null> = {
       claude: this.state.claude,
       codex: this.state.codex,
+      gemini: this.state.gemini,
       'opencode-go': this.state.opencodeGo,
       kimi: this.state.kimi,
       minimax: this.state.minimax,
@@ -248,6 +249,7 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       if (provider === 'antigravity') {
         this.antigravityFetchQueued = null
         this.antigravityFetchStartedAt = 0
+        this.antigravityTargetUsageReads.abortAll()
         if (this.isAntigravityFetching) {
           this.antigravityInFlightAborted = true
         }

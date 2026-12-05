@@ -4,7 +4,7 @@ import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import {
   credentialStagePaths,
-  isHeldStageEntry,
+  hasPrePublishHeldEntry,
   isRollbackStageEntry
 } from './native-file-credential-stage'
 
@@ -62,7 +62,7 @@ async function probeStageState(
   try {
     const entries = await readdir(paths.stageDir)
     const lockName = basename(paths.lockPath)
-    if (entries.some((entry) => entry === lockName || isHeldStageEntry(paths.base, entry))) {
+    if (entries.includes(lockName) || hasPrePublishHeldEntry(paths.base, entries)) {
       return 'active'
     }
     if (entries.some((entry) => isRollbackStageEntry(paths.base, entry))) {

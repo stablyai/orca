@@ -3,7 +3,7 @@ import {
   nativeChatMarkdownImageSources,
   nativeChatVisualMarkdownImageSources
 } from '../../markdown/native-chat-markdown-image-sources'
-import { useContext, useMemo, useState } from 'react'
+import { useContext, useDeferredValue, useMemo, useState } from 'react'
 import {
   nativeChatLiveLine,
   type NativeChatLiveLine
@@ -15,7 +15,12 @@ import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-in
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
-import { useNativeChatBotAnswers } from '../../messages/rows/native-chat-bot-answer-context'
+import { useBotRequestFoldedMail } from '../../bot-request-folded-mail'
+import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
+import {
+  NativeChatBotAnswerContext,
+  useNativeChatInBotChat
+} from '../../messages/rows/native-chat-bot-answer-context'
 import { useNativeChatAntigravityAuth } from '../../antigravity-auth/native-chat-antigravity-auth'
 import { antigravityNoticeOffersAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
@@ -54,6 +59,8 @@ export function useNativeChatTranscriptSlots({
   slots: NativeChatTranscriptSlot[]
   forkPoint: NativeChatSideChatForkPoint | null
   liveLine: NativeChatLiveLine | null
+  botChat: boolean
+  unfoldedForFind: boolean
 } {
   const visualOwner = useContext(NativeChatVisualOwnerContext)
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
@@ -126,7 +133,10 @@ export function useNativeChatTranscriptSlots({
     ]
   )
   const workers = useNativeChatWorkers()
-  const botAnswers = useNativeChatBotAnswers()
+  const botChat = useNativeChatInBotChat()
+  const botAnswers = useContext(NativeChatBotAnswerContext) || botChat
+  const { findActive } = useContext(NativeChatToolRunWindowContext)
+  const unfoldedForFind = useDeferredValue(botChat && findActive, false)
   const imageSources = visualOwner
     ? nativeChatVisualMarkdownImageSources
     : nativeChatMarkdownImageSources
@@ -144,13 +154,15 @@ export function useNativeChatTranscriptSlots({
     isWorking,
     lifecycleWorking,
     subagentHeads,
-    forkOffer
+    forkOffer,
+    timedRows
   } = input
   const { tailRow, thinking, stopping = false, activityText, waitingFor } = line
   const draws = tailRow === 'activity'
   const working = isWorking || lifecycleWorking
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
   const structureRows = structureMessages?.length === messages.length ? structureMessages : messages
+  const foldedRequestMail = useBotRequestFoldedMail(botChat ? structureRows : undefined)
   const liveTurnHasRows = useMemo(
     () =>
       structureRows.some((message, index) =>
@@ -218,10 +230,18 @@ export function useNativeChatTranscriptSlots({
       workers,
       leavingTurnKeys,
       botAnswers,
-      usageLimitNoticeDraws
+      botChat,
+      usageLimitNoticeDraws,
+      unfoldBotUpdates: unfoldedForFind,
+      foldedRequestMail,
+      timedRows: botChat ? timedRows : undefined
     }),
     [
       botAnswers,
+      botChat,
+      unfoldedForFind,
+      foldedRequestMail,
+      timedRows,
       leavingTurnKeys,
       usageLimitNoticeDraws,
       workers,
@@ -254,5 +274,11 @@ export function useNativeChatTranscriptSlots({
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
-  return { slots, forkPoint, liveLine }
+  return {
+    slots,
+    forkPoint,
+    liveLine,
+    botChat,
+    unfoldedForFind
+  }
 }

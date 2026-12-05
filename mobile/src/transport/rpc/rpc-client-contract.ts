@@ -35,6 +35,12 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   getShellHostStatus?: () => unknown
   /** False when this transport would refuse an `envelope`; absent means it carries one. */
   carriesRpcEnvelope?: () => boolean
+  /** Current E2EE v2 session transcript hash when authenticated over v2; null on legacy or before ready. */
+  getTranscriptHashB64?: () => string | null
+  /** True when the current physical socket authenticated with an Ed25519 device key. */
+  isDeviceKeyAuthenticated?: () => boolean
+  /** Device id the current physical socket signed in with by key; null for bearer auth. */
+  getAuthenticatedDeviceKeyId?: () => string | null
   onStateChange: (listener: (state: ConnectionState) => void) => () => void
   notifyForeground: (reason?: ForegroundNudgeReason) => void
   // False while no screen holds this client, so its timed reconnect retries pause.

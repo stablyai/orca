@@ -11,6 +11,7 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 import { dispatchCompletionEpoch } from '../../runtime/orchestration/db/dispatch-context/dispatch-completion-epoch'
 import { parseWorkerTerminalPriorOwnerIds } from '../../runtime/orchestration/db/pane-key-match'
 import { workerEffectsCreatedWorktree } from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
+import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import {
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
@@ -63,42 +64,82 @@ const SETTLED_DISPATCH_CONTEXT_STATUSES = new Set([
   'circuit_broken'
 ])
 
-/** Reads indexed orchestration facts ONLY for `worktreeIds`; fails closed (`unverified`) on any DB error. */
-export function readBotOrchestrationSnapshot(args: {
+type BotOrchestrationSnapshotArgs = {
   getOrchestrationDb: () => OrchestrationDb | null
   worktreeIds: readonly string[]
   bots: readonly Pick<Bot, 'folderWorkspaceId'>[]
   records?: AgentSessionRecordReader | null
-}): BotOrchestrationSnapshot {
+}
+
+/** Reads indexed orchestration facts ONLY for `worktreeIds`; fails closed (`unverified`) on any DB error. */
+export function readBotOrchestrationSnapshot(
+  args: BotOrchestrationSnapshotArgs
+): BotOrchestrationSnapshot {
+  const opened = openForBotOrchestrationSnapshot(args)
+  if ('settled' in opened) {
+    return opened.settled
+  }
+  try {
+    return botOrchestrationSnapshotOf(queryBotOrchestrationRows(opened.db, args.worktreeIds), args)
+  } catch (error) {
+    console.warn('[workspace-cleanup] Orchestration query failed; holding candidates', error)
+    return { status: 'unverified' }
+  }
+}
+
+/** The same snapshot with its queries on the reader thread, for reads spanning many workspaces. */
+export async function readBotOrchestrationSnapshotOffThread(
+  args: Omit<BotOrchestrationSnapshotArgs, 'bots'> & {
+    /** Called once the rows arrive, so a bot created during the read is counted. */
+    readBots: () => BotOrchestrationSnapshotArgs['bots']
+  }
+): Promise<BotOrchestrationSnapshot> {
+  const opened = openForBotOrchestrationSnapshot(args)
+  if ('settled' in opened) {
+    return opened.settled
+  }
+  try {
+    const raw = await orchestrationReader().read(opened.db, 'botOrchestrationRows', {
+      worktreeIds: args.worktreeIds
+    })
+    return botOrchestrationSnapshotOf(raw, { ...args, bots: args.readBots() })
+  } catch (error) {
+    console.warn('[workspace-cleanup] Orchestration query failed; holding candidates', error)
+    return { status: 'unverified' }
+  }
+}
+
+function openForBotOrchestrationSnapshot(
+  args: Pick<BotOrchestrationSnapshotArgs, 'getOrchestrationDb' | 'worktreeIds'>
+): { db: OrchestrationDb } | { settled: BotOrchestrationSnapshot } {
   let db: OrchestrationDb | null
   try {
     db = args.getOrchestrationDb()
   } catch (error) {
     console.warn('[workspace-cleanup] Orchestration database unreadable; holding candidates', error)
-    return { status: 'unverified' }
+    return { settled: { status: 'unverified' } }
   }
   if (!db) {
-    return { status: 'absent' }
+    return { settled: { status: 'absent' } }
   }
-  if (args.worktreeIds.length === 0) {
-    return { status: 'ok', byWorktreeId: new Map() }
-  }
-  try {
-    const raw = queryBotOrchestrationRows(db, args.worktreeIds)
-    if (!raw) {
-      return { status: 'ok', byWorktreeId: new Map() }
-    }
-    return {
-      status: 'ok',
-      byWorktreeId: aggregateBotOrchestrationRows(
-        raw,
-        args.bots,
-        args.records === undefined ? readAgentSessionRecordStore() : args.records
-      )
-    }
-  } catch (error) {
-    console.warn('[workspace-cleanup] Orchestration query failed; holding candidates', error)
-    return { status: 'unverified' }
+  return args.worktreeIds.length === 0
+    ? { settled: { status: 'ok', byWorktreeId: new Map() } }
+    : { db }
+}
+
+function botOrchestrationSnapshotOf(
+  raw: BotOrchestrationRawRows | null,
+  args: BotOrchestrationSnapshotArgs
+): BotOrchestrationSnapshot {
+  return {
+    status: 'ok',
+    byWorktreeId: raw
+      ? aggregateBotOrchestrationRows(
+          raw,
+          args.bots,
+          args.records === undefined ? readAgentSessionRecordStore() : args.records
+        )
+      : new Map()
   }
 }
 

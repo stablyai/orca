@@ -20,6 +20,7 @@ export function useNativeChatToolRunWindow({
   isVisible,
   drawsEveryRow,
   rangeExtractor,
+  initialRowIndexes,
   estimateSize = estimateRowSize,
   enabled = true,
   anchorsAboveView = false
@@ -43,6 +44,7 @@ export function useNativeChatToolRunWindow({
     count: number
   }) => number[]
   estimateSize?: (index: number) => number
+  initialRowIndexes?: readonly number[]
   enabled?: boolean
   /** A row above the scrolled view that changes height keeps the view still, whichever way the
    *  reader last scrolled. */
@@ -124,8 +126,17 @@ export function useNativeChatToolRunWindow({
       lastDrawnRef.current = windowRows
     }
   })
-  const drawn: readonly NativeChatToolRunDrawnRow[] =
-    everyRow ?? windowRows ?? lastDrawnRef.current.filter((row) => row.index < rows.length)
+  let drawn = everyRow ?? windowRows
+  if (drawn === null) {
+    const kept = lastDrawnRef.current.filter((row) => row.index < rows.length)
+    drawn = kept.length
+      ? kept
+      : (initialRowIndexes ?? []).map((index) => ({
+          index,
+          start: measurements[index]?.start ?? index * estimateSize(index),
+          end: measurements[index]?.end ?? (index + 1) * estimateSize(index)
+        }))
+  }
   return {
     virtualizer,
     measureRow: virtualizer.measureElement,

@@ -32,7 +32,9 @@ export function useCombinedDiffFileTreeResize(collapsed: boolean): {
   })
 
   useEffect(() => {
-    const container = containerRef.current?.parentElement
+    const container =
+      containerRef.current?.closest('[data-slot="horizontal-collapse"]')?.parentElement ??
+      containerRef.current?.parentElement
     if (collapsed || !container) {
       return
     }

@@ -14,10 +14,7 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { RELAY_REMOTE_DIR } from './remote-install-root'
-import {
-  ORCAD_AGENT_HOOK_FRESH_HOST_ENV,
-  ORCAD_WSL_HOST_ENV
-} from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import {
   assertPosixOrcadHost as assertPosixHost,
   ORCAD_LOG_FILENAME,
@@ -58,8 +55,6 @@ export type OrcadLaunchSpec = {
   port: number
   /** Shared activation fence; managed SSH launches may idle out. */
   activationRoot: string
-  /** The deploy found no Orca folder on this host before its first write. */
-  agentHookFreshHost?: true
 }
 
 /** Older orcad versions ignore these launch variables. */
@@ -70,9 +65,6 @@ export function orcadManagedLaunchEnv(
   const e2eTimeout = readOrcadE2EIdleTimeoutMs(env)
   return [
     [ORCAD_MANAGED_ACTIVATION_ROOT_ENV, spec.activationRoot],
-    ...(spec.agentHookFreshHost
-      ? [[ORCAD_AGENT_HOOK_FRESH_HOST_ENV, '1'] satisfies [string, string]]
-      : []),
     ...(e2eTimeout === null
       ? []
       : [[ORCAD_E2E_IDLE_TIMEOUT_ENV, String(e2eTimeout)] satisfies [string, string]])
@@ -246,9 +238,10 @@ export function orcadLivenessProbeCommand(
     `orcad_launcher=${launcher}; orcad_server=${server}; orcad_standalone=${standalone};`,
     // The probe's own shell, or the shell wrapping it, carries the slot paths in its argv; after a
     // restart either can hold the old PID. A shell elsewhere may be an older launcher's live parent.
+    // Match standalone server flag `--json` so BUN_BE_BUN child workers (detached daemon/CLI) never mimic server liveness.
     'orcad_reused() { { [ "$1" = "$$" ] || [ "$1" = "$PPID" ]; } && return 0; ' +
       'args=$(orcad_args "$1") && [ -n "$args" ] && ' +
-      'case "$args" in *"$orcad_launcher"* | *"$orcad_server"* | *"$orcad_standalone"*) return 1;; *) return 0;; esac; };',
+      'case "$args" in *"$orcad_launcher"* | *"$orcad_server"* | *"$orcad_standalone --json"*) return 1;; *) return 0;; esac; };',
     posixSlotProcessScanShellFunction(),
     `pid=$(cat ${pidFile} 2>/dev/null);`,
     'case "$pid" in',

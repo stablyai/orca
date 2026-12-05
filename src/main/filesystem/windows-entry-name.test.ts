@@ -17,6 +17,7 @@ const { entries } = vi.hoisted(() => ({ entries: new Set<string>() }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFsPromises>()
   const enoent = (path: string) => Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' })
+  const eexist = (path: string) => Object.assign(new Error(`EEXIST: ${path}`), { code: 'EEXIST' })
   const existing = async (path: string) => {
     if (!entries.has(path)) {
       throw enoent(path)
@@ -30,13 +31,16 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       return { isDirectory: () => true, isSymbolicLink: () => false, dev: 1, ino: path.length }
     }),
     realpath: vi.fn(existing),
-    mkdir: vi.fn(async (path: string) => {
+    mkdir: vi.fn(async (path: string, options?: { recursive?: boolean }) => {
+      if (!options?.recursive && entries.has(path)) {
+        throw eexist(path)
+      }
       entries.add(path)
     }),
     // Every create here uses 'wx'.
     writeFile: vi.fn(async (path: string) => {
       if (entries.has(path)) {
-        throw Object.assign(new Error(`EEXIST: ${path}`), { code: 'EEXIST' })
+        throw eexist(path)
       }
       entries.add(path)
     }),

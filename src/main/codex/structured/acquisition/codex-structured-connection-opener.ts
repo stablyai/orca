@@ -7,6 +7,7 @@ import { reportCodexServerLaunch } from '../../app-server/codex-server-launch-te
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { CodexSharedServerUncontainedError } from '../../app-server/shared-servers/codex-shared-server-windows-job'
 import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
+import { codexSystemHomeMissingCheck } from './codex-system-home-missing'
 import { takeProviderRelayHandedBack } from '../../../provider-relay/app-provider-relays'
 import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
 import { traceRelayFallback } from '../../../provider-relay/provider-relay-route'
@@ -35,7 +36,10 @@ export function opensSharedCodexServer(open: CodexConnectionOpen): boolean {
  *  processes from another's under a shared server, so its Stop couldn't prove the chat's commands
  *  ended. */
 export function codexConnectionOpener(
-  deps: Pick<CodexStructuredSessionAdapterDeps, 'openConnection' | 'sharedServers'>,
+  deps: Pick<
+    CodexStructuredSessionAdapterDeps,
+    'openConnection' | 'sharedServers' | 'systemDefaultHomeSelected'
+  >,
   sessionId: string,
   launch: Pick<
     CodexStructuredLaunch,
@@ -76,14 +80,28 @@ export function codexConnectionOpener(
   // Windows never shares one (a shared server's Stop can't be attributed to one chat there), and
   // neither does a chat whose tools were given the daemon's front (a bot's): a shared server has
   // none, so its tools would end with this app.
-  const pooled =
-    !launch.customCommand &&
-    platform !== 'win32' &&
-    wantsShared &&
-    !providerRelayFrontPinned(sessionId)
+  const canShare = (): boolean =>
+    !launch.customCommand && platform !== 'win32' && !providerRelayFrontPinned(sessionId)
+  const pooled = wantsShared && canShare()
   if (!pooledRun && !pooled) {
     return own
   }
+  const systemDefaultHomeSelected = deps.systemDefaultHomeSelected
+  // Only a sharing chat's fresh server may refuse a missing ~/.codex, and only while this start and
+  // System Default are still current.
+  const freshStart =
+    pooled && systemDefaultHomeSelected && startup.attempt
+      ? codexSystemHomeMissingCheck({
+          platform,
+          codexVersion: launch.codexVersion,
+          current: () =>
+            startup.attempt?.cancelled !== true &&
+            startup.signal?.aborted !== true &&
+            deps.sharedServers?.() === true &&
+            canShare() &&
+            systemDefaultHomeSelected()
+        })
+      : undefined
   const skillRoots = codexSkillRoots({
     ...(launch.visuals ? { visualsSkillsRoot: launch.visuals.skill.skillsRoot } : {}),
     ...(launch.linkedSkillsRoot ? { linkedSkillsRoot: launch.linkedSkillsRoot } : {})
@@ -107,6 +125,7 @@ export function codexConnectionOpener(
         sessionId,
         skillRoots,
         codexVersion: launch.codexVersion ?? null,
+        ...(freshStart ? { freshStart } : {}),
         // A shared server runs no daemon tool front: a bot's tools here end with this app, so its run does.
         keepable: !launch.appBoundGrants
       })
