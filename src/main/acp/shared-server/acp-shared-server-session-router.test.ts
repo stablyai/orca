@@ -11,6 +11,11 @@ import {
   keptTempExitObserved
 } from '../launch/acp-kept-temp-folders'
 import { AcpRelayTurns, acpRelayFloorsBySession } from '../process/acp-relay-turns'
+import { acpKeptSessionIds } from '../process/acp-kept-agent-state'
+import { AcpKeptSession } from '../process/acp-kept-session'
+import { AcpPendingCalls } from '../transport/acp-pending-calls'
+import { PooledRelayServers } from '../../provider-relay/provider-relay-pooled-servers'
+import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { sendAcpTurnPrompt, type AcpInFlightTurn } from '../turns/acp-structured-turn-settlement'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
 import { AcpLeaseEventDispatcher } from './acp-shared-server-lease-state'
@@ -235,6 +240,7 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
       onId(101)
       return promptA.promise
     }, true)
+    floors.turnsFor('sB')
     const floor = floors.ackFloor()
     const chunk = (sessionId: string, text: string) =>
       JSON.stringify({
@@ -260,7 +266,8 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
     expect(floor.floor(12)).toBe(10)
     expect('earliestSeq' in router.unrouted).toBe(false)
 
-    // Reading A's answer settles A's adopted turn and releases the relay floor.
+    // A trailing update for dropped B must not resurrect B or pin the floor.
+    floor.observe(13, chunk('sB', 'b-late'))
     floor.observe(
       14,
       JSON.stringify({ jsonrpc: '2.0', id: 101, result: { stopReason: 'end_turn' } })
@@ -268,6 +275,95 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
     promptA.resolve('done')
     await trackedA
     expect(floor.floor(14)).toBeNull()
+  })
+
+  it('ignores unscoped l: entries in acpKeptSessionIds and skips answered prior prompts on single-turn recovery', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal child stub for kept-state parsing.
+    const fakeChild = {
+      relayId: 'r-1',
+      attachedFrom: 0,
+      exited: null,
+      initializeLine: null,
+      kept: { at: () => [], drop: () => {} },
+      releaseOutput: () => {},
+      replayAcked: () => false,
+      attachResult: {
+        maxClientRequestId: 5,
+        kept: [
+          { seq: 1, name: 'l:"sessionUpdate":"config_option_update"' },
+          { seq: 2, name: 'l:"sessionUpdate":"config_option_update":s1' },
+          { seq: 3, name: 'q:authenticate' },
+          { seq: 4, name: 'a:session/new:s2' }
+        ],
+        outstanding: [
+          { id: 1, method: 'session/prompt', sessionId: 's1', answered: true },
+          { id: 2, method: 'session/prompt', sessionId: 's1' }
+        ]
+      }
+    } as unknown as RelayedProviderChild
+
+    expect([...acpKeptSessionIds(fakeChild)].sort()).toEqual(['s1', 's2'])
+
+    // Per-chat recovery (no sessionId) adopts only the running prompt (id=2), never answered id=1.
+    const perChatCalls = new AcpPendingCalls(() => undefined)
+    const perChat = new AcpKeptSession(
+      { child: fakeChild, turns: new AcpRelayTurns() },
+      perChatCalls,
+      () => {}
+    )
+    expect(perChatCalls.pending.has(1)).toBe(false)
+    expect(perChatCalls.pending.has(2)).toBe(true)
+    const perChatDone = perChat.earlierPrompts(1)[0]!.answered()
+    perChatCalls.pending.get(2)!.resolve({ stopReason: 'end_turn' })
+    expect(await perChatDone).toEqual({ stopReason: 'end_turn' })
+
+    // Per-session recovery with 1 running turn picks id=2, while 2-turn steer gets [id=1, id=2].
+    const sharedCalls = new AcpPendingCalls(() => undefined)
+    const shared = new AcpKeptSession(
+      { child: fakeChild, turns: new AcpRelayTurns() },
+      sharedCalls,
+      () => {},
+      { sessionId: 's1' }
+    )
+    expect(shared.earlierPrompts(1)).toHaveLength(1)
+    expect(shared.earlierPrompts(2)).toHaveLength(2)
+    let singleSettled = false
+    const singleDone = shared.earlierPrompts(1)[0]!.answered(() => {
+      singleSettled = true
+    })
+    sharedCalls.pending.get(1)!.resolve({ stopReason: 'end_turn' })
+    await Promise.resolve()
+    expect(singleSettled).toBe(false)
+    sharedCalls.pending.get(2)!.resolve({ stopReason: 'max_tokens' })
+    expect(await singleDone).toEqual({ stopReason: 'max_tokens' })
+    expect(singleSettled).toBe(true)
+  })
+
+  it('does not emit unhandledRejection when PooledRelayServers handBack rejects', async () => {
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => unhandled.push(reason)
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const fake = {
+        exited: false,
+        ready: Promise.resolve(),
+        keep: { endedChats: new Set<string>() }
+      }
+      const servers = new PooledRelayServers<typeof fake, unknown>({
+        reattach: async () => {
+          throw new Error('boom')
+        }
+      })
+      await expect(
+        servers.handBack('r-1', fake, async () => {
+          throw new Error('handBack boom')
+        })
+      ).rejects.toThrow('handBack boom')
+      await new Promise((r) => setTimeout(r, 0))
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
   })
 })
 

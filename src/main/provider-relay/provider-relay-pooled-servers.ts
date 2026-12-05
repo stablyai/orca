@@ -91,11 +91,12 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
       }
       pending = started.then((s) => (this.byRelay.set(run.relayId, s), s))
       this.attaching.set(run.relayId, pending)
-      void pending.finally(() => {
+      const clearPending = (): void => {
         if (this.attaching.get(run.relayId) === pending) {
           this.attaching.delete(run.relayId)
         }
-      })
+      }
+      void pending.then(clearPending, clearPending)
     }
     try {
       return await pending
@@ -109,11 +110,12 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
     const handing = hand()
     if (relayId) {
       this.handing.set(relayId, handing)
-      void handing.finally(() => {
+      const clearHanding = (): void => {
         if (this.handing.get(relayId) === handing) {
           this.handing.delete(relayId)
         }
-      })
+      }
+      void handing.then(clearHanding, clearHanding)
     }
     return handing
   }

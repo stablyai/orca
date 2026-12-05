@@ -114,9 +114,17 @@ export function acpKeptSessionIds(child: RelayedProviderChild): Set<string> {
   const sids = new Set<string>()
   const attach = child.attachResult
   for (const { name } of attach?.kept ?? []) {
-    const at = name.startsWith('l:') ? name.lastIndexOf('":') + 1 : name.indexOf(':', 2)
-    if (at > 2) {
-      sids.add(name.slice(at + 1))
+    if (name.startsWith('l:')) {
+      const first = name.indexOf('":')
+      const last = name.lastIndexOf('":')
+      if (first > 2 && last > first) {
+        sids.add(name.slice(last + 2))
+      }
+    } else {
+      const at = name.indexOf(':', 2)
+      if (at > 2) {
+        sids.add(name.slice(at + 1))
+      }
     }
   }
   for (const req of attach?.outstanding ?? []) {
@@ -197,10 +205,17 @@ function readKeptAgent(child: RelayedProviderChild, sessionId?: string): AcpKept
     }
   }
   const startSeq = sessionStart?.seq ?? Number.POSITIVE_INFINITY
-  const prompts = (attach?.outstanding ?? []).filter(
+  const matching = (attach?.outstanding ?? []).filter(
     (request) =>
       request.method === PROMPT && (sessionId === undefined || request.sessionId === sessionId)
   )
+  const unanswered = matching.filter((request) => request.answered !== true)
+  const prompts =
+    sessionId === undefined
+      ? matching.slice(-1)
+      : unanswered.length >= 2
+        ? unanswered.slice(-2)
+        : matching.slice(-2)
   const earlierPromptIds = prompts
     .map((request) => request.id)
     .filter((id): id is number => typeof id === 'number')

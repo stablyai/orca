@@ -79,7 +79,12 @@ export class AcpKeptSession {
         }
       }
       const entry: AdoptedEntry = { id, promise, fail: (error) => finish({ ok: false, error }) }
+      let sent = false
       const send = (outcome: NonNullable<AdoptedEntry['settled']>): void => {
+        if (sent) {
+          return
+        }
+        sent = true
         const run = () => finish(outcome)
         if (!options?.settleVia?.(run)) {
           run()
@@ -217,8 +222,9 @@ export class AcpKeptSession {
     return this.kept.earlierPromptWhole
   }
 
-  earlierPrompts(): readonly KeptAcpAdoptedPrompt[] {
-    return this.adopted.map((entry) => ({
+  earlierPrompts(count?: number): readonly KeptAcpAdoptedPrompt[] {
+    const entries = count === undefined ? this.adopted : this.adopted.slice(-count)
+    return entries.map((entry) => ({
       answered: (received, rejected) => {
         if (entry.settled) {
           if (entry.settled.ok) {
@@ -239,7 +245,7 @@ export class AcpKeptSession {
    *  agent (the earlier app quit before writing it), so its turn fails instead of hanging. */
   earlierPrompt(): Promise<PromptResponse> {
     return (
-      this.adopted[0]?.promise ??
+      this.adopted.at(-1)?.promise ??
       Promise.reject(new Error('The message did not reach the agent before Orca restarted'))
     )
   }

@@ -178,9 +178,11 @@ export function acpRelayFloorsBySession(childSessions: boolean) {
       for (const [sid, list] of grouped) {
         turnsFor(sid).inheritCuts(list, overflow, saved, kids)
       }
-      if (overflow && grouped.size === 0) {
-        for (const turns of bySession.values()) {
-          turns.inheritCuts([], true, saved, kids)
+      if (overflow) {
+        for (const [sid, turns] of bySession) {
+          if (!grouped.has(sid)) {
+            turns.inheritCuts([], true, saved, kids)
+          }
         }
       }
     }
@@ -198,7 +200,7 @@ export function acpRelayFloorsBySession(childSessions: boolean) {
       observe(seq, line) {
         const update = acpSessionUpdateFields(line)
         if (update?.sessionId) {
-          ensureFloor(update.sessionId, turnsFor(update.sessionId)).observe(seq, line)
+          floors.get(update.sessionId)?.observe(seq, line)
           return
         }
         const id = !update ? jsonRpcAnswerId(line) : null
