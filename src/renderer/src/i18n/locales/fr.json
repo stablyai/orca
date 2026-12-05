@@ -31724,6 +31724,7 @@
     "caughtUp": "Vous êtes à jour",
     "caughtUpDetail": "Les agents qui vous attendent, les bots avec des tâches pour vous et le travail terminé apparaissent ici. Les agents en cours restent sur leurs cartes d’espace de travail.",
     "itemNeedsYou": "À traiter",
+    "itemNoLongerNeedsYou": "Plus à traiter",
     "accessContextExpires": "Demande d’accès · {{source}} · Expire dans {{left}}",
     "toDo": "À faire",
     "rowCount_one": "{{count}} élément",

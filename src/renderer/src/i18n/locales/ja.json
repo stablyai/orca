@@ -30818,6 +30818,7 @@
     "caughtUp": "すべて確認済みです",
     "caughtUpDetail": "返信待ちの Agent、対応が必要なボットのタスク、完了した作業がここに表示されます。実行中の Agent はワークスペースカードに表示されます。",
     "itemNeedsYou": "要対応",
+    "itemNoLongerNeedsYou": "対応不要になりました",
     "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",
     "toDo": "要対応",
     "rowCount_other": "{{count}} 件"
