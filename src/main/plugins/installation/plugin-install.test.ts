@@ -17,8 +17,8 @@ import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orc
 import { initializeActiveTeamProfile } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { loadPluginDevFolder } from '../development/plugin-dev-folders'
 
-// Why: unmocked, a dev folder loads native @parcel/watcher in the test worker, whose in-process
-// fallback ignores `mode: 'shallow'` and recursively watches the shared temp root; Bun aborted there.
+// Why: a dev folder would load native @parcel/watcher in this worker; on Linux its in-process
+// fallback drops `mode: 'shallow'` and recursively watches the shared temp root, where Bun aborted.
 const watchedDevRoots = vi.hoisted((): string[] => [])
 vi.mock('../../ipc/filesystem/watcher-process/parcel-watcher-process', async (importOriginal) => ({
   ...(await importOriginal<
