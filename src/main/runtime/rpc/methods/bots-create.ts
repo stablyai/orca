@@ -57,7 +57,8 @@ export const BOT_CREATE_METHOD = defineMethod({
       bot = await runtime.bots.create(params)
     }
     // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
-    if (takingOver) {
+    // Shared/imported provider bots stay paused on kickoff until the owner binds credentials on this host.
+    if (takingOver || bot.execution?.authMode === 'provider_binding_required') {
       return { bot }
     }
     // The bot speaks first: its first-run rules turn this into a greeting. Made for workspaces, it then

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
+import { botRequiresProviderBinding } from '../../../shared/bots/bot-provider-types'
 import {
   BOT_PACKAGE_PURPOSE_MAX,
   BOT_PACKAGE_SCHEMA_VERSION,
@@ -77,7 +78,8 @@ export function botPackageFor(
     eventSuggestions: eventSuggestions.map(strip),
     memory: picked(shareable.memory, selection.memory ?? [], (entry) => entry.topic).map(
       ({ topic }) => ({ topic })
-    )
+    ),
+    ...(botRequiresProviderBinding(bot.execution) ? { providerBindingRequired: true } : {})
   })
 }
 

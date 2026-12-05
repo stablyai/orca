@@ -1,12 +1,12 @@
-import { withOrcaClaudeChatEntrypoint } from '../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { claudeStartupAnswerObservation } from './child-process/claude-startup-answer-observation'
 import type { ProviderProcessSpawner } from '../provider-process/provider-process-spawn'
 import type * as ClaudeAgentSdk from '@anthropic-ai/claude-agent-sdk'
 import type { CanUseTool, OnUserDialog, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { spawnProcess } from '@orca/process-host'
-import { buildClaudeChildProcessEnv } from './child-process/claude-child-process-environment'
-import { withoutInheritedClaudeConfigDir } from './structured/launch/claude-config-dir-pin'
-import { withoutRejectedClaudeApiKey } from './configuration/claude-rejected-api-key'
+import {
+  claudeLaunchProviderSecrets,
+  resolveClaudeStreamJsonChildEnv
+} from './structured/launch/claude-bot-provider-launch'
 import {
   createClaudeControlSurface,
   type ClaudeControlSurface
@@ -20,6 +20,7 @@ import {
   createClaudeUserMessageQueue
 } from './sdk-transport/claude-agent-sdk-user-message-queue'
 import type { ClaudeStructuredSdkOptions } from './structured/launch/claude-structured-launch-resolution'
+import type { ClaudeRelayBotProviderBinding } from './relay/claude-relay-kept-mode'
 import { withProviderSpawnAbsence } from '../provider-process/provider-executable-missing'
 import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-exit-error'
 import { withObservedProviderExit } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
@@ -30,17 +31,12 @@ import { withLostProviderOutcome } from '../provider-process/provider-process-ex
 export const CLAUDE_READER_DRAIN_AFTER_EXIT_MS = 2_000
 
 /** Lazy import confines SDK executable-search env mutation and missing-package failures to structured Claude. */
-
 let claudeAgentSdk: Promise<typeof ClaudeAgentSdk> | null = null
+export const loadClaudeAgentSdk = (): Promise<typeof ClaudeAgentSdk> =>
+  (claudeAgentSdk ??= import('@anthropic-ai/claude-agent-sdk'))
 
-export function loadClaudeAgentSdk(): Promise<typeof ClaudeAgentSdk> {
-  claudeAgentSdk ??= import('@anthropic-ai/claude-agent-sdk')
-  return claudeAgentSdk
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
 
 export type ClaudeStreamJsonLaunch = {
   /** Orca's resolved user CLI; the SDK falls back to a bundled binary that is not installed. */
@@ -51,6 +47,10 @@ export type ClaudeStreamJsonLaunch = {
   env?: Record<string, string>
   /** Delete these keys after merging inherited and launch env. */
   envToDelete?: readonly string[]
+  /** Strip Claude's entrypoint env var so provider-backed Bot CLIs resolve their own entrypoint. */
+  omitClaudeEntrypoint?: true
+  /** Bot provider binding identity stamped in relay keep notes and checked before reattaching. */
+  botProviderBinding?: ClaudeRelayBotProviderBinding
   /** The chat whose agent runs under the terminal daemon where it can, so it outlives a restart. */
   relayChatKey?: string
 }
@@ -109,19 +109,14 @@ export async function openClaudeStreamJsonConnection(
   const startup = claudeStartupAnswerObservation(handlers.onStdout)
   const spawner = createClaudeCodeProcessSpawn(spawnImpl, process.platform, launch, startup.feed)
   // Always supply scrubbed env to prevent ambient auth leaks; only launch.env may pin CLAUDE_CONFIG_DIR.
-  const env = await withoutRejectedClaudeApiKey(
-    buildClaudeChildProcessEnv(launch.env, {
-      inheritedEnv: withoutInheritedClaudeConfigDir(process.env),
-      envToDelete: launch.envToDelete
-    })
-  )
+  const env = await resolveClaudeStreamJsonChildEnv(launch)
   const inbox = createClaudeUserMessageQueue()
   const session = (queryImpl ?? query)({
     prompt: inbox.messages,
     options: {
       ...launch.options,
       cwd: launch.cwd,
-      env: withOrcaClaudeChatEntrypoint(env, process.platform),
+      env,
       pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
       spawnClaudeCodeProcess: spawner.spawn,
       ...(handlers.canUseTool ? { canUseTool: handlers.canUseTool } : {}),
@@ -178,7 +173,12 @@ export async function openClaudeStreamJsonConnection(
   const handleUnexpectedEnd = (cause?: Error, settled = false): void => {
     resumeReading()
     if (!terminalError) {
-      const error = claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, cause)
+      const error = claudeStreamJsonExitError(
+        managed.stderrTail(),
+        managed.exitStatus,
+        cause,
+        claudeLaunchProviderSecrets(launch)
+      )
       terminalError = withProviderSpawnAbsence(error, managed.spawnAbsence)
     }
     withLostProviderOutcome(terminalError, child)

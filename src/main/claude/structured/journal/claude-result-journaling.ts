@@ -18,6 +18,11 @@ import { claudeTurnEndForResult } from '../turns/claude-turn-lifecycle-item'
 import { claudeFrameParentRef, isRootClaudeFrame } from '../turns/claude-turn-opening'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
 import type { ClaudeJournalTranslatorDeps } from './claude-journal-translator-contract'
+import { classifyClaudeBotProviderRuntimeFailure } from './claude-bot-provider-runtime-failure'
+import {
+  redactProviderSecrets,
+  redactProviderSecretsDeep
+} from '../../../../shared/bots/bot-provider-errors'
 
 export type ClaudeResultJournalContext = Pick<
   ClaudeMessageJournalContext,
@@ -37,6 +42,8 @@ export type ClaudeResultJournalContext = Pick<
   goalBackgroundWork: () => ClaudeGoalBackgroundWork
   acceptStartupFailure?: ClaudeJournalTranslatorDeps['acceptStartupFailure']
   steerAwaitingEcho: () => boolean
+  botProviderId?: () => string | undefined
+  botProviderSecrets?: () => readonly string[]
 }
 
 const namesClaudeInput = (value: unknown): boolean => typeof value === 'string' && value !== ''
@@ -68,7 +75,9 @@ export function journalClaudeResult(
     threadGoal,
     goalBackgroundWork,
     acceptStartupFailure,
-    steerAwaitingEcho
+    steerAwaitingEcho,
+    botProviderId,
+    botProviderSecrets
   }: ClaudeResultJournalContext,
   message: Record<string, unknown>,
   observedAt: number
@@ -126,8 +135,25 @@ export function journalClaudeResult(
     (command.failed !== null || failure !== null)
       ? { ...command.failed, rejections: command.rejections }
       : undefined
+  const activeSecrets = botProviderSecrets?.() ?? []
+  const sanitizedMessage = redactProviderSecretsDeep(message, activeSecrets)
+  const sanitizedCompactionFailure =
+    compactionFailure?.detail && activeSecrets.length > 0
+      ? {
+          ...compactionFailure,
+          detail: {
+            ...compactionFailure.detail,
+            text: redactProviderSecrets(compactionFailure.detail.text, activeSecrets)
+          }
+        }
+      : compactionFailure
   const usageLimit = settlesTurn
-    ? usageLimits.result(message, !command && failure !== null, usageEvidence, compactionFailure)
+    ? usageLimits.result(
+        sanitizedMessage,
+        !command && failure !== null,
+        usageEvidence,
+        sanitizedCompactionFailure
+      )
     : null
   // A sign-in notice from the hidden reply outranks quota, as on an ordinary send. Claude also
   // labels a 403 access denial authentication_failed; its result, not sign-in guidance, says why.
@@ -136,18 +162,22 @@ export function journalClaudeResult(
   const authFailure = claudeResultOutcome(message) === 'success' ? null : authRetry
   const terminalFailure =
     notice || usageLimit || (authFailure && !authFailure.shown ? authFailure.row : null)
-  if (command && commandResult?.row && !terminalFailure) {
+  const commandRow =
+    commandResult?.row && activeSecrets.length > 0
+      ? redactProviderSecretsDeep(commandResult.row, activeSecrets)
+      : commandResult?.row
+  if (command && commandResult && commandRow && !terminalFailure) {
     const identity =
       commandResult.end.outcome === 'success' && command.compacted
         ? command.compacted
         : command.resultIdentity
-    sink.appendItem(identity, commandResult.row, {
+    sink.appendItem(identity, commandRow, {
       turnScope: endedTurnScope
     })
-  } else if (command && commandResult?.row && stopCheck) {
+  } else if (command && commandResult && commandRow && stopCheck) {
     // Stopped, the command's own result row stands in for the failure.
     const { resultIdentity: identity } = command
-    const body = commandResult.row
+    const body = commandRow
     writeClaudeStopReadings(
       sink,
       stopCheck,
@@ -205,15 +235,20 @@ export function journalClaudeResult(
     !usageLimit &&
     !alreadyShown &&
     !claudeResultShowsTurnWork(message) &&
-    acceptStartupFailure?.(message) === true
+    acceptStartupFailure?.(sanitizedMessage) === true
   ) {
     return
   }
+  const providerId = botProviderId?.()
+  const classifiedProviderFailure =
+    failure && providerId
+      ? classifyClaudeBotProviderRuntimeFailure(message, providerId, activeSecrets)
+      : null
   if ((failure || !isSettledClaudeResultKind(kind)) && !alreadyShown) {
     providerFallback.append(
       kind,
-      message,
-      usageLimit ?? failure?.text,
+      sanitizedMessage,
+      classifiedProviderFailure?.text ?? usageLimit ?? failure?.text,
       undefined,
       { reportsFailure: failure !== null },
       settlesTurn

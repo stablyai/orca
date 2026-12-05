@@ -171,6 +171,15 @@ import {
   BotSlackIconWanted
 } from './bot-avatar-params'
 import {
+  BotProviderCreate,
+  BotProviderDelete,
+  BotProviderDeleteCredential,
+  BotProviderSetCredential,
+  BotProviderTestConnection,
+  BotProviderUpdate,
+  BotProvidersList
+} from './bot-provider-params'
+import {
   BotOfferKey,
   BotRemoteOfferReceipt,
   BotRemoteOfferReservation,
@@ -1489,6 +1498,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.offer.reservation': BotOfferKey,
   'bots.offer.reserve': BotRemoteOfferReserve,
   'bots.offer.settle': BotRemoteOfferReceipt,
+  'bots.providers.create': BotProviderCreate,
+  'bots.providers.delete': BotProviderDelete,
+  'bots.providers.deleteCredential': BotProviderDeleteCredential,
+  'bots.providers.list': BotProvidersList,
+  'bots.providers.setCredential': BotProviderSetCredential,
+  'bots.providers.testConnection': BotProviderTestConnection,
+  'bots.providers.update': BotProviderUpdate,
   'bots.request.outcome': BotRequestOutcomeParams,
   'bots.roster': BotRoster,
   'bots.sendRunAgain': BotRunSendAgainParams,

@@ -8,6 +8,7 @@ import { STDERR_TAIL_MAX_CHARS } from '../../provider-process/managed-provider-p
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { ClaudeControlRequestError } from './claude-agent-sdk-control-requests'
+import { redactProviderSecrets } from '../../../shared/bots/bot-provider-errors'
 
 // Claude Code's own startup refusal: as root it exits before initialize rather than skip permissions.
 const CLAUDE_ROOT_FULL_ACCESS_REFUSAL = /--dangerously-skip-permissions cannot be used with root/
@@ -29,14 +30,15 @@ function claudeStartupRefusalReason(detail: string) {
 }
 
 /** A startup failure Claude reported as a result: it proves no exit, so only a typed refusal is final. */
-export function claudeStartupResultError(message: Record<string, unknown>): Error {
+export function claudeStartupResultError(
+  message: Record<string, unknown>,
+  secrets: readonly string[] = []
+): Error {
   const errors = Array.isArray(message.errors)
     ? message.errors.filter((entry): entry is string => typeof entry === 'string').join('\n')
     : ''
-  const diagnostic = providerDiagnostic(
-    errors.trim() || (typeof message.result === 'string' ? message.result : ''),
-    'log'
-  )
+  const rawDetail = errors.trim() || (typeof message.result === 'string' ? message.result : '')
+  const diagnostic = providerDiagnostic(redactProviderSecrets(rawDetail, secrets), 'log')
   const text = `claude reported a startup failure${diagnostic ? `: ${diagnostic.text}` : ''}`
   const reason = claudeStartupRefusalReason(errors)
   return withProviderDiagnostic(
@@ -50,14 +52,16 @@ export function claudeStartupResultError(message: Record<string, unknown>): Erro
 export function claudeStreamJsonExitError(
   stderrTail: string,
   status: ProviderProcessExit | null,
-  cause?: Error
+  cause?: Error,
+  secrets: readonly string[] = []
 ): Error {
   // A full tail starts mid-line; drop that fragment so the first line shown is whole.
-  const detail = (
+  const rawDetail = (
     stderrTail.length >= STDERR_TAIL_MAX_CHARS
       ? stderrTail.slice(stderrTail.indexOf('\n') + 1)
       : stderrTail
   ).trim()
+  const detail = redactProviderSecrets(rawDetail, secrets)
   // Retain exit status and stderr through wrappers for refused-start diagnostics.
   const how = providerExitStatusText(status)
   const message = `claude stream-json exited${how ? ` ${how}` : ''}${detail ? `: ${detail}` : ''}`

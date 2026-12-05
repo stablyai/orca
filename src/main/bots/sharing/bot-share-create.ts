@@ -36,7 +36,8 @@ function sharedSetup(sharedBy: string | null, plan: BotPackagePlan): BotPackageS
       source,
       event
     })),
-    ...(plan.setupNote ? { sharerNote: plan.setupNote } : {})
+    ...(plan.setupNote ? { sharerNote: plan.setupNote } : {}),
+    ...(plan.providerBindingRequired ? { providerBindingRequired: true } : {})
   }
 }
 
@@ -75,7 +76,10 @@ export async function createBotFromShare(
         versionId: source.versionId,
         sharedBy: source.publisher,
         sharedAt: source.publishedAt
-      }
+      },
+      ...(plan.providerBindingRequired
+        ? { execution: { authMode: 'provider_binding_required' as const } }
+        : {})
     }
   )
   return applyBotPackage(

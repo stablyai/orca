@@ -6,6 +6,7 @@ import { botHome, botHomeOpenable, type BotHomeOf } from '../../shared/bots/bot-
 import { carryQueuedMessages } from './bot-chat-queued-carry'
 import type { BotChatDependencies, BotChatHost } from './bot-chat-session'
 import { nameNewHome } from './bot-home-chat-name'
+import { isReusableBotChatForProvider } from './bot-provider-session-binding'
 
 export function botHomeLifecycle(
   deps: Pick<BotChatDependencies, 'bots' | 'createChat' | 'closeChat' | 'dropUnreadMail'>
@@ -37,7 +38,7 @@ export function botHomeLifecycle(
   const open = (host: BotChatHost, bot: Bot, of: BotHomeOf): Promise<string> | string => {
     const home = botHome(bot, of)
     const record = home ? host.deps.store.getConversation(home) : null
-    return record?.provider === bot.agent ? record.sessionId : replace(host, bot, of)
+    return isReusableBotChatForProvider(bot, record) ? record!.sessionId : replace(host, bot, of)
   }
 
   return { replace, open }

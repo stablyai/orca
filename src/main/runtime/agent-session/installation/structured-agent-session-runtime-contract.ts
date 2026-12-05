@@ -1,5 +1,6 @@
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import type { BotProviderSessionResolver } from '../../../bots/bot-provider-session-binding'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
@@ -163,6 +164,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     record: AgentSessionRecord,
     launchDirectory: string
   ) => Promise<AgentSessionAccountHome | null>
+  /** Independent Bot provider launch plan; null for normal sessions and host_default bots. */
+  resolveBotProviderLaunch?: BotProviderSessionResolver
 } & Pick<
     StructuredAgentSessionHostDeps,
     'onRequestFailure' | 'onIdleProviderDeath' | 'onUserClosedProvider' | 'statusSink'

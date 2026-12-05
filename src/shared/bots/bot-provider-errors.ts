@@ -1,0 +1,271 @@
+import {
+  redactProviderSecrets,
+  redactProviderSecretsDeep,
+  type RedactProviderSecretsOptions
+} from './bot-provider-redaction'
+
+export { redactProviderSecrets, redactProviderSecretsDeep, type RedactProviderSecretsOptions }
+
+export const BOT_PROVIDER_ERROR_CODES = [
+  'missing_provider_config',
+  'incompatible_provider_adapter',
+  'missing_credential',
+  'remote_credential_missing',
+  'host_offline',
+  'credential_storage_unavailable',
+  'provider_in_use',
+  'invalid_base_url',
+  'unverified_base_url',
+  'redirect_blocked',
+  'auth_failed',
+  'quota_exceeded',
+  'rate_limited',
+  'model_unavailable',
+  'network_error',
+  'protocol_error'
+] as const
+
+export type BotProviderErrorCode = (typeof BOT_PROVIDER_ERROR_CODES)[number]
+
+export type BotProviderErrorDetails = {
+  statusCode?: number
+  requestId?: string | null
+  retryable?: boolean
+  providerId?: string
+  executionHostId?: string
+  referencedByBotIds?: readonly string[]
+  secrets?: readonly string[]
+  cause?: unknown
+}
+
+export function redactProviderRequestId(
+  requestId: string | null | undefined,
+  secrets?: readonly string[]
+): string | null {
+  if (requestId === undefined || requestId === null) {
+    return null
+  }
+  const trimmed = requestId.trim()
+  if (!trimmed) {
+    return null
+  }
+  return redactProviderSecrets(trimmed, secrets, { redactPatternsWithoutSecrets: true })
+}
+
+export class BotProviderError extends Error {
+  readonly code: BotProviderErrorCode
+  readonly statusCode?: number
+  readonly requestId: string | null
+  readonly retryable: boolean
+  readonly providerId?: string
+  readonly executionHostId?: string
+  readonly referencedByBotIds?: readonly string[]
+
+  constructor(code: BotProviderErrorCode, message: string, details: BotProviderErrorDetails = {}) {
+    super(redactProviderSecrets(message, details.secrets, { redactPatternsWithoutSecrets: true }), {
+      cause: details.cause
+    })
+    this.name = 'BotProviderError'
+    this.code = code
+    this.statusCode = details.statusCode
+    this.requestId = redactProviderRequestId(details.requestId, details.secrets)
+    this.retryable = details.retryable ?? false
+    this.providerId = details.providerId
+    this.executionHostId = details.executionHostId
+    this.referencedByBotIds = details.referencedByBotIds
+  }
+}
+
+export function isBotProviderError(error: unknown): error is BotProviderError {
+  return error instanceof BotProviderError
+}
+
+function readHeaderCaseInsensitive(
+  headers: Readonly<Record<string, string | undefined>> | Headers | undefined,
+  names: readonly string[]
+): string | null {
+  if (!headers) {
+    return null
+  }
+  if (headers instanceof Headers) {
+    for (const name of names) {
+      const value = headers.get(name)?.trim()
+      if (value) {
+        return value
+      }
+    }
+    return null
+  }
+  const lowered = new Map<string, string>()
+  for (const [key, value] of Object.entries(headers)) {
+    if (value !== undefined) {
+      lowered.set(key.toLowerCase(), value)
+    }
+  }
+  for (const name of names) {
+    const value = lowered.get(name.toLowerCase())?.trim()
+    if (value) {
+      return value
+    }
+  }
+  return null
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function extractUpstreamError(body: string): { type?: string; message?: string } {
+  const trimmed = body.trim()
+  if (!trimmed) {
+    return {}
+  }
+  try {
+    const parsed: unknown = JSON.parse(trimmed)
+    if (!isPlainRecord(parsed)) {
+      return { message: trimmed.slice(0, 300) }
+    }
+    const errObj = isPlainRecord(parsed.error) ? parsed.error : null
+    const type = typeof errObj?.type === 'string' ? errObj.type : undefined
+    const message =
+      typeof errObj?.message === 'string'
+        ? errObj.message
+        : typeof parsed.message === 'string'
+          ? parsed.message
+          : undefined
+    return { type, message }
+  } catch {
+    return { message: trimmed.slice(0, 300) }
+  }
+}
+
+const QUOTA_OR_SPEND_PATTERN =
+  /credit balance|insufficient[_\s-]?credits?|insufficient[_\s-]?quota|spend(?:ing)? limit|billing|usage limit|monthly limit/i
+const MODEL_UNAVAILABLE_PATTERN =
+  /model[_\s-]?not[_\s-]?found|model.*not found|model.*not available|does not exist|unsupported model|model:\s/i
+const AUTH_ERROR_PATTERN =
+  /authentication_error|permission_error|invalid[_\s-]?x-api-key|invalid[_\s-]?api[_\s-]?key|unauthorized|forbidden/i
+
+export type ClassifiedProviderFailure = {
+  code: BotProviderErrorCode
+  message: string
+  statusCode: number
+  requestId: string | null
+  retryable: boolean
+  providerId?: string
+}
+
+function failureSummary(
+  code: BotProviderErrorCode,
+  label: string,
+  statusCode: number,
+  summary: string,
+  requestId: string | null,
+  retryable: boolean,
+  providerId?: string
+): ClassifiedProviderFailure {
+  const message = `${label} (HTTP ${statusCode}): ${summary}`
+  return { code, message, statusCode, requestId, retryable, providerId }
+}
+
+/** Preserve upstream error semantics instead of collapsing failures into a single balance error. */
+export function classifyProviderHttpFailure(input: {
+  status: number
+  body: string
+  headers?: Readonly<Record<string, string | undefined>> | Headers
+  providerId?: string
+  secrets?: readonly string[]
+}): ClassifiedProviderFailure {
+  const requestId = redactProviderRequestId(
+    readHeaderCaseInsensitive(input.headers, [
+      'request-id',
+      'x-request-id',
+      'anthropic-request-id'
+    ]),
+    input.secrets
+  )
+  const upstream = extractUpstreamError(input.body)
+  const rawSummary = upstream.message ?? `HTTP ${input.status}`
+  const summary = redactProviderSecrets(rawSummary, input.secrets, {
+    redactPatternsWithoutSecrets: true
+  })
+  const type = upstream.type ?? ''
+
+  if (input.status === 401 || input.status === 403 || AUTH_ERROR_PATTERN.test(type)) {
+    return failureSummary(
+      'auth_failed',
+      'Authentication failed',
+      input.status,
+      summary,
+      requestId,
+      false,
+      input.providerId
+    )
+  }
+
+  if (
+    input.status === 402 ||
+    QUOTA_OR_SPEND_PATTERN.test(summary) ||
+    QUOTA_OR_SPEND_PATTERN.test(type)
+  ) {
+    return failureSummary(
+      'quota_exceeded',
+      'Quota or spend limit reached',
+      input.status,
+      summary,
+      requestId,
+      false,
+      input.providerId
+    )
+  }
+
+  if (input.status === 429 || type === 'rate_limit_error') {
+    return failureSummary(
+      'rate_limited',
+      'Rate limit exceeded',
+      input.status,
+      summary,
+      requestId,
+      true,
+      input.providerId
+    )
+  }
+
+  if (
+    input.status === 404 ||
+    (type === 'not_found_error' && MODEL_UNAVAILABLE_PATTERN.test(summary)) ||
+    MODEL_UNAVAILABLE_PATTERN.test(summary)
+  ) {
+    return failureSummary(
+      'model_unavailable',
+      'Model unavailable',
+      input.status,
+      summary,
+      requestId,
+      false,
+      input.providerId
+    )
+  }
+
+  if (input.status >= 500) {
+    return failureSummary(
+      'protocol_error',
+      'Provider server error',
+      input.status,
+      summary,
+      requestId,
+      true,
+      input.providerId
+    )
+  }
+
+  return failureSummary(
+    'protocol_error',
+    'Provider protocol error',
+    input.status,
+    summary,
+    requestId,
+    false,
+    input.providerId
+  )
+}

@@ -7,7 +7,7 @@ import { claudeFrameSendFacts } from '../turns/claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import * as proof from '../startup/claude-structured-init-proof'
-import { claudeConfigDirEnvPatch } from '../launch/claude-config-dir-pin'
+import { toClaudeStreamJsonLaunch } from '../launch/claude-bot-provider-launch'
 import { claudeProcessIdentity } from './claude-structured-owner-identity'
 import { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
 import { adoptClaudeStructuredSpawnOptions } from '../launch/claude-structured-spawn-options'
@@ -72,7 +72,13 @@ export async function acquireClaudeSession({
     String(input.fence),
     delivery,
     () => (liveSession && sessions.get(sessionId) === liveSession ? liveSession : null),
-    (message) => startup.accept(claudeStartupResultError(message))
+    (message) => {
+      const apiKey =
+        attempt.launch?.botProviderBinding?.authMode === 'provider'
+          ? attempt.launch.env?.ANTHROPIC_API_KEY
+          : undefined
+      return startup.accept(claudeStartupResultError(message, apiKey ? [apiKey] : []))
+    }
   )
   const contextActivity = translator?.contextActivity ?? 0
   const recordTurnEnd = claudeTurnResumePointWriter(sessionId, sessions, deps)
@@ -188,37 +194,24 @@ export async function acquireClaudeSession({
     observedLeafUuid = launch.resumeLeafUuid
     const openChat = claudeChatConnectionOpener(sessionId, deps.openConnection, launch)
     const connection = await withAgentSessionCreatePhase('spawn', input.recordPhase, () =>
-      openChat(
-        {
-          pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
-          prefixArgs: launch.prefixArgs,
-          options: launch.options,
-          cwd: launch.cwd,
-          env: {
-            ...launch.env,
-            ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env })
-          },
-          ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
-        },
-        {
-          onMessage,
-          ...withoutKeptClaudeUsage(permissions.handlers, launched),
-          onFault: childFailed,
-          onExit: permissions.closeThen((error, exit) => {
-            if (exit?.expected) {
-              naming?.failed()
-              callbacks.finishClose(sessionId, attempt)
-              return
-            }
-            childFailed(...startupExit.claudeStartupExit(error, attempt, input.events))
-            if (exits.get(sessionId)?.connection === attempt.connection) {
-              callbacks.finishClose(sessionId, attempt)
-            } else {
-              callbacks.handleExit(sessionId, attempt, error)
-            }
-          })
-        }
-      )
+      openChat(toClaudeStreamJsonLaunch(launch), {
+        onMessage,
+        ...withoutKeptClaudeUsage(permissions.handlers, launched),
+        onFault: childFailed,
+        onExit: permissions.closeThen((error, exit) => {
+          if (exit?.expected) {
+            naming?.failed()
+            callbacks.finishClose(sessionId, attempt)
+            return
+          }
+          childFailed(...startupExit.claudeStartupExit(error, attempt, input.events))
+          if (exits.get(sessionId)?.connection === attempt.connection) {
+            callbacks.finishClose(sessionId, attempt)
+          } else {
+            callbacks.handleExit(sessionId, attempt, error)
+          }
+        })
+      })
     )
     attempt.connection = connection
     naming?.attach(connection)

@@ -4,6 +4,8 @@ import { readClaudeReportedPermissionMode } from '../structured/startup/claude-s
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { mcpServerSetKey, type McpServerIdentity } from '../../mcp-servers/mcp-server-set-key'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
+import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import { relayedClaudeChildTree } from './claude-relayed-child-tree'
 
 /** Claude's own word on its mode: its init, and the status line it writes for each mode change
  *  (the CLI writes these keys first and in this order). */
@@ -21,12 +23,24 @@ export const CLAUDE_RELAY_KEEP: ProviderRelayKeepSpec = {
 const OWN_SETTINGS_NOTE = 'own-settings'
 /** The note's word for the key of the MCP servers the agent launched with. */
 const TOOLS_NOTE = 'tools='
+/** The note's word for the Bot provider binding (authMode, providerId, configVersion). */
+const BOT_PROVIDER_NOTE = 'bot-provider='
 
-/** The keep spec for a launch's arguments and MCP-set key, noting a launch that left the mode to
- *  Claude's settings, and the servers it was given. */
+export type ClaudeRelayBotProviderBinding =
+  | { authMode: 'host_default' }
+  | { authMode: 'provider'; providerId: string; configVersion: number }
+
+export function formatBotProviderKeepNote(binding: ClaudeRelayBotProviderBinding): string {
+  return binding.authMode === 'provider'
+    ? `${BOT_PROVIDER_NOTE}provider:${encodeURIComponent(binding.providerId)}:${binding.configVersion}`
+    : `${BOT_PROVIDER_NOTE}host_default`
+}
+
+/** The keep spec for a launch's arguments, MCP-set key, and Bot provider binding. */
 export function claudeRelayKeepFor(
   args: readonly string[],
-  toolsKey?: string
+  toolsKey?: string,
+  botProviderBinding?: ClaudeRelayBotProviderBinding
 ): ProviderRelayKeepSpec {
   const flagged = args.some(
     (arg) =>
@@ -36,13 +50,46 @@ export function claudeRelayKeepFor(
   )
   const words = [
     ...(flagged ? [] : [OWN_SETTINGS_NOTE]),
-    ...(toolsKey ? [TOOLS_NOTE + toolsKey] : [])
+    ...(toolsKey ? [TOOLS_NOTE + toolsKey] : []),
+    ...(botProviderBinding ? [formatBotProviderKeepNote(botProviderBinding)] : [])
   ]
   return words.length > 0 ? { ...CLAUDE_RELAY_KEEP, note: words.join(' ') } : CLAUDE_RELAY_KEEP
 }
 
-const noteWords = (child: RelayedProviderChild): string[] =>
+const noteWords = (child: Pick<RelayedProviderChild, 'attachResult'>): string[] =>
   child.attachResult?.launchNote?.split(' ') ?? []
+
+/** Whether a kept relayed process matches the expected Bot provider binding; legacy notes only match host_default. */
+export function claudeKeptBotProviderMatches(
+  child: Pick<RelayedProviderChild, 'attachResult'>,
+  expected: ClaudeRelayBotProviderBinding | undefined
+): boolean {
+  const wanted = expected ?? { authMode: 'host_default' }
+  const word = noteWords(child).find((each) => each.startsWith(BOT_PROVIDER_NOTE))
+  if (word === undefined) {
+    return wanted.authMode === 'host_default'
+  }
+  return word === formatBotProviderKeepNote(wanted)
+}
+
+/** Retires a kept relay whose Bot provider binding changed; returns true when retired so caller spawns fresh. */
+export async function retireMismatchedBotProviderRelay(
+  managed: Pick<ManagedProviderProcess, 'closeWriter' | 'rootVerdict'>,
+  child: Pick<RelayedProviderChild, 'attachResult' | 'dropHeldOutput'>,
+  expected: ClaudeRelayBotProviderBinding | undefined
+): Promise<boolean> {
+  if (claudeKeptBotProviderMatches(child, expected)) {
+    return false
+  }
+  child.dropHeldOutput?.()
+  const closed = await managed.closeWriter(
+    relayedClaudeChildTree(() => managed.rootVerdict === 'exited')
+  )
+  if (closed.root !== 'exited') {
+    throw new Error('Failed to stop kept Claude relay process after Bot provider binding changed.')
+  }
+  return true
+}
 
 /** The key of the MCP servers a Claude launch gives its agent (none: 'none'). */
 export function claudeLaunchToolsKey(
@@ -129,11 +176,15 @@ export type ClaudeKeptLaunchOutgrown = (
 export async function claudeKeptLaunchOutgrown(
   child: RelayedProviderChild,
   launch: { mcpServers?: Readonly<Record<string, McpServerConfig>> },
-  appBound?: true
+  appBound?: true,
+  botProviderBinding?: ClaudeRelayBotProviderBinding
 ): Promise<ClaudeKeptLaunchOutgrown> {
   // A key that can't be made matches no note: a fresh agent is owed.
   const key = await claudeLaunchToolsKey(launch.mcpServers).catch(() => '')
-  const owed = appBound === true || claudeKeptToolsOutgrown(child, key)
+  const owed =
+    appBound === true ||
+    claudeKeptToolsOutgrown(child, key) ||
+    !claudeKeptBotProviderMatches(child, botProviderBinding)
   return async (toolsOutdated, owesWork) => {
     if (!owed && !toolsOutdated) {
       return child.replayAcked() ? undefined : false

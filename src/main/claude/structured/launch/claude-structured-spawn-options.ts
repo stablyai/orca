@@ -34,7 +34,7 @@ export type ClaudeStructuredSpawnOptions = {
 
 /** Pass SDK-valid saved choices through; let the installed CLI reject unsupported values. */
 export function claudeStructuredSpawnOptions(input: {
-  launch: Pick<ClaudeStructuredLaunch, 'options' | 'resumesTranscript'>
+  launch: Pick<ClaudeStructuredLaunch, 'options' | 'resumesTranscript' | 'botProviderBinding'>
   saved: Readonly<Record<string, string>> | undefined
   effortFlag: ClaudeCliFlagFact
   flagSettingsControl: ClaudeCliFlagFact
@@ -43,10 +43,21 @@ export function claudeStructuredSpawnOptions(input: {
   const options = new Map<string, string>()
   let sdkOptions: ClaudeStructuredSdkOptions = { ...input.launch.options }
   let fastModeAtStart = false
-  const model = saved.get('model')
-  if (model !== undefined) {
-    options.set('model', model)
-    sdkOptions = { ...withoutConfiguredFlag(sdkOptions, 'model'), model }
+  const isProviderMode = input.launch.botProviderBinding?.authMode === 'provider'
+  if (isProviderMode) {
+    // In provider mode, Bot modelOverride -> Provider defaultModel wins over host worker model seeds.
+    const providerModel = sdkOptions.model
+    sdkOptions = withoutConfiguredFlag(sdkOptions, 'model')
+    if (providerModel !== undefined) {
+      options.set('model', providerModel)
+      sdkOptions = { ...sdkOptions, model: providerModel }
+    }
+  } else {
+    const model = saved.get('model')
+    if (model !== undefined) {
+      options.set('model', model)
+      sdkOptions = { ...withoutConfiguredFlag(sdkOptions, 'model'), model }
+    }
   }
   const effort = saved.get('effort')
   // Without a proven flag, the first message's control applies saved effort where the CLI has one.

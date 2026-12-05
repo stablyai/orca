@@ -8,23 +8,27 @@ import type {
   OrchestrationPartyIdentity as OrchestrationParty
 } from '../../../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
-import type { OrcaSessionId } from '../../../../../../../../shared/agent-session/identity/orca-session-address'
-import { formatOrcaSessionAddress } from '../../../../../../../../shared/agent-session/identity/orca-session-address'
+import {
+  formatOrcaSessionAddress,
+  type OrcaSessionId
+} from '../../../../../../../../shared/agent-session/identity/orca-session-address'
 import {
   admitChatAssignee,
   chatAssigneeOf,
   refuseChatSelfAssignment
 } from '../../../chat-assignee-admission'
+import { assertWorkerStartAllowedForBotProvider } from '../admission/worker-start-bot-provider-gate'
 
 /** Before any effects, refuse coordinator self-assignment, foreign-workspace panes and terminals without agents. */
 export async function assertExplicitWorkerTerminalUsable(args: {
   runtime: OrcaRuntimeService
+  db?: OrchestrationDb
   terminal: string
   from: string
   coordinator: OrchestrationCallerIdentity | null
   resolvedWorktreeId: string | undefined
 }): Promise<void> {
-  const { runtime, terminal, from, coordinator, resolvedWorktreeId } = args
+  const { runtime, db, terminal, from, coordinator, resolvedWorktreeId } = args
   const explicitTerminal = await refuseUnmatchedWorkerSelector(
     { flag: '--terminal', value: terminal },
     () => runtime.showTerminal(terminal)
@@ -33,16 +37,19 @@ export async function assertExplicitWorkerTerminalUsable(args: {
   const callerPane = coordinator?.paneKey ?? runtime.getTerminalPaneKey(from)
   // Structured coordinators may have no showable terminal; compare their handle/pane identity, or session address for handle-less callers.
   // A paired Orca's coordinator has no terminal here either; its address is its handle.
+  let callerTerminalWorktreeId: string | null = null
   const coordinatorHandle =
     coordinator?.terminalHandle === null || isPeerCaller(coordinator)
       ? coordinator.address
       : isStructuredWorkerHandle(from)
         ? from
-        : (
-            await refuseUnmatchedWorkerSelector({ flag: '--from', value: from }, () =>
+        : await (async () => {
+            const shown = await refuseUnmatchedWorkerSelector({ flag: '--from', value: from }, () =>
               runtime.showTerminal(from)
             )
-          ).handle
+            callerTerminalWorktreeId = shown.worktreeId ?? null
+            return shown.handle
+          })()
   if (
     explicitTerminal.handle === coordinatorHandle ||
     (targetPane !== null && targetPane === callerPane)
@@ -84,6 +91,15 @@ export async function assertExplicitWorkerTerminalUsable(args: {
       )
     }
   }
+  await assertWorkerStartAllowedForBotProvider({
+    runtime,
+    db,
+    coordinator,
+    from,
+    callerWorktreeId: callerTerminalWorktreeId,
+    terminal,
+    targetWorktreeId: resolvedWorktreeId
+  })
 }
 
 /** `--terminal` without `--worktree` starts where that terminal or chat already is, not in the caller's workspace. */
@@ -123,9 +139,11 @@ export async function assertExplicitWorkerUsable(args: {
 
 /** The same refusals for a chat named by its Orca session ID: itself, unreachable, another worktree. */
 async function assertExplicitWorkerChatUsable(args: {
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>
+  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'> &
+    Partial<Pick<OrcaRuntimeService, 'bots' | 'showTerminal'>>
   db: OrchestrationDb
   chat: OrcaSessionId
+  from?: string
   coordinator: OrchestrationCallerIdentity | null
   resolvedWorktreeId: string | undefined
 }): Promise<void> {
@@ -141,4 +159,13 @@ async function assertExplicitWorkerChatUsable(args: {
       `${formatOrcaSessionAddress(args.chat)} does not belong to worktree ${args.resolvedWorktreeId}.`
     )
   }
+  await assertWorkerStartAllowedForBotProvider({
+    runtime: args.runtime,
+    db: args.db,
+    coordinator: args.coordinator,
+    from: args.from,
+    terminal: formatOrcaSessionAddress(args.chat),
+    targetWorktreeId: args.resolvedWorktreeId,
+    targetSession: session
+  })
 }
