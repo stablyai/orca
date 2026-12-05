@@ -55,7 +55,7 @@ export function createLocalWorkerStartDispatch(
   const nameClaim =
     params.name && repoId && !params.allowDuplicate ? { name: params.name, repoId } : undefined
   // Early so a refused start binds no new Run; the Dispatch insert checks again atomically.
-  refuseWorkerNameInUse(db.db, nameClaim)
+  refuseWorkerNameInUse(db, nameClaim)
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
     qualifyLiveWorkerFollowUp(

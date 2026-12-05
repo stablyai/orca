@@ -1,4 +1,4 @@
-import type Database from '../../../../sqlite/sync-database'
+import type { OrchestrationDb } from '../orchestration-db'
 import { OrchestrationError } from '../../orchestration-error'
 
 /** The worktree name a new-worktree start asks for, in the repo it creates it in. */
@@ -6,13 +6,13 @@ export type WorkerNameClaim = { name: string; repoId: string }
 
 /** Refuses a second worker for a name whose earlier worker has not finished starting or working. */
 export function refuseWorkerNameInUse(
-  db: Database.Database,
+  db: OrchestrationDb,
   claim: WorkerNameClaim | undefined
 ): void {
   if (!claim) {
     return
   }
-  const holder: unknown = db
+  const holder: unknown = db.db
     .prepare(
       `SELECT wd.dispatch_id, wd.state FROM worker_dispatches wd
        WHERE wd.state IN ('starting', 'ready', 'start_unknown')
