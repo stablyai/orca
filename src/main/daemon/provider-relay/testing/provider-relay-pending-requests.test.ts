@@ -642,7 +642,7 @@ describe('provider relay kept lines', () => {
       { id: 6, method: 'session/prompt', sessionId: 'sA', replayedWhole: true }
     ])
 
-    // Oversized replacement drops stale kept line and prunes empty sessionKeys set.
+    // Normal replacement reuses sessionKeys Set; oversized replacement drops stale line and prunes empty Set.
     agent(9, {
       method: 'session/update',
       params: {
@@ -650,7 +650,18 @@ describe('provider relay kept lines', () => {
         update: { sessionUpdate: 'config_option_update', configOptions: [] }
       }
     })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Inspecting private map identity in unit test.
+    const keys = (pending.kept as unknown as { sessionKeys: Map<string, Set<string>> }).sessionKeys
+    const initialSet = keys.get('sC')
     agent(10, {
+      method: 'session/update',
+      params: {
+        sessionId: 'sC',
+        update: { sessionUpdate: 'config_option_update', configOptions: [{ id: 'x' }] }
+      }
+    })
+    expect(keys.get('sC')).toBe(initialSet)
+    agent(11, {
       method: 'session/update',
       params: {
         sessionId: 'sC',
@@ -658,8 +669,6 @@ describe('provider relay kept lines', () => {
       }
     })
     expect(pending.kept.attachDetails(5).kept?.some((k) => k.name.endsWith(':sC'))).toBe(false)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Inspecting private map size in unit test.
-    const keys = (pending.kept as unknown as { sessionKeys: Map<string, Set<string>> }).sessionKeys
     expect(keys.has('sC')).toBe(false)
   })
 })

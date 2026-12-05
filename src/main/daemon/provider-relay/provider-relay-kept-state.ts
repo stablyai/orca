@@ -288,11 +288,7 @@ export class ProviderRelayKeptState {
       this.kept.delete(name)
       this.chars -= previous.line.length
       if (sid) {
-        const names = this.sessionKeys.get(sid)
-        names?.delete(name)
-        if (names?.size === 0) {
-          this.sessionKeys.delete(sid)
-        }
+        this.sessionKeys.get(sid)?.delete(name)
       }
     }
     // A line too large to keep drops the stale one: an older state is worse than none.
@@ -300,6 +296,9 @@ export class ProviderRelayKeptState {
       record.line.length > MAX_KEPT_LINE_CHARS ||
       this.chars + record.line.length > MAX_KEPT_CHARS
     ) {
+      if (sid && this.sessionKeys.get(sid)?.size === 0) {
+        this.sessionKeys.delete(sid)
+      }
       return
     }
     this.kept.set(name, record)

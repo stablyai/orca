@@ -7,7 +7,8 @@ import {
   acpKeptTempFolderActive,
   acpSharedRelayAttemptId,
   adoptAcpKeptTempFolderForRelay,
-  allocateAcpKeptTempFolder
+  allocateAcpKeptTempFolder,
+  keptTempExitObserved
 } from '../launch/acp-kept-temp-folders'
 import { AcpRelayTurns } from '../process/acp-relay-turns'
 import { sendAcpTurnPrompt, type AcpInFlightTurn } from '../turns/acp-structured-turn-settlement'
@@ -105,6 +106,11 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
       currentSeq: () => 1,
       onNotification: () => {}
     })
+    // Settlement before overflowing notifications must still run on overflow teardown.
+    let priorSettled = false
+    router.enqueueSettlement('sOver', () => {
+      priorSettled = true
+    })
     // Exceed 4 MiB paused byte cap across 3 notifications, followed by a permission request.
     const big = 'x'.repeat(2 * 1024 * 1024)
     router.routeNotification('session/update', { sessionId: 'sOver', big })
@@ -120,6 +126,7 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
 
     const first = bindWithDispatcher(router, 'sOver', [], { paused: true })
     expect(first.lease.closed).toBe(true)
+    expect(priorSettled).toBe(true)
     expect(router.leaseFor('sOver')).toBeUndefined()
     expect(await perm).toEqual({ outcome: { outcome: 'cancelled' } })
     // A fresh lease can now bind the same sessionId without throwing.
@@ -319,6 +326,21 @@ describe('adoptAcpKeptTempFolderForRelay', () => {
       expect(winners).toHaveLength(1)
       expect(winners[0]?.path).toBe(created.path)
       expect(acpKeptTempFolderActive(created.path)).toBe(true)
+      // A folder held for unproven-exit sweep is skipped by adoption so its callback stays intact.
+      let swept = false
+      winners[0]!.holdUntilSwept(() => {
+        swept = true
+      })
+      const skipped = await adoptAcpKeptTempFolderForRelay({
+        dataDirectory: dir,
+        agent: 'antigravity',
+        poolKey: 'pool-1',
+        relayId: 'relay-1',
+        daemonInstance: 'inst-1'
+      })
+      expect(skipped).toBeNull()
+      keptTempExitObserved(created.path)
+      expect(swept).toBe(true)
       await winners[0]!.removeIfProvenExited(true)
       expect(existsSync(created.path)).toBe(false)
     } finally {

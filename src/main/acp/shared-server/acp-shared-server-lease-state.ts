@@ -243,7 +243,7 @@ export class AcpLeaseEventDispatcher {
           isReq ? frame.params : undefined,
           () => lease.closed,
           lease.handleServerLost,
-          isReq ? () => dropUnroutedFrame(frame) : undefined
+          () => dropUnroutedFrame(frame)
         )
       }
     }

@@ -184,7 +184,7 @@ export async function adoptAcpKeptTempFolderForRelay(input: {
       continue
     }
     const path = join(root, entry.name)
-    if (activeFolders.has(path)) {
+    if (activeFolders.has(path) || heldFolders.has(path)) {
       continue
     }
     let owner = parseAcpKeptTempOwner(
@@ -192,13 +192,13 @@ export async function adoptAcpKeptTempFolderForRelay(input: {
     )
     if (
       activeFolders.has(path) ||
+      heldFolders.has(path) ||
       !owner ||
       owner.daemon.instance !== input.daemonInstance ||
       (owner.relayId !== input.relayId && (!input.attemptId || owner.attemptId !== input.attemptId))
     ) {
       continue
     }
-    heldFolders.delete(path)
     activeFolders.add(path)
     const ownerPath = join(path, ACP_KEPT_TEMP_OWNER_FILE)
     let releasing: Promise<void> | undefined
