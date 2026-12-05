@@ -240,7 +240,7 @@ const CARD_FENCE_OPEN = /^[ \t]*(`{3,}|~{3,})[ \t]*orca-ui(?:-action)?(?:[ \t][^
 const FENCE_LINE = /^[ \t]*(`{3,}|~{3,})[ \t]*$/
 
 /** Remove visual, webhook and card directives and card fences for plain-text previews/copy/notifications. Preserve other fenced code and surrounding indentation/spacing.
- *  `keepCards` keeps card fences as code, for agent-facing context (handoff, continuation). */
+ *  `keepCards` keeps card fences as code and card file lines, for agent-facing context (handoff, continuation). */
 export function withoutNativeChatVisualDirectiveLines(
   text: string,
   options?: { keepCards?: boolean }
@@ -283,7 +283,7 @@ export function withoutNativeChatVisualDirectiveLines(
       kept.push(line)
       continue
     }
-    if (isDirectiveLine(line)) {
+    if (isDirectiveLine(line) && !(keepCards && parseNativeChatCardDirectiveLine(line))) {
       // Drop one blank neighbour too, so the gap closes; every other line keeps its spacing.
       const previous = kept.at(-1)
       skipBlank = previous === undefined || previous.replace(/\r$/, '').trim().length === 0
