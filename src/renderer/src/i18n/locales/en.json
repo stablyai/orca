@@ -8135,6 +8135,9 @@
           "rename": "Rename"
         },
         "RemoteFileBrowser": {
+          "newFolder": "New folder",
+          "createFolder": "Create folder",
+          "showHidden": "Show hidden files and folders",
           "2300612806": "Type to filter or enter a path…",
           "9e060f5815": "Select folder",
           "f8b1deb1a4": "Cancel",

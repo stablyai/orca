@@ -114,6 +114,9 @@ export class LazyRuntimeServerEnvironmentCommands {
     return new Ctor()
   })
 
+  createDirectory: RuntimeServerEnvironmentCommands['createDirectory'] = async (...args) =>
+    (await this.load()).createDirectory(...args)
+
   browseDirectory: RuntimeServerEnvironmentCommands['browseDirectory'] = async (...args) =>
     (await this.load()).browseDirectory(...args)
 

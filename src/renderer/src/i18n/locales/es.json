@@ -7110,6 +7110,9 @@
           "rename": "Renombrar"
         },
         "RemoteFileBrowser": {
+          "newFolder": "Nueva carpeta",
+          "createFolder": "Crear carpeta",
+          "showHidden": "Mostrar archivos y carpetas ocultos",
           "2300612806": "Escribe para filtrar o introducir una ruta...",
           "9e060f5815": "Seleccionar carpeta",
           "f8b1deb1a4": "Cancelar",

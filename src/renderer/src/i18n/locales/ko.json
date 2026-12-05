@@ -6936,6 +6936,9 @@
           "rename": "이름 변경"
         },
         "RemoteFileBrowser": {
+          "newFolder": "새 폴더",
+          "createFolder": "폴더 만들기",
+          "showHidden": "숨김 파일 및 폴더 표시",
           "2300612806": "필터링하려면 입력하거나 경로를 입력하세요…",
           "9e060f5815": "폴더 선택",
           "f8b1deb1a4": "취소",

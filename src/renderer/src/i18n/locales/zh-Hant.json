@@ -7594,6 +7594,9 @@
           "rename": "重新命名"
         },
         "RemoteFileBrowser": {
+          "newFolder": "新增資料夾",
+          "createFolder": "建立資料夾",
+          "showHidden": "顯示隱藏的檔案和資料夾",
           "2300612806": "輸入文字以篩選或輸入路徑…",
           "9e060f5815": "選擇資料夾",
           "f8b1deb1a4": "取消",

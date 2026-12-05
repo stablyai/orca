@@ -1,4 +1,4 @@
-import { readdir, stat } from 'node:fs/promises'
+import { mkdir, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { Dirent } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
@@ -38,6 +38,24 @@ async function isBrowseEntryDirectory(dirPath: string, entry: Dirent): Promise<b
 }
 
 export class RuntimeServerEnvironmentCommands {
+  async createDirectory(parent: string, name: string): Promise<string> {
+    if (
+      !isAbsolute(parent) ||
+      !name.trim() ||
+      name === '.' ||
+      name === '..' ||
+      /[\\/\0]/.test(name)
+    ) {
+      throw new Error('Choose a folder name without path separators')
+    }
+    if (process.platform === 'win32' && (/^[\\/]+$/.test(parent) || /[:*?"<>|]|[. ]$/.test(name))) {
+      throw new Error('Choose a folder on a drive and a valid Windows folder name')
+    }
+    const path = join(parent, name)
+    await mkdir(path)
+    return path
+  }
+
   async browseDirectory(
     pathValue: string,
     options: { markGitRepos?: boolean } = {}

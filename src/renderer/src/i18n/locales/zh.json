@@ -6869,6 +6869,9 @@
           "rename": "重命名"
         },
         "RemoteFileBrowser": {
+          "newFolder": "新建文件夹",
+          "createFolder": "创建文件夹",
+          "showHidden": "显示隐藏文件和文件夹",
           "2300612806": "键入要搜索的内容或输入路径...",
           "9e060f5815": "选择文件夹",
           "f8b1deb1a4": "取消",

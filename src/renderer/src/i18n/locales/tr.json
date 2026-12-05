@@ -7733,6 +7733,9 @@
           "rename": "Yeniden adlandır"
         },
         "RemoteFileBrowser": {
+          "newFolder": "Yeni klasör",
+          "createFolder": "Klasör oluştur",
+          "showHidden": "Gizli dosya ve klasörleri göster",
           "2300612806": "Filtrelemek için yazın veya bir yol girin…",
           "9e060f5815": "Klasör seç",
           "f8b1deb1a4": "İptal",

@@ -7731,6 +7731,9 @@
           "rename": "Umbenennen"
         },
         "RemoteFileBrowser": {
+          "newFolder": "Neuer Ordner",
+          "createFolder": "Ordner erstellen",
+          "showHidden": "Versteckte Dateien und Ordner anzeigen",
           "2300612806": "Zum Filtern tippen oder einen Pfad eingeben…",
           "9e060f5815": "Ordner auswählen",
           "f8b1deb1a4": "Abbrechen",

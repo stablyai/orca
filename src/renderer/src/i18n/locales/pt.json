@@ -14276,6 +14276,9 @@
           "sshConnectionUnavailable": "A conexão SSH \"{{connection}}\" não foi encontrada ou não está conectada"
         },
         "RemoteFileBrowser": {
+          "newFolder": "Nova pasta",
+          "createFolder": "Criar pasta",
+          "showHidden": "Mostrar arquivos e pastas ocultos",
           "2300612806": "Digite para filtrar ou informe um caminho…",
           "9e060f5815": "Selecionar pasta",
           "f8b1deb1a4": "Cancelar",

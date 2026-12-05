@@ -7499,6 +7499,9 @@
           "rename": "Renommer"
         },
         "RemoteFileBrowser": {
+          "newFolder": "Nouveau dossier",
+          "createFolder": "Créer le dossier",
+          "showHidden": "Afficher les fichiers et dossiers cachés",
           "2300612806": "Tapez pour filtrer ou saisissez un chemin…",
           "9e060f5815": "Sélectionner un dossier",
           "f8b1deb1a4": "Annuler",
