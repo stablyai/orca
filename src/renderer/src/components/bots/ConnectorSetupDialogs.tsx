@@ -23,6 +23,11 @@ const BotLinearSetupDialog = lazy(() =>
     default: module.BotLinearSetupDialog
   }))
 )
+const BotDiscordSetupDialog = lazy(() =>
+  import('./discord/BotDiscordSetupDialog').then((module) => ({
+    default: module.BotDiscordSetupDialog
+  }))
+)
 const GoogleAccountsDialog = lazy(() =>
   import('./google/GoogleAccountsChoice').then((module) => ({
     default: module.GoogleAccountsDialog
@@ -106,6 +111,13 @@ export function useConnectorSetup(bot: Bot): {
           bot={bot}
           open
           onOpenChange={(next) => setSetupOpen(next ? 'google-accounts' : null)}
+        />
+      ) : null}
+      {setupOpen === 'discord' ? (
+        <BotDiscordSetupDialog
+          bot={bot}
+          open
+          onOpenChange={(next) => setSetupOpen(next ? 'discord' : null)}
         />
       ) : null}
       {setupOpen === 'google' ? (
