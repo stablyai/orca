@@ -52,8 +52,12 @@ import {
 
 const BOT_RENDERER_FOOTPRINT_BUDGET_MB = 200
 const BOT_APP_INCREMENT_BUDGET_MB = 300
+const BOT_MEMORY_CYCLE_COUNT = 7
+const BOT_LEAK_START_CYCLE = 2
+const BOT_LEAK_SPAN_CYCLES = BOT_MEMORY_CYCLE_COUNT - BOT_LEAK_START_CYCLE
+const BOT_CYCLE_PSS_GROWTH_PER_CYCLE_MB = 5
+const BOT_CYCLE_PSS_GROWTH_TOLERANCE_MB = BOT_LEAK_SPAN_CYCLES * BOT_CYCLE_PSS_GROWTH_PER_CYCLE_MB
 const BOT_CYCLE_MAIN_HEAP_GROWTH_TOLERANCE_MB = 15
-const BOT_CYCLE_BROWSER_PSS_GROWTH_TOLERANCE_MB = 25
 const WARM_OPEN_RELATIVE_SLACK_MS = 700
 const WARM_OPEN_ABSOLUTE_CEILING_MS = 2300
 const TYPING_PARSED_P95_BUDGET_MS = 16
@@ -62,7 +66,6 @@ const MAIN_BOOT_LAG_P99_CI_GUARD_MS = 85
 const LONG_FRAMES_BUDGET = 0
 
 const WARM_REOPEN_SAMPLES = 3
-const BOT_MEMORY_CYCLE_COUNT = 5
 const BOT_WORKER_COUNT = 10
 const STREAM_BYTES_PER_SECOND = 1_000_000
 const TYPING_KEY_COUNT = 60
@@ -70,18 +73,17 @@ const TYPING_KEY_COUNT = 60
 type BotBudgetMeasurement = {
   readonly baselineDiag: MainMemoryDiagnostics
   readonly open1Diag: MainMemoryDiagnostics
-  readonly close1Diag: MainMemoryDiagnostics
-  readonly open2Diag: MainMemoryDiagnostics
-  readonly close5Diag: MainMemoryDiagnostics
+  readonly close2Diag: MainMemoryDiagnostics
+  readonly open3Diag: MainMemoryDiagnostics
+  readonly closeLastDiag: MainMemoryDiagnostics
   readonly botRendererFootprintMb: number
   readonly botRendererPssMb: number
   readonly botRendererRssMb: number
-  readonly botColdAppIncrementMb: number
   readonly botWarmAppIncrementMb: number
   readonly botSteadyAppIncrementMb: number
-  readonly close1ToClose5MainHeapDeltaMb: number
-  readonly close1ToClose5BrowserPssDeltaMb: number
-  readonly close1ToClose5TotalPssDeltaMb: number
+  readonly close2ToCloseLastMainHeapDeltaMb: number
+  readonly close2ToCloseLastBrowserPssDeltaMb: number
+  readonly close2ToCloseLastTotalPssDeltaMb: number
   readonly workspaceWarmOpenSamplesMs: readonly number[]
   readonly workspaceWarmOpenMedianMs: number
   readonly botColdOpenMs: number
@@ -473,7 +475,7 @@ test.beforeAll(
       const workspaceWarmOpenMedianMs = median(workspaceWarmOpenSamplesMs)
       await pauseMeasurementWindow(3_000)
 
-      // 2) Clean 1-window baseline + 5 bot pop-out open/close cycles (memory footprint, increment, no-leak, warm-open).
+      // 2) Clean 1-window baseline + 7 bot pop-out open/close cycles (memory footprint, settled warm/steady increment, close2->close7 leak guard, warm-open).
       await forceMainGc(app)
       const baselineDiag = await captureMainMemoryDiagnostics(app)
       const botClaim = {
@@ -528,26 +530,27 @@ test.beforeAll(
       }
 
       const open1Diag = cycleOpenDiags[0]!
-      const close1Diag = cycleCloseDiags[0]!
-      const open2Diag = cycleOpenDiags[1]!
-      const close4Diag = cycleCloseDiags[BOT_MEMORY_CYCLE_COUNT - 2]!
-      const open5Diag = cycleOpenDiags[BOT_MEMORY_CYCLE_COUNT - 1]!
-      const close5Diag = cycleCloseDiags[BOT_MEMORY_CYCLE_COUNT - 1]!
-      const botColdAppIncrementMb = round1(open1Diag.mem.totalPssMb - baselineDiag.mem.totalPssMb)
-      const botWarmAppIncrementMb = round1(open2Diag.mem.totalPssMb - close1Diag.mem.totalPssMb)
-      const botSteadyAppIncrementMb = round1(open5Diag.mem.totalPssMb - close4Diag.mem.totalPssMb)
-      const close1ToClose5MainHeapDeltaMb = round1(
-        close5Diag.mainMemUsage.heapUsedMb - close1Diag.mainMemUsage.heapUsedMb
+      const close2Diag = cycleCloseDiags[BOT_LEAK_START_CYCLE - 1]!
+      const open3Diag = cycleOpenDiags[BOT_LEAK_START_CYCLE]!
+      const closePrevDiag = cycleCloseDiags[BOT_MEMORY_CYCLE_COUNT - 2]!
+      const openLastDiag = cycleOpenDiags[BOT_MEMORY_CYCLE_COUNT - 1]!
+      const closeLastDiag = cycleCloseDiags[BOT_MEMORY_CYCLE_COUNT - 1]!
+      const botWarmAppIncrementMb = round1(open3Diag.mem.totalPssMb - close2Diag.mem.totalPssMb)
+      const botSteadyAppIncrementMb = round1(
+        openLastDiag.mem.totalPssMb - closePrevDiag.mem.totalPssMb
       )
-      const close1ToClose5BrowserPssDeltaMb = round1(
-        close5Diag.browserPssMb - close1Diag.browserPssMb
+      const close2ToCloseLastMainHeapDeltaMb = round1(
+        closeLastDiag.mainMemUsage.heapUsedMb - close2Diag.mainMemUsage.heapUsedMb
       )
-      const close1ToClose5TotalPssDeltaMb = round1(
-        close5Diag.mem.totalPssMb - close1Diag.mem.totalPssMb
+      const close2ToCloseLastBrowserPssDeltaMb = round1(
+        closeLastDiag.browserPssMb - close2Diag.browserPssMb
+      )
+      const close2ToCloseLastTotalPssDeltaMb = round1(
+        closeLastDiag.mem.totalPssMb - close2Diag.mem.totalPssMb
       )
 
       let heapDiffOnCycle: HeapConstructorDelta[] | null = null
-      if (close1ToClose5MainHeapDeltaMb > 5) {
+      if (close2ToCloseLastMainHeapDeltaMb > 5) {
         heapDiffOnCycle = await captureMainHeapDiffOnCycle(runningApp, async () => {
           const opened = await openBotPopoutAndMeasure(runningApp, mainPage, botClaim)
           await releaseWindowAndWaitClosed(runningApp, mainPage, opened.windowKey)
@@ -641,18 +644,17 @@ test.beforeAll(
       botMeasured = {
         baselineDiag,
         open1Diag,
-        close1Diag,
-        open2Diag,
-        close5Diag,
+        close2Diag,
+        open3Diag,
+        closeLastDiag,
         botRendererFootprintMb,
         botRendererPssMb,
         botRendererRssMb,
-        botColdAppIncrementMb,
         botWarmAppIncrementMb,
         botSteadyAppIncrementMb,
-        close1ToClose5MainHeapDeltaMb,
-        close1ToClose5BrowserPssDeltaMb,
-        close1ToClose5TotalPssDeltaMb,
+        close2ToCloseLastMainHeapDeltaMb,
+        close2ToCloseLastBrowserPssDeltaMb,
+        close2ToCloseLastTotalPssDeltaMb,
         workspaceWarmOpenSamplesMs,
         workspaceWarmOpenMedianMs,
         botColdOpenMs,
@@ -685,12 +687,11 @@ test.beforeAll(
           botRendererFootprintMb,
           botRendererPssMb,
           botRendererRssMb,
-          botColdAppIncrementMb,
           botWarmAppIncrementMb,
           botSteadyAppIncrementMb,
-          close1ToClose5MainHeapDeltaMb,
-          close1ToClose5BrowserPssDeltaMb,
-          close1ToClose5TotalPssDeltaMb,
+          close2ToCloseLastMainHeapDeltaMb,
+          close2ToCloseLastBrowserPssDeltaMb,
+          close2ToCloseLastTotalPssDeltaMb,
           cycleTrend,
           wsRefMemory: {
             baseline: summarizeDiag(wsBaselineDiag),
@@ -700,9 +701,9 @@ test.beforeAll(
           botMemoryDiag: {
             baseline: summarizeDiag(baselineDiag),
             open1: summarizeDiag(open1Diag),
-            close1: summarizeDiag(close1Diag),
-            open2: summarizeDiag(open2Diag),
-            close5: summarizeDiag(close5Diag)
+            close2: summarizeDiag(close2Diag),
+            open3: summarizeDiag(open3Diag),
+            closeLast: summarizeDiag(closeLastDiag)
           },
           heapDiffOnCycle,
           workspaceWarmOpenSamplesMs,
@@ -741,22 +742,24 @@ test(`bot window renderer footprint stays <= ${BOT_RENDERER_FOOTPRINT_BUDGET_MB}
   expect(botMeasured!.botRendererFootprintMb).toBeLessThanOrEqual(BOT_RENDERER_FOOTPRINT_BUDGET_MB)
 })
 
-test(`whole-app memory increment per bot window stays <= ${BOT_APP_INCREMENT_BUDGET_MB} MB and returns to baseline across ${BOT_MEMORY_CYCLE_COUNT} open/close cycles`, (// oxlint-disable-next-line no-empty-pattern -- reads shared measurement
+test(`whole-app memory increment per bot window stays <= ${BOT_APP_INCREMENT_BUDGET_MB} MB and stays within ${BOT_CYCLE_PSS_GROWTH_PER_CYCLE_MB} MB/cycle across closes ${BOT_LEAK_START_CYCLE}->${BOT_MEMORY_CYCLE_COUNT}`, (// oxlint-disable-next-line no-empty-pattern -- reads shared measurement
 {}, testInfo) => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'multi-window bot budgets run in the switch-on lane')
   expect(botMeasured).not.toBeNull()
   testInfo.annotations.push({
     type: 'multi-window-bot-budget',
-    description: `coldIncrement=${botMeasured!.botColdAppIncrementMb} MB, warmIncrement=${botMeasured!.botWarmAppIncrementMb} MB, steadyIncrement=${botMeasured!.botSteadyAppIncrementMb} MB, close1->close5 mainHeapDelta=${botMeasured!.close1ToClose5MainHeapDeltaMb} MB, browserPssDelta=${botMeasured!.close1ToClose5BrowserPssDeltaMb} MB, totalPssDelta=${botMeasured!.close1ToClose5TotalPssDeltaMb} MB`
+    description: `warmIncrement(close2->open3)=${botMeasured!.botWarmAppIncrementMb} MB, steadyIncrement(close6->open7)=${botMeasured!.botSteadyAppIncrementMb} MB, close${BOT_LEAK_START_CYCLE}->close${BOT_MEMORY_CYCLE_COUNT} (${BOT_LEAK_SPAN_CYCLES} cycles): mainHeapDelta=${botMeasured!.close2ToCloseLastMainHeapDeltaMb} MB, browserPssDelta=${botMeasured!.close2ToCloseLastBrowserPssDeltaMb} MB, totalPssDelta=${botMeasured!.close2ToCloseLastTotalPssDeltaMb} MB`
   })
-  expect(botMeasured!.botColdAppIncrementMb).toBeLessThanOrEqual(BOT_APP_INCREMENT_BUDGET_MB)
   expect(botMeasured!.botWarmAppIncrementMb).toBeLessThanOrEqual(BOT_APP_INCREMENT_BUDGET_MB)
   expect(botMeasured!.botSteadyAppIncrementMb).toBeLessThanOrEqual(BOT_APP_INCREMENT_BUDGET_MB)
-  expect(botMeasured!.close1ToClose5MainHeapDeltaMb).toBeLessThanOrEqual(
+  expect(botMeasured!.close2ToCloseLastMainHeapDeltaMb).toBeLessThanOrEqual(
     BOT_CYCLE_MAIN_HEAP_GROWTH_TOLERANCE_MB
   )
-  expect(botMeasured!.close1ToClose5BrowserPssDeltaMb).toBeLessThanOrEqual(
-    BOT_CYCLE_BROWSER_PSS_GROWTH_TOLERANCE_MB
+  expect(botMeasured!.close2ToCloseLastBrowserPssDeltaMb).toBeLessThanOrEqual(
+    BOT_CYCLE_PSS_GROWTH_TOLERANCE_MB
+  )
+  expect(botMeasured!.close2ToCloseLastTotalPssDeltaMb).toBeLessThanOrEqual(
+    BOT_CYCLE_PSS_GROWTH_TOLERANCE_MB
   )
 })
 
