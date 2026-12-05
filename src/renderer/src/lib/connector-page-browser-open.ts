@@ -38,18 +38,25 @@ async function openInBotWorkspace(
   }
   const listed = readBots().find((candidate) => isSameBot(candidate, bot))
   const host = parseRoutableExecutionHostId(bot.hostId)
-  if (!listed || !host || host.kind === 'runtime') {
+  if (!host) {
     return null
   }
-  const workspaceId = folderWorkspaceKey(listed.folderWorkspaceId)
-  const route = resolveWorktreeOperationRoute(useAppStore.getState(), workspaceId)
-  if (route?.executionHostId !== host.id || route.runtimeEnvironmentId !== null) {
+  const workspaceId = listed ? folderWorkspaceKey(listed.folderWorkspaceId) : null
+  const route = workspaceId
+    ? resolveWorktreeOperationRoute(useAppStore.getState(), workspaceId)
+    : null
+  if (!workspaceId || !route) {
+    return host.kind === 'runtime' ? openPairedBotPageOnThisComputer(url, signal) : null
+  }
+  const environmentId = host.kind === 'runtime' ? host.environmentId : null
+  if (route.executionHostId !== host.id || route.runtimeEnvironmentId !== environmentId) {
     return null
   }
   const opened = await openWorkspaceBrowserTabForLink({
     workspaceId,
     url,
     intent: { kind: 'url' },
+    ...(host.kind === 'runtime' ? { browseFromThisDevice: true } : {}),
     ...(host.kind === 'ssh'
       ? { expectedSshConnectionId: host.targetId, allowSshDeviceBrowser: true }
       : {}),
@@ -155,10 +162,7 @@ export async function openConnectorPageIn(
   }
   let localPage: BrowserOpenResult | null
   try {
-    localPage =
-      parseRoutableExecutionHostId(bot.hostId)?.kind === 'runtime'
-        ? await openPairedBotPageOnThisComputer(url, signal)
-        : await openInBotWorkspace(bot, url, signal, onBeforeWorkspaceReveal)
+    localPage = await openInBotWorkspace(bot, url, signal, onBeforeWorkspaceReveal)
   } catch (error) {
     if (!signal.aborted) {
       showBrowserOpenFailure(error)

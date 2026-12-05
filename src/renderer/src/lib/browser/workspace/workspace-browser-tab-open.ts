@@ -67,6 +67,8 @@ export type OpenWorkspaceBrowserTabRequest = {
   allowClientBrowserFallback?: boolean
   /** Let an SSH-owned link open a desktop tab when its host browses from this device. */
   allowSshDeviceBrowser?: boolean
+  /** Open a desktop-owned page inside a runtime workspace. */
+  browseFromThisDevice?: boolean
   /** Override placement for links whose pane explicitly requires server ownership. */
   placementPreference?: BrowserClientHostPlacementPreference
 }
@@ -216,6 +218,9 @@ export async function openWorkspaceBrowserTab(
     (!host || (host.kind === 'runtime' && host.environmentId !== environmentId))
   ) {
     throw hostUnavailableFailure(presentation.error, 'workspace host does not own its runtime')
+  }
+  if (request.browseFromThisDevice && expectedEnvironmentId === null && host?.kind === 'runtime') {
+    return createClientBrowserTab(state, request, LOCAL_EXECUTION_HOST_ID, presentation, host.id)
   }
   // Preserve desktop-provider behavior only for opted-in sources and SSH-deployed servers.
   if (
