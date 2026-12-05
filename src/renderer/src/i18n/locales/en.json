@@ -1733,6 +1733,7 @@
       "pictureCurrent": "Current picture",
       "agent": "Agent",
       "agentModelDescription": "Used for bot conversations and automations. A new model applies to new conversations; the Home Chat keeps its current one.",
+      "model": "Model",
       "permissions": "Permissions",
       "permissionsDescription": "The starting permission for new sessions. Anything beyond it asks in the session.",
       "active": "Active",

@@ -2,6 +2,7 @@
 import { translate } from '@/i18n/i18n'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import type { BotTools } from '../../../../shared/bot-tools'
+import type { Bot } from '../../../../shared/bot-types'
 import type { BotLookAround, LookAroundEvery } from '../../../../shared/bots/bot-look-around'
 import {
   botLookAroundLine,
@@ -10,6 +11,7 @@ import {
 } from '../../../../shared/bots/bot-settings-row-lines'
 import type { BotTidyUp } from '../../../../shared/bots/bot-tidy-up'
 import { botToolsLine } from '../../../../shared/bots/bot-tool-labels'
+import { launchModelLabel } from '../agent/agent-launch-model-label'
 
 const none = (): string => translate('bots.settingsPage.none', 'None')
 
@@ -66,6 +68,14 @@ const LOOK_AROUND_SHORT: Record<LookAroundEvery, () => string> = {
 /** "4h"; null while it is off, as its switch says. */
 export function lookAroundValue(setting: BotLookAround): string | null {
   return setting.on ? LOOK_AROUND_SHORT[setting.every]() : null
+}
+
+/** "Opus": the bot's own model; "Chat default" while it follows the owner's chat default. */
+export function botModelValue(bot: Pick<Bot, 'agent' | 'launch'>): string {
+  return (
+    launchModelLabel(bot.agent, bot.launch?.model) ??
+    translate('bots.new.chatDefault', 'Chat default')
+  )
 }
 
 /** "Nightly" or "Weekly"; null while it is off, as its switch says. */
