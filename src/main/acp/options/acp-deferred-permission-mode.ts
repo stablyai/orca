@@ -95,11 +95,13 @@ export function applyAcpPermissionModeWithDeferral(
   bound: Pick<AcpOptionWriteBound, 'timeoutMs'>,
   hooks?: AcpDeferredPermissionHooks
 ): Promise<void> {
-  if (!session.spec.permissionModeConfig) {
+  const { agent, autonomousTools, permissionModeConfig } = session.spec
+  if (autonomousTools) {
+    return Promise.resolve()
+  }
+  if (!permissionModeConfig) {
     if (mode === 'auto') {
-      return Promise.reject(
-        new Error(`${session.spec.agent} requires a restart to switch to ${mode}`)
-      )
+      return Promise.reject(new Error(`${agent} requires a restart to switch to ${mode}`))
     }
     if (!session.launchArgsGrantFullAccess) {
       session.permission = mode

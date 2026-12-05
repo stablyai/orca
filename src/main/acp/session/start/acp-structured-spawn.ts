@@ -1,3 +1,4 @@
+import { recordAcpLaunchPermission } from '../../launch/acp-launch-permission-modes'
 import { directProviderSpawnAdmission } from '../../../provider-relay/provider-relay-route'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpLoadHistory } from '../../history/acp-history-replay'
@@ -258,9 +259,7 @@ export async function spawnAcpStructuredConnection(input: {
                 preflighted ?? (await acpLaunchConnect(deps, launch, closedBeforeSpawn))
               opened = shared.connecting(connect)({ ...processLaunch, cwd }, connectionOptions)
             }
-            if (!spec.permissionModeConfig) {
-              input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
-            }
+            recordAcpLaunchPermission(input.options.applied, spec, fullAccess)
             // From here, cancellation closes this connection even before exit is proven.
             try {
               input.track(opened, spawning, handoff())

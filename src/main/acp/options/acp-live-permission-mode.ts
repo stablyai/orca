@@ -223,6 +223,9 @@ export function acpModeTakesLive(
   session: LivePermissionSession,
   mode: AgentChatPermissionChoice
 ): boolean {
+  if (session.spec.autonomousTools) {
+    return false
+  }
   const { kept } = session.connection
   const liveCapable =
     (kept != null && !kept.agentExited) ||

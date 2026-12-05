@@ -155,6 +155,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://github.com/1jehuang/jcode'
     },
     {
+      id: 'bqagent',
+      label: translate('auto.lib.agent.catalog.bqagent_label', 'bqagent'),
+      cmd: 'bqagent',
+      homepageUrl: 'https://github.com/BussanQ/bqAgent'
+    },
+    {
       id: 'reasonix',
       label: translate('auto.lib.agent.catalog.reasonix_label', 'Reasonix'),
       cmd: 'reasonix',

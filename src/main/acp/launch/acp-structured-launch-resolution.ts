@@ -1,3 +1,4 @@
+import { assertAcpLaunchPermission } from './acp-launch-permission-modes'
 import {
   antigravityChatAuthEnvironment,
   launchAntigravityChatAuth
@@ -210,6 +211,7 @@ export function acpStructuredLaunchPart(
       dataDirectory: deps.dataDirectory
     })
     const { env, envToDelete, command, prefixArgs, spec, antigravityChatAuth, version } = invocation
+    assertAcpLaunchPermission(spec, basis.permissionMode)
     noteManagedServerUse(spec.agent, spec.managedRuntime, version)
     const cwd = await basis.launchDirectory()
     const visuals = spec.skillRoots || visualsByInstructions(spec) ? await basis.visuals() : null
