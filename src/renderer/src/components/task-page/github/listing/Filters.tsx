@@ -1,10 +1,8 @@
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { getIssueTaskQueryPresets } from '@/components/task-page/task-page-localized-options'
 import { cn } from '@/lib/class-names'
-import PRFilterDropdowns, {
-  PRFilterPills,
-  getPRFilterPills
-} from '@/components/github/PRFilterDropdowns'
+import PRFilterDropdowns from '@/components/github/PRFilterDropdowns'
+import { PRFilterPills, getPRFilterPills } from '@/components/github/pr-filter-pills'
 import { filterStateLabel } from '@/components/github/PRFilterSections'
 import { RailPagePrimaryButton, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { RailPageSearch } from '@/components/rail-page/RailPageSearch'

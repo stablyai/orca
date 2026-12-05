@@ -3,6 +3,7 @@ export type ParsedTaskQuery = {
   state: 'open' | 'closed' | 'all' | 'merged' | null
   draft: boolean
   assignee: string | null
+  issueType: string | null
   authors: string[]
   reviewRequested: string | null
   reviewedBy: string | null
@@ -69,6 +70,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     state: null,
     draft: false,
     assignee: null,
+    issueType: null,
     authors: [],
     reviewRequested: null,
     reviewedBy: null,
@@ -126,8 +128,14 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
       query.assignee = value
       continue
     }
-    if (key === 'author') {
-      query.authors.push(value)
+    const listKey = key === 'author' ? 'authors' : key === 'label' ? 'labels' : null
+    if (listKey) {
+      query[listKey].push(value)
+      continue
+    }
+    // Why: type:pr/issue is GitHub's legacy kind qualifier and stays free text; the filter is single-valued, so extra type: tokens are dropped rather than leaking back after Clear.
+    if (key === 'type' && !/^(?:pr|issue)$/i.test(value)) {
+      query.issueType ??= value
       continue
     }
     if (key === 'review-requested') {
@@ -138,10 +146,6 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     if (key === 'reviewed-by') {
       query.scope = 'pr'
       query.reviewedBy = value
-      continue
-    }
-    if (key === 'label') {
-      query.labels.push(value)
       continue
     }
     const normalizedValue = value.toLowerCase()
@@ -175,6 +179,10 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
 }
 
 function quoteIfNeeded(value: string): string {
+  // Why: the tokenizer has no escapes, so a value holding " round-trips only inside single quotes.
+  if (value.includes('"') && !value.includes("'")) {
+    return `'${value}'`
+  }
   return /\s/.test(value) ? `"${value.replaceAll('"', '\\"')}"` : value
 }
 
@@ -186,17 +194,14 @@ export function serializeTaskQuery(q: ParsedTaskQuery): string {
   } else if (q.scope === 'issue') {
     parts.push('is:issue')
   }
-  if (q.state === 'open') {
-    parts.push('is:open')
-  } else if (q.state === 'closed') {
-    parts.push('is:closed')
-  } else if (q.state === 'merged') {
-    parts.push('is:merged')
-  } else if (q.state === 'all') {
-    parts.push('state:all')
+  if (q.state) {
+    parts.push(q.state === 'all' ? 'state:all' : `is:${q.state}`)
   }
   if (q.draft) {
     parts.push('is:draft')
+  }
+  if (q.issueType) {
+    parts.push(`type:${quoteIfNeeded(q.issueType)}`)
   }
   for (const author of q.authors) {
     parts.push(`author:${quoteIfNeeded(author)}`)
@@ -222,6 +227,7 @@ export function serializeTaskQuery(q: ParsedTaskQuery): string {
 export type TaskQueryFilterKey =
   | 'authors'
   | 'assignee'
+  | 'issueType'
   | 'reviewRequested'
   | 'reviewedBy'
   | 'labels'
@@ -241,6 +247,9 @@ export function withQualifier(
       break
     case 'assignee':
       parsed.assignee = typeof value === 'string' ? value : null
+      break
+    case 'issueType':
+      parsed.issueType = typeof value === 'string' ? value : null
       break
     case 'reviewRequested':
       parsed.reviewRequested = typeof value === 'string' ? value : null
