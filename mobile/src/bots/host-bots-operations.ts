@@ -36,6 +36,8 @@ export const phoneBotSchema = z.looseObject({
   linearWorkspaces: BotSchema.shape.linearWorkspaces,
   github: BotSchema.shape.github,
   google: BotSchema.shape.google,
+  // Its Discord servers and their channel limits, for a Discord results place.
+  discord: BotSchema.shape.discord,
   lookAround: BotSchema.shape.lookAround,
   tidyUp: BotSchema.shape.tidyUp,
   // The projects whose skills it loads, for Settings › Skills.

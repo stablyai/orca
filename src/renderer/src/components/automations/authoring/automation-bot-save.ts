@@ -46,6 +46,11 @@ export function botTargetError(target: AutomationBotTarget): string | null {
         'automations.botTarget.linearIssueInvalid',
         'Enter the Linear issue to send results to, like ENG-123.'
       )
+    case 'discord':
+      return translate(
+        'automations.botTarget.discordChannelMissing',
+        'Pick the Discord channel to send results to.'
+      )
     case null:
       return null
   }
