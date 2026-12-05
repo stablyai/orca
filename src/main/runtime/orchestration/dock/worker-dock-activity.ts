@@ -222,13 +222,17 @@ export function deriveActivity(
           backgroundWait: agentBackgroundWait(status) ?? undefined
         })
       : null
-    // Asleep: no agent runs, so a row left saying working reads idle; with no row it is idle.
-    const sleeping = asleep
-      ? (sessionWorkerActivityBadge({
-          state: 'working',
-          activity: !status || status.state === 'working' ? 'done' : status.state
-        }) ?? 'idle')
-      : null
+    // Asleep: no agent runs, so a row left saying working, or no row, reads idle; any other row
+    // keeps the state the live path gives it (waiting on its coordinator stays so).
+    const sleeping = !asleep
+      ? null
+      : !status || status.state === 'working'
+        ? 'idle'
+        : (sessionWorkerActivityBadge({
+            state: 'working',
+            activity: status.state,
+            backgroundWait: agentBackgroundWait(status) ?? undefined
+          }) ?? 'coordinator')
     const state = sleeping
       ? sleeping === 'working'
         ? 'idle'

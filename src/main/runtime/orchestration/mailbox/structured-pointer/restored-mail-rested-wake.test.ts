@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { restedWorkerWakeEligible } from './restored-mail-rested-wake'
 import { createRuntimeRestoredMailRedrive } from '../notifications/restored-mail-redrive'
 
-// One session per case: its record, its process verdict and the chat its mailbox's custody names.
+// One session per case: its record, its process verdict and the chat its mailbox's worker custody
+// names. The real custody and chain are in restored-mail-rested-wake-chain.test.ts.
 type CaseState = {
   record: unknown
   process: 'live' | 'exited' | 'unverifiable'
@@ -29,7 +30,7 @@ vi.mock('../../terminal-authority/structured-sessions/structured-worker-authorit
   observeStructuredSession: () => ({ status: state.process })
 }))
 vi.mock('../routing/structured-session-mail-target', () => ({
-  structuredMailboxCustody: () =>
+  structuredWorkerMailboxCustody: () =>
     state.custody ? { sessionId: state.custody, dispatchId: null } : 'elsewhere'
 }))
 
@@ -108,7 +109,7 @@ describe('restored mail redrive', () => {
         handle === 'run:run_1'
           ? { sessionId: 'session-coordinator' }
           : { sessionId: 'session-asleep' },
-      restedWorker: (handle, sessionId) => restedWorkerWakeEligible(handle, sessionId, null, true),
+      restedWorker: (handle, sessionId) => restedWorkerWakeEligible(handle, sessionId, null),
       deliver: (handle) => {
         delivered.push(handle)
       },

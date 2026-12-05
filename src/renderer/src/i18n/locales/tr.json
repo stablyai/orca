@@ -23057,8 +23057,6 @@
         "starting": "Başlatılıyor",
         "running": "Çalışıyor",
         "idle": "Boşta",
-        "sleeping": "Uyuyor",
-        "sleepingHint": "Etkinlik olmadığı için duraklatıldı. Bir mesaj veya görev aldığında uyanır.",
         "saving": "Sonuç kaydediliyor…",
         "failed": "Başarısız",
         "unexpected": "Beklenmedik biçimde durdu",

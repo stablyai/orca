@@ -91,16 +91,22 @@ export function sessionWorkerNeverStarted(
 }
 
 /** The agent state an open worker draws: its own report (working without one, as from an older host),
- *  resting while its open `ask` or gate waits on its coordinator. A prompt it reports still shows. */
+ *  resting while its open `ask` or gate waits on its coordinator. A prompt it reports still shows.
+ *  An asleep worker runs no turn, so no report, or a stale working one, is not work. */
 export function sessionWorkerAgentState(
-  worker: Pick<OrchestrationSessionWorker, 'activity' | 'pendingQuestion' | 'backgroundWait'>
+  worker: Pick<
+    OrchestrationSessionWorker,
+    'activity' | 'pendingQuestion' | 'backgroundWait' | 'agentAsleep'
+  >
 ): Exclude<OrchestrationSessionWorkerActivity, 'unknown'> {
   // Its own turn is over: it waits on its background tasks, not working.
   if (worker.backgroundWait) {
     return 'done'
   }
   const reported = worker.activity && worker.activity !== 'unknown' ? worker.activity : 'working'
-  return reported === 'working' && worker.pendingQuestion ? 'done' : reported
+  return reported === 'working' && (worker.pendingQuestion || worker.agentAsleep)
+    ? 'done'
+    : reported
 }
 
 /** A live worker resting on its open `ask`, with no prompt of its own. A gate can't open while its

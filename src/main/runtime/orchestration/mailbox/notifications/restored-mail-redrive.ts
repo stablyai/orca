@@ -281,7 +281,7 @@ export function createRuntimeRestoredMailRedrive(deps: {
   hasDb: () => boolean
   closedForQuit: () => boolean
   resolveTarget: (handle: string) => { sessionId: string } | null
-  /** A held worker asleep for inactivity, its custody already resolved to `sessionId`. */
+  /** A held structured worker asleep for inactivity; it re-reads worker-only custody itself. */
   restedWorker?: (handle: string, sessionId: string) => boolean
   deliver: (handle: string) => void | Promise<void>
   now?: () => number

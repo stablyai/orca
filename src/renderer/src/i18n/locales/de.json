@@ -23025,8 +23025,6 @@
         "starting": "Wird gestartet",
         "running": "Läuft",
         "idle": "Inaktiv",
-        "sleeping": "Im Ruhezustand",
-        "sleepingHint": "Nach Inaktivität pausiert. Wird durch eine Nachricht oder eine neue Aufgabe geweckt.",
         "saving": "Ergebnis wird gespeichert…",
         "failed": "Fehlgeschlagen",
         "unexpected": "Unerwartet beendet",

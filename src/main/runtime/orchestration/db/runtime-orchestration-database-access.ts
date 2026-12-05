@@ -103,7 +103,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     closedForQuit: () => this.orchestrationDbClosedForQuit,
     resolveTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
     restedWorker: (handle, sessionId) =>
-      restedWorkerWakeEligible(handle, sessionId, this._orchestrationDb, true),
+      restedWorkerWakeEligible(handle, sessionId, this._orchestrationDb),
     deliver: (handle) => this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle)
   })
 

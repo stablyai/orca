@@ -81,14 +81,14 @@ export async function readConnectorWorkerActivity(
       )
     )
   }
-  for (const { fleet, chatStatusRows } of projections) {
+  for (const { fleet, chatStatusRows, statuses } of projections) {
     for (const projected of fleet.workers) {
       const durable = fleet.durable.get(projected.dispatchId)
       const facts = bySession.get(sessionOf.get(projected.dispatchId) ?? '')
       if (!durable || !facts) {
         continue
       }
-      const worker = await withStructuredLiveness(runtime, db, projected, durable)
+      const worker = await withStructuredLiveness(runtime, db, projected, durable, statuses)
       const state = sessionWorkerState(worker, durable)
       facts.push({
         state,

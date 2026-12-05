@@ -116,7 +116,7 @@ export async function readDispatchWorkers(
   const rowIds = rows.map((row) => row.dispatchId)
   const chatSessionIds = rows.flatMap((row) => chatAssigneeSessionId(row.agentTerminalHandle) ?? [])
   const parties = chatSessionIds.length > 0 ? readSessionParties(db, chatSessionIds) : undefined
-  const { fleet, chatStatusRows } = await projectDispatchFleet(
+  const { fleet, chatStatusRows, statuses } = await projectDispatchFleet(
     runtime,
     rows,
     db.getWorkerAttentionFactsForDispatches(rowIds, now),
@@ -151,7 +151,7 @@ export async function readDispatchWorkers(
   for (const worker of fleet.workers) {
     const durable = fleet.durable.get(worker.dispatchId)
     if (durable) {
-      const observed = await withStructuredLiveness(runtime, db, worker, durable)
+      const observed = await withStructuredLiveness(runtime, db, worker, durable, statuses)
       reads.push({
         read: projectSessionWorker(batch, resourcesByHandle, observed, durable, chatStatusRows),
         candidate: { worker: observed, durable }
@@ -204,7 +204,7 @@ export async function projectDispatchFleet(
   if (federated) {
     applyFederatedFleetObservations(fleet, federated, fleet.durable)
   }
-  return { fleet, chatStatusRows }
+  return { fleet, chatStatusRows, statuses }
 }
 
 /** This machine's agent statuses, once for any number of projections. */
@@ -230,7 +230,9 @@ export async function withStructuredLiveness(
   runtime: Parameters<typeof inspectSessionWorker>[0],
   db: OrchestrationDb,
   worker: OrchestrationFleetWorker,
-  durable: FleetDurableWorker
+  durable: FleetDurableWorker,
+  /** The statuses the Fleet projection read, so a re-projection reads the same evidence. */
+  statuses: DispatchFleetEvidence['statuses'] = []
 ): Promise<OrchestrationFleetWorker> {
   const handle = durable.agentTerminalHandle
   if (worker.liveness.verdict !== 'unverifiable' || !handle || !isStructuredWorkerHandle(handle)) {
@@ -244,8 +246,15 @@ export async function withStructuredLiveness(
     }
   }
   if (observed?.status === 'exited' && observed.agentAsleep) {
-    // Re-project, so the derived stage, waits, evidence and next action agree with Fleet's.
-    return projectOrchestrationFleetWorker(durable, undefined, Date.now(), { status: 'asleep' })
+    // Re-project from the session reader Fleet uses, now that the records are loaded, so its
+    // activity evidence, stage, waits and next action are the ones the normal path gives.
+    const session = createSessionWorkerLivenessReader(db, statuses)(durable)
+    return projectOrchestrationFleetWorker(
+      durable,
+      undefined,
+      Date.now(),
+      session?.status === 'asleep' ? session : { status: 'asleep' }
+    )
   }
   if (observed?.status === 'exited') {
     return { ...worker, liveness: { verdict: 'exited', source: 'execution_host' } }
