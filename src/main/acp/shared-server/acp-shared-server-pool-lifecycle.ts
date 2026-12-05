@@ -47,6 +47,7 @@ export function poolRetireScopeMatcher(
 export async function closeAllPoolServers(input: {
   starting: Iterable<{ promise: Promise<unknown> }>
   retiredStarts: Iterable<Promise<unknown>>
+  waitForKept: () => Promise<void>
   servers: Iterable<AcpSharedServer>
   guard: AcpSharedServerRetirementGuard
   unprovenRelays: Iterable<AcpSharedServerProcess>
@@ -55,7 +56,8 @@ export async function closeAllPoolServers(input: {
   input.guard.wakeAll()
   await Promise.allSettled([
     ...Array.from(input.starting, (e) => e.promise),
-    ...input.retiredStarts
+    ...input.retiredStarts,
+    input.waitForKept()
   ])
   const all = new Set([...input.servers, ...input.guard.allGuarded()])
   all.forEach((server) => {
@@ -135,6 +137,39 @@ export function handlePoolServerFreed(input: {
   }, input.idleStopMs)
   timer.unref?.()
   input.idleTimers.set(server, timer)
+}
+
+export async function openPoolKeptServer(input: {
+  openKept: () => Promise<{ server: AcpSharedServer; workload: string } | null>
+  signal?: AbortSignal
+  relayOwnership?: boolean
+  assertOpen: () => void
+  onFreed: (server: AcpSharedServer) => void
+}): Promise<{ server: AcpSharedServer; workload: string } | null> {
+  const pending = input.openKept()
+  let kept: { server: AcpSharedServer; workload: string } | null
+  try {
+    kept = await awaitWithAbort(pending, input.signal)
+  } catch (error) {
+    const settled = pending.then(
+      (res) => res && input.onFreed(res.server),
+      () => undefined
+    )
+    if (input.relayOwnership) {
+      await settled
+    }
+    throw error
+  }
+  if (!kept) {
+    return null
+  }
+  try {
+    input.assertOpen()
+  } catch (error) {
+    input.onFreed(kept.server)
+    throw error
+  }
+  return kept
 }
 
 export async function awaitPoolPendingStart(input: {

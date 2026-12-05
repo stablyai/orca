@@ -65,7 +65,10 @@ function createReattachRelayDaemon(onWrite: WireHandler) {
   const closeCalls: string[] = []
   const detachCalls: string[] = []
   const spawnCalls: string[] = []
+  const attachCalls: string[] = []
   const written: Record<string, unknown>[] = []
+  let attachGate: Promise<void> | null = null
+  let onAttachEntered: (() => void) | null = null
   let maxClientId = 0
   let nextRelay = 1
 
@@ -150,7 +153,12 @@ function createReattachRelayDaemon(onWrite: WireHandler) {
         return { relayId, pid: info.pid, daemonInstance: instance, releaseUsersRecorded: true }
       }
       if (method === 'relayAttach') {
+        onAttachEntered?.()
+        if (attachGate) {
+          await attachGate
+        }
         const relayId = String(payload?.relayId ?? '')
+        attachCalls.push(relayId)
         const fromSeq = Number(payload?.fromSeq ?? 0)
         const info = relays.get(relayId)!
         info.attached = true
@@ -257,6 +265,11 @@ function createReattachRelayDaemon(onWrite: WireHandler) {
     closeCalls,
     detachCalls,
     spawnCalls,
+    attachCalls,
+    setAttachGate: (gate: Promise<void> | null, onEntered?: () => void) => {
+      attachGate = gate
+      onAttachEntered = onEntered ?? null
+    },
     written,
     pushLine,
     emitExit: (relayId: string, code: number | null = 1) => {
@@ -379,11 +392,23 @@ describe('Antigravity shared-server warm reattach and default enablement', () =>
 
     const app1 = await bootFreshApp(daemon, new Map())
     const pool1 = new app1.poolMod.AcpSharedServerPool({ relayOwnership: true })
-    const makeInput = (sessionId: string) => ({
+    const makeInput = (
+      sessionId: string,
+      overrides: {
+        accountKey?: string
+        loginRevision?: number
+        onServerSpawned?: (server: {
+          spec: { accountKey?: string; loginRevision?: number }
+        }) => void
+      } = {}
+    ) => ({
       launch: { command: 'agy', args: ['acp'], cwd: home, env: { HOME: home } },
       sessionId,
       dataDirectory,
       agent: 'antigravity',
+      accountKey: overrides.accountKey ?? 'acct-a',
+      ...(overrides.loginRevision === undefined ? {} : { loginRevision: overrides.loginRevision }),
+      ...(overrides.onServerSpawned ? { onServerSpawned: overrides.onServerSpawned } : {}),
       privateTempDirectory: true,
       clientInfo: { name: 'orca', version: '1.0.0' },
       clientCapabilities: {},
@@ -468,6 +493,17 @@ describe('Antigravity shared-server warm reattach and default enablement', () =>
     })
     daemon.pushLine(relayId, {
       jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: startedA.sessionId,
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'post:a2' }
+        }
+      }
+    })
+    daemon.pushLine(relayId, {
+      jsonrpc: '2.0',
       id: promptIds.get('a2'),
       result: { stopReason: 'end_turn' }
     })
@@ -478,14 +514,33 @@ describe('Antigravity shared-server warm reattach and default enablement', () =>
     })
 
     const writtenBeforeReattach = daemon.written.length
+    const attachesBeforeReattach = daemon.attachCalls.length
     const pool2 = new app2.poolMod.AcpSharedServerPool({ relayOwnership: true })
+    const reattachedSpecs: { accountKey?: string; loginRevision?: number }[] = []
 
-    const aChunks: string[] = []
-    const leaseA2 = await pool2.open(makeInput('chat-a'))
+    // Concurrent reopens share one relayAttach and restore acct-a instead of caller's acct-b.
+    const [leaseA2, leaseB2] = await Promise.all([
+      pool2.open(
+        makeInput('chat-a', {
+          accountKey: 'acct-b',
+          loginRevision: 99,
+          onServerSpawned: (s) => reattachedSpecs.push(s.spec)
+        })
+      ),
+      pool2.open(makeInput('chat-b', { accountKey: 'acct-b', loginRevision: 99 }))
+    ])
+    expect(daemon.attachCalls.length - attachesBeforeReattach).toBe(1)
+    expect(reattachedSpecs).toHaveLength(1)
+    expect(reattachedSpecs[0]?.accountKey).toBe('acct-a')
+    expect(reattachedSpecs[0]?.loginRevision).toBeUndefined()
+    expect(leaseA2.keptAccountKey).toBe('acct-a')
+    expect(leaseB2.keptAccountKey).toBe('acct-a')
+
+    const aOrder: string[] = []
     leaseA2.subscribe((event) => {
       const text = readChunkText(event)
       if (text) {
-        aChunks.push(text)
+        aOrder.push(text)
       }
     })
     expect(daemon.spawnCalls).toHaveLength(1)
@@ -499,32 +554,53 @@ describe('Antigravity shared-server warm reattach and default enablement', () =>
 
     const adoptedA = leaseA2.kept!.earlierPrompts!()
     expect(adoptedA.map((p) => p.clientMessageId)).toEqual(['msg-a1', 'msg-a2'])
-    const a1Done = adoptedA[0].answered()
-    const a2Done = adoptedA[1].answered()
+    const a1Done = adoptedA[0].answered(() => aOrder.push('a1-done'))
+    const a2Done = adoptedA[1].answered(() => aOrder.push('a2-done'))
     leaseA2.kept!.releaseOutput()
 
     expect(await a1Done).toEqual({ stopReason: 'end_turn' })
     expect(await a2Done).toEqual({ stopReason: 'end_turn' })
-    expect(aChunks).toContain('post:a1')
+    // Wire frame order is preserved: a1 finishes synchronously before steer a2 chunks arrive.
+    const a1DoneIdx = aOrder.indexOf('a1-done')
+    const a2ChunkIdx = aOrder.indexOf('post:a2')
+    const a2DoneIdx = aOrder.indexOf('a2-done')
+    expect(aOrder.indexOf('post:a1')).toBeLessThan(a1DoneIdx)
+    expect(a1DoneIdx).toBeGreaterThan(-1)
+    expect(a1DoneIdx).toBeLessThan(a2ChunkIdx)
+    expect(a2ChunkIdx).toBeLessThan(a2DoneIdx)
 
     const bChunks: string[] = []
-    const leaseB2 = await pool2.open(makeInput('chat-b'))
     leaseB2.subscribe((event) => {
       const text = readChunkText(event)
       if (text) {
         bChunks.push(text)
       }
     })
-    expect(daemon.spawnCalls).toHaveLength(1)
-    expect(leaseB2.kept).not.toBeNull()
     await leaseB2.start({ cwd: home, mcpServers: [], sessionId: startedB.sessionId })
+    // A live notification arriving after start() binds the lease but before releaseOutput()
+    // must queue behind buffered replay rather than overtaking it.
+    daemon.pushLine(relayId, {
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: startedB.sessionId,
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'live:b1' }
+        }
+      }
+    })
+    await vi.waitFor(() => {
+      expect(bChunks).toEqual([])
+    })
     const adoptedB = leaseB2.kept!.earlierPrompts!()
     expect(adoptedB.map((p) => p.clientMessageId)).toEqual(['msg-b1'])
     const b1Done = adoptedB[0].answered()
     leaseB2.kept!.releaseOutput()
 
     expect(await b1Done).toEqual({ stopReason: 'end_turn' })
-    expect(bChunks).toContain('post:b1')
+    expect(bChunks.indexOf('post:b1')).toBeGreaterThan(-1)
+    expect(bChunks.indexOf('post:b1')).toBeLessThan(bChunks.indexOf('live:b1'))
 
     daemon.emitExit(relayId, 137)
     await vi.waitFor(() => {
@@ -589,5 +665,105 @@ describe('Antigravity shared-server warm reattach and default enablement', () =>
     await expect(pool2.open(input)).rejects.toBeInstanceOf(app2.errorsMod.AgentSessionPreSpawnError)
     expect(daemon.closeCalls).toContain(relayId)
     await pool2.closeAll()
+  })
+
+  it('closes idle fresh relayed servers on quit and fences in-flight reattach on pool closeAll', async () => {
+    const dataDirectory = await makeTempDir('orca-idle-quit-data-')
+    const home = await makeTempDir('orca-idle-quit-home-')
+    const daemon = createReattachRelayDaemon((msg, emit) => {
+      if (msg.method === 'initialize') {
+        emit({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: ACP_PROTOCOL_VERSION } })
+      } else if (msg.method === 'session/new') {
+        emit({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'ps-idle' } })
+      } else if (msg.method === 'session/close') {
+        emit({ jsonrpc: '2.0', id: msg.id, result: {} })
+      }
+    })
+
+    const app1 = await bootFreshApp(daemon, new Map())
+    const pool1 = new app1.poolMod.AcpSharedServerPool({ relayOwnership: true })
+    const input = {
+      launch: { command: 'agy', args: ['acp'], cwd: home, env: { HOME: home } },
+      sessionId: 'chat-idle',
+      dataDirectory,
+      agent: 'antigravity',
+      privateTempDirectory: true,
+      clientInfo: { name: 'orca', version: '1.0.0' },
+      clientCapabilities: {},
+      options: {}
+    }
+
+    const lease1 = await pool1.open(input)
+    const place = app1.relays.takeProviderRelayRunPlacement('chat-idle')
+    expect(place.kind).toBe('relayed')
+    const relayId = place.kind === 'relayed' ? place.relayId : ''
+    await lease1.start({ cwd: home, mcpServers: [] })
+    // Verify normal prompt settlement marks its lease dirty so durable(false) checks its journal.
+    const durableChecks: string[] = []
+    app1.relays.installProviderRelayDurability(async (id) => {
+      durableChecks.push(id)
+      return true
+    })
+    const promptDone = lease1.prompt(
+      [{ type: 'text', text: 'quick' }],
+      undefined,
+      undefined,
+      undefined,
+      { clientMessageId: 'msg-quick' }
+    )
+    let promptId: unknown
+    await vi.waitFor(() => {
+      promptId = daemon.written.findLast((m) => m.method === 'session/prompt')?.id
+      expect(promptId).toBeDefined()
+    })
+    daemon.pushLine(relayId, {
+      jsonrpc: '2.0',
+      id: promptId,
+      result: { stopReason: 'end_turn' }
+    })
+    expect(await promptDone).toEqual({ stopReason: 'end_turn' })
+    await vi.waitFor(() => {
+      expect(durableChecks).toContain('chat-idle')
+    })
+    await lease1.close()
+
+    // Server is now idle with 0 leases; quit must close it instead of leaking it.
+    app1.relays.beginProviderRelayQuit()
+    await app1.relays.providerRelayDetachesSettled(Promise.resolve())
+    await pool1.closeAll()
+    expect(daemon.closeCalls).toContain(relayId)
+
+    // Verify pool.closeAll() waits for an in-flight reattach and never leaves it live.
+    const app2 = await bootFreshApp(daemon, new Map())
+    const pool2 = new app2.poolMod.AcpSharedServerPool({ relayOwnership: true })
+    const lease2 = await pool2.open({ ...input, sessionId: 'chat-close' })
+    const place2 = app2.relays.takeProviderRelayRunPlacement('chat-close')
+    expect(place2.kind).toBe('relayed')
+    const relayId2 = place2.kind === 'relayed' ? place2.relayId : ''
+    await lease2.start({ cwd: home, mcpServers: [] })
+    app2.relays.beginProviderRelayQuit()
+    await app2.relays.detachProviderRelayForQuit('chat-close', {})
+    await pool2.closeAll()
+    await app2.relays.providerRelayDetachesSettled(Promise.resolve())
+
+    const pid2 = daemon.relays.get(relayId2)?.pid ?? 0
+    const records = new Map<string, AgentSessionRecord>([
+      ['chat-close', makeRecord('chat-close', place2, pid2)]
+    ])
+    const app3 = await bootFreshApp(daemon, records)
+    await app3.relays.listProviderRelaysAtLaunch()
+    const gate = Promise.withResolvers<void>()
+    const entered = Promise.withResolvers<void>()
+    daemon.setAttachGate(gate.promise, () => entered.resolve())
+
+    const pool3 = new app3.poolMod.AcpSharedServerPool({ relayOwnership: true })
+    const openPending = pool3.open({ ...input, sessionId: 'chat-close' })
+    openPending.catch(() => {})
+    await entered.promise
+    const closePromise = pool3.closeAll()
+    gate.resolve()
+    await expect(openPending).rejects.toThrow()
+    await closePromise
+    expect(daemon.closeCalls).toContain(relayId2)
   })
 })

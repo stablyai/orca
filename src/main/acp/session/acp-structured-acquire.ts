@@ -139,13 +139,28 @@ export async function acquireAcpStructuredSession(input: {
   )
   // A shared server outlives one chat: null lets relayedPlacement record the real server start time
   // while keeping the chat lease's own owner identity un-signallable; non-relayed shared keeps 0.
-  const identity = providerSpawnedProcessIdentity(
-    acquire,
-    `${spec.agent} ACP agent`,
-    connection.shared
-      ? async () => (connection.relayId ? null : 0)
-      : keptAcpStartTime(relayed, deps.readProcessStartTime)
-  )
+  const identity =
+    connection.shared && connection.relayId
+      ? {
+          onSpawned: async (pid: number) =>
+            await acquire.onSpawned?.({
+              hostId: acquire.identity.hostId,
+              pid,
+              processStartTimeMs: null,
+              spawnToken: acquire.spawnToken
+            }),
+          read: async (pid: number) => ({
+            hostId: acquire.identity.hostId,
+            pid,
+            processStartTimeMs: null,
+            spawnToken: acquire.spawnToken
+          })
+        }
+      : providerSpawnedProcessIdentity(
+          acquire,
+          `${spec.agent} ACP agent`,
+          connection.shared ? async () => 0 : keptAcpStartTime(relayed, deps.readProcessStartTime)
+        )
   // Begin the attach window before replaying queued frames.
   // A kept agent replays no history: what it sends is live, even before its chat finished opening.
   const makeLane = (providerSessionId: string, reopening = false): AcpStructuredLane => {

@@ -20,6 +20,7 @@ import {
   adoptAcpKeptTempFolderForRelay
 } from '../launch/acp-kept-temp-folders'
 import { proveKeptAcpAttemptExited } from '../launch/acp-kept-temp-sweep'
+import { AcpConnectionClosedError } from '../transport/acp-errors'
 import { AcpSharedServer } from './acp-shared-server'
 import { loadAcpSharedServerKeepState } from './acp-shared-server-keep-state'
 import {
@@ -59,6 +60,7 @@ export async function acpPooledRunGate(sessionId: string): Promise<KeptProviderR
 
 type KeptPoolHost = Pick<AcpSharedServerConfig, 'onFreed' | 'onRetired' | 'onStopping'> & {
   config: AcpSharedServerPoolConfig
+  isClosed: () => boolean
   registerReattached: (server: AcpSharedServer) => void
   remove: (server: AcpSharedServer) => void
 }
@@ -129,6 +131,12 @@ export class AcpKeptServers {
     return { server, workload: run.workload }
   }
 
+  async waitForPending(): Promise<void> {
+    while (this.attaching.size > 0 || this.handing.size > 0) {
+      await Promise.allSettled([...this.attaching.values(), ...this.handing.values()])
+    }
+  }
+
   async serverFor(
     sessionId: string,
     run: AcpPooledRun,
@@ -142,11 +150,7 @@ export class AcpKeptServers {
     }
     const existing = this.attaching.get(run.relayId)
     if (existing) {
-      const server = (await existing) ?? undefined
-      if (server && !server.exited && server.keep?.hasKeptSession(sessionId)) {
-        return server
-      }
-      throw unrestorable()
+      return this.awaitPendingAttach(existing, sessionId)
     }
     const relay = await acpPooledRunGate(sessionId)
     if (!relay) {
@@ -156,6 +160,13 @@ export class AcpKeptServers {
     if (afterGate !== undefined) {
       return afterGate
     }
+    const raced = this.attaching.get(run.relayId)
+    if (raced) {
+      return this.awaitPendingAttach(raced, sessionId)
+    }
+    if (this.host.isClosed()) {
+      throw new AcpConnectionClosedError('ACP shared server pool is closed')
+    }
     const pending = this.reattachServer(sessionId, spec, relay, run, input).finally(() => {
       if (this.attaching.get(run.relayId) === pending) {
         this.attaching.delete(run.relayId)
@@ -163,6 +174,17 @@ export class AcpKeptServers {
     })
     this.attaching.set(run.relayId, pending)
     return await pending
+  }
+
+  private async awaitPendingAttach(
+    pending: Promise<AcpSharedServer | null>,
+    sessionId: string
+  ): Promise<AcpSharedServer> {
+    const server = (await pending) ?? undefined
+    if (server && !server.exited && server.keep?.hasKeptSession(sessionId)) {
+      return server
+    }
+    throw unrestorable()
   }
 
   onIdle(server: AcpSharedServer, stop: () => void): void {
@@ -226,14 +248,16 @@ export class AcpKeptServers {
       logger: input.logger
     })
     const savedState = folder ? await loadAcpSharedServerKeepState(folder.path) : null
+    if (this.host.isClosed()) {
+      await folder?.removeIfProvenExited(false).catch(() => undefined)
+      throw new AcpConnectionClosedError('ACP shared server pool is closed')
+    }
     if (!folder || !savedState?.sessions[sessionId]) {
       input.logger?.warn('a kept shared ACP server cannot restore its chat', {
         scope: 'acp-kept-unrestorable',
         sessionId,
         relayId: relay.info.relayId,
-        agent: input.agent,
-        hasFolder: folder !== null,
-        hasState: savedState !== null
+        agent: input.agent
       })
       if (!savedState && folder) {
         const proven = await proveKeptAcpAttemptExited(folder.currentOwner(), {
@@ -259,13 +283,16 @@ export class AcpKeptServers {
       await folder.removeIfProvenExited(false).catch(() => undefined)
       throw error
     }
-    if (!reattached.relay.child.initializeLine) {
+    if (this.host.isClosed() || !reattached.relay.child.initializeLine) {
       await reattached.managed.close().catch(() => undefined)
-      throw unrestorable()
+      throw this.host.isClosed()
+        ? new AcpConnectionClosedError('ACP shared server pool is closed')
+        : unrestorable()
     }
+    const { accountKey: _callerAccount, loginRevision: _callerRev, ...baseSpec } = spec
     const server = new AcpSharedServer(
       {
-        ...spec,
+        ...baseSpec,
         key: savedState.specKey,
         ...(savedState.accountKey === undefined ? {} : { accountKey: savedState.accountKey })
       },

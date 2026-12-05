@@ -214,7 +214,9 @@ export async function spawnAcpStructuredConnection(input: {
                   onServerSpawned: (server) =>
                     spec.launchAccount?.spawned?.(server, {
                       sessionId,
-                      ...(accountKey === undefined ? {} : { key: accountKey })
+                      ...(server.spec.accountKey === undefined
+                        ? {}
+                        : { key: server.spec.accountKey })
                     })
                 })
               } catch (error) {

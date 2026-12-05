@@ -33,6 +33,11 @@ export function openAcpPromptTurn(
   return opened
 }
 
+export type AcpEarlierPromptAnswer = (
+  received?: (result: PromptResponse) => void,
+  rejected?: (error: unknown) => void
+) => Promise<PromptResponse>
+
 export function sendAcpTurnPrompt(
   deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'dialect' | 'lane'>,
   entry: AcpInFlightTurn,
@@ -41,7 +46,7 @@ export function sendAcpTurnPrompt(
     onResult: (result: PromptResponse) => void
     onError: (error: unknown) => void
   },
-  earlier?: Promise<PromptResponse>
+  earlier?: AcpEarlierPromptAnswer | Promise<PromptResponse>
 ): void {
   const meta = deps.lane.translator.injectsPromptIdentity
     ? { promptId, requestId: promptId }
@@ -67,10 +72,12 @@ export function sendAcpTurnPrompt(
   }
   // Overlapping prompts settle and promote in wire frame order; single-prompt dialects keep async settlement.
   const answered =
-    earlier ??
-    (deps.dialect?.promptSteers
-      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError, tracking)
-      : deps.connection.prompt(entry.send.prompt, meta, undefined, undefined, tracking))
+    typeof earlier === 'function'
+      ? earlier(onResult, onError)
+      : (earlier ??
+        (deps.dialect?.promptSteers
+          ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError, tracking)
+          : deps.connection.prompt(entry.send.prompt, meta, undefined, undefined, tracking)))
   entry.sent = true
   answered.then(onResult, onError)
 }

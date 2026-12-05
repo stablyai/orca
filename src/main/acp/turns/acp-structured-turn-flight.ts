@@ -10,6 +10,7 @@ import {
   sendAcpTurnPrompt,
   settleAcpActiveAgentFailure,
   settleAcpUnexpectedError,
+  type AcpEarlierPromptAnswer,
   type AcpInFlightTurn,
   type AcpTurnSettlementSink
 } from './acp-structured-turn-settlement'
@@ -78,11 +79,7 @@ export class AcpTurnFlight {
     this.advanceActive(entry)
   }
 
-  adoptEarlier(
-    id: string,
-    answered: () => Promise<PromptResponse>,
-    ...opening: AcpPromptOpening
-  ): void {
+  adoptEarlier(id: string, answered: AcpEarlierPromptAnswer, ...opening: AcpPromptOpening): void {
     const at = this.ctx.deps.now()
     const opened = this.ctx.deps.lane.translator.openPrompt(id, at, ...opening)
     this.ctx.deps.lane.apply(opened.events)
@@ -92,17 +89,17 @@ export class AcpTurnFlight {
       sent: true
     }
     this.active = entry
-    this.send(entry, opened.promptId, answered())
+    this.send(entry, opened.promptId, answered)
     this.advanceActive(entry)
   }
 
-  adoptEarlierSteer(id: string, answered: () => Promise<PromptResponse>): void {
+  adoptEarlierSteer(id: string, answered: AcpEarlierPromptAnswer): void {
     const entry: AcpInFlightTurn = {
       send: { clientMessageId: id, prompt: [], requestedAt: this.ctx.deps.now(), adopted: true },
       sent: true
     }
     this.steering = entry
-    this.send(entry, acpPromptTurnId(id), answered())
+    this.send(entry, acpPromptTurnId(id), answered)
   }
 
   launchSteer(send: AcpTurnSend): void {
@@ -131,7 +128,11 @@ export class AcpTurnFlight {
     )
   }
 
-  private send(entry: AcpInFlightTurn, promptId: string, earlier?: Promise<PromptResponse>): void {
+  private send(
+    entry: AcpInFlightTurn,
+    promptId: string,
+    earlier?: AcpEarlierPromptAnswer | Promise<PromptResponse>
+  ): void {
     sendAcpTurnPrompt(
       this.ctx.deps,
       entry,

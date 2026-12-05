@@ -3,6 +3,7 @@ import { ACP_PROMPT_TURN_PREFIX, acpTurnEndEvents } from '../../timeline/acp-pro
 import { structuredAgentSessionCommandTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { isStructuredAgentSessionCommandTurnId } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { PromptResponse } from '../../generated/acp-protocol.generated'
 import {
   ACP_OPTION_WRITE_TIMEOUT_MS,
   type AcpStructuredSessionAdapterDeps
@@ -128,14 +129,19 @@ export async function carryOnKeptAcpAgent<Opened>(
     // Output is acked only past an open message's or call's start, so the replay rewrites each row
     // whole; a turn whose first lines were acked anyway (the daemon's cap) numbers rows anew.
     const renumber = journaled && !kept.promptReplayedWhole ? kept.replayKey : undefined
-    const answered = () =>
-      primaryAdopted?.answered() ??
+    const answered = (
+      received?: (response: PromptResponse) => void,
+      rejected?: (error: unknown) => void
+    ) =>
+      primaryAdopted?.answered(received, rejected) ??
       child.connection.earlierPrompt?.(work?.sentAt ?? undefined) ??
       kept.earlierPrompt()
     child.turns.adoptEarlier(primaryId, answered, activeCommand?.turnId, journaled, renumber)
     const steerAdopted = adopted[1]
     if (steerAdopted?.clientMessageId) {
-      child.turns.adoptEarlierSteer(steerAdopted.clientMessageId, () => steerAdopted.answered())
+      child.turns.adoptEarlierSteer(steerAdopted.clientMessageId, (received, rejected) =>
+        steerAdopted.answered(received, rejected)
+      )
     }
   } else {
     // A turn the agent began itself, which this run's translator doesn't know: it ends as the open

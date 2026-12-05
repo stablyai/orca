@@ -61,11 +61,20 @@ export async function startAcpStructuredSession(
         // A launch on another home or store, which no saved account names, records none.
         const foreign = prepared !== undefined && 'foreign' in prepared
         const login = prepared && !('foreign' in prepared) ? prepared : undefined
-        accountKey =
-          account?.usedBy?.(launch) === false || foreign
+        const reattachedShared =
+          connection.shared === true && connection.kept !== null && connection.kept !== undefined
+        accountKey = reattachedShared
+          ? connection.keptAccountKey
+          : account?.usedBy?.(launch) === false || foreign
             ? undefined
             : (login?.key ?? account?.current() ?? undefined)
-        launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
+        launchedAccountId = reattachedShared
+          ? accountKey === undefined
+            ? undefined
+            : account?.launchedId?.(launch, accountKey)
+          : foreign
+            ? undefined
+            : account?.launchedId?.(launch, accountKey)
         noteAgyQuotaLaunch(connection, launch, launchedAccountId, deps.accountSwitchingEnabled)
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
@@ -78,7 +87,7 @@ export async function startAcpStructuredSession(
         account?.spawned?.(connection, {
           sessionId,
           ...(accountKey === undefined ? {} : { key: accountKey }),
-          ...(login ? { prepared: login } : {})
+          ...(!reattachedShared && login ? { prepared: login } : {})
         })
       },
       onExit: (session) => {
