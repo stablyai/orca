@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { isDesktopCreatedTabInFrameDrawnServerWorkspace } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
@@ -32,7 +33,7 @@ function findWorktreeOfGroup(
   groupsByWorktree: ReturnType<typeof useAppStore.getState>['groupsByWorktree'],
   groupId: string
 ): string | null {
-  for (const [worktreeId, groups] of Object.entries(groupsByWorktree)) {
+  for (const [worktreeId, groups] of ownWorkspaceEntries(groupsByWorktree)) {
     if (groups.some((group) => group.id === groupId)) {
       return worktreeId
     }
