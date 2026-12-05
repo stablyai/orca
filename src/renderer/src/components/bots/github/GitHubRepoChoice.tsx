@@ -269,7 +269,7 @@ function ReposCheckRow({
         onCheckedChange={(next) => onChange(name, next === true)}
       />
       <Label htmlFor={id} variant="control" className="min-w-0 flex-1" title={name}>
-        <span className="min-w-0 truncate">{name}</span>
+        <span className="min-w-0 truncate font-normal">{name}</span>
       </Label>
     </li>
   )
