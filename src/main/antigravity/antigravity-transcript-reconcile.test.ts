@@ -799,6 +799,21 @@ it('protects prior minted Antigravity turns after handle replacement and prefers
     'assistant:Chunked reply'
   ])
 
+  // With chunk membership unchanged, a newly written monolithic transcript_full.jsonl still takes precedence.
+  await harness.writeTranscript(
+    [agyUserLine(0, 'Monolithic wins', 30), agyReplyLine(1, 'Monolithic reply', 31)],
+    30
+  )
+  await harness.refreshAtRest(reopened, replacedView)
+  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual([
+    'user:Old conversation prompt',
+    'turn:success',
+    'assistant:Old minted reply',
+    'status:continued-outside',
+    'user:Monolithic wins',
+    'assistant:Monolithic reply'
+  ])
+
   // Adding a new chunk invalidates chunk directory membership during revalidation.
   const initialStamp = await revalidateAntigravitySourceStamp(
     {
@@ -825,19 +840,4 @@ it('protects prior minted Antigravity turns after handle replacement and prefers
     new AbortController().signal
   )
   expect(afterNewChunk).toBeNull()
-
-  // A newly written monolithic transcript_full.jsonl takes precedence over cached full chunks.
-  await harness.writeTranscript(
-    [agyUserLine(0, 'Monolithic wins', 30), agyReplyLine(1, 'Monolithic reply', 31)],
-    30
-  )
-  await harness.refreshAtRest(reopened, replacedView)
-  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual([
-    'user:Old conversation prompt',
-    'turn:success',
-    'assistant:Old minted reply',
-    'status:continued-outside',
-    'user:Monolithic wins',
-    'assistant:Monolithic reply'
-  ])
 })

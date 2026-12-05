@@ -29,6 +29,23 @@ const RECONCILE_CONCURRENCY = new PrioritySemaphore(4)
 const TOTAL_DEADLINE_MS = 10_000
 const inFlightReconciles = new Map<string, Promise<void>>()
 
+async function isSourceStillCurrent(
+  record: StructuredAgentSessionGoneRun['record'],
+  providerSessionId: string,
+  source: Awaited<ReturnType<typeof findAntigravityTranscriptSource>> & { kind: 'found' },
+  signal: AbortSignal
+): Promise<boolean> {
+  if (source.source.isTopPriority) {
+    return (await revalidateAntigravitySourceStamp(source.source, signal)) === source.source.stamp
+  }
+  const latest = await findAntigravityTranscriptSource(record, providerSessionId, signal)
+  return (
+    latest.kind === 'found' &&
+    latest.source.cacheKey === source.source.cacheKey &&
+    latest.source.stamp === source.source.stamp
+  )
+}
+
 export async function reconcileAntigravityTranscriptHistory(
   input: StructuredAgentSessionGoneRun
 ): Promise<void> {
@@ -156,10 +173,9 @@ async function runReconcile(
       agentName: 'Antigravity',
       scope: 'antigravity-transcript-reconcile',
       sessionId: record.sessionId,
-      sink: createAtRestHistorySink(journal, record.currentFence, async () => {
-        const stamp = await revalidateAntigravitySourceStamp(source, controller.signal)
-        return stamp === source.stamp
-      }),
+      sink: createAtRestHistorySink(journal, record.currentFence, () =>
+        isSourceStillCurrent(record, providerSessionId, found, controller.signal)
+      ),
       signal: controller.signal,
       ...(input.assertCurrent ? { assertCurrent: input.assertCurrent } : {}),
       timeoutMs: remainingMs,
@@ -228,7 +244,7 @@ async function runReconcile(
           cacheOutcome = 'ok'
           return null
         }
-        if ((await revalidateAntigravitySourceStamp(source, signal)) !== source.stamp) {
+        if (!(await isSourceStillCurrent(record, providerSessionId, found, signal))) {
           warn('file-changed')
           return null
         }
