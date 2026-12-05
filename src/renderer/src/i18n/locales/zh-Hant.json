@@ -671,6 +671,7 @@
         "deniedFromOrigin": "{{origin}} 要求{{permission}}，已遭 Orca 拒絕。",
         "deniedFromThisPage": "此頁面要求{{permission}}，已遭 Orca 拒絕。",
         "media": "存取攝影機或麥克風",
+        "mediaBlockedByMacos": "macOS 已封鎖 Orca 存取攝影機或麥克風。",
         "pointerLock": "指標鎖定",
         "storageAccess": "嵌入此頁面時存取其自身的 Cookie 與儲存空間",
         "topLevelStorageAccess": "代表嵌入網站存取 Cookie",
@@ -692,10 +693,10 @@
         "speakerSelection": "選擇音訊輸出裝置的權限"
       },
       "popup": {
-        "openedExternalFromOrigin": "{{origin}} 已在你的預設瀏覽器中開啟新視窗。",
-        "openedExternalFromSite": "某個網站已在你的預設瀏覽器中開啟新視窗。",
-        "blockedFromOrigin": "{{origin}} 嘗試開啟 Orca 在此不支援的彈出視窗。",
-        "blockedFromSite": "某個網站嘗試開啟 Orca 在此不支援的彈出視窗。"
+        "openedExternalToOrigin": "已在你的預設瀏覽器中開啟 {{origin}}。",
+        "openedExternalLink": "已在你的預設瀏覽器中開啟連結。",
+        "blockedToOrigin": "Orca 已封鎖開啟指向 {{origin}} 的彈出視窗。",
+        "blockedFromThisPage": "Orca 已封鎖此頁面的彈出視窗。"
       }
     }
   },

@@ -1,6 +1,7 @@
 import type { BrowserPageAudioMuteArgs } from './browser-tab-audio-api'
 import { browserGuestDiscardApi } from './browser-bridge-guest-discard'
 import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
+import type { BrowserPermissionDeniedEvent } from '../../../shared/browser/guest-lifecycle/browser-guest-events'
 import type { BrowserDevToolsDockBounds } from '../../../shared/browser/devtools/browser-devtools-dock'
 import { ipcRenderer } from 'electron'
 import type { BrowserViewportOverride } from '../../../shared/browser/workspaces/browser-workspace-types'
@@ -195,13 +196,9 @@ export const browserGuestRegistrationAndDownloadsApi = {
     return () => ipcRenderer.removeListener('browser:audio-muted-changed', listener)
   },
   proceedCertificate: (args) => ipcRenderer.invoke('browser:proceedCertificate', args),
-  onPermissionDenied: (
-    callback: (event: { browserPageId: string; permission: string; origin: string }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: { browserPageId: string; permission: string; origin: string }
-    ) => callback(data)
+  onPermissionDenied: (callback: (event: BrowserPermissionDeniedEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: BrowserPermissionDeniedEvent) =>
+      callback(data)
     ipcRenderer.on('browser:permission-denied', listener)
     return () => ipcRenderer.removeListener('browser:permission-denied', listener)
   },

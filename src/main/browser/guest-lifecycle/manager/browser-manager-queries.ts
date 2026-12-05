@@ -292,10 +292,12 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     guestWebContentsId: number
     permission: string
     rawUrl: string
+    blockedBy?: 'macos'
   }): void {
     this.forwardOrQueuePermissionDenied(args.guestWebContentsId, {
       permission: args.permission,
-      origin: safeOrigin(args.rawUrl)
+      origin: safeOrigin(args.rawUrl),
+      ...(args.blockedBy ? { blockedBy: args.blockedBy } : {})
     })
   }
 }

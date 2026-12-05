@@ -24365,6 +24365,7 @@
         "deniedFromOrigin": "{{origin}}의 {{permission}} 요청을 Orca가 거부했습니다.",
         "deniedFromThisPage": "이 페이지의 {{permission}} 요청을 Orca가 거부했습니다.",
         "media": "카메라 또는 마이크 접근",
+        "mediaBlockedByMacos": "macOS가 Orca의 카메라 또는 마이크 접근을 차단했습니다.",
         "pointerLock": "포인터 잠금",
         "storageAccess": "이 페이지에 삽입된 상태에서 자체 쿠키 및 저장소 접근",
         "topLevelStorageAccess": "삽입된 사이트를 대신한 쿠키 접근",
@@ -24386,10 +24387,10 @@
         "speakerSelection": "오디오 출력 장치 선택 권한"
       },
       "popup": {
-        "openedExternalFromOrigin": "{{origin}}에서 기본 브라우저에 새 창을 열었습니다.",
-        "openedExternalFromSite": "한 사이트가 기본 브라우저에서 새 창을 열었습니다.",
-        "blockedFromOrigin": "{{origin}}에서 Orca가 여기서 지원하지 않는 팝업을 열려고 했습니다.",
-        "blockedFromSite": "한 사이트가 Orca가 여기서 지원하지 않는 팝업을 열려고 했습니다."
+        "openedExternalToOrigin": "기본 브라우저로 다음 주소를 열었습니다: {{origin}}",
+        "openedExternalLink": "기본 브라우저에서 링크를 열었습니다.",
+        "blockedToOrigin": "Orca가 다음 주소로 연결되는 팝업을 차단했습니다: {{origin}}",
+        "blockedFromThisPage": "Orca가 이 페이지의 팝업을 차단했습니다."
       }
     }
   },

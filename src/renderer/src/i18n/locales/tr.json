@@ -699,6 +699,7 @@
         "deniedFromOrigin": "{{origin}}, {{permission}} istedi ve Orca bunu reddetti.",
         "deniedFromThisPage": "Bu sayfa {{permission}} istedi ve Orca bunu reddetti.",
         "media": "kamera veya mikrofon erişimi",
+        "mediaBlockedByMacos": "macOS, Orca'nın kamera veya mikrofon erişimini engelledi.",
         "pointerLock": "işaretçi kilidi",
         "storageAccess": "bu sayfaya gömülüyken kendi çerezlerine ve depolama alanına erişim",
         "topLevelStorageAccess": "gömülü bir site adına çerez erişimi",
@@ -720,10 +721,10 @@
         "speakerSelection": "ses çıkış aygıtı seçme izni"
       },
       "popup": {
-        "openedExternalFromOrigin": "{{origin}}, varsayılan tarayıcınızda yeni bir pencere açtı.",
-        "openedExternalFromSite": "Bir site varsayılan tarayıcınızda yeni bir pencere açtı.",
-        "blockedFromOrigin": "{{origin}}, Orca'nın burada desteklemediği bir açılır pencere açmaya çalıştı.",
-        "blockedFromSite": "Bir site Orca'nın burada desteklemediği bir açılır pencere açmaya çalıştı."
+        "openedExternalToOrigin": "{{origin}} varsayılan tarayıcınızda açıldı.",
+        "openedExternalLink": "Bir bağlantı varsayılan tarayıcınızda açıldı.",
+        "blockedToOrigin": "Orca, {{origin}} adresine giden bir açılır pencereyi engelledi.",
+        "blockedFromThisPage": "Orca bu sayfadan bir açılır pencereyi engelledi."
       }
     }
   },

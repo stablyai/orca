@@ -410,6 +410,7 @@
         "deniedFromOrigin": "{{origin}} a demandé {{permission}}, et Orca a refusé.",
         "deniedFromThisPage": "Cette page a demandé {{permission}}, et Orca a refusé.",
         "media": "l’accès à la caméra ou au microphone",
+        "mediaBlockedByMacos": "macOS a bloqué l’accès à la caméra ou au microphone pour Orca.",
         "pointerLock": "le verrouillage du pointeur",
         "storageAccess": "l’accès à ses propres cookies et à son stockage dans un cadre intégré à cette page",
         "topLevelStorageAccess": "l’accès aux cookies au nom d’un site intégré",
@@ -431,10 +432,10 @@
         "speakerSelection": "l’autorisation de choisir un périphérique de sortie audio"
       },
       "popup": {
-        "openedExternalFromOrigin": "{{origin}} a ouvert une nouvelle fenêtre dans votre navigateur par défaut.",
-        "openedExternalFromSite": "Un site a ouvert une nouvelle fenêtre dans votre navigateur par défaut.",
-        "blockedFromOrigin": "{{origin}} a tenté d’ouvrir une fenêtre contextuelle qu’Orca ne prend pas en charge ici.",
-        "blockedFromSite": "Un site a tenté d’ouvrir une fenêtre contextuelle qu’Orca ne prend pas en charge ici."
+        "openedExternalToOrigin": "{{origin}} a été ouvert dans votre navigateur par défaut.",
+        "openedExternalLink": "Un lien a été ouvert dans votre navigateur par défaut.",
+        "blockedToOrigin": "Orca a bloqué une fenêtre contextuelle vers {{origin}}.",
+        "blockedFromThisPage": "Orca a bloqué une fenêtre contextuelle de cette page."
       }
     }
   },
