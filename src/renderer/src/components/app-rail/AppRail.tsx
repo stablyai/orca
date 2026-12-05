@@ -314,7 +314,7 @@ export function AppRail({
         onKeyDownCapture={handleKeyDown}
         onFocus={handleFocus}
       >
-        <div className="flex flex-col items-center gap-2.5">
+        <div className="flex flex-col items-center gap-3.5">
           <RailItem tooltip={workspacesLabel}>
             <AppRailButton
               itemId="workspaces"
@@ -379,7 +379,7 @@ export function AppRail({
             <AppRailCustomizeMenu rows={customizeRows} tabStop={tabStopItem === 'customize'} />
           )}
         </div>
-        <div className="flex flex-col items-center gap-2.5">
+        <div className="flex flex-col items-center gap-3.5">
           {revealCurrentShown ? (
             <RevealCurrentRailButton tabStop={tabStopItem === 'revealCurrent'} />
           ) : null}
