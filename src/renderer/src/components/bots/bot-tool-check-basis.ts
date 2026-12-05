@@ -1,6 +1,8 @@
 // Which settings a bot's tool check ran under (the host's opaque `checkBasis`), so a check from
 // before a Codex Arguments change is never shown, and only that bot's readers check again.
+import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { notifyToolReaders } from './bot-tools-revision'
+import type { BotToolsView } from './bot-tool-checks-view'
 
 /** Bumped per bot when its reads are dropped, so only that bot's readers read and check again. */
 const dropped = new Map<string, number>()
@@ -82,4 +84,31 @@ export function basisDrops<R extends BasisRead>(
       return reads.get(key) !== read
     }
   }
+}
+
+/**
+ * Once `key`'s reads are dropped (its tools name other settings), the problems the view shows came
+ * from a check under the old ones: each goes back to unconfirmed until the bot checks again.
+ */
+export function useUnconfirmedOnDrop(
+  key: string | null,
+  dropCount: number,
+  setView: Dispatch<SetStateAction<BotToolsView>>
+): void {
+  const shown = useRef<{ key: string | null; dropped: number } | null>(null)
+  useEffect(() => {
+    if (shown.current?.key === key && shown.current.dropped !== dropCount) {
+      setView((view) =>
+        view.status === 'ready'
+          ? {
+              ...view,
+              problems: Object.fromEntries(
+                Object.keys(view.problems).map((name) => [name, { kind: 'unconfirmed' as const }])
+              )
+            }
+          : view
+      )
+    }
+    shown.current = { key, dropped: dropCount }
+  }, [key, dropCount, setView])
 }
