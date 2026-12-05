@@ -117,6 +117,16 @@ export const BotChatOpen = lazyZodSchema(() =>
   })
 )
 
+/** A bot's own chat in a group room, by the id `orca bot chats` prints: that room's last lines, read
+ *  from the bot's other chats without a turn. */
+export const BotChatRead = lazyZodSchema(() =>
+  z.object({
+    callerSessionId: OptionalString,
+    chatId: requiredString('Missing chat id'),
+    limit: z.number().int().positive().max(100).optional()
+  })
+)
+
 /** Every bot with what it is for; run from a bot's chat, that bot is marked as itself. */
 /** `allComputers`: the paired servers' bots too, after this host's own; `withoutChats`: no Chats
  *  line, so no bot's chats are read. */
