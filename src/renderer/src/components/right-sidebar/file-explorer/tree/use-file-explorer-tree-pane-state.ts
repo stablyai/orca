@@ -19,6 +19,7 @@ import { useFileExplorerDragDrop } from '../mutations/useFileExplorerDragDrop'
 import { useFileExplorerHandlers } from '../mutations/useFileExplorerHandlers'
 import { useFileExplorerImport } from '../mutations/useFileExplorerImport'
 import { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineInput'
+import type { InlineInputControl } from '../mutations/useFileExplorerInlineInput'
 import { useFileExplorerNodeCommands } from '../mutations/use-file-explorer-node-commands'
 import { useFileExplorerRowScrolling } from '../selection/use-file-explorer-row-scrolling'
 import { useFileExplorerLoadMore } from './use-file-explorer-load-more'
@@ -55,6 +56,9 @@ type UseFileExplorerTreePaneStateParams = {
   rowExpandedPaths: Set<string>
   visibleRowCount: number
   pathOwner: LocalPathOpenOwner
+  /** Opens single-folder chains when compact folders is on. */
+  toggleDir: (worktreeId: string, dirPath: string) => void
+  inlineInputControl: InlineInputControl
 }
 
 type UseFileExplorerTreePaneStateResult = {
@@ -93,7 +97,9 @@ export function useFileExplorerTreePaneState({
   rowProjection,
   rowExpandedPaths,
   visibleRowCount,
-  pathOwner
+  pathOwner,
+  toggleDir,
+  inlineInputControl
 }: UseFileExplorerTreePaneStateParams): UseFileExplorerTreePaneStateResult {
   const {
     dirCache,
@@ -125,7 +131,6 @@ export function useFileExplorerTreePaneState({
   const ownerRuntimeEnvironmentId = useAppStore((s) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
   )
-  const toggleDir = useAppStore((s) => s.toggleDir)
   const openFile = useAppStore((s) => s.openFile)
   const makePreviewFilePermanent = useAppStore((s) => s.makePreviewFilePermanent)
   const showGitDecorations = !activeRepo || !isFolderRepo(activeRepo)
@@ -197,7 +202,8 @@ export function useFileExplorerTreePaneState({
     expanded,
     rowProjection,
     scrollRef,
-    refreshDir
+    refreshDir,
+    ...inlineInputControl
   })
 
   useFileExplorerWatch({

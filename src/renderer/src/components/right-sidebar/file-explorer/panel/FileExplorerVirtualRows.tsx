@@ -173,7 +173,8 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
         const showInline =
           isInlineRow ||
           (inlineInput?.type === 'rename' && node && inlineInput.existingPath === node.path)
-        const inlineDepth = isInlineRow ? inlineInput!.depth : (node?.depth ?? 0)
+        const rowDepth = isInlineRow ? 0 : rowProjection.getRowDepth(rowIndex)
+        const inlineDepth = isInlineRow ? inlineInput!.depth : rowDepth
 
         if (showInline) {
           return (
@@ -195,10 +196,15 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
         }
 
         const n = node!
+        const compactedAncestors = rowProjection.getCompactedAncestors(rowIndex)
         // Paths are already normalized at construction; avoid two redundant regexes per row render.
         const normalizedRelativePath = n.relativePath
+        // A folded row shows its outermost folder's status, which covers the whole chain.
         const nodeStatus = n.isDirectory
-          ? getPathDecoration(folderStatusByRelativePath, normalizedRelativePath)
+          ? getPathDecoration(
+              folderStatusByRelativePath,
+              compactedAncestors[0]?.relativePath ?? normalizedRelativePath
+            )
           : getPathDecoration(statusByRelativePath, normalizedRelativePath)
         const isIgnored = shouldShowIgnoredDecoration(
           nodeStatus,
@@ -224,6 +230,8 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
             <FileExplorerRow
               displayDepthOffset={displayDepthOffset}
               node={n}
+              depth={rowDepth}
+              compactedAncestors={compactedAncestors}
               isExpanded={expanded.has(n.path)}
               isLoading={n.isDirectory && loadingDirPaths.has(n.path)}
               loadError={n.isDirectory ? (dirCache?.[n.path]?.error ?? null) : null}
@@ -241,7 +249,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               canOpenInOrcaBrowser={canOpenInOrcaBrowser(n.path)}
               canCollapseFolderSubtree={canCollapseFolderSubtree}
               targetDir={n.isDirectory ? n.path : dirname(n.path)}
-              targetDepth={n.isDirectory ? n.depth + 1 : n.depth}
+              targetDepth={n.isDirectory ? rowDepth + 1 : rowDepth}
               selectionSize={selectedPaths.has(n.path) ? visibleSelectionCount : 1}
               onClick={(event) => onClick(n, event)}
               onDoubleClick={() => onDoubleClick(n)}
