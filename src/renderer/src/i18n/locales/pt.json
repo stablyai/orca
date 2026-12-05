@@ -22415,7 +22415,11 @@
         "accountNotMoved": "Não foi possível mover este chat para {{to}}: {{reason}}",
         "forkedFrom": "Ramificado de",
         "modelFallback": "Claude mudou de modelo: {{from}} → {{to}}.",
-        "forkedFromUnknown": "Ramificado de outro chat"
+        "forkedFromUnknown": "Ramificado de outro chat",
+        "compactionTokens": "{{before}} → {{after}} tokens",
+        "compactionTokensBefore": "de {{before}} tokens",
+        "compactionTokensAfter": "agora {{after}} tokens",
+        "idleCompaction": "Contexto compactado enquanto ocioso"
       },
       "composer": {
         "planMode": "Planejar",
@@ -22711,7 +22715,8 @@
         "queueAfterStop": "Colocar uma mensagem na fila para executar após a parada",
         "sendAfterStop": "Enviar uma mensagem para executar após a parada",
         "interruptedAfter": "Interrompido após {{value0}}",
-        "failedAfter": "Falhou após {{value0}}"
+        "failedAfter": "Falhou após {{value0}}",
+        "compacting": "Compactando o contexto…"
       },
       "backgroundTasks": {
         "monitoring": "Monitorando tarefas em segundo plano",
@@ -24896,7 +24901,7 @@
         "linkPreviewsSearchUnfurl": "prévia de link",
         "linkPreviewsSearchHover": "cartão flutuante",
         "usageLimitContinueTitle": "Continuar chats automaticamente quando o limite de uso for redefinido",
-        "usageLimitContinueCopy": "O Orca envia “Continue where you left off.” quando o limite de uso é redefinido. Isso se aplica a todos os chats com um horário de redefinição conhecido.",
+        "usageLimitContinueCopy": "O Orca envia “Continue where you left off. Retry with the same models you were using, including for subagents.” quando o limite de uso é redefinido. Isso se aplica a todos os chats com um horário de redefinição conhecido.",
         "usageLimitContinueSearchLimit": "limite de uso",
         "usageLimitContinueSearchReset": "reiniciar",
         "usageLimitContinueToggleLabel": "Alternar a continuação dos bate-papos quando um limite de uso for redefinido",

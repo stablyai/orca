@@ -22200,7 +22200,11 @@
         "antigravityOutdated": "Версия Antigravity CLI ниже 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
         "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
         "orcaStopReboot": "{{machine}} перезагрузился во время этого ответа.",
-        "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа."
+        "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа.",
+        "compactionTokens": "{{before}} → {{after}} токенов",
+        "compactionTokensBefore": "было {{before}} токенов",
+        "compactionTokensAfter": "сейчас {{after}} токенов",
+        "idleCompaction": "Контекст сжат в простое"
       },
       "composer": {
         "planMode": "Планирование",
@@ -22522,7 +22526,8 @@
         "workedFor": "Работал {{value0}}",
         "interruptedAfter": "Прервано через {{value0}}",
         "failedAfter": "Ошибка через {{value0}}",
-        "toggleDetails": "Показать или скрыть подробности ответа"
+        "toggleDetails": "Показать или скрыть подробности ответа",
+        "compacting": "Сжатие контекста…"
       },
       "backgroundTasks": {
         "monitoring": "Наблюдает за фоновыми задачами",
@@ -24529,7 +24534,7 @@
         "composerSpellcheckSearchSpelling": "проверка орфографии",
         "composerSpellcheckSearchAutocorrect": "автозамена",
         "usageLimitContinueTitle": "Автоматически продолжать чаты, когда лимит использования сбрасывается",
-        "usageLimitContinueCopy": "Orca отправляет \"Continue where you left off.\", когда лимит сбрасывается. Применяется ко всем чатам с известным временем сброса.",
+        "usageLimitContinueCopy": "Orca отправляет \"Continue where you left off. Retry with the same models you were using, including for subagents.\", когда лимит сбрасывается. Применяется ко всем чатам с известным временем сброса.",
         "usageLimitContinueSearchLimit": "лимит использования",
         "usageLimitContinueSearchReset": "сброс",
         "usageLimitContinueToggleLabel": "Переключить продолжение чатов при сбросе лимита использования",

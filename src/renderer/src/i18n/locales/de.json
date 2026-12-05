@@ -21568,7 +21568,11 @@
         "antigravityOutdated": "Ihre Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach Ihrer nächsten Nachricht angezeigt. Führen Sie \"agy update\" aus und starten Sie dann einen neuen Chat.",
         "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starten Sie einen neuen Chat, um die neue Version zu verwenden.",
         "orcaStopReboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
-        "orcaStopRebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet."
+        "orcaStopRebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet.",
+        "compactionTokens": "{{before}} → {{after}} Tokens",
+        "compactionTokensBefore": "von {{before}} Tokens",
+        "compactionTokensAfter": "jetzt {{after}} Tokens",
+        "idleCompaction": "Kontext im Leerlauf komprimiert"
       },
       "composer": {
         "send": "Senden",
@@ -21838,7 +21842,8 @@
         "workedFor": "{{value0}} lang gearbeitet",
         "interruptedAfter": "Nach {{value0}} unterbrochen",
         "failedAfter": "Nach {{value0}} fehlgeschlagen",
-        "toggleDetails": "Details zum Durchgang ein-/ausblenden"
+        "toggleDetails": "Details zum Durchgang ein-/ausblenden",
+        "compacting": "Kontext wird komprimiert…"
       },
       "backgroundTasks": {
         "monitoring": "Hintergrundaufgaben werden überwacht",
@@ -23753,7 +23758,7 @@
         "composerSpellcheckSearchSpelling": "Rechtschreibprüfung",
         "composerSpellcheckSearchAutocorrect": "Autokorrektur",
         "usageLimitContinueTitle": "Chats automatisch fortsetzen, wenn ein Nutzungslimit zurückgesetzt wird",
-        "usageLimitContinueCopy": "Orca sendet „Continue where you left off.“, wenn das Limit zurückgesetzt wird. Gilt für alle Chats mit bekannter Zurücksetzungszeit.",
+        "usageLimitContinueCopy": "Orca sendet „Continue where you left off. Retry with the same models you were using, including for subagents.“, wenn das Limit zurückgesetzt wird. Gilt für alle Chats mit bekannter Zurücksetzungszeit.",
         "usageLimitContinueSearchLimit": "Nutzungslimit",
         "usageLimitContinueSearchReset": "Zurücksetzen",
         "usageLimitContinueToggleLabel": "Fortsetzen von Chats beim Zurücksetzen eines Nutzungslimits ein-/ausschalten",

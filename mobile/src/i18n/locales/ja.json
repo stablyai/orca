@@ -524,7 +524,11 @@
       "forkedFrom": "分岐元",
       "notSignedIn": "{{agent}} にサインインしていません。",
       "signInAccountHint": "このチャットを実行しているコンピューターでこのアカウントに再度サインインします",
-      "signedInSendAgain": "サインインしました。もう一度送信してください。"
+      "signedInSendAgain": "サインインしました。もう一度送信してください。",
+      "compactionTokens": "{{before}} → {{after}} トークン",
+      "compactionTokensBefore": "{{before}} トークンから",
+      "compactionTokensAfter": "現在 {{after}} トークン",
+      "idleCompaction": "アイドル中にコンテキストを圧縮しました"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗:",
@@ -800,7 +804,8 @@
       "toggleDetails": "ターンの詳細を切り替えます",
       "workedFor": "{{value0}} で完了",
       "working": "処理中…",
-      "workingFor": "{{value0}} 処理中"
+      "workingFor": "{{value0}} 処理中",
+      "compacting": "コンテキストを圧縮中…"
     },
     "usageLimit": {
       "reached": "{{agent}} が使用量の上限に達しました。",

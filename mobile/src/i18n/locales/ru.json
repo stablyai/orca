@@ -538,7 +538,11 @@
       "autoReviewDenied": "Автоматическая проверка {{agent}} отклонила: {{action}}",
       "notSignedIn": "Вход в {{agent}} не выполнен.",
       "signInAccountHint": "Повторно входит в этот аккаунт на компьютере, где работает этот чат",
-      "signedInSendAgain": "Вход выполнен. Отправьте снова."
+      "signedInSendAgain": "Вход выполнен. Отправьте снова.",
+      "compactionTokens": "{{before}} → {{after}} токенов",
+      "compactionTokensBefore": "было {{before}} токенов",
+      "compactionTokensAfter": "сейчас {{after}} токенов",
+      "idleCompaction": "Контекст сжат в простое"
     },
     "ciResultLine": {
       "failingLead": "CI с ошибками в",
@@ -867,7 +871,8 @@
       "toggleDetails": "Показать или скрыть подробности ответа",
       "workedFor": "Работал {{value0}}",
       "working": "Работает…",
-      "workingFor": "Работает {{value0}}"
+      "workingFor": "Работает {{value0}}",
+      "compacting": "Сжатие контекста…"
     },
     "usageLimit": {
       "reached": "{{agent}} достиг лимита использования.",
