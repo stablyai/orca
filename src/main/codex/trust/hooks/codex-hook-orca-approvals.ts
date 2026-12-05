@@ -15,6 +15,7 @@ import {
 import {
   CODEX_EVENTS,
   CODEX_EVENT_LABEL,
+  getCodexHookTimeout,
   computeOrcaCodexHookHashes,
   getCodexConfigTomlPath,
   getConfigPath,
@@ -152,6 +153,14 @@ export function findStopgapOrcaHashes(found: {
   knownOrcaHashes: readonly CodexHookHashes[]
 }): CodexHookHashes {
   const slots = findOrcaEntrySlots(found.hooks, found.command)
+  const startup = slots.get('SessionStart')
+  const timeout = getCodexHookTimeout(found.command, 'session_start')
+  if (startup && timeout !== MANAGED_HOOK_TIMEOUT_SECONDS) {
+    const handler = found.hooks?.SessionStart?.[startup.groupIndex]?.hooks?.[startup.handlerIndex]
+    if (handler?.timeout !== timeout) {
+      slots.delete('SessionStart')
+    }
+  }
   const approvals = approvalsAtOrcaEntries(
     found.trustStates,
     slots,
