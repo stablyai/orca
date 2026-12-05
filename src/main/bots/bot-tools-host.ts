@@ -15,7 +15,7 @@ import {
   readCodexStdioToolNames
 } from './bot-tools-codex'
 import { codexBotToolProblems } from './bot-tools-codex-check'
-import { codexToolCheckBasis, type CodexChatArgs } from './bot-tools-codex-args'
+import { codexToolCheckBasis } from './bot-tools-codex-args'
 import {
   listedBotOwnTools,
   readBotToolServers,

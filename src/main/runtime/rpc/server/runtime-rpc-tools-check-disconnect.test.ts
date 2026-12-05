@@ -40,12 +40,14 @@ const METHODS = [
   defineMethod({
     name: 'bots.tools.problems',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: waitsForever('bots.tools.problems')
   }),
   defineMethod({
     name: 'mcpServers.problems',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     // The real shared check: each request one client, run once for all who join.
     handler: async (_params, context) => {
@@ -67,6 +69,7 @@ const METHODS = [
   defineMethod({
     name: 'test.short',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: waitsForever('test.short')
   })
