@@ -2,7 +2,7 @@ import os from 'node:os'
 import { HOST_RESOURCES_METHOD } from '../../../../shared/host-resources'
 import { collectHostResources } from '../../../memory/host-resources'
 import type { HostResourceVolumePath } from '../../../memory/host-volume-usage'
-import { defineMethod } from '../core'
+import { defineMethod, notShared } from '../core'
 
 function hostResourceVolumePaths(runtime: {
   listRepos(): readonly { path: string; worktreeBasePath?: string }[]
@@ -26,7 +26,7 @@ function hostResourceVolumePaths(runtime: {
 export const HOST_RESOURCES_METHODS = [
   defineMethod({
     name: HOST_RESOURCES_METHOD,
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: null,
     handler: async (_params, { runtime }) => collectHostResources(hostResourceVolumePaths(runtime))
   })
