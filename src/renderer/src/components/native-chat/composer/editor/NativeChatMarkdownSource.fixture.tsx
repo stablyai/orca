@@ -1,0 +1,44 @@
+import { useRef } from 'react'
+import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import type { NativeChatComposerInput } from './native-chat-composer-input'
+import { NativeChatMarkdownToolbar } from './NativeChatMarkdownToolbar'
+import { NativeChatPromptEditor } from './NativeChatPromptEditor'
+
+const NESTED_LISTS = [
+  '- aaa',
+  '- bbb',
+  '    - ccc',
+  '- ddd',
+  '1. ddd',
+  '2. 222',
+  '    1. 333',
+  '    2. ddd',
+  '        1. dddd',
+  '----'
+].join('\n')
+
+function Composer({ initialValue }: { initialValue: string }): React.JSX.Element {
+  const inputRef = useRef<NativeChatComposerInput>(null)
+  return (
+    <div className="native-chat-appearance p-4">
+      <div className="rounded-xl border border-chat-composer-border bg-chat-composer-surface p-1.5 shadow-xs">
+        <NativeChatPromptEditor
+          inputRef={inputRef}
+          initialValue={initialValue}
+          disabled={false}
+          placeholder="Ask anything"
+          onChange={() => {}}
+          onSelect={() => {}}
+          className="min-h-12 w-full overflow-y-auto scrollbar-sleek bg-transparent px-2 py-1 text-sm text-chat-foreground-strong outline-none"
+        />
+        <NativeChatMarkdownToolbar inputRef={inputRef} disabled={false} />
+      </div>
+    </div>
+  )
+}
+
+/** Nested lists, numbered items and a rule render as the composer's markdown preview. */
+export const nestedLists = defineFixture({
+  width: 420,
+  render: () => <Composer initialValue={NESTED_LISTS} />
+})
