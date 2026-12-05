@@ -36,6 +36,8 @@ export type ProviderRelayLaunch = {
     daemon: DaemonEndpointIdentity,
     client: DaemonClient
   ) => Promise<ProviderRelaySpawnSpec | null>
+  /** Runs synchronously immediately before `channel.spawn` writes the request. */
+  assertBeforeSpawn?: () => void
   /** Records the exact child before first attach, including one found after a lost spawn reply. */
   recordSpawn?: (relayId: string, pid: number) => Promise<void>
   /** An agent serving several chats: acks wait on all of theirs, not on one chat's journal. */

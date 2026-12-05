@@ -43,14 +43,9 @@ export type AcpKeptTempOwner = z.infer<typeof ownerSchema>
 
 export const acpKeptTempFolderActive = (path: string): boolean => activeFolders.has(path)
 
-export function acpKeptTempRootHasHeld(root: string): boolean {
+export const acpKeptTempRootHasHeld = (root: string): boolean => {
   const prefix = root.endsWith(sep) ? root : `${root}${sep}`
-  for (const path of heldFolders.keys()) {
-    if (path.startsWith(prefix)) {
-      return true
-    }
-  }
-  return false
+  return [...heldFolders.keys()].some((path) => path.startsWith(prefix))
 }
 
 export function keptTempExitObserved(path: string): void {

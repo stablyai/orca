@@ -25,12 +25,9 @@ export async function prepareProviderRelaySpawn(
   appVersion: ProviderRelaySpawnSpec['appVersion'],
   relay: ProviderRelayLaunch
 ) {
-  if (!client) {
-    return traceProviderRelayLaunchFallback('no daemon client')
-  }
-  const spec = providerRelaySpawnSpec(launch, client, appVersion, relay)
-  if (!spec) {
-    return traceProviderRelayLaunchFallback('no relay spec')
+  const spec = client && providerRelaySpawnSpec(launch, client, appVersion, relay)
+  if (!client || !spec) {
+    return traceProviderRelayLaunchFallback(client ? 'no relay spec' : 'no daemon client')
   }
   if (!(await daemonMayRelayIn(client, spec.cwd, relay.servesManyFolders === true))) {
     return traceProviderRelayLaunchFallback('daemon may not relay in this folder')
@@ -43,10 +40,9 @@ export async function prepareProviderRelaySpawn(
     return traceProviderRelayLaunchFallback('daemon start unavailable')
   }
   const preparedSpec = await relay.beforeSpawn(spec, identity, client)
-  if (!preparedSpec) {
-    return traceProviderRelayLaunchFallback('daemon cannot fence a pending spawn')
-  }
-  return { spec: preparedSpec, identity, client }
+  return preparedSpec
+    ? { spec: preparedSpec, identity, client }
+    : traceProviderRelayLaunchFallback('daemon cannot fence a pending spawn')
 }
 
 /** What the daemon is asked to spawn for a chat's agent; null where it can't relay. */

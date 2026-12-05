@@ -50,13 +50,7 @@ async function closeRelayOnStart(
   relayId: string,
   waitMs = PROBE_WAIT_MS
 ): Promise<boolean> {
-  const reply = await withTimeout(
-    providerRelayChannel(client)
-      .close(relayId)
-      .catch(() => null),
-    waitMs,
-    null
-  )
+  const reply = await withTimeout(providerRelayChannel(client).close(relayId), waitMs, null)
   return matches(client, daemon) && jsonProperty(reply, 'closed') === true
 }
 
@@ -76,19 +70,11 @@ async function verifyRelayIdExited(
   client: DaemonClient,
   daemon: AcpKeptTempOwner['daemon'],
   relayId: string,
-  options: {
-    requestClose?: boolean
-    list?: (client: DaemonClient) => Promise<ProviderRelayListResult | null>
-  } = {}
+  requestClose = false,
+  list?: Evidence['listInstance']
 ): Promise<boolean> {
-  const info = await withTimeout(
-    (options.list
-      ? options.list(client)
-      : listAcpSpawnFences(client, PROBE_WAIT_MS, [relayId])
-    ).catch(() => null),
-    PROBE_WAIT_MS,
-    null
-  )
+  const req = list ? list(client) : listAcpSpawnFences(client, PROBE_WAIT_MS, [relayId])
+  const info = await withTimeout(req, PROBE_WAIT_MS, null)
   if (!validFenceReply(info, client, daemon)) {
     return false
   }
@@ -96,7 +82,7 @@ async function verifyRelayIdExited(
   if (!relay || !exitUnproven(relay)) {
     return true
   }
-  return !options.requestClose && Boolean(relay.exit) && !relay.attached
+  return !requestClose && Boolean(relay.exit) && !relay.attached
     ? closeRelayOnStart(client, daemon, relay.relayId)
     : false
 }
@@ -112,7 +98,6 @@ export async function proveKeptAcpAttemptExited(
   } = {}
 ): Promise<boolean> {
   const { daemon, relayId, spawnDeadlineAtMs } = owner
-  const closeWaitMs = options.closeWaitMs ?? PROBE_WAIT_MS
   const all = await withTimeout(
     options.listClients?.() ?? providerRelayRoute()?.all() ?? Promise.resolve([]),
     PROBE_WAIT_MS,
@@ -123,14 +108,17 @@ export async function proveKeptAcpAttemptExited(
     return false
   }
   if (relayId) {
-    if (options.requestClose && (await closeRelayOnStart(client, daemon, relayId, closeWaitMs))) {
+    if (
+      options.requestClose &&
+      (await closeRelayOnStart(client, daemon, relayId, options.closeWaitMs ?? PROBE_WAIT_MS))
+    ) {
       return true
     }
-    return verifyRelayIdExited(client, daemon, relayId, { requestClose: options.requestClose })
+    return verifyRelayIdExited(client, daemon, relayId, options.requestClose)
   }
   const chatKey = acpSharedRelayChatKeyForAttempt(owner.agent, owner.attemptId)
   const info = await withTimeout(
-    listAcpSpawnFences(client, PROBE_WAIT_MS, { chatKeys: [chatKey] }).catch(() => null),
+    listAcpSpawnFences(client, PROBE_WAIT_MS, { chatKeys: [chatKey] }),
     PROBE_WAIT_MS,
     null
   )
@@ -155,23 +143,19 @@ export async function proveKeptAcpAttemptExited(
   if (relay.pid !== null) {
     await Promise.resolve(options.onDiscovered?.(relay.relayId, relay.pid)).catch(() => undefined)
   }
-  return closeRelayOnStart(client, daemon, relay.relayId, closeWaitMs)
+  return closeRelayOnStart(client, daemon, relay.relayId, options.closeWaitMs ?? PROBE_WAIT_MS)
+}
+
+type SweepInventory = {
+  through: number
+  outstanding: Map<string, ProviderRelayInfo[]>
+  outstandingByRelay: Map<string, ProviderRelayInfo>
 }
 
 function readExitEvidence(deps: Evidence) {
   const list = deps.listInstance ?? ((client) => listAcpSpawnFences(client, PROBE_WAIT_MS))
   let clients: Promise<Map<string, DaemonClient>> | undefined
-  const listings = new Map<
-    string,
-    Promise<
-      | {
-          through: number
-          outstanding: Map<string, ProviderRelayInfo[]>
-          outstandingByRelay: Map<string, ProviderRelayInfo>
-        }
-      | false
-    >
-  >()
+  const listings = new Map<string, Promise<SweepInventory | false>>()
   return async (owner: AcpKeptTempOwner): Promise<boolean> => {
     const { daemon, spawnDeadlineAtMs } = owner
     clients ??= withTimeout(
@@ -181,9 +165,9 @@ function readExitEvidence(deps: Evidence) {
     ).then(
       (all) =>
         new Map(
-          all.flatMap((client) => {
-            const identity = client.getDaemonIdentity()
-            return identity ? [[identity.launchNonce, client] as const] : []
+          all.flatMap((c) => {
+            const id = c.getDaemonIdentity()
+            return id ? [[id.launchNonce, c] as const] : []
           })
         )
     )
@@ -218,11 +202,9 @@ function readExitEvidence(deps: Evidence) {
         if (owner.relayId !== undefined) {
           const relay = inventory.outstandingByRelay.get(owner.relayId)
           if (!relay) {
-            // Only trust absence from the cached sweep listing once it covers the spawn fence;
-            // otherwise re-probe after reading the owner file so a newly spawned relay stays safe.
             return spawnDeadlineAtMs !== undefined && inventory.through >= spawnDeadlineAtMs
               ? true
-              : verifyRelayIdExited(client, daemon, owner.relayId, { list: deps.listInstance })
+              : verifyRelayIdExited(client, daemon, owner.relayId, false, deps.listInstance)
           }
           if (!relay.exit || relay.attached) {
             return false

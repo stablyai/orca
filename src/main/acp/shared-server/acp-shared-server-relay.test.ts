@@ -807,7 +807,7 @@ describe('acp-shared-server-relay', () => {
       openInput(raceDataDir, raceHome, { sessionId: 'chat-r2', loginRevision: 2 })
     )
     await reserveStarted.promise
-    racePool.retireMatching(() => true, 'all')
+    racePool.retireMatching((spec) => spec.loginRevision === 1, 'all')
     void lease1.close()
     await vi.waitFor(() => expect(acpKeptTempRootHasHeld(root)).toBe(true))
     releaseReserve.resolve()

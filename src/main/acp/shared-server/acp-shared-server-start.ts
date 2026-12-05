@@ -1,9 +1,9 @@
 import { setProviderRelayRunPlacement } from '../../provider-relay/app-provider-relays'
-import { AcpConnectionClosedError } from '../transport/acp-errors'
 import {
   launchProviderRelayFrontPin,
   refuseUnrelayedFront
 } from '../../provider-relay/provider-relay-front-pins'
+import { AcpConnectionClosedError } from '../transport/acp-errors'
 import {
   buildPooledSharedServerConfig,
   withSharedServerTempDirectory,
@@ -21,10 +21,7 @@ import type {
 export type AcpSharedServerPoolConfig = Pick<
   AcpSharedServerConfig,
   'handshakeTimeoutMs' | 'sessionCloseTimeoutMs' | 'spawnProcess'
-> & {
-  idleStopMs?: number
-  relayOwnership?: boolean
-}
+> & { idleStopMs?: number; relayOwnership?: boolean }
 
 export const antigravityRelayOwnershipEnabled = (agent: string): boolean =>
   agent === 'antigravity' &&
@@ -66,19 +63,18 @@ export async function startAcpSharedServer(
     onUnproven?: (owner: AcpUnprovenRelayOwner) => void
   }
 ): Promise<AcpSharedServer | null> {
-  const { dataDirectory, agent, logger } = input
   const { isClosed, register, onUnproven, ...serverHooks } = hooks
   const assertActive = (): boolean => {
-    if (isClosed()) {
-      throw new AcpConnectionClosedError('ACP shared server pool is closed')
-    }
-    if (state.waiters <= 0) {
-      throw new AcpConnectionClosedError('ACP shared server open aborted')
+    if (isClosed() || state.waiters <= 0) {
+      throw new AcpConnectionClosedError(
+        isClosed() ? 'ACP shared server pool is closed' : 'ACP shared server open aborted'
+      )
     }
     return !state.retired
   }
+  const managedTemp = input.privateTempDirectory && !config.spawnProcess
   const relay =
-    input.privateTempDirectory && !config.spawnProcess && config.relayOwnership
+    managedTemp && config.relayOwnership
       ? await launchRelayedSharedServerProcess({
           ...input,
           launch: spec.launch,
@@ -93,8 +89,13 @@ export async function startAcpSharedServer(
   }
   const relayed = relay?.kind === 'relayed' ? relay : null
   const temp =
-    !relayed && input.privateTempDirectory && !config.spawnProcess
-      ? await withSharedServerTempDirectory(spec.launch, dataDirectory, agent, logger)
+    !relayed && managedTemp
+      ? await withSharedServerTempDirectory(
+          spec.launch,
+          input.dataDirectory,
+          input.agent,
+          input.logger
+        )
       : undefined
   let server: AcpSharedServer | undefined
   const cleanup = () =>

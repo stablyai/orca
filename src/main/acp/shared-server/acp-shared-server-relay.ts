@@ -38,8 +38,18 @@ type AcpSharedServerRelayedLaunchResult =
       adoptOwner: () => void
     }
 
-class PreSpawnCanceledError extends Error {}
-class PreSpawnRefusedError extends Error {}
+class PreSpawnAbortError extends Error {
+  constructor(readonly refused: boolean) {
+    super(refused ? 'refused' : 'canceled')
+  }
+}
+
+const FALLBACK_EXIT: ProviderProcessExit = {
+  code: null,
+  signal: null,
+  processless: false,
+  outcomeLost: true
+}
 
 export const acpSharedRelayAgent = (agent: string): string => `acp-shared:${agent}`
 
@@ -73,6 +83,7 @@ export async function launchRelayedSharedServerProcess(input: {
   const ownerListeners = new Set<() => void>()
   let [ownerSettled, pendingCanceled] = [false, false]
   let adoptedManaged: AcpSharedServerProcess | null = null
+  const isOwnerSettled = (): boolean => ownerSettled
   const settleOwner = (): void => {
     if (!ownerSettled) {
       ownerSettled = true
@@ -82,18 +93,16 @@ export async function launchRelayedSharedServerProcess(input: {
   }
   const recordOwnerProcess = async (relayId: string, pid: number): Promise<number | null> => {
     const startedAtMs = await readProcessStartTimeMs(pid).catch(() => null)
-    const patch = {
-      relayId,
-      observedAtMs: performance.timeOrigin + performance.now(),
-      agentProcess: { pid, startedAtMs }
-    }
-    await folder?.updateOwner(patch).catch((error: unknown) =>
-      input.logger?.warn('ACP kept temp owner update failed after spawn', {
-        scope: 'acp-kept-temp',
-        path: folder?.path,
-        error
+    const meta = { scope: 'acp-kept-temp', path: folder?.path }
+    await folder
+      ?.updateOwner({
+        relayId,
+        observedAtMs: performance.timeOrigin + performance.now(),
+        agentProcess: { pid, startedAtMs }
       })
-    )
+      .catch((error: unknown) =>
+        input.logger?.warn('ACP kept temp owner update failed after spawn', { ...meta, error })
+      )
     return startedAtMs
   }
   const pendingOwner: AcpUnprovenRelayOwner = {
@@ -101,32 +110,37 @@ export async function launchRelayedSharedServerProcess(input: {
     close: async () => {
       pendingCanceled = true
       await launchFinished.promise
-      if (ownerSettled) {
+      if (isOwnerSettled()) {
         return true
       }
       if (adoptedManaged) {
         return (await adoptedManaged.close().catch(() => null))?.root === 'exited'
       }
       if (!folder) {
-        settleOwner()
-        return true
+        return (settleOwner(), true)
       }
       const proven = await proveKeptAcpAttemptExited(folder.currentOwner(), {
         requestClose: true,
         onDiscovered: async (relayId, pid) => void (await recordOwnerProcess(relayId, pid))
       }).catch(() => false)
       if (!proven) {
-        return false
+        return isOwnerSettled()
       }
       await folder.removeIfProvenExited(true)
-      settleOwner()
-      return true
+      return (settleOwner(), true)
     }
   }
-  const retainPendingOwner = (): void => input.launchGate?.retain(pendingOwner)
 
   let serverStartTimeMs: number | null = null
   const releaseClaim = claimProviderRelayLaunch(chatKey)
+  const assertBeforeSpawn = (): void => {
+    if (input.isCanceled() || pendingCanceled) {
+      throw new PreSpawnAbortError(false)
+    }
+    if (acpKeptTempRootHasHeld(root)) {
+      throw new PreSpawnAbortError(true)
+    }
+  }
   const finishUnanswered = (): void => {
     if (folder) {
       folder.holdUntilSwept(settleOwner)
@@ -151,25 +165,13 @@ export async function launchRelayedSharedServerProcess(input: {
       servesManyFolders: true,
       durable: async () => true,
       beforeSpawn: async (spec, _daemon, client) => {
-        if (input.isCanceled() || pendingCanceled) {
-          throw new PreSpawnCanceledError()
-        }
-        if (acpKeptTempRootHasHeld(root)) {
-          throw new PreSpawnRefusedError()
-        }
+        assertBeforeSpawn()
         const reserved = await reserveAcpKeptTempFolder(client, { ...input, poolKey, attemptId })
         if (!reserved) {
           return null
         }
         folder = reserved.folder
-        retainPendingOwner()
-        if (input.isCanceled() || pendingCanceled) {
-          throw new PreSpawnCanceledError()
-        }
-        // Recheck synchronously after the last await before spawn in case a sibling became held.
-        if (acpKeptTempRootHasHeld(root)) {
-          throw new PreSpawnRefusedError()
-        }
+        input.launchGate?.retain(pendingOwner)
         const { path } = reserved.folder
         return {
           ...spec,
@@ -177,18 +179,18 @@ export async function launchRelayedSharedServerProcess(input: {
           env: { ...spec.env, TMPDIR: path, TEMP: path, TMP: path }
         }
       },
+      assertBeforeSpawn,
       recordSpawn: async (relayId, pid) => {
         serverStartTimeMs = await recordOwnerProcess(relayId, pid)
       }
     })
   } catch (error) {
-    if (error instanceof PreSpawnCanceledError) {
+    if (error instanceof PreSpawnAbortError) {
       await finishUnused()
+      if (error.refused) {
+        throw new KeptProviderRelayUnreachableError(chatKey)
+      }
       return { kind: 'canceled' }
-    }
-    if (error instanceof PreSpawnRefusedError) {
-      await finishUnused()
-      throw new KeptProviderRelayUnreachableError(chatKey)
     }
     releaseClaim()
     finishUnanswered()
@@ -215,8 +217,7 @@ export async function launchRelayedSharedServerProcess(input: {
   adoptedManaged = managed
   if (pendingCanceled || input.isCanceled()) {
     const result = await managed.close().catch(() => null)
-    const exited = result?.root === 'exited' || managed.rootVerdict === 'exited'
-    if (exited) {
+    if (result?.root === 'exited' || managed.rootVerdict === 'exited') {
       settleOwner()
     } else {
       managed.onExit(settleOwner)
@@ -227,9 +228,13 @@ export async function launchRelayedSharedServerProcess(input: {
   }
   managed.onExit(settleOwner)
   launchFinished.resolve()
-  const placementWithStart =
-    serverStartTimeMs !== null ? { ...placement, agentStartTimeMs: serverStartTimeMs } : placement
-  return { kind: 'relayed', managed, placement: placementWithStart, adoptOwner: settleOwner }
+  const agentStartTimeMs = serverStartTimeMs !== null ? { agentStartTimeMs: serverStartTimeMs } : {}
+  return {
+    kind: 'relayed',
+    managed,
+    placement: { ...placement, ...agentStartTimeMs },
+    adoptOwner: settleOwner
+  }
 }
 
 function withRelayExitProof(
@@ -243,12 +248,7 @@ function withRelayExitProof(
   const listeners = new Set<(exit: ProviderProcessExit) => void>()
   const acceptExit = (): true => {
     if (!observed) {
-      observed = managed.exitStatus ?? {
-        code: null,
-        signal: null,
-        processless: false,
-        outcomeLost: true as const
-      }
+      observed = managed.exitStatus ?? FALLBACK_EXIT
       releaseClaim()
       noteOwnerExited()
       void folder.removeIfProvenExited(true)

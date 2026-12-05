@@ -296,6 +296,7 @@ async function launchRelayed(
       }
       const { spec, identity: spawnedBy } = prepared
       const channel = providerRelayChannel(prepared.client)
+      relay.assertBeforeSpawn?.()
       const spawned = await spawnSettlingUnanswered(
         channel,
         chatKey,
