@@ -150,7 +150,8 @@ describe('worktree metadata saved under a backslash drive path', () => {
 
   // The fill lands on the old entry before the move; a refused move loses nothing, and the newer
   // old entry's values still win on the listed id.
-  it('applies the newer values when the listed id has tabs of its own', async () => {
+  // `C:\\` and `C:/` are one checkout, so the listed id's own tabs merge with the move.
+  it('merges into a listed id that has tabs of its own', async () => {
     const { store: written, repo } = setup()
     written.setWorktreeMeta(local(backslashId), { lastActivityAt: 300 })
     written.setWorktreeMeta(local(forwardId), {
@@ -167,8 +168,25 @@ describe('worktree metadata saved under a backslash drive path', () => {
     buildDetectedGitWorktrees(store, repo, listed)
     expect(store.getWorktreeMeta(forwardId)?.displayName).toBe('Old task')
     expect(store.getWorktreeMeta(forwardId)?.projectId).toBe('project-1')
+    expect(store.getWorktreeMeta(backslashId)).toBeUndefined()
+    expect(store.getWorkspaceSession().tabsByWorktree?.[forwardId]?.map((t) => t.id)).toEqual([
+      'tab-2'
+    ])
+  })
+
+  it('still refuses for any caller that does not ask to merge', async () => {
+    const { store: written } = setup()
+    written.setWorkspaceSession({
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: { [forwardId]: [terminalTab('tab-2', forwardId, null, null)] }
+    })
+    const store = await reload(written)
+
+    expect(store.adoptWorktreeIdentity(local(backslashId), forwardId)).toBe(false)
+    expect(
+      store.adoptWorktreeIdentity(local(backslashId), forwardId, { replaceDestinationMeta: true })
+    ).toBe(false)
     expect(store.getWorktreeMeta(backslashId)?.displayName).toBe('Old task')
-    expect(store.getWorktreeMeta(backslashId)?.projectId).toBe('project-1')
   })
 
   // An old WSL bridge keyed the main checkout by repo.path (`C:\…`); listings now say `C:/…`.

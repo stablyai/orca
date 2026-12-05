@@ -197,7 +197,13 @@ function adoptListedSpellings(
     if (store.setWorktreeMeta && Object.keys(fill).length > 0) {
       store.setWorktreeMeta(staleTarget, fill)
     }
-    if (store.adoptWorktreeIdentity(staleTarget, listedId, { replaceDestinationMeta: true })) {
+    // `C:\\` and `C:/` are one checkout (same identity key), so sessions merge instead of refusing.
+    if (
+      store.adoptWorktreeIdentity(staleTarget, listedId, {
+        replaceDestinationMeta: true,
+        mergeDestination: true
+      })
+    ) {
       adopted = true
       moved?.set(staleId, listedId)
       continue

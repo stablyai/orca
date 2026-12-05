@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
+import { foldWorktreeSessionDestination } from '../../../persistence/tracking-repos/worktree-identity-session-merge'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import {
   closeTestStores,
@@ -153,4 +154,76 @@ it('re-keys only for the authoritative desktop store on Windows', async () => {
     async () => []
   )
   expect(moved.get(backslashId)).toBe(forwardId)
+})
+
+// #57602 QA: a project used on the Windows runtime before switching to WSL keeps session residue
+// under `C:/`; the move used to refuse there and strand the `C:\\` tabs.
+it('moves the C:\\ tabs even when the C:/ id holds session residue from before the switch', async () => {
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj' }))
+  written.setWorktreeMeta(local(forwardId), { lastActivityAt: 50 })
+  written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 100 })
+  written.setWorkspaceSession({
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: { [backslashId]: tabs(backslashId, 4), [forwardId]: [] }
+  })
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  expect(store.getWorkspaceSession().tabsByWorktree?.[forwardId]).toHaveLength(4)
+})
+
+it('appends the old tabs after the C:/ ones and keeps a live C:/ active tab', async () => {
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj' }))
+  written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 100 })
+  written.setWorkspaceSession({
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: {
+      [forwardId]: [terminalTab('tab-d', forwardId, null, null)],
+      [backslashId]: tabs(backslashId, 2)
+    },
+    activeTabIdByWorktree: { [forwardId]: 'tab-d', [backslashId]: 'tab-1' }
+  })
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  const session = store.getWorkspaceSession()
+  expect(session.tabsByWorktree?.[forwardId]?.map((t) => t.id)).toEqual(['tab-d', 'tab-0', 'tab-1'])
+  expect(session.activeTabIdByWorktree?.[forwardId]).toBe('tab-d')
+})
+
+it('takes the old active tab when the C:/ one points at no tab', async () => {
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj' }))
+  written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 100 })
+  written.setWorkspaceSession({
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: { [forwardId]: [], [backslashId]: tabs(backslashId, 2) },
+    activeTabIdByWorktree: { [forwardId]: 'gone', [backslashId]: 'tab-1' }
+  })
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  expect(store.getWorkspaceSession().activeTabIdByWorktree?.[forwardId]).toBe('tab-1')
+})
+
+// A re-run (or a crash after a partial write) must not duplicate tabs.
+it('never duplicates tabs when the merge runs again', () => {
+  const session = {
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: {
+      [forwardId]: [terminalTab('tab-0', forwardId, null, null)],
+      [backslashId]: tabs(backslashId, 2)
+    }
+  }
+  const once = foldWorktreeSessionDestination(session, backslashId, forwardId)
+  expect(once?.tabsByWorktree[backslashId]?.map((t) => t.id)).toEqual(['tab-0', 'tab-1'])
+  expect(once && foldWorktreeSessionDestination(once, backslashId, forwardId)).toBeNull()
 })
