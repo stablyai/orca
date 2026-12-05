@@ -16,6 +16,8 @@ export type UsageProviderSettings = Pick<
   grokAuthConfigured: boolean
   cursorAuthConfigured: boolean
   copilotAuthConfigured: boolean
+  geminiAuthConfigured?: boolean
+  geminiCliOAuthEnabled?: boolean
   deepseekApiKeyConfigured?: boolean
 }
 
@@ -29,6 +31,7 @@ type UsageProviderSnapshots = {
   antigravity?: ProviderRateLimits | null
   cursor: ProviderRateLimits | null | undefined
   copilot?: ProviderRateLimits | null
+  gemini?: ProviderRateLimits | null
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
   deepseek?: ProviderRateLimits | null
@@ -67,6 +70,8 @@ export function hasUsageProviderSettings(
     settings?.grokAuthConfigured === true ||
     settings?.cursorAuthConfigured === true ||
     settings?.copilotAuthConfigured === true ||
+    settings?.geminiCliOAuthEnabled === true ||
+    settings?.geminiAuthConfigured === true ||
     settings?.zcodePlanApiKeyConfigured === true ||
     settings?.deepseekApiKeyConfigured === true
   )
@@ -102,6 +107,9 @@ export function hasUsageProviderSettingsForProvider(
   }
   if (providerId === 'copilot') {
     return settings.copilotAuthConfigured === true
+  }
+  if (providerId === 'gemini') {
+    return settings.geminiCliOAuthEnabled === true || settings.geminiAuthConfigured === true
   }
   if (providerId === 'zcode') {
     return settings.zcodePlanApiKeyConfigured === true

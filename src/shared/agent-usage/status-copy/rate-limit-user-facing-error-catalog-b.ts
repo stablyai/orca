@@ -99,6 +99,17 @@ export const KNOWN_RATE_LIMIT_ERRORS_B: RateLimitKnownError[] = [
     fallback: 'Kimi usage request failed'
   },
   {
+    test: /^Failed to load Gemini project ID \(HTTP (\d+)\)$/i,
+    key: 'auto.lib.rateLimits.errors.geminiProjectIdLoadFailed',
+    fallback: 'Failed to load Gemini project ID (HTTP {{status}})',
+    vars: (m) => ({ status: m[1] ?? '' })
+  },
+  {
+    test: 'Gemini project ID not found in API response',
+    key: 'auto.lib.rateLimits.errors.geminiProjectIdMissingInResponse',
+    fallback: 'Gemini project ID not found in API response'
+  },
+  {
     test: 'Grok usage request failed',
     key: 'auto.lib.rateLimits.errors.grokUsageRequestFailed',
     fallback: 'Grok usage request failed'

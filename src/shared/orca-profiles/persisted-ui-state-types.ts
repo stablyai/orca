@@ -168,6 +168,8 @@ export type PersistedUIState = {
   _antigravityStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for restoring the default-on Antigravity status item after PR #50137 removed it. */
   _antigravityStatusBarDefaultRestored?: boolean
+  /** One-shot migration flag for restoring the default-on Gemini status item. */
+  _geminiStatusBarDefaultRestored?: boolean
   /** One-shot migration flag for adding the default-on Grok status item. */
   _grokStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Cursor status item. */

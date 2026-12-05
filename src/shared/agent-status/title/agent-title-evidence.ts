@@ -255,8 +255,7 @@ function collectObserverAnchors(title: string): TerminalAgent[] {
   } else if (piBrand || isLegacyPiCompatibleTitle(segment)) {
     agent = piBrand === 'OMP' ? 'omp' : 'pi'
   } else if (GEMINI_GLYPHS.some((glyph) => segment.startsWith(glyph))) {
-    // Qoder and DSH were matched above; a bare Gemini-family glyph names no supported agent.
-    agent = null
+    agent = 'gemini'
   } else if (genericClaude) {
     agent = agentForNativeFrame(segment) === 'claude' ? 'claude' : null
   } else {

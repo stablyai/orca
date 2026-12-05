@@ -26,6 +26,7 @@ export type FetchAllCyclePrepared = {
   miniMaxDisabled: boolean
   grokDisabled: boolean
   cursorDisabled: boolean
+  geminiDisabled: boolean
   zcodeConfigChanged: boolean
   zcodeGeneration: number
   zcodeSkipped: boolean
@@ -40,5 +41,6 @@ export type FetchAllCyclePrepared = {
   ]
   grokResultPromise: Promise<SettledProviderResult>
   cursorResultPromise: Promise<SettledProviderResult>
+  geminiResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>
 }

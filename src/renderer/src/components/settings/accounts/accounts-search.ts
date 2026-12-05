@@ -7,9 +7,11 @@ import {
   ACCOUNTS_COPILOT_SECTION_ID,
   getAccountsCopilotSearchEntries
 } from './accounts-copilot-search'
+import { getAccountsGeminiSearchEntries } from './accounts-gemini-search'
 
 export const ACCOUNTS_SECTION_IDS = {
   codex: 'accounts-codex',
+  gemini: 'accounts-gemini',
   minimax: 'accounts-minimax',
   grok: 'accounts-grok',
   antigravity: 'accounts-antigravity',
@@ -302,6 +304,7 @@ export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsS
   ...getAccountsAntigravitySearchEntries(),
   ...getAccountsCursorSearchEntries(),
   ...getAccountsCopilotSearchEntries(),
+  ...getAccountsGeminiSearchEntries(),
   ...getAccountsZcodePlanSearchEntries(),
   ...getAccountsDeepSeekSearchEntries()
 ])

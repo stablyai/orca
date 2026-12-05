@@ -16,6 +16,7 @@ import {
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
+  type GeminiCliOAuthEnabledResolver,
   type MuseUsageEnabledResolver,
   type ProviderUsagePolicyResolver,
   type ZcodePlanRateLimitConfig,
@@ -103,6 +104,10 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   setClaudeOAuthUsageEnabledResolver(resolver: ClaudeOAuthUsageEnabledResolver): void {
     this.claudeOAuthUsageEnabledResolver = resolver
+  }
+
+  setGeminiCliOAuthEnabledResolver(resolver: GeminiCliOAuthEnabledResolver): void {
+    this.geminiCliOAuthEnabledResolver = resolver
   }
 
   // Retain only readings actually received from the terminal feed.
@@ -304,6 +309,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         grokAuthConfigured: this.grokAuthConfigured,
         cursorAuthConfigured: this.cursorAuthConfigured,
         copilotAuthConfigured: this.copilotAuthConfigured,
+        geminiAuthConfigured: this.geminiAuthConfigured,
         claudeTarget: this.claudeFetchTarget,
         codexTarget: this.codexFetchTarget,
         antigravityTarget: this.antigravityFetchTarget,

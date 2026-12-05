@@ -19,6 +19,7 @@ import {
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
+  type GeminiCliOAuthEnabledResolver,
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
   DEFAULT_POLL_MS
@@ -43,6 +44,7 @@ export abstract class RateLimitServiceState {
     antigravity: null,
     cursor: null,
     copilot: null,
+    gemini: null,
     zcode: null,
     muse: null,
     deepseek: null
@@ -51,6 +53,7 @@ export abstract class RateLimitServiceState {
   // Async Keychain/desktop DB probing belongs in fetch cycles, never synchronous construction.
   protected cursorAuthConfigured = false
   protected copilotAuthConfigured = false
+  protected geminiAuthConfigured = false
   protected openCodeGoApiKeyConfigured = false
   protected pollInterval: number = DEFAULT_POLL_MS
   protected timer: ReturnType<typeof setInterval> | null = null
@@ -66,6 +69,7 @@ export abstract class RateLimitServiceState {
     antigravity: 0,
     cursor: 0,
     copilot: 0,
+    gemini: 0,
     zcode: 0,
     muse: 0,
     deepseek: 0
@@ -81,6 +85,7 @@ export abstract class RateLimitServiceState {
     antigravity: 0,
     cursor: 0,
     copilot: 0,
+    gemini: 0,
     zcode: 0,
     muse: 0,
     deepseek: 0
@@ -163,6 +168,7 @@ export abstract class RateLimitServiceState {
     | (() => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>)
     | null = null
   protected claudeOAuthUsageEnabledResolver: ClaudeOAuthUsageEnabledResolver | null = null
+  protected geminiCliOAuthEnabledResolver: GeminiCliOAuthEnabledResolver | null = null
   protected readonly providerUsageGate = new ProviderUsageGate()
   protected readonly antigravityTargetUsageReads = new AntigravityTargetUsageCoordinator()
   protected antigravityFetchTarget: LocalAccountRuntimeTarget = { runtime: 'host', wslDistro: null }

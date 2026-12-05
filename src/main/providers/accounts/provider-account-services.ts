@@ -131,6 +131,11 @@ export function createProviderAccountServices(
           )
         })
     }
+    if (updates.geminiCliOAuthEnabled === true) {
+      void rateLimits.refresh().catch((error: unknown) => {
+        console.warn('[rate-limits] Failed to refresh Gemini usage after enabling polling:', error)
+      })
+    }
     // Auto runtime selection remains live as provider settings change.
     void syncAccountRuntimeTargets(updates, settings).catch((error) =>
       console.warn('[rate-limits] Failed to apply account runtime target:', error)
@@ -216,6 +221,9 @@ export function createProviderAccountServices(
     return { apiKey: resolved.apiKey ?? '', source: resolved.source }
   })
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
+  rateLimits.setGeminiCliOAuthEnabledResolver(
+    () => store.getSettings().geminiCliOAuthEnabled ?? false
+  )
   // Cache the two status-bar fields so policy lookups never rebuild full persisted UI maps.
   const initialUI = store.getUI()
   let lastStatusBarVisible = initialUI?.statusBarVisible !== false

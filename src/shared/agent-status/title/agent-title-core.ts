@@ -64,6 +64,10 @@ export function leadingGeminiGlyphStatus(title: string): AgentStatus | null {
   return glyph === GEMINI_IDLE ? 'idle' : 'working'
 }
 
+export function isGeminiTerminalTitle(title: string): boolean {
+  return new RegExp(`^${GEMINI_GLYPH_CLASS}\\s*Gemini(\\s|$)`, 'u').test(title.trim())
+}
+
 export function isPiTerminalTitle(title: string): boolean {
   return isLegacyPiCompatibleTitle(title) && !containsBrailleSpinner(title)
 }

@@ -7,6 +7,7 @@ export const NATIVE_CHAT_SUPPORTED_AGENT_LIST: readonly TuiAgent[] = [
   'claude',
   'openclaude',
   'codex',
+  'gemini',
   'grok',
   'omp',
   'opencode',

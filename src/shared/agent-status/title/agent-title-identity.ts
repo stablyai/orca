@@ -8,7 +8,12 @@ import {
   titleHasAgentName
 } from './agent-name-token-match'
 import { CLAUDE_IDLE, containsAgentSpinnerGlyph } from './agent-title-glyphs'
-import { isClaudeManagementTitle, isCursorAgentTitle, isPiAgentTitle } from './agent-title-core'
+import {
+  isClaudeManagementTitle,
+  isCursorAgentTitle,
+  isGeminiTerminalTitle,
+  isPiAgentTitle
+} from './agent-title-core'
 import { isDeepSeekBuildTerminalTitle } from './providers/dsb-terminal-title'
 import { isOpenCodeNativeTitle } from './providers/opencode-terminal-title'
 import {
@@ -105,6 +110,9 @@ function computeAgentLabel(title: string): string | null {
   }
   if (titleHasAgentName(title, 'jcode') || isJcodeIdentityTerminalTitle(title)) {
     return 'Jcode'
+  }
+  if (isGeminiTerminalTitle(title) || titleHasAgentName(title, 'gemini')) {
+    return 'Gemini CLI'
   }
   if (titleHasAgentName(title, 'antigravity') || AGY_AGENT_NAME_RE.test(title)) {
     return 'Antigravity'

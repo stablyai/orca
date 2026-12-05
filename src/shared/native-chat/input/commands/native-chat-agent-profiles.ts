@@ -70,6 +70,11 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     readsSkillFoldersOf: ['claude', 'codex', 'grok']
   },
   opencode2: OPENCODE_PROFILE,
+  gemini: {
+    skillPrefix: '/',
+    skillSourceOwner: 'gemini',
+    keepsScannedSkills: true
+  },
   // agy reports its skills as commands; installed skills stay listed as skills beside them.
   antigravity: {
     skillPrefix: '/',

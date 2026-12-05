@@ -14,6 +14,7 @@ import {
   getAccountsLocationSearchEntries,
   getAccountsOpencodeSearchEntries
 } from './accounts-search'
+import { getAccountsGeminiSearchEntries } from './accounts-gemini-search'
 import { getRemoteAccountsPaneScope } from '../../provider-accounts/provider-account-scope'
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
@@ -44,6 +45,7 @@ import { renderAccountsLocationSection } from './scope/accounts-pane-location-se
 import { isSystemDefaultActive } from './scope/system-default-lanes'
 import { renderClaudeAccountsSection } from './claude/accounts-pane-claude-section'
 import { renderCodexAccountsSection } from './codex/accounts-pane-codex-section'
+import { GeminiAccountsSection } from './providers/accounts-pane-gemini-section'
 import { renderOpenCodeAccountsSection } from './providers/accounts-pane-opencode-section'
 import { useUsageHostSettings } from './usage/use-usage-host-settings'
 import { ManagedDataAccountsSection } from './providers/ManagedDataAccountsSection'
@@ -349,6 +351,16 @@ export function AccountsPane({
       : null,
     claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
     codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
+    matches(getAccountsGeminiSearchEntries()) ? (
+      <GeminiAccountsSection
+        key="gemini"
+        localAccountRuntimeSentenceLabel={localAccountRuntimeSentenceLabel}
+        recordFeatureInteraction={recordFeatureInteraction}
+        settings={settings}
+        updateSettings={updateSettings}
+        t={t}
+      />
+    ) : null,
     matches(getAccountsAntigravitySearchEntries()) ? (
       <AntigravityAccountsSection
         key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}

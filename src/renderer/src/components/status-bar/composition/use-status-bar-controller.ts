@@ -100,6 +100,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     grok,
     cursor,
     copilot,
+    gemini,
     zcode,
     muse,
     deepseek
@@ -113,6 +114,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     grokAuthConfigured: rateLimits.grokAuthConfigured,
     cursorAuthConfigured: rateLimits.cursorAuthConfigured,
     copilotAuthConfigured: rateLimits.copilotAuthConfigured,
+    geminiAuthConfigured: rateLimits.geminiAuthConfigured,
+    geminiCliOAuthEnabled: settings?.geminiCliOAuthEnabled,
     zcodePlanApiKeyConfigured: rateLimits.zcodePlanApiKeyConfigured,
     deepseekApiKeyConfigured: rateLimits.deepseekApiKeyConfigured
   }
@@ -124,11 +127,12 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const visibleGrok = getVisibleUsageProvider('grok', grok, usageSettings)
   const visibleCursor = getVisibleUsageProvider('cursor', cursor, usageSettings)
   const visibleCopilot = getVisibleUsageProvider('copilot', copilot, usageSettings)
+  const visibleGemini = getVisibleUsageProvider('gemini', gemini, usageSettings)
   const visibleZcode = getVisibleUsageProvider('zcode', zcode, usageSettings)
   const visibleMuse = getVisibleUsageProvider('muse', muse, usageSettings)
   const visibleDeepSeek = getVisibleUsageProvider('deepseek', deepseek, usageSettings)
   const showCliProvider = (
-    id: 'claude' | 'codex' | 'kimi' | 'grok' | 'muse',
+    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
     visible: ProviderRateLimits | null
   ): boolean =>
     visible !== null &&
@@ -136,6 +140,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     isStatusBarItemAvailable(id, detectedAgentIds)
   const showClaude = showCliProvider('claude', visibleClaude)
   const showCodex = showCliProvider('codex', visibleCodex)
+  const showGemini = showCliProvider('gemini', visibleGemini)
   const showKimi = showCliProvider('kimi', visibleKimi)
   const showAntigravity =
     visibleAntigravity !== null &&
@@ -178,6 +183,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showGrok ? visibleGrok : null,
     showCursor ? visibleCursor : null,
     showCopilot ? visibleCopilot : null,
+    showGemini ? visibleGemini : null,
     showZcode ? visibleZcode : null,
     showMuse ? visibleMuse : null,
     showDeepSeek ? visibleDeepSeek : null

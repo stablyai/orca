@@ -32,6 +32,7 @@ import { parseClaudeSessionFile } from '../scanners/claude/session-scanner-prima
 import { parseCodexSessionFile } from '../scanners/codex/session-scanner-codex-parser'
 import { parseCopilotSessionFile } from '../scanners/copilot/session-scanner-copilot-parser'
 import { parseCursorSessionFile } from '../scanners/cursor/session-scanner-cursor-parser'
+import { parseGeminiSessionFile } from '../scanners/gemini/session-scanner-gemini-parsers'
 import { parseCursorAcpSessionFile } from '../scanners/cursor/session-scanner-cursor-acp-sessions'
 import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
@@ -111,6 +112,8 @@ export async function parseAgentSessionFile(
         signal,
         onSkippedRecords
       )
+    case 'gemini':
+      return parseGeminiSessionFile(candidate.file, platform, messages, signal)
     case 'copilot':
       return parseCopilotSessionFile(candidate.file, platform, messages)
     case 'cursor':

@@ -245,6 +245,7 @@ function buildAgentResumeInvocation(
     case 'openclaw':
     case 'droid':
     case 'jcode':
+    case 'gemini':
     // OMP/Prime use the same --resume form with absolute transcript paths.
     // falls through
     case 'omp':

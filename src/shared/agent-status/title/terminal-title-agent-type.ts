@@ -8,7 +8,8 @@ import {
   titleHasAgentName
 } from './agent-name-token-match'
 import { containsAgentSpinnerGlyph } from './agent-title-glyphs'
-import { isCursorAgentTitle } from './agent-title-core'
+import { isCursorAgentTitle, isGeminiTerminalTitle } from './agent-title-core'
+export { isGeminiTerminalTitle } from './agent-title-core'
 import { isDshTerminalTitle } from './providers/dsh-terminal-title'
 import { isDeepSeekBuildTerminalTitle } from './providers/dsb-terminal-title'
 
@@ -148,6 +149,9 @@ function computeAgentLabel(title: string): string | null {
   if (titleHasAgentName(title, 'jcode') || isJcodeIdentityTerminalTitle(title)) {
     return 'Jcode'
   }
+  if (isGeminiTerminalTitle(title) || titleHasAgentName(title, 'gemini')) {
+    return 'Gemini CLI'
+  }
   if (titleHasAgentName(title, 'antigravity') || AGY_AGENT_NAME_RE.test(title)) {
     return 'Antigravity'
   }
@@ -198,6 +202,7 @@ const TITLE_LABEL_TO_AGENT: Partial<Record<string, TerminalAgent>> = {
   Grok: 'grok',
   Devin: 'devin',
   Jcode: 'jcode',
+  'Gemini CLI': 'gemini',
   Antigravity: 'antigravity',
   OpenCode: 'opencode',
   'OpenCode 2': 'opencode2',

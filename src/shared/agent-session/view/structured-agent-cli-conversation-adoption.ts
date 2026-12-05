@@ -13,6 +13,7 @@ export const CLI_CONVERSATION_ADOPTING_AGENTS = {
   copilot: ['copilot'],
   droid: ['droid'],
   dsh: ['dsh'],
+  gemini: ['gemini'],
   grok: ['grok'],
   hermes: ['hermes'],
   kimi: ['kimi'],

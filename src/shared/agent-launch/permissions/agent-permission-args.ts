@@ -71,6 +71,7 @@ const EXTRA_CARRIERS: Partial<Record<TuiAgent, readonly string[]>> = {
   grok: ['--permission-mode', '--always-approve', '--yolo', '--dangerously-skip-permissions'],
   // Why: Cursor exits when --auto-review meets --force (or its -f, --yolo aliases).
   cursor: ['-f', '--force'],
+  gemini: ['--approval-mode', '--yolo'],
   // Why: agy parses Go flags, accepting single-dash aliases for --mode and --dangerously-skip-permissions.
   antigravity: ['-mode', '-dangerously-skip-permissions'],
   // Why: Kimi rejects --yolo (and its aliases) combined with --auto.
@@ -92,6 +93,7 @@ const CODEX_VALUES = [
 ]
 const EXTRA_VALUES: Partial<Record<TuiAgent, readonly string[]>> = {
   codex: CODEX_VALUES,
+  gemini: ['--approval-mode'],
   antigravity: ['-mode'],
   grok: GROK_LAUNCH_VALUE_OPTIONS,
   copilot: COPILOT_LAUNCH_VALUE_OPTIONS
@@ -99,6 +101,7 @@ const EXTRA_VALUES: Partial<Record<TuiAgent, readonly string[]>> = {
 const EXTRA_SWITCHES: Partial<Record<TuiAgent, readonly string[]>> = {
   claude: CLAUDE_SWITCHES,
   'claude-agent-teams': CLAUDE_SWITCHES,
+  gemini: ['--yolo'],
   grok: GROK_LAUNCH_SWITCHES
 }
 const MODEL_VALUES = ['--model', '--effort']

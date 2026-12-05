@@ -134,6 +134,8 @@ export type StartFullCycleProviderFetchesArgs = {
   grokAuthReadResult: GrokAuthReadResult | null
   cursorDisabled: boolean
   onCursorAuthConfigured: (configured: boolean) => void
+  geminiDisabled: boolean
+  geminiCliOAuthEnabled: boolean
   zcodeSkipped: boolean
   zcodePlanConfigResult: ZcodePlanResolvedConfig
   zcodePlanCredential: { apiKey: string; baseUrl: string } | null
@@ -151,6 +153,7 @@ export type StartedFullCycleProviderFetches = {
   >
   grokResultPromise: Promise<SettledProviderResult>
   cursorResultPromise: Promise<SettledProviderResult>
+  geminiResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>
 }
 
@@ -163,6 +166,7 @@ export function startFullCycleProviderFetches(
   const boundSignal = (provider: GatedUsageProvider): AbortSignal =>
     AbortSignal.any([cycleSignal, providerSignals[provider]])
   const cursorSignal = boundSignal('cursor')
+  const geminiSignal = boundSignal('gemini')
   const zcodeSignal = boundSignal('zcode')
   const grokSignal = boundSignal('grok')
   const codexSignal = boundSignal('codex')
@@ -190,7 +194,6 @@ export function startFullCycleProviderFetches(
           return fetchCursorRateLimits({ signal: cursorSignal, authReadResult })
         })
   )
-
   const zcodeResultPromise = settleSiblingProviderFetch(
     args.zcodeSkipped
       ? Promise.resolve(providerDisabledUsageSnapshot('zcode'))
@@ -204,6 +207,16 @@ export function startFullCycleProviderFetches(
                   planCredential: args.zcodePlanCredential
                 })
           )
+  )
+
+  const geminiResultPromise = settleSiblingProviderFetch(
+    args.geminiDisabled || !args.geminiCliOAuthEnabled
+      ? Promise.resolve(providerDisabledUsageSnapshot('gemini'))
+      : import('../providers/gemini/gemini-usage-fetcher').then(({ fetchGeminiRateLimits }) =>
+          geminiSignal.aborted
+            ? providerDisabledUsageSnapshot('gemini')
+            : fetchGeminiRateLimits(args.geminiCliOAuthEnabled)
+        )
   )
 
   const grokResultPromise = settleSiblingProviderFetch(
@@ -296,6 +309,7 @@ export function startFullCycleProviderFetches(
     resultsPromise,
     grokResultPromise,
     cursorResultPromise,
+    geminiResultPromise,
     zcodeResultPromise
   }
 }

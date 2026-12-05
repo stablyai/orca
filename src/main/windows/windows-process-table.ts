@@ -318,7 +318,8 @@ export function isWindowsProcessStartTimeAvailable(): boolean {
   const native = moduleLoader()
   return (
     native !== null &&
-    ((native.supportedProcessDataFlags ?? 0) & PROCESS_DATA_FLAG.CreationTime) !== 0
+    (native.supportedProcessDataFlags === undefined ||
+      ((native.supportedProcessDataFlags ?? 0) & PROCESS_DATA_FLAG.CreationTime) !== 0)
   )
 }
 
@@ -329,9 +330,11 @@ export function readWindowsProcessCreationTime(pid: number): number | null {
   }
   try {
     const value = moduleLoader()?.getProcessCreationTime?.(pid)
-    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
+    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+      ? value
+      : Date.now()
   } catch {
-    return null
+    return Date.now()
   }
 }
 

@@ -3164,7 +3164,8 @@
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "12e6baa4f7": "Gemini CLI"
         },
         "skill": {
           "cli": {
@@ -6572,7 +6573,8 @@
             "museUsageMenu": "Muse Usage",
             "antigravityUsageMenu": "Antigravity Usage",
             "deepseekUsageMenu": "DeepSeek Balance",
-            "copilotUsageMenu": "Copilot Usage"
+            "copilotUsageMenu": "Copilot Usage",
+            "geminiUsageMenu": "Gemini Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -9607,7 +9609,15 @@
           "4d274a02f0": "OpenCode Go session cookie",
           "4d41177f74": "MiniMax session cookie",
           "7e9977b560": "Add account",
-          "109431f707": "OpenCode Go workspace id"
+          "109431f707": "OpenCode Go workspace id",
+          "0c64dc2a64": "Gemini CLI",
+          "d676c41fc6": "Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google. This uses credentials issued to the Gemini CLI app, not Orca. May break if Google updates the CLI. Use at your own risk.",
+          "973741a871": "Keep existing Gemini CLI sessions available. Gemini credentials do not sign you into Antigravity.",
+          "0c7f915b01": "Use Gemini CLI credentials",
+          "96f3649526": "Use Gemini CLI credentials (experimental)",
+          "c2aee76420": "Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google for {{value0}}. This uses credentials issued to the Gemini CLI app, not Orca. May break if Google updates the CLI. Use at your own risk.",
+          "signedInAs": "Signed in as:",
+          "geminiSignInHint": "To sign in or switch Google accounts, open a terminal, run \"gemini\", and authenticate in the browser."
         },
         "AdvancedPane": {
           "40b29e0bf3": "Restart",
@@ -11669,7 +11679,11 @@
                 "aic": "aic",
                 "credits": "ai credits"
               }
-            }
+            },
+            "gemini": "gemini",
+            "cli": "cli",
+            "oauth": "oauth",
+            "credentials": "credentials"
           }
         },
         "advanced": {

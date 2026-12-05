@@ -202,6 +202,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'osc52ClipboardDefaultOnNoticePending',
   '_antigravityStatusBarDefaultAdded',
   '_antigravityStatusBarDefaultRestored',
+  '_geminiStatusBarDefaultRestored',
   '_cursorStatusBarDefaultAdded',
   '_copilotStatusBarDefaultAdded',
   '_deepseekStatusBarDefaultAdded',

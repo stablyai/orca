@@ -9,7 +9,13 @@ import {
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
+import {
+  ClaudeIcon,
+  GeminiIcon,
+  MiniMaxIcon,
+  OpenAIIcon,
+  OpenCodeGoIcon
+} from '../accounts/provider-icons'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
@@ -74,6 +80,17 @@ export function formatResetCreditExpiry(
       })
 }
 
+const AGENT_ICON_BY_PROVIDER: Record<string, React.ComponentProps<typeof AgentIcon>['agent']> = {
+  kimi: 'kimi',
+  antigravity: 'antigravity',
+  grok: 'grok',
+  zcode: 'zcode',
+  muse: 'muse',
+  cursor: 'cursor',
+  copilot: 'copilot',
+  deepseek: 'dsh'
+}
+
 export function ProviderIcon({
   provider,
   size = 13
@@ -81,38 +98,21 @@ export function ProviderIcon({
   provider: string
   size?: number
 }): React.JSX.Element {
+  const agent = AGENT_ICON_BY_PROVIDER[provider]
+  if (agent) {
+    return <AgentIcon agent={agent} size={size} />
+  }
   if (provider === 'codex') {
     return <OpenAIIcon size={size} />
   }
   if (provider === 'opencode-go') {
     return <OpenCodeGoIcon size={size} />
   }
-  if (provider === 'kimi') {
-    return <AgentIcon agent="kimi" size={size} />
-  }
-  if (provider === 'antigravity') {
-    return <AgentIcon agent="antigravity" size={size} />
-  }
   if (provider === 'minimax') {
     return <MiniMaxIcon size={size} />
   }
-  if (provider === 'grok') {
-    return <AgentIcon agent="grok" size={size} />
-  }
-  if (provider === 'zcode') {
-    return <AgentIcon agent="zcode" size={size} />
-  }
-  if (provider === 'muse') {
-    return <AgentIcon agent="muse" size={size} />
-  }
-  if (provider === 'cursor') {
-    return <AgentIcon agent="cursor" size={size} />
-  }
-  if (provider === 'copilot') {
-    return <AgentIcon agent="copilot" size={size} />
-  }
-  if (provider === 'deepseek') {
-    return <AgentIcon agent="dsh" size={size} />
+  if (provider === 'gemini') {
+    return <GeminiIcon size={size} />
   }
   return <ClaudeIcon size={size} />
 }

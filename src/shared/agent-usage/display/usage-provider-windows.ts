@@ -36,6 +36,7 @@ const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   zcode: 'ZCode',
   cursor: 'Cursor',
   copilot: 'Copilot',
+  gemini: 'Gemini',
   muse: 'Muse',
   deepseek: 'DeepSeek'
 } satisfies Record<ProviderRateLimits['provider'], string>

@@ -16,7 +16,13 @@ import { shouldShowPluginsStatusSegment } from '@/components/app-rail/plugins-ra
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useAppStore } from '@/store/index'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
+import {
+  ClaudeIcon,
+  GeminiIcon,
+  MiniMaxIcon,
+  OpenAIIcon,
+  OpenCodeGoIcon
+} from '../accounts/provider-icons'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   isAntigravityStatusBarItemAvailable,
@@ -95,6 +101,18 @@ export function StatusBarVisibilityMenu({
           >
             <AgentIcon agent="antigravity" size={14} />
             {t('auto.components.status.bar.StatusBar.antigravityUsageMenu', 'Antigravity Usage')}
+          </DropdownMenuCheckboxItem>
+        )}
+        {isStatusBarItemAvailable('gemini', detectedAgentIds) && (
+          <DropdownMenuCheckboxItem
+            checked={statusBarItems.includes('gemini')}
+            onCheckedChange={() => {
+              recordFeatureInteraction('usage-tracking')
+              toggleStatusBarItem('gemini')
+            }}
+          >
+            <GeminiIcon size={14} />
+            {t('auto.components.status.bar.StatusBar.geminiUsageMenu', 'Gemini Usage')}
           </DropdownMenuCheckboxItem>
         )}
         <DropdownMenuCheckboxItem

@@ -42,6 +42,7 @@ const COPILOT_SESSIONS_DIR = join(
   'session-state'
 )
 const CODEBUDDY_PROJECTS_DIR = join(homedir(), '.codebuddy', 'projects')
+const GEMINI_SESSIONS_DIR = join(homedir(), '.gemini', 'tmp')
 const ROVO_SESSIONS_DIR = join(homedir(), '.rovodev', 'sessions')
 export function piSessionHistorySessionsDir(): string {
   return normalizeAgentSessionsDir(
@@ -142,6 +143,14 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     extensions: ['.jsonl'],
     filePredicate: (filePath) => pathSegments(filePath).includes('agent-transcripts'),
     contentDependencyPath: cursorChatMetaPath
+  },
+  gemini: {
+    rootDirs: (options, wslHomeDirs) =>
+      sessionRootDirs(options.geminiSessionsDir ?? GEMINI_SESSIONS_DIR, wslHomeDirs, [
+        '.gemini',
+        'tmp'
+      ]),
+    extensions: ['.json', '.jsonl']
   },
   grok: {
     rootDirs: (options, wslHomeDirs) => [

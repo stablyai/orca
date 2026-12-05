@@ -204,6 +204,13 @@ export const deliverKimiInstructions = keptWithSession(async ({ text, cwd }) => 
   return {}
 })
 
+// Gemini ignores `_meta` and builds its context from the folder's GEMINI.md at every start, a
+// reopen and each compression included, but reads it only in a trusted folder, so the launch trusts it.
+export const deliverGeminiInstructions = givenEachStart(async ({ text, cwd }) => {
+  await writeFolderContextFile(cwd, 'GEMINI.md', 'Gemini', text)
+  return { env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' } }
+})
+
 // Goose takes no system prompt over ACP and rebuilds its own from the folder's `.goosehints` before
 // every model call, so a reopened chat reads what its latest launch wrote (checked live on 1.60.2).
 export const deliverGooseInstructions = givenEachStart(async ({ text, cwd }) => {

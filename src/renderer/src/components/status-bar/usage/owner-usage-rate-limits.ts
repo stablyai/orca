@@ -50,6 +50,7 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   antigravity: 'antigravity',
   cursor: 'cursor',
   copilot: 'copilot',
+  gemini: 'gemini',
   zcode: 'zcode',
   muse: 'muse',
   deepseek: 'deepseek'
@@ -163,6 +164,7 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'antigravity',
   'cursor',
   'copilot',
+  'gemini',
   'muse',
   'deepseek'
 ])

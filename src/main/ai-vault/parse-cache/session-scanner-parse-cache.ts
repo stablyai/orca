@@ -16,6 +16,7 @@ import { createClaudeSessionResumeState } from '../scanners/claude/session-scann
 import { createCodebuddySessionResumeState } from '../scanners/codebuddy/session-scanner-codebuddy-parser'
 import { createCopilotSessionResumeState } from '../scanners/copilot/session-scanner-copilot-parser'
 import { createCursorSessionResumeState } from '../scanners/cursor/session-scanner-cursor-parser'
+import { geminiResumableStateFactory } from '../scanners/gemini/session-scanner-gemini-parsers'
 import { countSubagentTranscripts } from '../scanners/claude/session-scanner-subagent-transcripts'
 import { countOmpSubagentTranscripts } from '../scanners/omp/session-scanner-omp-subagent-transcripts'
 import type { ResumableSessionParseState, SessionFileCandidate } from '../session-scanner-types'
@@ -69,6 +70,8 @@ function resumableStateFactoryFor(
       return isCursorAcpSessionStorePath(candidate.file.path)
         ? null
         : (messages) => createCursorSessionResumeState(candidate.file, messages)
+    case 'gemini':
+      return geminiResumableStateFactory(candidate)
     case 'copilot':
       return (messages) => createCopilotSessionResumeState(candidate.file, messages)
     case 'droid':

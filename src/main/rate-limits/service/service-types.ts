@@ -77,6 +77,7 @@ export type DeepSeekResolvedConfig = {
 }
 
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
+export type GeminiCliOAuthEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
 export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi'>
 export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'
@@ -135,6 +136,7 @@ export type InternalRateLimitState = {
   antigravity: ProviderRateLimits | null
   cursor: ProviderRateLimits | null
   copilot: ProviderRateLimits | null
+  gemini: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null

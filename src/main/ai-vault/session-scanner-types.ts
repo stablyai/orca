@@ -31,6 +31,7 @@ export type AiVaultScanOptions = {
   /** Orca's managed Antigravity chat transcripts; resolved by the host process. */
   antigravityChatBrainDir?: string
   includeAntigravityIdeSessions?: boolean
+  geminiSessionsDir?: string
   copilotSessionsDir?: string
   cursorProjectsDir?: string
   /** Cursor Desktop's workspaceStorage; defaults to the macOS location and is unread elsewhere. */
