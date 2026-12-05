@@ -214,7 +214,7 @@ export function TeammateSection({
   const sorted = useMemo(() => sortWorktrees(teammates, sortOption), [teammates, sortOption])
   return (
     <div className="border-t border-border">
-      <div className="flex items-center gap-1.5 px-3 pt-2.5 pb-1 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1.5 px-2 pt-2.5 pb-1 text-xs text-muted-foreground">
         <Users className="size-3.5 shrink-0" aria-hidden />
         <span className="truncate">
           {t('resourceManager.sharedWithTeammates', 'Shared with teammates')}
