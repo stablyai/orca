@@ -51,31 +51,37 @@ export function useHarnessSwitcherEntries(
   return useAgentLaunchPickerInventory(harnessSwitch.worktreeId, chatModel, true, paneAgent)
 }
 
-let warmed = false
+let holder: symbol | null = null
 
-/** Reads the switcher's agents once per app session, so even a keyboard first open has them. */
-export function HarnessSwitcherWarmUp({ harnessSwitch }: { harnessSwitch: HarnessSwitchSource }) {
-  const [warming, setWarming] = useState(() => {
-    const first = !warmed
-    warmed = true
-    return first
-  })
-  return warming ? <WarmEntries harnessSwitch={harnessSwitch} onSettled={setWarming} /> : null
+/** One composer at a time holds the read; its loaded catalogs are dropped once no one observes. */
+export function claimHarnessWarmUp(owner: symbol): boolean {
+  if (holder && holder !== owner) {
+    return false
+  }
+  holder = owner
+  return true
 }
 
-function WarmEntries({
-  harnessSwitch,
-  onSettled
-}: {
-  harnessSwitch: HarnessSwitchSource
-  onSettled: (warming: false) => void
-}) {
-  const entries = useHarnessSwitcherEntries(harnessSwitch, undefined)
-  const settled = entries.length > 0 && entries.every((entry) => entry.catalogRead !== 'pending')
+export function releaseHarnessWarmUp(owner: symbol): void {
+  if (holder === owner) {
+    holder = null
+  }
+}
+
+/** Keeps the switcher's agents read while this composer lives, so even a keyboard first open has them. */
+export function HarnessSwitcherWarmUp({ harnessSwitch }: { harnessSwitch: HarnessSwitchSource }) {
+  const [owner] = useState(() => Symbol('harness-warm-up'))
+  const [holding] = useState(() => claimHarnessWarmUp(owner))
   useEffect(() => {
-    if (settled) {
-      onSettled(false)
+    if (holding) {
+      claimHarnessWarmUp(owner)
     }
-  }, [settled, onSettled])
+    return () => releaseHarnessWarmUp(owner)
+  }, [owner, holding])
+  return holding ? <WarmEntries harnessSwitch={harnessSwitch} /> : null
+}
+
+function WarmEntries({ harnessSwitch }: { harnessSwitch: HarnessSwitchSource }) {
+  useHarnessSwitcherEntries(harnessSwitch, undefined)
   return null
 }

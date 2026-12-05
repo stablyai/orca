@@ -114,7 +114,12 @@ export function useNativeChatHarnessSwitch(args: {
       ...(nextSendSteers ? { nextSendSteers } : {}),
       ...(released
         ? {
-            targetSelection: current ? sendableTargetSelection(current) : { agent: activeAgent }
+            // A running-agent pick keeps only the levels its session couldn't set live.
+            targetSelection: current
+              ? sendableTargetSelection(current)
+              : picked?.agent === activeAgent && picked.options
+                ? sendableTargetSelection(picked)
+                : { agent: activeAgent }
           }
         : {}),
       ...(current

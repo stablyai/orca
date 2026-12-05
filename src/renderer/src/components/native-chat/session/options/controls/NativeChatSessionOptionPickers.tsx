@@ -304,6 +304,8 @@ function SessionOptionPopover(props: {
               harnessSwitch={harnessSwitch}
               model={model}
               options={options}
+              pendingIds={pendingIds}
+              cliUpdate={props.cliUpdate}
               onSetOption={set}
               onClose={() => setOpen(false)}
               onNotePick={focusReturn.notePick}

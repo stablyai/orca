@@ -62,17 +62,29 @@ const LIVE: SessionOptionDescriptor[] = [
 
 function Harness({
   onSwitch,
-  onSet
+  onSet,
+  entries = ENTRIES,
+  accept = true,
+  hold = false,
+  cliUpdate
 }: {
   onSwitch: (agent: string, options?: Readonly<Record<string, string>>) => void
   onSet: (id: string, value: unknown) => void
+  entries?: AgentPickerEntry[]
+  /** False: the composer draft refuses every pick. */
+  accept?: boolean
+  /** True: live writes never settle. */
+  hold?: boolean
+  cliUpdate?: SessionOptionsSurface['cliUpdate']
 }) {
   const [pick, setPick] = useState<NativeChatHarnessSwitchControl['pendingSwitch']>(null)
   const surface: SessionOptionsSurface = {
+    ...(cliUpdate ? { cliUpdate } : {}),
     getSnapshot: () => LIVE,
     subscribe: () => () => {},
     setOption: async (id, value) => {
       onSet(id, value)
+      await (hold ? new Promise(() => {}) : undefined)
       return { ok: true, snapshot: LIVE }
     },
     invokeAction: async () => ({ ok: true, snapshot: LIVE })
@@ -83,9 +95,12 @@ function Harness({
     pendingSwitch: pick,
     pickedTargetSelection: pick ? { agent: pick.agent } : undefined,
     switching: false,
-    entries: ENTRIES,
+    entries,
     switchTo: async (agent, options) => {
       onSwitch(agent, options)
+      if (!accept) {
+        return false
+      }
       setPick(agent === 'claude' ? null : { agent })
       return true
     }
@@ -153,4 +168,42 @@ it('keeps main’s model picker while switching is not released', () => {
   expect(screen.queryByRole('tab')).toBeNull()
   expect(screen.getByRole('option', { name: /Sonnet 5\.5/ })).toBeTruthy()
   expect(onSwitch).not.toHaveBeenCalled()
+})
+
+it('stays open when the composer refuses the pick', async () => {
+  render(<Harness onSwitch={vi.fn()} onSet={vi.fn()} accept={false} />)
+  await act(async () => fireEvent.change(search(), { target: { value: 'GPT-6.1 Terra' } }))
+  await act(async () => fireEvent.keyDown(search(), { key: 'Enter' }))
+  expect(document.querySelector('[data-agent-launch-picker]')).not.toBeNull()
+})
+
+it('holds further picks while a live write is in flight', async () => {
+  const onSet = vi.fn()
+  render(<Harness onSwitch={vi.fn()} onSet={onSet} hold />)
+  await act(async () => fireEvent.click(screen.getByRole('option', { name: /Opus 5\.5/ })))
+  await act(async () => fireEvent.click(screen.getByRole('option', { name: /Sonnet 5\.5/ })))
+  expect(onSet.mock.calls).toEqual([['model', 'Opus 5.5']])
+  expect(screen.getByRole('option', { name: /Sonnet 5\.5/ }).getAttribute('aria-disabled')).toBe(
+    'true'
+  )
+})
+
+it('keeps the running agent’s CLI update for a model its CLI is too old for', () => {
+  const start = vi.fn()
+  render(
+    <Harness
+      onSwitch={vi.fn()}
+      onSet={vi.fn()}
+      cliUpdate={{
+        agent: 'claude',
+        models: [{ id: 'Opus 6', name: 'Opus 6', minVersion: '9.0.0' }],
+        runnable: true,
+        phase: 'idle',
+        start,
+        openFailure: () => {}
+      }}
+    />
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+  expect(start).toHaveBeenCalled()
 })

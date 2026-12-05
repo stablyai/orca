@@ -69,33 +69,56 @@ export function harnessSwitcherValue(
   return { agent, surface: 'chat', choices: { ...(model ? { model } : {}), options } }
 }
 
-/** The running agent's writes for a pick of itself, model first so its levels apply to it. */
-export function liveHarnessOptionWrites(
+/** A pick of the running agent: what applies now (model first, so its levels apply to it), and
+ *  what the session can't set live, which the next send carries instead. */
+export function liveHarnessPick(
   picked: Record<string, string> | undefined,
   live: readonly SessionOptionDescriptor[]
-): [SessionOptionDescriptor, SessionOptionValue][] {
-  return Object.entries(picked ?? {})
-    .sort(([a], [b]) => Number(b === 'model') - Number(a === 'model'))
-    .flatMap(([id, value]) => {
-      const row = live.find((candidate) => candidate.id === id)
-      if (!PICKED_IDS.has(id) || !row?.settable || row.action || descriptorValue(row) === value) {
-        return []
-      }
-      return [[row, row.kind.type === 'boolean' ? value === 'true' : value]]
-    })
+): {
+  writes: [SessionOptionDescriptor, SessionOptionValue][]
+  leftover: Record<string, string> | undefined
+} {
+  const writes: [SessionOptionDescriptor, SessionOptionValue][] = []
+  const leftover: Record<string, string> = {}
+  const entries = Object.entries(picked ?? {}).filter(([id]) => PICKED_IDS.has(id))
+  for (const [id, value] of entries.sort(
+    ([a], [b]) => Number(b === 'model') - Number(a === 'model')
+  )) {
+    const row = live.find((candidate) => candidate.id === id)
+    if (!row?.settable || row.action) {
+      leftover[id] = value
+    } else if (descriptorValue(row) !== value) {
+      writes.push([row, row.kind.type === 'boolean' ? value === 'true' : value])
+    }
+  }
+  return { writes, leftover: Object.keys(leftover).length > 0 ? leftover : undefined }
 }
 
 export function buildHarnessSwitcherChatEntries(
   entries: AgentPickerEntry[],
   activeAgent: string,
-  selectedAgent: string
+  selectedAgent: string,
+  liveEffort?: string
 ): AgentPickerEntry[] {
-  const filtered = entries.filter(
-    (entry) =>
-      entry.surfaces.includes('chat') ||
-      entry.agent === activeAgent ||
-      entry.agent === selectedAgent
-  )
+  const filtered = entries
+    .filter(
+      (entry) =>
+        entry.surfaces.includes('chat') ||
+        entry.agent === activeAgent ||
+        entry.agent === selectedAgent
+    )
+    // A Default level can't be set on a running session, so its level stands in as the default.
+    .map((entry) =>
+      entry.agent === activeAgent && liveEffort
+        ? {
+            ...entry,
+            structured: {
+              ...entry.structured,
+              options: { ...entry.structured.options, effort: liveEffort }
+            }
+          }
+        : entry
+    )
   if (isTuiAgent(activeAgent) && !filtered.some((entry) => entry.agent === activeAgent)) {
     return [
       {

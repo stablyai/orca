@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { Command, CommandList } from '@/components/ui/command'
 import {
   AgentLaunchPickerDropdown,
   type AgentLaunchPickerDropdownPick
@@ -9,15 +10,17 @@ import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/
 import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import type {
   SessionOptionDescriptor,
+  SessionOptionsCliUpdate,
   SessionOptionValue
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { HarnessPendingSwitchNotice } from './HarnessPendingSwitchNotice'
+import { NativeChatModelNeedsCliUpdateRow } from './NativeChatModelNeedsCliUpdateRow'
 import { useHarnessSwitcherEntries } from './HarnessSwitcherEntries'
 import {
   buildHarnessSwitcherChatEntries,
   harnessSwitcherValue,
-  liveHarnessOptionWrites,
+  liveHarnessPick,
   switchModelLabel,
   switchOptionsFromChoices
 } from './native-chat-harness-switcher-options'
@@ -28,6 +31,8 @@ type NativeChatHarnessSwitcherPopoverProps = {
   harnessSwitch: NativeChatHarnessSwitchControl
   model: SessionOptionDescriptor
   options: readonly SessionOptionDescriptor[]
+  pendingIds: ReadonlySet<string>
+  cliUpdate?: SessionOptionsCliUpdate
   onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
   onClose: () => void
   onNotePick: () => void
@@ -41,6 +46,8 @@ function HarnessSwitcherBody({
   harnessSwitch,
   model,
   options,
+  pendingIds,
+  cliUpdate,
   onSetOption,
   onClose,
   onNotePick,
@@ -51,28 +58,43 @@ function HarnessSwitcherBody({
 }): React.JSX.Element {
   const draftScope = useAgentPickerDraftScope()
   const { activeAgent, selectedAgent, pickedTargetSelection } = harnessSwitch
-  const chatEntries = useMemo(
-    () => buildHarnessSwitcherChatEntries(entries, activeAgent, selectedAgent),
-    [entries, activeAgent, selectedAgent]
-  )
   const live = useMemo(() => [model, ...options], [model, options])
+  const effort = options.find((row) => row.id === 'effort')
+  const effortLevel =
+    effort?.kind.type === 'select' && effort.valueSource !== 'unknown'
+      ? effort.kind.currentValue
+      : undefined
+  const chatEntries = useMemo(
+    () => buildHarnessSwitcherChatEntries(entries, activeAgent, selectedAgent, effortLevel),
+    [entries, activeAgent, selectedAgent, effortLevel]
+  )
+  // The picker closes only once the pick it took is saved, so a refused one stays in view.
+  const lastSwitch = useRef(Promise.resolve(true))
+  const close = () => void lastSwitch.current.then((saved) => saved && onClose())
+  const needsUpdate = cliUpdate?.models.filter(
+    (row) =>
+      model.kind.type !== 'select' || !model.kind.choices.some((choice) => choice.value === row.id)
+  )
   const value = useMemo(
     () => harnessSwitcherValue(pickedTargetSelection, activeAgent, live),
     [pickedTargetSelection, activeAgent, live]
   )
   // Every pick goes on the draft the next send carries; the running agent's also applies now.
   // The surface (Enter, Use) is ignored: the composer only closes, it never opens anything.
+  // A pick resolves as a chat, never as the agent's preferred Terminal setup.
   const pick: AgentLaunchPickerDropdownPick = (agent, draft, entry) => {
     onNotePick()
-    const choices = draft && entry ? agentPickerEffectiveChoices(entry, draft) : draft?.choices
+    const chat = draft && { ...draft, surface: 'chat' as const }
+    const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
     const picked = choices ? switchOptionsFromChoices(choices) : undefined
     if (agent !== activeAgent) {
       const label = entry && choices ? switchModelLabel(entry, choices) : undefined
-      void harnessSwitch.switchTo(agent, picked, label)
+      lastSwitch.current = harnessSwitch.switchTo(agent, picked, label)
       return
     }
-    void harnessSwitch.switchTo(agent)
-    for (const [row, next] of liveHarnessOptionWrites(picked, live)) {
+    const { writes, leftover } = liveHarnessPick(picked, live)
+    lastSwitch.current = harnessSwitch.switchTo(agent, leftover)
+    for (const [row, next] of writes) {
       onSetOption(row, next)
     }
   }
@@ -82,13 +104,29 @@ function HarnessSwitcherBody({
       agent={isTuiAgent(selectedAgent) ? selectedAgent : null}
       value={value}
       draftScope={draftScope}
-      disabled={harnessSwitch.switching}
+      // A live write in flight holds further picks, which it would drop.
+      disabled={harnessSwitch.switching || live.some((row) => pendingIds.has(row.id))}
       selectAgentOnTab
       rowPx={COMPOSER_ROW_PX}
       onPaneChange={onPaneChange}
       onPick={pick}
-      onClose={onClose}
-      footer={<HarnessPendingSwitchNotice harnessSwitch={harnessSwitch} onNotePick={onNotePick} />}
+      onClose={close}
+      footer={
+        <>
+          {cliUpdate && needsUpdate?.length ? (
+            <div className="shrink-0 border-t border-border p-1">
+              <Command>
+                <CommandList>
+                  {needsUpdate.map((row) => (
+                    <NativeChatModelNeedsCliUpdateRow key={row.id} model={row} update={cliUpdate} />
+                  ))}
+                </CommandList>
+              </Command>
+            </div>
+          ) : null}
+          <HarnessPendingSwitchNotice harnessSwitch={harnessSwitch} onNotePick={onNotePick} />
+        </>
+      }
     />
   )
 }
