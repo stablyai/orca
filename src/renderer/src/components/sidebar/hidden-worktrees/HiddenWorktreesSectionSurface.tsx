@@ -1,0 +1,115 @@
+import React, { useId, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ChevronRight } from 'lucide-react'
+import { useAppStore } from '@/store'
+import { useTranslate } from '@/i18n/use-translate'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
+import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
+import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+import type { Worktree } from '../../../../../shared/worktree/types'
+import { selectHiddenWorktrees } from './hidden-worktree-rows'
+import { setWorktreesHidden } from './set-worktree-hidden'
+
+const HiddenWorktreesSectionSurface = React.memo(function HiddenWorktreesSectionSurface() {
+  const t = useTranslate()
+  // Own language subscription: this memo boundary would otherwise keep the boot language.
+  useTranslation()
+  const listId = useId()
+  const worktrees = useAppStore((state) => getIndexedAllWorktrees(selectWorktreesByRepo(state)))
+  const repos = useAppStore((state) => state.repos)
+  const hiddenWorktrees = useMemo(() => selectHiddenWorktrees(worktrees, repos), [worktrees, repos])
+  const repoNames = useMemo(
+    () => new Map(repos.map((repo) => [repo.id, repo.displayName])),
+    [repos]
+  )
+  const [expanded, setExpanded] = useState(false)
+  const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set())
+  if (hiddenWorktrees.length === 0) {
+    return null
+  }
+
+  const show = async (worktree: Worktree, key: string, name: string): Promise<void> => {
+    setPendingKeys((previous) => new Set(previous).add(key))
+    await setWorktreesHidden([worktree], false, name)
+    setPendingKeys((previous) => {
+      const next = new Set(previous)
+      next.delete(key)
+      return next
+    })
+  }
+
+  return (
+    <section
+      data-testid="hidden-worktrees"
+      className="max-h-[40%] shrink-0 overflow-y-auto border-t border-worktree-sidebar-border px-2 py-1 scrollbar-sleek"
+    >
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={listId}
+        onClick={() => setExpanded((value) => !value)}
+        className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-[11px] leading-none text-muted-foreground transition-colors hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
+      >
+        <ChevronRight
+          className={cn('size-3 shrink-0 transition-transform', expanded && 'rotate-90')}
+          aria-hidden="true"
+        />
+        <span className="min-w-0 flex-1 truncate">
+          {t('sidebar.hiddenWorktrees.sectionTitle', 'Hidden workspaces ({{count}})', {
+            count: hiddenWorktrees.length
+          })}
+        </span>
+      </button>
+      <ul
+        id={listId}
+        hidden={!expanded}
+        className="flex flex-col pb-1"
+        aria-label={t('sidebar.hiddenWorktrees.listLabel', 'Hidden workspaces')}
+      >
+        {hiddenWorktrees.map((worktree) => {
+          // Host-qualified: two hosts can publish the same worktree id.
+          const key = getWorktreeHostIdentity(worktree)
+          const name = resolveWorktreeDisplayName(worktree)
+          const repoName = repoNames.get(worktree.repoId)
+          return (
+            <li
+              key={key}
+              data-testid="hidden-worktree"
+              className="group/hidden-worktree flex h-7 min-w-0 items-center gap-1.5 rounded-md pl-1.5 pr-0.5 transition-colors hover:bg-worktree-sidebar-accent focus-within:bg-worktree-sidebar-accent"
+            >
+              <span className="min-w-0 flex-1 truncate text-[13px] leading-4">{name}</span>
+              {repoName ? (
+                <span className="min-w-0 max-w-[40%] shrink truncate text-[10px] leading-none text-muted-foreground">
+                  {repoName}
+                </span>
+              ) : null}
+              {/* Revealed on row hover; focus-within keeps it visible for keyboard users. */}
+              <span className="flex shrink-0 can-hover:opacity-0 can-hover:group-hover/hidden-worktree:opacity-100 focus-within:opacity-100">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  disabled={pendingKeys.has(key)}
+                  aria-label={t(
+                    'sidebar.hiddenWorktrees.showAriaLabel',
+                    'Show {{name}} in the sidebar',
+                    { name }
+                  )}
+                  onClick={() => void show(worktree, key, name)}
+                  className="shrink-0"
+                >
+                  {t('sidebar.hiddenWorktrees.show', 'Show')}
+                </Button>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+})
+
+export default HiddenWorktreesSectionSurface

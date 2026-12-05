@@ -81,6 +81,7 @@ export function mergeWorktree(
     linkedLinearIssueOrganizationUrlKey: meta?.linkedLinearIssueOrganizationUrlKey ?? null,
     ...getLinkedWorkItemMetadata(meta),
     isArchived: meta?.isArchived ?? false,
+    ...(typeof meta?.hiddenAt === 'number' ? { hiddenAt: meta.hiddenAt } : {}),
     isUnread: meta?.isUnread ?? false,
     isPinned: meta?.isPinned ?? false,
     sortOrder: meta?.sortOrder ?? 0,

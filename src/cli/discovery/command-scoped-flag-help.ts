@@ -149,7 +149,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'worktree set': {
     unread: '--unread               Mark the workspace unread in the sidebar',
-    read: '--read                 Mark the workspace read, clearing the unread dot'
+    read: '--read                 Mark the workspace read, clearing the unread dot',
+    hide: '--hide                 Hide the worktree from the sidebar; its checkout stays',
+    unhide: '--unhide               List a hidden worktree in the sidebar again'
   },
   search: {
     query: '--query <text>         Search text; also accepted as the positional argument',

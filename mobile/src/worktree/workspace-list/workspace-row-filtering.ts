@@ -60,6 +60,8 @@ function phoneRowFacts(
       isPhoneRowInHiddenProject(w, repoHostIdByRepoId, hiddenProjects) &&
       !isListedByFolderWorkspace(getWorktreeRowIdentity(w), (id) => parentByChild.get(id)),
     isProjectHidden: hiddenProjects.isProjectHidden,
+    // Hosts do not send a hidden workspace's stamp to phones yet, so the phone lists it.
+    isHiddenWorktree: () => false,
     isFolderWorkspace: (w) => w.workspaceKind === 'folder-workspace',
     repoId: (w) => w.repoId,
     hostId: (w) => resolveWorktreeHostId(w, repoHostIdByRepoId),

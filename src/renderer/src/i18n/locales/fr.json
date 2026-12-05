@@ -25264,6 +25264,20 @@
       "keywordShow": "afficher",
       "keywordUnhide": "réafficher"
     },
+    "hiddenWorktrees": {
+      "hideFromSidebar": "Masquer de la barre latérale",
+      "hidden": "{{name}} masqué",
+      "hiddenDescription": "Ses terminaux et agents continuent de fonctionner. Affichez-le à nouveau depuis Espaces de travail masqués, sous la liste.",
+      "undo": "Annuler",
+      "hideFailed": "Impossible de masquer {{name}}.",
+      "showFailed": "Impossible de réafficher {{name}}.",
+      "undoGone": "{{name}} a été retiré d’Orca.",
+      "sectionTitle": "Espaces de travail masqués ({{count}})",
+      "listLabel": "Espaces de travail masqués",
+      "show": "Afficher",
+      "showAriaLabel": "Afficher {{name}} dans la barre latérale",
+      "selectionName": "Espaces de travail sélectionnés ({{count}})"
+    },
     "cardSlot": {
       "needsYouLabel": "Vous attend",
       "failedLabel": "Le dernier tour a échoué",

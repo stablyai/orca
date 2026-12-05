@@ -24327,6 +24327,20 @@
       "keywordShow": "表示",
       "keywordUnhide": "再表示"
     },
+    "hiddenWorktrees": {
+      "hideFromSidebar": "サイドバーから非表示",
+      "hidden": "{{name}} を非表示にしました",
+      "hiddenDescription": "ターミナルと Agent は実行を続けます。一覧の下にある「非表示のワークスペース」から再表示できます。",
+      "undo": "元に戻す",
+      "hideFailed": "{{name}} を非表示にできませんでした。",
+      "showFailed": "{{name}} を再表示できませんでした。",
+      "undoGone": "{{name}} は Orca から削除されました。",
+      "sectionTitle": "非表示のワークスペース ({{count}})",
+      "listLabel": "非表示のワークスペース",
+      "show": "表示",
+      "showAriaLabel": "{{name}} をサイドバーに表示",
+      "selectionName": "選択したワークスペース ({{count}})"
+    },
     "cardSlot": {
       "needsYouLabel": "対応待ち",
       "failedLabel": "前回のターンが失敗",

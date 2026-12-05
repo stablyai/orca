@@ -50,6 +50,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
         linkedTaskSourceContext: params.linkedTaskSourceContext,
         comment: params.comment,
         isArchived: params.isArchived,
+        hiddenAt: params.hiddenAt,
         isUnread: params.isUnread,
         isPinned: params.isPinned,
         sortOrder: params.sortOrder,

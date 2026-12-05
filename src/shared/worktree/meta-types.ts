@@ -61,6 +61,8 @@ export type WorktreeMeta = {
   linkedItems?: WorkspaceAttachment[]
   linkedTaskSourceContext?: TaskSourceContext | null
   isArchived: boolean
+  /** When the user hid this workspace from the sidebar; null or absent lists it. Only the sidebar reads it. */
+  hiddenAt?: number | null
   /** Set while archived with the checkout removed from disk; restore recreates it from this branch. */
   archivedCheckout?: ArchivedCheckout
   isUnread: boolean

@@ -61,6 +61,10 @@ export function mergeWorktreeMetaForWrite(
   )
     ? sourceContext
     : null
+  if (updated.hiddenAt === null) {
+    // Null is the wire's "show it again"; on disk a listed workspace carries no stamp.
+    delete updated.hiddenAt
+  }
   updated.instanceId ||= randomUUID()
   return updated
 }
