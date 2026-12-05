@@ -1,7 +1,7 @@
 import type { RuntimeBrowserClientPage } from '../browser/client-pages/runtime-browser-client-page'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { toWireWorkspaceId } from '../session-tabs/person/person-workspace-target'
-import { OrcaRuntimeWithStateFields } from '../construction/runtime-construction'
+import { OrcaRuntimeWithPerforceCommands } from './runtime-perforce-command-layer'
 import {
   persistClientHostedBrowserPages,
   rehydrateClientHostedBrowserPages
@@ -38,48 +38,8 @@ import type { PtyLivenessVerdict } from '../../../shared/terminal/pty/lifecycle/
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
 import { GENERIC_PROCESS_NAME_AGENTS } from '../../../shared/agent-status/process/agent-process-recognition'
-import type { RuntimeStore } from '../construction/runtime-store-contract'
-import {
-  RuntimePerforceCommands,
-  installRuntimePerforceCommandSurface,
-  type RuntimePerforceCommandSurface
-} from '../runtime-perforce-commands'
-import { RuntimePerforceCopyCommands } from '../runtime-perforce-copy-commands'
 
-// oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The constructor installs the Perforce command surface.
-export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRuntimeWithStateFields {
-  // Why here: this layer owns the PTY stop and reaches the later-layer purge the copy commands need.
-  protected abstract purgeRemovedWorktree(
-    store: RuntimeStore,
-    worktreeId: string,
-    repoId: string,
-    removalHostId?: ExecutionHostId
-  ): void
-
-  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithStateFields>) {
-    super(...args)
-    installRuntimePerforceCommandSurface(this, {
-      workspaces: new RuntimePerforceCommands({
-        resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
-        getRuntimeSettings: () => this.store?.getSettings?.() ?? {},
-        getCommitMessageAgentEnvironment: () => this.accounts.getCommitMessageAgentEnvironment()
-      }),
-      copies: new RuntimePerforceCopyCommands({
-        resolveRepo: (selector) => this.resolveRepoSelector(selector),
-        getStore: () => this.requireStore(),
-        getRuntimeSettings: () => this.store?.getSettings?.() ?? {},
-        acquireFileWatcherRemoval: (...args) => this.acquireFileWatcherRemoval(...args),
-        stopWorkspaceTerminals: (...args) => this.stopPtysForDestructiveWorktreeRemoval(...args),
-        forgetWorktree: (...args) => this.purgeRemovedWorktree(this.requireStore(), ...args),
-        worktreesChanged: (repoId) => {
-          this.invalidateWorktreeScanCacheForRepo(repoId)
-          this.notifyWorktreesChanged(repoId)
-        },
-        reposChanged: () => this.notifyReposChanged()
-      })
-    })
-  }
-
+export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRuntimeWithPerforceCommands {
   abstract retireStructuredAgentSessionTabFromSnapshot(sessionId: string): boolean
 
   abstract getPtyLivenessVerdict(ptyId: string): PtyLivenessVerdict | null
@@ -366,6 +326,3 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     return this.automation.list()
   }
 }
-
-// oxlint-disable-next-line typescript/consistent-type-definitions -- SAFETY: This merge models the constructor-installed Perforce methods.
-export interface OrcaRuntimeWithPtyForegroundProcessReads extends RuntimePerforceCommandSurface {}
