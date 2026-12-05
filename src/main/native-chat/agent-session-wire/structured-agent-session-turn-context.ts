@@ -42,8 +42,12 @@ export type StructuredAgentSessionTurnContext = {
     held?: HeldInstructions
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** The host instructions key this session's launch rendered, and whether its start gives them to
-   *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */
-  launchedInstructions?: (sessionId: string) => { key: string; rebuilt: boolean } | null
+   *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. Asked
+   *  once the provider opened; `created`: it opened a new conversation, which the launch gave them. */
+  launchedInstructions?: (
+    sessionId: string,
+    created?: boolean
+  ) => { key: string; rebuilt: boolean } | null
   /** What this person's message alone needs said, such as who the bots it names are; rides with
    *  it whatever the turn, attachments too. Null adds nothing. */
   mentions?: (sessionId: string, message: AgentJournalMessageItem) => Promise<string | null>
