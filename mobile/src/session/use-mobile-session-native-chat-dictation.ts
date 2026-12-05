@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
 import { botItemsPageKey, useBotItemsPageInFront } from '../bots/bot-items-page-host'
 import { useMobileScreenDictation } from './use-mobile-screen-dictation'
@@ -9,6 +9,7 @@ import {
 } from '../navigation/workspace-execution-host'
 import { sessionTabPaneKey } from '../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useMobileNativeChatController } from './native-chat/use-mobile-native-chat-controller'
+import { hostSessionViewsByTabId } from './session-view-host-sync'
 import { useMobileNativeChatReadability } from './native-chat/transcript/viewport/use-mobile-native-chat-readability'
 import { useMobileNativeChatInputLease } from './native-chat/composer/field/use-mobile-native-chat-input-lease'
 import { useMobileNativeChatSendError } from './native-chat/composer/delivery/use-mobile-native-chat-send-error'
@@ -36,9 +37,11 @@ export function useMobileSessionNativeChatDictation(
     deviceTokenRef,
     activeHandleRef,
     activeSessionTab,
+    sessionTabs,
     showToast,
     resetLiveInputFocus
   } = scope
+  const hostViews = useMemo(() => hostSessionViewsByTabId(sessionTabs), [sessionTabs])
   const nativeChatScopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
   const nativeChatSendError = useMobileNativeChatSendError({
     scopeKey: nativeChatScopeKey,
@@ -63,6 +66,7 @@ export function useMobileSessionNativeChatDictation(
     worktreeId,
     activeSessionTab,
     activeSessionTabId,
+    hostViews,
     activeHandleRef,
     deviceTokenRef,
     nativeChatTranscriptIsLocalReadable,

@@ -1,3 +1,4 @@
+import type { TabViewModeChange } from '../../../shared/workspace-layout/tab-view-mode-change'
 import type { StartupDraftNotPastedEvent } from '../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type {
   RuntimeEditorTabReveal,
@@ -171,6 +172,11 @@ export const uiTerminalAndSessionTabsApi = {
     ) => callback(data)
     ipcRenderer.on('ui:renameTerminal', listener)
     return () => ipcRenderer.removeListener('ui:renameTerminal', listener)
+  },
+  onSetTabViewMode: (callback: (data: TabViewModeChange) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: TabViewModeChange) => callback(data)
+    ipcRenderer.on('ui:setTabViewMode', listener)
+    return () => ipcRenderer.removeListener('ui:setTabViewMode', listener)
   },
   onSetPaneTitle: (
     callback: (data: { tabId: string; leafId: string; title: string | null }) => void
