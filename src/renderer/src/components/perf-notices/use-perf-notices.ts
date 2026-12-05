@@ -49,9 +49,12 @@ function stillApplies(notice: PerfNotice): boolean {
 /** Why the loop must hold off; rechecked after every await before anything shows. */
 type Gate = () => boolean
 
+const CODEX_HISTORY_MAX_FAILURES = 3
+
 type NoticeTracking = {
   hiddenTabsCheckedAt: number
   codexHistoryChecked: boolean
+  codexHistoryFailures: number
   codexHistoryConsumerId: string | null
 }
 
@@ -82,7 +85,12 @@ async function readCodexHistoryNotice(
     tracking.codexHistoryChecked = true
     return { id: 'codex-history', freeableBytes, complete: usage.complete }
   } catch {
-    tracking.codexHistoryChecked ||= tracking.codexHistoryConsumerId === consumerId
+    if (tracking.codexHistoryConsumerId === consumerId) {
+      tracking.codexHistoryFailures += 1
+      if (tracking.codexHistoryFailures >= CODEX_HISTORY_MAX_FAILURES) {
+        tracking.codexHistoryChecked = true
+      }
+    }
     return null
   } finally {
     if (tracking.codexHistoryConsumerId === consumerId) {
@@ -140,6 +148,7 @@ function startPerfNoticeLoop(): () => void {
   const tracking: NoticeTracking = {
     hiddenTabsCheckedAt: 0,
     codexHistoryChecked: false,
+    codexHistoryFailures: 0,
     codexHistoryConsumerId: null
   }
   let timer: ReturnType<typeof setTimeout> | null = null

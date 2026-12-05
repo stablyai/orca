@@ -1,101 +1,37 @@
-import {
-  closeSync,
-  createReadStream,
-  openSync,
-  readSync,
-  realpathSync,
-  statSync,
-  type BigIntStats
-} from 'node:fs'
+import { realpathSync, statSync, type BigIntStats } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { openDirectorySync } from '../../../../shared/open-directory'
-import { extractString } from '../../../../shared/text/trimmed-string'
-import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
-import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
-import { readCodexNonUserOrigin } from '../../../ai-vault/scanners/codex/session-scanner-codex-non-user-origin'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
-import {
-  readZstdTranscriptSlice,
-  zstdTranscriptStream
-} from '../../../native-chat/transcript-streaming/transcript-zstd-decompression'
 import { extractCodexLockIds } from '../cleanup/codex-rollout-writer-lock'
 import { WRITER_LOCKS } from '../shared-store/codex-thread-writer-locks'
 import type { CodexHistoryCwdTallyRequest } from './codex-history-disk-usage-worker-protocol'
+import {
+  MAX_ZST_UNPACKED_BYTES,
+  readRolloutHeaderCwd,
+  readZstdFrameContentSize,
+  ROLLOUT_HEADER_BYTES
+} from './codex-history-rollout-header'
 
-const HEADER_BYTES = 4096
-// Sweep keeps .zst rollouts over 64 MiB unpacked; a compressed file larger than that is kept too.
-const MAX_ZST_BYTES = 64n * 1024n * 1024n
 const MAX_DISTINCT_CWDS = 50_000
 const MAX_TRACKED_ENTRIES = 200_000
 
-export type FolderTallyEntry = {
-  key: string
-  baseName: string | null
+type LinkedInode = {
   bytes: number
   nlink: bigint
-  linked: boolean
+  hits: number
   discovered: boolean
   ineligible: boolean
   cwd: string | null
+  baseName: string | null
 }
-type LinkedInode = FolderTallyEntry & { hits: number }
-
-function parseHeaderCwd(text: string, eof: boolean): string | null {
-  const lines = text.split(/\r?\n/)
-  let sawMeta = false
-  let cwd: string | null = null
-  for (let i = 0, n = eof ? lines.length : lines.length - 1; i < n; i += 1) {
-    const record = parseJsonObject(lines[i].trim())
-    const payload = asRecord(record?.payload)
-    if (!record || !payload) {
-      continue
-    }
-    const found = extractString(payload.cwd)
-    if (record.type === 'session_meta' && !sawMeta) {
-      if (readCodexNonUserOrigin(payload)) {
-        return null
-      }
-      sawMeta = true
-      if (found) {
-        return parseWslUncPath(found) ? null : found
-      }
-    } else if (record.type === 'turn_context' && found && !parseWslUncPath(found)) {
-      cwd = found
-    }
-  }
-  return cwd
-}
-
-function readHeaderCwd(
-  path: string,
-  compressed: boolean,
-  buf: Buffer
-): string | null | Promise<string | null> {
-  if (!compressed) {
-    try {
-      const fd = openSync(path, 'r')
-      try {
-        const n = readSync(fd, buf, 0, HEADER_BYTES, 0)
-        return parseHeaderCwd(buf.toString('utf8', 0, n), n < HEADER_BYTES)
-      } finally {
-        closeSync(fd)
-      }
-    } catch {
-      return null
-    }
-  }
-  const raw = createReadStream(path, { highWaterMark: 16 * 1024 })
-  const unpacked = zstdTranscriptStream(raw)
-  return readZstdTranscriptSlice(unpacked, HEADER_BYTES)
-    .then((head) => parseHeaderCwd(head.toString('utf8'), head.length < HEADER_BYTES))
-    .catch(() => null)
-    .finally(() => {
-      unpacked.destroy()
-      raw.destroy()
-    })
+export type FolderTallyStage = {
+  cwdBytes: Map<string, number>
+  archivedByBase: Map<string, number | null>
+  linked: Map<string, LinkedInode>
+  takenArchived: Set<string>
+  capped: boolean
 }
 
 function realpathIfPresent(path: string, onError: (error: unknown) => void): string | null {
@@ -107,6 +43,18 @@ function realpathIfPresent(path: string, onError: (error: unknown) => void): str
     }
     return null
   }
+}
+
+function atCap<K>(committed: Map<K, unknown>, staged: Map<K, unknown>, key: K, cap: number) {
+  return !committed.has(key) && !staged.has(key) && committed.size + staged.size >= cap
+}
+
+function mergeLinked(target: LinkedInode, patch: Omit<LinkedInode, 'bytes' | 'nlink'>): void {
+  target.hits += patch.hits
+  target.discovered ||= patch.discovered
+  target.ineligible ||= patch.ineligible
+  target.cwd ??= patch.cwd
+  target.baseName ??= patch.baseName
 }
 
 function listHomeWriterLocks(
@@ -157,8 +105,8 @@ function listHomeWriterLocks(
 
 /**
  * Tracks sweep-eligible bytes per header cwd during the disk-usage walk, matching the sweep's
- * owned roots, writer-lock fail-safe, grace period, `.zst`, `archived_sessions`, and last-link
- * hard-link rules with memory bounded to O(distinct cwds + linked inodes).
+ * owned roots, protected ancestors, writer-lock fail-safe, grace period, `.zst` unpacked limit,
+ * `archived_sessions`, and last-link hard-link rules with caps enforced at admission.
  */
 export function createCodexHistoryCwdTally(
   request: CodexHistoryCwdTallyRequest,
@@ -184,29 +132,24 @@ export function createCodexHistoryCwdTally(
     onError
   )
   const enabled = hasLocksDir && !unreadableHome
-  const headerBuf = Buffer.allocUnsafe(HEADER_BYTES)
+  const maxCwds = request.caps?.maxDistinctCwds ?? MAX_DISTINCT_CWDS
+  const maxTracked = request.caps?.maxTrackedEntries ?? MAX_TRACKED_ENTRIES
+  const headerBuf = Buffer.allocUnsafe(ROLLOUT_HEADER_BYTES)
   const bytesByCwd = new Map<string, number>()
   const linkedInodes = new Map<string, LinkedInode>()
-  // Null marks an ineligible archived copy (fresh or oversized .zst); a number sums eligible copies.
   const archivedByBase = new Map<string, number | null>()
   let capped = false
 
-  const addWithArchived = (cwd: string, bytes: number, baseName: string | null): boolean => {
-    const prev = bytesByCwd.get(cwd)
-    if (prev === undefined && bytesByCwd.size >= MAX_DISTINCT_CWDS) {
-      capped = true
-      return false
-    }
-    const archived = baseName ? (archivedByBase.get(baseName) ?? 0) : 0
-    if (baseName && archived > 0) {
-      archivedByBase.delete(baseName)
-    }
-    bytesByCwd.set(cwd, (prev ?? 0) + bytes + archived)
-    return true
-  }
-
   return {
     enabled,
+    isProtected,
+    beginFolder: (): FolderTallyStage => ({
+      cwdBytes: new Map(),
+      archivedByBase: new Map(),
+      linked: new Map(),
+      takenArchived: new Set(),
+      capped: false
+    }),
     roleForFolder: (folder: string, real: string): 'archived' | 'sessions' | 'total' => {
       if (!sweepHomes.has(dirname(folder)) || isProtected(real)) {
         return 'total'
@@ -215,7 +158,7 @@ export function createCodexHistoryCwdTally(
       return name === 'archived_sessions' ? 'archived' : name === 'sessions' ? 'sessions' : 'total'
     },
     observe: (
-      pending: FolderTallyEntry[],
+      stage: FolderTallyStage,
       role: 'archived' | 'sessions',
       path: string,
       fileName: string,
@@ -223,83 +166,123 @@ export function createCodexHistoryCwdTally(
       stats: BigIntStats,
       bytes: number
     ): void | Promise<void> => {
-      if (!enabled || !codexPhysicalRolloutId(fileName)) {
+      if (!enabled || stage.capped || !codexPhysicalRolloutId(fileName)) {
         return
       }
       const compressed = fileName.endsWith('.zst')
       const baseName = compressed ? fileName.slice(0, -4) : fileName
       const linked = key !== null
       const discovered = role === 'sessions'
+      const unpacked = compressed
+        ? stats.size > MAX_ZST_UNPACKED_BYTES
+          ? null
+          : readZstdFrameContentSize(path, headerBuf)
+        : 0n
       const ineligible =
         Number(stats.mtimeNs / 1_000_000n) >= request.graceCutoffMs ||
         (stats.nlink > 1n && !linked) ||
-        (compressed && stats.size > MAX_ZST_BYTES) ||
+        (compressed && (unpacked === null || unpacked > MAX_ZST_UNPACKED_BYTES)) ||
         (discovered &&
           (extractCodexLockIds(fileName).some((id) => lockedIds.has(id)) ||
             archivedByBase.get(baseName) === null))
       if (discovered && !linked && ineligible) {
         return
       }
-      const existing = linked ? linkedInodes.get(key) : undefined
+      const existing = linked ? (stage.linked.get(key) ?? linkedInodes.get(key)) : undefined
       const needHeader = discovered && !ineligible && !existing?.ineligible && !existing?.cwd
-      const finish = (cwd: string | null): void => {
-        if (!discovered || linked || cwd) {
-          pending.push({
-            key: key ?? `path:${path}`,
-            baseName,
-            bytes,
-            nlink: stats.nlink,
-            linked,
+      const apply = (cwd: string | null): void => {
+        if (stage.capped) {
+          return
+        }
+        const finalIneligible = ineligible || (needHeader && !cwd)
+        if (!discovered && (finalIneligible || !linked)) {
+          if (atCap(archivedByBase, stage.archivedByBase, baseName, maxTracked)) {
+            stage.capped = true
+            return
+          }
+          const prev = stage.archivedByBase.has(baseName)
+            ? stage.archivedByBase.get(baseName)
+            : archivedByBase.get(baseName)
+          if (finalIneligible) {
+            stage.archivedByBase.set(baseName, null)
+          } else if (prev !== null) {
+            stage.archivedByBase.set(baseName, (prev ?? 0) + bytes)
+          }
+        }
+        if (linked) {
+          const patch = {
+            hits: 1,
             discovered,
-            ineligible: ineligible || (needHeader && !cwd),
-            cwd
-          })
+            ineligible: finalIneligible,
+            cwd,
+            baseName: discovered ? baseName : null
+          }
+          const staged = stage.linked.get(key)
+          if (staged) {
+            mergeLinked(staged, patch)
+            return
+          }
+          if (atCap(linkedInodes, stage.linked, key, maxTracked)) {
+            stage.capped = true
+            return
+          }
+          stage.linked.set(key, { bytes, nlink: stats.nlink, ...patch })
+          return
+        }
+        if (!discovered || !cwd) {
+          return
+        }
+        if (atCap(bytesByCwd, stage.cwdBytes, cwd, maxCwds)) {
+          stage.capped = true
+          return
+        }
+        const a = stage.takenArchived.has(baseName) ? 0 : (archivedByBase.get(baseName) ?? 0)
+        if (a > 0) {
+          stage.takenArchived.add(baseName)
+        }
+        stage.cwdBytes.set(cwd, (stage.cwdBytes.get(cwd) ?? 0) + bytes + Math.max(a, 0))
+      }
+      const cwd = needHeader ? readRolloutHeaderCwd(path, compressed, headerBuf) : null
+      return cwd instanceof Promise ? cwd.then(apply) : apply(cwd)
+    },
+    commitFolder: (stage: FolderTallyStage): boolean => {
+      for (const baseName of stage.takenArchived) {
+        archivedByBase.delete(baseName)
+      }
+      for (const [baseName, value] of stage.archivedByBase) {
+        archivedByBase.set(baseName, value)
+      }
+      for (const [k, s] of stage.linked) {
+        const existing = linkedInodes.get(k)
+        if (existing) {
+          mergeLinked(existing, s)
+        } else {
+          linkedInodes.set(k, s)
         }
       }
-      const cwd = needHeader ? readHeaderCwd(path, compressed, headerBuf) : null
-      return cwd instanceof Promise ? cwd.then(finish) : finish(cwd)
-    },
-    commitFolder: (pending: FolderTallyEntry[]): boolean => {
-      for (const e of pending) {
-        if (!e.discovered && e.baseName && (e.ineligible || !e.linked)) {
-          if (!archivedByBase.has(e.baseName) && archivedByBase.size >= MAX_TRACKED_ENTRIES) {
-            capped = true
-            return false
-          }
-          const prev = archivedByBase.get(e.baseName)
-          if (e.ineligible) {
-            archivedByBase.set(e.baseName, null)
-          } else if (prev !== null) {
-            archivedByBase.set(e.baseName, (prev ?? 0) + e.bytes)
-          }
-        }
-        if (e.linked) {
-          const existing = linkedInodes.get(e.key)
-          if (existing) {
-            existing.hits += 1
-            existing.discovered ||= e.discovered
-            existing.ineligible ||= e.ineligible
-            existing.cwd ??= e.cwd
-            existing.baseName ??= e.discovered ? e.baseName : null
-          } else if (linkedInodes.size >= MAX_TRACKED_ENTRIES) {
-            capped = true
-            return false
-          } else {
-            linkedInodes.set(e.key, { ...e, hits: 1, baseName: e.discovered ? e.baseName : null })
-          }
-        } else if (e.discovered && e.cwd && !addWithArchived(e.cwd, e.bytes, e.baseName)) {
-          return false
-        }
+      for (const [cwd, delta] of stage.cwdBytes) {
+        bytesByCwd.set(cwd, (bytesByCwd.get(cwd) ?? 0) + delta)
+      }
+      if (stage.capped) {
+        capped = true
+        return false
       }
       return true
     },
     finalize: () => {
       for (const e of linkedInodes.values()) {
-        if (e.discovered && !e.ineligible && e.cwd && BigInt(e.hits) >= e.nlink) {
-          if (!addWithArchived(e.cwd, e.bytes, e.baseName)) {
-            break
-          }
+        if (!e.discovered || e.ineligible || !e.cwd || BigInt(e.hits) < e.nlink) {
+          continue
         }
+        if (!bytesByCwd.has(e.cwd) && bytesByCwd.size >= maxCwds) {
+          capped = true
+          break
+        }
+        const archived = e.baseName ? (archivedByBase.get(e.baseName) ?? 0) : 0
+        if (e.baseName && archived > 0) {
+          archivedByBase.delete(e.baseName)
+        }
+        bytesByCwd.set(e.cwd, (bytesByCwd.get(e.cwd) ?? 0) + e.bytes + archived)
       }
       return { bytesByCwd: [...bytesByCwd.entries()], capped }
     }

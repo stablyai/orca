@@ -11,14 +11,9 @@ import {
 import type {
   CodexHistoryCwdTallyRequest,
   CodexHistoryDiskUsageBudget,
-  CodexHistoryDiskUsageWorkerRequest,
-  CodexHistoryDiskUsageWorkerResponse
+  CodexHistoryDiskUsageWorkerRequest
 } from './codex-history-disk-usage-worker-protocol'
-import {
-  createCodexHistoryCwdTally,
-  type CodexHistoryCwdTally,
-  type FolderTallyEntry
-} from './codex-history-cwd-tally'
+import { createCodexHistoryCwdTally, type CodexHistoryCwdTally } from './codex-history-cwd-tally'
 import { openDirectorySync } from '../../../../shared/open-directory'
 
 // Sync calls on purpose: this file runs only on its worker thread, and per-file async stats would
@@ -110,14 +105,17 @@ async function walkFolder(
   walk.visitedFolders.add(dir)
   // Counted only if the folder still resolves to itself afterwards: a parent swapped for a link
   // mid-listing would otherwise send the stats below outside history.
-  const found: { key: string | null; bytes: number }[] = []
+  let unlinkedRollouts = 0
+  let unlinkedBytes = 0
+  const foundLinked: { key: string; bytes: number }[] = []
   const datedDirs: { name: string; dir: string }[] = []
   const { tally } = walk
+  const dirProtected = tally?.isProtected(dir) ?? false
   const tallyRole =
-    tally?.enabled && ((role === 'archived' && depth === 0) || (role === 'sessions' && depth === 3))
+    tally?.enabled && !dirProtected && role !== 'total' && depth === (role === 'archived' ? 0 : 3)
       ? role
       : null
-  const tallyPending: FolderTallyEntry[] | null = tallyRole ? [] : null
+  const tallyStage = tally && tallyRole ? tally.beginFolder() : null
   let withinBudget = true
   const handle = openDirectorySync(dir)
   try {
@@ -129,7 +127,7 @@ async function walkFolder(
       }
       const path = join(dir, child.name)
       if (child.isDirectory()) {
-        if (role === 'sessions' && DATE_PATTERNS[depth]?.test(child.name)) {
+        if (role === 'sessions' && !dirProtected && DATE_PATTERNS[depth]?.test(child.name)) {
           datedDirs.push({ name: child.name, dir: path })
         } else {
           pending.push({ dir: path, role: 'total', depth: 0 })
@@ -152,11 +150,20 @@ async function walkFolder(
       const key = stats.nlink > 1n && stats.ino !== 0n ? `${stats.dev}:${stats.ino}` : null
       // Allocated blocks are what the disk gives back (APFS compresses many rollouts); Windows reports none.
       const bytes = Number(platform === 'win32' ? stats.size : stats.blocks * 512n)
-      found.push({ key, bytes })
-      if (tally && tallyPending && tallyRole) {
-        const read = tally.observe(tallyPending, tallyRole, path, child.name, key, stats, bytes)
+      if (key === null) {
+        unlinkedRollouts += 1
+        unlinkedBytes += bytes
+      } else {
+        foundLinked.push({ key, bytes })
+      }
+      if (tally && tallyStage && tallyRole) {
+        const read = tally.observe(tallyStage, tallyRole, path, child.name, key, stats, bytes)
         if (read) {
           await read
+        }
+        if (tallyStage.capped) {
+          withinBudget = false
+          break
         }
       }
     }
@@ -169,19 +176,17 @@ async function walkFolder(
   }
   // Push descending so LIFO pop visits oldest date folders first.
   datedDirs.sort((a, b) => b.name.localeCompare(a.name))
-  for (const sub of datedDirs) {
-    pending.push({ dir: sub.dir, role: 'sessions', depth: depth + 1 })
-  }
-  for (const { key, bytes } of found) {
-    if (key === null || !seenFiles.has(key)) {
-      if (key !== null) {
-        seenFiles.add(key)
-      }
+  datedDirs.forEach((s) => pending.push({ dir: s.dir, role: 'sessions', depth: depth + 1 }))
+  walk.usage.rollouts += unlinkedRollouts
+  walk.usage.bytes += unlinkedBytes
+  for (const { key, bytes } of foundLinked) {
+    if (!seenFiles.has(key)) {
+      seenFiles.add(key)
       walk.usage.rollouts += 1
       walk.usage.bytes += bytes
     }
   }
-  if (tally && tallyPending && !tally.commitFolder(tallyPending)) {
+  if (tally && tallyStage && !tally.commitFolder(tallyStage)) {
     walk.usage.complete = false
     return false
   }
@@ -215,13 +220,12 @@ export async function measureCodexHistoryDiskUsage(
     ? createCodexHistoryCwdTally(
         cwdTally,
         () => overBudget(walk),
-        (error) => noteFailure(walk, error)
+        (e) => noteFailure(walk, e)
       )
     : undefined
   walk.tally = tally
   const seenFiles = new Set<string>()
   const seenFolders = new Set<string>()
-  const pending: WalkTarget[] = []
   const folders: string[] = []
   // One home can arrive under two spellings (a trailing slash, a link); list each once.
   const seenHomes = new Set<string>()
@@ -259,7 +263,7 @@ export async function measureCodexHistoryDiskUsage(
     }
   }
   // LIFO stack: pop archived_sessions first, then sessions (oldest first), then total-only folders.
-  pending.push(...buckets.total, ...buckets.sessions, ...buckets.archived)
+  const pending: WalkTarget[] = [...buckets.total, ...buckets.sessions, ...buckets.archived]
   while (pending.length > 0) {
     try {
       if (!(await walkFolder(walk, pending.pop()!, pending, seenFiles, platform))) {
@@ -273,9 +277,7 @@ export async function measureCodexHistoryDiskUsage(
     return { usage: walk.usage }
   }
   const { bytesByCwd, capped } = tally.finalize()
-  if (capped) {
-    walk.usage.complete = false
-  }
+  walk.usage.complete &&= !capped
   return { usage: walk.usage, bytesByCwd }
 }
 
@@ -284,7 +286,6 @@ const port = parentPort
 if (port) {
   installWorkerSendLedger('orca-codex-history-disk-usage')
   port.on('message', async (request: CodexHistoryDiskUsageWorkerRequest) => {
-    let response: CodexHistoryDiskUsageWorkerResponse
     try {
       const accountHomes: string[] = []
       let unreadableAccount = false
@@ -312,20 +313,19 @@ if (port) {
         process.platform,
         cwdTally
       )
-      response = {
+      port.postMessage({
         id: request.id,
         ok: true,
         // An account home that couldn't be checked may hold history this total misses.
         usage: unreadableAccount ? { ...usage, complete: false } : usage,
         ...(bytesByCwd ? { bytesByCwd } : {})
-      }
+      })
     } catch (error) {
-      response = {
+      port.postMessage({
         id: request.id,
         ok: false,
         error: error instanceof Error ? error.message : String(error)
-      }
+      })
     }
-    port.postMessage(response)
   })
 }

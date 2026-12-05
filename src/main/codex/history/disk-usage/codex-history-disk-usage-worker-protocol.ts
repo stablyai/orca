@@ -10,6 +10,8 @@ export type CodexHistoryCwdTallyRequest = {
   protectedRoots: string[]
   /** Rollouts with mtime at or after this epoch ms are within the idle grace period and skipped. */
   graceCutoffMs: number
+  /** Optional lower caps for tests; production uses 50,000 cwds / 200,000 tracked entries. */
+  caps?: { maxDistinctCwds?: number; maxTrackedEntries?: number }
 }
 
 export type CodexHistoryDiskUsageWorkerRequest = {

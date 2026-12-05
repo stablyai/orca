@@ -14,7 +14,7 @@ import { zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BigIntStats } from 'node:fs'
 import { measureCodexHistoryDiskUsage } from './codex-history-disk-usage-worker-entry'
-import { createCodexHistoryCwdTally, type FolderTallyEntry } from './codex-history-cwd-tally'
+import { createCodexHistoryCwdTally } from './codex-history-cwd-tally'
 import { createCodexHistoryDiskUsageReader } from './codex-history-disk-usage-reader'
 import {
   forgetCodexHistoryDiskUsage,
@@ -190,6 +190,17 @@ describe('codex history disk usage cwd tally invariants', () => {
       sessionMetaLine(liveCwd),
       true
     )
+    // 14. Nested protected root inside an owned home (must NEVER count).
+    const nestedProtected = join(homeA, 'sessions', '2025', '11', '02')
+    writeRollout(join(nestedProtected, rolloutName('02', 14)), sessionMetaLine(goneCwd), true)
+    // 15. Small compressed .zst that unpacks past 64 MiB (sweep keeps it; must NEVER count).
+    writeRollout(
+      join(homeA, 'sessions', '2025', '11', '01', rolloutName('01', 15, '.jsonl.zst')),
+      zstdCompressSync(
+        Buffer.concat([sessionMetaLine(goneCwd), Buffer.alloc(65 * 1024 * 1024, 32)])
+      ),
+      true
+    )
 
     const result = await measureCodexHistoryDiskUsage(
       [homeA, homeB, importHome],
@@ -197,7 +208,7 @@ describe('codex history disk usage cwd tally invariants', () => {
       process.platform,
       {
         sweepHomes: [homeA, homeB],
-        protectedRoots: [importHome],
+        protectedRoots: [importHome, nestedProtected],
         graceCutoffMs: GRACE_CUTOFF_MS
       }
     )
@@ -251,7 +262,7 @@ describe('codex history disk usage cwd tally invariants', () => {
       () => false,
       () => undefined
     )
-    const pendingInodeless: FolderTallyEntry[] = []
+    const stageInodeless = inodelessTally.beginFolder()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal BigIntStats for inode-0 hard-link case
     const inodelessStats = {
       nlink: 2n,
@@ -260,7 +271,7 @@ describe('codex history disk usage cwd tally invariants', () => {
       mtimeNs: BigInt(OLD_MS) * 1_000_000n
     } as unknown as BigIntStats
     await inodelessTally.observe(
-      pendingInodeless,
+      stageInodeless,
       'sessions',
       join(homeA, 'sessions', '2025', '11', '01', rolloutName('01', 1)),
       rolloutName('01', 1),
@@ -268,7 +279,32 @@ describe('codex history disk usage cwd tally invariants', () => {
       inodelessStats,
       plainBytes
     )
-    expect(pendingInodeless).toEqual([])
+    expect(stageInodeless.cwdBytes.size).toBe(0)
+    expect(stageInodeless.linked.size).toBe(0)
+
+    // Wide flat archived_sessions caps at admission without staging all files in the folder.
+    const wideHome = join(root, 'wide-home')
+    mkdirSync(join(wideHome, 'thread-writer-locks'), { recursive: true })
+    for (let i = 1; i <= 12; i += 1) {
+      writeRollout(
+        join(wideHome, 'archived_sessions', rolloutName('01', 100 + i)),
+        sessionMetaLine(goneCwd),
+        true
+      )
+    }
+    const cappedWide = await measureCodexHistoryDiskUsage(
+      [wideHome],
+      { maxEntries: 100_000, timeMs: 30_000 },
+      process.platform,
+      {
+        sweepHomes: [wideHome],
+        protectedRoots: [],
+        graceCutoffMs: GRACE_CUTOFF_MS,
+        caps: { maxTrackedEntries: 3 }
+      }
+    )
+    expect(cappedWide.usage.complete).toBe(false)
+    expect(cappedWide.usage.rollouts).toBeLessThan(12)
 
     const budgeted = await measureCodexHistoryDiskUsage(
       [homeA],
