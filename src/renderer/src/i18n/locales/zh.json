@@ -31457,5 +31457,10 @@
     "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
     "toDo": "待办",
     "rowCount_other": "{{count}} 项"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "gitUnconfirmed": "无法通过 Git 确认，因此未能完成清理"
+    }
   }
 }

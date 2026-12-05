@@ -30823,5 +30823,10 @@
     "accessContextExpires": "存取要求 · {{source}} · 將於 {{left}} 後過期",
     "toDo": "待辦",
     "rowCount_other": "{{count}} 項"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "gitUnconfirmed": "無法透過 Git 確認，因此未能完成清理"
+    }
   }
 }
