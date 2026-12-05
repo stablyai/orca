@@ -5,19 +5,6 @@ import type { FloatingTerminalPanelFocusReclaim } from '../focus/use-floating-te
 import type { FloatingTerminalPanelMaximize } from './use-floating-terminal-panel-maximize'
 import type { useFloatingTerminalPanelGeometry } from './use-floating-terminal-panel-geometry'
 
-const FLOATING_PANEL_DRAG_SURFACE = '[data-tab-group-strip-id],[data-floating-terminal-drag-handle]'
-
-function getFloatingPanelDragSurface(target: EventTarget): Element | null {
-  if (
-    !(target instanceof Element) ||
-    target.closest('[data-tab-id],[data-client-hosted-browser-row-id]') ||
-    !isFloatingTerminalDragTarget(target.closest('svg')?.parentElement ?? target)
-  ) {
-    return null
-  }
-  return target.closest(FLOATING_PANEL_DRAG_SURFACE)
-}
-
 type FloatingTerminalPanelDragActionsInput = Pick<
   FloatingTerminalPanelLocalState,
   'maximized' | 'dragRef' | 'bounds'
@@ -39,8 +26,7 @@ export function createFloatingTerminalPanelDragActions({
   toggleMaximized
 }: FloatingTerminalPanelDragActionsInput) {
   const handleDragStart = (event: PointerEvent<HTMLDivElement>): void => {
-    const surface = getFloatingPanelDragSurface(event.target)
-    if (maximized || event.button !== 0 || !surface) {
+    if (maximized || event.button !== 0 || !isFloatingTerminalDragTarget(event.target)) {
       return
     }
     focusPanelForShortcuts()
@@ -51,8 +37,7 @@ export function createFloatingTerminalPanelDragActions({
       bounds,
       moved: false
     }
-    // Keep clicks on a strip so they still count toward its double-click after capture.
-    surface.setPointerCapture(event.pointerId)
+    event.currentTarget.setPointerCapture(event.pointerId)
   }
   const handleDragMove = (event: PointerEvent<HTMLDivElement>): void => {
     const drag = dragRef.current
@@ -82,7 +67,7 @@ export function createFloatingTerminalPanelDragActions({
     dragRef.current = null
   }
   const handleTitlebarDoubleClick = (event: MouseEvent<HTMLDivElement>): void => {
-    if (event.button !== 0 || !getFloatingPanelDragSurface(event.target)) {
+    if (event.button !== 0 || !isFloatingTerminalDragTarget(event.target)) {
       return
     }
     event.preventDefault()
