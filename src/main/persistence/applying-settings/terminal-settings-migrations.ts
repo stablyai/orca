@@ -112,8 +112,6 @@ type RetiredGlobalSettings = {
   pluginFullAccessEnabled?: unknown
   // Extensions left Experimental and default on; browserExtensionsEnabled replaces this.
   experimentalBrowserExtensions?: unknown
-  // Gemini CLI support was removed along with its usage credentials switch.
-  geminiCliOAuthEnabled?: unknown
   // Orca no longer keeps its own agy, so its kill switch has nothing to turn off.
   antigravityManagedAgyEnabled?: unknown
   // Antigravity usage is enabled by default via the standard status-bar toggle again.
@@ -165,7 +163,6 @@ export function stripRetiredGlobalSettings(
     orchestrationHeartbeatIntervalMinutes: _retiredHeartbeatInterval,
     pluginFullAccessEnabled: _retiredPluginFullAccessSwitch,
     experimentalBrowserExtensions: _retiredBrowserExtensionsExperiment,
-    geminiCliOAuthEnabled: _retiredGeminiCliOAuth,
     antigravityManagedAgyEnabled: _retiredManagedAgySwitch,
     antigravityUsageEnabled: _retiredAntigravityUsageOptIn,
     experimentalAccountSwitching: retiredAccountSwitchingExperiment,
@@ -185,7 +182,6 @@ export function stripRetiredGlobalSettings(
   void _retiredHeartbeatInterval
   void _retiredPluginFullAccessSwitch
   void _retiredBrowserExtensionsExperiment
-  void _retiredGeminiCliOAuth
   void _retiredManagedAgySwitch
   void _retiredAntigravityUsageOptIn
   // Keep auto-switching off for profiles where the retired experiment had been turned back off,
