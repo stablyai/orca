@@ -338,7 +338,8 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
         status: 'working',
         links: []
       },
-      THREAD_ACTOR
+      THREAD_ACTOR,
+      1_000
     )
 
     const question = rig.items.set(
@@ -350,7 +351,8 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
           questions: [{ prompt: 'Send the refund?', options: [{ label: 'Yes' }, { label: 'No' }] }]
         }
       },
-      THREAD_ACTOR
+      THREAD_ACTOR,
+      2_000
     )
     const item = rig.items.get(uid)!
     await noteBotItemWrite(

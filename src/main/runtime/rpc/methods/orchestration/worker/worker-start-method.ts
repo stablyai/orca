@@ -10,6 +10,7 @@ import { withWorkerStartNext } from '../receipt-next'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
 import {
   assertHelperStartScope,
+  assertPeerWorkerPlacement,
   resolveWorkerStartRun,
   qualifyLiveWorkerFollowUp
 } from './start/admission/worker-start-authority'
@@ -91,7 +92,12 @@ export async function startWorker(
   const { params, followUp, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     prepared
   const db = runtime.getOrchestrationDb()
-  const { linkedParams, withLink } = prepareWorkerQuestionLink(db, params, coordinator)
+  const { linkedParams, withLink } = prepareWorkerQuestionLink(
+    db,
+    params,
+    coordinator,
+    followUp?.of
+  )
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
   if (params.on) {
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
@@ -183,18 +189,9 @@ export async function prepareWorkerStart(
     )
   }
   // A paired Orca's new-child nests under its own workspace, named by the parent it sends.
-  if (
-    orchestrationCaller?.kind === 'peer' &&
-    !followUp &&
-    !params.terminal &&
-    !params.crossStoreParent &&
-    /^(current|new-child)$/.test(placement)
-  ) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      `--on requires an exact remote worktree selector or new-top-level: ${orchestrationCaller.peerRun.home_label} has no workspace on this server for --worktree ${placement}. No effects were applied.`,
-      { effectsApplied: false }
-    )
+  // A retry without --worktree may inherit the retried Dispatch's workspace below.
+  if (params.worktree !== undefined || !params.retryOf) {
+    assertPeerWorkerPlacement(orchestrationCaller, followUp, params, placement)
   }
   const db = runtime.getOrchestrationDb()
   const coordinator = resolveOrchestrationCaller(runtime, {
@@ -283,7 +280,10 @@ export async function prepareWorkerStart(
     followUp = { ...followUp, reopen, retainedChat, earlierWork }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
-    params = withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
+    params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
+    if (params.worktree === undefined && params.retryOf) {
+      assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
+    }
   }
   return {
     params,

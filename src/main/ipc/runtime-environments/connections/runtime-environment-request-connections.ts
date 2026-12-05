@@ -36,19 +36,11 @@ import * as relayLink from './runtime-environment-relay-link'
 import { noteOneLinkHostCapabilities } from './runtime-environment-one-link'
 import { noteRemoteRuntimeConnectionReady } from './runtime-environment-connection-ready'
 
-type CachedRuntimeConnection = {
-  pairingKey: string
-  connection: RemoteRuntimeRequestConnection
-}
-
-type CachedSharedControlConnection = {
-  pairingKey: string
-  connection: RemoteRuntimeSharedControlConnection
-  answeredAt: () => number | null
-}
-
-const requestConnections = new Map<string, CachedRuntimeConnection>()
-const sharedControlConnections = new Map<string, CachedSharedControlConnection>()
+import { noteRuntimeEnvironmentTransportPublished } from './runtime-environment-transport-publication'
+import {
+  requestConnections,
+  sharedControlConnections
+} from './runtime-environment-connection-caches'
 
 export const {
   getRuntimeEnvironmentStatusOwner,
@@ -57,6 +49,7 @@ export const {
   getRuntimeEnvironmentStatusSnapshot,
   getRuntimeEnvironmentStatusSnapshots,
   getOwnedRuntimeEnvironmentStatusOwner,
+  listRuntimeEnvironmentStatusOwnerIds,
   retireRuntimeEnvironmentStatusOwner
 } = createRuntimeEnvironmentStatusOwnerRegistry({
   closeRemoteRuntimeRequestConnection,
@@ -105,6 +98,7 @@ export function sendRemoteRuntimeConnectionRequest<TResult>(
       )
     }
     requestConnections.set(environmentId, cached)
+    noteRuntimeEnvironmentTransportPublished(environmentId)
   }
   return cached.connection.request<TResult>(method, params, timeoutMs, signal)
 }
@@ -321,6 +315,7 @@ function getSharedControlConnection(
       })
     cached = { pairingKey, answeredAt: () => answeredAt, connection }
     sharedControlConnections.set(environmentId, cached)
+    noteRuntimeEnvironmentTransportPublished(environmentId)
     relayLink.claimRelayOneLink(environmentId, pairedConnection, connection)
     const entry = cached
     // Ready requires this socket's own server frame, which stamps its answer time.
