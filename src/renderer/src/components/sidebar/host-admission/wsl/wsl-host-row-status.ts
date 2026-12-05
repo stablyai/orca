@@ -52,12 +52,20 @@ export function getWslHostStatusLabel(
   }
 }
 
+/** #54432: a host nothing connected yet this run; muted, never an error. */
+export function getWslHostNotConnectedLabel(t: Translate = translate): string {
+  return t('auto.components.sidebar.wslHostRowStatus.notConnected', 'Not connected')
+}
+
+/** `notConnected`: the row reads disconnected with no WSL status of its own to say why. */
 export function getWslHostRowDetail(
   status: WslHostStatus | undefined,
-  t: Translate = translate
+  t: Translate = translate,
+  notConnected = false
 ): string {
   const kind = t('auto.components.sidebar.wslHostRowStatus.kind', 'WSL distro')
-  const label = getWslHostStatusLabel(status, t)
+  const label =
+    getWslHostStatusLabel(status, t) ?? (notConnected ? getWslHostNotConnectedLabel(t) : null)
   return label ? `${kind} · ${label}` : kind
 }
 

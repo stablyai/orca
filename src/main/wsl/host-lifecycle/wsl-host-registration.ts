@@ -19,6 +19,7 @@ import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-co
 import { wslHostSshManagedRefusal } from './wsl-host-ssh-orcad-conflict'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import { defaultWslOrcadEnvironmentId } from '../orcad/wsl-orcad-deploy'
+import { readdPendingWslHost } from './wsl-host-removal'
 
 /** What registration reads from and reports to the service that owns the hosts. */
 export type WslHostRegistrationContext = {
@@ -110,4 +111,21 @@ export async function registerWslHost(
 function pinnedUser(connection: WslOrcadConnection): { linuxUser?: string } {
   const linuxUser = pinnableWslLinuxUser(connection.linuxUser)
   return linuxUser ? { linuxUser } : {}
+}
+
+/** An Add of a distro whose Remove didn't finish keeps that host (withdrawing the Remove) instead. */
+export async function addOrKeepWslHost(
+  context: WslHostRegistrationContext & { keep: (environmentId: string) => Promise<void> },
+  args: { distro: string; startIfStopped?: boolean }
+): Promise<WslHostAddResult> {
+  const unfinishedRemoval = await context.recordForDistro(args.distro)
+  if (unfinishedRemoval?.pendingStop) {
+    const { environmentId } = unfinishedRemoval
+    return readdPendingWslHost(args, {
+      listDistros: () => context.wsl().listDistros(),
+      keep: () => context.keep(environmentId),
+      environmentId
+    })
+  }
+  return registerWslHost(context, args)
 }
