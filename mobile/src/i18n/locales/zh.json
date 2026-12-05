@@ -359,6 +359,15 @@
     }
   },
   "chat": {
+    "botContext": {
+      "memory": "记忆已在此聊天之外编辑",
+      "soul": "已应用更新后的灵魂"
+    },
+    "tidyUp": {
+      "tidiedMemory": "已整理记忆",
+      "changes_one": "{{count}} 项更改",
+      "changes_other": "{{count}} 项更改"
+    },
     "ask": {
       "send": "发送",
       "notNow": "暂不",
@@ -1360,6 +1369,10 @@
       "serverAccess": "允许 {{server}} 上的代理向这里的机器人发送消息吗？",
       "allow": "允许",
       "notNow": "暂不"
+    },
+    "tidyUpOff": {
+      "turnedOff_one": "整理已关闭：最近 {{count}} 次整理失败。{{error}}",
+      "turnedOff_other": "整理已关闭：最近 {{count}} 次整理失败。{{error}}"
     }
   },
   "common": {

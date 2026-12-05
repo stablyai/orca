@@ -360,6 +360,15 @@
     }
   },
   "chat": {
+    "botContext": {
+      "memory": "Hafıza bu sohbetin dışında değiştirildi",
+      "soul": "Botun güncellenen kişilik tanımı uygulandı"
+    },
+    "tidyUp": {
+      "tidiedMemory": "Hafıza toparlandı",
+      "changes_one": "{{count}} değişiklik",
+      "changes_other": "{{count}} değişiklik"
+    },
     "ask": {
       "send": "Gönder",
       "notNow": "Şimdi değil",
@@ -1379,6 +1388,10 @@
       "serverAccess": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
       "allow": "İzin ver",
       "notNow": "Şimdi değil"
+    },
+    "tidyUpOff": {
+      "turnedOff_one": "Hafıza toparlama kapatıldı: son {{count}} toparlama başarısız oldu. {{error}}",
+      "turnedOff_other": "Hafıza toparlama kapatıldı: son {{count}} toparlama başarısız oldu. {{error}}"
     }
   },
   "common": {

@@ -360,6 +360,15 @@
     }
   },
   "chat": {
+    "botContext": {
+      "memory": "Gedächtnis außerhalb dieses Chats bearbeitet",
+      "soul": "Aktualisierte Seele angewendet"
+    },
+    "tidyUp": {
+      "tidiedMemory": "Gedächtnis aufgeräumt",
+      "changes_one": "{{count}} Änderung",
+      "changes_other": "{{count}} Änderungen"
+    },
     "ask": {
       "send": "Senden",
       "notNow": "Jetzt nicht",
@@ -1321,6 +1330,10 @@
       "serverAccess": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden?",
       "allow": "Erlauben",
       "notNow": "Nicht jetzt"
+    },
+    "tidyUpOff": {
+      "turnedOff_one": "Aufräumen ausgeschaltet: {{count}} Aufräumvorgang ist fehlgeschlagen. {{error}}",
+      "turnedOff_other": "Aufräumen ausgeschaltet: {{count}} Aufräumvorgänge in Folge sind fehlgeschlagen. {{error}}"
     },
     "mcp": {
       "status": {

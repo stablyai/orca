@@ -22613,6 +22613,9 @@
         "changes_other": "{{count}} modifications",
         "reviewChanges_one": "Examiner {{count}} modification",
         "reviewChanges_other": "Examiner {{count}} modifications",
+        "turnedOff_one": "Rangement désactivé : {{count}} rangement a échoué. {{error}}",
+        "turnedOff_many": "Rangement désactivé : les {{count}} derniers rangements ont échoué. {{error}}",
+        "turnedOff_other": "Rangement désactivé : les {{count}} derniers rangements ont échoué. {{error}}",
         "reviewChanges_many": "Examiner {{count}} modifications",
         "changes_many": "{{count}} modifications"
       },

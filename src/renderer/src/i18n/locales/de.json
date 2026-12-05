@@ -22708,7 +22708,9 @@
         "changes_one": "{{count}} Änderung",
         "changes_other": "{{count}} Änderungen",
         "reviewChanges_one": "{{count}} Änderung prüfen",
-        "reviewChanges_other": "{{count}} Änderungen prüfen"
+        "reviewChanges_other": "{{count}} Änderungen prüfen",
+        "turnedOff_one": "Aufräumen ausgeschaltet: {{count}} Aufräumvorgang ist fehlgeschlagen. {{error}}",
+        "turnedOff_other": "Aufräumen ausgeschaltet: {{count}} Aufräumvorgänge in Folge sind fehlgeschlagen. {{error}}"
       },
       "tookOver": "{{workspace}} übernommen",
       "memoryUpdated": {

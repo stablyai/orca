@@ -360,6 +360,15 @@
     }
   },
   "chat": {
+    "botContext": {
+      "memory": "このチャットの外でメモリーが編集されました",
+      "soul": "更新したソウルを適用しました"
+    },
+    "tidyUp": {
+      "tidiedMemory": "メモリーを整理しました",
+      "changes_one": "{{count}} 件の変更",
+      "changes_other": "{{count}} 件の変更"
+    },
     "ask": {
       "send": "送信",
       "notNow": "後で",
@@ -1317,6 +1326,10 @@
       "serverAccess": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
       "allow": "許可",
       "notNow": "今はしない"
+    },
+    "tidyUpOff": {
+      "turnedOff_one": "整理をオフにしました: 直近 {{count}} 回の整理が失敗しました。{{error}}",
+      "turnedOff_other": "整理をオフにしました: 直近 {{count}} 回の整理が失敗しました。{{error}}"
     },
     "mcp": {
       "status": {

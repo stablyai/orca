@@ -21898,7 +21898,8 @@
       "tidyUp": {
         "tidiedMemory": "已整理记忆",
         "changes_other": "{{count}} 项更改",
-        "reviewChanges_other": "查看 {{count}} 项更改"
+        "reviewChanges_other": "查看 {{count}} 项更改",
+        "turnedOff_other": "整理已关闭：最近 {{count}} 次整理失败。{{error}}"
       },
       "tookOver": "已接管 {{workspace}}",
       "memoryUpdated": {

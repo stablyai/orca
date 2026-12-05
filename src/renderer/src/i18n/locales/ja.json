@@ -21835,7 +21835,8 @@
       "tidyUp": {
         "tidiedMemory": "メモリーを整理しました",
         "changes_other": "{{count}} 件の変更",
-        "reviewChanges_other": "{{count}} 件の変更を確認"
+        "reviewChanges_other": "{{count}} 件の変更を確認",
+        "turnedOff_other": "整理をオフにしました: 直近 {{count}} 回の整理が失敗しました。{{error}}"
       },
       "tookOver": "{{workspace}} を引き継ぎました",
       "memoryUpdated": {

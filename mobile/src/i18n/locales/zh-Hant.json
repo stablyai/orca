@@ -360,6 +360,15 @@
     }
   },
   "chat": {
+    "botContext": {
+      "memory": "記憶已在此聊天之外被編輯",
+      "soul": "已套用更新後的靈魂"
+    },
+    "tidyUp": {
+      "tidiedMemory": "已整理記憶",
+      "changes_one": "{{count}} 項變更",
+      "changes_other": "{{count}} 項變更"
+    },
     "ask": {
       "send": "傳送",
       "notNow": "暫時不要",
@@ -1317,6 +1326,10 @@
       "serverAccess": "允許 {{server}} 上的代理傳送訊息給這裡的機器人嗎？",
       "allow": "允許",
       "notNow": "稍後再說"
+    },
+    "tidyUpOff": {
+      "turnedOff_one": "整理已關閉：最近 {{count}} 次整理失敗。{{error}}",
+      "turnedOff_other": "整理已關閉：最近 {{count}} 次整理失敗。{{error}}"
     },
     "mcp": {
       "status": {
