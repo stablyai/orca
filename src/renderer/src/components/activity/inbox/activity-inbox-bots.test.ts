@@ -3,29 +3,22 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 
 const snapshot = vi.hoisted(
-  (): {
-    count: number | null
-    othersLast: number | null
-    hostState: string | null
-    bots: Bot[]
-  } => ({
+  (): { count: number | null; othersLast: number | null; hostState: string | null } => ({
     count: 0,
     othersLast: null,
-    hostState: 'live',
-    bots: []
+    hostState: 'live'
   })
 )
 
 vi.mock('@/lib/bot-catalog-snapshot', () => ({
-  readBots: () => snapshot.bots,
+  readBots: () => [],
   readBotHostState: () => snapshot.hostState,
   readBotItemsNeedingOwner: () => snapshot.count,
   readBotNeedsYouOthersLast: () => snapshot.othersLast,
   subscribeToBotChanges: () => () => {}
 }))
 
-const { botHasNewNeedingYou, isBotNeedsYouShownNow, nextAccessRequestExpiry } =
-  await import('./activity-inbox')
+const { botHasNewNeedingYou, nextAccessRequestExpiry } = await import('./activity-inbox')
 const { noteBotItemsSeen, resetBotItemsSeenForTest } = await import('@/lib/bot-items-seen')
 
 function bot(itemsSeen?: number): Bot {
@@ -37,7 +30,6 @@ beforeEach(() => {
   snapshot.count = 2
   snapshot.othersLast = 10
   snapshot.hostState = 'live'
-  snapshot.bots = []
   resetBotItemsSeenForTest()
 })
 
@@ -67,18 +59,6 @@ describe('botHasNewNeedingYou', () => {
   it("treats an older host's items as to-dos: new until they're answered", () => {
     snapshot.othersLast = null
     expect(botHasNewNeedingYou(bot(1_000))).toBe(true)
-  })
-})
-
-describe('isBotNeedsYouShownNow', () => {
-  it('is false for a paused bot or an offline host, reading the bot as it is now', () => {
-    expect(isBotNeedsYouShownNow(bot())).toBe(true)
-    // A kept row's copy of the bot is from before it was paused.
-    snapshot.bots = [{ ...bot(), paused: true }]
-    expect(isBotNeedsYouShownNow(bot())).toBe(false)
-    snapshot.bots = []
-    snapshot.hostState = 'offline'
-    expect(isBotNeedsYouShownNow(bot())).toBe(false)
   })
 })
 

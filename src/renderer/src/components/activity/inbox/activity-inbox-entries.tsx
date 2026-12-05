@@ -1,6 +1,6 @@
 // One notification in the flat inbox, and how each kind draws: an agent (or a bot's own chat), a bot's item in
 // Needs you, or an access request. Every row has one shape: avatar, who, when, what, and where.
-import React, { useSyncExternalStore } from 'react'
+import React from 'react'
 import { CircleHelp, UserPlus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -10,10 +10,14 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { BotAvatar } from '@/components/bots/BotAvatar'
 import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
-import { botItemLastRead, botItemsLastRead } from '@/components/bots/items/use-bot-items'
+import {
+  botItemLastRead,
+  botItemsLastRead,
+  useBotItems
+} from '@/components/bots/items/use-bot-items'
 import { botItemForChat } from './activity-inbox-chat-item'
-import { isBotNeedsYouShownNow } from './activity-inbox'
-import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
+import { useNow } from '@/lib/window-activity/use-now'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import type { Bot } from '../../../../../shared/bot-types'
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/bot-items'
@@ -241,14 +245,12 @@ function ItemEntryRow({
   const t = useTranslate()
   const ask = item.question?.gist ?? item.waitingAsk
   // Kept only because it was opened, it left Needs you (answered, snoozed or moved on): not proof of an answer.
-  // A paused bot or an offline host drops its items too, though they may still wait: those keep the question.
-  // Subscribed, as the kept row's own props don't change when its host comes back or the bot resumes.
-  const shownNow = useSyncExternalStore(
-    subscribeToBotChanges,
-    () => !entry.gone || isBotNeedsYouShownNow(bot)
-  )
+  // Said only once a fresh read of the bot's items shows it; until then (a host reconnecting or offline) the
+  // row keeps its question. Only a kept row reads them.
+  const list = useBotItems(entry.gone ? bot : null)
+  const now = useNow(60_000, entry.gone === true)
   const status =
-    entry.gone && shownNow
+    entry.gone && botItemLeftNeedsYou(list, item.uid, now)
       ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
       : ask
         ? plainLine(ask)

@@ -178,18 +178,8 @@ export function subscribeToBotsAndSeen(listener: () => void): () => void {
 export type ActivityInboxBot = { bot: Bot; count: number }
 
 // A paused bot shows nothing on its own row either; an offline host's counts are stale.
-function botNeedsYouShown(bot: Bot): boolean {
-  return !bot.paused && readBotHostState(bot.hostId) === 'live'
-}
-
-/** Whether the bot (as it is now, not as a kept row saw it) shows its Needs you here. */
-export function isBotNeedsYouShownNow(bot: Bot): boolean {
-  const key = botRefKey(bot)
-  return botNeedsYouShown(readBots().find((current) => botRefKey(current) === key) ?? bot)
-}
-
 function botNeedsYou(bot: Bot): number {
-  if (!botNeedsYouShown(bot)) {
+  if (bot.paused || readBotHostState(bot.hostId) !== 'live') {
     return 0
   }
   return readBotItemsNeedingOwner(bot) ?? 0
