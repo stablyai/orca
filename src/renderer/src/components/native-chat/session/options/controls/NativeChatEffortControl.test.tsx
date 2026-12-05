@@ -40,9 +40,7 @@ function renderControl(descriptor: SessionOptionDescriptor, gone = false) {
     thumbHidden: slider
       .querySelector('[data-effort-thumb]')!
       .parentElement!.className.includes('invisible'),
-    fillHidden: (slider.firstElementChild!.firstElementChild as HTMLElement).className.includes(
-      'invisible'
-    )
+    fillHidden: slider.firstElementChild!.firstElementChild!.className.includes('invisible')
   }
 }
 

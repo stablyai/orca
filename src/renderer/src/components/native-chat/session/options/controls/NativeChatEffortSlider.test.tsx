@@ -130,8 +130,7 @@ it('paints only with theme tokens, so theme plugins recolor it', () => {
 
 const thumbOf = (slider: HTMLElement): HTMLElement =>
   slider.querySelector<HTMLElement>('[data-effort-thumb]')!.parentElement!
-const fillOf = (slider: HTMLElement): HTMLElement =>
-  slider.firstElementChild!.firstElementChild as HTMLElement
+const fillOf = (slider: HTMLElement): Element => slider.firstElementChild!.firstElementChild!
 const litStops = (slider: HTMLElement): string[] =>
   [...slider.querySelectorAll('[data-effort-stop][data-on]')].map((stop) =>
     stop.getAttribute('data-effort-stop')!
@@ -171,7 +170,7 @@ const TRACK_FOCUS_RING = [
   'group-focus-visible/effort:ring-1',
   'group-focus-visible/effort:ring-primary/65'
 ]
-const trackOf = (slider: HTMLElement): HTMLElement => slider.firstElementChild as HTMLElement
+const trackOf = (slider: HTMLElement): Element => slider.firstElementChild!
 
 it('moves the focus ring to the track while no thumb shows, and keeps it on the thumb otherwise', () => {
   for (const props of [
