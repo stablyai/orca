@@ -8,6 +8,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { pluginCommandUnavailableReason } from '@/components/plugins/page/plugin-contribution-action-availability'
+import { pluginPanelLauncherUnavailableReason } from '@/lib/plugins/panels/plugin-panel-launcher-availability'
+import { showPluginPanel } from '@/lib/plugins/panels/show-plugin-panel'
 import {
   usePluginStatusBarItems,
   type ActivePluginStatusBarItem
@@ -17,6 +19,10 @@ const ITEM_CLASS =
   'inline-flex items-center gap-1 rounded px-1 py-0.5 text-muted-foreground data-[pressable=true]:cursor-pointer data-[pressable=true]:hover:bg-accent/70 data-[pressable=true]:hover:text-foreground data-[tone=accent]:text-primary data-[tone=danger]:text-destructive data-[tone=success]:text-status-success data-[tone=warning]:text-status-warning-text'
 
 function runItemCommand(item: ActivePluginStatusBarItem): void {
+  if (item.panel) {
+    showPluginPanel(item.panel)
+    return
+  }
   if (!item.command) {
     return
   }
@@ -31,7 +37,7 @@ function PluginStatusBarItem({ item }: { item: ActivePluginStatusBarItem }): Rea
   // Why: palette and shortcuts skip workspace commands with no workspace; pressing must too.
   const unavailable = item.command
     ? pluginCommandUnavailableReason(item.command, activeWorktreeId, t)
-    : null
+    : pluginPanelLauncherUnavailableReason(item.panel, activeWorktreeId, t)
   const tooltip = unavailable ? `${item.tooltip} · ${unavailable}` : item.tooltip
   const content = (
     <>
@@ -42,7 +48,7 @@ function PluginStatusBarItem({ item }: { item: ActivePluginStatusBarItem }): Rea
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        {item.command ? (
+        {item.command || item.panel ? (
           <button
             type="button"
             className={ITEM_CLASS}

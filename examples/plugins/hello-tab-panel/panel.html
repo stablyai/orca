@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      /* The host injects Orca design tokens as CSS custom properties. */
+      body {
+        margin: 0;
+        padding: 24px;
+        font-family: system-ui, sans-serif;
+        font-size: 13px;
+        color: var(--orca-foreground, #ddd);
+        background: var(--orca-background, transparent);
+      }
+      h1 {
+        font-size: 16px;
+        margin: 0 0 8px;
+      }
+      .board {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 16px;
+      }
+      .column {
+        min-height: 160px;
+        padding: 12px;
+        border: 1px solid var(--orca-border, #555);
+        border-radius: 8px;
+        background: var(--orca-secondary, #2a2a2a);
+      }
+      .column h2 {
+        font-size: 12px;
+        margin: 0 0 8px;
+        color: var(--orca-muted-foreground, #999);
+      }
+      .status {
+        color: var(--orca-muted-foreground, #999);
+        white-space: pre-wrap;
+      }
+      code {
+        font-family: ui-monospace, monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Hello Board</h1>
+    <p>
+      This panel lives in a tab: its manifest sets <code>"placement": "tab"</code>, so it has the
+      width of the central area. Drag the tab, split it beside a terminal, close it and open it
+      again from the + menu or from the status bar item.
+    </p>
+    <p class="status" id="workspace"></p>
+    <div class="board">
+      <div class="column"><h2>To do</h2></div>
+      <div class="column"><h2>Doing</h2></div>
+      <div class="column"><h2>Done</h2></div>
+    </div>
+    <script>
+      'use strict'
+      // Orca injects a frozen window.orca before this script runs.
+      var workspaceEl = document.getElementById('workspace')
+
+      // `"scope": "workspace"`: Orca tells the panel which workspace its tab was opened in. The id
+      // never changes while the tab lives, even when another workspace is brought to the front.
+      orca.panel.ready.then(function (panel) {
+        workspaceEl.textContent = panel.workspaceId
+          ? 'This tab belongs to workspace ' + panel.workspaceId
+          : 'This tab was told no workspace.'
+      })
+    </script>
+  </body>
+</html>

@@ -827,6 +827,7 @@ function readHostMessage(payload) {
     colorScheme: "colorScheme" in payload ? payload.colorScheme : void 0,
     visible: "visible" in payload ? payload.visible : void 0,
     panelId: typeof panel === "object" && panel !== null && "id" in panel ? panel.id : void 0,
+    panelWorkspaceId: typeof panel === "object" && panel !== null && "workspaceId" in panel ? panel.workspaceId : void 0,
     plugin: "plugin" in payload ? payload.plugin : void 0,
     workspace: "workspace" in payload ? payload.workspace : void 0,
     memory: "memory" in payload ? payload.memory : void 0,
@@ -926,7 +927,7 @@ function createPanelContext(onRetain) {
     hydrate(payload) {
       const message = readHostMessage(payload);
       if (typeof message.panelId === "string") {
-        context.panel = { id: message.panelId };
+        context.panel = typeof message.panelWorkspaceId === "string" ? { id: message.panelId, workspaceId: message.panelWorkspaceId } : { id: message.panelId };
       }
       setVisibility(payload);
       for (const scope of ["plugin", "workspace", "memory"]) {

@@ -52,7 +52,7 @@ import { useTranslate } from '@/i18n/use-translate'
 
 // Why only values and `actions`: anything a tab draws must be a compared prop, or a skipped render shows it stale.
 type TabBarItemRowProps = {
-  item: TabBarItem
+  item: Exclude<TabBarItem, { type: 'plugin-panel' }>
   actions: TabBarItemActions
   worktreeId: string
   groupId: string

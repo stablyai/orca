@@ -154,6 +154,8 @@ declare module 'orca/testing' {
     locale?: string
     visible?: boolean
     panelId?: string
+    /** The workspace a panel with `"scope": "workspace"` is told (`ctx.panel.workspaceId`); none when absent. */
+    workspaceId?: string
     /** Values an earlier run persisted, by atom key; plain values are stored at version 1. */
     persisted?: { plugin?: Record<string, unknown>; workspace?: Record<string, unknown> }
   }

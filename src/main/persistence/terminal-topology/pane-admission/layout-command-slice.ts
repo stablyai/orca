@@ -95,6 +95,7 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
     case 'moveTabToWorkspace':
     case 'openBrowserPage':
     case 'openBrowserTab':
+    case 'openPluginPanelTab':
     case 'openRoomTab':
     case 'openSimulatorTab':
     case 'releasePaneTerminal':
