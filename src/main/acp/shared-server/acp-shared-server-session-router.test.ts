@@ -10,7 +10,7 @@ import {
   allocateAcpKeptTempFolder,
   keptTempExitObserved
 } from '../launch/acp-kept-temp-folders'
-import { AcpRelayTurns } from '../process/acp-relay-turns'
+import { AcpRelayTurns, acpRelayFloorsBySession } from '../process/acp-relay-turns'
 import { sendAcpTurnPrompt, type AcpInFlightTurn } from '../turns/acp-structured-turn-settlement'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
 import { AcpLeaseEventDispatcher } from './acp-shared-server-lease-state'
@@ -69,11 +69,13 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
 
   it('holds unclaimed notifications, requests, and settlements in order and drains them on claim', async () => {
     let seq = 10
+    const discarded: string[] = []
     const router = new AcpSharedServerSessionRouter()
     router.configureKeep({
       holdUnclaimed: (id) => id === 'sA',
       currentSeq: () => seq,
-      onNotification: () => {}
+      onNotification: () => {},
+      onDiscarded: (id) => discarded.push(id)
     })
     const events: string[] = []
     router.routeNotification('session/update', { sessionId: 'sA', n: 1 })
@@ -87,11 +89,10 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
     )
     seq = 12
     expect(router.enqueueSettlement('sA', () => events.push('settled:sA'))).toBe(true)
-    expect(router.unrouted.earliestSeq()).toBe(10)
 
     bindWithDispatcher(router, 'sA', events)
     expect(await reqPromise).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } })
-    expect(router.unrouted.earliestSeq()).toBeNull()
+    expect(discarded).toEqual([])
     expect(events).toEqual([
       'notify:session/update:{"sessionId":"sA","n":1}',
       'settled:sA',
@@ -156,11 +157,13 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
     vi.useFakeTimers()
     let seq = 5
     const changed = vi.fn()
+    const discarded: string[] = []
     const router = new AcpSharedServerSessionRouter(changed)
     router.configureKeep({
       holdUnclaimed: (id) => id === 'never-opened',
       currentSeq: () => seq,
-      onNotification: () => {}
+      onNotification: () => {},
+      onDiscarded: (id) => discarded.push(id)
     })
     router.enqueueSettlement('never-opened', () => {
       throw new Error('boom')
@@ -180,21 +183,22 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
         { id: 3, signal: new AbortController().signal }
       )
     ).catch((err: unknown) => err)
-    expect(router.unrouted.earliestSeq()).toBe(5)
 
     await vi.advanceTimersByTimeAsync(30_000)
     expect(await perm).toEqual({ outcome: { outcome: 'cancelled' } })
     expect(await unknown).toBeInstanceOf(Error)
-    expect(router.unrouted.earliestSeq()).toBeNull()
+    expect(discarded).toEqual(['never-opened'])
     expect(changed).toHaveBeenCalled()
   })
 
   it('evicts the oldest unclaimed session bucket past the 2000-frame cap and settles it', async () => {
+    const discarded: string[] = []
     const router = new AcpSharedServerSessionRouter()
     router.configureKeep({
       holdUnclaimed: () => true,
       currentSeq: () => 1,
-      onNotification: () => {}
+      onNotification: () => {},
+      onDiscarded: (id) => discarded.push(id)
     })
     const perm = Promise.resolve(
       router.routeRequest(
@@ -207,6 +211,63 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
       router.routeNotification('session/update', { sessionId: 'flood', i })
     }
     expect(await perm).toEqual({ outcome: { outcome: 'cancelled' } })
+    expect(discarded).toEqual(['oldest'])
+  })
+
+  it('holds the per-session relay floor at unclaimed A turn start across B TTL discard until A answer is read', async () => {
+    vi.useFakeTimers()
+    const floors = acpRelayFloorsBySession(false)
+    const lost: string[] = []
+    const router = new AcpSharedServerSessionRouter()
+    const unclaimed = new Set(['sA', 'sB'])
+    router.configureKeep({
+      holdUnclaimed: (id) => unclaimed.has(id),
+      currentSeq: () => undefined,
+      onNotification: () => {},
+      onDiscarded: (id) => {
+        unclaimed.delete(id)
+        lost.push(id)
+        floors.dropSession(id)
+      }
+    })
+    const promptA = Promise.withResolvers<string>()
+    const trackedA = floors.turnsFor('sA').track((onId) => {
+      onId(101)
+      return promptA.promise
+    }, true)
+    const floor = floors.ackFloor()
+    const chunk = (sessionId: string, text: string) =>
+      JSON.stringify({
+        method: 'session/update',
+        params: {
+          sessionId,
+          update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
+        }
+      })
+
+    // B's bucket starts at t=0; A's turn starts at seq 10 (t=5s) and stays unclaimed.
+    floor.observe(8, chunk('sB', 'b0'))
+    router.routeNotification('session/update', { sessionId: 'sB', seq: 8 })
+    await vi.advanceTimersByTimeAsync(5_000)
+    floor.observe(10, chunk('sA', 'a1'))
+    floor.observe(12, chunk('sB', 'b1'))
+    router.routeNotification('session/update', { sessionId: 'sB', seq: 12 })
+    expect(floor.floor(12)).toBe(10)
+
+    // TTL sweep discards B at t=30s; lose(B) fires, while relay floor holds at A's turn start (10).
+    await vi.advanceTimersByTimeAsync(25_000)
+    expect(lost).toEqual(['sB'])
+    expect(floor.floor(12)).toBe(10)
+    expect('earliestSeq' in router.unrouted).toBe(false)
+
+    // Reading A's answer settles A's adopted turn and releases the relay floor.
+    floor.observe(
+      14,
+      JSON.stringify({ jsonrpc: '2.0', id: 101, result: { stopReason: 'end_turn' } })
+    )
+    promptA.resolve('done')
+    await trackedA
+    expect(floor.floor(14)).toBeNull()
   })
 })
 

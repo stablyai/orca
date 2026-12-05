@@ -52,11 +52,16 @@ export class AcpSharedServerUnrouted {
   private count = 0
   private timer: ReturnType<typeof setTimeout> | null = null
   private deferred = false
+  private onDiscarded?: (sessionId: string) => void
 
   constructor(
     private readonly opensPending: () => boolean,
     private readonly onChanged?: () => void
   ) {}
+
+  setOnDiscarded(onDiscarded?: (sessionId: string) => void): void {
+    this.onDiscarded = onDiscarded
+  }
 
   hold(sessionId: string, frame: AcpUnroutedFrame): void {
     const bucket = this.buckets.get(sessionId) ?? { frames: [], since: Date.now() }
@@ -86,18 +91,6 @@ export class AcpSharedServerUnrouted {
     return bucket.frames
   }
 
-  earliestSeq(): number | null {
-    let min: number | null = null
-    for (const bucket of this.buckets.values()) {
-      for (const frame of bucket.frames) {
-        if (frame.seq !== undefined && (min === null || frame.seq < min)) {
-          min = frame.seq
-        }
-      }
-    }
-    return min
-  }
-
   clear(): void {
     if (this.timer) {
       clearTimeout(this.timer)
@@ -120,6 +113,7 @@ export class AcpSharedServerUnrouted {
 
   private discard(sessionId: string): void {
     this.take(sessionId).forEach(dropUnroutedFrame)
+    this.onDiscarded?.(sessionId)
   }
 
   private sweep(): void {
@@ -171,10 +165,12 @@ export class AcpSharedServerSessionRouter {
     holdUnclaimed: (sessionId: string) => boolean
     currentSeq: () => number | undefined
     onNotification: (params: unknown) => void
+    onDiscarded?: (sessionId: string) => void
   }): void {
     this.holdUnclaimed = hooks.holdUnclaimed
     this.currentSeq = hooks.currentSeq
     this.onNotification = hooks.onNotification
+    this.unrouted.setOnDiscarded(hooks.onDiscarded)
   }
 
   leaseFor = (sessionId: string): AcpSharedServerLease | undefined => this.sessions.get(sessionId)
