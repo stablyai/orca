@@ -106,25 +106,31 @@ describe('runGenerationRequest on Cursor CLIs', () => {
     expect(cli.calls).toHaveLength(1)
   })
 
-  it('names the workspace from the answer following the model-routing notice', async () => {
-    const result = await generateBranchName({
-      params: cursor,
-      context: { firstPrompt: 'Fix chat autonaming' },
-      target: {
-        kind: 'remote',
-        cwd: '/repo',
-        missingBinaryLocation: 'remote host',
-        execute: async () => ({
-          stdout: '> Auto routed to Claude Haiku 5.5\n\nfix-chat-autonaming\n',
-          stderr: '',
-          exitCode: 0,
-          timedOut: false
-        })
-      },
-      spawnAgent: () => {
-        throw new Error('remote targets never spawn locally')
-      }
-    })
-    expect(result).toMatchObject({ success: true, slug: 'fix-chat-autonaming' })
-  })
+  it.each([
+    ['Cursor', cursor],
+    ['custom Cursor wrapper', { agentId: 'custom', model: '', customAgentCommand: 'name-wrapper' }]
+  ] as const)(
+    '%s: names the workspace from the answer following the model-routing notice',
+    async (_, params) => {
+      const result = await generateBranchName({
+        params,
+        context: { firstPrompt: 'Fix chat autonaming' },
+        target: {
+          kind: 'remote',
+          cwd: '/repo',
+          missingBinaryLocation: 'remote host',
+          execute: async () => ({
+            stdout: '\r\n> Auto routed to Claude Haiku 5.5\r\n\r\nfix-chat-autonaming\r\n',
+            stderr: '',
+            exitCode: 0,
+            timedOut: false
+          })
+        },
+        spawnAgent: () => {
+          throw new Error('remote targets never spawn locally')
+        }
+      })
+      expect(result).toMatchObject({ success: true, slug: 'fix-chat-autonaming' })
+    }
+  )
 })
