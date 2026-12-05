@@ -10,6 +10,7 @@ import { createdReviewIsForeground } from '../../hosted-review/creation/created-
 
 export type ChecksPanelCreatedReviewInput = Pick<
   ChecksPanelControllerState,
+  | 'activeWorktree'
   | 'activeWorktreeId'
   | 'branch'
   | 'fetchHostedReviewForBranch'
@@ -32,6 +33,7 @@ export type ChecksPanelCreatedReviewInput = Pick<
 
 export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput) {
   const {
+    activeWorktree,
     activeWorktreeId,
     branch,
     fallbackGitHubPRNumber,
@@ -70,6 +72,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
         if (activeWorktreeId && result.provider !== 'unsupported') {
           await updateWorktreeMeta(activeWorktreeId, createdLink.worktree)
         }
+        const currentHeadOid = activeWorktree?.head ?? null
         const linkedReviewNumbers = {
           linkedGitHubPR: linkedPR,
           fallbackGitHubPR: fallbackGitHubPRNumber,
@@ -84,6 +87,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
             repoPath: repo.path,
             repoId: repo.id,
             branch,
+            currentHeadOid,
             ...linkedReviewNumbers
           })
           if (!panelShowsReview) {
@@ -104,6 +108,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
             repoPath: repo.path,
             repoId: repo.id,
             branch,
+            currentHeadOid,
             ...linkedReviewNumbers
           })
           return
@@ -114,6 +119,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       }
     },
     [
+      activeWorktree?.head,
       activeWorktreeId,
       branch,
       fallbackGitHubPRNumber,

@@ -202,6 +202,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
               repoId: repo.id,
               repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
               branch,
+              currentHeadOid: activeWorktree?.head ?? null,
               linkedGitHubPR: linkedPRNumber,
               userRefresh: true,
               linkedGitLabMR,
@@ -319,6 +320,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
       )
     },
     [
+      activeWorktree?.head,
       activeWorktreeId,
       branch,
       fetchHostedReviewForBranch,
