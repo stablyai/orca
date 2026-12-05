@@ -125,25 +125,41 @@ export function createPdfViewerSession({
     recorder?.record(evt?.location)
   }
 
-  let restored: ReturnType<typeof buildPdfScrollDestination> | null = null
+  type ScrollTarget = Parameters<InstanceType<typeof PdfJsViewer>['scrollPageIntoView']>[0]
+  // Why: pages after the first keep page 1's height until pagesloaded, so reapply this then.
+  let settleTarget: ScrollTarget | null = null
   let pendingPage: number | null = null
-  let userMoved = false
+  let heightsSettled = false
   let detachInputWatcher: (() => void) | null = null
   const markUserMoved = (): void => {
-    userMoved = true
+    settleTarget = null
     detachInputWatcher?.()
     recorder?.arm()
+  }
+  const scrollUntilSettled = (target: ScrollTarget): void => {
+    settleTarget = target
+    viewer.scrollPageIntoView(target)
+    if (!detachInputWatcher) {
+      const detach = watchUserScrollInput(container, markUserMoved)
+      detachInputWatcher = (): void => {
+        detachInputWatcher = null
+        detach()
+      }
+    }
   }
 
   const goToPage = (pageNumber: number): boolean => {
     if (cancelled || !Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > doc.numPages) {
       return false
     }
-    markUserMoved()
     if (pageNumber > viewer.pagesCount) {
+      // Why: pdf.js has no page views until pagesinit, which takes this over the saved position.
       pendingPage = pageNumber
-    } else {
+    } else if (heightsSettled) {
+      markUserMoved()
       viewer.scrollPageIntoView({ pageNumber })
+    } else {
+      scrollUntilSettled({ pageNumber })
     }
     return true
   }
@@ -160,7 +176,7 @@ export function createPdfViewerSession({
     if (pendingPage !== null) {
       const pageNumber = pendingPage
       pendingPage = null
-      viewer.scrollPageIntoView({ pageNumber })
+      scrollUntilSettled({ pageNumber })
       return
     }
     const cached = scrollCacheKey ? pdfViewPositionCache.get(scrollCacheKey) : undefined
@@ -169,14 +185,8 @@ export function createPdfViewerSession({
       recorder?.arm()
       return
     }
-    restored = buildPdfScrollDestination(clamped)
-    viewer.scrollPageIntoView(restored)
-    // Why: provisional restore events must not overwrite the cached position.
-    const detach = watchUserScrollInput(container, markUserMoved)
-    detachInputWatcher = (): void => {
-      detachInputWatcher = null
-      detach()
-    }
+    // Why: the recorder stays disarmed so provisional restore events keep the cached position.
+    scrollUntilSettled(buildPdfScrollDestination(clamped))
   }
 
   let visibilityObserver: ResizeObserver | null = null
@@ -197,7 +207,7 @@ export function createPdfViewerSession({
     visibilityObserver.observe(container)
   }
 
-  // Why: restore again with real page heights unless the reader already moved.
+  // Why: reapply the target with real page heights unless the reader already moved.
   const handlePagesLoaded = (): void => {
     // Why: a hidden viewer cannot restore; keep its recorder disarmed until visible.
     if (container.clientHeight === 0) {
@@ -205,14 +215,15 @@ export function createPdfViewerSession({
       return
     }
     disconnectVisibilityObserver()
-    const destination = restored
-    restored = null
+    const target = settleTarget
+    settleTarget = null
+    heightsSettled = true
     detachInputWatcher?.()
     if (cancelled) {
       return
     }
-    if (destination && !userMoved) {
-      viewer.scrollPageIntoView(destination)
+    if (target) {
+      viewer.scrollPageIntoView(target)
       // Why: recompute pdf.js's location so the next zoom preserves the intra-page offset.
       viewer.update()
     }
@@ -267,6 +278,7 @@ export function createPdfViewerSession({
     }
     cancelled = true
     pendingPage = null
+    settleTarget = null
     // Why: teardown events must not overwrite the reader's final position.
     detachInputWatcher?.()
     disconnectVisibilityObserver()
