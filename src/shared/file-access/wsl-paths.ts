@@ -66,7 +66,17 @@ export function toWindowsWslPath(linuxPath: string, distro: string): string {
 
 /** Keep a Linux path addressable through its distro, including drvfs mounts. */
 export function toWindowsWslUncPath(linuxPath: string, distro: string): string {
-  return `\\\\wsl.localhost\\${distro}${linuxPath === '/' ? '\\' : linuxPath.replace(/\//g, '\\')}`
+  return `\\\\wsl.localhost\\${distro}${linuxPath === '/' ? '\\' : toWindowsWslNameChars(linuxPath).replace(/\//g, '\\')}`
+}
+
+/**
+ * WSL shows Linux name characters a Windows path cannot hold as U+F000 plus the character, on 9p
+ * and drvfs alike. Without this, the file `a\b` would become the nested path `a` then `b`.
+ */
+function toWindowsWslNameChars(linuxPath: string): string {
+  return linuxPath.replace(/[\\:*?"<>|]/g, (char) =>
+    String.fromCharCode(0xf000 + char.charCodeAt(0))
+  )
 }
 
 /** Both UNC spellings of a WSL path: `\\\\wsl.localhost\\` and the older `\\\\wsl$\\`. */
@@ -146,7 +156,7 @@ export function toWindowsWslDrivePath(linuxPath: string): string | null {
   if (!match) {
     return null
   }
-  const tail = (match[2] ?? '').replace(/\//g, '\\')
+  const tail = toWindowsWslNameChars(match[2] ?? '').replace(/\//g, '\\')
   return `${match[1].toUpperCase()}:${tail || '\\'}`
 }
 
