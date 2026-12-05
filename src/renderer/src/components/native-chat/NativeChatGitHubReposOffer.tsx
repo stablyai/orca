@@ -39,15 +39,16 @@ export function NativeChatGitHubReposOffer({
 }): React.JSX.Element {
   const setup = useConnectorSetup(bot)
   const [saving, setSaving] = useState(false)
-  const choose = async (add: boolean) => {
+  const choose = (add: boolean) => {
     setSaving(true)
-    try {
-      await setBotGitHubRepos(bot, repos, add ? { add: true } : {})
-    } catch (error) {
-      toast.error(botErrorMessage(error))
-    } finally {
-      setSaving(false)
-    }
+    return setBotGitHubRepos(bot, repos, add ? { add: true } : {})
+      .then(
+        () => undefined,
+        (error: unknown) => {
+          toast.error(botErrorMessage(error))
+        }
+      )
+      .finally(() => setSaving(false))
   }
   return (
     <GitHubReposOfferCard

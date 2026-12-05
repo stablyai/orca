@@ -135,16 +135,13 @@ export function GitHubReposPicker({
       )
     }
   }
-  const save = async () => {
+  const save = () => {
     setSaving(true)
-    try {
-      await setBotGitHubRepos(bot, only ? picked : null)
-      onClose()
-    } catch (error) {
-      toast.error(botErrorMessage(error))
-    } finally {
-      setSaving(false)
-    }
+    return setBotGitHubRepos(bot, only ? picked : null)
+      .then(onClose, (error: unknown) => {
+        toast.error(botErrorMessage(error))
+      })
+      .finally(() => setSaving(false))
   }
   const tooMany = picked.length > BOT_MAX_GITHUB_REPOS
   return (
