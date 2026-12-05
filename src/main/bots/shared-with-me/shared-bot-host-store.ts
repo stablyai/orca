@@ -37,7 +37,7 @@ export type SharedBotHostStoreOptions = {
   account: () => string | null
   /** Whether legacy rows with no account may be claimed now (e.g. while team sharing is on). */
   canClaim?: () => boolean
-  /** Read-only mode (e.g. `orca serve`): claims legacy rows in memory only, never writing to disk. */
+  /** Claims legacy rows in memory only (no disk write on load/list, e.g. `orca serve`); explicit `put` still saves. */
   readOnly?: boolean
 }
 
@@ -261,7 +261,7 @@ export class SharedBotHostStore {
     const unread = this.kept.shares.filter((raw) => !matchesUnread(raw))
     const unreadGone = unread.length !== this.kept.shares.length
     this.kept = { ...this.kept, shares: unread }
-    if (!this.unreadable && unread.length === 0) {
+    if (unreadGone && !this.unreadable && unread.length === 0) {
       this.readWhole = true
     }
     if (unreadGone || this.entries.some(matchesEntry)) {
@@ -317,10 +317,8 @@ export class SharedBotHostStore {
 
   private write(entries: SharedBotHostEntry[]): void {
     // Memory follows only what the file keeps: an unsaved entry would pair with keys nothing keeps.
-    if (this.unreadable || this.readOnly) {
-      if (this.unreadable) {
-        console.warn('[shared-agents] not saving shared agents over a file this Orca cannot read')
-      }
+    if (this.unreadable) {
+      console.warn('[shared-agents] not saving shared agents over a file this Orca cannot read')
       return
     }
     this.entries = entries

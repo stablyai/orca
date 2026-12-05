@@ -151,10 +151,10 @@ export class SharedBotHosts {
       this.activeAccount = next
       if (next === null && previous !== null) {
         this.signingOutAccounts.add(previous)
+      } else if (next !== null) {
+        this.signingOutAccounts.delete(next)
       }
-      this.links.closeAll(
-        previous === null ? [] : this.store.list(previous).map((entry) => entry.environmentId)
-      )
+      this.links.closeAll(previous ? this.store.list(previous).map((e) => e.environmentId) : [])
       this.shares = null
       this.offerWaits.clear()
       this.held.reset()
@@ -194,8 +194,7 @@ export class SharedBotHosts {
 
   /** The kept shares, but for those the cloud's last answer no longer lists. */
   listed(): SharedBotHostEntry[] {
-    const shares = this.currentShares()
-    return this.store.list().filter((entry) => shares?.has(entry.shareId) ?? true)
+    return this.store.list().filter((entry) => this.currentShares()?.has(entry.shareId) ?? true)
   }
 
   /** Reads the account's shares, follows each one's pairing, and schedules the next read. One read
@@ -247,9 +246,7 @@ export class SharedBotHosts {
     if (shares && account !== null && this.deps.account() === account) {
       await this.links.advanceAll(this.store.list(), this.currentShares())
     }
-    if (this.deps.account() === account) {
-      this.offerWaits.settled(wait)
-    }
+    this.offerWaits.settled(this.deps.account() === account ? wait : undefined)
     this.publish()
     this.pace.settled(answer?.ok === true)
   }
@@ -301,10 +298,10 @@ export class SharedBotHosts {
 
   /** Applies the cloud's list: the kept shares it no longer lists are removed. */
   private applyMine(shares: readonly MineShare[], read: number, accountId: string): void {
-    this.shares =
-      this.deps.account() === accountId
-        ? new Map(shares.map((share) => [share.shareId, share]))
-        : null
+    const live = this.deps.account()
+    if (live === accountId || live === null) {
+      this.shares = live ? new Map(shares.map((share) => [share.shareId, share])) : null
+    }
     const closeLink = (shareId: string) =>
       this.links.closeOne(shareId, this.store.get(shareId, accountId)?.environmentId)
     applySharedBotMine({ store: this.store, held: this.held, closeLink, accountId }, shares, read)
@@ -314,9 +311,10 @@ export class SharedBotHosts {
   async accept(shareId: string): Promise<boolean> {
     await this.ready()
     this.syncAccount()
-    const ok =
-      Boolean(this.deps.account()) &&
+    const ok = Boolean(
+      this.deps.account() &&
       acceptSharedBotInStore(this.store, this.currentShares(), shareId, this.now())
+    )
     if (ok) {
       await this.refresh()
     }
@@ -327,9 +325,10 @@ export class SharedBotHosts {
   async decline(shareId: string): Promise<boolean> {
     await this.ready()
     this.syncAccount()
-    const ok =
-      Boolean(this.deps.account()) &&
+    const ok = Boolean(
+      this.deps.account() &&
       declineSharedBotInStore(this.store, this.currentShares(), shareId, this.now())
+    )
     if (ok) {
       this.publish()
       await this.deps.cloud()?.decline(shareId)

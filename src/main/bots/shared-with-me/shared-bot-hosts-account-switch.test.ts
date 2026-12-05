@@ -264,6 +264,56 @@ describe('received shares across in-place cloud account switches', () => {
     }
   })
 
+  it('keeps A’s rows and keys when A signs out and back in before an in-flight read lands', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'shared-bot-signout-return-'))
+    dirs.push(dir)
+    let account: string | null = 'acct-a'
+    let releaseInFlight: () => void = () => {}
+    let mineCalls = 0
+    const cloud: SharedBotsCloud = {
+      mine: async () => {
+        mineCalls += 1
+        if (mineCalls === 2) {
+          await new Promise<void>((resolve) => {
+            releaseInFlight = resolve
+          })
+        }
+        return account ? { ok: true, value: { v: 1, shares: [makeShare('share-a')] } } : SIGNED_OUT
+      },
+      accept: async () => ({ ok: true, value: { status: 'queued' } }),
+      decline: async () => ({ ok: true, value: { status: 'declined' } }),
+      hold: async () => ({ ok: true, value: { status: 'held' } })
+    }
+    const service = new SharedBotHosts({
+      userDataPath: dir,
+      account: () => account,
+      cloud: () => cloud,
+      publish: () => {},
+      now: () => 1_000
+    })
+
+    try {
+      await service.refresh()
+      const keyA = service.store.get('share-a')!.deviceKey
+
+      const inFlight = service.refresh()
+      await vi.waitFor(() => expect(mineCalls).toBe(2))
+      account = null
+      void service.refresh()
+      account = 'acct-a'
+      const afterReturn = service.refresh()
+      releaseInFlight()
+      await Promise.all([inFlight, afterReturn])
+      await service.flushed()
+
+      expect(service.store.get('share-a')?.deviceKey).toEqual(keyA)
+      expect(service.views().map((view) => view.shareId)).toEqual(['share-a'])
+    } finally {
+      service.stop()
+      await service.flushed()
+    }
+  })
+
   it('removes ownerless unread rows on an empty list or sign-out without touching another account’s unread rows', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'shared-bot-unread-ownerless-'))
     dirs.push(dir)
@@ -353,6 +403,11 @@ describe('old-format shared-bot-hosts.json migration', () => {
     ])
     await store.flushed()
     expect(readFileSync(join(dir, SHARED_BOT_HOSTS_FILENAME), 'utf8')).toBe(rawText)
+
+    // Explicit saves (e.g. relay.save updating refusedInvite/resume) still persist and read back.
+    store.put({ ...store.get('share-legacy')!, refusedInvite: 'spent-invite' })
+    expect(store.get('share-legacy')?.refusedInvite).toBe('spent-invite')
+    await store.flushed()
   })
   it('assigns legacy rows without accountId to the signed-in account on first load', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'shared-bot-migrate-signed-in-'))
