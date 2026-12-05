@@ -95,9 +95,9 @@ step needs you to think or act, for example "Explain the retry step in more deta
 option B". Do everything else (filtering, toggling, recalculating, stepping) in the page's own
 JavaScript, without a message.
 
-- Only call it from a click or key handler, once per click. Orca ignores calls that don't come
-  from a fresh user gesture, calls within 5 seconds of the last one, text over 4000 characters
-  and text starting with `/`.
+- Call it directly inside the click or key handler, once per click; not from a timer, an
+  animation frame or page load. Orca refuses calls that don't come from that press, calls within
+  5 seconds of the last one, text over 4000 characters and text starting with `/`.
 - Write the text as the user would say it, complete on its own: include what they picked or
   set ("Show the breakdown for Q3 2025 in EMEA"), not "this one".
 - It returns a promise; on refusal it rejects with an `Error` whose message says why. Show that
