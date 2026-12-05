@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AiReviewRange,
   AiReviewReviewer,
@@ -65,28 +65,27 @@ export function useMobileAiReview(
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
 
-  // Another workspace starts from nothing rather than showing the previous one's run.
-  const [shownWorktree, setShownWorktree] = useState(worktree)
-  if (shownWorktree !== worktree) {
-    setShownWorktree(worktree)
-    setRun(null)
-    setFindings([])
-    setReviewers(null)
-    setError(null)
+  // Another workspace starts from nothing rather than showing the previous one's run; a new
+  // connection drops the start the old one can no longer finish.
+  const [shown, setShown] = useState({ worktree, client })
+  if (shown.worktree !== worktree || shown.client !== client) {
+    setShown({ worktree, client })
+    if (shown.worktree !== worktree) {
+      setRun(null)
+      setFindings([])
+      setReviewers(null)
+      setError(null)
+    }
     setStarting(false)
   }
-  // Replies for another workspace or connection than the one shown now are dropped.
-  const currentWorktree = useRef(worktree)
-  const currentClient = useRef(client)
+  // Each workspace or connection gets a fresh identity. A reply lands only while its request's
+  // identity is current, so a return to an earlier workspace still drops its old replies.
+  const identity = useMemo(() => ({ worktree, client }), [client, worktree])
+  const currentIdentity = useRef(identity)
   useEffect(() => {
-    currentWorktree.current = worktree
-    currentClient.current = client
-  }, [client, worktree])
-  const owns = useCallback(
-    (requestClient: RpcClient): boolean =>
-      currentWorktree.current === worktree && currentClient.current === requestClient,
-    [worktree]
-  )
+    currentIdentity.current = identity
+  }, [identity])
+  const owner = useCallback(() => () => currentIdentity.current === identity, [identity])
 
   // Status frames each refresh the list; only the newest answer for this workspace may land.
   const findingsRequest = useRef(0)
@@ -95,16 +94,17 @@ export function useMobileAiReview(
       return
     }
     const request = ++findingsRequest.current
+    const owns = owner()
     // A failed refresh keeps the findings already shown.
     readFindings(client, worktree).then(
       (next) => {
-        if (request === findingsRequest.current && owns(client)) {
+        if (request === findingsRequest.current && owns()) {
           setFindings(next)
         }
       },
       () => {}
     )
-  }, [client, owns, worktree])
+  }, [client, owner, worktree])
 
   useEffect(() => {
     if (!client || !active) {
@@ -131,21 +131,22 @@ export function useMobileAiReview(
       return
     }
     setError(null)
+    const owns = owner()
     aiReviewReviewersRun
       .request(client, { worktree }, { timeoutMs: CALL_TIMEOUT_MS })
       .then((reply) => {
         const next = aiReviewReviewersRun.interpret(reply).reviewers
-        if (owns(client)) {
+        if (owns()) {
           setReviewers(next)
         }
       })
       .catch((caught: unknown) => {
-        if (owns(client)) {
+        if (owns()) {
           setError(failure(caught))
         }
       })
     refreshFindings()
-  }, [client, owns, refreshFindings, worktree])
+  }, [client, owner, refreshFindings, worktree])
 
   const start = useCallback(
     (reviewerIds: string[], range: AiReviewRange) => {
@@ -154,6 +155,7 @@ export function useMobileAiReview(
       }
       setStarting(true)
       setError(null)
+      const owns = owner()
       aiReviewStartRun
         .request(
           client,
@@ -162,37 +164,38 @@ export function useMobileAiReview(
         )
         .then((reply) => {
           const next = aiReviewStartRun.interpret(reply).run
-          if (owns(client)) {
+          if (owns()) {
             setRun(next)
           }
         })
         .catch((caught: unknown) => {
-          if (owns(client)) {
+          if (owns()) {
             setError(failure(caught))
           }
         })
         .finally(() => {
-          if (owns(client)) {
+          if (owns()) {
             setStarting(false)
           }
         })
     },
-    [client, owns, worktree]
+    [client, owner, worktree]
   )
 
   const cancel = useCallback(() => {
     if (!client || run?.state !== 'running') {
       return
     }
+    const owns = owner()
     aiReviewCancelRun
       .request(client, { worktree, runId: run.runId }, { timeoutMs: CALL_TIMEOUT_MS })
       .then((reply) => aiReviewCancelRun.interpret(reply))
       .catch((caught: unknown) => {
-        if (owns(client)) {
+        if (owns()) {
           setError(failure(caught))
         }
       })
-  }, [client, owns, run, worktree])
+  }, [client, owner, run, worktree])
 
   return {
     run,
