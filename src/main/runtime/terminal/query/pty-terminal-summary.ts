@@ -15,6 +15,7 @@ import type {
   RuntimeTerminalRead,
   RuntimeTerminalSummary
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { sizeField } from '../../../../shared/terminal/runtime/runtime-terminal-size-field'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import {
   isTerminalLeafId,
@@ -109,6 +110,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       writable: pty.connected,
       lastOutputAt: pty.lastOutputAt,
       preview: readTerminalTailPreview(pty),
+      ...sizeField(this.getTerminalSize(pty.ptyId)),
       ...(pty.lastExitCause ? { exitCause: pty.lastExitCause } : {}),
       ...this.terminalExecutionHostField(pty.ptyId, physicalWorkspaceOf(pty.worktreeId)),
       ...this.resolvePaneAgentIdentityField(
