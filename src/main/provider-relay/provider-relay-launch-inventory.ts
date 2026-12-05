@@ -22,6 +22,7 @@ import {
 } from './provider-relay-run-verdicts'
 export {
   beginProviderRelayRunAsk,
+  fenceOlderProviderRelayRunPlacements,
   forgetIdleProviderRelayRunVerdict,
   forgetProviderRelayRunVerdict,
   noteProviderRelayRunVerdict,

@@ -6,7 +6,11 @@ import {
 export { policyFor, type ProviderRelayOpenWork }
 import type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { RELAYED_CHILD_HANDED_OFF, type RelayedProviderChild } from './relayed-provider-child'
+import {
+  RELAYED_CHILD_DAEMON_DETACHED,
+  RELAYED_CHILD_HANDED_OFF,
+  type RelayedProviderChild
+} from './relayed-provider-child'
 import type { ProviderRelayCarriedWork } from './provider-relay-carried-work'
 import {
   rememberKeptProviderRelay,
@@ -58,10 +62,11 @@ export function track(
     }
   })
   if (providerRelayAgentShared(markers.agent)) {
-    noteSharedProviderRelayAttached(child.relayId, true)
-    const letGo = () => noteSharedProviderRelayAttached(child.relayId, false)
+    const owner = Symbol('shared-relay-attachment')
+    noteSharedProviderRelayAttached(child.relayId, true, owner)
+    const letGo = (): void => noteSharedProviderRelayAttached(child.relayId, false, owner)
     child.once('exit', letGo)
-    child.once(RELAYED_CHILD_HANDED_OFF, letGo)
+    child.once(RELAYED_CHILD_DAEMON_DETACHED, letGo)
   }
 }
 
@@ -166,11 +171,13 @@ function detachAttached(
   }
   attached.delete(chatKey)
   // Listed again, as a hand-back is: a reattach this quit abandons still finds its relay.
+  // Shared relays are keyed under `codex-pool:...` and looked up per chat, never by pool key.
   const relay = relayOf.get(child)
-  if (relay) {
+  if (relay && !providerRelayAgentShared(markers.agent)) {
     rememberKeptProviderRelay(chatKey, relay)
   }
-  // A failed detach request still hands the agent off: the closing stream detaches it daemon-side.
+  // A failed detach request still hands the agent off: the closing stream detaches it daemon-side,
+  // and live shared hand-backs rely on daemon-verified `attachedByCaller` on the next listing.
   // Read once the child reads no more lines, so the work covers all it handled.
   const work = () => (typeof open === 'function' ? open() : open)
   return child

@@ -21,8 +21,7 @@ import {
   keptProviderRelayAttachable,
   providerRelayAgentOpensEnded,
   noteProviderRelayReattachedFromLastRun,
-  keptProviderRelay,
-  type KeptProviderRelay
+  keptProviderRelay
 } from './provider-relay-launch-inventory'
 import { settleEndedKeptProviderRelay } from './provider-relay-ended-settlement'
 export { settleListedEndedProviderRelay } from './provider-relay-ended-settlement'
@@ -110,43 +109,12 @@ import {
 
 export type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
 
+import { attachSharedProviderRelay } from './provider-relay-shared-attach'
 import type { ProviderRelayLaunch, RelayedProviderProcess } from './provider-relay-launch'
 export type { ProviderRelayLaunch, RelayedProviderProcess }
 
 /** How long one chat's hand-back waits for its paused reader, apart from quit's shared deadline. */
 const KEEP_READER_WAIT_MS = 2_000
-
-/**
- * A shared agent kept from before this app started, attached once for every chat it serves from
- * its last acked line. One that can't be attached refuses the launch: it may still run, and a
- * direct spawn beside it would be a second writer on its chats' threads.
- */
-async function attachSharedRelay(
-  relay: KeptProviderRelay,
-  launch: ProviderRelayLaunch
-): Promise<RelayedProviderProcess> {
-  const { channel, info } = relay
-  if (
-    !keptProviderRelayAttachable(info, relay.reportsOutputEnded) ||
-    !(await connectedRelayClient(channel.client))
-  ) {
-    throw new KeptProviderRelayUnreachableError(launch.chatKey)
-  }
-  const child = relayedChild(channel, info.relayId, info.pid, launch, launch.passWhileHeld)
-  const attach = await child.start(info.ackedSeq).catch(() => null)
-  if (!attach || attach.exit !== null) {
-    channel.release(info.relayId)
-    if (attach) {
-      void channel.detach(info.relayId).catch(() => {})
-    }
-    throw new KeptProviderRelayUnreachableError(launch.chatKey)
-  }
-  relayOf.set(child, relay)
-  reattachedChildren.add(child)
-  carriedFor.get(child)?.take(child.attachResult?.openWork)
-  track(launch.chatKey, child, launch.markers)
-  return { managed: relayedManagedProcess(child), child, reattached: true }
-}
 
 function relayedChild(
   channel: ProviderRelayChannel,
@@ -244,7 +212,7 @@ export async function launchRelayedProviderProcess(
   // An agent spawned for this chat whose first attach failed may still run: none starts beside it.
   await settleUnattachedProviderRelaySpawn(relay.chatKey)
   if (relay.attach) {
-    return attachSharedRelay(relay.attach, relay)
+    return attachSharedProviderRelay(relay.attach, relay, relayedChild)
   }
   const front = launchProviderRelayFrontPin(relay, launch.env)
   // An agent given a front runs under its daemon start or not at all (the next send goes app-bound).
