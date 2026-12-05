@@ -80,6 +80,27 @@ export async function withWorkspaceCleanupTimeout<T>(
   }
 }
 
+/** Filesystem reads cannot be cancelled, so after a timeout stop queueing more only while one is still
+ *  pending: a hung mount stays latched, a slow but live one (a loaded machine) resumes. */
+export type WorkspaceCleanupStallLatch = {
+  isStalled: () => boolean
+  holdUntilSettled: (pendingRead: Promise<unknown>) => void
+}
+
+export function createWorkspaceCleanupStallLatch(): WorkspaceCleanupStallLatch {
+  let pendingReads = 0
+  const release = (): void => {
+    pendingReads -= 1
+  }
+  return {
+    isStalled: () => pendingReads > 0,
+    holdUntilSettled: (pendingRead) => {
+      pendingReads += 1
+      void pendingRead.then(release, release)
+    }
+  }
+}
+
 export function toWorkspaceCleanupErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }

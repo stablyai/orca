@@ -1,48 +1,44 @@
 import { createHash } from 'node:crypto'
-import { readFile, stat } from 'node:fs/promises'
-import path from 'node:path'
-import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
-import {
-  readWorkspaceReviewPR,
-  type PRCacheView
-} from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { Worktree } from '../../../shared/worktree/types'
 import { isWorkspaceCleanupHeadLanded } from '../../../shared/workspace-cleanup/workspace-cleanup'
-import { readLocalWorktreeGitDir } from './workspace-cleanup-activity'
+import { startSpan } from '../../observability/tracer'
 import type {
   WorkspaceCleanupGitEvidenceHalves,
   WorkspaceCleanupGitEvidenceParts,
   WorkspaceCleanupLocalGitEvidence
 } from './workspace-cleanup-git-evidence'
 import {
-  resolveWorkspaceCleanupBaseOid,
-  type WorkspaceCleanupRepoRefs
-} from './workspace-cleanup-merge-evidence'
+  createWorkspaceCleanupEvidenceKeyReader,
+  type WorkspaceCleanupEvidenceKeys
+} from './workspace-cleanup-git-evidence-keys'
+import {
+  readWorkspaceCleanupGitEvidenceSnapshot,
+  writeWorkspaceCleanupGitEvidenceSnapshot,
+  type WorkspaceCleanupGitEvidenceEntry as Entry
+} from './workspace-cleanup-git-evidence-snapshot'
+import type { WorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
 import {
   WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
   WorkspaceCleanupScanCancelledError,
+  createWorkspaceCleanupStallLatch,
   withWorkspaceCleanupTimeout
 } from './workspace-cleanup-scan-primitives'
 
-const DAY_MS = 24 * 60 * 60 * 1000
+const HOUR_MS = 60 * 60 * 1000
+const DAY_MS = 24 * HOUR_MS
 // Stagger the daily re-read across runs instead of one long pass.
-const MAX_AGE_JITTER_MS = 6 * 60 * 60 * 1000
+const MAX_AGE_JITTER_MS = 6 * HOUR_MS
+// The base moves on nearly every fetch; an unlanded row re-proves landing every few hours, not every run.
+const DRIFT_REREAD_MS = 6 * HOUR_MS
+const DRIFT_REREAD_JITTER_MS = 2 * HOUR_MS
 
-type EvidenceKeys = {
-  /** Checkout, HEAD, activity, index and its own remote-tracking refs: what status and ls-files see. */
-  local: string
-  /** Cached review and coordinator branch name. */
-  review: string
-  /** Base, coordinator and all remote refs; they move on every fetch. */
-  drift: string
-}
-
-type Entry = WorkspaceCleanupGitEvidenceHalves & { keys: EvidenceKeys; landed: boolean }
-
-type RemoteRefs = { hash: string; oidsByBranch: Map<string, string[]> }
+type LocalMiss = 'no_keys' | 'no_entry' | 'changed' | 'expired'
+type RefsOutcome = 'same' | 'landed' | 'recent' | 'review' | 'drift' | 'local'
+const REUSABLE_REFS: ReadonlySet<RefsOutcome> = new Set(['same', 'landed', 'recent'])
+type ReuseCounts = Map<string, number>
 
 export type WorkspaceCleanupRepoEvidenceReuse = {
   read: (
@@ -50,8 +46,8 @@ export type WorkspaceCleanupRepoEvidenceReuse = {
     coordinatorBranch: string | null | undefined,
     parts: WorkspaceCleanupGitEvidenceParts
   ) => Promise<WorkspaceCleanupGitEvidenceHalves | null>
-  /** The checkout's filesystem stopped answering: read the repo's remaining rows fresh. */
-  markFilesystemStalled: () => void
+  /** The checkout's filesystem stopped answering: read the repo's rows fresh until `pendingRead` settles. */
+  markFilesystemStalled: (pendingRead: Promise<unknown>) => void
 }
 
 export type WorkspaceCleanupGitEvidencePass = {
@@ -68,13 +64,41 @@ export type WorkspaceCleanupGitEvidencePass = {
 /** Runner-only memo of kept rows' Git evidence; manual scans and removal rechecks never read it. */
 export class WorkspaceCleanupGitEvidenceReuse {
   private entries = new Map<string, Entry>()
+  private restored: Promise<void> | null = null
 
-  beginPass(options: { reuse: boolean; now: number }): WorkspaceCleanupGitEvidencePass {
+  /** `snapshotDirectory` persists kept rows so a restart need not re-read every workspace. */
+  constructor(private readonly snapshotDirectory?: string) {}
+
+  /** The first pass restores the last saved one; a missing or unreadable file restores nothing. */
+  async beginPass(options: {
+    reuse: boolean
+    now: number
+  }): Promise<WorkspaceCleanupGitEvidencePass> {
+    const directory = this.snapshotDirectory
+    this.restored ??= directory
+      ? readWorkspaceCleanupGitEvidenceSnapshot(directory).then(
+          (entries) => {
+            this.entries = entries
+          },
+          (error) => console.warn('[workspace-cleanup] Could not read saved Git evidence', error)
+        )
+      : Promise.resolve()
+    await this.restored
     const prior = options.reuse ? this.entries : new Map<string, Entry>()
     const next = new Map<string, Entry>()
+    const counts: ReuseCounts = new Map()
     return {
       forRepo: (repo, prCache, repoRefs, signal) =>
-        repoEvidenceReuse({ repo, prCache, repoRefs, signal, prior, next, now: options.now }),
+        repoEvidenceReuse({
+          repo,
+          prCache,
+          repoRefs,
+          signal,
+          prior,
+          next,
+          counts,
+          now: options.now
+        }),
       commit: (keptWorktreeIds) => {
         const kept = new Map<string, Entry>()
         for (const id of keptWorktreeIds) {
@@ -84,6 +108,12 @@ export class WorkspaceCleanupGitEvidenceReuse {
           }
         }
         this.entries = kept
+        recordReuseCounts(counts, { reuse: options.reuse, prior: prior.size, kept: kept.size })
+        if (this.snapshotDirectory) {
+          writeWorkspaceCleanupGitEvidenceSnapshot(this.snapshotDirectory, kept).catch((error) =>
+            console.warn('[workspace-cleanup] Could not save Git evidence', error)
+          )
+        }
       }
     }
   }
@@ -96,61 +126,28 @@ function repoEvidenceReuse(args: {
   signal?: AbortSignal
   prior: ReadonlyMap<string, Entry>
   next: Map<string, Entry>
+  counts: ReuseCounts
   now: number
 }): WorkspaceCleanupRepoEvidenceReuse {
-  const { repo, prCache, repoRefs, signal, prior, next, now } = args
-  let remoteRefs: Promise<RemoteRefs | null> | undefined
-  const readKeys = async (
-    worktree: Worktree,
-    coordinatorBranch: string | null | undefined
-  ): Promise<EvidenceKeys | null> => {
-    const [indexMtime, remotes] = await Promise.all([
-      readWorktreeIndexMtime(worktree.path),
-      (remoteRefs ??= readRemoteRefs(repo.path, signal))
-    ])
-    if (indexMtime === null || remotes === null) {
-      return null
-    }
-    const [baseOid, coordinatorOid] = await Promise.all([
-      resolveWorkspaceCleanupBaseOid(worktree, repo, repoRefs),
-      coordinatorBranch ? repoRefs.commitOid(`refs/heads/${coordinatorBranch}`) : null
-    ])
-    const review = readWorkspaceReviewPR(worktree, repo, prCache)
-    const branchName = worktree.branch.replace(/^refs\/heads\//, '')
-    return {
-      local: JSON.stringify([
-        worktree.path,
-        repo.path,
-        worktree.branch,
-        worktree.head,
-        worktree.lastActivityAt,
-        indexMtime,
-        // orca.yaml shared directories are not keyed; a change there only delays a cleanup.
-        repo.symlinkPaths ?? [],
-        // Status reads upstream ahead/behind, and the upstream is usually the same-named remote branch.
-        remotes.oidsByBranch.get(branchName) ?? []
-      ]),
-      review: JSON.stringify([
-        coordinatorBranch ?? null,
-        review
-          ? [review.number, review.state, review.headSha, review.confirmedContainedHeadOid]
-          : null
-      ]),
-      drift: JSON.stringify([baseOid, coordinatorOid, remotes.hash])
-    }
-  }
-  // The index read cannot cancel: after one timeout, stop queueing more on a hung mount.
-  let filesystemStalled = false
+  const { repo, signal, prior, next, counts, now } = args
+  const readKeys = createWorkspaceCleanupEvidenceKeyReader(
+    repo,
+    args.prCache,
+    args.repoRefs,
+    signal
+  )
+  const stall = createWorkspaceCleanupStallLatch()
   const readKeysWithinDeadline = async (
     worktree: Worktree,
     coordinatorBranch: string | null | undefined
-  ): Promise<EvidenceKeys | null> => {
-    if (filesystemStalled) {
+  ): Promise<WorkspaceCleanupEvidenceKeys | null> => {
+    if (stall.isStalled()) {
       return null
     }
+    const read = readKeys(worktree, coordinatorBranch).catch(() => null)
     try {
       return await withWorkspaceCleanupTimeout(
-        () => readKeys(worktree, coordinatorBranch).catch(() => null),
+        () => read,
         WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
         'Timed out reading the cleanup evidence fingerprint.',
         signal
@@ -159,33 +156,39 @@ function repoEvidenceReuse(args: {
       if (error instanceof WorkspaceCleanupScanCancelledError) {
         throw error
       }
-      filesystemStalled = true
+      stall.holdUntilSettled(read)
       console.warn('Workspace cleanup evidence fingerprint timed out', repo.id)
       return null
     }
   }
+  const count = (key: string): void => {
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
   return {
-    markFilesystemStalled: () => {
-      filesystemStalled = true
-    },
+    markFilesystemStalled: stall.holdUntilSettled,
     read: async (worktree, coordinatorBranch, parts) => {
       const keys = await readKeysWithinDeadline(worktree, coordinatorBranch)
       const entry = keys ? prior.get(worktree.id) : undefined
-      const localReused = Boolean(
-        keys && entry && entry.keys.local === keys.local && isFresh(entry, worktree.id, now)
-      )
-      const local = localReused && entry ? entry.local : await parts.readLocal()
+      const localMiss = localMissOf(keys, entry, worktree.id, now)
+      count(localMiss ? `local.miss.${localMiss}` : 'local.hit')
+      const reusable = !localMiss && keys && entry ? { keys, entry } : null
+      const local = reusable ? reusable.entry.local : await parts.readLocal()
       if (!local) {
         return null
       }
-      const refs =
-        localReused && entry && keys && refsReusable(entry, keys)
-          ? entry.refs
-          : await parts.readRefs(local)
+      const refsOutcome = reusable
+        ? refsOutcomeOf(reusable.entry, reusable.keys, worktree.id, now)
+        : 'local'
+      count(`refs.${REUSABLE_REFS.has(refsOutcome) ? 'hit' : 'miss'}.${refsOutcome}`)
+      const reusedRefs = reusable && REUSABLE_REFS.has(refsOutcome) ? reusable.entry : null
+      const refs = reusedRefs ? reusedRefs.refs : await parts.readRefs(local)
       if (keys) {
         next.set(worktree.id, {
-          keys,
+          // Reused ref reads keep the base they were proved against, so a later run still sees it moved.
+          keys: reusedRefs ? { ...keys, drift: reusedRefs.keys.drift } : keys,
           landed: isWorkspaceCleanupHeadLanded(refs.merge),
+          // The pass start, never later than the read, so the re-read comes due early rather than late.
+          refsCheckedAt: reusedRefs ? reusedRefs.refsCheckedAt : now,
           local: compactLocalEvidence(local),
           refs
         })
@@ -195,23 +198,77 @@ function repoEvidenceReuse(args: {
   }
 }
 
-function isFresh(entry: Entry, worktreeId: string, now: number): boolean {
-  const age = now - entry.local.checkedAt
-  // A clock set back would otherwise stretch the entry's life.
-  return age >= 0 && age < maxReuseAgeMs(worktreeId)
+function localMissOf(
+  keys: WorkspaceCleanupEvidenceKeys | null,
+  entry: Entry | undefined,
+  worktreeId: string,
+  now: number
+): LocalMiss | null {
+  if (!keys) {
+    return 'no_keys'
+  }
+  if (!entry) {
+    return 'no_entry'
+  }
+  if (entry.keys.local !== keys.local) {
+    return 'changed'
+  }
+  return isWithinAge(
+    entry.local.checkedAt,
+    now,
+    jitteredAgeMs(worktreeId, DAY_MS, MAX_AGE_JITTER_MS)
+  )
+    ? null
+    : 'expired'
 }
 
-function refsReusable(entry: Entry, keys: EvidenceKeys): boolean {
+function refsOutcomeOf(
+  entry: Entry,
+  keys: WorkspaceCleanupEvidenceKeys,
+  worktreeId: string,
+  now: number
+): RefsOutcome {
   if (entry.keys.review !== keys.review) {
-    return false
+    return 'review'
+  }
+  if (entry.keys.drift === keys.drift) {
+    return 'same'
   }
   // A base that moves forward can land work but never unland it; removal re-reads anyway.
-  return entry.landed || entry.keys.drift === keys.drift
+  if (entry.landed) {
+    return 'landed'
+  }
+  // Re-proving an unlanded HEAD on every fetch only finds new landings sooner; a merged review or
+  // coordinator merge still changes the review key at once, and removal re-reads anyway.
+  const maxAgeMs = jitteredAgeMs(worktreeId, DRIFT_REREAD_MS, DRIFT_REREAD_JITTER_MS)
+  return isWithinAge(entry.refsCheckedAt, now, maxAgeMs) ? 'recent' : 'drift'
 }
 
-function maxReuseAgeMs(worktreeId: string): number {
+function isWithinAge(checkedAt: number, now: number, maxAgeMs: number): boolean {
+  const age = now - checkedAt
+  // A clock set back would otherwise stretch the entry's life.
+  return age >= 0 && age < maxAgeMs
+}
+
+function jitteredAgeMs(worktreeId: string, maxAgeMs: number, jitterMs: number): number {
   const bucket = createHash('sha1').update(worktreeId).digest().readUInt32BE(0)
-  return DAY_MS - (bucket % MAX_AGE_JITTER_MS)
+  return maxAgeMs - (bucket % jitterMs)
+}
+
+/** One span per committed pass, so traces show the hit rate and why rows were read fresh. */
+function recordReuseCounts(
+  counts: ReuseCounts,
+  pass: { reuse: boolean; prior: number; kept: number }
+): void {
+  const attributes: Record<string, unknown> = {
+    'evidence_reuse.enabled': pass.reuse,
+    'evidence_reuse.prior_rows': pass.prior,
+    'evidence_reuse.kept_rows': pass.kept
+  }
+  for (const [key, value] of counts) {
+    attributes[`evidence_reuse.${key}`] = value
+  }
+  startSpan('workspaceCleanup.evidenceReuse', { attributes }).end()
 }
 
 // Run rows need only the count and samples; removal re-reads the full list.
@@ -223,49 +280,4 @@ function compactLocalEvidence(
   }
   const { paths: _paths, ...summary } = local.atRiskLocalFiles
   return { ...local, atRiskLocalFiles: summary }
-}
-
-/** Git rewrites the index on add, commit, stash, reset and checkout, which can clear a protection. */
-async function readWorktreeIndexMtime(worktreePath: string): Promise<number | null> {
-  const gitPath = path.join(worktreePath, '.git')
-  const gitDir =
-    (await readLocalWorktreeGitDir(worktreePath, gitPath, (file) => readFile(file, 'utf8'))) ??
-    gitPath
-  try {
-    return (await stat(path.join(gitDir, 'index'))).mtimeMs
-  } catch {
-    return null
-  }
-}
-
-async function readRemoteRefs(
-  repoPath: string,
-  signal: AbortSignal | undefined
-): Promise<RemoteRefs | null> {
-  try {
-    const { stdout } = await withWorkspaceCleanupTimeout(
-      (signal) =>
-        gitExecFileAsync(['for-each-ref', '--format=%(objectname) %(refname)', 'refs/remotes'], {
-          cwd: repoPath,
-          env: offlineGitEnv(),
-          signal
-        }),
-      WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
-      'Timed out listing remote refs.',
-      signal
-    )
-    const oidsByBranch = new Map<string, string[]>()
-    for (const line of stdout.split('\n')) {
-      // A slash in a remote name hides its refs here, which can only delay a cleanup.
-      const match = /^(\S+) refs\/remotes\/[^/]+\/(.+)$/.exec(line)
-      if (match) {
-        const oids = oidsByBranch.get(match[2]) ?? []
-        oids.push(match[1])
-        oidsByBranch.set(match[2], oids)
-      }
-    }
-    return { hash: createHash('sha1').update(stdout).digest('hex'), oidsByBranch }
-  } catch {
-    return null
-  }
 }

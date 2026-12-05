@@ -54,7 +54,7 @@ const RUNNER_GIT_CAUSE = { family: 'cleanup', reason: 'cleanup-runner', cache: '
 export type WorkspaceCleanupRunnerDeps = {
   runtime: OrcaRuntimeService
   store: RuntimeStore
-  /** Profile storage directory: the run history and space-analysis sidecars live here. */
+  /** Profile storage directory: the run history, Git evidence and space-analysis sidecars live here. */
   historyDirectory: string
 }
 
@@ -73,12 +73,13 @@ export class WorkspaceCleanupRunner {
   private chatHistoryParts: ReadonlySet<string> = new Set()
   private unsubscribe: (() => void) | null = null
   private readonly abort = new AbortController()
-  private readonly evidenceReuse = new WorkspaceCleanupGitEvidenceReuse()
+  private readonly evidence: WorkspaceCleanupGitEvidenceReuse
 
   private readonly chatHistory: ChatHistorySweepSchedule
 
   constructor(deps: WorkspaceCleanupRunnerDeps) {
     this.deps = deps
+    this.evidence = new WorkspaceCleanupGitEvidenceReuse(deps.historyDirectory)
     this.chatHistory = new ChatHistorySweepSchedule(deps.store, this.abort.signal)
   }
 
@@ -270,7 +271,7 @@ export class WorkspaceCleanupRunner {
     let error: string | undefined
     const passAutomationIndex = createPassBotAutomationIndex(this.deps.store, this.deps.runtime)
     try {
-      const pass = this.evidenceReuse.beginPass({ reuse: reusesEvidence(trigger), now: startedAt })
+      const pass = await this.evidence.beginPass({ reuse: reusesEvidence(trigger), now: startedAt })
       // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
       const decided =
         this.enabledRules.size > 0
