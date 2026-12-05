@@ -35,16 +35,19 @@ export async function readConnectionPages<T>(
   {
     pageSize = LINEAR_ISSUE_API_PAGE_SIZE_MAX,
     deadline = Number.POSITIVE_INFINITY,
+    after: startAfter,
     beforeNextPage
   }: {
     pageSize?: number
     deadline?: number
+    /** Continue after a page the caller already read. */
+    after?: string
     // Runs between pages (e.g. requeueing for a request slot); the deadline is rechecked after it.
     beforeNextPage?: () => Promise<void>
   } = {}
 ): Promise<{ nodes: T[]; hasMore: boolean }> {
   const nodes: T[] = []
-  let after: string | undefined
+  let after = startAfter
   let hasMore = false
 
   while (nodes.length < limit) {
