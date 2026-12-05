@@ -66,6 +66,16 @@ export function orcaUiMergeEdits<Edit extends OrcaUiSavedState>(
     : later
 }
 
+function cloneJson(value: OrcaUiJson): OrcaUiJson {
+  if (Array.isArray(value)) {
+    return value.map(cloneJson)
+  }
+  // fromEntries defines own keys, so a "__proto__" key stays data.
+  return isOrcaUiObject(value)
+    ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, cloneJson(item)]))
+    : value
+}
+
 /** The surface's data with the person's edits written over it. */
 function orcaUiWithPatches(
   dataModel: OrcaUiObject,
@@ -84,12 +94,7 @@ function orcaUiWithPatches(
     const segments = orcaUiPointerSegments(pointer)
     if (segments && segments.length > 0) {
       // A copy, so a later pointer into this value writes the view, never the saved edit.
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a JSON round-trip of JSON is JSON.
-      const copy =
-        typeof value === 'object' && value !== null
-          ? (JSON.parse(JSON.stringify(value)) as OrcaUiJson)
-          : value
-      orcaUiWriteInPlace(next, segments, copy)
+      orcaUiWriteInPlace(next, segments, cloneJson(value))
     }
   }
   return next
