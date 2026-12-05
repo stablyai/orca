@@ -33,6 +33,7 @@ const BLOCKED_SCREENS: Record<RuntimeTerminalWaitBlockedReason, string> = {
   'agent-approval-prompt': 'an approval prompt',
   'agent-sign-in-prompt': 'a sign-in screen',
   'agent-startup-menu-prompt': 'a startup menu',
+  'agent-code-mode-opt-in': 'a Code Mode opt-in prompt',
   'agent-unexpected-composer-text': 'unexpected text in its composer'
 }
 
