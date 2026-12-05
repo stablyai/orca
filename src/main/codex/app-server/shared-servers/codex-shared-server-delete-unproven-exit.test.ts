@@ -27,6 +27,7 @@ import {
   relayed as relayedPlacement
 } from '../../../native-chat/agent-session-wire/host/testing/provider-relay-kept-run.test-fixture'
 import { BOT_TOOLS_TOKEN_ENV } from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import * as leaseProcessScan from './codex-shared-lease-process-scan'
 import { CodexSharedServer } from './codex-shared-server'
 import { CodexSharedServerLease } from './codex-shared-server-lease'
 import { codexPooledRunFromRecord, type CodexPooledRun } from './codex-shared-server-kept-runs'
@@ -700,12 +701,18 @@ it.skipIf(process.platform === 'win32')(
 it.skipIf(process.platform === 'win32')(
   'a shared relay keeps running while delete requires and cleans up proof for this chat’s own workload',
   async () => {
+    const scan = vi.spyOn(leaseProcessScan, 'scanCodexLeaseProcesses').mockResolvedValue({
+      bounded: true,
+      unreadable: [],
+      tagged: () => []
+    })
     const kept = await keptChatOnPool(RUN, RUN, sharedCodexServerPool())
     const shared = { agent: CODEX_SHARED_RELAY_AGENT, attached: true }
     const close = listKeptRelay(kept, RUN.relayId, DAEMON.instance, shared)
     expect(await stopListedDedicatedProviderRelay(SESSION)).toBe(false)
     expect(keptProviderRelay(SESSION)).toBeDefined()
     expect(await kept.remove()).toBe(true)
+    expect(scan).toHaveBeenCalledTimes(process.platform === 'linux' ? 1 : 0)
 
     const record = kept.store.getRecord(SESSION)!
     const recorded = providerRelayPlacedRunOf(SESSION)!.placement
