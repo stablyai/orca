@@ -1,6 +1,5 @@
+// Draft bot proposal from a template or `orca bot create --offer` card before `bots.create` runs.
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-// A new bot, proposed before it exists: by a template or by a bot's
-// `orca bot create --offer` card. The prefilled New bot dialog edits one, and bots.create makes it.
 import * as z from 'zod'
 import type {
   AgentJournalItemBody,
@@ -8,7 +7,7 @@ import type {
 } from '../agent-session/journal/agent-session-journal-types'
 import type { BotCreateParams } from '../rpc-contract/bots-params'
 import { isBotMascotId, mascotAvatar } from '../bot-avatar'
-import { BOT_AGENTS, type Bot, type BotAgent, BotNameSchema } from '../bot-types'
+import { BOT_AGENTS, type Bot, type BotAgent, type BotHomeMode, BotNameSchema } from '../bot-types'
 import { tuiAgentDisplayName } from '../agent-launch/catalog/tui-agent-display-names'
 import {
   BOT_CONNECTOR_NAMES,
@@ -120,8 +119,10 @@ export type ProposalCreateTarget = {
   skills?: readonly string[]
   /** The template's name as this client shows it, when it proposed the bot's name in that language. */
   templateNameShown?: string
-  /** From a bot's card: that card. */
   fromOffer?: BotCreateParams['fromOffer']
+  homeMode?: BotHomeMode
+  launch?: BotCreateParams['launch']
+  permissionMode?: BotCreateParams['permissionMode']
 }
 
 /** The one bots.create request every proposal makes. An older host gets the seed only, and a templateId
@@ -138,6 +139,9 @@ export function proposalCreateParams(
   return {
     name: proposal.name.trim(),
     agent,
+    ...(target.homeMode ? { homeMode: target.homeMode } : {}),
+    ...(target.launch ? { launch: target.launch } : {}),
+    ...(target.permissionMode ? { permissionMode: target.permissionMode } : {}),
     ...(proposal.mascot && isBotMascotId(proposal.mascot)
       ? { avatar: mascotAvatar(proposal.mascot) }
       : {}),
@@ -201,8 +205,6 @@ export function proposalSoul(name: string, seed: BotProposalSeed): string {
     `## Never\n\n${READ_ONLY_START}`
   ].join('\n\n')}\n`
 }
-
-// ---- The card a bot shows with `orca bot create --offer` ----
 
 export const BOT_CREATE_OFFER_PRESENTATION = 'bot-create-offer'
 export const BOT_CREATE_OFFER_DESTINATION_FRAME_KIND = 'bot-create-offer:destination.v1'

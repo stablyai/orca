@@ -1,6 +1,5 @@
+// Hands a workspace and its running worker agents under a chosen or newly created bot's Home.
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-// Hand to bot…: pick a bot (or make one) for a workspace and, optionally, say what it should do. The
-// workspace moves under the bot's home and its agents keep running as the bot's workers.
 import { botRefKey, isSameBot } from '@/lib/bot-hosts'
 import React, { useMemo, useRef, useState } from 'react'
 import { ChevronRight, Plus } from 'lucide-react'
@@ -17,7 +16,7 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItemSlot } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import { takeOverWorkspace, useBots } from '@/lib/bot-catalog'
+import { openBotHomeTab, takeOverWorkspace, useBots } from '@/lib/bot-catalog'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import {
@@ -27,8 +26,12 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { sortBotsBySidebarOrder } from '../../../../../shared/bots/bot-homes'
-import { BOT_TAKE_OVER_GOAL_MAX, type BotTakeOver } from '../../../../../shared/bots/bot-take-over'
-import type { Bot } from '../../../../../shared/bot-types'
+import {
+  BOT_TAKE_OVER_GOAL_MAX,
+  botTakeOverKickoff,
+  type BotTakeOver
+} from '../../../../../shared/bots/bot-take-over'
+import { botHomeMode, isBotNativeChatAgent, type Bot } from '../../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { BotAvatar } from '../BotAvatar'
@@ -122,18 +125,21 @@ export function HandToBotFlow({
     }
     const before = placementOf(worktree)
     const trimmed = goal.trim()
+    const payload: BotTakeOver = { ...takeOver, ...(trimmed ? { goal: trimmed } : {}) }
     const outcome = await handOverWorkspace({
       move: () => moveUnderParent(worktree, home),
-      notify: () =>
-        takeOverWorkspace(bot, {
+      notify: async () =>
+        (await takeOverWorkspace(bot, {
           chat,
-          takeOver: { ...takeOver, ...(trimmed ? { goal: trimmed } : {}) }
-        }),
+          takeOver: payload
+        })) ?? '',
       restore: () => restorePlacement(worktree, before, folderWorkspaceKey(bot.folderWorkspaceId))
     })
     if (outcome.ok) {
-      if (chat === 'new') {
+      if (chat === 'new' && outcome.sessionId) {
         openBotSession(bot, outcome.sessionId)
+      } else if (chat === 'home' && botHomeMode(bot) === 'cli' && !outcome.sessionId) {
+        await openBotHomeTab(bot, { kickoffPrompt: botTakeOverKickoff(payload) })
       }
       return true
     }
@@ -165,8 +171,10 @@ export function HandToBotFlow({
       return
     }
     setBusy(true)
-    // A bot made here hears of it in its Home, as on the first try.
-    const done = await handOver(picked, botRefKey(picked) === madeBotKey ? 'home' : 'new')
+    // A bot made here (or a CLI-only bot with no side chat) hears of it in its Home.
+    const targetChat =
+      botRefKey(picked) === madeBotKey || !isBotNativeChatAgent(picked.agent) ? 'home' : 'new'
+    const done = await handOver(picked, targetChat)
     setBusy(false)
     if (done) {
       closeHandToBot()

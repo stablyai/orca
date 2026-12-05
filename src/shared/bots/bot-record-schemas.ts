@@ -4,6 +4,7 @@ import { BotSharedFromSchema } from './bot-shared-from'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 import { optionalConnectorAvatarUrl } from '../connector-message-asker'
 import type { NativeChatAgent } from '../agent-launch/permissions/agent-chat-permission-support'
+import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 import { BotLookAroundSchema } from './bot-look-around'
 import { BotLaunchSchema } from './bot-launch'
@@ -18,8 +19,8 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 /** Native-chat agents a bot cannot run on yet; each waits on a live check of its preamble delivery. */
 export const BOT_HELD_BACK_AGENTS = [] as const
 
-/** Bots run in a native chat; every native-chat agent but the held-back ones. */
-export const BOT_AGENTS = [
+/** Native-chat agents a bot can run structured UI sessions on. */
+export const BOT_NATIVE_CHAT_AGENTS = [
   'claude',
   'codex',
   'antigravity',
@@ -44,6 +45,60 @@ export const BOT_AGENTS = [
   'codebuddy',
   'dsh'
 ] as const satisfies readonly Exclude<NativeChatAgent, (typeof BOT_HELD_BACK_AGENTS)[number]>[]
+
+/** CLI-only agents a bot can run its Home terminal on, in catalog auto-pick order. */
+export const BOT_CLI_ONLY_AGENTS = [
+  'claude-agent-teams',
+  'openclaude',
+  'ante',
+  'trae',
+  'muse',
+  'reasonix',
+  'qoder',
+  'qoder-cn',
+  'zcode',
+  'prime-agent',
+  'aider',
+  'amp',
+  'crush',
+  'autohand',
+  'codebuff',
+  'freebuff',
+  'command-code',
+  'continue',
+  'mistral-vibe',
+  'rovo',
+  'openclaw',
+  'jcode'
+] as const satisfies readonly Exclude<TuiAgent, NativeChatAgent>[]
+
+/** Every agent a bot can run: native-chat agents (UI or CLI Home) and CLI-only ones (CLI Home only). */
+export const BOT_AGENTS = [
+  ...BOT_NATIVE_CHAT_AGENTS,
+  ...BOT_CLI_ONLY_AGENTS
+] as const satisfies readonly Exclude<TuiAgent, (typeof BOT_HELD_BACK_AGENTS)[number]>[]
+
+type MissingBotTuiAgent = Exclude<
+  Exclude<TuiAgent, (typeof BOT_HELD_BACK_AGENTS)[number]>,
+  (typeof BOT_AGENTS)[number]
+>
+const assertAllSelectableCliAgentsInBotAgents: MissingBotTuiAgent extends never ? true : never =
+  true
+void assertAllSelectableCliAgentsInBotAgents
+
+export const BOT_HOME_MODES = ['ui', 'cli'] as const
+export type BotHomeMode = (typeof BOT_HOME_MODES)[number]
+export const BotHomeModeSchema = lazyZodSchema(() => z.enum(BOT_HOME_MODES))
+
+export function botHomeMode(bot: { readonly homeMode?: BotHomeMode | undefined }): BotHomeMode {
+  return bot.homeMode === 'cli' ? 'cli' : 'ui'
+}
+
+export type BotNativeChatAgent = (typeof BOT_NATIVE_CHAT_AGENTS)[number]
+
+export function isBotNativeChatAgent(agent: string): agent is NativeChatAgent & BotAgent {
+  return BOT_NATIVE_CHAT_AGENTS.some((entry) => entry === agent)
+}
 
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
 export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((agent) =>
@@ -152,6 +207,8 @@ export const BotSchema = lazyZodSchema(() =>
     /** The bot's home folder workspace, in the hidden Bots project group. */
     folderWorkspaceId: z.string().min(1),
     agent: z.enum(BOT_AGENTS),
+    /** How the bot's Home opens: structured native chat (`ui`) or CLI terminal (`cli`); absent is `ui`. */
+    homeMode: BotHomeModeSchema.optional().catch(undefined),
     avatar: z.string().nullable(),
     /** The mascot's tile color; absent or null, its own sky blue. Older hosts drop it. */
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),

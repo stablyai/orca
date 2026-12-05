@@ -1,10 +1,14 @@
-// `bots.takeOver`: the owner handed a bot a workspace (Hand to bot…), which Orca already moved under
-// the bot's home. Orca tells the bot in its Home when the bot was just made for it, else in a new chat.
-// A turn the chat refuses is an error, so the owner's client puts the workspace back and can retry.
+// Notifies a bot of a handed-over workspace in Home (if newly created for it) or a new chat;
+// surfaces refused turns as errors so the client can roll the workspace move back and retry.
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { botTakeOverKickoff, type BotTakeOver } from '../../../../shared/bots/bot-take-over'
 import { tookOverLabel, type TookOverNotice } from '../../../../shared/native-chat/took-over-notice'
-import { BOT_HANDED_PAIRED_WORKSPACES_MAX, type Bot } from '../../../../shared/bot-types'
+import {
+  BOT_HANDED_PAIRED_WORKSPACES_MAX,
+  botHomeMode,
+  isBotNativeChatAgent,
+  type Bot
+} from '../../../../shared/bot-types'
 import { BotTakeOverParams } from '../../../../shared/rpc-contract/bots-params'
 import {
   closeBotSession,
@@ -44,6 +48,10 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
       new InvalidArgumentError(
         `${bot.name} couldn't take ${takeOver.workspace.name}: ${error instanceof Error ? error.message : String(error)}`
       )
+    if (chat === 'home' && botHomeMode(bot) === 'cli') {
+      await rememberPairedWorkspace(runtime, bot, takeOver.workspace)
+      return { sessionId: null, kickoffPrompt: text }
+    }
     let sessionId: string
     if (chat === 'home') {
       try {
@@ -52,6 +60,13 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
         throw refused(error)
       }
     } else {
+      if (!isBotNativeChatAgent(bot.agent)) {
+        throw refused(
+          new InvalidArgumentError(
+            `${bot.agent} supports CLI mode only and cannot open a side chat.`
+          )
+        )
+      }
       sessionId = await startBotSession(runtime, bot, {
         actsFor: { actsFor: [...OWNER_ACTS_FOR] }
       })

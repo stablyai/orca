@@ -31353,6 +31353,8 @@
       "statusUnknown": "Status unknown",
       "onHost": "on {{host}}",
       "new": "New chat",
+      "newUnavailableCli": "Unavailable for CLI-only agents",
+      "noHomeSessionReturned": "No Home chat session returned",
       "title": "Chats",
       "search": "Search chats and workers",
       "empty": "Side chats, Slack and Linear threads and automation runs show up here, each with the workers it starts.",

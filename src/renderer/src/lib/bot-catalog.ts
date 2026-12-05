@@ -1,6 +1,6 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
-import type { Bot } from '../../../shared/bot-types'
+import { botHomeMode, type Bot } from '../../../shared/bot-types'
 import type { BotMemoryHistoryView } from '../../../shared/bots/bot-memory-history'
 import type { BotListWait } from '../../../shared/bots/bot-list-waits'
 import {
@@ -16,15 +16,18 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { selectBotsEnabled } from './bots-enabled'
-import { activateAndRevealFolderWorkspace } from './workspace/activation/worktree-activation'
 import {
-  activateStructuredAgentSessionById,
-  activateStructuredAgentSessionTabOnOwner
-} from './agent-session/structured-agent-session-tab-activation'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
-import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
-import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
+  clearBotCliHomeTabCache,
+  clearPendingBotKickoffPrompt,
+  closeBotCliHomeTab,
+  resetBotCliHomeTab,
+  stashPendingBotKickoffPrompt
+} from './bots/bot-home-cli-tab'
+import {
+  openBotHomeSurfaceTab,
+  openBotHomeWorkspace,
+  type OpenBotHomeTabOptions
+} from './bots/bot-home-tab'
 import {
   publishBots as publish,
   readBots,
@@ -50,16 +53,11 @@ import {
   refreshBotHost,
   refreshBots
 } from './bot-host-refresh'
-import { botHostTarget, botTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
+import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import {
-  getRuntimeTargetHostId,
-  runtimeTargetEnvironmentId
-} from '@/runtime/rpc/targets/runtime-client-target'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
 import { isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
-import { requestNativeChatComposerFocus } from '../components/native-chat/composer/focus/native-chat-composer-focus-intent'
-import { structuredAgentSessionDraftScopeKey } from '../components/native-chat/drafts/native-chat-draft-scope'
 
 export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
 
@@ -124,11 +122,7 @@ export function useHostBots(hostId: ExecutionHostId): readonly Bot[] {
 
 const readNoBot = (): null => null
 
-/**
- * The bot a chat card names by id alone: `bot` once listed (null before, or for none), and `ref`
- * to call its host. Ids are random per host, so it is the bot on the computer the chat runs on,
- * or this app's own outside a chat.
- */
+/** Resolves a card's `botId` on the chat's execution host, or the local host outside a chat. */
 export function useCardBot(botId: string): { bot: Bot | null; ref: BotRef } {
   const target = useContext(NativeChatVisualOwnerContext)?.target
   const hostId = target ? getRuntimeTargetHostId(target) : ownBotHost().hostId
@@ -137,7 +131,6 @@ export function useCardBot(botId: string): { bot: Bot | null; ref: BotRef } {
   return { bot, ref }
 }
 
-/** `readHasBot`, or null while `enabled` is false. */
 export function useHasBot(enabled: boolean): boolean | null {
   return useSyncExternalStore(
     enabled ? subscribe : subscribeToNothing,
@@ -190,7 +183,6 @@ export function useBotsEnabled(): boolean {
   return useAppStore(botsEnabled)
 }
 
-/** `useBotsEnabled` for code outside React. */
 export function readBotsEnabled(): boolean {
   return botsEnabled(useAppStore.getState())
 }
@@ -208,14 +200,31 @@ export async function createBot(
   options?: BotRpcOptions
 ): Promise<Bot> {
   const target = botHostTarget(hostId)
-  const { bot } = await callRuntimeRpc<{ bot: Bot }>(target, 'bots.create', params, options)
+  const { bot, kickoffPrompt } = await callRuntimeRpc<{ bot: Bot; kickoffPrompt?: string }>(
+    target,
+    'bots.create',
+    params,
+    options
+  )
   await refreshBotHost(hostId)
-  return stampBotHost(hostId, bot)
+  const stamped = stampBotHost(hostId, bot)
+  stashPendingBotKickoffPrompt(stamped, kickoffPrompt)
+  return stamped
 }
 
 /** Shown at once, so a second change made before the first lands builds on it. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target
+  const prevBot =
+    readHostBots(hostId).find((entry) => entry.id === target.id) ??
+    (isBotRecord(target) ? target : undefined)
+  if (
+    updates.homeMode === 'ui' ||
+    (updates.agent !== undefined && updates.agent !== prevBot?.agent) ||
+    (updates.homeMode === 'cli' && prevBot !== undefined && botHomeMode(prevBot) === 'ui')
+  ) {
+    closeBotCliHomeTab(prevBot ?? target)
+  }
   publish(
     readHostBots(hostId).map((entry) =>
       entry.id === target.id ? applyBotUpdates(entry, updates) : entry
@@ -266,20 +275,36 @@ export async function undoBotMemoryChange(bot: BotRef, id: string): Promise<bool
   return undone
 }
 
+function isBotRecord(bot: BotRef): bot is Bot {
+  return 'folderWorkspaceId' in bot && 'agent' in bot
+}
+
 /** Keeps the bot's Chat, its Home tab, or creates one if it has none that still fits. */
-export async function openBotChat(bot: BotRef, rpc?: BotRpcOptions): Promise<string> {
+export async function openBotChat(bot: BotRef, rpc?: BotRpcOptions): Promise<string | null> {
   const params = { botId: bot.id }
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.chat.open', params, rpc)
+  const { sessionId } = await callBotRpc<{ sessionId: string | null }>(
+    bot,
+    'bots.chat.open',
+    params,
+    rpc
+  )
   await refreshBotHost(bot.hostId)
   return sessionId
 }
 
 /** A new Home Chat; the old one stops, leaves the tab bar and stays in history. */
-export async function newBotHomeChat(bot: BotRef): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.chat.reset', {
+export async function newBotHomeChat(bot: BotRef): Promise<string | null> {
+  const { sessionId } = await callBotRpc<{ sessionId: string | null }>(bot, 'bots.chat.reset', {
     botId: bot.id
   })
   await refreshBotHost(bot.hostId)
+  const resolvedBot =
+    readHostBots(bot.hostId).find((entry) => entry.id === bot.id) ??
+    (isBotRecord(bot) ? bot : undefined)
+  if (resolvedBot && botHomeMode(resolvedBot) === 'cli') {
+    await resetBotCliHomeTab(resolvedBot, openBotHomeWorkspace)
+    return null
+  }
   return sessionId
 }
 
@@ -299,11 +324,15 @@ export async function startBotSession(
 export async function takeOverWorkspace(
   bot: BotRef,
   params: Omit<BotTakeOverParams, 'botId'>
-): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.takeOver', {
+): Promise<string | null> {
+  const { sessionId, kickoffPrompt } = await callBotRpc<{
+    sessionId: string | null
+    kickoffPrompt?: string
+  }>(bot, 'bots.takeOver', {
     ...params,
     botId: bot.id
   })
+  stashPendingBotKickoffPrompt(bot, kickoffPrompt)
   return sessionId
 }
 
@@ -314,59 +343,22 @@ export async function deleteBot(
   params: Omit<BotDeleteParams, 'botId'> = {}
 ): Promise<void> {
   await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
+  clearBotCliHomeTabCache(bot)
+  clearPendingBotKickoffPrompt(bot)
   await refreshBotHost(bot.hostId)
 }
 
 /** False when the home is not in the catalog (or not reachable) yet. */
-export function openBotHome(bot: Bot): boolean {
-  const opened = activateAndRevealFolderWorkspace(bot.folderWorkspaceId, {
-    executionHostId: bot.hostId,
-    // Bots are not rows of the workspace list, so there is nothing there to reveal.
-    revealInSidebar: false
-  })
-  return opened !== false
+export function openBotHome(bot: Bot, options?: { providesInitialSurface?: boolean }): boolean {
+  return openBotHomeWorkspace(bot, options)
 }
 
 /**
  * The bot's page on its Home tab, whatever tab was last open there. False when its home can't open yet.
  * `draft` is added to Home's unsent message, never sent, and its composer takes focus.
  */
-export async function openBotHomeTab(
-  bot: Bot,
-  options?: { draft?: string; rpc?: BotRpcOptions }
-): Promise<boolean> {
-  cancelPendingBotThreadOpen()
-  // Home exists before the page opens, so the page lands on it rather than on a new terminal.
-  const chatSessionId = await openBotChat(bot, options?.rpc).catch((error: unknown) => {
-    if (options?.rpc) {
-      throw error
-    }
-    console.error('Failed to open the bot chat:', error)
-    return null
-  })
-  // The home must be in the catalog before it can open.
-  await useAppStore
-    .getState()
-    .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)) })
-  if (!openBotHome(bot)) {
-    return false
-  }
-  if (chatSessionId) {
-    const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
-    // An open Home switches here; one not in this window yet opens when the host's activation arrives.
-    if (!activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId })) {
-      activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
-    }
-    if (options?.draft) {
-      appendNativeChatDraftCache(structuredAgentSessionDraftScopeKey(chatSessionId), options.draft)
-      // The draft lands once, here: the cache reaches a mounted composer and seeds one that mounts
-      // later. The focus request after the activation only puts the caret after it, adding nothing.
-      requestNativeChatComposerFocus(structuredAgentSessionTabId(chatSessionId), {
-        revealDraft: true
-      })
-    }
-  }
-  return true
+export async function openBotHomeTab(bot: Bot, options?: OpenBotHomeTabOptions): Promise<boolean> {
+  return openBotHomeSurfaceTab(bot, openBotChat, options)
 }
 
 /** Reads the host's list first when nothing has loaded it yet. False for no such bot. */

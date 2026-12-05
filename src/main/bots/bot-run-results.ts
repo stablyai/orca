@@ -5,7 +5,7 @@ import type {
   AutomationBotTarget
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { Bot } from '../../shared/bot-types'
+import { botHomeMode, type Bot } from '../../shared/bot-types'
 import {
   CONNECTOR_CLIENT_LIMITS,
   type ConnectorBotPostAnswer,
@@ -164,7 +164,9 @@ export async function deliverBotRunResult(
       result.sessionId
     )
     const error = COPY.failed(ended.outcome)
-    await resultNote.leave(deps, result, 'couldNotFinish', ended.message.trim() || error)
+    if (botHomeMode(bot) !== 'cli') {
+      await resultNote.leave(deps, result, 'couldNotFinish', ended.message.trim() || error)
+    }
     const why =
       ended.error ??
       structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(bot.agent) ?? undefined)
@@ -195,12 +197,12 @@ export async function deliverBotRunResult(
     await noteNotices(deps, result, posted.value.notices)
     return completed
   }
-  // A run in the Chat already left its result there; one linked to its event's thread posts it there.
+  // A run in the Chat already left its result there; a CLI-mode bot has no Home Chat, so its run keeps its result too.
   if (
     !message ||
     resultsTo === 'none' ||
     resultsTo === 'thread' ||
-    (resultsTo === 'chat' && target.runsIn === 'chat')
+    (resultsTo === 'chat' && (target.runsIn === 'chat' || botHomeMode(bot) === 'cli'))
   ) {
     return completed
   }
@@ -288,7 +290,7 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
     watch: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
     couldNotStart: (bot, automation, notStarted) => {
       alertBotCouldNotStart(runtimeBotOwnerNotice(runtime), bot, automation)
-      if (notStarted) {
+      if (notStarted && (notStarted.destination.kind !== 'chat' || botHomeMode(bot) !== 'cli')) {
         void showBotRunNotStarted(
           runtimeBotRunNotStarted(runtime, chats),
           bot,

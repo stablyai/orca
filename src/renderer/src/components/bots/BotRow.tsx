@@ -1,13 +1,14 @@
 import React, { useEffect, useId } from 'react'
 import { ChevronDown, Server } from 'lucide-react'
+import { toast } from 'sonner'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { openBotHome, updateBot } from '@/lib/bot-catalog'
+import { openBotHome, openBotHomeTab, updateBot } from '@/lib/bot-catalog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
-import type { Bot } from '../../../../shared/bot-types'
+import { botHomeMode, type Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { botErrorMessage } from './bot-presentation'
 import {
@@ -119,7 +120,16 @@ export function BotRow({
                 <BotUpNextCount
                   count={upNextNew}
                   onReveal={() => {
-                    if (openBotFromSidebar(bot, onOpen)) {
+                    if (botHomeMode(bot) === 'cli') {
+                      void openBotHomeTab(bot)
+                        .then((opened) => {
+                          if (opened) {
+                            onOpen()
+                            revealBotUpNext(bot.id)
+                          }
+                        })
+                        .catch((error: unknown) => toast.error(botErrorMessage(error)))
+                    } else if (openBotFromSidebar(bot, onOpen)) {
                       revealBotUpNext(bot.id)
                     }
                   }}
@@ -154,6 +164,16 @@ export function BotRow({
 
 /** Opens the bot's home as clicking its sidebar row does; false when its home can't open yet. */
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
+  if (botHomeMode(bot) === 'cli') {
+    void openBotHomeTab(bot)
+      .then((opened) => {
+        if (opened) {
+          onOpened()
+        }
+      })
+      .catch((error: unknown) => toast.error(botErrorMessage(error)))
+    return true
+  }
   if (!openBotHome(bot)) {
     return false
   }
@@ -162,6 +182,17 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
 }
 
 export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): void {
+  if (botHomeMode(bot) === 'cli') {
+    void openBotHomeTab(bot)
+      .then((opened) => {
+        if (opened) {
+          onOpened()
+          revealBotHome()
+        }
+      })
+      .catch((error: unknown) => toast.error(botErrorMessage(error)))
+    return
+  }
   if (openBotFromSidebar(bot, onOpened)) {
     revealBotHome()
   }
@@ -214,9 +245,7 @@ function BotRowFoldToggle({
         // edge; the row's rounded overflow clips its corners.
         '-mt-1.25 -mr-1.5 -mb-1.25 min-w-10 gap-0.5 self-stretch rounded-none px-1.5 text-xs tabular-nums',
         'focus-visible:ring-2 focus-visible:ring-inset',
-        // A narrow row keeps more width for the name and time where a pointer can hover: a compact
-        // strip, still a 24px target, whose size never changes, so hover and focus never move the
-        // row's text. Touch keeps the full strip.
+        // Compact 24px strip on narrow hoverable rows so hover/focus never shifts text; touch keeps 40px.
         'can-hover:pointer-fine:@max-[15rem]/bot-row:min-w-6 can-hover:pointer-fine:@max-[15rem]/bot-row:px-1'
       )}
       aria-label={label}

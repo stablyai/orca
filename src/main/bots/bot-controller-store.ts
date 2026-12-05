@@ -50,7 +50,7 @@ export async function persistBotStore(store: BotStore): Promise<void> {
 export async function saveBotChatSession(
   store: BotStore,
   botId: string,
-  chatSessionId: string
+  chatSessionId: string | null
 ): Promise<Bot> {
   const bot = requireStoredBot(store, botId)
   const next = { ...bot, chatSessionId, updatedAt: Date.now() }

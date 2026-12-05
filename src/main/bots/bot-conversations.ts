@@ -1,5 +1,5 @@
 // Where a connector conversation for a bot runs: a native chat in the bot's home, while the bot takes conversations.
-import type { Bot } from '../../shared/bot-types'
+import { botHomeMode, isBotNativeChatAgent, type Bot } from '../../shared/bot-types'
 import {
   CONNECTOR_MAX_WORK_LINKS,
   ConnectorWorkLink
@@ -13,9 +13,7 @@ import type { BotWorkRecord } from './bot-work-record'
 
 export function botConversations(deps: {
   bots: Pick<BotController, 'enabled' | 'list'>
-  /** The bot's Chat, created on first use. */
   ensureChat: (botId: string) => Promise<string>
-  /** A new native chat in the bot's home. */
   startSession: (bot: Bot) => Promise<string>
   botWork: Pick<BotWorkRecord, 'pullRequests'>
 }): ConversationBots {
@@ -31,8 +29,15 @@ export function botConversations(deps: {
       if (!bot) {
         throw new Error('bot_not_found')
       }
+      if (!isBotNativeChatAgent(bot.agent)) {
+        throw new Error(
+          `${bot.name} uses ${bot.agent} (CLI-only) and cannot open a structured connector chat.`
+        )
+      }
       const sessionId =
-        kind === 'bot-chat' ? await deps.ensureChat(botId) : await deps.startSession(bot)
+        kind === 'bot-chat' && botHomeMode(bot) === 'ui'
+          ? await deps.ensureChat(botId)
+          : await deps.startSession(bot)
       return { worktreeId: folderWorkspaceKey(bot.folderWorkspaceId), sessionId, agent: bot.agent }
     },
     workLinks: async ({ bot, source, externalId }) =>

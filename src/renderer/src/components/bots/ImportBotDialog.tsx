@@ -15,7 +15,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { createBot, openBotHomeTab, readHostBots } from '@/lib/bot-catalog'
-import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../shared/bot-types'
+import { BOT_NAME_MAX_LENGTH, botHomeMode, type Bot } from '../../../../shared/bot-types'
 import {
   BOT_IMPORT_APP_LABELS,
   botNameFromExportFolder,
@@ -35,7 +35,7 @@ import {
 } from './ImportBotExportFields'
 import { importPickKey, ImportBotSourceTitle } from './ImportBotSourceTitle'
 import { NewBotPictureButton } from './NewBotPictureButton'
-import { useBotAgentMenu } from './use-bot-agent-choices'
+import { useNewBotAgentMenu } from './use-bot-agent-choices'
 import { useBotCreateHost } from './bot-create-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { useBotAgentSetup } from './use-bot-agent-setup'
@@ -65,7 +65,7 @@ export function ImportBotDialog({
   const [exported, setExported] = useState<ImportBotExport>(NO_EXPORT)
   // Follows the picked bot until the owner types one.
   const [typedName, setTypedName] = useState<string | null>(null)
-  const menu = useBotAgentMenu(hostId, open)
+  const menu = useNewBotAgentMenu(hostId, open)
   const { choices } = menu
   const agentSetup = useBotAgentSetup(menu, hostId)
   const picture = useNewBotPicture(useNewBotHostLooks(hostId))
@@ -164,6 +164,7 @@ export function ImportBotDialog({
         createBot(hostId, {
           name: trimmedName,
           ...agentSetup.setup,
+          homeMode: botHomeMode(agentSetup.setup),
           avatar: picture.avatar,
           avatarColor: picture.avatarColor,
           avatarOutfit: picture.avatarOutfit,
@@ -268,7 +269,6 @@ export function ImportBotDialog({
             </BotNameSuggestion>
           ) : null}
         </NewBotPictureButton>
-        {/* New bot's own Computer and Agent fields, so both dialogs pick where a bot runs the same way. */}
         {again ? null : (
           <BotRunsOnPicker
             hostChoice={hostChoice}
@@ -282,9 +282,11 @@ export function ImportBotDialog({
           />
         )}
         {picks.length > 0 ? (
-          <button
+          <Button
             type="button"
-            className="-mt-1 self-start justify-self-start rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none"
+            variant="link-muted"
+            size="inline"
+            className="-mt-1 self-start justify-self-start"
             disabled={creating}
             onClick={() => {
               setTypedName(null)
@@ -294,7 +296,7 @@ export function ImportBotDialog({
             {fromExport
               ? t('bots.import.back', 'Back')
               : t('bots.import.fromExport', 'From export')}
-          </button>
+          </Button>
         ) : null}
         {exporting ? (
           <div className="space-y-2">

@@ -6,7 +6,27 @@ import {
   type ChatUnavailableReason,
   type NewTabAgentMenuRow
 } from '../agent-launch/picker/agent-launch-picker-rows'
-import { BOT_AGENTS, BOT_NEW_AGENT_PRIORITY, type Bot, type BotAgent } from '../bot-types'
+import {
+  BOT_AGENTS,
+  BOT_NATIVE_CHAT_AGENTS,
+  BOT_NEW_AGENT_PRIORITY,
+  isBotNativeChatAgent,
+  type Bot,
+  type BotAgent,
+  type BotHomeMode
+} from '../bot-types'
+import {
+  resolveDefaultBotAgentSetupWithChoices,
+  type BotDefaultAgentSettings,
+  type DefaultBotAgentSetup
+} from './bot-default-agent-setup'
+
+export {
+  resolveBotAgentLaunchDefaults,
+  resolveConfiguredBotHomeMode,
+  type BotDefaultAgentSettings,
+  type DefaultBotAgentSetup
+} from './bot-default-agent-setup'
 
 /** What these choices read of a host's agent menu; `detectedIds` is null when the check failed. */
 export type BotAgentMenuModel =
@@ -23,81 +43,124 @@ export type BotNewChatAgent = {
   unavailable?: ChatUnavailableReason
 }
 
-/** Whether `agent`'s chat can start here, as its agent row says. */
+/** Whether `agent`'s structured chat can start here, as its agent row says. */
 function botAgentOnHost(
   agent: BotAgent,
   model: Extract<BotAgentMenuModel, { state: 'settled' }>
 ): BotNewChatAgent {
+  if (!isBotNativeChatAgent(agent)) {
+    return { agent, unavailable: 'not-on-host' }
+  }
   const own = model.rows.filter((entry) => entry.agent === agent)
   if (own.length === 0) {
-    // No row: the agent is not on this host, or the host could not be asked.
     return {
       agent,
       unavailable: model.detection.detectedIds === null ? 'check-failed' : 'not-installed'
     }
   }
-  // A bot runs a chat, so an unavailable chat row wins over the agent's CLI row wherever it sits.
   const unavailable = own.find((entry) => entry.kind === 'chat-unavailable')
-  return unavailable ? { agent, unavailable: unavailable.reason } : { agent }
+  if (unavailable) {
+    return { agent, unavailable: unavailable.reason }
+  }
+  return own.some(agentMenuRowSupportsChat) ? { agent } : { agent, unavailable: 'not-on-host' }
 }
 
-/** Whether the user has `agent` here: the menu's rows already leave out agents disabled in Agent
- *  settings, and a chat that only offers to install the agent first doesn't count. */
 function botAgentEnabledOnHost(agent: BotAgent, rows: readonly NewTabAgentMenuRow[]): boolean {
   return rows.some((row) => row.agent === agent && !(row.kind === 'chat' && row.setup))
 }
 
-/** The bot's own agent first, then every other agent enabled here; each unavailable one says why,
- *  as agent rows do. With none enabled, the bot's own agent as it stands here, so the list is never
- *  empty. Only the bot's own while the menu is still learning the host. */
+function botAgentSupportsUiOnHost(
+  agent: BotAgent,
+  model: Extract<BotAgentMenuModel, { state: 'settled' }>,
+  installedOnly: boolean
+): boolean {
+  return (
+    isBotNativeChatAgent(agent) &&
+    model.rows.some(
+      (row) =>
+        row.agent === agent &&
+        agentMenuRowSupportsChat(row) &&
+        (!installedOnly || agentMenuRowReady(row))
+    )
+  )
+}
+
+function botAgentSupportsCliOnHost(
+  agent: BotAgent,
+  model: Extract<BotAgentMenuModel, { state: 'settled' }>,
+  installedOnly: boolean
+): boolean {
+  const cliDetected = model.detection.detectedIds?.includes(agent) ?? false
+  return model.rows.some(
+    (row) =>
+      row.agent === agent &&
+      (row.kind === 'cli' ||
+        row.kind === 'terminal' ||
+        (!(row.kind === 'chat' && row.setup) && cliDetected)) &&
+      (!installedOnly || agentMenuRowReady(row) || cliDetected)
+  )
+}
+
+/** The bot's own agent first, then every other native-chat agent enabled here; each unavailable
+ *  one says why, including CLI-only bot agents that cannot open structured side sessions. */
 export function botNewChatAgents(
   bot: Pick<Bot, 'agent'>,
   model: BotAgentMenuModel
 ): BotNewChatAgent[] {
   if (model.state === 'loading') {
-    return [{ agent: bot.agent }]
+    return [
+      isBotNativeChatAgent(bot.agent)
+        ? { agent: bot.agent }
+        : { agent: bot.agent, unavailable: 'not-on-host' }
+    ]
   }
-  const enabled = [bot.agent, ...BOT_AGENTS.filter((agent) => agent !== bot.agent)]
+  const candidates: BotAgent[] = [
+    bot.agent,
+    ...BOT_NATIVE_CHAT_AGENTS.filter((agent) => agent !== bot.agent)
+  ]
+  const enabled = candidates
     .filter((agent) => botAgentEnabledOnHost(agent, model.rows))
     .map((agent) => botAgentOnHost(agent, model))
-    .filter((entry) => entry.unavailable !== 'not-installed')
+    .filter((entry) => entry.agent === bot.agent || entry.unavailable !== 'not-installed')
   return enabled.length > 0 ? enabled : [botAgentOnHost(bot.agent, model)]
 }
 
-/** The agents a bot can be set to here: the installed ones, and `current` always; empty while the
- *  menu is still learning the host. `installedOnly` drops chats that would install their agent first,
- *  so a new bot's default (`newBotAgent`) is never an agent the host lacks. */
+/** The agents a bot can be set to here: matching `mode` (`cli`, `ui`, or either when omitted),
+ *  and `current` always; empty while the menu is still learning the host. */
 export function botAgentChoices(
   model: BotAgentMenuModel,
   current?: BotAgent,
-  installedOnly = false
+  installedOnly = false,
+  mode?: BotHomeMode
 ): BotAgent[] {
   if (model.state === 'loading') {
     return current ? [current] : []
   }
-  return BOT_AGENTS.filter(
-    (agent) =>
-      agent === current ||
-      model.rows.some(
-        (row) =>
-          row.agent === agent &&
-          agentMenuRowSupportsChat(row) &&
-          (!installedOnly || agentMenuRowReady(row))
-      )
-  )
+  return BOT_AGENTS.filter((agent) => {
+    if (agent === current) {
+      return true
+    }
+    if (mode === 'cli') {
+      return botAgentSupportsCliOnHost(agent, model, installedOnly)
+    }
+    if (mode === 'ui') {
+      return botAgentSupportsUiOnHost(agent, model, installedOnly)
+    }
+    return (
+      botAgentSupportsUiOnHost(agent, model, installedOnly) ||
+      botAgentSupportsCliOnHost(agent, model, installedOnly)
+    )
+  })
 }
 
-/** The host's default agent when a bot can start it there as it is now, not by installing it first:
- *  the menu leads with chats the host runs now, so an install-first default doesn't beat a ready one. */
 export function readyBotDefaultAgent(
   model: BotAgentMenuModel,
-  defaultAgent: string | null | undefined
+  defaultAgent: string | null | undefined,
+  mode?: BotHomeMode
 ): BotAgent | undefined {
-  return botAgentChoices(model, undefined, true).find((agent) => agent === defaultAgent)
+  return botAgentChoices(model, undefined, true, mode).find((agent) => agent === defaultAgent)
 }
 
-/** A new bot's agent from `choices`: the host's default agent when a bot can run it, else the
- *  highest-priority choice. */
 export function newBotAgent(
   choices: readonly BotAgent[],
   defaultAgent: string | null | undefined
@@ -108,13 +171,11 @@ export function newBotAgent(
   )
 }
 
-/** Whether New bot on this host can make a bot on `agent` (it is among `choices`), and why not as its
- *  agent row says, or `off` when it is installed but turned off in Agent settings; checking while the
- *  menu learns the host. */
 export function botAgentAvailability(
   agent: BotAgent,
   model: BotAgentMenuModel,
-  choices: readonly BotAgent[]
+  choices: readonly BotAgent[],
+  mode?: BotHomeMode
 ):
   | { kind: 'checking' }
   | { kind: 'ready' }
@@ -128,27 +189,45 @@ export function botAgentAvailability(
   const off =
     !model.rows.some((row) => row.agent === agent) &&
     (model.detection.detectedIds?.includes(agent) ?? false)
+  if (off) {
+    return { kind: 'unavailable', reason: 'off' }
+  }
+  if (mode === 'cli' || !isBotNativeChatAgent(agent)) {
+    return {
+      kind: 'unavailable',
+      reason: model.detection.detectedIds === null ? 'check-failed' : 'not-installed'
+    }
+  }
   return {
     kind: 'unavailable',
-    reason: off ? 'off' : (botAgentOnHost(agent, model).unavailable ?? 'not-installed')
+    reason: botAgentOnHost(agent, model).unavailable ?? 'not-installed'
   }
 }
 
-/** Each bot agent that can't run here as it is now, and why: New bot's reason, or `not-installed`
- *  for one it only offers to install first. */
 export function botAgentsNotRunnable(
-  model: BotAgentMenuModel
+  model: BotAgentMenuModel,
+  mode?: BotHomeMode
 ): Partial<Record<BotAgent, ChatUnavailableReason | 'off'>> {
   if (model.state === 'loading') {
     return {}
   }
-  const runnable = botAgentChoices(model, undefined, true)
+  const runnable = botAgentChoices(model, undefined, true, mode)
   const unavailable: Partial<Record<BotAgent, ChatUnavailableReason | 'off'>> = {}
   for (const agent of BOT_AGENTS) {
     if (!runnable.includes(agent)) {
-      const check = botAgentAvailability(agent, model, runnable)
+      const check = botAgentAvailability(agent, model, runnable, mode)
       unavailable[agent] = check.kind === 'unavailable' ? check.reason : 'not-installed'
     }
   }
   return unavailable
+}
+
+/** Optimistic while loading; host-verified once the menu settles. */
+export function resolveDefaultBotAgentSetup(
+  settings: BotDefaultAgentSettings | null | undefined,
+  model?: BotAgentMenuModel
+): DefaultBotAgentSetup {
+  return resolveDefaultBotAgentSetupWithChoices(settings, model, (mode) =>
+    model ? botAgentChoices(model, undefined, true, mode) : []
+  )
 }

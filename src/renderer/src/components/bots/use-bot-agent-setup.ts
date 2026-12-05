@@ -1,11 +1,16 @@
 import { useState } from 'react'
-import type { BotAgent } from '../../../../shared/bot-types'
-import type { BotAgentChatDefault, BotAgentSetup } from './BotAgentLaunchPicker'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
-  agentChatPermissionModes,
-  savedChatPermissionMode
-} from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+  BOT_AGENTS,
+  isBotNativeChatAgent,
+  type BotAgent,
+  type BotHomeMode
+} from '../../../../shared/bot-types'
+import {
+  botAgentPermissionModes,
+  type BotAgentChatDefault,
+  type BotAgentSetup
+} from './BotAgentLaunchPicker'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { newBotAgent } from '../../../../shared/bots/bot-agent-choices'
 import type { BotAgentMenu } from './use-bot-agent-choices'
@@ -13,35 +18,34 @@ import type { BotAgentMenu } from './use-bot-agent-choices'
 /** The owner's permission for the bot, whichever agent it ends up on: a mode, or the chats' own. */
 export type BotPermissionIntent = AgentChatPermissionMode | 'inherit'
 
-function offersPermissions(agent: BotAgent): boolean {
-  return Boolean(agentChatPermissionModes(agent)?.modes.length)
+function offersPermissions(agent: BotAgent, homeMode?: BotHomeMode): boolean {
+  return botAgentPermissionModes(agent, homeMode).length > 0
 }
 
 /** The mode a bot with `intent` runs in on `agent`, as its chats resolve a saved override: the mode
  *  itself where the agent offers it, else Ask. None for the chats' own or an agent without modes. */
 function effectiveMode(
   agent: BotAgent,
+  homeMode: BotHomeMode | undefined,
   intent: BotPermissionIntent
 ): AgentChatPermissionMode | undefined {
-  const support = agentChatPermissionModes(agent)
-  return support?.modes.length && intent !== 'inherit'
-    ? savedChatPermissionMode(support, intent)
-    : undefined
+  const modes = botAgentPermissionModes(agent, homeMode)
+  if (!modes.length || intent === 'inherit') {
+    return undefined
+  }
+  return modes.find((mode) => mode === intent) ?? (modes.includes('ask') ? 'ask' : undefined)
 }
 
 /** `setup` showing what `intent` runs as on its agent, so the picker never shows the chats' own for a
  *  kept mode the agent lacks. */
 function withIntent(setup: BotAgentSetup, intent: BotPermissionIntent): BotAgentSetup {
   const { permissionMode: _shown, ...rest } = setup
-  const mode = effectiveMode(setup.agent, intent)
+  const mode = effectiveMode(setup.agent, setup.homeMode, intent)
   return mode ? { ...rest, permissionMode: mode } : rest
 }
 
-/** What a pick says about the owner's permission. A permission the owner chose is theirs, even the
- *  one already shown, and none chosen is the chats' own (so Use chat defaults clears a kept mode even
- *  on an agent with no permissions). Otherwise an agent with no permissions says nothing, and neither
- *  does a move to another agent that only dropped it, nor an edit (a model, an effort) that keeps the
- *  mode shown. Clearing the shown mode on the same agent chooses the chats' own. */
+/** Updates `intent` across agent, surface, and model edits; clearing the shown mode on the same
+ *  setup restores inherited chat defaults. */
 function nextIntent(
   intent: BotPermissionIntent,
   current: BotAgentSetup,
@@ -51,11 +55,12 @@ function nextIntent(
   if (permissionPicked) {
     return next.permissionMode ?? 'inherit'
   }
-  if (!offersPermissions(next.agent)) {
+  if (!offersPermissions(next.agent, next.homeMode)) {
     return intent
   }
-  if (next.agent !== current.agent) {
-    return next.permissionMode && next.permissionMode !== effectiveMode(next.agent, intent)
+  if (next.agent !== current.agent || next.homeMode !== current.homeMode) {
+    return next.permissionMode &&
+      next.permissionMode !== effectiveMode(next.agent, next.homeMode, intent)
       ? next.permissionMode
       : intent
   }
@@ -65,13 +70,48 @@ function nextIntent(
   return next.permissionMode === current.permissionMode ? intent : next.permissionMode
 }
 
-/** A new bot's agent, model and permissions on `hostId`. Follows that computer's default agent (else
- *  by priority) on its defaults, until the owner picks one it has; a pick made for another computer
- *  starts over, since its model and options may not be offered there.
- *  With `keptPermission` (a bot from a link), the owner's permission is kept apart from the agent:
- *  it starts there and follows every agent that offers it, until the owner picks another. */
+function sameSetup(left: BotAgentSetup, right: BotAgentSetup): boolean {
+  return (
+    left.agent === right.agent &&
+    (left.homeMode ?? 'ui') === (right.homeMode ?? 'ui') &&
+    JSON.stringify(left.launch ?? null) === JSON.stringify(right.launch ?? null) &&
+    (left.permissionMode ?? null) === (right.permissionMode ?? null)
+  )
+}
+
+type BotAgentSetupMenuInput = Pick<BotAgentMenu, 'choices' | 'defaultAgent'> &
+  Partial<
+    Pick<
+      BotAgentMenu,
+      | 'defaultSetup'
+      | 'defaultHomeMode'
+      | 'defaultLaunch'
+      | 'defaultPermissionMode'
+      | 'choicesForMode'
+      | 'defaultsForAgent'
+    >
+  >
+
+function buildAgentSetup(
+  agent: BotAgent,
+  hasExplicitMode: boolean,
+  mode: BotHomeMode,
+  launch?: BotAgentSetup['launch'],
+  permissionMode?: BotAgentSetup['permissionMode']
+): BotAgentSetup {
+  const effectiveHomeMode = !isBotNativeChatAgent(agent) ? 'cli' : mode
+  return {
+    agent,
+    ...(hasExplicitMode || effectiveHomeMode === 'cli' ? { homeMode: effectiveHomeMode } : {}),
+    ...(launch ? { launch } : {}),
+    ...(permissionMode ? { permissionMode } : {})
+  }
+}
+
+/** Tracks a new bot's setup on `hostId`, resetting host-specific picks when switching computers.
+ *  `keptPermission` (shared links) stays pinned across agents until the owner picks another. */
 export function useBotAgentSetup(
-  { choices, defaultAgent }: Pick<BotAgentMenu, 'choices' | 'defaultAgent'>,
+  menu: BotAgentSetupMenuInput,
   hostId: ExecutionHostId,
   initialAgent?: BotAgent,
   keptPermission?: AgentChatPermissionMode,
@@ -79,13 +119,51 @@ export function useBotAgentSetup(
    *  isn't picked at first (the owner can still pick it). */
   runnable?: readonly BotAgent[]
 ) {
+  const { choices, defaultAgent } = menu
   // `chat-default`: the owner chose Chat default, so it follows each computer's default agent.
   const [picked, setPicked] = useState<
     { hostId: ExecutionHostId; setup: BotAgentSetup } | 'chat-default' | null
   >(null)
   const [intent, setIntent] = useState<BotPermissionIntent | undefined>(keptPermission)
-  const fallback = newBotAgent(choices, defaultAgent)
-  const chatDefaultAgent = fallback ?? defaultAgent ?? 'claude'
+
+  const hasExplicitMode = menu.defaultSetup !== undefined || menu.defaultHomeMode !== undefined
+  const rawDefaultAgent = menu.defaultSetup?.agent ?? defaultAgent
+  const resolvedMode: BotHomeMode =
+    menu.defaultSetup?.homeMode ??
+    menu.defaultHomeMode ??
+    (rawDefaultAgent && !isBotNativeChatAgent(rawDefaultAgent) ? 'cli' : 'ui')
+  const modeChoices = menu.choicesForMode ? menu.choicesForMode(resolvedMode) : choices
+  const modeFallback = newBotAgent(modeChoices, rawDefaultAgent)
+  const anyFallback = newBotAgent(choices, rawDefaultAgent)
+  const fallback = modeFallback ?? anyFallback
+  const chatDefaultAgent =
+    fallback ??
+    rawDefaultAgent ??
+    choices[0] ??
+    BOT_AGENTS.find((agent) => agent === menu.defaultAgent) ??
+    BOT_AGENTS[0]
+  const chatDefaultMode: BotHomeMode = !isBotNativeChatAgent(chatDefaultAgent)
+    ? 'cli'
+    : modeFallback || choices.length === 0 || modeChoices.includes(chatDefaultAgent)
+      ? resolvedMode
+      : resolvedMode === 'cli'
+        ? 'ui'
+        : 'cli'
+  const sameDefaultTarget = chatDefaultAgent === rawDefaultAgent && chatDefaultMode === resolvedMode
+  const fallbackAgentDefaults =
+    !sameDefaultTarget && menu.defaultsForAgent ? menu.defaultsForAgent(chatDefaultAgent) : null
+  const chatDefaultSetup = buildAgentSetup(
+    chatDefaultAgent,
+    hasExplicitMode,
+    fallbackAgentDefaults?.homeMode ?? chatDefaultMode,
+    sameDefaultTarget
+      ? (menu.defaultSetup?.launch ?? menu.defaultLaunch)
+      : fallbackAgentDefaults?.launch,
+    sameDefaultTarget
+      ? (menu.defaultSetup?.permissionMode ?? menu.defaultPermissionMode)
+      : fallbackAgentDefaults?.permissionMode
+  )
+
   const ownPick = picked === 'chat-default' || picked?.hostId === hostId
   const initialHere =
     initialAgent &&
@@ -93,13 +171,52 @@ export function useBotAgentSetup(
       (choices.includes(initialAgent) && (!runnable || runnable.includes(initialAgent))))
       ? initialAgent
       : undefined
+  const initialSetup = initialHere
+    ? initialHere === chatDefaultSetup.agent
+      ? chatDefaultSetup
+      : (() => {
+          const perAgent = menu.defaultsForAgent?.(initialHere)
+          return buildAgentSetup(
+            initialHere,
+            hasExplicitMode,
+            perAgent?.homeMode ?? (!isBotNativeChatAgent(initialHere) ? 'cli' : chatDefaultMode),
+            perAgent?.launch,
+            perAgent?.permissionMode
+          )
+        })()
+    : undefined
+
   const own =
     picked === 'chat-default'
-      ? { agent: chatDefaultAgent }
+      ? chatDefaultSetup
       : picked?.hostId === hostId
         ? picked.setup
-        : { agent: initialHere ?? chatDefaultAgent }
-  const followed = choices.includes(own.agent) ? own : { agent: fallback ?? own.agent }
+        : (initialSetup ?? chatDefaultSetup)
+
+  const followed: BotAgentSetup = (() => {
+    if (choices.length === 0) {
+      return own
+    }
+    if (menu.choicesForMode && own.homeMode) {
+      if (menu.choicesForMode(own.homeMode).includes(own.agent)) {
+        return own
+      }
+      if (choices.includes(own.agent)) {
+        const alternateMode: BotHomeMode = own.homeMode === 'cli' ? 'ui' : 'cli'
+        const perAgent = menu.defaultsForAgent?.(own.agent)
+        return buildAgentSetup(
+          own.agent,
+          true,
+          alternateMode,
+          perAgent?.homeMode === alternateMode ? perAgent.launch : undefined,
+          perAgent?.homeMode === alternateMode ? perAgent.permissionMode : own.permissionMode
+        )
+      }
+      return chatDefaultSetup
+    }
+    return choices.includes(own.agent) ? own : chatDefaultSetup
+  })()
+
   // Until the owner picks, `initialAgent` on this computer: kept, or swapped for its own as it lacks it.
   const initial =
     ownPick || !initialAgent || !runnable || choices.length === 0
@@ -108,6 +225,8 @@ export function useBotAgentSetup(
         ? ('kept' as const)
         : ('swapped' as const)
   const setup = intent === undefined ? followed : withIntent(followed, intent)
+  const defaultComparisonTarget =
+    intent === 'inherit' ? withIntent(chatDefaultSetup, 'inherit') : chatDefaultSetup
   return {
     setup,
     initial,
@@ -116,9 +235,7 @@ export function useBotAgentSetup(
        *  card asked for is a choice, shown by name, even when it is that default. */
       chosen:
         initial !== 'kept' &&
-        setup.agent === chatDefaultAgent &&
-        !setup.launch &&
-        !setup.permissionMode &&
+        sameSetup(setup, defaultComparisonTarget) &&
         (intent === undefined || intent === 'inherit'),
       /** Drops the owner's agent, model, options and permission choices, a kept one included. */
       onChoose: () => {

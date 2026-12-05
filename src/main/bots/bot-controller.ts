@@ -1,3 +1,4 @@
+// The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
@@ -7,11 +8,10 @@ import {
   requireStoredBot,
   saveBotChatSession
 } from './bot-controller-store'
-// The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
 import { join } from 'node:path'
 import { BOT_AVATAR_FILE, type BotPictureRevision, isUploadAvatar } from '../../shared/bot-avatar'
-import { type Bot, botFolderName } from '../../shared/bot-types'
+import { type Bot, botFolderName, botHomeMode } from '../../shared/bot-types'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
 import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../shared/bot-roster'
@@ -33,7 +33,7 @@ import {
   writeBotAvatarImage
 } from './bot-avatar-revision'
 import { allocateBotHome, makeBotsHome } from './bot-home-workspace'
-import { newBotRecord } from './bot-new-record'
+import { assertValidBotHomeModeAgent, newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 
 /** Where a new bot came from, kept on its record. */
@@ -53,7 +53,6 @@ export type BotControllerDependencies = {
   }) => Promise<FolderWorkspace>
   /** Ends the work held in the workspace (terminals, agent status) before it is forgotten. */
   deleteFolderWorkspace: (folderWorkspaceId: string) => Promise<unknown>
-  /** Removes the automations that run as the bot, as their own delete does. */
   deleteBotAutomations: (botId: string) => Promise<void>
   /** Saved on another agent: its automations that follow it record that agent. */
   botAgentChanged?: (bot: Bot) => void
@@ -174,7 +173,10 @@ export class BotController {
     checkpoint?: BotAllocationCheckpoint
   ): Promise<Bot> {
     const name = freeBotName(store.getBotsIncludingPending?.() ?? store.getBots(), input.name)
-    const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
+    const draft = {
+      ...newBotRecord({ ...input, name }, Date.now(), this.deps.getStore()?.getSettings()),
+      ...origin
+    }
     const bot = { ...draft, ...(await allocateBotHome(this.deps, store, draft, input, checkpoint)) }
     const reply = input.importFrom?.reply?.trim()
     if (reply) {
@@ -221,6 +223,10 @@ export class BotController {
         assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
       }
       const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      assertValidBotHomeModeAgent(botHomeMode(updated), updated.agent)
+      if (botHomeMode(bot) === 'ui' && botHomeMode(updated) === 'cli') {
+        updated.chatSessionId = null
+      }
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
       // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
       const revision = bot.avatarRevision ?? 0
@@ -244,9 +250,8 @@ export class BotController {
     })
   }
 
-  /** A square PNG of at least Slack's 512 px becomes the bot's picture, kept in its home. With
-   *  `expectedAvatarRevision`, refused (bot_avatar_changed, nothing written) once any other picture,
-   *  color or outfit write has landed since that revision. */
+  /** Saves a >=512px square PNG in the bot's home; rejects with `bot_avatar_changed` if avatar,
+   *  color, or outfit changed since `expectedAvatarRevision`. */
   setAvatarImage(
     botId: string,
     png: Uint8Array,
@@ -282,7 +287,7 @@ export class BotController {
   }
 
   /** Not a user edit: the Chat module names which session is the bot's Chat. */
-  setChatSession(botId: string, chatSessionId: string): Promise<Bot> {
+  setChatSession(botId: string, chatSessionId: string | null): Promise<Bot> {
     return this.serialize(async () => {
       const next = await saveBotChatSession(
         requireBotStore(this.deps.getStore()),

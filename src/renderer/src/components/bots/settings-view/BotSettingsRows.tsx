@@ -145,7 +145,7 @@ export function SettingsInsetRow({
         onClick={onOpen}
         className={cn(
           ROW,
-          'transition-colors hover:bg-accent/60 focus-visible:bg-accent/60',
+          'transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           className
         )}
       >
@@ -170,7 +170,7 @@ export function SettingsInsetRow({
           type="button"
           data-settings-page={page}
           onClick={onOpen}
-          className="-my-2 -ml-3 flex min-w-0 flex-1 items-center gap-2.5 self-stretch py-2 pl-3 in-data-bot-settings-root:-my-1 in-data-bot-settings-root:py-1 text-left outline-none focus-visible:bg-accent/60"
+          className="-my-2 -ml-3 flex min-w-0 flex-1 items-center gap-2.5 self-stretch py-2 pl-3 in-data-bot-settings-root:-my-1 in-data-bot-settings-root:py-1 text-left outline-none focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <RowText {...text} />
         </button>

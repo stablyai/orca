@@ -4,12 +4,13 @@ import { toast } from 'sonner'
 import { Plus, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { startBotSession } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../shared/bot-types'
+import { isBotNativeChatAgent, type Bot } from '../../../../shared/bot-types'
 import {
   botChatListView,
   botChatMoreMatchesNote,
@@ -55,7 +56,6 @@ function OfflineHeader({ bot }: { bot: Bot }): React.JSX.Element {
   )
 }
 
-/** Why this bot's chats couldn't be listed. */
 function ChatsReadNote({ retry }: { retry: () => void }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -138,7 +138,11 @@ function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
           .map((worker) => ({ chat, worker }))
       : []
   )
+  const canStartChat = isBotNativeChatAgent(bot.agent)
   const newChat = (): void => {
+    if (!canStartChat) {
+      return
+    }
     startAndOpenBotChat(
       bot,
       () => startBotSession(bot, { agent: bot.agent }),
@@ -167,16 +171,28 @@ function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
                 inset="leadingIcon"
               />
             </div>
-            <Button
-              variant="outline"
-              size="xs"
-              className="h-7"
-              aria-label={newChatLabel}
-              onClick={newChat}
-            >
-              <Plus />
-              <span className="@max-[240px]:hidden">{newChatLabel}</span>
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    className="h-7"
+                    aria-label={newChatLabel}
+                    disabled={!canStartChat}
+                    onClick={newChat}
+                  >
+                    <Plus />
+                    <span className="@max-[240px]:hidden">{newChatLabel}</span>
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {canStartChat
+                  ? newChatLabel
+                  : t('bots.chats.newUnavailableCli', 'Unavailable for CLI-only agents')}
+              </TooltipContent>
+            </Tooltip>
           </div>
           {chats.length === 0 && tree.state !== 'ready' ? (
             tree.state === 'loading' ? (

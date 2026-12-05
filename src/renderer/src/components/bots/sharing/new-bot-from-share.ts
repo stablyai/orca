@@ -2,7 +2,7 @@
 // Create writes that version whole, or nothing.
 import { createBot } from '@/lib/bot-catalog'
 import { ownBotHost } from '@/lib/bot-hosts'
-import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../../shared/bot-types'
+import { BOT_NAME_MAX_LENGTH, botHomeMode, type Bot } from '../../../../../shared/bot-types'
 import type { BotCreateParams } from '../../../../../shared/rpc-contract/bots-params'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -20,9 +20,7 @@ export type BotShareMoved = (typeof RECEIVE_CODES)[number]
 /** A reviewed link, made into a bot by New bot. */
 export type NewBotShareSource = {
   review: BotShareReview
-  /** The tools the review let it contact. */
   toolIds: string[]
-  /** Back to the review. */
   onBack: () => void
   /** The link moved or stopped since the review, or the review expired: back to it. */
   onMoved: (why: BotShareMoved) => void
@@ -51,12 +49,10 @@ function sharedMascotAvatar(review: BotShareReview) {
   return review.bot.avatar && 'mascot' in review.bot.avatar ? review.bot.avatar : undefined
 }
 
-/** The shared mascot, when the link names one. */
 export function sharedMascot(review: BotShareReview): string | undefined {
   return sharedMascotAvatar(review)?.mascot
 }
 
-/** The shared mascot's tile color and outfit. */
 export function sharedLook(review: BotShareReview): { color?: string; outfit?: string } {
   const avatar = sharedMascotAvatar(review)
   return { color: avatar?.color, outfit: avatar?.outfit }
@@ -69,7 +65,10 @@ function sharedBotSetup(
   intent: BotPermissionIntent | undefined
 ): BotAgentSetup {
   const { permissionMode: _shown, ...rest } = setup
-  return intent && intent !== 'inherit' ? { ...rest, permissionMode: intent } : rest
+  const homeMode = botHomeMode(setup)
+  return intent && intent !== 'inherit'
+    ? { ...rest, homeMode, permissionMode: intent }
+    : { ...rest, homeMode }
 }
 
 /** Makes the reviewed bot on `hostId`; null once `onMoved` has sent the owner back to the review.
@@ -106,9 +105,8 @@ export async function createBotFromShare(
   }
 }
 
-/** New bot's Create for a link: the reviewed bot under the owner's name, agent, permission and
- *  picture. The shared picture is written by Create itself; another upload is saved after, as for any
- *  bot. Null once `onMoved` has sent the owner back to the review. */
+/** Creates the reviewed bot with the owner's name, agent, permission, and picture; returns `null`
+ *  once `onMoved` returns the owner to review. */
 export async function createNewBotFromShare(
   source: NewBotShareSource,
   hostId: ExecutionHostId,

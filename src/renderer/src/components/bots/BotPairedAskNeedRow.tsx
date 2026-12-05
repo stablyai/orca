@@ -4,7 +4,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { openBotChat } from '@/lib/bot-catalog'
+import { openBotChat, openBotHomeTab } from '@/lib/bot-catalog'
 import { openBotSession } from './bot-session-open'
 import { useTranslate } from '@/i18n/use-translate'
 import { openOrchestrationDispatch } from '@/lib/agent-session/open/open-agent-message-sender'
@@ -17,12 +17,16 @@ export function pairedAskSenderName(card: PairedServerAskCard): string {
   return card.from.sender?.bot?.name ?? card.from.sender?.name ?? card.from.label
 }
 
-/** Opens the server chat the ask came from, by its address on that server, whoever its agent is.
- *  The card names that server by its agent's computer's catalog, so a window paired to that
- *  computer opens the agent's own chat there instead. */
+/** Opens the server chat an ask came from, or the bot's own Home when the bot itself lives on a
+ *  paired server. */
 export async function openPairedAskChat(bot: Bot, card: PairedServerAskCard): Promise<void> {
   if (bot.hostId !== LOCAL_EXECUTION_HOST_ID) {
-    openBotSession(bot, await openBotChat(bot))
+    const sessionId = await openBotChat(bot)
+    if (sessionId) {
+      openBotSession(bot, sessionId)
+    } else {
+      await openBotHomeTab(bot)
+    }
     return
   }
   return openOrchestrationDispatch(card.rootSession, pairedAskSenderName(card), {

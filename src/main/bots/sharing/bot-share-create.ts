@@ -1,11 +1,12 @@
-// Create from a shared link: the reviewed content, kept in main under the review's id, or nothing. The
-// link must still serve the reviewed version. The bot is made the normal way first, so its record is the
-// handle any failure after it deletes it by; then its home gets the reviewed files and paused schedules.
+// Creates a bot from a reviewed share link after verifying the link still serves that version;
+// creates the record first so failures while writing files or paused schedules can delete it.
 import { mascotAvatar } from '../../../shared/bot-avatar'
 import type { Bot } from '../../../shared/bot-types'
+import type { BotDefaultAgentSettings } from '../../../shared/bots/bot-agent-choices'
 import type { BotPackagePlan, BotPackageV1 } from '../../../shared/bots/bot-package'
 import type { BotCreateParams } from '../../../shared/rpc-contract/bots-params'
 import type { BotController } from '../bot-controller'
+import { resolveBotCreateDefaults } from '../bot-new-record'
 import {
   applyBotPackage,
   type BotPackageApplyDeps,
@@ -22,6 +23,7 @@ export type BotShareCreateDeps = BotPackageApplyDeps & {
   bots: Pick<BotController, 'create' | 'delete' | 'setAvatarImage'>
   /** The reviewed content, once the link is checked to still serve it; throws the receive errors. */
   reviewed: (reviewId: string) => Promise<BotRecipientContent>
+  getSettings?: () => BotDefaultAgentSettings | null | undefined
 }
 
 /** What the sharer's bot used that this owner sets up themselves. The note is the sharer's own words. */
@@ -63,11 +65,13 @@ export async function createBotFromShare(
 ): Promise<Bot> {
   const { fromShare, ...params } = input
   const recipient = await deps.reviewed(fromShare.reviewId)
-  const agent = params.agent ?? 'claude'
-  const plan = recipientPlan(recipient, { agent, toolIds: fromShare.toolIds })
+  const resolved = resolveBotCreateDefaults(params, deps.getSettings?.(), undefined, {
+    fromShare: true
+  })
+  const plan = recipientPlan(recipient, { agent: resolved.agent, toolIds: fromShare.toolIds })
   const { source } = recipient
   const bot = await deps.bots.create(
-    { ...lookForOlderClient(params, fromShare, recipient.bot), ...params, agent },
+    { ...lookForOlderClient(resolved, fromShare, recipient.bot), ...resolved },
     {
       sharedFrom: {
         shareId: source.shareId,

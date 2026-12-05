@@ -26,7 +26,7 @@ import { botCreateErrorMessage } from './bot-presentation'
 import { BotRunsOnPicker } from './BotRunsOnPicker'
 import { NewBotDialogFooter } from './NewBotDialogFooter'
 import { BotImportNudge } from './BotImportNudge'
-import { openCreatedBot } from './bot-create-open'
+import { newBotCreateParams, openCreatedBot } from './bot-create-open'
 import { NewBotPictureButton } from './NewBotPictureButton'
 import { useNewBotHostLooks, useNewBotPicture } from './use-new-bot-picture'
 import { followedByPicture, useNewBotDialogPicture } from './use-new-bot-generate-face'
@@ -38,7 +38,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { useBotAgentSetup } from './use-bot-agent-setup'
 import { botAgentChoices } from '../../../../shared/bots/bot-agent-choices'
-import { proposalCreateParams, type BotProposal } from '../../../../shared/bots/bot-proposal'
+import type { BotProposal } from '../../../../shared/bots/bot-proposal'
 import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../shared/bots/bot-avatar-color'
@@ -117,9 +117,8 @@ export function NewBotDialog({
   hosts?: readonly ExecutionHostId[]
   /** The proposing bot's computer, picked first. Made on another, the workspaces it named stay behind. */
   offerHostId?: ExecutionHostId
-  /** Made from a reviewed link, said in place of the description: its picture first, Ask picked first,
-   *  and Back returns to the review.
-   *  Create writes the reviewed bot, so there is no purpose to type. */
+  /** Reviewed share link: starts on the shared picture and Ask permission, with Back returning to
+   *  the review and Create writing the reviewed bot directly. */
   fromShare?: NewBotShareSource
   /** From a bot's card: the new bot is recorded against it, on whichever computer accepts it. */
   offerAcceptance?: BotOfferDialogAcceptance
@@ -221,25 +220,19 @@ export function NewBotDialog({
           createNewBotFromShare(fromShare, hostId, { name: trimmedName, setup, intent }, picture)
         )
       } else {
+        const params = newBotCreateParams({
+          name: trimmedName,
+          proposal: made,
+          here: offer.here,
+          setup: agentSetup.setup,
+          templatePackages,
+          skills: [...kept],
+          templateNameShown: template ? botTemplateWord(template, 'name', t) : undefined,
+          picture,
+          takingOver
+        })
         bot = await follow(
-          create(hostId, {
-            ...(made
-              ? proposalCreateParams(
-                  offer.here ? made : { ...made, worktrees: undefined },
-                  agentSetup.setup.agent,
-                  {
-                    templatePackages,
-                    skills: [...kept],
-                    templateNameShown: template ? botTemplateWord(template, 'name', t) : undefined
-                  }
-                )
-              : { name: trimmedName }),
-            ...agentSetup.setup,
-            avatar: picture.avatar,
-            avatarColor: picture.avatarColor,
-            avatarOutfit: picture.avatarOutfit,
-            ...(takingOver ? { takingOver } : {})
-          }).then((created) => created && picture.saveUpload(created))
+          create(hostId, params).then((created) => created && picture.saveUpload(created))
         )
       }
     } catch (error) {
@@ -293,9 +286,8 @@ export function NewBotDialog({
         {...keyboardNavMarkerHandlers}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          // A template's or a link's name is already set: focus stays off it, so a long one shows its
-          // start with "…"; ⌘↩ still creates. Otherwise the name, not Radix's first tabbable, so typing
-          // names the bot.
+          // Templates and shared links prefill the name, so keep focus on the form (⌘↩ still creates);
+          // blank bots focus the name input directly.
           if (template || fromShare) {
             formRef.current?.focus()
           } else {
