@@ -1,8 +1,11 @@
+# Never steal focus
+
+- Run tests and agent-launched apps with `ORCA_BACKGROUND_LAUNCH=1`. Never show, focus or activate windows on the user's desktop; use CDP screenshots of hidden renderers.
+
 # Checks
 
-- **Gate**: `pnpm check:changed` runs format, lint, typecheck, the tests that import your changes, and the ratchets your paths select, and prints only failures. Run it once when you are done editing (and again after a rebase or fix), then push. A pass is cached, so don't rerun it "to be sure", and don't also run `pnpm tc`, `pnpm lint`, or the full suite. Never `--no-verify`.
+- Gate: `pnpm check:changed` runs format, lint, typecheck and the tests your change affects. Run it once when done. Never `--no-verify`.
 - **While iterating**: run only what you touched: `pnpm test <file.test.ts> --maxWorkers=2`, `pnpm tc:node|tc:web|tc:cli`, `pnpm exec oxlint <files>`, `pnpm exec oxfmt --write <files>`. Transitive tests and the full suite are CI's job ([details](.github/CONTRIBUTING.md#targeting-local-tests)).
-- Run checks in the foreground with `timeout 900`. Don't background them and poll with `sleep`.
 
 # Repo Rules
 
@@ -24,10 +27,6 @@ All UI work — layout, color, typography, spacing, component selection, UX beha
 - Screenshots/GIFs: dev build with seeded data, fixtures or mockups only; never real data.
 
 # Code Style
-
-## Reuse Before Reimplementing
-
-Before writing new logic at any scale extend or generalize it instead of building a parallel version.
 
 ## Avoid Comments
 
