@@ -25236,7 +25236,8 @@
       "decline": "不用了",
       "failed": "無法開啟 Claude Code 主題同步",
       "failedDescription": "請在「設定」中開啟。"
-    }
+    },
+    "shellOverrideRequired": "此 Orca 伺服器無法在指定的 Shell 中執行命令。請更新伺服器後再試一次。"
   },
   "fileExplorer": {
     "root": {
@@ -25276,7 +25277,8 @@
       "fileOptionExpanded_other": "{{name}}，{{count}} 個相符項目，已展開",
       "fileOptionExpandedWithFolder_other": "{{name}}，{{folder}}，{{count}} 個相符項目，已展開",
       "matchOption": "第 {{line}} 行：{{preview}}"
-    }
+    },
+    "runInTerminal": "在終端機中執行"
   },
   "sparsePreset": {
     "name": "名稱",

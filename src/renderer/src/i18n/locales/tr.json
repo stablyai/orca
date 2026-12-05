@@ -25597,7 +25597,8 @@
       "decline": "Hayır, teşekkürler",
       "failed": "Claude Code tema eşitlemesi açılamadı",
       "failedDescription": "Bu özelliği Ayarlar’dan açın."
-    }
+    },
+    "shellOverrideRequired": "Bu Orca sunucusu, istenen kabukta komut çalıştıramıyor. Sunucuyu güncelleyip tekrar deneyin."
   },
   "fileExplorer": {
     "root": {
@@ -25642,7 +25643,8 @@
       "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} eşleşme, genişletildi",
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} eşleşme, genişletildi",
       "matchOption": "Satır {{line}}: {{preview}}"
-    }
+    },
+    "runInTerminal": "Terminal'de Çalıştır"
   },
   "sparsePreset": {
     "name": "Ad",

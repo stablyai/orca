@@ -25086,7 +25086,8 @@
       "fileOptionExpanded_other": "{{name}}、一致 {{count}} 件、展開",
       "fileOptionExpandedWithFolder_other": "{{name}}、{{folder}}、一致 {{count}} 件、展開",
       "matchOption": "{{line}} 行目: {{preview}}"
-    }
+    },
+    "runInTerminal": "ターミナルで実行"
   },
   "sparsePreset": {
     "nameRequired": "名前を入力してください。",
@@ -25524,7 +25525,8 @@
       "setting": "貼り付け・ドロップした画像のプレビュー",
       "settingDescription": "ローカル画像を貼り付けたりドロップしたりした後、最近の画像をペインのヘッダーに表示します。",
       "copied": "コピーしました"
-    }
+    },
+    "shellOverrideRequired": "この Orca サーバーでは、指定されたシェルでコマンドを実行できません。サーバーを更新してから、もう一度お試しください。"
   },
   "fileSearch": {
     "failed": "検索失敗。もう一度お試しください",
