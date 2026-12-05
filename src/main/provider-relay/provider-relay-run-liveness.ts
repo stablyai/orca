@@ -10,6 +10,7 @@ import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lif
 import { providerRelayChannel } from './provider-relay-channel'
 import { retainProviderRelay, settleProviderRelay } from './provider-relay-ownership'
 import {
+  fenceOlderProviderRelayRunPlacements,
   forgetListedProviderRelayChat,
   keptProviderRelayAttachable,
   keptProviderRelayOutstanding,
@@ -130,17 +131,22 @@ async function decide(
       }
       const heldByOther =
         providerRelayAttachedByOther(info) && keptProviderRelayAttachable(info, reportsOutputEnded)
-      if (usable && !heldByOther && ask !== null) {
-        await placeKeptProviderRelay(
-          record.sessionId,
-          {
-            channel: providerRelayChannel(client),
-            info,
-            daemonInstance: placement.daemon.instance,
-            reportsOutputEnded
-          },
-          ask
-        )
+      if (ask !== null) {
+        if (usable && !heldByOther) {
+          await placeKeptProviderRelay(
+            record.sessionId,
+            {
+              channel: providerRelayChannel(client),
+              info,
+              daemonInstance: placement.daemon.instance,
+              reportsOutputEnded
+            },
+            ask
+          )
+        } else if (providerRelayRunAskCurrent(record.sessionId, ask)) {
+          fenceOlderProviderRelayRunPlacements(record.sessionId, ask)
+          forgetListedProviderRelayChat(record.sessionId)
+        }
       }
       return 'kept'
     }

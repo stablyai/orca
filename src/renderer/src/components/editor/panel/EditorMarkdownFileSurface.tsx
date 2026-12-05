@@ -2,6 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '../../../../../shared/editor/markdown/rich-markdown-size-limit'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { MarkdownPreview, RichMarkdownEditor } from '../editor-lazy-views'
@@ -133,9 +134,14 @@ export function EditorMarkdownFileSurface({
               markdownReviewContent={currentContent}
               // Place frontmatter below the toolbar to keep formatting controls at the top.
               headerSlot={
-                frontMatter && showMarkdownFrontmatter ? (
-                  <FrontMatterBanner inner={markdownFrontMatterInner(frontMatter)} />
-                ) : null
+                <Collapse
+                  open={Boolean(frontMatter && showMarkdownFrontmatter)}
+                  className="shrink-0"
+                >
+                  {frontMatter ? (
+                    <FrontMatterBanner inner={markdownFrontMatterInner(frontMatter)} />
+                  ) : null}
+                </Collapse>
               }
             />
           </RichMarkdownErrorBoundary>

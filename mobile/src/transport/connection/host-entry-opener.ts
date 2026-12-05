@@ -13,6 +13,7 @@ import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
+import { clientIdForStoredToken } from '../../host-credentials/mobile-device-key'
 
 export type HostClientStoreEntry = {
   client: RpcClient
@@ -35,6 +36,11 @@ type HostEntryOpenerState = {
 }
 
 type HostOpenFailureCategory = 'catalog-unavailable' | 'host-not-found' | 'client-construction'
+
+// The host names a key-authenticated socket by its device id, whatever token string is stored.
+function hostClientIdOf(client: RpcClient, deviceToken: string): string {
+  return client.getAuthenticatedDeviceKeyId?.() ?? clientIdForStoredToken(deviceToken)
+}
 
 export async function openHostClientEntry(
   state: HostEntryOpenerState,
@@ -120,6 +126,7 @@ export async function openHostClientEntry(
       client.close()
       return state.store.get(hostId) ?? null
     }
+    const { deviceToken } = host
     let detachPushRegistration: (() => void) | null = null
     const syncPushRegistration = (next: ConnectionState): void => {
       if (next === 'connected') {
@@ -150,6 +157,7 @@ export async function openHostClientEntry(
       }
       if (next === 'connected') {
         state.previouslyConnectedHosts.add(hostId)
+        current.clientId = hostClientIdOf(client, deviceToken)
       }
       syncPushRegistration(next)
       syncDescriptorProbe(next)
@@ -166,7 +174,7 @@ export async function openHostClientEntry(
       }) ?? (() => {})
     const entry: HostClientStoreEntry = {
       client,
-      clientId: host.deviceToken,
+      clientId: hostClientIdOf(client, deviceToken),
       state: client.getState(),
       refCount: state.pendingAcquisitions.get(hostId) ?? 0,
       unsubState: () => {

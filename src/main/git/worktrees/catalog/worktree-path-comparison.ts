@@ -219,3 +219,8 @@ export function translateWorktreePath(
   const translated = translateWslOutputPaths(`${prefix}${worktreePath}`, repoPath, options)
   return translated.startsWith(prefix) ? translated.slice(prefix.length) : worktreePath
 }
+
+/** A Windows drive path as Git lists it (`C:/…`); worktree ids use that spelling (#57602). */
+export function gitListingDrivePathSpelling(path: string): string {
+  return /^[A-Za-z]:\\/.test(path) ? path.replace(/\\/g, '/') : path
+}
