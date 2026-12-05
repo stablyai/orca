@@ -270,11 +270,17 @@ export function installMainWindowCloseLifecycle(args: {
   const onIsMaximized = (): boolean => {
     return !mainWindow.isDestroyed() && mainWindow.isMaximized()
   }
+  // A reloaded renderer misses the enter event; expose current full screen state for its seed.
+  const isFullScreenChannel = 'window:isFullScreen'
+  const onIsFullScreen = (): boolean => {
+    return !mainWindow.isDestroyed() && mainWindow.isFullScreen()
+  }
   ipcMain.on(minimizeChannel, onMinimize)
   ipcMain.on(maximizeChannel, onMaximize)
   ipcMain.on(requestCloseChannel, onRequestClose)
   ipcMain.on(popupMenuChannel, onPopupMenu)
   ipcMain.handle(isMaximizedChannel, onIsMaximized)
+  ipcMain.handle(isFullScreenChannel, onIsFullScreen)
 
   ipcMain.on(confirmCloseChannel, onConfirmClose)
   ipcMain.on(closeRequestReceivedChannel, onCloseRequestReceived)
@@ -288,6 +294,7 @@ export function installMainWindowCloseLifecycle(args: {
     ipcMain.removeListener(requestCloseChannel, onRequestClose)
     ipcMain.removeListener(popupMenuChannel, onPopupMenu)
     ipcMain.removeHandler(isMaximizedChannel)
+    ipcMain.removeHandler(isFullScreenChannel)
     ipcMain.removeListener(confirmCloseChannel, onConfirmClose)
     ipcMain.removeListener(closeRequestReceivedChannel, onCloseRequestReceived)
     ipcMain.removeListener(closeCancelledChannel, onCloseCancelled)

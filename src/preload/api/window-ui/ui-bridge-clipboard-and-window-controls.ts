@@ -195,6 +195,7 @@ export const uiClipboardAndWindowControlsApi = {
     ipcRenderer.on(richMarkdownContextMenuCommandChannel, listener)
     return () => ipcRenderer.removeListener(richMarkdownContextMenuCommandChannel, listener)
   },
+  isFullScreen: (): Promise<boolean> => ipcRenderer.invoke('window:isFullScreen'),
   onFullscreenChanged: (callback: (isFullScreen: boolean) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, isFullScreen: boolean) =>
       callback(isFullScreen)

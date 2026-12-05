@@ -320,7 +320,7 @@ function RightSidebarInner(): React.JSX.Element {
         )}
       >
         <div
-          className="flex flex-col flex-1 min-w-0 bg-sidebar overflow-hidden"
+          className="flex flex-col flex-1 min-w-0 bg-sidebar overflow-hidden right-sidebar-fullscreen-reveal-inset"
           {...seamBand}
           style={{
             borderLeft: rightSidebarOpen ? '1px solid var(--sidebar-border)' : 'none'
@@ -377,7 +377,7 @@ function RightSidebarInner(): React.JSX.Element {
               onContextMenu={contextPlugin.onContextMenu}
               onPointerDown={contextPlugin.onPointerDown}
             >
-              <div className="flex flex-col items-center w-10 min-w-[40px] bg-sidebar border-l border-border side-activity-bar-windows-inset">
+              <div className="flex flex-col items-center w-10 min-w-[40px] bg-sidebar border-l border-border side-activity-bar-windows-inset right-sidebar-fullscreen-reveal-inset">
                 <TooltipProvider>
                   <SortableContext
                     items={visibleItems.map((item) => item.id)}

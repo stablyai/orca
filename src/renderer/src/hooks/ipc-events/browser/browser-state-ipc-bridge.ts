@@ -81,11 +81,19 @@ export function registerBrowserStateIpcBridge(
   unsubs: (() => void)[],
   isRuntimeEnvironmentActive: () => boolean
 ): void {
+  let fullScreenEventSeen = false
   unsubs.push(
     window.api.ui.onFullscreenChanged((isFullScreen) => {
+      fullScreenEventSeen = true
       useAppStore.getState().setIsFullScreen(isFullScreen)
     })
   )
+  // Seed after a renderer reload in full screen; a transition event that lands first wins.
+  void window.api.ui.isFullScreen().then((isFullScreen) => {
+    if (!fullScreenEventSeen) {
+      useAppStore.getState().setIsFullScreen(isFullScreen)
+    }
+  })
   unsubs.push(
     window.api.browser.onGuestLoadFailed(({ browserPageId, loadError }) => {
       if (isRuntimeEnvironmentActive() && !isLocalFloatingBrowserPage(browserPageId)) {

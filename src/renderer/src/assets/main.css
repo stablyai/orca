@@ -2023,6 +2023,11 @@ html.native-shell .app-layout {
   padding-top: var(--window-controls-height, 0px);
 }
 
+/* macOS full screen slides the menu bar (~30px) and the window's titlebar strip over the top edge, and they take clicks (#49455). */
+.app-layout[data-mac-native-fullscreen] .right-sidebar-fullscreen-reveal-inset {
+  padding-top: calc(var(--app-header-height) + 30px / var(--ui-zoom-factor, 1));
+}
+
 /* The 40px side strip already offsets the panel; reserve only the remaining control width, clamped at zero. */
 .right-sidebar-header-side-inset {
   padding-right: max(0px, calc(var(--window-controls-width, 0px) - 40px));
