@@ -31628,6 +31628,7 @@
     "caughtUp": "모두 확인했습니다",
     "caughtUpDetail": "응답을 기다리는 에이전트, 확인이 필요한 봇 작업, 완료된 작업이 여기에 표시됩니다. 실행 중인 에이전트는 워크스페이스 카드에 표시됩니다.",
     "itemNeedsYou": "확인 필요",
+    "itemNoLongerNeedsYou": "더 이상 확인 필요 없음",
     "accessContextExpires": "액세스 요청 · {{source}} · {{left}} 후 만료",
     "toDo": "할 일",
     "rowCount_one": "항목 {{count}}개",
