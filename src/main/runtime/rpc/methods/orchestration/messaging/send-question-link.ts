@@ -14,7 +14,8 @@ type SendQuestionContext = Pick<
   | 'orchestrationCaller'
 >
 
-/** Links `--for <question>` on an active local Dispatch and wraps its send receipt with the outcome. */
+/** Links `--for <question>` on an active local Dispatch once the mail insert commits, and wraps
+ *  its send receipt with the outcome. */
 export function withSendDispatchQuestion(
   args: {
     ctx: SendQuestionContext
@@ -36,11 +37,13 @@ export function withSendDispatchQuestion(
     callerSession: ctx.orchestrationCaller
   })
   revalidateLegacyCoordinator?.()
-  const questionLink = linkActiveDispatchToQuestion(
-    ctx.runtime.getOrchestrationDb(),
-    dispatchId,
-    forQuestion,
-    caller
-  )
-  return (receipt) => withQuestionLink(questionLink, withSendWarnings(receipt))
+  return (receipt) => {
+    const questionLink = linkActiveDispatchToQuestion(
+      ctx.runtime.getOrchestrationDb(),
+      dispatchId,
+      forQuestion,
+      caller
+    )
+    return withQuestionLink(questionLink, withSendWarnings(receipt))
+  }
 }

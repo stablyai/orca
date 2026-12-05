@@ -22,7 +22,10 @@ import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-tu
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { unlinkedOnPairedComputer, withQuestionLink } from '../worker/start/worker-question-link'
 import { withSendDispatchQuestion } from './send-question-link'
-import { resolveLocalDispatchSendTarget } from './send-dispatch-target'
+import {
+  resolveDeliverableLocalDispatch,
+  resolveLocalDispatchSendTarget
+} from './send-dispatch-target'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import { assertFollowUpForItem, splitForItem } from './worker-follow-up'
@@ -197,8 +200,28 @@ export const ORCHESTRATION_SEND_METHODS = [
             : undefined
         assertFollowUpForItem(forItem, !federatedTarget)
         // Federated targets perform their own liveness check before relaying.
-        if (addressedDispatchId && !federatedTarget) {
-          const resolved = await resolveLocalDispatchSendTarget({
+        if (federatedTarget) {
+          sendWarnings.push(relayedDeliveryUnknownWarning(to))
+          const federatedControl = sendWorkerControlMail({
+            params,
+            runtime,
+            db,
+            from,
+            to,
+            messageRunId,
+            revalidateLegacyCoordinator,
+            recordMutationReceipt,
+            withSendWarnings: (sent) =>
+              withQuestionLink(
+                params.forQuestion ? unlinkedOnPairedComputer(params.forQuestion) : undefined,
+                withSendWarnings(sent)
+              )
+          })
+          if (federatedControl !== undefined) {
+            return federatedControl
+          }
+        } else if (addressedDispatchId) {
+          const target = resolveLocalDispatchSendTarget({
             ctx: context,
             runtime,
             db,
@@ -208,38 +231,22 @@ export const ORCHESTRATION_SEND_METHODS = [
             forItem,
             planFollowUp
           })
+          const resolved = target instanceof Promise ? await target : target
           if (resolved.kind === 'started') {
             return withUnavailableSendInterrupt(resolved.receipt, params.interrupt)
           }
           addressedDispatchId = resolved.dispatchId
-          to = resolved.to
-          if (resolved.runId !== undefined) {
-            messageRunId = resolved.runId
+          const deliverable = resolveDeliverableLocalDispatch(
+            runtime,
+            db,
+            addressedDispatchId,
+            params.run
+          )
+          to = deliverable.to
+          messageRunId = deliverable.runId ?? messageRunId
+          if (deliverable.warning) {
+            sendWarnings.push(deliverable.warning)
           }
-          if (resolved.warning) {
-            sendWarnings.push(resolved.warning)
-          }
-        }
-        if (federatedTarget) {
-          sendWarnings.push(relayedDeliveryUnknownWarning(to))
-        }
-        const federatedControl = sendWorkerControlMail({
-          params,
-          runtime,
-          db,
-          from,
-          to,
-          messageRunId,
-          revalidateLegacyCoordinator,
-          recordMutationReceipt,
-          withSendWarnings: (sent) =>
-            withQuestionLink(
-              params.forQuestion ? unlinkedOnPairedComputer(params.forQuestion) : undefined,
-              withSendWarnings(sent)
-            )
-        })
-        if (federatedControl !== undefined) {
-          return federatedControl
         }
         const withSendReceipt = withSendDispatchQuestion(
           {
@@ -271,7 +278,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           sentSessionRequest: federatedTarget ? null : sentSessionRequest,
           mutationReceiptKey: context.orchestrationMutation,
           withSendWarnings: (sent) =>
-            finished?.receipt(withSendReceipt(sent)) ?? withSendReceipt(sent)
+            finished ? finished.receipt(withSendReceipt(sent)) : withSendReceipt(sent)
         })
         followThroughWorkerReport(
           runtime,
