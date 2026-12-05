@@ -1,5 +1,6 @@
 import {
   columns,
+  fencedLines,
   fencedLineStarts,
   leadingSpace,
   lineAt,
@@ -11,8 +12,25 @@ const DELIMITER_CELL = /^:?-+:?$/
 const OUTER_ROW = /^[ \t]*\|.*\|[ \t]*$/
 // A quote, a heading or a rule ends a table, as a blank line, a list item, HTML and a fence do.
 const OTHER_BLOCK = /^ {0,3}(?:>|#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/
-// A tag or comment, not an `<https://…>` address.
-const HTML_LINE = /^ {0,3}<(?:[!?]|\/?[a-z][a-z0-9-]*(?:[\s/>]|$))/i
+// CommonMark's HTML blocks: what opens one, and what closes it (null: the next blank line).
+const HTML_BLOCKS: readonly (readonly [RegExp, RegExp | null])[] = [
+  [/^ {0,3}<(?:script|pre|style|textarea)(?:[\s>]|$)/i, /<\/(?:script|pre|style|textarea)>/i],
+  [/^ {0,3}<!--/, /-->/],
+  [/^ {0,3}<\?/, /\?>/],
+  [/^ {0,3}<![a-z]/i, />/],
+  [/^ {0,3}<!\[CDATA\[/, /\]\]>/],
+  [
+    /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i,
+    null
+  ]
+]
+// Any other tag alone on its line; unlike the ones above it cannot break into a paragraph.
+const LONE_TAG =
+  /^ {0,3}<\/?[a-z][a-z0-9-]*(?:\s+[a-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>[ \t]*$/i
+
+function htmlOpening(line: string): readonly [RegExp, RegExp | null] | undefined {
+  return HTML_BLOCKS.find(([opens]) => opens.test(line))
+}
 
 /** Cell texts of a row, without the outer pipes; a pipe after an odd run of backslashes is text. */
 export function splitTableCells(line: string): string[] {
@@ -55,6 +73,7 @@ function canBeRow(line: string): boolean {
     line.trim() !== '' &&
     columns(leadingSpace(line)) < 4 &&
     !OTHER_BLOCK.test(line) &&
+    !htmlOpening(line) &&
     !parseListItem(line) &&
     !openingFence(line)
   )
@@ -75,15 +94,29 @@ function rowsAbove(text: string, start: number): string[] {
   return rows
 }
 
-/** HTML runs to the next blank line, so a table's shape inside it is only HTML. */
-function inHtml(text: string, line: { start: number; text: string }): boolean {
-  const code = fencedLineStarts(text.slice(0, line.start))
-  for (let at = line; at.text.trim() !== ''; at = lineAt(text, at.start - 1)) {
-    if (!code.has(at.start) && HTML_LINE.test(at.text)) {
-      return true
+/** Whether the line at `start` is part of an HTML block, where a table's shape is only HTML. */
+function inHtml(text: string, start: number): boolean {
+  let open: { closes: RegExp | null } | null = null
+  let paragraph = false
+  for (const { line, block: code } of fencedLines(text)) {
+    const blank = line.text.trim() === ''
+    if (open && open.closes === null && blank) {
+      open = null
     }
-    if (at.start === 0) {
-      break
+    if (!open && !code) {
+      const found = htmlOpening(line.text)
+      if (found) {
+        open = { closes: found[1] }
+      } else if (!paragraph && LONE_TAG.test(line.text)) {
+        open = { closes: null }
+      }
+    }
+    if (line.start === start) {
+      return open !== null
+    }
+    paragraph = !blank && !open && !code
+    if (open?.closes?.test(line.text)) {
+      open = null
     }
   }
   return false
@@ -94,7 +127,7 @@ function inHtml(text: string, line: { start: number; text: string }): boolean {
  *  table instead. Null leaves a plain newline. */
 export function tableLineBreak(text: string, caret: number) {
   const line = lineAt(text, caret)
-  if (!canBeRow(line.text) || inHtml(text, line)) {
+  if (!canBeRow(line.text) || inHtml(text, line.start)) {
     return null
   }
   const above = rowsAbove(text, line.start)

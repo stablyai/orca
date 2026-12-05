@@ -35,6 +35,20 @@ describe('Shift+Enter on a markdown table', () => {
     expect(lineBreak('| a |\n| --- |\n|  |^\n| 2 |')).toBe('| a |\n| --- |\n|  |\n| ^ |\n| 2 |')
   })
 
+  it('continues a quoted table, and bounds HTML blocks as CommonMark does', () => {
+    expect(lineBreak('> | a |\n> | --- |\n> | x |^')).toBe('> | a |\n> | --- |\n> | x |\n> | ^ |')
+    // A tag with text after it is no HTML block; a comment runs over blank lines.
+    expect(lineBreak('<span>hi</span>\n| a |\n| --- |\n| x |^')).toBe(
+      '<span>hi</span>\n| a |\n| --- |\n| x |\n| ^ |'
+    )
+    expect(lineBreak('<!--\n\n| a |\n| --- |\n| x |^')).toBeNull()
+    expect(lineBreak('<!-- c -->\n| a |\n| --- |^')).toBe('<!-- c -->\n| a |\n| --- |\n| ^ |')
+    // HTML under an empty row ends the table there.
+    expect(lineBreak('| a |\n| --- |\n|  |^\n<div>keep</div>')).toBe(
+      '| a |\n| --- |\n\n^\n<div>keep</div>'
+    )
+  })
+
   it('takes the column count from the header, not from a ragged row', () => {
     expect(lineBreak('| a | b | c |\n|---|---|---|\n| 1 |^')).toBe(
       '| a | b | c |\n|---|---|---|\n| 1 |\n| ^ |  |  |'

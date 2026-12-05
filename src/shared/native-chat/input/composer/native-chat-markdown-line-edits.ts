@@ -92,8 +92,72 @@ function indentCode(
   }
 }
 
-// Spaces only: a tab reaches the fourth column, which makes the line indented code.
-const QUOTE_PREFIX = /^ {0,3}>(?:[ \t]{0,3}>)*[ \t]?/
+// Spaces only: a tab reaches the fourth column, which makes the line indented code. One space or
+// tab belongs to each marker; what follows it indents the quote's content.
+const QUOTE_PREFIX = /^ {0,3}>(?:[ \t]? {0,3}>)*[ \t]?/
+const QUOTE_MARKER = /^ {0,3}>[ \t]?/
+
+/** Shift+Enter on code or a table, at any quote depth; null anywhere else. */
+function blockLineBreak(text: string, caret: number): MarkdownTextEdit | null {
+  const block = codeBlockAt(text, caret)
+  if (!block) {
+    return quotedBlockBreak(text, caret) ?? tableLineBreak(text, caret)
+  }
+  const changes = codeLineBreak(text, caret, caret, block)
+  const end = mapOffset(changes, caret)
+  return { changes, selection: { start: end, end } }
+}
+
+/** Code or a table inside a quote, read with one level of quote markers taken off. */
+function quotedBlockBreak(text: string, caret: number): MarkdownTextEdit | null {
+  const line = lineAt(text, caret)
+  const marker = QUOTE_MARKER.exec(line.text)?.[0]
+  if (!marker || caret < line.start + marker.length) {
+    return null
+  }
+  let first = line
+  while (first.start > 0 && QUOTE_MARKER.test(lineAt(text, first.start - 1).text)) {
+    first = lineAt(text, first.start - 1)
+  }
+  let last = line
+  while (last.end < text.length && QUOTE_MARKER.test(lineAt(text, last.end + 1).text)) {
+    last = lineAt(text, last.end + 1)
+  }
+  const lines = text.slice(first.start, last.end).split('\n')
+  const cut = lines.map((quoted) => QUOTE_MARKER.exec(quoted)![0].length)
+  const inner = lines.map((quoted, index) => quoted.slice(cut[index])).join('\n')
+  const above = text.slice(first.start, line.start).split('\n').length - 1
+  const innerLine = lines
+    .slice(0, above)
+    .reduce((sum, quoted, index) => sum + quoted.length - cut[index] + 1, 0)
+  const edit = blockLineBreak(inner, innerLine + caret - line.start - marker.length)
+  if (!edit) {
+    return null
+  }
+  /** An offset in the inner text, as one in the whole text. */
+  const outer = (offset: number): number => {
+    let at = first.start
+    let left = offset
+    let index = 0
+    while (left > lines[index].length - cut[index]) {
+      left -= lines[index].length - cut[index] + 1
+      at += lines[index].length + 1
+      index++
+    }
+    return at + cut[index] + left
+  }
+  // New lines stay inside the quote.
+  const quote = (added: string): string => added.replaceAll('\n', `\n${marker.trimEnd()} `)
+  const changes = edit.changes.map((change) => ({
+    from: outer(change.from),
+    to: outer(change.to),
+    text: quote(change.text)
+  }))
+  // A block break is one change, with the caret inside the text it adds.
+  const [change] = edit.changes
+  const end = changes[0].from + quote(change.text.slice(0, edit.selection.end - change.from)).length
+  return { changes, selection: { start: end, end } }
+}
 
 /** Shift+Enter on a quoted line keeps the quote; on an empty quoted line it ends it. */
 function quoteLineBreak(text: string, caret: number): MarkdownTextChange[] | null {
@@ -130,9 +194,9 @@ export function markdownKeyEdit(
     changes = indentListItem(text, start, shift)
   } else if (start === end && shift) {
     // A table places the caret in its new row, not after the inserted text.
-    const table = tableLineBreak(text, start)
-    if (table) {
-      return table
+    const inBlock = quotedBlockBreak(text, start) ?? tableLineBreak(text, start)
+    if (inBlock) {
+      return inBlock
     }
     changes = listLineBreak(text, start) ?? quoteLineBreak(text, start)
   }

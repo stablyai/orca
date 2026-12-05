@@ -129,6 +129,12 @@ describe('markdown line edits', () => {
     expect(enter('> a|')).toBeNull()
   })
 
+  it('keeps the characters of quoted code, which may look like quote markers', () => {
+    expect(lineBreak('> ```\n> >|\n> ```')).toBe('> ```\n> >\n> |\n> ```')
+    expect(lineBreak('> > ~~~\n> > x|')).toBe('> > ~~~\n> > x\n> > |')
+    expect(lineBreak('>\t\t>|')).toBe('>\t\t>\n> |')
+  })
+
   it('indents the code lines a selection covers', () => {
     expect(tab('```\na|\n```')).toBe('```\na  |\n```')
     expect(tab('```\n«a\nb»\n```')).toBe('```\n  «a\n  b»\n```')
