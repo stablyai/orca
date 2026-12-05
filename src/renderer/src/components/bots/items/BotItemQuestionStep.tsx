@@ -5,6 +5,7 @@
 // comment box below still types: its Enter holds the words, with their images, files and skills, as
 // the answer of the line its "Replying to" names, like a pick.
 import { LoaderCircle } from 'lucide-react'
+import { toast } from 'sonner'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,12 +20,14 @@ import {
   botItemHeldAnswerIsReply,
   type BotItemHeldAnswer
 } from '../../../../../shared/bots/bot-item-held-answers'
+import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
 import {
   BOT_ITEM_OPEN_QUESTION_BLOCK,
   BOT_ITEM_OPEN_QUESTION_TEXT,
-  BotItemQuickReplyRows
+  BotItemQuickReplyRows,
+  type BotItemQuestionSurface
 } from './BotItemQuickReplyRows'
 import type { BotItemQuestionSteps, BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
@@ -88,13 +91,15 @@ export function BotItemQuestionStep({
   shape,
   answered,
   steps,
-  actions
+  actions,
+  surface = 'item'
 }: {
   shape: BotItemQuestionShape
   /** Per line, the words a posted comment, or a send on its way, answered it with. */
   answered: readonly (string | null)[]
   steps: BotItemQuestionSteps
   actions: BotItemQuickReplyActions
+  surface?: BotItemQuestionSurface
 }): React.JSX.Element {
   const t = useTranslate()
   const rows = useRef<HTMLDivElement | null>(null)
@@ -150,8 +155,13 @@ export function BotItemQuestionStep({
   const setCheck = (index: number, next: ReadonlySet<string> | undefined): void =>
     setChecks((previous) => ({ ...previous, [index]: next }))
   // The line's pick again keeps it and folds the line, as a new pick does.
+  // Refused, the words stay on the line, saying why.
   const hold = (index: number, words: string): void => {
-    steps.pick(index, words)
+    const over = steps.pick(index, words)
+    if (over) {
+      toast.error(botItemHeldAnswersLimitNotice(t, over))
+      return
+    }
     setDraft(index, '')
     setCheck(index, undefined)
     moveFocus.current = true
@@ -177,16 +187,23 @@ export function BotItemQuestionStep({
     steps.pick(shown, shownWords, true)
     return true
   }
-  const change = (index: number, pick: BotItemHeldAnswer): void => {
+  const needsBoxToChange = (index: number, pick: BotItemHeldAnswer): boolean => {
     const decision = shape.decisions[index]!
     const shownPick = botItemShownAnswer(pick)
     const reply = decision.replies.some((r) => botItemHeldAnswerIsReply(pick, r.label))
+    const hasAttachments =
+      pick.images.length > 0 || shownPick.files.length > 0 || pick.skills.length > 0
+    return (decision.replies.length === 0 && surface !== 'popover') || (!reply && hasAttachments)
+  }
+  const change = (index: number, pick: BotItemHeldAnswer): void => {
+    const decision = shape.decisions[index]!
+    const reply = decision.replies.some((r) => botItemHeldAnswerIsReply(pick, r.label))
     // Typed words with images, files or skills go back into the box, which keeps them all.
-    // So does any answer to a question without replies, whose answer field is the box.
-    if (
-      decision.replies.length === 0 ||
-      (!reply && (pick.images.length > 0 || shownPick.files.length > 0 || pick.skills.length > 0))
-    ) {
+    // So does any answer to a question without replies on surfaces that answer in the comment box.
+    if (needsBoxToChange(index, pick)) {
+      if (!actions.restore) {
+        return
+      }
       // The shown edits are held first; the box takes the answer once that shows, as two writes race.
       if (holdShown()) {
         pendingRestore.current = { index, pick }
@@ -211,7 +228,10 @@ export function BotItemQuestionStep({
       shown !== undefined && (shownWords || (shown === reopened && shownMulti))
         ? { index: shown, words: shownWords || null }
         : undefined
-    if (steps.send(override) === 'sent' && shown !== undefined) {
+    const outcome = steps.send(override)
+    if (typeof outcome === 'object') {
+      toast.error(botItemHeldAnswersLimitNotice(t, outcome))
+    } else if (outcome === 'sent' && shown !== undefined) {
       setDraft(shown, '')
       setCheck(shown, undefined)
     }
@@ -220,9 +240,12 @@ export function BotItemQuestionStep({
     // Your words for this line, in the box: they take over its pick, and Enter answers it. A held
     // answer stays held until the box's draft is saved, so a reload can't lose it.
     if (typeof words !== 'string') {
-      if (actions.restore(words)) {
+      if (actions.restore?.(words)) {
         steps.bind(index)
       }
+      return
+    }
+    if (!actions.edit) {
       return
     }
     steps.bind(index)
@@ -263,7 +286,11 @@ export function BotItemQuestionStep({
               <BotItemFoldedLine
                 question={decision.question}
                 answer={words}
-                onOpen={pick ? () => change(index, pick) : undefined}
+                onOpen={
+                  pick && (!needsBoxToChange(index, pick) || Boolean(actions.restore))
+                    ? () => change(index, pick)
+                    : undefined
+                }
               />
             ) : (
               // Answered by a comment that named no line: the comment shows as itself.
@@ -275,38 +302,44 @@ export function BotItemQuestionStep({
         )
       })}
       {shown !== undefined && shownDecision ? (
-        <div className={cn('mt-1.5', BOT_ITEM_OPEN_QUESTION_BLOCK)}>
+        <div className="mt-1.5">
           <div className={BOT_ITEM_OPEN_QUESTION_TEXT}>
             <BotItemMarkdown text={shownDecision.question} />
           </div>
-          <BotItemQuickReplyRows
-            key={shown}
-            rowsRef={rows}
-            question={shownDecision.question}
-            quickReplies={shownDecision.replies}
-            multi={shownMulti}
-            multiAction={hasOtherOpen ? 'next' : 'none'}
-            checked={shownMulti ? shownChecked : undefined}
-            onCheckedChange={(update) =>
-              setChecks((previous) => ({
-                ...previous,
-                [shown]: update(checkedOf(previous, shown))
-              }))
-            }
-            onPick={(reply, edit) =>
-              edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
-            }
-            onOther={(words) => hold(shown, words)}
-            onAnswerInBox={(words) => {
-              steps.bind(shown)
-              setDraft(shown, '')
-              setCheck(shown, undefined)
-              actions.type(words)
-            }}
-            current={picks[shown]?.words}
-            other={drafts[shown] ?? ''}
-            onOtherChange={(words) => setDraft(shown, words)}
-          />
+          <div className={surface === 'popover' ? undefined : BOT_ITEM_OPEN_QUESTION_BLOCK}>
+            <BotItemQuickReplyRows
+              key={shown}
+              rowsRef={rows}
+              question={shownDecision.question}
+              quickReplies={shownDecision.replies}
+              multi={shownMulti}
+              multiAction={hasOtherOpen ? 'next' : 'none'}
+              checked={shownMulti ? shownChecked : undefined}
+              onCheckedChange={(update) =>
+                setChecks((previous) => ({
+                  ...previous,
+                  [shown]: update(checkedOf(previous, shown))
+                }))
+              }
+              onPick={(reply, edit) =>
+                edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
+              }
+              onOther={(words) => hold(shown, words)}
+              onAnswerInBox={(words) => {
+                if (!actions.type) {
+                  return
+                }
+                steps.bind(shown)
+                setDraft(shown, '')
+                setCheck(shown, undefined)
+                actions.type(words)
+              }}
+              current={picks[shown]?.words}
+              other={drafts[shown] ?? ''}
+              onOtherChange={(words) => setDraft(shown, words)}
+              surface={surface}
+            />
+          </div>
         </div>
       ) : null}
       <div className="mt-2 flex items-center gap-2">

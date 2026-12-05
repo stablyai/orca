@@ -165,6 +165,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       AS_OWNER,
       'Only what you pass changes; a new --start keeps the event’s length. --with invites people, --without uninvites them.',
+      'Pass --where "" (or --where=) to clear the location.',
       ONE_OCCURRENCE,
       NOTIFY
     ],

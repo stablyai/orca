@@ -8,7 +8,7 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 
 // Git's default auto-GC pack limit is 50; defer indexing until fragmentation is clear.
 export const PACK_INDEX_THRESHOLD = 64
-export const PACK_INDEX_TIMEOUT_MS = 60_000
+export const PACK_INDEX_TIMEOUT_MS = 180_000
 export const PACK_INDEX_FORCE_REFRESH_MS = 6 * 60 * 60_000
 
 const indexedDirectories = new BoundedMap<string, { stamp: string; writtenAt: number }>({
@@ -92,6 +92,9 @@ export async function maintainRepoPackIndex(
     span.setAttribute('git.pack_index_pack_count_floor', probe.packCountFloor)
     if (signal.aborted || !args.canWrite()) {
       return outcome('deferred')
+    }
+    if (probe.timedOut) {
+      return outcome('probe_timed_out')
     }
     if (probe.protected) {
       return outcome('protected')

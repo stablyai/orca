@@ -23,6 +23,7 @@ import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import {
   getMacDaemonBundleRoot,
+  MAC_DAEMON_COPY_PREFIX,
   materializeMacDaemonBundle,
   type MacDaemonBundle
 } from './macos-daemon-bundle'
@@ -43,6 +44,8 @@ type MacDaemonLaunchOptions = Omit<
   'forkEntryPath' | 'relocatedExecPath'
 > & {
   runtimeDir: string
+  macLaunchdLabelSuffix?: string
+  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
 }
 
 export type MacStableLaunchFallbackReason =
@@ -146,7 +149,11 @@ export async function launchMacDaemonFromStableBundle(
     setLastMacDaemonForkReason('os-too-old')
     return null
   }
-  const label = macDaemonJobLabel(options.userDataPath)
+  const label = macDaemonJobLabel(
+    options.userDataPath,
+    PROTOCOL_VERSION,
+    options.macLaunchdLabelSuffix
+  )
   const domain = `gui/${process.getuid?.()}`
   const service = `${domain}/${label}`
   // Reserve time after preparation for bootstrap and readiness.
@@ -155,11 +162,11 @@ export async function launchMacDaemonFromStableBundle(
   const root = getMacDaemonBundleRoot(options.userDataPath)
   let bundle: MacDaemonBundle
   try {
-    bundle = await materializeMacDaemonBundle(root, prepareSignal)
+    bundle = await materializeMacDaemonBundle(root, prepareSignal, options.entryFileName)
   } catch (error) {
     return fallBackToFork(prepareSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
   }
-  void retireOtherMacDaemonCopies(root, bundle.directory)
+  void retireOtherMacDaemonCopies(root, bundle.directory, MAC_DAEMON_COPY_PREFIX)
   // Permit fallback only after proving this job cannot start.
   const abandon = async (reason: MacStableLaunchFallbackReason, error: unknown): Promise<null> => {
     if (!(await releaseMacDaemonJob(service))) {
@@ -176,7 +183,7 @@ export async function launchMacDaemonFromStableBundle(
   )
   if (
     !(await releaseMacDaemonJob(service, releaseByMs)) &&
-    !(await recoverBlockingMacDaemonJob(options))
+    (options.macLaunchdLabelSuffix || !(await recoverBlockingMacDaemonJob(options)))
   ) {
     throw new Error(
       'A macOS terminal service from an earlier launch is still registered. Restart terminals from Settings → Manage Sessions.'

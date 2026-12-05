@@ -1,20 +1,24 @@
+import { selectsInList } from '../../../../bots/team-share/teammate-rules'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { chatForkImportLaunchOption } from '../../../../ai-vault/fork-transfer/chat-fork-transfer-ownership'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
-import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { CreateTerminalTab } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import { assertLegacyAiVaultResumeCommandAllowed } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { resolveSessionTabTarget } from './session-tab-target'
 
-export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineMethod({
+export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
   name: 'session.tabs.createTerminal',
   requires: terminalCreateFeatureRequirement,
   permission: 'workspace',
+  share: 'not-shared',
   params: CreateTerminalTab,
   handler: async (params, context) => {
-    const { runtime, signal, clientKind, pairedDeviceId, clientCapabilities } = context
+    const { runtime, signal, clientKind, clientCapabilities } = context
+    const tabTarget = await resolveSessionTabTarget(params, context)
     if (params.command) {
       await assertLegacyAiVaultResumeCommandAllowed(params.command, () =>
         runtime.ensureStructuredAgentSessionHost()
@@ -44,13 +48,19 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineMethod({
       ...(params.viewMode ? { viewMode: params.viewMode } : {}),
       activate: params.activate,
       select: params.select,
-      clientNavigationId: pairedDeviceId,
+      clientNavigationId: tabTarget.clientNavigationId,
       navigation: resolveRuntimeNavigationTarget({
         navigation: params.navigation,
         clientKind
       }),
       clientMutationId: params.clientMutationId,
-      ...(pairedDeviceId
+      person: tabTarget.person,
+      // Someone else's list (a viewed or watched one) takes it unselected; the caller picks it.
+      selectsList: selectsInList(
+        context.callerScope,
+        tabTarget.person === 'owner' ? 'host' : tabTarget.person
+      ),
+      ...(tabTarget.clientNavigationId
         ? {
             supportsSplitGroupPlacement:
               clientCapabilities?.includes(

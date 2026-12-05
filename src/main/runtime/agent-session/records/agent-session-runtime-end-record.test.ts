@@ -2,7 +2,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { readAgentSessionRuntimeEnds } from './agent-session-runtime-end-record'
+import {
+  beginAgentSessionRuntimeRecord,
+  readAgentSessionRuntimeEnds,
+  recordAgentSessionRuntimeEndAsync
+} from './agent-session-runtime-end-record'
 
 const HOUR = 60 * 60_000
 const BOOTED_AT = 1_800_000_000_000
@@ -72,5 +76,16 @@ describe('runtime ends across an OS reboot', () => {
     )
     // The quit may have ended the agents itself; the reboot came hours later.
     expect(ends?.get('old')).toBe('quit')
+  })
+
+  it('persists graceful runtime end asynchronously without losing the first trigger', async () => {
+    directory = mkdtempSync(join(tmpdir(), 'runtime-end-async-'))
+    beginAgentSessionRuntimeRecord(directory, 'runtime-async-1', BOOTED_AT + HOUR)
+    await Promise.all([
+      recordAgentSessionRuntimeEndAsync('update', BOOTED_AT + 2 * HOUR),
+      recordAgentSessionRuntimeEndAsync('quit', BOOTED_AT + 3 * HOUR)
+    ])
+    const ends = readAgentSessionRuntimeEnds(directory, BOOTED_AT)
+    expect(ends?.get('runtime-async-1')).toBe('update')
   })
 })

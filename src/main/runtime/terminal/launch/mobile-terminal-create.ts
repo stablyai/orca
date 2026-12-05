@@ -16,6 +16,8 @@ import {
   navigationTargetsHost
 } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 
+import type { TabPerson } from '../../../bots/team-share/teammate-rules'
+import { personTabListOf, windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { seedResumeLaunchIdentity } from '../../../ipc/pty/pane/resume-launch-identity'
 // Allow lost-response reconnect retries for one minute; later intentional resumes fork fresh.
 const MOBILE_TERMINAL_CREATE_RESULT_TTL_MS = 60_000
@@ -46,6 +48,9 @@ export type MobileTerminalCreateOptions = {
   clientNavigationId?: string
   clientMutationId?: string
   supportsSplitGroupPlacement?: boolean
+  /** A teammate's create in their agent's Home: their own workspace (`person:`) holds it, never the
+   *  host's list. */
+  tabList?: string
   signal?: AbortSignal
 }
 
@@ -66,8 +71,11 @@ export type OwnedMobileTerminalCreateOptions = {
   targetGroupId?: string
   afterDesktopTabId?: string
   presentation?: RuntimeTerminalPresentation
+  surfaceOwner?: false
   supportsSplitGroupPlacement?: boolean
   launchConfig?: SleepingAgentLaunchConfig
+  /** A mail wake's attempt id, so main can tell the process it started. */
+  launchToken?: string
   resumeProviderSession?: AgentProviderSessionMetadata
   resumeOrigin?: 'saved'
   spawnIntent?: SpawnIntent
@@ -127,14 +135,30 @@ export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRun
       // Older mobile clients optimistically append; preserve that placement until they advertise
       // split-group ordering support.
       supportsSplitGroupPlacement?: boolean
+      /** Who opens it: a teammate's in their agent's Home goes to their own workspace. */
+      person: TabPerson
+      /** False when the caller isn't that list's own person (`selectsInList`): picked for them alone. */
+      selectsList?: boolean
       signal?: AbortSignal
-    } = {}
+    }
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
     const navigation = opts.navigation ?? 'all'
     const select = opts.select ?? opts.activate !== false
+    const resolveWorktreeId = async () =>
+      this.getExplicitSessionWorktreeIdSelector(worktreeSelector) ??
+      (await this.resolveWorkspaceSelector(worktreeSelector)).id
+    const list =
+      opts.person === 'owner'
+        ? null
+        : personTabListOf(this.store?.getBots?.() ?? [], await resolveWorktreeId(), opts.person)
+    const tabList = list !== null && !windowOwns(list) ? list : undefined
     const runOpts = {
       ...opts,
-      activate: select && navigationTargetsHost(navigation)
+      // A teammate's own workspace picks it for their devices alone; nothing reaches the host's window.
+      activate: tabList
+        ? select && opts.selectsList !== false
+        : select && navigationTargetsHost(navigation),
+      ...(tabList ? { tabList } : {})
     }
     const mutationId = opts.clientMutationId
     const startRun = async (): Promise<RuntimeMobileSessionCreateTerminalResult> => {
@@ -165,9 +189,8 @@ export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRun
       result = await run
     }
     if (select) {
-      const worktreeId =
-        this.getExplicitSessionWorktreeIdSelector(worktreeSelector) ??
-        (await this.resolveWorkspaceSelector(worktreeSelector)).id
+      // A teammate's own workspace is selected in as the host keeps it, as any list is.
+      const worktreeId = tabList ?? (await resolveWorktreeId())
       this.applyMobileSessionTabNavigation(
         await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
           includeAgentSenders: false

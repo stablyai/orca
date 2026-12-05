@@ -18,6 +18,7 @@ import { structuredWorkerIdentities } from '../../../../orchestration/terminal-a
 import type { BatchedDispatchWorkerRows } from '../../../../orchestration/db/dispatch-context/batch-worker-lineage'
 import { sessionWorkerBackgroundWait } from './session-worker-background-wait'
 import { sessionWorkerState } from './session-worker-state'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 
 /** The worker asked its coordinator, or awaits its decision. */
 export function hasPendingQuestion(worker: OrchestrationFleetWorker): boolean {
@@ -124,7 +125,7 @@ export function workerResultSummary(result: string): string | null {
   } catch {
     // A plain-text result is its own summary.
   }
-  const clipped = text.trim().slice(0, ORCHESTRATION_SESSION_WORKER_SUMMARY_MAX)
+  const clipped = sliceAtCodeUnitLimit(text.trim(), ORCHESTRATION_SESSION_WORKER_SUMMARY_MAX)
   return clipped || null
 }
 

@@ -8,6 +8,11 @@ import type {
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { onRuntimeEnvironmentsRetired } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { forgetHostModelCatalogSnapshots } from '../../native-chat/model-catalogs/host-model-catalog-snapshots'
+import {
+  advanceSettledAntigravityAuth,
+  type SettledAntigravityAuth
+} from './antigravity-chat-auth-version'
 import {
   createRevisionedHostStateStore,
   type RevisionedHostSnapshot
@@ -53,6 +58,9 @@ type Local = {
   /** The flow this client started while shown, whose link it opens once. */
   opens: string | null
   starts: number
+  /** Increments when settled auth changes (sign-in, account switch, auth method switch). */
+  authVersion: number
+  lastSettled: SettledAntigravityAuth | null
   notes: Notes
 }
 
@@ -117,10 +125,27 @@ function reconcile(local: Local): void {
 function localFor(owner: RuntimeClientTarget): Local {
   let local = locals.get(hostKey(owner))
   if (!local) {
-    local = { owner, observers: 0, opens: null, starts: 0, notes: NO_NOTES }
+    local = {
+      owner,
+      observers: 0,
+      opens: null,
+      starts: 0,
+      authVersion: 0,
+      lastSettled: null,
+      notes: NO_NOTES
+    }
     locals.set(hostKey(owner), local)
   }
   return local
+}
+
+function trackSettledAuthChange(local: Local): void {
+  const { next, changed } = advanceSettledAntigravityAuth(local.lastSettled, observed(local.owner))
+  local.lastSettled = next
+  if (changed) {
+    local.authVersion += 1
+    forgetHostModelCatalogSnapshots(local.owner, ['antigravity'])
+  }
 }
 
 function note(local: Local, patch: Partial<Notes>): void {
@@ -150,7 +175,10 @@ function openStartedLinks(): void {
   }
 }
 signIns.subscribe(() => {
-  locals.forEach(reconcile)
+  locals.forEach((local) => {
+    reconcile(local)
+    trackSettledAuthChange(local)
+  })
   openStartedLinks()
 })
 onRuntimeEnvironmentsRetired((ids) => {
@@ -159,6 +187,7 @@ onRuntimeEnvironmentsRetired((ids) => {
     if (local) {
       local.starts += 1
       local.opens = null
+      local.lastSettled = null
       note(local, NO_NOTES)
     }
   }
@@ -306,4 +335,9 @@ export function readAntigravityChatSignInSnapshot(
   owner: RuntimeClientTarget
 ): RevisionedHostSnapshot<AntigravityChatSignInStatus> {
   return signIns.read(owner)
+}
+
+/** Monotonic counter per host that bumps on settled sign-in, account switch, or auth-method change. */
+export function readAntigravityChatAuthVersion(owner: RuntimeClientTarget): number {
+  return locals.get(hostKey(owner))?.authVersion ?? 0
 }

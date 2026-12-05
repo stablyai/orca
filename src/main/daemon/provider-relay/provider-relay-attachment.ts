@@ -12,7 +12,7 @@ const EVENT_PIECE_CHARS = 1024 * 1024
 /** A paused relay asks its client again after this, backing off to the max until it resumes. */
 export const RELAY_ACK_NUDGE_MS = 2_000
 const RELAY_ACK_NUDGE_MAX_MS = 30_000
-/** A client that leaves one seq unanswered this many times stops being asked until a resume. */
+/** A client that leaves one seq unanswered this many times stops being asked until progress or resume. */
 const RELAY_ACK_UNCHANGED_ASKS = 6
 
 /** A piece never ends between the halves of a surrogate pair, so each piece encodes as UTF-8. */
@@ -55,6 +55,7 @@ export class ProviderRelayAttachment {
   }
 
   private nudge: ReturnType<typeof setTimeout> | null = null
+  private paused = false
   /** The seq last asked while paused, and how many times in a row. */
   private asked: { seq: number; times: number } | null = null
   /** Set while a backed-up stream is awaited instead of a timer; asks again once it drains. */
@@ -141,6 +142,7 @@ export class ProviderRelayAttachment {
    */
   whilePaused(paused: boolean, askedSeq: () => number | null, delayMs = RELAY_ACK_NUDGE_MS): void {
     if (!paused || this.released) {
+      this.paused = false
       this.asked = null
       if (this.nudge) {
         clearTimeout(this.nudge)
@@ -155,6 +157,12 @@ export class ProviderRelayAttachment {
     // Nothing to ask (a replay still reading its spool; its end arms this again), or one seq asked
     // enough times: no timer runs until the relay resumes or has something new to ask.
     const pending = askedSeq()
+    if (!this.paused) {
+      this.paused = true
+      if (this.asked?.seq !== pending) {
+        this.asked = null
+      }
+    }
     if (this.nudge || this.onDrain || pending === null || this.askedOut(pending)) {
       return
     }
@@ -184,11 +192,25 @@ export class ProviderRelayAttachment {
   }
 
   private askedOut(seq: number): boolean {
-    return this.asked?.seq === seq && this.asked.times >= RELAY_ACK_UNCHANGED_ASKS
+    return (
+      this.asked !== null &&
+      (this.paused || this.asked.seq === seq) &&
+      this.asked.times >= RELAY_ACK_UNCHANGED_ASKS
+    )
+  }
+
+  rearmPausedAsks(askedSeq: () => number | null): void {
+    this.whilePaused(false, askedSeq)
+    this.whilePaused(true, askedSeq)
   }
 
   askForAck(seq: number): void {
-    this.asked = this.asked?.seq === seq ? { seq, times: this.asked.times + 1 } : { seq, times: 1 }
+    if (this.askedOut(seq)) {
+      return
+    }
+    const previous = this.asked
+    const sameWindow = this.paused || previous?.seq === seq
+    this.asked = { seq, times: (sameWindow ? (previous?.times ?? 0) : 0) + 1 }
     this.send({ type: 'event', event: 'relayAckWanted', sessionId: this.relayId, payload: { seq } })
   }
 

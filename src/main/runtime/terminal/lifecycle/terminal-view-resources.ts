@@ -1,5 +1,6 @@
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { RuntimePtyForegroundAgent } from './runtime-pty-foreground-agent'
+import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   TerminalIdentityRawInputs,
   TerminalIdentityReadContext
@@ -14,8 +15,12 @@ import type {
   ProviderBufferAcquisition,
   RuntimeHeadlessTerminal,
   RuntimePtyTitleTrackerEntry,
+  RuntimePtyWorktreeRecord,
   RuntimeVisibleTerminalState
 } from '../records/runtime-terminal-state-records'
+import { isOwnerPty, isTeammatePty, ptysVisibleTo, teammateOfPtyId } from '../records/pty-audience'
+import type { PersonWorkspaceRef } from '../../../../shared/workspace/identity/person-workspace-key'
+import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import type { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { createAgentStatusOscProcessor } from '../../../../shared/agent-status/transport/agent-status-osc'
@@ -23,11 +28,36 @@ import { RuntimeTerminalViewSubscribers } from '../view/runtime-terminal-view-su
 import { MainDaemonAttachments } from './main-daemon-attachments'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import type { HostTerminalUsage } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
+import {
+  advancePartialEscapeTailWithState,
+  GROUND_PARTIAL_ESCAPE_TAIL_STATE,
+  type PartialEscapeTailState
+} from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import type { PreScannedEscapeBoundary } from '../../../ipc/pty/delivery/pty-escape-boundary'
 
 export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWithStopRequestedPtyIds {
   protected readonly terminalIdentity = createCrewNotifiedTerminalIdentity(this.crewChanges)
   protected readonly ptysById = this.terminalIdentity.ptys
   readonly handles = this.terminalIdentity.handles
+  /** The live terminals `viewer` sees (`ptysVisibleTo`): an owner-facing reader's view of the
+   *  registry, by id. */
+  ptysVisibleTo(viewer: TabPerson): ReadonlyMap<string, RuntimePtyWorktreeRecord> {
+    return ptysVisibleTo(viewer, this.ptysById)
+  }
+  /** Whether a terminal is the owner's, by its record or else its minted id (`isOwnerPty`). */
+  isOwnerPtyId(ptyId: string): boolean {
+    return isOwnerPty(ptyId, this.ptysById.get(ptyId))
+  }
+  /** Whether a terminal is known to be a teammate's own (`isTeammatePty`). */
+  isTeammatePtyId(ptyId: string): boolean {
+    return isTeammatePty(ptyId, this.ptysById.get(ptyId))
+  }
+  /** The teammate whose own terminal a handle names (`teammateOfPtyId`). Its PTY binding outlives a
+   *  window graph reload, so no reload hides it. */
+  teammateOfTerminalHandle(handle: string): PersonWorkspaceRef | null {
+    const ptyId = this.handles.get(handle)?.ptyId ?? this.terminalIdentity.firstReversePtyId(handle)
+    return ptyId ? teammateOfPtyId(ptyId, this.ptysById.get(ptyId)) : null
+  }
   protected readonly handleByLeafKey = this.terminalIdentity.leafHandles
   protected readonly handleByPtyId = this.terminalIdentity.reverse
   protected readonly handleByPtyIncarnation = this.terminalIdentity.incarnations
@@ -176,6 +206,52 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   // Carry split OSC titles across chunks, including SSH buffering, before feeding the title tracker.
   protected oscTitleScanTailByPtyId = new Map<string, string>()
 
+  // Shared per-PTY partial-escape tail for headless emulation and renderer delivery boundary tracking.
+  protected ptyEscapeTailByPtyId = new Map<string, PartialEscapeTailState>()
+
+  // Single-slot handoff from synchronous onPtyData into the immediately following acceptPtyDataForRenderer call.
+  protected lastPtyEscapeBoundary:
+    | ({ ptyId: string; data: string } & PreScannedEscapeBoundary)
+    | null = null
+
+  protected clearPtyEscapeTail(ptyId: string): void {
+    this.ptyEscapeTailByPtyId.delete(ptyId)
+    if (this.lastPtyEscapeBoundary?.ptyId === ptyId) {
+      this.lastPtyEscapeBoundary = null
+    }
+  }
+
+  /** Advance the per-PTY partial-escape tail once and cache its boundary transition for immediate delivery handoff. */
+  protected advancePtyEscapeTailForChunk(
+    ptyId: string,
+    data: string
+  ): { before: string; after: string } {
+    const previous = this.ptyEscapeTailByPtyId.get(ptyId) ?? GROUND_PARTIAL_ESCAPE_TAIL_STATE
+    const next = advancePartialEscapeTailWithState(previous.tail, data)
+    if (next.tail.length > 0) {
+      this.ptyEscapeTailByPtyId.set(ptyId, next)
+    } else {
+      this.ptyEscapeTailByPtyId.delete(ptyId)
+    }
+    this.lastPtyEscapeBoundary = {
+      ptyId,
+      data,
+      beforeStatePrefix: previous.statePrefix,
+      afterStatePrefix: next.statePrefix
+    }
+    return { before: previous.tail, after: next.tail }
+  }
+
+  /** Consume the escape-boundary transition pre-scanned by the just-finished onPtyData call for this chunk. */
+  consumeLastPtyEscapeBoundary(ptyId: string, data: string): PreScannedEscapeBoundary | undefined {
+    const cached = this.lastPtyEscapeBoundary
+    if (cached === null || cached.ptyId !== ptyId || cached.data !== data) {
+      return undefined
+    }
+    this.lastPtyEscapeBoundary = null
+    return cached
+  }
+
   // OSC 7 carries live host cwd for relative mobile file taps.
   protected osc7ScanTailByPtyId = new Map<string, string>()
 
@@ -254,4 +330,11 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     hasMobileSubscribers: (ptyId) => (this.mobileSubscribers.get(ptyId)?.size ?? 0) > 0,
     ensureProviderAttach: (ptyId) => this.mainDaemonAttachments.ensure(ptyId)
   })
+
+  /** The window hears of a terminal's driver only for a terminal it shows. */
+  protected notifyWindowOfTerminalDriver(ptyId: string, next: RuntimeTerminalDriverState): void {
+    if (this.isOwnerPtyId(ptyId)) {
+      this.notifier?.terminalDriverChanged(ptyId, next)
+    }
+  }
 }

@@ -6,25 +6,19 @@ import type {
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
-  collectAiVaultTitleRequests,
+  createAiVaultTitleRequestTracker,
   type AiVaultTitleRequest
 } from './ai-vault-tab-title-requests'
 import { settleAiVaultTitleRequestBatches } from './ai-vault-tab-title-batches'
 import { isKnownHarnessInjectedUserTurnText } from '../../../../../../shared/agent-session/journal/harness-injected-user-turns'
-import {
-  aiVaultTitleRequestInputsChanged,
-  aiVaultTitleSyncInputsChanged
-} from './ai-vault-tab-title-sync-inputs'
-import {
-  aiVaultTitleRequestInputs,
-  type AiVaultTitleRequestInputs
-} from './ai-vault-tab-title-request-inputs'
 
 import {
   aiVaultTitleRequestKey,
   changedOwningPaneTitleRequests,
   changedTitleRefreshHosts,
   storedAiVaultTitles,
+  storedAiVaultTitlesChanged,
+  supportsAiVaultTitleRequest,
   titleRefreshInterval,
   supportsSessionTitleRefresh
 } from './ai-vault-tab-title-freshness'
@@ -35,13 +29,6 @@ function requestIdentity(request: AiVaultTitleRequest): string {
 
 function isClaudeHarnessTitle(title: Pick<AiVaultSessionTitle, 'agent' | 'title'>): boolean {
   return title.agent === 'claude' && isKnownHarnessInjectedUserTurnText(title.title)
-}
-
-type RequestSnapshot = {
-  inputs: AiVaultTitleRequestInputs
-  requests: AiVaultTitleRequest[]
-  byKey: Map<string, AiVaultTitleRequest>
-  byTabId: Map<string, AiVaultTitleRequest>
 }
 
 type SyncDependencies = {
@@ -88,23 +75,9 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
   let writing = false
   const lastSettledAttemptAt = new Map<string, number>()
   const dirty = new Set<string>()
-  // Why: rebuilding requests walks every tab and conversation; a pass and its batches reuse them until an input changes.
-  let snapshot: RequestSnapshot | null = null
+  const requestsTracker = createAiVaultTitleRequestTracker()
 
-  const currentRequests = (state = dependencies.getState()): RequestSnapshot => {
-    if (snapshot && !aiVaultTitleRequestInputsChanged(state, snapshot.inputs)) {
-      snapshot.inputs = aiVaultTitleRequestInputs(state)
-      return snapshot
-    }
-    const requests = collectAiVaultTitleRequests(state)
-    snapshot = {
-      inputs: aiVaultTitleRequestInputs(state),
-      requests,
-      byKey: new Map(requests.map((request) => [aiVaultTitleRequestKey(request), request])),
-      byTabId: new Map(requests.map((request) => [request.tabId, request]))
-    }
-    return snapshot
-  }
+  const currentRequests = (state = dependencies.getState()) => requestsTracker.snapshot(state)
 
   const writeTitle = (
     request: AiVaultTitleRequest,
@@ -193,6 +166,9 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
     const now = Date.now()
     const storedTitles = storedAiVaultTitles(state, requests)
     const requestsToScan = requests.filter((request) => {
+      if (!supportsAiVaultTitleRequest(statuses, request)) {
+        return false
+      }
       const stored = storedTitles(request)
       const identityMatches =
         stored?.agent === request.agent && stored.sessionId === request.providerSession.id
@@ -249,7 +225,9 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
       const { requests: currentRequestList } = currentRequests(currentState)
       const currentStoredTitles = storedAiVaultTitles(currentState, currentRequestList)
       const delays = currentRequestList
-        .filter((request) => request.refresh)
+        .filter(
+          (request) => request.refresh && supportsAiVaultTitleRequest(currentStatuses, request)
+        )
         .map((request) =>
           Math.max(
             0,
@@ -260,9 +238,6 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
         )
       if (delays.length > 0) {
         refreshTimer = setTimer(schedule, Math.min(...delays))
-      } else {
-        // Nothing comes back on a timer, so don't hold old store inputs until the next change.
-        snapshot = null
       }
     }
   }
@@ -280,26 +255,32 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
 
   const unsubscribe = dependencies.subscribe((state, previous, statuses, previousStatuses) => {
     if (writing) {
+      requestsTracker.sync(state)
       return
     }
+    const synced = requestsTracker.sync(state)
     if (state.runtimePaneTitlesByTabId !== previous.runtimePaneTitlesByTabId) {
-      for (const key of changedOwningPaneTitleRequests(state, previous, statuses)) {
+      for (const key of changedOwningPaneTitleRequests(
+        state,
+        previous,
+        statuses,
+        requestsTracker.byTabId
+      )) {
         dirty.add(key)
       }
     }
-    if (dirty.size > 0 || aiVaultTitleSyncInputsChanged(state, previous)) {
+    if (
+      dirty.size > 0 ||
+      synced.changed ||
+      storedAiVaultTitlesChanged(state, previous, requestsTracker.byTabId)
+    ) {
       schedule()
       return
     }
-    // Why: host-status pings are frequent and usually leave capabilities alone; walking every saved tab on each
-    // one stalled typing in large workspaces, so only collect when some host's title-refresh support flipped.
+    // Why: host-status pings are frequent and usually leave capabilities alone; only schedule when
+    // some host's title-refresh support flipped for an indexed conversation.
     const changedHosts = changedTitleRefreshHosts(statuses, previousStatuses)
-    if (
-      changedHosts.size > 0 &&
-      collectAiVaultTitleRequests(state).some((request) =>
-        changedHosts.has(request.executionHostId)
-      )
-    ) {
+    if (changedHosts.size > 0 && requestsTracker.hasAnyForHosts(changedHosts)) {
       schedule()
     }
   })
@@ -307,7 +288,7 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
 
   return () => {
     stopped = true
-    snapshot = null
+    requestsTracker.clear()
     unsubscribe()
     cancelScheduled?.()
     cancelScheduled = null

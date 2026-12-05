@@ -127,6 +127,7 @@ function Card({
           return botItemHeldAnswerIsReply(held, words) ? held : botItemHeldAnswer(words)
         })
       )
+      return null
     },
     bind: () => {},
     reopened,

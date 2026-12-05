@@ -16,22 +16,30 @@ import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
 
 const EMPTY_CHECKS: ReadonlySet<string> = new Set()
 
-const ROW =
-  'flex min-h-[34px] w-full items-center gap-2 rounded-md px-2 text-left text-[13px] leading-[19px]'
+export type BotItemQuestionSurface = 'item' | 'popover'
 
-/** An open question and its rows: a tinted block on the body's edges. */
+const OPTION_ROW =
+  'flex min-h-[34px] w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-[13px] leading-[19px]'
+const POPOVER_OPTION_ROW =
+  'flex min-h-8 w-[calc(100%+16px)] -mx-2 items-start gap-2 rounded-md px-2 py-1.5 text-left text-[13px] leading-[19px]'
+const OTHER_ROW =
+  'flex min-h-[34px] w-full items-center gap-2 rounded-md px-2 text-left text-[13px] leading-[19px]'
+const POPOVER_OTHER_ROW =
+  'flex h-8 min-h-8 w-[calc(100%+16px)] -mx-2 items-center gap-2 rounded-md px-2 text-left text-[13px] leading-[19px]'
+
+/** An open question's rows: a tinted block on the body's edges, under the question. */
 export const BOT_ITEM_OPEN_QUESTION_BLOCK =
   'rounded-[10px] border border-border bg-foreground/[0.035] p-2 dark:bg-foreground/[0.04]'
 
-/** The open question's words, on the rows' key column. */
-export const BOT_ITEM_OPEN_QUESTION_TEXT = 'px-2 pt-0.5 font-semibold [&_p]:font-semibold'
+/** The open question's words, flush with the body above its rows. */
+export const BOT_ITEM_OPEN_QUESTION_TEXT = 'mb-1.5 font-semibold [&_p]:font-semibold'
 
-function Key({ label }: { label: string }): React.JSX.Element {
+function Key({ label, className }: { label: string; className?: string }): React.JSX.Element {
   return (
     <ShortcutKeyCombo
       keys={[label]}
       size="compact"
-      className="shrink-0"
+      className={cn('shrink-0', className)}
       keyCapClassName="min-w-4.5"
     />
   )
@@ -55,7 +63,8 @@ export function BotItemQuickReplyRows({
   current,
   other: draft,
   onOtherChange,
-  rowsRef
+  rowsRef,
+  surface = 'item'
 }: {
   question: string
   quickReplies: readonly BotItemQuickReply[]
@@ -78,7 +87,12 @@ export function BotItemQuickReplyRows({
   other?: string
   onOtherChange?: (words: string) => void
   rowsRef?: React.RefObject<HTMLDivElement | null>
+  /** Popover flattens rows directly onto the popover surface without an inner well or recommended fill. */
+  surface?: BotItemQuestionSurface
 }): React.JSX.Element {
+  const isPopover = surface === 'popover'
+  const optionRowClass = isPopover ? POPOVER_OPTION_ROW : OPTION_ROW
+  const otherRowClass = isPopover ? POPOVER_OTHER_ROW : OTHER_ROW
   const t = useTranslate()
   const [ownOther, setOwnOther] = useState('')
   const [ownChecked, setOwnChecked] = useState<ReadonlySet<string>>(EMPTY_CHECKS)
@@ -147,7 +161,8 @@ export function BotItemQuickReplyRows({
     }
     const words = other.trim()
     if (words) {
-      setOther('')
+      // A controlled field is cleared by its owner once the answer is taken.
+      clearUncontrolled()
       onOther(words)
     } else if (recommended) {
       pick(recommended)
@@ -179,7 +194,7 @@ export function BotItemQuickReplyRows({
     } else if (index === replies.length) {
       // Prevented, or the digit lands in the field it just focused.
       event.preventDefault()
-      if (replies.length === 0) {
+      if (replies.length === 0 && !isPopover) {
         onAnswerInBox('')
       } else {
         field.current?.focus()
@@ -188,8 +203,9 @@ export function BotItemQuickReplyRows({
   })
   useEffect(() => {
     const node = rows.current
-    // Outside an item's pane (a demo), only keys from inside the rows count.
-    const scope = node?.closest<HTMLElement>('[data-bot-item-pane]') ?? node
+    // Outside an item's pane or chat popover, only keys from inside the rows count.
+    const scope =
+      node?.closest<HTMLElement>('[data-bot-item-pane], [data-worker-dock-panel]') ?? node
     if (!scope) {
       return
     }
@@ -204,7 +220,7 @@ export function BotItemQuickReplyRows({
       {...{ [BOT_ITEM_CHOICES_ATTRIBUTE]: otherKey }}
       role="group"
       aria-label={question}
-      className="mt-1.5 flex flex-col"
+      className={cn('flex flex-col', isPopover ? 'mt-0.5 gap-px' : 'mt-1.5')}
     >
       {replies.map((reply, index) => {
         const on = multi ? checked.has(reply.label) : reply.label === current
@@ -215,17 +231,21 @@ export function BotItemQuickReplyRows({
             aria-pressed={multi || current !== undefined ? on : undefined}
             title={reply.detail ? `${reply.label}\n${reply.detail}` : reply.label}
             className={cn(
-              ROW,
+              optionRowClass,
               'outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-              // The suggested row takes the card's own surface, lifted off the block's tint.
-              reply.recommended
-                ? 'bg-background hover:bg-background/70 dark:bg-muted dark:hover:bg-muted/70'
-                : multi && on
+              isPopover
+                ? multi && on
                   ? 'bg-foreground/[0.06] hover:bg-foreground/[0.08] dark:bg-foreground/[0.08] dark:hover:bg-foreground/[0.11]'
-                  : 'hover:bg-foreground/5'
+                  : 'hover:bg-foreground/[0.06]'
+                : // The suggested row takes the card's own surface, lifted off the block's tint.
+                  reply.recommended
+                  ? 'bg-background hover:bg-background/70 dark:bg-muted dark:hover:bg-muted/70'
+                  : multi && on
+                    ? 'bg-foreground/[0.06] hover:bg-foreground/[0.08] dark:bg-foreground/[0.08] dark:hover:bg-foreground/[0.11]'
+                    : 'hover:bg-foreground/5'
             )}
             onClick={(event) => {
-              if (event.altKey || event.shiftKey) {
+              if (!isPopover && (event.altKey || event.shiftKey)) {
                 if (multi) {
                   sendToBox(reply.label)
                 } else {
@@ -236,12 +256,12 @@ export function BotItemQuickReplyRows({
               }
             }}
           >
-            <Key label={String(index + 1)} />
+            <Key label={String(index + 1)} className="mt-px" />
             {multi ? (
               <span
                 aria-hidden
                 className={cn(
-                  'flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border',
+                  'mt-[3px] flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border',
                   on
                     ? 'border-primary bg-primary text-primary-foreground'
                     : 'border-muted-foreground/45 bg-background dark:border-muted-foreground/60'
@@ -250,9 +270,11 @@ export function BotItemQuickReplyRows({
                 {on ? <Check className="size-2.5" strokeWidth={3} /> : null}
               </span>
             ) : null}
-            <span className="min-w-0 flex-1 truncate text-foreground">{reply.label}</span>
+            <span className="min-w-0 flex-1 whitespace-normal [overflow-wrap:anywhere] text-foreground">
+              {reply.label}
+            </span>
             {reply.recommended ? (
-              <span title={suggested} className="flex flex-none">
+              <span title={suggested} className="mt-0.5 flex flex-none">
                 <Star
                   role="img"
                   aria-label={suggested}
@@ -261,17 +283,17 @@ export function BotItemQuickReplyRows({
               </span>
             ) : null}
             {!multi && on ? (
-              <Check aria-hidden className="size-3.5 shrink-0 text-theme-accent" />
+              <Check aria-hidden className="mt-0.5 size-3.5 shrink-0 text-theme-accent" />
             ) : null}
           </button>
         )
       })}
-      {replies.length === 0 ? (
+      {replies.length === 0 && !isPopover ? (
         // No replies: the comment box is the answer field, as it takes files too.
         <button
           type="button"
           className={cn(
-            ROW,
+            otherRowClass,
             'text-muted-foreground outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50'
           )}
           onClick={() => onAnswerInBox('')}
@@ -285,7 +307,12 @@ export function BotItemQuickReplyRows({
         <>
           {/* Clicking anywhere on the row types into it, as on a field. */}
           <div
-            className={cn(ROW, 'cursor-text focus-within:bg-foreground/5 hover:bg-foreground/5')}
+            className={cn(
+              otherRowClass,
+              isPopover
+                ? 'cursor-text focus-within:bg-foreground/[0.06] hover:bg-foreground/[0.06]'
+                : 'cursor-text focus-within:bg-foreground/5 hover:bg-foreground/5'
+            )}
             onPointerDown={(event) => {
               if (event.target !== field.current) {
                 event.preventDefault()
@@ -298,19 +325,30 @@ export function BotItemQuickReplyRows({
               ref={field}
               value={other}
               aria-label={t('bots.items.ask.otherLabel', 'Other answer')}
-              title={t(
-                'bots.items.ask.otherToBox',
-                'Shift+Enter answers in the comment box, to attach files'
+              title={
+                isPopover
+                  ? undefined
+                  : t(
+                      'bots.items.ask.otherToBox',
+                      'Shift+Enter answers in the comment box, to attach files'
+                    )
+              }
+              placeholder={
+                replies.length === 0
+                  ? t('bots.items.ask.yourAnswer', 'Your answer…')
+                  : t('bots.items.ask.other', 'Other…')
+              }
+              className={cn(
+                'min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground',
+                isPopover ? 'h-8' : 'h-[34px]'
               )}
-              placeholder={t('bots.items.ask.other', 'Other…')}
-              className="h-[34px] min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
               onChange={(event) => setOther(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key !== 'Enter' || isImeOwnedKeyboardEvent(event)) {
                   return
                 }
                 event.preventDefault()
-                if (event.shiftKey || event.altKey) {
+                if (!isPopover && (event.shiftKey || event.altKey)) {
                   // The words go after the box's own draft, which stays.
                   sendToBox()
                 } else {

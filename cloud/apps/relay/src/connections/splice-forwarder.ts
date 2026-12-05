@@ -30,12 +30,16 @@ function frameBytes(data: RawData): number {
   return data.byteLength
 }
 
-function transport(socket: WebSocket): { pause(): void; resume(): void; setNoDelay(value: boolean): void } | null {
-  return (
-    socket as WebSocket & {
-      _socket?: { pause(): void; resume(): void; setNoDelay(value: boolean): void }
-    }
-  )._socket ?? null
+type SpliceTransportSocket = {
+  pause(): void
+  resume(): void
+  setNoDelay(value: boolean): void
+  once?(event: 'drain', listener: () => void): void
+  off?(event: 'drain', listener: () => void): void
+}
+
+function transport(socket: WebSocket): SpliceTransportSocket | null {
+  return (socket as WebSocket & { _socket?: SpliceTransportSocket })._socket ?? null
 }
 
 export type SpliceCloseInfo = { code: number; reason: string; trigger: string }
@@ -52,6 +56,8 @@ export function wireSplice(input: {
   onClose: () => void
   onForwardedBytes?: (bytes: number) => void
   onClosed?: (closeInfo: SpliceCloseInfo) => void
+  dropLeadingClientFrame?: (data: RawData, binary: boolean) => boolean
+  dropLeadingHostFrame?: (data: RawData, binary: boolean) => boolean
 }): (code?: number, reason?: string) => void {
   let closed = false
   const timers = new Set<ReturnType<typeof setTimeout>>()
@@ -73,35 +79,73 @@ export function wireSplice(input: {
     input.onClose()
   }
 
-  const direction = (source: WebSocket, target: WebSocket): void => {
-    const queue: QueuedFrame[] = []
+  let dropLeadingClientFrame = input.dropLeadingClientFrame
+  let dropLeadingHostFrame = input.dropLeadingHostFrame
+
+  const direction = (source: WebSocket, target: WebSocket, isClientSource: boolean): void => {
+    const queue: (QueuedFrame | undefined)[] = []
+    let queueHead = 0
+    let queuedFrames = 0
     let queuedBytes = 0
     let wedgedSince: number | null = null
+    let drainPending = false
+    let flushTimer: NodeJS.Timeout | null = null
+    const targetSocket = transport(target)
+
+    const clearPendingFlush = (): void => {
+      if (flushTimer !== null) {
+        clearTimeout(flushTimer)
+        timers.delete(flushTimer)
+        flushTimer = null
+      }
+      if (drainPending) {
+        drainPending = false
+        targetSocket?.off?.('drain', onDrain)
+      }
+    }
+
+    const onDrain = (): void => {
+      drainPending = false
+      flush()
+    }
+
     cleanups.push(() => {
+      clearPendingFlush()
       input.budget.release(
-        queuedBytes + queue.length * RELAY_ADMISSION_BUDGETS.queuedFrameOverheadBytes
+        queuedBytes + queuedFrames * RELAY_ADMISSION_BUDGETS.queuedFrameOverheadBytes
       )
       queuedBytes = 0
+      queuedFrames = 0
+      queueHead = 0
       queue.length = 0
       transport(source)?.resume()
     })
 
     const flush = (): void => {
+      clearPendingFlush()
       if (closed) return
       if (target.readyState !== target.OPEN || source.readyState !== source.OPEN) {
         close(undefined, undefined, 'peer-gone')
         return
       }
       while (
-        queue.length > 0 &&
+        queuedFrames > 0 &&
         target.bufferedAmount <= RELAY_ADMISSION_BUDGETS.spliceLowWaterBytes
       ) {
-        const frame = queue.shift()!
+        const frame = queue[queueHead]!
+        queue[queueHead++] = undefined
+        queuedFrames -= 1
         queuedBytes -= frame.bytes
         input.budget.release(frame.bytes + RELAY_ADMISSION_BUDGETS.queuedFrameOverheadBytes)
         target.send(frame.data, { binary: frame.binary })
       }
-      if (queue.length === 0) {
+      if (queueHead >= 64 && queueHead * 2 >= queue.length) {
+        queue.splice(0, queueHead)
+        queueHead = 0
+      }
+      if (queuedFrames === 0) {
+        queueHead = 0
+        queue.length = 0
         wedgedSince = null
         transport(source)?.resume()
         return
@@ -113,18 +157,39 @@ export function wireSplice(input: {
         close(RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'wedged relay link', 'wedged')
         return
       }
-      const timer = setTimeout(() => {
-        timers.delete(timer)
+      if (targetSocket?.once && !drainPending) {
+        drainPending = true
+        targetSocket.once('drain', onDrain)
+      }
+      flushTimer = setTimeout(() => {
+        if (flushTimer !== null) {
+          timers.delete(flushTimer)
+          flushTimer = null
+        }
         flush()
       }, 25)
-      timers.add(timer)
+      timers.add(flushTimer)
     }
 
     source.on('message', (data, binary) => {
       if (closed) return
+      if (isClientSource && dropLeadingClientFrame) {
+        const shouldDrop = dropLeadingClientFrame
+        dropLeadingClientFrame = undefined
+        if (shouldDrop(data, binary)) {
+          return
+        }
+      }
+      if (!isClientSource && dropLeadingHostFrame) {
+        const shouldDrop = dropLeadingHostFrame
+        dropLeadingHostFrame = undefined
+        if (shouldDrop(data, binary)) {
+          return
+        }
+      }
       const bytes = frameBytes(data)
       if (
-        queue.length === 0 &&
+        queuedFrames === 0 &&
         target.readyState === target.OPEN &&
         target.bufferedAmount <= RELAY_ADMISSION_BUDGETS.spliceHighWaterBytes
       ) {
@@ -132,7 +197,7 @@ export function wireSplice(input: {
         input.onForwardedBytes?.(bytes)
         return
       }
-      if (queue.length >= RELAY_ADMISSION_BUDGETS.spliceHardQueuedFrames) {
+      if (queuedFrames >= RELAY_ADMISSION_BUDGETS.spliceHardQueuedFrames) {
         close(RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'relay queue limit exceeded', 'queue-frame-limit')
         return
       }
@@ -144,18 +209,21 @@ export function wireSplice(input: {
         return
       }
       queue.push({ data, binary, bytes })
+      queuedFrames += 1
       queuedBytes += bytes
       input.onForwardedBytes?.(bytes)
       wedgedSince ??= Date.now()
       transport(source)?.pause()
-      if (queue.length === 1) flush()
+      if (queuedFrames === 1) {
+        flush()
+      }
     })
   }
 
   transport(input.client)?.setNoDelay(true)
   transport(input.host)?.setNoDelay(true)
-  direction(input.client, input.host)
-  direction(input.host, input.client)
+  direction(input.client, input.host, true)
+  direction(input.host, input.client, false)
   input.client.once('close', () => close(undefined, undefined, 'client-closed'))
   input.host.once('close', () => close(undefined, undefined, 'host-closed'))
   input.client.once('error', (error) => close(undefined, undefined, errorTrigger('client', error)))

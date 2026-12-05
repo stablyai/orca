@@ -19,6 +19,7 @@ import {
   recordRemoteDispatchReport,
   recordRemoteDispatchState
 } from './remote-dispatch-records'
+import { recordRemoteDispatchProgress } from './remote-dispatch-progress'
 import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
 import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
@@ -223,6 +224,10 @@ function importWorkerState(
   state: RemoteOwnedWorkerState
 ): undefined {
   const { dispatch, task } = state
+  if (state.progress) {
+    recordRemoteDispatchProgress(db, link, dispatch, state.progress)
+    return undefined
+  }
   adoptRemoteAttempt(db, link, {
     taskId: dispatch.taskId,
     dispatchId: dispatch.id,

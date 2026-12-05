@@ -54,12 +54,12 @@ export function getProviderAccountScope(
     description:
       target.kind === 'environment'
         ? t(
-            'auto.components.settings.providerAccountScope.remoteServerCredentialsNewProjects',
-            'Credentials and account checks for this provider are owned by this remote server. To use another host, change Settings > Remote Orca Servers > New projects open on.'
+            'auto.components.settings.providerAccountScope.remoteServerCredentialsDefaultHost',
+            'Credentials and account checks for this provider are owned by this remote server. To use another host, change the default host in Settings > Remote Orca Servers.'
           )
         : t(
-            'auto.components.settings.providerAccountScope.localCredentialsNewProjects',
-            'Credentials and account checks for this provider are owned by this desktop client. To use a server, change Settings > Remote Orca Servers > New projects open on.'
+            'auto.components.settings.providerAccountScope.localCredentialsDefaultHost',
+            'Credentials and account checks for this provider are owned by this desktop client. To use a server, change the default host in Settings > Remote Orca Servers.'
           )
   }
 }

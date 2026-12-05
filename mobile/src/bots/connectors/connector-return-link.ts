@@ -7,6 +7,16 @@ import {
 
 // Held outside React: the link arrives through the app's link router, not the trip's screen.
 const waiting = new Map<ConnectorLinkSource, (token: string) => void>()
+// Off until a shell forwards the link: it lands in the native app, never in the session page that waits on it.
+let reachesWaitingTrip = false
+
+/** Set by a shell that hands "Open Orca"'s link to the page whose trip waits on it. */
+export function publishConnectorReturnReach(reaches: boolean): void {
+  reachesWaitingTrip = reaches
+}
+
+/** Whether a trip waiting here can receive its link at all; without it, a sign-in can't move here. */
+export const connectorReturnReachesTrip = (): boolean => reachesWaitingTrip
 
 /** The newest trip per source takes the next link, once; the returned stop leaves a newer one be. */
 export function awaitConnectorReturn(

@@ -32,6 +32,11 @@ export const EMPTY_PROJECT_OPTIONS: NewWorkspaceProjectOption[] = []
 export const EMPTY_PROJECT_HOST_SETUP_OPTIONS: ProjectHostSetupOption[] = []
 export const EMPTY_EPHEMERAL_VM_RECIPES: EphemeralVmRecipeOption[] = []
 
+export type ComposerSetupFailure = {
+  exitCode?: number | null
+  errorOutput?: string | null
+}
+
 export type NewWorkspaceComposerCardProps = {
   contextualTourSource?: string
   containerClassName?: string
@@ -123,6 +128,7 @@ export type NewWorkspaceComposerCardProps = {
   note: string
   onNoteChange: (value: string) => void
   setupConfig: SetupConfig | null
+  setupFailure?: ComposerSetupFailure | null
   requiresExplicitSetupChoice: boolean
   setupDecision: 'run' | 'skip' | null
   onSetupDecisionChange: (value: 'run' | 'skip') => void
@@ -146,4 +152,6 @@ export type NewWorkspaceComposerCardProps = {
   onAddProjectOverride?: () => void
   onAddProjectEntryRequest?: (request: AddRepoDialogEntryRequest) => void
   onNestedDialogOpenChange?: (open: boolean) => void
+  onManageProjects?: (repoId: string | null) => void
+  onManageHosts?: () => void
 }

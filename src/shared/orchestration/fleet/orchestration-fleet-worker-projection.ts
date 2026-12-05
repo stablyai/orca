@@ -10,6 +10,7 @@ import { projectFleetNextAction, SETTLED_WORKER_STATES } from './orchestration-f
 import type {
   FleetDurableWorker,
   FleetLiveness,
+  FleetModelWait,
   FleetResourceProjection,
   FleetSessionObservation,
   OrchestrationFleetWorker
@@ -183,13 +184,21 @@ export function projectOrchestrationFleetWorker(
   worker: FleetDurableWorker,
   hookEvidence: FleetAgentStatusEvidence | undefined,
   now: number,
-  session?: FleetSessionObservation
+  session?: FleetSessionObservation,
+  modelWaitFor?: (dispatchId: string) => FleetModelWait | undefined
 ): OrchestrationFleetWorker {
   const liveness = projectLiveness(worker, hookEvidence, now, session)
   // A live session's own status row dates its last activity; its age never makes the worker stale.
   const evidence = session ? sessionActivityEvidence(session) : hookEvidence
   const fresh = liveness.verdict === 'live' && Boolean(evidence)
   const activity = evidence?.activity
+  const stageActivity = fresh && activity ? activity.state : 'unknown'
+  // Only a working turn can be waiting on its model; keep checking even if terminal hook freshness
+  // decayed to stale while the live watch still confirms the silence.
+  const modelWait =
+    liveness.verdict !== 'exited' && activity?.state === 'working'
+      ? modelWaitFor?.(worker.dispatchId)
+      : undefined
   const workspaceId =
     activity?.worktreeId ?? worker.worktreeId ?? worker.resource?.worktreeId ?? null
   const outcome = resolveFleetWorkerOutcome({
@@ -219,11 +228,13 @@ export function projectOrchestrationFleetWorker(
       worker: worker.workerState,
       dispatch: worker.dispatchStatus,
       detail: worker.workerStage,
-      activity: fresh && activity ? activity.state : 'unknown',
+      activity: stageActivity,
       // A stale row still names the wait it last saw; an exit ends it.
       ...(activity?.backgroundWait && liveness.verdict !== 'exited'
         ? { backgroundWait: activity.backgroundWait }
-        : {})
+        : {}),
+      // Only a working turn can be waiting on its model; any other state is newer than the stall.
+      ...(modelWait ? { modelWait } : {})
     },
     outcome,
     liveness,

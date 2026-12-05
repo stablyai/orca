@@ -32,12 +32,24 @@ type Flow = {
 export type AntigravityChatSignInHost = {
   /** agy and the environment a chat on agy's own home runs it with. */
   agy(signal: AbortSignal): Promise<{ command: string; env: Record<string, string> }>
+  /** Runs synchronously before `signedIn` publishes so re-reads see invalidated caches. */
+  beforeSignedIn?: () => void
   /** agy's login changed: whatever vouched for or ran on the previous one reads it again, and an
    *  added account is saved before the flow ends. */
   signedIn(intent: accountTypes.AntigravityChatSignInIntent): Promise<void> | void
 }
 
 let active: Flow | null = null
+let automaticWrite = false
+export function reserveAntigravityAutomaticLoginWrite(): (() => void) | undefined {
+  if (active || automaticWrite) {
+    return
+  }
+  automaticWrite = true
+  return () => {
+    automaticWrite = false
+  }
+}
 
 /** While a sign-in runs, agy's slot may hold a login Orca hasn't saved yet. */
 export function antigravitySignInHoldsNativeLogin(): boolean {
@@ -77,6 +89,9 @@ export function startAntigravityChatSignIn(
   owner: string,
   intent: accountTypes.AntigravityChatSignInIntent = 'signIn'
 ): accountTypes.AntigravityChatSignInStartResult {
+  if (automaticWrite) {
+    throw new Error('Antigravity is switching accounts. Try signing in again in a moment.')
+  }
   if (active) {
     if (active.owner !== owner) {
       throw new Error('Antigravity sign-in is already in progress in another client.')
@@ -108,6 +123,7 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
   try {
     const failure = await logIn(current, host)
     if (failure === null) {
+      host.beforeSignedIn?.()
       publish(current, { phase: 'signedIn' }, 'signedIn')
       await host.signedIn(current.intent)
     } else if (!current.ended.signal.aborted) {

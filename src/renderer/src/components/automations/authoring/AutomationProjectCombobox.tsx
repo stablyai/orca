@@ -44,6 +44,7 @@ type AutomationProjectComboboxProps = {
   bots?: readonly BotTargetOption[]
   selectedBot?: BotTargetOption | null
   onBotChange?: (bot: BotRef) => void
+  onManageProjects?: (repoId: string | null) => void
 }
 
 const NO_BOTS: readonly BotTargetOption[] = []
@@ -59,7 +60,8 @@ export default function AutomationProjectCombobox({
   allowAddProject = true,
   bots = NO_BOTS,
   selectedBot = null,
-  onBotChange
+  onBotChange,
+  onManageProjects = openManageProjectsSettings
 }: AutomationProjectComboboxProps): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -80,10 +82,7 @@ export default function AutomationProjectCombobox({
   const mountedRef = useMountedRef()
 
   const groups = useMemo(() => getAutomationProjectGroups(repos, value), [repos, value])
-  const selectedGroup = useMemo(
-    () => getAutomationProjectGroupForRepo(groups, value),
-    [groups, value]
-  )
+  const selectedGroup = getAutomationProjectGroupForRepo(groups, value)
   const recordedChoice =
     recordedProject && !repos.some((repo) => repo.id === recordedProject.id)
       ? recordedProject
@@ -391,7 +390,7 @@ export default function AutomationProjectCombobox({
                 type="button"
                 onClick={() => {
                   setOpen(false)
-                  openManageProjectsSettings(selectedRepo?.id ?? null)
+                  onManageProjects(selectedRepo?.id ?? null)
                 }}
                 onMouseDown={(event) => event.preventDefault()}
                 onMouseEnter={() => setCommandValue('')}

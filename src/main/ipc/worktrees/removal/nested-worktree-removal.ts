@@ -13,7 +13,8 @@ import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/w
 import {
   getNestedWorktreeRemovalPlan,
   assertNestedWorktreeRemovalApproval,
-  removeNestedWorktreePlanChildren
+  removeNestedWorktreePlanChildren,
+  type NestedWorktreeChildrenRemovalResult
 } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
@@ -51,7 +52,7 @@ export async function removeApprovedNestedWorktrees(args: {
   hostId: ExecutionHostId
   removalArgs: RemoveWorktreeArgs
   remove: (args: RemoveWorktreeArgs) => Promise<RemoveWorktreeResult>
-}): Promise<NonNullable<RemoveWorktreeResult['nestedPreservedBranches']>> {
+}): Promise<NestedWorktreeChildrenRemovalResult> {
   const { context, repo, worktreePath, hostId, removalArgs, remove } = args
   if (!removalArgs.force || !removalArgs.approvedNestedWorktrees) {
     throw new Error('Deleting nested worktrees requires an explicit confirmation.')

@@ -127,8 +127,7 @@ export function handleRichMarkdownEditorClick({
       openMarkdownExternalUrl(classified.url, {
         state: useAppStore.getState(),
         worktreeId,
-        sourceOwner,
-        destination: 'orca'
+        sourceOwner
       })
       return true
     }
@@ -227,7 +226,7 @@ function openShiftModifiedMarkdownLink({
       state: useAppStore.getState(),
       worktreeId,
       sourceOwner,
-      destination: 'system'
+      modifierHeld: true
     })
     return
   }

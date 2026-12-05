@@ -47,7 +47,12 @@ export async function tryDeleteWslUncPath(
 
 /** Validate and delete a same-distro batch in one wsl.exe call; returns false only when no path is WSL. */
 export async function tryDeleteWslUncPaths(
-  items: readonly { path: string; recursive: boolean; approvedRoots: readonly string[] }[]
+  items: readonly {
+    path: string
+    recursive: boolean
+    approvedRoots: readonly string[]
+    witnessOnly?: boolean
+  }[]
 ): Promise<boolean> {
   const targets = items.map((item) => ({ ...item, target: parseWslPath(item.path) }))
   const first = targets.find((item) => item.target !== null)?.target
@@ -56,14 +61,14 @@ export async function tryDeleteWslUncPaths(
   }
   const distroKey = first.distro.toLowerCase()
   const parsed: WslContainedDeleteTarget[] = []
-  for (const { target, recursive, approvedRoots } of targets) {
+  for (const { target, recursive, approvedRoots, witnessOnly } of targets) {
     if (!target || target.distro.toLowerCase() !== distroKey) {
       throw new WslDeleteValidationError(
         'path-outside-known-roots',
         'Refusing mixed or cross-distro WSL delete'
       )
     }
-    parsed.push({ target, approvedRoots, recursive })
+    parsed.push({ target, approvedRoots, recursive, ...(witnessOnly ? { witnessOnly: true } : {}) })
   }
   const command = containedBatchDeleteCommand(parsed, parseWslPath)
   if (!command) {

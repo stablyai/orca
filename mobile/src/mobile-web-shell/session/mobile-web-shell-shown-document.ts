@@ -99,8 +99,12 @@ export function onUpdateManifest(
     hostStatus: gates.hostStatus,
     manifest
   })
-  return manifest.buildId === shown || verdict.kind === 'blocked'
-    ? step(session, {})
+  if (verdict.kind === 'blocked') {
+    return step(session, {})
+  }
+  // The host confirms the shown build is current, so an earlier failed update no longer needs a notice.
+  return manifest.buildId === shown
+    ? step(session, { updateNotice: null })
     : step(session, { requestedBuildId: manifest.buildId }, [{ kind: 'stage-update' }])
 }
 
@@ -131,6 +135,14 @@ export function onActivated(
     session,
     {
       ...CLEAR_PAGE_DOCUMENT_STATE,
+      ...(!fromCache
+        ? {
+            verifiedDownloadBuildId: event.buildId,
+            redownloadBuildId: null,
+            retryingSameBuildId: null,
+            sameBuildReopened: false
+          }
+        : {}),
       state: {
         kind: 'ready',
         generationDirectory: event.generationDirectory,

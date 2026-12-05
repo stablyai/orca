@@ -1,22 +1,85 @@
 import {
   forgetKeptProviderRelay,
-  forgetProviderRelayChatHistory,
   forgetProviderRelayRunVerdict,
   keptProviderRelay,
   keptProviderRelayUnread
 } from './provider-relay-launch-inventory'
+import { providerRelayRunGate } from './provider-relay-run-liveness'
 import { forgetKeptSharedToolChat } from '../runtime/agent-session/environment/shared-tool-process-callers'
 import {
   sharedProviderRelayChatDropped,
   sharedProviderRelayDropped
 } from './provider-relay-shared-agents'
+import { dropUnattachedProviderRelaySpawn } from './provider-relay-unattached-spawns'
+
+/** Awaits closing an unopened dedicated kept relay before chat deletion commits. */
+export async function stopListedDedicatedProviderRelay(chatKey: string): Promise<boolean> {
+  let relay = keptProviderRelay(chatKey)
+  if (!relay) {
+    const verdict = await providerRelayRunGate(chatKey, 'gone')
+    if (verdict === 'gone') {
+      return true
+    }
+    if (verdict !== 'kept') {
+      return false
+    }
+    relay = keptProviderRelay(chatKey)
+    if (!relay) {
+      return false
+    }
+  }
+  if (sharedProviderRelayDropped(relay.info.agent)) {
+    return true
+  }
+  let closeResult: unknown
+  let closeFailed = false
+  try {
+    closeResult = await relay.channel.close(relay.info.relayId)
+  } catch {
+    closeFailed = true
+  }
+  if (!closeFailed) {
+    // Require explicit affirmative tree-close proof; older daemons returning `{}` fail closed.
+    if (
+      typeof closeResult !== 'object' ||
+      closeResult === null ||
+      !('closed' in closeResult) ||
+      closeResult.closed !== true
+    ) {
+      return false
+    }
+  }
+  const remaining = await relay.channel.list(undefined, [relay.info.relayId]).catch(() => null)
+  if (!remaining) {
+    if (!closeFailed) {
+      return false
+    }
+    // Stale snapshot against a restarted/unreachable daemon: drop stale row and re-ask the run gate.
+    forgetKeptProviderRelay(chatKey, relay)
+    const verdict = await providerRelayRunGate(chatKey, 'gone')
+    if (verdict !== 'gone') {
+      return false
+    }
+    forgetKeptSharedToolChat(chatKey)
+    forgetProviderRelayRunVerdict(chatKey)
+    return true
+  }
+  const stillListed = remaining.relays.find((info) => info.relayId === relay.info.relayId)
+  if (stillListed) {
+    return false
+  }
+  forgetKeptSharedToolChat(chatKey)
+  forgetKeptProviderRelay(chatKey, relay)
+  forgetProviderRelayRunVerdict(chatKey)
+  return true
+}
 
 /** Ended relays found at launch are dropped once their chat cold-resumes. */
 /** `keepUnread`: output no app took stays with the daemon (it expires there); a deleted chat drops it. */
 export function dropListedProviderRelay(chatKey: string, keepUnread = false): void {
   if (!keepUnread) {
     forgetProviderRelayRunVerdict(chatKey)
-    forgetProviderRelayChatHistory(chatKey)
+    dropUnattachedProviderRelaySpawn(chatKey)
   }
   const relay = keptProviderRelay(chatKey)
   if (!relay && !keepUnread) {

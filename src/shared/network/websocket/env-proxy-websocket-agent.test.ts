@@ -7,6 +7,10 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import { createConnectorWakeSocket } from '../../../main/connector-cloud/connector-wake-socket'
 import { createRelayControlSocket } from '../../../main/runtime/mobile-cloud-relay/control-channel/relay-control-socket-factory'
 import { CloudRelayTransport } from '../../../main/runtime/rpc/transports/relay-transport'
+import type { PairedRuntimeConnection } from '../../remote-runtime/pairing/paired-runtime-connection'
+import { sendRemoteRuntimeRequestOnSocket } from '../../remote-runtime/requests/remote-runtime-request-socket'
+import { openRemoteRuntimeWebSocket } from '../../remote-runtime/requests/remote-runtime-request-websocket'
+import { subscribeRemoteRuntimeTransport } from '../../remote-runtime/requests/remote-runtime-subscription-transport'
 import {
   createEnvProxiedWebSocket,
   resolveEnvProxyUrlForWebSocket
@@ -496,5 +500,60 @@ describe('env-proxy-websocket-agent', () => {
     )
     expect((await waitForError(timedOutWs)).message).toMatch(/timed out/i)
     await expect(proxy.clientSocketCloses[1]).resolves.toBeUndefined()
+  })
+
+  it('keeps paired remote-runtime WebSockets direct even when ambient proxy env vars match the target', async () => {
+    const wsServer = await startWsEchoServer()
+    cleanups.push(wsServer.close)
+    const proxy = await startConnectProxy({ rejectStatus: 403 })
+    cleanups.push(proxy.close)
+
+    // <-loopback> ensures createEnvProxiedWebSocket would route 127.0.0.1 through the rejecting proxy.
+    withProcessProxyEnv({
+      HTTP_PROXY: `http://127.0.0.1:${proxy.port}`,
+      NO_PROXY: '<-loopback>'
+    })
+
+    const connection: PairedRuntimeConnection = {
+      endpoint: `ws://127.0.0.1:${wsServer.port}/rpc`,
+      hostPublicKeyB64: Buffer.alloc(32, 1).toString('base64'),
+      credential: { kind: 'token', deviceToken: 'tok-1' }
+    }
+    expect(resolveEnvProxyUrlForWebSocket(connection.endpoint)?.href).toBe(
+      `http://127.0.0.1:${proxy.port}/`
+    )
+
+    await new Promise<void>((resolve, reject) => {
+      const opened = openRemoteRuntimeWebSocket(connection, {
+        onOpen: (ws) => {
+          if (opened.ok) {
+            opened.socket.cleanup()
+          }
+          ws.terminate()
+          resolve()
+        },
+        onClose: () => {},
+        onError: (_ws, error) => reject(error),
+        onFrame: () => {}
+      })
+      if (!opened.ok) {
+        reject(opened.error)
+      }
+    })
+    expect(wsServer.requests).toHaveLength(1)
+
+    await expect(
+      sendRemoteRuntimeRequestOnSocket(connection, 'runtime.status', {}, 1_000)
+    ).rejects.not.toThrow(/403|proxy/i)
+    expect(wsServer.requests).toHaveLength(2)
+
+    await expect(
+      subscribeRemoteRuntimeTransport(connection, 'runtime.status', {}, 1_000, {
+        onResponse: () => {},
+        onError: () => {}
+      })
+    ).rejects.not.toThrow(/403|proxy/i)
+    expect(wsServer.requests).toHaveLength(3)
+    expect(proxy.connects).toEqual([])
   })
 })

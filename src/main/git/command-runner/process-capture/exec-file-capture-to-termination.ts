@@ -14,22 +14,28 @@ export async function execFileCaptureToTermination(
   command: string,
   args: string[],
   // Why: runProcess owns this child's streams; git-exec-file refuses onStderr with a barrier.
-  options: Omit<ExecFileCaptureOptions, 'onStderr' | 'stdin'> & { stdin?: string | Uint8Array },
+  options: Omit<ExecFileCaptureOptions, 'onStderr' | 'stdin'> & {
+    stdin?: string | Uint8Array
+    allowTruncatedOutput?: boolean
+    onTreeTerminationVerified?: () => void
+  },
   termination?: WslProcessGroupTermination
 ): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> {
   // runProcess already reports spawn cost through spawnProcess.
   let program: string
   try {
-    program = resolveSelectedLocalCommand(command, {
+    program = await resolveSelectedLocalCommand(command, {
       env: options.env,
       cwd: typeof options.cwd === 'string' ? options.cwd : undefined
     })
   } catch (error) {
     options.onChildTerminated?.()
+    options.onTreeTerminationVerified?.()
     throw error
   }
   if (options.canStart?.() === false) {
     options.onChildTerminated?.()
+    options.onTreeTerminationVerified?.()
     throw createAbortError()
   }
   const captureBytes = options.encoding === 'buffer'
@@ -41,36 +47,49 @@ export async function execFileCaptureToTermination(
       options.onChildTerminated?.()
     }
   }
+  let treeVerified = false
+  const reportTreeVerified = (): void => {
+    if (!treeVerified) {
+      treeVerified = true
+      options.onTreeTerminationVerified?.()
+    }
+  }
   // A worker loss during a stop could otherwise force the guest group twice, each a wsl.exe launch.
   let guestForce: Promise<boolean> | undefined
   const barrier = termination
     ? { ...termination, force: (child: ChildProcess) => (guestForce ??= termination.force(child)) }
     : (options.terminationBarrier ?? true)
-  const pending = runProcess({
-    program,
-    args,
-    cwd: typeof options.cwd === 'string' ? options.cwd : undefined,
-    env: options.env,
-    timeoutMs: options.timeout ?? GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS,
-    maxOutputBytes: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
-    captureStdoutAsBytes: captureBytes,
-    captureStderrAsBytes: captureBytes,
-    signal: options.signal,
-    terminationBarrier: barrier,
-    onChildTerminated: reportTerminated,
-    ...(options.spawnOnWorkerThread === false
-      ? {}
-      : {
-          launch: (spec: ProcessSpec) =>
-            launchProcessSpecOnWindowsWorker(
-              spec,
-              options.onWorkerLost,
-              reportTerminated,
-              options.workerLossEndsLifetime === true || !options.onChildTerminated
-            )
-        }),
-    ...(options.stdin === undefined ? {} : { input: options.stdin })
-  })
+  const outputCapture = options.allowTruncatedOutput ? 'tail' : 'head'
+  const pending = runProcess(
+    {
+      program,
+      args,
+      cwd: typeof options.cwd === 'string' ? options.cwd : undefined,
+      env: options.env,
+      timeoutMs: options.timeout ?? GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS,
+      maxOutputBytes: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
+      captureStdoutAsBytes: captureBytes,
+      captureStderrAsBytes: captureBytes,
+      signal: options.signal,
+      terminationBarrier: barrier,
+      onChildTerminated: reportTerminated,
+      onTreeTerminationVerified: reportTreeVerified,
+      ...(options.spawnOnWorkerThread === false
+        ? {}
+        : {
+            launch: (spec: ProcessSpec, captureMode?: 'head' | 'tail') =>
+              launchProcessSpecOnWindowsWorker(
+                spec,
+                options.onWorkerLost,
+                reportTerminated,
+                options.workerLossEndsLifetime === true || !options.onChildTerminated,
+                captureMode ?? outputCapture
+              )
+          }),
+      ...(options.stdin === undefined ? {} : { input: options.stdin })
+    },
+    outputCapture
+  )
   const result = await pending
   const stdout = captureBytes ? (result.stdoutBytes ?? Buffer.alloc(0)) : result.stdout
   const stderrBytes = result.stderrBytes ?? Buffer.alloc(0)
@@ -80,12 +99,8 @@ export async function execFileCaptureToTermination(
         Buffer.from(termination.stripControlOutput(stderrBytes.toString('latin1')), 'latin1')
       : stderrBytes
     : (termination?.stripControlOutput(result.stderr) ?? result.stderr)
-  if (
-    result.code === 0 &&
-    !result.timedOut &&
-    !result.outputTruncated &&
-    !options.signal?.aborted
-  ) {
+  const truncatedError = result.outputTruncated === true && !options.allowTruncatedOutput
+  if (result.code === 0 && !result.timedOut && !truncatedError && !options.signal?.aborted) {
     return { stdout, stderr }
   }
   if (result.timedOut && !options.signal?.aborted) {
@@ -97,7 +112,7 @@ export async function execFileCaptureToTermination(
     : new Error(
         options.signal?.aborted
           ? 'The operation was aborted.'
-          : result.outputTruncated
+          : truncatedError
             ? // Reject clipped output: JSON/JSONL consumers could otherwise accept an incomplete result.
               `${command} produced more than ${options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER} bytes of output.`
             : cleanStderr.trim() || `${command} exited with ${result.code}.`

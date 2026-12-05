@@ -10,6 +10,7 @@ import {
 } from '../../../../../../shared/bots/bot-request-card'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { toOtherChat, type ActingSender, type ReceivingBot } from './bot-recipient'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 
 export function ownerChatCard(
   acting: ActingSender,
@@ -38,7 +39,7 @@ export function ownerChatCard(
       toBotId: target.id,
       toBotName: target.name,
       purpose: params.type,
-      subject: params.subject.slice(0, 300),
+      subject: sliceAtCodeUnitLimit(params.subject, 300),
       ...fields
     }
     writeInChat(sessionId, botRequestCardBody(card), 'bot-request')

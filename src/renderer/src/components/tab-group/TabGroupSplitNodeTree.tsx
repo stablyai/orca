@@ -1,11 +1,16 @@
-import 'react'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '../../store/index'
 import TabGroupPanel, { type TabGroupPanelTabStrip } from './TabGroupPanel'
+import {
+  ALL_OUTER_EDGES,
+  resolveTabGroupEdgesById,
+  type TabGroupEdgeTouch
+} from './panel/tab-group-frame'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { setGroupRatioThroughLayoutOwner } from '../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import '../browser-pane/host-guest/drag/webview-drag-passthrough'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 
@@ -16,13 +21,9 @@ function SplitNode({
   focusedGroupId,
   isWorktreeActive,
   hasSplitGroups,
+  edgesByGroupId,
   tabStrip,
   markdownAnnotationsEnabled,
-  touchesTopEdge,
-  touchesRightEdge,
-  touchesLeftEdge,
-  suppressLeftBorder,
-  suppressRightBorder,
   isTabDragActive,
   hoveredTabInsertion
 }: {
@@ -32,13 +33,9 @@ function SplitNode({
   focusedGroupId?: string
   isWorktreeActive: boolean
   hasSplitGroups: boolean
+  edgesByGroupId: ReadonlyMap<string, TabGroupEdgeTouch>
   tabStrip: TabGroupPanelTabStrip
   markdownAnnotationsEnabled: boolean
-  touchesTopEdge: boolean
-  touchesRightEdge: boolean
-  touchesLeftEdge: boolean
-  suppressLeftBorder: boolean
-  suppressRightBorder: boolean
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
 }): React.JSX.Element {
@@ -46,6 +43,7 @@ function SplitNode({
   const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
 
   if (node.type === 'leaf') {
+    const edges = edgesByGroupId.get(node.groupId) ?? ALL_OUTER_EDGES
     return (
       <TabGroupPanel
         groupId={node.groupId}
@@ -56,12 +54,13 @@ function SplitNode({
         hasSplitGroups={hasSplitGroups}
         tabStrip={tabStrip}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-        touchesRightEdge={touchesRightEdge}
-        touchesLeftEdge={touchesLeftEdge}
-        suppressLeftBorder={suppressLeftBorder}
-        suppressRightBorder={suppressRightBorder}
-        reserveClosedExplorerToggleSpace={touchesTopEdge && touchesRightEdge}
-        reserveCollapsedSidebarHeaderSpace={touchesTopEdge && touchesLeftEdge}
+        // A teammate's workspace keeps that space in its viewing row above the strips.
+        reserveClosedExplorerToggleSpace={
+          edges.top && edges.right && !isPersonWorkspaceKey(worktreeId)
+        }
+        reserveCollapsedSidebarHeaderSpace={
+          edges.top && edges.left && !isPersonWorkspaceKey(worktreeId)
+        }
         isTabDragActive={isTabDragActive}
         hoveredTabInsertion={
           hoveredTabInsertion?.groupId === node.groupId ? hoveredTabInsertion : null
@@ -86,23 +85,17 @@ function SplitNode({
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
+          edgesByGroupId={edgesByGroupId}
           tabStrip={tabStrip}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-          touchesTopEdge={touchesTopEdge}
-          touchesRightEdge={isHorizontal ? false : touchesRightEdge}
-          touchesLeftEdge={touchesLeftEdge}
-          suppressLeftBorder={suppressLeftBorder}
-          // The resize handle owns the inner seam; pane borders would stack into extra lines.
-          suppressRightBorder={isHorizontal ? true : suppressRightBorder}
           isTabDragActive={isTabDragActive}
           hoveredTabInsertion={hoveredTabInsertion}
         />
       </div>
       <ResizeHandle
         direction={node.direction}
-        thin
-        avoidTabRows={isHorizontal && tabStrip === 'attached'}
-        layoutKey={node.second}
+        // Groups resize from the whole 6px seam between their cards.
+        gutter
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
         onRatioChange={(nextRatio) =>
           ORCA_LAYOUT_OWNER_IS_MAIN
@@ -118,13 +111,9 @@ function SplitNode({
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
+          edgesByGroupId={edgesByGroupId}
           tabStrip={tabStrip}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-          touchesTopEdge={isHorizontal ? touchesTopEdge : false}
-          touchesRightEdge={touchesRightEdge}
-          touchesLeftEdge={isHorizontal ? false : touchesLeftEdge}
-          suppressLeftBorder={isHorizontal ? true : suppressLeftBorder}
-          suppressRightBorder={suppressRightBorder}
           isTabDragActive={isTabDragActive}
           hoveredTabInsertion={hoveredTabInsertion}
         />
@@ -154,6 +143,8 @@ export function TabGroupSplitNodeTree({
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
 }): React.JSX.Element {
+  const hasSplitGroups = layout.type === 'split'
+  const edgesByGroupId = resolveTabGroupEdgesById(layout)
   return (
     <SplitNode
       node={layout}
@@ -161,14 +152,10 @@ export function TabGroupSplitNodeTree({
       worktreeId={worktreeId}
       focusedGroupId={focusedGroupId}
       isWorktreeActive={isWorktreeActive}
-      hasSplitGroups={layout.type === 'split'}
+      hasSplitGroups={hasSplitGroups}
+      edgesByGroupId={edgesByGroupId}
       tabStrip={tabStrip}
       markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-      touchesTopEdge={true}
-      touchesRightEdge={true}
-      touchesLeftEdge={true}
-      suppressLeftBorder={false}
-      suppressRightBorder={false}
       isTabDragActive={isTabDragActive}
       hoveredTabInsertion={hoveredTabInsertion}
     />

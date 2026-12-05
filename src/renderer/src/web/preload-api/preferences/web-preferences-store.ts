@@ -72,6 +72,8 @@ export function getStoredSettings(): GlobalSettings {
       stored.pluginAppThemeDark !== migratedStored.pluginAppThemeDark ||
       stored.experimentalAppRail !== migratedStored.experimentalAppRail ||
       stored.showMobileButton !== migratedStored.showMobileButton ||
+      stored.experimentalWorktreeCardV2 !== migratedStored.experimentalWorktreeCardV2 ||
+      stored.worktreeCardStyleInSettings !== migratedStored.worktreeCardStyleInSettings ||
       stored.nativeChatComposerDetails !== migratedStored.nativeChatComposerDetails ||
       needsChatUiChoiceCarry(stored) ||
       stored.uiLanguagePortugueseMigrationApplied !== true)
@@ -244,7 +246,8 @@ export async function syncRuntimeBackedSettings(
         // Host-gated settings are written only to the host whose support was checked.
         const result =
           typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean' ||
-          typeof runtimeUpdates.worktreeCardDetailsRow === 'boolean'
+          typeof runtimeUpdates.worktreeCardDetailsRow === 'boolean' ||
+          typeof runtimeUpdates.experimentalWorktreeCardV2 === 'boolean'
             ? await chatSettings.call<SettingsResult>(
                 requestedEnvironment,
                 'settings.update',
@@ -267,6 +270,9 @@ export async function syncRuntimeBackedSettings(
         delete runtimeSettings.worktreeVisibilityDefaults
         if (requireActiveEnvironmentOrNull()?.id !== requestedEnvironment.id) {
           delete runtimeSettings.worktreeCardDetailsRow
+          delete runtimeSettings.experimentalWorktreeCardV2
+          delete runtimeSettings.worktreeCardStyleInSettings
+          delete runtimeSettings.experimentalNewWorktreeCardStyle
         }
         return settleRuntimeSettings(runtimeSettings)
       } catch (error) {

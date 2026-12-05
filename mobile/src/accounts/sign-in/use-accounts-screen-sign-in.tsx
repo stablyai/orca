@@ -1,7 +1,7 @@
 // Accounts' Add account and Sign in: the computer's login, relayed through the sign-in sheet.
 import type { ReactNode } from 'react'
-import { Text, View } from 'react-native'
-import { Plus, User } from 'lucide-react-native'
+import { Text } from 'react-native'
+import { Plus } from 'lucide-react-native'
 import { getCodexAccountAuthWarning } from '../../../../src/shared/agent-accounts/codex/codex-account-auth-warning'
 import { MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
@@ -141,18 +141,14 @@ function signedOutRowProps(
 /** A computer that can't sign accounts in from here: the desktop does it. */
 export function ManageOnDesktopHint() {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.footerHint}>
-      <User size={14} color={colors.textMuted} />
-      <Text style={styles.footerHintText}>
-        {t(
-          'accounts.screen.manageAccountsHint',
-          'Add or re-authenticate accounts from desktop Settings → Accounts.'
-        )}
-      </Text>
-    </View>
+    <Text style={styles.groupNote}>
+      {t(
+        'accounts.screen.manageAccountsHint',
+        'Add or re-authenticate accounts from desktop Settings → Accounts.'
+      )}
+    </Text>
   )
 }
 
@@ -174,7 +170,16 @@ function accountSignedOut(
   const limits = snapshot.rateLimits.codex
   return (
     getCodexAccountAuthWarning({
-      limits: limits ? { status: limits.status, error: limits.error } : null,
+      limits: limits
+        ? {
+            status: limits.status,
+            error: limits.error,
+            usageMetadata: {
+              attemptedAccount: limits.usageMetadata?.attemptedAccount,
+              authFailureAccount: limits.usageMetadata?.authFailureAccount
+            }
+          }
+        : null,
       target: snapshot.rateLimits.codexTarget,
       runtime: { runtime: account.managedHomeRuntime ?? 'host', wslDistro: account.wslDistro },
       activeAccountId,
