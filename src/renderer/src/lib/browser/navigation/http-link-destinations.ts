@@ -176,12 +176,8 @@ export type RoutedHttpLinkOptions = {
 }
 
 export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): void {
-  const isLatest = beginLinkOpenRequest()
+  const isCurrentRequest = beginLinkOpenRequest()
   const { canContinue } = deps
-  const isCurrentRequest = canContinue ? () => isLatest() && canContinue() : isLatest
-  if (canContinue?.() === false) {
-    return
-  }
   const linkIntent = captureHttpLinkIntent(
     deps.worktreeId,
     deps.sourceTabId,
@@ -194,7 +190,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
   const linkContext = deps.sourceTabId
     ? { linkIntent, isCurrentRequest, canContinue }
     : canContinue
-      ? { linkIntent, isCurrentRequest: canContinue, canContinue }
+      ? { linkIntent, canContinue }
       : undefined
   // Why: the clicked link's owner beats the global active runtime for both local and remote routes.
   const sourceOwner = deps.sourceOwner ?? { kind: 'local' }

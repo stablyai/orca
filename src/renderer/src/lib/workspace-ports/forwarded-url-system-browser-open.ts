@@ -13,16 +13,12 @@ import { isEligibleLocalCertificateHost } from '../../../../shared/browser/navig
 export async function openForwardedUrlInSystemBrowser(
   url: string,
   forward: PortForwardEntry,
-  forwardKind: ForwardedUrlOpenRequest['forwardKind'],
-  canContinue?: () => boolean
+  forwardKind: ForwardedUrlOpenRequest['forwardKind']
 ): Promise<string | null> {
-  if (canContinue?.() === false) {
-    return null
-  }
   const open = window.api.shell.openForwardedUrl
   try {
     if (!open) {
-      return (await openSystemHttpLinkReportingOutcome(url, canContinue)) ? url : null
+      return (await openSystemHttpLinkReportingOutcome(url)) ? url : null
     }
     const result = await open({
       url,
@@ -33,9 +29,6 @@ export async function openForwardedUrlInSystemBrowser(
       remoteHost: forward.remoteHost,
       remotePort: forward.remotePort
     })
-    if (canContinue?.() === false) {
-      return null
-    }
     if (!result.opened) {
       showBrowserOpenFailure(null)
       return null
@@ -58,9 +51,7 @@ export async function openForwardedUrlInSystemBrowser(
     }
     return result.url
   } catch {
-    if (canContinue?.() !== false) {
-      showBrowserOpenFailure(null)
-    }
+    showBrowserOpenFailure(null)
     return null
   }
 }

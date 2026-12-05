@@ -197,6 +197,15 @@ function executeHttpLink(
     !modifier.wantsSystemBrowser &&
     Boolean(worktreeId) &&
     (forceInApp || prefersOrca || modifier.wantsOrca)
+  // Creation owns the in-app surface. System-browser routing keeps its own request lifetime.
+  const linkContext = opts.linkContext
+  const canContinue = wantsOrca ? linkContext?.canContinue : undefined
+  if (canContinue?.() === false) {
+    return 'none'
+  }
+  const isCurrentInOrca = canContinue
+    ? () => canContinue() && linkContext?.isCurrentRequest?.() !== false
+    : linkContext?.isCurrentRequest
 
   if (
     wantsOrca &&
@@ -218,7 +227,7 @@ function executeHttpLink(
         url,
         intent: { kind: 'url' },
         ...fields,
-        linkContext: { linkIntent: null, ...opts.linkContext, canReveal: reveal.canReveal },
+        linkContext: { linkIntent: null, ...linkContext, isCurrentRequest: isCurrentInOrca, canReveal: reveal.canReveal },
         ...(opts.allowClientBrowserFallback ? { allowClientBrowserFallback: true } : {}),
         // Why: only links that already open in Orca may use a "This device" SSH host's desktop tab.
         ...(openLinksInApp ? { allowSshDeviceBrowser: true } : {}),
@@ -243,7 +252,7 @@ function executeHttpLink(
     const getState = () => storeAccessor?.() ?? state
     const reveal = captureBrowserLinkReveal(getState, storeSubscriber, opts.linkContext?.canReveal)
     const openLocal = (chosenUrl: string): void => {
-      if (opts.linkContext?.isCurrentRequest?.() === false) {
+      if (isCurrentInOrca?.() === false) {
         reveal.dispose()
         return
       }
@@ -252,7 +261,7 @@ function executeHttpLink(
           workspaceId: worktreeId,
           url: chosenUrl,
           intent: { kind: 'url' },
-          linkContext: { linkIntent: null, ...opts.linkContext, canReveal: reveal.canReveal },
+          linkContext: { linkIntent: null, ...linkContext, isCurrentRequest: isCurrentInOrca, canReveal: reveal.canReveal },
           ...(isHttpLinkBackgroundOpen(state)
             ? { focusOnCreate: false, selectWorktree: false }
             : {})
@@ -282,16 +291,15 @@ function executeHttpLink(
   }
 
   const localhostRoute = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
-  const canContinue = opts.linkContext?.canContinue
   if (!localhostRoute) {
-    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLink, canContinue)
+    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLink)
     return 'system-browser'
   }
   void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
     if (opts.linkContext?.isCurrentRequest?.() === false) {
       return
     }
-    void openSystemHttpLink(labeledUrl, canContinue)
+    void openSystemHttpLink(labeledUrl)
   })
   return 'system-browser'
 }

@@ -28,6 +28,9 @@ import { handleTerminalFileLink } from './terminal-file-link-actions'
 import type { TerminalLinkActionRequest } from '../terminal-link-action-request'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
 import { openHttpLinkAtBufferPosition } from '../http/terminal-url-link-hit-testing'
+import { openForwardedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
+import type { PortForwardEntry } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { ForwardedUrlOpenResult } from '../../../../../../shared/workspace/ports/forwarded-url-open'
 import {
   getTerminalPathExistsCacheKey,
   writeTerminalPathExistence,
@@ -310,22 +313,139 @@ describe('terminal web links across visible worktree creation', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
-  it.each(['pending', 'ordinary'])(
-    'only reports a current system-browser rejection: %s',
+  it.each(['pending', 'cancelled', 'ordinary'])(
+    'reports the admitted system-browser rejection once: %s',
     async (transition) => {
       const launch = Promise.withResolvers<void>()
       const openUrl = vi.fn(() => launch.promise)
       vi.stubGlobal('api', { shell: { openUrl } })
       await clickWebLink(URL, { forceDestination: 'system' })
       expect(openUrl).toHaveBeenCalledExactlyOnceWith(URL)
-      if (transition === 'pending') {
+      if (transition !== 'ordinary') {
         startCreation()
+        if (transition === 'cancelled') {
+          useAppStore.getState().removePendingWorktreeCreation('c1')
+        }
       }
       const before = linkUiState()
       launch.reject(new Error('Test system launch failure'))
       await setImmediate()
       expect(linkUiState()).toEqual(before)
-      expect(toast.error).toHaveBeenCalledTimes(transition === 'ordinary' ? 1 : 0)
+      expect(toast.error).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each(['creation', 'newer link'])(
+    'keeps base system-browser preference ordering: %s',
+    async (event) => {
+      const preference = Promise.withResolvers<boolean>()
+      const openUrl = vi.fn(async () => {})
+      vi.stubGlobal('api', { shell: { openUrl } })
+      seedSourceTerminal()
+      await clickWebLink(URL, {
+        sourceTabId: TERMINAL_TAB,
+        requestOpenLinksInAppPreference: () => preference.promise
+      })
+      if (event === 'creation') {
+        startCreation()
+      } else {
+        await clickWebLink('https://example.invalid/newer', { forceDestination: 'system' })
+      }
+      const before = linkUiState()
+      preference.resolve(false)
+      await setImmediate()
+      expect(linkUiState()).toEqual(before)
+      expect(openUrl).toHaveBeenCalledExactlyOnceWith(
+        event === 'creation' ? URL : 'https://example.invalid/newer'
+      )
+    }
+  )
+
+  it.each(['new pending', 'new cancelled', 'existing', 'ports', 'ensure failed', 'launch failed'])(
+    'preserves the normal system-browser result and notice for a forward: %s',
+    async (scenario) => {
+      const targetId = 'test-ssh'
+      const forward: PortForwardEntry = {
+        id: 'test-forward',
+        connectionId: targetId,
+        localPort: 43173,
+        remoteHost: 'localhost',
+        remotePort: 4173
+      }
+      const ensureStarted = Promise.withResolvers<void>()
+      const ensured = Promise.withResolvers<{ entry: PortForwardEntry; created: boolean }>()
+      const launchStarted = Promise.withResolvers<void>()
+      const launched = Promise.withResolvers<ForwardedUrlOpenResult>()
+      const ensurePortForward = vi.fn(() => {
+        ensureStarted.resolve()
+        return ensured.promise
+      })
+      const openForwardedUrl = vi.fn(() => {
+        launchStarted.resolve()
+        return launched.promise
+      })
+      const success = vi.spyOn(toast, 'success').mockReturnValue(1)
+      const info = vi.spyOn(toast, 'info').mockReturnValue(1)
+      vi.stubGlobal('api', { ssh: { ensurePortForward }, shell: { openForwardedUrl } })
+      useAppStore.setState({ sshTargetLabels: new Map([[targetId, 'Synthetic SSH']]) })
+      const existing = scenario === 'existing' || scenario === 'ports'
+      if (existing) {
+        useAppStore.getState().setPortForwards(targetId, [forward])
+      }
+
+      const forwardedUrl = 'http://localhost:43173/preview'
+      const opening = scenario === 'ports'
+        ? openForwardedUrlInSystemBrowser(forwardedUrl, forward, 'ssh')
+        : clickWebLink('http://localhost:4173/preview', {
+            sourceOwner: { kind: 'ssh', connectionId: targetId },
+            sourceTabId: TERMINAL_TAB,
+            forceDestination: 'system'
+          })
+      if (!existing) {
+        await ensureStarted.promise
+      } else {
+        await launchStarted.promise
+      }
+      startCreation()
+      const shown = linkUiState()
+      if (!existing && scenario !== 'ensure failed') {
+        // Main publishes forwards before replying. Use the same store action as both IPC bridges.
+        useAppStore.getState().setPortForwards(targetId, [forward])
+      }
+      if (scenario === 'ensure failed') {
+        ensured.reject(new Error('Synthetic ensure failure'))
+      } else if (!existing) {
+        ensured.resolve({ entry: forward, created: true })
+      }
+      if (scenario !== 'ensure failed') {
+        await launchStarted.promise
+        expect(linkUiState()).toEqual(shown)
+      }
+      if (scenario === 'new cancelled') {
+        useAppStore.getState().removePendingWorktreeCreation('c1')
+      }
+      const before = linkUiState()
+      if (scenario === 'launch failed') {
+        launched.resolve({ opened: false })
+      } else {
+        launched.resolve({ opened: true, url: 'http://127.0.0.1:43173/preview', movedToIpv4: true })
+      }
+      window.dispatchEvent(new Event('blur'))
+      await opening
+      await vi.dynamicImportSettled()
+      await setImmediate()
+
+      expect(linkUiState()).toEqual(before)
+      expect(ensurePortForward).toHaveBeenCalledTimes(existing ? 0 : 1)
+      expect(openForwardedUrl).toHaveBeenCalledTimes(scenario === 'ensure failed' ? 0 : 1)
+      if (scenario !== 'ensure failed') {
+        expect(openForwardedUrl).toHaveBeenCalledWith(expect.objectContaining({ url: forwardedUrl, forwardId: forward.id }))
+        expect(useAppStore.getState().portForwardsByConnection[targetId]).toEqual([forward])
+      }
+      const failed = scenario === 'launch failed' || scenario === 'ensure failed'
+      expect(toast.error).toHaveBeenCalledTimes(failed ? 1 : 0)
+      expect(info).toHaveBeenCalledTimes(failed ? 0 : 1)
+      expect(success).toHaveBeenCalledTimes(!existing && !failed ? 1 : 0)
     }
   )
 })

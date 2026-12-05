@@ -49,8 +49,7 @@ export async function openServerLoopbackInSystemBrowser(
   rawUrl: string,
   environmentId: string,
   /** The workspace the link or page belongs to; null for the server's own listeners. */
-  worktreeId: string | null | undefined,
-  canContinue?: () => boolean
+  worktreeId: string | null | undefined
 ): Promise<void> {
   const port = remoteUrlPort(rawUrl)
   if (port === null) {
@@ -71,7 +70,7 @@ export async function openServerLoopbackInSystemBrowser(
   }
   const sshTargetId = serverSshForwardTargetId(environmentId)
   if (sshTargetId) {
-    await openSshTargetLoopback(rawUrl, port, sshTargetId, host, canContinue)
+    await openSshTargetLoopback(rawUrl, port, sshTargetId, host)
     return
   }
   const known = forwardedTargetForRemoteUrl(
@@ -79,7 +78,7 @@ export async function openServerLoopbackInSystemBrowser(
     state.portForwardsByConnection[environmentId] ?? []
   )
   if (known) {
-    await openForwardedUrlInSystemBrowser(known.url, known.forward, 'paired', canContinue)
+    await openForwardedUrlInSystemBrowser(known.url, known.forward, 'paired')
     return
   }
   const api = window.api.runtimeEnvironments.portForwards
@@ -89,9 +88,6 @@ export async function openServerLoopbackInSystemBrowser(
       environmentId,
       NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY
     ).catch(() => false))
-  if (canContinue?.() === false) {
-    return
-  }
   if (!api || !supported) {
     toast.error(
       translate(
@@ -102,7 +98,7 @@ export async function openServerLoopbackInSystemBrowser(
     )
     return
   }
-  await openThroughNewForward(rawUrl, port, host, 'paired', canContinue, () =>
+  await openThroughNewForward(rawUrl, port, host, 'paired', () =>
     api.ensure({ environmentId, remotePort: port })
   )
 }
@@ -111,8 +107,7 @@ export async function openServerLoopbackInSystemBrowser(
  *  one first when needed. Never opens this computer's own localhost. Call only from a person's gesture. */
 export async function openSshLoopbackInSystemBrowser(
   rawUrl: string,
-  targetId: string,
-  canContinue?: () => boolean
+  targetId: string
 ): Promise<void> {
   const port = remoteUrlPort(rawUrl)
   if (port === null) {
@@ -122,22 +117,21 @@ export async function openSshLoopbackInSystemBrowser(
     useAppStore.getState(),
     toSshExecutionHostId(targetId)
   )
-  await openSshTargetLoopback(rawUrl, port, targetId, host, canContinue)
+  await openSshTargetLoopback(rawUrl, port, targetId, host)
 }
 
 async function openSshTargetLoopback(
   rawUrl: string,
   port: number,
   targetId: string,
-  host: string,
-  canContinue?: () => boolean
+  host: string
 ): Promise<void> {
   const known = forwardedTargetForRemoteUrl(
     rawUrl,
     useAppStore.getState().portForwardsByConnection[targetId] ?? []
   )
   if (known) {
-    await openForwardedUrlInSystemBrowser(known.url, known.forward, 'ssh', canContinue)
+    await openForwardedUrlInSystemBrowser(known.url, known.forward, 'ssh')
     return
   }
   const ensure = window.api.ssh?.ensurePortForward
@@ -151,7 +145,7 @@ async function openSshTargetLoopback(
     )
     return
   }
-  await openThroughNewForward(rawUrl, port, host, 'ssh', canContinue, () =>
+  await openThroughNewForward(rawUrl, port, host, 'ssh', () =>
     ensure({ targetId, remotePort: port })
   )
 }
@@ -170,7 +164,6 @@ async function openThroughNewForward(
   port: number,
   host: string,
   forwardKind: 'ssh' | 'paired',
-  canContinue: (() => boolean) | undefined,
   ensure: () => Promise<{ entry: PortForwardEntry; created: boolean }>
 ): Promise<void> {
   let target: { url: string; forward: PortForwardEntry } | null
@@ -183,9 +176,6 @@ async function openThroughNewForward(
     target = null
     created = false
   }
-  if (canContinue?.() === false) {
-    return
-  }
   if (!target) {
     toast.error(
       translate(
@@ -196,13 +186,8 @@ async function openThroughNewForward(
     )
     return
   }
-  const opened = await openForwardedUrlInSystemBrowser(
-    target.url,
-    target.forward,
-    forwardKind,
-    canContinue
-  )
-  if (opened && created && canContinue?.() !== false) {
+  const opened = await openForwardedUrlInSystemBrowser(target.url, target.forward, forwardKind)
+  if (opened && created) {
     toast.success(
       translate(
         'auto.lib.workspace.ports.serverPortForward.forwarded',
