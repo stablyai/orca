@@ -305,9 +305,8 @@ async function bootFreshApp(
   const relays = await import('../../provider-relay/app-provider-relays')
   const placed = await import('../../provider-relay/provider-relay-placed-records')
   const poolMod = await import('./acp-shared-server-pool')
-  const errorsMod = await import(
-    '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-  )
+  const errorsMod =
+    await import('../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors')
   relays.installProviderRelayRoute({
     current: async () => daemon.client,
     all: async () => [daemon.client],
@@ -587,9 +586,7 @@ describe('Antigravity shared-server warm reattach and default enablement', () =>
     await app2.relays.listProviderRelaysAtLaunch()
 
     const pool2 = new app2.poolMod.AcpSharedServerPool({ relayOwnership: true })
-    await expect(pool2.open(input)).rejects.toBeInstanceOf(
-      app2.errorsMod.AgentSessionPreSpawnError
-    )
+    await expect(pool2.open(input)).rejects.toBeInstanceOf(app2.errorsMod.AgentSessionPreSpawnError)
     expect(daemon.closeCalls).toContain(relayId)
     await pool2.closeAll()
   })
