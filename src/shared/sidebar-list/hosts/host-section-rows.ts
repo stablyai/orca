@@ -326,11 +326,22 @@ export function addHostSectionRows(args: {
             return { ...row, hostId: row.hostId ?? hostId, ...(repeated ? { repeated: true } : {}) }
           }
           // The enclosing host header already names the owner, unless a nested child runs elsewhere.
-          return 'hostContextLabel' in row &&
-            row.hostContextLabel &&
-            getRowHostId(row, args.defaultHostId) === hostId
-            ? { ...row, hostContextLabel: undefined }
-            : row
+          const rowHostId = getRowHostId(row, args.defaultHostId)
+          if ('hostContextLabel' in row && row.hostContextLabel && rowHostId === hostId) {
+            return { ...row, hostContextLabel: undefined }
+          }
+          // Mixed labels skip majority-host rows, so a child placed under another host's root needs its own.
+          if (
+            (row.type === 'item' || row.type === 'folder-workspace') &&
+            !row.hostContextLabel &&
+            rowHostId &&
+            rowHostId !== hostId
+          ) {
+            const owner =
+              hostOptionsById.get(rowHostId) ?? getFallbackHost(rowHostId, args.localHostLabel)
+            return { ...row, hostContextLabel: owner.label }
+          }
+          return row
         })
       )
     }
