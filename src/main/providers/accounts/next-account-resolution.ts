@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import {
   laterAccountReset,
   nextAccountInOrder,
@@ -30,7 +29,7 @@ import type { RateLimitService } from '../../rate-limits/service/rate-limit-serv
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 
-import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
+import { claudeRecoveryLogin, resolveCandidateLogin } from './next-account-sign-in'
 
 export type AccountRecoveryRead = {
   record: AgentSessionRecord
@@ -43,7 +42,6 @@ export type AccountRecoveryRead = {
 type RecoverySettings = Partial<
   Pick<
     GlobalSettings,
-    | 'experimentalAccountSwitching'
     | 'claudeManagedAccounts'
     | 'codexManagedAccounts'
     | 'providerAccountOrder'
@@ -83,6 +81,7 @@ async function readAccountCandidates(input: {
   chats: readonly Pick<AccountRecoveryRead, 'record' | 'transcriptPath'>[]
   modelWindow: ReturnType<typeof recoveryModelWindow>
   holds?: ReadonlyMap<string | null, number | null>
+  reuseEvidence?: boolean
   assertCurrent?: () => void
   signal?: AbortSignal
 }) {
@@ -126,10 +125,19 @@ async function readAccountCandidates(input: {
       runtime !== 'wsl' &&
       (provider !== 'claude' || router !== undefined) &&
       !('managedHomePath' in account && parseWslUncPath(account.managedHomePath))
-    const claudeLogin =
-      canReadLogin && 'managedAuthPath' in account ? await readClaudeLogin?.(account) : undefined
+    const login = canReadLogin
+      ? await resolveCandidateLogin({
+          account,
+          router,
+          launchEnv,
+          readClaudeLogin,
+          resolveHome,
+          now,
+          reuseEvidence: input.reuseEvidence === true
+        })
+      : undefined
     if (account.id === currentId) {
-      const reading = read(claudeLogin?.covered ? null : currentId)
+      const reading = read(login?.covered ? null : currentId)
       current = {
         id: currentId,
         label,
@@ -142,14 +150,6 @@ async function readAccountCandidates(input: {
       accounts.push({ id: account.id, label, signedIn: true, canOpen: false })
       continue
     }
-    const login =
-      'managedHomePath' in account
-        ? {
-            home: account.managedHomePath,
-            checkLogin: () => hasCodexSubscription(account),
-            covered: false
-          }
-        : claudeLogin
     if (!login) {
       continue
     }
@@ -160,7 +160,7 @@ async function readAccountCandidates(input: {
     if (
       currentHome !== null &&
       (currentHome === normalizeRuntimePathForComparison(home) ||
-        currentHome === (await resolveHome(home)))
+        currentHome === (await login.canonicalHome()))
     ) {
       current ??= { id: account.id, label, spentUntil }
       continue
@@ -181,12 +181,14 @@ async function readAccountCandidates(input: {
     }
     const failure = reading?.usageMetadata?.failureKind
     const needsSignIn = failure === 'missing-credentials' || failure === 'stale-token'
+    if (needsSignIn) {
+      login.invalidate()
+    }
     const signedIn = !needsSignIn && (await checkLogin?.()) === true
     const canOpen =
       signedIn &&
       (history === 'reachable' ||
-        (typeof history === 'object' &&
-          history.projects === (await resolveHome(join(home, 'projects')))))
+        (typeof history === 'object' && history.projects === (await login.canonicalProjects())))
     accounts.push({ id: account.id, label, signedIn, canOpen, spentUntil, quotaId })
     const held = input.holds?.has(covered ? null : account.id)
     if (signedIn && (history === 'blocked' || (canOpen && spentUntil === undefined && !held))) {
@@ -203,10 +205,7 @@ export async function resolveNextAccount(
   const { record, cut, launchEnv } = input
   const provider = record.provider
   const settings = deps.settings()
-  if (
-    settings.experimentalAccountSwitching !== true ||
-    (provider !== 'claude' && provider !== 'codex')
-  ) {
+  if (provider !== 'claude' && provider !== 'codex') {
     return undefined
   }
   const hit = usageLimitCutLaunch(record.launchedAccount, cut.fence)
@@ -229,6 +228,7 @@ export async function resolveNextAccount(
     currentId: hit.accountId,
     chats: [input],
     modelWindow: recoveryModelWindow([input]),
+    reuseEvidence: true,
     signal: input.signal
   })
   const cutReset = cut.resetsAt !== undefined && cut.resetsAt > deps.now ? cut.resetsAt : undefined
@@ -259,9 +259,6 @@ export async function resolveNextAccountForHost(
 ): Promise<(HostNextAccount & { destinationQuotaId?: string | null }) | undefined> {
   const { provider, launchEnv, affectedChats, advances, activeAccount } = input
   const settings = deps.settings()
-  if (settings.experimentalAccountSwitching !== true) {
-    return undefined
-  }
   const { id, home } = activeAccount
   const usageId = activeAccount.coveredBySystemDefault ? null : id
   const observations = deps.rateLimits?.cachedAccountUsage(provider, true)

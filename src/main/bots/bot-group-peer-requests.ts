@@ -158,12 +158,19 @@ export function reserveGroupMailTurn(
   ) {
     throw new Error('This mail is outside the active group request; it was not delivered.')
   }
-  // A replay of this id (a line saved before lines were keyed by mail included) changes nothing.
-  if (
-    groups.store
-      .operationMessage(input.operationId)
-      ?.turns.some((turn) => turn.operationId === input.operationId)
-  ) {
+  const ownRequest = ownRequestMail(first, member)
+  const fromItems = ownRequest === 'items'
+  const asker = first.sourceSessionId === member.sessionId
+  const mailFollowUp =
+    fromItems ||
+    (asker &&
+      first.targetSessionId === member.sessionId &&
+      mails.every((mail) => mail.type === 'worker_done'))
+  const replay = groups.store.operationMessage(input.operationId)
+  if (replay?.turns.some((turn) => turn.operationId === input.operationId)) {
+    if (mailFollowUp && !replay.mailFollowUp) {
+      groups.store.update({ ...replay, mailFollowUp: true })
+    }
     return
   }
   // One room line per mail and member, whatever id carries it: the lane mints a new id when an
@@ -177,6 +184,9 @@ export function reserveGroupMailTurn(
     line = groups.store.message(id)
   }
   if (line) {
+    if (mailFollowUp && !line.mailFollowUp) {
+      groups.store.update({ ...line, mailFollowUp: true })
+    }
     groups.store.retarget(id, input.operationId)
     groups.changed(group.id)
     return
@@ -191,11 +201,6 @@ export function reserveGroupMailTurn(
       .find(
         (entry) => entry.id === group.members.find((other) => other.sessionId === sessionId)?.botId
       )
-  // Own-request mail's line is its own root, saved now.
-  const ownRequest = ownRequestMail(first, member)
-  const fromItems = ownRequest === 'items'
-  // The asker's own mail is the asked member's reply; a worker report has the member at both ends.
-  const asker = first.sourceSessionId === member.sessionId
   const requester = asker ? undefined : botOf(first.sourceSessionId)
   const told = mails.every((mail) => mail.type === 'status')
   const answeredBy =
@@ -215,6 +220,7 @@ export function reserveGroupMailTurn(
           : `${bot.name} followed up`,
     createdAt: Date.now(),
     ...(fromItems ? { fromItems: true as const } : {}),
+    ...(mailFollowUp ? { mailFollowUp: true as const } : {}),
     ...(ownRequest === 'reports' ? { fromReports: true as const } : {}),
     ...(ownRequest ? {} : { rootRequestId: first.rootRequestId, rootSequence: first.rootSequence }),
     ...(requester
