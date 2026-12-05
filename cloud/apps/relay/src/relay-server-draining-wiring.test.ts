@@ -1,16 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as AssignmentStoreModule from './assignment/assignment-store.js'
 import type { RelayConfig } from './config.js'
 import { openInMemoryRelayDatabase, type RelayDatabase } from './database.js'
+import type * as ShadowSeatDirectoryModule from './shadow-seat-directory.js'
 
 // STA-19512: the director's assignment store must read drain evidence from the seat-feed poller
 // it builds after the store (relay-server.ts binds it late, as it does deadCellVerdict).
 const captured = vi.hoisted(() => ({
-  storeOptions: [] as Array<{ cellDraining?: (cellId: string, now: number) => boolean }>,
+  storeOptions: [] as { cellDraining?: (cellId: string, now: number) => boolean }[],
   cellDraining: vi.fn((cellId: string, _now: number) => cellId === 'cell-draining')
 }))
 
 vi.mock('./assignment/assignment-store.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./assignment/assignment-store.js')>()
+  const actual = await importOriginal<typeof AssignmentStoreModule>()
   class CapturingStore extends actual.RelayAssignmentStore {
     constructor(...args: ConstructorParameters<typeof actual.RelayAssignmentStore>) {
       super(...args)
@@ -21,7 +23,7 @@ vi.mock('./assignment/assignment-store.js', async (importOriginal) => {
 })
 
 vi.mock('./shadow-seat-directory.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./shadow-seat-directory.js')>()
+  const actual = await importOriginal<typeof ShadowSeatDirectoryModule>()
   return {
     ...actual,
     startShadowSeatPoller: () => ({

@@ -8655,8 +8655,12 @@ export class RelayAssignmentStore {
     cellId: string,
     now: number
   ): Promise<boolean> {
-    if (!this.cellDraining?.(cellId, now)) return false
-    if (integer(existing, 'migration_leases') > 0) return false
+    if (!this.cellDraining?.(cellId, now)) {
+      return false
+    }
+    if (integer(existing, 'migration_leases') > 0) {
+      return false
+    }
     const open = (
       await database.query(
         `SELECT COUNT(*) AS open FROM relay_assignment_migrations
