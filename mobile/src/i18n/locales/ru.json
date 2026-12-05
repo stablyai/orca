@@ -663,14 +663,14 @@
       "modelLabel": "Модель: {{value}}",
       "permissions": "Разрешения",
       "permissionsLabel": "Разрешения: {{value}}",
-      "settingsLocked": "Настройки модели станут доступны после завершения текущего ответа.",
-      "workingAnnouncement": "Агент работает. Настройки модели станут доступны после завершения текущего ответа.",
       "title": "Параметры чата",
       "applying": "Применяется…",
       "onAttach": "Применится при подключении к чату",
       "heldPickRefused": "{{picked}} недоступно в этом чате. Оставлено: {{kept}}.",
       "searchModels": "Поиск моделей",
-      "noModelsMatch": "Нет моделей по запросу «{{query}}»"
+      "noModelsMatch": "Нет моделей по запросу «{{query}}»",
+      "appliesAfterTurn": "Применится после завершения текущего ответа",
+      "heldPickFailed": "Настройка, выбранная во время ответа, не применена."
     },
     "sessionOptionRows": {
       "defaultMarker": "По умолчанию",

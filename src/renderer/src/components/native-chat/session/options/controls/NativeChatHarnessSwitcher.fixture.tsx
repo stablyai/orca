@@ -138,7 +138,6 @@ function SwitcherFrame({
         <NativeChatSessionOptionPickers
           surface={surface}
           snapshot={claudeSnapshot}
-          isWorking={Boolean(harnessSwitch.pendingSwitch)}
           harnessSwitch={harnessSwitch}
           defaultOpen
         />

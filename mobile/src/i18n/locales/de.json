@@ -667,9 +667,9 @@
       "searchModels": "Modelle suchen",
       "noModelsMatch": "Keine Modelle zu „{{query}}“ gefunden",
       "permissionsLabel": "Berechtigungen, {{value}}",
-      "settingsLocked": "Die Modelleinstellungen werden nach diesem Durchgang freigegeben.",
-      "workingAnnouncement": "Der Agent arbeitet. Die Modelleinstellungen werden nach diesem Durchgang freigegeben.",
-      "title": "Chat-Optionen"
+      "title": "Chat-Optionen",
+      "appliesAfterTurn": "Wird nach diesem Durchgang angewendet",
+      "heldPickFailed": "Eine während des Durchgangs gewählte Einstellung wurde nicht angewendet."
     },
     "sessionOptionRows": {
       "defaultMarker": "Standard",

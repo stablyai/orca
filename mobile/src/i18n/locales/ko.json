@@ -1005,9 +1005,9 @@
       "searchModels": "모델 검색",
       "noModelsMatch": "“{{query}}”과(와) 일치하는 모델 없음",
       "permissionsLabel": "권한, {{value}}",
-      "settingsLocked": "이번 턴이 끝나면 모델 설정을 변경할 수 있습니다.",
-      "workingAnnouncement": "에이전트가 작업 중입니다. 이번 턴이 끝나면 모델 설정을 변경할 수 있습니다.",
-      "title": "채팅 옵션"
+      "title": "채팅 옵션",
+      "appliesAfterTurn": "이번 턴이 끝나면 적용됩니다",
+      "heldPickFailed": "턴 중에 선택한 설정이 적용되지 않았습니다."
     },
     "sessionOptionRows": {
       "defaultMarker": "기본값",

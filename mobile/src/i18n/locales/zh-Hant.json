@@ -667,9 +667,9 @@
       "searchModels": "搜尋模型",
       "noModelsMatch": "沒有符合「{{query}}」的模型",
       "permissionsLabel": "權限，{{value}}",
-      "settingsLocked": "本回合結束後即可變更模型設定。",
-      "workingAnnouncement": "代理程式正在執行。本回合結束後即可變更模型設定。",
-      "title": "聊天選項"
+      "title": "聊天選項",
+      "appliesAfterTurn": "本回合結束後生效",
+      "heldPickFailed": "本回合中選擇的設定未能套用。"
     },
     "sessionOptionRows": {
       "defaultMarker": "預設",

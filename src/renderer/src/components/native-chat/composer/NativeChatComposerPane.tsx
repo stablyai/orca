@@ -224,7 +224,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       targetPtyId,
       onSwitchToTerminal,
       paneKey,
-      structuredTransport
+      structuredTransport,
+      isWorking
     })
     const contextUsageSummary = useNativeChatContextUsageSummary(structuredTransport)
 

@@ -676,9 +676,9 @@
       "searchModels": "Rechercher des modèles",
       "noModelsMatch": "Aucun modèle ne correspond à « {{query}} »",
       "permissionsLabel": "Autorisations, {{value}}",
-      "settingsLocked": "Les paramètres du modèle seront déverrouillés à la fin de ce tour.",
-      "workingAnnouncement": "L'agent travaille. Les paramètres du modèle seront déverrouillés à la fin de ce tour.",
-      "title": "Options du chat"
+      "title": "Options du chat",
+      "appliesAfterTurn": "S'applique à la fin de ce tour",
+      "heldPickFailed": "Un réglage choisi pendant le tour n'a pas été appliqué."
     },
     "sessionOptionRows": {
       "defaultMarker": "Par défaut",

@@ -3699,19 +3699,19 @@
       "closed": "Not sent before Orca closed"
     },
     "sessionOptionPickers": {
-      "workingAnnouncement": "Agent is working. Model settings unlock when this turn finishes.",
       "title": "Chat options",
       "modelFullAccessLabel": "Model, {{value}}, full access",
       "modelLabel": "Model, {{value}}",
       "permissionsLabel": "Permissions, {{value}}",
-      "settingsLocked": "Model settings unlock when this turn finishes.",
       "dispatchUnconfirmed": "Sent to the agent — not confirmed",
       "permissions": "Permissions",
       "applying": "Applying…",
       "onAttach": "Applies when the chat attaches",
       "heldPickRefused": "{{picked}} isn't available in this chat. Kept {{kept}}.",
       "searchModels": "Search models",
-      "noModelsMatch": "No models match “{{query}}”"
+      "noModelsMatch": "No models match “{{query}}”",
+      "appliesAfterTurn": "Applies when this turn finishes",
+      "heldPickFailed": "A setting picked during the turn wasn't applied."
     },
     "sessionOptionRows": {
       "defaultMarker": "Default",

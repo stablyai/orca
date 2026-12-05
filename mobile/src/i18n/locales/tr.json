@@ -656,14 +656,14 @@
       "modelLabel": "Model, {{value}}",
       "permissions": "İzinler",
       "permissionsLabel": "İzinler, {{value}}",
-      "settingsLocked": "Bu tur tamamlandığında model ayarlarının kilidi açılır.",
-      "workingAnnouncement": "Ajan çalışıyor. Bu tur tamamlandığında model ayarlarının kilidi açılır.",
       "title": "Sohbet seçenekleri",
       "applying": "Uygulanıyor…",
       "onAttach": "Sohbet bağlandığında uygulanır",
       "heldPickRefused": "{{picked}} bu sohbette kullanılamıyor. {{kept}} korundu.",
       "searchModels": "Modelleri ara",
-      "noModelsMatch": "“{{query}}” ile eşleşen model yok"
+      "noModelsMatch": "“{{query}}” ile eşleşen model yok",
+      "appliesAfterTurn": "Bu tur tamamlandığında uygulanır",
+      "heldPickFailed": "Tur sırasında seçilen bir ayar uygulanmadı."
     },
     "sessionOptionRows": {
       "defaultMarker": "Varsayılan",

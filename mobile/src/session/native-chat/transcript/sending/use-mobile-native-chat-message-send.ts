@@ -9,7 +9,6 @@ import {
   type MobileNativeChatSendIntent,
   type MobileNativeChatSendOutcome
 } from '../../composer/delivery/mobile-native-chat-send'
-import type { CatalogCommandDelivery } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { isSlashCommandDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
 import { healMobileNativeChatStaleInput } from '../../composer/delivery/mobile-native-chat-stale-input'
 import { classifyMobileNativeChatSend } from '../../composer/delivery/mobile-native-chat-send-classification'
@@ -20,9 +19,10 @@ import {
   settleMobileNativeChatInFlightSend
 } from '../../composer/delivery/mobile-native-chat-in-flight-sends'
 import {
-  acquireMobileNativeChatTerminalWrite,
-  releaseMobileNativeChatTerminalWrite
-} from '../../composer/delivery/mobile-native-chat-terminal-write-lock'
+  acquireMobileNativeChatCommandWrite,
+  releaseMobileNativeChatTerminalWrite,
+  type MobileNativeChatCommandOptions
+} from '../../composer/delivery/mobile-native-chat-command-write'
 import type { MobileNativeChatSendOrigin } from './mobile-native-chat-pending-echo'
 import {
   UNCONFIRMED_SEND_MESSAGE,
@@ -45,7 +45,7 @@ export type MobileNativeChatMessageSend = {
   ) => Promise<MobileNativeChatSendOutcome>
   dispatchCommand: (
     text: string,
-    options?: { delivery?: CatalogCommandDelivery }
+    options?: MobileNativeChatCommandOptions
   ) => Promise<MobileNativeChatSendOutcome>
 }
 
@@ -273,10 +273,10 @@ export function useMobileNativeChatMessageSend(args: {
   const dispatchCommand = useCallback(
     async (
       text: string,
-      _options?: { delivery?: CatalogCommandDelivery }
+      options?: MobileNativeChatCommandOptions
     ): Promise<MobileNativeChatSendOutcome> => {
       const terminal = handleRef.current
-      if (terminal && !acquireMobileNativeChatTerminalWrite(terminal)) {
+      if (terminal && !(await acquireMobileNativeChatCommandWrite(terminal, options))) {
         return 'rejected'
       }
       try {

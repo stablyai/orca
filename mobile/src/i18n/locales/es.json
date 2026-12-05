@@ -654,14 +654,14 @@
       "modelLabel": "Modelo, {{value}}",
       "permissions": "Permisos",
       "permissionsLabel": "Permisos, {{value}}",
-      "settingsLocked": "La configuración del modelo se desbloqueará cuando termine este turno.",
-      "workingAnnouncement": "El agente está trabajando. La configuración del modelo se desbloqueará cuando termine este turno.",
       "title": "Opciones del chat",
       "applying": "Aplicando…",
       "onAttach": "Se aplica cuando el chat se conecte",
       "heldPickRefused": "{{picked}} no está disponible en este chat. Se mantiene {{kept}}.",
       "searchModels": "Buscar modelos",
-      "noModelsMatch": "Ningún modelo coincide con «{{query}}»"
+      "noModelsMatch": "Ningún modelo coincide con «{{query}}»",
+      "appliesAfterTurn": "Se aplica cuando termine este turno",
+      "heldPickFailed": "No se aplicó un ajuste elegido durante el turno."
     },
     "sessionOptionRows": {
       "defaultMarker": "Predeterminado",
