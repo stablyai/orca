@@ -114,4 +114,29 @@ describe('Update now (terminals keep running) on a WSL host', () => {
     )
     expect(await defer(undefined)).not.toHaveProperty('countedNoChats')
   })
+
+  // The row offers Update anyway with stopped-server copy only when the census proved the server stopped (#52171).
+  it('marks a deferral over a stopped incumbent', async () => {
+    const deployed = {
+      code: 'orcad_update_terminal_census_unavailable',
+      reason: 'r',
+      fullVersion: 'v2',
+      forceable: true as const
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slot is read only for a policy refusal
+    const slot = {} as never
+    const stopped: OrcadTerminalCensus = {
+      liveSessions: null,
+      startedSinceActivation: null,
+      daemonProtocolVersion: null,
+      inProcessSessions: 0,
+      incumbentStopped: true
+    }
+    const defer = (census: OrcadTerminalCensus) =>
+      wslOrcadDeferredUpdate(slot, deployed, '1.0.0', { version: 'v1', census })
+    expect(await defer(stopped)).toMatchObject({ incumbentStopped: true, forceable: true })
+    expect(await defer({ ...stopped, incumbentStopped: undefined })).not.toHaveProperty(
+      'incumbentStopped'
+    )
+  })
 })

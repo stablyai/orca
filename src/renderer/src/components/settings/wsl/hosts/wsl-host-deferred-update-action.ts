@@ -1,4 +1,7 @@
-import { ORCAD_UPDATE_TERMINALS_RUNNING_CODE } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import {
+  isOrcadUncountedTerminalsDeferral,
+  ORCAD_UPDATE_TERMINALS_RUNNING_CODE
+} from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   ORCAD_HOST_NEWER_DEFERRAL_CODE,
   type WslHostDeferredUpdate,
@@ -11,7 +14,12 @@ import {
  * while agents work, so that deferral offers an Update that passes them. Running chats defer
  * under another code, so they never get this button.
  */
-export type WslHostDeferredUpdateAction = 'update-keeping-terminals' | 'update' | null
+export type WslHostDeferredUpdateAction =
+  | 'update-keeping-terminals'
+  /** The server stopped and could not restart; plain Update defers again, so it opens the Update anyway confirm (#52171). */
+  | 'repair-stopped-server'
+  | 'update'
+  | null
 
 export function wslHostDeferredUpdateAction(
   deferred: WslHostDeferredUpdate | null | undefined
@@ -19,6 +27,14 @@ export function wslHostDeferredUpdateAction(
   // A newer Orca's host refuses Update; Force stays in the menu.
   if (!deferred || deferred.code === ORCAD_HOST_NEWER_DEFERRAL_CODE) {
     return null
+  }
+  if (
+    deferred.incumbentStopped &&
+    deferred.forceable &&
+    deferred.incumbentVersion !== undefined &&
+    isOrcadUncountedTerminalsDeferral(deferred.code)
+  ) {
+    return 'repair-stopped-server'
   }
   // Older mains omit the incumbent, and passing terminals is pinned to it. An uncounted chat
   // census would only defer again, so it keeps plain Update.
@@ -40,7 +56,8 @@ export function wslHostDeferredUpdateRequest(
   deferred: WslHostDeferredUpdate | null | undefined
 ): WslHostDeferredUpdateRequest | null {
   const action = wslHostDeferredUpdateAction(deferred)
-  if (!action || !deferred) {
+  // The stopped-server repair is confirmed first, so it has no direct request.
+  if (!action || !deferred || action === 'repair-stopped-server') {
     return null
   }
   return action === 'update-keeping-terminals'
@@ -49,4 +66,14 @@ export function wslHostDeferredUpdateRequest(
         pastLiveTerminals: { incumbentVersion: deferred.incumbentVersion ?? null }
       }
     : { intent: 'update' }
+}
+
+/** Update anyway's request: pinned to the deferred build and passing its uncounted census. */
+export function wslHostUpdateAnywayRequest(
+  deferred: WslHostDeferredUpdate
+): Required<WslHostDeferredUpdateRequest> {
+  return {
+    intent: 'update',
+    pastLiveTerminals: { incumbentVersion: deferred.incumbentVersion ?? null, uncounted: true }
+  }
 }

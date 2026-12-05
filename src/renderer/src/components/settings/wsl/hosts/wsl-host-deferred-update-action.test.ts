@@ -6,8 +6,13 @@ import {
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   wslHostDeferredUpdateAction,
-  wslHostDeferredUpdateRequest
+  wslHostDeferredUpdateRequest,
+  wslHostUpdateAnywayRequest
 } from './wsl-host-deferred-update-action'
+import {
+  wslHostDeferredUpdateLine,
+  wslHostUpdateAnywayMessage
+} from './wsl-host-deferred-update-copy'
 
 const deferred = (
   code: string,
@@ -50,5 +55,31 @@ describe('wslHostDeferredUpdateRequest', () => {
   it('offers no Update for a newer Orca host or no deferral', () => {
     expect(wslHostDeferredUpdateRequest(deferred(ORCAD_HOST_NEWER_DEFERRAL_CODE))).toBeNull()
     expect(wslHostDeferredUpdateRequest(null)).toBeNull()
+  })
+})
+
+// A server that stopped and couldn't restart: plain Update defers again, so the row confirms an Update anyway (#52171).
+describe('a deferral over a stopped server', () => {
+  const stopped = deferred('orcad_update_terminal_census_unavailable', { incumbentStopped: true })
+
+  it('opens the Update anyway confirm instead of a plain Update', () => {
+    expect(wslHostDeferredUpdateAction(stopped)).toBe('repair-stopped-server')
+    expect(wslHostDeferredUpdateRequest(stopped)).toBeNull()
+    expect(wslHostUpdateAnywayRequest(stopped)).toEqual({
+      intent: 'update',
+      pastLiveTerminals: { incumbentVersion: '1.0.0', uncounted: true }
+    })
+  })
+
+  it('needs a forceable deferral pinned to its incumbent', () => {
+    expect(wslHostDeferredUpdateAction({ ...stopped, forceable: false })).toBe('update')
+    expect(wslHostDeferredUpdateAction({ ...stopped, incumbentVersion: undefined })).toBe('update')
+  })
+
+  it('says the server stopped, not that the host is unreachable', () => {
+    const line = wslHostDeferredUpdateLine(stopped)
+    expect(line).toContain('stopped and couldn’t restart')
+    expect(line).not.toContain('reachable')
+    expect(wslHostUpdateAnywayMessage(stopped)).toContain('keep running')
   })
 })
