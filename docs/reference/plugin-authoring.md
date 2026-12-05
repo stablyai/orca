@@ -163,6 +163,9 @@ front, and every workspace method of the host API takes it. An html panel reads 
 const { workspaceId } = await orca.panel.ready // null for a panel that is told no workspace
 ```
 
+A workspace Orca cannot name without its path gives `null`. If its id becomes known while the tab is
+open, the panel's page loads again with it, so a page never sees the id change.
+
 A panel with the default `"scope": "global"` is told nothing about the workspace. A status bar item
 with `"panel"` shows that panel when pressed, with no command and no worker: a tab panel opens in
 the active workspace, a sidebar panel opens the sidebar on it. With no workspace open the item is

@@ -60,6 +60,17 @@ const PluginPanelTabSlot = memo(function PluginPanelTabSlot({
 }: PluginPanelTabSlotProps): React.JSX.Element {
   const slotRef = useRef<HTMLDivElement | null>(null)
   const shownRef = useRef(shown)
+  // A page is told its workspace once, so one that loaded before the id was known loads again
+  // with it. Latched: the id never changes, and a workspace list reload must not reload the page.
+  const [toldWorkspaceId, setToldWorkspaceId] = useState(workspaceId)
+  const pageWorkspaceId = workspaceId ?? toldWorkspaceId
+  if (pageWorkspaceId !== toldWorkspaceId) {
+    setToldWorkspaceId(pageWorkspaceId)
+  }
+  const focusOwningGroup = useCallback(
+    () => onFocusOwningGroup(tab.groupId),
+    [onFocusOwningGroup, tab.groupId]
+  )
   // Why layout and imperative: focus must leave the frame before it hides, all before paint.
   useLayoutEffect(() => {
     shownRef.current = shown
@@ -99,12 +110,19 @@ const PluginPanelTabSlot = memo(function PluginPanelTabSlot({
       aria-hidden={shown ? undefined : true}
       className="min-h-0 min-w-0 flex-col overflow-hidden bg-background"
       data-plugin-panel-tab-surface={shown ? tab.entityId : undefined}
-      onPointerDownCapture={() => onFocusOwningGroup(tab.groupId)}
+      onPointerDownCapture={focusOwningGroup}
+      // Why focus too: keyboard focus that enters the panel makes its group the active one.
+      onFocusCapture={focusOwningGroup}
     >
       {loaded ? (
-        <PluginFrameWorkspaceIdContext.Provider value={workspaceId}>
+        <PluginFrameWorkspaceIdContext.Provider value={pageWorkspaceId}>
           <Suspense fallback={null}>
-            <PluginPanel tabKey={tab.entityId} visible={shown} onEvict={evict} />
+            <PluginPanel
+              key={pageWorkspaceId ?? ''}
+              tabKey={tab.entityId}
+              visible={shown}
+              onEvict={evict}
+            />
           </Suspense>
         </PluginFrameWorkspaceIdContext.Provider>
       ) : null}

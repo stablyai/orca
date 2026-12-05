@@ -1,6 +1,9 @@
 import React, { memo } from 'react'
 import { shallow } from 'zustand/shallow'
-import { activatePluginPanelTab } from '@/lib/plugins/panels/show-plugin-panel'
+import {
+  setPluginPanelTabColor,
+  setPluginPanelTabTitle
+} from '@/lib/plugins/panels/plugin-panel-tab-appearance'
 import { usePluginPanels } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import type { TabBarItem } from '../model/tab-bar-item-model'
@@ -67,15 +70,16 @@ function PluginPanelTabRow({
       isActive={isActive}
       isPinned={item.isPinned}
       isExpanded={false}
-      onActivate={(tabId) => activatePluginPanelTab(worktreeId, tabId)}
+      onActivate={actions.activatePluginPanel}
       // Why closeFile: it closes by unified tab id; `close` takes any other tab for a terminal.
       onClose={actions.closeFile}
       onCloseOthers={actions.closeOthers}
       onCloseToRight={actions.closeToRight}
       onCloseToLeft={actions.closeToLeft}
       onCloseSplitPane={canCloseSplitPane ? actions.closeSplitPane : undefined}
-      onSetCustomTitle={actions.setCustomTitle}
-      onSetTabColor={actions.setTabColor}
+      // Why not the strip's own: those look a tab up as a terminal or a chat and find neither here.
+      onSetCustomTitle={setPluginPanelTabTitle}
+      onSetTabColor={setPluginPanelTabColor}
       onTogglePin={() => actions.togglePinned(item)}
       onToggleExpand={() => {}}
       dragData={dragData}

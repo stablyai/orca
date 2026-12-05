@@ -9,6 +9,7 @@ import type { TabBarItem } from './tab-bar-item-model'
 import type { TabBarProps } from '../tab-bar-props'
 import { withLayoutOwnerTabProps } from './tab-bar-layout-owner-props'
 import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
+import { activatePluginPanelTab } from '@/lib/plugins/panels/show-plugin-panel'
 
 type TabBarItemActionSource = {
   props: Pick<
@@ -41,6 +42,7 @@ export type TabBarItemActions = {
   activateFile: (fileId: string) => void
   activateBrowserTab: (tabId: string) => void
   activateAgentSession: (tabId: string) => void
+  activatePluginPanel: (tabId: string) => void
   close: (tabId: string) => void
   closeFile: (fileId: string) => void
   closeBrowserTab: (tabId: string) => void
@@ -83,6 +85,8 @@ export function useTabBarItemActions(source: TabBarItemActionSource): TabBarItem
         activateRealTab(() => latest.current.props.onActivateBrowserTab?.(tabId)),
       activateAgentSession: (tabId) =>
         activateRealTab(() => latest.current.props.onActivateAgentSession?.(tabId)),
+      activatePluginPanel: (tabId) =>
+        activateRealTab(() => activatePluginPanelTab(latest.current.props.worktreeId, tabId)),
       close: (tabId) => latest.current.props.onClose(tabId),
       closeFile: (fileId) => latest.current.props.onCloseFile?.(fileId),
       closeBrowserTab: (tabId) => latest.current.props.onCloseBrowserTab?.(tabId),
