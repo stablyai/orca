@@ -3,7 +3,8 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   LOOK_AROUND_EVERY_CHOICES,
   LOOK_AROUND_FOCUS_MAX_LENGTH,
-  SUGGESTION_LIMITS
+  SUGGESTION_LIMITS,
+  type SuggestionSource
 } from '../bots/bot-look-around'
 import { OFFER_SOURCES } from '../bots/bot-connector-offer'
 import { OptionalString, requiredString } from './rpc-param-primitives'
@@ -34,6 +35,38 @@ export const BotSuggestionAct = lazyZodSchema(() =>
   })
 )
 
+export const SUGGESTION_LIST_STATUSES = ['open', 'started', 'dismissed', 'all'] as const
+
+/** `orca bot suggestions list`: read a bot's suggestions, or every bot's, without marking them seen. */
+export const BotSuggestionsList = lazyZodSchema(() =>
+  z
+    .object({
+      /** Absent with no `all`: the bot whose chat ran the command. */
+      botId: OptionalString,
+      callerSessionId: OptionalString,
+      all: z.boolean().optional(),
+      status: z.enum(SUGGESTION_LIST_STATUSES).optional()
+    })
+    .refine((params) => !(params.all && params.botId), {
+      message: 'Use --bot or --all, not both.',
+      path: ['all']
+    })
+)
+
+export type ListedSuggestion = {
+  id: string
+  botId: string
+  botName: string
+  title: string
+  why: string
+  ask: string
+  link?: string
+  source?: SuggestionSource
+  createdAt: number
+  status: 'open' | 'started' | 'dismissed' | 'replaced'
+  resolvedAt?: number
+}
+
 /** Settings' Look now, and a new bot's onboarding: start a look without waiting for its hours. */
 export const BotLookNow = lazyZodSchema(() => z.object({ botId: requiredString('Missing bot id') }))
 
@@ -57,6 +90,7 @@ export const BotLookAroundSet = lazyZodSchema(() =>
 
 export type BotSuggestParams = z.infer<typeof BotSuggest>
 export type BotLookAroundSetParams = z.infer<typeof BotLookAroundSet>
+export type BotSuggestionsListParams = z.infer<typeof BotSuggestionsList>
 
 /** `orca bot connectors --offer`: the bot asks Orca to show its owner a Connect card in this chat. */
 export const BotConnectorOffer = lazyZodSchema(() =>
