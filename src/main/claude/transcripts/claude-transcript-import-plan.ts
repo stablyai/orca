@@ -200,11 +200,16 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         uuids.push(uuid)
-        if (mainChain) {
-          // Anything Claude does after an end (a tool result, a steer, a new prompt) reopens it.
-          tracker.onRow(row, sourceObservedAt, !decoded && !internalTurnStart)
-        }
         if (!decoded) {
+          if (mainChain) {
+            if (internalTurnStart) {
+              // A provider-owned cycle separates turns; its rows cannot complete the user turn.
+              tracker.setInTurn(false)
+            } else {
+              // Anything Claude does after an end (such as a tool result) reopens it.
+              tracker.onRow(row, sourceObservedAt, true)
+            }
+          }
           if (hasWork && sourceObservedAt !== undefined) {
             workAt = Math.max(workAt ?? sourceObservedAt, sourceObservedAt)
           }
@@ -223,7 +228,11 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         // Folded input stays in the ongoing turn; a physical opener also settles its predecessor.
-        if (!queued) {
+        if (queued) {
+          if (mainChain) {
+            tracker.onRow(row, sourceObservedAt, false)
+          }
+        } else {
           idle()
         }
         const sourceUuid = queued ? claudeText(claudeRecord(row.attachment)?.source_uuid) : null

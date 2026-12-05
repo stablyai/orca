@@ -17,6 +17,7 @@ import {
 } from '../../../../shared/worktree/lineage/resolved-worktree-lineage'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
+import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
 import {
   projectRepoWorktreeRows,
   scanRepoWorktreeRows,
@@ -30,6 +31,7 @@ type OwnerRead = {
   scan: RepoWorktreeRowsScan | null
   metaById: Record<string, WorktreeMeta>
   stamped: Map<string, WorktreeMeta>
+  ownedMeta: Map<string, WorktreeMeta | undefined>
 }
 
 /** Owner repos already scanned and stamped by one batch of id lookups, so each repo's rows are read
@@ -54,9 +56,11 @@ async function readOwner(
         resolveLocalProjectRuntimesForRepos(store, [repo]),
         ownerCount
       )
-  // Stamp the whole scan as a full join would; only the projection below is narrowed.
+  if (scan?.ok) {
+    adoptUnicodeVariantWorktreeMeta(store, repo, scan.worktrees)
+  }
   const metaById = store.getAllWorktreeMeta() ?? {}
-  return { scan, metaById, stamped: stampRepoWorktreeRows(deps, repo, scan, metaById, ownerCount) }
+  return { scan, metaById, stamped: new Map(), ownedMeta: new Map() }
 }
 
 /** Resolve one id through its host owner and lineage repos; ambiguous ownership returns null for fleet fallback. */
@@ -91,21 +95,32 @@ export async function resolveScopedWorktreeIdRow(
     ownerRead = readOwner(deps, repo, ownerCount)
     reads?.set(readKey, ownerRead)
   }
-  const { scan: ownerScan, metaById, stamped: ownerStamped } = await ownerRead
+  const owner = await ownerRead
+  const { scan: ownerScan, metaById, stamped: ownerStamped, ownedMeta: ownerOwned } = owner
   // Accept one normalized equivalent id; multiple path matches remain ambiguous (#16243).
   const comparisonKey = worktreeIdentityKey(worktreeId)
   const equivalentIds = new Set(
     ownerScan ? (scanRowIndex(repo, ownerScan.worktrees).byIdentity.get(comparisonKey) ?? []) : []
   )
-  const projectOwner = (ids: ReadonlySet<string>): RepoWorktreeRow[] =>
-    projectRepoWorktreeRows(
-      deps,
-      repo,
-      scanRowsWithIds(repo, ownerScan, ids),
-      metaById,
-      ownerCount,
-      ownerStamped
-    )
+  const projectOwner = (ids: ReadonlySet<string>): RepoWorktreeRow[] => {
+    const missing = new Set([...ids].filter((id) => !ownerStamped.has(id) && !ownerOwned.has(id)))
+    if (ownerScan && missing.size > 0) {
+      const sub = scanRowsWithIds(repo, ownerScan, missing)
+      for (const [id, m] of stampRepoWorktreeRows(
+        deps,
+        repo,
+        sub,
+        metaById,
+        ownerCount,
+        ownerOwned,
+        false
+      )) {
+        ownerStamped.set(id, m)
+      }
+    }
+    const kept = scanRowsWithIds(repo, ownerScan, ids)
+    return projectRepoWorktreeRows(deps, repo, kept, metaById, ownerCount, ownerStamped, ownerOwned)
+  }
   const candidates = projectOwner(equivalentIds)
   const exact = candidates.find((worktree) => worktree.id === worktreeId)
   const equivalent = candidates.filter(
@@ -148,13 +163,17 @@ export async function resolveScopedWorktreeIdRow(
       const scan = isFolderRepo(relatedRepo)
         ? null
         : await scanRepoWorktreeRows(deps, relatedRepo, projectRuntimeByRepoId, count)
-      const stamped = stampRepoWorktreeRows(deps, relatedRepo, scan, metaById, count)
+      if (scan?.ok) {
+        adoptUnicodeVariantWorktreeMeta(store, relatedRepo, scan.worktrees)
+      }
       const kept = scanRowsWithIds(
         relatedRepo,
         scan,
         relatedIdsByRepo.get(relatedRepo.id) ?? new Set()
       )
-      return projectRepoWorktreeRows(deps, relatedRepo, kept, metaById, count, stamped)
+      const owned = new Map<string, WorktreeMeta | undefined>()
+      const stamped = stampRepoWorktreeRows(deps, relatedRepo, kept, metaById, count, owned, false)
+      return projectRepoWorktreeRows(deps, relatedRepo, kept, metaById, count, stamped, owned)
     })
   )
   const projected = projectResolvedWorktreeLineage([...ownerRows, ...otherRows.flat()], lineageById)

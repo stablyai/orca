@@ -3,6 +3,7 @@ import {
   encodeMobileE2EEV2Transcript,
   validateMobileE2EEV2Handshake,
   type MobileE2EETransport,
+  type MobileE2EEV2Cipher,
   type MobileE2EEV2Hello,
   type MobileE2EEV2Ready
 } from '../../../../../shared/remote-runtime/e2ee/mobile-e2ee-v2-contract'
@@ -12,7 +13,11 @@ import {
 } from '../../../../../shared/remote-runtime/e2ee/mobile-e2ee-v2-framing'
 import { deriveSharedKey } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
 import { deriveMobileE2EEV2KeySchedule } from '../../../../../shared/remote-runtime/e2ee/node/mobile-e2ee-v2-node-key-schedule'
-import { decodeNodeCanonicalBase64 } from '../../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+import {
+  decodeNodeCanonicalBase64,
+  openNodeAes256Gcm,
+  sealNodeAes256Gcm
+} from '../../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 
 const TEXT_DECODER = new TextDecoder()
@@ -35,7 +40,8 @@ export class DesktopMobileE2EEV2Session {
     readonly transcriptHashB64: string,
     private readonly mobileToDesktopKey: Uint8Array,
     private readonly desktopToMobileKey: Uint8Array,
-    private readonly sessionId: Uint8Array
+    private readonly sessionId: Uint8Array,
+    private readonly cipher: MobileE2EEV2Cipher
   ) {}
 
   static create(args: {
@@ -50,13 +56,25 @@ export class DesktopMobileE2EEV2Session {
     const hello = args.hello as MobileE2EEV2Hello
     const serverKeys = nacl.box.keyPair.fromSecretKey(args.serverSecretKey)
     const randomBytes = args.randomBytes ?? ((length: number) => nacl.randomBytes(length))
+    const offeredCiphers = Array.isArray(hello.capabilities?.ciphers)
+      ? hello.capabilities.ciphers
+      : undefined
+    const selectedCipher: MobileE2EEV2Cipher | undefined = offeredCiphers
+      ? offeredCiphers.includes('aes-256-gcm')
+        ? 'aes-256-gcm'
+        : 'xsalsa20-poly1305'
+      : undefined
     const ready: MobileE2EEV2Ready = {
       type: 'e2ee_ready',
       v: 2,
       desktopPublicKeyB64: Buffer.from(serverKeys.publicKey).toString('base64'),
       clientNonceB64: hello.clientNonceB64,
       desktopNonceB64: Buffer.from(randomBytes(32)).toString('base64'),
-      selection: { framing: 2, payloadKinds: ['text', 'binary'] },
+      selection: {
+        framing: 2,
+        payloadKinds: ['text', 'binary'],
+        ...(selectedCipher ? { cipher: selectedCipher } : {})
+      },
       context: hello.context
     }
     const handshake = validateMobileE2EEV2Handshake(hello, ready)
@@ -75,7 +93,8 @@ export class DesktopMobileE2EEV2Session {
       Buffer.from(schedule.transcriptHash).toString('base64'),
       schedule.mobileToDesktopKey,
       schedule.desktopToMobileKey,
-      schedule.sessionId
+      schedule.sessionId,
+      selectedCipher ?? 'xsalsa20-poly1305'
     )
   }
 
@@ -108,7 +127,9 @@ export class DesktopMobileE2EEV2Session {
       sessionId: this.sessionId,
       direction: 'mobile-to-desktop',
       payloadKind,
-      expectedCounter: this.inboundCounter
+      expectedCounter: this.inboundCounter,
+      cipher: this.cipher,
+      openAes256Gcm: openNodeAes256Gcm
     })
     if (plaintext) {
       this.inboundCounter++
@@ -123,7 +144,9 @@ export class DesktopMobileE2EEV2Session {
       sessionId: this.sessionId,
       direction: 'desktop-to-mobile',
       payloadKind,
-      counter: this.outboundCounter
+      counter: this.outboundCounter,
+      cipher: this.cipher,
+      sealAes256Gcm: sealNodeAes256Gcm
     })
     this.outboundCounter++
     return frame

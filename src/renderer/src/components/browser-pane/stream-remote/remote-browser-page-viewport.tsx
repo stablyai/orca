@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { Globe, Loader2 } from 'lucide-react'
@@ -59,8 +59,9 @@ export function RemoteBrowserPageViewport({
   attachKeyboardProxy,
   feedbackBadgeRef,
   find,
-  frameUrl,
-  frameMetadata,
+  hasFrame,
+  streamFrameUrlRef,
+  frameLayoutMetadata,
   pagePointer,
   pageDriver,
   busy,
@@ -97,8 +98,9 @@ export function RemoteBrowserPageViewport({
   attachKeyboardProxy: (node: HTMLTextAreaElement | null) => void
   feedbackBadgeRef: React.RefObject<BrowserPageFeedbackBadgeHandle | null>
   find: RemoteBrowserPageFind
-  frameUrl: string | null
-  frameMetadata: BrowserScreencastFrameMetadata | null
+  hasFrame: boolean
+  streamFrameUrlRef: React.RefObject<string | null>
+  frameLayoutMetadata: Pick<BrowserScreencastFrameMetadata, 'deviceWidth' | 'deviceHeight'> | null
   /** The host page's cursor and hovered link; null from hosts that don't report them. */
   pagePointer: BrowserScreencastPointer | null
   /** Who drives the page on its host; null from hosts that don't report it. */
@@ -140,18 +142,25 @@ export function RemoteBrowserPageViewport({
   const fileDrop = useWorkspaceDocPageFileDrop(browserTab.id, worktreeId, remoteViewportRef)
 
   // Transfer viewport focus to the first frame's keyboard proxy, which owns remote key input.
-  const hasStreamFrame = frameUrl !== null
   useEffect(() => {
-    if (!hasStreamFrame || document.activeElement !== remoteViewportRef.current) {
+    if (!hasFrame || document.activeElement !== remoteViewportRef.current) {
       return
     }
     keyboardProxyRef.current?.focus({ preventScroll: true })
-  }, [hasStreamFrame, keyboardProxyRef, remoteViewportRef])
+  }, [hasFrame, keyboardProxyRef, remoteViewportRef])
+
+  // Paint the latest blob URL synchronously on mount; steady frames update img.src imperatively.
+  useLayoutEffect(() => {
+    const node = imageRef.current
+    if (hasFrame && node && streamFrameUrlRef.current && node.src !== streamFrameUrlRef.current) {
+      node.src = streamFrameUrlRef.current
+    }
+  }, [hasFrame, imageRef, streamFrameUrlRef])
 
   const hasViewportPreset = Boolean(browserTab.viewportPresetId)
   const remoteFrameStyle = useMemo(
-    () => getRemoteBrowserFrameStyle(frameMetadata, hasViewportPreset),
-    [frameMetadata, hasViewportPreset]
+    () => getRemoteBrowserFrameStyle(frameLayoutMetadata, hasViewportPreset),
+    [frameLayoutMetadata, hasViewportPreset]
   )
   const pageCursor = pagePointer?.cursor
   const remoteImageStyle = useMemo(
@@ -200,12 +209,11 @@ export function RemoteBrowserPageViewport({
         onClose={find.closeFind}
         webviewRef={find.findTargetRef}
       />
-      {frameUrl ? (
+      {hasFrame ? (
         <>
           <img
             data-testid="remote-browser-frame"
             ref={imageRef}
-            src={frameUrl}
             alt=""
             tabIndex={0}
             // Keys and paste reach the page through the proxy, so the phone's lock and Draw take its focus too.

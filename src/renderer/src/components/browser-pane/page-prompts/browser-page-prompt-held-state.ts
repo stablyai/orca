@@ -132,11 +132,19 @@ export function useBrowserPagesHaveHeldPrompt(
   return useSyncExternalStore(subscribe, getSnapshot, () => false)
 }
 
-export function useWorktreeHasHeldBrowserPrompt(worktreeId: string): boolean {
+const noopUnsubscribe = (): void => {}
+const subscribeToNothing = (): (() => void) => noopUnsubscribe
+const getFalse = (): boolean => false
+
+export function useWorktreeHasHeldBrowserPrompt(worktreeId: string, enabled = true): boolean {
   const subscribe = useCallback(
     (listener: () => void) => heldWorktrees.subscribe(worktreeId, listener),
     [worktreeId]
   )
   const getSnapshot = useCallback(() => heldWorktrees.has(worktreeId), [worktreeId])
-  return useSyncExternalStore(subscribe, getSnapshot, () => false)
+  return useSyncExternalStore(
+    enabled ? subscribe : subscribeToNothing,
+    enabled ? getSnapshot : getFalse,
+    getFalse
+  )
 }

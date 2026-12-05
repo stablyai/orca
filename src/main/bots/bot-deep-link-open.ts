@@ -5,7 +5,8 @@ import {
 } from '../external-conversations/external-conversation-links'
 
 /**
- * A bare link opens the bot's Home and a conversation its chat's tab, both in the renderer. A
+ * A bare link opens the bot's Home, an item link that item and a conversation its chat's tab, all in
+ * the renderer. A
  * thread this computer doesn't have goes to the renderer too: the bot may be a paired server's.
  */
 export async function openBotDeepLink(
@@ -15,6 +16,10 @@ export async function openBotDeepLink(
     sessionId: string
   ) => Promise<readonly { host: string; chatSessionId: string | null; worktreeId: string | null }[]>
 ): Promise<BotDeepLinkOutcome> {
+  // The item is the target; its thread only told older apps where to go instead.
+  if (link.botItem !== undefined) {
+    return { kind: 'bot-item', botId: link.botId, botItem: link.botItem }
+  }
   if (!link.conversation) {
     return { kind: 'home', botId: link.botId }
   }

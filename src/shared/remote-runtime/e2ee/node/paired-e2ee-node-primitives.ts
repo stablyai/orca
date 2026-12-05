@@ -1,3 +1,4 @@
+import { createCipheriv, createDecipheriv } from 'node:crypto'
 import nacl from 'tweetnacl'
 import {
   decrypt,
@@ -50,6 +51,45 @@ export function decodeNodeCanonicalBase64(
   return bytes.byteLength === (len >> 2) * 3 - padding ? bytes : null
 }
 
+const AES_GCM_IV_LENGTH = 12
+const AES_GCM_TAG_LENGTH = 16
+
+export function sealNodeAes256Gcm(
+  plaintext: Uint8Array,
+  iv: Uint8Array,
+  key: Uint8Array,
+  aad: Uint8Array
+): Uint8Array<ArrayBuffer> {
+  const cipher = createCipheriv('aes-256-gcm', key, iv)
+  cipher.setAAD(aad)
+  const ciphertext = cipher.update(plaintext)
+  cipher.final()
+  const tag = cipher.getAuthTag()
+  const out = new Uint8Array(AES_GCM_IV_LENGTH + AES_GCM_TAG_LENGTH + ciphertext.byteLength)
+  out.set(iv, 0)
+  out.set(tag, AES_GCM_IV_LENGTH)
+  out.set(ciphertext, AES_GCM_IV_LENGTH + AES_GCM_TAG_LENGTH)
+  return out
+}
+
+export function openNodeAes256Gcm(
+  frame: Uint8Array,
+  iv: Uint8Array,
+  key: Uint8Array,
+  aad: Uint8Array
+): Uint8Array | null {
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', key, iv)
+    decipher.setAAD(aad)
+    decipher.setAuthTag(frame.subarray(AES_GCM_IV_LENGTH, AES_GCM_IV_LENGTH + AES_GCM_TAG_LENGTH))
+    const plaintext = decipher.update(frame.subarray(AES_GCM_IV_LENGTH + AES_GCM_TAG_LENGTH))
+    decipher.final()
+    return new Uint8Array(plaintext.buffer, plaintext.byteOffset, plaintext.byteLength)
+  } catch {
+    return null
+  }
+}
+
 export const NODE_PAIRED_E2EE_PRIMITIVES: PairedE2EEPrimitives = {
   generateKeyPair,
   deriveSharedKey,
@@ -68,5 +108,7 @@ export const NODE_PAIRED_E2EE_PRIMITIVES: PairedE2EEPrimitives = {
   openLegacyText: decrypt,
   sealLegacyBinary: encryptBytes,
   openLegacyBinary: decryptBytes,
+  sealAes256Gcm: sealNodeAes256Gcm,
+  openAes256Gcm: openNodeAes256Gcm,
   deriveV2KeySchedule: deriveMobileE2EEV2KeySchedule
 }

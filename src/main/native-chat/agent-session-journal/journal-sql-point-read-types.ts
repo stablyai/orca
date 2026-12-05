@@ -38,6 +38,12 @@ import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import type { JournalSqlQueueRead, JournalSqlQueueReadResult } from './journal-sql-queued-messages'
 import type { JournalSqlItemRead, JournalSqlItemReadResult } from './journal-sql-item-reads'
 import type {
+  JournalFindRowsRead,
+  JournalFindRowsResult,
+  JournalFindTextsRead,
+  JournalFindTextsResult
+} from './journal-find-reads'
+import type {
   JournalAcpHistory,
   JournalAcpHistoryItems,
   JournalAcpHistoryItemsRead,
@@ -49,6 +55,8 @@ import type {
 export type JournalSqlPointRead = {
   sessionId: string
   operation:
+    | JournalFindRowsRead
+    | JournalFindTextsRead
     | { kind: 'mail-observation'; attempt: JournalMailAttempt }
     | {
         kind: 'fork-boundary'
@@ -72,6 +80,7 @@ export type JournalSqlPointRead = {
     | { kind: 'status-indicators'; input: JournalStatusIndicatorRead }
     | { kind: 'status-state'; currentFence?: number | null }
     | { kind: 'usage-limit-cut' }
+    | { kind: 'usage-limit-cut-bounded'; maxRows: number }
     | { kind: 'orca-stop-cut' }
     | { kind: 'input-read'; operation: JournalInputRead }
     | { kind: 'metadata' }
@@ -97,6 +106,8 @@ export type JournalSqlPointRead = {
 }
 
 export type JournalSqlPointReadResult =
+  | JournalFindRowsResult
+  | JournalFindTextsResult
   | { kind: 'mail-observation'; observation: JournalMailObservation }
   | { kind: 'rewind-cut'; cut: JournalRewindCut | null }
   | { kind: 'fork-boundary'; boundary: JournalForkBoundary }
@@ -120,6 +131,7 @@ export type JournalSqlPointReadResult =
   | { kind: 'status-indicators'; indicators: JournalStatusIndicators }
   | { kind: 'status-state'; status: JournalStatusState }
   | { kind: 'usage-limit-cut'; cut: HostUsageLimitCut | null }
+  | { kind: 'usage-limit-cut-bounded'; bounded: boolean; cut: HostUsageLimitCut | null }
   | { kind: 'orca-stop-cut'; cut: NativeChatOrcaStopCut | null }
   | { kind: 'input-read'; result: JournalInputReadResult }
   | {

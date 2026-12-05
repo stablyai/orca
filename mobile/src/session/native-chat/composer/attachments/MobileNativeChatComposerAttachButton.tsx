@@ -180,7 +180,6 @@ function AddToMessageSheet({
           key="workspaceFile"
           title={t('session.nativeChatAttachActions.workspaceFile', 'Workspace file')}
           leading={icon(AtSign)}
-          navigates
           onPress={closeThen(sheet.openFileMenu)}
         />
         <ListRow
@@ -188,14 +187,12 @@ function AddToMessageSheet({
           title={t('session.nativeChatAttachActions.skills', 'Skills')}
           leading={icon(Package)}
           {...(sheet.skillCount > 0 ? { value: String(sheet.skillCount) } : {})}
-          navigates
           onPress={closeThen(() => sheet.openSlashMenu('skill'))}
         />
         <ListRow
           key="commands"
           title={t('session.nativeChatAttachActions.commands', 'Commands')}
           leading={icon(Terminal)}
-          navigates
           onPress={closeThen(() => sheet.openSlashMenu('command'))}
         />
       </ListGroup>
@@ -221,7 +218,6 @@ function AddToMessageSheet({
               key="goal"
               title={t('session.nativeChatAttachActions.goal', 'Set a goal')}
               leading={icon(Goal)}
-              navigates
               onPress={closeThen(onGoal)}
             />
           ) : null}

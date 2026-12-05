@@ -12,9 +12,6 @@ export const WORKTREE_TRASH_SIBLING_PATTERN =
   /^\.orca-trash-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const WORKTREE_TRASH_ROLLBACK_MARKER = '-orca-restored-'
 
-// Process-lifetime safety net if both rollback and non-trash rescue renames fail.
-export const protectedRollbackPaths = new Set<string>()
-
 export type WorktreeTrashRenameVerification = {
   expectedRoot?: string
   expectedMarker?: string
@@ -133,13 +130,7 @@ export async function renameDirectoryToWorktreeTrash(
           pathOps.dirname(normalized),
           `${pathOps.basename(normalized)}${WORKTREE_TRASH_ROLLBACK_MARKER}${randomUUID()}`
         )
-        const rescued = await rename(hostTrash, toHostRemovalPath(rescuedPath)).then(
-          () => true,
-          () => false
-        )
-        if (!rescued) {
-          protectedRollbackPaths.add(hostTrash)
-        }
+        await rename(hostTrash, toHostRemovalPath(rescuedPath)).catch(() => {})
       }
       throw error
     }

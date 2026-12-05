@@ -4,6 +4,7 @@ import {
   writeSecureJsonFile
 } from '../../../../../shared/secure-storage/secure-file'
 import type { DeviceEntry } from './device-entry'
+import { stripPlaintextTokensForDisk } from './device-token-hash'
 import { isMissingFileError, quarantineCorruptRegistry } from './device-registry-corruption'
 import { readDeviceRegistryFile, type DeviceRegistryFileRead } from './device-registry-file-read'
 
@@ -53,24 +54,15 @@ function withLatestSighting(device: DeviceEntry, diskLastSeenAt: number | undefi
  * rename). Remembers every id this process removed, recorded before the write so a failed save
  * (such as the load-time cleanup of session-only rows) still counts: a stale writer putting one of
  * those back must not get it re-adopted. A file that became unreadable or corrupt proves nothing
- * about removals, so then the save is written as is; after this process's own quarantine, the save
- * keeps only rows another writer added since.
+ * about removals, so then the save is written as is.
  */
 export class DeviceRegistryWriter {
   private readonly removedIds = new Set<string>()
-  /** This process moved the file aside and no write has landed since: its absence is ours, not a revoke. */
-  private quarantinedUntilWritten = false
   /** Stat identity of the file when this process last read it; null forces the next re-read. */
   private readStamp: string | null = null
   private checkedAt = Number.NEGATIVE_INFINITY
 
   constructor(private readonly registryPath: string) {}
-
-  quarantineCorrupt(): void {
-    if (quarantineCorruptRegistry(this.registryPath)) {
-      this.quarantinedUntilWritten = true
-    }
-  }
 
   /** Stamped before reading, so a write landing during the read is caught by the next check. */
   read(): DeviceRegistryFileRead {
@@ -81,16 +73,12 @@ export class DeviceRegistryWriter {
   /**
    * `current` merged over the file when another writer changed it since this process last read it,
    * else null. Stats at most once per interval unless `fresh` or right after our own save. An
-   * unreadable or corrupt file, or our own quarantine's absence, proves nothing about removals, so
-   * it changes nothing.
+   * unreadable or corrupt file proves nothing about removals, so it changes nothing.
    */
   adoptExternalEdits(
     current: readonly DeviceEntry[],
     options: { fresh?: boolean } = {}
   ): DeviceEntry[] | null {
-    if (this.quarantinedUntilWritten) {
-      return null
-    }
     const now = performance.now()
     if (
       !options.fresh &&
@@ -118,7 +106,7 @@ export class DeviceRegistryWriter {
   write(
     before: readonly DeviceEntry[],
     next: readonly DeviceEntry[],
-    options: { durable?: boolean } = {}
+    options: { durable?: boolean; backupCorrupt?: boolean; onCorruptBackedUp?: () => void } = {}
   ): DeviceEntry[] {
     const saving = new Set(next.map((device) => device.deviceId))
     for (const { deviceId } of before) {
@@ -128,6 +116,7 @@ export class DeviceRegistryWriter {
     }
     // Stat after our rename can't tell our write from one right after it; re-read once instead.
     this.readStamp = null
+    let backedUpCorrupt = false
     for (let attempt = 1; ; attempt++) {
       const lastAttempt = attempt >= MAX_WRITE_ATTEMPTS
       const snapshot = readRawRegistry(this.registryPath)
@@ -141,23 +130,32 @@ export class DeviceRegistryWriter {
         sleepSync(TORN_READ_RETRY_MS)
         continue
       }
-      // After our own quarantine the file's absence is no removal evidence, but rows another writer
-      // (the pairing CLI) added since are still kept: merge with no known baseline.
-      const baseline = this.quarantinedUntilWritten ? [] : before
+      if (options.backupCorrupt && !backedUpCorrupt) {
+        if (disk.unreadable) {
+          throw new Error(
+            `Cannot back up the corrupt device registry at ${this.registryPath}: the file is unreadable.`
+          )
+        }
+        if (disk.corruptFilePending) {
+          quarantineCorruptRegistry(this.registryPath)
+          backedUpCorrupt = true
+          options.onCorruptBackedUp?.()
+        }
+      }
       const merged =
         disk.unreadable || disk.corruptFilePending
           ? [...next]
-          : mergeDeviceRegistrySave(baseline, next, disk, this.removedIds)
+          : mergeDeviceRegistrySave(before, next, disk, this.removedIds)
+      const persisted = merged.map(stripPlaintextTokensForDisk)
       let unchanged = true
       const write = options.durable ? writeDurableSecureJsonFile : writeSecureJsonFile
-      write(this.registryPath, merged, {
+      write(this.registryPath, persisted, {
         // Last check before the rename; a lost race discards the stage and merges again.
         shouldPublish: () =>
           (unchanged = lastAttempt || readRawRegistry(this.registryPath) === snapshot)
       })
       if (unchanged) {
-        this.quarantinedUntilWritten = false
-        return merged
+        return persisted
       }
     }
   }

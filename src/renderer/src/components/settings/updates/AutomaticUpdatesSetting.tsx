@@ -2,7 +2,10 @@ import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import {
+  getOrcaCloudTeamCapabilities,
+  teamDisablesUpdatesFor
+} from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
   AUTOMATIC_UPDATE_MODES,
   automaticUpdateSettingsForMode,
@@ -18,7 +21,9 @@ import {
   getAutomaticUpdatesSettingCopy
 } from './automatic-updates-copy'
 
-export function AutomaticUpdatesSetting(): React.JSX.Element {
+export function AutomaticUpdatesSetting({
+  appVersion = null
+}: { appVersion?: string | null } = {}): React.JSX.Element {
   const t = useTranslate()
   const mode = useAppStore((state) => resolveAutomaticUpdateMode(state.settings))
   const teamPolicy = useAppStore(
@@ -31,7 +36,7 @@ export function AutomaticUpdatesSetting(): React.JSX.Element {
   const [saving, setSaving] = useState(false)
   const { title, description } = getAutomaticUpdatesSettingCopy(t)
 
-  const teamDisabled = teamPolicy?.disableUpdates === true
+  const teamDisabled = teamDisablesUpdatesFor(teamPolicy, appVersion)
   const teamForced = !teamDisabled && teamPolicy?.forceUpdates === true
 
   function selectMode(next: AutomaticUpdateMode): void {

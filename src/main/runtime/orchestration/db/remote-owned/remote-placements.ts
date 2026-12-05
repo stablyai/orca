@@ -28,11 +28,12 @@ import {
   getRemotePlacement,
   noteRemoteRunLinkPeerRun,
   resendRemoteReservation,
+  resolveRemotePlacementCreator,
   type RemotePlacementRow
 } from './remote-placement-hold'
 import { writtenRow } from './written-row'
 import { ensureRemoteDispatchRecord, type RemoteDispatchIdentity } from './remote-dispatch-identity'
-import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
+import type { DispatchCreator } from '../dispatch-depth'
 
 type TaskCreation = Omit<Parameters<OrchestrationDb['createTask']>[0], 'id' | 'runId'>
 
@@ -72,7 +73,7 @@ export function reserveRemotePlacement(
       existing?.request_key === params.requestKey &&
       existing.conversation_id === link.conversation_id
     ) {
-      resendRemoteReservation(db, existing, params.creator)
+      resendRemoteReservation(db, existing, params.creator, params)
       const sendAttempt = existing.send_attempt + 1
       db.db
         .prepare('UPDATE remote_placements SET send_attempt = ? WHERE task_id = ?')
@@ -98,7 +99,7 @@ export function reserveRemotePlacement(
     }
     const { retryOf, retriesAttemptHere } = params
     claimTaskForStart(db, task, { retryOf, retriesAttemptHere, onServer: link.environment_id })
-    const creator = recordedCreatorIdentity(params.creator)
+    const creator = resolveRemotePlacementCreator(db, link.run_id, params)
     db.db
       .prepare(
         `INSERT INTO remote_placements (

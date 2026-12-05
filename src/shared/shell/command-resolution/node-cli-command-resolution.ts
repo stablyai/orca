@@ -14,6 +14,8 @@ export type ResolveCommandOptions = {
   skipPathSearch?: boolean
   /** Reject fallback install directories the caller cannot run, e.g. a Windows mount in WSL. */
   installDirAllowed?: (dir: string) => boolean
+  /** Cancel an async walk before admitting further filesystem reads. */
+  signal?: AbortSignal
 }
 
 export function getExecutableNames(platform: NodeJS.Platform, commandName: string): string[] {

@@ -22,6 +22,7 @@ import { submitDiffSectionComment } from './diff-section-comment-submit'
 import type { DiffSectionItemProps } from './diff-section-item-props'
 import { useDiffSectionModelLifecycle } from './use-diff-section-model-lifecycle'
 import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
+import { Collapse } from '@/components/ui/collapse'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
 
 export function DiffSectionItem({
@@ -235,6 +236,7 @@ export function DiffSectionItem({
         modifiedEditorsRef.current.delete(index)
       }
       setModifiedEditor(null)
+      disposeDiffModels()
     })
 
     if (!isEditable) {
@@ -322,7 +324,7 @@ export function DiffSectionItem({
           onOverwrite={() => void handleSectionSaveRef.current(index, 'overwrite')}
         />
       )}
-      {!section.collapsed && (
+      <Collapse open={!section.collapsed}>
         <DiffSectionBody
           section={section}
           index={index}
@@ -342,7 +344,7 @@ export function DiffSectionItem({
           onSaveLimitedDiff={() => void handleSectionSaveRef.current(index)}
           onMount={handleMount}
         />
-      )}
+      </Collapse>
     </div>
   )
 }

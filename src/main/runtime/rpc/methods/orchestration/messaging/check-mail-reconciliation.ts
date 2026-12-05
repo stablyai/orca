@@ -256,7 +256,7 @@ export class CheckMailReconciliation {
     wake?: MessageWake
   }): Promise<MailboxDeliveryBatch | undefined> {
     this.assertCurrent(args.revalidate)
-    const key = `${args.mailbox.mailboxHandle}:${args.mailbox.consumerGeneration}`
+    const key = `${args.mailbox.mailboxHandle}:${args.mailbox.consumerGeneration}${args.mailbox.audienceScope ? `:${args.mailbox.audienceScope}` : ''}`
     const select = () => this.db.getOrCreateMailboxDelivery(args.mailbox)
     const claim = args.wake ? args.wake.claim(key, select) : select()
     if (!claim) {

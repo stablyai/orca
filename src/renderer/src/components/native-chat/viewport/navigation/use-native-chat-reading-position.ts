@@ -175,7 +175,7 @@ export function useNativeChatReadingPosition({
       writeNativeChatViewMemory(tab, key, next ?? undefined, KEPT_TRANSCRIPTS_PER_TAB)
     }
   }, [isVisible, ready, tab, key, scrollRef])
-  // Why passive: a reveal's passive cleanups (the history jump aborts on a visibility change) run first.
+  // Start the restore after visibility cleanup has canceled the previous history jump.
   useEffect(() => {
     if (!isVisible || !ready || !tab) {
       return

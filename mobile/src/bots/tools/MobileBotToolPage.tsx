@@ -26,6 +26,7 @@ import {
 } from './bot-tool-words'
 import { useBotToolPhoneSignIn } from './use-bot-tool-phone-sign-in'
 import { botMcpAppLine } from '../../../../src/shared/bots/bot-app-lines'
+import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 export function MobileBotToolPage(props: {
   client: RpcClient | null
@@ -89,189 +90,200 @@ export function MobileBotToolPage(props: {
     signIn.failure,
     signIn.attempt?.finishing === true
   )
-  if (signingIn) {
-    return (
-      <MobileBotToolSignInPage
-        app={name}
-        hostName={props.hostName}
-        signIn={signIn}
-        disabled={!props.online}
-        banner={props.banner}
-        onClose={closeSignIn}
-      />
-    )
-  }
-  if (removing) {
-    return (
-      <ConfirmContent
-        title={t('bots.tools.removeTitle', 'Remove {{app}}?', { app: name })}
-        message={t(
-          'bots.tools.removeNote',
-          '{{bot}} can no longer use {{app}}. You can add it again any time.',
-          { bot: bot.name, app: name }
-        )}
-        confirmLabel={t('bots.tools.remove', 'Remove')}
-        destructive
-        onCancel={() => setRemoving(false)}
-        onConfirm={() => {
-          setRemoving(false)
-          if (!client) {
-            return
-          }
-          setBusy(true)
-          setError(null)
-          void botToolRemove
-            .request(client, { botId: bot.id, name: tool.name }, { failWhenDisconnected: true })
-            .then((response) => {
-              botToolRemove.interpret(response)
-              props.onChanged(false)
-              props.onBack()
-            })
-            .catch((caught: unknown) => {
-              setBusy(false)
-              setError(caught instanceof Error ? caught.message : String(caught))
-            })
-        }}
-      />
-    )
-  }
-  const trouble = !tool.keyMissing && problem && problem.kind !== 'sign-in' ? problem : undefined
-  const troubleLabel =
-    trouble?.kind === 'failed'
-      ? t('bots.tools.wontStart', 'Won’t start')
-      : t('bots.tools.unconfirmed', 'Not confirmed')
-  if (trouble && readingProblem) {
+  // Its sign-in and its problem's detail slide in over the tool's page.
+  const levelNode = (): ReactNode => {
+    if (signingIn) {
+      return (
+        <MobileBotToolSignInPage
+          app={name}
+          hostName={props.hostName}
+          signIn={signIn}
+          disabled={!props.online}
+          banner={props.banner}
+          onClose={closeSignIn}
+        />
+      )
+    }
+    if (removing) {
+      return (
+        <ConfirmContent
+          title={t('bots.tools.removeTitle', 'Remove {{app}}?', { app: name })}
+          message={t(
+            'bots.tools.removeNote',
+            '{{bot}} can no longer use {{app}}. You can add it again any time.',
+            { bot: bot.name, app: name }
+          )}
+          confirmLabel={t('bots.tools.remove', 'Remove')}
+          destructive
+          onCancel={() => setRemoving(false)}
+          onConfirm={() => {
+            setRemoving(false)
+            if (!client) {
+              return
+            }
+            setBusy(true)
+            setError(null)
+            void botToolRemove
+              .request(client, { botId: bot.id, name: tool.name }, { failWhenDisconnected: true })
+              .then((response) => {
+                botToolRemove.interpret(response)
+                props.onChanged(false)
+                props.onBack()
+              })
+              .catch((caught: unknown) => {
+                setBusy(false)
+                setError(caught instanceof Error ? caught.message : String(caught))
+              })
+          }}
+        />
+      )
+    }
+    const trouble = !tool.keyMissing && problem && problem.kind !== 'sign-in' ? problem : undefined
+    const troubleLabel =
+      trouble?.kind === 'failed'
+        ? t('bots.tools.wontStart', 'Won’t start')
+        : t('bots.tools.unconfirmed', 'Not confirmed')
+    if (trouble && readingProblem) {
+      return (
+        <>
+          <SheetHeader
+            title={troubleLabel}
+            subtitle={name}
+            onBack={{ label: name, onPress: () => setReadingProblem(false) }}
+          />
+          <ListGroup style={styles.detail}>
+            <Text selectable style={styles.detailText}>
+              {trouble.detail}
+            </Text>
+          </ListGroup>
+        </>
+      )
+    }
+    const signInAction =
+      botToolSignInActionLabel(face, t) ??
+      (face === 'signed-in' ? t('bots.tools.face.signInAgain', 'Sign in again') : null)
+    const agent = botAgentLabel(bot.agent)
+    const app = BOT_MCP_APPS.find((entry) => entry.id === tool.name)
+    const signInDetail = tool.signIn
+      ? null
+      : tool.remote
+        ? problem?.kind === 'sign-in'
+          ? t('bots.tools.signInMissing', '{{agent}} isn’t signed in', { agent })
+          : t('bots.tools.signInHeld', 'Held by {{agent}}', { agent })
+        : null
+    const locked = busy || !props.online
     return (
       <>
         <SheetHeader
-          title={troubleLabel}
-          subtitle={name}
-          onBack={{ label: name, onPress: () => setReadingProblem(false) }}
+          title={name}
+          subtitle={
+            tool.keyMissing
+              ? t('bots.tools.keyMissing', 'Saved key is missing')
+              : face === 'update-needed'
+                ? undefined
+                : (botToolSignInLine(face, t, props.hostName) ?? undefined)
+          }
+          onBack={{ label: t('bots.tools.back', 'Back to Tools'), onPress: props.onBack }}
         />
-        <ListGroup style={styles.detail}>
-          <Text selectable style={styles.detailText}>
-            {trouble.detail}
-          </Text>
-        </ListGroup>
+        {props.banner}
+        {face === 'update-needed' ? (
+          <SettingsSection first>
+            <HostUpdateNotice
+              variant="row"
+              hostName={props.hostName}
+              feature={t(
+                'bots.tools.signInNeedsNewerOrca',
+                'Signing in to apps needs a newer version.'
+              )}
+            />
+          </SettingsSection>
+        ) : null}
+        {trouble ? (
+          <SettingsSection title={t('bots.tools.problem', 'Problem')} first>
+            <ListRow
+              key="problem"
+              title={troubleLabel}
+              subtitle={trouble.detail?.trim().split('\n')[0]}
+              subtitleLines={1}
+              navigates={trouble.detail !== undefined}
+              onPress={trouble.detail === undefined ? undefined : () => setReadingProblem(true)}
+            />
+            <ListRow
+              key="check"
+              title={t('bots.tools.checkAgain', 'Check again')}
+              disabled={locked || props.checking}
+              onPress={props.onCheckAgain}
+            />
+          </SettingsSection>
+        ) : null}
+        <SettingsSection title={t('bots.tools.details', 'Details')} first={!trouble}>
+          {app ? (
+            <ListRow
+              key="uses"
+              title={t('bots.tools.uses', 'Uses')}
+              subtitle={botMcpAppLine(app, t)}
+            />
+          ) : null}
+          <ListRow
+            key="address"
+            title={
+              /^https?:\/\//i.test(tool.detail)
+                ? t('bots.tools.address', 'Address')
+                : t('bots.tools.runs', 'Runs')
+            }
+            subtitle={tool.detail}
+            subtitleMono
+            subtitleLines={4}
+          />
+          <ListRow
+            key="people"
+            title={t('bots.tools.people', 'People')}
+            subtitle={t('bots.tools.peopleNote', 'Anyone who can ask {{bot}} can use it', {
+              bot: bot.name
+            })}
+          />
+          {signInDetail ? (
+            <ListRow
+              key="sign-in"
+              title={t('bots.tools.signInLabel', 'Sign-in')}
+              subtitle={signInDetail}
+            />
+          ) : null}
+        </SettingsSection>
+        <SettingsSection footer={error ? <SettingsNote error>{error}</SettingsNote> : undefined}>
+          {signInAction ? (
+            <ListRow
+              key="sign-in"
+              title={signInAction}
+              disabled={locked}
+              onPress={() => setSigningIn(true)}
+            />
+          ) : null}
+          <ListRow
+            key="edit"
+            title={t('bots.tools.edit', 'Edit')}
+            navigates
+            disabled={locked}
+            onPress={props.onEdit}
+          />
+          <ListRow
+            key="remove"
+            title={t('bots.tools.removeNamed', 'Remove {{app}}', { app: name })}
+            destructive
+            disabled={locked}
+            onPress={() => setRemoving(true)}
+          />
+        </SettingsSection>
       </>
     )
   }
-  const signInAction =
-    botToolSignInActionLabel(face, t) ??
-    (face === 'signed-in' ? t('bots.tools.face.signInAgain', 'Sign in again') : null)
-  const agent = botAgentLabel(bot.agent)
-  const app = BOT_MCP_APPS.find((entry) => entry.id === tool.name)
-  const signInDetail = tool.signIn
-    ? null
-    : tool.remote
-      ? problem?.kind === 'sign-in'
-        ? t('bots.tools.signInMissing', '{{agent}} isn’t signed in', { agent })
-        : t('bots.tools.signInHeld', 'Held by {{agent}}', { agent })
-      : null
-  const locked = busy || !props.online
   return (
-    <>
-      <SheetHeader
-        title={name}
-        subtitle={
-          tool.keyMissing
-            ? t('bots.tools.keyMissing', 'Saved key is missing')
-            : face === 'update-needed'
-              ? undefined
-              : (botToolSignInLine(face, t, props.hostName) ?? undefined)
-        }
-        onBack={{ label: t('bots.tools.back', 'Back to Tools'), onPress: props.onBack }}
-      />
-      {props.banner}
-      {face === 'update-needed' ? (
-        <SettingsSection first>
-          <HostUpdateNotice
-            variant="row"
-            hostName={props.hostName}
-            feature={t(
-              'bots.tools.signInNeedsNewerOrca',
-              'Signing in to apps needs a newer version.'
-            )}
-          />
-        </SettingsSection>
-      ) : null}
-      {trouble ? (
-        <SettingsSection title={t('bots.tools.problem', 'Problem')} first>
-          <ListRow
-            key="problem"
-            title={troubleLabel}
-            subtitle={trouble.detail?.trim().split('\n')[0]}
-            subtitleLines={1}
-            navigates={trouble.detail !== undefined}
-            onPress={trouble.detail === undefined ? undefined : () => setReadingProblem(true)}
-          />
-          <ListRow
-            key="check"
-            title={t('bots.tools.checkAgain', 'Check again')}
-            disabled={locked || props.checking}
-            onPress={props.onCheckAgain}
-          />
-        </SettingsSection>
-      ) : null}
-      <SettingsSection title={t('bots.tools.details', 'Details')} first={!trouble}>
-        {app ? (
-          <ListRow
-            key="uses"
-            title={t('bots.tools.uses', 'Uses')}
-            subtitle={botMcpAppLine(app, t)}
-          />
-        ) : null}
-        <ListRow
-          key="address"
-          title={
-            /^https?:\/\//i.test(tool.detail)
-              ? t('bots.tools.address', 'Address')
-              : t('bots.tools.runs', 'Runs')
-          }
-          subtitle={tool.detail}
-          subtitleMono
-          subtitleLines={4}
-        />
-        <ListRow
-          key="people"
-          title={t('bots.tools.people', 'People')}
-          subtitle={t('bots.tools.peopleNote', 'Anyone who can ask {{bot}} can use it', {
-            bot: bot.name
-          })}
-        />
-        {signInDetail ? (
-          <ListRow
-            key="sign-in"
-            title={t('bots.tools.signInLabel', 'Sign-in')}
-            subtitle={signInDetail}
-          />
-        ) : null}
-      </SettingsSection>
-      <SettingsSection footer={error ? <SettingsNote error>{error}</SettingsNote> : undefined}>
-        {signInAction ? (
-          <ListRow
-            key="sign-in"
-            title={signInAction}
-            disabled={locked}
-            onPress={() => setSigningIn(true)}
-          />
-        ) : null}
-        <ListRow
-          key="edit"
-          title={t('bots.tools.edit', 'Edit')}
-          navigates
-          disabled={locked}
-          onPress={props.onEdit}
-        />
-        <ListRow
-          key="remove"
-          title={t('bots.tools.removeNamed', 'Remove {{app}}', { app: name })}
-          destructive
-          disabled={locked}
-          onPress={() => setRemoving(true)}
-        />
-      </SettingsSection>
-    </>
+    <PushLevels
+      level={signingIn ? 'sign-in' : readingProblem ? 'problem' : 'tool'}
+      depth={signingIn || readingProblem ? 1 : 0}
+    >
+      {levelNode()}
+    </PushLevels>
   )
 }
 

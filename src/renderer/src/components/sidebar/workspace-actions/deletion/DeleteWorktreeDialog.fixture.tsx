@@ -120,6 +120,8 @@ function dialogFixture(
     entries?: GitStatusEntry[]
     batch?: boolean
     unsaved?: boolean
+    /** The target is a folder workspace, whose folder stays on disk. */
+    folder?: boolean
     incomplete?: boolean
     /** Git status resolves with readError, as a worktree folder removed outside Orca does. */
     statusReadFailed?: boolean
@@ -138,7 +140,7 @@ function dialogFixture(
   return defineFixture({
     width: 640,
     store: {
-      repos: [repo],
+      repos: [options.folder ? { ...repo, kind: 'folder' } : repo],
       worktreesByRepo: { [repo.id]: all },
       gitStatusByWorktree: unchecked
         ? {}
@@ -206,6 +208,13 @@ export const clean = dialogFixture({ target: shortWorktree, entries: [] })
 export const statusReadFailed = dialogFixture({ target: shortWorktree, statusReadFailed: true })
 
 export const dirtyWithUnsavedFiles = dialogFixture({ target: shortWorktree, unsaved: true })
+
+export const folderWithUnsavedFiles = dialogFixture({
+  target: shortWorktree,
+  folder: true,
+  entries: [],
+  unsaved: true
+})
 
 export const dirtyWithIgnoredFiles = dialogFixture({
   target: shortWorktree,

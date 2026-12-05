@@ -21,6 +21,9 @@ import { isResourceSessionActivationKey } from '../session-actions/resource-sess
 import { ChatRows } from './resource-usage-chat-row'
 import { firstRuntimePaneTitle } from '../workspace-attribution/resource-session-labels'
 import { useAppStore } from '@/store/index'
+import { ConnectorAvatar } from '@/components/ConnectorAvatar'
+import { readLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/live-tab-title-store'
+import { useLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 
 type SessionRowProps = {
   session: UnifiedSessionRow
@@ -56,7 +59,9 @@ function LiveTitleLabel({
   tabId: string
   fallback: string
 }): React.JSX.Element {
-  const label = firstRuntimePaneTitle(React.useContext(RuntimePaneTitlesContext)[tabId]) || fallback
+  const baseline = React.useContext(RuntimePaneTitlesContext)[tabId]
+  const liveTitles = useLiveRuntimePaneTitles(tabId, baseline)
+  const label = firstRuntimePaneTitle(liveTitles) || fallback
   return (
     <span className={ROW_NAME_CLS} title={label}>
       {label}
@@ -68,7 +73,9 @@ function LiveTitleLabel({
 function currentLabel(session: UnifiedSessionRow): string {
   const tabId = session.liveTitleTabId
   const liveTitle = tabId
-    ? firstRuntimePaneTitle(useAppStore.getState().runtimePaneTitlesByTabId[tabId])
+    ? firstRuntimePaneTitle(
+        readLiveRuntimePaneTitles(useAppStore.getState().runtimePaneTitlesByTabId, tabId)
+      )
     : undefined
   return liveTitle || session.label
 }
@@ -245,7 +252,7 @@ export const WorktreeRow = React.memo(function WorktreeRow({
   // Why: synthetic buckets (orphan/unattributed) have no sidebar target to reveal; real and SSH-resolved worktrees stay navigable.
   const isSynthetic =
     worktree.worktreeId === ORPHAN_WORKTREE_ID || worktree.repoId === UNATTRIBUTED_REPO_ID
-  const isNavigable = !isSynthetic
+  const isNavigable = !isSynthetic && !worktree.teammate
   // Why: Delete needs a sidebar worktree record; hidden for synthetic/SSH-only rows and the active worktree, but the row stays navigable.
   const showWorktreeActions = !isSynthetic && storeRecord !== null && !isActive
   const isMainWorktree = storeRecord?.isMainWorktree ?? false
@@ -296,7 +303,16 @@ export const WorktreeRow = React.memo(function WorktreeRow({
             className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left focus-visible:outline-none focus-visible:underline disabled:cursor-default"
             disabled={!isNavigable}
           >
-            <span className="truncate font-medium">{rowLabel}</span>
+            <span className="truncate font-medium">
+              {worktree.teammate && (
+                <ConnectorAvatar
+                  avatarUrl={null}
+                  name={worktree.teammate.name}
+                  className="mr-1.5 inline-flex size-4 align-text-bottom"
+                />
+              )}
+              {rowLabel}
+            </span>
             {/* Use execution-host evidence; missing samples also occur during local warm reattach. */}
             {worktree.isRemote && (
               <span className="shrink-0 text-2xs text-muted-foreground">

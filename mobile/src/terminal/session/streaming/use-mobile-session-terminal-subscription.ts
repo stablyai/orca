@@ -78,8 +78,9 @@ export function useMobileSessionTerminalSubscription(
       // Covered chat can hold a lease without a mounted WebView; gate readiness only for rendered terminals.
       if (!covered) {
         const ref = getTerminalRef(handle)
-        if (!ref) {
-          logSkippedGate('no-webview-ref')
+        // Under another screen only native chat's input lease, which carries no output, may subscribe.
+        if (!ref || !scope.routeShownRef.current) {
+          logSkippedGate(ref ? 'route-covered' : 'no-webview-ref')
           return false
         }
         if (!webReadyHandlesRef.current.has(handle)) {

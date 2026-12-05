@@ -281,6 +281,9 @@ async function fetchOpenCodeGoRateLimitsWithSession(
       }
 
       const balance = await billingTask.promise
+      if (signal?.aborted) {
+        return makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
+      }
       if (parsed) {
         return {
           provider: 'opencode-go',
@@ -320,8 +323,9 @@ async function fetchOpenCodeGoRateLimitsWithSession(
     }
   }
 
-  if (balanceOnlyResult) {
-    return balanceOnlyResult
+  if (signal?.aborted) {
+    return makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
   }
-  return lastFailure ?? makeOpenCodeError('Could not parse usage data from any available workspace')
+  const settled = balanceOnlyResult ?? lastFailure
+  return settled ?? makeOpenCodeError('Could not parse usage data from any available workspace')
 }

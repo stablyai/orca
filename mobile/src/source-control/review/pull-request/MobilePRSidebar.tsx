@@ -221,7 +221,8 @@ function PrTabSections({
               title={row.title}
               subtitle={row.subtitle ?? undefined}
               leading={<GateIcon row={row} />}
-              navigates={onPress !== undefined}
+              navigates={row.target === 'checks' || row.target === 'comments'}
+              picker={row.target === 'reviewers'}
               onPress={onPress}
             />
           )
