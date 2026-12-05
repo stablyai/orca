@@ -9,8 +9,6 @@ import {
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
-import { ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS } from '../../../../../shared/orchestration/orchestration-timing-budgets'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
@@ -25,7 +23,7 @@ import { OrchestrationError } from '../../orchestration-error'
 import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
 import { prepareWorkerStartCard } from '../../workers/launch/worker-start-card'
 import { workerLaunchAgent } from '../../workers/launch/worker-launch-observation'
-import { getOrchestrationPeerCapabilityCache } from '../orchestration-peer-capability-cache'
+import { refuseUnsupportedReleaseOnDone, serverSupports } from './remote-server-capability'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import {
   recordRemoteStart,
@@ -63,29 +61,6 @@ export async function serverOwnsPlacedWorkers(
   server: OrchestrationWorkerServer
 ): Promise<boolean> {
   return serverSupports(runtime, server, ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY)
-}
-
-async function serverSupports(
-  runtime: OrcaRuntimeService,
-  server: OrchestrationWorkerServer,
-  capability: string
-): Promise<boolean> {
-  const decision = await getOrchestrationPeerCapabilityCache(runtime).resolve({
-    peerFingerprint: server.peerFingerprint,
-    expectedRuntimeEpoch: null,
-    capability,
-    probe: async () =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus; the cache reads only its capabilities and runtime ID.
-      (await runtime.callOrchestrationWorkerServer(
-        server.environmentId,
-        'status.get',
-        undefined,
-        ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS,
-        undefined,
-        { expectedEnvironmentPairingRevision: server.pairingRevision }
-      )) as RuntimeStatus
-  })
-  return decision.supported
 }
 
 /** The lineage a start carries to the server: only when its caller is in one and the server takes it.
@@ -158,6 +133,7 @@ export async function startRemoteOwnedWorker(
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
+  await refuseUnsupportedReleaseOnDone(runtime, params, server)
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
@@ -201,15 +177,17 @@ export async function startRemoteOwnedWorker(
   const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)
   // Read before the wait: the server cannot tell a bot's worker from a person's, and the
   // coordinator's own Dispatch may settle while the server starts this one.
-  const keepOpenByDefault = coordinatorKeepOpenByDefault(
-    db,
-    params.worktree,
-    {
-      orcaSessionId: coordinator?.orcaSessionId ?? null,
-      creatorDispatchId: helperCreator?.id ?? null
-    },
-    (sessionId) => botOfSession(runtime.bots, sessionId) !== null
-  )
+  const keepOpenByDefault =
+    !params.releaseOnDone &&
+    coordinatorKeepOpenByDefault(
+      db,
+      params.worktree,
+      {
+        orcaSessionId: coordinator?.orcaSessionId ?? null,
+        creatorDispatchId: helperCreator?.id ?? null
+      },
+      (sessionId) => botOfSession(runtime.bots, sessionId) !== null
+    )
   const startCard = prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const baseParams = {
     ...options,

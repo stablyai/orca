@@ -63,7 +63,7 @@ export function startedForBot(
 /** Tells the CLI whether to keep the worker open when it asked nothing; older CLIs ignore it. */
 export function withKeepOpenDefault<T>(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'bots'>,
-  worktree: string | undefined,
+  params: { worktree?: string; releaseOnDone?: true },
   receipt: T
 ): T {
   if (!receipt || typeof receipt !== 'object' || !('dispatchId' in receipt)) {
@@ -73,11 +73,14 @@ export function withKeepOpenDefault<T>(
   if (typeof dispatchId !== 'string') {
     return receipt
   }
-  const keepOpenByDefault = workerKeepOpenByDefault(
-    runtime.getOrchestrationDb(),
-    worktree,
-    dispatchId,
-    (sessionId) => botOfSession(runtime.bots, sessionId) !== null
-  )
+  // Asked to close at its worker_done, it has no default to keep open.
+  const keepOpenByDefault =
+    !params.releaseOnDone &&
+    workerKeepOpenByDefault(
+      runtime.getOrchestrationDb(),
+      params.worktree,
+      dispatchId,
+      (sessionId) => botOfSession(runtime.bots, sessionId) !== null
+    )
   return { ...receipt, keepOpenByDefault }
 }

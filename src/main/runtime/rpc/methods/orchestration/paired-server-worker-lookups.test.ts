@@ -10,6 +10,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { eraseRpcMethods, type RpcContext } from '../../core'
 import { ORCHESTRATION_CALLER_METHODS } from './caller-show'
 import { ORCHESTRATION_WORKER_TRANSCRIPT_METHODS } from './worker/worker-transcript'
+import { ORCHESTRATION_WORKER_RELEASE_METHODS } from './worker/worker-release'
 
 const TASK = 'task_0123456789ab'
 const DISPATCH = 'ctx_0123456789ab'
@@ -80,4 +81,52 @@ it('the worker log read for a worker a paired server runs stays on this computer
   })
   expect(await method.handler(params, ctx)).toEqual({ transcript: null })
   expect(callServer).not.toHaveBeenCalled()
+})
+
+// X6 coordinates, X8 runs the chat worker: its release runs on X8, which holds the session and the
+// exit proof, as this Run's coordinator; this computer never judges a session it cannot see.
+it('worker-release for a worker a paired server runs is that server’s release', async () => {
+  const method = eraseRpcMethods(ORCHESTRATION_WORKER_RELEASE_METHODS).find(
+    (m) => m.name === 'orchestration.workerRelease'
+  )!
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the forward reads only these members.
+  const serverRuntime = {
+    ...runtime,
+    resolveOrchestrationWorkerServer: async () => ({
+      environmentId: 'env_server',
+      name: 'Server',
+      peerFingerprint: 'fp_server',
+      homePeerFingerprint: 'fp_home',
+      pairingRevision: 1
+    }),
+    readMachineName: () => 'Home'
+  } as unknown as OrcaRuntimeService
+  const released = {
+    dispatchId: DISPATCH,
+    state: 'released',
+    processAction: 'closed_agent_terminal',
+    archive: null
+  }
+  callServer.mockResolvedValue(released)
+  const params = { dispatch: DISPATCH }
+  const request = {
+    id: 'r1',
+    authToken: '',
+    method: method.name,
+    params,
+    orchestrationRequestId: 'req-1'
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a local desktop caller.
+  const serverCtx = { runtime: serverRuntime } as unknown as RpcContext
+  const routed = await routeRemoteOwnedCall(serverRuntime, method, request, params, serverCtx)
+
+  expect(routed).toEqual({ handled: true, result: released })
+  expect(callServer).toHaveBeenCalledTimes(1)
+  const [environmentId, called, forwarded, , meta] = callServer.mock.calls[0]!
+  expect([environmentId, called, forwarded]).toEqual([
+    'env_server',
+    'orchestration.workerRelease',
+    params
+  ])
+  expect(meta).toMatchObject({ orchestrationPeerRun: { label: 'Home' } })
 })

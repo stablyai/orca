@@ -5,7 +5,10 @@ import { getOptionalStringFlag, getPresentStringFlag } from '../../arguments/fla
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_RELEASE_ON_DONE_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
@@ -38,16 +41,32 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const terminal = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
+    const releaseOnDone = flags.has('release-on-done')
+    if (releaseOnDone && flags.has('keep-open')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--release-on-done and --keep-open are mutually exclusive.'
+      )
+    }
+    if (model || effort || releaseOnDone) {
       const status = await client.call<RuntimeStatus>('status.get')
+      const capabilities = status.result.capabilities ?? []
       if (
-        !status.result.capabilities?.includes(
-          ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
-        )
+        (model || effort) &&
+        !capabilities.includes(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
       ) {
         throw new RuntimeClientError(
           'incompatible_runtime',
           'The connected Orca runtime does not support worker model or effort overrides. Update or restart Orca and try again.'
+        )
+      }
+      if (
+        releaseOnDone &&
+        !capabilities.includes(ORCHESTRATION_WORKER_RELEASE_ON_DONE_RUNTIME_CAPABILITY)
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'The connected Orca runtime does not support --release-on-done. Update or restart Orca and try again.'
         )
       }
     }
@@ -81,6 +100,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       terminal,
       retryOf: getOptionalStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
+      ...(releaseOnDone ? { releaseOnDone: true as const } : {}),
       run: getOptionalStringFlag(flags, 'run'),
       from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
       devMode: isDevCliInvocation()
@@ -110,8 +130,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       process.exitCode = 1
     }
     const keepOpenState =
-      (flags.has('keep-open') ||
-        (result.result.keepOpenByDefault ?? startsInNewWorkspace(flags))) &&
+      keepsOpenAfterStart(flags, result.result.keepOpenByDefault) &&
       isLiveWorkerStart(result.result)
         ? await keepWorkerOpen(client, result.result.dispatchId)
         : undefined
@@ -148,6 +167,18 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       })
     }
   }
+}
+
+/** Whether the CLI keeps a started worker open: asked, or the host's new-workspace default, never
+ *  for a worker asked to close at its worker_done. */
+export function keepsOpenAfterStart(
+  flags: Map<string, string | boolean>,
+  keepOpenByDefault: boolean | undefined
+): boolean {
+  if (flags.has('release-on-done')) {
+    return false
+  }
+  return flags.has('keep-open') || (keepOpenByDefault ?? startsInNewWorkspace(flags))
 }
 
 // Hosts that predate keepOpenByDefault keep every new-workspace worker open, its chat.
