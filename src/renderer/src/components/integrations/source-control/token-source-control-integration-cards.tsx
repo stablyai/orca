@@ -225,10 +225,13 @@ export function GiteaIntegrationCard(): React.JSX.Element {
                 components={GITEA_ENV_COMPONENTS}
               />
             ) : (
-              t(
-                'auto.components.settings.token.source.control.integration.cards.19fb419c12',
-                'Gitea credentials are configured but could not authenticate. Check the token, API base URL, and repository permissions, then restart Orca if environment variables changed.'
-              )
+              <>
+                {t(
+                  'auto.components.settings.token.source.control.integration.cards.19fb419c12',
+                  'Gitea credentials are configured but could not authenticate. Check the token, API base URL, and repository permissions, then restart Orca if environment variables changed.'
+                )}
+                {statuses.giteaAuthError && ` ${statuses.giteaAuthError}`}
+              </>
             )}
           </p>
           {status !== 'unavailable' ? <GiteaServerUrlForm onSaved={refresh} /> : null}

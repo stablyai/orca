@@ -18,6 +18,7 @@ export type PreflightIntegrationStatuses = {
   giteaStatus: GiteaStatus
   giteaAccount: string | null
   giteaBaseUrl: string | null
+  giteaAuthError?: string
   giteaTokenConfigured: boolean
 }
 
@@ -137,6 +138,7 @@ export function getPreflightIntegrationStatuses(
     giteaStatus: maybeChecking('gitea', refreshingProviders, giteaStatusFromPreflight(gitea)),
     giteaAccount: gitea?.account ?? null,
     giteaBaseUrl: gitea?.baseUrl ?? null,
+    giteaAuthError: gitea?.authError,
     giteaTokenConfigured: gitea?.tokenConfigured ?? false
   }
 }

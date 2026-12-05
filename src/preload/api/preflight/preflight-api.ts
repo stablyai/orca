@@ -19,6 +19,7 @@ export type PreflightStatus = {
     tokenConfigured: boolean
   }
   gitea?: {
+    authError?: string
     configured: boolean
     authenticated: boolean
     account: string | null

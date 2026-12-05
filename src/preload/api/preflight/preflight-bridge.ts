@@ -20,6 +20,7 @@ export const preflightApi = {
       tokenConfigured: boolean
     }
     gitea?: {
+      authError?: string
       configured: boolean
       authenticated: boolean
       account: string | null
