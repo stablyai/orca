@@ -10,12 +10,16 @@ export async function measureRemovalSizes(
     return
   }
   const deadline = performance.now() + 10_000
-  const targets = removals.map(({ ref }) => ({
-    path: resolve(ref.path),
-    excludePaths: new Array<string>()
-  }))
-  const byPath = new Map(targets.map((target) => [canonicalWorktreePath(target.path), target]))
-  for (const { path } of targets) {
+  const byPath = new Map<string, { path: string; excludePaths: string[] }>()
+  const targets = removals.map(({ ref }) => {
+    const path = resolve(ref.path)
+    const key = canonicalWorktreePath(path)
+    const excludePaths = byPath.get(key)?.excludePaths ?? new Array<string>()
+    const target = { path, excludePaths }
+    byPath.set(key, target)
+    return target
+  })
+  for (const { path } of byPath.values()) {
     // The closest candidate ancestor skips the whole subtree, including deeper candidates.
     for (
       let child = path, parent = dirname(path);

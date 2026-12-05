@@ -26,7 +26,6 @@ export async function measureWorkspaceReclaimableBytes(
       return null
     }
     const excluded = new Set(target.excludePaths.map((path) => canonicalWorktreePath(path)))
-    const nodeModules = canonicalWorktreePath(join(root, 'node_modules'))
     const linked = new Map<string, { links: bigint; bytes: bigint; seen: bigint }>()
     const pending = [root]
     let bytes = diskBytes(stats)
@@ -46,7 +45,8 @@ export async function measureWorkspaceReclaimableBytes(
         if (child.isDirectory()) {
           pending.push(path)
           bytes += diskBytes(child)
-          if (key === nodeModules) {
+          const name = process.platform === 'win32' ? entry.name.toLowerCase() : entry.name
+          if (name === 'node_modules') {
             // pnpm's virtual store can share cloned blocks even when files have one link.
             const marker = await lstat(join(path, '.modules.yaml')).catch(
               (error: NodeJS.ErrnoException) => {
