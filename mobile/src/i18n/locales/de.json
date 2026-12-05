@@ -6692,7 +6692,6 @@
         "replyTo": "Antwort an {{name}}…",
         "replyingTo": "Antwort auf:",
         "showLess": "Weniger anzeigen",
-        "fileOnComputer": "Öffne {{name}} auf deinem Computer.",
         "hideReplyingTo": "Ausblenden"
       },
       "link": {

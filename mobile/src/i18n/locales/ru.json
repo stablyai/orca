@@ -7263,7 +7263,6 @@
         "reply": "Ответить своими словами",
         "replyTo": "Ответить {{name}}…",
         "showLess": "Свернуть",
-        "fileOnComputer": "Откройте {{name}} на компьютере.",
         "hideReplyingTo": "Скрыть"
       },
       "view": {

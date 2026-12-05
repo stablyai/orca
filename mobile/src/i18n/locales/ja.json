@@ -6660,7 +6660,6 @@
         "replyTo": "{{name}} に返信…",
         "replyingTo": "返信先:",
         "showLess": "表示を減らす",
-        "fileOnComputer": "コンピュータで {{name}} を開いてください。",
         "hideReplyingTo": "非表示"
       },
       "link": {

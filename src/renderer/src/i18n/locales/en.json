@@ -22371,7 +22371,11 @@
         "permissionAppliesNextMessage": "{{saved}} applies to your next message; currently using {{active}}",
         "modelAndEffort": "Model and effort",
         "modelsLoading": "Loading models…",
-        "signInForModels": "Sign in to see the models you can use."
+        "signInForModels": "Sign in to see the models you can use.",
+        "convertingImage": "Converting {{name}} to JPEG…",
+        "imageConversionFailed": "Couldn't convert {{files}} to JPEG, so it attached as a file. The image may be damaged.",
+        "conversionHoldsSend": "Send waits while {{name}} converts to JPEG.",
+        "imageConversionPages": "{{files}} has several pages, so it attached as a file instead of one JPEG."
       },
       "tool": {
         "exitCode": "exit {{value0}}",
@@ -23953,6 +23957,13 @@
         "automationCreated": "Automation created",
         "automationUpdated": "Automation updated",
         "waitOver": "Wait over"
+      },
+      "attachmentPreview": {
+        "tooLarge": "This file is too large to preview.",
+        "loadFailed": "Couldn't load this attachment.",
+        "noPreview": "This file type can't be previewed here. Save it to open it in another app.",
+        "loadingProgress": "{{loaded}} of {{total}}",
+        "loading": "Loading attachment…"
       }
     },
     "tab": {
