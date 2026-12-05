@@ -88,22 +88,11 @@ export function installElectronJournalReaderHost(): void {
 /**
  * Whole-transcript parses, tree scans and worktree catalog classification share one utility
  * process, apart from chat reads, so an OOM in one never stops the other. Repeated crashes pause
- * it until a user asks again, while catalog listing falls back in-process until resumed.
+ * heavy work until a user asks again, while catalog listing stays off main on an in-process worker
+ * thread until the shared host resumes.
  */
 export function installElectronHeavyWorkerHost(): void {
-  let quitting = false
-  let host!: UtilityWorkerHost
-  const spawnWorktreeCatalogWorker = () =>
-    host.spawn({
-      filename: resolveWorkerThreadEntryPath(
-        currentWorkerEntryLayout(__dirname),
-        'worktree-catalog-worker-entry.js'
-      ),
-      name: 'orca-worktree-catalog',
-      relayBudgetBytes: WORKTREE_CATALOG_REPLY_CREDIT_BYTES,
-      ...largeSendLog()
-    })
-  host = new UtilityWorkerHost(
+  const host = new UtilityWorkerHost(
     HEAVY_WORKER_HOST_NAME,
     hostEntry,
     ({ filename, name, workerData }) => spawnWorkerThread(filename, { name, workerData }),
@@ -112,27 +101,11 @@ export function installElectronHeavyWorkerHost(): void {
       crashes: CRASH_LIMIT,
       windowMs: CRASH_WINDOW_MS,
       message: `Paused after crashing ${CRASH_LIMIT} times in 5 minutes. Try again to resume.`,
-      onPause: () => {
-        if (!quitting) {
-          setWorktreeCatalogWorkerSpawner(null)
-        }
-        console.warn(
-          `[${HEAVY_WORKER_HOST_NAME}] paused after repeated crashes; using in-process worktree listing`
-        )
-        broadcast(BACKGROUND_WORKER_PAUSED_CHANNEL)
-      },
-      onResume: () => {
-        if (!quitting) {
-          setWorktreeCatalogWorkerSpawner(spawnWorktreeCatalogWorker)
-        }
-        broadcast(BACKGROUND_WORKER_RESUMED_CHANNEL)
-      }
+      onPause: () => broadcast(BACKGROUND_WORKER_PAUSED_CHANNEL),
+      onResume: () => broadcast(BACKGROUND_WORKER_RESUMED_CHANNEL)
     }
   )
-  app.once('will-quit', () => {
-    quitting = true
-    shutdownWorktreeCatalogWorkerTransport()
-  })
+  app.once('will-quit', shutdownWorktreeCatalogWorkerTransport)
   ipcMain.removeHandler(BACKGROUND_WORKER_RETRY_CHANNEL)
   ipcMain.handle(BACKGROUND_WORKER_RETRY_CHANNEL, () => host.retry())
   ipcMain.removeHandler(BACKGROUND_WORKER_IS_PAUSED_CHANNEL)
@@ -146,5 +119,20 @@ export function installElectronHeavyWorkerHost(): void {
     retry: () => host.retry(),
     pauseMessage: () => host.pauseMessage
   })
-  setWorktreeCatalogWorkerSpawner(spawnWorktreeCatalogWorker)
+  setWorktreeCatalogWorkerSpawner(() => {
+    const filename = resolveWorkerThreadEntryPath(
+      currentWorkerEntryLayout(__dirname),
+      'worktree-catalog-worker-entry.js'
+    )
+    // A paused heavy host still keeps catalog classification off main on an in-process worker thread.
+    if (host.pauseMessage !== null) {
+      return spawnWorkerThread(filename, { name: 'orca-worktree-catalog' })
+    }
+    return host.spawn({
+      filename,
+      name: 'orca-worktree-catalog',
+      relayBudgetBytes: WORKTREE_CATALOG_REPLY_CREDIT_BYTES,
+      ...largeSendLog()
+    })
+  })
 }

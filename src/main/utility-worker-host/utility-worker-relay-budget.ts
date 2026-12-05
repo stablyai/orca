@@ -13,6 +13,8 @@ type Held = {
   followers: (() => void)[]
 }
 
+type HeldQueue = { items: Held[]; head: number }
+
 /**
  * Holds serialized worker replies in the utility process, outside main's heap, while main has more
  * than the budget delivered but not yet consumed. A reply over the whole budget goes alone. A
@@ -27,10 +29,12 @@ export class UtilityWorkerRelayBudget {
   private readonly workerLimit = new Map<number, number>()
   private readonly workerOutstanding = new Map<number, number>()
   private readonly held: Held[] = []
+  private readonly workerHeld = new Map<number, HeldQueue>()
   private readonly started = new Set<number>()
   /** Workers whose held reply expired: anything they post after the failure is dropped. */
   private readonly failed = new Set<number>()
   private timer?: ReturnType<typeof setTimeout>
+  private timerSince?: number
 
   constructor(
     private readonly relay: (id: number, bytes: Uint8Array, seq?: number) => void,
@@ -62,13 +66,28 @@ export class UtilityWorkerRelayBudget {
       this.send(id, bytes)
       return
     }
-    this.held.push({ id, bytes, since: this.now(), followers: [] })
-    this.pump()
+    const entry: Held = { id, bytes, since: this.now(), followers: [] }
+    if (this.limit === Infinity) {
+      let queue = this.workerHeld.get(id)
+      if (!queue) {
+        queue = { items: [], head: 0 }
+        this.workerHeld.set(id, queue)
+      }
+      queue.items.push(entry)
+      this.pumpWorker(id)
+      return
+    }
+    this.held.push(entry)
+    this.pumpHost()
   }
 
   /** Sends after the worker's own held replies, never behind another worker's; never charged. */
   after(id: number, send: () => void): void {
-    const last = this.held.findLast((entry) => entry.id === id)
+    const queue = this.workerHeld.get(id)
+    const last =
+      queue && queue.head < queue.items.length
+        ? queue.items.at(-1)
+        : this.held.findLast((entry) => entry.id === id)
     if (last) {
       last.followers.push(send)
     } else {
@@ -95,7 +114,11 @@ export class UtilityWorkerRelayBudget {
       }
     }
     this.dropHeld(id)
-    this.pump()
+    if (this.limit < Infinity) {
+      this.pumpHost()
+    } else {
+      this.armExpiry()
+    }
   }
 
   /** Main consumed a delivered reply; a repeated or unknown ack changes nothing. */
@@ -106,12 +129,17 @@ export class UtilityWorkerRelayBudget {
     }
     this.charged.delete(seq)
     this.uncharge(charge)
-    this.pump()
+    if (this.limit === Infinity) {
+      this.pumpWorker(charge.id)
+    } else {
+      this.pumpHost()
+    }
   }
 
   /** Main consumed a batch of delivered replies; release all charges before pumping once. */
   ackBatch(seqs: readonly number[]): void {
     let freed = false
+    let freedWorkers: Set<number> | undefined
     for (const seq of seqs) {
       const charge = this.charged.get(seq)
       if (!charge) {
@@ -120,9 +148,19 @@ export class UtilityWorkerRelayBudget {
       this.charged.delete(seq)
       this.uncharge(charge)
       freed = true
+      if (this.limit === Infinity) {
+        ;(freedWorkers ??= new Set()).add(charge.id)
+      }
     }
-    if (freed) {
-      this.pump()
+    if (!freed) {
+      return
+    }
+    if (freedWorkers) {
+      for (const id of freedWorkers) {
+        this.pumpWorker(id)
+      }
+    } else {
+      this.pumpHost()
     }
   }
 
@@ -153,11 +191,27 @@ export class UtilityWorkerRelayBudget {
   private drop(id: number): void {
     this.failed.add(id)
     this.dropHeld(id)
-    this.pump()
+    if (this.limit < Infinity) {
+      this.pumpHost()
+    } else {
+      this.armExpiry()
+    }
   }
 
   /** The worker's queued error or exit still runs, in order, after its replies are dropped. */
   private dropHeld(id: number): void {
+    const queue = this.workerHeld.get(id)
+    if (queue) {
+      this.workerHeld.delete(id)
+      for (let i = queue.head; i < queue.items.length; i += 1) {
+        for (const send of queue.items[i]!.followers) {
+          send()
+        }
+      }
+    }
+    if (this.held.length === 0) {
+      return
+    }
     const dropped = this.held.filter((entry) => entry.id === id)
     this.held.splice(0, this.held.length, ...this.held.filter((entry) => entry.id !== id))
     for (const entry of dropped) {
@@ -167,34 +221,13 @@ export class UtilityWorkerRelayBudget {
     }
   }
 
-  private pump(): void {
-    const blockedWorkers = new Set<number>()
-    let index = 0
-    while (index < this.held.length) {
-      const next = this.held[index]!
-      if (blockedWorkers.has(next.id)) {
-        index += 1
-        continue
-      }
-      if (
-        this.limit < Infinity &&
-        this.outstanding > 0 &&
-        this.outstanding + next.bytes.byteLength > this.limit
-      ) {
+  private pumpHost(): void {
+    while (this.held.length > 0) {
+      const next = this.held[0]!
+      if (this.outstanding > 0 && this.outstanding + next.bytes.byteLength > this.limit) {
         break
       }
-      const workerLimit = this.workerLimit.get(next.id)
-      const workerOut = this.workerOutstanding.get(next.id) ?? 0
-      if (
-        workerLimit !== undefined &&
-        workerOut > 0 &&
-        workerOut + next.bytes.byteLength > workerLimit
-      ) {
-        blockedWorkers.add(next.id)
-        index += 1
-        continue
-      }
-      this.held.splice(index, 1)
+      this.held.shift()
       this.send(next.id, next.bytes)
       for (const send of next.followers) {
         send()
@@ -203,17 +236,64 @@ export class UtilityWorkerRelayBudget {
     this.armExpiry()
   }
 
-  private armExpiry(): void {
-    clearTimeout(this.timer)
-    this.timer = undefined
-    const head = this.held[0]
-    if (!head) {
+  private pumpWorker(id: number): void {
+    const queue = this.workerHeld.get(id)
+    if (!queue) {
       return
     }
+    const limit = this.workerLimit.get(id) ?? Infinity
+    while (this.workerHeld.get(id) === queue && queue.head < queue.items.length) {
+      const next = queue.items[queue.head]!
+      const workerOut = this.workerOutstanding.get(id) ?? 0
+      if (workerOut > 0 && workerOut + next.bytes.byteLength > limit) {
+        break
+      }
+      queue.head += 1
+      this.send(next.id, next.bytes)
+      for (const send of next.followers) {
+        send()
+      }
+    }
+    if (this.workerHeld.get(id) === queue) {
+      if (queue.head >= queue.items.length) {
+        this.workerHeld.delete(id)
+      } else if (queue.head > 64 && queue.head * 2 >= queue.items.length) {
+        queue.items = queue.items.slice(queue.head)
+        queue.head = 0
+      }
+    }
+    this.armExpiry()
+  }
+
+  private oldestHeld(): Held | undefined {
+    let oldest = this.held[0]
+    for (const queue of this.workerHeld.values()) {
+      const head = queue.items[queue.head]
+      if (head && (!oldest || head.since < oldest.since)) {
+        oldest = head
+      }
+    }
+    return oldest
+  }
+
+  private armExpiry(): void {
+    const head = this.oldestHeld()
+    if (!head) {
+      clearTimeout(this.timer)
+      this.timer = undefined
+      this.timerSince = undefined
+      return
+    }
+    if (this.timer && this.timerSince === head.since) {
+      return
+    }
+    clearTimeout(this.timer)
+    this.timerSince = head.since
     this.timer = setTimeout(
       () => {
         this.timer = undefined
-        const oldest = this.held[0]
+        this.timerSince = undefined
+        const oldest = this.oldestHeld()
         if (oldest && this.now() - oldest.since >= UTILITY_WORKER_RELAY_HOLD_LIMIT_MS) {
           // The error goes first: dropping sends whatever the worker queued behind its replies.
           this.expire(oldest.id)

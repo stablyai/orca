@@ -196,6 +196,67 @@ describe('UtilityWorkerRelayBudget batched ack accounting', () => {
       vi.useRealTimers()
     }
   })
+
+  it('keeps saturated same-worker backlog admission linear across Q and 10Q while draining in FIFO order', () => {
+    const measureBlockedOffers = (count: number) => {
+      const relayed: { id: number; tag: number; seq: number | undefined }[] = []
+      const budget = new UtilityWorkerRelayBudget(
+        (id, bytes, seq) => relayed.push({ id, tag: bytes[0] ?? 0, seq }),
+        () => {}
+      )
+      budget.setWorkerLimit(1, 128)
+      budget.setWorkerLimit(3, 128)
+
+      // Fill worker 1's 128 B credit so subsequent same-worker offers stay blocked.
+      budget.offer(1, new Uint8Array(128))
+      let byteLengthReads = 0
+      class TrackedBytes extends Uint8Array {
+        override get byteLength(): number {
+          byteLengthReads += 1
+          return super.byteLength
+        }
+      }
+      const makeTracked = (tag: number): Uint8Array => {
+        const raw = new TrackedBytes(64)
+        raw[0] = tag
+        return raw
+      }
+
+      for (let i = 1; i <= count; i += 1) {
+        budget.offer(1, makeTracked(i % 251))
+      }
+      const readsDuringAdmission = byteLengthReads
+
+      // Sibling worker 3 and unbudgeted worker 2 still make immediate progress.
+      budget.offer(2, new Uint8Array([99]))
+      budget.offer(3, new Uint8Array([77]))
+      expect(relayed[1]).toEqual({ id: 2, tag: 99, seq: undefined })
+      expect(relayed[2]).toEqual({ id: 3, tag: 77, seq: 2 })
+
+      // Drain worker 1 completely by acking each delivered reply in order.
+      const drainedTags: number[] = []
+      let cursor = 0
+      while (cursor < relayed.length) {
+        const item = relayed[cursor++]!
+        if (item.id === 1 && item.seq !== undefined) {
+          if (cursor > 1) {
+            drainedTags.push(item.tag)
+          }
+          budget.ack(item.seq)
+        }
+      }
+      expect(drainedTags).toHaveLength(count)
+      expect(drainedTags[0]).toBe(1)
+      expect(drainedTags.at(-1)).toBe(count % 251)
+      return readsDuringAdmission
+    }
+
+    const visitsQ = measureBlockedOffers(50)
+    const visits10Q = measureBlockedOffers(500)
+    // Each blocked offer checks only the queue head once (linear O(Q), not O(Q^2)).
+    expect(visitsQ).toBe(50)
+    expect(visits10Q).toBe(500)
+  })
 })
 
 describe('UtilityWorkerHost batched acks', () => {
