@@ -31324,6 +31324,25 @@
     }
   },
   "usage": {
+    "allHosts": {
+      "selectionUpdating": "선택 업데이트 중",
+      "selectionUnavailable": "선택을 사용할 수 없음",
+      "creditsAwaitingRefresh": "초기화 크레딧 업데이트 대기 중",
+      "awaitingRefresh": "{{windows}} 업데이트 대기 중",
+      "stale": "오래된 데이터",
+      "notSelected": "선택되지 않음",
+      "offline": "오프라인",
+      "connecting": "연결 중…",
+      "thisComputer": "이 컴퓨터",
+      "unknownAccount": "알 수 없는 계정"
+    },
+    "hostView": {
+      "aria": "표시할 호스트",
+      "all": "모든 호스트",
+      "allTooltip": "이 컴퓨터와 페어링된 모든 호스트",
+      "focused": "선택된 호스트",
+      "focusedTooltip": "선택된 작업 공간이 실행되는 호스트"
+    },
     "failure": {
       "unavailable": "사용량을 확인할 수 없습니다. 새로고침을 눌러 다시 연결하세요.",
       "setting": "추적 설정 변경을 확인할 수 없습니다. 다시 변경해 보세요.",

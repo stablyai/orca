@@ -1,5 +1,5 @@
-import React, { useId } from 'react'
-import { RefreshCw } from 'lucide-react'
+import React, { useId, useState } from 'react'
+import { BarChart3, RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
@@ -9,6 +9,12 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { UsageRosterPanel } from './usage/UsageRosterPanel'
+import { AllHostsUsagePanel, type RenderHostUsageRow } from './usage/AllHostsUsagePanel'
+import { UsagePopoverHeader, type UsageHostView } from './usage/UsagePopoverHeader'
+import { UsagePopoverFooter } from './usage/UsagePopoverFooter'
+import { useAppStore } from '../../store'
+import { isWebClientLocation } from '../../app-shell/platform/web-client-location'
+import { isRuntimeHostContactRevoked } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
@@ -43,6 +49,16 @@ export function StatusBarUsageArea({
   controller: StatusBarController
 }): React.JSX.Element {
   const t = useTranslate()
+  const [hostView, setHostView] = useState<UsageHostView>('focused')
+  const webClient = isWebClientLocation()
+  const hasPairedHosts = useAppStore(
+    (state) =>
+      !webClient &&
+      state.runtimeEnvironments.some(
+        (environment) =>
+          !isRuntimeHostContactRevoked(state.runtimeStatusByEnvironmentId?.get(environment.id))
+      )
+  )
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
   const {
     anyFetching,
@@ -91,6 +107,38 @@ export function StatusBarUsageArea({
     .map((p) => getUsageChipDescription(p, t))
     .filter(Boolean)
     .join('. ')
+  // Claude, Codex and Antigravity details also expose account switching and runtime controls.
+  const renderRosterRow: RenderHostUsageRow = (p, rowNode, usage) => {
+    if (p.provider === 'claude') {
+      return <ClaudeSwitcherMenu claude={p} ownerUsage={usage} asSubmenu triggerContent={rowNode} />
+    }
+    if (p.provider === 'codex') {
+      return <CodexSwitcherMenu codex={p} ownerUsage={usage} asSubmenu triggerContent={rowNode} />
+    }
+    if (p.provider === 'antigravity') {
+      return (
+        <AntigravitySwitcherMenu
+          antigravity={p}
+          ownerUsage={usage}
+          asSubmenu
+          triggerContent={rowNode}
+        />
+      )
+    }
+    return (
+      <ProviderDetailsMenu
+        provider={p}
+        asSubmenu
+        triggerContent={rowNode}
+        ariaLabel={t(
+          'auto.components.status.bar.UsageRosterPanel.openDetails',
+          'Open usage details'
+        )}
+      />
+    )
+  }
+  // Why: only paired hosts give the popover more than one machine to show.
+  const allHosts = hasPairedHosts && hostView === 'all'
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
 
@@ -102,15 +150,15 @@ export function StatusBarUsageArea({
       data-usage-area=""
       className={cn(
         'relative flex flex-1 items-center overflow-clip [overflow-clip-margin:3px] text-[11px]',
-        hasVisibleUsageMeters ? 'min-w-16' : 'min-w-0'
+        hasVisibleUsageMeters || hasPairedHosts ? 'min-w-16' : 'min-w-0'
       )}
     >
       <div data-usage-row="" className="flex shrink-0 items-center gap-3">
-        {isEmptyUsageState ? (
+        {isEmptyUsageState && !hasPairedHosts ? (
           showEmptyUsageCta ? (
             <StatusBarUsageEmptyCta remoteOwner={remoteOwner} />
           ) : null
-        ) : hasVisibleUsageMeters ? (
+        ) : hasVisibleUsageMeters || hasPairedHosts ? (
           <StatusBarUsageChangeNotices hasVisibleUsageMeters={hasVisibleUsageMeters}>
             <DropdownMenu
               open={usageMenuOpen}
@@ -133,6 +181,12 @@ export function StatusBarUsageArea({
                     <span id={alertDescriptionId} className="sr-only">
                       {alertDescription}
                     </span>
+                  ) : null}
+                  {!hasVisibleUsageMeters ? (
+                    <>
+                      <BarChart3 className="size-3.5" />
+                      {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
+                    </>
                   ) : null}
                   {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
                   {shownProviders.map((p) => (
@@ -168,73 +222,74 @@ export function StatusBarUsageArea({
                 onPointerDownOutside={usageMenuFocusHandoff.onPointerDownOutside}
                 onCloseAutoFocus={usageMenuFocusHandoff.onCloseAutoFocus}
               >
-                <UsageRosterPanel
-                  // Why: a WSL distro's accounts are managed on this device, so its rows stay actionable.
-                  actionsAvailable={
-                    remoteOwner === null ||
-                    remoteOwner.environmentId !== null ||
-                    remoteOwner.wslDistro !== undefined
-                  }
-                  providers={rosterProviders}
-                  display={usagePercentageDisplay}
-                  statusBarUsageMode={statusBarUsageMode}
-                  onStatusBarUsageModeChange={setStatusBarUsageMode}
-                  isRefreshing={isRefreshing || anyFetching}
-                  onRefresh={handleRefresh}
-                  onOpenProvider={handleOpenProviderAccounts}
-                  onSignIn={handleOpenProviderAccounts}
-                  canSignIn={canSignInFromUsageRow}
-                  onManageAccounts={handleManageAccounts}
-                  onUsageDetails={handleUsageDetails}
-                  renderRow={(p, rowNode) => {
-                    // Why: a placeholder has nothing to drill into; its row opens the host's accounts.
-                    if (isOwnerNotSetUpPlaceholder(p)) {
-                      return null
+                {allHosts ? (
+                  <AllHostsUsagePanel
+                    onHostViewChange={setHostView}
+                    display={usagePercentageDisplay}
+                    statusBarUsageMode={statusBarUsageMode}
+                    onStatusBarUsageModeChange={setStatusBarUsageMode}
+                    renderRow={renderRosterRow}
+                    actionsAvailable={
+                      remoteOwner === null ||
+                      remoteOwner.environmentId !== null ||
+                      remoteOwner.wslDistro !== undefined
                     }
-                    // Claude/Codex detail panels also expose account switching and runtime controls.
-                    if (p.provider === 'claude') {
-                      return (
-                        <ClaudeSwitcherMenu
-                          claude={p}
-                          ownerUsage={ownerUsage}
-                          asSubmenu
-                          triggerContent={rowNode}
-                        />
-                      )
-                    }
-                    if (p.provider === 'codex') {
-                      return (
-                        <CodexSwitcherMenu
-                          codex={p}
-                          ownerUsage={ownerUsage}
-                          asSubmenu
-                          triggerContent={rowNode}
-                        />
-                      )
-                    }
-                    if (p.provider === 'antigravity') {
-                      return (
-                        <AntigravitySwitcherMenu
-                          antigravity={p}
-                          ownerUsage={ownerUsage}
-                          asSubmenu
-                          triggerContent={rowNode}
-                        />
-                      )
-                    }
-                    return (
-                      <ProviderDetailsMenu
-                        provider={p}
-                        asSubmenu
-                        triggerContent={rowNode}
-                        ariaLabel={t(
-                          'auto.components.status.bar.UsageRosterPanel.openDetails',
-                          'Open usage details'
-                        )}
+                    onUsageDetails={handleUsageDetails}
+                    onManageAccounts={handleManageAccounts}
+                  />
+                ) : isEmptyUsageState ? (
+                  <>
+                    <UsagePopoverHeader
+                      hostView={hasPairedHosts ? hostView : undefined}
+                      onHostViewChange={setHostView}
+                      statusBarUsageMode={statusBarUsageMode}
+                      onStatusBarUsageModeChange={setStatusBarUsageMode}
+                      isRefreshing={isRefreshing || anyFetching}
+                      onRefresh={handleRefresh}
+                    />
+                    <div className="border-t border-border/70 px-3.5 py-2.5">
+                      <StatusBarUsageEmptyCta
+                        remoteOwner={remoteOwner}
+                        onBeforeOpen={() => handleUsageMenuOpenChange(false)}
                       />
-                    )
-                  }}
-                />
+                    </div>
+                    <UsagePopoverFooter
+                      actionsAvailable={
+                        remoteOwner === null ||
+                        remoteOwner.environmentId !== null ||
+                        remoteOwner.wslDistro !== undefined
+                      }
+                      onUsageDetails={handleUsageDetails}
+                      onManageAccounts={handleManageAccounts}
+                    />
+                  </>
+                ) : (
+                  <UsageRosterPanel
+                    hostView={hasPairedHosts ? hostView : undefined}
+                    onHostViewChange={setHostView}
+                    // Why: a WSL distro's accounts are managed on this device, so its rows stay actionable.
+                    actionsAvailable={
+                      remoteOwner === null ||
+                      remoteOwner.environmentId !== null ||
+                      remoteOwner.wslDistro !== undefined
+                    }
+                    providers={rosterProviders}
+                    display={usagePercentageDisplay}
+                    statusBarUsageMode={statusBarUsageMode}
+                    onStatusBarUsageModeChange={setStatusBarUsageMode}
+                    isRefreshing={isRefreshing || anyFetching}
+                    onRefresh={handleRefresh}
+                    onOpenProvider={handleOpenProviderAccounts}
+                    onSignIn={handleOpenProviderAccounts}
+                    canSignIn={canSignInFromUsageRow}
+                    onManageAccounts={handleManageAccounts}
+                    onUsageDetails={handleUsageDetails}
+                    renderRow={(p, rowNode) =>
+                      // Why: a placeholder has nothing to drill into; its row opens the host's accounts.
+                      isOwnerNotSetUpPlaceholder(p) ? null : renderRosterRow(p, rowNode, ownerUsage)
+                    }
+                  />
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </StatusBarUsageChangeNotices>

@@ -31456,6 +31456,25 @@
     }
   },
   "usage": {
+    "allHosts": {
+      "selectionUpdating": "Mise à jour de la sélection",
+      "selectionUnavailable": "Sélection indisponible",
+      "creditsAwaitingRefresh": "Crédits de réinitialisation en attente d’actualisation",
+      "awaitingRefresh": "{{windows}} en attente d’actualisation",
+      "stale": "Périmé",
+      "notSelected": "non sélectionné",
+      "offline": "Hors ligne",
+      "connecting": "Connexion…",
+      "thisComputer": "Cet ordinateur",
+      "unknownAccount": "Compte inconnu"
+    },
+    "hostView": {
+      "aria": "Hôtes affichés",
+      "all": "Tous les hôtes",
+      "allTooltip": "Cet ordinateur et tous les hôtes associés",
+      "focused": "Hôte actif",
+      "focusedTooltip": "L’hôte de l’espace de travail actif"
+    },
     "failure": {
       "unavailable": "Les données d’utilisation sont indisponibles. Essayez Actualiser pour vous reconnecter.",
       "setting": "La modification du suivi n’a pas pu être confirmée. Essayez à nouveau de la modifier.",

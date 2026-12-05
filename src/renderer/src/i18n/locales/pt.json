@@ -31887,6 +31887,25 @@
     }
   },
   "usage": {
+    "allHosts": {
+      "selectionUpdating": "Atualizando seleção",
+      "selectionUnavailable": "Seleção indisponível",
+      "creditsAwaitingRefresh": "Créditos de reinício aguardando atualização",
+      "awaitingRefresh": "{{windows}} aguardando atualização",
+      "stale": "Desatualizado",
+      "notSelected": "não selecionada",
+      "offline": "Desconectado",
+      "connecting": "Conectando…",
+      "thisComputer": "Este computador",
+      "unknownAccount": "Conta desconhecida"
+    },
+    "hostView": {
+      "aria": "Hosts exibidos",
+      "all": "Todos os hosts",
+      "allTooltip": "Este computador e todos os hosts pareados",
+      "focused": "Host em foco",
+      "focusedTooltip": "O host do espaço de trabalho em foco"
+    },
     "failure": {
       "unavailable": "O uso está indisponível. Tente Atualizar para reconectar.",
       "setting": "Não foi possível confirmar a alteração no rastreamento. Tente alterá-lo novamente.",

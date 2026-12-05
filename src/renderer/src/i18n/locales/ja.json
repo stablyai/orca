@@ -30557,6 +30557,25 @@
     }
   },
   "usage": {
+    "allHosts": {
+      "selectionUpdating": "選択を更新中",
+      "selectionUnavailable": "選択を利用できません",
+      "creditsAwaitingRefresh": "リセットクレジットの更新を待機中",
+      "awaitingRefresh": "{{windows}} の更新を待機中",
+      "stale": "古いデータ",
+      "notSelected": "未選択",
+      "offline": "オフライン",
+      "connecting": "接続中…",
+      "thisComputer": "このコンピューター",
+      "unknownAccount": "不明なアカウント"
+    },
+    "hostView": {
+      "aria": "表示するホスト",
+      "all": "すべてのホスト",
+      "allTooltip": "このコンピューターとペア設定されたすべてのホスト",
+      "focused": "選択中のホスト",
+      "focusedTooltip": "選択中のワークスペースが動作するホスト"
+    },
     "failure": {
       "unavailable": "使用量を取得できません。[更新] で再接続をお試しください。",
       "setting": "追跡設定の変更を確認できませんでした。もう一度変更をお試しください。",

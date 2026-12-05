@@ -30562,6 +30562,25 @@
     }
   },
   "usage": {
+    "allHosts": {
+      "selectionUpdating": "正在更新選擇",
+      "selectionUnavailable": "選擇無法使用",
+      "creditsAwaitingRefresh": "重設額度正在等待更新",
+      "awaitingRefresh": "{{windows}} 正在等待更新",
+      "stale": "已過時",
+      "notSelected": "未選取",
+      "offline": "離線",
+      "connecting": "正在連線…",
+      "thisComputer": "這台電腦",
+      "unknownAccount": "未知帳戶"
+    },
+    "hostView": {
+      "aria": "顯示的主機",
+      "all": "所有主機",
+      "allTooltip": "這台電腦和所有已配對的主機",
+      "focused": "目前主機",
+      "focusedTooltip": "目前工作區執行所在的主機"
+    },
     "failure": {
       "unavailable": "用量目前無法使用。請嘗試按「重新整理」以重新連線。",
       "setting": "無法確認用量追蹤設定的變更。請嘗試再次變更。",

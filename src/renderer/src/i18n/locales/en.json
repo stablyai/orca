@@ -32361,6 +32361,25 @@
       "refresh": "The previous Refresh could not be completed. Try Refresh again.",
       "read": "Usage could not be loaded. Try Refresh again.",
       "retry": "Refresh"
+    },
+    "allHosts": {
+      "selectionUpdating": "Selection updating",
+      "selectionUnavailable": "Selection unavailable",
+      "creditsAwaitingRefresh": "Reset credits awaiting refresh",
+      "awaitingRefresh": "{{windows}} awaiting refresh",
+      "stale": "Stale",
+      "notSelected": "not selected",
+      "offline": "Offline",
+      "connecting": "Connecting…",
+      "thisComputer": "This computer",
+      "unknownAccount": "Unknown account"
+    },
+    "hostView": {
+      "aria": "Hosts shown",
+      "all": "All hosts",
+      "allTooltip": "This computer and every paired host",
+      "focused": "Focused host",
+      "focusedTooltip": "The host the focused workspace runs on"
     }
   },
   "crashReport": {

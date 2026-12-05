@@ -31157,6 +31157,25 @@
     "rerunUnsuccessful": "重新运行未成功的检查"
   },
   "usage": {
+    "allHosts": {
+      "selectionUpdating": "正在更新选择",
+      "selectionUnavailable": "选择不可用",
+      "creditsAwaitingRefresh": "重置额度正在等待更新",
+      "awaitingRefresh": "{{windows}} 正在等待更新",
+      "stale": "已过期",
+      "notSelected": "未选择",
+      "offline": "离线",
+      "connecting": "正在连接…",
+      "thisComputer": "此电脑",
+      "unknownAccount": "未知账户"
+    },
+    "hostView": {
+      "aria": "显示的主机",
+      "all": "所有主机",
+      "allTooltip": "此电脑和所有已配对的主机",
+      "focused": "当前主机",
+      "focusedTooltip": "当前工作区运行所在的主机"
+    },
     "failure": {
       "unavailable": "用量数据不可用，请点击“刷新”以重新连接",
       "setting": "无法确认跟踪设置的更改，请再更改一次",
