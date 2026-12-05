@@ -19660,6 +19660,7 @@
           "openSettings": "打开产物设置",
           "sharing": "正在分享…",
           "sharePublicLink": "生成链接",
+          "shareAnyway": "仍要分享",
           "publishedDescription": "任何持有此链接的人都可以查看已分享的文件",
           "checkingLink": "正在检查是否已有链接…",
           "checkFailed": "无法检查是否已有链接",
@@ -20771,7 +20772,8 @@
         "workedFor": "工作了 {{value0}}",
         "interruptedAfter": "{{value0}} 后中断",
         "failedAfter": "{{value0}} 后失败",
-        "toggleDetails": "切换回合详情"
+        "toggleDetails": "切换回合详情",
+        "compacting": "正在压缩上下文…"
       },
       "jumpToLatest": "跳到最新消息",
       "find": {
@@ -20995,7 +20997,11 @@
         "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子代理可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
         "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
         "orcaStopReboot": "{{machine}} 在此回复进行期间重新启动了。",
-        "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。"
+        "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
+        "compactionTokens": "{{before}} → {{after}} 个 token",
+        "compactionTokensBefore": "原 {{before}} 个 token",
+        "compactionTokensAfter": "现 {{after}} 个 token",
+        "idleCompaction": "空闲时已压缩上下文"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} 字节"
@@ -21287,6 +21293,11 @@
         "action": "回溯到此处"
       },
       "visualUnavailable": "可视化不可用",
+      "visualImageNotFound": "找不到图片",
+      "visualImageNotAnImage": "不是图片文件",
+      "visualImageTooLarge": "图片太大",
+      "visualImageUnavailable": "图片不可用",
+      "visualShareImagesLeftOut": "部分图片无法放入分享的副本，将以占位符显示：{{names}}",
       "visualLoading": "正在加载可视化",
       "visualOpenInNewTab": "在新标签页中打开",
       "promptSuggestion": {
@@ -22814,7 +22825,7 @@
         "shellEnvSearchPath": "PATH",
         "shellEnvSearchProxy": "代理",
         "usageLimitContinueTitle": "使用额度重置后自动继续聊天",
-        "usageLimitContinueCopy": "额度重置后，Orca 会发送“Continue where you left off.”。适用于所有已知重置时间的聊天",
+        "usageLimitContinueCopy": "额度重置后，Orca 会发送“Continue where you left off. Retry with the same models you were using, including for subagents.”。适用于所有已知重置时间的聊天",
         "usageLimitContinueSearchLimit": "使用额度",
         "usageLimitContinueSearchReset": "重置",
         "usageLimitContinueToggleLabel": "切换使用额度重置后自动继续聊天",
