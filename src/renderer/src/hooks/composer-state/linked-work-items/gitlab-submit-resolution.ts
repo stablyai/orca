@@ -183,9 +183,14 @@ export async function resolveAndApplyGitLabMrSubmit(
   if (!resolved) {
     return null
   }
-  // A newer pick or base change replaced this selection while resolving; submit from the composer state it left.
+  // This submit captured composer state before the lookup; a base or source change since then makes it stale.
   if (input.smartSourceSelectionRef.current !== resolved.selection) {
-    return { kind: 'none' }
+    throw new Error(
+      translate(
+        'auto.hooks.useComposerState.3b9e61f0c4',
+        'The workspace source changed while Orca was looking up the MR. Press Create again to use your latest choice.'
+      )
+    )
   }
   applyGitLabMrStartPoint(resolved.startPoint, input)
   if (resolved.selection.kind === 'gitlab-mr-submit') {

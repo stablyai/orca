@@ -146,6 +146,8 @@ export function useGitLabProviderSelection(input: GitLabProviderSelectionInput) 
           if (smartSourceSelectionRef.current !== startPointSelection) {
             return
           }
+          // A failed lookup must not be reused; the next submit retries it.
+          startPointSelection.pending = undefined
           setBaseBranch(undefined)
           setCompareBaseRef(undefined)
           setPushTarget(undefined)
