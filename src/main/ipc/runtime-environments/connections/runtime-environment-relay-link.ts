@@ -26,6 +26,8 @@ import { pairedRuntimeConnectionIdentity } from '../../../../shared/remote-runti
 const entries = new Map<string, SharedHostLinkEntry>()
 // Each Relay host's dial memory, so an explicit Connect or a wake can lift its offline hold.
 const dialMemories = new Map<string, RelayRuntimeDialMemory>()
+// The same, for each Relay host's relayed-WSL-host socket (relayed-wsl-host-connection.ts).
+const relayedDialMemories = new Map<string, RelayRuntimeDialMemory>()
 // Relay channels open now, each with its one-link decision and a cut that ends it as a drop.
 const liveRelayChannels = new Set<{ allowed: () => boolean; cut: () => void }>()
 
@@ -157,7 +159,8 @@ function relayOneLinkOffError(): RemoteRuntimeClientError {
 
 /** Explicit Connect (one host) or the OS or network coming back (all): dial now, not after a hold. */
 export function clearRelayDialHolds(environmentId?: string): void {
-  for (const [id, memory] of dialMemories) {
+  // A machine's relayed-WSL-host socket dials on a memory of its own; a Connect lifts its hold too.
+  for (const [id, memory] of [...dialMemories, ...relayedDialMemories]) {
     if (environmentId === undefined || id === environmentId) {
       memory.clearHold()
     }
@@ -169,6 +172,7 @@ export function releaseRemoteRuntimeOneLink(environmentId: string): void {
   clearRemoteRuntimeOneLink(environmentId)
   dialMemories.delete(environmentId)
   // Its relayed WSL hosts' socket goes with the machine's own control connection.
+  relayedDialMemories.delete(environmentId)
   releaseListeners.forEach((listener) => listener(environmentId))
 }
 
@@ -186,12 +190,16 @@ export function relayedHostLinkOptions(
   connection: PairedRuntimeConnection,
   platform = NODE_RELAY_CLIENT_PLATFORM
 ): Pick<RemoteRuntimeSharedControlConnectionOptions, 'binaryChannels' | 'openChannel'> {
+  const memory = new RelayRuntimeDialMemory()
   const openChannel = relayControlChannelOpener(
     connection,
     () => remoteRuntimeOneLinkAllowed(environmentId, connection),
-    new RelayRuntimeDialMemory(),
+    memory,
     platform,
     sharedHostKey(environmentId)?.relay
   )
+  if (openChannel) {
+    relayedDialMemories.set(environmentId, memory)
+  }
   return { binaryChannels: true, ...(openChannel ? { openChannel } : {}) }
 }

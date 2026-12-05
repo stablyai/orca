@@ -14,6 +14,13 @@ const { snapshots, sent, disconnected } = vi.hoisted(() => {
 vi.mock('../connections/runtime-environment-request-connections', () => ({
   getRuntimeEnvironmentStatusSnapshot: (id: string) => snapshots.get(id) ?? null
 }))
+const { holdsCleared } = vi.hoisted(() => {
+  const cleared: (string | undefined)[] = []
+  return { holdsCleared: cleared }
+})
+vi.mock('../connections/runtime-environment-relay-link', () => ({
+  clearRelayDialHolds: (environmentId?: string) => holdsCleared.push(environmentId)
+}))
 vi.mock('./relayed-wsl-host-connection', () => ({
   relayedWslHostConnection: (environmentId: string, connection: unknown) => ({
     request: async (...args: unknown[]) => {
@@ -41,7 +48,7 @@ vi.mock('../../../../shared/remote-runtime/host-catalog/runtime-environments', (
   getPreferredPairedRuntimeConnection: (environment: { id: string }) => ({ via: environment.id })
 }))
 
-const { callRelayedWslHost } = await import('./relayed-wsl-host-calls')
+const { callRelayedWslHost, connectRelayedWslHost } = await import('./relayed-wsl-host-calls')
 const { listRelayedWslHosts, relayedWslHostsFrom } = await import('./relayed-wsl-host-list')
 
 const relaying = (capabilities: string[], verification = 'verified') => ({
@@ -164,5 +171,12 @@ describe('relayed WSL host calls', () => {
       })
     }
     expect(sent).toEqual([])
+  })
+
+  it('lifts its machine’s Relay dial hold on a Connect aimed at the relayed host', async () => {
+    snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+    await connectRelayedWslHost('/data', target)
+    expect(holdsCleared).toEqual(['windows'])
+    expect(sent.map((args) => args[2])).toEqual(['status.get'])
   })
 })

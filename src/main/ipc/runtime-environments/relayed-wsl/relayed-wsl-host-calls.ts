@@ -11,6 +11,8 @@ import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
 import { relayedWslHostConnection } from './relayed-wsl-host-connection'
+import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
+import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type {
   RemoteRuntimeSharedSubscription,
@@ -71,11 +73,11 @@ type RelayedCall = {
   signal?: AbortSignal
 }
 
-export async function callRelayedWslHost(
+export async function callRelayedWslHost<TResult = unknown>(
   userDataPath: string,
   target: RelayedWslHostTarget,
   call: RelayedCall
-): Promise<RuntimeRpcResponse<unknown>> {
+): Promise<RuntimeRpcResponse<TResult>> {
   const { method } = call
   const refusal = UPDATER_WRITES.has(method)
     ? {
@@ -103,7 +105,7 @@ export async function callRelayedWslHost(
     environment.id,
     getPreferredPairedRuntimeConnection(environment)
   )
-  return await connection.request(
+  return await connection.request<TResult>(
     method,
     call.params,
     call.timeoutMs ?? DEFAULT_TIMEOUT_MS,
@@ -154,4 +156,17 @@ export function subscribeRelayedWslHost(
       idlePassive: stream.idlePassive
     }
   )
+}
+
+/** Connect on a relayed host: lift its machine's Relay dial holds, then read the host's status. */
+export async function connectRelayedWslHost(
+  userDataPath: string,
+  target: RelayedWslHostTarget,
+  timeoutMs?: number
+): Promise<RuntimeRpcResponse<RuntimeStatus>> {
+  clearRelayDialHolds(target.pairedEnvironmentId)
+  return await callRelayedWslHost<RuntimeStatus>(userDataPath, target, {
+    method: 'status.get',
+    timeoutMs
+  })
 }
