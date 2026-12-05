@@ -215,7 +215,6 @@
   --color-tab-bar: var(--tab-bar, var(--card));
   --color-tab-active-foreground: var(--tab-active-foreground, var(--foreground));
   --color-tab-inactive-foreground: var(--tab-inactive-foreground, var(--muted-foreground));
-  /* Active right sidebar tool line: the theme's tab indicator, else the foreground it always used. */
   /* The theme's accent where one is set (link color); the built-in note blue otherwise. */
   --color-theme-accent: var(--text-link, var(--callout-note));
   /* A theme-accent button's fill: the accent, unless no label reads on it (then the built-in accent). */
