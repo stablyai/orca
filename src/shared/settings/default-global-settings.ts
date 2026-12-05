@@ -167,6 +167,7 @@ export function buildDefaultSettings(args: {
     nativeChatIdleCompaction: true,
     nativeChatInlineVisuals: true,
     nativeChatLinkPreviews: true,
+    nativeChatReasoningExpanded: false,
     nativeChatOpenedPullRequests: true,
     nativeChatScrollToLatestOnSend: true,
     nativeChatTurnDiffSummary: true,
