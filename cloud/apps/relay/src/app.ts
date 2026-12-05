@@ -639,6 +639,10 @@ export function createRelayApp(
         if (error instanceof EdgeMoveDeferredError) {
           // Nothing moved (old-cell units still held, or the edge did not take the push): today's
           // path below keeps the host where it is, and a later ask moves it. Never a 503 loop.
+          // Except a home whose own feed says draining: below, resolve classifies it
+          // homeCellDraining and the drain-return lane (the placement lane for an unhinted ask)
+          // re-places it on a GCE cell, since keeping
+          // that pin only loops the host through 4503 refusals until the edge takes it.
           console.warn(
             JSON.stringify({
               event: 'orca_relay_edge_move_deferred',
@@ -761,7 +765,12 @@ export function createRelayApp(
         throw error
       }
       compareShadowSeats('sticky-verify', identity, verified)
-      if (verified?.homeCellRollIsolated && drainReturnConcurrency > 0) {
+      // A drained home (roll-isolated, or its own feed says draining) means a re-placement, never
+      // a sticky refresh: a whole cell's hosts must not herd through the sticky slots (STA-19512).
+      if (
+        (verified?.homeCellRollIsolated || verified?.homeCellDraining) &&
+        drainReturnConcurrency > 0
+      ) {
         // The sticky slot covered only the verification read; the re-placement
         // that follows is the drain lane's work, not the sticky lane's.
         fastLane.release()

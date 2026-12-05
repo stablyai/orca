@@ -67,6 +67,40 @@ describe('drain-return lane', () => {
     expect(servedLanes).toEqual(['sticky', 'sticky', 'drain-return'])
   })
 
+  it('sends a host whose home cell is draining past a busy sticky lane (STA-19512)', async () => {
+    const drained = 'dddddddddddddddd'
+    const ordinary = 'oooooooooooooooo'
+    const replacement = deferred<RelayAssignment>()
+    const assign = vi.fn(async ({ relayHostId }: { relayHostId: string }) =>
+      relayHostId === drained ? await replacement.promise : assignment('cell-o', relayHostId)
+    )
+    const resolve = vi.fn(async ({ relayHostId }: { relayHostId: string }) =>
+      relayHostId === drained ? drainingHome(relayHostId) : assignment('cell-o', relayHostId)
+    )
+    const outcomes: string[] = []
+    const app = createRelayApp(config(), {
+      store: {} as never,
+      assignments: { assign, resolve } as never,
+      drain: vi.fn(),
+      ready: vi.fn(async () => true),
+      recordAssignmentAdmission: (outcome) => outcomes.push(outcome)
+    })
+
+    // A drained cell's whole host set re-asks at once: its re-placements must not hold the
+    // sticky slots that healthy reconnects need.
+    const moving = app.request('/v1/assign', assignmentRequest(drained, { reconnect: true }))
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
+    const reconnect = await app.request(
+      '/v1/assign',
+      assignmentRequest(ordinary, { reconnect: true })
+    )
+
+    expect(reconnect.status).toBe(200)
+    replacement.resolve(assignment('cell-new', drained))
+    expect((await moving).status).toBe(200)
+    expect(outcomes).toEqual(['drain-return', 'sticky'])
+  })
+
   it('defers an overflowing drain return with a paced Retry-After and says why', async () => {
     const holder = 'hhhhhhhhhhhhhhhh'
     const replacement = deferred<RelayAssignment>()
@@ -404,6 +438,10 @@ function assignment(cellId: string, relayHostId: string): RelayAssignment {
 
 function isolatedHome(relayHostId: string): ResolvedRelayAssignment {
   return { ...assignment('cell-isolated', relayHostId), homeCellRollIsolated: true }
+}
+
+function drainingHome(relayHostId: string): ResolvedRelayAssignment {
+  return { ...assignment('cell-draining', relayHostId), homeCellDraining: true }
 }
 
 function deferred<T>() {

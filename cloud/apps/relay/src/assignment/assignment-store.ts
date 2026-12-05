@@ -156,6 +156,9 @@ type RelayAssignmentStoreOptions = {
   recordControlRenewal?: (durationMs: number, outcome: ControlRenewalOutcome) => void
   // This director's seat-feed polls to the cell (see cell-poll-reachability); null while answered.
   deadCellVerdict?: (cellId: string, now: number) => DeadCellVerdict | null
+  // The cell's own seat feed says it is draining: it refuses every host hello with 4503 while it
+  // still heartbeats ready, so neither a sticky grant nor a placement may send a host there.
+  cellDraining?: (cellId: string, now: number) => boolean
 }
 
 // Step 5 inputs, plus whether the host itself asked: only its own request may leave a dead cell.
@@ -208,7 +211,12 @@ export type AssignedRelayAssignment = RelayAssignment & { placed?: true }
 
 // Set only by reconnect verification, for a host whose home cell is isolated for
 // a roll right now: its next assign re-places it rather than re-granting the pin.
-export type ResolvedRelayAssignment = RelayAssignment & { homeCellRollIsolated?: true }
+export type ResolvedRelayAssignment = RelayAssignment & {
+  homeCellRollIsolated?: true
+  // The home cell's feed says it is draining and no migration holds the host: the ask is a
+  // re-placement, paced by the drain-return lane like a roll-isolated one (STA-19512).
+  homeCellDraining?: true
+}
 
 export type HostWhereaboutsRow = {
   cellId: string
@@ -623,6 +631,7 @@ export class RelayAssignmentStore {
   >()
   private readonly recordControlRenewal?: RelayAssignmentStoreOptions['recordControlRenewal']
   private readonly deadCellVerdict?: RelayAssignmentStoreOptions['deadCellVerdict']
+  private readonly cellDraining?: RelayAssignmentStoreOptions['cellDraining']
   private reserveModeRead: {
     cells: ReadonlySet<string>
     admitsDatabase: ReadonlySet<string>
@@ -661,6 +670,7 @@ export class RelayAssignmentStore {
     this.requireLiveCells = options.requireLiveCells ?? false
     this.heartbeatTtlMs = options.heartbeatTtlMs ?? 45_000
     this.deadCellVerdict = options.deadCellVerdict
+    this.cellDraining = options.cellDraining
     this.recordControlRenewal = options.recordControlRenewal
     this.placementLoadBand = options.placementLoadBand
     this.admissionSelector = new RelayCellAdmissionSelector(database, now)
@@ -1195,6 +1205,12 @@ export class RelayAssignmentStore {
       if (lockedCells && pinnedCellId !== currentCellId) {
         throw new Error('database_lock_unavailable')
       }
+      // Why: an admin-drained cell keeps heartbeating ready, so cellIsLive passes and re-granting
+      // the pin sends the desktop back to a 4503 refusal on every retry (STA-19512). Decided from
+      // memory and the held assignment row, before the cell row lock below.
+      if (await this.mayLeaveDrainingCell(transaction, identity, existing, currentCellId, now)) {
+        return null
+      }
       const hadControl = holdsControlLease(
         activityLeases,
         currentCellId,
@@ -1377,6 +1393,7 @@ export class RelayAssignmentStore {
       let forcedDeadReassignment = false
       let connectionHeadroomReassignment = false
       let strandedReassignment = false
+      let drainedFrom: CellRow | undefined
       let isolatedIncumbent: CellRow | undefined
       let isolatedTarget: CellRow | undefined
       let deadReserveSource: { cell: CellRow; verdict: DeadCellVerdict } | undefined
@@ -1438,8 +1455,7 @@ export class RelayAssignmentStore {
           strandedReassignment ||
           !this.requireLiveCells ||
           (await this.cellIsLive(transaction, current.cellId, now))
-        // Drain headroom must not retain an isolated pin; unreachable cells need fencing unless a post-roll restart proves old sockets gone.
-        if (
+        const isolatedForRoll =
           !strandedReassignment &&
           (await this.incumbentCellIsolatedForRoll(
             transaction,
@@ -1447,7 +1463,20 @@ export class RelayAssignmentStore {
             existing,
             now,
             admission
-          )) &&
+          ))
+        // A draining cell answers its seat feed (so no fence is needed) but refuses every hello
+        // with 4503; keeping the pin is the retry loop of STA-19512. Its leases drain on their own.
+        // A current roll stamp wins: its region-bound replacement and deferral stay as they are.
+        if (
+          !strandedReassignment &&
+          !isolatedForRoll &&
+          (await this.mayLeaveDrainingCell(transaction, identity, existing, current.cellId, now))
+        ) {
+          drainedFrom = current
+        }
+        // Drain headroom must not retain an isolated pin; unreachable cells need fencing unless a post-roll restart proves old sockets gone.
+        if (
+          isolatedForRoll &&
           (currentIsLive ||
             (await this.isolatedCellRestartedSinceRoll(transaction, current.cellId, now)))
         ) {
@@ -1470,7 +1499,7 @@ export class RelayAssignmentStore {
             )
           }
         }
-        if (!strandedReassignment && !isolatedIncumbent && currentIsLive) {
+        if (!strandedReassignment && !drainedFrom && !isolatedIncumbent && currentIsLive) {
           const hadControl = holdsControlLease(
             activityLeases,
             current.cellId,
@@ -1529,7 +1558,12 @@ export class RelayAssignmentStore {
         }
         // Live isolated cells verify epochs (4409); a post-roll process restart proves the old sockets gone.
         // Without either proof, the dead-cell path still requires fencing.
-        if (!strandedReassignment && !connectionHeadroomReassignment && !isolatedIncumbent) {
+        if (
+          !strandedReassignment &&
+          !drainedFrom &&
+          !connectionHeadroomReassignment &&
+          !isolatedIncumbent
+        ) {
           const fence = await this.deadCellFenceRequirement(
             transaction,
             identity,
@@ -1587,6 +1621,17 @@ export class RelayAssignmentStore {
             fleetPolled: deadReserveSource.verdict.fleetPolled,
             regionFailing: deadReserveSource.verdict.regionFailing,
             regionPolled: deadReserveSource.verdict.regionPolled
+          })
+        )
+      }
+      if (drainedFrom) {
+        events.push(
+          JSON.stringify({
+            event: 'orca_relay_sticky_replaced_off_draining_cell',
+            fromCellId: drainedFrom.cellId,
+            fromRegion: drainedFrom.region,
+            toCellId: target.cellId,
+            region: target.region
           })
         )
       }
@@ -1738,14 +1783,8 @@ export class RelayAssignmentStore {
       return null
     }
     const homeAdmissionState = row['home_admission_state']
-    return {
-      ...identity,
-      cellId: text(row, 'cell_id'),
-      cellUrl: text(row, 'cell_url'),
-      region: optionalRelayRegion(row, 'region') ?? RELAY_DEFAULT_REGION,
-      assignmentEpoch: integer(row, 'assignment_epoch'),
-      leaseExpiresAt: integer(row, 'lease_expires_at'),
-      ...(classify &&
+    const homeCellRollIsolated =
+      classify &&
       isCellAdmissionState(homeAdmissionState) &&
       // A migration owns this epoch; the sticky path keeps the pin, so it is not a drain return.
       integer(row, 'migration_leases') === 0 &&
@@ -1757,8 +1796,21 @@ export class RelayAssignmentStore {
         },
         now
       )
-        ? { homeCellRollIsolated: true }
-        : {})
+    // The open-migration probe runs only when the home's feed already says draining, so an
+    // ordinary reconnect pays nothing beyond the stamped-home EXISTS above.
+    const homeCellDraining =
+      classify &&
+      !homeCellRollIsolated &&
+      (await this.mayLeaveDrainingCell(this.database, identity, row, text(row, 'cell_id'), now))
+    return {
+      ...identity,
+      cellId: text(row, 'cell_id'),
+      cellUrl: text(row, 'cell_url'),
+      region: optionalRelayRegion(row, 'region') ?? RELAY_DEFAULT_REGION,
+      assignmentEpoch: integer(row, 'assignment_epoch'),
+      leaseExpiresAt: integer(row, 'lease_expires_at'),
+      ...(homeCellRollIsolated ? { homeCellRollIsolated: true } : {}),
+      ...(homeCellDraining ? { homeCellDraining: true } : {})
     }
   }
 
@@ -8308,9 +8360,12 @@ export class RelayAssignmentStore {
     // The database pool: a reserve-mode cell takes only the bookings it admits itself. Unknown
     // keeps the last set read (stale), not none: placement must not stop with a slow read.
     const reserveCells = (await this.reserveModeCells(database)) ?? this.reserveModeRead?.cells ?? new Set<string>()
+    const placedAt = this.now()
     const candidates = rows.filter((row) => {
       const cellId = text(row, 'cell_id')
       return (
+        // A draining cell is the emptiest, so least-loaded would pick it and the host bounces off.
+        !this.cellDraining?.(cellId, placedAt) &&
         // A reserve cell whose own feed says it admits through the database again (its dead-man
         // tripped, or a flip back finished) takes placements; the census sweeps still skip it.
         (!reserveCells.has(cellId) || this.reserveCellAdmitsDatabase(cellId)) &&
@@ -8590,6 +8645,33 @@ export class RelayAssignmentStore {
   }
 
   // Roll-isolated cells heartbeat ready but reject attaches with 4503, so cellIsLive misses retry loops. Require a roll stamp: migration-only also durably holds evacuation/Asia rollback/failed-wave/new-cell hosts that must stay pinned.
+  // The cell's own feed has said it is draining (sustained, so not a shutdown) and the host holds
+  // no migration: a migration owns both epochs, so moving its host off would leave the migration
+  // open against a row at a third epoch. Same guard as incumbentCellIsolatedForRoll and resolve.
+  private async mayLeaveDrainingCell(
+    database: RelayDatabase,
+    identity: AssignmentIdentity,
+    existing: SqlRow,
+    cellId: string,
+    now: number
+  ): Promise<boolean> {
+    if (!this.cellDraining?.(cellId, now)) {
+      return false
+    }
+    if (integer(existing, 'migration_leases') > 0) {
+      return false
+    }
+    const open = (
+      await database.query(
+        `SELECT COUNT(*) AS open FROM relay_assignment_migrations
+         WHERE user_id = ? AND relay_host_id = ?
+           AND completed_at IS NULL AND aborted_at IS NULL`,
+        [identity.userId, identity.relayHostId]
+      )
+    )[0]
+    return integer(open!, 'open') === 0
+  }
+
   private async incumbentCellIsolatedForRoll(
     database: RelayDatabase,
     identity: AssignmentIdentity,
