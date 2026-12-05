@@ -48,7 +48,7 @@ export function BotFeishuRulesFields({
         <p className="text-xs text-muted-foreground">
           {t(
             'bots.feishu.dmAllowlistHelp',
-            'The owner is always allowed. Add other open IDs that may direct-message this bot, one per line. Trusted members use the bot’s normal tools and permissions; owner-only actions remain limited to your DM.'
+            'The owner is always allowed. Add other open IDs that may direct-message this bot, one per line. Trusted members use the bot’s normal tools and permissions; owner-only actions remain limited to your DM. What they can do depends on the bot’s permission settings; with the defaults they can run commands, modify files, and use connected accounts.'
           )}
         </p>
       </div>
@@ -98,7 +98,7 @@ export function BotFeishuRulesFields({
             <p id="feishu-group-help" className="text-xs text-muted-foreground">
               {t(
                 'bots.feishu.groupHelp',
-                'Group access takes two steps: allow each group chat ID, then add the open IDs that may @mention the bot there. This sender list applies to every allowed group. An empty sender list means nobody is trusted in any allowed group. Trusted senders use the bot’s normal tools and permissions.'
+                'Group access takes two steps: allow each group chat ID, then add the open IDs that may @mention the bot there. This sender list applies to every allowed group. An empty sender list means nobody is trusted in any allowed group. Trusted senders use the bot’s normal tools and permissions. What they can do depends on the bot’s permission settings; with the defaults they can run commands, modify files, and use connected accounts. Trusted members in the same topic share its context.'
               )}
             </p>
             {groupChatIds.trim() && !groupSenders.trim() ? (
