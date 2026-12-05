@@ -6,6 +6,7 @@ import type { IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type * as ProfileStoragePaths from '../../orca-profiles/profile-storage-paths'
 
 const paths = vi.hoisted(() => ({ userData: '' }))
@@ -46,11 +47,12 @@ function register(creator: Partial<GlobalSettings>): Map<string, Handler> {
       return { status: 'created' }
     }
   } as unknown as OrcaAccountService
-  registerOrcaProfileActionHandlers(store, account, {}, {
-    handle: (channel: string, handler: Handler) => {
+  const registrar: IpcHandleRegistrar = {
+    handle: (channel, handler) => {
       handlers.set(channel, handler)
     }
-  } as Parameters<typeof registerOrcaProfileActionHandlers>[3])
+  }
+  registerOrcaProfileActionHandlers(store, account, {}, registrar)
   return handlers
 }
 

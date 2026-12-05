@@ -18,6 +18,10 @@ vi.mock('./AppRailMoreMenu', async (importActual) => ({
 import { AppRail } from './AppRail'
 
 beforeEach(() => {
+  // Focus recovery runs in a requestAnimationFrame; fake timers drive it without waiting on the clock.
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame']
+  })
   rail.capacity = Number.POSITIVE_INFINITY
   useAppStore.setState({
     settings: { ...getDefaultSettings('/home/test'), experimentalAppRail: true },
@@ -28,6 +32,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
@@ -45,7 +50,7 @@ const railItemCount = (): number => document.querySelectorAll('[data-app-rail-it
 
 async function settle(): Promise<void> {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await vi.advanceTimersByTimeAsync(50)
   })
 }
 
@@ -98,7 +103,12 @@ it('does not keep a focus sample from a list-state change that moved nothing on 
   expect(railItemCount()).toBe(itemsBefore)
 
   // Focus leaves the rail (e.g. a click into the page) ...
-  act(() => (document.activeElement as HTMLElement | null)?.blur())
+  act(() => {
+    const active = document.activeElement
+    if (active instanceof HTMLElement) {
+      active.blur()
+    }
+  })
   expect(document.activeElement).toBe(document.body)
   // ... and a later, unrelated fold must not pull it back onto the rail with that old sample.
   rail.capacity = 3
