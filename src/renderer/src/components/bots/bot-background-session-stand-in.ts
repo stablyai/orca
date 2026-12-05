@@ -4,13 +4,12 @@ import { ownBotHost } from '@/lib/bot-hosts'
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot,
-  ownerWindowKeyOfWorkspace,
-  splitWindowsElsewhere
+  ownerWindowKeyOfAgentSession,
+  ownerWindowKeyOfWorkspace
 } from '@/lib/workspace/ownership/window-ownership-client'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { isStructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentSessionStatusSnapshot } from '../../../../shared/agent-session/view/agent-session-status-snapshot-fold'
-import { structuredAgentSessionHostTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import {
   chatPaneKey,
   structuredAgentSessionTabId
@@ -79,7 +78,6 @@ export function botSessionStandIn(
   const homes = new Set<string>(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
   const groupHomes = groupHomesBySession(groups)
   const opened = new Map<string, Set<string>>()
-  const poppedOut = new Map<string, ReadonlySet<string>>()
   const singleMainWindow =
     ownership.windowKey === MAIN_WINDOW_KEY &&
     Object.keys(ownership.snapshot.ownerByWorkspace).length === 0
@@ -87,35 +85,53 @@ export function botSessionStandIn(
     singleMainWindow ||
     ownerWindowKeyOfWorkspace(targetWorkspaceId, executionHostId, ownership.snapshot) ===
       ownership.windowKey
+  let splitSessionsElsewhere: ReadonlySet<string> | null = null
+  const isDrawnInSplitWindowElsewhere = (sessionId: string): boolean => {
+    const splitByWorkspace = ownership.snapshot.splitByWorkspace
+    if (!splitByWorkspace) {
+      return false
+    }
+    if (splitSessionsElsewhere === null) {
+      const sessions = new Set<string>()
+      for (const entries of Object.values(splitByWorkspace)) {
+        for (const entry of entries) {
+          if (entry.windowKey === ownership.windowKey || !entry.agentSessionIds) {
+            continue
+          }
+          for (const id of entry.agentSessionIds) {
+            sessions.add(id)
+          }
+        }
+      }
+      splitSessionsElsewhere = sessions
+    }
+    return splitSessionsElsewhere.has(sessionId)
+  }
   return ({ sessionId, workspaceId, agent }) => {
     if (!homes.has(workspaceId) || !isStructuredAgentId(agent)) {
       return null
     }
-    const targetWorkspaceId = isBotGroupMemberSession(sessionId)
+    const isGroupMember = isBotGroupMemberSession(sessionId)
+    const targetWorkspaceId = isGroupMember
       ? (groupHomes.get(sessionId) ?? workspaceId)
       : workspaceId
     if (!ownsTarget(targetWorkspaceId)) {
       return null
     }
-    // A side chat popped out into a tab window is drawn there, not tabless here.
-    if (ownership.snapshot.splitByWorkspace) {
-      let splitTabs = poppedOut.get(workspaceId)
-      if (!splitTabs) {
-        const entries = splitWindowsElsewhere(
-          workspaceId,
-          executionHostId,
-          ownership.snapshot,
-          ownership.windowKey
-        )
-        splitTabs = new Set(entries.flatMap((entry) => entry.tabIds))
-        poppedOut.set(workspaceId, splitTabs)
-      }
-      if (
-        splitTabs.has(structuredAgentSessionTabId(sessionId)) ||
-        splitTabs.has(structuredAgentSessionHostTabId(sessionId))
-      ) {
-        return null
-      }
+    // A chat popped out into a tab window is owned and drawn there (resolved from main's claim model,
+    // regardless of tab-id shape such as reopened `agent-chat-tab-v1-<uuid>` tabs).
+    if (
+      ownership.snapshot.splitByWorkspace &&
+      (isDrawnInSplitWindowElsewhere(sessionId) ||
+        (!isGroupMember &&
+          ownerWindowKeyOfAgentSession(
+            workspaceId,
+            sessionId,
+            executionHostId,
+            ownership.snapshot
+          ) !== ownership.windowKey))
+    ) {
+      return null
     }
     let tabbed = opened.get(workspaceId)
     if (!tabbed) {

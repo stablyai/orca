@@ -57,6 +57,7 @@ function harness(
     ptyMoveFails?: boolean
     /** Commands after the three terminal tabs a, b and c. */
     more?: (model: WorkspaceLayoutModel) => Parameters<typeof build>[1]
+    isBotHomeTab?: WindowOwnershipPorts['catalog']['isBotHomeTab']
   } = {}
 ) {
   const context = testContext()
@@ -176,7 +177,8 @@ function harness(
       hasProject: () => true,
       findWorkspaceRow: () => ({ exists: true, isArchived: false }),
       getMainActiveWorkspace: () => ({ hostId: HOST, workspaceKey: WS }),
-      getMainActiveRepoId: () => REPO
+      getMainActiveRepoId: () => REPO,
+      ...(options.isBotHomeTab ? { isBotHomeTab: options.isBotHomeTab } : {})
     }
   }
   service = new WindowOwnershipService(ports)
@@ -692,5 +694,87 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     h.service.groups.noteLayoutCommitted()
     unsub()
     expect(stateChanges).toBe(1)
+  })
+
+  it('publishes agentSessionIds in splitByWorkspace for reopened agent-chat-tab-v1-* tab ids', async () => {
+    const h = harness({
+      more: () => [
+        {
+          type: 'openAgentSessionTab',
+          workspace: WS,
+          tabId: 'agent-chat-tab-v1-1234',
+          sessionId: 'side-reopened',
+          agent: 'codex'
+        }
+      ]
+    })
+    const [chatTabId] = h.extraTabIds
+    expect(chatTabId).toBe('agent-chat-tab-v1-1234')
+
+    const tabWindow = await h.popOut(chatTabId!)
+    expect(h.service.claimsSnapshot().splitByWorkspace?.[WS_ID]).toEqual([
+      {
+        windowKey: tabWindow,
+        tabIds: ['agent-chat-tab-v1-1234'],
+        agentSessionIds: ['side-reopened']
+      }
+    ])
+    h.assertInvariants()
+  })
+
+  it('refuses popping out a bot locked Home tab via claimTab, claimGroup, and moveTabs (B7)', async () => {
+    const h = harness({
+      more: () => [
+        {
+          type: 'openAgentSessionTab',
+          workspace: WS,
+          tabId: 'agent-chat-tab-v1-home',
+          sessionId: 'home-session',
+          agent: 'codex'
+        },
+        {
+          type: 'openAgentSessionTab',
+          workspace: WS,
+          tabId: 'agent-chat-tab-v1-side',
+          sessionId: 'side-session',
+          agent: 'codex'
+        }
+      ],
+      isBotHomeTab: (_hostId, _workspaceKey, tab) =>
+        tab.kind === 'agent-session' && tab.entityId === 'home-session'
+    })
+    const [homeTabId, sideTabId] = h.extraTabIds
+    const homeGroupId = h.groupOf(homeTabId!)
+
+    // Direct tab pop-out (e.g. CLI or window.claim tab) is refused.
+    expect(
+      await h.service.groups.claimTab(
+        { kind: 'tab', hostId: HOST, workspaceKey: WS, tabId: homeTabId! },
+        'new-window',
+        { cause: 'user' }
+      )
+    ).toEqual({ ok: false, code: 'invalid_target' })
+
+    // Whole-group pop-out containing Home is refused.
+    expect(
+      await h.service.groups.claimGroup(
+        { kind: 'group', hostId: HOST, workspaceKey: WS, groupId: homeGroupId },
+        'new-window',
+        { cause: 'user' }
+      )
+    ).toEqual({ ok: false, code: 'invalid_target' })
+
+    // A side chat still pops out cleanly, and moving Home into that tab window is refused.
+    const tabWindow = await h.popOut(sideTabId!)
+    expect(
+      await h.service.groups.moveTabs(
+        { hostId: HOST, workspaceKey: WS, tabIds: [homeTabId!], target: { windowKey: tabWindow } },
+        { cause: 'user' }
+      )
+    ).toEqual({ ok: false, code: 'invalid_target' })
+
+    expect(h.service.groups.ownerOfTab(WS_ID, homeTabId!)).toBe(MAIN_WINDOW_KEY)
+    expect(h.service.groups.ownerOfTab(WS_ID, sideTabId!)).toBe(tabWindow)
+    h.assertInvariants()
   })
 })

@@ -78,7 +78,9 @@ export function mergeWindowOwnershipPorts(
     ptys: overrides.ptys ?? base.ptys,
     layout: overrides.layout ?? base.layout,
     persistence: overrides.persistence ?? base.persistence,
-    catalog: overrides.catalog ?? base.catalog
+    catalog: overrides.catalog
+      ? { isBotHomeTab: base.catalog.isBotHomeTab, ...overrides.catalog }
+      : base.catalog
   }
 }
 export function normalizeMembershipInput(input: ProjectMembershipInput): {

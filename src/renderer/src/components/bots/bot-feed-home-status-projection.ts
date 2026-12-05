@@ -2,18 +2,11 @@
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { isStructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentSessionStatusSnapshot } from '../../../../shared/agent-session/view/agent-session-status-snapshot-fold'
-import { structuredAgentSessionAgentStatus } from '../../../../shared/agent-session/view/structured-agent-session-agent-status'
 import {
   chatPaneKey,
   structuredAgentSessionTabId
 } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { structuredAgentSessionDatedMainAgent } from '../../../../shared/agent-session/view/structured-agent-session-status-started-at'
-import { decodeAgentChildWorkViews } from '../../../../shared/agent-status/child-work/agent-status-child-work-view-wire'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import {
-  continueMainAgentStatus,
-  mainAgentTurnInterrupted
-} from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import { agentMainAgentVerdict } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import type { BotOthersWorkScope } from '../../../../shared/bots/bot-others-work'
@@ -21,72 +14,29 @@ import {
   applyAgentPaneActivityFlags,
   createAgentPaneActivityFlags,
   rankWorktreeStatus,
+  type AgentPaneActivityFlags,
   type WorktreeStatus
 } from '../../../../shared/worktree/row-display/worktree-status-rollup'
-
-const WORKTREE_STATUS_PRIORITY: readonly WorktreeStatus[] = [
-  'inactive',
-  'active',
-  'done',
-  'interrupted',
-  'unconfirmed',
-  'monitoring',
-  'working',
-  'failed',
-  'permission'
-]
+import { projectStructuredSessionSummaryFields } from '../native-chat/session/status/structured-agent-session-status-projection'
 
 export const EMPTY_FEED_AGENT_STATUS_ENTRIES: readonly AgentStatusEntry[] = Object.freeze([])
 
-/** Higher-priority status between two rollups, following `rankWorktreeStatus`'s precedence. */
-export function higherPriorityWorktreeStatus(
-  left: WorktreeStatus,
-  right: WorktreeStatus
-): WorktreeStatus {
-  return WORKTREE_STATUS_PRIORITY.indexOf(right) > WORKTREE_STATUS_PRIORITY.indexOf(left)
-    ? right
-    : left
-}
-
 /** Project one host session summary into the status entry shape sidebar readers expect. */
 export function agentStatusEntryFromSessionSummary(
-  summary: AgentSessionStatusSummary
+  summary: AgentSessionStatusSummary,
+  observation: 'live' | 'unverifiable' = 'live'
 ): AgentStatusEntry {
-  const opened = !summary.status
-  const children = decodeAgentChildWorkViews(summary.children)
-  const agentStatus = structuredAgentSessionAgentStatus({
-    status: summary.status ?? 'idle',
-    childWork: children ?? summary.backgroundTasks,
-    turnOutcome: summary.turnOutcome,
-    ...(summary.stopping ? { stopping: summary.stopping } : {}),
-    ...(summary.awaitsAnswer ? { awaitsAnswer: summary.awaitsAnswer } : {}),
-    ...(summary.attentionAsksOnlyQuestions
-      ? { attentionAsksOnlyQuestions: summary.attentionAsksOnlyQuestions }
-      : {})
-  })
-  const mainAgent = continueMainAgentStatus(
-    undefined,
-    structuredAgentSessionDatedMainAgent(agentStatus.mainAgent, summary),
-    summary.updatedAt
-  )
+  const fields = projectStructuredSessionSummaryFields(summary, summary.agent, observation)
   return {
+    ...fields,
     paneKey: chatPaneKey(summary.sessionId),
     tabId: structuredAgentSessionTabId(summary.sessionId),
     worktreeId: summary.workspaceId,
-    state: agentStatus.state,
-    ...(agentStatus.workingMode ? { workingMode: agentStatus.workingMode } : {}),
-    mainAgent,
-    interrupted: mainAgentTurnInterrupted(mainAgent),
-    prompt: summary.latestPrompt,
-    agentType: summary.agent,
     terminalTitle: '',
     updatedAt: summary.updatedAt,
     stateStartedAt: summary.updatedAt,
     stateHistory: [],
-    structuredHostOwned: true,
-    ...(opened ? { sessionBoundary: true } : {}),
-    ...(summary.lastAssistantMessage ? { lastAssistantMessage: summary.lastAssistantMessage } : {}),
-    ...(children ? { children } : {})
+    ...(summary.hostExecutionOwned ? { structuredHostOwned: true as const } : {})
   }
 }
 
@@ -107,6 +57,35 @@ export function botHomeFeedAgentStatusEntries(
     entries.push(agentStatusEntryFromSessionSummary(summary))
   }
   return entries.length > 0 ? entries : EMPTY_FEED_AGENT_STATUS_ENTRIES
+}
+
+/** Collect `rankWorktreeStatus` flags for `entries` (skipping empty session boundaries). */
+export function feedAgentPaneActivityFlags(
+  entries: readonly AgentStatusEntry[]
+): AgentPaneActivityFlags {
+  const flags = createAgentPaneActivityFlags()
+  for (const entry of entries) {
+    if (!entry.sessionBoundary) {
+      applyAgentPaneActivityFlags(flags, entry)
+    }
+  }
+  return flags
+}
+
+export function sameAgentPaneActivityFlags(
+  left: AgentPaneActivityFlags | undefined,
+  right: AgentPaneActivityFlags
+): boolean {
+  return (
+    left !== undefined &&
+    left.hasPermission === right.hasPermission &&
+    left.hasLiveWorking === right.hasLiveWorking &&
+    left.hasLiveMonitoring === right.hasLiveMonitoring &&
+    left.hasFailed === right.hasFailed &&
+    left.hasInterrupted === right.hasInterrupted &&
+    left.hasUnconfirmed === right.hasUnconfirmed &&
+    left.hasLiveDone === right.hasLiveDone
+  )
 }
 
 /** Rank a popped-out bot home's status from local rows plus live session-status feed rows. */

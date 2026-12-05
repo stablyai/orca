@@ -26,9 +26,13 @@ export function planBotsRevealTarget(
 } {
   const matched = entries.find((candidate) => candidate.id === target.entryKey)
   const homeId = matched?.home.id ?? null
-  const homeOwned =
-    homeId !== null &&
-    isWorkspaceOwnedByThisWindow(folderWorkspaceKey(homeId), matched?.home.executionHostId)
+  // When the entry isn't in `entries` yet (not loaded or filtered), preserve single-window reveal.
+  const homeOwned = matched
+    ? isWorkspaceOwnedByThisWindow(
+        folderWorkspaceKey(matched.home.id),
+        matched.home.executionHostId
+      )
+    : true
   const scoped = homeOwned ? target : { ...target, chatId: undefined, worker: undefined }
   const wanted = wantedDepth(scoped)
   const toUnfold = new Set<string>([BOTS_GROUP_KEY])

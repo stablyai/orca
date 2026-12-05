@@ -12,6 +12,7 @@ import {
 import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
 import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
 import {
+  ownerWindowKeyOfAgentSession as resolveAgentSessionOwnerKey,
   ownerWindowKeyOfProject as resolveProjectOwnerKey,
   ownerWindowKeyOfTab as resolveTabOwnerKey,
   ownerWindowKeyOfWorkspace as resolveWorkspaceOwnerKey,
@@ -227,6 +228,15 @@ export function ownerWindowKeyOfTab(
   snapshot: WindowOwnershipSnapshot = currentSnapshot
 ): string {
   return resolveTabOwnerKey(workspaceKey, tabId, executionHostId, snapshot)
+}
+
+export function ownerWindowKeyOfAgentSession(
+  workspaceKey: string,
+  sessionId: string,
+  executionHostId?: ExecutionHostId | null,
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): string {
+  return resolveAgentSessionOwnerKey(workspaceKey, sessionId, executionHostId, snapshot)
 }
 
 export function isTabOwnedByThisWindow(

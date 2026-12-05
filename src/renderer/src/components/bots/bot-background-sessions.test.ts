@@ -102,7 +102,7 @@ describe('botSessionStandIn single-owner fence (K4)', () => {
     const sessions = new Map<string, AgentSessionStatusSummary>([
       ['home-chat', makeSummary('home-chat', BOT_A_HOME)],
       ['side-chat', makeSummary('side-chat', BOT_A_HOME)],
-      ['slack-thread', makeSummary('slack-thread', BOT_A_HOME)],
+      ['side-thread', makeSummary('side-thread', BOT_A_HOME)],
       ['bot-b-thread', makeSummary('bot-b-thread', BOT_B_HOME)]
     ])
     const snapshot = botAInWindow2Snapshot()
@@ -119,7 +119,7 @@ describe('botSessionStandIn single-owner fence (K4)', () => {
     )
     expect(standInInMain(sessions.get('home-chat')!)).toBeNull()
     expect(standInInMain(sessions.get('side-chat')!)).toBeNull()
-    expect(standInInMain(sessions.get('slack-thread')!)).toBeNull()
+    expect(standInInMain(sessions.get('side-thread')!)).toBeNull()
     expect(standInInMain(sessions.get('bot-b-thread')!)).toBe(BOT_B_HOME)
 
     const mainTabs = botBackgroundSessionTabs(
@@ -153,27 +153,54 @@ describe('botSessionStandIn single-owner fence (K4)', () => {
     })
     expect(window2StandIns.map((tab) => [tab.entityId, tab.worktreeId])).toEqual([
       ['side-chat', BOT_A_HOME],
-      ['slack-thread', BOT_A_HOME]
+      ['side-thread', BOT_A_HOME]
     ])
   })
 
-  it('skips a side chat popped out into a tab window so the home owner does not duplicate it', () => {
+  it('skips a side chat popped out into a tab window (including reopened agent-chat-tab-v1-* ids)', () => {
     const sessions = new Map<string, AgentSessionStatusSummary>([
+      ['side-reopened', makeSummary('side-reopened', BOT_A_HOME)],
       ['side-canonical', makeSummary('side-canonical', BOT_A_HOME)],
       ['side-host-id', makeSummary('side-host-id', BOT_A_HOME)],
+      ['side-other-ws', makeSummary('side-other-ws', BOT_A_HOME)],
       ['tabless-thread', makeSummary('tabless-thread', BOT_A_HOME)]
     ])
     const snapshot = botAInWindow2Snapshot({
       [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, BOT_A_HOME)]: [
         {
           windowKey: TAB_WINDOW,
+          tabIds: ['agent-chat-tab-v1-1234'],
+          agentSessionIds: ['side-reopened']
+        },
+        {
+          windowKey: 'tab-4',
           tabIds: [
             structuredAgentSessionTabId('side-canonical'),
             structuredAgentSessionHostTabId('side-host-id')
           ]
         }
+      ],
+      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, BOT_B_HOME)]: [
+        {
+          windowKey: 'tab-5',
+          tabIds: ['agent-chat-tab-v1-9999'],
+          agentSessionIds: ['side-other-ws']
+        }
       ]
     })
+
+    const standIn = botSessionStandIn(
+      [botA],
+      [],
+      {},
+      {
+        snapshot,
+        windowKey: BOT_WINDOW
+      }
+    )
+    expect(standIn(sessions.get('side-reopened')!)).toBeNull()
+    expect(standIn(sessions.get('side-other-ws')!)).toBeNull()
+    expect(standIn(sessions.get('tabless-thread')!)).toBe(BOT_A_HOME)
 
     const ownerStandIns = botBackgroundSessionTabs(
       [botA],

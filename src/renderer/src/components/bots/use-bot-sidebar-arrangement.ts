@@ -9,7 +9,7 @@ import {
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
 import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
-import { higherPriorityWorktreeStatus, useUnownedBotHomeFeedStatuses } from './bot-feed-home-status'
+import { useUnownedBotHomeFeedActivityFlags } from './bot-feed-home-status'
 import { useBotWorkerWorkspaceStatuses } from './use-bot-worker-statuses'
 import { useBotsStatusWorkers } from '@/lib/bot-own-work'
 import type { BotRef } from '@/lib/bot-hosts'
@@ -19,7 +19,10 @@ import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-worksp
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../shared/worktree/types'
-import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
+import {
+  rankWorktreeStatus,
+  type WorktreeStatus
+} from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import { botStatusNeedsAttention } from '../../../../shared/bots/bot-collapsed-preview'
 import {
   arrangeBotSidebarEntries,
@@ -70,23 +73,23 @@ export function useBotHomeWorkers(
   )
   const own = useWorktreeActivityStatuses(homeIds)
   const ownershipSnapshot = useWindowOwnershipSnapshot()
-  const feedOwn = useUnownedBotHomeFeedStatuses(homes, ownershipSnapshot)
+  const feedFlags = useUnownedBotHomeFeedActivityFlags(homes, ownershipSnapshot)
   const workerStatuses = useBotWorkerWorkspaceStatuses(workerIds)
   return useMemo(
     () =>
       homes.map(({ home }, index) => {
         const homeKey = folderWorkspaceKey(home.id)
         const localStatus = own.get(homeKey) ?? 'inactive'
-        const feedStatus = feedOwn.get(homeKey)
+        const flags = feedFlags.get(homeKey)
         return {
-          own: feedStatus ? higherPriorityWorktreeStatus(localStatus, feedStatus) : localStatus,
+          own: flags ? rankWorktreeStatus(localStatus, flags) : localStatus,
           workers: statusWorkersByHome[index]!,
           workerStatuses: statusWorkersByHome[index]!.map(
             (worker) => workerStatuses.get(worker.id) ?? 'inactive'
           )
         }
       }),
-    [homes, statusWorkersByHome, own, feedOwn, workerStatuses]
+    [homes, statusWorkersByHome, own, feedFlags, workerStatuses]
   )
 }
 

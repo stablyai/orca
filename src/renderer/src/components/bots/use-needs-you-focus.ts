@@ -106,10 +106,7 @@ export function useNeedsYouFocus(): NeedsYouFocus {
       }
       leaveTimer.current = setTimeout(() => {
         leaveTimer.current = null
-        if (
-          (typeof document !== 'undefined' && !document.hasFocus()) ||
-          !cardRef.current?.contains(document.activeElement)
-        ) {
+        if (!cardRef.current?.contains(document.activeElement)) {
           forget()
         }
       }, 0)
@@ -224,15 +221,7 @@ function settle(
   before: readonly string[]
 ): void {
   const held = last.current
-  if (!held) {
-    return
-  }
-  // Never move DOM focus inside an unfocused background window while another window is active.
-  if (typeof document !== 'undefined' && !document.hasFocus()) {
-    forget()
-    return
-  }
-  if (!restore(cardRef.current, held, before)) {
+  if (held && !restore(cardRef.current, held, before)) {
     forget()
     fallback?.current?.focus({ preventScroll: true })
   }
