@@ -13,6 +13,7 @@ import {
 } from '../../../drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '../../../drafts/native-chat-draft-scope'
 import type { NativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-storage'
+import { structuredAgentSessionSendSteers } from '../../../queue/structured-agent-session-queue-request'
 
 export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
@@ -49,13 +50,15 @@ export function useNativeChatHarnessSwitch(args: {
   target: RuntimeClientTarget
   activeAgent: string
   pendingSwitch: AgentSessionPendingProviderSwitchSummary | null
-  fence: number | null
   worktreeId?: string
   transportEnabled: boolean
-  nextSendSteers?: boolean
+  /** The chat's send state: a send that steers the running turn leaves the pick for a later one. */
+  controller?: { hostRunsTurn: boolean; sendsQueue: boolean }
   onSwitched?: () => void
 }): NativeChatHarnessSwitchControl | null {
-  const { sessionId, target, activeAgent, worktreeId, transportEnabled, nextSendSteers } = args
+  const { sessionId, target, activeAgent, worktreeId, transportEnabled, controller } = args
+  const nextSendSteers =
+    controller && structuredAgentSessionSendSteers(controller.hostRunsTurn, controller.sendsQueue)
   // Pass requireCurrentContact=true so closed remote chats read existing host status with 0 probes.
   const remoteSupported =
     useStructuredAgentSessionHostCapabilityState(
