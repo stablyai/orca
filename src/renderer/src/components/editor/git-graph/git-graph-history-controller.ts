@@ -29,7 +29,6 @@ export class GitGraphHistoryController {
   }
   readonly view = createStore<GitGraphHistoryView>(() => ({ loading: false }))
   scrollOffset = 0
-  graphWidth = 132
   private scope: ReturnType<typeof gitGraphScope>
   private filter: GitHistoryRefs
   executionHostId: ExecutionHostId | undefined
