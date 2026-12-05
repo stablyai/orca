@@ -492,6 +492,23 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     )
     expect(await readFile(path.join(repo, 'info-lfs.info'), 'utf8')).toBe('info-rule-lfs\n')
     expect(await pathExists(path.join(repo, 'ordinary.txt'))).toBe(false)
+
+    // Root `[attr]live-lfs filter=lfs` macro combined with an ignored nested `macro-sub/.gitattributes` applying `*.mbin live-lfs`
+    await writeFile(path.join(repo, '.gitattributes'), '[attr]live-lfs filter=lfs\n', 'utf8')
+    await writeFile(path.join(repo, '.gitignore'), 'macro-sub/\n', 'utf8')
+    await mkdir(path.join(repo, 'macro-sub'), { recursive: true })
+    await writeFile(path.join(repo, 'macro-sub', '.gitattributes'), '*.mbin live-lfs\n', 'utf8')
+    await writeFile(path.join(repo, 'macro-sub', 'asset.mbin'), 'macro-nested-lfs\n', 'utf8')
+    await writeFile(path.join(repo, 'macro-sub', 'drop.txt'), 'macro-drop\n', 'utf8')
+
+    const macroBackup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23280-macro')
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup: macroBackup })).toBe(true)
+    await macroBackup.cleanup()
+
+    expect(await readFile(path.join(repo, 'macro-sub', 'asset.mbin'), 'utf8')).toBe(
+      'macro-nested-lfs\n'
+    )
+    expect(await pathExists(path.join(repo, 'macro-sub', 'drop.txt'))).toBe(false)
     expect(await readFile(filterLogPath, 'utf8')).toBe('')
   })
 
@@ -570,8 +587,8 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
       const ref = 'refs/orca/checkpoints/sta23280/case-variant'
       await captureGitCheckpoint({ cwd: repo }, ref)
 
-      await writeFile(path.join(repo, '.gitattributes'), '*.bin filter=lfs\n', 'utf8')
-      await writeFile(path.join(repo, '.GitAttributes'), '', 'utf8')
+      await writeFile(path.join(repo, '.gitattributes'), '* filter=lfs\n', 'utf8')
+      await writeFile(path.join(repo, '.GitAttributes'), 'lfs-payload-named-case-variant\n', 'utf8')
       await writeFile(path.join(repo, '.gitignore'), 'hidden.bin\n', 'utf8')
       await writeFile(path.join(repo, 'hidden.bin'), 'keep-case-sensitive\n', 'utf8')
 
@@ -580,7 +597,10 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
       await backup.cleanup()
 
       expect(await readFile(path.join(repo, 'hidden.bin'), 'utf8')).toBe('keep-case-sensitive\n')
-      expect(await pathExists(path.join(repo, '.GitAttributes'))).toBe(false)
+      // On case-sensitive Linux, `.GitAttributes` is an ordinary file matched by `* filter=lfs` and must be preserved.
+      expect(await readFile(path.join(repo, '.GitAttributes'), 'utf8')).toBe(
+        'lfs-payload-named-case-variant\n'
+      )
     }
   )
 

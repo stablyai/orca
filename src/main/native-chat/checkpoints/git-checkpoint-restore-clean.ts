@@ -2,8 +2,11 @@ import { rm } from 'node:fs/promises'
 import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
 import { assertParentContainedInRoot } from './git-checkpoint-file-identity'
 import { discoverCleanTargetsPreservingLfs } from './git-checkpoint-clean-discovery'
-import { isGitAttributesPath } from './git-checkpoint-lfs-filters'
-import type { LiveGitAttributesTracker } from './git-checkpoint-live-attributes'
+import { isCaseVariantGitAttributesPath } from './git-checkpoint-lfs-filters'
+import {
+  isEffectiveGitAttributesPath,
+  type LiveGitAttributesTracker
+} from './git-checkpoint-live-attributes'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
 import type { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 import { preflightWslCleanPaths } from './git-checkpoint-restore-preflight'
@@ -11,6 +14,7 @@ import { preflightWslCleanPaths } from './git-checkpoint-restore-preflight'
 /** Preflight WSL clean paths and seed live LFS/attribute protections before tracked restore mutates `.gitattributes`. */
 export async function preflightCleanAndSeedLiveLfs(input: {
   target: CheckpointGitTarget
+  topLevel: string
   longPaths: readonly string[]
   env: NodeJS.ProcessEnv
   wslDistro: string | undefined
@@ -21,7 +25,15 @@ export async function preflightCleanAndSeedLiveLfs(input: {
   protectedLfsPaths: Set<string>
   liveAttrsTracker: LiveGitAttributesTracker
 }): Promise<void> {
-  const trackedAttrPaths = input.allRestorePaths.filter(isGitAttributesPath)
+  const trackedAttrPaths: string[] = []
+  for (const relPath of input.allRestorePaths) {
+    if (
+      isCaseVariantGitAttributesPath(relPath) &&
+      (await isEffectiveGitAttributesPath(input.topLevel, relPath, input.wslDistro))
+    ) {
+      trackedAttrPaths.push(relPath)
+    }
+  }
   let preRestoreAttrPaths: string[] = []
   if (input.wslDistro && (input.hasBackup || input.lfsFilters.length > 0)) {
     preRestoreAttrPaths = await preflightWslCleanPaths(

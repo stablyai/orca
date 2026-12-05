@@ -176,6 +176,7 @@ export async function restoreGitCheckpoint(
       })
       await preflightCleanAndSeedLiveLfs({
         target,
+        topLevel,
         longPaths,
         env: scratchEnv,
         wslDistro,

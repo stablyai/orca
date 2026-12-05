@@ -6,7 +6,11 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { assertParentContainedInRoot } from './git-checkpoint-file-identity'
-import { disableLfsFilterConfigArgs, isGitAttributesPath } from './git-checkpoint-lfs-filters'
+import {
+  disableLfsFilterConfigArgs,
+  isCaseVariantGitAttributesPath,
+  isGitAttributesPath
+} from './git-checkpoint-lfs-filters'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
 
 function ancestorGitAttributesPaths(cwdPrefix: string): string[] {
@@ -46,6 +50,33 @@ async function statIfPresent(hostPath: string) {
     }
     throw error
   }
+}
+
+/** True for `.gitattributes`, or a case-variant (e.g. `.GitAttributes`) only when both names share the same inode on a case-insensitive filesystem. */
+export async function isEffectiveGitAttributesPath(
+  baseDir: string,
+  relPath: string,
+  wslDistro: string | undefined
+): Promise<boolean> {
+  if (isGitAttributesPath(relPath)) {
+    return true
+  }
+  if (!isCaseVariantGitAttributesPath(relPath)) {
+    return false
+  }
+  const indexPath = canonicalGitAttributesIndexPath(relPath)
+  const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
+  const canonicalResolved = resolveContainedHostTarget(baseDir, indexPath, wslDistro)
+  if (!resolved || !canonicalResolved) {
+    return false
+  }
+  const [info, canonicalInfo] = await Promise.all([
+    statIfPresent(resolved.hostPath),
+    statIfPresent(canonicalResolved.hostPath)
+  ])
+  return Boolean(
+    info && canonicalInfo && info.dev === canonicalInfo.dev && info.ino === canonicalInfo.ino
+  )
 }
 
 export type LiveGitAttributesTracker = {
@@ -141,7 +172,7 @@ export function createLiveGitAttributesTracker(input: {
       : [...ancestorGitAttributesPaths(input.cwdPrefix), ...attrPathsFromTop]
     const pending: string[] = []
     for (const relPath of candidates) {
-      if (!isGitAttributesPath(relPath) || synced.has(relPath)) {
+      if (!isCaseVariantGitAttributesPath(relPath) || synced.has(relPath)) {
         continue
       }
       synced.add(relPath)

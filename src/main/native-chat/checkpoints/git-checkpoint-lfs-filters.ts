@@ -4,6 +4,10 @@ const LFS_COMMAND_PATTERN = /\bgit[\s-]+lfs\b/i
 const DEFAULT_CHUNK_MAX_BYTES = 16 * 1024
 
 export function isGitAttributesPath(relPath: string): boolean {
+  return relPath === '.gitattributes' || relPath.endsWith('/.gitattributes')
+}
+
+export function isCaseVariantGitAttributesPath(relPath: string): boolean {
   const lower = relPath.toLowerCase()
   return lower === '.gitattributes' || lower.endsWith('/.gitattributes')
 }

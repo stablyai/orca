@@ -1,12 +1,16 @@
 import { lstat } from 'node:fs/promises'
 import { decodeGitCQuotedPath } from '../../../shared/git/paths/git-cquoted-path'
+import { selectCleanDirectoryTargets } from './git-checkpoint-clean-selection'
 import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
 import {
   chunkPathspecs,
-  isGitAttributesPath,
+  isCaseVariantGitAttributesPath,
   listLfsFilteredPaths
 } from './git-checkpoint-lfs-filters'
+import { isEffectiveGitAttributesPath } from './git-checkpoint-live-attributes'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
+
+export { selectCleanDirectoryTargets } from './git-checkpoint-clean-selection'
 
 const LIST_MAX_BUFFER = 16 * 1024 * 1024
 
@@ -95,60 +99,33 @@ async function listUntrackedFilesInDirectories(
   return dirFiles
 }
 
-/** Split untracked directory candidates into whole removable dirs and individual non-protected files inside mixed LFS dirs in linear time. */
-export function selectCleanDirectoryTargets(
-  dirCandidates: readonly string[],
-  dirFiles: readonly string[],
-  protectedFiles: ReadonlySet<string>
-): { wholeDirs: string[]; mixedFiles: string[] } {
-  if (protectedFiles.size === 0) {
-    return { wholeDirs: [...dirCandidates], mixedFiles: [] }
-  }
-  const protectedAncestorDirs = new Set<string>()
-  for (const file of protectedFiles) {
+function collectNestedGitAttributesPaths(paths: readonly string[]): string[] {
+  const dirs = new Set<string>()
+  for (const file of paths) {
     let slash = file.indexOf('/')
     while (slash !== -1) {
-      protectedAncestorDirs.add(file.slice(0, slash + 1))
+      dirs.add(`${file.slice(0, slash + 1)}.gitattributes`)
       slash = file.indexOf('/', slash + 1)
     }
   }
-  const wholeDirs: string[] = []
-  const mixedDirs = new Set<string>()
-  let coversRoot = false
-  for (const dir of dirCandidates) {
-    const trimmed = dir.replace(/^(?:\.\/)+/, '').replace(/\/+$/, '')
-    if (!trimmed || trimmed === '.') {
-      coversRoot = true
-      continue
-    }
-    const normalizedDir = `${trimmed}/`
-    if (protectedAncestorDirs.has(normalizedDir)) {
-      mixedDirs.add(normalizedDir)
-    } else {
-      wholeDirs.push(dir)
-    }
-  }
-  const mixedFiles: string[] = []
-  if (coversRoot || mixedDirs.size > 0) {
-    for (const file of dirFiles) {
-      if (protectedFiles.has(file)) {
-        continue
-      }
-      if (coversRoot) {
-        mixedFiles.push(file)
-        continue
-      }
-      let slash = file.indexOf('/')
-      while (slash !== -1) {
-        if (mixedDirs.has(file.slice(0, slash + 1))) {
-          mixedFiles.push(file)
-          break
-        }
-        slash = file.indexOf('/', slash + 1)
-      }
+  return [...dirs]
+}
+
+async function collectEffectiveAttrPaths(
+  cwd: string,
+  paths: readonly string[],
+  wslDistro: string | undefined
+): Promise<Set<string>> {
+  const effective = new Set<string>()
+  for (const file of paths) {
+    if (
+      isCaseVariantGitAttributesPath(file) &&
+      (await isEffectiveGitAttributesPath(cwd, file, wslDistro))
+    ) {
+      effective.add(file)
     }
   }
-  return { wholeDirs: coversRoot ? [] : wholeDirs, mixedFiles }
+  return effective
 }
 
 async function listProtectedLfsPaths(
@@ -156,10 +133,19 @@ async function listProtectedLfsPaths(
   paths: readonly string[],
   lfsFilters: readonly string[],
   env: NodeJS.ProcessEnv,
-  liveAttrsEnv?: NodeJS.ProcessEnv
+  effectiveAttrPaths: ReadonlySet<string>,
+  liveAttrsEnv?: NodeJS.ProcessEnv,
+  syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
 ): Promise<Set<string>> {
   if (paths.length === 0 || lfsFilters.length === 0) {
     return new Set()
+  }
+  if (liveAttrsEnv && syncLiveAttributes) {
+    // Sync any ancestor `.gitattributes` (including ignored nested rule files) so live root macros combine with nested rules.
+    const nestedAttrs = collectNestedGitAttributesPaths(paths)
+    if (nestedAttrs.length > 0) {
+      await syncLiveAttributes(nestedAttrs)
+    }
   }
   const [worktreeLfs, liveLfs] = await Promise.all([
     listLfsFilteredPaths(target, paths, lfsFilters, { env }),
@@ -169,12 +155,12 @@ async function listProtectedLfsPaths(
   ])
   const combined = new Set<string>()
   for (const file of worktreeLfs) {
-    if (!isGitAttributesPath(file)) {
+    if (!effectiveAttrPaths.has(file)) {
       combined.add(file)
     }
   }
   for (const file of liveLfs) {
-    if (!isGitAttributesPath(file)) {
+    if (!effectiveAttrPaths.has(file)) {
       combined.add(file)
     }
   }
@@ -190,14 +176,25 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   lfsFilters: readonly string[]
   protectedLfsPaths?: Set<string>
   liveAttrsEnv?: NodeJS.ProcessEnv
+  syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   validateHostPaths?: boolean
 }): Promise<{ targets: string[]; skippedLfs: boolean; attrPaths: string[] }> {
-  const candidates = await listCleanDryRunCandidates(
+  let candidates = await listCleanDryRunCandidates(
     input.target,
     input.longPaths,
     input.env,
     input.wslDistro
   )
+  if (candidates.includes('./')) {
+    // Expand root marker (e.g. Git 2.25 in wholly untracked subdirs) into contained files before host-path validation.
+    const expanded = await listUntrackedFilesInDirectories(
+      input.target,
+      input.longPaths,
+      input.env,
+      ['.']
+    )
+    candidates = [...new Set(expanded)]
+  }
   const shouldValidate = input.validateHostPaths !== false
   if (shouldValidate) {
     for (const candidate of candidates) {
@@ -222,15 +219,22 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   const targets: string[] = []
   const attrPaths: string[] = []
   let skippedLfs = false
+  const fileAttrs = await collectEffectiveAttrPaths(
+    input.target.cwd,
+    fileCandidates,
+    input.wslDistro
+  )
   const lfsFiles = await listProtectedLfsPaths(
     input.target,
     fileCandidates,
     input.lfsFilters,
     input.env,
-    input.liveAttrsEnv
+    fileAttrs,
+    input.liveAttrsEnv,
+    input.syncLiveAttributes
   )
   for (const file of fileCandidates) {
-    if (isGitAttributesPath(file)) {
+    if (fileAttrs.has(file)) {
       attrPaths.push(file)
       targets.push(file)
     } else if (lfsFiles.has(file) || protectedLfs?.has(file)) {
@@ -247,22 +251,23 @@ export async function discoverCleanTargetsPreservingLfs(input: {
       input.env,
       dirCandidates
     )
-    for (const file of dirFiles) {
-      if (isGitAttributesPath(file)) {
-        attrPaths.push(file)
-      }
+    const dirAttrs = await collectEffectiveAttrPaths(input.target.cwd, dirFiles, input.wslDistro)
+    for (const file of dirAttrs) {
+      attrPaths.push(file)
     }
     const lfsInDirs = await listProtectedLfsPaths(
       input.target,
       dirFiles,
       input.lfsFilters,
       input.env,
-      input.liveAttrsEnv
+      dirAttrs,
+      input.liveAttrsEnv,
+      input.syncLiveAttributes
     )
     const allProtectedInDirs = new Set(lfsInDirs)
     if (protectedLfs) {
       for (const file of dirFiles) {
-        if (!isGitAttributesPath(file) && protectedLfs.has(file)) {
+        if (!dirAttrs.has(file) && protectedLfs.has(file)) {
           allProtectedInDirs.add(file)
         }
       }
