@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { BotAgent } from '../../../../shared/bot-types'
+import type { BotLaunch } from '../../../../shared/bots/bot-launch'
 import type { BotAgentChatDefault, BotAgentSetup } from './BotAgentLaunchPicker'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -77,7 +78,9 @@ export function useBotAgentSetup(
   keptPermission?: AgentChatPermissionMode,
   /** The agents this computer runs as it is now: an `initialAgent` it would only install first
    *  isn't picked at first (the owner can still pick it). */
-  runnable?: readonly BotAgent[]
+  runnable?: readonly BotAgent[],
+  /** Proposed model/options for `initialAgent`; dropped whenever another agent is picked or swapped in. */
+  initialLaunch?: BotLaunch
 ) {
   // `chat-default`: the owner chose Chat default, so it follows each computer's default agent.
   const [picked, setPicked] = useState<
@@ -93,13 +96,16 @@ export function useBotAgentSetup(
       (choices.includes(initialAgent) && (!runnable || runnable.includes(initialAgent))))
       ? initialAgent
       : undefined
-  const own =
+  const own: BotAgentSetup =
     picked === 'chat-default'
       ? { agent: chatDefaultAgent }
       : picked?.hostId === hostId
         ? picked.setup
-        : { agent: initialHere ?? chatDefaultAgent }
-  const followed = choices.includes(own.agent) ? own : { agent: fallback ?? own.agent }
+        : initialHere
+          ? { agent: initialHere, ...(initialLaunch ? { launch: initialLaunch } : {}) }
+          : { agent: chatDefaultAgent }
+  const followed =
+    choices.length === 0 || choices.includes(own.agent) ? own : { agent: fallback ?? own.agent }
   // Until the owner picks, `initialAgent` on this computer: kept, or swapped for its own as it lacks it.
   const initial =
     ownPick || !initialAgent || !runnable || choices.length === 0

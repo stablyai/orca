@@ -171,6 +171,7 @@ function NewBotForm(props: NewBotSheetProps) {
                       templateNameShown: template
                         ? botTemplateWord(template, 'name', t)
                         : undefined,
+                      ...(seed?.agent ? { proposalAgent: seed.agent } : {}),
                       ...(seed?.fromOffer ? { fromOffer: seed.fromOffer } : {})
                     })
                   : { name: trimmed, agent }),

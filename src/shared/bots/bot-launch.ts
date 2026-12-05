@@ -5,6 +5,13 @@ import { OptionKey } from '../rpc-contract/agent-launch/agent-launch-settings-pa
 import { parseStructuredLaunchSeedOptions } from '../native-chat/input/session-options/native-chat-session-option-defaults'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../agent-launch/permissions/agent-chat-permission-mode'
 import { encodeStructuredAgentSessionOptionValue } from '../agent-session/options/selection/structured-agent-session-option-codec'
+import {
+  findCatalogModel,
+  findCatalogOption,
+  getAgentSessionOptionLaunchCatalog
+} from '../agent-session/options/agent-session-option-catalog'
+import { piModelOptionIdRefusal } from '../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
+import type { BotAgent } from './bot-record-schemas'
 
 const ChoiceValue = lazyZodSchema(() =>
   z
@@ -108,4 +115,67 @@ export function botLaunchWithPicks(
   }
   const next = botLaunchFromChoices({ ...(model ? { model } : {}), options })
   return next && BotLaunchSchema.safeParse(next).success ? next : launch
+}
+
+/** Validates a bot offer's launch choice (model and optional effort) against the schema and, when
+ *  known, the target agent's launch catalog. Returns a clear refusal message, or undefined if valid. */
+export function botOfferLaunchRefusal(launch: BotLaunch, agent?: BotAgent): string | undefined {
+  if (!BotLaunchSchema.safeParse(launch).success) {
+    return 'Invalid launch choice.'
+  }
+  const extraOptions = Object.keys(launch.options ?? {}).filter((key) => key !== 'effort')
+  if (extraOptions.length > 0) {
+    return `Bot offer launch only supports model and effort; unsupported option(s): ${extraOptions.join(', ')}.`
+  }
+  const rawModel = launch.model
+  const rawEffort = launch.options?.effort
+  const model = rawModel?.trim()
+  const effort = rawEffort?.trim()
+  if (rawModel !== undefined && !model) {
+    return 'Missing value for --model.'
+  }
+  if (rawEffort !== undefined && !effort) {
+    return 'Missing value for --effort.'
+  }
+  if (rawEffort !== undefined && rawEffort !== effort) {
+    return '--effort must not have leading or trailing whitespace.'
+  }
+  if (effort && !model) {
+    return '--effort requires --model.'
+  }
+  if (!model) {
+    return 'Missing value for --model.'
+  }
+  if (rawModel !== model) {
+    return '--model must not have leading or trailing whitespace.'
+  }
+  if (!agent) {
+    return undefined
+  }
+  const piRefusal = agent === 'pi' ? piModelOptionIdRefusal(model) : undefined
+  if (piRefusal) {
+    return piRefusal
+  }
+  if (effort) {
+    const catalog = getAgentSessionOptionLaunchCatalog(agent)
+    if (catalog) {
+      const catalogModel = findCatalogModel(catalog, model)
+      const option =
+        findCatalogOption(catalogModel, 'effort') ??
+        (!catalogModel
+          ? catalog.unknownModelOptions?.find((candidate) => candidate.id === 'effort')
+          : undefined)
+      if (
+        option?.kind.type !== 'select' ||
+        !option.kind.choices.some((choice) => choice.value === effort)
+      ) {
+        const supported =
+          option?.kind.type === 'select' && option.kind.choices.length > 0
+            ? ` (supported: ${option.kind.choices.map((choice) => choice.value).join(', ')})`
+            : ''
+        return `Agent ${agent} model ${model} does not support effort ${effort}${supported}.`
+      }
+    }
+  }
+  return undefined
 }

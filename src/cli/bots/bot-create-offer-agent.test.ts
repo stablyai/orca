@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ORCA_AGENT_SESSION_ID_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
+import {
+  BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
+  BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY
+} from '../../shared/bot-runtime-capabilities'
 import type { RuntimeRequestSelection } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { BOT_CREATE_HANDLERS } from './bot-create'
 
@@ -107,6 +110,131 @@ describe('orca bot create --offer --agent', () => {
     expect(failure).toMatchObject({
       code: 'invalid_argument',
       message: expect.stringMatching(/^--agent is one of: claude, codex/)
+    })
+  })
+})
+
+describe('orca bot create --offer --model / --effort', () => {
+  it('sends launch with --model alone to a host that advertises launch support', async () => {
+    const { sent, failure } = await offerOn(
+      [BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY],
+      undefined,
+      [['model', 'sonnet']]
+    )
+    expect(failure).toBeNull()
+    expect(sent).toEqual([
+      {
+        callerSessionId: 'session-1',
+        name: 'Design critic',
+        purpose: 'Reviews designs.',
+        launch: { model: 'sonnet' }
+      }
+    ])
+  })
+
+  it('sends agent and launch with --model and --effort when host advertises both capabilities', async () => {
+    const { sent, failure } = await offerOn(
+      [BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY, BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY],
+      'claude',
+      [
+        ['model', 'sonnet'],
+        ['effort', 'high']
+      ]
+    )
+    expect(failure).toBeNull()
+    expect(sent).toEqual([
+      {
+        callerSessionId: 'session-1',
+        name: 'Design critic',
+        purpose: 'Reviews designs.',
+        agent: 'claude',
+        launch: { model: 'sonnet', options: { effort: 'high' } }
+      }
+    ])
+  })
+
+  it('sends nothing to an older host lacking launch capability instead of silently dropping model/effort', async () => {
+    const { sent, failure } = await offerOn(
+      [BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY],
+      undefined,
+      [
+        ['model', 'sonnet'],
+        ['effort', 'high']
+      ]
+    )
+    expect(sent).toEqual([])
+    expect(failure).toMatchObject({ code: 'incompatible_runtime' })
+  })
+
+  it('still works on older hosts when --model and --effort are omitted', async () => {
+    const { sent, failure } = await offerOn([], undefined, [])
+    expect(failure).toBeNull()
+    expect(sent).toEqual([
+      {
+        callerSessionId: 'session-1',
+        name: 'Design critic',
+        purpose: 'Reviews designs.'
+      }
+    ])
+  })
+
+  it.each<[string, string | undefined, [string, string | boolean][], RegExp]>([
+    ['--effort without --model', undefined, [['effort', 'high']], /--effort requires --model/i],
+    ['empty --model', undefined, [['model', '']], /Missing value for --model/i],
+    ['whitespace-only --model', undefined, [['model', '   ']], /Missing value for --model/i],
+    ['valueless --model', undefined, [['model', true]], /--model requires a value/i],
+    [
+      'empty --effort',
+      undefined,
+      [
+        ['model', 'sonnet'],
+        ['effort', '  ']
+      ],
+      /Missing value for --effort/i
+    ],
+    [
+      'effort unsupported by claude haiku',
+      'claude',
+      [
+        ['model', 'haiku'],
+        ['effort', 'high']
+      ],
+      /Agent claude model haiku does not support effort high/i
+    ],
+    [
+      'effort unsupported by claude sonnet',
+      'claude',
+      [
+        ['model', 'sonnet'],
+        ['effort', 'ultra']
+      ],
+      /Agent claude model sonnet does not support effort ultra/i
+    ],
+    [
+      'pi bare model without provider/id',
+      'pi',
+      [['model', 'claude-sonnet-4-5']],
+      /Agent pi needs a provider\/id model/i
+    ],
+    [
+      'over-length --effort',
+      undefined,
+      [
+        ['model', 'sonnet'],
+        ['effort', 'x'.repeat(100)]
+      ],
+      /Invalid launch choice/i
+    ]
+  ])('refuses %s before sending', async (_label, agent, flags, message) => {
+    const { sent, failure } = await offerOn(
+      [BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY, BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY],
+      agent,
+      flags
+    )
+    expect(sent).toEqual([])
+    expect(failure).toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringMatching(message)
     })
   })
 })

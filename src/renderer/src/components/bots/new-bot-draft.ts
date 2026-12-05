@@ -4,11 +4,14 @@
 import type { Translate } from '@/i18n/use-translate'
 import {
   BOT_PURPOSE_MAX_LENGTH,
+  proposalCreateParams,
   proposalIdentity,
   type BotProposal
 } from '../../../../shared/bots/bot-proposal'
+import type { BotAgent } from '../../../../shared/bot-types'
+import type { BotCreateParams } from '../../../../shared/rpc-contract/bots-params'
 import { botTemplate, type BotTemplateSkill } from '../../../../shared/bots/bot-templates'
-import { botTemplateText } from '../../../../shared/bots/bot-template-text'
+import { botTemplateText, botTemplateWord } from '../../../../shared/bots/bot-template-text'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { finalSentenceStop, joinSentences } from '../../../../shared/text/sentence-joining'
 import type { NewBotProposalDraft } from './NewBotProposalFields'
@@ -211,4 +214,39 @@ export function editedProposal(
     }
   }
   return purpose ? { name, purpose } : null
+}
+
+/** The `bots.create` payload for a non-share New bot submission, keeping `setup` authoritative. */
+export function newBotProposalCreateParams(
+  made: BotProposal | null,
+  trimmedName: string,
+  setup: Pick<BotCreateParams, 'agent' | 'launch' | 'permissionMode'> & { agent: BotAgent },
+  options: {
+    here: boolean
+    templatePackages: boolean
+    skills: readonly BotTemplateSkill[]
+    template: ReturnType<typeof botTemplate>
+    picture: Pick<BotCreateParams, 'avatar' | 'avatarColor' | 'avatarOutfit'>
+    takingOver?: true
+    t: Translate
+  }
+): BotCreateParams {
+  const base: BotCreateParams = made
+    ? proposalCreateParams(options.here ? made : { ...made, worktrees: undefined }, setup.agent, {
+        templatePackages: options.templatePackages,
+        skills: [...options.skills],
+        templateNameShown: options.template
+          ? botTemplateWord(options.template, 'name', options.t)
+          : undefined,
+        omitProposalLaunch: true
+      })
+    : { name: trimmedName }
+  return {
+    ...base,
+    ...setup,
+    avatar: options.picture.avatar,
+    avatarColor: options.picture.avatarColor,
+    avatarOutfit: options.picture.avatarOutfit,
+    ...(options.takingOver ? { takingOver: options.takingOver } : {})
+  }
 }

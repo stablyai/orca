@@ -5,8 +5,10 @@ import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle
 import { BOT_AGENTS, isBotAgent, type BotAgent } from '../../shared/bot-types'
 import {
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
-  BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY
+  BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
+  BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY
 } from '../../shared/bot-runtime-capabilities'
+import { botOfferLaunchRefusal, type BotLaunch } from '../../shared/bots/bot-launch'
 import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/bot-templates'
 import type { HandedWorkspace } from '../../shared/bots/bot-made-for-workspaces'
 import type {
@@ -17,7 +19,8 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
   getRepeatedStringFlag,
-  getRequiredStringFlag
+  getRequiredStringFlag,
+  rejectValuelessFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -81,11 +84,50 @@ function agentFlag(value: string | undefined): BotAgent | undefined {
   return value
 }
 
+function readOptionalNonEmptyFlag(
+  flags: Map<string, string | boolean>,
+  name: 'model' | 'effort'
+): string | undefined {
+  if (!flags.has(name)) {
+    return undefined
+  }
+  const value = flags.get(name)
+  rejectValuelessFlag(value, name)
+  const trimmed = typeof value === 'string' ? value.trim() : ''
+  if (!trimmed) {
+    throw new RuntimeClientError('invalid_argument', `Missing value for --${name}.`)
+  }
+  return trimmed
+}
+
+function launchFlags(
+  flags: Map<string, string | boolean>,
+  agent: BotAgent | undefined
+): BotLaunch | undefined {
+  const model = readOptionalNonEmptyFlag(flags, 'model')
+  const effort = readOptionalNonEmptyFlag(flags, 'effort')
+  if (effort !== undefined && model === undefined) {
+    throw new RuntimeClientError('invalid_argument', '--effort requires --model.')
+  }
+  if (model === undefined) {
+    return undefined
+  }
+  const launch: BotLaunch = {
+    model,
+    ...(effort !== undefined ? { options: { effort } } : {})
+  }
+  const refusal = botOfferLaunchRefusal(launch, agent)
+  if (refusal) {
+    throw new RuntimeClientError('invalid_argument', refusal)
+  }
+  return launch
+}
+
 function createOffer(
   client: RuntimeClient,
-  params: Record<string, unknown> & { agent?: BotAgent; on?: string }
+  params: Record<string, unknown> & { agent?: BotAgent; launch?: BotLaunch; on?: string }
 ) {
-  if (params.agent === undefined && params.on === undefined) {
+  if (params.agent === undefined && params.launch === undefined && params.on === undefined) {
     return callBots<{ offered: boolean; message: string }>(client, 'bots.createOffer', params)
   }
   return client.call<{ offered: boolean; message: string }>('bots.createOffer', params, {
@@ -116,6 +158,15 @@ function createOffer(
             'This Orca can’t put an agent on a card yet. Update Orca, or leave out --agent.'
           )
         }
+        if (
+          params.launch !== undefined &&
+          !status.data.capabilities?.includes(BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY)
+        ) {
+          throw new RuntimeClientError(
+            'incompatible_runtime',
+            'This Orca can’t put a model or effort on a bot offer yet. Update Orca, or leave out --model and --effort.'
+          )
+        }
         return params
       }
     }
@@ -128,6 +179,7 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
     throw new RuntimeClientError('invalid_argument', "Run this from a bot's chat.")
   }
   const agent = agentFlag(getOptionalStringFlag(flags, 'agent'))
+  const launch = launchFlags(flags, agent)
   const on = flags.has('on') ? getRequiredStringFlag(flags, 'on') : undefined
   const templateId = getOptionalStringFlag(flags, 'template')
   const template = templateId === undefined ? null : botTemplate(templateId)
@@ -167,6 +219,7 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
     ...(template ? { templateId: template.id } : {}),
     ...(worktrees.length ? { worktrees } : {}),
     ...(agent ? { agent } : {}),
+    ...(launch ? { launch } : {}),
     ...(on !== undefined ? { on } : {})
   })
   printResult(result, json, (value) => value.message)

@@ -9,7 +9,17 @@ import type {
 import type { BotCreateParams } from '../rpc-contract/bots-params'
 import { isBotMascotId, mascotAvatar } from '../bot-avatar'
 import { BOT_AGENTS, type Bot, type BotAgent, BotNameSchema } from '../bot-types'
+import { BotLaunchSchema, type BotLaunch } from './bot-launch'
 import { tuiAgentDisplayName } from '../agent-launch/catalog/tui-agent-display-names'
+import {
+  findCatalogModel,
+  getAgentSessionOptionLaunchCatalog
+} from '../agent-session/options/agent-session-option-catalog'
+import {
+  nativeChatSessionChoiceLabel,
+  sayNativeChatSessionOptionEnglish,
+  type NativeChatSessionOptionSay
+} from '../native-chat/input/session-options/native-chat-session-option-labels'
 import {
   BOT_CONNECTOR_NAMES,
   type BotTemplate,
@@ -72,6 +82,8 @@ export const BotProposalSchema = lazyZodSchema(() =>
     worktrees: z.array(HandedWorkspaceSchema).max(HANDED_WORKSPACES_MAX).optional(),
     /** The agent a bot's card asks for (`--agent`); absent, the card makes it on its proposer's. */
     agent: z.enum(BOT_AGENTS).optional(),
+    /** Model and options a bot's card asks for (`--model`, `--effort`); belongs to `agent`. */
+    launch: BotLaunchSchema.optional(),
     destination: BotOfferDestinationSchema.optional()
   })
 )
@@ -122,10 +134,15 @@ export type ProposalCreateTarget = {
   templateNameShown?: string
   /** From a bot's card: that card. */
   fromOffer?: BotCreateParams['fromOffer']
+  /** The agent `proposal.launch` belongs to when `proposal.agent` is absent (e.g. the proposer's). */
+  proposalAgent?: BotAgent
+  /** True when the caller supplies the authoritative launch choice (e.g. from the Edit dialog). */
+  omitProposalLaunch?: boolean
 }
 
 /** The one bots.create request every proposal makes. An older host gets the seed only, and a templateId
- *  only if its enum has it (any other would fail the whole create). */
+ *  only if its enum has it (any other would fail the whole create). A proposal's launch rides along only
+ *  for the agent it was chosen for, unless the caller overrides it with `omitProposalLaunch`. */
 export function proposalCreateParams(
   proposal: BotProposal,
   agent: BotAgent,
@@ -135,9 +152,13 @@ export function proposalCreateParams(
   const keepId =
     !proposal.templateId || target.templatePackages || isLegacyBotTemplateId(proposal.templateId)
   const seed = proposalSeed(keepId ? proposal : { ...proposal, templateId: undefined })
+  const launchAgent = proposal.agent ?? target.proposalAgent
+  const keepLaunch =
+    !target.omitProposalLaunch && proposal.launch !== undefined && launchAgent === agent
   return {
     name: proposal.name.trim(),
     agent,
+    ...(keepLaunch ? { launch: proposal.launch } : {}),
     ...(proposal.mascot && isBotMascotId(proposal.mascot)
       ? { avatar: mascotAvatar(proposal.mascot) }
       : {}),
@@ -206,6 +227,27 @@ export function proposalSoul(name: string, seed: BotProposalSeed): string {
 
 export const BOT_CREATE_OFFER_PRESENTATION = 'bot-create-offer'
 export const BOT_CREATE_OFFER_DESTINATION_FRAME_KIND = 'bot-create-offer:destination.v1'
+export const BOT_CREATE_OFFER_DESTINATION_LAUNCH_FRAME_KIND =
+  'bot-create-offer:destination-launch.v1'
+
+/** Model and optional effort labels for a proposal's launch, using catalog labels when listed. */
+export function botProposalLaunchLabels(
+  launch: BotLaunch | undefined,
+  agent: BotAgent | undefined,
+  sayOption: NativeChatSessionOptionSay = sayNativeChatSessionOptionEnglish
+): { model: string; effort?: string } | null {
+  const modelId = launch?.model?.trim()
+  if (!modelId) {
+    return null
+  }
+  const catalog = agent ? getAgentSessionOptionLaunchCatalog(agent) : null
+  const model = (catalog && findCatalogModel(catalog, modelId)?.label) ?? modelId
+  const effortId = launch?.options?.effort?.trim()
+  const effort = effortId
+    ? nativeChatSessionChoiceLabel({ value: effortId, label: effortId }, sayOption, 'effort')
+    : undefined
+  return { model, ...(effort ? { effort } : {}) }
+}
 
 export const BotCreateOfferSchema = lazyZodSchema(() =>
   z.object({
@@ -225,28 +267,46 @@ export type BotCreateOffer = Omit<BotCreateOfferRecord, 'proposal'> & {
 
 /** The line a client that can't draw the card shows instead. */
 export function botCreateOfferText(offer: BotCreateOfferRecord, botName: string): string {
-  const { name, purpose, worktrees, agent, destination } = offer.proposal
+  const { name, purpose, worktrees, agent, launch, destination } = offer.proposal
   const takes = worktrees?.length
     ? ` It would take over ${worktrees.map((entry) => entry.name).join(', ')}.`
     : ''
-  const runs = agent ? ` It would run on ${tuiAgentDisplayName(agent) ?? agent}.` : ''
+  const launchLabels = botProposalLaunchLabels(launch, agent)
+  const launchPart = launchLabels
+    ? launchLabels.effort
+      ? `${launchLabels.model}, ${launchLabels.effort} effort`
+      : launchLabels.model
+    : null
+  const runs = agent
+    ? ` It would run on ${tuiAgentDisplayName(agent) ?? agent}${launchPart ? ` (${launchPart})` : ''}.`
+    : launchPart
+      ? ` It would use ${launchPart}.`
+      : ''
   const action = destination
     ? ` Proposed computer: ${destination.label}. Accepting this offer requires remote bot creation support.`
     : ' Create it from New bot in Orca.'
   return `${botName} suggests a new bot, ${name}: ${purpose}${takes}${runs}${action}`
 }
 
-/** A card that names its agent goes under its own key: older clients show the line instead. */
+/** A card that names its agent or launch goes under its own key: older clients show the line instead. */
 export function botCreateOfferBody(
   offer: BotCreateOffer,
   botName: string
 ): AgentJournalPlainStatusItem &
-  ({ botCreateOffer: BotCreateOffer } | { botCreateOfferWithAgent: BotCreateOffer }) {
+  (
+    | { botCreateOffer: BotCreateOffer }
+    | { botCreateOfferWithAgent: BotCreateOffer }
+    | { botCreateOfferWithLaunch: BotCreateOffer }
+  ) {
   return {
     kind: 'status',
     text: botCreateOfferText(offer, botName),
     presentation: BOT_CREATE_OFFER_PRESENTATION,
-    ...(offer.proposal.agent ? { botCreateOfferWithAgent: offer } : { botCreateOffer: offer })
+    ...(offer.proposal.launch
+      ? { botCreateOfferWithLaunch: offer }
+      : offer.proposal.agent
+        ? { botCreateOfferWithAgent: offer }
+        : { botCreateOffer: offer })
   }
 }
 
@@ -257,7 +317,9 @@ export function botCreateOfferOf(body: AgentJournalItemBody): BotCreateOffer | n
       ? BotCreateOfferSchema.safeParse(body.botCreateOffer)
       : 'botCreateOfferWithAgent' in body
         ? BotCreateOfferSchema.safeParse(body.botCreateOfferWithAgent)
-        : null
+        : 'botCreateOfferWithLaunch' in body
+          ? BotCreateOfferSchema.safeParse(body.botCreateOfferWithLaunch)
+          : null
   return offer?.success && !offer.data.proposal.destination ? offer.data : null
 }
 

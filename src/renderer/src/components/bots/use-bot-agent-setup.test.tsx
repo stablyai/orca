@@ -87,3 +87,64 @@ it('marks any agent pick dirty, until reset, so leaving confirms the discard', (
   act(() => result.current.chatDefault.onChoose())
   expect(result.current.dirty).toBe(true)
 })
+
+it('initializes proposal launch for the requested agent and clears it on agent switch, swap, or chat default', () => {
+  const launch = { model: 'sonnet', options: { effort: 'high' } }
+  const loading: Pick<BotAgentMenu, 'choices' | 'defaultAgent'> = {
+    choices: [],
+    defaultAgent: 'codex'
+  }
+  const hook = renderHook(
+    ({ menu }) =>
+      useBotAgentSetup(
+        menu,
+        LOCAL_EXECUTION_HOST_ID,
+        'claude',
+        undefined,
+        ['claude', 'codex'],
+        launch
+      ),
+    { initialProps: { menu: loading } }
+  )
+  expect(hook.result.current.setup).toEqual({ agent: 'claude', launch })
+  hook.rerender({ menu: settled })
+  expect(hook.result.current.setup).toEqual({ agent: 'claude', launch })
+  expect(hook.result.current.chatDefault.chosen).toBe(false)
+
+  // Switching to another agent clears stale launch.
+  act(() => hook.result.current.setSetup({ agent: 'codex' }))
+  expect(hook.result.current.setup).toEqual({ agent: 'codex' })
+
+  // Resetting restores the proposal's agent and launch.
+  act(() => hook.result.current.reset())
+  expect(hook.result.current.setup).toEqual({ agent: 'claude', launch })
+
+  // Choosing Chat default clears launch even when the computer's default matches the proposal agent.
+  const claudeDefault = renderHook(() =>
+    useBotAgentSetup(
+      { choices: ['claude', 'codex'], defaultAgent: 'claude' },
+      LOCAL_EXECUTION_HOST_ID,
+      'claude',
+      undefined,
+      ['claude', 'codex'],
+      launch
+    )
+  )
+  expect(claudeDefault.result.current.setup).toEqual({ agent: 'claude', launch })
+  act(() => claudeDefault.result.current.chatDefault.onChoose())
+  expect(claudeDefault.result.current.setup).toEqual({ agent: 'claude' })
+
+  // When the proposed agent is unavailable and swapped, its launch is never carried over.
+  const swapped = renderHook(() =>
+    useBotAgentSetup(
+      { choices: ['claude', 'codex', 'grok'], defaultAgent: 'codex' },
+      LOCAL_EXECUTION_HOST_ID,
+      'grok',
+      undefined,
+      ['claude', 'codex'],
+      { model: 'grok-4.7', options: { effort: 'high' } }
+    )
+  )
+  expect(swapped.result.current.setup).toEqual({ agent: 'codex' })
+  expect(swapped.result.current.initial).toBe('swapped')
+})

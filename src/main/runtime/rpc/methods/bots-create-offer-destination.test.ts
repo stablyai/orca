@@ -304,4 +304,60 @@ describe('a bot offering to create on a paired server', () => {
     })
     expect(methods).toEqual([])
   })
+
+  it('validates inherited-agent launch on local offers and pins the resolved agent under the launch envelope', async () => {
+    const { offer } = pairedFixture()
+    expect(
+      await offer({
+        name: 'Bad effort bot',
+        launch: { model: 'gpt-5.5', options: { effort: 'ultra' } }
+      })
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: 'invalid_argument',
+        message: expect.stringMatching(/Agent codex model gpt-5\.5 does not support effort ultra/i)
+      }
+    })
+    expect(appendAgentStart).not.toHaveBeenCalled()
+
+    expect(
+      await offer({
+        name: 'Sol bot',
+        launch: { model: 'gpt-5.6-sol', options: { effort: 'high' } }
+      })
+    ).toMatchObject({
+      ok: true,
+      result: { offered: true, message: expect.stringContaining('GPT-5.6 Sol, High effort') }
+    })
+    const body = savedStatus()
+    expect(body).not.toHaveProperty('botCreateOffer')
+    expect(body).not.toHaveProperty('botCreateOfferWithAgent')
+    expect(botCreateOfferOf(body)?.proposal).toMatchObject({
+      name: 'Sol bot',
+      agent: proposer.agent,
+      launch: { model: 'gpt-5.6-sol', options: { effort: 'high' } }
+    })
+  })
+
+  it('uses the launch-aware remote frame kind when a remote offer carries launch settings', async () => {
+    const { offer } = pairedFixture()
+    expect(
+      await offer({
+        on: alias,
+        launch: { model: 'gpt-5.6-sol', options: { effort: 'high' } }
+      })
+    ).toMatchObject({ ok: true, result: { offered: true } })
+    const body = savedStatus()
+    expect(body.providerFrame).toMatchObject({
+      provider: 'orca',
+      kind: 'bot-create-offer:destination-launch.v1',
+      payload: { truncated: false }
+    })
+    const payload = JSON.parse(body.providerFrame?.payload.head ?? '')
+    expect(BotCreateOfferSchema.parse(payload).proposal.launch).toEqual({
+      model: 'gpt-5.6-sol',
+      options: { effort: 'high' }
+    })
+  })
 })
