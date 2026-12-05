@@ -1,7 +1,10 @@
 import type Database from '../../sqlite/sync-database'
 import { typedOnAnotherDevice } from '../../bots/bot-typed-in-orca'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { otherPersonTypistOf } from '../../../shared/agent-session/journal/agent-journal-typed-by'
+import {
+  personTypistOf,
+  typistOtherThanViewer
+} from '../../../shared/agent-session/journal/agent-journal-typed-by'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
@@ -71,7 +74,10 @@ function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJournalMess
     }
   }
   for (const [index, { body }] of cards.entries()) {
-    const typist = otherPersonTypistOf(body.typedBy)?.name.replace(/[\r\n]+/g, ' ')
+    const typist = typistOtherThanViewer(personTypistOf(body.typedBy), undefined)?.name.replace(
+      /[\r\n]+/g,
+      ' '
+    )
     text.push(
       `${index ? '\n\n---\n\n' : ''}Queued #${index + 1}${typist ? ` (from ${typist})` : ''}\n\n`
     )
@@ -186,7 +192,11 @@ export function admitJournalQueueBatch(
     refuseBatch('editing')
   }
   const cards = rows.map(({ card }) => card)
-  const compatible = queueBatchCompatibility(cards, work.record.providerSwitchedAt)
+  const compatible = queueBatchCompatibility(
+    cards,
+    work.record.providerSwitchedAt,
+    operation.picksApply ? work.record.provider : undefined
+  )
   if (compatible.block) {
     refuseBatch(compatible.block)
   }

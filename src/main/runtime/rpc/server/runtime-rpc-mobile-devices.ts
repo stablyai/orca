@@ -11,6 +11,8 @@ import {
 } from './pairing/device-entry'
 import type { DeviceSelfRpcContext } from '../core'
 import { pairedDeviceTypistOf } from './pairing/paired-device-typist'
+import { botSharePersonName } from '../../../../shared/bots/bot-home-of'
+import { viewerDeviceOfView } from '../../../bots/team-share/teammate-view-caller'
 import type {
   DelegatedPhone,
   DelegatedMobileDeviceSyncResult
@@ -20,8 +22,10 @@ import type {
   PairingRevokeDeviceResult
 } from '../../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
-import { droppedDelegatedPhones } from './pairing/delegated-mobile-devices'
+import { droppedDelegatedPhones, mayMintDelegatedDevices } from './pairing/delegated-mobile-devices'
+import { hostsRuntimeChildren } from './pairing/wsl-orcad-runtime-children'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
+import { sharedHostPhoneGrants } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
 import { forgetPairedDeviceBrowserTabs } from '../../browser/client-pages/client-hosted-browser-tab-records'
 
 // Why: below dispatch so a caller-bound RPC context can revoke and mint mobile devices.
@@ -36,7 +40,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
         // Like Settings, include unused runtime links because their bearers already grant access.
         .filter(
           (device) =>
-            device.scope === 'runtime' ||
+            (device.scope === 'runtime' && device.parentDeviceId === undefined) ||
             (isPairedMobileDevice(device) && !isSupersededMobileTokenRow(device, devices))
         )
         .sort((a, b) => b.pairedAt - a.pairedAt)
@@ -72,7 +76,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   }
 
   /** Every removal counts, a cascade or a disk edit too, so relayed servers drop that phone. */
-  protected announcePairedDevicesChanged(): void {
+  protected override announcePairedDevicesChanged(): void {
     this.queueRelayPhonesChanged()
     this.onPairedDevicesChanged?.()
   }
@@ -149,11 +153,15 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     }
     // Keep cleanup facts in the registry if the Relay outbox cannot accept the revoke.
     for (const device of plan) {
+      // Any device Relay admits (a phone, or a computer paired over Relay) loses its credential there.
+      if (device.relayBinding && !this.queueRelayDeviceRevoke(device.relayBinding)) {
+        return false
+      }
       if (device.scope === 'mobile') {
-        if (device.relayBinding && !this.queueRelayDeviceRevoke(device.relayBinding)) {
-          return false
-        }
-        this.queuePushUnregister(device.deviceId, device.pushRegistration?.registrationId)
+        const { deviceId } = device
+        this.queuePushUnregister(deviceId, device.pushRegistration?.registrationId)
+        // Its keys to agents shared with this computer's account end on their hosts too.
+        void sharedHostPhoneGrants().then((phones) => phones?.forgetPhone(deviceId))
       }
     }
     registry.removeDevices(revokedIds)
@@ -162,7 +170,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     }
     for (const device of plan) {
       const { deviceId } = device
-      if (device.scope === 'mobile') {
+      if (device.scope === 'mobile' || device.relayBinding) {
         this.mobileRelayPairingProvider?.onDemandStateChanged?.()
       }
       this.runtime.forgetClientNavigationState(deviceId)
@@ -175,11 +183,28 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     return true
   }
 
+  /** What a paired device is called: its row's name, or for a teammate's device (which has no row
+   *  here) the teammate's name. */
+  pairedDeviceName(deviceId: string): string | null {
+    // A teammate's view of another's workspace is named as the device it runs beside.
+    const device = viewerDeviceOfView(deviceId) ?? deviceId
+    const share = this.botShareDevices?.get(device)
+    return share
+      ? (this.pairedDeviceTypist(device)?.name ?? null)
+      : (this.deviceRegistry?.getDevice(device)?.name ?? null)
+  }
   /** Who typed a paired device's message; see `pairedDeviceTypistOf`. */
   pairedDeviceTypist(
     deviceId: string,
     connectionClaim?: DeviceOrcaAccount | null
   ): PairedDeviceTypist | null {
+    // A shared agent's teammate (their desktop or its phone) types as the account the share names,
+    // in another teammate's workspace too.
+    const teammate = this.botShareDevices?.get(viewerDeviceOfView(deviceId) ?? deviceId)
+    if (teammate) {
+      const bot = this.runtime.bots.list().find((entry) => entry.id === teammate.botId)
+      return { id: teammate.accountId, name: botSharePersonName(bot ?? {}, teammate.accountId) }
+    }
     const registry = this.deviceRegistry
     return registry
       ? pairedDeviceTypistOf(
@@ -227,27 +252,29 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
         : this.declaredDesktopClients.instanceOf(caller.connectionId))
     const registry = this.deviceRegistry
     const parent = registry?.getDevice(parentDeviceId)
-    if (!registry || parent?.scope !== 'runtime') {
+    if (!registry || !parent || !mayMintDelegatedDevices(parent)) {
       throw new Error('delegated_device_parent_unavailable')
     }
+    // Runtime children only on a desktop's own WSL orcad; elsewhere they are dropped, never minted.
+    const wanted = hostsRuntimeChildren() ? phones : phones.filter((p) => p.scope !== 'runtime')
     const dropped = droppedDelegatedPhones(
       registry.listDevices(),
       parentDeviceId,
-      phones,
+      wanted,
       originClientInstanceId
     )
     if (!this.revokeDevicesNow(dropped)) {
       throw new Error('delegated_device_revoke_failed')
     }
 
-    let devices = registry.upsertDelegatedMobileDevices(parent, phones, originClientInstanceId)
+    let devices = registry.upsertDelegatedMobileDevices(parent, wanted, originClientInstanceId)
     // A child removed on disk meanwhile is dropped by the save; one rerun mints it fresh.
-    if (devices.length < phones.length) {
+    if (devices.length < wanted.length) {
       const current = registry.getDevice(parentDeviceId)
-      if (current?.scope !== 'runtime') {
+      if (!current || !mayMintDelegatedDevices(current)) {
         throw new Error('delegated_device_parent_unavailable')
       }
-      devices = registry.upsertDelegatedMobileDevices(current, phones, originClientInstanceId)
+      devices = registry.upsertDelegatedMobileDevices(current, wanted, originClientInstanceId)
     }
     return {
       devices: devices.map((device) => ({

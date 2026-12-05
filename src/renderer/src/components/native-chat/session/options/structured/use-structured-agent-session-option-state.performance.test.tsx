@@ -39,7 +39,6 @@ it.each([100, 1_000])(
     }
     let settings: GlobalSettings = {
       ...getDefaultSettings('/test'),
-      experimentalAccountSwitching: true,
       providerAccountOrder: { claude: observedOrder(ordered) }
     }
     useAppStore.setState({ settings })

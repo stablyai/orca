@@ -8,6 +8,7 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   codex: 'Codex',
   qoder: 'Qoder CLI',
   qodercli: 'Qoder CLI',
+  gemini: 'Gemini',
   antigravity: 'Antigravity',
   amp: 'Amp',
   copilot: 'GitHub Copilot',
@@ -43,6 +44,6 @@ export function formatAgentTypeLabel(agentType: AgentType | null | undefined): s
   if (!agentType || agentType === 'unknown') {
     return 'Agent'
   }
-  // Capitalize well-known names nicely; pass through custom names as-is
-  return WELL_KNOWN_LABELS[agentType] ?? agentType
+  // Own-property check avoids Object.prototype hits like __proto__ or constructor.
+  return Object.hasOwn(WELL_KNOWN_LABELS, agentType) ? WELL_KNOWN_LABELS[agentType]! : agentType
 }

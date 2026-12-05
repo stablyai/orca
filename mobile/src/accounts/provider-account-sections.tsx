@@ -1,5 +1,6 @@
+import { useEffect, useRef } from 'react'
 import { View } from 'react-native'
-import { ProviderRateLimitsSchema, type AccountsSnapshot } from './accounts-snapshot'
+import type { AccountsSnapshot } from './accounts-snapshot'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { getProviderDisplayName } from '../../../src/shared/agent-usage/display/usage-provider-windows'
@@ -18,6 +19,7 @@ import {
   antigravityBusyId,
   useProviderAccountSwitch
 } from './antigravity-account-section'
+import { resolveAntigravityAccountView } from './antigravity-account-usage-view'
 import { selectDataAccount } from './provider-account-operations'
 import {
   antigravitySwitchedMessage,
@@ -54,7 +56,40 @@ export function ProviderAccountSections({
 }) {
   const t = useMobileTranslation()
   const accountSwitch = useProviderAccountSwitch(client, live, reloadKey)
-  if (!snapshot) {
+  const { pendingSwitch, clearPendingSwitch, reloadAntigravity } = accountSwitch
+  const antigravityView = snapshot
+    ? resolveAntigravityAccountView({
+        listedState: accountSwitch.antigravity,
+        snapshot,
+        pendingSwitch
+      })
+    : null
+  const streamActiveId = antigravityView?.streamActiveId ?? null
+  const missingActiveAccountId = antigravityView?.missingActiveAccountId ?? null
+  const lastMissingReloadId = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (
+      pendingSwitch !== null &&
+      (streamActiveId !== pendingSwitch.priorStreamActiveId ||
+        streamActiveId === pendingSwitch.targetId)
+    ) {
+      clearPendingSwitch()
+    }
+  }, [clearPendingSwitch, pendingSwitch, streamActiveId])
+
+  useEffect(() => {
+    if (!client || !live || missingActiveAccountId === null) {
+      lastMissingReloadId.current = null
+      return
+    }
+    if (lastMissingReloadId.current !== missingActiveAccountId) {
+      lastMissingReloadId.current = missingActiveAccountId
+      reloadAntigravity()
+    }
+  }, [client, live, missingActiveAccountId, reloadAntigravity])
+
+  if (!snapshot || !antigravityView) {
     return null
   }
 
@@ -89,33 +124,15 @@ export function ProviderAccountSections({
       antigravityBusyId(accountId),
       async (rpc) => {
         const next = await requestAntigravitySelect(rpc, accountId)
-        accountSwitch.replaceAntigravity(next)
+        accountSwitch.replaceAntigravity(next, streamActiveId)
         onToast(antigravitySwitchedMessage(t, next, accountId))
       },
       antigravitySwitchFailedTitle(t)
     )
 
-  const hasAntigravitySection = Boolean(
-    accountSwitch.antigravity && accountSwitch.antigravity.accounts.length > 0
-  )
-  // Mobile manages only host Antigravity accounts; never show WSL usage under a host row.
-  const isHostAntigravityUsage = snapshot.rateLimits.antigravityTarget.runtime === 'host'
-  const parsedAntigravityLive = ProviderRateLimitsSchema.safeParse(
-    snapshot.rateLimits['antigravity']
-  )
-  const antigravityLiveUsage =
-    isHostAntigravityUsage &&
-    parsedAntigravityLive.success &&
-    parsedAntigravityLive.data.provider === 'antigravity'
-      ? parsedAntigravityLive.data
-      : null
-  const antigravitySectionShowsLive =
-    hasAntigravitySection &&
-    isHostAntigravityUsage &&
-    accountSwitch.antigravity?.activeAccountId !== null
-  // Keep Antigravity in Other agents when live usage is for WSL or no saved account is active.
+  // Keep Antigravity in Other agents whenever the saved-account section does not render the live reading.
   const others = getOtherUsageProviders(snapshot).filter(
-    (limits) => !(antigravitySectionShowsLive && limits.provider === 'antigravity')
+    (limits) => !(antigravityView.showsLiveInSection && limits.provider === 'antigravity')
   )
   return (
     <>
@@ -132,11 +149,7 @@ export function ProviderAccountSections({
           ))
         : null}
       <AntigravityAccountSection
-        state={accountSwitch.antigravity}
-        liveUsage={antigravityLiveUsage}
-        cachedAccounts={
-          isHostAntigravityUsage ? (snapshot.rateLimits.antigravityAccounts ?? []) : []
-        }
+        view={antigravityView}
         now={now}
         busyAccountId={busyAccountId}
         switchBlocked={switchBlocked}

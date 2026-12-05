@@ -256,7 +256,9 @@ describe('foreground relay hedge and direct probe preemption', () => {
       dependencies({
         openRelay,
         openDirect: () => directProbeClient,
-        directProbeTimeoutMs: 12_000
+        directProbeTimeoutMs: 12_000,
+        // Off the network where direct last worked, so Relay recovery owes direct no head start.
+        lastGoodPathWasDirectHere: vi.fn(async () => false)
       })
     )
     await supervisor.start()

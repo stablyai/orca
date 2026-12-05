@@ -111,12 +111,15 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
         ? current.fingerprint
         : listedCatalogFingerprint(scope.store)
     // Claims also follow symlinks, which can be retargeted without any catalog change.
-    if (current?.fingerprint === fingerprint && (await listedLinksUnchanged(current.listed))) {
+    if (
+      current?.fingerprint === fingerprint &&
+      (await listedLinksUnchanged(current.listed, scope.signal))
+    ) {
       current.revision = revision
       return current
     }
-    const listedNow = await readListedFolders(scope.store)
-    const parentsNow = await readWorkspaceParents(scope.store, listedNow)
+    const listedNow = await readListedFolders(scope.store, scope.signal)
+    const parentsNow = await readWorkspaceParents(scope.store, listedNow, scope.signal)
     current = { fingerprint, revision, listed: listedNow, parentIds: parentsNow.ids }
     return current
   }
@@ -133,7 +136,8 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     !scope.signal?.aborted &&
     scope.isEnabled() &&
     (await isUnclaimed(key, folder)) &&
-    (await isStillGone(folder, siblings))
+    (await isStillGone(folder, siblings)) &&
+    !scope.signal?.aborted
   if (byFolder.size > 0 && !scope.signal?.aborted) {
     await onGroupsReady?.([...byFolder.values()].map((group) => group.chats))
   }

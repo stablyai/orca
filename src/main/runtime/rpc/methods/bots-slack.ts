@@ -1,3 +1,6 @@
+import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import { viewedAnswer } from '../../../bots/team-share/bot-share-connector-views'
+import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // `bots.slack.*`: a bot's Slack app and the account's Slack config grants, as this host's own Orca
 // account, for whichever of its clients asks (its own window, a paired desktop or the web client).
 import {
@@ -155,6 +158,7 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.saveGrant',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: BotSlackGrant,
     handler: async ({ refreshToken }, context) =>
       withHostCloudClient(context, (client) => client.saveSlackGrant(refreshToken))
@@ -162,6 +166,7 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.forgetGrant',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: BotSlackTeam,
     handler: async ({ teamId }, context) =>
       withHostCloudClient(context, (client) => client.forgetSlackGrant(teamId))
@@ -169,29 +174,26 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.state',
     permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
     params: BotSlackBot,
     handler: async ({ botId, teamId }, context) => {
       const result = await withHostCloudClient(context, (client) =>
         client.slackState(botId, teamId)
       )
-      return result.ok
-        ? {
-            ok: true as const,
-            value: {
-              ...result.value,
-              slackThreadRepliesSupported:
-                context.runtime
-                  .getConnectorCloud()
-                  ?.cloudFeatures()
-                  ?.has(CONNECTOR_CLOUD_MENTIONED_FEATURE) === true
-            }
-          }
-        : result
+      const features = context.runtime.getConnectorCloud()?.cloudFeatures()
+      const slackThreadRepliesSupported = features?.has(CONNECTOR_CLOUD_MENTIONED_FEATURE) === true
+      return viewedAnswer(
+        result.ok
+          ? { ok: true as const, value: { ...result.value, slackThreadRepliesSupported } }
+          : result,
+        botShareScopedView(context)?.['bots.slack.state']
+      )
     }
   }),
   defineMethod({
     name: 'bots.slack.setUpApp',
     permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
     params: BotSlackSetUp,
     handler: ({ botId, teamId }, context) => setUpSlackApp(context, botId, teamId)
   }),
@@ -199,6 +201,7 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
     permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
     params: BotSlackSetUpForAccount,
     handler: ({ botId, teamId, expectedAccountId }, context) =>
       setUpSlackApp(context, botId, teamId, expectedAccountId)
@@ -208,6 +211,7 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.handOff',
     permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
     params: BotSlackSetUp,
     handler: async ({ botId, teamId }, context) => {
       const cloud = context.runtime.getConnectorCloud()
@@ -220,6 +224,7 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.adoptApp',
     permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
     params: BotSlackSetUp,
     handler: async ({ botId, teamId }, context) => {
       const state = await withHostCloudClient(context, (client) => client.slackState(botId, teamId))
@@ -239,6 +244,7 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.remove',
     permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
     params: BotSlackBot,
     handler: async ({ botId, teamId }, context) => {
       const cloud = context.runtime.getConnectorCloud()
@@ -291,6 +297,7 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.setPostAs',
     permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
     params: BotSlackPostAs,
     handler: async ({ botId, ...request }, context) =>
       withHostCloudClient(context, (client) => client.setSlackPostAs(botId, { v: 1, ...request }))
@@ -298,6 +305,7 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.members',
     permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
     params: BotSlackMembers,
     handler: async ({ botId, query, teamId }, context) =>
       withHostCloudClient(context, (client) => client.slackMembers(botId, query, teamId))

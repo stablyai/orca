@@ -1,7 +1,7 @@
 import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { z } from 'zod'
-import type { RpcContext } from '../../../core'
+import { notShared, type RpcContext } from '../../../core'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { startFederatedWorker } from '../../../../orchestration/legacy-remote-home/federated-worker-start'
 import { startLocalWorker } from './start/local-worker-start'
@@ -33,10 +33,8 @@ import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
 
-type WorkerStartContext = Pick<
-  RpcContext,
-  'runtime' | 'orchestrationMutation' | 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'
->
+type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
+  Pick<RpcContext, 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'>
 
 export const ORCHESTRATION_WORKER_START_METHODS = [
   defineOrchestrationMethod({
@@ -56,7 +54,7 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
       }
     },
     requires: ['accounts'],
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: WorkerStartParams,
     handler: async (params, ctx) => startWorker(params, ctx)
   })
@@ -93,7 +91,12 @@ export async function startWorker(
   const { params, followUp, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     prepared
   const db = runtime.getOrchestrationDb()
-  const { linkedParams, withLink } = prepareWorkerQuestionLink(db, params, coordinator)
+  const { linkedParams, withLink } = prepareWorkerQuestionLink(
+    db,
+    params,
+    coordinator,
+    followUp?.of
+  )
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
   if (params.on) {
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
@@ -105,7 +108,8 @@ export async function startWorker(
       task: existingTask,
       taskDeps,
       orchestrationMutation,
-      callerSession: orchestrationCaller
+      callerSession: orchestrationCaller,
+      callerScope: ctx.callerScope
     })
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
     const placed = receipt && typeof receipt === 'object' ? { ...receipt, mode } : receipt
@@ -122,6 +126,7 @@ export async function startWorker(
     taskDeps,
     coordinator,
     callerSession: orchestrationCaller,
+    callerScope: ctx.callerScope,
     existingTask,
     orchestrationMutation,
     mode,
