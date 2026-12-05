@@ -121,7 +121,7 @@ export function describeGoogleTrigger(trigger: AutomationGoogleTrigger): string 
   const account = trigger.account ? [`on ${trigger.account}`] : []
   if (trigger.source === 'calendar') {
     return [
-      `${trigger.minutesBefore} minutes before an event on ${trigger.calendar ?? 'the primary calendar'} starts`,
+      `${trigger.minutesBefore} minute${trigger.minutesBefore === 1 ? '' : 's'} before an event on ${trigger.calendar ?? 'the primary calendar'} starts`,
       ...account
     ].join(', ')
   }

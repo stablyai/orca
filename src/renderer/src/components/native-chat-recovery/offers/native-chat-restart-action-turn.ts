@@ -35,3 +35,26 @@ export function createRestartActionTurn() {
     }
   }
 }
+
+/** What a person's Resume or Retry got: taken, refused because another action is running on that
+ *  computer, or nothing left to send (no selection, or the occurrence is gone). */
+export type RestartContinueAdmission = 'accepted' | 'busy' | 'gone'
+
+/** A person's Resume or Retry from outside the toast. Their continue takes the turn before its
+ *  first await, so the turn count says at once whether the occurrence took it; it refuses while
+ *  another action holds the turn (a dismissal with no running row, or a resume) or a run is in
+ *  flight. A refusal is reported, never queued or re-sent. */
+export function startRestartContinue(
+  occurrence: Readonly<{
+    actionsBegun: () => number
+    continueNativeChatRestartOffer: (sessionIds: readonly string[]) => Promise<void>
+  }>,
+  sessionIds: readonly string[]
+): RestartContinueAdmission {
+  if (sessionIds.length === 0) {
+    return 'gone'
+  }
+  const before = occurrence.actionsBegun()
+  void occurrence.continueNativeChatRestartOffer(sessionIds)
+  return occurrence.actionsBegun() !== before ? 'accepted' : 'busy'
+}

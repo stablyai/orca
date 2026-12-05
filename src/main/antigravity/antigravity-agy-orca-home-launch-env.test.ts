@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 
 // The one stand-in: the key Settings saved, as the store decrypts it. Everything else (the pinned
@@ -13,6 +13,7 @@ vi.mock('./antigravity-chat-api-key-store', () => ({
 
 const { ANTIGRAVITY_LAUNCH_SPEC } = await import('./antigravity-acp-launch-spec')
 const { antigravityAgyOrcaAccountHome } = await import('./antigravity-agy-orca-home')
+const { antigravityHostAccountHome } = await import('./antigravity-host-acp')
 const { resolveAcpLaunchInvocation } =
   await import('../acp/launch/acp-structured-launch-resolution')
 
@@ -92,4 +93,107 @@ it('keeps a GEMINI_API_KEY the shell exports when no key is saved', async () => 
   })
   expect(env.GEMINI_API_KEY).toBe('shell-key')
   expect(env).not.toHaveProperty('AGY_ADC_AUTH')
+})
+
+it('applies a saved Gemini API key to an existing host-home chat via ACP authenticate', async () => {
+  const home = folder()
+  const invocation = await resolveAcpLaunchInvocation(
+    ANTIGRAVITY_LAUNCH_SPEC,
+    antigravityHostAccountHome(home),
+    {
+      resolveEnvironment: async () => ({
+        PATH: '/usr/bin',
+        HOME: home,
+        AGY_ACCOUNT: 'sub@example.com',
+        AGY_ADC_AUTH: '1'
+      }),
+      resolveCommandSettings: () => ({ antigravityChatAuth: { method: 'gemini-api-key' } }),
+      resolveCommand: () => '/opt/agy/bin/agy',
+      inheritedEnv: { AGY_LLM_GATEWAY_URL: 'https://gateway.invalid' },
+      dataDirectory: folder()
+    }
+  )
+  expect(invocation.env.GEMINI_API_KEY).toBe('saved-key')
+  expect(invocation.env).not.toHaveProperty('AGY_ACCOUNT')
+  expect(invocation.env).not.toHaveProperty('AGY_ADC_AUTH')
+  expect(invocation.envToDelete).toContain('AGY_LLM_GATEWAY_URL')
+  expect(invocation.spec.dialect.signInAccount).toBe('managed')
+  expect(invocation.spec.authMethodBeforeSession).toBe(true)
+  expect(
+    invocation.spec.authMethod?.({
+      advertised: ['oauth-personal', 'gemini-api-key'],
+      env: invocation.env,
+      antigravityChatAuth: invocation.antigravityChatAuth
+    })
+  ).toBe('gemini-api-key')
+  expect(invocation.spec.launchAccount?.usedBy?.(invocation)).toBe(false)
+  expect(invocation.spec.launchAccount?.launchedId?.(invocation, undefined)).toBe(
+    'auth:gemini-api-key'
+  )
+  await expect(
+    invocation.spec.account.prepare?.(invocation.env, invocation.antigravityChatAuth)
+  ).resolves.toBeUndefined()
+  const { GEMINI_API_KEY: _key, ...keyless } = invocation.env
+  await expect(
+    invocation.spec.account.prepare?.(keyless, invocation.antigravityChatAuth)
+  ).rejects.toMatchObject({ reason: 'notSignedIn' })
+})
+
+it('leaves an existing host-home chat on agy own Google login under oauth-personal', async () => {
+  const home = folder()
+  const invocation = await resolveAcpLaunchInvocation(
+    ANTIGRAVITY_LAUNCH_SPEC,
+    antigravityHostAccountHome(home),
+    {
+      resolveEnvironment: async () => ({ PATH: '/usr/bin', HOME: home, GEMINI_API_KEY: 'env-key' }),
+      resolveCommandSettings: () => ({ antigravityChatAuth: { method: 'oauth-personal' } }),
+      resolveCommand: () => '/opt/agy/bin/agy',
+      inheritedEnv: {},
+      dataDirectory: folder()
+    }
+  )
+  expect(invocation.env.GEMINI_API_KEY).toBe('env-key')
+  expect(invocation.spec.dialect.signInAccount).toBe('system')
+  expect(
+    invocation.spec.authMethod?.({
+      advertised: ['oauth-personal', 'gemini-api-key'],
+      env: invocation.env,
+      antigravityChatAuth: invocation.antigravityChatAuth
+    })
+  ).toBeUndefined()
+  expect(invocation.spec.launchAccount?.usedBy?.(invocation)).toBe(true)
+  expect(invocation.spec.launchAccount?.launchedId?.(invocation, '')).toBe('auth:oauth-personal')
+  expect(invocation.spec.launchAccount?.launchedId?.(invocation, 'acct-1')).toBe('acct-1')
+})
+
+it('clears a persisted key method before a Google chat on agy own home, never for a listing', async () => {
+  const home = folder()
+  const statePath = join(home, '.gemini', 'antigravity-cli', 'cache', 'acp-auth-state.json')
+  mkdirSync(dirname(statePath), { recursive: true })
+  writeFileSync(statePath, '{"methodId":"gemini-api-key"}')
+  // ADC makes the account restore step aside, so only the auth-state clear touches disk.
+  const shell = { PATH: '/usr/bin', HOME: home, USERPROFILE: home, ProgramData: home }
+  const invocation = await resolveAcpLaunchInvocation(
+    ANTIGRAVITY_LAUNCH_SPEC,
+    antigravityHostAccountHome(home),
+    {
+      resolveEnvironment: async () => ({ ...shell, GEMINI_API_KEY: 'env-key', AGY_ADC_AUTH: '1' }),
+      resolveCommandSettings: () => ({
+        antigravityChatAuth: { method: 'oauth-business', gcpProject: 'proj', gcpLocation: 'global' }
+      }),
+      resolveCommand: () => '/opt/agy/bin/agy',
+      inheritedEnv: {},
+      dataDirectory: folder()
+    }
+  )
+  const prepare = invocation.spec.account.prepare
+  const auth = invocation.antigravityChatAuth
+  await expect(prepare?.(invocation.env, auth, undefined, 'listing')).resolves.toEqual({
+    foreign: true
+  })
+  expect(existsSync(statePath)).toBe(true)
+  await expect(prepare?.(invocation.env, auth, undefined, 'chat')).resolves.toEqual({
+    foreign: true
+  })
+  expect(existsSync(statePath)).toBe(false)
 })

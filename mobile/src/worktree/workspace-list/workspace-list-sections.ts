@@ -1,7 +1,7 @@
 import { orderMainWorktreeFirst } from '../../../../src/shared/sidebar-list/sections/section-order'
 import { withFolderWorkspacesLast } from './folder-workspace-lane-order'
 import {
-  filterByNameSearch,
+  nameSearchMatches,
   prepareNameSearchQuery
 } from '../../../../src/shared/palette-match/name-search-match'
 import { prGroupOfPsLinkedPR } from '../../../../src/shared/sidebar-list/feed-facts/workspace-review-facts'
@@ -52,6 +52,7 @@ import {
 } from '../../../../src/shared/project/catalog/hidden-projects'
 import { filterWorktrees, isPhoneRowInHiddenProject } from './workspace-row-filtering'
 import { buildSectionRepoMap } from './section-repo-map'
+import { withoutUnlistedHostPlaceholders } from '../project-sections/projects-listed-elsewhere'
 import { translateWorkspaceStatusLabel } from './workspace-status-label'
 import { keepHiddenRowsBelowFolders } from '../../../../src/shared/sidebar-list/folders/folder-workspace-occurrences'
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
@@ -72,6 +73,8 @@ export type ProjectSectionCatalog = {
   /** Manual header rank; undefined keeps first-row order. */
   repoOrder: ReadonlyMap<string, number> | undefined
   projectOrderBy: ProjectOrderBy
+  /** Servers whose rows list under the phone's own pairing; a project only they carry opens no empty section. */
+  unlistedHostIds?: readonly string[]
 }
 
 export const NO_PROJECT_SECTION_CATALOG: ProjectSectionCatalog = {
@@ -184,15 +187,19 @@ export function buildMobileWorkspacePlan(
         )
         const representedRepoIds = new Set(worktrees.map((w) => w.repoId))
         const query = prepareNameSearchQuery(search)
-        const placeholderRepos = projectCatalog.repos.filter(
-          (repo) =>
-            !representedRepoIds.has(repo.id) &&
-            !isRepoHidden(repo) &&
-            (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id))
-        )
-        const placeholderRepoIds = filterByNameSearch(placeholderRepos, query, (repo) => [
-          repo.displayName
-        ]).map((repo) => repo.id)
+        const placeholderRepoIds = withoutUnlistedHostPlaceholders(
+          projectCatalog.repos.filter(
+            (repo) =>
+              !representedRepoIds.has(repo.id) &&
+              !isRepoHidden(repo) &&
+              (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
+              (!query || nameSearchMatches(query, [repo.displayName]))
+          ),
+          folderLane.projectRows,
+          (w) => folderLane.groupingRootOf(w).repoId,
+          projectCatalog.unlistedHostIds,
+          (repoId) => getProjectGroupingForRepo(repoId, repoMap, projectIndex).key
+        ).map((repo) => repo.id)
         const projectSections = buildProjectSections({
           items: folderLane.projectRows,
           repoIdOf: (w) => w.repoId,
@@ -217,7 +224,7 @@ export function buildMobileWorkspacePlan(
           entries: projectSections,
           catalog: projectCatalog,
           folderRowsByGroupId: folderLane.folderRowsByGroupId,
-          narrowed: query !== null,
+          narrowed: query !== null || listedFilterIds.length > 0,
           projectSection,
           groupSection: (key, title, rows) =>
             makeSection(key, title, withFolderWorkspacesLast(rows))

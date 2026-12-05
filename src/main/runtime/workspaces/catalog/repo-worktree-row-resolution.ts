@@ -24,6 +24,7 @@ import {
   getRepoOwnedWorktreeMeta,
   isWorktreeMetaOwnedByRepo
 } from '../../../workspaces/catalog/worktree-metadata-ownership'
+import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 import {
   projectCachedWorktreeRemovals,
@@ -46,6 +47,7 @@ type RepoWorktreeRowStore = Pick<
   | 'getAllWorktreeLineage'
   | 'getAllWorkspaceLineage'
   | 'removeWorktreeLineage'
+  | 'adoptWorktreeIdentity'
 >
 
 /** Bound each repo independently for mobile startup; fingerprint probes derive their smaller budget from this shared constant. */
@@ -134,19 +136,21 @@ export async function scanRepoWorktreeRows(
       ? pendingWorktreeRemovals.snapshotForRepo(repo.id)
       : undefined
   const scanGeneration = getLocalWorktreeScanGeneration(repo.id)
-  // Absorb rejection before withTimeout: rejection preserves shipped empty results, but timeout restores last-known rows.
-  const scan: RuntimeWorktreeScanResult = (await withTimeout<RuntimeWorktreeScanResult | null>(
-    deps
-      .scanRepo(repo, projectRuntimeByRepoId)
-      .catch(() => ({ ok: false, worktrees: [] }) satisfies RuntimeWorktreeScanResult),
+  const rawScan = await withTimeout<RuntimeWorktreeScanResult | null>(
+    deps.scanRepo(repo, projectRuntimeByRepoId).catch(() => null),
     RESOLVED_WORKTREE_REPO_TIMEOUT_MS,
     null
-  )) ?? {
-    ok: false,
-    worktrees:
-      deps.getCachedSuccessfulScan?.(repo)?.worktrees ??
-      listStoredWorktreeRowsForRepo(store, repo, repoOwnerCount)
-  }
+  )
+  // Transient failures, rejections, and timeouts restore last-known rows; confirmed true-empty stays empty.
+  const scan: RuntimeWorktreeScanResult =
+    rawScan && (rawScan.ok || rawScan.trueEmpty || rawScan.worktrees.length > 0)
+      ? rawScan
+      : {
+          ok: false,
+          worktrees:
+            deps.getCachedSuccessfulScan?.(repo)?.worktrees ??
+            listStoredWorktreeRowsForRepo(store, repo, repoOwnerCount)
+        }
   const gitWorktrees = preserveFolderUpgradeWorktreePath(repo, scan.worktrees)
   // Cached reads must not re-prune against a generation captured after their rows were observed.
   const lineage =
@@ -272,11 +276,16 @@ export function stampRepoWorktreeRows(
   scan: RepoWorktreeRowsScan | null,
   metaById: Record<string, WorktreeMeta>,
   repoOwnerCount: number,
-  ownedMeta?: Map<string, WorktreeMeta | undefined>
+  ownedMeta?: Map<string, WorktreeMeta | undefined>,
+  adoptUnicode = true
 ): Map<string, WorktreeMeta> {
   const stamped = new Map<string, WorktreeMeta>()
   if (isFolderRepo(repo)) {
     return stamped
+  }
+  // Re-key NFD metadata first, or the loop below stamps an empty row at the listed NFC id (#51798).
+  if (adoptUnicode && scan?.ok) {
+    adoptUnicodeVariantWorktreeMeta(deps.store, repo, scan.worktrees)
   }
   const hostId = getRepoExecutionHostId(repo)
   for (const git of scan?.worktrees ?? []) {

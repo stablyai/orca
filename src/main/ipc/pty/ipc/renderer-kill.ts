@@ -18,6 +18,7 @@ import {
   tryGetProviderForPty,
   type ResolvedPtyHost
 } from '../provider/registry'
+import { ptyIdOfKillTarget } from '../../../memory/teammate-resource-usage'
 import { finishPtyShutdown, isPtyAlreadyGoneError } from '../provider/liveness'
 import { publishSyntheticExit, stopLegacyRelayBridgedPty } from '../runtime/kill'
 import {
@@ -42,7 +43,11 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
   getPtyIpc().handle(
     'pty:kill',
     (_event, args: { id: string; keepHistory?: boolean; replaced?: boolean }) =>
-      stopRendererOwnedPty(deps, args)
+      // The Resource Manager ends a teammate's terminal by the opaque id its sample gave it.
+      stopRendererOwnedPty(
+        deps,
+        typeof args?.id === 'string' ? { ...args, id: ptyIdOfKillTarget(args.id) } : args
+      )
   )
   getPtyIpc().handle('pty:killFenced', (_event, args: PtyFencedTerminationRequest | undefined) =>
     stopFencedRendererPty(deps, args)
@@ -173,6 +178,7 @@ async function stopFencedRendererPty(
     !args.expectedIncarnationId ||
     typeof args.requireNoAgentOwner !== 'boolean' ||
     typeof args.requireUnattached !== 'boolean' ||
+    (args.requireIdle !== undefined && args.requireIdle !== true) ||
     isRemoteRuntimePtyId(args.id) ||
     resolvePtyExecutionHost(args.id) !== LOCAL_EXECUTION_HOST_ID
   ) {

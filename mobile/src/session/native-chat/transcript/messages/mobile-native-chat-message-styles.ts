@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { feedback, radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { feedback, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
 export const TEXT_SIZE = 17
@@ -10,6 +10,19 @@ export function scaledType(size: number, fontScale: number, leading = 6) {
   return { fontSize: size * fontScale, lineHeight: (size + leading) * fontScale }
 }
 export const MONO_SIZE = 12
+
+/** A turn line (status, tool run, thinking, live line): 32 pt tall. */
+export const TURN_LINE_HEIGHT = spacing.xxl
+/** A turn line's 44 pt target that still lays out at 32: 6 pt of padding pulled back by the margin. */
+export const turnLineHit = {
+  minHeight: TURN_LINE_HEIGHT + spacing.xsm * 2,
+  marginVertical: -spacing.xsm,
+  paddingVertical: spacing.xsm
+} as const
+/** Every glyph line's glyph centres in this slot at the prose edge (a room's 24 pt face fills it)... */
+export const TRANSCRIPT_GLYPH_SLOT = spacing.xl
+/** ...and its words start this far past the edge, so every line shares one text column. */
+export const TRANSCRIPT_TEXT_INDENT = TRANSCRIPT_GLYPH_SLOT + spacing.sm
 
 export const stylesSheet = themedStyleSheet((colors) => ({
   row: {
@@ -37,22 +50,28 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   },
   reasoning: {
     opacity: 0.7,
-    // Starts under the headline, past the 15 pt brain and its gap.
-    paddingLeft: 15 + spacing.sm
+    // Starts under the headline, on the glyph lines' text column.
+    paddingLeft: TRANSCRIPT_TEXT_INDENT
   },
+  // Exactly 32 pt: inside a tool run it sits flush against other lines, so a padded target would
+  // take their taps.
   reasoningToggle: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    // With the toggle's 6 pt hitSlop above and below, a 44 pt touch target.
-    minHeight: 32
+    minHeight: TURN_LINE_HEIGHT
+  },
+  glyphSlot: {
+    width: TRANSCRIPT_GLYPH_SLOT,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   reasoningPressed: {
     opacity: feedback.pressedOpacity
   },
   reasoningHeadline: {
+    ...type.footnote,
     color: colors.textMuted,
-    fontSize: typography.bodySize,
     flexShrink: 1
   },
   reasoningCaretOpen: {
@@ -76,16 +95,22 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: 6
   },
-  // 24 pt from a reply's last line to its copy and ⋯ glyphs, which sit 4 pt into their 24 pt boxes.
+  // 24 pt from a reply's last line to its copy and ⋯ glyphs, which sit 8 pt into their 32 pt boxes.
   metaReply: {
-    marginTop: spacing.lg + spacing.xs
+    marginTop: spacing.lg
   },
-  // Copy and rewind sit together after the time; each 24 pt box centres a 14 pt glyph, so pulling 5 pt back on
-  // both ends keeps the time-to-glyph gap at the meta gap and ends a user row's icons on the bubble's edge.
+  // Copy's box starts 8 pt left of the prose edge, so its glyph sits on it.
+  metaReplyActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: -spacing.sm
+  },
+  // 32 pt boxes 12 apart so their 44 pt targets meet without overlapping; -8 pt ends Copy's 16 pt glyph on the bubble's edge.
   metaActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: -5
+    gap: spacing.md,
+    marginRight: -spacing.sm
   },
   unsentNotice: {
     maxWidth: '88%',

@@ -1,3 +1,4 @@
+import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   isUnresolvedOwnerHostId,
   parseExecutionHostId,
@@ -6,10 +7,13 @@ import {
 import { getHostSettingOverride } from '../../../../../shared/execution-host/host-setting-overrides'
 import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import type { Translate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { selectRuntimeAwareSshTargetLabel } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
 import type { AppState } from '@/store/types'
+import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
 
 /** Prefer the user rename, then published machine/SSH label, then raw host ID. */
 export function selectExecutionHostDisplayLabel(
@@ -29,6 +33,30 @@ export function selectExecutionHostDisplayLabel(
       ?.name.trim()
     if (name) {
       return name
+    }
+    const relayed = relayedWslHostOf(hostId)
+    if (relayed) {
+      const machine =
+        state.runtimeEnvironments
+          ?.find((environment) => environment.id === relayed.pairedEnvironmentId)
+          ?.name.trim() || relayed.pairedName
+      return (options.t ?? translate)('hosts.relayedWsl.label', '{{distro}} on {{machine}}', {
+        distro: relayed.distro,
+        machine
+      })
+    }
+    const shared = sharedBotHostFor({ kind: 'environment', environmentId: parsed.environmentId })
+    if (shared) {
+      return (options.t ?? translate)('bots.share.ownersComputer', '{{name}}’s computer', {
+        name: shared.ownerName
+      })
+    }
+    const machineName = runtimeHostStatusEntry(
+      state.runtimeStatusByEnvironmentId,
+      parsed.environmentId
+    )?.status?.machineName?.trim()
+    if (machineName) {
+      return machineName
     }
   }
   if (parsed?.kind === 'ssh') {

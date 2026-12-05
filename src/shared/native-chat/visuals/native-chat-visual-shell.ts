@@ -1,44 +1,17 @@
+/** Shared Electron-free sandbox document. Parse CSP before visual markup so later HTML cannot loosen it. */
+
 import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../plugins/frames/plugin-panel-design-tokens'
+import { NATIVE_CHAT_VISUAL_CSP, nativeChatVisualIsolatedCsp } from './native-chat-visual-csp'
 
-/** Shared Electron-free sandbox document. Parse CSP before visual markup so later HTML cannot loosen it.
- * Allow pinned-CDN scripts/styles/fonts/images only; block fetch/sockets/frames/forms. Allowed-CDN requests can still carry data: disclosed accepted risk, not a no-egress guarantee. */
-
-export const NATIVE_CHAT_VISUAL_CDN_ORIGINS = [
-  'https://cdn.jsdelivr.net',
-  'https://unpkg.com',
-  'https://cdnjs.cloudflare.com',
-  'https://esm.sh',
-  'https://fonts.googleapis.com',
-  'https://fonts.gstatic.com'
-] as const
-
-const ASSET_SOURCES = `'unsafe-inline' data: blob: ${NATIVE_CHAT_VISUAL_CDN_ORIGINS.join(' ')}`
-const MEDIA_SOURCES = `data: blob: ${NATIVE_CHAT_VISUAL_CDN_ORIGINS.join(' ')}`
+export {
+  NATIVE_CHAT_VISUAL_CDN_ORIGINS,
+  NATIVE_CHAT_VISUAL_CSP,
+  NATIVE_CHAT_VISUAL_HOST_CSP,
+  nativeChatVisualIsolatedCsp
+} from './native-chat-visual-csp'
 
 // Set about:srcdoc base before CSP to keep #links inside the frame; subsequent base-uri none rejects visual-supplied overrides.
 const INERT_BASE = '<base href="about:srcdoc">'
-
-const POLICY_WITHOUT_BASE = [
-  "default-src 'none'",
-  `script-src ${ASSET_SOURCES}`,
-  `style-src ${ASSET_SOURCES}`,
-  `font-src ${MEDIA_SOURCES}`,
-  `img-src ${MEDIA_SOURCES}`,
-  "connect-src 'none'",
-  "frame-src 'none'",
-  "child-src 'none'",
-  "worker-src 'none'",
-  "object-src 'none'",
-  "media-src 'none'",
-  "manifest-src 'none'",
-  "form-action 'none'"
-]
-
-export const NATIVE_CHAT_VISUAL_CSP = [...POLICY_WITHOUT_BASE, "base-uri 'none'"].join('; ')
-
-/** Mobile URL-less visual hosts must admit about: bases so inherited CSP permits the child’s about:srcdoc base.
- * The child’s own policy then rejects every other base; CSP cannot name that exact URL. */
-export const NATIVE_CHAT_VISUAL_HOST_CSP = [...POLICY_WITHOUT_BASE, 'base-uri about:'].join('; ')
 
 /** Frame names carry this prefix so the main process registers them before content runs. */
 export const NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX = 'orca-chat-visual:'
@@ -123,9 +96,15 @@ function bootstrapScript(channel: string): string {
     pong: NATIVE_CHAT_VISUAL_PONG_TYPE,
     scroll: NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE
   })
+  // Check wheel boundaries before default scrolling, then honor visual handlers that cancel the event.
+  // A column-reverse scroller's range is [-remaining, 0]; scrollTop may be fractional at either end.
   // Plain ES5 so it runs before, and independent of, anything the visual loads.
   return `(function () {
 'use strict'
+var cs = document.currentScript
+if (cs) { cs.removeAttribute('nonce'); try { cs.nonce = '' } catch (_) {} }
+var cspMeta = document.querySelector('meta[http-equiv="Content-Security-Policy"]')
+if (cspMeta && cspMeta.parentNode) cspMeta.parentNode.removeChild(cspMeta)
 var C = ${constants}
 var host = window.parent
 function send(message) {
@@ -140,6 +119,11 @@ if (window.navigation && typeof window.navigation.addEventListener === 'function
 }
 // Keep open configurable for visual declarations; the iframe sandbox blocks popups.
 try { window.open = function () { return null } } catch (_) {}
+// Remove WebRTC constructors from this window's top realm (isolated visuals also block child scripts via nonce CSP).
+var rtcNames = ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection']
+for (var r = 0; r < rtcNames.length; r++) {
+  try { Object.defineProperty(window, rtcNames[r], { value: undefined, writable: false, configurable: false }) } catch (_) {}
+}
 document.addEventListener('click', function (event) {
   var node = event.target
   while (node && node.nodeType !== 1) node = node.parentNode
@@ -164,10 +148,23 @@ window.addEventListener('message', function (event) {
   themeStyle.textContent = data.css
   document.documentElement.classList.toggle('dark', data.colorScheme === 'dark')
 })
-// The host pairs uncancelled input with actual transcript movement; only the browser knows
-// whether a visual's nested scroller takes it. Wait for handlers that cancel chart gestures.
+function wheelCanLeaveVisual(event) {
+  var path = event.composedPath()
+  for (var i = 0; i < path.length; i++) {
+    var node = path[i]
+    if (node.nodeType !== 1) continue
+    var style = window.getComputedStyle(node), overflow = style.overflowY
+    if (node !== document.scrollingElement && overflow !== 'auto' && overflow !== 'scroll' && overflow !== 'overlay') continue
+    if (style.overscrollBehaviorY === 'contain' || style.overscrollBehaviorY === 'none') return false
+    if (overflow === 'hidden' || overflow === 'clip') continue
+    var remaining = node.scrollHeight - node.clientHeight
+    var top = /flex/.test(style.display) && style.flexDirection === 'column-reverse' ? -remaining : 0
+    if (remaining > 0 && (event.deltaY < 0 ? node.scrollTop > top + 1 : node.scrollTop < top + remaining - 1)) return false
+  }
+  return true
+}
 window.addEventListener('wheel', function (event) {
-  if (event.ctrlKey || !event.deltaY) return
+  if (event.ctrlKey || !event.deltaY || !wheelCanLeaveVisual(event)) return
   setTimeout(function () {
     if (!event.defaultPrevented) send({ type: C.scroll, input: 'wheel', deltaY: event.deltaY })
   }, 0)
@@ -224,18 +221,26 @@ export function buildNativeChatVisualDocument(args: {
   html: string
   channel: string
   theme: NativeChatVisualTheme
+  /** Only true when no local host images were resolved for this page; defaults false (fail-closed). */
+  allowExternalOrigins?: boolean
 }): string {
   const scheme = args.theme.colorScheme === 'dark' ? 'dark' : 'light'
+  const allowExternal = args.allowExternalOrigins === true
+  const scriptNonce = allowExternal ? null : newNativeChatVisualChannel()
+  const csp = allowExternal
+    ? NATIVE_CHAT_VISUAL_CSP
+    : nativeChatVisualIsolatedCsp(scriptNonce ?? undefined)
+  const scriptOpen = scriptNonce ? `<script nonce="${scriptNonce}">` : '<script>'
   return `<!doctype html>
 <html class="${scheme}">
 <head>
 <meta charset="utf-8">
 ${INERT_BASE}
-<meta http-equiv="Content-Security-Policy" content="${NATIVE_CHAT_VISUAL_CSP}">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style id="orca-visual-theme">${nativeChatVisualThemeCss(args.theme)}</style>
 <style>${BASE_CSS}</style>
-<script>${bootstrapScript(args.channel)}</script>
+${scriptOpen}${bootstrapScript(args.channel)}</script>
 </head>
 ${args.html}`
 }
@@ -243,7 +248,7 @@ ${args.html}`
 export type NativeChatVisualFrameMessage =
   | { kind: 'size'; height: number }
   | { kind: 'open-link'; url: string }
-  /** Uncancelled input; the host checks whether the transcript actually moved. */
+  /** Forwarded input; the host checks whether the transcript actually moved. */
   | { kind: 'reader-scroll'; input: 'wheel'; deltaY: number }
   | { kind: 'reader-scroll'; input: 'touch' }
 

@@ -139,6 +139,7 @@ export async function readBranchChangesForNaming(args: {
           'log',
           '--no-show-signature',
           '--no-color',
+          '--encoding=UTF-8',
           '--pretty=format:- %s',
           '--max-count=50',
           `${mergeBase}..HEAD`

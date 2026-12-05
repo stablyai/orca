@@ -1,7 +1,11 @@
-import { DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import {
+  DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY,
+  DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY
+} from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { describePairedServerHosts } from '../../../shared/remote-runtime/host-catalog/paired-server-hosts'
+import { getManagedOrcadSshTargetId } from '../../../shared/execution-host/managed-orcad-execution-host'
 import type {
   MobileRelayHost,
   MobileRelayHostRelay
@@ -65,10 +69,20 @@ export function describeRelayHostListing(
         ...(host.installationId ? { installationId: host.installationId } : {}),
         ...(identity.stoppedOnDesktop ? { stoppedOnDesktop: true as const } : {}),
         ...(identity.unavailableOnDesktop ? { unavailableOnDesktop: true as const } : {}),
-        ...(publishesRowChanges(answer) ? { rowChanges: true as const } : {})
+        ...(publishesRowChanges(answer) ? { rowChanges: true as const } : {}),
+        ...(getManagedOrcadSshTargetId(identity) ? { managedOverSsh: true as const } : {}),
+        ...(identity.wslDistro ? { wsl: relayedWslHostOf(identity.wslDistro, answer) } : {})
       }
     ]
   })
+}
+
+// Only a known older host needs an update; an unanswered one is just not reachable yet.
+function relayedWslHostOf(distro: string, answer: RuntimeStatus | null): MobileRelayHost['wsl'] {
+  const outdated =
+    answer !== null &&
+    !(answer.capabilities ?? []).includes(DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY)
+  return { distro, ...(outdated ? { clientsNeedUpdate: true as const } : {}) }
 }
 
 export function relayHostFence(identity: DescribedRelayHost['identity']): string {

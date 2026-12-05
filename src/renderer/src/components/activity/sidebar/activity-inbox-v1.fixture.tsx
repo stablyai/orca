@@ -1,6 +1,7 @@
 // Design preview for docs/activity-center-design.md (Activity inbox v1), drawn with the real app rail
 // (including its Activity button and dot), sidebar section headers and the inbox's own flat list of rows
 // and its empty state. v1 is for the experimental app rail only.
+import React from 'react'
 import { DndContext } from '@dnd-kit/core'
 import { Bell, CheckCheck, FolderPlus, Plus, SlidersHorizontal } from 'lucide-react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
@@ -10,10 +11,22 @@ import type { AppState } from '@/store/types'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { AppRail } from '../../app-rail/AppRail'
 import { SidebarSectionHeader } from '../../sidebar/SidebarSectionHeader'
-import { SidebarActivityBadge } from './sidebar-activity-badge'
+import {
+  SidebarActivityBadge,
+  useSidebarActivitySummary,
+  type SidebarActivityCounts
+} from './sidebar-activity-badge'
 import { INBOX_ENTRIES, THREADS, now } from './activity-inbox-v1-data-fixture'
 import { ActivityInboxEmpty } from '../inbox/ActivityInboxEmpty'
 import { ActivityInboxEntryRow } from '../inbox/activity-inbox-entries'
+import { ActivityInboxToolbar } from '../inbox/ActivityInboxToolbar'
+import { ActivityInboxRowHandlersContext } from '../inbox/ActivityInboxRowControls'
+import { createActivityInboxSelection } from '../inbox/activity-inbox-selection'
+import { NO_ACTIVITY_INBOX_RANKS, orderActivityInboxEntries } from '../inbox/activity-inbox-order'
+import {
+  isActivityInboxEntryNews,
+  needsActivityInboxAttention
+} from '../inbox/activity-inbox-entry-state'
 
 function HeaderIcon({ children }: { children: React.ReactNode }) {
   return (
@@ -51,11 +64,9 @@ function ProjectsHeader({ todayBadge }: { todayBadge?: React.ReactNode }) {
         actions={
           <>
             {todayBadge ? (
-              <Button type="button" variant="ghost-muted" size="icon-xs" className="w-8">
-                <span className="relative h-5 w-6 shrink-0">
-                  <Bell className="absolute left-0 top-1 size-3" />
-                  {todayBadge}
-                </span>
+              <Button type="button" variant="ghost-muted" size="icon-xs" className="relative">
+                <Bell className="size-3.5" />
+                <span className="pointer-events-none absolute inset-0">{todayBadge}</span>
               </Button>
             ) : null}
             <HeaderIcon>
@@ -93,22 +104,70 @@ function BotsHeader() {
 
 const noop = (): void => {}
 
-/** The inbox as ActivityInbox draws it: one flat list, newest first. */
-function InboxPreview() {
+/** The inbox as ActivityInbox draws it: the toolbar, then one flat list, unread above read and newest first in
+ *  each; read rows stay at a lighter title weight. */
+const NO_PICKS: readonly string[] = []
+
+function InboxPreview({
+  picked = NO_PICKS,
+  unreadsOnly = false
+}: {
+  picked?: readonly string[]
+  unreadsOnly?: boolean
+}) {
+  const [handlers] = React.useState(() => {
+    const selection = createActivityInboxSelection()
+    selection.set(picked)
+    return { selection, toggleRead: noop, clear: noop }
+  })
+  const { ordered } = orderActivityInboxEntries(NO_ACTIVITY_INBOX_RANKS, INBOX_ENTRIES)
+  const shown = unreadsOnly ? ordered.filter(needsActivityInboxAttention) : ordered
+  const pickable = shown.filter(isActivityInboxEntryNews)
+  const pickedEntries = pickable.filter((entry) => picked.includes(entry.key))
   return (
-    <ul className="px-1.5 pb-2">
-      {INBOX_ENTRIES.map((entry) => (
-        <ActivityInboxEntryRow
-          key={entry.key}
-          entry={entry}
-          // The bot item you opened last, drawn as the selected row.
-          selected={entry.key === 'item-1'}
-          onOpened={noop}
-          onOpenThread={noop}
-        />
-      ))}
-    </ul>
+    <>
+      <ActivityInboxToolbar
+        pickedCount={pickedEntries.length}
+        pickableCount={pickable.length}
+        readCount={pickable.filter((entry) => entry.kind !== 'access' && entry.read).length}
+        pickedHasRead={pickedEntries.some((entry) => entry.kind !== 'access' && entry.read)}
+        pickedHasUnread={pickedEntries.some((entry) => entry.kind !== 'access' && !entry.read)}
+        pickedHasClearable={pickedEntries.length > 0}
+        unreadsOnly={unreadsOnly}
+        onUnreadsOnlyChange={noop}
+        statusFilter="all"
+        onStatusFilterChange={noop}
+        searchQuery=""
+        onSearchQueryChange={noop}
+        onPickAll={noop}
+        onPickPreset={noop}
+        onBulk={noop}
+      />
+      <ActivityInboxRowHandlersContext.Provider value={handlers}>
+        <div
+          role="list"
+          className="group/inbox isolate px-1.5 pb-2"
+          data-picking={pickedEntries.length > 0 ? 'true' : undefined}
+        >
+          {shown.map((entry, index) => (
+            <ActivityInboxEntryRow
+              key={entry.key}
+              entry={entry}
+              isFirst={index === 0}
+              // The bot item you opened last, drawn as the selected row.
+              selected={entry.key === 'item-1'}
+              onOpened={noop}
+              onOpenThread={noop}
+            />
+          ))}
+        </div>
+      </ActivityInboxRowHandlersContext.Provider>
+    </>
   )
+}
+
+function TodayBadge({ counts }: { counts: SidebarActivityCounts }) {
+  return <SidebarActivityBadge summary={useSidebarActivitySummary(counts)} />
 }
 
 function SidebarFrame({ children }: { children: React.ReactNode }) {
@@ -202,6 +261,30 @@ export const inbox = defineFixture({
   )
 })
 
+/** Two rows picked: the toolbar turns into the bulk bar and every pickable row shows its checkbox. */
+export const inboxPicking = defineFixture({
+  width: 340,
+  setup: railSetup({ body: 'agents', activity: true }),
+  render: () => (
+    <RailFrame height={860}>
+      <ActivityHeader />
+      <InboxPreview picked={['item-2', INBOX_ENTRIES.find((e) => e.kind === 'agent')?.key ?? '']} />
+    </RailFrame>
+  )
+})
+
+/** Unreads on: read outcomes are hidden; to-dos and every bot item still in Needs you stay. */
+export const inboxUnreads = defineFixture({
+  width: 340,
+  setup: railSetup({ body: 'agents', activity: true }),
+  render: () => (
+    <RailFrame height={720}>
+      <ActivityHeader />
+      <InboxPreview unreadsOnly />
+    </RailFrame>
+  )
+})
+
 /** Activity closed: Workspaces is current, the bell carries the unread dot, and Projects has no bell. */
 export const closed = defineFixture({
   width: 340,
@@ -226,14 +309,32 @@ export const quiet = defineFixture({
   )
 })
 
-/** Today, and still with the rail off: the bell sits in the Projects header and reads 40 when 40 agents work. */
+/** Today, and still with the rail off: the bell sits in the Projects header and carries a dot while agents work. */
 export const bellToday = defineFixture({
   width: 300,
   render: () => (
     <SidebarFrame>
-      <ProjectsHeader
-        todayBadge={<SidebarActivityBadge counts={{ attention: 0, working: 40 }} />}
-      />
+      <ProjectsHeader todayBadge={<TodayBadge counts={{ attention: 0, working: 40 }} />} />
+    </SidebarFrame>
+  )
+})
+
+/** Today, with agents waiting on you. */
+export const bellNeedsYou = defineFixture({
+  width: 300,
+  render: () => (
+    <SidebarFrame>
+      <ProjectsHeader todayBadge={<TodayBadge counts={{ attention: 12, working: 3 }} />} />
+    </SidebarFrame>
+  )
+})
+
+/** Today, with nothing working or waiting. */
+export const bellIdle = defineFixture({
+  width: 300,
+  render: () => (
+    <SidebarFrame>
+      <ProjectsHeader todayBadge={<TodayBadge counts={{ attention: 0, working: 0 }} />} />
     </SidebarFrame>
   )
 })
