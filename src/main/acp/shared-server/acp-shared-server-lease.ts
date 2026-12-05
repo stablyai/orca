@@ -39,7 +39,8 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   constructor(
     private readonly host: AcpSharedServerHost,
     private readonly options: AcpAgentConnectionOptions,
-    private readonly closeTimeoutMs = DEFAULT_SESSION_CLOSE_TIMEOUT_MS
+    private readonly closeTimeoutMs = DEFAULT_SESSION_CLOSE_TIMEOUT_MS,
+    readonly leaseId?: string
   ) {
     this.events = new leaseState.AcpLeaseEventDispatcher(options, this.diagnose)
     this.sessions = new leaseOpen.AcpLeaseSessionTracker(

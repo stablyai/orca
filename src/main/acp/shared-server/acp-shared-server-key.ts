@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join, resolve } from 'node:path'
+import { isAbsolute, join, posix, resolve, win32 } from 'node:path'
 import {
   CALLER_IDENTITY_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
@@ -194,7 +194,10 @@ export function buildPooledSharedServerConfig(
   },
   input: AcpSharedServerOpenInput,
   cleanupTemp: (() => Promise<void>) | undefined,
-  hooks: Pick<AcpSharedServerConfig, 'onFreed' | 'onRetired' | 'onStopping'>
+  hooks: Pick<
+    AcpSharedServerConfig,
+    'onFreed' | 'onRetired' | 'onStopping' | 'managed' | 'relayPlacement'
+  >
 ): AcpSharedServerConfig {
   return {
     clientInfo: input.clientInfo,
@@ -206,6 +209,30 @@ export function buildPooledSharedServerConfig(
     cleanupTemp,
     ...hooks
   }
+}
+
+export function acpCredentialStoreKey(
+  launch: ProviderProcessLaunch,
+  credentialStoreKey?: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  if (credentialStoreKey) {
+    return credentialStoreKey
+  }
+  let dir: string | undefined
+  for (let i = 0; i < launch.args.length && !dir; i += 1) {
+    const a = launch.args[i]!
+    dir = /^--?gemini[-_]dir$/.test(a) ? launch.args[i + 1] : /^--?gemini[-_]dir=(.+)$/.exec(a)?.[1]
+  }
+  const env = launch.env
+  const home =
+    platform === 'win32' ? (env?.USERPROFILE ?? env?.HOME) : (env?.HOME ?? env?.USERPROFILE)
+  const raw = dir ?? env?.GEMINI_HOME ?? home ?? launch.cwd ?? ''
+  if (!raw) {
+    return ''
+  }
+  const norm = (platform === 'win32' ? win32 : posix).normalize(raw).replace(/[\\/]+$/, '') || raw
+  return platform === 'win32' ? norm.toLowerCase() : norm
 }
 
 /** Allocates a private temp folder for a shared server launch and returns its env overlay + cleanup. */
