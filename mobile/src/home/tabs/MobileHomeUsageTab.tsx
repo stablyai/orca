@@ -7,6 +7,9 @@ import { UsageStatusNote } from '../../accounts/usage/UsageStatusNote'
 import { hasRenderableUsage } from '../../accounts/usage/usage-selectors'
 import { resolveUsageWindowRows } from '../../accounts/usage/usage-window-rows'
 import type { AccountsSnapshot } from '../../accounts/accounts-snapshot'
+import { selectProviderUsage } from '../../composer-usage/agent-usage-provider'
+import { useComposerUsageSheetOpener } from '../../composer-usage/ComposerUsageSheetHost'
+import { BottomDrawerModalHost } from '../../components/bottom-drawer/bottom-drawer-modal-host'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -216,7 +219,8 @@ function HostUsage(props: {
       <MobileStateView loading title={t('accounts.screen.loadingAccounts', 'Loading accounts…')} />
     )
   }
-  const sections = selectHomeUsageSections(props.snapshot)
+  const snapshot = props.snapshot
+  const sections = selectHomeUsageSections(snapshot)
   if (sections.length === 0) {
     return (
       <UsageEmpty
@@ -250,6 +254,7 @@ function HostUsage(props: {
               <UsageCard
                 key={card.key}
                 card={card}
+                snapshot={snapshot}
                 separated={cardIndex > 0}
                 now={now}
                 reducedMotion={reducedMotion}
@@ -265,6 +270,7 @@ function HostUsage(props: {
 
 function UsageCard(props: {
   card: HomeUsageCard
+  snapshot: AccountsSnapshot
   separated: boolean
   now: number
   reducedMotion: boolean
@@ -275,6 +281,8 @@ function UsageCard(props: {
   const colors = useMobileColors()
   const [pressed, setPressed] = useState(false)
   const { card } = props
+  const usage = card.active ? selectProviderUsage(props.snapshot, card.provider) : null
+  const { open, inlineSheet } = useComposerUsageSheetOpener(usage, props.snapshot, false)
   const title = !card.managedProvider
     ? getProviderDisplayName(card.provider)
     : card.email == null
@@ -292,69 +300,76 @@ function UsageCard(props: {
     ? resolveUsageWindowRows(card.limits, t, { showEmptyWindows: card.managedProvider })
     : []
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[title, subtitle, card.active ? t('home.usage.active', 'Active') : null]
-        .filter(Boolean)
-        .join(', ')}
-      accessibilityHint={t('home.usage.openComputerAccountsHint', 'Opens this computer’s accounts')}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
-      onPress={props.onPress}
-    >
-      <Animated.View
-        style={[
-          styles.card,
-          props.separated && styles.cardSeparated,
-          pressFeedbackStyle('surface', pressed, {
-            fill: colors.translucentFill,
-            reduceMotion: props.reducedMotion
-          })
-        ]}
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[title, subtitle, card.active ? t('home.usage.active', 'Active') : null]
+          .filter(Boolean)
+          .join(', ')}
+        accessibilityHint={
+          usage
+            ? t('home.usage.openHistoryHint', 'Opens detailed usage and history')
+            : t('home.usage.openComputerAccountsHint', 'Opens this computer’s accounts')
+        }
+        onPressIn={() => setPressed(true)}
+        onPressOut={() => setPressed(false)}
+        onPress={usage ? open : props.onPress}
       >
-        <View style={styles.head}>
-          <View style={styles.tile}>
-            <MobileAgentIcon agentId={card.provider} size={16} />
-          </View>
-          <View style={styles.headText}>
-            <Text style={styles.cardTitle} numberOfLines={1}>
-              {title}
-            </Text>
-            {subtitle ? (
-              <Text style={styles.cardSubtitle} numberOfLines={1}>
-                {subtitle}
+        <Animated.View
+          style={[
+            styles.card,
+            props.separated && styles.cardSeparated,
+            pressFeedbackStyle('surface', pressed, {
+              fill: colors.translucentFill,
+              reduceMotion: props.reducedMotion
+            })
+          ]}
+        >
+          <View style={styles.head}>
+            <View style={styles.tile}>
+              <MobileAgentIcon agentId={card.provider} size={16} />
+            </View>
+            <View style={styles.headText}>
+              <Text style={styles.cardTitle} numberOfLines={1}>
+                {title}
               </Text>
+              {subtitle ? (
+                <Text style={styles.cardSubtitle} numberOfLines={1}>
+                  {subtitle}
+                </Text>
+              ) : null}
+            </View>
+            {card.active ? (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{t('home.usage.active', 'Active')}</Text>
+              </View>
             ) : null}
           </View>
-          {card.active ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{t('home.usage.active', 'Active')}</Text>
+          {windows.map((windowRow) => (
+            <MobileHomeUsageMeter
+              key={windowRow.key}
+              label={windowRow.label}
+              limits={card.limits}
+              usageWindow={windowRow.window}
+              fetching={card.fetching}
+              wide={windowRow.wide}
+              now={props.now}
+              reducedMotion={props.reducedMotion}
+            />
+          ))}
+          {windows.length === 0 && card.limits?.prepaidBalance ? (
+            <ProviderBalanceRows balance={card.limits.prepaidBalance} />
+          ) : null}
+          {/* As on Accounts: a System default with no reading shows no error, only its hint. */}
+          {card.limits?.error && (card.metered || !card.managedProvider) ? (
+            <View style={styles.statusNote}>
+              <UsageStatusNote limits={card.limits} />
             </View>
           ) : null}
-        </View>
-        {windows.map((windowRow) => (
-          <MobileHomeUsageMeter
-            key={windowRow.key}
-            label={windowRow.label}
-            limits={card.limits}
-            usageWindow={windowRow.window}
-            fetching={card.fetching}
-            wide={windowRow.wide}
-            now={props.now}
-            reducedMotion={props.reducedMotion}
-          />
-        ))}
-        {windows.length === 0 && card.limits?.prepaidBalance ? (
-          <ProviderBalanceRows balance={card.limits.prepaidBalance} />
-        ) : null}
-        {/* As on Accounts: a System default with no reading shows no error, only its hint. */}
-        {card.limits?.error && (card.metered || !card.managedProvider) ? (
-          <View style={styles.statusNote}>
-            <UsageStatusNote limits={card.limits} />
-          </View>
-        ) : null}
-      </Animated.View>
-    </Pressable>
+        </Animated.View>
+      </Pressable>
+      {inlineSheet ? <BottomDrawerModalHost>{inlineSheet}</BottomDrawerModalHost> : null}
+    </>
   )
 }
 

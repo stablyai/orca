@@ -2613,7 +2613,8 @@
       "updatedJustNow": "Actualizado ahora mismo",
       "pairComputer": "Empareja un escritorio para ver el uso de las cuentas de agentes.",
       "addAccountsOnComputer": "Añade cuentas desde Ajustes → Cuentas en el escritorio.",
-      "openComputerAccountsHint": "Abre las cuentas de este escritorio"
+      "openComputerAccountsHint": "Abre las cuentas de este escritorio",
+      "openHistoryHint": "Abre los detalles y el historial de uso"
     },
     "activeAgents": {
       "heading": "Activos",

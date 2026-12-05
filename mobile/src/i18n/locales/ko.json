@@ -2576,7 +2576,8 @@
       "updatedJustNow": "방금 업데이트됨",
       "pairComputer": "에이전트 계정 사용량을 보려면 데스크톱을 페어링하세요.",
       "addAccountsOnComputer": "데스크톱의 설정 → 계정에서 계정을 추가하세요.",
-      "openComputerAccountsHint": "이 데스크톱의 계정을 엽니다"
+      "openComputerAccountsHint": "이 데스크톱의 계정을 엽니다",
+      "openHistoryHint": "상세 사용량 및 기록을 엽니다"
     },
     "activeAgents": {
       "heading": "활성",
