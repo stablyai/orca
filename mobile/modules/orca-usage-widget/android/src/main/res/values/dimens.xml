@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- radii.floating -->
+  <dimen name="orca_usage_widget_radius">24dp</dimen>
+</resources>

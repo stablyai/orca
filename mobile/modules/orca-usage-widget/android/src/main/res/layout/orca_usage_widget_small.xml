@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/orca_usage_widget_bg"
+    android:clipToOutline="true"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="horizontal">
+
+    <TextView
+        android:id="@+id/orca_usage_widget_host"
+        style="@style/OrcaUsageWidgetHeader"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1" />
+
+    <TextView
+        android:id="@+id/orca_usage_widget_offline"
+        style="@style/OrcaUsageWidgetCaption"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:drawablePadding="4dp"
+        android:drawableStart="@drawable/orca_usage_widget_dot"
+        android:visibility="gone" />
+
+    <!-- The one limit every row shows, as the iOS small widget names it. -->
+    <TextView
+        android:id="@+id/orca_usage_widget_window"
+        style="@style/OrcaUsageWidgetCaption"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:visibility="gone" />
+  </LinearLayout>
+
+  <LinearLayout
+      android:id="@+id/orca_usage_widget_rows"
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_marginTop="6dp"
+      android:layout_marginBottom="6dp"
+      android:layout_weight="1"
+      android:orientation="vertical" />
+
+  <!-- Stale numbers dim here: RemoteViews can't set a view's alpha, so the layout carries it. -->
+  <LinearLayout
+      android:id="@+id/orca_usage_widget_rows_dim"
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_marginTop="6dp"
+      android:layout_marginBottom="6dp"
+      android:layout_weight="1"
+      android:alpha="0.45"
+      android:orientation="vertical"
+      android:visibility="gone" />
+
+  <TextView
+      android:id="@+id/orca_usage_widget_updated"
+      style="@style/OrcaUsageWidgetCaption"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content" />
+</LinearLayout>

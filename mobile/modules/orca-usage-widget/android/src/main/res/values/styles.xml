@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="OrcaUsageWidgetConfigBase" parent="@android:style/Theme.Material.Light.Dialog.NoActionBar" />
+
+  <!-- A card floating above the home screen's foot, in the app's sheet colors. -->
+  <style name="OrcaUsageWidgetConfigTheme" parent="OrcaUsageWidgetConfigBase">
+    <item name="android:windowBackground">@drawable/orca_usage_widget_sheet</item>
+    <item name="android:backgroundDimAmount">0.4</item>
+  </style>
+
+  <!-- section-header-styles.ts: the label lines up with the row text below it. -->
+  <style name="OrcaUsageWidgetConfigSection">
+    <item name="android:layout_width">match_parent</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+    <item name="android:paddingStart">16dp</item>
+    <item name="android:paddingTop">16dp</item>
+    <item name="android:paddingEnd">16dp</item>
+    <item name="android:paddingBottom">6dp</item>
+    <item name="android:textColor">@color/orca_usage_widget_text_secondary</item>
+    <item name="android:textSize">13sp</item>
+  </style>
+
+  <style name="OrcaUsageWidgetConfigGroup">
+    <item name="android:layout_width">match_parent</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:background">@drawable/orca_usage_widget_config_group</item>
+    <item name="android:divider">@drawable/orca_usage_widget_config_separator</item>
+    <item name="android:showDividers">middle</item>
+  </style>
+
+  <!-- One style per text role, shared by the rows and the picker preview. -->
+  <style name="OrcaUsageWidgetHeader">
+    <item name="android:ellipsize">end</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+    <item name="android:includeFontPadding">false</item>
+    <item name="android:singleLine">true</item>
+    <item name="android:textColor">@color/orca_usage_widget_text_secondary</item>
+    <item name="android:textSize">12sp</item>
+  </style>
+
+  <style name="OrcaUsageWidgetTitle">
+    <item name="android:ellipsize">end</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+    <item name="android:includeFontPadding">false</item>
+    <item name="android:singleLine">true</item>
+    <item name="android:textColor">@color/orca_usage_widget_text_primary</item>
+    <item name="android:textSize">14sp</item>
+  </style>
+
+  <!-- The agent where its percent leads the row: quiet, as the iOS small widget writes it. -->
+  <style name="OrcaUsageWidgetName">
+    <item name="android:ellipsize">end</item>
+    <item name="android:includeFontPadding">false</item>
+    <item name="android:singleLine">true</item>
+    <item name="android:textColor">@color/orca_usage_widget_text_secondary</item>
+    <item name="android:textSize">13sp</item>
+  </style>
+
+  <style name="OrcaUsageWidgetValue">
+    <item name="android:fontFamily">sans-serif-medium</item>
+    <item name="android:fontFeatureSettings">tnum</item>
+    <item name="android:includeFontPadding">false</item>
+    <item name="android:singleLine">true</item>
+    <item name="android:textColor">@color/orca_usage_widget_text_primary</item>
+    <item name="android:textSize">15sp</item>
+  </style>
+
+  <style name="OrcaUsageWidgetCaption">
+    <item name="android:ellipsize">end</item>
+    <item name="android:fontFeatureSettings">tnum</item>
+    <item name="android:includeFontPadding">false</item>
+    <item name="android:singleLine">true</item>
+    <item name="android:textColor">@color/orca_usage_widget_text_muted</item>
+    <item name="android:textSize">11sp</item>
+  </style>
+
+  <style name="OrcaUsageWidgetBar">
+    <item name="android:layout_width">match_parent</item>
+    <item name="android:layout_height">4dp</item>
+    <item name="android:background">@drawable/orca_usage_widget_track</item>
+  </style>
+</resources>

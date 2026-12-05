@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:color="@color/orca_usage_widget_text_primary" android:state_checked="true" />
+  <!-- An agent row is no radio button; it marks its check activated. -->
+  <item android:color="@color/orca_usage_widget_text_primary" android:state_activated="true" />
+  <item android:color="@android:color/transparent" />
+</selector>

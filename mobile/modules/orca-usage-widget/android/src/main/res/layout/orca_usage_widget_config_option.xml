@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's ListRow: a 48dp row whose pick shows as a check at its end, not a radio circle. -->
+<RadioButton xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?android:attr/selectableItemBackground"
+    android:button="@null"
+    android:drawableEnd="@drawable/orca_usage_widget_config_check"
+    android:drawablePadding="12dp"
+    android:gravity="center_vertical"
+    android:minHeight="48dp"
+    android:paddingStart="16dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="8dp"
+    android:textColor="@color/orca_usage_widget_text_primary"
+    android:textSize="15sp" />

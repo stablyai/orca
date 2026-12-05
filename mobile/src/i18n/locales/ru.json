@@ -2670,7 +2670,26 @@
       "updatedJustNow": "Обновлено только что",
       "pairComputer": "Выполните сопряжение с компьютером, чтобы видеть использование учётных записей агентов.",
       "addAccountsOnComputer": "Добавьте учётные записи в разделе «Настройки → Учётные записи» в приложении на компьютере.",
-      "openComputerAccountsHint": "Открывает учётные записи этого компьютера"
+      "openComputerAccountsHint": "Открывает учётные записи этого компьютера",
+      "widgetAutomaticDesktop": "Обновлённый последним",
+      "widgetResetsIn": "Сброс через {{duration}}",
+      "widgetLimitAutomatic": "Наибольшее использование",
+      "widgetNoAgentsTitle": "Агенты не выбраны",
+      "widgetNoAgents": "Выберите агентов в настройках этого виджета.",
+      "widgetAgents": "Агенты",
+      "widgetAgentsAutomatic": "Автоматически (самые используемые)",
+      "widgetAgentsChoose": "Выбрать",
+      "widgetMoveAgentUp": "Переместить {{agent}} вверх",
+      "widgetMoveAgentDown": "Переместить {{agent}} вниз",
+      "widgetUsageWindow": "Период использования",
+      "widgetWindowBoth": "{{session}} и {{weekly}}",
+      "widgetLayout": "Макет",
+      "widgetLayoutStandard": "Стандартный",
+      "widgetLayoutSingleBar": "Одна полоса",
+      "widgetResetTime": "Время сброса",
+      "widgetResetAuto": "Авто",
+      "widgetResetShow": "Показывать",
+      "widgetResetHide": "Скрывать"
     },
     "bottomBar": {
       "newWorkspace": "Новое рабочее пространство"

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AgentIcons.tsx OpenCodeGoIcon, in the mark's light and dark colors and inset to the weight of the line icons -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp" android:viewportWidth="360" android:viewportHeight="360">
+  <group android:translateX="60" android:translateY="30">
+    <path android:fillColor="@color/orca_usage_widget_opencode_core" android:pathData="M180 240 H60 V120 H180 V240 Z" />
+    <path android:fillColor="@color/orca_usage_widget_opencode_frame" android:fillType="evenOdd" android:pathData="M180 60 H60 V240 H180 V60 Z M240 300 H0 V0 H240 V300 Z" />
+  </group>
+</vector>
