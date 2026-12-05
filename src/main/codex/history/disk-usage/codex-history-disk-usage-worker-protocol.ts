@@ -4,6 +4,14 @@ import type { CodexAccountHomeCandidate } from '../../../codex-accounts/managed-
 /** `timeMs` starts when the worker picks the request up, not while it waits behind another walk. */
 export type CodexHistoryDiskUsageBudget = { maxEntries: number; timeMs: number }
 
+export type CodexHistoryCwdTallyRequest = {
+  /** Owned host homes eligible for deletion (excludes import-only source homes). */
+  sweepHomes: string[]
+  protectedRoots: string[]
+  /** Rollouts with mtime at or after this epoch ms are within the idle grace period and skipped. */
+  graceCutoffMs: number
+}
+
 export type CodexHistoryDiskUsageWorkerRequest = {
   id: number
   homes: string[]
@@ -11,8 +19,15 @@ export type CodexHistoryDiskUsageWorkerRequest = {
   accounts: CodexAccountHomeCandidate[]
   systemCodexHomePath: string
   budget: CodexHistoryDiskUsageBudget
+  /** When set, also tallies sweep-eligible bytes per rollout header cwd in the same walk. */
+  cwdTally?: CodexHistoryCwdTallyRequest
 }
 
 export type CodexHistoryDiskUsageWorkerResponse =
-  | { id: number; ok: true; usage: CodexHistoryDiskUsage }
+  | {
+      id: number
+      ok: true
+      usage: CodexHistoryDiskUsage
+      bytesByCwd?: [string, number][]
+    }
   | { id: number; ok: false; error: string }

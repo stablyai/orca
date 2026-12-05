@@ -163,6 +163,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'pluginsAlphaNoticeDismissed',
   'codexTerminalServerIsolationNoticeSeen',
   'codexSharedSettingsNoticeSeen',
+  'codexHistoryCleanupNoticeSeen',
   'worktreeCardsUpdateNoticeSeen',
   'worktreeCardsIntroNoticeSeen',
   'worktreeCardsV2IntroNoticeSeen',

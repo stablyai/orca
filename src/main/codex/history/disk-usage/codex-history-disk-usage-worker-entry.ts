@@ -9,10 +9,16 @@ import {
   UntrustedManagedCodexHomeError
 } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 import type {
+  CodexHistoryCwdTallyRequest,
   CodexHistoryDiskUsageBudget,
   CodexHistoryDiskUsageWorkerRequest,
   CodexHistoryDiskUsageWorkerResponse
 } from './codex-history-disk-usage-worker-protocol'
+import {
+  createCodexHistoryCwdTally,
+  type CodexHistoryCwdTally,
+  type FolderTallyEntry
+} from './codex-history-cwd-tally'
 import { openDirectorySync } from '../../../../shared/open-directory'
 
 // Sync calls on purpose: this file runs only on its worker thread, and per-file async stats would
@@ -23,8 +29,21 @@ const ROLLOUT_FILE = /^rollout-.*\.jsonl(?:\.zst|\.orca-legacy-copy\.\d+)?$/
 // Live, archived, twins set aside when history was shared, and `<folder>[.<ms>].orca-profile-merge` conflicts.
 const HISTORY_FOLDERS = ['sessions', 'archived_sessions', '.orca-set-aside-rollouts']
 const MERGE_PENDING_FOLDER = /\.orca-profile-merge$/
+const DATE_PATTERNS = [/^\d{4}$/, /^\d{2}$/, /^\d{2}$/]
 
-type Walk = { usage: CodexHistoryDiskUsage; entries: number; maxEntries: number; deadline: number }
+type WalkRole = 'total' | 'archived' | 'sessions'
+type WalkTarget = { dir: string; role: WalkRole; depth: number }
+type Walk = {
+  usage: CodexHistoryDiskUsage
+  entries: number
+  maxEntries: number
+  deadline: number
+  platform: NodeJS.Platform
+  seenFiles: Set<string>
+  visitedFolders: Set<string>
+  pending: WalkTarget[]
+  tally?: CodexHistoryCwdTally
+}
 
 /** Absence is an empty folder; anything else unread makes the total a lower bound. */
 function noteFailure(walk: Walk, error: unknown): void {
@@ -49,11 +68,6 @@ function addHistoryFolders(walk: Walk, home: string, folders: string[]): boolean
   let handle
   try {
     handle = openDirectorySync(home)
-  } catch (error) {
-    noteFailure(walk, error)
-    return true
-  }
-  try {
     for (let entry = handle.readSync(); entry; entry = handle.readSync()) {
       if (overBudget(walk)) {
         return false
@@ -67,18 +81,12 @@ function addHistoryFolders(walk: Walk, home: string, folders: string[]): boolean
     noteFailure(walk, error)
     return true
   } finally {
-    handle.closeSync()
+    handle?.closeSync()
   }
 }
 
 /** Streams one folder's entries so the budget holds inside a huge folder too. */
-function walkFolder(
-  walk: Walk,
-  dir: string,
-  pending: string[],
-  seenFiles: Set<string>,
-  platform: NodeJS.Platform
-): boolean {
+async function walkFolder(walk: Walk, { dir, role, depth }: WalkTarget): Promise<boolean> {
   if (overBudget(walk)) {
     return false
   }
@@ -88,9 +96,20 @@ function walkFolder(
     walk.usage.complete = false
     return true
   }
+  if (walk.visitedFolders.has(dir)) {
+    return true
+  }
+  walk.visitedFolders.add(dir)
   // Counted only if the folder still resolves to itself afterwards: a parent swapped for a link
   // mid-listing would otherwise send the stats below outside history.
-  const found: { key: string; bytes: number }[] = []
+  const found: { key: string | null; bytes: number }[] = []
+  const datedDirs: { name: string; dir: string }[] = []
+  const { tally } = walk
+  const tallyRole =
+    tally?.enabled && ((role === 'archived' && depth === 0) || (role === 'sessions' && depth === 3))
+      ? role
+      : null
+  const tallyPending: FolderTallyEntry[] | null = tallyRole ? [] : null
   let withinBudget = true
   const handle = openDirectorySync(dir)
   try {
@@ -102,7 +121,11 @@ function walkFolder(
       }
       const path = join(dir, child.name)
       if (child.isDirectory()) {
-        pending.push(path)
+        if (role === 'sessions' && DATE_PATTERNS[depth]?.test(child.name)) {
+          datedDirs.push({ name: child.name, dir: path })
+        } else {
+          walk.pending.push({ dir: path, role: 'total', depth: 0 })
+        }
         continue
       }
       if (!child.isFile() || !ROLLOUT_FILE.test(child.name)) {
@@ -118,12 +141,21 @@ function walkFolder(
       if (!stats.isFile()) {
         continue
       }
-      found.push({
-        // Some filesystems report inode 0 for every file; those count per name.
-        key: stats.ino === 0n ? `path:${path}` : `${stats.dev}:${stats.ino}`,
-        // Allocated blocks are what the disk gives back (APFS compresses many rollouts); Windows reports none.
-        bytes: Number(platform === 'win32' ? stats.size : stats.blocks * 512n)
-      })
+      const key = stats.nlink > 1n && stats.ino !== 0n ? `${stats.dev}:${stats.ino}` : null
+      // Allocated blocks are what the disk gives back (APFS compresses many rollouts); Windows reports none.
+      const bytes = Number(walk.platform === 'win32' ? stats.size : stats.blocks * 512n)
+      found.push({ key, bytes })
+      if (tally && tallyPending && tallyRole) {
+        await tally.observe(
+          tallyPending,
+          tallyRole,
+          path,
+          child.name,
+          key ?? `path:${path}`,
+          stats,
+          bytes
+        )
+      }
     }
   } finally {
     handle.closeSync()
@@ -132,39 +164,66 @@ function walkFolder(
     walk.usage.complete = false
     return withinBudget
   }
+  // Push descending so LIFO pop visits oldest date folders first.
+  datedDirs.sort((a, b) => b.name.localeCompare(a.name))
+  for (const sub of datedDirs) {
+    walk.pending.push({ dir: sub.dir, role: 'sessions', depth: depth + 1 })
+  }
   for (const { key, bytes } of found) {
-    if (!seenFiles.has(key)) {
-      seenFiles.add(key)
+    if (key === null || !walk.seenFiles.has(key)) {
+      if (key !== null) {
+        walk.seenFiles.add(key)
+      }
       walk.usage.rollouts += 1
       walk.usage.bytes += bytes
     }
   }
+  if (tally && tallyPending && !tally.commitFolder(tallyPending)) {
+    walk.usage.complete = false
+    return false
+  }
   return withinBudget
 }
 
+export type CodexHistoryDiskUsageMeasurement = {
+  usage: CodexHistoryDiskUsage
+  bytesByCwd?: [string, number][]
+}
+
 /**
- * Sums rollouts in every history folder of the given Codex homes, reading metadata only. Links
- * inside them are never followed, so a symlinked or junctioned log is never read through; a
- * folder that is itself a link (an account home sharing ~/.codex) is resolved and walked once.
+ * Sums rollouts in every history folder of the given Codex homes, reading metadata only unless
+ * `cwdTally` is provided (which adds a 4 KB header read per sweep-eligible rollout). Links inside
+ * them are never followed; a linked home folder is resolved and walked once.
  */
-export function measureCodexHistoryDiskUsage(
+export async function measureCodexHistoryDiskUsage(
   homes: readonly string[],
   budget: CodexHistoryDiskUsageBudget,
-  platform: NodeJS.Platform = process.platform
-): CodexHistoryDiskUsage {
+  platform: NodeJS.Platform = process.platform,
+  cwdTally?: CodexHistoryCwdTallyRequest
+): Promise<CodexHistoryDiskUsageMeasurement> {
   const walk: Walk = {
     usage: { bytes: 0, rollouts: 0, complete: true },
     entries: 0,
     maxEntries: budget.maxEntries,
-    deadline: Date.now() + budget.timeMs
+    deadline: Date.now() + budget.timeMs,
+    platform,
+    seenFiles: new Set(),
+    visitedFolders: new Set(),
+    pending: []
   }
-  const seenFiles = new Set<string>()
+  const tally = cwdTally
+    ? createCodexHistoryCwdTally(
+        cwdTally,
+        () => overBudget(walk),
+        (error) => noteFailure(walk, error)
+      )
+    : undefined
+  walk.tally = tally
   const seenFolders = new Set<string>()
-  const pending: string[] = []
-  const folders: string[] = []
-  // One home can arrive under two spellings (a trailing slash, a link); list each once.
   const seenHomes = new Set<string>()
-  for (const home of homes) {
+  const folders: string[] = []
+  // Owned sweep homes first so they claim shared real folders ahead of import-only homes.
+  for (const home of cwdTally ? [...cwdTally.sweepHomes, ...homes] : homes) {
     let real: string
     try {
       real = realpathSync(home)
@@ -172,45 +231,56 @@ export function measureCodexHistoryDiskUsage(
       noteFailure(walk, error)
       continue
     }
-    if (seenHomes.has(real)) {
-      continue
-    }
-    seenHomes.add(real)
-    if (!addHistoryFolders(walk, real, folders)) {
-      return walk.usage
+    if (!seenHomes.has(real)) {
+      seenHomes.add(real)
+      if (!addHistoryFolders(walk, real, folders)) {
+        return { usage: walk.usage, ...(tally ? { bytesByCwd: [] } : {}) }
+      }
     }
   }
+  const buckets: Record<WalkRole, WalkTarget[]> = { total: [], sessions: [], archived: [] }
   for (const folder of folders) {
     if (overBudget(walk)) {
-      return walk.usage
+      return { usage: walk.usage, ...(tally ? { bytesByCwd: [] } : {}) }
     }
     try {
       const real = realpathSync(folder)
-      if (!seenFolders.has(real)) {
-        seenFolders.add(real)
-        pending.push(real)
+      if (seenFolders.has(real)) {
+        continue
       }
+      seenFolders.add(real)
+      const role: WalkRole = tally ? tally.roleForFolder(folder, real) : 'total'
+      buckets[role].push({ dir: real, role, depth: 0 })
     } catch (error) {
       noteFailure(walk, error)
     }
   }
-  while (pending.length > 0) {
+  // LIFO stack: pop archived_sessions first, then sessions (oldest first), then total-only folders.
+  walk.pending.push(...buckets.total, ...buckets.sessions, ...buckets.archived)
+  while (walk.pending.length > 0) {
     try {
-      if (!walkFolder(walk, pending.pop()!, pending, seenFiles, platform)) {
+      if (!(await walkFolder(walk, walk.pending.pop()!))) {
         break
       }
     } catch (error) {
       noteFailure(walk, error)
     }
   }
-  return walk.usage
+  if (!tally) {
+    return { usage: walk.usage }
+  }
+  const { bytesByCwd, capped } = tally.finalize()
+  if (capped) {
+    walk.usage.complete = false
+  }
+  return { usage: walk.usage, bytesByCwd }
 }
 
 // Imported without a parent port only by its test.
 const port = parentPort
 if (port) {
   installWorkerSendLedger('orca-codex-history-disk-usage')
-  port.on('message', (request: CodexHistoryDiskUsageWorkerRequest) => {
+  port.on('message', async (request: CodexHistoryDiskUsageWorkerRequest) => {
     let response: CodexHistoryDiskUsageWorkerResponse
     try {
       const accountHomes: string[] = []
@@ -230,15 +300,20 @@ if (port) {
           unreadableAccount ||= !(error instanceof UntrustedManagedCodexHomeError)
         }
       }
-      const usage = measureCodexHistoryDiskUsage(
+      const cwdTally = request.cwdTally
+        ? { ...request.cwdTally, sweepHomes: [...request.cwdTally.sweepHomes, ...accountHomes] }
+        : undefined
+      const { usage, bytesByCwd } = await measureCodexHistoryDiskUsage(
         [...request.homes, ...accountHomes],
-        request.budget
+        request.budget,
+        process.platform,
+        cwdTally
       )
       response = {
         id: request.id,
         ok: true,
-        // An account home that couldn't be checked may hold history this total misses.
-        usage: unreadableAccount ? { ...usage, complete: false } : usage
+        usage: unreadableAccount ? { ...usage, complete: false } : usage,
+        ...(bytesByCwd ? { bytesByCwd } : {})
       }
     } catch (error) {
       response = {
