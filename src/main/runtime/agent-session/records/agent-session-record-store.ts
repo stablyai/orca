@@ -64,6 +64,7 @@ import type {
   CompareAndSetConversationName
 } from './agent-session-record-conversation-name'
 import { JournalSqlConnectorReplies } from '../../../native-chat/agent-session-journal/connector-replies/journal-sql-connector-replies'
+import { JournalSqlCardStates } from '../../../native-chat/agent-session-journal/card-state/journal-sql-card-states'
 
 /** Single-writer records/operation ledger in the host chat-journal database. */
 
@@ -156,6 +157,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     this.titles.all(this.transactions.keyIndexes.conversations(this.state, keys, key))
   senderIdentityRevision = (): number => this.transactions.senderIdentityRevision
   connectorReplies = () => new JournalSqlConnectorReplies(this.journalDatabase)
+  cardStates = () => new JournalSqlCardStates(this.journalDatabase)
   /** Sessions a committed /clear continued into this one. */
   listClearedFrom = (sessionId: string): string[] => this.transactions.clearIndex.list(sessionId)
   /** The latest committed /clear predecessor of this session, without copying the bucket. */

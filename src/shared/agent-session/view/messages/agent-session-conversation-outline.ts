@@ -11,6 +11,7 @@ import {
   nativeChatRowRendersContent
 } from '../../../native-chat/transcript/row-content/native-chat-row-content'
 import { withoutSentImagePromptMarkers } from '../../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { parseOrcaUiActionMessage } from '../../../native-chat/cards/orca-ui-action-message'
 import { iterateProcessOutputLines } from '../../../process-observation/process-output-field-scanner'
 import { createMarkdownFenceTracker } from '../../../markdown/markdown-fence-scanner'
 import { agentJournalSubmissionKey } from '../../journal/agent-session-journal-item-key'
@@ -60,8 +61,10 @@ export function nativeChatUserMessagePreview(
     return cached
   }
   const content = deriveNativeChatRowContent(withoutSentImagePromptMarkers(message))
+  // Why: a card click's action fence is for the agent; previews show only its line.
+  const markdown = parseOrcaUiActionMessage(content.markdown)?.line ?? content.markdown
   const preview = {
-    text: content.markdown.replace(/\s+/g, ' ').trim(),
+    text: markdown.replace(/\s+/g, ' ').trim(),
     imageCount: content.prose.filter((block) => block.type === 'image-ref').length
   }
   previews.set(message.blocks, preview)

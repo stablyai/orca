@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { isNativeChatVisualFileName } from '../../native-chat/visuals/native-chat-visual-directive'
+import {
+  isNativeChatCardFileName,
+  isNativeChatVisualFileName
+} from '../../native-chat/visuals/native-chat-visual-directive'
 import {
   NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES,
   isNativeChatVisualImageSrc
@@ -16,7 +19,13 @@ export const ReadVisualParams = lazyZodSchema(() =>
   z
     .object({
       sessionId: SessionId,
-      file: z.string().refine(isNativeChatVisualFileName, 'Invalid visual file name'),
+      // A visual's .html, or a native card's .json (hosts with the cards capability).
+      file: z
+        .string()
+        .refine(
+          (file) => isNativeChatVisualFileName(file) || isNativeChatCardFileName(file),
+          'Invalid visual file name'
+        ),
       // The revision the client already holds; a match answers `unchanged` without the bytes.
       knownRevision: Revision.optional()
     })

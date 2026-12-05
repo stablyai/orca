@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Platform, type LayoutChangeEvent } from 'react-native'
 import { forgetMobileNativeChatPlace } from './use-mobile-native-chat-place-keeper'
+import { useMobileNativeChatFollowUpReveal } from '../follow-up/mobile-native-chat-follow-up-send'
 import {
   createMobileNativeChatTailViewport,
   type MobileNativeChatTailViewport
@@ -172,6 +173,7 @@ export function useMobileNativeChatTailFollow(args: {
     forgetMobileNativeChatPlace(scopeKeyRef.current)
     followTail()
   }, [followTail])
+  useMobileNativeChatFollowUpReveal(jumpToTail)
 
   // Before Orca scrolls to a row the reader asked for, so new rows cannot pull it away.
   const releaseFollow = useCallback(() => {

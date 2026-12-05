@@ -189,7 +189,8 @@ export const ORCAD_RIPGREP_LICENSE_ARTIFACTS = [
 /** The skill plugin native-chat agents load by path; mirrors resources/native-chat-visuals. */
 export const ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS = [
   'native-chat-visuals/.claude-plugin/plugin.json',
-  'native-chat-visuals/skills/orca-chat-visuals/SKILL.md'
+  'native-chat-visuals/skills/orca-chat-visuals/SKILL.md',
+  'native-chat-visuals/skills/orca-chat-cards/SKILL.md'
 ] as const
 
 /** Phones load this page via mobileWeb.bundle.*; its content-addressed assets are listed only in the manifest. */
@@ -313,38 +314,6 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
 export const ORCAD_VERSION_FILENAME = '.version'
 export const ORCAD_TEMPLATE_MANIFEST_FILENAME = 'orcad-template.json'
 export const ORCAD_TEMPLATE_TARGETS_DIR = 'targets'
-
-const PACKAGED_COMMON_ALLOWED_PREFIXES = [
-  'app.asar.unpacked/out/mobile-web/',
-  'app.asar.unpacked/out/cli/',
-  'node_modules/'
-] as const
-
-/** Validates a Resources/-relative path used by schemaVersion 5 `packagedCommonPaths`. */
-export function isSafeOrcadPackagedCommonPath(value: unknown): value is string {
-  if (
-    typeof value !== 'string' ||
-    value.length === 0 ||
-    value.includes('\\') ||
-    value.includes('\0') ||
-    value.includes(':')
-  ) {
-    return false
-  }
-  if (!PACKAGED_COMMON_ALLOWED_PREFIXES.some((prefix) => value.startsWith(prefix))) {
-    return false
-  }
-  return value
-    .split('/')
-    .every(
-      (segment) =>
-        segment !== '' &&
-        segment !== '.' &&
-        segment !== '..' &&
-        !segment.endsWith('.') &&
-        !segment.endsWith(' ')
-    )
-}
 
 /** Written last by the installer; its absence means a torn install. */
 export const ORCAD_INSTALL_COMPLETE_FILENAME = '.install-complete'

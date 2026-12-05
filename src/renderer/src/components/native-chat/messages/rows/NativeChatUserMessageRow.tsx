@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import { parseOrcaUiActionMessage } from '../../../../../../shared/native-chat/cards/orca-ui-action-message'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
@@ -116,8 +117,11 @@ export function NativeChatUserMessageRow({
     return <div ref={rowRef} hidden />
   }
   // The quote a reply carries is for the agent; the user sees it as one compact line.
-  const replyQuote = from ? null : nativeChatReplyQuoteOf(markdown)
-  const shownMarkdown = replyQuote?.rest ?? markdown
+  // A card click's message shows its line; the action after it is for the agent.
+  const ownWords =
+    (from || message.asker ? null : parseOrcaUiActionMessage(markdown)?.line) ?? markdown
+  const replyQuote = from ? null : nativeChatReplyQuoteOf(ownWords)
+  const shownMarkdown = replyQuote?.rest ?? ownWords
   return (
     <div
       ref={rowRef}
@@ -212,7 +216,7 @@ export function NativeChatUserMessageRow({
       ) : null}
       {!from ? (
         <UserMessageMeta
-          markdown={markdown}
+          markdown={ownWords}
           messageId={message.id}
           timestamp={message.timestamp}
           sending={sending}
