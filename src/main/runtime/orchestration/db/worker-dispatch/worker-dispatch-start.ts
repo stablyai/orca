@@ -24,7 +24,7 @@ import {
 } from '../worker-terminal/worker-terminal-transfer'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
 import { refuseWorkerNameInUse, type WorkerNameClaim } from './worker-name-claim'
-import { reopenSettledAdoptedTask } from './adopted-task-reopen'
+import { adoptedTaskNeedsReopen } from './adopted-task-reopen'
 
 export function createStartingWorkerDispatch(
   this: OrchestrationDb,
@@ -80,7 +80,7 @@ export function createStartingWorkerDispatch(
 ): { dispatch: DispatchContextRow; worker: WorkerDispatchRow; task: TaskRow } {
   this.db.exec('BEGIN IMMEDIATE')
   try {
-    refuseWorkerNameInUse(this.db, params.nameClaim)
+    refuseWorkerNameInUse(this, params.nameClaim)
     if (params.followUpOf) {
       assertWorkerFollowUpUnclaimed(this, params.followUpOf)
     }
@@ -113,8 +113,13 @@ export function createStartingWorkerDispatch(
         .run(receipt.callerFingerprint, receipt.requestId, receipt.method, receipt.payloadHash)
     }
     const adopted = params.adoptTaskId ? this.getTask(params.adoptTaskId) : undefined
-    if (adopted && !params.retryOf) {
-      reopenSettledAdoptedTask(this, adopted, params.taskRunId)
+    if (adopted && !params.retryOf && adoptedTaskNeedsReopen(this, adopted, params.taskRunId)) {
+      transitionLifecycleWithDb(this.db, {
+        entity: 'task',
+        id: adopted.id,
+        from: adopted.status,
+        to: 'ready'
+      })
     }
     const task = params.taskId
       ? this.getTask(params.taskId)

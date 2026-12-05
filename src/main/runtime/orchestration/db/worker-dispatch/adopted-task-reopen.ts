@@ -1,14 +1,13 @@
 import type { TaskRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
-import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { taskNotFoundError } from '../../coordinator/dispatch/task-dispatch-refusal'
 
-/** A Task its paired coordinator reopened gets a new attempt here once its latest attempt settled. */
-export function reopenSettledAdoptedTask(
+/** A Task its paired coordinator reopened gets a new attempt once its latest attempt settled. */
+export function adoptedTaskNeedsReopen(
   db: OrchestrationDb,
   task: TaskRow,
   runId: string | undefined
-): void {
+): boolean {
   if (task.run_id !== runId) {
     throw taskNotFoundError(`Task ${task.id} was not found in Run ${runId ?? ''}.`, {
       taskId: task.id
@@ -20,12 +19,5 @@ export function reopenSettledAdoptedTask(
     ? ['succeeded', 'failed', 'stopped', 'abandoned'].includes(worker.state)
     : !latest || ['completed', 'failed', 'circuit_broken'].includes(latest.status)
   // A pending Task still waits on its dependencies; the ordinary promotion readies it.
-  if (settled && task.status !== 'ready' && task.status !== 'pending') {
-    transitionLifecycleWithDb(db.db, {
-      entity: 'task',
-      id: task.id,
-      from: task.status,
-      to: 'ready'
-    })
-  }
+  return settled && task.status !== 'ready' && task.status !== 'pending'
 }

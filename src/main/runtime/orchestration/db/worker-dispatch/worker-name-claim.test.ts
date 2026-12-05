@@ -64,8 +64,8 @@ describe('worker name claim', () => {
   it('lets only one of two starts that both passed the early check create its worker', () => {
     const ctx = newDb()
     // Both callers clear the pre-check before either inserts, as two calls awaiting placement do.
-    refuseWorkerNameInUse(ctx.db.db, CLAIM)
-    refuseWorkerNameInUse(ctx.db.db, CLAIM)
+    refuseWorkerNameInUse(ctx.db, CLAIM)
+    refuseWorkerNameInUse(ctx.db, CLAIM)
     const results = [() => start(ctx, CLAIM), () => start(ctx, CLAIM)].map((attempt) => {
       try {
         return attempt().dispatch.id
