@@ -95,7 +95,9 @@ export function updateFeishuRules(
 }
 
 export function readFeishuRefusal(db: Database.Database, account: string): FeishuRefusal | null {
-  const row = db.prepare('SELECT kind,id,at FROM refusals WHERE account=?').get(account)
+  const row = db
+    .prepare('SELECT kind,id,at FROM refusals WHERE account=? ORDER BY at DESC LIMIT 1')
+    .get(account)
   const parsed = z
     .object({
       kind: z.enum(['dm', 'group', 'group-sender']),
@@ -111,18 +113,15 @@ export function recordFeishuRefusal(
   account: string,
   refusal: FeishuRefusal
 ): boolean {
-  const previous = readFeishuRefusal(db, account)
-  if (
-    previous?.kind === refusal.kind &&
-    previous.id === refusal.id &&
-    refusal.at >= previous.at &&
-    refusal.at - previous.at < 60_000
-  ) {
+  const previous = db
+    .prepare('SELECT at FROM refusals WHERE account=? AND kind=? AND id=?')
+    .get(account, refusal.kind, refusal.id)
+  if (previous && refusal.at >= Number(previous.at) && refusal.at - Number(previous.at) < 60_000) {
     return false
   }
   db.prepare(
     `INSERT INTO refusals(account,kind,id,at) VALUES(?,?,?,?)
-      ON CONFLICT(account) DO UPDATE SET kind=excluded.kind,id=excluded.id,at=excluded.at`
+      ON CONFLICT(account,kind,id) DO UPDATE SET at=excluded.at`
   ).run(account, refusal.kind, refusal.id, refusal.at)
   return true
 }

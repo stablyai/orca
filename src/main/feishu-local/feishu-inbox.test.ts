@@ -292,6 +292,10 @@ it('admits allowlisted DMs, rejects strangers and throttles the refusal record',
     )
     expect(inbox.recordRefusal(b.account, { kind: 'dm', id: 'ou_stranger', at: 61_000 })).toBe(true)
     expect(inbox.recordRefusal(b.account, { kind: 'dm', id: 'ou_other', at: 61_001 })).toBe(true)
+    expect(inbox.recordRefusal(b.account, { kind: 'dm', id: 'ou_stranger', at: 61_002 })).toBe(
+      false
+    )
+    expect(inbox.lastRefused(b.account)).toEqual({ kind: 'dm', id: 'ou_other', at: 61_001 })
   } finally {
     inbox.close()
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
