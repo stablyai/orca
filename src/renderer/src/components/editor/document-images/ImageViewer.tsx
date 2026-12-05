@@ -196,7 +196,12 @@ function FilledImage({
   estimatedSize: string
 } & ImageLoadHandlers): JSX.Element {
   const t = useTranslate()
-  const panZoom = usePanZoomViewport({ content: imageSize, upscale: isVector, contain: true })
+  const panZoom = usePanZoomViewport({
+    content: imageSize,
+    upscale: isVector,
+    contain: true,
+    zoomedDragPans: true
+  })
   useViewerZoomCommands(panZoom, 'pane')
   const zoomPercent = Math.round(panZoom.scale * 100)
 
