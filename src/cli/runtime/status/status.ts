@@ -92,10 +92,10 @@ export async function getOfflineRuntimeAdmission(
       undefined,
       undefined,
       {
-        classifySocketError: (error) => {
+        classifySocketError: (error, endpoint) => {
           const code = 'code' in error ? error.code : undefined
           return (code === 'EPERM' || code === 'EACCES') && isProcessRunning(metadata.pid)
-            ? runtimeAccessDeniedError(error)
+            ? runtimeAccessDeniedError(error, { endpoint })
             : null
         }
       }
