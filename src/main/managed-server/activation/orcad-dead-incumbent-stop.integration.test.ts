@@ -1,6 +1,6 @@
 // Run the real stop and liveness scripts in /bin/sh against an incumbent that died before readiness (#52171).
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +12,12 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (importOriginal) => (
     execFileSync('/bin/sh', ['-c', String(command)], { encoding: 'utf8' })
 }))
 
-import { stopTransactionIncumbent } from './orcad-transaction-incumbent'
+import {
+  resolveTransactionIncumbent,
+  restartAfterSnapshotFailure,
+  restoreAfterRejectedCandidate,
+  stopTransactionIncumbent
+} from './orcad-transaction-incumbent'
 import { slotProvenStopped, stopOrcadSlot, type OrcadSlotOptions } from './orcad-recovery-slot'
 import { ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME } from '../install/orcad-remote-host-support'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
@@ -59,7 +64,30 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
+const lockControl = () => ({ retainOnError: vi.fn(), retain: vi.fn(), recovered: vi.fn() })
+const oldSlot = () => ({ version: '0.1.0+old', remoteDir, buildHash: 'unused' })
+
 describeOnPosix('stopping an incumbent with a dead PID and zero-byte readiness', () => {
+  // A wake that failed before exec removed the PID file first, so the stop finds none.
+  it('counts an incumbent with no PID file as stopped once liveness and owners agree', async () => {
+    unlinkSync(join(remoteDir, ORCAD_PID_FILENAME))
+    expect(await stopOrcadSlot(options(), remoteDir, false)).toBe('no-pid')
+    expect(await stopTransactionIncumbent(options(), oldSlot(), lockControl())).toBeNull()
+  })
+
+  // SSH legacy launchers recorded a waiting shell; it can die while the runtime it started serves on.
+  it('refuses a dead recorded shell whose runtime still serves and holds the lock', async () => {
+    writeFileSync(
+      join(remoteDir, ORCAD_READINESS_FILENAME),
+      JSON.stringify({ type: 'orca_server_ready', health: { pid: process.pid } })
+    )
+    writeFileSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME), JSON.stringify({ pid: process.pid }))
+    expect(await stopOrcadSlot(options(), remoteDir, false)).toBe('unknown')
+    expect(await stopTransactionIncumbent(options(), oldSlot(), lockControl())).toMatchObject({
+      stopMayBeUnderway: false
+    })
+  })
+
   it('cannot prove exit from the stop alone', async () => {
     expect(await stopOrcadSlot(options(), remoteDir, false)).toBe('unknown')
   })
@@ -123,5 +151,45 @@ describeOnPosix('stopping an incumbent with a dead PID and zero-byte readiness',
       )
       expect(incumbent.census.incumbentStopped).toBeUndefined()
     })
+  })
+})
+
+// The incumbent was proven stopped and could not start, so a failed update leaves it stopped, not fenced.
+describeOnPosix('rolling back past an incumbent that could not start', () => {
+  it('reads a stopped incumbent without its build hash, and only then', async () => {
+    expect(await resolveTransactionIncumbent(options(), '0.1.0+old', false)).toHaveProperty(
+      'unverified'
+    )
+    expect(await resolveTransactionIncumbent(options(), '0.1.0+old', true)).toMatchObject({
+      version: '0.1.0+old',
+      remoteDir,
+      buildHash: ''
+    })
+  })
+
+  it('restores without relaunching the incumbent after the candidate fails', async () => {
+    const candidateDir = join(root, '.orca-remote', 'orcad-0.2.0+new')
+    mkdirSync(candidateDir, { recursive: true })
+    writeFileSync(join(candidateDir, ORCAD_PID_FILENAME), `${deadPid()}\n`)
+    const lock = lockControl()
+    const restored = await restoreAfterRejectedCandidate(options(), lock, {
+      launchedDir: candidateDir,
+      launchedVersion: '0.2.0+new',
+      transactionStartedAt: '2026-12-04T00:00:00.000Z',
+      incumbent: oldSlot(),
+      restoreState: null,
+      leaveIncumbentStopped: true
+    })
+    expect(restored).toContain('left stopped')
+    expect(lock.retain).not.toHaveBeenCalled()
+    expect(lock.recovered).toHaveBeenCalled()
+  })
+
+  it('releases the fence after a snapshot failure without relaunching', async () => {
+    const lock = lockControl()
+    expect(await restartAfterSnapshotFailure(options(), oldSlot(), lock, true)).toContain(
+      'left stopped'
+    )
+    expect(lock.retain).not.toHaveBeenCalled()
   })
 })

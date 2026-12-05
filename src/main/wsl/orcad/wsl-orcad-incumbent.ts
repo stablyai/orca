@@ -150,10 +150,7 @@ export async function readWslOrcadIncumbent(
   }
 }
 
-/**
- * A wake that failed may leave the incumbent dead, e.g. after an app update ended it (#52171).
- * A proven-dead orcad runs no terminals itself; only daemons may, which the candidate can probe.
- */
+/** A failed wake may leave the incumbent proven dead (#52171); then only daemons, which the candidate probes, can hold terminals. */
 async function stoppedIncumbent(
   args: IncumbentArgs,
   version: string,
