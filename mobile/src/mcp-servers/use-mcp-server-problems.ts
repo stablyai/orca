@@ -67,6 +67,8 @@ export function useMcpServerProblems(
         live = false
         succeeded.current = null
         setLoaded({ signature: '', problems: {} })
+        // Nothing else may end the effect (the same servers), so let go of the check now.
+        void mcpServerProblemsCancel.request(client, { requestId }).catch(() => {})
       }
     })
     return () => {
