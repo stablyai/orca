@@ -2,7 +2,7 @@
 // oldest Waiting items at a time, with light views. Each read resumes where the last one stopped and
 // wraps to the oldest at the end, so every idle item comes up in turn; a turn waits on it only
 // briefly, and at most one read runs per bot and scope.
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeoutResult } from '../../shared/concurrency/promise-timeout-fallback'
 import { BOT_ITEM_WAITING_IDLE_MS, isBotItemSnoozed } from '../../shared/bots/bot-items'
 import type { BotActiveWorkReads } from './bot-active-work-read'
 import type { BotItemRecord } from './bot-items-schema'
@@ -60,7 +60,10 @@ async function readIdleWaiting<R extends Listed>(
     return {
       items: kept,
       read: read.filter(
-        (item) => keptNumbers.has(item.number) || item.lastActivityAt <= last.lastActivityAt
+        (item) =>
+          keptNumbers.has(item.number) ||
+          item.lastActivityAt < last.lastActivityAt ||
+          (item.lastActivityAt === last.lastActivityAt && item.number <= last.number)
       ),
       ...(idle.length > found || more
         ? { next: { at: last.lastActivityAt, number: last.number } }
@@ -72,13 +75,24 @@ async function readIdleWaiting<R extends Listed>(
     : { items: idle, read }
 }
 
-type Entry = { next?: Cursor; running?: { at: number; read: Promise<IdleWaitingRead> } }
+type Result = IdleWaitingRead & { next?: Cursor }
+type Run = { at: number; read: Promise<Result> }
+/** `latest`: the newest read started; only it moves the cursor. `late`: its result, had by no turn
+ *  because it ended after the turn stopped waiting, for the next turn while fresh. */
+type Entry = { next?: Cursor; latest?: Run; running?: Run; late?: { run: Run; result: Result } }
 
-/** The idle-only read for a key (a bot and scope): the one running, else a fresh one, waited on
- *  briefly. The cursor moves only when a read ends well. */
+/** The idle-only read for a key (a bot and scope): a result no turn has had yet, else the read
+ *  running, else a fresh one, waited on briefly. The cursor moves only once a turn has the result. */
 export function createIdleWaitingReader() {
   const entries = new Map<string, Entry>()
-  return <R extends Listed>(
+  const had = (entry: Entry, run: Run, { next, ...value }: Result): IdleWaitingRead => {
+    if (entry.latest === run) {
+      entry.next = next
+      entry.late = undefined
+    }
+    return value
+  }
+  return async <R extends Listed>(
     key: string,
     reads: BotActiveWorkReads<R>,
     waiting: Page<R>,
@@ -87,30 +101,39 @@ export function createIdleWaitingReader() {
     // The rows' read already has every Waiting item.
     if (waiting.items.length >= (waiting.counts.waiting ?? 0)) {
       entries.delete(key)
-      return Promise.resolve(NONE)
+      return NONE
     }
     const entry = entries.get(key) ?? {}
-    if (!entry.running || now - entry.running.at >= IDLE_WAITING_READ.abandonMs) {
-      const running = {
-        at: now,
-        read: readIdleWaiting(reads, waiting.items, now, entry.next)
-          .then(({ next, ...value }) => {
-            entry.next = next
-            return value
-          })
-          .finally(() => {
-            if (entry.running === running) {
-              entry.running = undefined
-            }
-          })
-      }
-      entry.running = running
-    }
     entries.delete(key)
     entries.set(key, entry)
     if (entries.size > KEYS_MAX) {
       entries.delete(entries.keys().next().value ?? '')
     }
-    return withTimeout(entry.running.read, IDLE_WAITING_READ.waitMs, NONE)
+    const { late } = entry
+    if (late && now - late.run.at < IDLE_WAITING_READ.abandonMs) {
+      return had(entry, late.run, late.result)
+    }
+    entry.late = undefined
+    if (!entry.running || now - entry.running.at >= IDLE_WAITING_READ.abandonMs) {
+      const run: Run = { at: now, read: readIdleWaiting(reads, waiting.items, now, entry.next) }
+      entry.latest = run
+      entry.running = run
+      void run.read.then(
+        (result) => {
+          if (entry.running === run) {
+            entry.running = undefined
+            entry.late = { run, result }
+          }
+        },
+        () => {
+          if (entry.running === run) {
+            entry.running = undefined
+          }
+        }
+      )
+    }
+    const run = entry.running
+    const result = await withTimeoutResult(run.read, IDLE_WAITING_READ.waitMs)
+    return result.ok ? had(entry, run, result.value) : NONE
   }
 }

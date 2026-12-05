@@ -129,3 +129,38 @@ it('resumes where the last idle read stopped, so later idle items come up too', 
   expect(await idleOnly(now + 16_000)).toEqual(Array.from({ length: 12 }, (_, i) => 24 - i))
   expect(await idleOnly(now + 32_000)).toEqual(Array.from({ length: 12 }, (_, i) => 36 - i))
 })
+
+it('gives a turn the result of a read that ended after the last turn stopped waiting', async () => {
+  const now = 100 * DAY
+  const waiting = Array.from({ length: 13 }, (_, i) =>
+    makeTestBotItem(i + 1, { status: 'waiting', lastActivityAt: now - (2 + i) * DAY })
+  )
+  let release = (): void => {}
+  const slow = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const reader = createBotActiveWorkReader()
+  const reads = (at: number) =>
+    reader(
+      'bot',
+      {
+        items: async (status, limit) => ({
+          items: status === 'waiting' ? waiting.slice(0, limit) : [],
+          counts: status === 'waiting' ? { waiting: waiting.length } : {}
+        }),
+        views: async (items) => items,
+        wakeViews: async (items) => {
+          await slow
+          return items
+        },
+        workers: async () => []
+      },
+      at
+    )
+  const idleOnly = async (at: number) =>
+    (await reads(at)).idle!.map(({ number }) => number).filter((number) => number > 12)
+  expect(await idleOnly(now)).toEqual([])
+  release()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(await idleOnly(now + 16_000)).toEqual([13])
+})

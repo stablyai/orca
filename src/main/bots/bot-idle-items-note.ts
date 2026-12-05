@@ -4,6 +4,8 @@ import { BOT_ACTIVE_WORK, type BotItemInChat, type BotTurnNote } from './bot-act
 import { waitingIdleText } from './bot-item-waiting-wake'
 
 const IDLE_MEMO_MAX = 500
+/** Said Waiting items a chat keeps while reads leave them out. */
+const WAITING_KEPT_MAX = 100
 
 /** The note on idle items this chat hasn't heard of in their current state; null when none. `memo`
  *  holds, per chat, each idle item's state last said, recorded only once the note is delivered. */
@@ -36,7 +38,7 @@ export function botIdleItemsNote(
   const keptWaiting = known
     ? [...said]
         .filter(([number, key]) => key.startsWith(WAITING_SAID) && !known.has(number))
-        .slice(-IDLE_MEMO_MAX)
+        .slice(-WAITING_KEPT_MAX)
     : []
   const given = (): void => {
     memo.delete(sessionId)
