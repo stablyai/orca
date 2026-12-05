@@ -4,8 +4,13 @@ import { spawnProcess } from '@orca/process-host'
 import type { ShellHydrationFailureReason } from '../../../shared/shell/launch/shell-path-hydration-types'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
 import { parseCapturedPath, shellPathProbe } from './shell-path-probe'
-import { WindowsShellPathOwnership, createWindowsPathKey } from './windows-shell-path-ownership'
+import {
+  WindowsShellPathOwnership,
+  createWindowsPathKey,
+  uniquePathSegments
+} from './windows-shell-path-ownership'
 import { bindShellProbeLifetime } from './shell-probe-lifetime'
+import { moveMsysSegmentsLast, setConfiguredGitBashPath } from './windows-msys-path-segments'
 
 // GUI launches miss shell-profile PATH entries; probe the login shell instead of hardcoding every tool directory.
 
@@ -43,6 +48,7 @@ export function _resetHydrateShellPathCache(): void {
   launchPathOverride = null
   configuredWindowsShell = 'powershell.exe'
   configuredWindowsGitBashPath = null
+  setConfiguredGitBashPath(null)
   configuredWindowsFallbackShell = null
   windowsShellConfigurationVersion = 0
   windowsPathOwnership.reset()
@@ -279,21 +285,10 @@ export function configureWindowsShellPathHydration(
   windowsPathOwnership.restore(process.env)
   configuredWindowsShell = next
   configuredWindowsGitBashPath = gitBashPath
+  setConfiguredGitBashPath(gitBashPath)
   configuredWindowsFallbackShell = fallbackShell
   windowsShellConfigurationVersion += 1
   cached = null
-}
-
-function uniquePathSegments(segments: string[], pathKey: (segment: string) => string): string[] {
-  const seen = new Set<string>()
-  return segments.filter((segment) => {
-    const key = pathKey(segment)
-    if (seen.has(key)) {
-      return false
-    }
-    seen.add(key)
-    return true
-  })
 }
 
 /** Shell order wins over seeded PATH; report newly added segments for diagnostics. */
@@ -313,10 +308,15 @@ export function mergePathSegments(segments: string[]): string[] {
   const shellSegmentSet = new Set(shellSegments.map(pathKey))
   const existing = new Set(currentSegments.map(pathKey))
   const added = shellSegments.filter((segment) => !existing.has(pathKey(segment)))
-  const merged = [
+  const shellFirst = [
     ...shellSegments,
     ...currentSegments.filter((segment) => !shellSegmentSet.has(pathKey(segment)))
   ]
+  // Git Bash lists its MSYS tools first; native children must still find Windows tools first.
+  const merged =
+    process.platform === 'win32'
+      ? moveMsysSegmentsLast(shellFirst, configuredWindowsGitBashPath, pathKey)
+      : shellFirst
   const next = merged.join(pathDelimiter)
   if (next === current) {
     return []
