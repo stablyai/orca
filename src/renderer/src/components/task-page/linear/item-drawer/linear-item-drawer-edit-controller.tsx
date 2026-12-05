@@ -32,10 +32,18 @@ export function useLinearIssueEditController({
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const { isPending, run } = useImmediateMutation()
 
+  const notifyListMutation = useCallback(() => {
+    const scope = getLinearSourceScope(providerSettings)
+    const store = useAppStore.getState()
+    store.invalidateLinearIssueLists({ scope })
+    store.recordFeatureInteraction('linear-tasks')
+  }, [providerSettings])
+
   const {
     state: localState,
     priority: localPriority,
     estimate: localEstimate,
+    dueDate: localDueDate,
     assignee: localAssignee,
     labelIds: localLabelIds,
     labels: localLabels
@@ -66,7 +74,6 @@ export function useLinearIssueEditController({
 
       const stateValue = { name: newState.name, type: newState.type, color: newState.color }
 
-      const scope = getLinearSourceScope(providerSettings)
       run('state', {
         mutate: () =>
           writeLinearIssue(
@@ -75,35 +82,28 @@ export function useLinearIssueEditController({
             providerSettings,
             () => linearUpdateIssue(providerSettings, issue.id, { stateId }, issue.workspaceId)
           ),
-        onSuccess: () => {
-          useAppStore.getState().invalidateLinearIssueLists({ scope })
-          useAppStore.getState().recordFeatureInteraction('linear-tasks')
-        },
+        onSuccess: notifyListMutation,
         formatError: taskProviderErrorMessage,
         onError: (err) => toast.error(taskProviderErrorText(err))
       })
     },
-    [issue, editState, providerSettings, states.data, run]
+    [issue, editState, notifyListMutation, providerSettings, states.data, run]
   )
 
   const handlePriorityChange = useCallback(
     (value: string) => {
       const priority = Number.parseInt(value, 10)
-      const scope = getLinearSourceScope(providerSettings)
       run('priority', {
         mutate: () =>
           writeLinearIssue({ ...issue, ...editState }, { priority }, providerSettings, () =>
             linearUpdateIssue(providerSettings, issue.id, { priority }, issue.workspaceId)
           ),
-        onSuccess: () => {
-          useAppStore.getState().invalidateLinearIssueLists({ scope })
-          useAppStore.getState().recordFeatureInteraction('linear-tasks')
-        },
+        onSuccess: notifyListMutation,
         formatError: taskProviderErrorMessage,
         onError: (err) => toast.error(taskProviderErrorText(err))
       })
     },
-    [issue, editState, providerSettings, run]
+    [issue, editState, notifyListMutation, providerSettings, run]
   )
 
   const handleEstimateChange = useCallback(
@@ -152,7 +152,6 @@ export function useLinearIssueEditController({
       const newAssignee = member
         ? { id: member.id, displayName: member.displayName, avatarUrl: member.avatarUrl }
         : undefined
-      const scope = getLinearSourceScope(providerSettings)
       run('assignee', {
         mutate: () =>
           writeLinearIssue(
@@ -161,15 +160,12 @@ export function useLinearIssueEditController({
             providerSettings,
             () => linearUpdateIssue(providerSettings, issue.id, { assigneeId }, issue.workspaceId)
           ),
-        onSuccess: () => {
-          useAppStore.getState().invalidateLinearIssueLists({ scope })
-          useAppStore.getState().recordFeatureInteraction('linear-tasks')
-        },
+        onSuccess: notifyListMutation,
         formatError: taskProviderErrorMessage,
         onError: (err) => toast.error(taskProviderErrorText(err))
       })
     },
-    [issue, editState, providerSettings, members.data, run]
+    [issue, editState, notifyListMutation, providerSettings, members.data, run]
   )
 
   const handleLabelToggle = useCallback(
@@ -183,7 +179,6 @@ export function useLinearIssueEditController({
         .map((id) => labels.data.find((l) => l.id === id)?.name)
         .filter((n): n is string => !!n)
 
-      const scope = getLinearSourceScope(providerSettings)
       run('labels', {
         mutate: () =>
           writeLinearIssue(
@@ -198,15 +193,37 @@ export function useLinearIssueEditController({
                 issue.workspaceId
               )
           ),
-        onSuccess: () => {
-          useAppStore.getState().invalidateLinearIssueLists({ scope })
-          useAppStore.getState().recordFeatureInteraction('linear-tasks')
-        },
+        onSuccess: notifyListMutation,
         formatError: taskProviderErrorMessage,
         onError: (err) => toast.error(taskProviderErrorText(err))
       })
     },
-    [issue, editState, localLabelIds, providerSettings, labels.data, run]
+    [issue, editState, localLabelIds, notifyListMutation, providerSettings, labels.data, run]
+  )
+
+  const handleDueDateChange = useCallback(
+    (dueDate: string | null) => {
+      const normalized = dueDate && dueDate.trim() ? dueDate.trim() : null
+      run('dueDate', {
+        mutate: () =>
+          writeLinearIssue(
+            { ...issue, ...editState },
+            { dueDate: normalized ?? undefined },
+            providerSettings,
+            () =>
+              linearUpdateIssue(
+                providerSettings,
+                issue.id,
+                { dueDate: normalized },
+                issue.workspaceId
+              )
+          ),
+        onSuccess: notifyListMutation,
+        formatError: taskProviderErrorMessage,
+        onError: (err) => toast.error(taskProviderErrorText(err))
+      })
+    },
+    [issue, editState, notifyListMutation, providerSettings, run]
   )
 
   const currentStateId = states.data.find(
@@ -215,6 +232,7 @@ export function useLinearIssueEditController({
   const statePending = isPending('state')
   const priorityPending = isPending('priority')
   const estimatePending = isPending('estimate')
+  const dueDatePending = isPending('dueDate')
   const assigneePending = isPending('assignee')
   const labelsPending = isPending('labels')
   const labelSummary =
@@ -244,6 +262,7 @@ export function useLinearIssueEditController({
     localState,
     localPriority,
     localEstimate,
+    localDueDate,
     localAssignee,
     localLabelIds,
     localLabels,
@@ -257,12 +276,14 @@ export function useLinearIssueEditController({
     handlePriorityChange,
     handleEstimateChange,
     handleEstimateSubmit,
+    handleDueDateChange,
     handleAssigneeChange,
     handleLabelToggle,
     currentStateId,
     statePending,
     priorityPending,
     estimatePending,
+    dueDatePending,
     assigneePending,
     labelsPending,
     labelSummary,

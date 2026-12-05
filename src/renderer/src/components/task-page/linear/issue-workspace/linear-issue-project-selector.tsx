@@ -125,23 +125,28 @@ export function LinearIssueProjectSelector({
   )
 
   return (
-    <section className="rounded-xl border border-border/60 bg-card text-card-foreground shadow-xs">
-      <div className="flex h-10 items-center gap-1 border-b border-border/50 px-4 text-sm font-medium text-muted-foreground">
-        <span>{t('auto.components.LinearIssueWorkspace.b51276c8d6', 'Project')}</span>
-        <ChevronDown className="size-3.5" />
+    <section className="space-y-0.5">
+      <div className="px-2 pb-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+        {t('auto.components.LinearIssueWorkspace.b51276c8d6', 'Project')}
       </div>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="m-3 flex min-h-9 w-[calc(100%-1.5rem)] items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground transition hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-left text-[13px] text-foreground transition hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
-            <FolderKanban className="size-4 shrink-0" />
-            <span className="min-w-0 flex-1 truncate">
+            <FolderKanban className="size-3.5 shrink-0 text-muted-foreground" />
+            <span
+              className={
+                issue.project?.name
+                  ? 'min-w-0 flex-1 truncate font-medium'
+                  : 'min-w-0 flex-1 truncate text-muted-foreground'
+              }
+            >
               {issue.project?.name ??
                 t('auto.components.LinearIssueWorkspace.519c3587f3', 'Add to project')}
             </span>
-            <ChevronDown className="size-3.5 shrink-0" />
+            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
           </button>
         </PopoverTrigger>
         <PopoverContent className="w-72 p-2" align="start">

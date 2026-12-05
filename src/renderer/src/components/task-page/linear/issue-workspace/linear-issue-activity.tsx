@@ -1,7 +1,6 @@
 import React from 'react'
 import { LoaderCircle, RefreshCw } from 'lucide-react'
 
-import '@/components/task-page/linear/item-drawer/LinearItemDrawer'
 import { LinearIssueCommentFooter } from '@/components/task-page/linear/item-drawer/linear-item-drawer-comment-footer'
 import type { LinearLocalComment } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
@@ -21,12 +20,18 @@ function LinearIssueAvatar({
   className?: string
 }): React.JSX.Element {
   if (avatarUrl) {
-    return <img src={avatarUrl} alt={name ?? ''} className={`${className} shrink-0 rounded-full`} />
+    return (
+      <img
+        src={avatarUrl}
+        alt={name ?? ''}
+        className={`${className} shrink-0 rounded-full object-cover`}
+      />
+    )
   }
   const initial = name?.trim().charAt(0).toUpperCase() || '?'
   return (
     <span
-      className={`${className} flex shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground`}
+      className={`${className} flex shrink-0 items-center justify-center rounded-full bg-muted text-2xs font-medium text-muted-foreground`}
       aria-hidden="true"
     >
       {initial}
@@ -54,46 +59,29 @@ export function LinearIssueActivity({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   return (
-    <section className="mt-12 border-t border-border/60 pt-9">
-      <div className="mb-8 flex items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold text-foreground">
+    <section className="mt-8 border-t border-border/60 pt-6">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold text-foreground">
           {t('auto.components.LinearIssueWorkspace.543970c87a', 'Activity')}
         </h2>
-        <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          <LinearIssueAvatar
-            avatarUrl={issue.assignee?.avatarUrl}
-            name={issue.assignee?.displayName}
-            className="size-6"
-          />
-        </div>
-      </div>
-
-      <div className="mb-7 flex items-center gap-3 text-sm text-muted-foreground">
-        <LinearIssueAvatar
-          avatarUrl={issue.assignee?.avatarUrl}
-          name={issue.assignee?.displayName}
-          className="size-5"
-        />
-        <span>
-          {issue.assignee?.displayName
-            ? t(
-                'auto.components.LinearIssueWorkspace.namedUserUpdatedIssue',
-                '{{name}} updated the issue · {{time}}',
-                {
-                  name: issue.assignee.displayName,
-                  time: formatLinearIssueRelativeTime(issue.updatedAt, intlLocale)
-                }
-              )
-            : t(
-                'auto.components.LinearIssueWorkspace.someoneUpdatedIssue',
-                'Someone updated the issue · {{time}}',
-                { time: formatLinearIssueRelativeTime(issue.updatedAt, intlLocale) }
-              )}
+        <span className="text-xs text-muted-foreground">
+          {formatLinearIssueRelativeTime(issue.updatedAt, intlLocale)}
         </span>
       </div>
 
+      {/* Composer at top, matching BidChex so replies appear right below where you type */}
+      <div className="mb-5">
+        <LinearIssueCommentFooter
+          issueId={issue.id}
+          workspaceId={issue.workspaceId}
+          onCommentAdded={onCommentAdded}
+          variant="linear-page"
+          sourceContext={sourceContext}
+        />
+      </div>
+
       {commentsError ? (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
           <span>{commentsError}</span>
           <Button
             variant="outline"
@@ -113,21 +101,21 @@ export function LinearIssueActivity({
       ) : null}
 
       {commentsLoading && comments.length === 0 ? (
-        <div className="mb-5 flex items-center justify-center py-8">
+        <div className="flex items-center justify-center py-6">
           <LoaderCircle className="size-4 animate-spin text-muted-foreground" />
         </div>
       ) : comments.length > 0 ? (
-        <div className="mb-6 flex flex-col gap-5">
+        <div className="flex flex-col gap-3">
           {comments.map((comment) => (
-            <article key={comment.id} className="flex gap-3">
+            <article key={comment.id} className="flex gap-2.5">
               <LinearIssueAvatar
                 avatarUrl={comment.user?.avatarUrl}
                 name={comment.user?.displayName}
-                className="size-7"
+                className="mt-0.5 size-6"
               />
               <div className="min-w-0 flex-1">
-                <div className="mb-1 flex min-w-0 items-center gap-2 text-sm">
-                  <span className="truncate font-semibold text-foreground">
+                <div className="mb-1 flex min-w-0 items-center gap-2 text-xs">
+                  <span className="truncate font-medium text-foreground">
                     {comment.user?.displayName ??
                       t('auto.components.LinearIssueWorkspace.ca8778c124', 'Unknown')}
                   </span>
@@ -135,22 +123,14 @@ export function LinearIssueActivity({
                     {formatLinearIssueRelativeTime(comment.createdAt, intlLocale)}
                   </span>
                 </div>
-                <div className="rounded-lg border border-border/60 bg-card px-4 py-3">
-                  <CommentMarkdown content={comment.body} className="text-[14px] leading-7" />
+                <div className="rounded-md border border-border/60 bg-card px-3.5 py-2.5">
+                  <CommentMarkdown content={comment.body} className="text-[13px] leading-6" />
                 </div>
               </div>
             </article>
           ))}
         </div>
       ) : null}
-
-      <LinearIssueCommentFooter
-        issueId={issue.id}
-        workspaceId={issue.workspaceId}
-        onCommentAdded={onCommentAdded}
-        variant="linear-page"
-        sourceContext={sourceContext}
-      />
     </section>
   )
 }
