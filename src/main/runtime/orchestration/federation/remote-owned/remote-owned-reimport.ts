@@ -6,6 +6,7 @@ import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records
 import { getRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import {
   noteRemoteRunLinkMove,
+  restoreRemoteRunLinkError,
   restoreRemoteRunLinkPosition,
   rewindRemoteRunLink,
   skipRemoteRunLinkItem
@@ -77,6 +78,8 @@ export async function reimportRemoteWorkerQueue(
       // rewound position stands, since importing an item again is safe and losing one is not.
       if (serverRefused(error)) {
         restoreRemoteRunLinkPosition(db, rewound)
+      } else if (rewound.clearedError !== null) {
+        restoreRemoteRunLinkError(db, rewound)
       }
       throw explainRemoteServerFailure(error, {
         server,

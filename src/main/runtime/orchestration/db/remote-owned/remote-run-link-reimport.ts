@@ -123,3 +123,14 @@ export function restoreRemoteRunLinkPosition(db: OrchestrationDb, move: RemoteRu
     )
     .run(move.previousSequence, move.sequence, move.clearedError, move.conversationId)
 }
+
+/** The replay has no clear answer: the rewound position stands, but the cleared error comes back
+ *  while nothing was imported or failed since the rewind, so the import warning still shows. */
+export function restoreRemoteRunLinkError(db: OrchestrationDb, move: RemoteRunLinkMove): void {
+  db.db
+    .prepare(
+      `UPDATE remote_run_links SET last_error = ?1
+       WHERE conversation_id = ?2 AND last_error IS NULL AND last_imported_sequence = ?3`
+    )
+    .run(move.clearedError, move.conversationId, move.sequence)
+}

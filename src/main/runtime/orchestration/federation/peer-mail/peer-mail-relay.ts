@@ -289,7 +289,7 @@ export class PeerMailRelay {
     }
     replayFence.dropFencedAcknowledgments(pull, through)
     if (through.size > 0) {
-      await this.runtime.callOrchestrationWorkerServer(
+      const sent = this.runtime.callOrchestrationWorkerServer(
         environmentId,
         'orchestration.peerMailAck',
         {
@@ -300,6 +300,8 @@ export class PeerMailRelay {
         },
         15_000
       )
+      // Tracked in the same turn as the fence check, so a replay starting later waits for it.
+      await replayFence.trackRemoteAcknowledgment(environmentId, sent)
     }
     const [failure] = stuck.values()
     if (failure !== undefined) {
