@@ -235,6 +235,7 @@ export function buildDefaultSettings(args: {
     browserMemorySaverHours: DEFAULT_BROWSER_MEMORY_SAVER_HOURS,
     agentBrowserUseEnabled: true,
     giteaApiBaseUrl: null,
+    browserAnnotateButtonStartTool: 'copy',
     terminalMainSideEffectAuthority: true,
     terminalHiddenDeliveryGate: true,
     terminalModelQueryAuthority: true,
