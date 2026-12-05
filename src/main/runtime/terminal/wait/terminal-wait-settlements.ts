@@ -23,7 +23,10 @@ import { settlesForMidTurnInput, terminalDeliveryRefusal } from './terminal-deli
 import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
 import { evaluatePtyDeliveryHold, type PtyDeliveryHold } from './terminal-delivery-hold'
-import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
+import {
+  isMailboxTerminalAwaitingLiveStatus,
+  isMailboxTerminalTakingInput
+} from '../../orchestration/mailbox/routing/mailbox-owner'
 import type { MailboxDeliveryHold } from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/delivery-hold/receipt-mailbox-ownership'
@@ -98,6 +101,12 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
           this.orchestrationMailboxOwner.resolve(terminal, handle, { routeDirectMail: false }) ??
           handle
         const reservedByMailbox = new Map([[mailboxHandle, reservedTypes]])
+        if (isMailboxTerminalAwaitingLiveStatus(terminal)) {
+          // Why: a restored PTY has no live observation, so this message edge would be dropped;
+          // probe the surviving agent and keep rechecking while its mail waits.
+          this.restoreReattachedAgentStatus(terminal.ptyId)
+          this.armDeliveryRecheck(terminal.ptyId, reservedByMailbox)
+        }
         prepareUnverifiedAntigravityMail(terminal.ptyId, this.antigravityMailAdmissionDeps(), {
           freshTrigger: true,
           reservedByMailbox,
@@ -127,7 +136,13 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       () => this.clearDeliveryRecheck(ptyId),
       () => this.armDeliveryRecheck(ptyId, effectiveReserved)
     )
-    if (
+    if (isMailboxTerminalAwaitingLiveStatus(terminal)) {
+      // Why: a restored or reattached PTY keeps its idle/working status but starts without a live
+      // observation, so mail waited for an unrelated status edge; probe the surviving agent once
+      // per recheck and recheck again while mail is waiting.
+      this.restoreReattachedAgentStatus(ptyId)
+      this.armDeliveryRecheck(ptyId, effectiveReserved)
+    } else if (
       resumed === 'none' &&
       isMailboxTerminalTakingInput(terminal) &&
       this.checkDeliverySettledAndArmRecheck(ptyId, effectiveReserved, true) === true
