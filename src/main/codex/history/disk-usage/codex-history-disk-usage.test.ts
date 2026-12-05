@@ -14,7 +14,10 @@ import { constants as zlibConstants, zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BigIntStats } from 'node:fs'
 import { checkCodexRolloutStillIdleInGoneFolder } from '../../../workspaces/cleanup/chat-history/codex-rollout-last-cwd'
-import { goneFolderKey, goneFolderOf } from '../../../workspaces/cleanup/chat-history/deleted-workspace-folders'
+import {
+  goneFolderKey,
+  goneFolderOf
+} from '../../../workspaces/cleanup/chat-history/deleted-workspace-folders'
 import { measureCodexHistoryDiskUsage } from './codex-history-disk-usage-worker-entry'
 import { createCodexHistoryCwdTally } from './codex-history-cwd-tally'
 import { createCodexHistoryDiskUsageReader } from './codex-history-disk-usage-reader'
@@ -338,7 +341,7 @@ describe('codex history disk usage cwd tally invariants', () => {
     }
     const bytes = writeRollout(path, archive, true)
 
-    expect(await checkCodexRolloutStillIdleInGoneFolder(path, goneFolderKey(gone), Date.now())).toBe(
+    expect(await checkCodexRolloutStillIdleInGoneFolder(path, goneFolderKey(gone), FRESH_MS)).toBe(
       expected
     )
     const result = await measureCodexHistoryDiskUsage(
@@ -367,7 +370,10 @@ describe('codex history disk usage cwd tally invariants', () => {
       }
     )
     const [a, b, c] = ['a', 'b', 'c'].map((name) => join(home, name))
-    const stages = [[a, b], [a, c]]
+    const stages = [
+      [a, b],
+      [a, c]
+    ]
     for (const [index, cwds] of stages.entries()) {
       const stage = tally.beginFolder()
       for (const [offset, cwd] of cwds.entries()) {

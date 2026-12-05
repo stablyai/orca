@@ -39,7 +39,7 @@ async function readLastArchivedRolloutCwd(filePath: string): Promise<string | nu
   if (text === null) {
     return null
   }
-  for (let end = text.length; end > 0; ) {
+  for (let end = text.length; end > 0;) {
     const start = text.lastIndexOf(NEWLINE, end - 1) + 1
     const cwd = codexRecordCwd(text.subarray(start, end))
     if (cwd !== null) {
