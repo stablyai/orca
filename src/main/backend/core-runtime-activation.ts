@@ -37,6 +37,7 @@ import {
 import { installOrcadConnectorHost } from '../orcad/orcad-orca-account'
 import {
   attachOrcadRuntimeServices,
+  installOrcadDaemonProviderRelayRoute,
   publishOrcadRuntimeGraph,
   registerOrcadRuntimeShutdownSteps,
   repairOrcadDuplicatePtyPanes,
@@ -120,6 +121,7 @@ export async function activateBackendRuntime(
     createOrcadProfileStateStartup(runtimeUserDataPath)
   )
   profileShutdown.store = profileStore
+  installOrcadDaemonProviderRelayRoute(daemonStartup, profileStore)
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
   const usageClients = installOrcadUsageService(profileStore, runtimeUserDataPath, registerCleanup)
   registerCleanup(() => worktreeRemovalLifetime.close())
@@ -275,13 +277,7 @@ export async function activateBackendRuntime(
   const connector = await installOrcadConnectorHost(runtime, profileStore, registerCleanup)
 
   const bindHost = resolveOrcadBindHost(options.bind)
-  const rpc = createOrcadRuntimeRpcServer(
-    runtime,
-    runtimeUserDataPath,
-    options,
-    bindHost,
-    managedAgentHooks.onRemoteRuntimeClientReady
-  )
+  const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, options, bindHost)
   pairedEnvironments.bindRpc(rpc)
   runtime.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
   // Stop RPC before cleanup can tear down writers and runtime state.

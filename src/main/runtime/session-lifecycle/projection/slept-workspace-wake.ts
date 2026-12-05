@@ -1,6 +1,6 @@
 // Which slept panes a workspace wake resumes, and whether main or the window resumes each one.
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isWorkspaceSleepRecord } from '../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -12,7 +12,7 @@ import { storedPaneBindingIn, storedPaneResumeRecordIn } from './stored-pane-bin
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
 type SleptPaneLayout = {
-  hostIdsForTab: (worktreeId: string, tabId: string) => ExecutionHostId[]
+  hostIdsForTab: (worktreeId: string, tabId: string) => WorkspaceSessionPartitionId[]
   /** The pane's stored terminal; null once main's layout no longer holds the pane. */
   binding: (pane: RestoredPane) => string | null | undefined
 }
@@ -57,10 +57,13 @@ export function workspaceWakePanes(
 
 /** Slept by main's record, its terminal stopped: it awaits a wake whatever a window still lists. */
 export function sleptPaneAwaitsWake(
-  session: WorkspaceSessionState | null | undefined,
+  session: WorkspaceSessionState | false | null | undefined,
   pane: RestoredPane,
   terminals: ReadonlyMap<string, { connected: boolean }>
 ): boolean {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !session) {
+    return false
+  }
   const bound = storedPaneBindingIn(session, pane)
   return storedPaneResumeRecordIn(session, pane) && !(bound && terminals.get(bound)?.connected)
 }

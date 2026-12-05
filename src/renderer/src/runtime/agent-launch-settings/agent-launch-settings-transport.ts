@@ -1,4 +1,4 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { migrateAgentPermissionChoice } from '../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
 import { normalizeDefaultTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { usableAgentPickerDefaultSettings } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
@@ -25,10 +25,7 @@ export type AgentLaunchSettingsOwner = {
   runtimeId?: string
 }
 
-type SettingsListener = (
-  owner: AgentLaunchSettingsOwner,
-  mutation: AgentLaunchSettingsMutation
-) => void
+type SettingsListener = (owner: AgentLaunchSettingsOwner) => void
 const settingsListeners = new Set<SettingsListener>()
 
 export function subscribeHostAgentLaunchSettings(listener: SettingsListener): () => void {
@@ -113,7 +110,7 @@ export async function readHostAgentStartupSettings(
   }
   const settings = result.settings
   const platform = lastVerifiedRuntimeStatus(
-    readRuntimeStatuses().get(owner.environmentId)
+    readRuntimeHostStatusEntry(owner.environmentId)
   )?.hostPlatform
   return { ...settings, ...migrateAgentPermissionChoice(settings, platform) }
 }
@@ -130,7 +127,7 @@ export async function readHostAgentLaunchDefaults(
   })
   if (usableAgentPickerDefaultSettings(snapshot)) {
     const platform = lastVerifiedRuntimeStatus(
-      readRuntimeStatuses().get(owner.environmentId)
+      readRuntimeHostStatusEntry(owner.environmentId)
     )?.hostPlatform
     return { settings: hostAgentLaunchSettingsSource(snapshot, platform), structuredKnown: false }
   }
@@ -193,7 +190,7 @@ export async function mutateHostAgentLaunchSettings(
     { expectedEnvironmentPairingRevision: owner.pairingRevision, signal, timeoutMs: 15_000 }
   )
   if (!signal?.aborted) {
-    settingsListeners.forEach((listener) => listener(owner, mutation))
+    settingsListeners.forEach((listener) => listener(owner))
   }
   return result.settings
 }

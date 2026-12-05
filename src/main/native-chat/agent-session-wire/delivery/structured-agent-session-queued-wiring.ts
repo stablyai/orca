@@ -8,6 +8,11 @@ import { captureHostStructuredAgentSessionWork } from '../observations/structure
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
 import { commitPendingStructuredAgentSessionProviderSwitch } from '../operations/structured-agent-session-provider-switch'
 import {
+  resolveQueuedStructuredAgentSessionTarget,
+  stageResolvedStructuredAgentSessionTarget
+} from '../operations/structured-agent-session-queued-target-commit'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import {
   deleteQueuedStructuredAgentMessage,
   resumeStructuredAgentQueue,
   sendQueuedStructuredAgentMessage
@@ -89,6 +94,9 @@ export function wireStructuredAgentSessionQueuedMessages(
             ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
         ...(record?.providerSwitchedAt
           ? { ignoreCardOptionsBefore: record.providerSwitchedAt }
+          : {}),
+        ...((ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+          ? { cardPicksApply: true as const }
           : {})
       }
     },
@@ -98,6 +106,18 @@ export function wireStructuredAgentSessionQueuedMessages(
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
     commitPendingProviderSwitch: (sessionId) =>
       commitPendingStructuredAgentSessionProviderSwitch(context(), sessionId),
+    resolveTargetSelection: (sessionId, target) =>
+      resolveQueuedStructuredAgentSessionTarget(context(), sessionId, target),
+    stageTargetSelection: (sessionId, target, clientMessageId, accountHome) =>
+      stageResolvedStructuredAgentSessionTarget(
+        context(),
+        sessionId,
+        target,
+        clientMessageId,
+        accountHome
+      ),
+    isProviderSwitchReleased: () =>
+      context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)
   })
   /** Sessions with a republish waiting in their lane: more wakes before it runs add nothing. */

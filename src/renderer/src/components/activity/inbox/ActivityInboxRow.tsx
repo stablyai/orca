@@ -47,7 +47,8 @@ export function ActivityInboxRow({
   context: React.ReactNode
   /** A short tag by the time, for a row that stays until you act on it, unlike the read-or-clear rest. */
   badge?: string
-  /** News draws unread (bold) or read (dimmed); to-dos pass nothing and always draw at full weight. */
+  /** News draws unread (semibold title) or read (medium title), at full colour either way, as the agent list
+   *  does; to-dos pass nothing and always draw unread. */
   readState?: 'unread' | 'read'
   /** Read by screen readers with the row; news rows only. */
   readLabel?: string
@@ -90,7 +91,6 @@ export function ActivityInboxRow({
           <span
             className={cn(
               'mt-0.5 inline-flex size-4 shrink-0 items-center justify-center',
-              read && 'opacity-60',
               pick && 'group-data-[picking=true]/inbox:invisible',
               pick?.picked && 'invisible'
             )}
@@ -102,7 +102,7 @@ export function ActivityInboxRow({
               <span
                 className={cn(
                   'block min-w-0 flex-1 truncate text-[13px] leading-5',
-                  read ? 'font-medium text-foreground/70' : 'font-semibold text-foreground'
+                  read ? 'font-medium text-foreground' : 'font-semibold text-foreground'
                 )}
               >
                 {title}
@@ -118,21 +118,11 @@ export function ActivityInboxRow({
               )}
             </span>
             {line ? (
-              <span
-                className={cn(
-                  'line-clamp-2 min-w-0 break-words text-[13px] leading-5',
-                  read ? 'text-muted-foreground' : 'text-foreground/80'
-                )}
-              >
+              <span className="line-clamp-2 min-w-0 break-words text-[13px] leading-5 text-foreground/80">
                 {line}
               </span>
             ) : null}
-            <span
-              className={cn(
-                'flex min-w-0 items-center gap-1.5 pt-0.5 text-[11px]',
-                read ? 'text-muted-foreground/80' : 'text-muted-foreground'
-              )}
-            >
+            <span className="flex min-w-0 items-center gap-1.5 pt-0.5 text-[11px] text-muted-foreground">
               <span className="inline-flex shrink-0 items-center">{contextIcon}</span>
               <span className="truncate">{context}</span>
             </span>

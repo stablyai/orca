@@ -36,6 +36,7 @@ import {
   agentSessionFingerprintConflict,
   computeAgentSessionPayloadFingerprint
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { agentSessionProviderHandleLinkId } from '../../../runtime/agent-session/ownership/agent-session-provider-handle-link-id'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { AdoptedTranscriptSource } from '../../agent-session-journal/history-import/adopted-transcript-source'
@@ -62,6 +63,8 @@ export type AgentSessionAttachParams = {
   options?: Readonly<Record<string, string>>
   /** Exclude tab placement from conversation identity/fingerprints. */
   surfaceTabId?: string
+  /** False: the new chat's tab is a teammate's own, so it founds no host tab row. */
+  hostTab?: false
   launchArgs?: string[]
   /** Omit only for create intent; fingerprint the client wire form before adapter proof. */
   providerHandle?: AgentSessionWireProviderHandle
@@ -187,10 +190,7 @@ function adoptedProviderHandleLink(
   observedAt: number
 ): AgentSessionProviderHandleLink {
   return {
-    // Pi native IDs are paths; link IDs must be bounded slugs.
-    linkId: `${handle.agent}-${ADOPTED_HANDLE_FENCE}-${handle.nativeId}`
-      .replace(/[^A-Za-z0-9_-]/g, '_')
-      .slice(0, 128),
+    linkId: agentSessionProviderHandleLinkId(handle.agent, ADOPTED_HANDLE_FENCE, handle.nativeId),
     handle,
     origin: 'adopted',
     mintedAtFence: ADOPTED_HANDLE_FENCE,
@@ -218,6 +218,7 @@ export function reserveRequestFor(input: {
     ...(params.envelope.expectedRuntimeFence === null && params.surfaceTabId
       ? { surfaceTabId: params.surfaceTabId }
       : {}),
+    ...(params.hostTab === false ? { hostTab: false as const } : {}),
     ...(authority.launchArgs ? { launchArgs: authority.launchArgs } : {}),
     ...(authority.launchEnv ? { launchEnv: authority.launchEnv } : {}),
     ...(authority.launchDirectory ? { launchDirectory: authority.launchDirectory } : {}),

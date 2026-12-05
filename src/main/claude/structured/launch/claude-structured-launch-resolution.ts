@@ -30,6 +30,7 @@ import { CLAUDE_DEFAULT_SETTING_SOURCES, claudeDiscoveryOptions } from './claude
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
 import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { claudeOwnServerNames } from '../../../bots/bot-tools-claude'
+import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import {
   deliverHostMcpServers,
   noteSessionIgnoresHostMcp
@@ -108,6 +109,8 @@ export type ClaudeStructuredLaunch = {
   configuredProgram?: string
   /** Chain head replaced by this rewind fork. */
   forkedFromKey?: string
+  /** The session may only read; its permission requests are refused, never prompted. */
+  readOnly?: ReadOnlySessionMode | null
 }
 
 export type ClaudeStructuredLaunchPartDeps = ClaudeAccountRequestDeps & {
@@ -196,12 +199,11 @@ export function claudeStructuredLaunchPart(
     }
     const sources = await resolveClaudeChildEnvSources(envDeps)
     // Overlap the version probe with remaining launch preparation.
-    const probeEnv = await claudeProbeEnvAsync(sources)
     const probeLaunch = {
       command: sources.command,
       prefixArgs: sources.prefixArgs,
       cwd,
-      env: await account.pin(probeEnv)
+      env: await account.pin(await claudeProbeEnvAsync(sources))
     }
     const launchFlags = resolveClaudeLaunchFlags(
       { ...deps, prepareVisuals: basis.visuals },
@@ -284,7 +286,6 @@ export function claudeStructuredLaunchPart(
     const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
-    const env = withSessionMcpToolsEnv(baseEnv, delivered)
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -316,6 +317,7 @@ export function claudeStructuredLaunchPart(
         cliFlag: async (flag, ...budget) =>
           deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown',
         continuesChain,
+        readOnly: basis.readOnly,
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(delivered.appBound ? { appBoundGrants: true as const } : {}),
         ...(sources.configuredProgram ? { configuredProgram: sources.configuredProgram } : {}),
@@ -323,7 +325,7 @@ export function claudeStructuredLaunchPart(
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }
           : {})
       },
-      env,
+      env: withSessionMcpToolsEnv(baseEnv, delivered),
       inheritedEnvToDelete: refused.envToDelete,
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command

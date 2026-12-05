@@ -21,12 +21,21 @@ import { imageParamsSchema, imageResultSchema } from './bridge-image-verbs'
 import { BRIDGE_SPEECH_VERB, speechParamsSchema, speechResultSchema } from './bridge-speech-verbs'
 import { BRIDGE_STORE_VERB, storeParamsSchema, storeResultSchema } from './bridge-store-verb'
 import {
+  BRIDGE_SHARED_AGENTS_VERB,
+  sharedAgentsParamsSchema,
+  sharedAgentsResultSchema
+} from './bridge-shared-agents-verb'
+import {
   BRIDGE_DIRECT_PAIRINGS_VERB,
   directPairingsParamsSchema,
   directPairingsResultSchema
 } from './bridge-direct-pairings-verb'
 import { PAGE_STORAGE_MAX_KEY_CHARS } from '../../page-storage/page-storage-keys'
-import { mobileFileMediaMime, PDF_MIME_TYPE } from '../../../files/media/mobile-file-media'
+import {
+  isOfficeDocumentMime,
+  mobileFileMediaMime,
+  PDF_MIME_TYPE
+} from '../../../files/media/mobile-file-media'
 import { BRIDGE_MAX_EXTERNAL_LINK_CHARS } from '../protocol/bridge-caps'
 
 // Fence native-prefixed requests on-device; desktop allowlist refusal alone would hide leaked forwarding and depend on desktop version.
@@ -45,16 +54,30 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.audio.stop',
   'native.storage.read',
   'native.pdf.view',
+  'native.document.view',
   'native.file.share',
   'native.image.act',
   BRIDGE_SPEECH_VERB,
   BRIDGE_STORE_VERB,
   'native.a11y.announce',
   'native.link.open',
+  BRIDGE_SHARED_AGENTS_VERB,
   BRIDGE_DIRECT_PAIRINGS_VERB
 ] as const
 
 export type BridgeNativeVerb = (typeof BRIDGE_NATIVE_VERB_NAMES)[number]
+
+// Served by downloading a workspace file for a system viewer or sheet.
+export type BridgeHostFileVerb = Extract<
+  BridgeNativeVerb,
+  'native.pdf.view' | 'native.document.view' | 'native.file.share'
+>
+
+export function isBridgeHostFileVerb(verb: BridgeNativeVerb): verb is BridgeHostFileVerb {
+  return (
+    verb === 'native.pdf.view' || verb === 'native.document.view' || verb === 'native.file.share'
+  )
+}
 
 // Keep clipboard reads text-only; images use media.pick and chunked reads instead of exceeding inline reply limits.
 export const BRIDGE_CLIPBOARD_MIMES = ['text'] as const
@@ -100,6 +123,43 @@ export const pdfViewResultSchema = z.strictObject({})
 
 export type BridgePdfOpenParams = Omit<
   Extract<z.infer<typeof pdfViewParamsSchema>, { action: 'open' }>,
+  'action'
+>
+
+function isSafeBridgeRelativePath(relativePath: string): boolean {
+  if (
+    !relativePath ||
+    relativePath.includes('\0') ||
+    relativePath.startsWith('/') ||
+    /^[a-zA-Z]:[\\/]/.test(relativePath)
+  ) {
+    return false
+  }
+  return relativePath
+    .replace(/\\/g, '/')
+    .split('/')
+    .every((part) => part !== '' && part !== '.' && part !== '..')
+}
+
+// As native.pdf.view, for Office files. A separate verb, so a shell that only opens PDFs never advertises it and the page asks for an update.
+export const documentViewParamsSchema = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('open'),
+    worktreeId: z.string().min(1),
+    relativePath: z
+      .string()
+      .refine(
+        (path) =>
+          isSafeBridgeRelativePath(path) && isOfficeDocumentMime(mobileFileMediaMime(path) ?? '')
+      ),
+    executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional()
+  }),
+  z.strictObject({ action: z.literal('cancel') })
+])
+export const documentViewResultSchema = z.strictObject({})
+
+export type BridgeDocumentOpenParams = Omit<
+  Extract<z.infer<typeof documentViewParamsSchema>, { action: 'open' }>,
   'action'
 >
 
@@ -177,6 +237,11 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     result: pdfViewResultSchema,
     desktop: true
   },
+  'native.document.view': {
+    params: documentViewParamsSchema,
+    result: documentViewResultSchema,
+    desktop: true
+  },
   'native.file.share': {
     params: fileShareParamsSchema,
     result: fileShareResultSchema,
@@ -201,6 +266,10 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
   'native.link.open': {
     params: linkOpenParamsSchema,
     result: linkOpenResultSchema
+  },
+  [BRIDGE_SHARED_AGENTS_VERB]: {
+    params: sharedAgentsParamsSchema,
+    result: sharedAgentsResultSchema
   },
   [BRIDGE_DIRECT_PAIRINGS_VERB]: {
     params: directPairingsParamsSchema,

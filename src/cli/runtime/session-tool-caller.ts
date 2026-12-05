@@ -137,6 +137,10 @@ function applyPublishedSessionCliEnv(
     return
   }
   for (const key of SHARED_TOOL_PROCESS_CLI_ENV) {
+    // The packaged Windows launcher owns ORCA_CLI_COMMAND ('orca' | 'orca-ide'); don't clobber or clear it.
+    if (key === 'ORCA_CLI_COMMAND' && env.ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER === '1') {
+      continue
+    }
     if (!(key in published)) {
       continue
     }
@@ -167,6 +171,32 @@ function readNonEmptyString(value: unknown): string | null {
   }
   const trimmed = value.trim()
   return trimmed.length > 0 ? trimmed : null
+}
+
+/** Shared `agy acp` spawns synced `mcp_config.json` bridges once across all chats, bots and workers,
+ *  so `orca mcp connect --agent antigravity` stays inert there instead of failing pre-init or authorizing siblings. */
+export function isSharedAntigravityMcpConnect(
+  commandPath: readonly string[],
+  flags: ReadonlyMap<string, string | boolean>,
+  env: NodeJS.ProcessEnv
+): boolean {
+  if (
+    commandPath.length !== 2 ||
+    commandPath[0] !== 'mcp' ||
+    commandPath[1] !== 'connect' ||
+    env[ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV]?.trim() !== 'antigravity'
+  ) {
+    return false
+  }
+  const id = flags.get('id')
+  const agent = flags.get('agent')
+  return (
+    typeof id === 'string' &&
+    id.trim().length > 0 &&
+    typeof agent === 'string' &&
+    agent.trim() === 'antigravity' &&
+    flags.get('workspace') !== true
+  )
 }
 
 /** A chat whose tools run in a process other chats share carries a token in place of its identity:
