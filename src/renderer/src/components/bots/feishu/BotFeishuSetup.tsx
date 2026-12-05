@@ -25,14 +25,7 @@ import { BotFeishuConnectFields, type FeishuConnectMethod } from './BotFeishuCon
 import { BotFeishuQrSetup } from './BotFeishuQrSetup'
 import { BotFeishuPairingFields } from './BotFeishuPairingFields'
 import { feishuCall, feishuSourceOwner, useFeishuState } from './feishu-local-client'
-
-function feishuIds(value: string): string[] {
-  return [...new Set(value.split(/[\s,，]+/).filter(Boolean))]
-}
-
-function feishuIdText(ids: readonly string[] | undefined): string {
-  return (ids ?? []).join('\n')
-}
+import { feishuIds, feishuIdText } from './feishu-rules-text'
 
 export function BotFeishuSetup({
   bot,
