@@ -1,4 +1,5 @@
 import { BotMemoryUpdatedNoteSchema } from '../../../shared/bots/bot-memory-updated-note'
+import { BotDeleteOfferSchema } from '../../../shared/bots/bot-delete-offer'
 // What a bot's chat adds to a saved journal, declared so strict storage keeps it.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -294,6 +295,7 @@ export const storedBotStatusNotes = {
   handoffOffer: lazyZodSchema(() => legacyHandoffOffer.optional()),
   botCreateOffer: lazyZodSchema(() => storedBotCreateOffer.optional()),
   botCreateOfferWithAgent: lazyZodSchema(() => storedBotCreateOffer.optional()),
+  botDeleteOffer: lazyZodSchema(() => BotDeleteOfferSchema.optional()),
   botImportPlan: lazyZodSchema(() => storedBotImportPlan.optional()),
   botImportDone: lazyZodSchema(() => storedBotImportDone.optional()),
   botRequest: lazyZodSchema(() => storedBotRequestCard.optional()),

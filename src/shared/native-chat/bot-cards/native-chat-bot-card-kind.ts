@@ -7,6 +7,7 @@ import {
   BotCreateOfferSchema,
   type BotCreateOfferRecord
 } from '../../bots/bot-proposal'
+import { BotDeleteOfferSchema } from '../../bots/bot-delete-offer'
 import type { NativeChatTextBlock } from '../native-chat-types'
 import type {
   NativeChatBotCardFieldValues,
@@ -61,6 +62,10 @@ const STATUS_LINE_CARDS = {
   botCreateOffer: (block: NativeChatBotCardBlock) => {
     const value = readCreateOffer(block)
     return value ? ({ kind: 'createOffer', value } as const) : null
+  },
+  botDeleteOffer: (block: NativeChatBotCardFields) => {
+    const value = BotDeleteOfferSchema.safeParse(block.botDeleteOffer)
+    return value.success ? ({ kind: 'deleteOffer', value: value.data } as const) : null
   }
 } satisfies {
   [F in CardField]: (block: NativeChatBotCardFields) => {
