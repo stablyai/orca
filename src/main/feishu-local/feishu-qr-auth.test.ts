@@ -277,7 +277,8 @@ describe('FeishuQrAuth', () => {
     await flush()
     expect(manager.status('bot-1', 'session-save')).toEqual({
       status: 'error',
-      error: 'save-failed'
+      error: 'save-failed',
+      appId: 'cli_0123456789abcdef'
     })
     expect(logs.join(' ')).not.toContain(SECRET)
   })

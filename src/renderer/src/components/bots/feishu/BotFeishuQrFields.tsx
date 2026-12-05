@@ -1,6 +1,8 @@
+// @protected-copy scope=file
 import { useEffect, useState } from 'react'
 import QRCodeBrowser from 'qrcode/lib/browser'
 import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { FeishuQrErrorCode } from '../../../../../shared/bots/feishu-local'
 
@@ -9,11 +11,11 @@ export type FeishuQrView =
   | { kind: 'starting' }
   | { kind: 'waiting'; authUrl: string; expireIn: number | null }
   | { kind: 'replaced' }
-  | { kind: 'error'; error: FeishuQrErrorCode }
+  | { kind: 'error'; error: FeishuQrErrorCode; appId?: string }
 
 const ERROR_COPY: Record<FeishuQrErrorCode, readonly [string, string]> = {
   denied: ['bots.feishu.qrErrorDenied', 'Authorization was cancelled in Feishu.'],
-  expired: ['bots.feishu.qrErrorExpired', 'The QR code expired. Generate a new one.'],
+  expired: ['bots.feishu.qrErrorExpired', 'The QR code expired. Generate a new QR code.'],
   timeout: [
     'bots.feishu.qrErrorTimeout',
     'Feishu did not return a QR code. Check the network and try again.'
@@ -28,7 +30,7 @@ const ERROR_COPY: Record<FeishuQrErrorCode, readonly [string, string]> = {
   ],
   'save-failed': [
     'bots.feishu.qrErrorSave',
-    'The app may have been created, but Orca could not finish connecting it. Check that this bot is available and credential storage is unlocked, then try again, or use App credentials.'
+    'The app was created, but Orca could not save its credentials. Open the app console to copy the app secret, then use App credentials. Scanning again would create another app.'
   ],
   cancelled: ['bots.feishu.qrErrorCancelled', 'Authorization was cancelled.'],
   unknown: ['bots.feishu.qrErrorUnknown', 'Could not create the app. Try again.']
@@ -77,6 +79,7 @@ export function BotFeishuQrFields({
   disabled,
   onShow,
   onOpen,
+  onOpenApp,
   onCancel,
   onRetry
 }: {
@@ -84,6 +87,7 @@ export function BotFeishuQrFields({
   disabled: boolean
   onShow: () => void
   onOpen: (url: string) => void
+  onOpenApp: (appId: string) => void
   onCancel: () => void
   onRetry: () => void
 }): React.JSX.Element {
@@ -131,12 +135,13 @@ export function BotFeishuQrFields({
                   'The QR code could not be drawn. Copy the authorization link instead.'
                 )}
               </p>
-              <textarea
+              <Textarea
+                variant="code"
                 readOnly
                 rows={3}
                 value={view.authUrl}
                 aria-label={t('bots.feishu.qrLink', 'Authorization link')}
-                className="w-full select-all break-all rounded-md bg-muted p-2 font-mono text-xs"
+                className="select-all break-all"
                 onFocus={(event) => event.currentTarget.select()}
               />
             </div>
@@ -184,11 +189,29 @@ export function BotFeishuQrFields({
           <p role="alert" className="text-xs text-destructive">
             {qrErrorText(t, view.error)}
           </p>
-          <div>
-            <Button size="sm" disabled={disabled} onClick={onRetry}>
-              {t('bots.feishu.qrRetry', 'Try again')}
-            </Button>
-          </div>
+          {view.error === 'save-failed' ? (
+            view.appId ? (
+              <div className="grid gap-2">
+                <p className="text-xs text-muted-foreground">
+                  {`${t('bots.feishu.appId', 'App ID')}: `}
+                  <code className="select-all">{view.appId}</code>
+                </p>
+                <div>
+                  <Button size="sm" onClick={() => onOpenApp(view.appId!)}>
+                    {t('bots.feishu.openAppConsole', 'Open app console')}
+                  </Button>
+                </div>
+              </div>
+            ) : null
+          ) : (
+            <div>
+              <Button size="sm" disabled={disabled} onClick={onRetry}>
+                {view.error === 'expired'
+                  ? t('bots.feishu.qrNewCode', 'Generate new QR code')
+                  : t('bots.feishu.qrRetry', 'Try again')}
+              </Button>
+            </div>
+          )}
         </div>
       ) : null}
     </div>

@@ -14,7 +14,7 @@ import { feishuStore, type FeishuStore } from './feishu-store-ops'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { listProfiles } from './feishu-cli'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
-import { reserveFeishuSetup } from './feishu-connect-reservation'
+import { canStoreFeishuSecret, reserveFeishuSetup } from './feishu-connect-reservation'
 import { FeishuConnection } from './feishu-connection'
 import { FeishuQrAuth } from './feishu-qr-auth'
 
@@ -105,6 +105,9 @@ export class FeishuLocalHost {
     if (this.botUnavailable(bot)) {
       throw new Error('The bot is unavailable or already connected')
     }
+    if (!canStoreFeishuSecret()) {
+      throw new Error('Protected credential storage is unavailable on this host')
+    }
     return this.qr.begin(bot, setup)
   }
   qrStatus(bot: string, sessionId: string): FeishuQrStatus {
@@ -121,7 +124,7 @@ export class FeishuLocalHost {
     if (this.failedRemovals.has(bot)) {
       return { status: 'disconnect-failed' }
     }
-    return this.active.get(bot)?.state() ?? { status: 'off' }
+    return this.active.get(bot)?.state() ?? { status: 'off', qrAvailable: canStoreFeishuSecret() }
   }
   async profiles(): Promise<string[]> {
     return (await listProfiles()).map((p) => p.name)
@@ -167,11 +170,9 @@ export class FeishuLocalHost {
       throw new Error('Could not reserve this Feishu app for this bot')
     }
     if (signal?.aborted) {
-      try {
-        await this.inbox.remove(this.scope, bot, binding.account)
-      } catch {
-        console.warn('[feishu] Could not roll back a cancelled QR binding')
-      }
+      await this.inbox
+        .remove(this.scope, bot, binding.account)
+        .catch(() => console.warn('[feishu] Could not roll back a cancelled QR binding'))
       signal.throwIfAborted()
     }
     if (this.stopping || !this.runtime.bots.list().some((b) => b.id === bot && !b.paused)) {
@@ -184,6 +185,12 @@ export class FeishuLocalHost {
       !options.awaitPairing,
       options.awaitPairing === true
     )
+    if (signal?.aborted) {
+      await this.remove(bot).catch(() =>
+        console.warn('[feishu] Could not roll back a cancelled Feishu connection')
+      )
+      signal.throwIfAborted()
+    }
     this.runtime.notifyBotsChanged({ botIds: [bot], kinds: ['settings'] })
   }
   async startPairing(bot: string): Promise<FeishuLocalState> {

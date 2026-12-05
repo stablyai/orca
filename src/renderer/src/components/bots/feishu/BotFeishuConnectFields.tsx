@@ -18,11 +18,13 @@ export type FeishuConnectMethod = 'qr' | 'sdk' | 'cli'
 export function BotFeishuMethodPicker({
   method,
   onMethod,
-  busy
+  busy,
+  qrAvailable = true
 }: {
   method: FeishuConnectMethod
   onMethod: (value: FeishuConnectMethod) => void
   busy: boolean
+  qrAvailable?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -33,9 +35,11 @@ export function BotFeishuMethodPicker({
       disabled={busy}
       onValueChange={(v) => onMethod(v === 'cli' ? 'cli' : v === 'qr' ? 'qr' : 'sdk')}
     >
-      <RadioGroupItem value="qr" variant="pill">
-        {t('bots.feishu.qrMethod', 'Scan with Feishu')}
-      </RadioGroupItem>
+      {qrAvailable ? (
+        <RadioGroupItem value="qr" variant="pill">
+          {t('bots.feishu.qrMethod', 'Scan with Feishu')}
+        </RadioGroupItem>
+      ) : null}
       <RadioGroupItem value="sdk" variant="pill">
         {t('bots.feishu.credentials', 'App credentials')}
       </RadioGroupItem>
@@ -60,7 +64,8 @@ export function BotFeishuConnectFields({
   selected,
   onSelected,
   busy,
-  onError
+  onError,
+  qrAvailable = true
 }: {
   off: boolean
   sdkAvailable: boolean
@@ -76,6 +81,7 @@ export function BotFeishuConnectFields({
   onSelected: (value: string) => void
   busy: boolean
   onError: () => void
+  qrAvailable?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [createCommand] = useState(
@@ -85,7 +91,20 @@ export function BotFeishuConnectFields({
   return (
     <>
       {off && sdkAvailable ? (
-        <BotFeishuMethodPicker method={method} onMethod={onMethod} busy={busy} />
+        <BotFeishuMethodPicker
+          method={method}
+          onMethod={onMethod}
+          busy={busy}
+          qrAvailable={qrAvailable}
+        />
+      ) : null}
+      {off && sdkAvailable && !qrAvailable ? (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'bots.feishu.qrStorageUnavailable',
+            'Protected credential storage is unavailable on this host, so QR setup is unavailable. Use App credentials instead.'
+          )}
+        </p>
       ) : null}
       {off && sdk ? (
         <div className="grid gap-3">

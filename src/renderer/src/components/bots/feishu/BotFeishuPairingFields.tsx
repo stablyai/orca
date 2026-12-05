@@ -64,3 +64,44 @@ export function BotFeishuPairingFields({
     </div>
   )
 }
+
+export function BotFeishuPairingCode({
+  text,
+  appId,
+  sourceOwner,
+  onError
+}: {
+  text: string
+  appId: string | undefined
+  sourceOwner: HttpLinkSourceOwner
+  onError: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="space-y-2">
+      <code className="block select-all break-all rounded-md bg-muted p-2 text-xs">{text}</code>
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void window.api.ui.writeClipboardText(text).catch(() => onError())}
+        >
+          {t('bots.feishu.copyCode', 'Copy code')}
+        </Button>
+        {appId && FEISHU_APP_ID.test(appId) ? (
+          <Button
+            size="sm"
+            onClick={() =>
+              openOwnedHttpLink(
+                `https://applink.feishu.cn/client/bot/open?appId=${encodeURIComponent(appId)}`,
+                { sourceOwner, forceSystemBrowser: true }
+              )
+            }
+          >
+            {t('bots.feishu.openDm', 'Open Feishu DM')}
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  )
+}

@@ -86,32 +86,37 @@ export type FeishuQrBeginResult =
 export type FeishuQrStatus =
   | { status: 'waiting' }
   | { status: 'connected' }
-  | { status: 'error'; error: FeishuQrErrorCode }
+  | { status: 'error'; error: FeishuQrErrorCode; appId?: string }
 export type FeishuQrRules = {
   dmAllowlist?: FeishuDmAllowlist
   group?: FeishuGroupPolicy
 }
+export type FeishuLocalStatus =
+  | 'off'
+  | 'credentials-required'
+  | 'disconnect-failed'
+  | 'upload-permission'
+  | 'connecting'
+  | 'awaiting-pair'
+  | 'pairing'
+  | 'verification-failed'
+  | 'listening'
+  | 'cli-missing'
+  | 'permission'
+  | 'subscription'
+  | 'profile-changed'
+  | 'retrying'
+  | 'paused'
+  | 'review'
+  | 'expired'
 export type FeishuLocalState = {
   method?: 'cli' | 'sdk'
   profile?: string
-  status:
-    | 'off'
-    | 'credentials-required'
-    | 'disconnect-failed'
-    | 'upload-permission'
-    | 'connecting'
-    | 'awaiting-pair'
-    | 'pairing'
-    | 'verification-failed'
-    | 'listening'
-    | 'cli-missing'
-    | 'permission'
-    | 'subscription'
-    | 'profile-changed'
-    | 'retrying'
-    | 'paused'
-    | 'review'
-    | 'expired'
+  status: FeishuLocalStatus
+  /** A listener problem hidden behind `awaiting-pair` so the pairing buttons stay visible. */
+  listenerStatus?: FeishuLocalStatus
+  /** False when this host cannot seal credentials, so QR setup would create an unusable app. */
+  qrAvailable?: boolean
   appId?: string
   dmAllowlist?: FeishuDmAllowlist
   group?: FeishuGroupPolicy
