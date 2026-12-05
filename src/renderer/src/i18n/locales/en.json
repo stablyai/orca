@@ -15290,7 +15290,7 @@
           "refreshLabel": "Refresh catalogs",
           "noResultsTitle": "No plugins match “{{value0}}”",
           "noneInstalledTitle": "No plugins installed",
-          "browseAll": "Browse all plugins",
+          "browseAll": "Show all plugins",
           "resultCount": "{{value0}} plugins match",
           "resultCountOne": "1 plugin matches",
           "updateAll": "Update all…",
@@ -21033,7 +21033,7 @@
           "searchPlaceholder": "Search plugins",
           "updates": "Updates",
           "clearSearch": "Clear search",
-          "notInstalled": "Not installed"
+          "notInstalled": "Browse"
         },
         "PluginListGroup": {
           "showAll": "Show {{value0}} more",

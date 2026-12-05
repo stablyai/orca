@@ -44,6 +44,7 @@ export function PluginCatalogLayout({
       <div className="flex flex-wrap items-center gap-2">
         <Tabs
           value={filter}
+          className="max-w-full min-w-0"
           onValueChange={(value) => {
             if (isPluginCatalogFilter(value)) {
               onFilterChange(value)
@@ -51,6 +52,7 @@ export function PluginCatalogLayout({
           }}
         >
           <TabsList
+            size="responsive"
             aria-label={t(
               'auto.components.pluginCatalog.PluginCatalogLayout.filter',
               'Plugin filter'
@@ -66,7 +68,7 @@ export function PluginCatalogLayout({
               </span>
             </TabsTrigger>
             <TabsTrigger value="available">
-              {t('auto.components.pluginCatalog.PluginCatalogLayout.notInstalled', 'Not installed')}
+              {t('auto.components.pluginCatalog.PluginCatalogLayout.notInstalled', 'Browse')}
             </TabsTrigger>
             {updateCount > 0 ? (
               <TabsTrigger value="updates">
