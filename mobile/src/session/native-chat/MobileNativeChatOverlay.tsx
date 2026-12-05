@@ -38,7 +38,7 @@ type Props = {
   connState: ConnectionState
   activeSessionTabId?: string | null
   /** `cwd` is the folder the chat runs in when its host pinned a workspace sub-folder. */
-  onOpenFile: (pathText: string, cwd?: string) => void
+  onOpenFile: (pathText: string, cwd?: string, pathKind?: 'literal') => void
   images: MobileNativeChatImageAttachments
   structuredComposer?: MobileNativeChatStructuredComposer | null
   onMicPress: (() => void) | undefined

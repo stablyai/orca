@@ -15,7 +15,7 @@ import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
 
 export type MarkdownInlineContext = {
   // File targets call this when viewer exists; omit to keep paths plain.
-  onOpenFile?: (pathText: string) => void
+  onOpenFile?: (pathText: string, pathKind?: 'literal') => void
   // Web links other than mail go here; the screen decides where they open.
   onOpenLink: (url: string) => void
   /** Host-confirmed paths are already links in the tree; draw no others. */
@@ -45,7 +45,11 @@ export function openMarkdownHref(
     return
   }
   if (route.kind === 'file' && ctx.onOpenFile) {
-    ctx.onOpenFile(route.pathText)
+    if (route.pathKind) {
+      ctx.onOpenFile(route.pathText, route.pathKind)
+    } else {
+      ctx.onOpenFile(route.pathText)
+    }
   }
 }
 

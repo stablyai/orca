@@ -9,13 +9,15 @@ function citationRule(state: StateInline, silent: boolean): boolean {
     return false
   }
   if (!silent) {
-    if (state.linkLevel === 0) {
+    const inLink =
+      'linkLevel' in state && typeof state.linkLevel === 'number' && state.linkLevel > 0
+    if (!inLink) {
       state
         .push('link_open', 'a', 1)
         .attrSet('href', createNativeChatFileHref(citation.path, 'literal'))
     }
     state.push('text', '', 0).content = citation.label
-    if (state.linkLevel === 0) {
+    if (!inLink) {
       state.push('link_close', 'a', -1)
     }
   }
