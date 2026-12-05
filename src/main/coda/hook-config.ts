@@ -1,7 +1,7 @@
 // Coda's hooks are Claude-Code-compatible: each event maps to matcher groups whose `hooks` arrays
 // hold `{command}` handlers. Orca's managed entry is a group with an empty matcher (all invocations)
 // and a single handler, so user groups and user commands survive installs and removals.
-export type CodaHookCommandHandler = { command: string } & Record<string, unknown> | string
+export type CodaHookCommandHandler = ({ command: string } & Record<string, unknown>) | string
 export type CodaHookGroup = { hooks: readonly CodaHookCommandHandler[] } & Record<string, unknown>
 export type CodaHooksTable = Record<string, readonly CodaHookGroup[]>
 
@@ -49,6 +49,10 @@ export function applyCodaManagedHooks(
   const next: Record<string, unknown> = { ...hooks }
   const userOwnedEvents: string[] = []
   for (const event of events) {
+    // Why: a malformed event is user data we can't interpret; replacing it would delete their hooks.
+    if (hooks[event] !== undefined && parseGroups(hooks[event]) === null) {
+      continue
+    }
     const groups = parseGroups(hooks[event]) ?? []
     const kept: CodaHookGroup[] = []
     let userOwned = false
