@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { AgentSessionJournalError } from '../../../agent-session-journal/writing/journal-write-guards'
 import { StructuredAgentSessionUsageLimitContinue } from '../../recovery/structured-agent-session-usage-limit-continue'
 import {
   USAGE_LIMIT_CONTINUE_MAX_RESUME_HOLD_MS as MAX_HOLD,
@@ -33,7 +34,7 @@ function makeHarness(
     onSend?: () => void
     /** Runs after admission, just before the send's beforeRun commit check. */
     onBeforeRun?: () => void
-    readError?: () => unknown
+    readError?: (id: string) => unknown
     memoryLevel?: () => 'none' | 'moderate' | 'critical'
   } = {}
 ): Harness {
@@ -99,12 +100,13 @@ function makeHarness(
         value: { clientMessageId: 'c' }
       }
     },
-    agentHasOpenWork: async (id: string) => {
-      const readError = options.readError?.()
+    agentHasOpenWork: async (id: string, fence: number | undefined) => {
+      const readError = options.readError?.(id)
       if (readError !== undefined) {
         throw readError
       }
-      return running.has(id)
+      // As the real host reader: without a fence the resumed turn's end cannot be confirmed.
+      return fence === undefined || running.has(id)
     },
     // The pre-revision release signal ("agent process is ready"), always true; the revised sweep
     // ignores it, so this documents the behavior the "agent stays busy" test catches on the old commit.
@@ -301,6 +303,67 @@ describe('usage-limit continue resume cap', () => {
     expect(sends).toEqual(['s0', 's1'])
 
     advanceClock(MAX_HOLD)
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1', 's2'])
+  })
+
+  it('keeps the cap when an accepted send throws before it can be confirmed', async () => {
+    const { limit, sends, running, warn, endTurn, advanceClock } = makeHarness(5, undefined, {
+      onSend: () => {
+        throw new Error('dispatch failed after acceptance')
+      }
+    })
+
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1'])
+    expect(running()).toEqual(['s0', 's1'])
+
+    // Both resumes were accepted and may still be running: later passes cannot admit past the cap.
+    await limit.tick()
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1'])
+    expect(running().length).toBe(CAP)
+    expect(warn).toHaveBeenCalledWith(
+      'usage-limit deferred',
+      expect.objectContaining({ reason: 'resume-cap' })
+    )
+
+    // Without a fence the turn end cannot be confirmed; only the hold expiry frees the slots.
+    endTurn('s0')
+    endTurn('s1')
+    advanceClock(MAX_HOLD)
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1', 's2', 's3'])
+  })
+
+  it('never resends a chat whose unconfirmed send left its cut in place', async () => {
+    const { limit, sends, advanceClock } = makeHarness(1, undefined, {
+      onBeforeRun: () => {
+        throw new Error('session lane dropped')
+      }
+    })
+
+    // The throw cannot prove the message was refused: the cut stays, but no pass may send it again.
+    for (let i = 0; i < 3; i++) {
+      await limit.tick()
+      expect(sends).toEqual([])
+      advanceClock(60_000)
+    }
+  })
+
+  it('releases an unconfirmed slot when its journal closes', async () => {
+    const { limit, sends, endTurn } = makeHarness(3, undefined, {
+      onSend: () => {
+        throw new Error('dispatch failed after acceptance')
+      },
+      readError: (id) =>
+        id === 's0' ? new AgentSessionJournalError('journal_closed', 'closed') : undefined
+    })
+
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1'])
+
+    endTurn('s0')
     await limit.tick()
     expect(sends).toEqual(['s0', 's1', 's2'])
   })

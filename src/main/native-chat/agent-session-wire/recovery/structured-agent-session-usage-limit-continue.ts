@@ -297,7 +297,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     }
   }
 
-  private send(id: string, cut: Cut): Promise<number | undefined> {
+  private send(id: string, cut: Cut): Promise<number | 'unconfirmed' | undefined> {
     return sendUsageLimitContinue({
       deps: this.deps,
       holds: this.holds,

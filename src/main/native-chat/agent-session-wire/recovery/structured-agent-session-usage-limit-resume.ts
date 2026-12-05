@@ -13,7 +13,9 @@ export const USAGE_LIMIT_CONTINUE_MAX_RESUMING = 2
  *  enough to bound the delay for a pathological one. */
 export const USAGE_LIMIT_CONTINUE_MAX_RESUME_HOLD_MS = 15 * 60_000
 
-type Held = { at: number; fence: number }
+/** `fence` is undefined for an unconfirmed send: its turn end cannot be told, so only the hold
+ *  expiry or a closed journal releases it. */
+type Held = { at: number; fence: number | undefined }
 
 /** The set of chats whose resumed turn is still running, bounded so a reset that frees many chats
  *  does not start their agents all at once. */
@@ -46,7 +48,7 @@ export class UsageLimitResumeSlots {
   async admit(
     deps: UsageLimitContinueDeps,
     due: { id: string; cut: Cut }[],
-    send: (id: string, cut: Cut) => Promise<number | undefined>
+    send: (id: string, cut: Cut) => Promise<number | 'unconfirmed' | undefined>
   ): Promise<void> {
     await this.release(deps, deps.now())
     const pending = due.filter(({ id }) => !this.held.has(id))
@@ -58,7 +60,10 @@ export class UsageLimitResumeSlots {
       }
       const fence = await send(next.id, next.cut)
       if (fence !== undefined) {
-        this.held.set(next.id, { at: deps.now(), fence })
+        this.held.set(next.id, {
+          at: deps.now(),
+          fence: fence === 'unconfirmed' ? undefined : fence
+        })
       }
     }
     if (pending.length > room) {

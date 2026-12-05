@@ -36,8 +36,9 @@ async function deferUnchangedCut(
 }
 
 /** Sends the continue; resolves the resumed turn's fence when the resume is in flight (the send was
- *  accepted, so the agent will begin its next turn at that fence), undefined when it was superseded,
- *  refused or unconfirmed and so must not keep a resume slot. */
+ *  accepted, so the agent will begin its next turn at that fence), 'unconfirmed' when the send threw
+ *  after it may have been accepted (it keeps a resume slot until its hold passes or its journal
+ *  closes), undefined when it was superseded or refused and so must not keep a resume slot. */
 export async function sendUsageLimitContinue(args: {
   deps: UsageLimitContinueDeps
   holds: UsageLimitAccountHolds
@@ -46,7 +47,7 @@ export async function sendUsageLimitContinue(args: {
   eligible: (id: string, cut: HostUsageLimitCut) => cut is UsageLimitContinueSendCut
   id: string
   cut: UsageLimitContinueSendCut
-}): Promise<number | undefined> {
+}): Promise<number | 'unconfirmed' | undefined> {
   const { deps, holds, cold, attempts, eligible, id, cut } = args
   // Earlier sends take time; moved sources resolve again, once per new witness for every chat.
   if (!holds.bindingHolds(id, deps.host, holds.attributionBinding(id))) {
@@ -80,10 +81,6 @@ export async function sendUsageLimitContinue(args: {
       })),
       expectedContinuationLaunch: { runtimeFence, launchFence },
       beforeRun: async () => {
-        // Memory can turn critical while the send waited for the session lane, past admission's check.
-        if (deps.memoryLevel?.() === 'critical') {
-          throw new RestartContinuationSupersededError()
-        }
         const read = await cold.read(id)
         const current = read && holds.withSwitchReset(id, read)
         if (
@@ -94,6 +91,15 @@ export async function sendUsageLimitContinue(args: {
           !holds.bindingHolds(id, deps.host, binding) ||
           !holds.ready(id, current, deps.now())
         ) {
+          throw new RestartContinuationSupersededError()
+        }
+        // Memory can turn critical during the awaits above, past admission's check.
+        if (deps.memoryLevel?.() === 'critical') {
+          deps.host.logger.warn('usage-limit deferred', {
+            scope: 'usage-limit-continue',
+            sessionId: id,
+            reason: 'memory-pressure'
+          })
           throw new RestartContinuationSupersededError()
         }
       }
@@ -112,15 +118,16 @@ export async function sendUsageLimitContinue(args: {
       return undefined
     }
     // An exception cannot prove the message was refused before acceptance; never send it twice.
-    attempts.set(
-      id,
-      error instanceof AgentSessionPreDispatchError ? attempt : { ...attempt, unconfirmed: true }
-    )
+    const refused = error instanceof AgentSessionPreDispatchError
+    attempts.set(id, refused ? attempt : { ...attempt, unconfirmed: true })
     deps.host.logger.warn('automatic continue could not be confirmed', {
       scope: 'usage-limit-continue',
       sessionId: id,
       error
     })
+    deps.publish(id)
+    // The resume may have been accepted: it keeps a slot until its hold passes or its journal closes.
+    return refused ? undefined : 'unconfirmed'
   }
   deps.publish(id)
   return undefined
