@@ -36,7 +36,8 @@ import { structuredAgentSessionImmediatePermission } from '../options/structured
 import {
   createStructuredAgentSessionOutgrownRetirement,
   retireStructuredAgentSessionChildOnOtherAccount,
-  retainedStructuredAgentSessionWork
+  retainedStructuredAgentSessionWork,
+  structuredAgentSessionChildOnOtherAccount
 } from './structured-agent-session-outgrown-retirement'
 import { closeWhatTheUserClosed } from '../structured-agent-session-user-closed-sends'
 import { recoverStructuredAgentSessionKeptOpen } from '../host/structured-agent-session-kept-at-open'
@@ -148,6 +149,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     startProviderChild: input.startProviderChild,
     stopPermissionTransitionChild: (sessionId) => input.stopAgent(sessionId, { cause: 'evict' }),
     retireOutgrownChild,
+    childOnOtherAccount: (sessionId) =>
+      structuredAgentSessionChildOnOtherAccount(deps, sessions, sessionId),
     // A claimed pick still resolving its account parks delivery like a pending switch; it wakes it.
     commitPendingProviderSwitch: async (sessionId) => {
       const session = sessions.get(sessionId)

@@ -497,6 +497,10 @@
       "defaultTitle": "可视化",
       "openFullscreen": "全屏打开 {{title}}",
       "retryHint": "尝试重新加载",
+      "imageNotFound": "找不到图片",
+      "imageNotAnImage": "不是图片文件",
+      "imageTooLarge": "图片太大",
+      "imageUnavailable": "图片不可用",
       "unavailable": "可视化不可用"
     },
     "notice": {
@@ -518,7 +522,11 @@
       "forkedFrom": "分支来源",
       "notSignedIn": "{{agent}} 尚未登录",
       "signInAccountHint": "在运行此聊天的电脑上重新登录此账户",
-      "signedInSendAgain": "已登录，请重新发送"
+      "signedInSendAgain": "已登录，请重新发送",
+      "compactionTokens": "{{before}} → {{after}} 个 token",
+      "compactionTokensBefore": "原 {{before}} 个 token",
+      "compactionTokensAfter": "现 {{after}} 个 token",
+      "idleCompaction": "空闲时已压缩上下文"
     },
     "ciResultLine": {
       "failingLead": "CI 失败:",
@@ -790,7 +798,8 @@
       "toggleDetails": "切换回合详情",
       "workedFor": "工作了 {{value0}}",
       "working": "处理中…",
-      "workingFor": "已工作 {{value0}}"
+      "workingFor": "已工作 {{value0}}",
+      "compacting": "正在压缩上下文…"
     },
     "usageLimit": {
       "reached": "{{agent}} 已达到使用上限",

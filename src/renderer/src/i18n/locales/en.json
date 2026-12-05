@@ -12300,6 +12300,15 @@
               "notifications": "notifications",
               "agents": "agents",
               "bots": "bots"
+            },
+            "rustTerminalHost": {
+              "title": "Rust terminal host",
+              "description": "Runs new terminals through the native Rust PTY host instead of node-pty. Applies to terminals started after you change it; existing terminals stay running.",
+              "rust": "rust",
+              "terminal": "terminal",
+              "pty": "pty",
+              "host": "host",
+              "shell": "shell"
             }
           }
         },
@@ -21145,6 +21154,7 @@
           "openSettings": "Open Artifacts settings",
           "sharing": "Sharing…",
           "sharePublicLink": "Generate link",
+          "shareAnyway": "Share anyway",
           "publishedDescription": "Anyone with this link can view the shared file.",
           "checkingLink": "Checking for an existing link…",
           "checkFailed": "Could not check for an existing link.",
@@ -22161,6 +22171,7 @@
       "notices": {
         "contextCleared": "Context cleared",
         "compaction": "Context compacted",
+        "idleCompaction": "Context compacted while idle",
         "details": "Details",
         "plan": "Plan",
         "historyRepaired": "Part of this chat's history couldn't be loaded.",
@@ -22200,7 +22211,10 @@
         "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
         "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
         "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
-        "harnessSwitched": "Switched from {{from}} to {{to}}"
+        "harnessSwitched": "Switched from {{from}} to {{to}}",
+        "compactionTokens": "{{before}} → {{after}} tokens",
+        "compactionTokensBefore": "from {{before}} tokens",
+        "compactionTokensAfter": "now {{after}} tokens"
       },
       "composer": {
         "send": "Send",
@@ -22474,7 +22488,8 @@
         "workedFor": "Worked for {{value0}}",
         "interruptedAfter": "Interrupted after {{value0}}",
         "failedAfter": "Failed after {{value0}}",
-        "toggleDetails": "Toggle turn details"
+        "toggleDetails": "Toggle turn details",
+        "compacting": "Compacting context…"
       },
       "backgroundTasks": {
         "monitoring": "Monitoring background tasks",
@@ -22890,6 +22905,11 @@
         "showLess": "Show less"
       },
       "visualUnavailable": "Visualization unavailable",
+      "visualImageNotFound": "Image not found",
+      "visualImageNotAnImage": "Not an image file",
+      "visualImageTooLarge": "Image too large",
+      "visualImageUnavailable": "Image unavailable",
+      "visualShareImagesLeftOut": "Some images can’t go in the shared copy and will show as placeholders: {{names}}",
       "visualLoading": "Loading visualization",
       "visualOpenInNewTab": "Open in new tab",
       "promptSuggestion": {
@@ -24472,6 +24492,12 @@
         "idleStopSearchIdle": "idle",
         "idleStopSearchTimeout": "timeout",
         "idleStopSearchKeepAlive": "keep alive",
+        "idleCompactionTitle": "Compact idle Claude chats",
+        "idleCompactionCopy": "When a Claude chat over 200k tokens sits idle for most of an hour, compacts it before Claude's prompt cache expires, so your next message costs far less of your usage. Claude Code does the same in a terminal.",
+        "idleCompactionSearchCompact": "compact",
+        "idleCompactionSearchCache": "cache",
+        "idleCompactionSearchUsage": "usage",
+        "idleCompactionToggleLabel": "Toggle compacting idle Claude chats",
         "idleStopNever": "Never",
         "openedPullRequestsTitle": "Opened pull requests",
         "openedPullRequestsCopy": "Shows the pull requests each turn opened, with titles and line counts, below the reply.",
@@ -27679,6 +27705,18 @@
     },
     "messageTime": {
       "yesterday": "Yesterday {{time}}"
+    },
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "Unicode tags",
+        "zeroWidth": "zero-width characters",
+        "direction": "text direction controls",
+        "variationSelector": "stray variation selectors",
+        "control": "control characters",
+        "other": "other invisible characters"
+      },
+      "removedOne": "1 hidden character removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
+      "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see."
     }
   },
   "quitAndStopAllSessions": {
