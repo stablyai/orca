@@ -5,6 +5,8 @@ import { formatUsageLimitResetClock } from './agent-session-usage-limit'
 import { structuredAgentSessionRejectionParts } from './structured-agent-session-rejection-words'
 
 const RESETS_AT = Date.UTC(2026, 11, 8, 6, 43)
+/** A time as the sentence keeps it on one line. */
+const unbroken = (words: string) => words.replace(/(\d) (?=\p{L})/gu, '$1\u00a0')
 const paused = agentSessionFailureFact('selectionUnavailableAfterSignInChange', {
   selection: { which: 'model', model: 'Gemini 4 Neon (High)', resetsAt: RESETS_AT }
 })
@@ -19,8 +21,8 @@ it('words a pause’s reset in each reader’s own clock and day', () => {
   const pacific = agentSessionFailureSentence(paused, 'rejection', {
     usageLimitReset: zone('America/Los_Angeles')
   })
-  expect(tokyo).toContain(zone('Asia/Tokyo')(RESETS_AT))
-  expect(pacific).toContain(zone('America/Los_Angeles')(RESETS_AT))
+  expect(tokyo).toContain(unbroken(zone('Asia/Tokyo')(RESETS_AT)))
+  expect(pacific).toContain(unbroken(zone('America/Los_Angeles')(RESETS_AT)))
   expect(tokyo).not.toBe(pacific)
   // The same reader after the day boundary: the clock now names the day, as the reset is no longer today.
   const sameDay = (at: number) => formatUsageLimitResetClock(at, RESETS_AT - 60_000, 'en-US')
@@ -58,4 +60,24 @@ it('a paused send’s words end with its way out', () => {
   expect(
     structuredAgentSessionRejectionParts(null, 'send', agentSessionFailureFact('modelUnavailable'))
   ).not.toContain('pickModelToSend')
+})
+
+it('keeps a reset time on one line, and names an effort’s model without its tier', () => {
+  const effort = agentSessionFailureFact('selectionUnavailableAfterSignInChange', {
+    selection: {
+      which: 'effort',
+      model: 'Gemini 4 Neon (High)',
+      effort: 'High',
+      resetsAt: RESETS_AT
+    }
+  })
+  expect(
+    agentSessionFailureSentence(effort, 'rejection', {
+      usageLimitReset: () => 'Mon, Dec 7, 10:43 PM'
+    })
+  ).toBe('High effort for Gemini 4 Neon is unavailable until Mon, Dec 7, 10:43 PM.')
+  // A model pause keeps the listed name whole.
+  expect(
+    agentSessionFailureSentence(paused, 'rejection', { usageLimitReset: () => '10:43 PM' })
+  ).toBe('Gemini 4 Neon (High) is unavailable until 10:43 PM.')
 })

@@ -126,20 +126,40 @@ export function NativeChatTranscriptSignInNotice({
           surface="transcript"
         />
       ) : (
-        <div className="flex min-w-0 items-center gap-2 text-xs text-chat-foreground-faint">
-          <AlertCircle aria-hidden className="size-3.5 shrink-0" />
-          <p className={TEXT}>
-            {sent
+        <NativeChatSettledNoticeLine
+          sentence={
+            sent
               ? t(
                   'components.native-chat.signInNotice.notSent',
                   "Not sent: {{agent}} isn't signed in.",
                   { agent }
                 )
-              : nativeChatNotSignedInSentence(agent, t)}
-          </p>
-        </div>
+              : nativeChatNotSignedInSentence(agent, t)
+          }
+        />
       )}
       {details}
+    </div>
+  )
+}
+
+/** A failure a later turn resolved, or one fixed elsewhere: its words stay, muted, with no warning
+ *  and nothing to press. The icon sits on the first line when the words wrap. */
+export function NativeChatSettledNoticeLine({
+  sentence,
+  className
+}: {
+  sentence: string
+  className?: string
+}): React.JSX.Element {
+  return (
+    <div
+      className={cn('flex min-w-0 items-start gap-2 text-xs text-chat-foreground-faint', className)}
+    >
+      <span className="flex h-[22px] shrink-0 items-center">
+        <AlertCircle aria-hidden className="size-3.5" />
+      </span>
+      <p className={TEXT}>{sentence}</p>
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { useContext } from 'react'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import {
+  NativeChatSettledNoticeLine,
   NativeChatSignInRow,
   NativeChatTranscriptSignInNotice
 } from '../../host-access/NativeChatSignInRow'
@@ -280,9 +281,9 @@ export function NativeChatUserMessageRow({
   )
 }
 
-/** A send paused after the agent's sign-in changed: Sign in's line, with the picker as its button.
- *  Once a later turn resolved it, the line is history and offers nothing; with no picker to open,
- *  the plain line says the way out in words. */
+/** A send paused after the agent's sign-in changed, on Sign in's line: the picker as its button
+ *  and the reason alone, or with no picker to open, the reason and the way out in words. Once a
+ *  later turn resolved it, the line is history: muted, with nothing to press. */
 function NativeChatSelectionPauseLine({
   notice,
   pause,
@@ -297,23 +298,19 @@ function NativeChatSelectionPauseLine({
   const open = setup?.openOptionPicker
   if (isNativeChatFailureRowResolved(setup, rowId)) {
     return (
-      <NativeChatSignInRow
-        view={{ signedIn: false, button: null }}
-        sentence={pause.reason}
-        surface="transcript"
-        className="max-w-[85%]"
-      />
+      <NativeChatSettledNoticeLine sentence={pause.reason} className="max-w-[85%] text-pretty" />
     )
   }
-  return open ? (
+  return (
     <NativeChatSignInRow
-      view={{ signedIn: false, button: nativeChatSelectionPauseButton(pause.pick, open, t) }}
-      sentence={pause.reason}
+      view={{
+        signedIn: false,
+        button: open ? nativeChatSelectionPauseButton(pause.pick, open, t) : null
+      }}
+      sentence={open ? pause.reason : notice.text}
       surface="transcript"
-      className="max-w-[85%]"
+      className="max-w-[85%] text-pretty"
     />
-  ) : (
-    <NativeChatDeliveryLine notice={notice} rowId={rowId} />
   )
 }
 

@@ -26,6 +26,8 @@ const paused = (which: 'model' | 'effort') =>
   })
 
 const RESETS_AT = Date.UTC(2026, 11, 8, 6, 43)
+/** A time as the sentence keeps it on one line. */
+const unbroken = (words: string | null) => (words ?? '').replace(/(\d) (?=\p{L})/gu, '$1\u00a0')
 
 const rejected = (fact: SubmissionRejectionFact) =>
   structuredAgentSessionDeliveryNotices({
@@ -86,7 +88,7 @@ it('words a pause’s reset on the reader’s clock, not the host text', () => {
     })
   )
   const text = notice && 'text' in notice ? notice.text : ''
-  expect(text).toContain(readerUsageLimitResetWords(RESETS_AT))
+  expect(text).toContain(unbroken(readerUsageLimitResetWords(RESETS_AT)))
   expect(text).not.toContain('a host clock')
 })
 
@@ -101,7 +103,7 @@ it('a paused card’s caption names the model and the reader-clock reset, then t
     'Antigravity'
   )
   expect(caption?.reason).toContain('Gemini 4 Neon')
-  expect(caption?.reason).toContain(readerUsageLimitResetWords(RESETS_AT))
+  expect(caption?.reason).toContain(unbroken(readerUsageLimitResetWords(RESETS_AT)))
   expect(caption?.action).toBe('Pick another model to send.')
   expect(caption?.text).toBe(`${caption?.reason} Pick another model to send.`)
   // Any other returned card keeps its one caption.

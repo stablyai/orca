@@ -3,7 +3,7 @@ import { AlertCircle, ChevronDown, ChevronUp, Play, Send, Trash2 } from 'lucide-
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { QueuedMessageHeaderCaption } from './native-chat-queued-card-caption'
-import { QUEUED_PAUSED_REASON_NARROW } from './native-chat-queued-paused-card'
+import { QUEUED_PAUSED_HEADER_REASON } from './native-chat-queued-paused-card'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { QueuedMessagesPendingAction } from './use-structured-agent-session-queued-messages'
@@ -122,7 +122,7 @@ export function NativeChatQueueHeader({
                 // The reason gives way first, so the way out always shows.
                 <span className="flex min-w-0 gap-1 @max-[360px]:sr-only">
                   {attentionCaption.reason ? (
-                    <span className={cn('truncate', QUEUED_PAUSED_REASON_NARROW)}>
+                    <span className={cn('truncate', QUEUED_PAUSED_HEADER_REASON)}>
                       {attentionCaption.reason}
                     </span>
                   ) : null}

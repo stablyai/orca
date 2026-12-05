@@ -39,7 +39,9 @@ import {
 } from '@/components/native-chat/queue/NativeChatQueuedMessageRowTools'
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import {
-  QUEUED_PAUSED_REASON_NARROW,
+  QUEUED_PAUSED_CAPTION_NARROW,
+  QUEUED_PAUSED_CAPTION_WIDE,
+  QUEUED_PAUSED_ROW_INDENT,
   queuedMessagePausedAction,
   queuedMessagePausedDetail,
   queuedMessagePausedPresentation
@@ -221,7 +223,7 @@ export function NativeChatQueuedMessageCard({
           className={cn(
             'min-w-0 flex-1',
             // The line fades out under the revealed tools; shown while acting, so a pressed tool never vanishes.
-            // An opened paused card keeps the full width for its reason, fading under the tools instead.
+            // An opened paused card keeps the full width for its text, fading under the tools instead.
             toolCount > 0 &&
               (expanded && !pausedAction
                 ? '[padding-right:var(--queued-tools-width)]'
@@ -254,7 +256,11 @@ export function NativeChatQueuedMessageCard({
             <p
               className={cn(
                 'text-xs',
-                pausedAction ? '[overflow-wrap:anywhere]' : 'truncate',
+                // A paused caption is its way out: beside the text it keeps clear of the revealed tools,
+                // and on a narrow dock it moves under the row, at its full width.
+                pausedAction
+                  ? `text-pretty [overflow-wrap:anywhere] ${QUEUED_PAUSED_CAPTION_WIDE} ${toolCount > 0 ? PAUSED_CAPTION_CLEAR_OF_TOOLS : ''}`
+                  : 'truncate',
                 returned ? 'text-destructive' : 'text-muted-foreground',
                 paused.captionYieldsWhenNarrow && 'can-hover:pointer-fine:@max-[400px]:sr-only'
               )}
@@ -267,9 +273,7 @@ export function NativeChatQueuedMessageCard({
               ) : null}
               {pausedAction ? (
                 <>
-                  {reason ? (
-                    <span className={QUEUED_PAUSED_REASON_NARROW}>{`${reason} `}</span>
-                  ) : null}
+                  {reason ? `${reason} ` : null}
                   {pausedAction}
                 </>
               ) : (
@@ -355,7 +359,14 @@ export function NativeChatQueuedMessageCard({
                     : sendNow.label}
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
+              {/* Ends at Retry, so a long reason runs back over the row, not past the pane. */}
+              <TooltipContent
+                side="top"
+                align="end"
+                sideOffset={4}
+                wrap="normal"
+                className="max-w-64"
+              >
                 <span className="flex items-center gap-2">
                   <span>{retries ? paused.retryHint : sendNow.hint}</span>
                   {showsSteerShortcut ? (
@@ -367,16 +378,32 @@ export function NativeChatQueuedMessageCard({
           ) : null}
         </div>
       </div>
+      {/* A narrow dock's paused caption: its way out at the row's full width, the reason for
+          screen readers and on the opened card. */}
+      {pausedAction && !expanded ? (
+        <p
+          className={cn(
+            'text-xs text-destructive text-pretty [overflow-wrap:anywhere]',
+            QUEUED_PAUSED_ROW_INDENT,
+            QUEUED_PAUSED_CAPTION_NARROW
+          )}
+        >
+          {reason ? <span className="sr-only">{`${reason} `}</span> : null}
+          {pausedAction}
+        </p>
+      ) : null}
       {/* Opened, a paused card says why at the row's full width, under its tools, with the agent's
           own words behind Details. */}
       {expanded && pausedAction ? (
-        <div className="mt-1 space-y-1 pl-[calc(var(--spacing)*4.5)]">
-          <p className="text-xs text-destructive [overflow-wrap:anywhere]">
+        <div className={cn('mt-1 space-y-1', QUEUED_PAUSED_ROW_INDENT)}>
+          <p className="text-xs text-destructive text-pretty [overflow-wrap:anywhere]">
             {reason ? `${reason} ${pausedAction}` : pausedAction}
           </p>
           {pausedDetail ? (
             <NativeChatDetailsDisclosure
               summary={t('components.native-chat.notices.details', 'Details')}
+              // The summary's own inset would sit it right of the reason above.
+              summaryClassName="-mx-2"
             >
               {pausedDetail}
             </NativeChatDetailsDisclosure>
@@ -386,6 +413,11 @@ export function NativeChatQueuedMessageCard({
     </li>
   )
 }
+
+// The tools' mask is clear 25px per tool plus its 16px fade (queuedRowToolsMask): a paused caption
+// beside the text ends before it.
+const PAUSED_CAPTION_CLEAR_OF_TOOLS =
+  '[padding-right:calc(var(--queued-tools-width)+var(--spacing)*4+1px)]'
 
 // Steer's glyphs start with their own blank edge: pulled in to the icon buttons' inset (from the
 // button's 6px), the gap before them matches the row's other gaps.

@@ -29,16 +29,20 @@ export function selectionUnavailableSentence(
 ): string {
   const selection = fact.selection
   const detail = selection?.model ?? say('selectedModel')
-  const when =
+  const reset =
     selection?.resetsAt !== undefined
       ? (context.usageLimitReset?.(selection.resetsAt) ??
         formatUsageLimitResetClock(selection.resetsAt))
       : null
+  // "10:43 PM" never breaks across lines.
+  const when = reset?.replace(/(\d) (?=\p{L})/gu, '$1\u00a0') ?? null
   if (selection?.which === 'effort' && selection.effort) {
     const option = selection.effort
+    // The effort names the tier, so a listed name carrying one ("Gemini 4 Neon (High)") drops it.
+    const family = detail.replace(/\s*\([^()]+\)$/, '') || detail
     return when
-      ? say('selectionEffortUnavailableUntil', { detail, option, when })
-      : say('selectionEffortUnavailable', { detail, option })
+      ? say('selectionEffortUnavailableUntil', { detail: family, option, when })
+      : say('selectionEffortUnavailable', { detail: family, option })
   }
   return when
     ? say('selectionModelUnavailableUntil', { detail, when })

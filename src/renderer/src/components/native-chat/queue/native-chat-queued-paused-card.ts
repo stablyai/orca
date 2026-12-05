@@ -4,9 +4,15 @@ import { selectionPauseWayOut } from '../../../../../shared/agent-session/failur
 import type { QueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { agentSessionWriteNoticeText } from '../messages/notices/agent-session-write-notice-text'
 
-/** Below this dock width a paused caption keeps only its way out; the reason reads on the expanded
- *  card and stays for screen readers. */
-export const QUEUED_PAUSED_REASON_NARROW = '@max-[400px]:sr-only'
+/** The folded header keeps a paused card's reason only where it fits beside the state, its way out
+ *  and the queue's buttons; elsewhere it is for screen readers and the alert's tooltip. */
+export const QUEUED_PAUSED_HEADER_REASON = '@max-[880px]:sr-only'
+/** A paused card's caption sits beside its text on a wide dock, and under the row on a narrow one,
+ *  where the row's controls would leave it a sliver. */
+export const QUEUED_PAUSED_CAPTION_WIDE = '@max-[400px]:hidden'
+export const QUEUED_PAUSED_CAPTION_NARROW = 'hidden @max-[400px]:block'
+/** Under the row, lined up with the card's text past its icon. */
+export const QUEUED_PAUSED_ROW_INDENT = 'pl-[calc(var(--spacing)*4.5)]'
 
 /** What sends a card paused after the agent's sign-in changed. Null for any other card. */
 export function queuedMessagePausedAction(
