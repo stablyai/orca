@@ -3,6 +3,8 @@ import { FolderMinus, House, Server, ServerOff, Star, Trash2 } from 'lucide-reac
 
 import { ProjectPeekPopover } from '@/components/repo/project-peek/ProjectPeekPopover'
 import { RepoMark } from '@/components/repo/RepoMark'
+import { useAppStore } from '@/store'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -21,10 +23,20 @@ export function WorktreeCardRepoChip({
   hasHoverDetails = false
 }: {
   repo: Repo
-  card?: IdentityBadgeProps['card']
+  card?: IdentityBadgeProps['card'] &
+    Pick<WorktreeCardController, 'inPinnedSection' | 'visibleCardTitle' | 'worktree'>
   hasHoverDetails?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const showProjectName = useAppStore((state) => {
+    const worktrees = selectWorktreesByRepo(state)[repo.id]
+    return (
+      card?.inPinnedSection === true &&
+      worktrees?.length === 1 &&
+      worktrees[0]?.id === card.worktree.id &&
+      card.visibleCardTitle !== repo.displayName
+    )
+  })
   const hover = card ? identityIndicatorHoverHandlers({ card, hasHoverDetails }) : null
   const editorOpenRef = React.useRef(false)
   const handleEditorOpenChange = (open: boolean): void => {
@@ -57,9 +69,19 @@ export function WorktreeCardRepoChip({
           }
         }}
         onFocus={hover?.onFocus}
-        className="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn(
+          'inline-flex h-4 items-center rounded-[4px] outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          showProjectName ? 'min-w-0 max-w-[50%] gap-1' : 'w-4 shrink-0 justify-center'
+        )}
       >
-        <RepoMark repo={repo} />
+        <span className="inline-flex shrink-0">
+          <RepoMark repo={repo} />
+        </span>
+        {showProjectName && (
+          <span className="min-w-0 truncate text-[11px] leading-3.75 text-muted-foreground">
+            {repo.displayName}
+          </span>
+        )}
       </button>
     </ProjectPeekPopover>
   )
