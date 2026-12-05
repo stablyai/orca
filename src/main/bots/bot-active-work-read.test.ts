@@ -5,7 +5,7 @@ import { createBotActiveWorkReader } from './bot-active-work-read'
 
 const DAY = BOT_ITEM_WAITING_IDLE_MS
 
-it('finds a Waiting item idle a day behind any number of waits, without listing it as a row', async () => {
+it('finds a Waiting item idle a day behind newer waits, without listing it as a row', async () => {
   const now = 100 * DAY
   const waitingOn = (number: number, lastActivityAt: number) =>
     makeTestBotItem(number, {
@@ -14,7 +14,7 @@ it('finds a Waiting item idle a day behind any number of waits, without listing 
       links: [{ kind: 'automation', ref: `a${number}`, name: 'CI', active: true }]
     })
   // 12 fresh Waiting items and 15 a day old or more, all with active waits, then one older with
-  // nothing linked: past both the newest read and any one page of a dozen.
+  // nothing linked: past the newest read.
   const waiting: BotItem[] = [
     ...Array.from({ length: 12 }, (_, i) => waitingOn(100 + i, now - i)),
     ...Array.from({ length: 15 }, (_, i) => waitingOn(200 + i, now - DAY - i)),

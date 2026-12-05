@@ -84,7 +84,7 @@ describe('formatBotItemShow', () => {
 })
 
 it("prints the host's warning on its own line after the write", () => {
-  const warning = 'Warning: nothing linked will wake you for this item.'
+  const warning = 'Warning: no wait or worker is linked to this item.'
   expect(formatBotItemWrite({ item: { ...item, status: 'waiting' }, eventId: 'e4', warning })).toBe(
     `item 7 · Waiting · Header polish · Home Chat\n${warning}`
   )

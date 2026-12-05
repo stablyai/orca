@@ -53,7 +53,7 @@ describe('bots.items.set --status waiting', () => {
 
   it('still sets Waiting, and warns once when nothing linked will wake the bot', async () => {
     const result = await setWaiting([])
-    expect(result.warning).toMatch(/^Warning: nothing linked will wake you for this item\./)
+    expect(result.warning).toMatch(/^Warning: no wait or worker is linked to this item\./)
     expect(result.warning).toContain('bot item link 1 automation:<id>')
     expect(result.warning).not.toContain('\n')
   })

@@ -7,9 +7,9 @@ function linkWaitHint(itemArg: string): string {
   return `\`${BOT_ORCA_CLI} bot item link ${itemArg} automation:<id>\``
 }
 
-/** One line on `bot item set --status waiting` when nothing linked will wake the bot for the item. */
+/** One line on `bot item set --status waiting` when no active wait or live worker is linked. */
 export function botItemWaitingNoWakeWarning(number: number): string {
-  return `Warning: nothing linked will wake you for this item. Link its wait: ${linkWaitHint(String(number))}`
+  return `Warning: no wait or worker is linked to this item. Link the wait that will wake you: ${linkWaitHint(String(number))}`
 }
 
 /** The idle note's line on Waiting items nothing linked has woken for a day; '' for none. */
