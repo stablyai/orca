@@ -1,7 +1,7 @@
-// Waiting items the newest-first rows' read leaves out, read only for the idle note: the oldest
-// Waiting items untouched for a day with nothing to wake them, a few pages at a time. Each read
-// resumes where the last one stopped, so no idle item keeps its place forever, and a read is
-// waited on only briefly and reused for a minute, so it never holds the rows back.
+// Waiting items the newest-first rows' read leaves out, read only for the idle note: one page of the
+// oldest Waiting items at a time, with light views. Each read resumes where the last one stopped and
+// wraps to the oldest at the end, so every idle item comes up in turn; a turn waits on it only
+// briefly, and at most one read runs per bot and scope.
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { BOT_ITEM_WAITING_IDLE_MS, isBotItemSnoozed } from '../../shared/bots/bot-items'
 import type { BotActiveWorkReads } from './bot-active-work-read'
@@ -13,86 +13,69 @@ type Shown = Awaited<ReturnType<BotActiveWorkReads['views']>>[number]
 type Cursor = { at: number; number: number }
 type Page<R extends Listed> = Awaited<ReturnType<BotActiveWorkReads<R>['items']>>
 
-/** Its bound: pages of 100 read, idle items found (as many as a note names), how long a read is
- *  reused, and how long a turn waits on a fresh one before going without. */
-export const IDLE_WAITING_READ = { pages: 3, page: 100, found: 12, freshMs: 60_000, waitMs: 400 }
+/** Its bound: items a read lists, idle items it keeps (as many as a note names), how long a turn
+ *  waits on it, and when a read that never ended is given up. */
+export const IDLE_WAITING_READ = { page: 50, found: 12, waitMs: 400, abandonMs: 60_000 }
 const KEYS_MAX = 500
 
+/** `read`: every item this read had, idle or not. */
 export type IdleWaitingRead = { items: Shown[]; read: readonly Listed[] }
 const NONE: IdleWaitingRead = { items: [], read: [] }
 
-/** From `from` (the oldest when absent), past `newest`, until enough are found or none are a day
- *  old; `next` is where the following read resumes, absent when this one reached the end. */
+/** One page from `from` (the oldest when absent), past `newest`; `next` is where the following read
+ *  starts, absent when this one reached the end. */
 async function readIdleWaiting<R extends Listed>(
   reads: BotActiveWorkReads<R>,
   newest: readonly R[],
   now: number,
   from: Cursor | undefined
 ): Promise<IdleWaitingRead & { next?: Cursor }> {
-  const { pages, page: size, found } = IDLE_WAITING_READ
+  const { page: size, found } = IDLE_WAITING_READ
   const skip = new Set(newest.map(({ number }) => number))
   const cutoff = now - BOT_ITEM_WAITING_IDLE_MS
-  const items: Shown[] = []
-  const read: R[] = []
-  let cursor = from
-  let wrapped = false
-  for (let count = 0; count < pages; count += 1) {
-    const page = await reads.items('waiting', size, cursor, true)
-    const dayOld = page.items.filter(
-      ({ number, lastActivityAt }) => !skip.has(number) && lastActivityAt <= cutoff
-    )
-    const [views, watched] = await Promise.all([
-      (reads.wakeViews ?? reads.views)(dayOld),
-      // A failed PR-watch read counts each item as watched: none is said this time.
-      reads.prWatched?.(dayOld).catch(() => dayOld.map(({ number }) => number)) ?? []
-    ])
-    const watchedSet = new Set(watched)
-    read.push(...dayOld)
-    // Once wrapped, an item this read already had is not had again.
-    for (const { number } of dayOld) {
-      skip.add(number)
+  const page = await reads.items('waiting', size, from, { oldestFirst: true, counts: false })
+  const read = page.items.filter(
+    ({ number, lastActivityAt }) => !skip.has(number) && lastActivityAt <= cutoff
+  )
+  const [views, watched] = await Promise.all([
+    (reads.wakeViews ?? reads.views)(read),
+    // A failed PR-watch read counts each item as watched: none is said this time.
+    reads.prWatched?.(read).catch(() => read.map(({ number }) => number)) ?? []
+  ])
+  const watchedSet = new Set(watched)
+  // An item that moved on between the list and its view is left to the next read.
+  const idle = views.filter(
+    (item) =>
+      item.status === 'waiting' &&
+      !isBotItemSnoozed(item, now) &&
+      botItemNothingRuns(item, now, watchedSet)
+  )
+  const end = page.items.at(-1)
+  const more = Boolean(end && page.items.length === size && end.lastActivityAt <= cutoff)
+  if (idle.length >= found) {
+    const last = idle[found - 1]!
+    const kept = idle.slice(0, found)
+    const keptNumbers = new Set(kept.map(({ number }) => number))
+    // Items past the last one kept are read again next time, so they don't count as had.
+    return {
+      items: kept,
+      read: read.filter(
+        (item) => keptNumbers.has(item.number) || item.lastActivityAt <= last.lastActivityAt
+      ),
+      ...(idle.length > found || more
+        ? { next: { at: last.lastActivityAt, number: last.number } }
+        : {})
     }
-    // An item that moved on between the list and its view is left to the next read.
-    items.push(
-      ...views.filter(
-        (item) =>
-          item.status === 'waiting' &&
-          !isBotItemSnoozed(item, now) &&
-          botItemNothingRuns(item, now, watchedSet)
-      )
-    )
-    if (items.length >= found) {
-      const last = items[found - 1]!
-      return {
-        items: items.slice(0, found),
-        read,
-        next: { at: last.lastActivityAt, number: last.number }
-      }
-    }
-    const last = page.items.at(-1)
-    if (!last || page.items.length < size || last.lastActivityAt > cutoff) {
-      // A read that resumed goes on from the oldest; one that started there is done.
-      if (cursor === undefined || from === undefined || wrapped) {
-        return { items, read }
-      }
-      wrapped = true
-      cursor = undefined
-      continue
-    }
-    cursor = { at: last.lastActivityAt, number: last.number }
   }
-  return { items, read, next: cursor }
+  return more && end
+    ? { items: idle, read, next: { at: end.lastActivityAt, number: end.number } }
+    : { items: idle, read }
 }
 
-type Entry = {
-  at: number
-  value: IdleWaitingRead | null
-  read: Promise<IdleWaitingRead>
-  next?: Cursor
-}
+type Entry = { next?: Cursor; running?: { at: number; read: Promise<IdleWaitingRead> } }
 
-/** The idle-only read for a key (a bot and scope): a read under a minute old, else a fresh one,
- *  waited on briefly. A read that never ends is replaced once it is a minute old. */
+/** The idle-only read for a key (a bot and scope): the one running, else a fresh one, waited on
+ *  briefly. The cursor moves only when a read ends well. */
 export function createIdleWaitingReader() {
   const entries = new Map<string, Entry>()
   return <R extends Listed>(
@@ -106,24 +89,28 @@ export function createIdleWaitingReader() {
       entries.delete(key)
       return Promise.resolve(NONE)
     }
-    let entry = entries.get(key)
-    if (!entry || now - entry.at >= IDLE_WAITING_READ.freshMs) {
-      const from = entry?.next
-      const fresh: Entry = { at: now, value: null, read: Promise.resolve(NONE) }
-      fresh.read = readIdleWaiting(reads, waiting.items, now, from).then(({ next, ...value }) => {
-        fresh.value = value
-        fresh.next = next
-        return value
-      })
-      entries.delete(key)
-      entries.set(key, fresh)
-      if (entries.size > KEYS_MAX) {
-        entries.delete(entries.keys().next().value ?? '')
+    const entry = entries.get(key) ?? {}
+    if (!entry.running || now - entry.running.at >= IDLE_WAITING_READ.abandonMs) {
+      const running = {
+        at: now,
+        read: readIdleWaiting(reads, waiting.items, now, entry.next)
+          .then(({ next, ...value }) => {
+            entry.next = next
+            return value
+          })
+          .finally(() => {
+            if (entry.running === running) {
+              entry.running = undefined
+            }
+          })
       }
-      entry = fresh
+      entry.running = running
     }
-    return entry.value
-      ? Promise.resolve(entry.value)
-      : withTimeout(entry.read, IDLE_WAITING_READ.waitMs, NONE)
+    entries.delete(key)
+    entries.set(key, entry)
+    if (entries.size > KEYS_MAX) {
+      entries.delete(entries.keys().next().value ?? '')
+    }
+    return withTimeout(entry.running.read, IDLE_WAITING_READ.waitMs, NONE)
   }
 }

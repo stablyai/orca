@@ -8,7 +8,7 @@ import type { AgentJournalMessageItem } from '../../shared/agent-session/journal
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import { BOT_ORCA_CLI } from './bot-preamble'
-import { botItemNothingRuns, waitingIdleText } from './bot-item-waiting-wake'
+import { botItemNothingRuns } from './bot-item-waiting-wake'
 import { cleanBotWorkText } from './bot-work-turn-note'
 
 export const BOT_ACTIVE_WORK = { rows: 12, chars: 1_500, titleChars: 60, prsPerItem: 3 } as const
@@ -26,6 +26,8 @@ export type BotActiveWorkSection = {
   key: string
   idle?: readonly BotItemInChat[]
   idleLookItems?: readonly BotIdleItem[]
+  /** Items whose idle state this read knows (read as In progress or Waiting), for the note's memo. */
+  idleKnown?: ReadonlySet<number>
   /** Needs you items, each said apart to the chat that owns it (`botNeedsYouInChatNote`). */
   needsYou?: readonly BotNeedsYouItem[]
 }
@@ -48,12 +50,10 @@ type ItemRead = Pick<
   Partial<Pick<BotItem, 'chat' | 'question'>>
 
 /** `waiting`: a Waiting item, said apart from In progress ones. */
-type BotItemInChat = { number: number; key: string; chatId: string; waiting?: true }
+export type BotItemInChat = { number: number; key: string; chatId: string; waiting?: true }
 
 /** A Needs you item, with its row as that chat's note lists it. */
 export type BotNeedsYouItem = BotItemInChat & { line: string }
-
-const IDLE_MEMO_MAX = 500
 
 /** A note for a turn, and what to record once the turn has it. */
 export type BotTurnNote = { text: string; given: () => void }
@@ -75,69 +75,6 @@ export function withNoteGiven<A extends unknown[]>(
     note?.given()
     given(...args)
   }
-}
-
-/** The note on idle items this chat hasn't heard of in their current state; null when none. `memo`
- *  holds, per chat, each idle item's state last said, recorded only once the note is delivered. */
-export function botIdleItemsNote(
-  memo: Map<string, Map<number, string>>,
-  sessionId: string,
-  idle: readonly BotItemInChat[],
-  sessionForChat: (chatId: string) => string | null
-): BotTurnNote | null {
-  const own = idle.filter((item) => sessionForChat(item.chatId) === sessionId)
-  const said = memo.get(sessionId) ?? new Map<number, string>()
-  const fresh = own.filter((item) => said.get(item.number) !== saidKey(item))
-  if (fresh.length === 0) {
-    return null
-  }
-  const working = fresh.filter((item) => !item.waiting).map((item) => item.number)
-  // A few Waiting ones a note; the rest stay unsaid, so they come up once these are handled.
-  const waiting = fresh
-    .filter((item) => item.waiting)
-    .map((item) => item.number)
-    .slice(0, BOT_ACTIVE_WORK.rows)
-  const unsaid = new Set(fresh.filter((item) => item.waiting).map((item) => item.number))
-  for (const number of waiting) {
-    unsaid.delete(number)
-  }
-  const text = [workingIdleText(working), waitingIdleText(waiting)].filter(Boolean).join('\n')
-  // Waiting items come from a partial read, so one said and missing from this read stays said.
-  const ownNumbers = new Set(own.map(({ number }) => number))
-  const keptWaiting = [...said]
-    .filter(([number, key]) => key.startsWith(WAITING_SAID) && !ownNumbers.has(number))
-    .slice(-IDLE_MEMO_MAX)
-  const given = (): void => {
-    memo.delete(sessionId)
-    memo.set(
-      sessionId,
-      new Map([
-        ...keptWaiting,
-        ...own
-          .filter((item) => !unsaid.has(item.number))
-          .map((item): [number, string] => [item.number, saidKey(item)])
-      ])
-    )
-    if (memo.size > IDLE_MEMO_MAX) {
-      memo.delete(memo.keys().next().value ?? '')
-    }
-  }
-  return { text, given }
-}
-
-const WAITING_SAID = 'w:'
-const saidKey = (item: BotItemInChat): string =>
-  item.waiting ? `${WAITING_SAID}${item.key}` : item.key
-
-function workingIdleText(numbers: readonly number[]): string {
-  if (numbers.length === 0) {
-    return ''
-  }
-  const itemArg = numbers.length === 1 ? String(numbers[0]) : '<n>'
-  const fix = `start the work, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, hand it over with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\` so it counts.`
-  return numbers.length === 1
-    ? `[Orca: Item ${numbers[0]} is In progress but nothing is running for it: ${fix}]`
-    : `[Orca: Items ${numbers.join(', ')} are In progress but nothing is running for them: ${fix}]`
 }
 
 const title = (text: string | null): string =>
@@ -318,7 +255,14 @@ export function botActiveWorkSection(
       .toSorted(([a], [b]) => a.localeCompare(b)),
     more
   ])
-  return { text, key, idle, idleLookItems, needsYou }
+  return {
+    text,
+    key,
+    idle,
+    idleLookItems,
+    needsYou,
+    ...(lookItemNumbers ? { idleKnown: lookItemNumbers } : {})
+  }
 }
 
 /** `#12 "title" asks: "…"`: its question line (`--ask`), else its comment's first line. */

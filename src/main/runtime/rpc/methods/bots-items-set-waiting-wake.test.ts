@@ -82,8 +82,8 @@ describe('bots.items.set --status waiting', () => {
     expect((await setWaiting([], 'e2', true)).warning).toBeUndefined()
   })
 
-  it('says nothing when the item was already Waiting', async () => {
-    expect((await setWaiting([], 'e2', false, 'waiting')).warning).toBeUndefined()
+  it('warns again on a new wait for an item already Waiting', async () => {
+    expect((await setWaiting([], 'e2', false, 'waiting')).warning).toBeDefined()
   })
 
   it('says nothing when the write changed nothing', async () => {

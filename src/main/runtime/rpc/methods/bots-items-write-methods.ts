@@ -121,8 +121,8 @@ const SET = defineMethod({
     // Waiting is still set; the bot only hears that nothing linked will wake it for the item. The
     // write is done, so a failed PR-watch read only drops the warning.
     const warning =
+      // Every Waiting write names its wait (--note is required), so each is checked.
       status === 'waiting' &&
-      item.status !== 'waiting' &&
       result.eventId !== null &&
       !botItemHasWake(result.item) &&
       (await store.prWatchedItemUids([item.uid]).catch(() => [item.uid])).length === 0

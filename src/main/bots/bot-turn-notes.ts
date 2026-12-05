@@ -4,11 +4,11 @@
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import {
   type BotActiveWorkSection,
-  botIdleItemsNote,
   type BotTurnNoteRead,
   joinedTurnSections,
   type TurnSectionsMemo
 } from './bot-active-work'
+import { botIdleItemsNote } from './bot-idle-items-note'
 import { lookAroundIdleItemFacts } from './bot-look-around-prompt'
 import type { BotActiveWorkScope } from './bot-active-work-read'
 import { type BotItemAccess, botItemPeopleOfAudience, botItemsOfPeople } from './bot-item-access'
@@ -125,7 +125,9 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
               // No idle items still routes, so the chat lineages drop what they watched.
               const candidates = items ?? []
               const route = sources.routeIdleItems(botId, sessionId, candidates)
-              idle = route ? botIdleItemsNote(idleSaid, sessionId, candidates, route) : null
+              idle = route
+                ? botIdleItemsNote(idleSaid, sessionId, candidates, route, work.idleKnown)
+                : null
             }
           } catch {
             idle = null

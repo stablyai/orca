@@ -6,7 +6,8 @@ import {
 } from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import type { BotItemLinkView } from '../../shared/bots/bot-items'
-import { botActiveWorkSection, botIdleItemsNote } from './bot-active-work'
+import { botActiveWorkSection } from './bot-active-work'
+import { botIdleItemsNote } from './bot-idle-items-note'
 import { botNeedsYouInChatNote } from './bot-unanswered-question-note'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 import { BOT_ORCA_CLI } from './bot-preamble'
@@ -227,8 +228,11 @@ describe('a Waiting item nothing linked will wake', () => {
 
   it('stays said while a later read leaves it out, until the item changes', () => {
     const memo = new Map<string, Map<number, string>>()
-    const say = (idle: { number: number; key: string; chatId: string; waiting: true }[]) => {
-      const note = botIdleItemsNote(memo, 'chat', idle, (id) => id)
+    const say = (
+      idle: { number: number; key: string; chatId: string; waiting: true }[],
+      known = new Set(idle.map(({ number }) => number))
+    ) => {
+      const note = botIdleItemsNote(memo, 'chat', idle, (id) => id, known)
       note?.given()
       return note?.text ?? null
     }
@@ -241,6 +245,9 @@ describe('a Waiting item nothing linked will wake', () => {
     expect(say([item(5)])).toContain('Item 5 ')
     expect(say([item(6)])).toContain('Item 6 ')
     expect(say([item(5)])).toBeNull()
+    expect(say([item(5, 'e2')])).toContain('Item 5 ')
+    // Read and found woken, it is forgotten with the next note, so it is said again when idle.
+    expect(say([item(7)], new Set([5, 7]))).toContain('Item 7 ')
     expect(say([item(5, 'e2')])).toContain('Item 5 ')
   })
 

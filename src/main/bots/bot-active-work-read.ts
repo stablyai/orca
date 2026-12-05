@@ -22,7 +22,8 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
     status: 'needs_you' | 'working' | 'waiting',
     limit: number,
     cursor?: { at: number; number: number },
-    oldestFirst?: boolean
+    /** `oldestFirst`: oldest change first; `counts: false`: no per-status counts. */
+    options?: { oldestFirst?: boolean; counts?: false }
   ) => Promise<{ items: R[]; counts: Partial<Record<BotItem['status'], number>> }>
   views: (items: readonly R[]) => Promise<Shown[]>
   /** Lighter views for items read only for the idle note: links and worker states. */
@@ -131,14 +132,14 @@ export function readBotActiveWork(
   readers.set(runtime, reader)
   const people = botItemListScope(scope.items)
   return reader(`${botId}\n${scopeKey(scope)}`, {
-    items: (status, limit, cursor, oldestFirst) =>
+    items: (status, limit, cursor, options) =>
       runtime.botItems.store().list({
         botId,
         statuses: [status],
         ...people,
         limit,
         ...(cursor ? { cursor } : {}),
-        ...(oldestFirst ? { oldestFirst } : {})
+        ...options
       }),
     views: (items) => runtime.botItems.views(items),
     wakeViews: (items) => runtime.botItems.wakeViews(items),
