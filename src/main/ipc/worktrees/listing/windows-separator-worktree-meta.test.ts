@@ -148,8 +148,9 @@ describe('worktree metadata saved under a backslash drive path', () => {
     expect(store.getWorktreeMeta('repo-1::D:/Users/dev/task')).toBeUndefined()
   })
 
-  // The fill lands on the old entry before the move; a refused move loses nothing.
-  it('leaves both entries intact when the listed id has tabs of its own', async () => {
+  // The fill lands on the old entry before the move; a refused move loses nothing, and the newer
+  // old entry's values still win on the listed id.
+  it('applies the newer values when the listed id has tabs of its own', async () => {
     const { store: written, repo } = setup()
     written.setWorktreeMeta(local(backslashId), { lastActivityAt: 300 })
     written.setWorktreeMeta(local(forwardId), {
@@ -164,7 +165,8 @@ describe('worktree metadata saved under a backslash drive path', () => {
     const store = await reload(written)
 
     buildDetectedGitWorktrees(store, repo, listed)
-    expect(store.getWorktreeMeta(forwardId)?.displayName).toBe('Listed')
+    expect(store.getWorktreeMeta(forwardId)?.displayName).toBe('Old task')
+    expect(store.getWorktreeMeta(forwardId)?.projectId).toBe('project-1')
     expect(store.getWorktreeMeta(backslashId)?.displayName).toBe('Old task')
     expect(store.getWorktreeMeta(backslashId)?.projectId).toBe('project-1')
   })

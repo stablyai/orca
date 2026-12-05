@@ -54,6 +54,19 @@ function isBackfillOnly(meta: WorktreeMeta): boolean {
   return savedFields(meta).every(([field]) => BACKFILL_FIELDS.has(field))
 }
 
+/** The winner's values that differ from the loser's, for a loser that must stay where it is. */
+function newerValues(loser: WorktreeMeta, winner: WorktreeMeta): Partial<WorktreeMeta> {
+  const current: Readonly<Record<string, unknown>> = loser
+  return Object.fromEntries(
+    Object.entries(winner).filter(
+      ([field, value]) =>
+        value !== undefined &&
+        !BASE_ONLY_FIELDS.has(field) &&
+        !isDeepStrictEqual(value, current[field])
+    )
+  )
+}
+
 /** The loser's fields the winner does not have at all; an explicit value, even a default, stands. */
 function absentFields(winner: WorktreeMeta, loser: WorktreeMeta): Partial<WorktreeMeta> {
   const present: Readonly<Record<string, unknown>> = winner
@@ -134,6 +147,13 @@ export function adoptWindowsSeparatorWorktreeMeta(
       store.setWorktreeMeta(staleTarget, fill)
     }
     if (store.adoptWorktreeIdentity(staleTarget, listedId, { replaceDestinationMeta: true })) {
+      adopted = true
+      continue
+    }
+    // Refused (the listed id has session residue): the newer old entry's values still win there.
+    const newer = kept ? newerValues(kept, staleMeta) : {}
+    if (store.setWorktreeMeta && Object.keys(newer).length > 0) {
+      store.setWorktreeMeta(hostWorktreeTargetForRepo(listedId, repo), newer)
       adopted = true
     }
   }
