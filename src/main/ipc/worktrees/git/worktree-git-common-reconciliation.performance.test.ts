@@ -554,8 +554,8 @@ it('keeps retried timed sweeps sliced when worker crashes trigger fallback mid-s
   worker.controls.crashesOn = (msg) => msg.type === 'git-common'
   fs.stats = 0
   await vi.advanceTimersByTimeAsync(37_500)
-  // 3 retries at 2 s each: crashes #1-#3 trigger degraded fallback; retry #4 must stay sliced.
-  await vi.advanceTimersByTimeAsync(2_000 * 3)
+  // 3 retries at 2 s each (+ setImmediate fake-timer ticks): crashes #1-#3 degrade; retry #4 runs sliced.
+  await vi.advanceTimersByTimeAsync(2_000 * 3 + 100)
   expect(worker.controls.spawned).toBe(3)
   expect(fs.stats).toBeGreaterThan(0)
   expect(fs.stats).toBeLessThanOrEqual(256 * 7 + 1)
