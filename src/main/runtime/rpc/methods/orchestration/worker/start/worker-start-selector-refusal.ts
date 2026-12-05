@@ -19,39 +19,71 @@ const SUBJECTS: Record<WorkerStartFlag, string> = {
   '--from': 'terminal'
 }
 
-export function retryWorkspaceGoneError(retryOf: string, worktree?: string): OrchestrationError {
-  const detail = worktree ? ` (${worktree})` : ''
+export function retryWorkspaceGoneError(
+  retryOf: string,
+  worktree?: string,
+  options?: { effectsApplied?: boolean }
+): OrchestrationError {
+  const effectsApplied = options?.effectsApplied ?? false
+  const suffix = effectsApplied ? '' : ' Nothing was started; no effects were applied.'
+  const message = worktree
+    ? `The workspace Dispatch ${retryOf}'s worker ran in (${worktree}) no longer exists; pass --worktree to choose where to start the retry.${suffix}`
+    : `Dispatch ${retryOf} has no recorded workspace to reuse; pass --worktree to choose where to start the retry.${suffix}`
+  return new OrchestrationError('worker_workspace_gone', message, {
+    effectsApplied,
+    retryOf,
+    ...(worktree ? { flag: '--worktree', value: worktree } : {})
+  })
+}
+
+export function retryRemoteHostMismatchError(
+  retryOf: string,
+  serverName: string
+): OrchestrationError {
   return new OrchestrationError(
-    'worker_workspace_gone',
-    `The workspace Dispatch ${retryOf}'s worker ran in${detail} no longer exists; pass --worktree to choose where to start the retry. Nothing was started; no effects were applied.`,
-    {
-      effectsApplied: false,
-      retryOf,
-      ...(worktree ? { flag: '--worktree', value: worktree } : {})
-    }
+    'invalid_argument',
+    `Dispatch ${retryOf} ran on '${serverName}'; retry with --on '${serverName}' or pass --worktree. Nothing was started; no effects were applied.`,
+    { effectsApplied: false, retryOf, server: serverName }
   )
 }
 
-/** Turns a remote server's worktree selector_not_found into a missing-retry-workspace error when `--worktree` was inherited. */
+/** Turns a remote server's worktree miss into a missing-retry-workspace error when `--worktree` was inherited. */
 export function translateRemoteRetryWorkspaceError(
   error: unknown,
-  params: { inheritedWorktree?: boolean; retryOf?: string; worktree?: string }
+  params: {
+    inheritedWorktree?: boolean
+    retryOf?: string
+    worktree?: string
+    effectsApplied?: boolean
+  }
 ): unknown {
   if (
     !params.inheritedWorktree ||
     !params.retryOf ||
     !(error instanceof Error) ||
-    !('code' in error) ||
-    error.code !== 'selector_not_found'
+    !('code' in error)
   ) {
+    return error
+  }
+  if (error.code === 'worktree_not_found_on_server') {
+    return retryWorkspaceGoneError(params.retryOf, params.worktree, {
+      effectsApplied: params.effectsApplied
+    })
+  }
+  if (error.code !== 'selector_not_found') {
     return error
   }
   const data = 'data' in error && error.data && typeof error.data === 'object' ? error.data : null
   const flag = data && 'flag' in data ? data.flag : undefined
-  if (flag !== undefined && flag !== '--worktree') {
-    return error
+  if (
+    flag === '--worktree' ||
+    (flag === undefined && params.worktree && error.message.includes(params.worktree))
+  ) {
+    return retryWorkspaceGoneError(params.retryOf, params.worktree, {
+      effectsApplied: params.effectsApplied
+    })
   }
-  return retryWorkspaceGoneError(params.retryOf, params.worktree)
+  return error
 }
 
 /** Runs before the start is accepted, so a bare not-found names its flag and says nothing started. */

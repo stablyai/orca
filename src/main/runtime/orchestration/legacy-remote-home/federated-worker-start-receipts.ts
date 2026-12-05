@@ -1,4 +1,16 @@
 import type { OrchestrationWorkerLaunchReceipt } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
+import { retryWorkspaceGoneError } from '../../rpc/methods/orchestration/worker/start/worker-start-selector-refusal'
+
+export function federatedFailedStartReason(
+  params: { inheritedWorktree?: boolean; retryOf?: string; worktree?: string },
+  remote: { failedStage?: string; lastError?: string; state: string }
+): string {
+  if (params.inheritedWorktree && params.retryOf && remote.failedStage === 'worktree_resolve') {
+    return retryWorkspaceGoneError(params.retryOf, params.worktree, { effectsApplied: true })
+      .message
+  }
+  return remote.lastError ?? `The worker server returned ${remote.state}.`
+}
 
 export function isKnownRemoteStartFailure(code: string): boolean {
   return [

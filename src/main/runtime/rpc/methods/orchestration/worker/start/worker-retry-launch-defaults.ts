@@ -3,6 +3,8 @@ import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../.
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
+import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
+import { remoteServerName } from '../../../../../orchestration/federation/remote-owned/remote-owned-reads'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
   createPendingWorkerLaunchReceipt,
@@ -14,6 +16,7 @@ import {
   type RecordedWorkerLaunchOptions
 } from './launch/worker-launch-preferences'
 import {
+  retryRemoteHostMismatchError,
   retryWorkspaceGoneError,
   translateRemoteRetryWorkspaceError
 } from './worker-start-selector-refusal'
@@ -54,69 +57,59 @@ export async function withRetryWorkerLaunchDefaults<
       return params
     }
     const agent = params.agent ?? remotePrior.agent ?? undefined
-    let worktree = params.worktree
-    let inheritedWorktree = params.inheritedWorktree
-    if (worktree === undefined && params.on && remotePrior.worktree_id) {
-      const targetServer = await runtime.resolveOrchestrationWorkerServer?.(params.on)
-      if (targetServer?.environmentId === remotePrior.environment_id) {
-        worktree = worktreeIdSelector(remotePrior.worktree_id)
-        inheritedWorktree = true
-      }
-    }
-    if (agent === params.agent && worktree === params.worktree) {
+    const inherited =
+      params.worktree === undefined
+        ? await inheritRemoteRetryWorktree(runtime, params.retryOf, params.on, {
+            environmentId: remotePrior.environment_id,
+            worktreeId: remotePrior.worktree_id,
+            recordedName: getRemoteRunLink(db, remotePrior.conversation_id)?.server_name,
+            peerResolvesMissing: true
+          })
+        : {}
+    if (agent === params.agent && inherited.worktree === undefined) {
       return params
     }
-    return {
-      ...params,
-      ...(agent !== undefined ? { agent } : {}),
-      ...(worktree !== undefined ? { worktree } : {}),
-      ...(inheritedWorktree ? { inheritedWorktree: true } : {})
-    }
+    return { ...params, ...(agent !== undefined ? { agent } : {}), ...inherited }
   }
   if (taskId !== undefined && priorContext.task_id !== taskId) {
     return params
   }
   const priorWorker = db.getWorkerDispatch(params.retryOf)
   if (!priorWorker) {
+    if (params.worktree === undefined && !params.on) {
+      throw retryWorkspaceGoneError(params.retryOf)
+    }
     return params
   }
+  const prior = parseRecordedWorkerLaunchOptions(priorWorker.start_options)
   const federatedPrior = db.getFederatedDispatch(params.retryOf)
-  let worktree = params.worktree
-  let inheritedWorktree = params.inheritedWorktree
-  if (worktree === undefined) {
-    if (params.on) {
-      if (federatedPrior) {
-        const priorWorktreeId = federatedPrior.remote_worktree_id ?? priorWorker.worktree_id
-        if (priorWorktreeId) {
-          const targetServer = await runtime.resolveOrchestrationWorkerServer?.(params.on)
-          if (targetServer?.environmentId === federatedPrior.environment_id) {
-            worktree = worktreeIdSelector(priorWorktreeId)
-            inheritedWorktree = true
-          }
-        }
-      }
-    } else if (!federatedPrior) {
-      const priorWorktreeId = readRecordedWorktreeId(db, params.retryOf, priorWorker)
+  let inherited: { worktree?: string; inheritedWorktree?: true } = {}
+  if (params.worktree === undefined) {
+    if (federatedPrior) {
+      inherited = await inheritRemoteRetryWorktree(runtime, params.retryOf, params.on, {
+        environmentId: federatedPrior.environment_id,
+        worktreeId: federatedPrior.remote_worktree_id ?? priorWorker.worktree_id,
+        recordedName: federatedPrior.environment_name
+      })
+    } else if (!params.on) {
+      const priorWorktreeId = priorWorker.worktree_id ?? prior.resolvedWorktreeId
       if (!priorWorktreeId) {
         throw retryWorkspaceGoneError(params.retryOf)
       }
-      worktree = worktreeIdSelector(priorWorktreeId)
-      inheritedWorktree = true
+      inherited = { worktree: `id:${priorWorktreeId}`, inheritedWorktree: true }
     }
   }
-  const prior = parseRecordedWorkerLaunchOptions(priorWorker.start_options)
   const agent = params.agent ?? prior.agent
   const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const inheritPreferences =
     !callerSpecifiedPreferences && sameAgent && Boolean(prior.model || prior.effort)
-  if (agent === params.agent && !inheritPreferences && worktree === params.worktree) {
+  if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
     return params
   }
   return {
     ...params,
-    ...(worktree !== undefined ? { worktree } : {}),
-    ...(inheritedWorktree ? { inheritedWorktree: true } : {}),
+    ...inherited,
     ...(agent !== undefined ? { agent } : {}),
     ...(inheritPreferences && prior.model !== undefined ? { model: prior.model } : {}),
     ...(inheritPreferences && prior.effort !== undefined ? { effort: prior.effort } : {}),
@@ -165,7 +158,12 @@ export async function prepareRemoteOwnedRetryLaunch<
 
 export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
   inherited?: boolean
-  retryWorktree?: { inheritedWorktree?: boolean; retryOf?: string; worktree?: string }
+  retryWorktree?: {
+    inheritedWorktree?: boolean
+    retryOf?: string
+    worktree?: string
+    effectsApplied?: boolean
+  }
   model?: string
   effort?: string
   requestedLaunch?: OrchestrationWorkerLaunchReceipt
@@ -266,6 +264,41 @@ function matchesRetriedAgent(
   return resolvedEffective !== undefined && resolvedEffective === resolvedPrior
 }
 
+async function inheritRemoteRetryWorktree(
+  runtime: RetryLaunchRuntime,
+  retryOf: string,
+  on: string | undefined,
+  prior: {
+    environmentId: string
+    worktreeId: string | null
+    recordedName?: string | null
+    peerResolvesMissing?: boolean
+  }
+): Promise<{ worktree?: string; inheritedWorktree?: true }> {
+  if (!on) {
+    const resolve = runtime.resolveOrchestrationWorkerServer
+    const serverName = resolve
+      ? await remoteServerName(
+          { resolveOrchestrationWorkerServer: (id) => resolve(id) },
+          prior.environmentId,
+          prior.recordedName
+        )
+      : (prior.recordedName ?? prior.environmentId)
+    throw retryRemoteHostMismatchError(retryOf, serverName)
+  }
+  const targetServer = await runtime.resolveOrchestrationWorkerServer?.(on)
+  if (targetServer?.environmentId !== prior.environmentId) {
+    return {}
+  }
+  if (!prior.worktreeId) {
+    if (prior.peerResolvesMissing) {
+      return {}
+    }
+    throw retryWorkspaceGoneError(retryOf)
+  }
+  return { worktree: `id:${prior.worktreeId}`, inheritedWorktree: true }
+}
+
 function resolveLauncher(runtime: RetryLaunchRuntime, selector: string): string | undefined {
   if (isTuiAgent(selector)) {
     return selector
@@ -275,39 +308,4 @@ function resolveLauncher(runtime: RetryLaunchRuntime, selector: string): string 
   } catch {
     return undefined
   }
-}
-
-function worktreeIdSelector(worktreeId: string): string {
-  return worktreeId.startsWith('id:') ? worktreeId : `id:${worktreeId}`
-}
-
-function readRecordedWorktreeId(
-  db: OrchestrationDb,
-  retryOf: string,
-  priorWorker: { worktree_id: string | null; start_options: string }
-): string | null {
-  return (
-    priorWorker.worktree_id ??
-    readRecordedResolvedWorktreeId(priorWorker.start_options) ??
-    db.getWorkerTerminalResourceByOwner(retryOf)?.worktree_id ??
-    null
-  )
-}
-
-function readRecordedResolvedWorktreeId(raw: string): string | null {
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (
-      parsed &&
-      typeof parsed === 'object' &&
-      'resolvedWorktreeId' in parsed &&
-      typeof parsed.resolvedWorktreeId === 'string' &&
-      parsed.resolvedWorktreeId.length > 0
-    ) {
-      return parsed.resolvedWorktreeId
-    }
-  } catch {
-    // Malformed start_options falls through to other recorded workspace fields.
-  }
-  return null
 }
