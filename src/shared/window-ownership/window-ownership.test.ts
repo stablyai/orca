@@ -12,8 +12,9 @@ import {
   type CrossStoreLineageView
 } from '../worktree/lineage/cross-store-lineage-resolution'
 import {
+  EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
   resolveLineageRootsFromParents,
-  resolveProjectMembershipRoots,
+  resolveWorkspaceMembershipRoots,
   type ProjectRef
 } from './project-membership-roots'
 import {
@@ -102,7 +103,7 @@ describe('window-ownership pure model', () => {
     ]
     const rows = [a1, a2]
     const [id1, id2] = [wsId(a1.id), wsId(a2.id)]
-    const roots = resolveProjectMembershipRoots({ rows })
+    const roots = resolveWorkspaceMembershipRoots({ rows })
 
     const proj = assignWindowClaim([], 'win-proj-a', projClaim('repoA'))
     const appliedProj = checkState(proj.windows, rows, roots, {
@@ -138,7 +139,7 @@ describe('window-ownership pure model', () => {
     ]
     const rows = [a1, a2]
     const [id1, id2] = [wsId(a1.id), wsId(a2.id)]
-    const roots = resolveProjectMembershipRoots({ rows })
+    const roots = resolveWorkspaceMembershipRoots({ rows })
 
     const wsOnly = assignWindowClaim([], 'win-ws-a1', wsClaim(a1.id, 'i1'))
     const appliedWs = desiredOwners(wsOnly.windows, rows, roots)
@@ -159,7 +160,7 @@ describe('window-ownership pure model', () => {
       wt('repoA::/a3', 'repoA', { instanceId: 'i3' })
     ]
     const [id1, id2, id3] = rows.map((r) => wsId(r.id))
-    const roots = resolveProjectMembershipRoots({ rows })
+    const roots = resolveWorkspaceMembershipRoots({ rows })
 
     const projOnly = assignWindowClaim([], 'win-proj-a', projClaim('repoA')).windows
     const appliedProj = desiredOwners(projOnly, rows, roots)
@@ -198,7 +199,7 @@ describe('window-ownership pure model', () => {
       [cyc1.id]: lineageEdge(cyc1, cyc2),
       [cyc2.id]: lineageEdge(cyc2, cyc1)
     }
-    const roots = resolveProjectMembershipRoots({ rows, lineageById })
+    const roots = resolveWorkspaceMembershipRoots({ rows, lineageById })
     const [pA, cB, gcC, sB, k1, k2] = rows.map((r) => wsId(r.id))
 
     const rawCyclicRoots = resolveLineageRootsFromParents(
@@ -246,7 +247,7 @@ describe('window-ownership pure model', () => {
     const parentA = wt('repoA::/p', 'repoA', { instanceId: 'pa' })
     const childB = wt('repoB::/c', 'repoB', { instanceId: 'cb' })
     const rows = [parentA, childB]
-    const roots = resolveProjectMembershipRoots({
+    const roots = resolveWorkspaceMembershipRoots({
       rows,
       lineageById: { [childB.id]: lineageEdge(childB, parentA) }
     })
@@ -278,7 +279,7 @@ describe('window-ownership pure model', () => {
     const desiredA = checkState(
       claims,
       rows,
-      resolveProjectMembershipRoots({ rows, lineageById: lineageUnderA }),
+      resolveWorkspaceMembershipRoots({ rows, lineageById: lineageUnderA }),
       { [idChild]: 'win-a', [wsId(archivedMid.id)]: 'main' }
     )
 
@@ -286,7 +287,7 @@ describe('window-ownership pure model', () => {
     const desiredReversed = checkState(
       claims,
       reversedRows,
-      resolveProjectMembershipRoots({ rows: reversedRows, lineageById: lineageUnderA }),
+      resolveWorkspaceMembershipRoots({ rows: reversedRows, lineageById: lineageUnderA }),
       { [idChild]: 'win-a', [wsId(archivedMid.id)]: 'main' }
     )
     expect(diffWorkspaceOwners(desiredA, desiredReversed).changes).toEqual([])
@@ -298,7 +299,7 @@ describe('window-ownership pure model', () => {
     const desiredB = checkState(
       claims,
       rows,
-      resolveProjectMembershipRoots({ rows, lineageById: lineageUnderB }),
+      resolveWorkspaceMembershipRoots({ rows, lineageById: lineageUnderB }),
       { [idChild]: 'win-b' }
     )
     expect(diffWorkspaceOwners(desiredA, desiredB).changes).toEqual([
@@ -315,11 +316,11 @@ describe('window-ownership pure model', () => {
     const appliedBefore = desiredOwners(
       claims,
       [parentA],
-      resolveProjectMembershipRoots({ rows: [parentA] })
+      resolveWorkspaceMembershipRoots({ rows: [parentA] })
     )
 
     const afterRows = [parentA, newInA, newChildInB]
-    const afterRoots = resolveProjectMembershipRoots({
+    const afterRoots = resolveWorkspaceMembershipRoots({
       rows: afterRows,
       lineageById: { [newChildInB.id]: lineageEdge(newChildInB, parentA) }
     })
@@ -350,7 +351,7 @@ describe('window-ownership pure model', () => {
         }
       ]
     ])
-    const roots = resolveProjectMembershipRoots({
+    const roots = resolveWorkspaceMembershipRoots({
       rows,
       folderRecordOf: (row) => folderEdgeByChild.get(row.id)
     })
@@ -361,10 +362,13 @@ describe('window-ownership pure model', () => {
       [idChild]: 'main',
       [idFloat]: 'main'
     })
-    const forcedRoots = new Map<WorkspaceIdentity, ProjectRef | null>([
-      [idFolder, { hostId: 'local', repoId: 'repoA' }],
-      [idFloat, { hostId: 'local', repoId: 'repoA' }]
-    ])
+    const forcedRoots = {
+      projectByIdentity: new Map<WorkspaceIdentity, ProjectRef | null>([
+        [idFolder, { hostId: 'local', repoId: 'repoA' }],
+        [idFloat, { hostId: 'local', repoId: 'repoA' }]
+      ]),
+      botHomeByIdentity: EMPTY_WORKSPACE_MEMBERSHIP_ROOTS.botHomeByIdentity
+    }
     expect(ownerOf(desiredOwners(projClaims, rows, forcedRoots), idFolder)).toBe('main')
 
     let wsClaims = assignWindowClaim(projClaims, 'win-folder', wsClaim(folder.id)).windows
@@ -418,7 +422,7 @@ describe('window-ownership pure model', () => {
         }
       ]
     ])
-    const roots = resolveProjectMembershipRoots({ rows, crossStoreLineage })
+    const roots = resolveWorkspaceMembershipRoots({ rows, crossStoreLineage })
 
     // F3: workspace claims with identical workspaceKey on two hosts stay distinct and never steal each other.
     const wsLocal = assignWindowClaim([], 'win-ws-local', wsClaim(sharedKey, 'loc-1', 'local'))
@@ -459,7 +463,7 @@ describe('window-ownership pure model', () => {
       wt('repoA::/a3', 'repoA', { instanceId: 'i3', isArchived: false })
     ]
     const [id1, id2, id3] = rows.map((r) => wsId(r.id))
-    const roots = resolveProjectMembershipRoots({ rows })
+    const roots = resolveWorkspaceMembershipRoots({ rows })
 
     let claims = assignWindowClaim([], 'win-proj-a', projClaim('repoA')).windows
     claims = assignWindowClaim(claims, 'win-ws-a1', wsClaim(rows[0].id, 'i1')).windows
@@ -482,7 +486,7 @@ describe('window-ownership pure model', () => {
     const recreated = wt('repoA::/a1', 'repoA', { instanceId: 'inst-2' })
     const noInstanceRow = wt('repoA::/legacy', 'repoA')
     const rows = [recreated, noInstanceRow]
-    const roots = resolveProjectMembershipRoots({ rows })
+    const roots = resolveWorkspaceMembershipRoots({ rows })
     const [idRecreated, idLegacy] = [wsId(recreated.id), wsId(noInstanceRow.id)]
 
     let claims = assignWindowClaim([], 'win-ws-old', wsClaim(recreated.id, 'inst-1')).windows
@@ -548,7 +552,7 @@ describe('window-ownership pure model', () => {
     checkState(
       afterRemove.windows,
       remainingRows,
-      resolveProjectMembershipRoots({ rows: remainingRows }),
+      resolveWorkspaceMembershipRoots({ rows: remainingRows }),
       {
         [wsId(b1.id)]: 'win-ws-b1',
         [wsId(sshA1.id, 'ssh:box')]: 'win-ssh-ws-a1',
@@ -644,10 +648,15 @@ describe('window-ownership pure model', () => {
       wt('repoA::/a2', 'repoA'),
       folderRow('f-live')
     ]
-    checkState(result.windowClaims, knownRows, resolveProjectMembershipRoots({ rows: knownRows }), {
-      [wsId('repoA::/a1')]: 'win-child-ok',
-      [wsId('repoA::/a2')]: 'win-child-orphan'
-    })
+    checkState(
+      result.windowClaims,
+      knownRows,
+      resolveWorkspaceMembershipRoots({ rows: knownRows }),
+      {
+        [wsId('repoA::/a1')]: 'win-child-ok',
+        [wsId('repoA::/a2')]: 'win-child-orphan'
+      }
+    )
   })
 
   it('15. claiming or dropping items across multi-claim windows enforces exclusivity and primary lifetime', () => {
@@ -760,7 +769,7 @@ describe('window-ownership pure model', () => {
       wt('repoA::/a1', 'repoA', { hostId: 'local', instanceId: 'inst-1' }),
       wt(FLOATING_TERMINAL_WORKTREE_ID, '', { hostId: 'local' })
     ]
-    checkState(decodedClaims, rows, resolveProjectMembershipRoots({ rows }), {
+    checkState(decodedClaims, rows, resolveWorkspaceMembershipRoots({ rows }), {
       [wsId('repoA::/work', 'ssh:build-box')]: 'win-proj',
       [wsId('repoA::/a1')]: 'win-ws',
       [wsId(FLOATING_TERMINAL_WORKTREE_ID)]: 'win-ws'

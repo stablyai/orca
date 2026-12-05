@@ -142,7 +142,7 @@ export type ClosedWindowRecord = {
 
 export type WindowListEntry = {
   readonly windowKey: string
-  readonly kind: 'main' | 'project' | 'workspace' | 'tab'
+  readonly kind: 'main' | 'project' | 'bot' | 'workspace' | 'tab'
   readonly title: string
   readonly focused: boolean
   readonly claims: readonly WindowClaim[]

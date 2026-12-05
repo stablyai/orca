@@ -48,20 +48,87 @@ export function projectOfWorkspaceRow(
   return host ? { hostId: host.id, repoId: row.repoId } : null
 }
 
-/** Walk the unfiltered lineage parent map to each row's topmost ancestor in O(rows). */
-export function resolveLineageRootsFromParents<Row extends Worktree>(
+export type WorkspaceMembershipRoots = {
+  readonly projectByIdentity: ReadonlyMap<WorkspaceIdentity, ProjectRef | null>
+  /** Nearest claimed bot home on a workspace's ancestor path (including the home itself); sparse. */
+  readonly botHomeByIdentity: ReadonlyMap<WorkspaceIdentity, WorkspaceIdentity>
+}
+
+const EMPTY_CLAIMED_BOT_HOMES: ReadonlySet<WorkspaceIdentity> = new Set()
+
+export const EMPTY_WORKSPACE_MEMBERSHIP_ROOTS: WorkspaceMembershipRoots = {
+  projectByIdentity: new Map(),
+  botHomeByIdentity: new Map()
+}
+
+function rowWorkspaceIdentity(row: Pick<Worktree, 'id' | 'hostId'>): WorkspaceIdentity | null {
+  const host = parseRoutableExecutionHostId(row.hostId)
+  return host ? workspaceIdentityOf(host.id, row.id) : null
+}
+
+function assignCycleBotHomes<Row extends Worktree>(
+  path: readonly [string, Row][],
+  cycleStart: number,
+  claimedBotHomes: ReadonlySet<WorkspaceIdentity>,
+  botHomeByKey: Map<string, WorkspaceIdentity | null>
+): WorkspaceIdentity | null {
+  const cycleLen = path.length - cycleStart
+  let claimedOffset = -1
+  for (let offset = cycleLen - 1; offset >= 0; offset -= 1) {
+    const wsId = rowWorkspaceIdentity(path[cycleStart + offset][1])
+    if (wsId !== null && claimedBotHomes.has(wsId)) {
+      claimedOffset = offset
+      break
+    }
+  }
+  if (claimedOffset === -1) {
+    for (let index = cycleStart; index < path.length; index += 1) {
+      botHomeByKey.set(path[index][0], null)
+    }
+    return null
+  }
+  let currentBotHome: WorkspaceIdentity | null = rowWorkspaceIdentity(
+    path[cycleStart + claimedOffset][1]
+  )
+  for (let step = 0; step < cycleLen; step += 1) {
+    const offset = (claimedOffset - step + cycleLen) % cycleLen
+    const [nodeIdentity, nodeRow] = path[cycleStart + offset]
+    const wsId = rowWorkspaceIdentity(nodeRow)
+    if (wsId !== null && claimedBotHomes.has(wsId)) {
+      currentBotHome = wsId
+    }
+    botHomeByKey.set(nodeIdentity, currentBotHome)
+  }
+  return botHomeByKey.get(path[cycleStart][0]) ?? null
+}
+
+/** Walk the unfiltered lineage parent map in O(rows), resolving each row's topmost ancestor and nearest claimed bot home. */
+export function resolveLineageMembershipFromParents<Row extends Worktree>(
   rowsByIdentity: ReadonlyMap<string, Row>,
-  parentByIdentity: ReadonlyMap<string, Row>
-): Map<WorkspaceIdentity, Row> {
+  parentByIdentity: ReadonlyMap<string, Row>,
+  claimedBotHomes: ReadonlySet<WorkspaceIdentity> = EMPTY_CLAIMED_BOT_HOMES
+): {
+  readonly roots: Map<WorkspaceIdentity, Row>
+  readonly botHomeByIdentity: Map<WorkspaceIdentity, WorkspaceIdentity>
+} {
+  const trackBotHomes = claimedBotHomes.size > 0
   const rootByKey = new Map<string, Row>()
-  const result = new Map<WorkspaceIdentity, Row>()
+  const botHomeByKey = new Map<string, WorkspaceIdentity | null>()
+  const roots = new Map<WorkspaceIdentity, Row>()
+  const botHomeByIdentity = new Map<WorkspaceIdentity, WorkspaceIdentity>()
 
   for (const [identity, row] of rowsByIdentity) {
     const cached = rootByKey.get(identity)
     if (cached) {
-      const host = parseRoutableExecutionHostId(row.hostId)
-      if (host) {
-        result.set(workspaceIdentityOf(host.id, row.id), cached)
+      const wsId = rowWorkspaceIdentity(row)
+      if (wsId !== null) {
+        roots.set(wsId, cached)
+        if (trackBotHomes) {
+          const botHome = botHomeByKey.get(identity) ?? null
+          if (botHome !== null) {
+            botHomeByIdentity.set(wsId, botHome)
+          }
+        }
       }
       continue
     }
@@ -71,11 +138,15 @@ export function resolveLineageRootsFromParents<Row extends Worktree>(
     let currentIdentity = identity
     let currentRow = row
     let resolvedRoot: Row | undefined
+    let resolvedBotHome: WorkspaceIdentity | null = null
 
     while (true) {
       const existingRoot = rootByKey.get(currentIdentity)
       if (existingRoot) {
         resolvedRoot = existingRoot
+        if (trackBotHomes) {
+          resolvedBotHome = botHomeByKey.get(currentIdentity) ?? null
+        }
         break
       }
       const cycleStart = pathIndex.get(currentIdentity)
@@ -83,6 +154,9 @@ export function resolveLineageRootsFromParents<Row extends Worktree>(
         // Defensive guard: a cyclic edge makes each node on the cycle its own root.
         for (let index = cycleStart; index < path.length; index += 1) {
           rootByKey.set(path[index][0], path[index][1])
+        }
+        if (trackBotHomes) {
+          resolvedBotHome = assignCycleBotHomes(path, cycleStart, claimedBotHomes, botHomeByKey)
         }
         resolvedRoot = path[cycleStart][1]
         path.length = cycleStart
@@ -106,29 +180,56 @@ export function resolveLineageRootsFromParents<Row extends Worktree>(
       currentRow = parentRow
     }
 
-    for (const [visitedIdentity] of path) {
+    for (let index = path.length - 1; index >= 0; index -= 1) {
+      const [visitedIdentity, visitedRow] = path[index]
       rootByKey.set(visitedIdentity, resolvedRoot)
+      if (trackBotHomes) {
+        const wsId = rowWorkspaceIdentity(visitedRow)
+        if (wsId !== null && claimedBotHomes.has(wsId)) {
+          resolvedBotHome = wsId
+        }
+        botHomeByKey.set(visitedIdentity, resolvedBotHome)
+      }
     }
 
-    const host = parseRoutableExecutionHostId(row.hostId)
-    if (host) {
-      result.set(workspaceIdentityOf(host.id, row.id), rootByKey.get(identity) ?? row)
+    const wsId = rowWorkspaceIdentity(row)
+    if (wsId !== null) {
+      roots.set(wsId, rootByKey.get(identity) ?? row)
+      if (trackBotHomes) {
+        const botHome = botHomeByKey.get(identity) ?? null
+        if (botHome !== null) {
+          botHomeByIdentity.set(wsId, botHome)
+        }
+      }
     }
   }
 
-  return result
+  return { roots, botHomeByIdentity }
 }
 
-/** Resolve each workspace's topmost unfiltered lineage ancestor using the sidebar's lineage rules. */
-export function resolveWorkspaceLineageRoots(
-  input: ProjectMembershipInput
-): Map<WorkspaceIdentity, Worktree> {
+/** Walk the unfiltered lineage parent map to each row's topmost ancestor in O(rows). */
+export function resolveLineageRootsFromParents<Row extends Worktree>(
+  rowsByIdentity: ReadonlyMap<string, Row>,
+  parentByIdentity: ReadonlyMap<string, Row>
+): Map<WorkspaceIdentity, Row> {
+  return resolveLineageMembershipFromParents(
+    rowsByIdentity,
+    parentByIdentity,
+    EMPTY_CLAIMED_BOT_HOMES
+  ).roots
+}
+
+/** Single O(rows) pass resolving both topmost root project and nearest claimed bot home along ancestor paths. */
+export function resolveWorkspaceMembershipRoots(
+  input: ProjectMembershipInput,
+  claimedBotHomes: ReadonlySet<WorkspaceIdentity> = EMPTY_CLAIMED_BOT_HOMES
+): WorkspaceMembershipRoots {
   const rowsByIdentity = new Map<string, Worktree>()
   for (const row of input.rows) {
     rowsByIdentity.set(getWorktreeHostIdentity(row), row)
   }
   if (rowsByIdentity.size === 0) {
-    return new Map()
+    return EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
   }
   const parentByIdentity = resolveWorkspaceLineageParents(
     input.lineageById ?? {},
@@ -136,17 +237,14 @@ export function resolveWorkspaceLineageRoots(
     input.crossStoreLineage,
     input.folderRecordOf
   )
-  return resolveLineageRootsFromParents(rowsByIdentity, parentByIdentity)
-}
-
-/** Map every workspace identity to its lineage root's project, or null when rooted at a folder or floating terminal. */
-export function resolveProjectMembershipRoots(
-  input: ProjectMembershipInput
-): Map<WorkspaceIdentity, ProjectRef | null> {
-  const roots = resolveWorkspaceLineageRoots(input)
+  const { roots, botHomeByIdentity } = resolveLineageMembershipFromParents(
+    rowsByIdentity,
+    parentByIdentity,
+    claimedBotHomes
+  )
   const projectByIdentity = new Map<WorkspaceIdentity, ProjectRef | null>()
   for (const [identity, rootRow] of roots) {
     projectByIdentity.set(identity, projectOfWorkspaceRow(rootRow))
   }
-  return projectByIdentity
+  return { projectByIdentity, botHomeByIdentity }
 }

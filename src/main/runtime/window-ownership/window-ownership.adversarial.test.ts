@@ -4,22 +4,23 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { resolveProjectMembershipRoots } from '../../../shared/window-ownership/project-membership-roots'
+import {
+  EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
+  resolveWorkspaceMembershipRoots
+} from '../../../shared/window-ownership/project-membership-roots'
 import type { PersistedOwnershipWindowRecord } from '../../../shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   claimItemIdentity,
-  hasProjectClaim,
+  claimedBotHomesOf,
+  hasMembershipClaim,
   projectIdentityOf,
   workspaceIdentityOf,
   type WindowClaim,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import {
-  EMPTY_PROJECT_MEMBERSHIP_ROOTS,
-  desiredOwners
-} from '../../../shared/window-ownership/window-owner-resolution'
+import { desiredOwners } from '../../../shared/window-ownership/window-owner-resolution'
 import type {
   OwnershipReleaseRequest,
   OwnershipReleaseResponse
@@ -164,9 +165,9 @@ function harness(initialRows: Worktree[] = [row(WS_1), row(WS_2), row(WS_B, REPO
         out.push(`I2: live window ${label(key)} has no claim`)
       }
     }
-    const roots = hasProjectClaim(claims)
-      ? resolveProjectMembershipRoots({ rows })
-      : EMPTY_PROJECT_MEMBERSHIP_ROOTS
+    const roots = hasMembershipClaim(claims)
+      ? resolveWorkspaceMembershipRoots({ rows }, claimedBotHomesOf(claims))
+      : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
     const desired = desiredOwners(claims, rows, roots)
     for (const r of rows) {
       const ws = workspaceIdentityOf(HOST, r.id)

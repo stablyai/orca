@@ -17,7 +17,7 @@ import {
   type WorkspaceIdentity
 } from './window-claims'
 
-export type RestorableWindowKind = 'main' | 'project' | 'workspace' | 'tab'
+export type RestorableWindowKind = 'main' | 'project' | 'bot' | 'workspace' | 'tab'
 
 /** Structural subset of P4's PersistedWindowRecord so restore pruning stays Electron-free. */
 export type PersistedOwnershipWindowRecord = {
@@ -32,17 +32,21 @@ export type RestoreCatalogSnapshot = {
   readonly existingFolderWorkspaces: ReadonlySet<WorkspaceIdentity>
   readonly knownInstanceIdByWorkspace?: ReadonlyMap<WorkspaceIdentity, string>
   readonly archivedWorkspaces?: ReadonlySet<WorkspaceIdentity>
+  /** Known local bots keyed by home identity -> botId; if omitted, home folder existence alone decides. */
+  readonly existingBotIdsByHome?: ReadonlyMap<WorkspaceIdentity, string>
+  /** True when Bots is turned off; drops every bot claim on restore. */
+  readonly botsDisabled?: boolean
 }
 
 export type RestoredWindowClaimRecord = {
   readonly windowKey: string
-  readonly kind: 'project' | 'workspace' | 'tab'
+  readonly kind: 'project' | 'bot' | 'workspace' | 'tab'
   readonly parentWindowKey?: string
   readonly payload: WindowOwnershipPayload
 }
 
 export type PrunedRestoreClaimsResult = {
-  /** Restorable secondary windows, ordered parents first: project, then workspace, then tab windows. */
+  /** Restorable secondary windows, ordered parents first: project, bot, workspace, then tab windows. */
   readonly restorable: readonly RestoredWindowClaimRecord[]
   /** Claims table ready to reserve initial applied owners before the first layout snapshot. */
   readonly windowClaims: readonly WindowClaims[]
@@ -70,6 +74,28 @@ export function isWindowClaimRestorable(
       ownedByPairedHost(claim.hostId) ||
       catalog.registeredProjects.has(projectIdentityOf(claim.hostId, claim.repoId))
     )
+  }
+  if (claim.kind === 'bot') {
+    if (catalog.botsDisabled) {
+      return false
+    }
+    const homeIdentity = workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)
+    if (catalog.archivedWorkspaces?.has(homeIdentity)) {
+      return false
+    }
+    if (ownedByPairedHost(claim.hostId)) {
+      return true
+    }
+    if (
+      parseWorkspaceKey(claim.homeWorkspaceKey)?.type !== 'folder' ||
+      !catalog.existingFolderWorkspaces.has(homeIdentity)
+    ) {
+      return false
+    }
+    if (catalog.existingBotIdsByHome !== undefined) {
+      return catalog.existingBotIdsByHome.get(homeIdentity) === claim.botId
+    }
+    return true
   }
 
   const wsIdentity = workspaceIdentityOf(claim.hostId, claim.workspaceKey)
@@ -104,9 +130,14 @@ export function isWindowClaimRestorable(
   )
 }
 
-const CLAIM_KIND_OF_RECORD = { project: 'project', workspace: 'workspace', tab: 'group' } as const
+const CLAIM_KIND_OF_RECORD = {
+  project: 'project',
+  bot: 'bot',
+  workspace: 'workspace',
+  tab: 'group'
+} as const
 
-/** Prune persisted secondary window records parents first (projects, workspaces, then tab windows). */
+/** Prune persisted secondary window records parents first (projects, bots, workspaces, then tab windows). */
 export function pruneRestoredWindowClaims(
   records: readonly PersistedOwnershipWindowRecord[],
   catalog: RestoreCatalogSnapshot
@@ -116,6 +147,7 @@ export function pruneRestoredWindowClaims(
     readonly kind: RestoredWindowClaimRecord['kind']
   }
   const projectRecords: SecondaryRecord[] = []
+  const botRecords: SecondaryRecord[] = []
   const workspaceRecords: SecondaryRecord[] = []
   const tabRecords: SecondaryRecord[] = []
   const prunedWindowKeys: string[] = []
@@ -138,6 +170,8 @@ export function pruneRestoredWindowClaims(
     seenWindowKeys.add(record.windowKey)
     if (record.kind === 'project') {
       projectRecords.push({ record, kind: 'project' })
+    } else if (record.kind === 'bot') {
+      botRecords.push({ record, kind: 'bot' })
     } else if (record.kind === 'workspace') {
       workspaceRecords.push({ record, kind: 'workspace' })
     } else {
@@ -145,7 +179,7 @@ export function pruneRestoredWindowClaims(
     }
   }
 
-  const ordered = [...projectRecords, ...workspaceRecords, ...tabRecords]
+  const ordered = [...projectRecords, ...botRecords, ...workspaceRecords, ...tabRecords]
   const restorable: RestoredWindowClaimRecord[] = []
   const windowClaims: WindowClaims[] = []
   const restoredWindowKeys = new Set<string>()
@@ -180,6 +214,16 @@ export function pruneRestoredWindowClaims(
 
     for (const claim of survivingClaims) {
       claimedItems.add(claimItemIdentity(claim))
+      if (claim.kind === 'bot') {
+        // K1: bots restore before workspaces, so reserving the home drops any stale workspace record on it.
+        claimedItems.add(
+          claimItemIdentity({
+            kind: 'workspace',
+            hostId: claim.hostId,
+            workspaceKey: claim.homeWorkspaceKey
+          })
+        )
+      }
     }
 
     const parentWindowKey =
