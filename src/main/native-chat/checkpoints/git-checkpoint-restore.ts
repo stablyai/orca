@@ -133,19 +133,18 @@ async function restoreGitCheckpointWithContext(
         )
       }
       const rawEntries = parseDiffFilesRaw(diffRaw.stdout)
-      const checkpointCoreAttrsArgs =
+      const checkpointCoreAttrs =
         preseeded?.prevalidatedCheckpoint?.commitOid === commitOid
-          ? preseeded.prevalidatedCheckpoint.checkpointCoreAttrsArgs
-          : await liveAttrsTracker.getCheckpointGitArgs(commitOid)
-      const exemptCoreAttrPath = liveAttrsTracker.getCoreAttributesRelFromTop()
+          ? preseeded.prevalidatedCheckpoint.checkpointCoreAttrs
+          : await liveAttrsTracker.getCheckpointCoreAttributes(commitOid)
       const nonLfsDiffPaths = new Set(
         await filterNonLfsCheckpointPaths(
           topTarget,
           rawEntries.map((entry) => entry.relFromTop),
           lfsFilters,
           scratchEnv,
-          checkpointCoreAttrsArgs,
-          exemptCoreAttrPath
+          checkpointCoreAttrs.gitArgs,
+          checkpointCoreAttrs.exemptPaths
         )
       )
       const diffEntries = rawEntries.filter((entry) => nonLfsDiffPaths.has(entry.relFromTop))
@@ -156,8 +155,8 @@ async function restoreGitCheckpointWithContext(
               await listManualSparseSkipWorktreePaths(target, scratchEnv),
               lfsFilters,
               scratchEnv,
-              checkpointCoreAttrsArgs,
-              exemptCoreAttrPath
+              checkpointCoreAttrs.gitArgs,
+              checkpointCoreAttrs.exemptPaths
             )
           : []
       const allRestorePaths = [...diffEntries.map((entry) => entry.relFromTop), ...manual]
