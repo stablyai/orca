@@ -9,6 +9,31 @@ describe('matchesExtensionMatchPattern file-scheme denial', () => {
   })
 })
 
+describe('matchesExtensionMatchPattern ports', () => {
+  it('matches any port when the port is * or omitted, and only the effective port otherwise', () => {
+    const cases: [string, string, boolean][] = [
+      ['http://localhost:*/*', 'http://localhost:5173/app', true],
+      ['*://127.0.0.1:*/*', 'https://127.0.0.1/', true],
+      ['http://localhost/*', 'http://localhost:3000/app', true],
+      ['http://localhost:3000/*', 'http://localhost:3000/app', true],
+      ['https://example.com:443/*', 'https://example.com/', true],
+      ['http://[::1]:8080/*', 'http://[::1]:8080/', true],
+      ['http://localhost:3000/*', 'http://localhost:4000/app', false],
+      ['http://localhost:3000/*', 'http://localhost:30000/app', false],
+      ['http://localhost:3000/*', 'http://localhost/app', false],
+      ['http://localhost:abc/*', 'http://localhost/app', false],
+      ['http://localhost:/*', 'http://localhost/app', false]
+    ]
+    for (const [pattern, url, expected] of cases) {
+      expect([pattern, url, matchesExtensionMatchPattern(pattern, url)]).toEqual([
+        pattern,
+        url,
+        expected
+      ])
+    }
+  })
+})
+
 describe('matchesExtensionMatchPattern path ending in /*', () => {
   it('also matches the path without its trailing slash, as Chrome does', () => {
     const pattern = 'https://github.com/stablyai/*'

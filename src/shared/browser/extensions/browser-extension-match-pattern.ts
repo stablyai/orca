@@ -1,4 +1,12 @@
-const MATCH_PATTERN = /^(\*|https?|wss?|file|ftp):\/\/(\*|\*\.[^/*]+|[^/*]+)?(\/.*)$/
+const MATCH_PATTERN =
+  /^(\*|https?|wss?|file|ftp):\/\/(\*|\*\.[^/*:]+|[^/*:]+|\[[^\]/*]+\])?(?::(\*|\d+))?(\/.*)$/
+const DEFAULT_PORTS: Record<string, string> = {
+  http: '80',
+  https: '443',
+  ws: '80',
+  wss: '443',
+  ftp: '21'
+}
 
 function globToRegExp(glob: string): RegExp {
   const escaped = glob.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*')
@@ -25,12 +33,16 @@ export function matchesExtensionMatchPattern(pattern: string, rawUrl: string): b
   if (!match) {
     return false
   }
-  const [, patternScheme, patternHost = '', patternPath] = match
+  const [, patternScheme, patternHost = '', patternPort = '*', patternPath] = match
+  // As in Chrome: a numeric port is invalid on the * scheme and is compared with the effective port.
+  const portMatches =
+    patternPort === '*' ||
+    (patternScheme !== '*' && patternPort === (url.port || DEFAULT_PORTS[scheme]))
   const schemeMatches =
     patternScheme === '*'
       ? ['http', 'https', 'ws', 'wss'].includes(scheme)
       : patternScheme === scheme
-  if (!schemeMatches) {
+  if (!schemeMatches || !portMatches) {
     return false
   }
   const host = url.hostname.toLowerCase()
