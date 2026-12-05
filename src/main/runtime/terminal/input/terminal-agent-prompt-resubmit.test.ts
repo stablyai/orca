@@ -40,7 +40,7 @@ class ResubmitTestRuntime extends OrcaRuntimeService {
     }
   }
 
-  setupAgentPty(agent: 'codex' | 'antigravity'): void {
+  setupAgentPty(agent: 'codex' | 'antigravity' | 'mistral-vibe'): void {
     this.registerPty(PTY_ID, 'repo_1::C:\\Users\\alice\\repo', null, {
       tabId: 'tab_1',
       leafId: '11111111-1111-4111-8111-111111111111',
@@ -136,6 +136,60 @@ describe('resubmitHeldAgentPrompt single-miss resilience and renderGate ordering
 
     expect(resubmits).toBe(2)
     expect(writes).toEqual([AGENT_PROMPT_SUBMIT, AGENT_PROMPT_SUBMIT])
+    expect(runtime.draftReads).toHaveLength(0)
+  })
+
+  it('keeps polling a blank Vibe composer until its late chip appears, then presses Enter once', async () => {
+    vi.useFakeTimers()
+    const runtime = new ResubmitTestRuntime(null)
+    const writes: string[] = []
+    runtime.setPtyController({
+      write: (_ptyId, data) => {
+        writes.push(data)
+        return true
+      },
+      kill: vi.fn(),
+      getForegroundProcess: async () => null
+    })
+    runtime.setupAgentPty('mistral-vibe')
+
+    // A Windows paste burst leaves Vibe's composer blank, so blank reads before the chip appears must not end the wait:
+    // Checks 1, 2: undefined (burst still being read) => keep polling, no Enter
+    // Checks 3, 4: the chip appears => write Enter #1
+    // Checks 5, 6: undefined twice => the send landed, exit with one resubmit
+    runtime.draftReads = [
+      undefined,
+      undefined,
+      '[Pasted 180 characters]',
+      '[Pasted 180 characters]',
+      undefined,
+      undefined
+    ]
+
+    const baseline: AgentPromptActivity = {
+      generation: 1,
+      permissionSequence: 0,
+      workingSequence: 0,
+      explicitWorkingStartedAt: null,
+      outputSequence: 0,
+      status: 'idle'
+    }
+    const resubmitPromise = runtime.runResubmit(
+      1,
+      { inputKind: 'orchestration' },
+      {
+        baseline,
+        readActivity: () => baseline,
+        prompt: PROMPT,
+        heldBudgetMs: 15_000
+      }
+    )
+
+    await vi.advanceTimersByTimeAsync(20_000)
+    const resubmits = await resubmitPromise
+
+    expect(resubmits).toBe(1)
+    expect(writes).toEqual([AGENT_PROMPT_SUBMIT])
     expect(runtime.draftReads).toHaveLength(0)
   })
 

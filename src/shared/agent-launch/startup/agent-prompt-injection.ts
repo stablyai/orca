@@ -105,6 +105,8 @@ const HELD_PROMPT_TEXT_MIN_CHARS = 32
 const OPENCODE_PASTED_LINES_PLACEHOLDER = /^\[Pasted ~(\d+) lines\]$/
 // Copilot collapses multi-line pastes into `[Paste #1 - N lines]` (#44248); require #1 so an earlier user paste is never submitted.
 const COPILOT_PASTED_LINES_PLACEHOLDER = /^\[Paste #1 - (\d+) lines?\]$/
+// Vibe collapses a paste into `[Pasted N characters]` and ignores an Enter that beats it (#56913).
+const VIBE_PASTED_CHARS_PLACEHOLDER = /^\[Pasted (\d+) characters?\]$/
 const OPENCODE_PASTE_COLLAPSE_MIN_LINES = 3
 const OPENCODE_PASTE_COLLAPSE_OVER_CHARS = 150
 // dsh-tui 0.20 folds a paste of 6+ lines or 600+ chars into `▸ N lines・M chars・<first line>・hover
@@ -137,7 +139,26 @@ export function isCompleteAgentPromptDraft(
   return !!draft && lineEndings(draft) === lineEndings(sanitizeAgentPromptText(prompt))
 }
 
-/** Whether a composer draft is `prompt` still held, as Codex's or OpenCode's paste placeholders,
+/** Whether a paste chip counting `shownChars` can be `expected`: Codex and Vibe over-count LF and the burst's Enters. */
+function heldPasteCharCountMatches(
+  shownChars: number,
+  expected: string,
+  absorbedEnters: number
+): boolean {
+  const expectedChars = [...expected].length
+  const lineFeeds = expected.split('\n').length - 1
+  // Why a sum: a burst read with a pause flushes as several placeholders.
+  return (
+    shownChars >= expectedChars &&
+    shownChars <=
+      expectedChars +
+        lineFeeds * HELD_PROMPT_EXTRA_CHARS_PER_LINE_FEED +
+        absorbedEnters +
+        HELD_PROMPT_COUNT_SLACK_CHARS
+  )
+}
+
+/** Whether a composer draft is `prompt` still held, as Codex's, OpenCode's or Vibe's paste placeholders,
  *  dsh's `▸ N lines・M chars` fold chip or as text; `absorbedEnters` is how many Enters may have joined the paste as newlines. */
 export function isHeldAgentPromptDraft(
   draft: string | undefined,
@@ -168,6 +189,10 @@ export function isHeldAgentPromptDraft(
       Math.abs(Number(dshFold[2]) - pasted.length) <= HELD_PROMPT_COUNT_SLACK_CHARS
     )
   }
+  const vibeChars = VIBE_PASTED_CHARS_PLACEHOLDER.exec(draft.trim())?.[1]
+  if (vibeChars !== undefined) {
+    return heldPasteCharCountMatches(Number(vibeChars), expected, absorbedEnters)
+  }
   let pastedChars = 0
   const literal = draft.replace(PASTED_CONTENT_PLACEHOLDER, (_match, count: string) => {
     pastedChars += Number(count)
@@ -178,17 +203,7 @@ export function isHeldAgentPromptDraft(
     if (literal.trim()) {
       return false
     }
-    const expectedChars = [...expected].length
-    const lineFeeds = expected.split('\n').length - 1
-    // Why a sum: a burst read with a pause flushes as several placeholders.
-    return (
-      pastedChars >= expectedChars &&
-      pastedChars <=
-        expectedChars +
-          lineFeeds * HELD_PROMPT_EXTRA_CHARS_PER_LINE_FEED +
-          absorbedEnters +
-          HELD_PROMPT_COUNT_SLACK_CHARS
-    )
+    return heldPasteCharCountMatches(pastedChars, expected, absorbedEnters)
   }
   // Why drop whitespace: Codex paints its own wraps, which read back as line breaks wherever they
   // fall, including mid-word and between CJK characters that have no space there (#51750).

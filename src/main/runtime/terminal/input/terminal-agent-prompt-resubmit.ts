@@ -57,8 +57,8 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
   ): Promise<number> {
     const agent = this.getPtyAgent(ptyId)
     if (agent !== 'opencode' && agent !== 'opencode2') {
-      // Why: a busy Pi steers or queues the send and clears its editor, with no new turn edge to end the wait on.
-      if (agent === 'pi' && held.baseline.status === 'working') {
+      // Why: a busy Pi or Vibe steers or queues the send, so an Enter retry only repeats into a working composer.
+      if ((agent === 'pi' || agent === 'mistral-vibe') && held.baseline.status === 'working') {
         return Promise.resolve(0)
       }
       return this.resubmitHeldAgentPrompt(ptyId, generation, agent, options, held)
@@ -153,7 +153,8 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const retryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
     const prompt = held.prompt
     const openCode = agent === 'opencode' || agent === 'opencode2'
-    const copilot = agent === 'copilot'
+    // Why two gone reads: Copilot and Vibe repaint between retries, so one mid-repaint frame is not proof the send landed.
+    const repaintsBetweenRetries = agent === 'copilot' || agent === 'mistral-vibe'
     const gated = held.heldBudgetMs > 0 && prompt !== undefined
     // Why: the draft reader knows dsh's launchpad and chat composer; its first-run guide covers them once ready.
     const readsDshDraft = agent === 'dsh'
@@ -173,6 +174,9 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     let resubmits = 0
     let gatedResubmits = 0
     let consecutiveGoneReads = 0
+    let sawHeldDraft = false
+    // Why: a Windows paste burst leaves Vibe's composer blank until it ends, so only a chip seen once can prove the send landed.
+    const goneNeedsHeldChip = agent === 'mistral-vibe'
     try {
       do {
         const inExtendedWait = !blind && Date.now() >= initialDeadline
@@ -208,13 +212,18 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
             readsDshDraft ||
             openCode ||
             agent === 'pi' ||
-            ((gatedResubmits > 0 || copilot) && ++consecutiveGoneReads >= 2)
+            ((gatedResubmits > 0 || repaintsBetweenRetries) &&
+              (!goneNeedsHeldChip || sawHeldDraft) &&
+              ++consecutiveGoneReads >= 2)
           ) {
             return resubmits
           }
           continue
         }
         consecutiveGoneReads = 0
+        if (!blind) {
+          sawHeldDraft = true
+        }
         await options.beforeWrite?.(ptyId)
         // Recheck after yielding: read the screen before the synchronous deadline/turn checks to avoid stale writes.
         if (!blind) {
