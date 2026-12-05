@@ -230,7 +230,9 @@ function adoptListedSpellings(
       // move. Write the winner's values onto the old entry first, then move it (crash-safe).
       const winner = {
         ...newerValues(staleMeta, kept),
-        ...(kept.instanceId ? { instanceId: kept.instanceId } : {})
+        ...(kept.instanceId ? { instanceId: kept.instanceId } : {}),
+        // The winner keeps its place in the sidebar too.
+        ...(kept.sortOrder !== undefined ? { sortOrder: kept.sortOrder } : {})
       }
       if (store.setWorktreeMeta && Object.keys(winner).length > 0) {
         store.setWorktreeMeta(staleTarget, winner)
@@ -253,7 +255,15 @@ function adoptListedSpellings(
     }
     // Fill the old entry first, then move it with its sessions and lineage: a crash between the
     // two leaves both entries intact. A listed id with sessions or lineage of its own refuses.
-    const fill = kept ? absentFields(staleMeta, kept) : {}
+    const fill = kept
+      ? {
+          ...absentFields(staleMeta, kept),
+          // An old id with no row of its own has no sidebar place; keep the listed row's.
+          ...(staleRow === undefined && kept.sortOrder !== undefined
+            ? { sortOrder: kept.sortOrder }
+            : {})
+        }
+      : {}
     if (store.setWorktreeMeta && Object.keys(fill).length > 0) {
       store.setWorktreeMeta(staleTarget, fill)
     }

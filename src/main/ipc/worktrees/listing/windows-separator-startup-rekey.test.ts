@@ -304,6 +304,7 @@ it('moves the C:\\ tabs even when the C:/ metadata row is newer and wins', async
   // The newer listed row's values and identity stand.
   expect(store.getWorktreeMeta(forwardId)?.isUnread).toBe(true)
   expect(store.getWorktreeMeta(forwardId)?.instanceId).toBe(listedRow.instanceId)
+  expect(store.getWorktreeMeta(forwardId)?.sortOrder).toBe(listedRow.sortOrder)
 })
 
 it('points the active group at the fold target when it named a folded group', () => {
@@ -337,7 +338,7 @@ it('points the active group at the fold target when it named a folded group', ()
 it('moves C:\\ tabs whose id has no metadata row of its own', async () => {
   const written = createStore()
   written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj' }))
-  written.setWorktreeMeta(local(forwardId), { displayName: '' })
+  const listedRow = written.setWorktreeMeta(local(forwardId), { displayName: '', sortOrder: 42 })
   written.setWorkspaceSession({
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: { [backslashId]: tabs(backslashId, 4) }
@@ -350,4 +351,6 @@ it('moves C:\\ tabs whose id has no metadata row of its own', async () => {
   await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
   expect(store.getWorkspaceSession().tabsByWorktree?.[forwardId]).toHaveLength(4)
   expect(store.getWorkspaceSession().tabsByWorktree?.[backslashId]).toBeUndefined()
+  // The listed row keeps its sidebar place.
+  expect(store.getWorktreeMeta(forwardId)?.sortOrder).toBe(listedRow.sortOrder)
 })
