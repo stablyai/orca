@@ -145,6 +145,51 @@ describe('bot_work open-row storm performance contract', () => {
     expect(ops).toEqual(['work.liveRows', 'work.closeBatch', 'work.isOpenBatch'])
   })
 
+  it('reads closed workspaces concurrently within the live-read limit and keeps newest first', async () => {
+    const { store } = openCountedWorkerStore()
+    const ids = Array.from({ length: 12 }, (_, i) => String(i))
+    for (const [i, id] of ids.entries()) {
+      const ref = await store.makeCurrent(
+        {
+          botId: 'bot-1',
+          address: { source: 'chat', externalId: id },
+          taskId: id,
+          dispatchId: id,
+          host: 'remote'
+        },
+        i
+      )
+      if (!ref) {
+        throw new Error('Missing history fixture row')
+      }
+      await store.close(ref, 'stopped', i + 1)
+    }
+
+    let active = 0
+    let peak = 0
+    const record = new BotWorkRecord({
+      store: () => store,
+      workers: async (wanted) =>
+        new Map(wanted.map((id) => [id, makeWorker(id, { host: 'remote' })])),
+      workspaces: () => async (worker) => {
+        active += 1
+        peak = Math.max(peak, active)
+        await new Promise<void>((done) => setImmediate(done))
+        if (worker.dispatchId === '11') {
+          await new Promise<void>((done) => setImmediate(done))
+        }
+        active -= 1
+        return null
+      },
+      conversationTitle: () => null,
+      turnAddress: async () => null
+    })
+
+    const items = await record.list('bot-1', true)
+    expect(items.map((item) => item.dispatchId)).toEqual(ids.toReversed())
+    expect(peak).toBe(8)
+  })
+
   it('deduplicates existsSync per unique path and skips showManagedTerminalWorkspace when repo has no open PRs', async () => {
     const root = mkdtempSync(join(tmpdir(), 'bot-work-fs-'))
     dirs.push(root)

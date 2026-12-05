@@ -6,7 +6,8 @@ import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { ownPullRequest } from './bot-work-pr-match'
 import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request'
 import type { BotWorkAddress, BotWorkHost, BotWorkRow } from './bot-work-store'
-import { botWorkTurnNote, cleanBotWorkText } from './bot-work-turn-note'
+import { botWorkTurnNote } from './bot-work-turn-note'
+import { readBotWorkHistory, summarizeBotWork } from './bot-work-history'
 import {
   groupBotWorkRowsByHost,
   readBotWorkHostRows,
@@ -172,42 +173,20 @@ export class BotWorkRecord {
       if (!open[i]) {
         continue
       }
-      const { row, worker, workspace: found } = ordered[i]
-      // A chat's own name; a connector conversation's only when its connector asked.
-      const linked =
-        row.askedInApp && row.address.source !== 'chat'
-          ? null
-          : this.deps.conversationTitle(row.address)
-      const title = linked ? cleanBotWorkText(linked) : null
-      items.push({
-        id: row.rowId,
-        title: cleanBotWorkText(worker?.title ?? `dispatch:${row.dispatchId}`),
-        agent: worker?.agent ?? null,
-        state: worker?.state ?? null,
-        ...(worker?.idle ? { idle: true } : {}),
-        ...(worker?.state === 'working' && worker.progressNote
-          ? {
-              progressNote: cleanBotWorkText(worker.progressNote),
-              progressUpdatedAt: worker.progressUpdatedAt ?? null
-            }
-          : {}),
-        dispatchId: worker?.dispatchId ?? row.dispatchId,
-        workspace: found ? cleanBotWorkText(found.name) : null,
-        server: worker?.hostName ? cleanBotWorkText(worker.hostName) : null,
-        pr: found ? ownPullRequest(found) : null,
-        startedAt: worker?.startedAt ?? null,
-        source: {
-          source: row.askedInApp || row.address.source === 'chat' ? 'app' : row.address.source,
-          title
-        }
-      })
+      items.push(summarizeBotWork(this.deps, ordered[i]))
     }
     return items
   }
 
-  /** The work a bot started that is still its conversations', newest first. */
-  list(botId: string): Promise<BotWorkerSummary[]> {
-    return this.listRows(botId, 'all')
+  /** Live work first, then recent closed work when requested. */
+  async list(botId: string, includeHistory = false): Promise<BotWorkerSummary[]> {
+    const items = await this.listRows(botId, 'all')
+    if (!includeHistory) {
+      return items
+    }
+    const history = await readBotWorkHistory(this.deps, botId)
+    const closedIds = new Set(history.map((item) => item.id))
+    return [...items.filter((item) => !closedIds.has(item.id)), ...history]
   }
 
   /** Only the live workers and completed workers with an open/draft PR needed for turn context,
@@ -242,9 +221,7 @@ export class BotWorkRecord {
    *  starts fresh. */
   async forget(sessionId: string): Promise<boolean> {
     const turn = await this.turnOf(sessionId)
-    const store = this.deps.store()
-    const rows = turn ? await store.addressRows(turn.botId, turn.address) : []
-    return (await store.closeBatch(rows.map((row) => ({ ref: row, reason: 'owner_reset' })))) > 0
+    return turn ? this.deps.store().forgetAddress(turn.botId, turn.address) : false
   }
 
   /** A deleted bot's rows; never rejects, so its caller needn't wait. Rows a failure leaves open
