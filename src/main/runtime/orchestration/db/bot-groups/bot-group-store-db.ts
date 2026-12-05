@@ -124,8 +124,9 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
 }
 
 function readRecords(conn: OrchestrationDbConnection): unknown[] {
+  // Why: one torn record must not cost every group its listing, migration or mail route.
   return conn.db
-    .prepare('SELECT record FROM bot_groups ORDER BY rowid')
+    .prepare('SELECT record FROM bot_groups WHERE json_valid(record) ORDER BY rowid')
     .all()
     .map((row) => JSON.parse(String(row.record)))
 }
@@ -152,7 +153,8 @@ export function listBotGroups(this: OrchestrationDbConnection): BotGroup[] {
 export function listBotGroupListing(this: OrchestrationDbConnection): BotGroup[] {
   const rows = new Map<string, { sidebar_order: unknown; latest: unknown }>()
   for (const row of this.db
-    .prepare('SELECT group_id, sidebar_order, latest FROM bot_group_sidebar')
+    .prepare(`SELECT group_id, sidebar_order,
+      CASE WHEN json_valid(latest) THEN latest END AS latest FROM bot_group_sidebar`)
     .all()) {
     if (isBotGroupSidebarRow(row)) {
       rows.set(String(row.group_id), row)
@@ -193,14 +195,17 @@ export function setBotGroupLatest(
   const sequence = 'post' in order ? order.post : order.after
   const tie = 'post' in order ? -1 : order.reply
   const replyTie = 'post' in order ? undefined : order.tie
+  // Why: json_extract throws on a damaged preview; treat it like a missing one so the next post replaces it.
   const result = this.db
     .prepare(
       `INSERT INTO bot_group_sidebar(group_id, latest) VALUES (?, ?) ON CONFLICT(group_id) DO UPDATE SET latest = excluded.latest
        WHERE latest IS NULL
-         OR coalesce(json_extract(latest, '$.sequence'), -1) < json_extract(excluded.latest, '$.sequence')
-         OR (coalesce(json_extract(latest, '$.sequence'), -1) = json_extract(excluded.latest, '$.sequence')
-             AND (coalesce(json_extract(latest, '$.tie'), -1), coalesce(json_extract(latest, '$.replyTie'), 0))
-              < (json_extract(excluded.latest, '$.tie'), coalesce(json_extract(excluded.latest, '$.replyTie'), 0)))`
+         OR CASE WHEN json_valid(latest) THEN
+           coalesce(json_extract(latest, '$.sequence'), -1) < json_extract(excluded.latest, '$.sequence')
+           OR (coalesce(json_extract(latest, '$.sequence'), -1) = json_extract(excluded.latest, '$.sequence')
+               AND (coalesce(json_extract(latest, '$.tie'), -1), coalesce(json_extract(latest, '$.replyTie'), 0))
+                < (json_extract(excluded.latest, '$.tie'), coalesce(json_extract(excluded.latest, '$.replyTie'), 0)))
+         ELSE 1 END`
     )
     .run(groupId, JSON.stringify({ ...latest, text, sequence, tie, replyTie }))
   return Number(result.changes) > 0
