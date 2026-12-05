@@ -297,3 +297,23 @@ export const checksOverflowFailingMenuOpen = defineFixture({
   ),
   interact: openMore
 })
+
+// A repo's icon tabs with failing checks: the status dot rings the selected pill, then the strip.
+export const repoTabsChecksFailingSelected = defineFixture({
+  width: 440,
+  render: () => (
+    <BotPageBar width={400} activeTab="checks" items={REPO_OVERFLOW_ITEMS} checksStatus="failure" />
+  )
+})
+
+export const repoTabsChecksFailing = defineFixture({
+  width: 440,
+  render: () => (
+    <BotPageBar
+      width={400}
+      activeTab="explorer"
+      items={REPO_OVERFLOW_ITEMS}
+      checksStatus="failure"
+    />
+  )
+})
