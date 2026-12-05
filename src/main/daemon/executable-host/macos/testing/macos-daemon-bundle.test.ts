@@ -29,15 +29,15 @@ async function materializeForProfile(): Promise<{ copies: string; cdhash: string
   const helper = join(defaultApp, 'Contents', 'Helpers', 'Orca Agents.app')
   await mkdir(join(helper, 'Contents', 'MacOS'), { recursive: true })
   await writeFile(join(helper, 'Contents', 'MacOS', 'Orca Agents'), 'signed-node')
-  // The profile app is ad hoc: its designated requirement is its own cdhash. Its app.asar link
-  // points into the default app.
-  const asar = join(defaultApp, 'Contents', 'Resources', 'app.asar')
-  await mkdir(join(defaultApp, 'Contents', 'Resources'), { recursive: true })
-  await writeFile(asar, 'asar')
+  // The profile app is ad hoc: its designated requirement is its own cdhash. Its
+  // app.asar.unpacked link points into the default app; it has no app.asar (Electron 45 reads
+  // no asar through a link).
+  const unpacked = join(defaultApp, 'Contents', 'Resources', 'app.asar.unpacked')
+  await mkdir(unpacked, { recursive: true })
   const profile = join(root, 'Profiles', 'Work.app')
   await mkdir(join(profile, 'Contents', 'Resources'), { recursive: true })
   await mkdir(join(profile, 'Contents', 'MacOS'), { recursive: true })
-  await symlink(asar, join(profile, 'Contents', 'Resources', 'app.asar'))
+  await symlink(unpacked, join(profile, 'Contents', 'Resources', 'app.asar.unpacked'))
   appProfileMock.mockReturnValue({ id: 'work' })
   inspectMock.mockResolvedValue({
     identity: 'profile',

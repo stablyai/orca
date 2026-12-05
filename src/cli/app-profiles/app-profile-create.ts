@@ -32,6 +32,7 @@ import {
 import { getMacAppBundlePath } from '../runtime/serve/updates/mac-app-update-bundle'
 import { getPackagedElectronExecutable } from '../runtime/app-launch/packaged-cli-interpreter'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { PROFILE_LOADER_DIR, writeProfileLoader } from './app-profile-loader'
 
 const LSREGISTER =
   '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
@@ -160,8 +161,11 @@ export function createAppProfile(options: CreateAppProfileOptions): AppProfileEn
         }
       }
       for (const entry of readdirSync(join(source, 'Resources'))) {
-        symlinkSync(join(source, 'Resources', entry), join(contents, 'Resources', entry))
+        if (entry !== 'app.asar' && entry !== PROFILE_LOADER_DIR) {
+          symlinkSync(join(source, 'Resources', entry), join(contents, 'Resources', entry))
+        }
       }
+      writeProfileLoader(join(contents, 'Resources'))
 
       const plutil = (...args: string[]): void => {
         run('/usr/bin/plutil', [...args, plistPath])
@@ -226,13 +230,21 @@ export function createAppProfile(options: CreateAppProfileOptions): AppProfileEn
   })
 }
 
-/** A profile's `orca` runs in the profile app; its app.asar link points into the default app. */
-function defaultAppOf(appPath: string): string {
+/**
+ * A profile's `orca` runs in the profile app; its app.asar.unpacked link points into the default
+ * app. A profile has no app.asar: Electron 45 reads no asar archive through a link.
+ */
+export function defaultAppOf(appPath: string): string {
   const plist = readFileSync(join(appPath, 'Contents', 'Info.plist'), 'utf8')
   if (readPlistString(plist, APP_PROFILE_PLIST_ID_KEY) === null) {
     return appPath
   }
-  return resolve(realpathSync(join(appPath, 'Contents', 'Resources', 'app.asar')), '..', '..', '..')
+  return resolve(
+    realpathSync(join(appPath, 'Contents', 'Resources', 'app.asar.unpacked')),
+    '..',
+    '..',
+    '..'
+  )
 }
 
 function readPlistKeyExists(xml: string, key: string): boolean {
