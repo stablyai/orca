@@ -50,4 +50,32 @@ describe('markdownLineContinuation', () => {
     expect(markdownLineContinuation(['hello'], 0)).toEqual({ kind: 'none' })
     expect(markdownLineContinuation(['```', 'x', '```'], 2)).toEqual({ kind: 'none' })
   })
+
+  it('does not count an escaped pipe as a cell delimiter', () => {
+    expect(markdownLineContinuation(['| a \\| b | c |'], 0)).toEqual({
+      kind: 'insertLines',
+      lines: ['| --- | --- |', ''],
+      caretLine: 1
+    })
+  })
+
+  it('does not treat fence-like text inside code as a closing fence', () => {
+    expect(markdownLineContinuation(['```', '```not-a-close', '- literal'], 0)).toEqual({
+      kind: 'insertLines',
+      lines: ['', '```'],
+      caretLine: 0
+    })
+  })
+
+  it('closes a longer fence with the same number of backticks', () => {
+    expect(markdownLineContinuation(['````markdown'], 0)).toEqual({
+      kind: 'insertLines',
+      lines: ['', '````'],
+      caretLine: 0
+    })
+  })
+
+  it('clears a whitespace-only list item as empty', () => {
+    expect(markdownLineContinuation(['-   '], 0)).toEqual({ kind: 'clearMarker' })
+  })
 })

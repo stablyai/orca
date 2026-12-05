@@ -3,7 +3,7 @@ export type MarkdownSourceLine =
   | { kind: 'text' }
   | { kind: 'heading'; level: number; markerLength: number }
   | { kind: 'listItem'; indent: string; marker: string; markerLength: number; empty: boolean }
-  | { kind: 'fence'; opens: boolean }
+  | { kind: 'fence'; opens: boolean; ticks: number }
   | { kind: 'code' }
   | { kind: 'tableRow'; cells: number; separator: boolean }
 
@@ -12,25 +12,34 @@ export type MarkdownLineContinuation =
   | { kind: 'clearMarker' }
   | { kind: 'insertLines'; lines: readonly string[]; caretLine: number }
 
-const FENCE = /^\s*```/
+const FENCE_OPEN = /^\s*(`{3,})/
+const FENCE_CLOSE = /^\s*(`{3,})\s*$/
 const HEADING = /^(#{1,6}) /
 const LIST_ITEM = /^(\s*)([-*+]|\d+\.) /
 const TABLE_ROW = /^\s*\|.*\|\s*$/
 const TABLE_SEPARATOR = /^\s*\|(\s*:?-{3,}:?\s*\|)+\s*$/
+const UNESCAPED_PIPE = /(?<!\\)\|/
 
 function tableCellCount(line: string): number {
-  return line.trim().slice(1, -1).split('|').length
+  return line.trim().slice(1, -1).split(UNESCAPED_PIPE).length
 }
 
 export function classifyMarkdownLines(lines: readonly string[]): MarkdownSourceLine[] {
-  let inCode = false
+  let openTicks: number | null = null
   return lines.map((line): MarkdownSourceLine => {
-    if (FENCE.test(line)) {
-      const opens = !inCode
-      inCode = opens
-      return { kind: 'fence', opens }
-    }
-    if (inCode) {
+    if (openTicks === null) {
+      const open = FENCE_OPEN.exec(line)
+      if (open) {
+        openTicks = open[1].length
+        return { kind: 'fence', opens: true, ticks: openTicks }
+      }
+    } else {
+      const close = FENCE_CLOSE.exec(line)
+      if (close && close[1].length >= openTicks) {
+        const ticks = close[1].length
+        openTicks = null
+        return { kind: 'fence', opens: false, ticks }
+      }
       return { kind: 'code' }
     }
     const heading = HEADING.exec(line)
@@ -44,7 +53,7 @@ export function classifyMarkdownLines(lines: readonly string[]): MarkdownSourceL
         indent: item[1],
         marker: item[2],
         markerLength: item[0].length,
-        empty: line.length === item[0].length
+        empty: line.slice(item[0].length).trim() === ''
       }
     }
     if (TABLE_ROW.test(line)) {
@@ -98,7 +107,7 @@ export function markdownLineContinuation(
     role.opens &&
     !roles.slice(index + 1).some((r) => r.kind === 'fence')
   ) {
-    return { kind: 'insertLines', lines: ['', '```'], caretLine: 0 }
+    return { kind: 'insertLines', lines: ['', '`'.repeat(role.ticks)], caretLine: 0 }
   }
   return { kind: 'none' }
 }
