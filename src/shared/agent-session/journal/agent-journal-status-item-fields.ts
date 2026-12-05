@@ -33,4 +33,6 @@ export type AgentJournalStatusItemFields = {
   forkedFrom?: AgentSessionForkedFromMark
   /** On a harness-switched divider row: which harnesses the chat switched between. */
   harnessSwitch?: AgentSessionHarnessSwitchRow
+  /** On a compaction row: `idle` when Orca compacted the idle chat on its own. */
+  compaction?: { idle?: true }
 }

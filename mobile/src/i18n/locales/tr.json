@@ -499,6 +499,10 @@
       "defaultTitle": "Görselleştirme",
       "openFullscreen": "{{title}} öğesini tam ekran aç",
       "retryHint": "Yeniden yüklemeyi dener",
+      "imageNotFound": "Görsel bulunamadı",
+      "imageNotAnImage": "Görsel dosyası değil",
+      "imageTooLarge": "Görsel çok büyük",
+      "imageUnavailable": "Görsel kullanılamıyor",
       "unavailable": "Görselleştirme kullanılamıyor"
     },
     "notice": {
@@ -4076,7 +4080,6 @@
       "deleteWord": "Sözcüğü sil",
       "deleteLine": "Satır başına kadar sil",
       "shortcuts": "Kısayollar",
-      "functionKeys": "İşlev tuşları",
       "add": "Ekle"
     },
     "terminalPaneView": {

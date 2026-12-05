@@ -506,6 +506,10 @@
       "defaultTitle": "Visualização",
       "openFullscreen": "Abrir {{title}} em tela cheia",
       "retryHint": "Tenta carregar novamente",
+      "imageNotFound": "Imagem não encontrada",
+      "imageNotAnImage": "Não é um arquivo de imagem",
+      "imageTooLarge": "Imagem muito grande",
+      "imageUnavailable": "Imagem indisponível",
       "unavailable": "Visualização indisponível"
     },
     "notice": {
@@ -4192,7 +4196,6 @@
       "deleteWord": "Excluir palavra",
       "deleteLine": "Excluir até o início da linha",
       "shortcuts": "Atalhos",
-      "functionKeys": "Teclas de função",
       "add": "Adicionar"
     },
     "terminalPaneView": {

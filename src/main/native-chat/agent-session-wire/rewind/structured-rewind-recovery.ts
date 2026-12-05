@@ -1,5 +1,5 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { persistRewindRecord, settleUnsupportedClaudeRewind } from './structured-rewind-record'
+import { persistRewindRecord, settleUnranRewind } from './structured-rewind-record'
 
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import type {
@@ -74,6 +74,10 @@ export async function readStructuredRewindRecovery(
   if (rewind?.phase !== 'provider-succeeded' && rewind?.phase !== 'prepared') {
     return null
   }
+  // A portable rewind needs no provider evidence.
+  if (rewind.portable) {
+    return { rewind }
+  }
   const target = parseAgentJournalItemKey(rewind.providerItemId ?? rewind.itemId)
   const { cut } = await rewindJournalCut(record, journal, rewind)
   if (
@@ -118,8 +122,13 @@ export async function applyStructuredRewindRecovery(
     throw new Error('agent_session_rewind:stale-evidence')
   }
   const target = parseAgentJournalItemKey(rewind.providerItemId ?? rewind.itemId)
-  if (target?.provider === 'claude' && !rewind.providerFork) {
-    await settleUnsupportedClaudeRewind(deps, sessionId, fence, rewind)
+  if (target?.provider === 'claude' && !rewind.providerFork && !rewind.portable) {
+    await settleUnranRewind(deps, sessionId, fence, rewind, 'unsupported')
+    return
+  }
+  // A kept old agent may still run the discarded turns, so only a proven stop lets it complete.
+  if (rewind.phase === 'prepared' && rewind.portable) {
+    await settleUnranRewind(deps, sessionId, fence, rewind, 'provider-refused')
     return
   }
   const { alreadyReplaced, cut } = await rewindJournalCut(

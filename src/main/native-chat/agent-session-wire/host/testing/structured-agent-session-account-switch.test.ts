@@ -660,3 +660,30 @@ it('does not hold automatic continuation on the limited account solely because h
   await eventually(() => expect(chat.child()?.accountHome).toEqual(home('/homes/b')))
   expect(chat.conversation()).toEqual(conversation)
 })
+
+it('re-checks the selected account at handover when a switch lands after prepare', async () => {
+  const chat = await idleClaudeChat()
+  const oldChild = chat.child()!
+  const starts = chat.rig.starts.mock.calls.length
+  const dispatchesBefore = chat.rig.dispatch.mock.calls.length
+  const lookup = chat.holdLookup()
+
+  const sent = chat.rig.send('Cross-switch send')
+  await lookup.parked
+  chat.select('/homes/b')
+  const move = chat.moveChats()
+  lookup.release()
+
+  expect(await sent.result).toMatchObject({ ok: true })
+  await move
+  await eventually(() =>
+    expect(chat.rig.dispatch.mock.calls.slice(dispatchesBefore)).toHaveLength(1)
+  )
+
+  const [delivered] = chat.rig.dispatch.mock.calls.slice(dispatchesBefore)
+  expect(chat.rig.starts.mock.calls.length).toBe(starts + 1)
+  expect(chat.child()).not.toBe(oldChild)
+  expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
+  expect(delivered![0].fence).toBe(chat.child()!.fence)
+  expect(delivered![0].fence).not.toBe(oldChild.fence)
+})

@@ -58,10 +58,18 @@ export function ExperimentalPane({
   const t = useTranslate()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
   const accountSwitchingEntry = getExperimentalSearchEntry().accountSwitching
+  const rustTerminalHostEntry = getExperimentalSearchEntry().rustTerminalHost
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const accountSwitching = useHostSetting({
     owner: hostScope.target,
     settingKey: 'experimentalAccountSwitching',
+    localSettings: settings,
+    updateLocalSettings: updateSettingsOrThrow,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
+  const rustTerminalHost = useHostSetting({
+    owner: hostScope.target,
+    settingKey: 'experimentalRustTerminalHost',
     localSettings: settings,
     updateLocalSettings: updateSettingsOrThrow,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
@@ -103,6 +111,25 @@ export function ExperimentalPane({
               onChange={() => {
                 if (accountSwitching.setting.state === 'ready') {
                   void accountSwitching.update(!accountSwitching.setting.value)
+                }
+              }}
+            />
+          </SearchableSetting>
+        ) : null}
+        {matchesSettingsSearch(searchQuery, [rustTerminalHostEntry]) ? (
+          <SearchableSetting
+            {...rustTerminalHostEntry}
+            id="experimental-rust-terminal-host"
+            className="py-3"
+          >
+            <SettingsSwitchRow
+              label={rustTerminalHostEntry.title}
+              description={rustTerminalHostEntry.description}
+              checked={rustTerminalHost.setting.state === 'ready' && rustTerminalHost.setting.value}
+              disabled={!hostScope.available || rustTerminalHost.setting.state !== 'ready'}
+              onChange={() => {
+                if (rustTerminalHost.setting.state === 'ready') {
+                  void rustTerminalHost.update(!rustTerminalHost.setting.value)
                 }
               }}
             />
