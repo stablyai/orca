@@ -9,10 +9,7 @@ import { emitRuntimeClientWindowEvent } from './runtime-client-window-events'
 import { applyHostWorkspaceRowEvent } from '../workspace-catalog/worktree-metadata-set-events'
 import { applyNativeChatLaunchDraftResolved } from '@/runtime/native-chat/launch-drafts/native-chat-launch-draft-runtime-resolution'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import {
-  refreshRuntimeEnvironmentCatalog,
-  setRuntimeEnvironmentCatalogSource
-} from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
+import { setRuntimeEnvironmentCatalogSource } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import {
   applyRuntimeEnvironmentSshStateChanged,
   hydrateRuntimeEnvironmentSshState
@@ -39,6 +36,7 @@ import {
   type OwnedWorktreeEvent
 } from '../../../store/host-catalog/endpoint-catalog-adoption'
 import { createRuntimeClientEventsSync } from './runtime-client-events-sync'
+import { refreshCatalogAndProbeAddedEnvironments } from './runtime-environment-catalog-changed'
 import { createRuntimeProjectCatalogRefreshScheduler } from '../workspace-catalog/runtime-project-catalog-refresh'
 import {
   buildRuntimeClientEventEnvironmentKey,
@@ -219,9 +217,9 @@ export function registerRuntimeClientIpcBridge(
   })
   unsubs.push(() => setRuntimeEnvironmentCatalogSource(null))
   // `orca environment add/rm` edits the registry without any renderer request (#25251).
-  const stopCatalogChanged = window.api.runtimeEnvironments?.onCatalogChanged?.(() => {
-    void refreshRuntimeEnvironmentCatalog()
-  })
+  const stopCatalogChanged = window.api.runtimeEnvironments?.onCatalogChanged?.(() =>
+    refreshCatalogAndProbeAddedEnvironments(() => stopped)
+  )
   if (stopCatalogChanged) {
     unsubs.push(stopCatalogChanged)
   }
