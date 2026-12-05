@@ -17,6 +17,7 @@ import {
   orcaUiPointerSegments,
   orcaUiResolvePath,
   orcaUiSetAt,
+  orcaUiWriteInPlace,
   type OrcaUiJson,
   type OrcaUiObject
 } from './orca-ui-data-model'
@@ -61,14 +62,19 @@ function orcaUiWithPatches(
   dataModel: OrcaUiObject,
   patches: Readonly<Record<string, OrcaUiJson>>
 ): OrcaUiObject {
-  let next: OrcaUiJson | undefined = dataModel
-  for (const [pointer, value] of Object.entries(patches).slice(0, ORCA_UI_MAX_PATCHES)) {
+  const entries = Object.entries(patches).slice(0, ORCA_UI_MAX_PATCHES)
+  if (entries.length === 0) {
+    return dataModel
+  }
+  // One copy, then every edit written into it: a copy per field would copy the model each time.
+  const next = JSON.parse(JSON.stringify(dataModel)) as OrcaUiObject
+  for (const [pointer, value] of entries) {
     const segments = orcaUiPointerSegments(pointer)
     if (segments && segments.length > 0) {
-      next = orcaUiSetAt(next, segments, value)
+      orcaUiWriteInPlace(next, segments, value)
     }
   }
-  return isOrcaUiObject(next) ? next : dataModel
+  return next
 }
 
 export type OrcaUiSurfaces = Map<string, OrcaUiSurface>

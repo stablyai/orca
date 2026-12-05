@@ -201,7 +201,9 @@ function orcaUiChartInput(component: OrcaUiComponent, scope: OrcaUiScope): OrcaU
       {
         label: entry.label === undefined ? '' : resolveOrcaUiString(entry.label, scope),
         values: Array.isArray(values)
-          ? values.map((v) => (typeof v === 'number' ? v : Number(v)))
+          ? values
+              .slice(0, ORCA_UI_CHART_MAX_POINTS)
+              .map((v) => (typeof v === 'number' ? v : Number(v)))
           : []
       }
     ]

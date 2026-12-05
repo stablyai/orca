@@ -101,7 +101,7 @@ export function writeJournalCardState(
   // Spread defines own keys, so a "__proto__" pointer can't replace the prototype.
   const patches = { ...previous, ...write.patches }
   const json = JSON.stringify(patches)
-  if (Object.keys(patches).length > MAX_PATCHES || json.length > MAX_JSON_BYTES) {
+  if (Object.keys(patches).length > MAX_PATCHES || Buffer.byteLength(json) > MAX_JSON_BYTES) {
     return false
   }
   // The item probe names the chat's current epoch, so it is one primary-key lookup.

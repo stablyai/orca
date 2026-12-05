@@ -129,8 +129,8 @@ function isValidComponent(component: OrcaUiComponent): boolean {
         { version: '1.0', updateComponents: { surfaceId: 'x', components: [component] } },
         0
       )
-    if (componentVerdicts.size >= 512) {
-      componentVerdicts.clear()
+    if (componentVerdicts.size >= 2048) {
+      componentVerdicts.delete(componentVerdicts.keys().next().value as string)
     }
     componentVerdicts.set(key, valid)
   }

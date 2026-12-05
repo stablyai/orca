@@ -59,6 +59,9 @@ export function orcaUiBlocksOf(text: string): OrcaUiTextBlock[] {
     fence = null
   }
   for (const rawLine of text.split('\n')) {
+    if (blocks.length >= ORCA_UI_MAX_BLOCKS_PER_MESSAGE) {
+      return blocks
+    }
     const line = rawLine.replace(/\r$/, '')
     if (fence) {
       if (closes(fence, line)) {

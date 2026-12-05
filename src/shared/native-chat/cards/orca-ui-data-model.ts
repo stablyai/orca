@@ -97,3 +97,51 @@ export function orcaUiSetAt(
   }
   return copy
 }
+
+// An assignment to "__proto__" would replace the prototype rather than add a key.
+function defineKey(target: OrcaUiObject, key: string, value: OrcaUiJson): void {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true
+  })
+}
+
+/** Writes into a model the caller owns (a fresh copy), creating objects on the way. */
+export function orcaUiWriteInPlace(
+  root: OrcaUiObject,
+  segments: readonly string[],
+  value: OrcaUiJson
+): void {
+  let parent: OrcaUiJson = root
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index]
+    const last = index === segments.length - 1
+    if (Array.isArray(parent)) {
+      const at = arrayIndex(segment)
+      if (at === null || at > Math.min(parent.length, ORCA_UI_MAX_ARRAY_INDEX)) {
+        return
+      }
+      if (!last && (typeof parent[at] !== 'object' || parent[at] === null)) {
+        parent[at] = {}
+      }
+      if (last) {
+        parent[at] = value
+        return
+      }
+      parent = parent[at]
+    } else if (isOrcaUiObject(parent)) {
+      const child = Object.hasOwn(parent, segment) ? parent[segment] : undefined
+      if (last || typeof child !== 'object' || child === null) {
+        defineKey(parent, segment, last ? value : {})
+      }
+      if (last) {
+        return
+      }
+      parent = parent[segment]
+    } else {
+      return
+    }
+  }
+}

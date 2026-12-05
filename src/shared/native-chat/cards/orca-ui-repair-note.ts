@@ -56,7 +56,12 @@ export function orcaUiTurnIssues(
   const found = new Map<number, OrcaUiIssue[]>()
   const add = (block: number, issues: readonly OrcaUiIssue[]): void => {
     if (issues.length > 0) {
-      found.set(block, [...(found.get(block) ?? []), ...issues])
+      const list = found.get(block)
+      if (list) {
+        list.push(...issues)
+      } else {
+        found.set(block, [...issues])
+      }
     }
   }
   // Each surface's last block in the turn: a card may take several blocks to finish, so whether

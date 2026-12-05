@@ -54,7 +54,12 @@ export function createOrcaUiSavedStatesHook({
     )
     const madeInRef = useRef(madeIn)
     madeInRef.current = madeIn
+    const hostRef = useRef(host)
+    hostRef.current = host
+    // Edits waiting for the host's answer, merged per surface, so a long wait sends one write each.
+    const queued = useRef(new Map<string, OrcaUiSavedState & { itemId: string }>())
     const [readRound, setReadRound] = useState(0)
+    const retryRef = useRef<(run: () => void) => void>(() => undefined)
 
     useEffect(() => {
       setStates(NONE)
@@ -64,8 +69,15 @@ export function createOrcaUiSavedStatesHook({
         settle = resolve
       })
       keeps.current = host ? { promise, settle } : null
+      queued.current = new Map()
       const writes = pending.current
+      let retry: ReturnType<typeof setTimeout> | undefined
+      retryRef.current = (run) => {
+        clearTimeout(retry)
+        retry = setTimeout(run, RETRY_MS)
+      }
       return () => {
+        clearTimeout(retry)
         // Leaving the chat sends what's still waiting, to the chat it was typed in.
         for (const write of writes.values()) {
           clearTimeout(write.timer)
@@ -87,6 +99,10 @@ export function createOrcaUiSavedStatesHook({
       host.readStates(fresh).then(
         (result) => {
           kept.settle(result?.ok === true)
+          // An answer for a chat this view has left belongs to that chat.
+          if (hostRef.current !== host) {
+            return
+          }
           if (result?.ok && result.states.length > 0) {
             const read = orcaUiSavedStates(result.states)
             setStates((current) => new Map([...current, ...read]))
@@ -97,8 +113,10 @@ export function createOrcaUiSavedStatesHook({
         },
         () => {
           // Asked again a little later: contact may come back.
-          fresh.forEach((id) => asked.current.delete(id))
-          setTimeout(() => setReadRound((round) => round + 1), RETRY_MS)
+          if (hostRef.current === host) {
+            fresh.forEach((id) => asked.current.delete(id))
+            retryRef.current(() => setReadRound((round) => round + 1))
+          }
         }
       )
     }, [host, readRound, surfaceIds])
@@ -124,8 +142,22 @@ export function createOrcaUiSavedStatesHook({
         const edits = orcaUiMergeEdits(previous?.edits, base, patch)
         const flush = (): void => {
           pending.current.delete(surfaceId)
+          const waiting = queued.current
+          const earlier = waiting.get(surfaceId)
+          waiting.set(surfaceId, {
+            ...orcaUiMergeEdits(earlier, edits.base, edits.patches),
+            itemId
+          })
+          if (earlier) {
+            // Already waiting on the host's answer: that send takes these edits too.
+            return
+          }
           void kept.promise
-            .then((ok) => (ok ? host.writeState({ surfaceId, itemId, ...edits }) : null))
+            .then((ok) => {
+              const send = waiting.get(surfaceId)
+              waiting.delete(surfaceId)
+              return ok && send ? host.writeState({ surfaceId, ...send }) : null
+            })
             .catch(() => undefined)
         }
         pending.current.set(surfaceId, { timer: setTimeout(flush, WRITE_DELAY_MS), flush, edits })

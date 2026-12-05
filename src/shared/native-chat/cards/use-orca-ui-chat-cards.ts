@@ -150,8 +150,12 @@ export function createOrcaUiChatCardHooks({
     const edit = useCallback(
       (surfaceId: string, base: number, patch: Record<string, OrcaUiJson>) => {
         const key = `${madeIn.get(surfaceId) ?? ''}\u0000${surfaceId}`
+        // Only this chat's replies' edits stay: a pane reused across chats doesn't pile them up.
+        const replies = new Set(madeIn.values())
         setLocal((current) =>
-          new Map(current).set(key, orcaUiMergeEdits(current.get(key), base, patch))
+          new Map(
+            [...current].filter(([other]) => replies.has(other.slice(0, other.indexOf('\u0000'))))
+          ).set(key, orcaUiMergeEdits(current.get(key), base, patch))
         )
         write(surfaceId, base, patch)
       },
