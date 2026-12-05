@@ -1723,6 +1723,12 @@ html.native-shell .app-layout {
   height: 100%;
 }
 
+/* The sidebar's own zoom on top of the page zoom; drag copies portaled to body need it too. */
+[data-sidebar-zoom],
+[data-sidebar-drag-copy] {
+  zoom: var(--sidebar-zoom-ratio, 1);
+}
+
 /* Tab-group split resize handle — wide hit area, visible center line. */
 .tab-group-split-resize-handle {
   flex-shrink: 0;

@@ -239,7 +239,9 @@ export function preserveDeleteSiblingPosition(scope: HTMLElement | null): () => 
       const currentTarget = findSidebarVirtualRowByKey(currentSidebar, rowKey)
       const currentAnchor = currentTarget ?? findSidebarVirtualRowByKey(currentSidebar, anchorKey)
       if (currentAnchor) {
-        const delta = currentAnchor.getBoundingClientRect().top - desiredTop
+        const delta =
+          (currentAnchor.getBoundingClientRect().top - desiredTop) /
+          (currentSidebar.currentCSSZoom || 1)
         supersedeVirtualizedScrollAnchorRestore(
           currentSidebar,
           Math.abs(delta) > 1 ? currentSidebar.scrollTop + delta : undefined
