@@ -8,6 +8,8 @@ import {
   type MainRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
+import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
 
 const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:getJiraQuickFilters',
@@ -78,6 +80,15 @@ export function registerUIHandlers(
     }
   })
 
+  // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.
+  ipcMain.handle('ui:patchActivityMarks', (_event, patch: ActivityMarkPatch, live?: unknown) => {
+    if (!isWslMoveWindowWriteHeld()) {
+      const liveKeys =
+        Array.isArray(live) && live.every((key) => typeof key === 'string') ? live : undefined
+      activityMarkRegistryFor(store).apply(patch, liveKeys)
+    }
+  })
+
   ipcMain.handle('ui:recordFeatureInteraction', (_event, id: unknown) => {
     if (!isFeatureInteractionId(id)) {
       throw new Error('invalid_feature_interaction_id')
@@ -118,4 +129,15 @@ export function registerUIHandlers(
 
 export function isTrustedUIRenderer(sender: MainRendererSender): boolean {
   return isTrustedMainRendererSender(sender, trustedUIRendererWebContentsId)
+}
+
+export function isTrustedUIRendererMainFrame(event: {
+  sender: MainRendererSender & { mainFrame: unknown }
+  senderFrame: unknown
+}): boolean {
+  return (
+    isTrustedUIRenderer(event.sender) &&
+    event.senderFrame != null &&
+    event.senderFrame === event.sender.mainFrame
+  )
 }

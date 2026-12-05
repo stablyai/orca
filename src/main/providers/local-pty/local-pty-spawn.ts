@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
 import { win32 as pathWin32 } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { JCODE_RUNTIME_DIR_ENV_KEY } from '../../../shared/agent-launch/startup/jcode-runtime-dir'
@@ -62,9 +63,9 @@ export async function spawnLocalPty(
     const incarnationId = randomUUID()
     let plan = createLocalPtyLaunchPlan(args, getOptions)
     if (plan instanceof DeferredLocalPtyLaunchPlan) {
-      const available = await plan.availability
+      const pwsh = await plan.pwsh
       throwIfCanceled()
-      plan = plan.finish(available)
+      plan = plan.finish(pwsh)
     }
     throwIfCanceled()
     // Daemon-off (the daemon failed to start) a restore spawns here: same E9 hold as the daemon's.
@@ -99,7 +100,10 @@ export async function spawnLocalPty(
     })
 
     const fallbackHistory = historyResult?.historyDir ? historyResult : undefined
-    const [spawn] = await Promise.all([loadLocalPtyRuntimeSpawn(), prepareMacosTccLoginShell()])
+    const [spawn] = await Promise.all([
+      loadLocalPtyRuntimeSpawn({ useRustPtyHost: args.useRustPtyHost }),
+      prepareMacosTccLoginShell()
+    ])
     return reserveLocalPtySpawn(id, async () => {
       const checkCanceled = (): void => {
         throwIfCanceled()
@@ -156,6 +160,7 @@ export async function spawnLocalPty(
       }
 
       const proc = spawnResult.process
+      noteTerminalRuntimeReleaseUser(finalEnv, [plan.shellPath, ...plan.shellArgs], proc.pid)
       const spawnedShellIsWsl =
         process.platform === 'win32' &&
         pathWin32.basename(plan.shellPath).toLowerCase() === 'wsl.exe'
@@ -164,7 +169,7 @@ export async function spawnLocalPty(
         : process.platform === 'win32'
           ? null
           : undefined
-      return activateLocalPtySession({
+      const session = activateLocalPtySession({
         id,
         incarnationId,
         spawn: args,
@@ -175,6 +180,7 @@ export async function spawnLocalPty(
         reportsChildExitStatus: spawnResult.reportsChildExitStatus !== false,
         spawnedWslDistro
       })
+      return { ...session, releaseUsersRecorded: true }
     })
   })
 }

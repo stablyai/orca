@@ -21,7 +21,7 @@ import {
 
 export function hydrateWorkspaceFilters(
   ui: PersistedUIState,
-  s: Pick<AppState, 'agentsVisibleHostIds' | 'agentsFilterRepoIds'>,
+  s: Pick<AppState, 'agentsVisibleHostIds' | 'agentsFilterRepoIds' | 'botsVisibleHostIds'>,
   validRepoIds: ReadonlySet<string>,
   {
     persistedFilterRepoIds,
@@ -59,6 +59,10 @@ export function hydrateWorkspaceFilters(
     agentsVisibleHostIds: preserveStringArrayIdentity(
       s.agentsVisibleHostIds,
       normalizeVisibleExecutionHostIds(ui.agentsVisibleHostIds)
+    ),
+    botsVisibleHostIds: preserveStringArrayIdentity(
+      s.botsVisibleHostIds,
+      normalizeVisibleExecutionHostIds(ui.botsVisibleHostIds)
     ),
     agentsFilterRepoIds: preserveStringArrayIdentity(
       s.agentsFilterRepoIds,

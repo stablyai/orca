@@ -3,7 +3,7 @@ import type {
   WslHostAddStage,
   WslHostUpdateIntent,
   WslHostDeferredUpdate,
-  WslHostPastUncountedTerminals
+  WslHostPastLiveTerminals
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslHostCopyParams } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { WslLivenessUnverifiableReason } from './wsl-orcad-liveness-verdict'
@@ -86,8 +86,8 @@ export function wslAddProgressReporter(publish: (status: WslOrcadConnectionStatu
 /** What a user-initiated connect asks of the host's update. */
 export type WslOrcadConnectIntent = {
   intent?: WslHostUpdateIntent
-  /** Update anyway over an uncounted census, pinned to the build the user confirmed. */
-  pastUncountedTerminals?: WslHostPastUncountedTerminals
+  /** Update past live terminals, pinned to the build the user saw deferred. */
+  pastLiveTerminals?: WslHostPastLiveTerminals
   /** E9: only reconnect a distro confirmed running; a runtime call must never boot one. */
   noBoot?: boolean
   /** How a no-boot connect confirms the distro runs (set by the connector). */

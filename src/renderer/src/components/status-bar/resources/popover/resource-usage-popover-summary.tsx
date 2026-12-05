@@ -1,71 +1,130 @@
 import React from 'react'
-import { AlertTriangle, MemoryStick, RotateCw, Trash2 } from 'lucide-react'
+import { AlertTriangle, Ellipsis, RefreshCw, RotateCw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { DaemonActionsApi } from '../../../shared/useDaemonActions'
-import { formatMemory, formatMemoryCompact } from './resource-usage-metrics'
+import { formatMemoryCompact } from './resource-usage-metrics'
 import type { ResourceOwnerSplit } from './resource-owner-split'
 import { resourceOwnerLabels, type ResourceOwnerKey } from './resource-owner-labels'
 
-export function renderResourceUsagePopoverHeader(
+/** The header's trailing actions beside the tabs: stale status, Refresh, and a menu for the daemon actions. */
+export function renderResourceUsagePopoverHeaderActions(
   {
     daemonActions,
-    onRefresh
+    onRefresh,
+    stale,
+    staleSince
   }: {
     daemonActions: DaemonActionsApi
     onRefresh?: () => void
+    /** The terminal list failed to refresh while memory numbers stayed live; Refresh retries it. */
+    stale: boolean
+    /** The terminal list's last good read, as a display time. */
+    staleSince: string | null
   },
   t: Translate = translate
 ): React.JSX.Element {
+  const refreshLabel = t('resourceManager.refresh', 'Refresh')
+  const moreLabel = t('resourceManager.moreActions', 'More actions')
   return (
-    <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
-      <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-foreground">
-        <MemoryStick className="size-3 shrink-0 text-muted-foreground" />
-        <span className="truncate">{t('resourceManager.resources', 'Resources')}</span>
-      </div>
-
-      <div className="flex items-center gap-0.5">
-        {onRefresh && (
-          <Button variant="ghost" size="xs" onClick={onRefresh}>
-            {t('resourceManager.refresh', 'Refresh')}
-          </Button>
-        )}
+    <div className="flex shrink-0 items-center gap-0.5">
+      {stale && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={() => daemonActions.setPending('restart')}
-              disabled={daemonActions.isBusy}
-              aria-label={t('resourceManager.restartLocal', 'Restart local daemon')}
-              className="inline-flex size-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
+            <span
+              role="status"
+              tabIndex={0}
+              className="mr-1.5 inline-flex items-center gap-1.5 rounded-sm text-2xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <RotateCw className="size-3" />
-            </button>
+              <span className="size-1.5 shrink-0 rounded-full bg-status-warning" aria-hidden />
+              {t('resourceManager.stale', 'Stale')}
+              <span className="sr-only">
+                {t(
+                  'auto.components.status.bar.ResourceUsageStatusSegment.e7cf14ec78',
+                  'Terminal sessions unavailable. The list may be stale.'
+                )}
+              </span>
+            </span>
           </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={6}>
-            {t('resourceManager.restartLocal', 'Restart local daemon')}
+          <TooltipContent side="top" sideOffset={6} className="max-w-[240px]">
+            <div>
+              {t(
+                'auto.components.status.bar.ResourceUsageStatusSegment.e7cf14ec78',
+                'Terminal sessions unavailable. The list may be stale.'
+              )}
+            </div>
+            {staleSince && (
+              <div>
+                {t('resourceManager.pty.observedTime', 'Last observed {{time}}', {
+                  time: staleSince
+                })}
+              </div>
+            )}
           </TooltipContent>
         </Tooltip>
+      )}
+      {onRefresh && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={() => daemonActions.setPending('killAll')}
-              disabled={daemonActions.isBusy}
-              aria-label={t('resourceManager.killAllLocal', 'Kill all local sessions')}
-              className="inline-flex size-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"
+            <Button
+              variant="ghost-muted"
+              size="icon-xs"
+              onClick={onRefresh}
+              aria-label={refreshLabel}
             >
-              <Trash2 className="size-3" />
-            </button>
+              <RefreshCw className="size-3" />
+            </Button>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={6}>
-            {t('resourceManager.killAllLocal', 'Kill all local sessions')}
+            {refreshLabel}
           </TooltipContent>
         </Tooltip>
-      </div>
+      )}
+      <DropdownMenu modal={false}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost-muted-disclosure"
+                size="icon-xs"
+                className="-mr-[5px]"
+                aria-label={moreLabel}
+              >
+                <Ellipsis className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={6}>
+            {moreLabel}
+          </TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent align="end" sideOffset={4} className="w-max min-w-48">
+          <DropdownMenuItem
+            disabled={daemonActions.isBusy}
+            onSelect={() => daemonActions.setPending('restart')}
+          >
+            <RotateCw className="size-3.5" />
+            {t('resourceManager.restartLocalMenu', 'Restart local daemon…')}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={daemonActions.isBusy}
+            onSelect={() => daemonActions.setPending('killAll')}
+          >
+            <Trash2 className="size-3.5" />
+            {t('resourceManager.killAllSessionsMenu', 'Kill all sessions…')}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }
@@ -109,30 +168,25 @@ export function renderDaemonUnreachableBanner(
   )
 }
 
-export function renderSessionsOnlyErrorBanner(t: Translate = translate): React.JSX.Element {
-  return (
-    <div
-      className="flex items-center gap-2 border-b border-border bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground"
-      role="status"
-    >
-      <AlertTriangle className="size-3 shrink-0 text-yellow-500" />
-      <span>
-        {t(
-          'auto.components.status.bar.ResourceUsageStatusSegment.e7cf14ec78',
-          'Terminal sessions unavailable. The list may be stale.'
-        )}
-      </span>
-    </div>
-  )
-}
-
 const OWNER_SWATCH_CLS = {
   orca: 'bg-blue-500 dark:bg-blue-400',
+  browsers: 'bg-violet-500 dark:bg-violet-400',
   agents: 'bg-teal-500 dark:bg-teal-400',
-  yourProcesses: 'bg-foreground/45'
+  yourProcesses: 'bg-foreground/45',
+  teammates: 'bg-fuchsia-500 dark:bg-fuchsia-400'
 } as const
 
-const OWNERS = ['orca', 'agents', 'yourProcesses'] as const
+function visibleOwners(split: ResourceOwnerSplit): readonly ResourceOwnerKey[] {
+  const owners: ResourceOwnerKey[] = ['orca']
+  if (split.browsers) {
+    owners.push('browsers')
+  }
+  owners.push('agents', 'yourProcesses')
+  if (split.teammates) {
+    owners.push('teammates')
+  }
+  return owners
+}
 
 function OwnerSwatch({ owner }: { owner: ResourceOwnerKey }): React.JSX.Element {
   return (
@@ -149,19 +203,35 @@ function safeBytes(value: number | undefined): number {
 
 function getResourceMemoryBar(split: ResourceOwnerSplit, hostTotalMemory?: number) {
   const orca = safeBytes(split.orca.memory)
+  const browsers = safeBytes(split.browsers?.memory)
   const agents = safeBytes(split.agents.memory)
   const yourProcesses = safeBytes(split.yourProcesses.memory)
-  const trackedBytes = orca + agents + yourProcesses
+  const teammates = safeBytes(split.teammates?.memory)
+  const trackedBytes = orca + browsers + agents + yourProcesses + teammates
   const hostBytes = safeBytes(hostTotalMemory)
   // Shared pages can make the tracked sum exceed physical RAM.
   const scale = Math.max(hostBytes, trackedBytes) || 1
   const orcaPct = (orca / scale) * 100
-  const agentsPct = Math.min(100 - orcaPct, (agents / scale) * 100)
-  const otherPct = Math.min(100 - (orcaPct + agentsPct), (yourProcesses / scale) * 100)
+  const browsersPct = Math.min(100 - orcaPct, (browsers / scale) * 100)
+  const agentsPct = Math.min(100 - (orcaPct + browsersPct), (agents / scale) * 100)
+  const otherPct = Math.min(
+    100 - (orcaPct + browsersPct + agentsPct),
+    (yourProcesses / scale) * 100
+  )
+  const teammatesPct = Math.min(
+    100 - (orcaPct + browsersPct + agentsPct + otherPct),
+    (teammates / scale) * 100
+  )
   return {
     trackedBytes,
     hostBytes,
-    widths: { orca: orcaPct, agents: agentsPct, yourProcesses: otherPct }
+    widths: {
+      orca: orcaPct,
+      browsers: browsersPct,
+      agents: agentsPct,
+      yourProcesses: otherPct,
+      teammates: teammatesPct
+    }
   }
 }
 
@@ -170,36 +240,35 @@ export function renderResourceUsageSummary(
     ownerSplit,
     hostTotalMemory,
     commitBadgeLabel,
-    commitToneClass,
-    orphanCount
+    commitToneClass
   }: {
     ownerSplit: ResourceOwnerSplit
     hostTotalMemory?: number
     commitBadgeLabel: string | null
     commitToneClass: string | null
-    orphanCount: number
   },
   t: Translate = translate
 ): React.JSX.Element {
   const labels = resourceOwnerLabels(t)
+  const owners = visibleOwners(ownerSplit)
   const { trackedBytes, hostBytes, widths } = getResourceMemoryBar(ownerSplit, hostTotalMemory)
   const trackedLabel = formatMemoryCompact(trackedBytes)
   const hostTotalLabel = hostBytes > 0 ? formatMemoryCompact(hostBytes, 'capacity') : null
   const privateLabel = t(
     'resourceManager.owner.privateBytes',
-    'Committed by Orca, agents and terminals'
+    'Committed by Orca, browser, agents and terminals'
   )
   return (
-    <div className="shrink-0 border-b border-border px-3 pt-2 pb-1.5 text-xs tabular-nums">
+    <div className="shrink-0 border-b border-border px-3 py-2.5 text-xs tabular-nums">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-        <span className="min-w-0 font-semibold text-foreground wrap-anywhere">
+        <span className="min-w-0 font-medium text-foreground wrap-anywhere">
           {t('resourceManager.memory', 'Memory')}
         </span>
         <span
           className="ml-auto shrink-0 whitespace-nowrap text-muted-foreground"
           aria-hidden={hostTotalLabel !== null}
         >
-          <span className="font-semibold text-foreground">{trackedLabel}</span>
+          <span className="text-foreground">{trackedLabel}</span>
           {hostTotalLabel ? ` / ${hostTotalLabel}` : null}
         </span>
         {hostTotalLabel && (
@@ -212,11 +281,34 @@ export function renderResourceUsageSummary(
           </span>
         )}
       </div>
+      {/* Why: label over value in one column per owner, pinned to both edges, so narrow popovers never wrap the legend. */}
       <div
-        className="mt-1.5 flex h-[7px] overflow-hidden rounded-full bg-foreground/[0.08]"
-        aria-hidden
+        className="mt-2 grid justify-between gap-x-3"
+        style={{ gridTemplateColumns: `repeat(${owners.length}, minmax(0, auto))` }}
       >
-        {OWNERS.map((owner) => (
+        {owners.map((owner, index) => (
+          <div
+            key={owner}
+            className={cn(
+              'flex min-w-0 flex-col gap-0.5',
+              index > 0 && index < owners.length - 1 && 'items-center',
+              index === owners.length - 1 && 'items-end'
+            )}
+          >
+            <span className="flex min-w-0 max-w-full items-center gap-1 text-2xs text-muted-foreground">
+              <OwnerSwatch owner={owner} />
+              <span className="truncate" title={labels[owner]}>
+                {labels[owner]}
+              </span>
+            </span>
+            <span className="whitespace-nowrap text-foreground">
+              {formatMemoryCompact(ownerSplit[owner]?.memory ?? 0)}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 flex h-1 overflow-hidden rounded-sm bg-foreground/[0.08]" aria-hidden>
+        {owners.map((owner) => (
           <span
             key={owner}
             className={cn('h-full', OWNER_SWATCH_CLS[owner])}
@@ -224,37 +316,13 @@ export function renderResourceUsageSummary(
           />
         ))}
       </div>
-      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-        {OWNERS.map((owner) => (
-          <span key={owner} className="inline-flex max-w-full items-baseline gap-1">
-            <span className="shrink-0 self-center">
-              <OwnerSwatch owner={owner} />
-            </span>
-            <span className="min-w-0 text-muted-foreground wrap-anywhere">{labels[owner]}</span>
-            <span className="shrink-0 font-medium whitespace-nowrap text-foreground">
-              {formatMemory(ownerSplit[owner].memory)}
-            </span>
+      {commitBadgeLabel !== null && commitToneClass && (
+        <div className="mt-1.5 text-2xs text-muted-foreground">
+          <span className={cn('min-w-0 wrap-anywhere', commitToneClass)}>
+            {privateLabel} <span className="whitespace-nowrap">{commitBadgeLabel}</span>
           </span>
-        ))}
-      </div>
-      {(commitBadgeLabel !== null && commitToneClass) || orphanCount > 0 ? (
-        <div className="mt-1 flex flex-wrap items-baseline gap-x-3 text-2xs text-muted-foreground">
-          {commitBadgeLabel !== null && commitToneClass && (
-            <span className={cn('whitespace-nowrap', commitToneClass)}>
-              {privateLabel} {commitBadgeLabel}
-            </span>
-          )}
-          {orphanCount > 0 && (
-            <span className="ml-auto shrink-0 text-status-warning-text" aria-live="polite">
-              {t(
-                'auto.components.status.bar.ResourceUsageStatusSegment.orphanCount',
-                '{{count}} orphans',
-                { count: orphanCount, defaultValue_one: '{{count}} orphan' }
-              )}
-            </span>
-          )}
         </div>
-      ) : null}
+      )}
     </div>
   )
 }

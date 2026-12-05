@@ -7,6 +7,7 @@ import {
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { mergeSnapshotAndSessions } from './workspace-attribution/merge-snapshot-and-sessions'
+import { teammateResourceRows } from './workspace-attribution/resource-teammate-rows'
 import { createResourceMergeCache } from './workspace-attribution/resource-chat-row-groups'
 import {
   resolveResourceFolderWorkspace,
@@ -27,7 +28,7 @@ import {
   getCommitPressureToneClass,
   getResourceMemoryMetricCopy
 } from './popover/resource-memory-metric-copy'
-import { formatMemory, formatMemoryCompact } from './popover/resource-usage-metrics'
+import { formatMemoryCompact } from './popover/resource-usage-metrics'
 import {
   readAgentPaneKeys,
   sharedAgentProcessUsage,
@@ -38,6 +39,7 @@ import {
   findDuplicateIds
 } from '../../../lib/workspace/ownership/unified-tab-host-ownership'
 import { useTranslate } from '../../../i18n/use-translate'
+import { getResourceSessionsErrorState } from './resource-sessions-error-state'
 
 export function useResourceUsageDerivedModel({
   open,
@@ -55,8 +57,7 @@ export function useResourceUsageDerivedModel({
   sessionsRereading,
   memorySnapshotError,
   snapshot,
-  spaceScanReady,
-  appMemoryBytes
+  spaceScanReady
 }: {
   open: boolean
   resourceSnapshot: MemorySnapshot | null
@@ -75,7 +76,6 @@ export function useResourceUsageDerivedModel({
   memorySnapshotError: string | null
   snapshot: MemorySnapshot | null
   spaceScanReady: boolean
-  appMemoryBytes: number | null
 }) {
   const t = useTranslate()
   const repoDisplayNameById = useMemo(() => {
@@ -164,6 +164,12 @@ export function useResourceUsageDerivedModel({
     ]
   )
 
+  const teammates = resourceSnapshot?.teammates
+  const teammateRows = useMemo(
+    () => (open && teammates ? teammateResourceRows(teammates, t) : null),
+    [open, teammates, t]
+  )
+
   // Why: open-only and keyed to the 2 s snapshot and daemon inventory; agent status is read here
   // rather than subscribed because it churns many times a second.
   const ownerSplit = useMemo(
@@ -228,33 +234,32 @@ export function useResourceUsageDerivedModel({
   // Missing commit support on Unix/older hosts means unknown, not zero committed bytes.
   const commitBadgeLabel =
     resourceSnapshot?.processCommitMetric && totalPrivateMemory !== undefined
-      ? formatMemory(totalPrivateMemory)
+      ? formatMemoryCompact(totalPrivateMemory)
       : null
 
-  // Why: memorySnapshotError null means "succeeded" OR "never fetched"; a sessions failure before any snapshot still counts as daemon-unreachable.
-  const daemonUnreachable = sessionsError && (memorySnapshotError !== null || snapshot === null)
-  // Why: sessions IPC can fail while snapshot IPC works; flag it so the empty session list isn't mistaken for healthy.
-  const sessionsOnlyError = sessionsError && memorySnapshotError === null
-  const appMemoryLabel = appMemoryBytes === null ? null : formatMemoryCompact(appMemoryBytes)
+  const { daemonUnreachable, sessionsOnlyError } = getResourceSessionsErrorState({
+    sessionsError,
+    memorySnapshotError,
+    snapshot
+  })
   const resourceManagerTooltipLines = getResourceManagerTooltipLines(
     {
       sessionCount: triggerSessionCount,
-      spaceScanReady,
-      appMemoryLabel
+      spaceScanReady
     },
     t
   )
   const resourceManagerAriaLabel = getResourceManagerAriaLabel(
     {
       sessionCount: triggerSessionCount,
-      spaceScanReady,
-      appMemoryLabel
+      spaceScanReady
     },
     t
   )
 
   return {
     unifiedRepos,
+    teammateRows,
     ownerSplit,
     sharedAgentUsage,
     orphanCount,
@@ -265,7 +270,6 @@ export function useResourceUsageDerivedModel({
     daemonUnreachable,
     sessionsOnlyError,
     resourceManagerTooltipLines,
-    resourceManagerAriaLabel,
-    appMemoryLabel
+    resourceManagerAriaLabel
   }
 }
