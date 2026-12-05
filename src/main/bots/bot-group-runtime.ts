@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import type { Bot } from '../../shared/bot-types'
 import type {
   BotGroup,
   BotGroupCreate,
@@ -23,6 +24,7 @@ import {
   removeBotFromGroups,
   updateBotGroup
 } from './bot-group-membership'
+import { rebuildGroupMembersForAgent, retryMismatchedGroupMembers } from './bot-group-member-agent'
 import {
   assertGroupQueuedMessageAllowed,
   readBotGroup,
@@ -160,6 +162,8 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, isCurrent: () =>
           .catch(warn)
         void migrateBotGroupHomes(groups)
           .catch(warn)
+          .then(() => (isCurrent() ? retryMismatchedGroupMembers(groups) : undefined))
+          .catch(warn)
           .then(() => groups.resumePending())
           .catch(warn)
           // Chats made before member chats were named after their room.
@@ -221,10 +225,18 @@ export class BotGroupRuntime {
     return group
   }
 
+  refreshMemberAgentSoon = async (bot: Bot): Promise<void> => {
+    await this.refreshMemberAgent(bot).catch((error: unknown) =>
+      console.warn('[bots] could not move its room chats to its new agent', error)
+    )
+  }
+
   create = (input: z.infer<typeof BotGroupCreate>) => createBotGroup(this, input).then(this.named)
   update = (input: z.infer<typeof BotGroupUpdate>) => updateBotGroup(this, input).then(this.named)
   delete = (groupId: string) => deleteBotGroup(this, groupId)
   removeBot = (botId: string) => removeBotFromGroups(this, botId)
+  /** Rebuilds this bot's room member chats after its agent changed, so none keeps the old agent. */
+  refreshMemberAgent = (bot: Bot) => rebuildGroupMembersForAgent(this, bot)
   send = (input: z.infer<typeof BotGroupSend>, options?: SendBotGroupMessageOptions) =>
     sendBotGroupMessage(this, input, options)
   newThread = (groupId: string) =>

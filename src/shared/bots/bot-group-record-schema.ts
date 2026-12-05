@@ -28,6 +28,8 @@ export const BotGroupMemberSchema = lazyZodSchema(() =>
   z.object({
     botId: z.string().min(1),
     sessionId: z.string().min(1),
+    /** Saved automation targets from earlier agents during this uninterrupted membership. */
+    automationSessionIds: z.array(z.string().min(1)).optional(),
     stoppedThroughSequence: z.number().int().nonnegative().optional()
   })
 )
