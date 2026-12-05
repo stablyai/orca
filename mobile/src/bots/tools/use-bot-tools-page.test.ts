@@ -459,6 +459,34 @@ describe('shared Needs you status across settings', () => {
     shared = null
   })
 
+  it('keeps a newer page list basis when an older Needs you list answers last', async () => {
+    const client = createFakeRpcClient()
+    function OrderedHarness({ reads }: { reads: number }) {
+      useBotToolsPage(client, 'bot-1', 'all', reads, 'host-list-order')
+      shared = useSharedBotTools(client, 'host-list-order', 'bot-1', true, 0)
+      return null
+    }
+    const lists = () => client.requests.filter((request) => request.method === 'bots.tools.list')
+    const checks = () =>
+      client.requests.filter((request) => request.method === 'bots.tools.problems')
+    const reply = async (request: FakeRpcClient['requests'][number] | undefined, result: unknown) =>
+      act(async () => {
+        request?.resolve({ id: 'rpc', ok: true, result, _meta: { runtimeId: 'runtime-1' } })
+      })
+    await act(async () => {
+      renderer = create(createElement(OrderedHarness, { reads: 0 }))
+    })
+    await reply(lists()[0], { own: [linear], inherited: [], checkBasis: 'a' })
+    await act(async () => {
+      renderer?.update(createElement(OrderedHarness, { reads: 1 }))
+    })
+    await reply(lists()[2], { own: [linear], inherited: [], checkBasis: 'b' })
+    await reply(lists()[1], { own: [linear], inherited: [], checkBasis: 'a' })
+    const failed = { linear: { kind: 'failed' } }
+    await reply(checks()[1], { problems: failed, checkBasis: 'b' })
+    expect(shared?.problems).toEqual(failed)
+  })
+
   it('never lets a late check under older settings overwrite a newer list’s status', async () => {
     const client = createFakeRpcClient()
     const lists = () => client.requests.filter((request) => request.method === 'bots.tools.list')
