@@ -114,13 +114,23 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         audience,
         botMessageTypist(sources.bot(botId), message?.typedBy)
       )
-      // Null when the check that its Waiting items still wait failed: no idle note this turn.
+      const looking = Boolean(
+        clientMessageId &&
+        work?.idleLookItems?.length &&
+        sources.isLookOpening?.(botId, sessionId, clientMessageId)
+      )
+      // A look-around opening names every idle item, so each Waiting one is checked, said or not.
       const items = work
-        ? await botIdleItemsNow(work.idle ?? [], (uids) => sources.waitingNow(botId, uids))
+        ? await botIdleItemsNow(
+            work.idle ?? [],
+            looking ? undefined : idleSaid.get(sessionId),
+            (uids) => sources.waitingNow(botId, uids)
+          )
         : null
       const stillIdle = new Set(items?.map(({ number }) => number))
-      const looked = work?.idleLookItems?.filter(({ number }) => stillIdle.has(number)) ?? []
-      const lookItems = clientMessageId && looked.length ? looked : null
+      const lookItems = looking
+        ? (work?.idleLookItems?.filter(({ number }) => stillIdle.has(number)) ?? [])
+        : []
       let idle: ReturnType<typeof botIdleItemsNote> = null
       if (!unanswered && !needsYou && !work && !asker) {
         return null
@@ -138,12 +148,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
           } catch {
             idle = null
           }
-          const lookFacts =
-            lookItems &&
-            clientMessageId &&
-            sources.isLookOpening?.(botId, sessionId, clientMessageId)
-              ? lookAroundIdleItemFacts(lookItems)
-              : null
+          const lookFacts = lookItems.length ? lookAroundIdleItemFacts(lookItems) : null
           return [unanswered, needsYou?.text, idle?.text, lookFacts, asker]
             .filter(Boolean)
             .join('\n\n')

@@ -249,23 +249,29 @@ describe('a Waiting item nothing linked will wake', () => {
       { number: 4, key: 'e1', chatId: 'chat' }
     ]
     // Since the read, 1 was closed and 2 had a wait linked (a newer event); 3 is unchanged.
-    const now = await botIdleItemsNow(idle, async (uids) => {
+    const now = await botIdleItemsNow(idle, undefined, async (uids) => {
       expect(uids).toEqual(['uid-1', 'uid-2', 'uid-3'])
       return new Map([
         ['uid-2', 'e2'],
         ['uid-3', 'e1']
       ])
     })
-    expect(now?.map(({ number }) => number)).toEqual([3, 4])
-    // No Waiting item: nothing to check.
-    const working = [idle[3]!]
-    expect(await botIdleItemsNow(working, () => Promise.reject(new Error('unused')))).toBe(working)
-    // A failed or late check: no idle note this turn.
-    expect(await botIdleItemsNow(idle, () => Promise.reject(new Error('busy')))).toBeNull()
+    expect(now.map(({ number }) => number)).toEqual([3, 4])
+    // Already said to this chat as it is: not checked again, and still not said.
+    const said = new Map([
+      [1, 'w:e1'],
+      [2, 'w:e1'],
+      [3, 'w:e1']
+    ])
+    const unused = () => Promise.reject(new Error('unused'))
+    expect(await botIdleItemsNow(idle, said, unused)).toBe(idle)
+    // A failed or late check leaves out only the Waiting items it would have said.
+    const failed = await botIdleItemsNow(idle, new Map([[1, 'w:e1']]), unused)
+    expect(failed.map(({ number }) => number)).toEqual([1, 4])
     vi.useFakeTimers()
-    const late = botIdleItemsNow(idle, () => new Promise(() => {}))
+    const late = botIdleItemsNow(idle, undefined, () => new Promise(() => {}))
     await vi.advanceTimersByTimeAsync(IDLE_WAITING_CHECK_MS)
-    expect(await late).toBeNull()
+    expect((await late).map(({ number }) => number)).toEqual([4])
     vi.useRealTimers()
   })
 

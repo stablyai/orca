@@ -11,7 +11,7 @@ const IDLE_MEMO_MAX = 500
 /** How long a turn waits on the check that the Waiting items its note names still wait. */
 export const IDLE_WAITING_CHECK_MS = 500
 /** Said Waiting items a chat keeps while reads leave them out. */
-const WAITING_KEPT_MAX = 500
+const WAITING_KEPT_MAX = 100
 
 /** The note on idle items this chat hasn't heard of in their current state; null when none. `memo`
  *  holds, per chat, each idle item's state last said, recorded only once the note is delivered. */
@@ -69,14 +69,18 @@ function workingIdleText(numbers: readonly number[]): string {
     : `[Orca: Items ${numbers.join(', ')} are In progress but nothing is running for them: ${fix}]`
 }
 
-/** The idle items as they stand now. The section may be a few seconds old, so a Waiting item stays
- *  only while it still waits, unchanged since the read (not closed, and no wait linked since). Null
- *  when that check fails or runs late: no idle note this turn. */
+/** The idle items as they stand now. The section may be a few seconds old, so a Waiting item this
+ *  chat would be told of stays only while it still waits, unchanged since the read (not closed, and
+ *  no wait linked since). When that check fails or runs late, only those Waiting items are left out
+ *  this turn; In progress ones and those already said stay. */
 export async function botIdleItemsNow(
   idle: readonly BotItemInChat[],
+  said: ReadonlyMap<number, string> | undefined,
   waitingNow: (uids: readonly string[]) => Promise<ReadonlyMap<string, string>>
-): Promise<readonly BotItemInChat[] | null> {
-  const uids = idle.flatMap((item) => (item.waiting ? [item.waiting.uid] : []))
+): Promise<readonly BotItemInChat[]> {
+  const unsaid = (item: BotItemInChat): boolean =>
+    Boolean(item.waiting) && said?.get(item.number) !== saidKey(item)
+  const uids = idle.flatMap((item) => (item.waiting && unsaid(item) ? [item.waiting.uid] : []))
   if (uids.length === 0) {
     return idle
   }
@@ -85,7 +89,9 @@ export async function botIdleItemsNow(
     IDLE_WAITING_CHECK_MS,
     null
   )
-  return now && idle.filter((item) => !item.waiting || now.get(item.waiting.uid) === item.key)
+  return idle.filter(
+    (item) => !item.waiting || !unsaid(item) || now?.get(item.waiting.uid) === item.key
+  )
 }
 
 /** Of these items, those still Waiting, each with its newest event (an idle item's `key`). */

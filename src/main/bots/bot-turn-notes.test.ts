@@ -194,3 +194,53 @@ it('names the typist of a message that is not whom the chat is for', async () =>
   expect(await turnText(TEAMMATE_CHAT, kim)).toContain('Messages here are from "Kim"')
   expect(await turnText(OWNER_CHAT)).not.toContain('not your owner')
 })
+
+// The live-work read is cached a few seconds: a Waiting item closed since is not named, while an In
+// progress one nothing runs for still is, and a failed check leaves out only the Waiting one.
+it('names a Waiting item only while it still waits when the note is said', async () => {
+  const chat = { id: OWNER_CHAT, kind: 'home' as const, title: null }
+  const section = {
+    text: '',
+    key: 'k',
+    idle: [
+      { number: 7, key: 'e1', chatId: OWNER_CHAT, waiting: { uid: 'uid-7' } },
+      { number: 8, key: 'e1', chatId: OWNER_CHAT }
+    ],
+    idleLookItems: [
+      { number: 7, title: 'Waits', chat, status: 'waiting' as const },
+      { number: 8, title: 'Works', chat, status: 'working' as const }
+    ]
+  }
+  const note = async (waitingNow: () => Promise<ReadonlyMap<string, string>>) => {
+    const notes = createBotTurnNotes({
+      audience: createBotTurnAudience({
+        getOrchestrationDb: () => db,
+        listAutomationRuns: () => [],
+        showAutomation: () => {
+          throw new Error('none')
+        },
+        lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+      }),
+      recentChats: async () => null,
+      activeWork: async () => section,
+      endedTurns: async () => 0,
+      bot: () => ({ shares: [] }),
+      routeIdleItems: () => (chatId) => chatId,
+      waitingNow,
+      isLookOpening: () => true
+    })
+    return (await notes.turnNote(OWNER_CHAT, BOT, undefined, 'look-1'))?.text ?? ''
+  }
+  for (const waitingNow of [
+    async () => new Map<string, string>(),
+    () => Promise.reject(new Error('busy'))
+  ]) {
+    const text = await note(waitingNow)
+    expect(text).toContain('Item 8 is In progress but nothing is running for it')
+    expect(text).toContain('Item 8 "Works" is In progress')
+    expect(text).not.toMatch(/Item 7 /)
+  }
+  const stillWaits = await note(async () => new Map([['uid-7', 'e1']]))
+  expect(stillWaits).toContain('Item 7 has been Waiting over a day')
+  expect(stillWaits).toContain('Item 7 "Waits" has been Waiting')
+})
