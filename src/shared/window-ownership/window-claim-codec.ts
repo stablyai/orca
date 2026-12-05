@@ -19,11 +19,11 @@ import {
 } from './window-claim-types'
 import { cloneSplitSelection, parseSplitSelection } from './window-split-selection'
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function parseExactHostId(value: unknown): ExecutionHostId | null {
+export function parseExactHostId(value: unknown): ExecutionHostId | null {
   if (typeof value !== 'string') {
     return null
   }
@@ -31,7 +31,7 @@ function parseExactHostId(value: unknown): ExecutionHostId | null {
   return parsed && parsed.id === value ? parsed.id : null
 }
 
-function isNonEmptyString(value: unknown): value is string {
+export function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
 }
 

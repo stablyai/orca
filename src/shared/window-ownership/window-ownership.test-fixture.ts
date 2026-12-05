@@ -4,7 +4,11 @@ import { folderWorkspaceRepoId } from '../folder-workspaces/folder-workspace-wor
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 import type { WorktreeLineage } from '../worktree/lineage-types'
 import type { Worktree } from '../worktree/types'
-import { isNonProjectWorkspaceRow, type ProjectRef } from './project-membership-roots'
+import {
+  EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
+  isNonProjectWorkspaceRow,
+  type WorkspaceMembershipRoots
+} from './project-membership-roots'
 import type { PersistedOwnershipWindowRecord } from './window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
@@ -18,15 +22,10 @@ import {
   type WorkspaceIdentity,
   type WorkspaceWindowClaim
 } from './window-claims'
-import {
-  EMPTY_PROJECT_MEMBERSHIP_ROOTS,
-  desiredOwners,
-  diffWorkspaceOwners,
-  ownerOf
-} from './window-owner-resolution'
+import { desiredOwners, diffWorkspaceOwners, ownerOf } from './window-owner-resolution'
 
 export const EMPTY_VIEW = { activeWorkspace: null, activeRepoId: null } as const
-export const EMPTY_ROOTS = EMPTY_PROJECT_MEMBERSHIP_ROOTS
+export const EMPTY_ROOTS = EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
 
 export const wsId = (key: string, hostId: ExecutionHostId = 'local'): WorkspaceIdentity =>
   workspaceIdentityOf(hostId, key)
@@ -148,7 +147,7 @@ export function assertOwnershipInvariants(
   windowClaims: readonly WindowClaims[],
   workspaces: readonly Worktree[],
   desired: ReadonlyMap<WorkspaceIdentity, string>,
-  rootProjectByIdentity: ReadonlyMap<WorkspaceIdentity, ProjectRef | null>
+  roots: WorkspaceMembershipRoots
 ): void {
   const windowKeys = new Set<string>()
   const claimedItems = new Set<ClaimItemIdentity>()
@@ -179,7 +178,7 @@ export function assertOwnershipInvariants(
     const identity = wsId(row.id, row.hostId ?? LOCAL_EXECUTION_HOST_ID)
     const owner = ownerOf(desired, identity)
     expect(owner.length).toBeGreaterThan(0)
-    const rootProject = rootProjectByIdentity.get(identity) ?? null
+    const rootProject = roots.projectByIdentity.get(identity) ?? null
     const claimCovers = (claim: WindowClaim): boolean => {
       if (claim.kind === 'workspace') {
         return (
@@ -211,7 +210,7 @@ export function assertOwnershipInvariants(
 export function checkState(
   claims: readonly WindowClaims[],
   rows: readonly Worktree[],
-  roots: ReadonlyMap<WorkspaceIdentity, ProjectRef | null>,
+  roots: WorkspaceMembershipRoots,
   expected: Readonly<Record<string, string>>
 ): Map<WorkspaceIdentity, string> {
   const desired = desiredOwners(claims, rows, roots)

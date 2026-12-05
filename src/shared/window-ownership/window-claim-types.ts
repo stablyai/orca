@@ -159,17 +159,6 @@ export function hasProjectClaim(windows: readonly WindowClaims[]): boolean {
   return false
 }
 
-export function hasBotClaim(windows: readonly WindowClaims[]): boolean {
-  for (const entry of windows) {
-    for (const claim of entry.claims) {
-      if (claim.kind === 'bot') {
-        return true
-      }
-    }
-  }
-  return false
-}
-
 /** True when any window holds a set claim (project or bot) whose membership uses the lineage pass. */
 export function hasMembershipClaim(windows: readonly WindowClaims[]): boolean {
   for (const entry of windows) {
