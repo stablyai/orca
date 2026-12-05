@@ -1,17 +1,22 @@
 import { inHtmlBlock } from './native-chat-markdown-html'
 import { indentListItem, listLineBreak } from './native-chat-markdown-list-items'
 import {
-  columns,
   fencedLines,
   type FencedBlock,
   leadingSpace,
-  type Line,
   lineAt,
   mapOffset,
-  type MarkdownTextChange,
-  parseListItem
+  type MarkdownTextChange
 } from './native-chat-markdown-lines'
 import { tableLineBreak } from './native-chat-markdown-tables'
+import {
+  containerAround,
+  containerPrefix,
+  innerText,
+  listItemAround,
+  outerEdit,
+  QUOTE_MARKER
+} from './native-chat-markdown-containers'
 
 export type { MarkdownTextChange } from './native-chat-markdown-lines'
 
@@ -53,16 +58,6 @@ function codeLineBreak(text: string, start: number, end: number, block: FencedBl
   return [{ from: start, to: end, text: `\n${indent}` }]
 }
 
-/** The length of the leading whitespace that reaches `column`, or all of it when shorter. */
-function containerPrefix(line: string, column: number): number {
-  const space = leadingSpace(line)
-  let length = 0
-  while (length < space.length && columns(space.slice(0, length)) < column) {
-    length++
-  }
-  return length
-}
-
 function indentCode(
   text: string,
   start: number,
@@ -98,7 +93,6 @@ function indentCode(
 // Spaces only: a tab reaches the fourth column, which makes the line indented code. One space or
 // tab belongs to each marker; what follows it indents the quote's content.
 const QUOTE_PREFIX = /^ {0,3}>(?:[ \t]? {0,3}>)*[ \t]?/
-const QUOTE_MARKER = /^ {0,3}>[ \t]?/
 
 /** Shift+Enter on code or a table, inside any quotes and list items; null anywhere else. */
 function blockLineBreak(text: string, caret: number): MarkdownTextEdit | null {
@@ -111,75 +105,31 @@ function blockLineBreak(text: string, caret: number): MarkdownTextEdit | null {
   return { changes, selection: { start: end, end } }
 }
 
-/** The lines of a quote or list item around the caret, with the characters that hold each one
- *  in it, and what starts the lines a break adds. */
-type Container = { first: Line; lines: string[]; cut: number[]; prefix: string }
-
 /** A table, inside the innermost quote or list item that holds it; code is found before this. */
 function nestedBlockBreak(text: string, caret: number): MarkdownTextEdit | null {
   const container = containerAround(text, caret)
   if (!container) {
     return tableLineBreak(text, caret)
   }
-  const { first, lines, cut, prefix } = container
   const inside = innerText(text, caret, container)
   const edit = inside && blockLineBreak(inside.text, inside.caret)
-  if (!edit) {
-    return null
-  }
-  /** An offset in the inner text, as one in the whole text. A line's start in a list item is the
-   *  start of its indent, so a line the break replaces leaves no trailing spaces. */
-  const outer = (offset: number): number => {
-    let at = first.start
-    let left = offset
-    let index = 0
-    while (left > lines[index].length - cut[index]) {
-      left -= lines[index].length - cut[index] + 1
-      at += lines[index].length + 1
-      index++
-    }
-    const indentOnly = lines[index].slice(0, cut[index]).trim() === ''
-    return left === 0 && indentOnly ? at : at + cut[index] + left
-  }
-  // New lines stay inside the container.
-  const hold = (added: string): string => added.replaceAll('\n', `\n${prefix}`)
-  const changes = edit.changes.map((change) => ({
-    from: outer(change.from),
-    to: outer(change.to),
-    text: hold(change.text)
-  }))
-  // A block break is one change, with the caret inside the text it adds.
-  const [change] = edit.changes
-  const end = changes[0].from + hold(change.text.slice(0, edit.selection.end - change.from)).length
-  return { changes, selection: { start: end, end } }
+  return edit && outerEdit(container, edit)
 }
 
-/** The outer of the quote and the list item around the caret; the inner one is found inside it. */
-function containerAround(text: string, caret: number): Container | null {
-  const quote = quoteAround(text, caret)
+/** Shift+Enter on a quote inside a list item: the quote goes on, or ends, inside the item. */
+function listedQuoteBreak(text: string, caret: number): MarkdownTextEdit | null {
   const item = listItemAround(text, caret)
-  return quote && item ? (item.first.start < quote.first.start ? item : quote) : (quote ?? item)
-}
-
-/** The container's text without what holds its lines, and the caret in it; null when the caret
- *  sits in that prefix. */
-function innerText(
-  text: string,
-  caret: number,
-  { first, lines, cut }: Container
-): { text: string; caret: number } | null {
-  const line = lineAt(text, caret)
-  const above = text.slice(first.start, line.start).split('\n').length - 1
-  if (caret < line.start + cut[above]) {
+  const inside = item && innerText(text, caret, item)
+  if (!inside || !QUOTE_MARKER.test(lineAt(inside.text, inside.caret).text)) {
     return null
   }
-  const innerLine = lines
-    .slice(0, above)
-    .reduce((sum, held, index) => sum + held.length - cut[index] + 1, 0)
-  return {
-    text: lines.map((held, index) => held.slice(cut[index])).join('\n'),
-    caret: innerLine + caret - line.start - cut[above]
+  const changes =
+    listLineBreak(inside.text, inside.caret) ?? quoteLineBreak(inside.text, inside.caret)
+  if (!changes) {
+    return null
   }
+  const end = mapOffset(changes, inside.caret)
+  return outerEdit(item, { changes, selection: { start: end, end } })
 }
 
 /** Whether the caret's line is HTML text, in an HTML block at any quote or list depth. */
@@ -190,74 +140,6 @@ function inHtmlAt(text: string, caret: number): boolean {
   const container = containerAround(text, caret)
   const inside = container && innerText(text, caret, container)
   return inside ? inHtmlAt(inside.text, inside.caret) : false
-}
-
-/** The quote the caret's line is in, with one level of quote markers to take off. */
-function quoteAround(text: string, caret: number): Container | null {
-  const line = lineAt(text, caret)
-  const marker = QUOTE_MARKER.exec(line.text)?.[0]
-  if (!marker) {
-    return null
-  }
-  let first = line
-  while (first.start > 0 && QUOTE_MARKER.test(lineAt(text, first.start - 1).text)) {
-    first = lineAt(text, first.start - 1)
-  }
-  let last = line
-  while (last.end < text.length && QUOTE_MARKER.test(lineAt(text, last.end + 1).text)) {
-    last = lineAt(text, last.end + 1)
-  }
-  const lines = text.slice(first.start, last.end).split('\n')
-  const cut = lines.map((quoted) => QUOTE_MARKER.exec(quoted)![0].length)
-  return { first, lines, cut, prefix: `${marker.trimEnd()} ` }
-}
-
-/** The innermost list item the caret's line is in: the nearest item above whose text starts at or
- *  before every line between, and the lines down to the first one indented less than its text. */
-function listItemAround(text: string, caret: number): Container | null {
-  const line = lineAt(text, caret)
-  let item = parseListItem(line.text)
-  let first = line
-  let least = columns(leadingSpace(line.text))
-  while (!item) {
-    if (least === 0 || first.start === 0) {
-      return null
-    }
-    first = lineAt(text, first.start - 1)
-    if (first.text.trim() === '') {
-      continue
-    }
-    const above = parseListItem(first.text)
-    if (above && above.contentColumn <= least) {
-      item = above
-    } else {
-      least = Math.min(least, above ? above.width : columns(leadingSpace(first.text)))
-    }
-  }
-  const content = item.contentColumn
-  let last = line
-  while (last.end < text.length) {
-    const next = lineAt(text, last.end + 1)
-    if (next.text.trim() !== '' && columns(leadingSpace(next.text)) < content) {
-      break
-    }
-    last = next
-  }
-  const lines = text.slice(first.start, last.end).split('\n')
-  // The item's own line gives up its marker; the others the indent that reaches its text.
-  const cut = lines.map((held, index) =>
-    index === 0 ? columnLength(held, content) : containerPrefix(held, content)
-  )
-  return { first, lines, cut, prefix: ' '.repeat(content) }
-}
-
-/** The length of the start of `line` that reaches `column`. */
-function columnLength(line: string, column: number): number {
-  let length = 0
-  while (length < line.length && columns(line.slice(0, length)) < column) {
-    length++
-  }
-  return length
 }
 
 /** Shift+Enter on a quoted line keeps the quote; on an empty quoted line it ends it. */
@@ -302,6 +184,10 @@ export function markdownKeyEdit(
     const inBlock = nestedBlockBreak(text, start)
     if (inBlock) {
       return inBlock
+    }
+    const quoted = listedQuoteBreak(text, start)
+    if (quoted) {
+      return quoted
     }
     changes = listLineBreak(text, start) ?? quoteLineBreak(text, start)
   }

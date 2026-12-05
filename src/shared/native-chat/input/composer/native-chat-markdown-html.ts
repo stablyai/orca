@@ -17,6 +17,8 @@ const HTML_BLOCKS: readonly (readonly [RegExp, RegExp | null])[] = [
 const LONE_TAG =
   /^ {0,3}<\/?[a-z][a-z0-9-]*(?:\s+[a-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>[ \t]*$/i
 
+const SINGLE_LINE_BLOCK = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/
+
 /** A GFM table's delimiter row, such as `| --- | :-: |`. */
 function isDelimiterRow(line: string): boolean {
   const row = line.trim()
@@ -61,7 +63,8 @@ export function inHtmlBlock(text: string, start: number): boolean {
       return open !== null
     }
     table = table && !open
-    paragraph = !blank && !open && !code && !table
+    // A heading or a rule is one line of its own, which any HTML may follow.
+    paragraph = !blank && !open && !code && !table && !SINGLE_LINE_BLOCK.test(line.text)
     if (open?.closes?.test(line.text)) {
       open = null
     }

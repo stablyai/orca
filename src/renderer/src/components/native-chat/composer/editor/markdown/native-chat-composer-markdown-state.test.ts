@@ -97,6 +97,22 @@ describe('composer Markdown styling state', () => {
     editor.destroy()
   })
 
+  it('redraws a table in a list item when the item above it goes', () => {
+    const editor = new Editor({ extensions: nativeChatPromptExtensions() })
+    configureComposerMarkdown(editor, { enabled: true, onPickLanguage: null })
+    const doc = editor.schema.nodeFromJSON(
+      promptTextContent('10. item\n\n    | a |\n    | --- |\n    | x |')
+    )
+    const created = EditorState.create({ doc, plugins: editor.state.plugins })
+    const state = created.apply(created.tr.insertText('x', 1).delete(1, 2))
+    // Without `10. `, the rows are indented code.
+    const edited = state.apply(state.tr.delete(1, 5))
+    const full = EditorState.create({ doc: edited.doc, plugins: edited.plugins })
+    const redrawn = full.apply(full.tr.insertText('x', 1).delete(1, 2))
+    expect(drawn(edited)).toEqual(drawn(redrawn))
+    editor.destroy()
+  })
+
   it('draws nothing over a pill whose text reads as a link', () => {
     const editor = new Editor({ extensions: nativeChatPromptExtensions() })
     configureComposerMarkdown(editor, { enabled: true, onPickLanguage: null })

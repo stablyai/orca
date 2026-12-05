@@ -23,7 +23,17 @@ export type CodeBlock = {
 }
 
 /** A blank-line separated block of the text, or one fenced code block. */
-export type MarkdownChunk = { kind: 'markdown' | 'code'; line: number; from: number; to: number }
+export type MarkdownChunk = {
+  kind: 'markdown' | 'code'
+  line: number
+  from: number
+  to: number
+  /** The text column of the list item that holds the chunk after a blank line; 0 or absent when
+   *  none does. An edit above can change it without touching the chunk. */
+  context?: number
+}
+
+const LIST_MARKERS = /^(?:[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)+/
 
 /** What ends the HTML block a line opens, when the block runs on through blank lines past that
  *  line: comments, processing instructions, declarations, CDATA, and script, pre, style and
@@ -39,9 +49,14 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
   let open: MarkdownChunk | null = null
   let code: FencedBlock | null = null
   let html: RegExp | null = null
+  // Fences opened inside HTML, which the line reader still counts as open after the HTML ends.
+  const ignored = new Set<FencedBlock>()
   for (const { line, index, block: fenced, closes } of fencedLines(text)) {
     // Inside an open HTML block a fence is HTML text too.
-    const block = html && !code ? null : fenced
+    if (fenced && html && !code) {
+      ignored.add(fenced)
+    }
+    const block = fenced && !ignored.has(fenced) ? fenced : null
     // A list item's code block ends with the item, closed or not.
     if (code && block !== code) {
       yield open!
@@ -74,7 +89,9 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
       } else {
         open = { kind: 'markdown', line: index, from: line.start, to: line.end }
       }
-      html = html ? (html.test(line.text) ? null : html) : htmlBlockEnd(line.text)
+      // HTML may open a list item's text, after its marker.
+      const content = line.text.replace(LIST_MARKERS, '')
+      html = html ? (html.test(line.text) ? null : html) : htmlBlockEnd(content)
     }
   }
   if (open) {
@@ -83,8 +100,8 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
 }
 
 /** The text column a chunk's lines sit in when a list item above holds them after a blank line;
- *  0 outside a list. */
-function itemContent(text: string, from: number): number {
+ *  0 outside a list. `items` gives the starts of the lines that open an item. */
+export function itemContent(text: string, from: number, items: () => Set<number>): number {
   const least = columns(leadingSpace(lineAt(text, from).text))
   for (let at = from; least > 0 && at > 0;) {
     const line = lineAt(text, at - 1)
@@ -92,7 +109,7 @@ function itemContent(text: string, from: number): number {
     if (line.text.trim() === '' || columns(leadingSpace(line.text)) >= least) {
       continue
     }
-    const item = parseListItem(line.text)
+    const item = items().has(line.start) ? parseListItem(line.text) : null
     return item && item.contentColumn <= least ? item.contentColumn : 0
   }
   return 0
@@ -105,7 +122,7 @@ export function chunkSource(
   chunk: MarkdownChunk
 ): { source: string; place: (offset: number) => number } {
   const source = text.slice(chunk.from, chunk.to)
-  const content = itemContent(text, chunk.from)
+  const content = chunk.context ?? 0
   if (content === 0) {
     return { source, place: (offset) => chunk.from + offset }
   }

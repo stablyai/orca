@@ -31,6 +31,25 @@ describe('markdown formatting round trips', () => {
     expect(run('**a** **b**')).toBe('a b')
   })
 
+  it('leaves a style or heading whose removal would hide characters', () => {
+    const bold = '**- item**'
+    expect(applyEdit(bold, markdownFormatEdit(bold, 0, bold.length, 'bold'))).toBe(bold)
+    expect(applyEdit('# ---', markdownFormatEdit('# ---', 0, 5, 'paragraph'))).toBe('# ---')
+  })
+
+  it('reads hashes after a task box as text, not a heading', () => {
+    const task = '- [ ] # heading'
+    expect(headingLevelAt(task, 0, task.length)).toBe(0)
+    expect(applyEdit(task, markdownFormatEdit(task, 0, task.length, 'paragraph'))).toBe(task)
+  })
+
+  it('starts a list at 1 under a number that is paragraph text', () => {
+    const text = 'intro\n2. release\nnext'
+    expect(applyEdit(text, markdownFormatEdit(text, 17, text.length, 'numberedList'))).toBe(
+      'intro\n2. release\n1. next'
+    )
+  })
+
   it('moves the code in a list item with the item when its marker widens', () => {
     const text = '- item\n  ```\n  code\n  ```'
     expect(applyEdit(text, markdownFormatEdit(text, 0, text.length, 'numberedList'))).toBe(

@@ -86,6 +86,13 @@ describe('composer Markdown syntax', () => {
     ])
   })
 
+  it('reads the text after a fence that HTML held as Markdown, and HTML after a list marker', () => {
+    expect(styled('<!--\n```\n-->\nafter').code).toEqual([])
+    expect(styled('- <!--\n\n  | a |\n  | --- |\n  | x |\n  -->').lines).toEqual([])
+    // `2.` under a paragraph opens no item, so the rows below are indented code.
+    expect(styled('intro\n2. release\n\n    | a |\n    | --- |\n    | x |').lines).toEqual([])
+  })
+
   it('keeps a fence inside an HTML comment as HTML', () => {
     const commented = styled('<!--\n\n```\n```\n\n| a |\n| --- |\n-->')
     expect(commented.lines).toEqual([])

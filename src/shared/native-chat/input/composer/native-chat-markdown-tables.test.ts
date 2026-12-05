@@ -60,6 +60,11 @@ describe('Shift+Enter on a markdown table', () => {
     expect(lineBreak('- > | a |\n  > | --- |\n  > x^')).toBe(
       '- > | a |\n  > | --- |\n  > x\n  > | ^ |'
     )
+    // `2.` under a paragraph is text, so the indented rows below are code.
+    expect(lineBreak('intro\n2. release\n\n    | a |\n    | --- |\n    | x |^')).toBeNull()
+    // A quote in an item goes on, and ends, inside the item.
+    expect(lineBreak('- > quote^')).toBe('- > quote\n  > ^')
+    expect(lineBreak('- item\n\n  > ^')).toBe('- item\n\n  ^')
     // HTML opened in the item holds the rows under it.
     expect(lineBreak('- <div>\n  | a |\n  | --- |\n  |  |^')).toBeNull()
   })
@@ -68,6 +73,7 @@ describe('Shift+Enter on a markdown table', () => {
     expect(lineBreak('<!--\n>^\n-->')).toBeNull()
     expect(lineBreak('<!--\n- item^\n-->')).toBeNull()
     expect(lineBreak('> <div>\n> >^\n> </div>')).toBeNull()
+    expect(lineBreak('# head\n<custom>\n| a |\n| --- |\n|  |^')).toBeNull()
     // A table is no paragraph, so a lone tag under it opens HTML.
     expect(lineBreak('| a |\n| --- |\n<custom>\n|  |^')).toBeNull()
   })

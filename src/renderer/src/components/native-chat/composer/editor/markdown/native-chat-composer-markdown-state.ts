@@ -220,6 +220,7 @@ export function changedChunks(
     oldTail.every(
       (chunk, index) =>
         chunk.kind === newTail[index].kind &&
+        (chunk.context ?? 0) === (newTail[index].context ?? 0) &&
         chunk.from === newTail[index].from &&
         chunk.to === newTail[index].to
     )

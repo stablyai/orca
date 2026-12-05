@@ -108,7 +108,14 @@ export type FencedBlock = {
   container: number
 }
 
-export type FencedLine = { line: Line; index: number; block: FencedBlock | null; closes: boolean }
+export type FencedLine = {
+  line: Line
+  index: number
+  block: FencedBlock | null
+  closes: boolean
+  /** The list item the line opens; a marker that cannot break into the paragraph above is text. */
+  item: ListItem | null
+}
 
 /** Every line from `from` with the fenced code block it opens, continues or closes. A block opened
  *  in a list item ends with the item, at the first non-blank line indented less than its text. */
@@ -128,7 +135,7 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
     }
     if (block) {
       const closes = closesFence(line.text, block.fence)
-      yield { line, index, block, closes }
+      yield { line, index, block, closes, item: null }
       block = closes ? null : block
       paragraph = false
       continue
@@ -157,8 +164,19 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
       !fence &&
       !THEMATIC_BREAK.test(line.text) &&
       !/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line.text)
-    yield { line, index, block, closes: false }
+    yield { line, index, block, closes: false, item }
   }
+}
+
+/** The starts of the lines that open a list item, as the parser reads them. */
+export function listItemLineStarts(text: string): Set<number> {
+  const starts = new Set<number>()
+  for (const { line, item } of fencedLines(text)) {
+    if (item) {
+      starts.add(line.start)
+    }
+  }
+  return starts
 }
 
 /** The starts of every line inside a fenced code block or closing one. */

@@ -123,14 +123,19 @@ export function transformLines(
 }
 
 /** One past the item above at this indent, or 1 when no list at that level reaches the line. */
-function nextNumber(above: readonly string[], indent: number): number {
+function nextNumber(
+  above: readonly string[],
+  indent: number,
+  isItem: (line: number) => boolean
+): number {
   for (let at = above.length - 1; at >= 0; at--) {
     const line = above[at]
     const width = columns(leadingSpace(line))
     if (line.trim() === '' || width > indent) {
       continue
     }
-    const item = width === indent ? NUMBERED_ITEM.exec(line) : null
+    // A number the parser reads as paragraph text continues no list.
+    const item = width === indent && isItem(at) ? NUMBERED_ITEM.exec(line) : null
     // Past the largest marker, a valid `1.` goes on with the list as well.
     return item && Number(item[1]) < MAX_ITEM_NUMBER ? Number(item[1]) + 1 : 1
   }
@@ -138,14 +143,17 @@ function nextNumber(above: readonly string[], indent: number): number {
 }
 
 /** Numbers each nesting level on its own: a new deeper level starts at 1, a returning one goes on. */
-function numberer(above: readonly string[]): (indent: number) => string {
+function numberer(
+  above: readonly string[],
+  isItem: (line: number) => boolean
+): (indent: number) => string {
   const levels: { indent: number; next: number }[] = []
   return (indent) => {
     while (levels.length > 0 && levels.at(-1)!.indent > indent) {
       levels.pop()
     }
     if (levels.at(-1)?.indent !== indent) {
-      levels.push({ indent, next: levels.length > 0 ? 1 : nextNumber(above, indent) })
+      levels.push({ indent, next: levels.length > 0 ? 1 : nextNumber(above, indent, isItem) })
     }
     const level = levels.at(-1)!
     level.next = level.next > MAX_ITEM_NUMBER ? 1 : level.next
@@ -191,9 +199,10 @@ function addLinePrefix(
   above: readonly string[],
   below: readonly string[],
   literal: (index: number) => boolean,
-  parsedMarker: (index: number) => boolean
+  parsedMarker: (index: number) => boolean,
+  itemAbove: (line: number) => boolean
 ): { selected: string[]; moved: string[] } {
-  const number = numberer(above)
+  const number = numberer(above, itemAbove)
   const nest = nester()
   const selected = lines.map((line, index) => {
     if (literal(index)) {
@@ -327,7 +336,9 @@ export function linePrefixEdit(
   )
   const { selected, moved } = removing
     ? removeLinePrefix(block.lines, below, pattern, marked, !quote)
-    : addLinePrefix(command, block.lines, above, below, literal, parsedMarker)
+    : addLinePrefix(command, block.lines, above, below, literal, parsedMarker, (line) =>
+        items.has(line)
+      )
   const replaced = below.slice(0, moved.length).reduce((sum, line) => sum + line.length + 1, 0)
   return edit(
     block.start,

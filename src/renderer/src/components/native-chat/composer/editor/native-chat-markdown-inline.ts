@@ -296,7 +296,8 @@ export function wrapEdit(
   }
   const unwrapped = command === 'inlineCode' ? null : unwrapStyled(text, start, end, command, nodes)
   if (unwrapped) {
-    return unwrapped
+    // `**- item**` unwrapped would be a list item and hide its dash; such a style stays.
+    return shownText(applied(text, [unwrapped])) === shownText(text) ? unwrapped : unchanged
   }
   const toggles = styledRanges(text, start, end, command, nodes).map((range) =>
     wrapOne(text, range, command, nodes)

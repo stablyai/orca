@@ -61,11 +61,15 @@ const HEADING_CLOSER = /(?:^|[ \t]+)#+[ \t]*$/
 const TABLE_LABEL = 'Column'
 const LINK_TARGET = 'https://'
 
-/** A line's container markers, its heading level (0 for none) and its text without either. */
-function headingParts(line: string): { lead: string; level: number; body: string } {
+/** A line's container markers, its heading level (0 for none) and its text without either. Hashes
+ *  count only on a line the parser reads as a heading; elsewhere they are the line's text. */
+function headingParts(
+  line: string,
+  heading: boolean
+): { lead: string; level: number; body: string } {
   const lead = HEADING_LEAD.exec(line)![0]
   const rest = line.slice(lead.length)
-  const marker = HEADING_MARKER.exec(rest)
+  const marker = heading ? HEADING_MARKER.exec(rest) : null
   return marker
     ? {
         lead,
@@ -79,33 +83,41 @@ function headingParts(line: string): { lead: string; level: number; body: string
 function headingLines(text: string, start: number, end: number) {
   const block = lineBlock(text, start, end)
   const first = text.slice(0, block.start).split('\n').length - 1
-  const skip = unmarkableLines(markdownNodes(text))
+  const nodes = markdownNodes(text)
+  const skip = unmarkableLines(nodes)
+  const headings = new Set(
+    nodes.flatMap(({ type, position }) => (type === 'heading' ? [position!.start.line - 1] : []))
+  )
   // A blank line within a selection stays blank.
   const usable = new Set(
     block.lines.flatMap((line, index) =>
       skip.has(first + index) || (block.lines.length > 1 && line.trim() === '') ? [] : [index]
     )
   )
-  return { lines: block.lines, usable }
+  const parts = (index: number) => headingParts(block.lines[index], headings.has(first + index))
+  return { lines: block.lines, usable, parts }
 }
 
 /** Sets the heading level of each selected line; level 0 is a paragraph. Repeating a level removes it. */
 function headingEdit(text: string, start: number, end: number, level: number): MarkdownFormatEdit {
-  const { lines, usable } = headingLines(text, start, end)
+  const { lines, usable, parts } = headingLines(text, start, end)
+  const unchanged = edit(start, start, '', start, end)
   if (usable.size === 0) {
-    return edit(start, start, '', start, end)
+    return unchanged
   }
-  const remove =
-    level === 0 || [...usable].every((index) => headingParts(lines[index]).level === level)
-  return transformLines(text, start, end, () =>
+  const remove = level === 0 || [...usable].every((index) => parts(index).level === level)
+  const change = transformLines(text, start, end, () =>
     lines.map((line, index) => {
       if (!usable.has(index)) {
         return line
       }
-      const { lead, body } = headingParts(line)
+      const { lead, body } = parts(index)
       return `${lead}${remove ? '' : `${'#'.repeat(level)} `}${body}`
     })
   )
+  // Without its hashes, `# ---` would be a rule and hide the heading's text.
+  const next = text.slice(0, change.from) + change.insert + text.slice(change.to)
+  return shownText(next) === shownText(text) ? change : unchanged
 }
 
 function tableCommandEdit(
@@ -128,8 +140,8 @@ function blockPrefix(text: string, start: number): string {
 
 /** The heading level all the selected lines share, 0 for plain lines; null when they differ. */
 export function headingLevelAt(text: string, start: number, end: number): number | null {
-  const { lines, usable } = headingLines(text, start, end)
-  const levels = new Set([...usable].map((index) => headingParts(lines[index]).level))
+  const { usable, parts } = headingLines(text, start, end)
+  const levels = new Set([...usable].map((index) => parts(index).level))
   return levels.size === 1 ? [...levels][0] : null
 }
 
