@@ -1,11 +1,9 @@
 import { agentPromptObservationSignal } from './agent-prompt-signals'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
-import type {
-  RuntimeTerminalPromptDelivery,
-  RuntimeTerminalSend
-} from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { RuntimeTerminalSend } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
 import { OrcaRuntimeWithWriteTerminalAgentPrompt } from './terminal-agent-prompt'
+import type { AgentPromptSubmissionWritten } from './agent-prompt-submission-receipt'
 import {
   AgentPromptPermissionReturnedError,
   waitWhileAgentPromptBlocked
@@ -21,7 +19,7 @@ export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRunti
     generation: number,
     pastePayload: string,
     options: RuntimeAgentPromptWriteOptions
-  ): Promise<{ submits: number; bytesWritten: number; prompt?: RuntimeTerminalPromptDelivery }> {
+  ): Promise<AgentPromptSubmissionWritten> {
     const write = () =>
       super.writeTerminalAgentPrompt(handle, ptyId, generation, pastePayload, options)
     return this.refreshRestoredWait(handle, ptyId)?.then(write) ?? write()
@@ -40,15 +38,23 @@ export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRunti
         await this.waitWhileTerminalAgentPromptBlocked(handle, ptyId, generation, options)
       }
       try {
-        const delivery = await this.serializeAgentPromptSubmission(ptyId, generation, async () => {
-          this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
-          this.assertAgentPromptGeneration(ptyId, generation)
-          this.assertAgentPromptExpectedBinding(handle, options.expectedBinding)
-          return await this.writeTerminalAgentPrompt(handle, ptyId, generation, payload, {
-            ...options,
-            promptForSchedule: prompt
-          })
-        })
+        const written = await this.serializeAgentPromptSubmission(
+          ptyId,
+          generation,
+          async () => {
+            this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
+            this.assertAgentPromptGeneration(ptyId, generation)
+            this.assertAgentPromptExpectedBinding(handle, options.expectedBinding)
+            return await this.writeTerminalAgentPrompt(handle, ptyId, generation, payload, {
+              ...options,
+              promptForSchedule: prompt,
+              deferSubmissionVerify: true
+            })
+          },
+          { signal: agentPromptObservationSignal(options) }
+        )
+        // The read-only watch runs outside the queue, so it never holds a later prompt (#57417).
+        const delivery = await (written.verify?.() ?? written)
         return {
           handle,
           accepted: true,
