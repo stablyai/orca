@@ -3,12 +3,12 @@ import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // last ask and send it `--chat <id>`.
 import { isBotAgent, type Bot } from '../../../../shared/bot-types'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
-import { botHomeRoots, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { botHomeRoots } from '../../../../shared/bots/bot-home-of'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
 import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
+import { botChatRecordRow } from '../../../bots/bot-chat-record-row'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -20,7 +20,6 @@ import {
 import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
-  clearedInto,
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
@@ -33,12 +32,20 @@ import { refuseUndeliverableSessionRecipientWith } from './orchestration/messagi
 import { namedOrCallerBot } from './bots-caller-bot'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
+import {
+  agentPendingApproval,
+  type AgentPendingApproval
+} from '../../../../shared/agent-session/requests/prompts/agent-session-pending-approval'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   isBotBackgroundRun,
   type BotBackgroundRuns
 } from '../../../bots/bot-background-run-records'
 
+export { botChatRecordEmpty, botChatRecordRow } from '../../../bots/bot-chat-record-row'
+
+type PendingApprovalOf = (sessionId: string) => AgentPendingApproval | null
 const BOT_CHATS_METHOD = defineMethod({
   name: 'bots.chats',
   permission: 'workspace',
@@ -49,12 +56,13 @@ const BOT_CHATS_METHOD = defineMethod({
     const { bot, caller } = namedOrCallerBot(params, context)
     // With the agent named, the claim only marks which row is the asking chat, so a paired client's
     // counts; a teammate's client asks from none (they reach every chat, rule 1).
-    const asking = botShareScopeOf(context)
+    const shareScope = botShareScopeOf(context)
+    const asking = shareScope
       ? undefined
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
     return {
       bot: bot.name,
-      chats: await readBotChats(runtime, bot, asking ?? null, params.all ?? false)
+      chats: await readBotChats(runtime, bot, asking ?? null, params.all ?? false, !shareScope)
     }
   }
 })
@@ -146,16 +154,19 @@ export async function readBotChats(
   >,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
-  all = false
+  all = false,
+  includePendingApproval = false
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily.
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  const chatHost = includePendingApproval ? getStructuredAgentSessionHost() : null
   const rows = listBotChats(
     readAgentSessionRecordStore(),
     runtime.getOrchestrationDb(),
     bot,
     callerSessionId,
-    runtime.lookAround
+    runtime.lookAround,
+    (sessionId) => agentPendingApproval(chatHost?.publishedWork(sessionId)?.actionablePrompts)
   )
   return all ? rows : rows.filter((row) => !row.closed)
 }
@@ -241,48 +252,14 @@ export function botChatsSummary(
   }
 }
 
-/** No turn and no provider session: older chats with history predate `lastTurn` but have a session. */
-export function botChatRecordEmpty(record: AgentSessionConversationView): boolean {
-  return (
-    !record.lastTurn &&
-    record.providerHandleChain.length === 0 &&
-    !record.conversationName &&
-    !record.forkedFrom
-  )
-}
-
-/** A record's row as the bot's chat list shows it, listed by its lineage's root; null for a record
- *  that is not an Orca chat or was cleared into a successor. Whether it takes mail is the caller's. */
-export function botChatRecordRow(
-  record: AgentSessionConversationView,
-  rootOf: (id: string) => string,
-  /** Each Home's /clear root, by whose Home it is. */
-  homeRoots: ReadonlyMap<string, BotHomeOf>
-): Omit<BotChatRow, 'self' | 'closed'> | null {
-  if (!isOrcaSessionId(record.sessionId) || clearedInto(record) !== null) {
-    return null
-  }
-  const id = rootOf(record.sessionId)
-  const turn = record.lastTurn
-  const homeOf = homeRoots.get(id)
-  return {
-    id,
-    title: record.conversationName ?? null,
-    lastActivityAt: turn?.at ?? record.updatedAt,
-    lastAsked: turn?.prompt ?? null,
-    lastSaid: turn?.reply ?? null,
-    home: homeOf !== undefined,
-    ...(homeOf ? { homeOf } : {})
-  }
-}
-
 export function listBotChats(
   store: AgentSessionRecordReader | null,
   db: OrchestrationDb,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   /** Look around and Tidy-up run as conversations in the bot's home, but are never chats. */
-  backgroundRuns: BotBackgroundRuns
+  backgroundRuns: BotBackgroundRuns,
+  pendingApproval?: PendingApprovalOf
 ): BotChatRow[] {
   if (!store) {
     return []
@@ -292,7 +269,8 @@ export function listBotChats(
     store,
     bot,
     callerSessionId,
-    backgroundRuns
+    backgroundRuns,
+    pendingApproval
   )
 }
 
@@ -303,7 +281,9 @@ export function listBotChatsWith(
   store: AgentSessionRecordReader,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
-  backgroundRuns: BotBackgroundRuns
+  backgroundRuns: BotBackgroundRuns,
+  /** A live chat's oldest approval waiting on a person, by its current session id. */
+  pendingApproval?: PendingApprovalOf
 ): BotChatRow[] {
   // A /clear keeps the conversation's address at its root, so each lineage is listed once, by that.
   const root = createCanonicalOrcaSessionResolver(store)
@@ -328,12 +308,14 @@ export function listBotChatsWith(
       }
       // The delivery check itself, so a picker lists exactly the chats mail would reach.
       const refusal = refuseUndeliverableSessionRecipientWith(context, recipient, store)
+      const approval = refusal ? null : pendingApproval?.(record.sessionId)
       return [
         {
           ...row,
           self: row.id === self,
           closed: refusal !== null,
-          ...(refusal ? { reason: refusal.unreachable ?? 'unverifiable' } : {})
+          ...(refusal ? { reason: refusal.unreachable ?? 'unverifiable' } : {}),
+          ...(approval ? { pendingApproval: approval } : {})
         }
       ]
     })

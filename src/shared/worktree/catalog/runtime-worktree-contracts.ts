@@ -15,6 +15,7 @@ import type {
 import type { AgentChildWorkView } from '../../agent-status/child-work/agent-status-child-work-view'
 import type { AgentSubagentSnapshot } from '../../agent-status/contracts/agent-status-subagent-snapshot'
 import type { RuntimeTerminalInteractiveWait } from '../../terminal/runtime/runtime-terminal-contracts'
+import type { AgentPendingApproval } from '../../agent-session/requests/prompts/agent-session-pending-approval'
 import type { BaseRefSearchResult, Repo } from '../../repository/repo-types'
 import type { CreateWorktreeResult, RemoveWorktreeResult } from '../create-types'
 import type {
@@ -60,6 +61,8 @@ export type RuntimeWorktreeAgentRow = {
   mainAgent?: AgentMainAgentStatus
   /** Same as `terminal show`, only when requested: null is "looked, no wait"; absent is not evaluated (structured workers, old hosts). */
   agentWait?: RuntimeTerminalInteractiveWait | null
+  /** A chat agent's oldest approval waiting on a person; absent when none, for terminals, and from old hosts. */
+  pendingApproval?: AgentPendingApproval
   stateStartedAt: number
   updatedAt: number
   /** Native canonical views win over the CLI roster, including an explicit empty list. */

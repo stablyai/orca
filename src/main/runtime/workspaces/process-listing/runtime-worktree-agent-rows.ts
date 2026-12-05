@@ -23,6 +23,7 @@ import {
 } from './runtime-worktree-summary-paths'
 import type { RuntimeTerminalTitleEvidence } from './runtime-worktree-ps-activity'
 import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source'
+import type { AgentPendingApproval } from '../../../../shared/agent-session/requests/prompts/agent-session-pending-approval'
 import { structuredAgentSessionIdFromTabId } from '../../../../shared/agent-session/view/structured-agent-session-tab-id'
 import {
   formatOrcaSessionAddress,
@@ -35,13 +36,18 @@ type OrchestrationDisplay = {
   parentPaneKey?: string | null
 }
 
+function chatSessionId(source: RuntimeWorktreeAgentSource): string | null {
+  return source.structuredHost && source.tabId
+    ? structuredAgentSessionIdFromTabId(source.tabId)
+    : null
+}
+
 /** A terminal agent by its handle; a chat by its Orca session address. */
 function agentAddress(source: RuntimeWorktreeAgentSource): string | undefined {
   if (source.terminalHandle) {
     return source.terminalHandle
   }
-  const sessionId =
-    source.structuredHost && source.tabId ? structuredAgentSessionIdFromTabId(source.tabId) : null
+  const sessionId = chatSessionId(source)
   return sessionId && isOrcaSessionId(sessionId) ? formatOrcaSessionAddress(sessionId) : undefined
 }
 
@@ -89,6 +95,8 @@ export function attachRuntimeWorktreeAgentRows(args: {
   conversationName?: (source: RuntimeWorktreeAgentSource) => string | null
   /** The desktop window's Agents-list verdicts; null when no window has published them. */
   agentList?: AgentListPublication | null
+  /** A live chat's oldest approval waiting on a person, by session id. */
+  pendingApproval?: (sessionId: string) => AgentPendingApproval | null
 }): void {
   const { rowSources } = args
   const now = Date.now()
@@ -140,6 +148,12 @@ export function attachRuntimeWorktreeAgentRows(args: {
     }
     if (source.children !== undefined || source.subagents !== undefined) {
       row.subagentObservation = isAgentStatusFresh(row, now) ? 'live' : 'unverifiable'
+    }
+    // Only this host's chats: another host's published work is not readable here.
+    const sessionId = source.connectionId === null ? chatSessionId(source) : null
+    const pendingApproval = sessionId ? args.pendingApproval?.(sessionId) : null
+    if (pendingApproval) {
+      row.pendingApproval = pendingApproval
     }
     const activity = args.agentList && agentListVerdict(args.agentList, source)
     if (activity) {

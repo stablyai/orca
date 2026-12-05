@@ -4,6 +4,11 @@ import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { agentPendingApproval } from '../../../../shared/agent-session/requests/prompts/agent-session-pending-approval'
+import {
+  createCanonicalSessionResolver,
+  readAgentSessionRecordStore
+} from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { RuntimeChatWorkerEvents } from '../../orchestration/workers/turn-stops/chat-worker-runtime-events'
 
 import type { RuntimeWorktreePsResult } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
@@ -74,7 +79,10 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     const ptysById = this.ptysVisibleTo(viewer)
     const getSummary = worktreePsView(viewer, summaries, platformByRepoId)
     const session = this.store?.getWorkspaceSession?.()
-    const readStructuredSummary = getStructuredAgentSessionHost()?.readStatusSummary
+    const chatHost = getStructuredAgentSessionHost()
+    // A /clear keeps the tab's first session id while its successor runs.
+    const runningSession = createCanonicalSessionResolver(readAgentSessionRecordStore())
+    const readStructuredSummary = chatHost?.readStatusSummary
     const countedPtyIds = new Set<string>()
     const terminalTitleEvidenceByRow = applyRuntimeWorktreePsTerminalActivity({
       freshPtyLiveness,
@@ -120,7 +128,9 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       orchestrationByPaneKey: this.agentOrchestrationProjection.buildByPaneKey(),
       getSummary,
       conversationName: this.orchestrationSenderNames.agentRowNamer(),
-      agentList: this.readAgentListPublication()
+      agentList: this.readAgentListPublication(),
+      pendingApproval: (sessionId) =>
+        agentPendingApproval(chatHost?.publishedWork(runningSession(sessionId))?.actionablePrompts)
     })
 
     // Apply per-host pagination so hosts sorting last cannot disappear behind a global cap (#18104).
