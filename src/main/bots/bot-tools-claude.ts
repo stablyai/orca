@@ -19,6 +19,7 @@ import {
   resolveClaudeGlobalConfigFile,
   toClaudeTrustKey
 } from '../claude/configuration/claude-folder-trust-file'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 
 const style = process.platform === 'win32' ? 'win32' : 'posix'
 
@@ -30,7 +31,7 @@ function record(value: unknown): Record<string, unknown> {
 
 async function readJson(path: string): Promise<Record<string, unknown>> {
   try {
-    return record(JSON.parse(await readFile(path, 'utf8')))
+    return record(JSON.parse(withoutByteOrderMark(await readFile(path, 'utf8'))))
   } catch {
     return {}
   }

@@ -191,8 +191,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
             // Like a model listing: no scan while the sign-in method changes, and the files a
             // start writes for the method saved now.
             const auth = invocation.antigravityChatAuth
-            const { env } = launch
-            gate = await enterAcpListingAccount(launchSpec, env, auth, signal, check, accountHome)
+            gate = await enterAcpListingAccount(launch, signal, check, accountHome)
             const gated = gate.signal
             discardSessions = acpListingSessionDiscard(
               spec.agent,

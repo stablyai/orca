@@ -300,7 +300,7 @@ impl LinuxInotifyState {
         start: &Path,
         filter: &WatchFilter,
         stop: &AtomicBool,
-        initial_setup: bool,
+        _initial_setup: bool,
         include_dir_meta: bool,
         max_synthesized: usize,
         mut synthesized: Option<&mut Vec<WatcherEvent>>,
@@ -319,7 +319,7 @@ impl LinuxInotifyState {
                         }
                     }
                     Err(err) => {
-                        if idx == 0 || !is_vanished_io_err(&err) {
+                        if idx == 0 || err.raw_os_error() == Some(libc::ENOSPC) {
                             return Err(Self::format_watch_error(&err));
                         }
                     }
@@ -362,10 +362,9 @@ impl LinuxInotifyState {
                     }
                 }
                 Err(err) => {
-                    if is_root_dir
-                        || err.raw_os_error() == Some(libc::ENOSPC)
-                        || (initial_setup && !is_vanished_io_err(&err))
-                    {
+                    // Only root failures and ENOSPC (watch limit exhaustion) are fatal;
+                    // unreadable or vanished subfolders are skipped so the workspace stays watched.
+                    if is_root_dir || err.raw_os_error() == Some(libc::ENOSPC) {
                         return Err(Self::format_watch_error(&err));
                     }
                     continue;
@@ -374,7 +373,7 @@ impl LinuxInotifyState {
             let entries = match read_dir_nofollow(&dir, is_root_dir) {
                 Ok(list) => list,
                 Err(err) => {
-                    if is_root_dir || (initial_setup && !is_vanished_io_err(&err)) {
+                    if is_root_dir {
                         return Err(err.to_string());
                     }
                     continue;

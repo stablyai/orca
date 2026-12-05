@@ -1,11 +1,21 @@
 // Renderer-side cache oracle gate and lazy open-file scan check (kept leaf-only to avoid store/runtime cycles).
 
+import {
+  ownWorkspaceEntries,
+  ownWorkspaceKeys
+} from '@/lib/workspace/ownership/own-workspace-entries'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import type { AppState } from '@/store/types'
 import type { LayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
 import type { LayoutFrameStoreState } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
+import {
+  applyLayoutFrame,
+  EMPTY_WORKSPACE_LAYOUT_CACHE,
+  type WorkspaceLayoutCache
+} from '@/store/workspace-layout/workspace-layout-cache'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
   diffJsonValues,
   formatOracleMismatch,
@@ -52,7 +62,7 @@ export function verifyOpenFilesLazyScan(
 ): void {
   if (
     !isRendererLayoutCacheOracleEnabled() ||
-    Object.keys(state.unifiedTabsByWorktree).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+    ownWorkspaceKeys(state.unifiedTabsByWorktree).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
   ) {
     return
   }
@@ -70,7 +80,7 @@ export function verifyOpenFilesLazyScan(
   const shown = editorEntities(state.unifiedTabsByWorktree)
   const stillShown = editorEntities(built.unifiedTabsByWorktree)
   const eagerUnframed = new Set<string>()
-  for (const [key, tabs] of Object.entries(state.unifiedTabsByWorktree)) {
+  for (const [key, tabs] of ownWorkspaceEntries(state.unifiedTabsByWorktree)) {
     if (!keySet.has(key)) {
       for (const tab of tabs) {
         if (isEditorTabContentType(tab.contentType)) {
@@ -101,5 +111,39 @@ export function verifyOpenFilesLazyScan(
       `keys=[${keys.join(',')}]`,
       diffs
     )
+  }
+}
+
+/** Shadow pure-cache recompute oracle for `openWorkspaceLayoutFrameSync`; no-op unless oracle is enabled. */
+export function createRendererLayoutCacheOracle(): {
+  verify: (actual: WorkspaceLayoutCache, frame: WorkspaceLayoutChangeFrame) => void
+} {
+  let expected: WorkspaceLayoutCache | null = isRendererLayoutCacheOracleEnabled()
+    ? EMPTY_WORKSPACE_LAYOUT_CACHE
+    : null
+  return {
+    verify: (actual, frame) => {
+      if (!isRendererLayoutCacheOracleEnabled()) {
+        return
+      }
+      if (expected === null && frame.type === 'snapshot') {
+        expected = EMPTY_WORKSPACE_LAYOUT_CACHE
+      }
+      if (expected === null) {
+        return
+      }
+      expected = applyLayoutFrame(expected, frame)
+      if (Object.keys(actual).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES) {
+        return
+      }
+      const diffs = diffJsonValues('layoutCache', actual, expected)
+      if (diffs.length > 0) {
+        failRendererLayoutCacheOracle(
+          'renderer-layout-cache-parity',
+          `receive:${frame.type}`,
+          diffs
+        )
+      }
+    }
   }
 }

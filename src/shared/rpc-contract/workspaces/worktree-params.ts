@@ -107,6 +107,16 @@ export const WorktreeRemove = lazyZodSchema(() =>
     deleteBranch: OptionalBoolean,
     hostId: OptionalExecutionHostId,
     force: OptionalBoolean,
+    guardChildWorkers: z.literal(true).optional(),
+    // A client may supply an already resolved caller location only to refuse removing it.
+    removalCaller: z
+      .object({
+        kind: z.enum(['terminal', 'session']),
+        address: z.string().min(1),
+        worktreeId: z.string().min(1),
+        executionHostId: OptionalExecutionHostId
+      })
+      .optional(),
     // Desktop force also means ordinary confirmed delete; PTY-stop waivers need their own field (#11960).
     allowUnverifiedPtyStop: OptionalBoolean,
     runHooks: OptionalBoolean,

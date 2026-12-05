@@ -7,6 +7,7 @@ import {
   runWorkspaceLifecycleCommand,
   workspaceLifecycleKey
 } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
+import { worktreeRemovalTargetFromKnownCheckout } from '../../runtime/workspaces/removal/runtime-worktree-removal-target'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
@@ -123,13 +124,20 @@ export async function deleteCheckedWorkspace(args: {
     if (readAutomationIndex().recurringTargetWorktreeIds.has(worktreeId)) {
       throw new WorkspaceCleanupHold('bot-workspace-shared')
     }
+    const resolvedTarget = worktreeRemovalTargetFromKnownCheckout(
+      store,
+      { id: worktreeId, repoId, path },
+      { kind: 'resolved', repo: workspace.repo, ownerCount: workspace.repoOwnerCount ?? 1 },
+      hostId
+    )
     if (recheck.action === 'archive') {
-      const archived = await runtime.archiveManagedWorktree(selector, { hostId })
+      const archived = await runtime.archiveManagedWorktree(selector, { hostId, resolvedTarget })
       return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
     }
     // Never forced: Git's own dirty-checkout refusal stays the last guard.
     const result = await runtime.removeManagedWorktree(selector, {
       hostId,
+      resolvedTarget,
       waitForBackgroundRemoval: true
     })
     if (result.replacementCheckoutAtPath) {

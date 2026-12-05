@@ -2,6 +2,12 @@ import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import type { ProviderRelayAckFlags } from './relayed-provider-cut-keys'
 import { ProviderRelayAckBatch } from './provider-relay-ack-batch'
+import { ProviderRelayCompletion } from './provider-relay-completion'
+import {
+  captureProviderRelayInventory,
+  retainProviderRelay,
+  settleProviderRelay
+} from './provider-relay-ownership'
 import type { ToolRelayFrontKept } from '../daemon/protocol/daemon-tool-relay-front-protocol'
 import type {
   ProviderRelayAckWantedEvent,
@@ -60,17 +66,27 @@ export class ProviderRelayChannel {
   private lastDaemonPid: number | null = null
 
   private readonly acks: ProviderRelayAckBatch
+  private readonly completion: ProviderRelayCompletion
 
   constructor(readonly client: DaemonClient) {
     this.acks = new ProviderRelayAckBatch(client)
+    this.completion = new ProviderRelayCompletion(client, (id) => this.list(undefined, [id]))
   }
 
   get bound(): boolean {
     return this.sinks.size > 0
   }
 
+  isBound(relayId: string): boolean {
+    return this.sinks.has(relayId)
+  }
+
   get daemonPid(): number | null {
     return this.rememberDaemon()
+  }
+
+  get daemonInstance(): string | null {
+    return this.client.getDaemonIdentity()?.launchNonce ?? null
   }
 
   private rememberDaemon(): number | null {
@@ -83,8 +99,13 @@ export class ProviderRelayChannel {
 
   bind(relayId: string, sink: ProviderRelaySink): () => void {
     this.rememberDaemon()
+    const instance = this.client.getDaemonIdentity()?.launchNonce
+    if (instance) {
+      retainProviderRelay(instance, relayId)
+    }
     this.listen()
     this.sinks.get(relayId)?.unbound()
+    this.completion.forget(relayId)
     this.partial.delete(relayId)
     this.sinks.set(relayId, sink)
     return () => {
@@ -104,6 +125,7 @@ export class ProviderRelayChannel {
     if (this.sinks.size === 0) {
       this.stopListening()
     }
+    this.completion.released(relayId)
   }
 
   spawn(
@@ -115,18 +137,20 @@ export class ProviderRelayChannel {
     /** The agent's tool grants, for a daemon start whose front its tools were given. */
     toolGrants?: ToolRelayFrontKept
   ): Promise<ProviderRelaySpawnResult> {
-    return this.client.request(
-      'relaySpawn',
-      {
-        spec,
-        chatKey,
-        agent,
-        policy,
-        ...(keep ? { keep } : {}),
-        ...(toolGrants ? { toolGrants } : {})
-      },
-      RELAY_SPAWN_TIMEOUT_MS
-    )
+    return spec.spawnFence && spec.spawnFence.instance !== this.daemonInstance
+      ? Promise.resolve({ refused: 'unavailable' })
+      : this.client.request(
+          'relaySpawn',
+          {
+            spec,
+            chatKey,
+            agent,
+            policy,
+            ...(keep ? { keep } : {}),
+            ...(toolGrants ? { toolGrants } : {})
+          },
+          RELAY_SPAWN_TIMEOUT_MS
+        )
   }
 
   attach(
@@ -137,10 +161,16 @@ export class ProviderRelayChannel {
     kept = false
   ): Promise<ProviderRelayAttachResult> {
     this.partial.delete(relayId)
-    return this.client.request(
-      'relayAttach',
-      kept ? { relayId, fromSeq, policy, kept } : { relayId, fromSeq, policy },
-      RELAY_REQUEST_TIMEOUT_MS
+    const sink = this.sinks.get(relayId)
+    return this.completion.attach(
+      relayId,
+      () => sink !== undefined && this.sinks.get(relayId) === sink,
+      () =>
+        this.client.request(
+          'relayAttach',
+          kept ? { relayId, fromSeq, policy, kept } : { relayId, fromSeq, policy },
+          RELAY_REQUEST_TIMEOUT_MS
+        )
     )
   }
 
@@ -175,10 +205,8 @@ export class ProviderRelayChannel {
     flags: ProviderRelayAckFlags = {},
     signal?: AbortSignal
   ): Promise<unknown> {
-    return this.acks.ack(
-      { relayId, seq, ...(keepFrom === undefined ? {} : { keepFrom }), ...flags },
-      signal
-    )
+    const payload = { relayId, seq, ...(keepFrom === undefined ? {} : { keepFrom }), ...flags }
+    return this.completion.ack(relayId, () => this.acks.ack(payload, signal))
   }
 
   /** Runs `run` on this connection's shared ack tick; the returned function takes it back. */
@@ -186,12 +214,21 @@ export class ProviderRelayChannel {
     return this.acks.schedule(run)
   }
 
-  close(relayId: string, grace?: 'brief'): Promise<unknown> {
-    return this.client.request(
+  async close(relayId: string, grace?: 'brief'): Promise<unknown> {
+    const instance = this.client.getDaemonIdentity()?.launchNonce
+    const reply = await this.client.request(
       'relayClose',
       grace ? { relayId, grace } : { relayId },
       RELAY_SPAWN_TIMEOUT_MS
     )
+    if (
+      instance &&
+      jsonProperty(reply, 'closed') === true &&
+      this.client.getDaemonIdentity()?.launchNonce === instance
+    ) {
+      settleProviderRelay(instance, relayId)
+    }
+    return reply
   }
 
   /** Older relay daemons ignore `policy`; the agent then simply keeps running until it ends. */
@@ -204,11 +241,25 @@ export class ProviderRelayChannel {
   }
 
   /** `relayIds` asks for those relays alone; a daemon from before the filter lists all of them. */
-  list(
+  async list(
     timeoutMs = RELAY_REQUEST_TIMEOUT_MS,
     relayIds?: readonly string[]
   ): Promise<ProviderRelayListResult> {
-    return this.client.request('relayList', relayIds ? { relayIds } : undefined, timeoutMs)
+    const instance = this.client.getDaemonIdentity()?.launchNonce
+    const settle = !relayIds && instance ? captureProviderRelayInventory(instance) : null
+    const reply = await this.client.request<ProviderRelayListResult>(
+      'relayList',
+      relayIds ? { relayIds } : undefined,
+      timeoutMs
+    )
+    if (
+      settle &&
+      reply.daemonInstance === instance &&
+      this.client.getDaemonIdentity()?.launchNonce === instance
+    ) {
+      settle(new Set(reply.relays.map(({ relayId }) => relayId)))
+    }
+    return reply
   }
 
   /** Those chats' relays alone; a daemon from before the filter lists all of them. */
@@ -229,6 +280,7 @@ export class ProviderRelayChannel {
       }
     })
     this.stopDisconnects = this.client.onConnectionClosed((explicit) => {
+      this.completion.disconnect()
       this.partial.clear()
       for (const sink of this.sinks.values()) {
         sink.disconnected(explicit)
@@ -245,6 +297,9 @@ export class ProviderRelayChannel {
 
   private route(event: ChannelEvent): void {
     const sink = this.sinks.get(event.sessionId)
+    if (sink && event.event === 'relayExit') {
+      this.completion.exit(event.sessionId)
+    }
     if (!sink || sink.paused?.()) {
       return
     }
@@ -286,10 +341,7 @@ export function providerRelayChannelBound(client: DaemonClient): boolean {
 }
 
 export function providerRelayChannel(client: DaemonClient): ProviderRelayChannel {
-  let channel = channels.get(client)
-  if (!channel) {
-    channel = new ProviderRelayChannel(client)
-    channels.set(client, channel)
-  }
+  const channel = channels.get(client) ?? new ProviderRelayChannel(client)
+  channels.set(client, channel)
   return channel
 }

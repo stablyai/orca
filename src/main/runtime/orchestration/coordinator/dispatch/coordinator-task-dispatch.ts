@@ -1,6 +1,14 @@
+import {
+  admitWorkspaceWorker,
+  executionHostOfScope
+} from '../../../workspaces/lifecycle/workspace-worker-lifecycle'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TaskRow } from '../../db/orchestration-records'
 import { buildDispatchPreamble } from '../../workers/launch/worker-dispatch-preamble'
+import {
+  buildWindowsDispatchBriefPointerForTarget,
+  shouldUseWindowsDispatchBriefPointer
+} from '../../workers/launch/dispatch-brief-delivery'
 import { sendAgentTurn } from '../../turn-delivery/send-agent-turn'
 import type { CoordinatorRuntime, WorktreeDrift } from '../coordinator-runtime-contract'
 import {
@@ -56,7 +64,7 @@ export async function listAvailableWorkerTerminals(
 
 export async function dispatchTaskToWorker(params: {
   db: OrchestrationDb
-  runtime: CoordinatorRuntime
+  runtime: CoordinatorRuntime & { getTerminalWorktreeIdForHandle?(handle: string): string | null }
   task: TaskRow
   targetHandle: string
   baseDrift: WorktreeDrift
@@ -66,6 +74,8 @@ export async function dispatchTaskToWorker(params: {
   // Return circuit breaks to the coordinator that owns the failed-task list.
   onCircuitBroken: (taskId: string) => void
   nestedWorkerMaxDepth: number
+  /** Whose the coordinator Run is, as stamped when it started; its Dispatches carry it. */
+  starter: string | null
 }): Promise<TaskDispatchResult> {
   const { db, runtime, task, targetHandle, baseDrift, onLog } = params
   // Refuse stale bases before creating dispatch context so recoverable drift cannot consume circuit-breaker budget.
@@ -85,16 +95,25 @@ export async function dispatchTaskToWorker(params: {
     return 'stale-base-refused'
   }
 
-  const dispatch = db.createDispatchContext({
-    taskId: task.id,
-    assigneeHandle: targetHandle,
-    ...assigneeAuthority(runtime, targetHandle),
-    // This authenticated host-local loop is a system root, independent of CLI callers.
-    creator: { kind: 'system' },
-    maxDepth: params.nestedWorkerMaxDepth
-  })
+  const locate = () => {
+    const id = runtime.getTerminalWorktreeIdForHandle?.(targetHandle)
+    const scope = runtime.getOrchestrationDispatchAuthority?.(targetHandle)?.hostScope
+    return id ? { id, hostId: executionHostOfScope(scope) } : null
+  }
+  const dispatch = await admitWorkspaceWorker(runtime, locate, () =>
+    db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: targetHandle,
+      ...assigneeAuthority(runtime, targetHandle),
+      // This authenticated host-local loop is a system root, independent of CLI callers.
+      creator: { kind: 'system', ...(params.starter ? { starter: params.starter } : {}) },
+      maxDepth: params.nestedWorkerMaxDepth
+    })
+  )
 
   // Dev workers need orca-dev to reach the dev socket.
+  const devMode = process.env.ORCA_USER_DATA_PATH?.includes('orca-dev')
+  const cliTarget = runtime.getTerminalOrchestrationCliTarget?.(targetHandle)
   const preamble = buildDispatchPreamble({
     taskId: task.id,
     dispatchId: dispatch.id,
@@ -102,8 +121,8 @@ export async function dispatchTaskToWorker(params: {
     taskSpec: strippedSpec,
     coordinatorHandle: params.coordinatorHandle,
     workerHandle: targetHandle,
-    devMode: process.env.ORCA_USER_DATA_PATH?.includes('orca-dev'),
-    ...runtime.getTerminalOrchestrationCliTarget?.(targetHandle),
+    devMode,
+    ...cliTarget,
     ...(baseDrift ? { baseDrift } : {})
   })
 
@@ -114,12 +133,38 @@ export async function dispatchTaskToWorker(params: {
     gateContext = `\n\n--- DECISION GATE RESOLVED ---\nQuestion: ${latest.question}\nResolution: ${latest.resolution}\n\n---\n`
   }
 
+  const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
+    runsOnNativeWindows: cliTarget?.runsOnNativeWindows
+  })
+  if (usesBriefPointer) {
+    db.recordDispatchBriefContext(dispatch.id, {
+      ...(strippedSpec !== task.spec ? { taskSpecOverride: strippedSpec } : {}),
+      ...(baseDrift ? { baseDrift } : {}),
+      ...(gateContext ? { gateContext } : {}),
+      ...(cliTarget?.runsInAntigravity !== undefined
+        ? { runsInAntigravity: cliTarget.runsInAntigravity }
+        : {}),
+      coordinatorHandle: params.coordinatorHandle
+    })
+  }
+
   try {
     await sendAgentTurn({
       kind: 'terminal',
       runtime,
       handle: targetHandle,
-      turn: { purpose: 'dispatch-preamble', body: preamble + gateContext, operationId: dispatch.id }
+      turn: usesBriefPointer
+        ? {
+            purpose: 'dispatch-brief-pointer',
+            body: buildWindowsDispatchBriefPointerForTarget(
+              dispatch.id,
+              cliTarget,
+              devMode,
+              runtime
+            ),
+            operationId: dispatch.id
+          }
+        : { purpose: 'dispatch-preamble', body: preamble + gateContext, operationId: dispatch.id }
     })
   } catch (err) {
     // Enter may already have landed; an unobserved turn must not requeue the preamble or revoke worker_done authority (#16095).
