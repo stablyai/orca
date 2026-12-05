@@ -137,26 +137,6 @@
   border-color: transparent;
 }
 
-@media (prefers-contrast: more) {
-  .pane-card[data-active-pane],
-  .terminal-pane-root:not([data-pane-zoomed]) .pane[data-active-pane] {
-    border-color: color-mix(in srgb, var(--foreground) 65%, transparent);
-  }
-
-  [data-unfocused-split-group]
-    :is(.pane-card, .terminal-pane-root:not([data-pane-zoomed]) .pane)[data-active-pane] {
-    border-color: var(--orca-pane-title-border);
-  }
-
-  [data-hide-single-pane-border]
-    :is(
-      .pane-card,
-      .terminal-pane-root:not([data-pane-zoomed]):not(.has-multiple-panes) .pane
-    )[data-active-pane] {
-    border-color: transparent;
-  }
-}
-
 /* Forced colors collapse border tints to one color, so distinguish the focused pane card with Highlight. */
 @media (forced-colors: active) {
   .pane-card[data-active-pane],
