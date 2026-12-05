@@ -112,7 +112,9 @@ function controller({ queued, long, pause }: Scene) {
       hold: 'queue-paused' as const,
       text
     })),
-    pause: pause ? { reason: pause } : null
+    pause: pause ? { reason: pause } : null,
+    // The queue can be sent together; the tray offers it unless a usage limit still holds.
+    sendAll: { block: undefined, send: async () => true }
   }
 }
 

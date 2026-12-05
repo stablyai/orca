@@ -15,11 +15,26 @@ const RESET = NOW + 60 * 60_000
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => rig?.dispose())
 
+/** Handed to the agent, proving the replacement start a send after a usage limit begins. */
+async function handedOver(
+  current: QueuedMessageTestRig,
+  read: () => Promise<{ handedOverAt?: number } | undefined>
+): Promise<void> {
+  await eventually(async () => {
+    if (current.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+      await current.proveStart()
+    }
+    expect((await read())?.handedOverAt).toBeDefined()
+  })
+}
+
 async function limitedChatWithQueuedMail() {
   let clock = NOW
   let witness = 'account-a'
+  // The next send after a usage limit replaces the idle agent, so its start must be provable.
   rig = await createQueuedMessageTestRig({
     now: () => clock,
+    restartable: true,
     usageLimitAutoContinue: {
       isEnabled: () => false,
       isWorkspaceAsleep: () => false,
@@ -70,7 +85,7 @@ it('keeps a usage-limited queue held on Resume until the limit resets', async ()
     value: { resumed: false }
   })
   expect(await current.resume()).toMatchObject({ ok: true, value: { resumed: true } })
-  await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+  await handedOver(current, () => current.handoff(card))
 })
 
 it('leaves the usage-limit pause to a send on its way, and keeps it when that send is refused', async () => {
@@ -78,15 +93,13 @@ it('leaves the usage-limit pause to a send on its way, and keeps it when that se
   setClock(RESET + 1)
   const direct = current.send('try again now')
   await direct.result
-  await eventually(async () =>
-    expect((await current.submission(direct.id))?.handedOverAt).toBeDefined()
-  )
+  await handedOver(current, () => current.submission(direct.id))
   expect(await current.resume()).toMatchObject({ ok: true, value: { resumed: false } })
   await current.settleRejected(direct.id, 'usage limit reached')
   await eventually(async () => expect(await current.queuePause()).toEqual({ reason: 'failed' }))
   expect(await current.handoff(card)).toBeUndefined()
   expect(await current.resume()).toMatchObject({ ok: true, value: { resumed: true } })
-  await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+  await handedOver(current, () => current.handoff(card))
 })
 
 it("refuses when the chat's account moves during Resume's last pause read", async () => {
@@ -111,7 +124,7 @@ it("refuses when the chat's account moves during Resume's last pause read", asyn
   expect(await current.handoff(card)).toBeUndefined()
   // A new Resume attributes the moved account and decides again.
   expect(await current.resume()).toMatchObject({ ok: true, value: { resumed: true } })
-  await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+  await handedOver(current, () => current.handoff(card))
 })
 
 it('refuses when the account moves while the Resume waits in the writer lane', async () => {
@@ -130,5 +143,5 @@ it('refuses when the account moves while the Resume waits in the writer lane', a
   expect(await current.queuePause()).toEqual({ reason: 'failed' })
   expect(await current.handoff(card)).toBeUndefined()
   expect(await current.resume()).toMatchObject({ ok: true, value: { resumed: true } })
-  await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+  await handedOver(current, () => current.handoff(card))
 })
