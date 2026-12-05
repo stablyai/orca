@@ -23,7 +23,7 @@ export function replayOnlyRecipientCheck(params: unknown): RuntimeRequestSelecti
   }
 }
 
-function advertisesReplayOnly(status: unknown): boolean {
+export function advertisesReplayOnly(status: unknown): boolean {
   if (typeof status !== 'object' || status === null || !('capabilities' in status)) {
     return false
   }
