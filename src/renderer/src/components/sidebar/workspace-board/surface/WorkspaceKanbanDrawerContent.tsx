@@ -14,6 +14,7 @@ import { useWorkspaceKanbanOutsideDismiss } from './use-workspace-kanban-outside
 import { useWorkspaceBoardTaskStatusSync } from '../projection/use-workspace-board-task-status-sync'
 import { useWorkspaceKanbanStatusActions } from './use-workspace-kanban-status-actions'
 import { useWorkspaceKanbanWorktreeActions } from './use-workspace-kanban-worktree-actions'
+import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
@@ -38,8 +39,15 @@ export default function WorkspaceKanbanDrawerContent({
   onOpenChange,
   onMenuOpenChange
 }: WorkspaceKanbanDrawerProps): React.JSX.Element {
-  const allWorktrees = useAllWorktrees()
+  const repoWorktrees = useAllWorktrees()
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
+  const allWorktrees = useMemo(
+    () => [
+      ...repoWorktrees,
+      ...folderWorkspaces.map((folder) => getFolderWorkspaceWorktree(folder))
+    ],
+    [repoWorktrees, folderWorkspaces]
+  )
   const repoMap = useRepoMap()
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeWorkspaceExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
@@ -63,8 +71,8 @@ export default function WorkspaceKanbanDrawerContent({
   const areaSelectionOverlayRef = useRef<HTMLDivElement>(null)
   const { createWorktreeForStatus } = useWorkspaceKanbanCreateWorktree()
   const manualOrderCatalog = useMemo(
-    () => buildWorktreeManualOrderCatalog({ worktrees: allWorktrees, folderWorkspaces }),
-    [allWorktrees, folderWorkspaces]
+    () => buildWorktreeManualOrderCatalog({ worktrees: repoWorktrees, folderWorkspaces }),
+    [repoWorktrees, folderWorkspaces]
   )
   const {
     activeWorktreeIdentity,
