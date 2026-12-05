@@ -1,3 +1,4 @@
+import { AGENTS_SHORTCUT_ACTION_IDS, agentsAwareTargetYields } from './agents-shortcut-handlers'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -6,10 +7,7 @@ import { getSelectedTextForFileSearch } from '../../lib/files/search/file-search
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
-import {
-  findPluginCommandForKeybinding,
-  globalShortcutTargetYields
-} from '@/lib/plugins/commands/plugin-command-keybindings'
+import { findPluginCommandForKeybinding } from '@/lib/plugins/commands/plugin-command-keybindings'
 import { shouldMinimizeFloatingWorkspacePanelOnCloseShortcut } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { selectedExplorerFolderIncludeGlob } from '../../components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
@@ -193,7 +191,7 @@ export function useGlobalKeybindings(args: {
 
       const matchOptions = { context, terminalShortcutPolicy }
       const targetYields = (actionId?: KeybindingActionId): boolean =>
-        globalShortcutTargetYields(
+        agentsAwareTargetYields(
           input,
           shortcutPlatform,
           keybindings,
@@ -240,7 +238,8 @@ export function useGlobalKeybindings(args: {
       ) {
         return
       }
-      for (const actionId of PLUGIN_COMMAND_ALIAS_ACTION_IDS) {
+      // Why: Agents actions run first; the focused Agents panel claims their chords in agentsAwareTargetYields.
+      for (const actionId of [...AGENTS_SHORTCUT_ACTION_IDS, ...PLUGIN_COMMAND_ALIAS_ACTION_IDS]) {
         if (matchAppShortcut(actionId) && handlers.get(actionId)?.()) {
           return
         }
