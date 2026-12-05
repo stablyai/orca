@@ -25438,6 +25438,11 @@
         "sentNotesStillListed": "Notes sent, but they're still in the list.",
         "removeSentNotes": "Remove"
       }
+    },
+    "dashboard": {
+      "agentRowRename": {
+        "label": "Rename session"
+      }
     }
   },
   "dashboardPopout": {

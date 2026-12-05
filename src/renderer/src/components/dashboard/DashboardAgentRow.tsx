@@ -40,6 +40,7 @@ import { agentToolDisplayName } from '../../../../shared/agent-status/presentati
 import type { DashboardAgentRow as DashboardAgentRowData } from './rows/dashboard-agent-row'
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationName } from './rows/use-agent-row-conversation-name'
+import { useAgentRowRename } from './rows/use-agent-row-rename'
 import { lastEnteredDoneAt } from './rows/agent-finished-timestamp'
 import { agentChildRowMessageLine } from '@/components/agent/status/agent-child-row-text'
 import { translate } from '@/i18n/i18n'
@@ -163,6 +164,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const doneAt = lastEnteredDoneAt(agent)
   const conversationName = useAgentRowConversationName(agent)
   const prompt = conversationName ?? getAgentRowPrimaryText(agent.entry)
+  const rename = useAgentRowRename(agent, prompt, sendTargetStatus !== undefined)
   // Why: prompt is '' when unknown, so fall back to the state label to keep the row labeled.
   const displayLabel =
     prompt ||
@@ -239,7 +241,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const titleParts = sendTargetDisabledReason ? [sendTargetDisabledReason, ...tsParts] : tsParts
 
   // Why: interpolate-size:allow-keywords is the only way to animate height to/from auto without measuring in JS; falls back to an instant swap where unsupported.
-  const label = (
+  const label = rename.field ?? (
     <span
       className={cn(
         'block min-w-0 flex-1 overflow-hidden text-[11px] leading-snug',
@@ -271,6 +273,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
       onClickCapture={sendTargetRow.onClickCapture}
       onMouseDown={sendTargetRow.onMouseDown}
       onClick={handleActivate}
+      onDoubleClick={rename.open}
       className={cn(
         // Why: named group scopes the X-reveal to this row, not every row in the card.
         'agent-disclosure-row group/agent-row relative -ml-2 flex flex-col py-1',
