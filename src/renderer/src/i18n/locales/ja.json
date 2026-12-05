@@ -237,6 +237,10 @@
         "fontKeywordTypography": "タイポグラフィ",
         "resetKeyword": "リセット"
       },
+      "expandChildAgents": {
+        "title": "子 Agent を既定で展開",
+        "description": "「+N」の件数表示に代えて、子 Agent を起動元の Agent の下に展開します。行ごとに折りたためます。"
+      },
       "editorTheme": {
         "light": "エディターのライトテーマ",
         "lightDescription": "アプリがライトテーマのときのコードエディター、差分、ノートブックの色。",

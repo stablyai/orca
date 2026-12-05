@@ -617,6 +617,10 @@
         "fontKeywordTypeface": "police de caractères",
         "fontKeywordTypography": "typographie"
       },
+      "expandChildAgents": {
+        "title": "Déplier les agents enfants par défaut",
+        "description": "Affiche les agents enfants sous l’agent qui les a lancés à la place du compteur +N. Chaque ligne peut être repliée individuellement."
+      },
       "editorTheme": {
         "light": "Thème clair de l’éditeur",
         "lightDescription": "Couleurs de l’éditeur de code, des comparaisons et des notebooks lorsque l’application est claire.",

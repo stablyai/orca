@@ -965,6 +965,10 @@
         "terminalControlledHint": "Terminal arayüzü tarafından belirlenir.",
         "terminalControlledTooltip": "Terminal arayüzünüzle eşleşiyor. Değiştirmek için Terminal arayüzüyle eşleştir seçeneğini kapatın."
       },
+      "expandChildAgents": {
+        "title": "Alt ajanları varsayılan olarak genişlet",
+        "description": "Alt ajanları +N sayacı yerine onları başlatan ajanın altında gösterir. Her satırı ayrı ayrı daraltabilirsiniz."
+      },
       "editorTheme": {
         "light": "Açık düzenleyici teması",
         "lightDescription": "Uygulama açık temadayken kod düzenleyicinin, fark görünümünün ve not defterlerinin renkleri.",

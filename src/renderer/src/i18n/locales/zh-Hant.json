@@ -937,6 +937,10 @@
         "terminalControlledHint": "由終端機介面設定。",
         "terminalControlledTooltip": "目前與終端機介面一致。若要變更此項，請關閉「與終端機介面一致」。"
       },
+      "expandChildAgents": {
+        "title": "預設展開子代理程式",
+        "description": "在啟動子代理程式的代理程式下方展開子代理程式，取代 +N 計數。你仍可逐列收合。"
+      },
       "editorTheme": {
         "light": "淺色編輯器主題",
         "lightDescription": "應用程式使用淺色主題時的程式碼編輯器、差異檢視和筆記本顏色。",

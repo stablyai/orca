@@ -965,6 +965,10 @@
         "terminalControlledTooltip": "An die Terminal-Oberfläche angepasst. Zum Ändern „An Terminal-Oberfläche anpassen“ deaktivieren.",
         "resetKeyword": "zurücksetzen"
       },
+      "expandChildAgents": {
+        "title": "Untergeordnete Agenten standardmäßig ausklappen",
+        "description": "Statt der Anzahl +N die untergeordneten Agenten unter dem Agenten anzeigen, der sie gestartet hat. Jede Zeile lässt sich einzeln einklappen."
+      },
       "editorTheme": {
         "light": "Helles Editor-Design",
         "lightDescription": "Farben für Code-Editor, Diff und Notebooks bei hellem App-Design.",

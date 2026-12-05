@@ -1055,6 +1055,10 @@
         "terminalControlledHint": "Set by terminal interface.",
         "terminalControlledTooltip": "Matching your terminal interface. Turn off Match terminal interface to change this."
       },
+      "expandChildAgents": {
+        "title": "Expand child agents by default",
+        "description": "Show child agents under the agent that started them instead of a +N count. You can still collapse each row."
+      },
       "editorTheme": {
         "light": "Light editor theme",
         "lightDescription": "Code editor, diff and notebook colors while the app is light.",
