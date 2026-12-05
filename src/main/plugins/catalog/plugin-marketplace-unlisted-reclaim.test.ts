@@ -1,0 +1,144 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
+import type { PluginMarketplaceGitSource } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { marketplaceSourceId, PluginMarketplaceStore } from './plugin-marketplace-store'
+import { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
+import {
+  reclaimUnlistedCatalogs,
+  UnlistedCatalogReclaimer
+} from './plugin-marketplace-unlisted-reclaim'
+
+const catalog = (name: string): PluginMarketplaceGitSource => ({
+  kind: 'git',
+  url: `https://example.invalid/acme/${name}.git`,
+  ref: 'main'
+})
+const ALPHA_SOURCE = catalog('alpha')
+const ALPHA = marketplaceSourceId(ALPHA_SOURCE)
+const BETA = marketplaceSourceId(catalog('beta'))
+const roots: string[] = []
+
+afterEach(async () => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+})
+
+/** Team catalogs with snapshots on disk that the loaded policy no longer lists. */
+async function fixture(names: string[]) {
+  const root = await mkdtemp(join(tmpdir(), 'orca-unlisted-reclaim-'))
+  roots.push(root)
+  const store = new PluginMarketplaceStore(root)
+  for (const name of names) {
+    const source = catalog(name)
+    await store.writeSnapshot({
+      source: { id: marketplaceSourceId(source), source, addedAt: 1 },
+      marketplaceCommit: 'c'.repeat(40),
+      marketplace: { name, owner: 'acme', plugins: [] }
+    })
+  }
+  let capabilities: OrcaCloudCapabilities | undefined = {
+    flags: {},
+    refreshedAt: 1,
+    teamPolicy: { orgIds: ['org_test'], internalCatalogs: [] }
+  }
+  const policy = new PluginMarketplaceTeamPolicy(() => capabilities)
+  const authorize = (source: PluginMarketplaceGitSource): void => {
+    capabilities = {
+      flags: {},
+      refreshedAt: 1,
+      teamPolicy: { orgIds: ['org_test'], internalCatalogs: [source] }
+    }
+  }
+  const unloadPolicy = (): void => {
+    capabilities = undefined
+  }
+  const refreshSettled = vi.fn(async (_sourceId: string) => undefined)
+  const clear = vi.spyOn(store, 'clearSnapshot')
+  const snapshots = async () => (await store.snapshotSourceIds()).sort()
+  return { store, policy, authorize, unloadPolicy, refreshSettled, clear, snapshots }
+}
+
+it('reclaims a dropped team catalog after its in-flight refresh, but not a registered one', async () => {
+  const f = await fixture(['alpha', 'beta'])
+  await f.store.addSource(catalog('beta'))
+
+  expect(await reclaimUnlistedCatalogs(f.store, f.policy, f.refreshSettled)).toEqual({
+    reclaimed: 1,
+    failed: 0
+  })
+  expect(f.refreshSettled).toHaveBeenCalledWith(ALPHA)
+  expect(f.refreshSettled.mock.invocationCallOrder[0]).toBeLessThan(
+    f.clear.mock.invocationCallOrder[0]
+  )
+  expect(await f.snapshots()).toEqual([BETA])
+})
+
+it('reclaims nothing without a loaded team policy', async () => {
+  const f = await fixture(['alpha'])
+  f.unloadPolicy()
+
+  expect(await reclaimUnlistedCatalogs(f.store, f.policy, f.refreshSettled)).toEqual({
+    reclaimed: 0,
+    failed: 0
+  })
+  expect(await f.snapshots()).toEqual([ALPHA])
+})
+
+it('keeps reclaiming other catalogs after one removal fails', async () => {
+  const f = await fixture(['alpha', 'beta'])
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const realClear = PluginMarketplaceStore.prototype.clearSnapshot.bind(f.store)
+  f.clear.mockImplementation((sourceId) =>
+    sourceId === ALPHA ? Promise.reject(new Error('file busy')) : realClear(sourceId)
+  )
+
+  expect(await reclaimUnlistedCatalogs(f.store, f.policy, f.refreshSettled)).toEqual({
+    reclaimed: 1,
+    failed: 1
+  })
+  // The failed catalog keeps its snapshot, so the next reconciliation still finds it.
+  expect(await f.snapshots()).toEqual([ALPHA])
+})
+
+it('deletes nothing when the catalog is authorized again while its refresh finishes', async () => {
+  const f = await fixture(['alpha'])
+  f.refreshSettled.mockImplementationOnce(async () => {
+    f.authorize(ALPHA_SOURCE) // The policy lists the catalog again during the wait.
+  })
+
+  expect(await reclaimUnlistedCatalogs(f.store, f.policy, f.refreshSettled)).toEqual({
+    reclaimed: 0,
+    failed: 0
+  })
+  expect(f.clear).not.toHaveBeenCalled()
+  expect(await f.snapshots()).toEqual([ALPHA])
+})
+
+it('retries a transient removal failure in the same session and prunes after it', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const f = await fixture(['alpha'])
+  f.clear.mockRejectedValueOnce(new Error('file busy'))
+  const afterReclaim = vi.fn()
+  const reclaimer = new UnlistedCatalogReclaimer(
+    f.store,
+    f.policy,
+    f.refreshSettled,
+    afterReclaim,
+    [1_000]
+  )
+
+  await reclaimer.reconcile()
+  expect(await f.snapshots()).toEqual([ALPHA])
+  expect(afterReclaim).not.toHaveBeenCalled()
+
+  await vi.advanceTimersByTimeAsync(1_000)
+  vi.useRealTimers()
+  await vi.waitFor(() => expect(afterReclaim).toHaveBeenCalledTimes(1))
+  expect(f.clear).toHaveBeenCalledTimes(2)
+  expect(await f.snapshots()).toEqual([])
+})

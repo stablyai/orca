@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { rm } from 'node:fs/promises'
+import { readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -79,6 +79,43 @@ export class PluginMarketplaceStore {
     return this.sources!
   }
 
+  /** A registration as last loaded; call listSources first. Synchronous so callers can recheck it
+   *  immediately before a destructive step. */
+  registeredSource(sourceId: string): PluginMarketplaceRegisteredSource | undefined {
+    return this.sources?.find(({ id }) => id === sourceId)
+  }
+
+  /** Every catalog with a snapshot on disk, registered or not (team catalogs are not). */
+  async snapshotSourceIds(): Promise<string[]> {
+    const files = await readdir(this.snapshotDirectory).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') {
+        throw error
+      }
+      return []
+    })
+    const ids = new Set<string>()
+    for (const file of files) {
+      const id = /^([0-9a-f]{32})(?:\.v[23])?\.json$/.exec(file)?.[1]
+      if (id) {
+        ids.add(id)
+      }
+    }
+    return [...ids]
+  }
+
+  async clearSnapshot(sourceId: string): Promise<void> {
+    const id = sourceIdSchema.parse(sourceId)
+    this.snapshots.delete(id)
+    try {
+      for (const path of this.snapshotPaths(id)) {
+        await rm(path, { force: true })
+      }
+    } finally {
+      // Why again: a read that started during removal must not cache what was just deleted.
+      this.snapshots.delete(id)
+    }
+  }
+
   async addSource(
     source: PluginMarketplaceGitSource,
     addedAt = Date.now()
@@ -110,10 +147,7 @@ export class PluginMarketplaceStore {
       return next
     })
     if (removed) {
-      this.snapshots.delete(parsedId)
-      for (const path of this.snapshotPaths(parsedId)) {
-        await rm(path, { force: true })
-      }
+      await this.clearSnapshot(parsedId)
     }
     return removed
   }

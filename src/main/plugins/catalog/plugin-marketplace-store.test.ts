@@ -56,3 +56,17 @@ it('reads a v2 snapshot until a refresh writes the v3 one that replaces it', asy
   expect(await f.files()).toEqual([`${id}.v3.json`])
   expect((await new PluginMarketplaceStore(f.root).readSnapshot(id))?.schemaVersion).toBe(3)
 })
+
+it('lists every catalog with a snapshot and clears all of one catalog’s files', async () => {
+  const f = await fixture()
+  const alpha = await f.writeOlder('alpha', 1)
+  await f.writeOlder('alpha', 2)
+  const beta = await f.writeOlder('beta', 2)
+  const store = new PluginMarketplaceStore(f.root)
+
+  expect((await store.snapshotSourceIds()).sort()).toEqual([alpha, beta].sort())
+
+  await store.clearSnapshot(alpha)
+  expect(await store.snapshotSourceIds()).toEqual([beta])
+  expect(await store.readSnapshot(alpha)).toBeNull()
+})

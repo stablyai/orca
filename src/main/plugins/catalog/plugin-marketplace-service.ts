@@ -30,6 +30,8 @@ import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-c
 import { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
 import { pluginMarketplaceErrorMessage } from './plugin-marketplace-error-message'
 import { sharedSourceRefresh } from './plugin-marketplace-shared-refresh'
+import { InFlightRefreshes } from './plugin-marketplace-in-flight-refreshes'
+import { UnlistedCatalogReclaimer } from './plugin-marketplace-unlisted-reclaim'
 import {
   pluginMarketplaceListing,
   pluginMarketplaceSourceState,
@@ -54,12 +56,14 @@ export class PluginMarketplaceService {
   ) => (PluginKillListEntry & PluginBlockNotice) | null
   private readonly hostVersion: string | null
   private readonly imageCache: PluginImageCache | null
-  private readonly inFlightRefreshes = new Map<string, Promise<PluginMarketplaceSourceState>>()
+  private readonly inFlightRefreshes = new InFlightRefreshes<PluginMarketplaceSourceState>()
   private readonly sourceErrors = new Map<string, string>()
   private officialSeedPromise: Promise<PluginMarketplaceSourceState> | null = null
   private officialSeedRequested = false
   private readonly communitySeed: CommunityMarketplaceSeed
   private readonly teamPolicy: PluginMarketplaceTeamPolicy
+  /** Reclaims snapshots of team catalogs the loaded policy dropped; run on policy changes. */
+  readonly reconcileManagedSources: () => Promise<void>
 
   constructor(options: {
     pluginsDataDir: string
@@ -86,6 +90,13 @@ export class PluginMarketplaceService {
     this.communitySeed = new CommunityMarketplaceSeed(this.store, (source) =>
       this.addSource(source)
     )
+    const reclaimer = new UnlistedCatalogReclaimer(
+      this.store,
+      this.teamPolicy,
+      (sourceId) => this.inFlightRefreshes.settled(sourceId),
+      () => void pruneMarketplaceImageCache(this.store, this.imageCache).catch(() => undefined)
+    )
+    this.reconcileManagedSources = () => reclaimer.reconcile()
   }
 
   async listSources(): Promise<PluginMarketplaceSourceState[]> {
@@ -187,18 +198,8 @@ export class PluginMarketplaceService {
       : Promise.resolve()
   }
 
-  async refreshSource(sourceId: string): Promise<PluginMarketplaceSourceState> {
-    const inFlight = this.inFlightRefreshes.get(sourceId)
-    if (inFlight) {
-      return inFlight
-    }
-    const refresh = this.performRefresh(sourceId).finally(() => {
-      if (this.inFlightRefreshes.get(sourceId) === refresh) {
-        this.inFlightRefreshes.delete(sourceId)
-      }
-    })
-    this.inFlightRefreshes.set(sourceId, refresh)
-    return refresh
+  refreshSource(sourceId: string): Promise<PluginMarketplaceSourceState> {
+    return this.inFlightRefreshes.run(sourceId, () => this.performRefresh(sourceId))
   }
 
   /** See sharedSourceRefresh: one update review's previews share one catalog fetch. */
