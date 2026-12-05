@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { rankNativeChatRoomMembers } from '../../../../../../shared/native-chat/input/native-chat-room-mentions'
 import {
-  nativeChatChatNameKeepsQuery,
   nativeChatChatNameMatches,
+  nativeChatMentionKeepsQuery,
   nativeChatNamedChatValue
 } from './native-chat-mention-chat-search'
 
@@ -71,9 +71,13 @@ describe('nativeChatChatNameMatches', () => {
   })
 })
 
-describe('nativeChatChatNameKeepsQuery', () => {
+describe('nativeChatMentionKeepsQuery', () => {
   const keeps = (query: string, chats = CHATS) =>
-    nativeChatChatNameKeepsQuery(chats, query, ['Support', 'Builder'])
+    nativeChatMentionKeepsQuery([{ name: 'Support' }, { name: 'Builder' }], chats, query)
+
+  it('keeps a bot name query open as before', () => {
+    expect(keeps('sup ')).toBe(true)
+  })
 
   it('keeps a query with a space open while a chat name matches it', () => {
     expect(keeps('routine j')).toBe(true)

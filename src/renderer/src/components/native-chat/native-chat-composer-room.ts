@@ -7,10 +7,7 @@ import {
   type KeyboardEvent
 } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  nativeChatRoomNameMatches,
-  rankNativeChatRoomMembers
-} from '../../../../shared/native-chat/input/native-chat-room-mentions'
+import { rankNativeChatRoomMembers } from '../../../../shared/native-chat/input/native-chat-room-mentions'
 import {
   nativeChatMentionValue,
   type NativeChatComposerRoom
@@ -37,8 +34,8 @@ import { useNativeChatMentionChatDrill } from './composer/pickers/use-native-cha
 import { nativeChatMentionChatOptions } from './composer/pickers/NativeChatMentionChatList'
 import type { NativeChatMentionToken } from './composer/editor/native-chat-composer-input'
 import {
-  nativeChatChatNameKeepsQuery,
-  nativeChatChatNameMatches
+  nativeChatChatNameMatches,
+  nativeChatMentionKeepsQuery
 } from './composer/pickers/native-chat-mention-chat-search'
 
 const memberOf = (room: NativeChatComposerRoom | undefined, value: string) =>
@@ -57,17 +54,13 @@ export function useNativeChatMentionNameMatches(
   const mentions = (ownRoom ?? botChatRoom)?.mentions
   // A group room lists no chats by name.
   const named = ownRoom ? undefined : chatPicker?.named
-  return useMemo(() => {
-    if (!mentions) {
-      return undefined
-    }
-    const botNames = mentions
-      .filter((mention) => !mention.unavailable)
-      .map((mention) => mention.name)
-    return (query: string) =>
-      nativeChatRoomNameMatches(mentions, query) ||
-      nativeChatChatNameKeepsQuery(named ?? [], query, botNames)
-  }, [mentions, named])
+  return useMemo(
+    () =>
+      mentions
+        ? (query: string) => nativeChatMentionKeepsQuery(mentions, named ?? [], query)
+        : undefined,
+    [mentions, named]
+  )
 }
 
 /** `@` names workspace files, or in a room its members (the owner's bots above the files in any other
