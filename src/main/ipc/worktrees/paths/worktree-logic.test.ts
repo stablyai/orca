@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  computeWorktreePath,
   getWorktreeNameGitPlatform,
   sanitizeWorktreeBranchName,
   sanitizeWorktreeName
@@ -65,6 +66,32 @@ describe('sanitizeWorktreeName', () => {
   it('turns invisible marks into dashes as other separators', () => {
     expect(sanitizeWorktreeName('Fix\ufe0f login')).toBe('Fix-login')
     expect(sanitizeWorktreeName('a\u034fb')).toBe('a-b')
+  })
+})
+
+describe('computeWorktreePath folder prefix', () => {
+  it('prefixes only the folder leaf and cannot leave the workspace root', () => {
+    const flat = { workspaceDir: '/Users/me/Developer', nestWorkspaces: false }
+    expect(
+      computeWorktreePath('otter', '/Users/me/Developer/orca', {
+        ...flat,
+        worktreeFolderPrefix: 'project-name'
+      })
+    ).toBe('/Users/me/Developer/orca-otter')
+    expect(
+      computeWorktreePath('otter', '/Users/me/Developer/orca', {
+        ...flat,
+        worktreeFolderPrefix: 'custom',
+        worktreeFolderPrefixCustom: '../../etc/ x'
+      })
+    ).toBe('/Users/me/Developer/etc-x-otter')
+    expect(
+      computeWorktreePath('otter', 'C:\\src\\orca.git', {
+        workspaceDir: 'C:\\src\\ws',
+        nestWorkspaces: true,
+        worktreeFolderPrefix: 'project-name'
+      })
+    ).toBe('C:\\src\\ws\\orca\\orca-otter')
   })
 })
 

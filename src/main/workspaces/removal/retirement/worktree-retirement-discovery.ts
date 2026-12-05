@@ -5,6 +5,7 @@ import { isWslUncPath, parseWslUncPath } from '../../../../shared/file-access/ws
 import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
 import {
   claudeProjectBucketNameBelowScope,
+  encodeClaudeProjectPaths,
   mayBeHashedClaudeProjectBucketName
 } from '../../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { CLAUDE_CWD_BUCKET_LAYOUT } from '../../../ai-vault/scope/session-cwd-bucket-layouts'
@@ -22,14 +23,28 @@ import type { RetirementScanResult } from './worktree-retirement-backfill-scan'
 import { normalizeRetirableGeneratedName } from './retirable-generated-name'
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 
+/** Folders made before a prefix was set keep their bare name, so unprefixed leaves still count. */
+function stripLeafPrefix(leafName: string, leafPrefix: string): string {
+  const leaf = leafName.normalize('NFC')
+  const prefix = leafPrefix.normalize('NFC').toLowerCase()
+  return prefix &&
+    leaf.length > prefix.length &&
+    leaf.slice(0, prefix.length).toLowerCase() === prefix
+    ? leaf.slice(prefix.length)
+    : leafName
+}
+
 /** Prefer spending an extra name to reissuing a path whose agent history survives. */
-export function collectRetiredNamesFromLeafNames(leafNames: Iterable<string>): Set<string> {
+export function collectRetiredNamesFromLeafNames(
+  leafNames: Iterable<string>,
+  leafPrefix = ''
+): Set<string> {
   const retired = new Set<string>()
   for (const leafName of leafNames) {
     if (typeof leafName !== 'string' || leafName.length === 0) {
       continue
     }
-    const normalized = normalizeRetirableGeneratedName(leafName)
+    const normalized = normalizeRetirableGeneratedName(stripLeafPrefix(leafName, leafPrefix))
     if (normalized) {
       retired.add(normalized)
     }
@@ -40,15 +55,20 @@ export function collectRetiredNamesFromLeafNames(leafNames: Iterable<string>): S
 /** Strip the encoded parent before extracting leaves; trailing-dash parsing can retire a numeric workspace's parent. */
 export function extractBucketLeafCandidates(
   bucketName: string,
-  encodedParents: Iterable<string>
+  encodedParents: Iterable<string>,
+  encodedLeafPrefixes: readonly string[] = []
 ): string[] {
   const bucket = bucketName.toLowerCase()
   // Every matching parent counts: a root parent (`-`) also prefixes the bucket of a longer one.
   return [...encodedParents].flatMap((parent) => {
-    const remainder = claudeProjectBucketNameBelowScope(bucket, parent)
-    if (!remainder) {
+    const below = claudeProjectBucketNameBelowScope(bucket, parent)
+    if (!below) {
       return []
     }
+    const encodedPrefix = encodedLeafPrefixes.find(
+      (prefix) => below.length > prefix.length && below.startsWith(prefix)
+    )
+    const remainder = encodedPrefix ? below.slice(encodedPrefix.length) : below
     const firstSegment = remainder.split('-')[0]
     return remainder === firstSegment ? [remainder] : [remainder, firstSegment]
   })
@@ -201,7 +221,14 @@ export async function discoverRetiredWorktreeNames(args: {
   env?: NodeJS.ProcessEnv
   /** Resolves the distro home as a UNC path. */
   resolveWslHome?: (distro: string) => Promise<string | null>
+  /** The folder-name prefix (`orca-`) creation prepends to the generated name. */
+  leafPrefix?: string
 }): Promise<RetirementScanResult> {
+  const leafPrefix = args.leafPrefix ?? ''
+  // Claude encodes every non-alphanumeric character as `-`; buckets are matched lowercased.
+  const encodedLeafPrefixes = leafPrefix
+    ? encodeClaudeProjectPaths(leafPrefix).map((prefix) => prefix.toLowerCase())
+    : []
   const leafNames: string[] = []
   let refused = false
   for (const root of args.workspaceRoots) {
@@ -217,7 +244,11 @@ export async function discoverRetiredWorktreeNames(args: {
     refused ||= listing.refused
     const hashedDirs: string[] = []
     for (const bucket of listing.names) {
-      const candidates = extractBucketLeafCandidates(bucket, source.encodedParents)
+      const candidates = extractBucketLeafCandidates(
+        bucket,
+        source.encodedParents,
+        encodedLeafPrefixes
+      )
       leafNames.push(...candidates)
       // An in-scope hashed bucket always leaves a remainder (its hash), so it has candidates.
       if (candidates.length > 0 && mayBeHashedClaudeProjectBucketName(bucket)) {
@@ -233,5 +264,5 @@ export async function discoverRetiredWorktreeNames(args: {
     }
   }
 
-  return { names: collectRetiredNamesFromLeafNames(leafNames), complete: !refused }
+  return { names: collectRetiredNamesFromLeafNames(leafNames, leafPrefix), complete: !refused }
 }
