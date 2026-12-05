@@ -1,9 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
 import { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
-import { PluginContentPackRegistry } from '../contributions/plugin-content-pack-registry'
+import {
+  createPluginContentPacks,
+  PluginContentPackRegistry
+} from '../contributions/plugin-content-pack-registry'
+import type { PluginServiceOptions } from '../plugin-service-options'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { PluginCommandRegistry } from './plugin-command-registry'
+
+// These fixtures have no tree on disk; the content-identity check is not what this file tests.
+vi.mock('../artifacts/plugin-declarative-content-integrity', () => ({
+  verifyDeclarativePluginContent: async () => {}
+}))
 
 function plugin(
   id: string,
@@ -73,5 +82,19 @@ describe('plugin board aliases on a profile without the Workspace board', () => 
     boardAvailable = true
     await packs.reconcile([boardAlias, unrelated], () => true)
     expect(packs.error(unrelated.pluginKey)).toMatch(/conflicts with another plugin/)
+  })
+
+  it('fails open in production wiring: only an explicit false drops board aliases', async () => {
+    const packsWith = (options: Partial<PluginServiceOptions>): PluginContentPackRegistry =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createPluginContentPacks reads only these optional members.
+      createPluginContentPacks(new PluginContentVerifier(), options as PluginServiceOptions)
+    const unset = packsWith({})
+    await unset.reconcile([boardAlias, unrelated], () => true)
+    expect(unset.error(unrelated.pluginKey)).toMatch(/conflicts with another plugin/)
+
+    const newProfile = packsWith({ getWorkspaceBoardAvailable: () => false })
+    await newProfile.reconcile([boardAlias, unrelated], () => true)
+    expect(newProfile.error(unrelated.pluginKey)).toBeNull()
+    expect(newProfile.commands.list().map((command) => command.id)).toEqual(['side'])
   })
 })

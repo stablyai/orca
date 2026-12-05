@@ -1,0 +1,84 @@
+// @vitest-environment happy-dom
+
+import { act, cleanup, render } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { useAppStore } from '@/store'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+
+const rail = vi.hoisted(() => ({ capacity: Number.POSITIVE_INFINITY }))
+
+// happy-dom lays nothing out, so the measured slot count is driven directly.
+vi.mock('./AppRailMoreMenu', async (importActual) => ({
+  ...(await importActual<typeof import('./AppRailMoreMenu')>()),
+  useAppRailSlotCapacity: () => rail.capacity
+}))
+
+import { AppRail } from './AppRail'
+
+beforeEach(() => {
+  rail.capacity = Number.POSITIVE_INFINITY
+  useAppStore.setState({
+    settings: { ...getDefaultSettings('/home/test'), experimentalAppRail: true },
+    activeView: 'terminal',
+    sidebarBody: 'workspaces'
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  useAppStore.setState(useAppStore.getInitialState(), true)
+})
+
+function renderRail(): void {
+  render(
+    <TooltipProvider>
+      <AppRail listVisible />
+    </TooltipProvider>
+  )
+}
+
+const item = (id: string): HTMLElement | null =>
+  document.querySelector<HTMLElement>(`[data-app-rail-item="${id}"]`)
+const railItemCount = (): number => document.querySelectorAll('[data-app-rail-item]').length
+
+async function settle(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  })
+}
+
+it('shows Reveal current above the account button only on Workspaces', () => {
+  renderRail()
+  const reveal = item('revealCurrent')
+  expect(reveal).not.toBeNull()
+  expect(reveal?.parentElement).toBe(item('account')?.parentElement)
+  expect(reveal?.nextElementSibling).toBe(item('account'))
+  act(() => useAppStore.setState({ activeView: 'tasks' }))
+  expect(item('revealCurrent')).toBeNull()
+})
+
+it('hands focus to the account button when Reveal current goes away under focus', async () => {
+  renderRail()
+  act(() => item('revealCurrent')?.focus())
+  act(() => useAppStore.setState({ activeView: 'tasks' }))
+  await settle()
+  expect(document.activeElement).toBe(item('account'))
+})
+
+it('keeps focus on the rail when leaving Workspaces turns More back into Customize', async () => {
+  // Measure how many slots the rail needs off Workspaces, then give it exactly that many.
+  act(() => useAppStore.setState({ activeView: 'tasks' }))
+  renderRail()
+  expect(item('customize')).not.toBeNull()
+  rail.capacity = railItemCount()
+  act(() => useAppStore.setState({ activeView: 'terminal' }))
+  // On Workspaces, Reveal current takes a slot, so a page folds into More.
+  expect(item('more')).not.toBeNull()
+  act(() => item('more')?.focus())
+
+  act(() => useAppStore.setState({ activeView: 'tasks' }))
+  await settle()
+  expect(item('more')).toBeNull()
+  expect(document.activeElement).toBe(item('customize'))
+})

@@ -14,6 +14,7 @@ import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearPro
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useSettingsNavigationWindowsHost } from './use-settings-navigation-windows-host'
+import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store/index'
 import {
@@ -221,7 +222,9 @@ export function useSettingsNavigationMetadata(
     isWindows,
     isWebClient,
     runtimeTarget,
-    activeRuntimeEnvironmentId: settings?.activeRuntimeEnvironmentId
+    windowsTerminalCapabilityOwnerKey: useWindowsTerminalCapabilityOwnerKey(
+      settings?.activeRuntimeEnvironmentId
+    )
   })
 
   return useMemo(

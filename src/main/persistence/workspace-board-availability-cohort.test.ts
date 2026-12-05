@@ -14,6 +14,7 @@ import { initializeNewOrcaProfileState } from '../orca-profiles/storage/new-prof
 import { getOrcaProfileDataFile } from '../orca-profiles/profile-storage-paths'
 import { sanitizeRendererSettingsUpdate } from '../ipc/settings/renderer-settings-update'
 import { isWorkspaceBoardAvailable } from '../../shared/settings/workspace-board-availability'
+import { getUnavailableKeybindingActionIds } from '../keybindings/keybinding-feature-gates'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -117,5 +118,18 @@ describe('workspace board availability cohort', () => {
     expect(isWorkspaceBoardAvailable({})).toBe(true)
     expect(isWorkspaceBoardAvailable({ workspaceBoardAvailable: true })).toBe(true)
     expect(isWorkspaceBoardAvailable({ workspaceBoardAvailable: false })).toBe(false)
+  })
+
+  it('masks the board chord for loaded new profiles only, as main wires the keybinding service', async () => {
+    // main-process-account-services passes store.getSettings() straight to this gate.
+    const masked = (): boolean => {
+      const ids = getUnavailableKeybindingActionIds(createStore().getSettings())
+      return ids.includes('workspace.openBoard')
+    }
+    expect(masked()).toBe(true)
+    await closeTestStores()
+    rmSync(testState.dir, { recursive: true, force: true })
+    writeDataFile(legacyProfile({ theme: 'dark' }))
+    expect(masked()).toBe(false)
   })
 })
