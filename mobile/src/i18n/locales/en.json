@@ -2447,7 +2447,6 @@
       "saveArtifact": "Save terminal artifact",
       "fileTitle": "File",
       "openFailed": "Unable to open file",
-      "chooseWorkspaceFile": "Choose a file inside this workspace.",
       "discardTitle": "Discard changes?",
       "discardMessage": "Unsaved edits will be lost.",
       "discardMessageSaving": "The save in progress may not finish. Unsaved edits will be lost.",
@@ -2585,6 +2584,13 @@
       "discard": "Discard",
       "restore": "Restore",
       "copyMyEdits": "Copy my edits"
+    },
+    "markdownFileLink": {
+      "openFailed": "Couldn't open {{path}}",
+      "timedOut": "Timed out opening {{path}}",
+      "timedOutHost": "Timed out waiting for the host",
+      "notFound": "File not found on host: {{path}}",
+      "directory": "Cannot open directory: {{path}}"
     }
   },
   "session": {

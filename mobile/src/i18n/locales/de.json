@@ -2414,7 +2414,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "Zurück zu den Dateien",
-      "chooseWorkspaceFile": "Eine Datei in diesem Arbeitsbereich auswählen.",
       "discard": "Verwerfen",
       "discardMessage": "Nicht gespeicherte Änderungen gehen verloren.",
       "discardMessageSaving": "Das laufende Speichern wird möglicherweise nicht abgeschlossen. Nicht gespeicherte Änderungen gehen verloren.",

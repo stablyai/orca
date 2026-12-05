@@ -6007,7 +6007,8 @@
             "downloadOpenFailed": "Failed to download '{{value0}}'.",
             "openLinkInThisGroupRefused": "Couldn't open the link in this group",
             "openInThisGroupRefused": "Couldn't open {{value0}} in this group",
-            "openInNewTab": "Open in new tab"
+            "openInNewTab": "Open in new tab",
+            "openFailed": "Failed to open '{{value0}}'."
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Disk Space Analyzer",
@@ -18813,7 +18814,8 @@
           "6c043947ae": "File not found: {{value0}}",
           "759463a221": "Cannot open directory: {{value0}}",
           "docLinkAmbiguous": "Document link is ambiguous",
-          "docLinkNotFound": "Document not found"
+          "docLinkNotFound": "Document not found",
+          "sshChannelUnavailable": "This device cannot open files on that SSH host without a connected Orca server."
         },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "No headings",

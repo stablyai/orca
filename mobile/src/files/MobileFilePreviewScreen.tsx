@@ -131,8 +131,9 @@ function MobileFilePreviewDocument({ route }: Props) {
         ? previewSource.readOnly === true
         : !routeWritesFiles
     )
-  // Artifacts open in the editor; workspace files open to read, and edit on request.
-  const editing = canEdit && (isArtifact || editRequested)
+  const isMarkdownPreview = preview.status === 'ready' && preview.kind === 'markdown'
+  // Rendered Markdown artifacts open to read (with an Edit button); plain text artifacts open in the editor.
+  const editing = canEdit && ((isArtifact && !isMarkdownPreview) || editRequested)
   const draftLoaded = draftSourceKeyRef.current === previewSourceKey
   const onSaved = useCallback((fileText: string, draftUnchanged: boolean) => {
     setPreview((current) => previewWithSavedText(current, fileText))
