@@ -48,7 +48,8 @@ export function planPastStoppedIncumbent(input: {
         'terminals or kept chats it runs unreachable. Update when they have finished.'
     }
   }
-  if (input.force !== true) {
+  // Either force passes: with orcad stopped nothing runs in-process, and the kept daemon's terminals survive.
+  if (!input.force) {
     return {
       action: 'defer',
       code: 'orcad_update_terminal_census_unavailable',

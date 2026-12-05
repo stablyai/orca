@@ -54,7 +54,11 @@ describe('planning an update past a stopped incumbent', () => {
       code: 'orcad_update_terminal_census_unavailable',
       forceable: true
     })
-    expect(plan([61], 'live-terminals')).toMatchObject({ action: 'defer' })
+    // Plain Force (intent force) sends 'live-terminals'; it must pass too, keeping the daemon.
+    expect(plan([61], 'live-terminals')).toMatchObject({
+      action: 'proceed',
+      preservesLiveDaemon: true
+    })
     expect(plan([61], true)).toMatchObject({ action: 'proceed', preservesLiveDaemon: true })
   })
 
