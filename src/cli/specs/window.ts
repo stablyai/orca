@@ -34,7 +34,7 @@ export const WINDOW_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       "Moves a workspace tab (terminal, editor, chat), not a browser page. --tab takes the `tab <id>` shown by `orca terminal list`, or the id from the tab menu's Copy Tab ID.",
       '--window accepts a window key, a unique key prefix or a unique title from `orca window list`; it must be the workspace window or one of its tab windows. --back returns the tab to its workspace window.',
-      'A new window opens behind the current one; --focus brings it forward.'
+      'The tab moves without raising any window; --focus brings its new window forward.'
     ],
     examples: [
       'orca tab move --tab <id> --new-window',

@@ -137,10 +137,15 @@ export const TAB_WINDOW_MOVE_HANDLERS: Record<string, CommandHandler> = {
     const tabId = copiedTabValue(getRequiredStringFlag(flags, 'tab'))
     const target = readMoveTarget(flags)
     const workspace = await findTabWorkspace(client, tabId)
-    const response = await runTabMove(client, workspace, tabId, target, flags.get('focus') === true)
+    const focus = flags.get('focus') === true
+    const response = await runTabMove(client, workspace, tabId, target, focus)
     const result = response.result
     if (!result.ok) {
       throw new RuntimeClientError(result.code, result.message ?? moveFailureMessage(result.code))
+    }
+    // window.moveTabs never raises its target; --focus does it once the move has landed.
+    if (focus && target.kind !== 'new-window') {
+      await client.call<{ focused: boolean }>('window.focus', { windowKey: result.windowKey })
     }
     printResult(
       { ...response, result: { tabId, windowKey: result.windowKey } },
