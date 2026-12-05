@@ -26,6 +26,7 @@ import {
   restageWebRuntimeBrowserTabHostingIntent,
   stageWebRuntimeBrowserTab
 } from './web-runtime-browser-tab-staging'
+import { markDesktopPlacedClientPage } from './web-runtime-browser-materialization'
 import type { StagedWebRuntimeBrowserTab } from './web-runtime-browser-tab-staging'
 import { throwIfE2eWebRuntimeBrowserCapabilityUnavailable } from './testing/web-runtime-browser-creation-e2e-fault'
 import { expectsBrowserClientHosting } from '../../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
@@ -40,16 +41,6 @@ import type { BrowserClientHostPlacementPreference } from '../../../../../shared
 export type WebRuntimeBrowserCreationFailureInfo = {
   stage: 'prepare' | 'create' | 'materialize'
   code: string | null
-}
-
-export function finishMaterialized(
-  args: CreateWebRuntimeSessionBrowserTabArgs,
-  pageId?: string
-): true {
-  if (pageId) {
-    args.onMaterialized?.(pageId)
-  }
-  return true
 }
 
 export type CreateWebRuntimeSessionBrowserTabArgs = {
@@ -301,7 +292,7 @@ export function completeWebRuntimeBrowserCreation(
 ): true {
   const { args, environmentId, intentOwner, guardedPageId } = context
   if (clientHostedPageId) {
-    markDesktopPlacedClientPage(environmentId, clientHostedPageId)
+    markDesktopPlacedClientPage(useAppStore.getState(), environmentId, clientHostedPageId)
   }
   context.staged = null
   const remainingFocusIntent = context.shouldFocusOnCreate
@@ -326,17 +317,4 @@ export function completeWebRuntimeBrowserCreation(
     remotePageId: guardedPageId
   })
   return true
-}
-
-/** Local proof that this desktop asked for the page here; snapshot rebuilds keep it. */
-function markDesktopPlacedClientPage(environmentId: string, remotePageId: string): void {
-  const state = useAppStore.getState()
-  for (const [pageId, handle] of Object.entries(state.remoteBrowserPageHandlesByPageId)) {
-    if (handle.environmentId === environmentId && handle.remotePageId === remotePageId) {
-      if (!handle.placedHere && handle.placement?.kind === 'client') {
-        state.setRemoteBrowserPageHandle(pageId, { ...handle, placedHere: true })
-      }
-      return
-    }
-  }
 }

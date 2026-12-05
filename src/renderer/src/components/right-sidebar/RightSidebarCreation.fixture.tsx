@@ -154,7 +154,13 @@ export const interaction = defineFixture({
     rightSidebarExplorerView: 'search',
     rightSidebarExplorerViewByWorktree: { [interactionWorktree.id]: 'search' },
     fileSearchStateByWorktree: {
-      [interactionWorktree.id]: { ...defaultFileSearchState(), query: 'saved search' }
+      [interactionWorktree.id]: {
+        ...defaultFileSearchState(),
+        active: true,
+        query: 'saved search',
+        seedRequestId: 1,
+        seedKind: 'query'
+      }
     },
     repos: [makeRepo()],
     worktreesByRepo: { 'repo-1': [interactionWorktree] }
@@ -163,6 +169,13 @@ export const interaction = defineFixture({
     resetBotPanelMemoryForTests()
     window.localStorage.removeItem('orca.bots.panelClosed')
     stubInteractionBot()
+    Reflect.set(window.api, 'fs', {
+      ...window.api.fs,
+      listFiles: async () => [],
+      cancelListFiles: async () => undefined,
+      search: async () => ({ files: [], totalMatches: 0, truncated: false }),
+      cancelSearch: async () => undefined
+    })
   },
   render: () => <CreationInteractionFrame />
 })

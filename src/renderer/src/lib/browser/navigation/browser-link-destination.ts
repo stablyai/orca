@@ -147,9 +147,7 @@ export function browserOpenResultForPage(
       tab.entityId === workspaceId &&
       matchesHost(tab.executionHostId)
   )
-  const workspace = (state.browserTabsByWorktree[destination.worktreeId] ?? []).find(
-    (tab) => tab.id === workspaceId
-  )
+  const workspace = state.browserTabsByWorktree[worktreeId]?.find((tab) => tab.id === workspaceId)
   const page = (state.browserPagesByWorkspace[workspaceId] ?? []).find((item) => item.id === pageId)
   if (
     !workspace ||

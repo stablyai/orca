@@ -2,7 +2,10 @@ import { translate } from '../../../i18n/i18n'
 import { useAppStore } from '../../../store/index'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import { hasMaterializedWebRuntimeBrowserPage } from './web-runtime-browser-materialization'
+import {
+  finishMaterialized,
+  hasMaterializedWebRuntimeBrowserPage
+} from './web-runtime-browser-materialization'
 import { waitForWebRuntimeBrowserPageMaterialization } from './web-runtime-browser-materialization-wait'
 import {
   isStagedWebRuntimeBrowserTabLive,
@@ -12,7 +15,6 @@ import {
 import {
   completeWebRuntimeBrowserCreation,
   createWebRuntimeBrowserCreationContext,
-  finishMaterialized,
   rehomeWebRuntimeBrowserCreation,
   resolveWebRuntimeBrowserClientTargetGroupId,
   restageWebRuntimeBrowserCreation,
@@ -43,6 +45,7 @@ import {
 import type { BrowserPageCreationPlacement } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
 import {
   assertCurrentNavigationRequest,
+  assertCurrentBrowserLinkCreation,
   finishCreatedBrowserNavigation,
   navigateCreatedWebRuntimeBrowserTab
 } from './web-runtime-browser-created-tab-goto'
@@ -66,11 +69,6 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
   if (args.canContinue?.() === false || !isWebRuntimeSessionActive(environmentId)) {
     return false
   }
-  const requireCurrentRequest = (): void => {
-    if (args.canContinue?.() === false) {
-      throw new StagedWebRuntimeBrowserTabCancelledError()
-    }
-  }
   const context = createWebRuntimeBrowserCreationContext(args, environmentId)
   let stagedPageId: string | undefined
   let materializedPageId: string | undefined
@@ -88,14 +86,14 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (placementPreference !== 'server') {
       try {
         await pauseDuringE2eWebRuntimeBrowserClientHostPreparation()
-        requireCurrentRequest()
+        assertCurrentBrowserLinkCreation(args)
         placement = await window.api.runtimeEnvironments.prepareBrowserClientHostPlacement({
           selector: environmentId,
           expectedPairingRevision: context.intentOwner.pairingRevision,
           preference: placementPreference
         })
       } catch (error) {
-        requireCurrentRequest()
+        assertCurrentBrowserLinkCreation(args)
         console.warn(
           '[web-runtime-session] failed to prepare client browser host:',
           browserCreateErrorForLog(args.failureLogMode, error)
@@ -109,7 +107,6 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         )
       }
     }
-    requireCurrentRequest()
     // An explicit move here must not quietly become another streamed page.
     if (placementPreference === 'client' && placement.kind !== 'client') {
       throw new Error('browser_client_host_unavailable')
@@ -143,13 +140,12 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       })
     )
     context.createdPageId = created.browserPageId
-    requireCurrentRequest()
     assertCurrentNavigationRequest(args)
     if (navigateAfterCreate && !args.initialNavigationSignal) {
       void navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, stagedPageId)
     }
     await pauseAfterE2eWebRuntimeBrowserCreate(created.browserPageId)
-    requireCurrentRequest()
+    assertCurrentBrowserLinkCreation(args)
     // Staged X removes only local rows; catch must retire the host page once create returns its ID.
     // Accepted cancellation bound: until create answers, the unnamed host page can survive up to the RPC timeout, as in unreconciled cleanup.
     const stagedClosedByUser = (): boolean =>
@@ -161,14 +157,14 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       // Keep the placeholder staged through the initial load so creation owns a close during it.
       if (placement.kind !== 'client' && navigateAfterCreate && args.initialNavigationSignal) {
         await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
-        requireCurrentRequest()
+        assertCurrentBrowserLinkCreation(args)
         if (stagedClosedByUser()) {
           throw new StagedWebRuntimeBrowserTabCancelledError()
         }
       }
       // Main wrote the tab before answering: once its frame lands the placeholder is that tab.
       await settleFrameDrawnBrowserCreate(context, created, placement.kind === 'client')
-      requireCurrentRequest()
+      assertCurrentBrowserLinkCreation(args)
       if (stagedClosedByUser()) {
         throw new StagedWebRuntimeBrowserTabCancelledError()
       }
@@ -209,7 +205,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         throw error
       }
     }
-    requireCurrentRequest()
+    assertCurrentBrowserLinkCreation(args)
     const expectedGroupId = resolveExpectedGroupId()
     let materialized = hasMaterializedWebRuntimeBrowserPage(
       useAppStore.getState(),
@@ -226,7 +222,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         ...(expectedGroupId ? { expectedGroupId } : {})
       })
     }
-    requireCurrentRequest()
+    assertCurrentBrowserLinkCreation(args)
     if (!materialized && expectedGroupId) {
       // Older hosts may create without group targeting; retain the live tab even in the wrong split.
       materialized = hasMaterializedWebRuntimeBrowserPage(
@@ -247,7 +243,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     }
     if (navigateAfterCreate && args.initialNavigationSignal) {
       await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
-      requireCurrentRequest()
+      assertCurrentBrowserLinkCreation(args)
     }
     // Materialization can see a host-owned row after staged X; recheck staged liveness after the wait or success skips required host cleanup.
     if (stagedClosedByUser()) {

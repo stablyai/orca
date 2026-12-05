@@ -9,7 +9,7 @@ import { nativeChatLinkActions } from '@/components/native-chat/links/actions/na
 import { useNativeChatExplicitFileOpener } from '@/components/native-chat/links/actions/use-native-chat-file-link-click'
 import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { makePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
+import { linkUiState, startCreation } from './terminal-file-open-ui.test-fixture'
 import { selectRightSidebarOwnerId } from '@/lib/workspace/creation/worktree-creation-surface-state'
 import { defaultFileSearchState } from '@/store/slices/editor/search/file-search-state'
 import { markHydratedBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
@@ -44,39 +44,6 @@ const SOURCE_ROOT = '/repos/repo-1/source'
 const FILE = `${SOURCE_ROOT}/source.md`
 const HTML = `${SOURCE_ROOT}/preview.html`
 const TERMINAL_TAB = 'source-terminal'
-
-function startCreation(creationId = 'c1'): void {
-  useAppStore.setState((state) => ({
-    activePendingCreationId: creationId,
-    pendingWorktreeCreations: {
-      ...state.pendingWorktreeCreations,
-      [creationId]: makePendingWorktreeCreation({ creationId })
-    }
-  }))
-}
-
-function linkUiState() {
-  const s = useAppStore.getState()
-  return {
-    activeView: s.activeView,
-    worktree: s.activeWorktreeId,
-    workspace: s.activeWorkspaceKey,
-    host: s.activeWorkspaceExecutionHostId,
-    creation: s.activePendingCreationId,
-    entries: s.pendingWorktreeCreations,
-    files: s.openFiles,
-    editorFocus: s.pendingEditorFocusRequest,
-    editorReveal: s.pendingEditorReveal,
-    browsers: s.browserTabsByWorktree,
-    groups: s.groupsByWorktree,
-    tabs: s.unifiedTabsByWorktree,
-    reveal: s.pendingExplorerReveal,
-    sidebarOpen: s.rightSidebarOpen,
-    sidebarRoute: s.rightSidebarRouteRequestId,
-    explorerViews: s.rightSidebarExplorerViewByWorktree,
-    searches: s.fileSearchStateByWorktree
-  }
-}
 
 function prepareLocalOpen() {
   const statStarted = Promise.withResolvers<void>()
@@ -402,11 +369,7 @@ describe('terminal web links across visible worktree creation', () => {
             sourceTabId: TERMINAL_TAB,
             forceDestination: 'system'
           })
-      if (fromPorts) {
-        await launchStarted.promise
-      } else {
-        await ensureStarted.promise
-      }
+      await (fromPorts ? launchStarted.promise : ensureStarted.promise)
       startCreation()
       const shown = linkUiState()
       if (!existing && scenario !== 'ensure failed') {

@@ -524,7 +524,16 @@ describe('right sidebar outside bots', () => {
   })
 
   it.each([false, true])('keeps Search through cancel (saved view: %s)', async (saved) => {
-    vi.stubGlobal('api', { fs: { onFsChanged: () => () => {} }, gh: {} })
+    vi.stubGlobal('api', {
+      fs: {
+        onFsChanged: () => () => {},
+        listFiles: async () => [],
+        cancelListFiles: async () => undefined,
+        search: async () => ({ files: [], totalMatches: 0, truncated: false }),
+        cancelSearch: async () => undefined
+      },
+      gh: {}
+    })
     useAppStore.setState({
       repos: [makeRepo()],
       worktreesByRepo: {
@@ -536,7 +545,13 @@ describe('right sidebar outside bots', () => {
         rightSidebarExplorerView: 'search',
         rightSidebarExplorerViewByWorktree: { [NORMAL]: 'search' },
         fileSearchStateByWorktree: {
-          [NORMAL]: { ...defaultFileSearchState(), query: 'saved search' }
+          [NORMAL]: {
+            ...defaultFileSearchState(),
+            active: true,
+            query: 'saved search',
+            seedRequestId: 1,
+            seedKind: 'query'
+          }
         }
       })
     }
@@ -544,7 +559,7 @@ describe('right sidebar outside bots', () => {
     step(() => useAppStore.getState().toggleRightSidebar())
     const root = within(container)
     const savedQuery = saved ? 'saved search' : ''
-    const searchInput = () => root.getByRole<HTMLInputElement>('textbox', { name: 'Search files' })
+    const searchInput = () => root.getByRole<HTMLInputElement>('combobox', { name: 'Search files' })
     if (saved) {
       expect(searchInput().value).toBe('saved search')
     }
@@ -568,11 +583,7 @@ describe('right sidebar outside bots', () => {
     expect(s.pendingExplorerReveal).toBeNull()
     expect(searchInput().value).toBe(savedQuery)
     step(() => visit(NORMAL))
-    if (saved) {
-      expect(searchInput().value).toBe('saved search')
-    } else {
-      expect(root.queryByRole('textbox', { name: 'Search files' })).toBeNull()
-    }
+    expect(searchInput().value).toBe(savedQuery)
     expect(useAppStore.getState().rightSidebarExplorerView).toBe(saved ? 'search' : 'files')
   })
 
