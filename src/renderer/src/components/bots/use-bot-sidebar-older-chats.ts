@@ -14,6 +14,7 @@ import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import type { BotSidebarChatView } from '../../../../shared/bots/bot-sidebar-tree'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { AppState } from '@/store/types'
@@ -49,7 +50,8 @@ export function useBotHomeFrontTab(folderWorkspaceId: string): BotHomeFrontTab |
   const homeKey = useMemo(() => folderWorkspaceKey(folderWorkspaceId), [folderWorkspaceId])
   const front = useAppStore(
     useShallow((s) => {
-      if ((s.activeWorkspaceKey ?? s.activeWorktreeId) !== homeKey) {
+      const activeKey = s.activeWorkspaceKey ?? s.activeWorktreeId
+      if (!activeKey || physicalWorkspaceOf(activeKey) !== homeKey) {
         return null
       }
       const tab = selectFrontTab(s)

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import {
@@ -112,7 +112,7 @@ function minimalSingleWorkspaceSession(
 
 /** Load, apply a single-workspace layout command, and merge only that workspace's maps back into the partition. */
 export function applySingleWorkspaceBrowserLayout(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   worktreeId: string,
   command: LayoutCommand,

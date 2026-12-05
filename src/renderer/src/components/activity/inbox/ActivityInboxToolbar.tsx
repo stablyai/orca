@@ -100,7 +100,7 @@ export function ActivityInboxToolbar({
   }
 
   return (
-    <div className="shrink-0 border-b border-border/60 px-2 pt-0.5 pb-1.5">
+    <div className="shrink-0 px-2 pt-0.5 pb-1.5">
       {/* A container so a narrow sidebar drops the Unreads and Clear labels to icons instead of squeezing the row. */}
       <div className="@container flex h-6 min-w-0 items-center gap-1">
         <ButtonGroup className="h-6 shrink-0">

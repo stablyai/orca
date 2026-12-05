@@ -2,6 +2,11 @@ import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
 
 const WINDOWS_DRIVE_PATH_PREFIX = /^\/[A-Za-z]:\//
 
+/** A `%` not followed by two hex digits is a literal `%`. */
+export function escapeLiteralPercent(text: string): string {
+  return text.replace(/%(?![0-9A-Fa-f]{2})/g, '%25')
+}
+
 /** URL-style /C:/… names drive C: on any Windows host, including UNC and Git Bash /c/ cwds; `:` cannot be in a Windows file name. */
 export function isWindowsFileLinkHost(cwd: string, worktreePath: string): boolean {
   return isWindowsAbsolutePathLike(cwd) || isWindowsAbsolutePathLike(worktreePath)
@@ -76,7 +81,8 @@ export function fileUriToFilesystemPath(url: URL): string | null {
 
   let decodedPath: string
   try {
-    decodedPath = decodeURIComponent(url.pathname)
+    // URL keeps a bare % from hrefs like 100%.md, so read it as itself instead of failing the path.
+    decodedPath = decodeURIComponent(escapeLiteralPercent(url.pathname))
   } catch {
     return null
   }

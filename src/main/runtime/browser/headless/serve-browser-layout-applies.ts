@@ -1,6 +1,6 @@
 // Layout commands a headless host's browser tabs send to main, logged rather than thrown.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   LayoutApplyOutcome,
   LayoutCommand
@@ -8,14 +8,14 @@ import type {
 
 export type LayoutApply = (
   command: LayoutCommand,
-  hostId: ExecutionHostId
+  hostId: WorkspaceSessionPartitionId
 ) => Promise<LayoutApplyOutcome>
 
 /** True when main applied the command; a refusal or failure is logged, never thrown. */
 export function applyLoggedLayoutCommand(
   applyLayout: LayoutApply,
   command: LayoutCommand,
-  hostId: ExecutionHostId
+  hostId: WorkspaceSessionPartitionId
 ): Promise<boolean> {
   return applyLayout(command, hostId).then(
     (outcome) => {

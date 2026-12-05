@@ -17,7 +17,8 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import {
   isTelemetryOnlyProfile,
   NEW_PROFILE_COHORT_SEEDS,
-  NEW_PROFILE_WORKTREE_CARD_NOTICES
+  NEW_PROFILE_WORKTREE_CARD_NOTICES,
+  ONE_SHOT_MIGRATION_MARKERS
 } from './new-profile-cohort-seeds'
 
 type LoadedCohortMigrationOperationsRuntime = Pick<StoreRuntimeState, 'loadNeedsSave'>
@@ -61,6 +62,13 @@ export class LoadedCohortMigrationOperations {
           ...state,
           settings: { ...state.settings, [key]: existingProfile || NEW_PROFILE_COHORT_SEEDS[key] }
         }
+      }
+    }
+    if (!fileExistedOnLoad) {
+      state = {
+        ...state,
+        settings: { ...state.settings, ...ONE_SHOT_MIGRATION_MARKERS.settings },
+        ui: { ...state.ui, ...ONE_SHOT_MIGRATION_MARKERS.ui }
       }
     }
     if (state.settings?.claudeCodeThemeSyncOffer === undefined) {
