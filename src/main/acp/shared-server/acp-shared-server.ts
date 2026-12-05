@@ -1,4 +1,5 @@
 // One multiplexed ACP stdio process serving many concurrent chat leases over a single JSON-RPC peer.
+import { randomUUID } from 'node:crypto'
 import type {
   ManagedProviderProcess,
   ProviderProcessExit
@@ -36,6 +37,7 @@ const MAX_LATE_CREATE_CLEANUP_HANDLERS = 256
 
 export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisitionConnection {
   readonly leases = new Set<AcpSharedServerLease>()
+  readonly relayPlacement: AcpSharedServerConfig['relayPlacement']
   private readonly router = new AcpSharedServerSessionRouter()
   private readonly exitListeners = new Set<() => void>()
   private readonly managed: AcpSharedServerProcess
@@ -58,7 +60,8 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
     readonly spec: AcpSharedServerSpec,
     private readonly config: AcpSharedServerConfig
   ) {
-    this.managed = startSharedServerProcess(spec.launch, config.spawnProcess)
+    this.relayPlacement = config.relayPlacement
+    this.managed = config.managed ?? startSharedServerProcess(spec.launch, config.spawnProcess)
     const { child } = this.managed
     this.peer = createSharedServerPeer({
       child,
@@ -103,7 +106,12 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
   stderrTail = (): string => redactSharedServerStderr(this.managed)
 
   attachLease(options: AcpAgentConnectionOptions): AcpSharedServerLease {
-    const lease = new AcpSharedServerLease(this, options, this.config.sessionCloseTimeoutMs)
+    const lease = new AcpSharedServerLease(
+      this,
+      options,
+      this.config.sessionCloseTimeoutMs,
+      this.relayPlacement && randomUUID()
+    )
     this.leases.add(lease)
     return lease
   }
