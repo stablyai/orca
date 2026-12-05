@@ -38,6 +38,17 @@ const WORKER_FOLDER_WORKSPACE = 'folder:worker-project'
 const OTHER_WORKSPACE = '32a0226d-0000-4000-8000-000000000002::/workspaces/orca/other-branch'
 const TERMINAL_WORKSPACE = '32a0226d-0000-4000-8000-000000000003::/workspaces/orca/terminal-wt'
 
+function requireStartReceipt(value: unknown): {
+  dispatchId: string
+  state: string
+  lastError?: unknown
+} {
+  if (!isStartReceipt(value)) {
+    throw new Error(`expected worker start receipt with dispatchId, got: ${JSON.stringify(value)}`)
+  }
+  return value
+}
+
 function createRetryWorkspaceFixture() {
   const base: WorkerReleaseFixture = createWorkerReleaseFixture()
   const { db, runtime, activeRunId } = base
@@ -182,34 +193,32 @@ describe('worker-start --retry-of workspace inheritance', () => {
     const { db, runtime, callRpc, startFailedWorkerInWorkspace } = createRetryWorkspaceFixture()
     activeDb = db
     const gitAttempt = await startFailedWorkerInWorkspace(WORKER_WORKSPACE)
-    const gitRetry = await callRpc('orchestration.workerStart', {
-      task: gitAttempt.taskId,
-      from: 'term_coord',
-      retryOf: gitAttempt.dispatchId,
-      agent: 'claude'
-    })
-    expect(gitRetry).toMatchObject({ state: 'ready' })
+    const gitRetry = requireStartReceipt(
+      await callRpc('orchestration.workerStart', {
+        task: gitAttempt.taskId,
+        from: 'term_coord',
+        retryOf: gitAttempt.dispatchId,
+        agent: 'claude'
+      })
+    )
+    expect(gitRetry.state).toBe('ready')
     expect(vi.mocked(runtime.createTerminal).mock.calls[1]?.[0]).toBe(`id:${WORKER_WORKSPACE}`)
-    if (isStartReceipt(gitRetry)) {
-      expect(db.getWorkerDispatch(gitRetry.dispatchId)?.worktree_id).toBe(WORKER_WORKSPACE)
-    }
+    expect(db.getWorkerDispatch(gitRetry.dispatchId)?.worktree_id).toBe(WORKER_WORKSPACE)
 
     const folderAttempt = await startFailedWorkerInWorkspace(WORKER_FOLDER_WORKSPACE)
-    const folderRetry = await callRpc('orchestration.workerStart', {
-      task: folderAttempt.taskId,
-      from: 'term_coord',
-      retryOf: folderAttempt.dispatchId,
-      agent: 'claude'
-    })
-    expect(folderRetry).toMatchObject({ state: 'ready' })
+    const folderRetry = requireStartReceipt(
+      await callRpc('orchestration.workerStart', {
+        task: folderAttempt.taskId,
+        from: 'term_coord',
+        retryOf: folderAttempt.dispatchId,
+        agent: 'claude'
+      })
+    )
+    expect(folderRetry.state).toBe('ready')
     expect(vi.mocked(runtime.createTerminal).mock.calls[3]?.[0]).toBe(
       `id:${WORKER_FOLDER_WORKSPACE}`
     )
-    if (isStartReceipt(folderRetry)) {
-      expect(db.getWorkerDispatch(folderRetry.dispatchId)?.worktree_id).toBe(
-        WORKER_FOLDER_WORKSPACE
-      )
-    }
+    expect(db.getWorkerDispatch(folderRetry.dispatchId)?.worktree_id).toBe(WORKER_FOLDER_WORKSPACE)
   })
 
   it('lets an explicit --worktree (including current) override the retried workspace', async () => {
@@ -348,16 +357,16 @@ describe('worker-start --retry-of workspace inheritance', () => {
     expect(vi.mocked(runtime.createTerminal).mock.calls[0]?.[0]).toBe(`id:${COORDINATOR_WORKSPACE}`)
 
     const prior = await startFailedWorkerInWorkspace(WORKER_WORKSPACE)
-    const terminalRetry = await callRpc('orchestration.workerStart', {
-      task: prior.taskId,
-      from: 'term_coord',
-      retryOf: prior.dispatchId,
-      terminal: 'term_existing_agent'
-    })
-    expect(terminalRetry).toMatchObject({ state: 'ready' })
-    if (isStartReceipt(terminalRetry)) {
-      expect(db.getWorkerDispatch(terminalRetry.dispatchId)?.worktree_id).toBe(TERMINAL_WORKSPACE)
-    }
+    const terminalRetry = requireStartReceipt(
+      await callRpc('orchestration.workerStart', {
+        task: prior.taskId,
+        from: 'term_coord',
+        retryOf: prior.dispatchId,
+        terminal: 'term_existing_agent'
+      })
+    )
+    expect(terminalRetry.state).toBe('ready')
+    expect(db.getWorkerDispatch(terminalRetry.dispatchId)?.worktree_id).toBe(TERMINAL_WORKSPACE)
   })
 
   it('handles server-owned --on retries, refuses omitting --on, and rejects missing remote workspaces', async () => {
@@ -492,22 +501,21 @@ describe('worker-start --retry-of workspace inheritance', () => {
       ).rejects.toThrow(/cannot retry/)
 
       // Same server without --worktree reuses the remote workspace.
-      const retried = await startRemoteOwnedWorker(
-        home.runtime,
-        WorkerStartParams.parse({
-          from: 'term_coord',
-          on: 'm4 air',
-          task: first.taskId,
-          retryOf: first.dispatchId,
-          agent: 'claude'
-        }),
-        { runtime: home.runtime },
-        'req_remote_2'
+      const retried = requireStartReceipt(
+        await startRemoteOwnedWorker(
+          home.runtime,
+          WorkerStartParams.parse({
+            from: 'term_coord',
+            on: 'm4 air',
+            task: first.taskId,
+            retryOf: first.dispatchId,
+            agent: 'claude'
+          }),
+          { runtime: home.runtime },
+          'req_remote_2'
+        )
       )
-      expect(retried).toMatchObject({ state: 'ready' })
-      if (!isStartReceipt(retried)) {
-        return
-      }
+      expect(retried.state).toBe('ready')
       expect(server.db.getWorkerDispatch(retried.dispatchId)?.worktree_id).toBe(WORKER_WORKSPACE)
 
       // Peer-side resolution when home has no cached worktree_id.
@@ -515,22 +523,21 @@ describe('worker-start --retry-of workspace inheritance', () => {
       home.db.db
         .prepare('UPDATE remote_dispatches SET worktree_id = NULL WHERE dispatch_id = ?')
         .run(retried.dispatchId)
-      const peerResolved = await startRemoteOwnedWorker(
-        home.runtime,
-        WorkerStartParams.parse({
-          from: 'term_coord',
-          on: 'm4 air',
-          task: first.taskId,
-          retryOf: retried.dispatchId,
-          agent: 'claude'
-        }),
-        { runtime: home.runtime },
-        'req_remote_3'
+      const peerResolved = requireStartReceipt(
+        await startRemoteOwnedWorker(
+          home.runtime,
+          WorkerStartParams.parse({
+            from: 'term_coord',
+            on: 'm4 air',
+            task: first.taskId,
+            retryOf: retried.dispatchId,
+            agent: 'claude'
+          }),
+          { runtime: home.runtime },
+          'req_remote_3'
+        )
       )
-      expect(peerResolved).toMatchObject({ state: 'ready' })
-      if (!isStartReceipt(peerResolved)) {
-        return
-      }
+      expect(peerResolved.state).toBe('ready')
       expect(server.db.getWorkerDispatch(peerResolved.dispatchId)?.worktree_id).toBe(
         WORKER_WORKSPACE
       )
@@ -662,22 +669,21 @@ describe('worker-start --retry-of workspace inheritance', () => {
     expect(runtime.createTerminal).not.toHaveBeenCalled()
 
     // Retrying with --on legacy-box and no --worktree reuses remote_worktree_id.
-    const retried = await callRpc(
-      'orchestration.workerStart',
-      {
-        task: task.id,
-        from: 'term_coord',
-        on: 'legacy-box',
-        retryOf: first.dispatchId,
-        agent: 'claude'
-      },
-      mutation('req_legacy_2')
+    const retried = requireStartReceipt(
+      await callRpc(
+        'orchestration.workerStart',
+        {
+          task: task.id,
+          from: 'term_coord',
+          on: 'legacy-box',
+          retryOf: first.dispatchId,
+          agent: 'claude'
+        },
+        mutation('req_legacy_2')
+      )
     )
-    expect(retried).toMatchObject({ state: 'ready' })
+    expect(retried.state).toBe('ready')
     expect(attachPayloads[1]).toMatchObject({ worktree: `id:${WORKER_WORKSPACE}` })
-    if (!isStartReceipt(retried)) {
-      return
-    }
     db.settleWorkerReport({
       taskId: task.id,
       dispatchId: retried.dispatchId,
@@ -687,29 +693,28 @@ describe('worker-start --retry-of workspace inheritance', () => {
 
     // Missing remote workspace on pre-attach throw: failed receipt asks for --worktree without claiming no effects.
     remoteWorkspaceExists = 'throw_selector_not_found'
-    const thrownMissing = await callRpc(
-      'orchestration.workerStart',
-      {
-        task: task.id,
-        from: 'term_coord',
-        on: 'legacy-box',
-        retryOf: retried.dispatchId,
-        agent: 'claude'
-      },
-      mutation('req_legacy_3')
+    const thrownMissing = requireStartReceipt(
+      await callRpc(
+        'orchestration.workerStart',
+        {
+          task: task.id,
+          from: 'term_coord',
+          on: 'legacy-box',
+          retryOf: retried.dispatchId,
+          agent: 'claude'
+        },
+        mutation('req_legacy_3')
+      )
     )
     expect(thrownMissing).toMatchObject({
       state: 'failed',
       lastError: expect.stringMatching(/no longer exists.*--worktree/)
     })
-    if (thrownMissing && typeof thrownMissing === 'object' && 'lastError' in thrownMissing) {
-      expect(String(thrownMissing.lastError)).not.toContain('no effects were applied')
-    }
+    expect(String(thrownMissing.lastError)).not.toMatch(
+      /no effects were applied|nothing was started/i
+    )
 
     // Retrying a failed federated attempt that never recorded a remote worktree asks for --worktree.
-    if (!isStartReceipt(thrownMissing)) {
-      return
-    }
     await expect(
       callRpc(
         'orchestration.workerStart',
@@ -730,20 +735,19 @@ describe('worker-start --retry-of workspace inheritance', () => {
     // Missing remote workspace via failed worktree_resolve receipt also asks for --worktree without claiming no effects.
     const task2 = db.createTask({ spec: 'legacy federated task 2', runId: activeRunId })
     remoteWorkspaceExists = 'ok'
-    const ready2 = await callRpc(
-      'orchestration.workerStart',
-      {
-        task: task2.id,
-        from: 'term_coord',
-        on: 'legacy-box',
-        worktree: `id:${WORKER_WORKSPACE}`,
-        agent: 'codex'
-      },
-      mutation('req_legacy_5')
+    const ready2 = requireStartReceipt(
+      await callRpc(
+        'orchestration.workerStart',
+        {
+          task: task2.id,
+          from: 'term_coord',
+          on: 'legacy-box',
+          worktree: `id:${WORKER_WORKSPACE}`,
+          agent: 'codex'
+        },
+        mutation('req_legacy_5')
+      )
     )
-    if (!isStartReceipt(ready2)) {
-      throw new Error('expected second legacy start receipt')
-    }
     db.settleWorkerReport({
       taskId: task2.id,
       dispatchId: ready2.dispatchId,
@@ -751,24 +755,26 @@ describe('worker-start --retry-of workspace inheritance', () => {
       result: 'failed before worktree_resolve retry'
     })
     remoteWorkspaceExists = 'failed_worktree_resolve'
-    const receiptMissing = await callRpc(
-      'orchestration.workerStart',
-      {
-        task: task2.id,
-        from: 'term_coord',
-        on: 'legacy-box',
-        retryOf: ready2.dispatchId,
-        agent: 'claude'
-      },
-      mutation('req_legacy_6')
+    const receiptMissing = requireStartReceipt(
+      await callRpc(
+        'orchestration.workerStart',
+        {
+          task: task2.id,
+          from: 'term_coord',
+          on: 'legacy-box',
+          retryOf: ready2.dispatchId,
+          agent: 'claude'
+        },
+        mutation('req_legacy_6')
+      )
     )
     expect(receiptMissing).toMatchObject({
       state: 'failed',
       lastError: expect.stringMatching(/no longer exists.*--worktree/)
     })
-    if (receiptMissing && typeof receiptMissing === 'object' && 'lastError' in receiptMissing) {
-      expect(String(receiptMissing.lastError)).not.toContain('no effects were applied')
-    }
+    expect(String(receiptMissing.lastError)).not.toMatch(
+      /no effects were applied|nothing was started/i
+    )
   })
 
   it('resolves the live renamed server name through a real runtime-bound method call', async () => {
