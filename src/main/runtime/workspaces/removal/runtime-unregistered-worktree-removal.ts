@@ -28,17 +28,15 @@ import {
 } from '../../../workspaces/removal/worktree-removal-safety'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import {
-  assertRuntimeWorktreeRemovalTargetUnchanged,
-  type ResolvedRuntimeWorktreeRemovalTarget
-} from './runtime-worktree-removal-target'
+import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
+import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-removal-target'
 import { isLocalRuntimeWorktreePathMissing } from '../catalog/runtime-worktree-filesystem'
 
 type RemovalGate = { finish: (removed: boolean) => Promise<void> }
 
 export async function removeRuntimeUnregisteredWorktree(args: {
   repo: Repo
-  target: ResolvedRuntimeWorktreeRemovalTarget
+  target: RuntimeWorktreeRemovalTarget
   registeredWorktrees: readonly GitWorktreeInfo[]
   removedMeta: WorktreeMeta | undefined
   removedPushTarget: GitPushTarget | undefined
@@ -53,6 +51,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   finishRemoval: () => void | Promise<void>
 }): Promise<{}> {
   const { repo, target, registeredWorktrees, removedMeta, route } = args
+  await target.checkoutGuard?.verify()
   const removalHome = resolveWorktreeRemovalHome(route)
   let orphanGuard: ProvenOrphanCheckoutGuard | null = null
   if (canCleanupUnregisteredOrcaWorktreeDirectory({ meta: removedMeta })) {

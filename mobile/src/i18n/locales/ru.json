@@ -469,7 +469,6 @@
     },
     "nativeChatProse": {
       "attachedImage": "Прикреплённое изображение",
-      "image": "изображение",
       "openImageHint": "Открывает изображение в полном размере"
     },
     "nativeChatToolLine": {
@@ -1422,9 +1421,13 @@
     "pairedServerAsk": {
       "deny": "Отклонить",
       "thisServer": "этому серверу",
+      "onThisServer": "этом сервере",
       "title": "{{from}} хочет написать {{to}} на этом компьютере",
       "once": "Разрешить один раз",
-      "always": "Всегда разрешать {{server}}"
+      "always": "Всегда разрешать {{server}}",
+      "serverAccess": "Разрешить агентам на {{server}} отправлять сообщения ботам здесь?",
+      "allow": "Разрешить",
+      "notNow": "Не сейчас"
     },
     "approvalRecord": {
       "cancelled": "Запрос на <tool>{{tool}}</tool> отменён",
@@ -2767,6 +2770,7 @@
       "terminals_one": "{{count}} терминал",
       "terminals_other": "{{count}} терминала",
       "upToDate": "Обновлений нет",
+      "alreadyCurrent": "Установлена актуальная версия Orca",
       "updateComputerFirst": "Сначала обновите {{computer}}"
     },
     "updateNotice": {
@@ -3407,7 +3411,9 @@
       "pasteFromClipboard": "Вставить из буфера обмена",
       "control": "Control",
       "alt": "Alt",
-      "shift": "Shift"
+      "shift": "Shift",
+      "latchOnce": "Только для следующей клавиши",
+      "latchLocked": "Зафиксировано"
     },
     "activeContent": {
       "creatingTab": "Создание…",
@@ -7907,7 +7913,8 @@
       "runningCount": "Выполняются: {{count}}",
       "needsYouCount": "Требуют внимания: {{count}}",
       "open": "Открыть",
-      "delete": "Удалить чат"
+      "delete": "Удалить чат",
+      "noMessages": "Сообщений пока нет"
     },
     "panel": {
       "backTo": "Назад к {{name}}",
@@ -8036,7 +8043,8 @@
       "replying": "Отвечает",
       "waitingCount": "Ожидает событий: {{count}}",
       "waitingFor": "Ожидает: {{label}}",
-      "waitingForUntil": "Ожидает: {{label}} · до {{time}}"
+      "waitingForUntil": "Ожидает: {{label}} · до {{time}}",
+      "permissionNeeded": "Нужно разрешение"
     },
     "apps": {
       "line": {
@@ -8126,6 +8134,15 @@
     },
     "share": {
       "signInOtherSite": "Компьютер прислал ссылку для входа на другой сайт, поэтому она не открыта.",
+      "invite": {
+        "invitedYou": "{{owner}} пригласил вас",
+        "view": "Открыть приглашение",
+        "sharedWithYou": "{{owner}} поделился им с вами",
+        "ownWorkspace": "У вас будут свои чаты, терминалы и вкладки браузера на компьютере {{owner}}, с аккаунтами {{owner}}.",
+        "everyoneSeesChats": "Все, у кого есть доступ, видят все чаты {{name}}.",
+        "pausesThere": "Он приостанавливается, пока этот компьютер выключен.",
+        "uses": "Использует"
+      },
       "receive": {
         "ask": "Запрашивать разрешение",
         "full": "Полный доступ",
@@ -8152,7 +8169,6 @@
       "linkStatusUnavailable": "Не удалось проверить общую ссылку",
       "updatedJustNow": "Обновлено только что",
       "upToDate": "Актуально",
-      "copy": "Копировать",
       "copyLink": "Копировать ссылку",
       "view": "Просмотреть",
       "none": "Нет",
@@ -8269,9 +8285,10 @@
       "unreadableNotShared": "Не удаётся прочитать · не передаётся",
       "overLimitNotShared": "Превышен лимит навыков · не передаётся",
       "original": {
-        "sharedBy": "Автор ссылки: {{who}}",
         "viewOriginal": "Открыть оригинал",
-        "originalGone": "Больше недоступен"
+        "originalGone": "Больше недоступен",
+        "copiedFrom": "Источник копии: {{who}}",
+        "sharedBy": "Автор ссылки: {{who}}"
       },
       "sameLinkShort": "Уже сделанные копии не изменятся."
     },
@@ -8921,13 +8938,6 @@
       "handoff": "Выберите учётную запись и нажмите «Разрешить».",
       "signInWarning": "Google покажет предупреждение, потому что это приложение ваше и совсем новое. Выберите «Дополнительные настройки», затем «Перейти на страницу Orca» и отметьте все пункты на следующем экране."
     },
-    "pairedServers": {
-      "remove": "Удалить",
-      "heading": "Сопряжённые серверы",
-      "removeServer": "Убрать {{server}}",
-      "unnamed": "Сопряжённый сервер",
-      "footer": "Их агенты могут обращаться без вашего одобрения."
-    },
     "upcoming": {
       "needsSignIn": "Требуется вход"
     },
@@ -9174,7 +9184,7 @@
     "workspacesAllBut": "Все, кроме {{names}}",
     "workspacesNone": "Нет",
     "appliesToNew": "Для новых сессий",
-    "restartSessions": "Перезапустить сессии ({{count}})",
+    "restartAction": "Перезапустить",
     "restarted": "Перезапущено сессий: {{count}}",
     "agentFileTitle": "Включить {{server}} для {{agent}}?",
     "agentFileMessage": "Orca будет хранить ваши серверы MCP в файле настроек {{agent}} ({{file}}). Ваши собственные записи останутся без изменений.",

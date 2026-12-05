@@ -276,14 +276,15 @@ export function stampRepoWorktreeRows(
   scan: RepoWorktreeRowsScan | null,
   metaById: Record<string, WorktreeMeta>,
   repoOwnerCount: number,
-  ownedMeta?: Map<string, WorktreeMeta | undefined>
+  ownedMeta?: Map<string, WorktreeMeta | undefined>,
+  adoptUnicode = true
 ): Map<string, WorktreeMeta> {
   const stamped = new Map<string, WorktreeMeta>()
   if (isFolderRepo(repo)) {
     return stamped
   }
   // Re-key NFD metadata first, or the loop below stamps an empty row at the listed NFC id (#51798).
-  if (scan?.ok) {
+  if (adoptUnicode && scan?.ok) {
     adoptUnicodeVariantWorktreeMeta(deps.store, repo, scan.worktrees)
   }
   const hostId = getRepoExecutionHostId(repo)

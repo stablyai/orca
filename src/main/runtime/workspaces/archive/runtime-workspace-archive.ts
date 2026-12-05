@@ -12,7 +12,10 @@ import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-i
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { findPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
-import { getExplicitWorktreeIdSelector } from '../catalog/runtime-worktree-selection'
+import {
+  getExplicitWorktreeIdSelector,
+  type RuntimeWorktreeRemovalTarget
+} from '../catalog/runtime-worktree-selection'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 import { RuntimeNestedWorktreeRemoval } from '../removal/runtime-nested-worktree-removal'
 
@@ -51,22 +54,24 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
   /** Delete the checkout through the normal removal refusals, keeping the branch and every workspace record. */
   async archiveManagedWorktree(
     worktreeSelector: string,
-    options: { hostId?: string } = {}
+    options: { hostId?: string; resolvedTarget?: RuntimeWorktreeRemovalTarget } = {}
   ): Promise<ArchiveManagedWorktreeResult> {
     const store = this.requireStore()
     const requiredHostId = parseExecutionHostId(options.hostId)?.id
-    const target = await this.resolveWorktreeRemovalTarget(worktreeSelector, requiredHostId)
+    const target =
+      options.resolvedTarget ??
+      (await this.resolveWorktreeRemovalTarget(worktreeSelector, requiredHostId))
     return this.exclusiveArchiveOperation(target.id, async () => {
       const {
         markWorktreeCheckoutArchived,
         resolveArchivableCheckout,
         unmarkArchiveIfCheckoutRemains
       } = await import('./workspace-archive-checkout')
-      const { hostId } = await resolveArchivableCheckout(store, target)
+      const { hostId } = await resolveArchivableCheckout(store, target, requiredHostId)
       let warning: string | undefined
       let replacementCheckoutAtPath = false
       try {
-        const removal = await this.removeResolvedManagedWorktree(target, {
+        const removal = await this.removeManagedWorktree(`id:${target.id}`, {
           archive: {
             markArchived: (worktree) =>
               markWorktreeCheckoutArchived(store, target.id, hostId, worktree)
@@ -74,7 +79,8 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
           runHooks: true,
           deleteBranch: false,
           waitForBackgroundRemoval: true,
-          ...(options.hostId ? { hostId: options.hostId } : {})
+          hostId,
+          resolvedTarget: target
         })
         if (removal.replacementCheckoutAtPath) {
           replacementCheckoutAtPath = true

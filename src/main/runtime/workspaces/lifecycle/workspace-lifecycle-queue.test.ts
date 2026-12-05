@@ -278,14 +278,12 @@ describe('WorkspaceLifecycleQueue', () => {
     const checkout = {
       id: 'repo-1::/wt',
       repoId: 'repo-1',
-      path: '/wt',
-      hostId: 'local' as const,
-      repo: undefined
+      path: '/wt'
     }
     const removal = queueWorkspaceDelete(
       { workspaceLifecycle: queue, listTerminals: async () => [] },
       'id:repo-1::/wt/',
-      checkout.hostId,
+      'local',
       {},
       async () => {
         await lookup.promise
@@ -295,7 +293,7 @@ describe('WorkspaceLifecycleQueue', () => {
     )
     try {
       await expect(
-        queue.submit(workspaceLifecycleKey(checkout.hostId, checkout.id), {
+        queue.submit(workspaceLifecycleKey('local', checkout.id), {
           kind: 'wake',
           run: async () => 'woken'
         })

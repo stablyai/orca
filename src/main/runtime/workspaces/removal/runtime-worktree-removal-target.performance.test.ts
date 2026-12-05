@@ -69,7 +69,11 @@ it.each([750, 7_500])(
       ] as const) {
         ownerReads.mockClear()
         const target = await runtime.resolveWorktreeRemovalTarget(selector, host)
-        expect(target).toMatchObject({ id, path, repo, hostId: LOCAL_EXECUTION_HOST_ID })
+        expect(target).toMatchObject({
+          id,
+          path,
+          owner: { kind: 'resolved', repo, ownerCount: 1 }
+        })
         expect([runtime.fleetProjections, ownerReads.mock.calls.length]).toEqual([0, 1])
       }
     } finally {

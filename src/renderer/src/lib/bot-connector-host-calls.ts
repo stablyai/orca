@@ -1,6 +1,7 @@
-// A host's Slack, Linear and GitHub setup (`bots.slack/linear/github/connect.*`), run on that host as
+// A host's Slack, Linear and GitHub setup (`bots.slack/linear/github/links/connect.*`), run on that host as
 // its own Orca account: this app's runtime for its own bots, a paired server's for the server's.
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
@@ -21,7 +22,15 @@ import type {
   ConnectorGitHubState,
   ConnectorGitHubUsersResponse
 } from '../../../shared/connector-bot-github-contract'
-import type { ConnectorConnectSource } from '../../../shared/connectors/connector-cloud-contract'
+import {
+  CONNECT_ACCOUNT_CHANGED,
+  type ConnectorConnectSource
+} from '../../../shared/connectors/connector-cloud-contract'
+import type {
+  ConnectorLinkKey,
+  ConnectorLinksResponse
+} from '../../../shared/connectors/connector-links-contract'
+import { BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD } from '../../../shared/rpc-contract/bots-connector-setup-params'
 import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
 import { botHostTarget } from './bot-hosts'
 import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
@@ -77,6 +86,19 @@ export function botSlackCalls(hostId: ExecutionHostId) {
       call<ConnectorBotSlackStateResponse>(hostId, 'bots.slack.state', args),
     setUpApp: (args: { botId: string; teamId: string }) =>
       call<ConnectorBotSlackAppResponse>(hostId, 'bots.slack.setUpApp', args),
+    setUpAppForAccount: (args: { botId: string; teamId: string; expectedAccountId: string }) =>
+      callRuntimeRpc<BotSlackResult<ConnectorBotSlackAppResponse>>(
+        botHostTarget(hostId),
+        BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
+        args
+      ).catch((error: unknown): BotSlackResult<ConnectorBotSlackAppResponse> => ({
+        ok: false,
+        error:
+          error instanceof RuntimeRpcCallError &&
+          (error.code === CONNECT_ACCOUNT_CHANGED || error.code === 'method_not_found')
+            ? CONNECT_ACCOUNT_CHANGED
+            : BOT_SLACK_DESKTOP_ERRORS.failed
+      })),
     /** A one-time code this desktop's own Orca account redeems to create the bot's app. */
     handOff: (args: { botId: string; teamId: string }) =>
       call<ConnectorBotSlackHandOffResponse>(hostId, 'bots.slack.handOff', args),
@@ -122,6 +144,13 @@ export function botGitHubCalls(hostId: ExecutionHostId) {
     unlink: (args: { userId?: string } = {}) => call<undefined>(hostId, 'bots.github.unlink', args),
     setDefaultBot: (args: { botId: string | null; userId?: string }) =>
       call<undefined>(hostId, 'bots.github.setDefaultBot', args)
+  }
+}
+
+export function connectorLinksCalls(hostId: ExecutionHostId) {
+  return {
+    list: () => call<ConnectorLinksResponse>(hostId, 'bots.links.list'),
+    unlink: (link: ConnectorLinkKey) => call<undefined>(hostId, 'bots.links.unlink', link)
   }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
@@ -15,6 +15,7 @@ export function useNativeChatBotLinkJump({
   sessionId,
   startHistoryJump,
   beginNavigation,
+  cancelRailJump,
   releaseHistory,
   scrollToBottom
 }: {
@@ -26,16 +27,25 @@ export function useNativeChatBotLinkJump({
     settled?: (result: HistoryJumpResult) => void
   ) => void
   beginNavigation: () => void
+  cancelRailJump: () => void
   releaseHistory: () => void
   scrollToBottom: () => void
 }): void {
-  const linkTarget = useBotLinkItemTarget((state) => state.target)
+  const linkTarget = useBotLinkItemTarget((state) =>
+    isVisible && ready && state.target?.sessionId === sessionId ? state.target : null
+  )
+  // Drop a prior fold before the landing effect sees rows that drew with this link.
+  useLayoutEffect(() => {
+    if (linkTarget) {
+      cancelRailJump()
+    }
+  }, [cancelRailJump, linkTarget])
   useEffect(() => {
-    if (isVisible && ready && linkTarget && linkTarget.sessionId === sessionId) {
+    if (linkTarget) {
+      beginNavigation()
       const itemId = linkTarget.itemId
       if (itemId === undefined) {
         consumeBotLinkItem(linkTarget)
-        beginNavigation()
         scrollToBottom()
         return
       }
@@ -51,14 +61,5 @@ export function useNativeChatBotLinkJump({
         }
       })
     }
-  }, [
-    isVisible,
-    ready,
-    linkTarget,
-    sessionId,
-    startHistoryJump,
-    beginNavigation,
-    releaseHistory,
-    scrollToBottom
-  ])
+  }, [linkTarget, startHistoryJump, beginNavigation, releaseHistory, scrollToBottom])
 }

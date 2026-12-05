@@ -14,12 +14,19 @@ import {
   isUnstoppedPtyRemovalError
 } from '../../../../shared/worktree/removal/removal'
 import {
+  readStructuredSessionTeardownRefusal,
+  StructuredSessionTeardownRefusedError
+} from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
+import { RecipeWorkspaceRemovalError } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
+import {
   getExplicitWorktreeIdSelector,
-  getRuntimeWorktreeRemovalOptionsKey
+  getRuntimeWorktreeRemovalOptionsKey,
+  worktreeRemovalTargetHost,
+  type RemoveManagedWorktreeOptions,
+  type RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
-
-import type { RemoveManagedWorktreeOptions } from '../catalog/runtime-worktree-selection'
-import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
+import { hostSleepKey, listSleepWorkspaceId } from '../../terminal/stop/worktree-terminal-sleep-key'
+import type { PtyList } from '../../terminal/records/runtime-terminal-state-records'
 import {
   resolveWorktreeHostRouting,
   type LaunchHostRepo
@@ -29,7 +36,6 @@ import type {
   LifecycleDeleteOptions,
   LifecycleOutcome
 } from './workspace-lifecycle-command'
-import type { ResolvedRuntimeWorktreeRemovalTarget } from '../removal/runtime-worktree-removal-target'
 import type { WorkspaceLifecycleQueue } from './workspace-lifecycle-queue'
 
 type RemovalFlag = 'force' | 'runHooks' | 'allowUnverifiedPtyStop' | 'allowFailedArchiveHook'
@@ -81,12 +87,25 @@ export function closeOutcome(result: RuntimeWorktreeTerminalCloseResult): Lifecy
 
 /** A delete whose PTY stop went unproven (not seen live) lost contact; any other error is definite. */
 export function deleteLostContact(error: unknown): boolean {
+  // The session gate answered; path text quoting a PTY marker is not lost contact.
+  if (isProvenSessionRefusal(error)) {
+    return false
+  }
   if (!(error instanceof Error)) {
     return false
   }
   return (
     error.message === LIVENESS_UNAVAILABLE ||
     (isUnstoppedPtyRemovalError(error.message) && !isProvenLivePtyRemovalError(error.message))
+  )
+}
+
+/** The gate's own error, or the recipe relay's copy of the environment's reply carrying the same proof. */
+function isProvenSessionRefusal(error: unknown): boolean {
+  return (
+    error instanceof StructuredSessionTeardownRefusedError ||
+    (error instanceof RecipeWorkspaceRemovalError &&
+      readStructuredSessionTeardownRefusal(error.data) !== null)
   )
 }
 
@@ -106,7 +125,8 @@ export function observeTerminals(runtime: ObservingRuntime, selector: string) {
 export function explicitKey(
   repos: readonly LaunchHostRepo[],
   selector: string,
-  hostId?: string | null
+  hostId?: string | null,
+  list?: PtyList
 ): string | null {
   const worktreeId = getExplicitWorktreeIdSelector(selector)
   const repoId = worktreeId ? splitWorktreeId(worktreeId)?.repoId : undefined
@@ -115,7 +135,7 @@ export function explicitKey(
   }
   const named = parseExecutionHostId(hostId ?? undefined)?.id
   if (named) {
-    return workspaceLifecycleKey(named, worktreeId)
+    return workspaceLifecycleKey(named, listSleepWorkspaceId(worktreeId, list))
   }
   const routing = resolveWorktreeHostRouting(repos, { repoId })
   if (routing.kind === 'ambiguous') {
@@ -123,19 +143,21 @@ export function explicitKey(
   }
   return workspaceLifecycleKey(
     routing.kind === 'resolved' ? routing.hostId : LOCAL_EXECUTION_HOST_ID,
-    worktreeId
+    listSleepWorkspaceId(worktreeId, list)
   )
 }
 
 async function lookedUpKey(
   runtime: LifecycleRuntime,
   selector: string,
-  hostId?: string
+  hostId?: string,
+  list?: PtyList
 ): Promise<string> {
   const worktree = await runtime.showManagedWorktree(selector)
+  const listWorkspaceId = listSleepWorkspaceId(worktree.id, list)
   const named = parseExecutionHostId(hostId ?? worktree.hostId ?? undefined)?.id
   if (named) {
-    return workspaceLifecycleKey(named, worktree.id)
+    return workspaceLifecycleKey(named, listWorkspaceId)
   }
   const routing = resolveWorktreeHostRouting(runtime.listRepos(), worktree)
   if (routing.kind === 'ambiguous') {
@@ -143,23 +165,25 @@ async function lookedUpKey(
   }
   return workspaceLifecycleKey(
     routing.kind === 'resolved' ? routing.hostId : LOCAL_EXECUTION_HOST_ID,
-    worktree.id
+    listWorkspaceId
   )
 }
 
+/** `list`: whose terminals the command takes; a teammate's own list queues apart from the host's. */
 export function queueTerminalWorkspaceCommand<T>(
   runtime: LifecycleRuntime,
   selector: string,
-  command: LifecycleCommand<T>
+  command: LifecycleCommand<T>,
+  list: PtyList = 'host'
 ): Promise<T> {
   const queue = runtime.workspaceLifecycle
   if (!queue) {
     return command.run()
   }
-  const key = explicitKey(runtime.listRepos(), selector)
+  const key = explicitKey(runtime.listRepos(), selector, undefined, list)
   return key
     ? queue.submit(key, command)
-    : queue.submitResolving(() => lookedUpKey(runtime, selector), command)
+    : queue.submitResolving(() => lookedUpKey(runtime, selector, undefined, list), command)
 }
 
 export function queueWorkspaceDelete<T>(
@@ -170,10 +194,11 @@ export function queueWorkspaceDelete<T>(
     Pick<RemoveManagedWorktreeOptions, 'deleteBranch'> & {
       approvedNestedWorktrees?: readonly NestedWorktreeRemovalApproval[]
     },
-  resolve: () => Promise<ResolvedRuntimeWorktreeRemovalTarget>,
+  resolve: () => Promise<RuntimeWorktreeRemovalTarget>,
   run: (
-    target: ResolvedRuntimeWorktreeRemovalTarget,
-    options: RemoveManagedWorktreeOptions
+    target: RuntimeWorktreeRemovalTarget,
+    removal: Record<RemovalFlag, boolean> &
+      Pick<RemoveManagedWorktreeOptions, 'hostId' | 'deleteBranch'>
   ) => Promise<T>
 ): Promise<T> {
   const removal = {
@@ -183,7 +208,7 @@ export function queueWorkspaceDelete<T>(
     allowUnverifiedPtyStop: requested.allowUnverifiedPtyStop === true,
     allowFailedArchiveHook: requested.allowFailedArchiveHook === true
   }
-  let target: ResolvedRuntimeWorktreeRemovalTarget | undefined
+  let target: RuntimeWorktreeRemovalTarget | undefined
   const resolveTarget = async () => (target ??= await resolve())
   const options: LifecycleDeleteOptions = {
     // A reviewed nested delete must not share a plain delete's reply, which refuses the nesting.
@@ -195,7 +220,8 @@ export function queueWorkspaceDelete<T>(
     kind: 'delete',
     run: async () => {
       const resolved = await resolveTarget()
-      return run(resolved, { ...removal, hostId: resolved.hostId })
+      const selectedHost = worktreeRemovalTargetHost(resolved, hostId)
+      return run(resolved, { ...removal, ...(selectedHost ? { hostId: selectedHost } : {}) })
     },
     lostContact: deleteLostContact,
     observe: () => observeTerminals(runtime, target ? `id:${target.id}` : selector)(),
@@ -211,54 +237,35 @@ export function queueWorkspaceDelete<T>(
     ? queue.submit(key, command)
     : queue.submitResolving(async () => {
         const resolved = await resolveTarget()
-        return workspaceLifecycleKey(resolved.hostId ?? LOCAL_EXECUTION_HOST_ID, resolved.id)
+        return workspaceLifecycleKey(
+          worktreeRemovalTargetHost(resolved, hostId) ?? LOCAL_EXECUTION_HOST_ID,
+          resolved.id
+        )
       }, command)
 }
 
 /** Archive deletes the checkout, so it queues as a delete; its own key refuses to join a plain delete. */
 export function queueWorkspaceArchive<T>(
-  runtime: LifecycleRuntime & ObservingRuntime,
-  selector: string,
-  hostId: string | undefined,
+  runtime: Pick<LifecycleRuntime, 'workspaceLifecycle'> & ObservingRuntime,
+  worktreeId: string,
+  hostId: ExecutionHostId | undefined,
   run: () => Promise<T>
 ): Promise<T> {
-  return submitCheckoutDelete(runtime, selector, hostId, {
-    kind: 'delete',
-    run,
-    lostContact: deleteLostContact,
-    observe: observeTerminals(runtime, selector),
-    delete: {
-      key: 'archive',
-      force: false,
-      label: getExplicitWorktreeIdSelector(selector) ?? selector
+  return runWorkspaceLifecycleCommand(
+    runtime.workspaceLifecycle,
+    workspaceLifecycleKey(hostId ?? LOCAL_EXECUTION_HOST_ID, worktreeId),
+    {
+      kind: 'delete',
+      run,
+      lostContact: deleteLostContact,
+      observe: observeTerminals(runtime, `id:${worktreeId}`),
+      delete: {
+        key: 'archive',
+        force: false,
+        label: worktreeId
+      }
     }
-  })
-}
-
-function submitCheckoutDelete<T>(
-  runtime: LifecycleRuntime,
-  selector: string,
-  hostId: string | undefined,
-  command: LifecycleCommand<T>
-): Promise<T> {
-  const queue = runtime.workspaceLifecycle
-  if (!queue) {
-    return command.run()
-  }
-  const key = explicitKey(runtime.listRepos(), selector, hostId)
-  return key
-    ? queue.submit(key, command)
-    : queue.submitResolving(
-        () =>
-          lookedUpKey(runtime, selector, hostId).catch((error: unknown) => {
-            // A delete legitimately reaches a workspace Git no longer lists; nothing orders it.
-            if (error instanceof Error && error.message === 'selector_not_found') {
-              return null
-            }
-            throw error
-          }),
-        command
-      )
+  )
 }
 
 /** Restore is ordered with this workspace's other commands; one sent during its archive is refused. */

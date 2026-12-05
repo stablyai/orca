@@ -15,10 +15,8 @@ import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target
 export { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import {
-  assertRuntimeWorktreeRemovalInstanceUnchanged,
-  type ResolvedRuntimeWorktreeRemovalTarget
-} from './runtime-worktree-removal-target'
+import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
+import { assertRuntimeWorktreeRemovalInstanceUnchanged } from './runtime-worktree-removal-target'
 import {
   removesInBackground,
   startBackgroundWorktreeRemoval,
@@ -50,7 +48,7 @@ export function removeRuntimeRegisteredLocalWorktree(
 
 async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   repo: Repo
-  target: ResolvedRuntimeWorktreeRemovalTarget
+  target: RuntimeWorktreeRemovalTarget
   registeredWorktree: GitWorktreeInfo
   removedPushTarget: GitPushTarget | undefined
   store: RuntimeStore
@@ -84,6 +82,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
+  await args.target.checkoutGuard?.verify()
   const hooks = getEffectiveHooks(repo)
   let warning: string | undefined
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
@@ -121,8 +120,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     force: args.force,
     localOptions,
     hasLocalOptions: args.hasLocalOptions,
-    linkedPaths,
-    checkoutGuard: args.target.checkoutGuard
+    checkoutGuard: args.target.checkoutGuard,
+    linkedPaths
   })
   assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
   const acceptedFields = {

@@ -36,18 +36,20 @@ import type {
   RemoveManagedWorktreeOptions,
   RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
-import type { ResolvedRuntimeWorktreeRemovalTarget } from '../removal/runtime-worktree-removal-target'
 import { materializeWorktreeContentPaths } from '../creation/runtime-local-worktree-materialization'
 
 /** Archive only a live, linked Git checkout on a branch; anything else has nothing to restore. */
 export async function resolveArchivableCheckout(
   store: RuntimeStore,
-  target: ResolvedRuntimeWorktreeRemovalTarget
+  target: RuntimeWorktreeRemovalTarget,
+  requiredHostId: ExecutionHostId | undefined
 ): Promise<{ hostId: ExecutionHostId }> {
-  const { repo } = target
-  if (!repo || isFolderRepo(repo)) {
+  const owner =
+    target.owner ?? resolveWorktreeRemovalRepoOwner(store, target.repoId, requiredHostId)
+  if (owner.kind !== 'resolved' || isFolderRepo(owner.repo)) {
     throw new Error('Only a Git worktree in a tracked project can be archived.')
   }
+  const repo = owner.repo
   // The owning host archives; a client never deletes another host's checkout.
   resolveWorktreeRemovalRoute(getRepoExecutionHostId(repo))
   if (findPendingWorktreeRemovalConflict(repo.path, { worktreePath: target.path })) {
@@ -129,7 +131,7 @@ export async function unmarkArchiveIfCheckoutRemains(
     })
     return
   }
-  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
+  const owner = target.owner ?? resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
   if (owner.kind !== 'resolved') {
     return
   }

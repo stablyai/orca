@@ -2,48 +2,69 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { NestedWorktreeRemovalApproval } from '../../../../shared/worktree/removal/nested-removal'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import type { WorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
-import type { RemoveManagedWorktreeOptions } from '../catalog/runtime-worktree-selection'
+import {
+  worktreeRemovalTargetHost,
+  type RemoveManagedWorktreeOptions,
+  type RuntimeWorktreeRemovalTarget
+} from '../catalog/runtime-worktree-selection'
 import {
   assertRuntimeWorktreeRemovalTargetUnchanged,
-  type ResolvedRuntimeWorktreeRemovalTarget
+  worktreeRemovalTargetFromKnownCheckout
 } from './runtime-worktree-removal-target'
 import { OrcaRuntimeWithRemoveManagedWorktree } from './workspace-removal'
 
 async function listRuntimeRemovalWorktrees(
   store: RuntimeStore,
-  target: ResolvedRuntimeWorktreeRemovalTarget
+  target: RuntimeWorktreeRemovalTarget,
+  hostId: ExecutionHostId | undefined
 ): Promise<{ repoPath: string; route: WorktreeRemovalRoute; worktrees: GitWorktreeInfo[] }> {
-  const { repo, hostId } = target
-  if (!repo || !hostId) {
-    throw new Error(`Repo not found: ${target.repoId}`)
-  }
-  if (isFolderRepo(repo)) {
-    throw new Error('Nested worktree deletion is only available for Git workspaces.')
-  }
-  const [{ resolveWorktreeRemovalRoute }, { listWorktreesOnRemovalRoute }] = await Promise.all([
+  const [
+    { resolveWorktreeRemovalRepoOwner },
+    { resolveWorktreeRemovalRoute },
+    { listWorktreesOnRemovalRoute }
+  ] = await Promise.all([
+    import('../../../workspaces/removal/worktree-removal-repo-owner'),
     import('../../../workspaces/removal/worktree-removal-execution-host-route'),
     import('./worktree-removal-route-listing')
   ])
-  const route = resolveWorktreeRemovalRoute(hostId)
-  const { registeredWorktrees } = await listWorktreesOnRemovalRoute(route, repo, store)
-  return { repoPath: repo.path, route, worktrees: registeredWorktrees }
+  const owner = target.owner ?? resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
+  if (owner.kind === 'ambiguous') {
+    throw new Error(
+      `Workspace identity is ambiguous across hosts: ${target.id}. Retry with an explicit host.`
+    )
+  }
+  if (owner.kind === 'missing') {
+    throw new Error(`Repo not found: ${target.repoId}`)
+  }
+  if (isFolderRepo(owner.repo)) {
+    throw new Error('Nested worktree deletion is only available for Git workspaces.')
+  }
+  const route = resolveWorktreeRemovalRoute(hostId ?? getRepoExecutionHostId(owner.repo))
+  const { registeredWorktrees } = await listWorktreesOnRemovalRoute(route, owner.repo, store)
+  return { repoPath: owner.repo.path, route, worktrees: registeredWorktrees }
 }
 
 /** Lists what deleting the target would take with it: nested worktrees deepest-first, then the target. */
 async function previewRuntimeNestedWorktreeRemoval(
   store: RuntimeStore,
-  target: ResolvedRuntimeWorktreeRemovalTarget
+  target: RuntimeWorktreeRemovalTarget,
+  hostId: ExecutionHostId | undefined
 ): Promise<GitWorktreeInfo[]> {
   const [
     { repoPath, route, worktrees },
     { getNestedWorktreeRemovalPlan },
     { resolveWorktreeRemovalHome }
   ] = await Promise.all([
-    listRuntimeRemovalWorktrees(store, target),
+    listRuntimeRemovalWorktrees(store, target, hostId),
     import('../../../workspaces/removal/nested-worktree-removal-plan'),
     import('../../../workspaces/removal/worktree-removal-execution-host-route')
   ])
@@ -58,11 +79,12 @@ async function previewRuntimeNestedWorktreeRemoval(
 // Earlier deletions take time; refuse if this checkout's branch or HEAD moved since review.
 async function assertRuntimeCheckoutUnchanged(
   store: RuntimeStore,
-  target: ResolvedRuntimeWorktreeRemovalTarget,
+  target: RuntimeWorktreeRemovalTarget,
+  hostId: ExecutionHostId | undefined,
   expected: GitWorktreeInfo
 ): Promise<void> {
   const [{ worktrees }, { assertNestedWorktreeRemovalApproval }] = await Promise.all([
-    listRuntimeRemovalWorktrees(store, target),
+    listRuntimeRemovalWorktrees(store, target, hostId),
     import('../../../workspaces/removal/nested-worktree-removal-plan')
   ])
   const current = worktrees.find((item) => areWorktreePathsEqual(item.path, expected.path))
@@ -72,15 +94,17 @@ async function assertRuntimeCheckoutUnchanged(
 /** Re-checks the reviewed plan, deletes nested children, then the target itself. */
 async function removeRuntimeApprovedNestedWorktrees(args: {
   store: RuntimeStore
-  target: ResolvedRuntimeWorktreeRemovalTarget
+  target: RuntimeWorktreeRemovalTarget
+  hostId: ExecutionHostId | undefined
   approved: readonly NestedWorktreeRemovalApproval[]
   force: boolean
-  removeChild: (worktreeId: string) => Promise<RemoveWorktreeResult>
+  removeChild: (worktreeId: string, child: GitWorktreeInfo) => Promise<RemoveWorktreeResult>
   removeTarget: () => Promise<RemoveWorktreeResult & { warning?: string }>
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   if (!args.force) {
     throw new Error('Deleting nested worktrees requires an explicit confirmation.')
   }
+  await args.target.checkoutGuard?.verify()
   const [
     plan,
     {
@@ -89,7 +113,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
       withNestedPreservedBranches
     }
   ] = await Promise.all([
-    previewRuntimeNestedWorktreeRemoval(args.store, args.target),
+    previewRuntimeNestedWorktreeRemoval(args.store, args.target, args.hostId),
     import('../../../workspaces/removal/nested-worktree-removal-plan')
   ])
   assertNestedWorktreeRemovalApproval(plan, args.approved)
@@ -98,9 +122,9 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     args.target.repoId,
     plan,
     async (id, child) => {
+      await assertRuntimeCheckoutUnchanged(args.store, args.target, args.hostId, child)
       await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.target)
-      await assertRuntimeCheckoutUnchanged(args.store, args.target, child)
-      return args.removeChild(id)
+      return args.removeChild(id, child)
     }
   )
   if (children.replacementCheckoutAtPath) {
@@ -112,7 +136,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
   try {
     const parentCheckout = plan.at(-1)
     if (parentCheckout) {
-      await assertRuntimeCheckoutUnchanged(args.store, args.target, parentCheckout)
+      await assertRuntimeCheckoutUnchanged(args.store, args.target, args.hostId, parentCheckout)
     }
     const result = await args.removeTarget()
     return preserved.length > 0 ? { ...result, nestedPreservedBranches: preserved } : result
@@ -128,7 +152,7 @@ export abstract class RuntimeNestedWorktreeRemoval extends OrcaRuntimeWithRemove
   ): Promise<GitWorktreeInfo[]> {
     const cleanupHostId = parseExecutionHostId(hostId)?.id
     const target = await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId)
-    return previewRuntimeNestedWorktreeRemoval(this.requireStore(), target)
+    return previewRuntimeNestedWorktreeRemoval(this.requireStore(), target, cleanupHostId)
   }
 
   async removeManagedWorktreeWithNested(
@@ -136,28 +160,39 @@ export abstract class RuntimeNestedWorktreeRemoval extends OrcaRuntimeWithRemove
     approved: readonly NestedWorktreeRemovalApproval[],
     options: RemoveManagedWorktreeOptions = {}
   ): Promise<RemoveWorktreeResult & { warning?: string }> {
+    const { resolvedTarget, ...removalOptions } = options
     const cleanupHostId = parseExecutionHostId(options.hostId)?.id
-    const target = await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId)
-    return this.removeResolvedManagedWorktreeWithNested(target, approved, options)
-  }
-
-  async removeResolvedManagedWorktreeWithNested(
-    target: ResolvedRuntimeWorktreeRemovalTarget,
-    approved: readonly NestedWorktreeRemovalApproval[],
-    options: RemoveManagedWorktreeOptions
-  ): Promise<RemoveWorktreeResult & { warning?: string }> {
+    const target =
+      resolvedTarget ?? (await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId))
+    const hostId = worktreeRemovalTargetHost(target, cleanupHostId)
+    if (resolvedTarget?.instanceId) {
+      this.assertWorkerWorkspaceCurrent({
+        id: target.id,
+        hostId,
+        instanceId: resolvedTarget.instanceId
+      })
+    }
+    const store = this.requireStore()
     return removeRuntimeApprovedNestedWorktrees({
-      store: this.requireStore(),
+      store,
       target,
+      hostId,
       approved,
       force: options.force === true,
       // The parent's nested-worktree guard re-lists, so each child must be gone before the next step.
-      removeChild: (worktreeId) =>
+      removeChild: (worktreeId, child) =>
         this.removeManagedWorktree(`id:${worktreeId}`, {
-          ...options,
+          ...removalOptions,
+          resolvedTarget: worktreeRemovalTargetFromKnownCheckout(
+            store,
+            { id: worktreeId, repoId: target.repoId, path: child.path },
+            target.owner,
+            hostId ?? LOCAL_EXECUTION_HOST_ID
+          ),
           waitForBackgroundRemoval: true
         }),
-      removeTarget: () => this.removeResolvedManagedWorktree(target, options)
+      removeTarget: () =>
+        this.removeManagedWorktree(worktreeSelector, { ...options, resolvedTarget: target })
     })
   }
 }

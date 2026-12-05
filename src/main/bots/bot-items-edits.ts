@@ -5,10 +5,13 @@ import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../shared/bots/bot-item
 import { BotItemError } from './bot-item-error'
 import {
   assertBotItemAddable,
+  assertBotItemCloseForceArgs,
   assertBotItemText,
+  assertCheckedLinksUnchanged,
   botItemCommentData,
   botItemWaitText,
   linkWords,
+  resolveBotItemCloseFields,
   uniqueBotItemLinks,
   mailsItemChat,
   type BotItemAddInput,
@@ -22,7 +25,7 @@ import type { BotItemRecord } from './bot-items-schema'
 type TextField = 'title' | 'description' | 'doneMeans'
 
 const WAIT_WORDS = {
-  missing: '--status waiting needs --note "<what it waits on>".',
+  missing: "--status waiting needs --note '<what it waits on>'.",
   tooLong: `Keep the wait to one line (up to ${BOT_ITEM_LIMITS.wait} characters); put details in --comment.`
 }
 
@@ -42,9 +45,10 @@ export class BotItemsEdits extends BotItemsReads {
     const next = this.db.prepare('SELECT COALESCE(MAX(number), 0) + 1 AS next FROM items').get()
     this.db
       .prepare(
-        `INSERT INTO items (uid, number, owner_bot_id, chat_id, source, made_by, title, description,
-           done_means, status, version, last_event_id, last_activity_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`
+        `INSERT INTO items (uid, number, owner_bot_id, chat_id, source, made_by, acts_for_accounts,
+           title, description, done_means, status, version, last_event_id, last_activity_at,
+           created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`
       )
       .run(
         uid,
@@ -53,6 +57,9 @@ export class BotItemsEdits extends BotItemsReads {
         input.chatId,
         JSON.stringify(input.source),
         input.madeBy ? JSON.stringify(input.madeBy) : null,
+        input.actsForAccounts
+          ? JSON.stringify([...new Set(input.actsForAccounts)].toSorted())
+          : null,
         input.title,
         input.description ?? null,
         input.doneMeans ?? null,
@@ -145,7 +152,17 @@ export class BotItemsEdits extends BotItemsReads {
       return { uid, eventId: null, unchanged: true }
     }
     const closing = status === 'done' || status === 'canceled'
-    const closeNote = (status === 'canceled' ? changes.reason : changes.note) ?? null
+    if (closing) {
+      assertCheckedLinksUnchanged(item, this.links(item.uid), changes.checkedLinks)
+    }
+    const { closeNote, forceReason } = closing
+      ? resolveBotItemCloseFields({
+          to: status,
+          note: changes.note,
+          reason: changes.reason,
+          force: changes.force
+        })
+      : { closeNote: null, forceReason: undefined }
     const moveNote = closing ? closeNote : edited ? null : (changes.note ?? null)
     const move = (question: number | null) => {
       if (waitNote !== undefined) {
@@ -156,6 +173,8 @@ export class BotItemsEdits extends BotItemsReads {
         from: item.status,
         to: status,
         ...(moveNote ? { note: moveNote } : {}),
+        ...(closing && changes.force ? { forced: true } : {}),
+        ...(forceReason ? { forceReason } : {}),
         ...(closing && changes.closedFor ? { actsFor: changes.closedFor } : {})
       }
       return this.appendEvent(uid, 'status', actor, data, mail, now)
@@ -211,11 +230,24 @@ export function assertBotItemSetInput(changes: BotItemSetInput): void {
   assertBotItemText('note', changes.note)
   assertBotItemText('note', changes.reason)
   assertBotItemText('text', changes.comment)
-  if (changes.status === 'canceled' && !changes.reason?.trim()) {
-    throw new BotItemError('invalid_argument', 'Canceling needs a reason: --reason "..."')
+  if (changes.force && changes.status !== 'done' && changes.status !== 'canceled') {
+    throw new BotItemError(
+      'invalid_argument',
+      '--force goes with --status done or --status canceled.'
+    )
   }
-  if (changes.reason !== undefined && changes.status !== 'canceled') {
-    throw new BotItemError('invalid_argument', '--reason goes with --status canceled.')
+  if (changes.status === 'done' || changes.status === 'canceled') {
+    assertBotItemCloseForceArgs({
+      to: changes.status,
+      note: changes.note,
+      reason: changes.reason,
+      force: changes.force
+    })
+  } else if (changes.reason !== undefined) {
+    throw new BotItemError(
+      'invalid_argument',
+      '--reason goes with --status canceled, or with --status done --force.'
+    )
   }
   if (changes.status === 'waiting') {
     botItemWaitText(changes.note, WAIT_WORDS)

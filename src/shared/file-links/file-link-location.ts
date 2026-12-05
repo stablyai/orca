@@ -25,11 +25,9 @@ export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | n
   if (!pathText) {
     return null
   }
-  const line = match[2] ? Number.parseInt(match[2], 10) : null
-  const column = match[3] ? Number.parseInt(match[3], 10) : null
-  if ((line !== null && line < 1) || (column !== null && column < 1)) {
-    return null
-  }
+  // Why: pylint prints 0-based columns (`mod.py:1:0`); a 0 position must not hide the path.
+  const line = Number(match[2] ?? 0) || null
+  const column = line === null ? null : Number(match[3] ?? 0) || null
   return { pathText, line, column }
 }
 
