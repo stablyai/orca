@@ -4046,7 +4046,7 @@
         "a4c8e1b2f7": "Codex is still signed in as {{value0}}",
         "c72a5fb234": "Restart",
         "d3e8a1f4b2": "Account switched",
-        "9375620cc3": "Restart this session to use {{value0}}. It stays on the previous account until you do.",
+        "9375620cc3": "Restart to use {{value0}}",
         "6133594b12": "Keep old account"
       },
       "FirstLaunchBanner": {
