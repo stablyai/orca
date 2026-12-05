@@ -1,4 +1,4 @@
-import { createServer, IncomingMessage } from 'node:http'
+import { createServer, IncomingMessage, request as httpRequest } from 'node:http'
 import { Socket } from 'node:net'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -56,6 +56,33 @@ function stubFirstWorkDeps(onReadSettings: () => void): FirstWorkBranchRenameDep
     onRenamed: () => {},
     readIncarnation: () => null
   }
+}
+
+function postRawHookPath(target: AgentHookServer, body: object, rawPath: string): Promise<number> {
+  const env = target.buildPtyEnv()
+  const payload = JSON.stringify(body)
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(
+      {
+        host: '127.0.0.1',
+        port: Number(env.ORCA_AGENT_HOOK_PORT),
+        method: 'POST',
+        path: rawPath,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload),
+          Connection: 'close',
+          'X-Orca-Agent-Hook-Token': env.ORCA_AGENT_HOOK_TOKEN
+        }
+      },
+      (res) => {
+        res.resume()
+        res.on('end', () => resolve(res.statusCode ?? 0))
+      }
+    )
+    req.on('error', reject)
+    req.end(payload)
+  })
 }
 
 describe('agent hook server main-path trim', () => {
@@ -135,20 +162,20 @@ describe('agent hook server main-path trim', () => {
       'with query'
     )
 
-    const dotSegmentResponse = await postHookEvent(
+    const dotSegmentStatus = await postRawHookPath(
       server,
       buildBody({ hook_event_name: 'Stop' }),
       '/ignored/../hook/claude'
     )
-    expect(dotSegmentResponse.status).toBe(204)
+    expect(dotSegmentStatus).toBe(204)
     expect(server.getStatusSnapshot().find((row) => row.paneKey === PANE)?.state).toBe('done')
 
-    const encodedDotResponse = await postHookEvent(
+    const encodedDotStatus = await postRawHookPath(
       server,
       buildBody({ hook_event_name: 'UserPromptSubmit', prompt: 'encoded dot' }),
       '/%2e/hook/claude'
     )
-    expect(encodedDotResponse.status).toBe(204)
+    expect(encodedDotStatus).toBe(204)
     expect(server.getStatusSnapshot().find((row) => row.paneKey === PANE)?.prompt).toBe(
       'encoded dot'
     )
