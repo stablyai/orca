@@ -1302,7 +1302,32 @@
         "deleteAllAction": "Delete…",
         "title": "Passwords",
         "description": "Saved logins for Orca’s browser: add, import, edit and delete them.",
-        "httpSuffix": " · http"
+        "httpSuffix": " · http",
+        "agent": {
+          "title": "Agent access",
+          "ask": "Ask every time",
+          "never": "Never",
+          "allow": "Allow these bots without asking",
+          "noBots": "You have no bots yet.",
+          "botsOff": "Bots are turned off, so Orca cannot list them here.",
+          "botById": "Bot {{id}}",
+          "deletedBot": "Deleted bot",
+          "hint": "Only bots can be allowed, because Orca can check which bot is asking. Other agents are always asked.",
+          "authFailed": "Agent access was not changed: Orca could not confirm it is you.",
+          "saveFailed": "Could not change agent access."
+        },
+        "agentLog": {
+          "touchId": "Approved with Touch ID",
+          "dialog": "Approved in a dialog",
+          "allowRule": "Allowed without asking",
+          "denied": "Refused",
+          "none": "Not asked",
+          "pairedDevice": "Agent on a paired device",
+          "agent": "Agent on this computer",
+          "title": "Agent sign-ins",
+          "empty": "No agent has used this login.",
+          "unavailable": "Could not read the agent sign-ins for this login."
+        }
       },
       "memorySaver": {
         "unviewedForLabel": "Unviewed for",
@@ -2661,6 +2686,88 @@
         "closeAccount": "close account",
         "gdpr": "GDPR"
       }
+    },
+    "apiKeys": {
+      "accessAllow": "Agents: listed bots without asking",
+      "accessAsk": "Agents: ask every time",
+      "accessNever": "Agents: never",
+      "add": "Add key",
+      "authFailed": "Orca could not confirm it is you.",
+      "copied": "Copied. The clipboard clears in two minutes.",
+      "copy": "Copy key",
+      "delete": "Delete key",
+      "deleteConfirm": "Delete",
+      "deleteDescription": "Agents can no longer use it. This can’t be undone.",
+      "deleteFailed": "Could not delete the key.",
+      "deleteTitle": "Delete {{name}}?",
+      "description": "Keys your agents can use through Orca without seeing them.",
+      "edit": "Edit key",
+      "empty": "No API keys yet.",
+      "envOn": "env {{name}}",
+      "form": {
+        "addTitle": "Add API key",
+        "attach": "Send the key as",
+        "attachHeader": "A header",
+        "attachQuery": "A query parameter",
+        "authFailed": "Not saved: Orca could not confirm it is you.",
+        "cancel": "Cancel",
+        "description": "Agents call the API through Orca with this key and never see it. Orca sends it only to the hosts listed here.",
+        "editTitle": "Edit API key",
+        "env": "Let programs use it through Orca (`orca keys run`, bots)",
+        "envHint": "The program gets a placeholder and a local Orca address, never the key; Orca adds the key to its requests to the hosts above. Programs that can't change their API address, or that sign requests with the key themselves, can't use this.",
+        "envName": "Variable name",
+        "header": "Header name",
+        "hosts": "Hosts",
+        "hostsHint": "Exact host names, one per line, with a port if needed. Orca sends the key over https to these hosts only.",
+        "name": "Name",
+        "notFound": "This key was deleted.",
+        "note": "Note",
+        "noteKeep": "Leave empty to keep the saved note",
+        "param": "Parameter name",
+        "prefix": "Before the key",
+        "save": "Save",
+        "saveFailed": "Could not save this key.",
+        "service": "Service",
+        "value": "Key",
+        "valueKeep": "Leave empty to keep the saved key",
+        "namePlaceholder": "OPENWEATHER_KEY",
+        "servicePlaceholder": "OpenWeather",
+        "hostsPlaceholder": "api.openweathermap.org",
+        "headerPlaceholder": "Authorization",
+        "prefixPlaceholder": "Bearer ",
+        "paramPlaceholder": "appid",
+        "methods": "Methods agents may send",
+        "methodsHint": "For `orca http --key` and programs' requests through Orca. Orca refuses any other method without asking you. PUT, PATCH and DELETE change or remove data.",
+        "dailyLimit": "Daily limit",
+        "dailyLimitValue": "Uses a day",
+        "dailyLimitHint": "Every use of the key counts. Up to this many a day, bots allowed below and programs using the key through Orca go without asking you. Past it, Orca asks you before each `orca http --key` request and refuses programs' requests until midnight.",
+        "usedToday": "Used today: {{count}}."
+      },
+      "hide": "Hide key",
+      "intro": "Agents run `orca keys list` and `orca http --key NAME` instead of asking you for a key.",
+      "lastUsed": "used {{when}}",
+      "log": {
+        "agent": "Agent on this computer",
+        "allowRule": "Allowed without asking",
+        "botLaunch": "Granted at bot start",
+        "deletedBot": "Deleted bot",
+        "denied": "Refused",
+        "dialog": "Approved in a dialog",
+        "empty": "No agent has used this key.",
+        "keysRun": "Granted to {{program}}",
+        "none": "Not asked",
+        "pairedDevice": "Agent on a paired device",
+        "title": "Agent uses",
+        "touchId": "Approved with Touch ID"
+      },
+      "notFound": "This key was deleted.",
+      "show": "Show key",
+      "title": "API keys",
+      "unavailable": "The key could not be read.",
+      "viaHeader": "header {{name}}",
+      "viaQuery": "query {{name}}",
+      "usedTodayNoLimit": "{{count}} today, no limit",
+      "usedTodayOfLimit": "{{count}} of {{limit}} today"
     },
     "projects": {
       "showCheckouts": "Show checkouts for {{name}}",
@@ -32693,6 +32800,27 @@
     "clearSearch": "Clear search",
     "filterByStatusActive": "Filter: {{status}}"
   },
+  "apiKeyApproval": {
+    "agentNeverSees": "The key goes from Orca, never to the agent.",
+    "allow": "Allow",
+    "deny": "Deny",
+    "key": "Key: {{key}} ({{service}})",
+    "pastLimit": "{{key}} was used {{uses}} times today; its daily limit without asking is {{limit}}.",
+    "program": {
+      "command": "Command: {{command}}",
+      "reach": "Until the program exits, it can send requests to {{hosts}} through Orca, which adds the key. The program never gets the key.",
+      "title": "Let a program use an API key?"
+    },
+    "request": {
+      "line": "Request: {{method}} {{target}}",
+      "title": "Use an API key?",
+      "touchId": "let {{caller}} send {{key}} with {{method}} to {{target}}",
+      "touchIdPastLimit": "let {{caller}} send {{key}} with {{method}} to {{target}}, past the key's daily limit",
+      "touchIdUncounted": "let {{caller}} send {{key}} with {{method}} to {{target}}; Orca could not count today's uses of the key"
+    },
+    "uncounted": "Orca could not count today's uses of {{key}}.",
+    "who": "Who: {{caller}}"
+  },
   "orchestration": {
     "progressNote": {
       "earlierSuffix": "(earlier note)",
@@ -32745,6 +32873,51 @@
   "workspaceCleanup": {
     "removal": {
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
+    }
+  },
+  "browserPasswords": {
+    "agentApproval": {
+      "cancel": "Cancel",
+      "allow": "Allow",
+      "title": "Use a saved password?",
+      "message": "Allow sign-in with a saved password?",
+      "who": "Who: {{caller}}",
+      "site": "Site: {{site}}",
+      "account": "Account: {{account}}",
+      "noAccount": "Account: (no username)",
+      "agentNeverSees": "Orca fills the password into that browser tab. The agent never sees it.",
+      "touchId": "let {{caller}} sign in to {{site}} as {{account}}",
+      "touchIdNoAccount": "let {{caller}} sign in to {{site}} as a saved account",
+      "caller": {
+        "bot": {
+          "start": "The bot “{{bot}}”",
+          "middle": "the bot “{{bot}}”"
+        },
+        "cliChat": {
+          "start": "An agent using the Orca CLI on this computer (chat {{chat}})",
+          "middle": "an agent using the Orca CLI on this computer (chat {{chat}})"
+        },
+        "cli": {
+          "start": "An agent using the Orca CLI on this computer",
+          "middle": "an agent using the Orca CLI on this computer"
+        },
+        "pairedAgent": {
+          "start": "An agent on paired device {{device}}",
+          "middle": "an agent on paired device {{device}}"
+        },
+        "pairedDevice": {
+          "start": "Paired device {{device}}",
+          "middle": "paired device {{device}}"
+        },
+        "desktop": {
+          "start": "An Orca window",
+          "middle": "an Orca window"
+        },
+        "unknown": {
+          "start": "An unidentified caller",
+          "middle": "an unidentified caller"
+        }
+      }
     }
   }
 }

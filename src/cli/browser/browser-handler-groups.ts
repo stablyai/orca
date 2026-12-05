@@ -13,6 +13,11 @@ export const BROWSER_HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./browser-identity.js')).BROWSER_IDENTITY_HANDLERS
   },
   {
+    name: 'browser-password',
+    keys: ORCA_BROWSER_CLI_COMMAND_KEYS['browser-password'],
+    load: async () => (await import('./browser-password-login.js')).BROWSER_PASSWORD_LOGIN_HANDLERS
+  },
+  {
     name: 'browser-nav',
     keys: ORCA_BROWSER_CLI_COMMAND_KEYS['browser-nav'],
     load: async () => (await import('./browser-nav.js')).BROWSER_NAV_HANDLERS

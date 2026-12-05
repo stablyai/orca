@@ -8,6 +8,10 @@ import {
   SELECT_OPTION_TARGET_FUNCTION
 } from '../../cdp/input/browser-element-functions'
 import { redactBrowserMetadataGetter } from '../../../../shared/browser/browser-metadata-redaction'
+import {
+  assertBrowserPasswordAgentMayGet,
+  assertBrowserPasswordAgentMayMatch
+} from '../../../browser-passwords/browser-password-agent-page-guard'
 
 export abstract class AgentBrowserBridgeInputCommands extends AgentBrowserBridgeCoreCommands {
   async select(
@@ -76,12 +80,13 @@ export abstract class AgentBrowserBridgeInputCommands extends AgentBrowserBridge
     return this.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
-      async (sessionName) => {
+      async (sessionName, target) => {
+        assertBrowserPasswordAgentMayGet(target.webContentsId, what, selector)
         if (what === 'value' && selector) {
-          const target = await this.captureElement(sessionName, selector, { pointAtTarget: false })
+          const element = await this.captureElement(sessionName, selector, { pointAtTarget: false })
           return await this.callElementFunction(
             sessionName,
-            target,
+            element,
             selector,
             'read value of',
             READ_ELEMENT_VALUE_FUNCTION
@@ -106,7 +111,8 @@ export abstract class AgentBrowserBridgeInputCommands extends AgentBrowserBridge
     return this.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
-      async (sessionName) => {
+      async (sessionName, target) => {
+        assertBrowserPasswordAgentMayMatch(target.webContentsId, `\`is ${what}\``, selector)
         return await this.execAgentBrowser(sessionName, ['is', what, selector])
       },
       { elements: [selector] }

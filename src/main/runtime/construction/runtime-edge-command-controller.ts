@@ -135,6 +135,8 @@ const BROWSER_COMMAND_NAMES = [
   'browserDownload',
   'browserHighlight',
   'browserExec',
+  'browserPasswordLogins',
+  'browserPasswordLogin',
   'browserTabCreate',
   'browserOpenUrlOnClient',
   'browserTabSetProfile',

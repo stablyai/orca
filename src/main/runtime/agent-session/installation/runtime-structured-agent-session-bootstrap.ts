@@ -30,6 +30,7 @@ import { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources
 import { startPRWatchRuntime } from '../lifecycle/pr-watch-runtime'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
 import { workerDockSourceOfSession } from '../../orchestration/dock/worker-dock-source'
+import { endBotLaunchKeyGrants } from '../../../api-keys/api-key-bot-launch'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -189,8 +190,18 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         context.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
       codexSystemDefaultHomeSelected: () => context.codexSystemDefaultHomeSelected(),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
-      onIdleProviderDeath: (death) => context.onStructuredIdleProviderDeathForMail(death),
-      onUserClosedProvider: (closed) => context.onStructuredUserClosedProviderForMail(closed),
+      // A bot chat's key grants end with the launch they went to, however it ended: a failed
+      // start, a death while starting, at rest or mid-request, a close or a stop. A repeat, here or
+      // in the two hooks below, ends nothing more, and a later launch's grants stay.
+      onLaunchEnded: (ended) => endBotLaunchKeyGrants(ended),
+      onIdleProviderDeath: (death) => {
+        endBotLaunchKeyGrants(death)
+        context.onStructuredIdleProviderDeathForMail(death)
+      },
+      onUserClosedProvider: (closed) => {
+        endBotLaunchKeyGrants(closed)
+        context.onStructuredUserClosedProviderForMail(closed)
+      },
       readWorkerDockPresence: (sessionId) =>
         context.readWorkerDockSource(workerDockSourceOfSession(sessionId)),
       // Structured chat has no CLI hooks; this projection drives first-work renaming.

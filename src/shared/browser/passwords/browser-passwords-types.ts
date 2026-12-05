@@ -5,6 +5,7 @@
  * every secret, origin and save decision; the renderer sees ids, origins and usernames, and a
  * password only after an explicit, re-authenticated reveal in Settings.
  */
+import type { BrowserPasswordAgentAccess } from './browser-password-agent-access'
 
 /** Global settings the password manager owns; all optional so older profiles load unchanged. */
 export type BrowserPasswordsGlobalSettings = {
@@ -26,14 +27,25 @@ export const BROWSER_PASSWORDS_GUEST_CHANNELS = {
   formGone: 'browserPasswords:guest:formGone',
   fieldFocused: 'browserPasswords:guest:fieldFocused',
   fieldBlurred: 'browserPasswords:guest:fieldBlurred',
-  fillResult: 'browserPasswords:guest:fillResult'
+  fillResult: 'browserPasswords:guest:fillResult',
+  /** Answer to an agent login fill (see browser-password-agent-login.ts). */
+  agentFillResult: 'browserPasswords:guest:agentFillResult',
+  agentProbeResult: 'browserPasswords:guest:agentProbeResult',
+  /** Answer to `agentDocument`: whether this document holds an agent login fill. */
+  agentDocumentResult: 'browserPasswords:guest:agentDocumentResult'
 } as const
 
 /** Channels main sends to the guest preload. */
 export const BROWSER_PASSWORDS_TO_GUEST_CHANNELS = {
   /** Turns detection on for this document; until then the preload observes nothing. */
   enable: 'browserPasswords:toGuest:enable',
-  fill: 'browserPasswords:toGuest:fill'
+  fill: 'browserPasswords:toGuest:fill',
+  /** An agent login: the preload picks the sign-in form itself, since no field has focus. */
+  agentFill: 'browserPasswords:toGuest:agentFill',
+  /** Asks whether the page now shows a one-time-code, CAPTCHA or passkey screen. */
+  agentProbe: 'browserPasswords:toGuest:agentProbe',
+  /** Asks a document that just became current whether Orca filled it for an agent earlier. */
+  agentDocument: 'browserPasswords:toGuest:agentDocument'
 } as const
 
 export type BrowserPasswordFormKind = 'login' | 'signup' | 'change' | 'username-only'
@@ -70,7 +82,8 @@ export type BrowserPasswordGuestCapture = BrowserPasswordFormSummary & {
   newPassword: string | null
 }
 
-export type BrowserPasswordSubmitSource = 'submit' | 'enter' | 'button'
+/** `agent`: Orca submitted the form for an agent login it filled. */
+export type BrowserPasswordSubmitSource = 'submit' | 'enter' | 'button' | 'agent'
 
 export type BrowserPasswordGuestSubmitted = BrowserPasswordGuestCapture & {
   source: BrowserPasswordSubmitSource
@@ -119,6 +132,8 @@ export type BrowserPasswordEntrySummary = {
   createdAt: number
   updatedAt: number
   lastUsedAt: number | null
+  /** Who may use it for an agent sign-in; absent means ask a person every time. */
+  agentAccess?: BrowserPasswordAgentAccess
 }
 
 export type BrowserPasswordSuggestion = {

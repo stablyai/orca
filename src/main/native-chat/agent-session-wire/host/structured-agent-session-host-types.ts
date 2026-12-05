@@ -276,6 +276,9 @@ export type StructuredAgentSessionHostDeps = {
   onIdleProviderDeath?: (death: StructuredAgentSessionIdleDeath) => void
   /** A person's close ended a running provider; must not throw. */
   onUserClosedProvider?: (closed: { sessionId: string; fence: number }) => void
+  /** The launch at `fence` is over: its start or attach failed, or its provider ended in any way
+   *  (while starting, at rest or mid-request, closed or stopped). Can repeat; must not throw. */
+  onLaunchEnded?: (ended: { sessionId: string; fence: number }) => void
   /** Every committed journal batch, after request-failure observation; must not throw. */
   observeCommittedRows?: (
     sessionId: string,

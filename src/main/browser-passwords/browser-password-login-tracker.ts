@@ -12,6 +12,19 @@ export type BrowserPasswordSucceededLogin = {
   username: string | null
 }
 
+/**
+ * How a submitted login ended: worked, rejected by the site, no answer while the form stayed up
+ * (a slow page looks the same as a refusal), or the tab moved on before a verdict.
+ */
+export type BrowserPasswordLoginOutcome = 'succeeded' | 'failed' | 'unconfirmed' | 'abandoned'
+
+type OutcomeListener = (outcome: BrowserPasswordLoginOutcome) => void
+/**
+ * One registration. Cancel matches it, not the function, so one function can be registered twice.
+ * `after` is the count of logins the tracker had seen typed or submitted when it registered.
+ */
+type ListenerSlot = { hear: OutcomeListener; after: number }
+
 type Attempt = {
   origin: string
   capture: BrowserPasswordGuestCapture
@@ -20,6 +33,7 @@ type Attempt = {
   // started; loaded: the next document is ready and we wait to see if the form comes back.
   stage: 'submitted' | 'navigating' | 'loaded'
   cancelTimer: (() => void) | null
+  listener: ListenerSlot | null
 }
 
 type UsernameCandidate = { site: string; username: string; at: number }
@@ -65,15 +79,40 @@ function isSameForm(
  * showing up again, success when the next page settles without it or the submitted form goes away.
  */
 export class BrowserPasswordLoginTracker {
-  private pendingCapture: { origin: string; capture: BrowserPasswordGuestCapture } | null = null
+  private pendingCapture: {
+    origin: string
+    capture: BrowserPasswordGuestCapture
+    seen: number
+  } | null = null
   private attempt: Attempt | null = null
   private usernameCandidates: UsernameCandidate[] = []
+  private nextAttemptListener: ListenerSlot | null = null
+  // Logins typed or submitted so far, so a listener can tell the ones from before it registered.
+  private seen = 0
 
   constructor(private readonly options: BrowserPasswordLoginTrackerOptions) {}
 
+  /**
+   * Hears, once, how the next attempt to start ends, of a login typed or submitted after this call.
+   * Returns a cancel. An agent login sets this just before Orca submits, so the verdict it gets is
+   * for its own submit and no earlier one.
+   */
+  awaitNextAttemptOutcome(listener: OutcomeListener): () => void {
+    const slot: ListenerSlot = { hear: listener, after: this.seen }
+    this.nextAttemptListener = slot
+    return () => {
+      if (this.nextAttemptListener === slot) {
+        this.nextAttemptListener = null
+      }
+      if (this.attempt?.listener === slot) {
+        this.attempt.listener = null
+      }
+    }
+  }
+
   typed(origin: string, capture: BrowserPasswordGuestCapture): void {
     if (hasSecret(capture)) {
-      this.pendingCapture = { origin, capture }
+      this.pendingCapture = { origin, capture, seen: this.see() }
     } else if (
       this.pendingCapture?.origin === origin &&
       this.pendingCapture.capture.formSignature === capture.formSignature
@@ -89,12 +128,16 @@ export class BrowserPasswordLoginTracker {
       }
       return
     }
-    this.startAttempt(origin, capture, 'submitted')
+    const replaced = this.startAttempt(origin, capture, 'submitted', this.see())
     this.schedule(SAME_DOCUMENT_FAILURE_MS, () => {
       if (this.attempt?.stage === 'submitted') {
-        this.dropAttempt()
+        // Not saved, as Proton does, but not called a refusal either: the site may still answer.
+        this.endAttempt('unconfirmed')
       }
     })
+    // Told last, once the new attempt has its timer: a listener that throws cannot leave it without
+    // one, and one that moves it on (a navigation, a loaded page) keeps the timer that move set.
+    replaced?.hear('abandoned')
   }
 
   navigationStarted(rendererInitiated: boolean): void {
@@ -105,11 +148,12 @@ export class BrowserPasswordLoginTracker {
     }
     // A form POST or script navigation the detector saw no submit signal for still counts.
     if (this.pendingCapture && rendererInitiated) {
-      this.startAttempt(this.pendingCapture.origin, this.pendingCapture.capture, 'navigating')
+      const { origin, capture, seen } = this.pendingCapture
+      this.startAttempt(origin, capture, 'navigating', seen)?.hear('abandoned')
       return
     }
     this.pendingCapture = null
-    this.dropAttempt()
+    this.endAttempt('abandoned')
   }
 
   navigated(httpStatus: number): void {
@@ -117,7 +161,7 @@ export class BrowserPasswordLoginTracker {
       return
     }
     if (httpStatus >= 400) {
-      this.dropAttempt()
+      this.endAttempt('failed')
     }
   }
 
@@ -136,7 +180,7 @@ export class BrowserPasswordLoginTracker {
   pageForms(forms: BrowserPasswordFormSummary[]): void {
     const attempt = this.attempt
     if (attempt?.stage === 'loaded' && forms.some((form) => isSameForm(form, attempt.capture))) {
-      this.dropAttempt()
+      this.endAttempt('failed')
     }
   }
 
@@ -152,19 +196,47 @@ export class BrowserPasswordLoginTracker {
   }
 
   dispose(): void {
-    this.dropAttempt()
-    this.pendingCapture = null
-    this.usernameCandidates = []
+    try {
+      this.endAttempt('abandoned')
+    } finally {
+      // Cleared even when the attempt's listener throws. A listener that submits again while it
+      // hears `abandoned` starts a new attempt and timer: drop those too, without telling anyone.
+      this.cancelTimer()
+      this.attempt = null
+      this.nextAttemptListener = null
+      this.pendingCapture = null
+      this.usernameCandidates = []
+    }
   }
 
+  private see(): number {
+    this.seen += 1
+    return this.seen
+  }
+
+  /**
+   * Makes a new attempt current. A newer submit replaces the old attempt, which then never gets a
+   * verdict of its own: its listener is returned for the caller to tell `abandoned` once the new
+   * attempt is set up, so a listener that calls back into the tracker finds the new attempt.
+   */
   private startAttempt(
     origin: string,
     capture: BrowserPasswordGuestCapture,
-    stage: Attempt['stage']
-  ): void {
+    stage: Attempt['stage'],
+    seen: number
+  ): ListenerSlot | null {
+    const replaced = this.attempt?.listener ?? null
     this.cancelTimer()
     this.pendingCapture = null
-    this.attempt = { origin, capture, stage, cancelTimer: null }
+    // A login typed before the listener registered is not its caller's submit (a page script can
+    // navigate away with it): that attempt goes on without the listener, which waits for the next.
+    const waiting = this.nextAttemptListener
+    const listener = waiting && seen > waiting.after ? waiting : null
+    if (listener) {
+      this.nextAttemptListener = null
+    }
+    this.attempt = { origin, capture, stage, cancelTimer: null, listener }
+    return replaced
   }
 
   private awaitSettle(): void {
@@ -188,17 +260,25 @@ export class BrowserPasswordLoginTracker {
     this.attempt = null
     this.pendingCapture = null
     const username = attempt.capture.username || this.takeUsername(attempt.origin)
-    this.options.onLoginSucceeded({ origin: attempt.origin, capture: attempt.capture, username })
+    // The save offer first, so a listener that throws cannot drop it; the listener hears even if
+    // the offer throws.
+    try {
+      this.options.onLoginSucceeded({ origin: attempt.origin, capture: attempt.capture, username })
+    } finally {
+      attempt.listener?.hear('succeeded')
+    }
   }
 
   navigationFailed(): void {
-    this.dropAttempt()
+    this.endAttempt('abandoned')
   }
 
-  private dropAttempt(): void {
+  private endAttempt(outcome: Exclude<BrowserPasswordLoginOutcome, 'succeeded'>): void {
+    const listener = this.attempt?.listener
     this.cancelTimer()
     this.pendingCapture = null
     this.attempt = null
+    listener?.hear(outcome)
   }
 
   private schedule(delayMs: number, run: () => void): void {

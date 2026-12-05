@@ -14,6 +14,7 @@ import {
   installElectronJournalReaderHost,
   installElectronWorktreeCatalogHost
 } from './electron-utility-worker-hosts'
+import { setApiKeyAgentDepsLoader } from '../api-keys/api-key-agent-host'
 
 export function installElectronNativeServices(): void {
   // Bind PTY IPC/power at process scope: headless serve has no window yet and must not register no-op handlers.
@@ -31,6 +32,10 @@ export function installElectronNativeServices(): void {
     import('./electron-speech-services').then((module) => module.electronSpeechServiceFactories)
   )
   setWorktreeWatcherRemoval(desktopWorktreeWatcherRemoval)
+  // Only Electron can unseal the API key vault; other hosts refuse key calls.
+  setApiKeyAgentDepsLoader(() =>
+    import('../api-keys/api-key-agent-deps').then((module) => module.liveApiKeyAgentDeps())
+  )
   installElectronJournalReaderHost()
   installElectronHeavyWorkerHost()
   installElectronWorktreeCatalogHost()

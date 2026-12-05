@@ -5,6 +5,7 @@ import { orcaCliInvocations } from '../../cli/orca-cli-invocations'
 export const ORCA_BROWSER_CLI_COMMAND_KEYS = {
   'browser-extension': ['extension list', 'extension reload'],
   'browser-identity': ['browser identity get', 'browser identity set'],
+  'browser-password': ['browser logins', 'browser login'],
   'browser-nav': [
     'snapshot',
     'screenshot',
