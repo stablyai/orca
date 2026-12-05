@@ -5,24 +5,66 @@ import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structure
 import type { ClaudeOpenTurn } from './claude-open-turn'
 import { claudeStreamTurnSource, isRootClaudeFrame } from './claude-turn-opening'
 
-export function publishClaudeTurnActivity(
-  turn: ClaudeOpenTurn,
-  sink: StructuredAgentSessionEventSink,
-  event: Extract<ClaudeStructuredSessionEvent, { type: 'message' | 'provider-frame' }>
-): void {
-  const text =
-    event.type === 'message'
-      ? claudeProviderFrameActivity(claudeProviderFrameKind(event.message), event.message)
-      : claudeProviderFrameActivity(event.kind, event.payload)
-  if (event.type === 'message' && event.startedSend && isRootClaudeFrame(event.message) && text) {
-    turn.ensureOpen(
-      event.message,
-      claudeStreamTurnSource(event.message),
-      event.observedAt ?? Date.now()
-    )
+type ClaudeActivityEvent = Extract<
+  ClaudeStructuredSessionEvent,
+  { type: 'message' | 'provider-frame' }
+>
+
+function readClaudeActivityEvent(event: ClaudeActivityEvent) {
+  if (event.type === 'message' && !isRootClaudeFrame(event.message)) {
+    return undefined
   }
-  const turnId = turn.id
-  if (turnId !== null && text !== undefined) {
-    sink.setActivity?.(text ? { turnId, text } : null)
+  return event.type === 'message'
+    ? claudeProviderFrameActivity(
+        claudeProviderFrameKind(event.message),
+        event.message,
+        event.observedAt
+      )
+    : claudeProviderFrameActivity(event.kind, event.payload)
+}
+
+export function createClaudeTurnActivityPublisher(
+  turn: ClaudeOpenTurn,
+  sink: StructuredAgentSessionEventSink
+): {
+  publish: (event: ClaudeActivityEvent) => void
+  reset: () => void
+} {
+  let activeTurnId: string | null = null
+  return {
+    publish: (event) => {
+      const activity = readClaudeActivityEvent(event)
+      if (
+        event.type === 'message' &&
+        event.startedSend &&
+        isRootClaudeFrame(event.message) &&
+        activity
+      ) {
+        turn.ensureOpen(
+          event.message,
+          claudeStreamTurnSource(event.message),
+          event.observedAt ?? Date.now()
+        )
+      }
+      const turnId = turn.id
+      if (turnId === null) {
+        activeTurnId = null
+        return
+      }
+      if (activity) {
+        activeTurnId = turnId
+        sink.setActivity?.({
+          turnId,
+          text: activity.text,
+          ...(activity.retry ? { retry: activity.retry } : {})
+        })
+      } else if (activity === null && activeTurnId === turnId) {
+        activeTurnId = null
+        sink.setActivity?.(null)
+      }
+    },
+    reset: () => {
+      activeTurnId = null
+    }
   }
 }

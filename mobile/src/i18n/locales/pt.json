@@ -849,7 +849,15 @@
       "workedFor": "Trabalhou por {{value0}}",
       "working": "Trabalhando…",
       "workingFor": "Trabalhando há {{value0}}",
-      "compacting": "Compactando o contexto…"
+      "compacting": "Compactando o contexto…",
+      "rateLimitedRetryingInAttempts": "Limite de taxa atingido · tentando novamente em {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "Limite de taxa atingido · tentando novamente em {{duration}}",
+      "rateLimitedRetryingAttempts": "Limite de taxa atingido · tentando novamente ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "Limite de taxa atingido · tentando novamente",
+      "serverBusyRetryingInAttempts": "Servidor ocupado · tentando novamente em {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "Servidor ocupado · tentando novamente em {{duration}}",
+      "serverBusyRetryingAttempts": "Servidor ocupado · tentando novamente ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "Servidor ocupado · tentando novamente"
     },
     "usageLimit": {
       "reached": "{{agent}} atingiu seu limite de uso.",

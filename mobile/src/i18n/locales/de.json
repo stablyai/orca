@@ -809,7 +809,15 @@
       "workedFor": "{{value0}} lang gearbeitet",
       "working": "Arbeitet…",
       "workingFor": "Arbeitet seit {{value0}}",
-      "compacting": "Kontext wird komprimiert…"
+      "compacting": "Kontext wird komprimiert…",
+      "rateLimitedRetryingInAttempts": "Ratenlimit erreicht · neuer Versuch in {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "Ratenlimit erreicht · neuer Versuch in {{duration}}",
+      "rateLimitedRetryingAttempts": "Ratenlimit erreicht · neuer Versuch ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "Ratenlimit erreicht · neuer Versuch",
+      "serverBusyRetryingInAttempts": "Server ausgelastet · neuer Versuch in {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "Server ausgelastet · neuer Versuch in {{duration}}",
+      "serverBusyRetryingAttempts": "Server ausgelastet · neuer Versuch ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "Server ausgelastet · neuer Versuch"
     },
     "usageLimit": {
       "reached": "{{agent}} hat das Nutzungslimit erreicht.",

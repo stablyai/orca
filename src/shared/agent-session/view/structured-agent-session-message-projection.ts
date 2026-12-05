@@ -10,7 +10,7 @@ import {
   agentJournalSubmissionReturnedToCard,
   isQueuedAgentJournalSubmission
 } from '../requests/agent-session-queued-submission'
-import { collapseProviderRetryRuns } from '../../native-chat/transcript/notices/native-chat-provider-retry-runs'
+import { omitProviderRetryRows } from '../../native-chat/transcript/notices/native-chat-provider-retry-runs'
 import {
   keepStoppedSendsInSendOrder,
   placeStoppedSends,
@@ -254,8 +254,8 @@ export function projectStructuredAgentSessionMessageRows(
     moved = keepStoppedSendsInSendOrder(delivered, stoppedBeforeStart, shownStopped) || moved
   }
   const ordered = moved
-    ? Array.from(collapseProviderRetryRuns(delivered)).sort(compareNativeChatTranscriptMessages)
-    : collapseProviderRetryRuns(delivered)
+    ? Array.from(omitProviderRetryRows(delivered)).sort(compareNativeChatTranscriptMessages)
+    : omitProviderRetryRows(delivered)
   const conversation =
     shownStopped.size > 0 ? withStopRowsAfterStoppedSends(ordered, shownStopped) : ordered
   // Merge unsent rows at journal positions after stop grouping so each run retains one stop notice.

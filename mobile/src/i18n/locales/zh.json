@@ -799,7 +799,15 @@
       "workedFor": "工作了 {{value0}}",
       "working": "处理中…",
       "workingFor": "已工作 {{value0}}",
-      "compacting": "正在压缩上下文…"
+      "compacting": "正在压缩上下文…",
+      "rateLimitedRetryingInAttempts": "已达到速率限制 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "已达到速率限制 · {{duration}}后重试",
+      "rateLimitedRetryingAttempts": "已达到速率限制 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "已达到速率限制 · 正在重试",
+      "serverBusyRetryingInAttempts": "服务器繁忙 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "服务器繁忙 · {{duration}}后重试",
+      "serverBusyRetryingAttempts": "服务器繁忙 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "服务器繁忙 · 正在重试"
     },
     "usageLimit": {
       "reached": "{{agent}} 已达到使用上限",
