@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  countActiveWorkspaceFilters,
   filterWorkspaceRows,
   NO_WORKSPACE_ROW_FILTERS,
+  summarizeActiveWorkspaceFilters,
   type WorkspaceRowFactReader
 } from './workspace-row-filters'
 
@@ -57,19 +57,20 @@ describe('Hide by status', () => {
       'c',
       'd'
     ])
-    expect(countActiveWorkspaceFilters(filters, [])).toBe(0)
+    expect(summarizeActiveWorkspaceFilters(filters, [], () => false).activeFilterCount).toBe(0)
   })
 
   it('counts as one filter however many statuses it hides', () => {
     expect(
-      countActiveWorkspaceFilters(
+      summarizeActiveWorkspaceFilters(
         {
           ...NO_WORKSPACE_ROW_FILTERS,
           hideWorkspacesByStatus: true,
           hiddenWorkspaceStatusIds: ['todo', 'in-review']
         },
-        []
-      )
+        [],
+        () => false
+      ).activeFilterCount
     ).toBe(1)
   })
 })
