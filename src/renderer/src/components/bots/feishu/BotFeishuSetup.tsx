@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { botHostHas } from '@/lib/bot-host-status'
@@ -12,6 +11,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
+  FEISHU_APP_ID,
   FEISHU_CLI_MISSING,
   FeishuDmAllowlist,
   FeishuGroupPolicy,
@@ -36,10 +36,6 @@ export function BotFeishuSetup({
 }): React.JSX.Element {
   const t = useTranslate()
   const state = useFeishuState(bot)
-  const [createCommand] = useState(
-    () =>
-      `lark-cli config init --new --name orca-feishu-${createNonSecureContextUuid().slice(0, 8)} --brand feishu`
-  )
   const sdkAvailable = botHostHas(bot.hostId, BOTS_FEISHU_SDK_CAPABILITY)
   const [method, setMethod] = useState<FeishuConnectMethod>(sdkAvailable ? 'qr' : 'cli')
   const [appId, setAppId] = useState('')
@@ -52,6 +48,7 @@ export function BotFeishuSetup({
   const [selected, select] = useState('')
   const [refresh, setRefresh] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [qrActive, setQrActive] = useState(false)
   const [error, setError] = useState(false)
   const [saved, setSaved] = useState(false)
   const [rulesLoaded, setRulesLoaded] = useState(false)
@@ -242,7 +239,6 @@ export function BotFeishuSetup({
           profiles={profiles}
           selected={selected}
           onSelected={select}
-          createCommand={createCommand}
           busy={busy}
           onError={() => setError(true)}
         />
@@ -253,6 +249,7 @@ export function BotFeishuSetup({
             group={group?.success ? group.data : null}
             disabled={busy || rulesInvalid}
             onOpen={(url) => openOwnedHttpLink(url, { sourceOwner, forceSystemBrowser: true })}
+            onActiveChange={setQrActive}
           />
         ) : null}
         {off && qrMethod ? null : (
@@ -297,7 +294,7 @@ export function BotFeishuSetup({
               setSenderText(value)
               setSaved(false)
             }}
-            disabled={busy}
+            disabled={busy || qrActive}
             dmInvalid={dm.success === false}
             groupInvalid={group?.success === false}
             showGroup={groupAvailable}
@@ -347,7 +344,7 @@ export function BotFeishuSetup({
               >
                 {t('bots.feishu.copyCode', 'Copy code')}
               </Button>
-              {state.appId && /^cli_[a-zA-Z0-9]+$/.test(state.appId) ? (
+              {state.appId && FEISHU_APP_ID.test(state.appId) ? (
                 <Button
                   size="sm"
                   onClick={() =>
@@ -385,8 +382,7 @@ export function BotFeishuSetup({
                 rulesInvalid ||
                 (off &&
                   (sdk
-                    ? !/^cli_[a-fA-F0-9]{16}$/.test(appId.trim()) ||
-                      !/^[\x21-\x7e]{1,256}$/.test(secret)
+                    ? !FEISHU_APP_ID.test(appId.trim()) || !/^[\x21-\x7e]{1,256}$/.test(secret)
                     : !selected))
               }
               onClick={() => void (off ? connect() : disconnect())}

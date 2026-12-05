@@ -55,4 +55,6 @@ export const idle = qrScene({ kind: 'idle' })
 
 export const waiting = qrScene({ kind: 'waiting', authUrl: AUTH_URL, expireIn: 600 })
 
+export const replaced = qrScene({ kind: 'replaced' })
+
 export const error = qrScene({ kind: 'error', error: 'tls' })

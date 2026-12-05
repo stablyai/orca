@@ -12,6 +12,7 @@ import { feishuCall } from './feishu-local-client'
 import { BotFeishuQrFields, type FeishuQrView } from './BotFeishuQrFields'
 
 const POLL_INTERVAL_MS = 1000
+const MAX_POLL_INTERVAL_MS = 30_000
 const UNKNOWN_ERROR: FeishuQrErrorCode = 'unknown'
 
 export function BotFeishuQrSetup({
@@ -19,13 +20,15 @@ export function BotFeishuQrSetup({
   dmAllowlist,
   group,
   disabled,
-  onOpen
+  onOpen,
+  onActiveChange
 }: {
   bot: Bot
   dmAllowlist: FeishuDmAllowlist | null
   group: FeishuGroupPolicy | null
   disabled: boolean
   onOpen: (url: string) => void
+  onActiveChange?: (active: boolean) => void
 }): React.JSX.Element {
   const [view, setView] = useState<FeishuQrView>({ kind: 'idle' })
   const [session, setSession] = useState<{ id: string; authUrl: string } | null>(null)
@@ -38,6 +41,12 @@ export function BotFeishuQrSetup({
       closed.current = true
     }
   }, [])
+
+  const active = view.kind === 'starting' || view.kind === 'waiting'
+  useEffect(() => {
+    onActiveChange?.(active)
+  }, [active, onActiveChange])
+  useEffect(() => () => onActiveChange?.(false), [onActiveChange])
 
   const start = async (): Promise<void> => {
     const current = ++attempt.current
@@ -57,9 +66,12 @@ export function BotFeishuQrSetup({
         return
       }
       if (!result.ok) {
-        setView(
-          result.error === 'cancelled' ? { kind: 'idle' } : { kind: 'error', error: result.error }
-        )
+        if (result.error === 'cancelled') {
+          setSession(null)
+          setView({ kind: 'replaced' })
+        } else {
+          setView({ kind: 'error', error: result.error })
+        }
         return
       }
       if (!isFeishuAuthorizationUrl(result.authUrl)) {
@@ -83,6 +95,7 @@ export function BotFeishuQrSetup({
       return
     }
     let alive = true
+    let delay = POLL_INTERVAL_MS
     let timer: ReturnType<typeof setTimeout> | undefined
     const poll = async (): Promise<void> => {
       try {
@@ -97,19 +110,24 @@ export function BotFeishuQrSetup({
           return
         }
         if (next.status === 'error') {
-          if (next.error !== 'cancelled') {
+          if (next.error === 'cancelled') {
+            setSession(null)
+            setView({ kind: 'replaced' })
+          } else {
             setView({ kind: 'error', error: next.error })
           }
           return
         }
-        timer = setTimeout(() => void poll(), POLL_INTERVAL_MS)
+        delay = POLL_INTERVAL_MS
+        timer = setTimeout(() => void poll(), delay)
       } catch {
         if (alive) {
-          timer = setTimeout(() => void poll(), POLL_INTERVAL_MS)
+          delay = Math.min(delay * 2, MAX_POLL_INTERVAL_MS)
+          timer = setTimeout(() => void poll(), delay)
         }
       }
     }
-    timer = setTimeout(() => void poll(), POLL_INTERVAL_MS)
+    timer = setTimeout(() => void poll(), delay)
     return () => {
       alive = false
       clearTimeout(timer)

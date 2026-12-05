@@ -3,6 +3,9 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FEISHU_CLI_MISSING = 'Feishu CLI is not installed on this host'
 
+/** The only app ID shape the host accepts for Feishu apps. No `g` flag: callers test repeatedly. */
+export const FEISHU_APP_ID = /^cli_[0-9a-fA-F]{16}$/
+
 const FEISHU_AUTHORIZATION_ORIGINS = new Set([
   'https://accounts.feishu.cn',
   'https://accounts.larksuite.com'

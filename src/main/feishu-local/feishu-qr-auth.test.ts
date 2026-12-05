@@ -235,6 +235,33 @@ describe('FeishuQrAuth', () => {
     })
   })
 
+  it('aborts the signal given to connect when the session is cancelled', async () => {
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    let signal: AbortSignal | undefined
+    const manager = new FeishuQrAuth({
+      createSessionId: () => 'session-save-cancel',
+      register: successRegister(),
+      connect: async (_bot, _setup, next) => {
+        signal = next
+        entered.resolve()
+        await release.promise
+      }
+    })
+
+    expect((await manager.begin('bot-1')).ok).toBe(true)
+    await entered.promise
+    expect(signal?.aborted).toBe(false)
+    manager.cancel('bot-1', 'session-save-cancel')
+    expect(signal?.aborted).toBe(true)
+    release.resolve()
+    await flush()
+    expect(manager.status('bot-1', 'session-save-cancel')).toEqual({
+      status: 'error',
+      error: 'cancelled'
+    })
+  })
+
   it('reports save-failed when connect throws and never logs the secret', async () => {
     const logs: string[] = []
     const manager = new FeishuQrAuth({
