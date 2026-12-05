@@ -128,12 +128,11 @@ export function describeNativeChatActiveTurnLabel({
 
 /** The live tail line's label in English. For platforms without i18n (mobile). */
 export function formatNativeChatActiveTurnLabel(
-  input: Parameters<typeof describeNativeChatActiveTurnLabel>[0],
-  now?: number
+  input: Parameters<typeof describeNativeChatActiveTurnLabel>[0]
 ): string {
   const label = describeNativeChatActiveTurnLabel(input)
   return label.source === 'retry'
-    ? formatNativeChatRetryLabel(label.retry, now)
+    ? formatNativeChatRetryLabel(label.retry)
     : label.source === 'activity'
       ? label.text
       : label.source === 'waiting'

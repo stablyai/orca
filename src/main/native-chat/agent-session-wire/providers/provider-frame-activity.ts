@@ -161,6 +161,15 @@ export function codexProviderFrameActivity(
   return textActivity(itemType ? (CODEX_ITEM_ACTIVITY[itemType] ?? null) : null)
 }
 
+function isClaudeRetryClearingFrameKind(kind: string): boolean {
+  return (
+    kind === 'message:stream_event:message_start' ||
+    kind === 'message:stream_event:content_block_start' ||
+    kind === 'message:stream_event:content_block_delta' ||
+    kind === 'message:assistant'
+  )
+}
+
 /** Claude status tokens add no useful narration; task prose belongs to spawned work. Compaction and provider retries explain a wait. */
 export function claudeProviderFrameActivity(
   kind: string,
@@ -185,10 +194,6 @@ export function claudeProviderFrameActivity(
     )
   }
   if (
-    kind === 'message:stream_event:message_start' ||
-    kind === 'message:stream_event:content_block_start' ||
-    kind === 'message:stream_event:content_block_delta' ||
-    kind === 'message:assistant' ||
     kind === 'message:system:task_started' ||
     kind === 'message:system:task_progress' ||
     kind === 'message:system:task_updated' ||
@@ -198,6 +203,27 @@ export function claudeProviderFrameActivity(
     return null
   }
   return undefined
+}
+
+/** Clear retry activity on the next root stream or assistant frame without disturbing compaction. */
+export function createClaudeProviderActivityReader(): (
+  kind: string,
+  payload: unknown,
+  observedAt?: number
+) => ProviderFrameActivityUpdate {
+  let retrying = false
+  return (kind, payload, observedAt) => {
+    const update = claudeProviderFrameActivity(kind, payload, observedAt)
+    if (update !== undefined) {
+      retrying = Boolean(update?.retry)
+      return update
+    }
+    if (retrying && isClaudeRetryClearingFrameKind(kind)) {
+      retrying = false
+      return null
+    }
+    return undefined
+  }
 }
 
 /** Retain the current headline without materializing the full transcript. */

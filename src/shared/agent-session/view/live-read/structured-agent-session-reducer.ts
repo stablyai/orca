@@ -17,9 +17,14 @@ import {
 import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
 import {
   admitsAgentSessionBatch,
+  backgroundTasksAfterBatch,
+  batchDroppedTurnRowOutsideWindow,
   isNoopAgentSessionBatch,
   liveContextUsageAfterBatch,
-  liveContextUsageAfterSnapshot
+  liveContextUsageAfterSnapshot,
+  retryActivityTurnIdsAfterBatch,
+  retryActivityTurnIdsAfterHistoryPage,
+  retryActivityTurnIdsAfterSnapshot
 } from './structured-agent-session-batch-admission'
 import type {
   AgentJournalRenderItem,
@@ -48,7 +53,6 @@ import {
   ownItemCount,
   trimRetainedItems
 } from '../structured-agent-session-item-retention'
-import { readAgentJournalTurn } from '../../lifecycle/records/agent-session-turn-record'
 import { agentSessionHasOlderTranscript } from '../../conversation-context/agent-session-context-clear'
 import type { AgentSessionContextUsage } from '../../conversation-context/agent-session-context-usage'
 import { queuePublicationRetainingMail } from './retain-queued-mail-blocks'
@@ -95,6 +99,8 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
   nextQueuedMessageId?: string | null
   commands?: AgentSessionSlashCommand[] | null
   activity?: AgentSessionTurnActivity | null
+  /** Turn IDs in this epoch whose live activity carried structured retry info from the host. */
+  retryActivityTurnIds?: readonly string[]
   /** Off the journal, so history pages and snapshots keep it; only a batch sets it. */
   promptSuggestion?: AgentSessionPromptSuggestion | null
   /** Ephemeral mid-turn context reading held between turn-row persistence checkpoints. */
@@ -176,6 +182,7 @@ export function reduceStructuredAgentSession(
     return {
       ...replacePage(action.page, action.page.fence ?? null, state.backgroundTasks, state.activity),
       ...currentRequestsState(state),
+      ...retryActivityTurnIdsAfterHistoryPage(state, action.page.epoch),
       promptSuggestion: state.promptSuggestion,
       liveContextUsage: state.liveContextUsage,
       commands: state.commands,
@@ -221,6 +228,7 @@ export function reduceStructuredAgentSession(
         event.activity
       ),
       ...requests,
+      ...retryActivityTurnIdsAfterSnapshot(state, event),
       status: 'ready',
       commands: event.commands,
       promptSuggestion: state.promptSuggestion,
@@ -234,12 +242,7 @@ export function reduceStructuredAgentSession(
   }
   const opens = action.opensSubscription === true
   const requests = currentRequestsAfterEvent(state, event, opens)
-  const backgroundTasks =
-    event.backgroundTasks !== undefined
-      ? admitAgentSessionBackgroundTaskState(event.backgroundTasks, state.backgroundTasks)
-      : opens
-        ? undefined
-        : state.backgroundTasks
+  const backgroundTasks = backgroundTasksAfterBatch(event, state.backgroundTasks, opens)
   const activity = event.activity !== undefined ? event.activity : state.activity
   const promptSuggestion =
     event.promptSuggestion !== undefined ? event.promptSuggestion : state.promptSuggestion
@@ -281,13 +284,7 @@ export function reduceStructuredAgentSession(
         state.retainedItemCap,
         LIVE_TRIM_SLACK_OWN_ITEMS
       )
-  const outsideWindow = [
-    ...(liveItems.length < event.batch.items.length
-      ? event.batch.items.filter((item) => !liveItems.includes(item))
-      : []),
-    ...merged.slice(0, merged.length - items.length)
-  ]
-  const lostTurnRow = outsideWindow.some((item) => readAgentJournalTurn(item.body) !== null)
+  const lostTurnRow = batchDroppedTurnRowOutsideWindow(event.batch.items, liveItems, merged, items)
   return {
     ...state,
     ...requests,
@@ -313,6 +310,7 @@ export function reduceStructuredAgentSession(
     ...queuePublicationRetainingMail(state.queuedMessages, event, state),
     backgroundTasks,
     ...(activity !== undefined ? { activity } : {}),
+    ...retryActivityTurnIdsAfterBatch(state.retryActivityTurnIds, activity),
     ...(promptSuggestion !== undefined ? { promptSuggestion } : {}),
     ...(liveContextUsage !== undefined ? { liveContextUsage } : {}),
     ...(lostTurnRow ? { unloadedTurnRevisions: (state.unloadedTurnRevisions ?? 0) + 1 } : {}),

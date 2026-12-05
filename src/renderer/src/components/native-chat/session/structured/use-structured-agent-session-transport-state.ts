@@ -99,6 +99,7 @@ export function useStructuredAgentSessionTransportState(
     turnId,
     isWorking,
     turnActivity,
+    retryActivityTurnIds: enabled ? state.retryActivityTurnIds : undefined,
     // A queued message is the next prompt already; a guess beside it would mislead.
     promptSuggestion:
       enabled && !state.queuedMessages?.length ? (state.promptSuggestion ?? null) : null,

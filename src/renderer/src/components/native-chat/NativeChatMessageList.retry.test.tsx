@@ -3,11 +3,6 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import {
-  claudeProviderFrameActivity,
-  createCodexProviderActivityReader,
-  type ProviderFrameActivityUpdate
-} from '../../../../main/native-chat/agent-session-wire/providers/provider-frame-activity'
 import type {
   AgentSessionSubscribeEvent,
   AgentSessionTurnActivity
@@ -45,17 +40,10 @@ function message(id: string, role: NativeChatMessage['role'], text: string): Nat
   }
 }
 
-function wireActivityFromUpdate(
-  update: ProviderFrameActivityUpdate,
+function wireActivity(
+  activity: AgentSessionTurnActivity | null,
   receivedAt: number
 ): ReturnType<typeof selectStructuredAgentTurnActivity> {
-  const activity: AgentSessionTurnActivity | null = update
-    ? {
-        turnId: TURN_ID,
-        text: update.text,
-        ...(update.retry ? { retry: update.retry } : {})
-      }
-    : null
   const snapshot: AgentSessionSubscribeEvent = {
     type: 'snapshot',
     sessionId: 's1',
@@ -119,33 +107,28 @@ function activityElement(): HTMLElement | null {
 const prompt = message('ask-1', 'user', 'Add jitter to the webhook retry backoff.')
 
 describe('NativeChatMessageList provider retry activity line', () => {
-  it('counts down Claude rate-limit retries live, drops timer at 0, shows tooltip, and clears on next event', () => {
+  it('counts down rate-limit retries live, drops timer at 0, shows tooltip, and clears on next event', () => {
     vi.useFakeTimers()
     vi.setSystemTime(BASE_TIME)
 
-    const retryUpdate = claudeProviderFrameActivity(
-      'message:system:api_retry',
-      {
-        type: 'system',
-        subtype: 'api_retry',
+    const retryActivity: AgentSessionTurnActivity = {
+      turnId: TURN_ID,
+      text: 'Rate limited · retrying (1/10)',
+      retry: {
+        kind: 'rate_limited',
         attempt: 1,
-        max_retries: 10,
-        retry_delay_ms: 12_000,
-        error_status: 429,
-        error: 'rate_limit'
-      },
-      BASE_TIME
-    )
-    const view = render(
-      renderList('claude', [prompt], wireActivityFromUpdate(retryUpdate, BASE_TIME))
-    )
+        maxAttempts: 10,
+        retryAt: BASE_TIME + 12_000,
+        rawMessage: '429 Too Many Requests'
+      }
+    }
+    const view = render(renderList('claude', [prompt], wireActivity(retryActivity, BASE_TIME)))
 
     const line = activityElement()
     expect(line?.textContent).toBe('Rate limited · retrying in 12s (1/10)')
     // Spinner stays neutral (no warning/amber styling anywhere on the line).
     expect(line?.innerHTML).not.toMatch(/warning|amber|yellow/i)
 
-    // Focus the tooltip trigger (keyboard modality via Tab) to verify the raw provider tooltip.
     act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
       const trigger = line?.querySelector<HTMLElement>('[data-slot="tooltip-trigger"]')
@@ -166,45 +149,44 @@ describe('NativeChatMessageList provider retry activity line', () => {
     // Once countdown hits 0, no retry countdown timer keeps polling.
     expect(vi.getTimerCount()).toBe(0)
 
-    // Next non-retry event clears the retry line back to normal with no leftover recovered row.
-    const clearedUpdate = claudeProviderFrameActivity(
-      'message:stream_event:message_start',
-      { type: 'stream_event', event: { type: 'message_start' } },
-      BASE_TIME + 12_500
-    )
     view.rerender(
       renderList(
         'claude',
         [prompt, message('reply-1', 'assistant', 'Added full jitter to computeRetryDelay.')],
-        wireActivityFromUpdate(clearedUpdate, BASE_TIME + 12_500)
+        wireActivity(null, BASE_TIME + 12_500)
       )
     )
     expect(activityElement()?.textContent).toBe('Working…')
     expect(screen.queryByText(/recovered|reconnected/i)).toBeNull()
   })
 
-  it('renders Codex 429, 5xx, and attemptless retries with tooltip and clears on next item', () => {
+  it('renders 429 without delay, 5xx, and attemptless retries with tooltip and clears on next activity', () => {
     vi.useFakeTimers()
     vi.setSystemTime(BASE_TIME)
 
-    const readCodex = createCodexProviderActivityReader()
     const view = render(renderList('codex', [prompt], null))
     expect(activityElement()?.textContent).toBe('Waiting for Codex…')
     const baselineTimers = vi.getTimerCount()
 
-    const rateLimitUpdate = readCodex(
-      'error',
-      {
-        error: {
-          message: 'Reconnecting... 2/5',
-          codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 429 } },
-          additionalDetails: '429 Too Many Requests'
-        },
-        willRetry: true
-      },
-      BASE_TIME
+    view.rerender(
+      renderList(
+        'codex',
+        [prompt],
+        wireActivity(
+          {
+            turnId: TURN_ID,
+            text: 'Rate limited · retrying (2/5)',
+            retry: {
+              kind: 'rate_limited',
+              attempt: 2,
+              maxAttempts: 5,
+              rawMessage: '429 Too Many Requests'
+            }
+          },
+          BASE_TIME
+        )
+      )
     )
-    view.rerender(renderList('codex', [prompt], wireActivityFromUpdate(rateLimitUpdate, BASE_TIME)))
     expect(activityElement()?.textContent).toBe('Rate limited · retrying (2/5)')
     // No delay means no countdown timer is scheduled.
     expect(vi.getTimerCount()).toBe(baselineTimers)
@@ -215,52 +197,57 @@ describe('NativeChatMessageList provider retry activity line', () => {
     })
     expect(screen.getByRole('tooltip').textContent).toBe('429 Too Many Requests')
 
-    const serverErrorUpdate = readCodex(
-      'error',
-      {
-        error: {
-          message: 'Reconnecting... 2/5',
-          codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 503 } },
-          additionalDetails: '503 Service Unavailable'
-        },
-        willRetry: true
-      },
-      BASE_TIME + 1_000
-    )
     view.rerender(
-      renderList('codex', [prompt], wireActivityFromUpdate(serverErrorUpdate, BASE_TIME + 1_000))
+      renderList(
+        'codex',
+        [prompt],
+        wireActivity(
+          {
+            turnId: TURN_ID,
+            text: 'Server busy · retrying (2/5)',
+            retry: {
+              kind: 'server_error',
+              attempt: 2,
+              maxAttempts: 5,
+              rawMessage: '503 Service Unavailable'
+            }
+          },
+          BASE_TIME + 1_000
+        )
+      )
     )
     expect(activityElement()?.textContent).toBe('Server busy · retrying (2/5)')
 
-    const noAttemptUpdate = readCodex(
-      'error',
-      {
-        error: {
-          message: 'Reconnecting... waiting for network',
-          codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } },
-          additionalDetails: 'stream disconnected before completion'
-        },
-        willRetry: true
-      },
-      BASE_TIME + 2_000
-    )
     view.rerender(
-      renderList('codex', [prompt], wireActivityFromUpdate(noAttemptUpdate, BASE_TIME + 2_000))
+      renderList(
+        'codex',
+        [prompt],
+        wireActivity(
+          {
+            turnId: TURN_ID,
+            text: 'Server busy · retrying',
+            retry: {
+              kind: 'server_error',
+              rawMessage: 'stream disconnected before completion'
+            }
+          },
+          BASE_TIME + 2_000
+        )
+      )
     )
     expect(activityElement()?.textContent).toBe('Server busy · retrying')
 
-    const nextEventUpdate = readCodex(
-      'item/started',
-      { item: { type: 'agentMessage' } },
-      BASE_TIME + 3_000
-    )
     view.rerender(
-      renderList('codex', [prompt], wireActivityFromUpdate(nextEventUpdate, BASE_TIME + 3_000))
+      renderList(
+        'codex',
+        [prompt],
+        wireActivity({ turnId: TURN_ID, text: 'Drafting a response' }, BASE_TIME + 3_000)
+      )
     )
     expect(activityElement()?.textContent).toBe('Drafting a response')
   })
 
-  it('omits persisted providerRetrying journal rows while keeping terminal failure notices rendered', () => {
+  it('hides root retry rows only when the host sent live retry info, keeping older-host retry rows and terminal failure notices', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
@@ -280,10 +267,22 @@ describe('NativeChatMessageList provider retry activity line', () => {
         }
       },
       {
-        itemId: 'retry-claude',
+        itemId: 'turn-item-1',
         sequence: 2,
         revision: 1,
+        observedAt: BASE_TIME + 100,
+        body: {
+          kind: 'status',
+          text: '',
+          turnLifecycle: { turnId: TURN_ID, state: 'running', startedAt: BASE_TIME + 100 }
+        }
+      },
+      {
+        itemId: 'retry-root',
+        sequence: 3,
+        revision: 1,
         observedAt: BASE_TIME + 500,
+        turnScope: { kind: 'turn', turnItemId: 'turn-item-1' },
         body: {
           kind: 'status',
           tone: 'warning',
@@ -296,26 +295,11 @@ describe('NativeChatMessageList provider retry activity line', () => {
         }
       },
       {
-        itemId: 'retry-codex',
-        sequence: 3,
-        revision: 1,
-        observedAt: BASE_TIME + 1_000,
-        body: {
-          kind: 'status',
-          tone: 'warning',
-          ...agentSessionFailureWords(
-            agentSessionFailureFact('providerRetrying', {
-              retry: { status: 429, cause: '429 Too Many Requests' }
-            }),
-            { agentName: 'Codex', surface: 'row' }
-          )
-        }
-      },
-      {
         itemId: 'terminal-failure',
         sequence: 4,
         revision: 1,
         observedAt: BASE_TIME + 2_000,
+        turnScope: { kind: 'turn', turnItemId: 'turn-item-1' },
         body: {
           kind: 'status',
           tone: 'error',
@@ -327,11 +311,17 @@ describe('NativeChatMessageList provider retry activity line', () => {
         }
       }
     ]
-    const projected = project(items, [], [])
-    expect(projected.map((item) => item.id)).toEqual(['user-1', 'terminal-failure'])
-    render(renderList('codex', projected, null))
 
-    expect(screen.queryByText(/rate-limited and retrying|retrying: Reconnecting/i)).toBeNull()
+    // Older host without live retry info: keeps the warning retry notice row rendered.
+    const olderHostProjected = project(items, [], [])
+    const view = render(renderList('codex', olderHostProjected, null))
+    expect(screen.getByText(/Claude is rate-limited and retrying/i)).toBeTruthy()
+    expect(screen.getByText(/Codex couldn't respond because the service is busy/i)).toBeTruthy()
+
+    // Host that sent live retry info for this turn: hides the retry notice row, keeps terminal failure.
+    const liveHostProjected = project(items, [], [], { retryActivityTurnIds: [TURN_ID] })
+    view.rerender(renderList('codex', liveHostProjected, null))
+    expect(screen.queryByText(/Claude is rate-limited and retrying/i)).toBeNull()
     expect(screen.getByText(/Codex couldn't respond because the service is busy/i)).toBeTruthy()
   })
 })

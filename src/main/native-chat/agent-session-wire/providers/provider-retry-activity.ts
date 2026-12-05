@@ -93,14 +93,14 @@ function classifyRetryKind(
   return 'server_error'
 }
 
-/** Extract `attempt/maxAttempts` from provider status prose such as Codex's `Reconnecting... 2/5`. */
+/** Extract `attempt/maxAttempts` from Codex's `Reconnecting... n/m` status shape. */
 export function parseRetryAttemptRatio(
   text: string | null | undefined
 ): { attempt: number; maxAttempts: number } | null {
   if (!text) {
     return null
   }
-  const match = /\b(\d+)\s*\/\s*(\d+)\b/.exec(text)
+  const match = /^\s*reconnecting(?:\.{3}|\u2026)\s+(\d+)\s*\/\s*(\d+)\s*$/i.exec(text)
   if (!match) {
     return null
   }
@@ -139,7 +139,8 @@ export function mapProviderRetryTurnActivity(
     ...(rawMessage !== undefined ? { rawMessage } : {})
   }
   return {
-    text: formatNativeChatRetryLabel(retry, retryAt !== undefined ? now : undefined),
+    // Keep the legacy fallback free of a countdown so older clients never display a frozen timer.
+    text: formatNativeChatRetryLabel(retry),
     retry
   }
 }

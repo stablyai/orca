@@ -10,7 +10,10 @@ import {
   isAgentSessionContextClear,
   isNativeChatContextClear
 } from '../conversation-context/agent-session-context-clear'
-import { isNativeChatProviderRetryRow } from '../../native-chat/transcript/notices/native-chat-provider-retry-runs'
+import {
+  isNativeChatProviderRetryRow,
+  type NativeChatProviderRetryVisibility
+} from '../../native-chat/transcript/notices/native-chat-provider-retry-runs'
 import {
   compareNativeChatTranscriptMessages,
   sameNativeChatRowPlacement
@@ -48,6 +51,8 @@ type MessageStream = StructuredAgentSessionMessageRows & {
   items: readonly AgentJournalRenderItem[]
   optimistic: readonly StructuredAgentSessionOptimisticMessage[]
   submissions: readonly AgentJournalSubmission[]
+  retryActivityTurnIds: readonly string[] | undefined
+  latestTurnItemId: string | undefined
   /** Conversation row index by id, for rows drawn undecorated from one item. */
   rowAt: Map<string, number>
   submissionIds: ReadonlySet<string>
@@ -58,7 +63,8 @@ function withRowIndex(
   projection: StructuredAgentSessionMessageRows,
   items: readonly AgentJournalRenderItem[],
   optimistic: readonly StructuredAgentSessionOptimisticMessage[],
-  submissions: readonly AgentJournalSubmission[]
+  submissions: readonly AgentJournalSubmission[],
+  retryVisibility: NativeChatProviderRetryVisibility | undefined
 ): MessageStream {
   const rowAt = new Map<string, number>()
   for (let index = 0; index < projection.conversationEnd; index += 1) {
@@ -69,6 +75,10 @@ function withRowIndex(
     items,
     optimistic,
     submissions,
+    retryActivityTurnIds: retryVisibility?.retryActivityTurnIds,
+    latestTurnItemId: retryVisibility?.retryActivityTurnIds?.length
+      ? retryVisibility.latestTurn?.itemId
+      : undefined,
     rowAt,
     submissionIds: new Set(
       submissions.map((submission) => agentJournalSubmissionKey(submission.clientMessageId))
@@ -197,10 +207,18 @@ export function createStructuredAgentSessionMessageProjection(
   return (
     items: readonly AgentJournalRenderItem[],
     optimistic: readonly StructuredAgentSessionOptimisticMessage[],
-    submissions: readonly AgentJournalSubmission[]
+    submissions: readonly AgentJournalSubmission[],
+    retryVisibility?: NativeChatProviderRetryVisibility
   ): NativeChatMessage[] => {
+    const retryActivityTurnIds = retryVisibility?.retryActivityTurnIds
+    const latestTurnItemId = retryActivityTurnIds?.length
+      ? retryVisibility?.latestTurn?.itemId
+      : undefined
     const reused =
-      previous?.optimistic === optimistic && previous.submissions === submissions
+      previous?.optimistic === optimistic &&
+      previous.submissions === submissions &&
+      previous.retryActivityTurnIds === retryActivityTurnIds &&
+      previous.latestTurnItemId === latestTurnItemId
         ? previous.items === items
           ? previous
           : reuseMessages(previous, items, projectItems)
@@ -208,10 +226,17 @@ export function createStructuredAgentSessionMessageProjection(
     previous =
       reused ??
       withRowIndex(
-        projectStructuredAgentSessionMessageRows(items, optimistic, submissions, projectItems),
+        projectStructuredAgentSessionMessageRows(
+          items,
+          optimistic,
+          submissions,
+          projectItems,
+          retryVisibility
+        ),
         items,
         optimistic,
-        submissions
+        submissions,
+        retryVisibility
       )
     return previous.output
   }

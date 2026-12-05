@@ -61,17 +61,9 @@ export function describeNativeChatRetryStatus(
   }
 }
 
-export function formatNativeChatRetryLabel(
-  retry: AgentSessionTurnRetryActivity,
-  now?: number
-): string {
-  const remainingSeconds =
-    now === undefined ? 0 : remainingNativeChatRetrySeconds(retry.retryAt, now)
-  const described = describeNativeChatRetryStatus(retry, remainingSeconds)
+export function formatNativeChatRetryLabel(retry: AgentSessionTurnRetryActivity): string {
+  const described = describeNativeChatRetryStatus(retry, 0)
   let text: string = NATIVE_CHAT_RETRY_STATUS_COPY[described.key]
-  if (described.duration !== undefined) {
-    text = text.replaceAll('{{duration}}', described.duration)
-  }
   if (described.attempt !== undefined && described.maxAttempts !== undefined) {
     text = text
       .replaceAll('{{attempt}}', String(described.attempt))

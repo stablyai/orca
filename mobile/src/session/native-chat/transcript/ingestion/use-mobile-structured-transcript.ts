@@ -31,7 +31,10 @@ const mobileStructuredTranscript = createStructuredQuestionProjection(
  * the host stops the old agent before it writes the divider. */
 export function useMobileStructuredTranscript(
   agent: string | null,
-  state: Pick<StructuredAgentSessionState, 'epoch' | 'items' | 'submissions'>,
+  state: Pick<
+    StructuredAgentSessionState,
+    'epoch' | 'items' | 'submissions' | 'retryActivityTurnIds' | 'latestTurn'
+  >,
   optimistic: readonly StructuredAgentSessionOptimisticMessage[],
   sessionKey: string
 ) {
@@ -76,11 +79,27 @@ export function useMobileStructuredTranscript(
     []
   )
   const questionTranscript = useMemo(() => mobileStructuredTranscript.stream(), [])
+  const retryActivityTurnIds = state.retryActivityTurnIds
+  const retryLatestTurn = retryActivityTurnIds?.length ? state.latestTurn : undefined
   const messages = useMemo(
     () =>
       // The goal strip on the composer shows goal state, as on desktop.
-      omitNativeChatThreadGoalRows(projectMessages(transcriptItems, optimistic, state.submissions)),
-    [transcriptItems, optimistic, state.submissions, projectMessages]
+      omitNativeChatThreadGoalRows(
+        projectMessages(
+          transcriptItems,
+          optimistic,
+          state.submissions,
+          retryActivityTurnIds ? { retryActivityTurnIds, latestTurn: retryLatestTurn } : undefined
+        )
+      ),
+    [
+      transcriptItems,
+      optimistic,
+      state.submissions,
+      projectMessages,
+      retryActivityTurnIds,
+      retryLatestTurn
+    ]
   )
   return {
     clearing,

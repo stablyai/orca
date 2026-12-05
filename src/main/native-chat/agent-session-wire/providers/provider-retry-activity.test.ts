@@ -41,7 +41,7 @@ function createRecordingSink(): {
 }
 
 describe('provider retry activity mapping and clearing', () => {
-  it('maps Codex 429, 5xx, and dropped-connection retries and clears on next non-retry frame', () => {
+  it('maps Codex 429, 5xx, and dropped-connection retries, parses only Reconnecting n/m, and clears on next non-retry frame', () => {
     const read = createCodexProviderActivityReader()
 
     const rateLimit = read(
@@ -117,6 +117,27 @@ describe('provider retry activity mapping and clearing', () => {
       }
     })
 
+    // Arbitrary n/m ratios in prose (dates, quotas, paths) must not be misread as attempts.
+    const arbitraryRatio = read(
+      'error',
+      {
+        error: {
+          message: 'Rate limit 10/100 requests on 2026/12/05',
+          codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 429 } },
+          additionalDetails: '429 Too Many Requests'
+        },
+        willRetry: true
+      },
+      BASE_TIME + 2_500
+    )
+    expect(arbitraryRatio).toEqual({
+      text: 'Rate limited · retrying',
+      retry: {
+        kind: 'rate_limited',
+        rawMessage: '429 Too Many Requests'
+      }
+    })
+
     // Non-retry item streaming delta clears the retry even without a fresh item/started.
     expect(
       read('item/agentMessage/delta', { itemId: 'item-1', delta: 'Fixed.' }, BASE_TIME + 3_000)
@@ -154,7 +175,7 @@ describe('provider retry activity mapping and clearing', () => {
     ).toBeNull()
   })
 
-  it('maps Claude 429 with delay and clears once on the next root non-retry event', () => {
+  it('maps Claude 429 with countdown-free fallback text, clears retry on stream/assistant frames, and preserves compaction', () => {
     const update = claudeProviderFrameActivity(
       'message:system:api_retry',
       {
@@ -171,7 +192,7 @@ describe('provider retry activity mapping and clearing', () => {
       BASE_TIME
     )
     expect(update).toEqual({
-      text: 'Rate limited · retrying in 12s (1/10)',
+      text: 'Rate limited · retrying (1/10)',
       retry: {
         kind: 'rate_limited',
         attempt: 1,
@@ -199,10 +220,37 @@ describe('provider retry activity mapping and clearing', () => {
     activities.length = 0
     const publisher = createClaudeTurnActivityPublisher(turn, sink)
 
+    // Compaction activity must not be cleared by root stream or assistant frames.
     publisher.publish({
       type: 'message',
       sessionId: 'claude-session-1',
       observedAt: BASE_TIME,
+      message: { type: 'system', subtype: 'status', status: 'compacting' }
+    })
+    publisher.publish({
+      type: 'message',
+      sessionId: 'claude-session-1',
+      observedAt: BASE_TIME + 100,
+      message: { type: 'stream_event', event: { type: 'content_block_delta' } }
+    })
+    publisher.publish({
+      type: 'message',
+      sessionId: 'claude-session-1',
+      observedAt: BASE_TIME + 200,
+      message: { type: 'assistant', message: { role: 'assistant', content: [] } }
+    })
+    publisher.publish({
+      type: 'message',
+      sessionId: 'claude-session-1',
+      observedAt: BASE_TIME + 300,
+      message: { type: 'system', subtype: 'status', status: null }
+    })
+
+    // Retry activity clears once on the first root stream_event; subagent frames do not clear it.
+    publisher.publish({
+      type: 'message',
+      sessionId: 'claude-session-1',
+      observedAt: BASE_TIME + 1_000,
       message: {
         type: 'system',
         subtype: 'api_retry',
@@ -215,22 +263,20 @@ describe('provider retry activity mapping and clearing', () => {
         uuid: 'retry-uuid-1'
       }
     })
-    // Subagent frame must not clear the root turn's retry activity.
     publisher.publish({
       type: 'message',
       sessionId: 'claude-session-1',
-      observedAt: BASE_TIME + 500,
+      observedAt: BASE_TIME + 1_500,
       message: {
         type: 'stream_event',
         parent_tool_use_id: 'tool-subagent-1',
         event: { type: 'content_block_delta' }
       }
     })
-    // Root stream_event clears the retry once; subsequent deltas emit no extra setActivity(null).
     publisher.publish({
       type: 'message',
       sessionId: 'claude-session-1',
-      observedAt: BASE_TIME + 12_000,
+      observedAt: BASE_TIME + 13_000,
       message: {
         type: 'stream_event',
         event: { type: 'message_start' }
@@ -239,7 +285,7 @@ describe('provider retry activity mapping and clearing', () => {
     publisher.publish({
       type: 'message',
       sessionId: 'claude-session-1',
-      observedAt: BASE_TIME + 12_050,
+      observedAt: BASE_TIME + 13_050,
       message: {
         type: 'stream_event',
         event: { type: 'content_block_delta' }
@@ -247,14 +293,16 @@ describe('provider retry activity mapping and clearing', () => {
     })
 
     expect(activities).toEqual([
+      { turnId: 'turn-claude-1', text: 'Compacting the conversation' },
+      null,
       {
         turnId: 'turn-claude-1',
-        text: 'Rate limited · retrying in 12s (1/10)',
+        text: 'Rate limited · retrying (1/10)',
         retry: {
           kind: 'rate_limited',
           attempt: 1,
           maxAttempts: 10,
-          retryAt: BASE_TIME + 12_000,
+          retryAt: BASE_TIME + 13_000,
           rawMessage: '429 Too Many Requests'
         }
       },
@@ -262,7 +310,7 @@ describe('provider retry activity mapping and clearing', () => {
     ])
   })
 
-  it('admits retryAt updates in the session reducer and corrects remote host clock skew', () => {
+  it('admits retryAt updates in the session reducer, remembers retry turns across recovery, and corrects remote host clock skew', () => {
     const turnId = 'turn-remote-1'
     const first = claudeProviderFrameActivity(
       'message:system:api_retry',
@@ -318,6 +366,7 @@ describe('provider retry activity mapping and clearing', () => {
       { type: 'event', event: snapshot },
       BASE_TIME
     )
+    expect(state1.retryActivityTurnIds).toEqual([turnId])
     const selected1 = selectStructuredAgentTurnActivity(
       state1.items,
       turnId,
@@ -355,9 +404,31 @@ describe('provider retry activity mapping and clearing', () => {
       state2.hostClock
     )
     expect(selected2?.retry?.retryAt).toBe(BASE_TIME + 17_000)
+
+    // Clearing activity on recovery retains retryActivityTurnIds so hidden root retry rows never reappear.
+    const clearedBatch: AgentSessionSubscribeEvent = {
+      type: 'batch',
+      sessionId: 's1',
+      fence: 1,
+      hostNow: BASE_TIME + 70_000,
+      activity: null,
+      batch: {
+        cursor: { epoch: 'e1', sequence: 1 },
+        items: [],
+        removedItemIds: [],
+        submissions: []
+      }
+    }
+    const state3 = reduceStructuredAgentSession(
+      state2,
+      { type: 'event', event: clearedBatch },
+      BASE_TIME + 10_000
+    )
+    expect(state3.activity).toBeNull()
+    expect(state3.retryActivityTurnIds).toEqual([turnId])
   })
 
-  it('omits persisted Claude and Codex providerRetrying rows from projected transcripts while keeping terminal failures', () => {
+  it('hides root providerRetrying rows only for turns with live retry info, keeping older-host, subagent, and terminal failure rows', () => {
     const project = createStructuredAgentSessionMessageProjection()
     const items: AgentJournalRenderItem[] = [
       {
@@ -368,10 +439,26 @@ describe('provider retry activity mapping and clearing', () => {
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Fix backoff.' }] }
       },
       {
-        itemId: 'claude-retry',
+        itemId: 'turn-item-1',
         sequence: 2,
         revision: 1,
+        observedAt: BASE_TIME + 100,
+        body: {
+          kind: 'status',
+          text: '',
+          turnLifecycle: {
+            turnId: 'turn-1',
+            state: 'running',
+            startedAt: BASE_TIME + 100
+          }
+        }
+      },
+      {
+        itemId: 'claude-retry-root',
+        sequence: 3,
+        revision: 1,
         observedAt: BASE_TIME + 500,
+        turnScope: { kind: 'turn', turnItemId: 'turn-item-1' },
         body: claudeApiRetryRowBody({
           type: 'system',
           subtype: 'api_retry',
@@ -383,10 +470,11 @@ describe('provider retry activity mapping and clearing', () => {
         })
       },
       {
-        itemId: 'codex-retry',
-        sequence: 3,
+        itemId: 'codex-retry-root',
+        sequence: 4,
         revision: 1,
         observedAt: BASE_TIME + 1_000,
+        turnScope: { kind: 'turn', turnItemId: 'turn-item-1' },
         body: codexProviderRetryRowBody({
           error: {
             message: 'Reconnecting... 2/5',
@@ -397,10 +485,29 @@ describe('provider retry activity mapping and clearing', () => {
         })
       },
       {
+        itemId: 'subagent-retry',
+        sequence: 5,
+        revision: 1,
+        observedAt: BASE_TIME + 1_500,
+        turnScope: { kind: 'turn', turnItemId: 'turn-item-1' },
+        agentId: 'sub-1',
+        producerKind: 'agent',
+        body: claudeApiRetryRowBody({
+          type: 'system',
+          subtype: 'api_retry',
+          attempt: 1,
+          max_retries: 5,
+          retry_delay_ms: 3_000,
+          error_status: 429,
+          error: 'rate_limit'
+        })
+      },
+      {
         itemId: 'terminal-failure',
-        sequence: 4,
+        sequence: 6,
         revision: 1,
         observedAt: BASE_TIME + 2_000,
+        turnScope: { kind: 'turn', turnItemId: 'turn-item-1' },
         body: {
           kind: 'status',
           tone: 'error',
@@ -412,7 +519,22 @@ describe('provider retry activity mapping and clearing', () => {
         }
       }
     ]
-    const projected = project(items, [], [])
-    expect(projected.map((row) => row.id)).toEqual(['user-1', 'terminal-failure'])
+
+    // Older host (no live retryActivityTurnIds): keeps the collapsed root retry row plus subagent and terminal rows.
+    const olderHostRows = project(items, [], [])
+    expect(olderHostRows.map((row) => row.id)).toEqual([
+      'user-1',
+      'codex-retry-root',
+      'subagent-retry',
+      'terminal-failure'
+    ])
+
+    // Current host (turn-1 live activity carried retry): omits root retry rows, keeps subagent retry and terminal failure.
+    const liveHostRows = project(items, [], [], { retryActivityTurnIds: ['turn-1'] })
+    expect(liveHostRows.map((row) => row.id)).toEqual([
+      'user-1',
+      'subagent-retry',
+      'terminal-failure'
+    ])
   })
 })

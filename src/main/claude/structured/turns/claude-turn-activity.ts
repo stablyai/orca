@@ -1,4 +1,7 @@
-import { claudeProviderFrameActivity } from '../../../native-chat/agent-session-wire/providers/provider-frame-activity'
+import {
+  createClaudeProviderActivityReader,
+  type ProviderFrameActivityUpdate
+} from '../../../native-chat/agent-session-wire/providers/provider-frame-activity'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { claudeProviderFrameKind } from '../launch/claude-structured-provider-fallback'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
@@ -10,19 +13,6 @@ type ClaudeActivityEvent = Extract<
   { type: 'message' | 'provider-frame' }
 >
 
-function readClaudeActivityEvent(event: ClaudeActivityEvent) {
-  if (event.type === 'message' && !isRootClaudeFrame(event.message)) {
-    return undefined
-  }
-  return event.type === 'message'
-    ? claudeProviderFrameActivity(
-        claudeProviderFrameKind(event.message),
-        event.message,
-        event.observedAt
-      )
-    : claudeProviderFrameActivity(event.kind, event.payload)
-}
-
 export function createClaudeTurnActivityPublisher(
   turn: ClaudeOpenTurn,
   sink: StructuredAgentSessionEventSink
@@ -30,10 +20,23 @@ export function createClaudeTurnActivityPublisher(
   publish: (event: ClaudeActivityEvent) => void
   reset: () => void
 } {
+  let readActivity = createClaudeProviderActivityReader()
   let activeTurnId: string | null = null
+  const readEvent = (event: ClaudeActivityEvent): ProviderFrameActivityUpdate => {
+    if (event.type === 'message' && !isRootClaudeFrame(event.message)) {
+      return undefined
+    }
+    return event.type === 'message'
+      ? readActivity(claudeProviderFrameKind(event.message), event.message, event.observedAt)
+      : readActivity(event.kind, event.payload)
+  }
   return {
     publish: (event) => {
-      const activity = readClaudeActivityEvent(event)
+      if (turn.id !== activeTurnId) {
+        readActivity = createClaudeProviderActivityReader()
+        activeTurnId = null
+      }
+      const activity = readEvent(event)
       if (
         event.type === 'message' &&
         event.startedSend &&
@@ -48,6 +51,7 @@ export function createClaudeTurnActivityPublisher(
       }
       const turnId = turn.id
       if (turnId === null) {
+        readActivity = createClaudeProviderActivityReader()
         activeTurnId = null
         return
       }
@@ -64,6 +68,7 @@ export function createClaudeTurnActivityPublisher(
       }
     },
     reset: () => {
+      readActivity = createClaudeProviderActivityReader()
       activeTurnId = null
     }
   }
