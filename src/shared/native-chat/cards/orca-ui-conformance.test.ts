@@ -6,8 +6,8 @@ import { applyOrcaUiMessages, orcaUiSurfaceIssues, type OrcaUiSurfaces } from '.
 
 // The A2UI v1.0 repo's own schema cases (basic catalog) and its basic-catalog examples.
 type Case = { file: string; description: string; valid: boolean; data: unknown }
-const cases = spec.cases as Case[]
-const examples = spec.examples as Record<string, unknown[]>
+const cases: Case[] = spec.cases
+const examples: Record<string, unknown[]> = spec.examples
 
 describe('A2UI v1.0 conformance', () => {
   it.each(cases.map((c) => [`${c.file}: ${c.description}`, c] as const))('%s', (_, c) => {

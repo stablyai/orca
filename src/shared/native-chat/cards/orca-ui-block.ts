@@ -4,7 +4,7 @@
 import type { z } from 'zod'
 import { OrcaUiMessageSchema, type OrcaUiComponent, type OrcaUiMessage } from './orca-ui-catalog'
 import { parseOrcaUiPartialJson } from './orca-ui-partial-json'
-import { orcaUiPointer } from './orca-ui-data-model'
+import { isOrcaUiObject, orcaUiPointer } from './orca-ui-data-model'
 
 /** Largest inline block, in UTF-16 units; a bigger card belongs in a file (`::orca-ui{file=…}`). */
 export const ORCA_UI_BLOCK_MAX_LENGTH = 128 * 1024
@@ -46,8 +46,8 @@ function lineAndColumn(text: string, offset: number): string {
 
 function surfaceIdOf(raw: Record<string, unknown>): string {
   for (const kind of MESSAGE_KINDS) {
-    const body = raw[kind] as Record<string, unknown> | undefined
-    if (body && typeof body.surfaceId === 'string') {
+    const body = raw[kind]
+    if (isOrcaUiObject(body) && typeof body.surfaceId === 'string') {
       return body.surfaceId
     }
   }
@@ -76,10 +76,10 @@ export function validateOrcaUiMessage(
   raw: unknown,
   index: number
 ): { message: OrcaUiMessage } | { issues: OrcaUiIssue[] } {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+  if (!isOrcaUiObject(raw)) {
     return { issues: [orcaUiIssue('A message must be a JSON object', '/', index)] }
   }
-  const record = raw as Record<string, unknown>
+  const record = raw
   const surfaceId = surfaceIdOf(record)
   const kinds = Object.keys(record).filter((key) => key !== 'version')
   if (kinds.length !== 1 || !MESSAGE_KINDS.includes(kinds[0])) {
@@ -103,16 +103,14 @@ export function validateOrcaUiMessage(
   }
   const parsed = OrcaUiMessageSchema.safeParse(raw)
   return parsed.success
-    ? { message: raw as OrcaUiMessage }
+    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaUiMessageSchema just accepted raw; raw (not parsed.data) keeps its exact fields.
+      { message: raw as OrcaUiMessage }
     : { issues: zodIssues(parsed.error, index, surfaceId) }
 }
 
 function isComponentLike(value: unknown): value is OrcaUiComponent {
   return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as OrcaUiComponent).id === 'string' &&
-    typeof (value as OrcaUiComponent).component === 'string'
+    isOrcaUiObject(value) && typeof value.id === 'string' && typeof value.component === 'string'
   )
 }
 
@@ -130,7 +128,10 @@ function isValidComponent(component: OrcaUiComponent): boolean {
         0
       )
     if (componentVerdicts.size >= 2048) {
-      componentVerdicts.delete(componentVerdicts.keys().next().value as string)
+      const oldest = componentVerdicts.keys().next()
+      if (!oldest.done) {
+        componentVerdicts.delete(oldest.value)
+      }
     }
     componentVerdicts.set(key, valid)
   }
@@ -138,19 +139,20 @@ function isValidComponent(component: OrcaUiComponent): boolean {
 }
 
 /** The complete, valid parts of a message the stream cut off, so a card grows as it streams. */
-function salvage(raw: unknown, done: (value: object) => boolean): OrcaUiMessage | null {
-  if (typeof raw !== 'object' || raw === null) {
+function salvage(raw: unknown, done: (value: unknown) => boolean): OrcaUiMessage | null {
+  if (!isOrcaUiObject(raw)) {
     return null
   }
-  const record = raw as Record<string, Record<string, unknown> | undefined>
-  const body = record.createSurface ?? record.updateComponents
-  if (!body || typeof body.surfaceId !== 'string') {
+  const body = raw.createSurface ?? raw.updateComponents
+  if (!isOrcaUiObject(body) || typeof body.surfaceId !== 'string') {
     return null
   }
-  const components = (Array.isArray(body.components) ? body.components : []).filter(
-    (entry: unknown) => isComponentLike(entry) && done(entry) && isValidComponent(entry)
-  ) as OrcaUiComponent[]
-  if (record.createSurface) {
+  const entries: readonly unknown[] = Array.isArray(body.components) ? body.components : []
+  const components = entries.filter(
+    (entry): entry is OrcaUiComponent =>
+      isComponentLike(entry) && done(entry) && isValidComponent(entry)
+  )
+  if (raw.createSurface) {
     const dataModel = body.dataModel
     return {
       version: '1.0',
@@ -158,9 +160,7 @@ function salvage(raw: unknown, done: (value: object) => boolean): OrcaUiMessage 
         surfaceId: body.surfaceId,
         ...(typeof body.catalogId === 'string' ? { catalogId: body.catalogId } : {}),
         components,
-        ...(typeof dataModel === 'object' && dataModel !== null && done(dataModel)
-          ? { dataModel: dataModel as Record<string, unknown> }
-          : {})
+        ...(isOrcaUiObject(dataModel) && done(dataModel) ? { dataModel } : {})
       }
     }
   }
@@ -204,7 +204,10 @@ export function parseOrcaUiBlock(
   }
   const block = parseUncached(text, final, maxLength)
   if (recent.size >= RECENT_LIMIT) {
-    recent.delete(recent.keys().next().value as string)
+    const oldest = recent.keys().next()
+    if (!oldest.done) {
+      recent.delete(oldest.value)
+    }
   }
   recent.set(key, block)
   return block
@@ -234,7 +237,7 @@ function parseUncached(source: string, final: boolean, maxLength: number): OrcaU
   if (parsed.kind === 'partial' && final) {
     return fail('The JSON ends early: a bracket or quote is never closed')
   }
-  const done = (value: object): boolean =>
+  const done = (value: unknown): boolean =>
     parsed.kind === 'complete' || !parsed.incomplete.has(value)
   const list = Array.isArray(parsed.value) ? parsed.value : [parsed.value]
   const messages: OrcaUiMessage[] = []

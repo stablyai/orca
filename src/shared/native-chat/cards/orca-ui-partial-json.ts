@@ -3,7 +3,7 @@
 
 export type OrcaUiPartialJson =
   | { kind: 'complete'; value: unknown }
-  | { kind: 'partial'; value: unknown; incomplete: ReadonlySet<object> }
+  | { kind: 'partial'; value: unknown; incomplete: ReadonlySet<unknown> }
   | { kind: 'empty' }
   | { kind: 'error'; message: string; offset: number }
 
@@ -17,14 +17,13 @@ class JsonSyntaxError extends Error {
 }
 
 const END = Symbol('end-of-input')
-type Parsed = unknown | typeof END
 
 /** Parses text that may end anywhere. Deep nesting is refused so a hostile block can't overflow the stack. */
 export function parseOrcaUiPartialJson(text: string, maxDepth = 64): OrcaUiPartialJson {
   if (text.trim().length === 0) {
     return { kind: 'empty' }
   }
-  const incomplete = new Set<object>()
+  const incomplete = new Set<unknown>()
   let index = 0
 
   const fail = (message: string): never => {
@@ -36,7 +35,7 @@ export function parseOrcaUiPartialJson(text: string, maxDepth = 64): OrcaUiParti
     }
   }
 
-  const parseString = (): Parsed => {
+  const parseString = (): string | typeof END => {
     index += 1
     let out = ''
     while (index < text.length) {
@@ -88,7 +87,7 @@ export function parseOrcaUiPartialJson(text: string, maxDepth = 64): OrcaUiParti
     return END
   }
 
-  const parseNumber = (): Parsed => {
+  const parseNumber = (): unknown => {
     const match = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(index))
     const raw = match?.[0] ?? ''
     const end = index + raw.length
@@ -103,7 +102,7 @@ export function parseOrcaUiPartialJson(text: string, maxDepth = 64): OrcaUiParti
     return Number(raw)
   }
 
-  const parseLiteral = (): Parsed => {
+  const parseLiteral = (): unknown => {
     for (const [word, value] of [
       ['true', true],
       ['false', false],
@@ -121,7 +120,7 @@ export function parseOrcaUiPartialJson(text: string, maxDepth = 64): OrcaUiParti
     return fail('Unexpected character')
   }
 
-  const parseValue = (depth: number): Parsed => {
+  const parseValue = (depth: number): unknown => {
     skipSpace()
     if (index >= text.length) {
       return END
@@ -209,7 +208,7 @@ export function parseOrcaUiPartialJson(text: string, maxDepth = 64): OrcaUiParti
         incomplete.add(out)
         return out
       }
-      Object.defineProperty(out, key as string, {
+      Object.defineProperty(out, key, {
         value,
         enumerable: true,
         writable: true,

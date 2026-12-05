@@ -67,6 +67,7 @@ function orcaUiWithPatches(
     return dataModel
   }
   // One copy, then every edit written into it: a copy per field would copy the model each time.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a JSON round-trip of an OrcaUiObject is an OrcaUiObject.
   const next = JSON.parse(JSON.stringify(dataModel)) as OrcaUiObject
   for (const [pointer, value] of entries) {
     const segments = orcaUiPointerSegments(pointer)
@@ -87,7 +88,9 @@ function withComponents(
   messageIndex: number,
   listPath: string
 ): OrcaUiSurface {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fold surfaces are only built here, with `new Map()`; readonly is the public view.
   const next = surface.components as Map<string, OrcaUiComponent>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above, origins is always a `new Map()` this fold made.
   const origins = surface.origins as Map<string, OrcaUiComponentOrigin>
   components.forEach((component, index) => {
     next.set(component.id, component)
@@ -135,7 +138,7 @@ export function applyOrcaUiMessages(
         catalogId,
         components: new Map(),
         origins: new Map(),
-        dataModel: (body.dataModel ?? {}) as OrcaUiObject,
+        dataModel: isOrcaUiObject(body.dataModel) ? body.dataModel : {},
         revision: (existing?.revision ?? 0) + 1,
         deleted: false
       }
@@ -176,6 +179,7 @@ export function applyOrcaUiMessages(
       const written = orcaUiSetAt(
         surface.dataModel,
         segments,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: messages come from parsed JSON text, so every value is JSON.
         value === null ? undefined : (value as OrcaUiJson)
       )
       next = { ...surface, dataModel: isOrcaUiObject(written) ? written : {} }
@@ -230,18 +234,20 @@ export function orcaUiExpandedSize(surface: OrcaUiSurface): number {
     total += 1
     ancestors.add(id)
     const children = component.children
-    const template =
-      isOrcaUiObject(children) && typeof children.componentId === 'string' ? children : null
-    if (template && typeof template.path === 'string') {
-      const segments = orcaUiResolvePath(base, template.path)
+    const templateId =
+      isOrcaUiObject(children) && typeof children.componentId === 'string'
+        ? children.componentId
+        : undefined
+    if (templateId !== undefined && isOrcaUiObject(children) && typeof children.path === 'string') {
+      const segments = orcaUiResolvePath(base, children.path)
       const items = segments ? orcaUiGetAt(surface.dataModel, segments) : undefined
       const count = Array.isArray(items) ? Math.min(items.length, 200) : 0
       for (let index = 0; index < count && total < limit; index += 1) {
-        visit(template.componentId as string, [...(segments ?? []), String(index)])
+        visit(templateId, [...(segments ?? []), String(index)])
       }
     }
     for (const child of orcaUiChildIds(component)) {
-      if (child !== template?.componentId) {
+      if (child !== templateId) {
         visit(child, base)
       }
     }

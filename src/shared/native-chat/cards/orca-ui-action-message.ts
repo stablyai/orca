@@ -28,6 +28,13 @@ export function orcaUiActionMessage(action: OrcaUiAction, label: string): string
 
 const OPENER = `\`\`\`${ORCA_UI_ACTION_FENCE_LANGUAGE}\n`
 
+/** The fields a sent action is read by; the rest come from the same message format Orca writes. */
+function isSentAction(value: unknown): value is OrcaUiAction {
+  return (
+    isOrcaUiObject(value) && typeof value.name === 'string' && typeof value.surfaceId === 'string'
+  )
+}
+
 /** A sent click split into the line the bubble shows and its action; null for any other message.
  *  Callers pass only the person's own messages, so nobody else's text can hide part of itself. */
 export function parseOrcaUiActionMessage(
@@ -43,18 +50,15 @@ export function parseOrcaUiActionMessage(
     return null
   }
   try {
-    const envelope = JSON.parse(body.slice(0, end)) as { version?: unknown; action?: OrcaUiAction }
-    const action = envelope.action
+    const envelope: unknown = JSON.parse(body.slice(0, end))
     if (
+      !isOrcaUiObject(envelope) ||
       envelope.version !== ORCA_UI_PROTOCOL_VERSION ||
-      typeof action !== 'object' ||
-      action === null ||
-      typeof action.name !== 'string' ||
-      typeof action.surfaceId !== 'string'
+      !isSentAction(envelope.action)
     ) {
       return null
     }
-    return { line: text.slice(0, start).trim(), action }
+    return { line: text.slice(0, start).trim(), action: envelope.action }
   } catch {
     return null
   }

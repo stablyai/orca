@@ -182,6 +182,7 @@ export function orcaUiSavedStates(
   return new Map(
     rows.map((row) => [
       row.surfaceId,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host returns these rows as parsed JSON, so every value is JSON.
       { base: row.base, patches: row.patches as Record<string, OrcaUiJson> }
     ])
   )

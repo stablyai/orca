@@ -126,5 +126,9 @@ const ICONS: Record<OrcaUiIconName, LucideIcon> = {
 
 /** The lucide icon for an A2UI basic icon name, or null for a name the catalog doesn't have. */
 export function mobileNativeChatCardIcon(name: string): LucideIcon | null {
-  return Object.hasOwn(ICONS, name) ? ICONS[name as OrcaUiIconName] : null
+  return isIconName(name) ? ICONS[name] : null
+}
+
+function isIconName(name: string): name is OrcaUiIconName {
+  return Object.hasOwn(ICONS, name)
 }

@@ -127,7 +127,9 @@ const ICONS: Record<OrcaUiIconName, LucideIcon> = {
 
 /** The lucide icon for an A2UI basic icon name, or null for a name the catalog doesn't have. */
 export function nativeChatCardIcon(name: string, className: string): React.ReactElement | null {
+  return isIconName(name) ? createElement(ICONS[name], { 'aria-hidden': true, className }) : null
+}
+
+function isIconName(name: string): name is OrcaUiIconName {
   return Object.hasOwn(ICONS, name)
-    ? createElement(ICONS[name as OrcaUiIconName], { 'aria-hidden': true, className })
-    : null
 }

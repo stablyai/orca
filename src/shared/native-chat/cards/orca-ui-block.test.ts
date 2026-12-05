@@ -63,7 +63,8 @@ describe('orca-ui blocks', () => {
 
   it('never writes through __proto__', () => {
     const written = orcaUiSetAt({}, ['__proto__', 'polluted'], true)
-    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    const plain: Record<string, unknown> = {}
+    expect(plain.polluted).toBeUndefined()
     expect(Object.getPrototypeOf(written)).toBe(Object.prototype)
   })
 

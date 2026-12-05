@@ -2,7 +2,6 @@
 
 export type OrcaUiJson = null | boolean | number | string | OrcaUiJson[] | OrcaUiObject
 
-// oxlint-disable-next-line typescript/consistent-indexed-object-style -- a recursive alias needs an index signature.
 export type OrcaUiObject = { [key: string]: OrcaUiJson }
 
 /** Largest array index a write may create, so a bad path can't allocate a huge array. */
@@ -90,10 +89,12 @@ export function orcaUiSetAt(
   }
   const base: OrcaUiObject = isOrcaUiObject(root) ? root : {}
   const next = orcaUiSetAt(Object.hasOwn(base, head) ? base[head] : undefined, rest, value)
-  // A computed key defines an own property: "__proto__" can't replace the prototype.
-  const copy: OrcaUiObject = { ...base, [head]: next as OrcaUiJson }
+  // Defined, not assigned: "__proto__" can't replace the prototype.
+  const copy: OrcaUiObject = { ...base }
   if (next === undefined) {
     delete copy[head]
+  } else {
+    defineKey(copy, head, next)
   }
   return copy
 }

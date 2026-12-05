@@ -48,8 +48,11 @@ function Issues({
             ? t('nativeChat.cards.partlyShown', 'Part of this card could not be shown')
             : t('nativeChat.cards.notShown', 'This card could not be shown')}
         </Text>
-        {issues.slice(0, MAX_LISTED_ISSUES).map((issue, index) => (
-          <Text key={index} style={styles.issueLine}>
+        {issues.slice(0, MAX_LISTED_ISSUES).map((issue) => (
+          <Text
+            key={`${issue.surfaceId}:${issue.messageIndex}:${issue.path}:${issue.message}`}
+            style={styles.issueLine}
+          >
             {issue.path} {issue.message}
           </Text>
         ))}
@@ -69,7 +72,7 @@ class Contained extends Component<
   { children: ReactNode; resetKey: string },
   { error: Error | null; resetKey: string }
 > {
-  state = { error: null as Error | null, resetKey: this.props.resetKey }
+  state: { error: Error | null; resetKey: string } = { error: null, resetKey: this.props.resetKey }
   static getDerivedStateFromProps(props: { resetKey: string }, state: { resetKey: string }) {
     return props.resetKey === state.resetKey ? null : { error: null, resetKey: props.resetKey }
   }
