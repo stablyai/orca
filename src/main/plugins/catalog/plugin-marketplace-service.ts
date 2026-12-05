@@ -94,7 +94,7 @@ export class PluginMarketplaceService {
       this.store,
       this.teamPolicy,
       (sourceId) => this.inFlightRefreshes.settled(sourceId),
-      () => void pruneMarketplaceImageCache(this.store, this.imageCache).catch(() => undefined)
+      () => pruneMarketplaceImageCache(this.store, this.imageCache)
     )
     this.reconcileManagedSources = () => reclaimer.reconcile()
   }

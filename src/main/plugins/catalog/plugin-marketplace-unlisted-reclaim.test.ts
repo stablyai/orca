@@ -123,22 +123,47 @@ it('retries a transient removal failure in the same session and prunes after it'
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   const f = await fixture(['alpha'])
   f.clear.mockRejectedValueOnce(new Error('file busy'))
-  const afterReclaim = vi.fn()
+  const prune = vi.fn(async () => undefined)
   const reclaimer = new UnlistedCatalogReclaimer(
     f.store,
     f.policy,
     f.refreshSettled,
-    afterReclaim,
+    prune,
     [1_000]
   )
 
   await reclaimer.reconcile()
   expect(await f.snapshots()).toEqual([ALPHA])
-  expect(afterReclaim).not.toHaveBeenCalled()
+  expect(prune).not.toHaveBeenCalled()
 
   await vi.advanceTimersByTimeAsync(1_000)
   vi.useRealTimers()
-  await vi.waitFor(() => expect(afterReclaim).toHaveBeenCalledTimes(1))
+  await vi.waitFor(() => expect(prune).toHaveBeenCalledTimes(1))
   expect(f.clear).toHaveBeenCalledTimes(2)
   expect(await f.snapshots()).toEqual([])
+})
+
+it('retries a failed prune after the snapshot that needed it is gone', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const f = await fixture(['alpha'])
+  const prune = vi.fn(async () => undefined).mockRejectedValueOnce(new Error('cache busy'))
+  const reclaimer = new UnlistedCatalogReclaimer(
+    f.store,
+    f.policy,
+    f.refreshSettled,
+    prune,
+    [1_000, 2_000]
+  )
+
+  await reclaimer.reconcile()
+  expect(await f.snapshots()).toEqual([])
+  expect(prune).toHaveBeenCalledTimes(1)
+
+  // Nothing is left to reclaim, but the pending prune still runs on the retry schedule.
+  await vi.advanceTimersByTimeAsync(1_000)
+  await vi.waitFor(() => expect(prune).toHaveBeenCalledTimes(2))
+  // Once the prune succeeds nothing is pending, so no further retry is scheduled.
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(vi.getTimerCount()).toBe(0)
 })

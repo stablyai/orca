@@ -46,16 +46,20 @@ export async function reclaimUnlistedCatalogs(
   return result
 }
 
-/** Runs reclamation, prunes after any reclaim, and retries failed removals in this session. */
+/** Runs reclamation, prunes after any reclaim, and retries failed removals and prunes in this
+ *  session. */
 export class UnlistedCatalogReclaimer {
   private retry?: ReturnType<typeof setTimeout>
   private attempts = 0
+  // Why a flag: once a snapshot is removed, nothing on disk marks its artwork for pruning, so a
+  // failed prune must be retried on its own rather than wait for another catalog to reclaim.
+  private prunePending = false
 
   constructor(
     private readonly store: PluginMarketplaceStore,
     private readonly policy: Pick<PluginMarketplaceTeamPolicy, 'hasPolicy' | 'isManaged'>,
     private readonly refreshSettled: (sourceId: string) => Promise<void>,
-    private readonly afterReclaim: () => void,
+    private readonly prune: () => Promise<void>,
     private readonly retryDelaysMs: readonly number[] = RETRY_DELAYS_MS
   ) {}
 
@@ -73,10 +77,16 @@ export class UnlistedCatalogReclaimer {
       this.policy,
       this.refreshSettled
     )
-    if (reclaimed > 0) {
-      this.afterReclaim()
+    this.prunePending ||= reclaimed > 0
+    if (this.prunePending) {
+      try {
+        await this.prune()
+        this.prunePending = false
+      } catch (error) {
+        console.warn('[plugins] could not prune removed team catalog artwork:', error)
+      }
     }
-    const delay = failed > 0 ? this.retryDelaysMs[this.attempts++] : undefined
+    const delay = failed > 0 || this.prunePending ? this.retryDelaysMs[this.attempts++] : undefined
     if (delay !== undefined) {
       this.retry = setTimeout(() => {
         void this.attempt().catch((error: unknown) => {
