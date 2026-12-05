@@ -50,12 +50,14 @@ export async function readQuestionPartyFacts(
   const running = new Map<string, boolean>()
   const mailboxes = new Map<string, readonly string[]>()
   const ptys = new Map<string, string>()
+  const sessions = new Map<string, readonly string[]>()
   for (const party of new Set(parties)) {
     if (party.startsWith('session:')) {
       const root = party.slice('session:'.length)
       const live = reads.liveSession(root)
       running.set(party, (await reads.chatRunning(live)) === true)
       const ids = [...new Set([root, live])]
+      sessions.set(party, ids)
       const runs = ids.flatMap((id) =>
         isOrcaSessionId(id)
           ? db
@@ -95,8 +97,21 @@ export async function readQuestionPartyFacts(
       const ptyId = ptys.get(party)
       return ptyId ? reads.terminalHandingOver(ptyId) : reads.chatHandingOver(mailbox)
     },
-    dispatchParty: (dispatchId) => dispatchParty(db, dispatchId)
+    dispatchParty: (dispatchId) => dispatchParty(db, dispatchId),
+    chatSessions: (party) => sessions.get(party) ?? []
   }
+}
+
+/** A chat party's lineage root and the chat running it now, as `chatSessions` reads them. */
+export function chatSessionIds(
+  reads: Pick<QuestionPartyReads, 'liveSession'>,
+  party: string
+): string[] {
+  if (!party.startsWith('session:')) {
+    return []
+  }
+  const root = party.slice('session:'.length)
+  return [...new Set([root, reads.liveSession(root)])]
 }
 
 /** The taker key a Dispatch's worker takes mail as: its chat's lineage root, or its terminal. */

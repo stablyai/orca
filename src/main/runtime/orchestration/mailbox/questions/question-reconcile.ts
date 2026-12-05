@@ -1,10 +1,13 @@
 // Whether an agent question's asker is owed a notice now: its taker stopped without answering, no
-// delivery would wake that taker, and no worker started `--for` the question still runs. Each fact
+// delivery would wake that taker, and no worker started `--for` the question still runs (for a bot's
+// question, no worker its taker started still runs either, as a handoff waits on). Each fact
 // that can't be read counts toward telling, so a question is never held silently; at worst the
 // asker hears once and the answer still lands later.
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { selectOrchestrationPointerBatch } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
+import { exposeUtcTimestamp } from '../../db/utc-timestamp'
+import { dispatchParty } from './question-party-facts'
 
 /** What a decision reads about a party (a taker key, or a linked worker's), read fresh by the caller. */
 export type QuestionPartyFacts = {
@@ -17,6 +20,8 @@ export type QuestionPartyFacts = {
   handingOver(party: string, mailbox: string): boolean
   /** The taker key of a Dispatch's worker; null while it has none yet. */
   dispatchParty(dispatchId: string): string | null
+  /** A chat party's lineage root and the chat running it now; none for any other party. */
+  chatSessions(party: string): readonly string[]
 }
 
 export type QuestionKind = 'worker-ask' | 'remote-ask' | 'bot'
@@ -55,9 +60,35 @@ function busy(db: OrchestrationDb, facts: QuestionPartyFacts, party: string): bo
   return !NEVER_RUNS.test(party) && (facts.running(party) || wakePending(db, facts, party))
 }
 
-/** The open Dispatches started `--for` this question, and every open helper below them. */
-export function linkedDispatches(db: OrchestrationDb, messageId: string): string[] {
+/** The open Dispatches at or below one these chats (a bot taker's) started, open or settled. It
+ *  climbs from every open Dispatch to its root, so its cost follows open work, not any chat's history. */
+export function ownOpenDispatches(db: OrchestrationDb, sessions: readonly string[]): string[] {
+  if (sessions.length === 0) {
+    return []
+  }
   return db.db
+    .prepare(
+      `WITH RECURSIVE up(open_id, id) AS (
+         SELECT id, id FROM dispatch_contexts WHERE status IN ('pending', 'dispatched')
+         UNION SELECT up.open_id, d.creator_dispatch_id FROM up
+         JOIN dispatch_contexts d ON d.id = up.id WHERE d.creator_dispatch_id IS NOT NULL
+       )
+       SELECT DISTINCT up.open_id AS id FROM up JOIN dispatch_contexts a ON a.id = up.id
+       WHERE a.creator_orca_session_id IN (${sessions.map(() => '?').join(',')})`
+    )
+    .all(...sessions)
+    .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
+}
+
+/** The open Dispatches started `--for` this question and every open helper below them; for a bot's
+ *  question also `own`, its taker's: bots skip `--for`, and a handoff waits on those too. */
+export function linkedDispatches(
+  db: OrchestrationDb,
+  messageId: string,
+  kind: QuestionKind,
+  own: readonly string[]
+): string[] {
+  const forQuestion = db.db
     .prepare(
       `WITH RECURSIVE linked(id) AS (
          SELECT id FROM dispatch_contexts WHERE for_message_id = ?
@@ -68,15 +99,65 @@ export function linkedDispatches(db: OrchestrationDb, messageId: string): string
     )
     .all(messageId)
     .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
+  return kind === 'bot' ? [...new Set([...forQuestion, ...own])] : forQuestion
 }
 
-function linkedWorking(db: OrchestrationDb, facts: QuestionPartyFacts, messageId: string): boolean {
-  return linkedDispatches(db, messageId).some((dispatchId) => {
-    const party = facts.dispatchParty(dispatchId)
-    // A worker still starting has no turn to observe yet; its start settles through E5.
-    return (
-      !party || db.getWorkerDispatch(dispatchId)?.state === 'starting' || busy(db, facts, party)
+/** One decision's view: its clock read once, so a hold and the timer that ends it agree, and its
+ *  taker's own open Dispatches read once. */
+export type QuestionDecision = { now: number; own: readonly string[] }
+
+/** How long a linked worker Orca can't observe yet holds a question: one that never attaches, or
+ *  whose start stays unsettled, would otherwise hold it forever. The answer still lands later. */
+export const UNOBSERVED_WORKER_HOLD_MS = 10 * 60 * 1000
+
+/** A linked worker with no terminal or chat bound yet, or whose start hasn't settled. */
+function unobserved(db: OrchestrationDb, party: string | null, dispatchId: string): boolean {
+  return !party || db.getWorkerDispatch(dispatchId)?.state === 'starting'
+}
+
+/** When an unobserved worker stops holding: the bound after its Dispatch or its start last moved. */
+function unobservedHoldEnd(db: OrchestrationDb, dispatchId: string): number {
+  const row = db.db
+    .prepare(
+      `SELECT d.created_at AS created, w.updated_at AS updated FROM dispatch_contexts d
+       LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id WHERE d.id = ?`
     )
+    .get(dispatchId)
+  const times = [row?.created, row?.updated].flatMap((at) =>
+    typeof at === 'string' ? [Date.parse(exposeUtcTimestamp(at) ?? at)] : []
+  )
+  const last = Math.max(...times.filter(Number.isFinite))
+  return Number.isFinite(last) ? last + UNOBSERVED_WORKER_HOLD_MS : 0
+}
+
+/** The earliest end after `now` of an unobserved worker's hold among these: every hold the bound
+ *  kept at `now` ends at one of them. */
+export function nextUnobservedHoldEnd(
+  db: OrchestrationDb,
+  dispatchIds: readonly string[],
+  now: number
+): number | null {
+  const ends = dispatchIds
+    .filter((id) => unobserved(db, dispatchParty(db, id), id))
+    .map((id) => unobservedHoldEnd(db, id))
+    .filter((end) => end > now)
+  return ends.length > 0 ? Math.min(...ends) : null
+}
+
+function linkedWorking(
+  db: OrchestrationDb,
+  facts: QuestionPartyFacts,
+  linked: readonly string[],
+  now: number
+): boolean {
+  return linked.some((dispatchId) => {
+    const party = facts.dispatchParty(dispatchId)
+    // A worker seen working holds however its start stands; one still starting may have no turn to
+    // observe yet, so it holds until its start settles through E5 or the bound ends.
+    if (party && busy(db, facts, party)) {
+      return true
+    }
+    return unobserved(db, party, dispatchId) && now < unobservedHoldEnd(db, dispatchId)
   })
 }
 
@@ -138,16 +219,38 @@ export function takersLinkedTo(db: OrchestrationDb, dispatchId: string): string[
     .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))
 }
 
+/** The chats that started this Dispatch or a Dispatch above it: a bot taker's questions wait on them. */
+export function dispatchCreatorSessions(db: OrchestrationDb, dispatchId: string): string[] {
+  return db.db
+    .prepare(
+      `WITH RECURSIVE up(id, creator, session) AS (
+         SELECT id, creator_dispatch_id, creator_orca_session_id FROM dispatch_contexts WHERE id = ?
+         UNION SELECT d.id, d.creator_dispatch_id, d.creator_orca_session_id
+         FROM dispatch_contexts d JOIN up ON d.id = up.creator
+       )
+       SELECT DISTINCT session FROM up WHERE session IS NOT NULL`
+    )
+    .all(dispatchId)
+    .flatMap(({ session }) => (typeof session === 'string' ? [session] : []))
+}
+
 /** Decides each question `taker` holds, and tells the askers owed a notice now. */
 export function reconcileQuestions(
   db: OrchestrationDb,
   facts: QuestionPartyFacts,
   write: QuestionNoticeWriter,
-  taker: string
+  taker: string,
+  decision?: QuestionDecision
 ): QuestionNotice[] {
   const candidates = awaitingQuestions(db, taker)
   if (candidates.length === 0 || busy(db, facts, taker)) {
     return []
+  }
+  const { now, own } = decision ?? {
+    now: Date.now(),
+    own: candidates.some(({ kind }) => kind === 'bot')
+      ? ownOpenDispatches(db, facts.chatSessions(taker))
+      : []
   }
   const told: QuestionNotice[] = []
   for (const { messageId, kind } of candidates) {
@@ -155,7 +258,8 @@ export function reconcileQuestions(
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
       // Decided again inside the write, so a commit that raced the reads above is seen; a worker
       // ask told just before can have woken the worker started for this one.
-      if (busy(db, facts, taker) || linkedWorking(db, facts, messageId)) {
+      const linked = linkedDispatches(db, messageId, kind, own)
+      if (busy(db, facts, taker) || linkedWorking(db, facts, linked, now)) {
         return null
       }
       const still = db.db
