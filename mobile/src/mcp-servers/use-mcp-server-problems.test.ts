@@ -6,7 +6,7 @@ import type { PhoneMcpServer } from './mcp-server-operations'
 
 const host = vi.hoisted(() => {
   const state: {
-    reads: { requestId: string }[]
+    reads: { requestId: string; resolve: (value: unknown) => void }[]
     cancels: { requestId: string }[]
     listener: ((event: { type: string }) => void) | null
   } = { reads: [], cancels: [], listener: null }
@@ -15,11 +15,8 @@ const host = vi.hoisted(() => {
 
 vi.mock('./mcp-server-operations', () => ({
   mcpServerProblemsRead: {
-    // Never answers: the check is still running when the event comes.
-    request: (_client: unknown, params: { requestId: string }) => {
-      host.reads.push(params)
-      return new Promise(() => {})
-    },
+    request: (_client: unknown, params: { requestId: string }) =>
+      new Promise((resolve) => host.reads.push({ ...params, resolve })),
     interpret: (reply: unknown) => reply
   },
   mcpServerProblemsCancel: {
@@ -60,6 +57,35 @@ afterEach(() => {
 })
 
 describe('useMcpServerProblems', () => {
+  it('checks again and listens for invalidation after a successful check reconnects', async () => {
+    function Harness({ online }: { online: boolean }) {
+      useMcpServerProblems('host-1', client, servers, online, 0)
+      return null
+    }
+    await act(async () => {
+      renderer = create(createElement(Harness, { online: true }))
+    })
+    await act(async () => {
+      host.reads[0]?.resolve({ problems: {}, checkBasis: 'a' })
+    })
+    await act(async () => {
+      renderer?.update(createElement(Harness, { online: true }))
+    })
+    expect(host.reads).toHaveLength(1)
+    await act(async () => {
+      renderer?.update(createElement(Harness, { online: false }))
+    })
+    await act(async () => {
+      renderer?.update(createElement(Harness, { online: true }))
+    })
+    expect(host.reads).toHaveLength(2)
+    expect(host.listener).not.toBeNull()
+    await act(async () => {
+      host.listener?.({ type: 'mcpServersChanged' })
+    })
+    expect(host.cancels.at(-1)).toEqual({ requestId: host.reads[1]?.requestId })
+  })
+
   it('lets go of its running check once the list or its Arguments change', async () => {
     function Harness() {
       useMcpServerProblems('host-1', client, servers, true, 0)
