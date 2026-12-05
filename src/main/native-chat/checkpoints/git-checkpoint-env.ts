@@ -25,6 +25,13 @@ export const CHECKPOINT_IDENTITY_ENV: NodeJS.ProcessEnv = {
   GIT_COMMITTER_EMAIL: 'orca@users.noreply.github.com'
 }
 
+const CHECKPOINT_PATHSPEC_ENV: NodeJS.ProcessEnv = {
+  GIT_LITERAL_PATHSPECS: '0',
+  GIT_GLOB_PATHSPECS: '0',
+  GIT_NOGLOB_PATHSPECS: '0',
+  GIT_ICASE_PATHSPECS: '0'
+}
+
 export type CheckpointGitTarget = {
   cwd: string
   wslDistro?: string | null
@@ -76,7 +83,7 @@ export async function runCheckpointGit(
       ...(wslDistro ? { wslDistro } : {}),
       ...(target.signal ? { signal: target.signal } : {}),
       ...(target.timeoutMs !== undefined ? { timeout: target.timeoutMs } : {}),
-      ...(options.env ? { env: options.env } : {}),
+      env: options.env ?? buildCheckpointEnv(),
       ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
       ...(options.maxBuffer !== undefined ? { maxBuffer: options.maxBuffer } : {}),
       ...(options.terminationBarrier
@@ -124,6 +131,6 @@ export function gitConfigEnv(
   }
 }
 
-export function buildCheckpointEnv(overrides: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return { ...process.env, ...overrides }
+export function buildCheckpointEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  return { ...process.env, ...CHECKPOINT_PATHSPEC_ENV, ...overrides }
 }
