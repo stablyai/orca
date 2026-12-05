@@ -1,4 +1,5 @@
 import type { DragReorderMove } from '../../../../components/reorder/drag-reorder-positions'
+import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { useMobileQueuedMessageComposerActions } from './use-mobile-queued-message-composer-actions'
 import { useCallback, useMemo } from 'react'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -16,21 +17,24 @@ import type {
 } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionSendResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import { queuedMessagesQueuePause } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
-import {
-  composerQueuedCards,
-  createWaitingAgentMailRows
-} from '../../../../../../src/shared/agent-session/view/structured-agent-session-waiting-agent-mail'
+import { createWaitingAgentMailRows } from '../../../../../../src/shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   mobileQueuedMessageCards,
   type MobileQueuedMessageCard
 } from './mobile-structured-queued-message-cards'
-import type { MobileStructuredAgentMutate } from '../../agent-session/use-mobile-structured-agent-mutation'
+import {
+  useMobileQueuedBatch,
+  type MobileStructuredAgentMutate
+} from '../../agent-session/use-mobile-structured-agent-mutation'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileStructuredQueuedEdit } from './use-mobile-structured-queued-edit'
 import { useMobileWaitingAgentMailArrivalAnnouncement } from '../../transcript/agent-messages/use-mobile-waiting-agent-mail-arrival-announcement'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
-// The host owns queued drafts; render its published cards even when it cannot queue new sends.
+import {
+  createQueueBatchCardSource,
+  type QueueBatchControl
+} from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
 
 const CLEAR_DELETE_CONCURRENCY = 8
 
@@ -38,10 +42,10 @@ const CLEAR_DELETE_CONCURRENCY = 8
 export type MobileQueuedMessageEdit = (messageId: string, onCopied?: () => void) => Promise<boolean>
 
 export type MobileStructuredQueuedMessageControls = {
+  /** Every message the host holds, other agents' waiting mail included, in queue order. */
   cards: MobileQueuedMessageCard[]
-  /** The queue the steer shortcut presses the head of: waiting mail drawn in the transcript counts. */
-  steerOrder: readonly MobileQueuedMessageCard[]
   send: (messageId: string) => Promise<boolean>
+  sendAll?: QueueBatchControl
   delete: (messageId: string) => Promise<boolean>
   clear: (messageIds: string[]) => Promise<boolean>
   /** What Delete all deletes and holds: every message the host holds, waiting agent mail included. */
@@ -52,12 +56,8 @@ export type MobileStructuredQueuedMessageControls = {
   pause: AgentSessionQueuePause | null
   resume: () => Promise<boolean>
   sessionKey: string
-  /** The host still holds this message: a card here, or another agent's mail the transcript draws. */
+  /** The host still holds this message as a card. */
   holds: (messageId: string) => boolean
-  /** Other agents' waiting mail, drawn after the chat's live activity instead of as cards. */
-  agentMail: readonly NativeChatMessage[]
-  /** Whether a waiting agent message offers Edit, which opens it in the queue's editor. */
-  agentMailEditable: (messageId: string) => boolean
 }
 
 const NO_ITEMS: readonly AgentJournalRenderItem[] = []
@@ -76,10 +76,14 @@ export function useMobileStructuredQueuedMessageControls(args: {
   reorderCapable?: boolean
   agentName?: string
   journalItems?: readonly AgentJournalRenderItem[]
-  /** The chat draws a transcript; an empty or loading one keeps agent mail as cards, with their controls. */
+  /** The chat draws a loaded transcript, so newly arriving agent mail is announced. */
   transcriptShown: boolean
   /** The queue is the host's current one, not a saved or reloading copy. */
   queueCurrent: boolean
+  batchCapable?: boolean
+  batchWorking?: boolean
+  batchPromptOpen?: boolean
+  batchStopping?: boolean
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   queuePause: AgentSessionQueuePause | null
   submissions: readonly AgentJournalSubmission[]
@@ -93,32 +97,35 @@ export function useMobileStructuredQueuedMessageControls(args: {
 }): MobileStructuredQueuedMessageControls {
   const t = useMobileTranslation()
   const {
+    agentWorking = false,
     appendComposerText,
     mutate,
     onActionResolved,
     onSendError,
-    queuedMessages,
     queuePause,
     sessionKey,
     submissions
   } = args
-  const composerActions = useMobileQueuedMessageComposerActions({
+  const queueSource = useMemo(() => createQueueBatchCardSource(), [])
+  const queuedMessages = queueSource(args.queuedMessages)
+  const queuePaused = queuePause !== null
+  const { messages: orderedMessages, move } = useMobileQueuedMessageComposerActions({
     ...args,
     messages: queuedMessages,
     reorderCapable: args.reorderCapable === true
   })
-  const orderedMessages = composerActions.messages
-  const agentWorking = args.agentWorking === true
   // Only a returned card's caption reads the transcript, so streaming leaves the cards alone otherwise.
   const failureItems = queuedMessages?.some((draft) => draft.state === 'returned')
     ? (args.journalItems ?? NO_ITEMS)
     : null
+  const hostUpdate = useHostUpdateToast().message
   const allCards = useMemo(() => {
-    const visibleCards = mobileQueuedMessageCards(queuedMessages, submissions, {
+    const visibleCards = mobileQueuedMessageCards(queuedMessages, submissions, t, {
       agentWorking,
-      queuePaused: queuePause !== null,
+      queuePaused,
       agentName: args.agentName,
-      statedFailures: failureItems ? agentSessionVisibleFailureFacts(failureItems) : []
+      statedFailures: failureItems ? agentSessionVisibleFailureFacts(failureItems) : [],
+      hostUpdate
     })
     // Preview changes display order; published membership and current handoff visibility stay intact.
     const visibleById = new Map(visibleCards.map((card) => [card.messageId, card]))
@@ -130,8 +137,9 @@ export function useMobileStructuredQueuedMessageControls(args: {
     agentWorking,
     args.agentName,
     failureItems,
+    hostUpdate,
     orderedMessages,
-    queuePause,
+    queuePaused,
     queuedMessages,
     submissions,
     t
@@ -142,15 +150,12 @@ export function useMobileStructuredQueuedMessageControls(args: {
     messages: queuedMessages,
     cards: allCards
   })
+  // Agent mail waits in the queue card with the person's own messages; only its arrival is read
+  // out here, as the screen reader would otherwise miss a card that appears off focus.
   const agentMailRowsOf = useMemo(() => createWaitingAgentMailRows(), [])
   const waitingAgentMail = useMemo(
     () => (args.transcriptShown ? agentMailRowsOf(queuedMessages, submissions) : NO_ROWS),
     [agentMailRowsOf, args.transcriptShown, queuedMessages, submissions]
-  )
-  // Agent mail waits in the transcript; only one being edited joins the queue, in its editor.
-  const { cards, agentMail, mailLeads } = useMemo(
-    () => composerQueuedCards(allCards, waitingAgentMail, editor?.messageId),
-    [allCards, waitingAgentMail, editor?.messageId]
   )
   useMobileWaitingAgentMailArrivalAnnouncement(waitingAgentMail, {
     key: args.sessionKey,
@@ -179,6 +184,12 @@ export function useMobileStructuredQueuedMessageControls(args: {
       ),
     [mutate, resolved]
   )
+  const sendAll = useMobileQueuedBatch(args, {
+    cards: allCards,
+    current: args.queueCurrent && args.enabled && orderedMessages === queuedMessages,
+    editing: editor !== undefined,
+    resolved
+  })
   const deleteQueued = useCallback(
     async (messageId: string, copied: boolean): Promise<boolean> => {
       const result = await mutate<AgentSessionQueuedMessageDeleteResult>(
@@ -281,19 +292,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
       ),
     [mutate, resolved]
   )
-  const pause = queuedMessagesQueuePause(cards, queuePause, waitingAgentMail.length > 0)
-  // A host without in-place edits still takes Edit: it copies the text to the composer first.
-  const editableIds = useMemo(
-    () =>
-      args.editCapable === null || (args.editCapable && editor !== undefined)
-        ? new Set<string>()
-        : new Set(allCards.filter((card) => !card.notEditable).map((card) => card.messageId)),
-    [allCards, args.editCapable, editor]
-  )
-  const agentMailEditable = useCallback(
-    (messageId: string): boolean => editableIds.has(messageId),
-    [editableIds]
-  )
+  const pause = queuedMessagesQueuePause(allCards, queuePause)
   const holds = useCallback(
     (messageId: string): boolean => allCards.some((card) => card.messageId === messageId),
     [allCards]
@@ -305,20 +304,18 @@ export function useMobileStructuredQueuedMessageControls(args: {
   )
 
   return {
-    cards,
-    steerOrder: mailLeads ? allCards : cards,
+    cards: allCards,
     send,
+    sendAll,
     delete: deleteDraft,
     clear,
     clearIds,
     edit: args.editCapable === null ? undefined : edit,
     editor,
-    move: composerActions.move,
+    move,
     pause,
     resume,
     sessionKey,
-    holds,
-    agentMail,
-    agentMailEditable
+    holds
   }
 }

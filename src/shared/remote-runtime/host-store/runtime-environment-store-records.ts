@@ -1,12 +1,14 @@
 import { constants, copyFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { readEnvironmentRegistryFile } from './runtime-environment-store-observation'
 import {
   PersistedRuntimeEnvironmentSchema,
   type PersistedRuntimeEnvironment
 } from '../host-catalog/runtime-environments'
 import { hardenExistingSecureFile } from '../../secure-storage/secure-file'
+import { isBlankFileContent } from '../../file-content/blank-file-content'
 import {
   remoteServerPairingFailureText,
   type RemoteServerPairingFailureCode,
@@ -54,10 +56,12 @@ export function getEnvironmentStorePath(userDataPath: string): string {
 }
 
 // Records stay opaque so one bad or newer-format entry cannot hide the rest.
-const StoreEnvelopeSchema = z.object({
-  version: z.literal(1),
-  environments: z.array(z.unknown())
-})
+const StoreEnvelopeSchema = lazyZodSchema(() =>
+  z.object({
+    version: z.literal(1),
+    environments: z.array(z.unknown())
+  })
+)
 
 /** A record this build cannot read; it is rewritten verbatim so a newer build still finds it. */
 export type UnreadableEnvironmentRecord = { id: string | undefined; raw: unknown }
@@ -114,7 +118,7 @@ export function readEnvironmentStoreRecords(
   } catch {
     throw invalidEnvironmentStoreError(path)
   }
-  if (options.recoverBlankStore && /^[\s\0]*$/.test(text)) {
+  if (options.recoverBlankStore && isBlankFileContent(text)) {
     return { environments: [], unreadable: [], blankFile: true }
   }
   return parseEnvironmentStoreRecordsText(path, text)

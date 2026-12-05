@@ -33,6 +33,10 @@ export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedR
   const clipInsets = scroller
     ? scrollerClipInsets(bounds!, scroller.getBoundingClientRect(), scroller)
     : []
+  const [bottomRight, bottomLeft] = visible
+    ? framedCardBottomRadii(container!, bounds!)
+    : ['0', '0']
+  const rounded = bottomRight !== '0' || bottomLeft !== '0'
   // Chromium needs a sized, onscreen guest to composite even when its desktop pane is hidden.
   const style = {
     left: visible ? `${bounds!.left}px` : retained ? '0px' : '-10000px',
@@ -51,8 +55,13 @@ export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedR
     visibility: blank && !retained ? 'hidden' : '',
     'pointer-events': interactive && !isWebviewDragPassthroughActive() ? 'auto' : 'none',
     'clip-path': clipInsets.some((inset) => inset > 0)
-      ? `inset(${clipInsets.map((inset) => `${inset}px`).join(' ')})`
-      : ''
+      ? `inset(${clipInsets.map((inset) => `${inset}px`).join(' ')}${
+          rounded ? ` round 0 0 ${bottomRight} ${bottomLeft}` : ''
+        })`
+      : '',
+    // The body-level host escapes the framed card's clip, so it rounds the corners it shares with the card.
+    'border-bottom-right-radius': rounded ? bottomRight : '',
+    'border-bottom-left-radius': rounded ? bottomLeft : ''
   }
   for (const [property, value] of Object.entries(style)) {
     if (page.host.style.getPropertyValue(property) !== value) {
@@ -69,6 +78,39 @@ export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedR
   } else if (page.host.getAttribute('aria-hidden') !== 'true') {
     page.host.setAttribute('aria-hidden', 'true')
   }
+}
+
+function innerCornerRadius(radius: string, borderWidth: string): string {
+  const parsedRadius = Number.parseFloat(radius)
+  const parsedBorder = Number.parseFloat(borderWidth)
+  if (!Number.isFinite(parsedRadius) || parsedRadius <= 0) {
+    return '0'
+  }
+  return `${Math.max(0, parsedRadius - (Number.isFinite(parsedBorder) ? parsedBorder : 0))}px`
+}
+
+/** Bottom [right, left] radii of the enclosing card where the page reaches that corner, else '0'. */
+function framedCardBottomRadii(container: HTMLElement, bounds: DOMRect): [string, string] {
+  const overlay = container.closest<HTMLElement>('[data-pane-card]')
+  if (!overlay) {
+    return ['0', '0']
+  }
+  const style = getComputedStyle(overlay)
+  const borderBottom = Number.parseFloat(style.borderBottomWidth) || 0
+  const borderLeft = Number.parseFloat(style.borderLeftWidth) || 0
+  const borderRight = Number.parseFloat(style.borderRightWidth) || 0
+  const card = overlay.getBoundingClientRect()
+  if (bounds.bottom < card.bottom - borderBottom - 1) {
+    return ['0', '0']
+  }
+  return [
+    bounds.right >= card.right - borderRight - 1
+      ? innerCornerRadius(style.borderBottomRightRadius, style.borderBottomWidth)
+      : '0',
+    bounds.left <= card.left + borderLeft + 1
+      ? innerCornerRadius(style.borderBottomLeftRadius, style.borderBottomWidth)
+      : '0'
+  ]
 }
 
 /** The pane shows its page: sized, and not hidden by an ancestor's opacity or visibility. */

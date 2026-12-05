@@ -1,3 +1,4 @@
+import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
 import type { BrowserSnapshotOptions } from '../../../../shared/rpc-contract/browser/browser-observation-params'
 import type {
   BrowserSnapshotResult,
@@ -6,7 +7,10 @@ import type {
   BrowserFillResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+import {
+  normalizeBrowserNavigationUrl,
+  redactKagiSessionToken
+} from '../../../../shared/browser/navigation/browser-url'
 import { BrowserError } from '../../browser-error'
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 import { FILL_ELEMENT_FUNCTION } from '../../cdp/input/browser-element-functions'
@@ -20,8 +24,10 @@ import { AgentBrowserBridgeQueue } from '../command-queue/agent-browser-bridge-q
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
 import { agentBrowserSnapshotArgs } from '../protocol/agent-browser-snapshot-arguments'
+import { enrichSnapshotWithDomInteractiveFallback } from '../observation/agent-browser-snapshot-dom-fallback'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
 import { whenBrowserExtensionsReadyForPage } from '../../extensions/profile-sessions/browser-extension-page-start'
+import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { claimBrowserPageFirstLoad } from '../../guest-lifecycle/browser-page-memory'
 
 export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQueue {
@@ -31,23 +37,53 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
     options: BrowserSnapshotOptions = {}
   ): Promise<BrowserSnapshotResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's snapshot --json answers the snapshot and refs of BrowserSnapshotResult; page fields are set below.
-      const result = (await this.execAgentBrowser(
-        sessionName,
-        agentBrowserSnapshotArgs(options)
-      )) as BrowserSnapshotResult
-      // The agent now holds this tree, so its next action diffs against a fresh baseline.
-      this.forgetDeltaBaseline(sessionName)
-      // agent-browser's snapshot carries neither, so read them off the page it captured.
       const wc = this.requireTargetWebContents(target)
-      // The page may have navigated somewhere an SSH host must not see while the snapshot ran.
-      assertRemoteCliPageAccess(wc.id)
-      return {
-        ...result,
-        browserPageId: target.browserPageId,
-        url: wc.getURL(),
-        title: wc.getTitle(),
-        passkeyRequest: getBrowserPasskeyRequest(wc.id)
+      // Track cross-document loads (including same-URL reloads) from before agent-browser reads the AX tree through DOM enrichment.
+      let docNavigated = false
+      const onDocNavigate = (): void => {
+        docNavigated = true
+      }
+      const beforeUrl = wc.getURL()
+      wc.on('did-navigate', onDocNavigate)
+      try {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's snapshot --json answers the snapshot and refs of BrowserSnapshotResult; page fields are set below.
+        const result = (await this.execAgentBrowser(
+          sessionName,
+          agentBrowserSnapshotArgs(options)
+        )) as BrowserSnapshotResult
+        // The agent now holds this tree, so its next action diffs against a fresh baseline.
+        this.forgetDeltaBaseline(sessionName)
+        // Re-check liveness and admission: the page may have closed or navigated to an unpermitted document while the snapshot ran.
+        const liveWc = this.requireTargetWebContents(target)
+        assertRemoteCliPageAccess(liveWc.id)
+        const currentUrl = liveWc.getURL()
+        const currentTitle = liveWc.getTitle()
+        const { snapshot, domFallback } = await enrichSnapshotWithDomInteractiveFallback(
+          liveWc,
+          result.snapshot,
+          options,
+          {
+            skip:
+              this.isSessionScopedToChildFrame(sessionName) ||
+              docNavigated ||
+              liveWc !== wc ||
+              currentUrl !== beforeUrl,
+            isStale: () => docNavigated || liveWc.isDestroyed() || liveWc.getURL() !== currentUrl
+          }
+        )
+        return {
+          ...result,
+          snapshot,
+          ...(domFallback ? { domFallback } : {}),
+          browserPageId: target.browserPageId,
+          url: redactKagiSessionToken(currentUrl),
+          title: redactKagiSessionToken(currentTitle),
+          passkeyRequest: getBrowserPasskeyRequest(liveWc.id)
+        }
+      } finally {
+        if (!wc.isDestroyed()) {
+          wc.removeListener('did-navigate', onDocNavigate)
+        }
       }
     })
   }
@@ -158,9 +194,13 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
             (navigationState.preventUnloadEvent !== null &&
               !navigationState.preventUnloadEvent.defaultPrevented)
           ) {
+            const failedUrl = isRecord(error) && typeof error.url === 'string' ? error.url : ''
+            const privateFailure = [navigationUrl, failedUrl].some(
+              (url) => redactKagiSessionToken(url) !== url
+            )
             throw new BrowserError(
               'browser_error',
-              `Failed to navigate browser page ${target.browserPageId}: ${error instanceof Error ? error.message : String(error)}`
+              `Failed to navigate browser page ${target.browserPageId}: ${privateFailure ? 'Private navigation failed.' : error instanceof Error ? error.message : String(error)}`
             )
           }
           navigationAborted = true
@@ -228,7 +268,10 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
         `Failed to navigate browser page ${target.browserPageId}: ${loadError.description} (${loadError.code})`
       )
     }
-    return { url: navigatedWebContents.getURL(), title: navigatedWebContents.getTitle() }
+    return redactBrowserMetadata({
+      url: navigatedWebContents.getURL(),
+      title: navigatedWebContents.getTitle()
+    })
   }
 
   async fill(

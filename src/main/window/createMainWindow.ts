@@ -1,8 +1,8 @@
 import { app, BrowserWindow, nativeTheme, powerMonitor, screen } from 'electron'
 import { release } from 'node:os'
-import { join } from 'node:path'
 import { runtimeAppIdentity } from '../app-profiles/app-profile'
 import { pathToFileURL } from 'node:url'
+import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
 import { installRendererHangStackPolicy } from '../hang-watchdog/renderer-hang-stack-policy'
 import { getAppIconPath } from './desktop-integration/app-icon'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
@@ -18,6 +18,7 @@ import { markSystemSessionEnding } from '../crash-reporting/process-exits/expect
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { clearTrustedUIRendererWebContentsId, setTrustedUIRendererWebContentsId } from '../ipc/ui'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
+import { isSignInRequiredByManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { closeDashboardPopout } from './dashboard-popout-window'
 import { closeWorkspaceSpaceWindow } from './workspace-space-window'
@@ -32,7 +33,7 @@ import { installMainWindowShortcutRouting } from './main-window/main-window-shor
 import { installMainWindowStateLifecycle } from './main-window/main-window-state-lifecycle'
 import { installMainWindowActivityRelay } from './main-window/main-window-activity'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
-import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
+import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import {
   formatHiddenWindowFramePumpArgument,
   shouldPumpHiddenWindowFrames
@@ -52,18 +53,19 @@ import { installWindowsPathRegistryChangeListener } from '../pty/environment/win
 import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/agent-session-runtime-end-record'
 import { installNativeUnloadCoordinator } from './renderer-relays/native-unload-coordinator'
 import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from './web-contents-listener-budget'
+import { setUnreadDockBadgeCount } from '../dock/unread-badge'
 
 export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowLoadObserver): void {
   installRendererHangStackPolicy(
     mainWindow.webContents,
     !app.isPackaged && process.env.ELECTRON_RENDERER_URL
       ? process.env.ELECTRON_RENDERER_URL
-      : pathToFileURL(join(__dirname, '../renderer/index.html')).href
+      : pathToFileURL(desktopRendererHtmlPath('index.html')).href
   )
   const load =
     !app.isPackaged && process.env.ELECTRON_RENDERER_URL
       ? mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
-      : mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+      : mainWindow.loadFile(desktopRendererHtmlPath('index.html'))
   // Observe each load promise so failures cannot leave recovery waiting silently.
   load.then(
     () => observer?.onLoaded?.(),
@@ -161,15 +163,16 @@ export function createMainWindow(
       : {}),
     icon: getAppIconPath(settings?.appIcon),
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: desktopPreloadPath(),
       sandbox: true,
       webviewTag: true,
       // Pass host identity at birth so the renderer has it before first snapshot, without waiting for IPC registration.
       additionalArguments: [
         formatBrowserClientHostIdArgument(getBrowserClientHostId()),
+        ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
         ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
         ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),
-        ...wslHostsWindowArguments()
+        ...sharedPreloadWindowArguments()
       ]
     }
   })
@@ -248,6 +251,8 @@ export function createMainWindow(
   })
 
   mainWindow.on('closed', () => {
+    // Why: macOS keeps Orca running with no renderer to keep the count current.
+    setUnreadDockBadgeCount(0)
     closeDashboardPopout()
     closeWorkspaceSpaceWindow()
     state.clearInitialRevealFallbackTimer()

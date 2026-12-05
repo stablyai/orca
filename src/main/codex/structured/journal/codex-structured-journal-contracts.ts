@@ -1,3 +1,4 @@
+import type { CodexJournalRequestOrigin } from './codex-structured-journal-translation-turn-state'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type {
@@ -11,6 +12,11 @@ import type { CodexSubagentExecutions } from '../background-work/codex-subagent-
 import type { CodexThreadItem } from '../items/codex-thread-item-identity'
 import type { CodexHelperName } from '../items/codex-collab-agent-item-translation'
 import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+
+export type CodexJournalItemNotification = Pick<
+  Extract<CodexStructuredSessionEvent, { type: 'notification' }>,
+  'threadId' | 'method' | 'params' | 'observedAt' | 'dispatchSequenceAtReceipt'
+>
 
 export type CodexActiveJournalItem = {
   threadId: string
@@ -67,7 +73,31 @@ export type CodexJournalTranslator = {
   cancelPrompt: (journalItemId: string) => CodexJournalTranslationAdmission
   resolvePrompt: (journalItemId: string) => void
   flush: () => void
+  /** A kept agent's running turn: its messages, in order, keep the ordinals the live run gave them. */
+  seedTurnOrdinals: (threadId: string, turnId: string, messageItemIds: readonly string[]) => void
+  /** Rows history import left running, by `codexTurnItemKey`. */
+  seedSavedRows: (rows: ReadonlyMap<string, AgentJournalItemIdentity> | undefined) => void
+  /** A kept agent's running items, from Codex's history: a replay from mid-item keeps their fields. */
+  seedRunningItems: (
+    threadId: string,
+    turnId: string,
+    items: readonly CodexThreadItem[],
+    /** The row each already has, when its key isn't the live one (a history import's). */
+    identities?: readonly (AgentJournalItemIdentity | undefined)[]
+  ) => AgentJournalItemIdentity[]
+  /** The output a kept command's row already saved, so what streams next continues after it. */
+  seedRunningOutput: (threadId: string, itemId: string, output: string | null) => void
+  /** A kept agent's turns as Codex reports them at reattach; a replay never reopens a finished one. */
+  seedKeptTurns: (threadId: string, turns: readonly CodexKeptTurnState[]) => void
   dispose: () => void
+}
+
+export type CodexKeptTurnState = {
+  id: string
+  running: boolean
+  /** A running turn's saved start and opener, so its end keeps the turn's timing and prompt. */
+  startedAt?: number
+  requestOrigin?: CodexJournalRequestOrigin
 }
 
 export type CodexHistoryTranslator = {

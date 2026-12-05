@@ -19,7 +19,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     reportGuestVisibility: () => {},
     refuseGuestIdleDiscard: () => {},
     onGuestIdleDiscardDue: () => () => {},
-    reserveGuestDiscard: () => false,
+    reserveGuestDiscard: async () => false,
     acknowledgeGuestRemoval: async () => false,
     wakeClientPage: async () => false,
     registerGuest: () => Promise.resolve(false),
@@ -36,6 +36,8 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     publishClientPageMetadata: () => Promise.resolve({ status: 'refused' as const }),
     onGuestLoadFailed: () => noopUnsubscribe,
     onCertificateFailureChanged: () => noopUnsubscribe,
+    onPasskeyRequestChanged: () => noopUnsubscribe,
+    cancelPasskeyRequest: () => Promise.resolve(false),
     proceedCertificate: () => Promise.resolve({ ok: false, reason: 'missing' }),
     onPermissionDenied: () => noopUnsubscribe,
     onPopup: () => noopUnsubscribe,
@@ -70,6 +72,8 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
         )
       }),
     cancelGrab: () => Promise.resolve(false),
+    setGrabLabelAvoidArea: () => Promise.resolve(false),
+    grabPickedElementPresent: () => Promise.resolve(null),
     captureSelectionScreenshot: () =>
       Promise.resolve({
         ok: false,
@@ -86,7 +90,14 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
           'Hover extraction is unavailable in the web client.'
         )
       }),
+    navigateGrabSelection: () =>
+      Promise.resolve({
+        ok: false,
+        reason: 'DOM navigation is unavailable in the web client.'
+      }),
+    captureCleanPage: () => Promise.resolve(null),
     onGrabModeToggle: () => noopUnsubscribe,
+    onGrabPolicyRetired: () => noopUnsubscribe,
     onGrabActionShortcut: () => noopUnsubscribe,
     onGuestEscape: () => noopUnsubscribe,
     sessionListProfiles: () => Promise.resolve([]),

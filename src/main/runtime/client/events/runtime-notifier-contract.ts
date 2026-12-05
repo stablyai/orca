@@ -1,3 +1,5 @@
+import type { StartupDraftNotPastedEvent } from '../../../../shared/agent-launch/contracts/startup-draft-not-pasted'
+import type { SleepingMailChange } from '../../../../shared/workspace/lifecycle/sleeping-mail-change'
 import type { BotChangeScope } from '../../../../shared/bots/bot-change-scope'
 import type { WorkspaceMetadataSet } from '../../../../shared/worktree/metadata/workspace-metadata-set'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
@@ -6,6 +8,7 @@ import type {
   RuntimeFileOpenPosition
 } from '../../../../shared/file-access/runtime-editor-file-open'
 import type { ClaudeAccountSelectionChange } from '../../../../shared/agent-accounts/managed-account-types'
+import type { AntigravityAccountSelectionChange } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { AgentLaunchPaneVerdictEvent } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { PaneLaunchRecipe } from '../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
@@ -71,7 +74,7 @@ export type RuntimeNotifier = {
     startup?: WorktreeStartupLaunch,
     defaultTabs?: CreateWorktreeResult['defaultTabs'],
     providesInitialSurface?: boolean
-  ): void
+  ): boolean | void
   createTerminal(
     worktreeId: string,
     opts: {
@@ -120,8 +123,10 @@ export type RuntimeNotifier = {
   ): Promise<AgentLaunchTabPublished>
   /** A launch pane's fate, for the window to keep on its tab or act on. */
   agentLaunchPaneVerdict?(event: AgentLaunchPaneVerdictEvent): void
+  /** A draft main was to paste into a window tab's agent never landed: the window says so. */
+  startupDraftNotPasted?(event: StartupDraftNotPastedEvent): void
   /** A launch's recipe when no reveal carried it, so resume can replay it. */
-  rememberLaunchRecipe?(recipe: PaneLaunchRecipe): void
+  rememberLaunchRecipe?(recipe: PaneLaunchRecipe, worktreeId: string): void
   /** A terminal worker's restart resume now waits on a person beside the cut chats. */
   restartOffersChanged?(): void
   resolveLegacyWorkerTerminalRecovery?(
@@ -133,13 +138,19 @@ export type RuntimeNotifier = {
   splitTerminal(
     tabId: string,
     paneRuntimeId: number,
-    opts: Omit<RendererTerminalSplitRequest, 'tabId' | 'paneRuntimeId'>
+    opts: Omit<RendererTerminalSplitRequest, 'tabId' | 'paneRuntimeId'> & { worktreeId: string }
   ): void
-  /** `recordInteraction: false` marks a title the host applied, not one the user typed. */
-  renameTerminal(tabId: string, title: string | null, options?: { recordInteraction: false }): void
+  /** `recordInteraction: false` marks a title the host applied, not one the user typed. Tab acts
+   *  name their tab's workspace, which the window guard reads (window-relay-guard.ts). */
+  renameTerminal(
+    tabId: string,
+    title: string | null,
+    worktreeId: string,
+    options?: { recordInteraction: false }
+  ): void
   /** False when the window could not be reached; absent on notifiers that predate pane titles. */
-  setPaneTitle?(tabId: string, leafId: string, title: string | null): boolean
-  focusTerminal(tabId: string, worktreeId: string, leafId?: string | null): void
+  setPaneTitle?(tabId: string, leafId: string, title: string | null, worktreeId: string): boolean
+  focusTerminal(tabId: string, worktreeId: string, leafId?: string | null): boolean | void
   /** Raises the window onto a pane it shows; resolves false when the window does not know the worktree. */
   revealTerminalPane?(target: TerminalPaneRevealTarget): Promise<boolean>
   /** `userInitiated` lets a chat tab move the window to another worktree. */
@@ -171,17 +182,25 @@ export type RuntimeNotifier = {
     oldPath?: string
   ): void
   /** Closes the whole tab. */
-  closeTerminal(tabId: string): void
+  closeTerminal(tabId: string, worktreeId: string): void
   /** Drops one split pane main already closed; never closes its tab. */
-  closeTerminalPane?(tabId: string, leafId: string): void
+  closeTerminalPane?(tabId: string, leafId: string, worktreeId: string): void
   closeTerminalTab?(
     tabId: string,
+    worktreeId: string,
     options?: { localPtyTeardownOwnedExternally?: boolean; force?: boolean }
   ): Promise<void>
   /** A sleep main runs, for the window to follow; optional as only the real bridge wires it. */
   workspaceSleepChanged?(notice: WorkspaceSleepNotice): void
   // Only the host renderer owns slept-agent wake records; phones request navigation-free wake through this optional bridge.
-  resumeSleepingAgents?(worktreeId: string): void
+  /** False when the window could not take it (reloading, gone); the next send is then the whole set. */
+  sleepingMailChanged?(change: SleepingMailChange): boolean | void
+  resumeSleepingAgents?(
+    worktreeId: string,
+    paneKey?: string,
+    prepareOnly?: boolean,
+    launchToken?: string
+  ): void | Promise<boolean>
   /** The window applies a client's Agents-list change with its own actions and answers with the verdicts it leaves. */
   applyAgentPaneActivity?(change: AgentPaneActivityChange): Promise<AgentListPublication>
   terminalFitOverrideChanged(
@@ -194,10 +213,20 @@ export type RuntimeNotifier = {
   terminalDriverChanged(ptyId: string, driver: RuntimeTerminalDriverState): void
   nativeChatLaunchDraftResolved?(
     tabId: string,
-    resolution: { text: string; createdAt: number }
+    resolution: { text: string; createdAt: number },
+    worktreeId: string
   ): void
   browserDriverChanged?(browserPageId: string, driver: RuntimeTerminalDriverState): void
   browserRemoteViewersChanged?(browserPageId: string, hasRemoteViewers: boolean): void
   clientHostedBrowserRowsChanged?(event: ClientHostedBrowserRowsEvent): void
-  claudeAccountSelected?(change: ClaudeAccountSelectionChange): void
+  /** The CLI, a phone or another client switched an agent's account on this host. */
+  accountSelectedElsewhere?<A extends keyof AccountSelectedElsewhere>(
+    agent: A,
+    change: AccountSelectedElsewhere[A]
+  ): void
+}
+
+type AccountSelectedElsewhere = {
+  claude: ClaudeAccountSelectionChange
+  antigravity: AntigravityAccountSelectionChange
 }

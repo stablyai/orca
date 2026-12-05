@@ -6,6 +6,7 @@ import {
 import { randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { readFetchResponseJsonWithinLimit } from '../../../shared/network/fetch-response-body'
@@ -18,13 +19,15 @@ import { spawnProviderProcess } from '../../provider-process/provider-process-sp
 const OPENCODE_PREFLIGHT_KILL_SITE = 'opencode-launch-model-preflight'
 const SUPERVISOR_PIPE_CLOSE_MS = 1_000
 
-const agent = z.object({
-  id: z.string().min(1),
-  mode: z.string().optional(),
-  hidden: z.boolean().optional()
-})
-const location = z.object({ directory: z.string() })
-const agentResponse = z.object({ location, data: z.unknown().array() })
+const agent = lazyZodSchema(() =>
+  z.object({
+    id: z.string().min(1),
+    mode: z.string().optional(),
+    hidden: z.boolean().optional()
+  })
+)
+const location = lazyZodSchema(() => z.object({ directory: z.string() }))
+const agentResponse = lazyZodSchema(() => z.object({ location, data: z.unknown().array() }))
 
 export type OpenCodeLaunchModelContext = {
   primaryAgent: string
@@ -69,13 +72,14 @@ export async function probeOpenCodeLaunchModelContext(options: {
     // opencode serve ignores stdin EOF; POSIX supervision must stop it with Orca.
     { lifetime: 'one-shot' }
   )
+  // Only Windows runs unsupervised. Do not detach: that drops the hidden console, so every
+  // console program opencode starts would open its own window.
   const unsupervisedChild = !spawnSpec.supervised
     ? spawnProcess({
         program: spawnSpec.program,
         args: spawnSpec.args,
         cwd: options.cwd,
         env: spawnSpec.env,
-        detached: true,
         stdio: ['pipe', 'pipe', 'pipe']
       })
     : null

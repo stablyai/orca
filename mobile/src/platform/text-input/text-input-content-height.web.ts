@@ -21,18 +21,23 @@ const COPIED_STYLES = [
   'paddingLeft'
 ] as const
 
-export function copyTextInputStyles(source: HTMLTextAreaElement, copy: HTMLElement): void {
+export function copyTextInputStyles(
+  source: HTMLTextAreaElement,
+  copy: HTMLElement,
+  fixedWidth?: number
+): void {
   const computed = getComputedStyle(source)
   for (const property of COPIED_STYLES) {
     copy.style[property] = computed[property]
   }
-  copy.style.width = `${source.clientWidth}px`
+  copy.style.width = `${fixedWidth ?? source.clientWidth}px`
 }
 
 // Measure a hidden copy: resizing the live textarea clamps scrolling ancestors in WebKit.
 export function useTextInputContentHeight(
   input: RefObject<TextInputInstance | null>,
-  value: string
+  value: string,
+  fixedWidth?: number
 ): number | undefined {
   const [height, setHeight] = useState<number>()
   const mirror = useRef<HTMLTextAreaElement | null>(null)
@@ -41,18 +46,19 @@ export function useTextInputContentHeight(
   const measure = useCallback(() => {
     const source: unknown = input.current
     const copy = mirror.current
-    if (!copy || !(source instanceof HTMLTextAreaElement) || source.clientWidth <= 0) {
+    const width = fixedWidth ?? (source instanceof HTMLTextAreaElement ? source.clientWidth : 0)
+    if (!copy || !(source instanceof HTMLTextAreaElement) || width <= 0) {
       return
     }
     const computed = getComputedStyle(source)
-    copyTextInputStyles(source, copy)
+    copyTextInputStyles(source, copy, fixedWidth)
     // A trailing newline only takes up a line once something follows it.
     copy.value = text.current.endsWith('\n') ? `${text.current} ` : text.current
     // The copy has no border; the field's own border sits outside its scrollHeight.
     const border =
       Number.parseFloat(computed.borderTopWidth) + Number.parseFloat(computed.borderBottomWidth)
     setHeight(copy.scrollHeight + border)
-  }, [input])
+  }, [input, fixedWidth])
 
   useLayoutEffect(() => {
     const copy = document.createElement('textarea')
@@ -86,7 +92,7 @@ export function useTextInputContentHeight(
 
   useEffect(() => {
     const source: unknown = input.current
-    if (!(source instanceof HTMLTextAreaElement)) {
+    if (fixedWidth !== undefined || !(source instanceof HTMLTextAreaElement)) {
       return
     }
     let width = source.clientWidth
@@ -98,7 +104,7 @@ export function useTextInputContentHeight(
     })
     observer.observe(source)
     return () => observer.disconnect()
-  }, [input, measure])
+  }, [input, fixedWidth, measure])
 
   return height
 }

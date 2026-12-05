@@ -8,6 +8,7 @@ import type {
   UpdateStatus
 } from '../../../shared/updater/update-status-types'
 import type { ReleaseChannel } from '../../../shared/updater/release-channel'
+import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import type { PrimaryEventSuppression, UpdateCheckVariant } from './updater-types'
 import type { TeamUpdateApproval, TeamUpdatePolicy } from '../releases/updater-release-policy'
 import { getAppProfile } from '../../app-profiles/app-profile'
@@ -37,7 +38,8 @@ export type UpdateInstallMode =
   | 'supervised-headless-serve'
   | 'unsupported-headless-serve'
 export type PreQuitCleanupFailureMode = 'continue' | 'abort'
-export type UpdateInstallTrigger = 'manual' | 'automatic' | 'team-policy'
+/** 'manual' is the local window's preload, which checkpoints the renderer before invoking; every other trigger needs main to. */
+export type UpdateInstallTrigger = 'manual' | 'remote' | 'automatic' | 'team-policy'
 
 export function isPendingTeamRestart(status: UpdateStatus): boolean {
   return (
@@ -76,6 +78,7 @@ export abstract class UpdaterState {
   protected availableVersion: string | null = null
   protected automaticDownloadOfferVersion: string | null = null
   protected automaticDownloadVersion: string | null = null
+  protected getAutomaticUpdateMode: (() => AutomaticUpdateMode) | null = null
   protected getAutomaticUpdates: (() => boolean) | null = null
   protected availableReleaseUrl: string | null = null
   protected pendingCheckFailureKey: string | null = null
@@ -86,7 +89,7 @@ export abstract class UpdaterState {
   protected macInstallerStagingVersion: string | null = null
   protected macDeferredStagingTimer: ReturnType<typeof setTimeout> | null = null
   protected quitAndInstallInProgress = false
-  protected cancelAutomaticInstallPreparation: (() => void) | null = null
+  protected cancelRendererInstallPreparation: (() => void) | null = null
   protected updateInstallMode: UpdateInstallMode = 'interactive'
   protected lastInstallDeferralVersion = {
     download: null as string | null,

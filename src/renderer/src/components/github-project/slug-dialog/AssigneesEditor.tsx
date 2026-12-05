@@ -47,41 +47,46 @@ export function AssigneesEditor({
             : selected.join(', ')}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-1">
-        {metadata.loading ? (
-          <div className="px-2 py-1 text-xs text-muted-foreground">
-            {t('auto.components.github.project.slug.dialog.AssigneesEditor.529fec247b', 'Loading…')}
-          </div>
-        ) : (
-          metadata.data.map((u) => {
-            const isOn = selected.includes(u.login)
-            return (
-              <button
-                key={u.login}
-                type="button"
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted/50"
-                onClick={() => {
-                  if (isOn) {
-                    void onChange([], [u.login])
-                  } else {
-                    void onChange([u.login], [])
-                  }
-                }}
-              >
-                <span
-                  className={cn(
-                    'inline-block size-2 rounded-full',
-                    isOn ? 'bg-primary' : 'bg-muted-foreground/40'
-                  )}
-                />
-                {u.avatarUrl ? (
-                  <img src={u.avatarUrl} alt="" className="size-4 rounded-full" />
-                ) : null}
-                {u.login}
-              </button>
-            )
-          })
-        )}
+      <PopoverContent className="w-64" wheelScroll>
+        <div className="popover-scroll-content scrollbar-sleek p-1">
+          {metadata.loading ? (
+            <div className="px-2 py-1 text-xs text-muted-foreground">
+              {t(
+                'auto.components.github.project.slug.dialog.AssigneesEditor.529fec247b',
+                'Loading…'
+              )}
+            </div>
+          ) : (
+            metadata.data.map((u) => {
+              const isOn = selected.includes(u.login)
+              return (
+                <button
+                  key={u.login}
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted/50"
+                  onClick={() => {
+                    if (isOn) {
+                      void onChange([], [u.login])
+                    } else {
+                      void onChange([u.login], [])
+                    }
+                  }}
+                >
+                  <span
+                    className={cn(
+                      'inline-block size-2 rounded-full',
+                      isOn ? 'bg-primary' : 'bg-muted-foreground/40'
+                    )}
+                  />
+                  {u.avatarUrl ? (
+                    <img src={u.avatarUrl} alt="" className="size-4 rounded-full" />
+                  ) : null}
+                  {u.login}
+                </button>
+              )
+            })
+          )}
+        </div>
       </PopoverContent>
     </Popover>
   )

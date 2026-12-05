@@ -1,7 +1,10 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { projectWorkerListFleet } from './worker/fleet/worker-list-projection'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../../orchestration/db/reader-worker/orchestration-reader-client'
+import type { WorkerTerminalListRow } from '../../../orchestration/db/worker-terminal/worker-terminal-list-page-read'
 
 // Only an empty check sees the whole mailbox, so only it says to stop.
 const AWAIT_WAKE = "Orca wakes you when workers report; end your turn when you're done."
@@ -10,23 +13,61 @@ const MORE_MAIL = 'More mail is waiting: run check again.'
 const AWAIT_WORKER_REPORTS =
   'Orca wakes you when a worker reports. Once every worker you need is started, end your turn. Do not poll.'
 export const WORKER_DONE_RECORDED_NEXT = 'Recorded. End your turn.'
+// From the request, queue time included; the reader's own timeout starts only once a read runs.
+const WORKER_REPORT_WAIT_READ_DEADLINE_MS = 3_000
+// One read per Run in flight, withdrawn if still queued at its deadline, so optional hints never queue
+// up ahead of other reads; checks that arrive meanwhile share it.
+const reportWaitReads = new WeakMap<
+  OrchestrationDb,
+  Map<string, Promise<WorkerTerminalListRow[][]>>
+>()
 
-const ReadyWorkerStart = z.looseObject({
-  state: z.literal('ready'),
-  workerOutcome: z.never().optional()
-})
+function reportWaitRows(db: OrchestrationDb, runId: string): Promise<WorkerTerminalListRow[][]> {
+  let reads = reportWaitReads.get(db)
+  if (!reads) {
+    reads = new Map()
+    reportWaitReads.set(db, reads)
+  }
+  const pending = reads.get(runId)
+  if (pending) {
+    return pending
+  }
+  const deadline = AbortSignal.timeout(WORKER_REPORT_WAIT_READ_DEADLINE_MS)
+  const read = orchestrationReader().read(db, 'workerReportWaitRows', { runId }, deadline)
+  // A read already running at the deadline still finishes, but no check waits for it.
+  const bounded = Promise.race([
+    read,
+    new Promise<never>((_, reject) => {
+      deadline.addEventListener('abort', () => reject(deadline.reason), { once: true })
+    })
+  ])
+  reads.set(runId, bounded)
+  void read.finally(() => reads.delete(runId)).catch(() => {})
+  return bounded
+}
 
-const TakenRunCheck = z.looseObject({
-  runId: z.string(),
-  deliveryAcknowledged: z.literal(true)
-})
+const ReadyWorkerStart = lazyZodSchema(() =>
+  z.looseObject({
+    state: z.literal('ready'),
+    workerOutcome: z.never().optional()
+  })
+)
 
-const EmptyRunCheck = z.looseObject({
-  runId: z.string(),
-  count: z.literal(0),
-  cancelled: z.literal(false).optional(),
-  waitInterrupted: z.never().optional()
-})
+const TakenRunCheck = lazyZodSchema(() =>
+  z.looseObject({
+    runId: z.string(),
+    deliveryAcknowledged: z.literal(true)
+  })
+)
+
+const EmptyRunCheck = lazyZodSchema(() =>
+  z.looseObject({
+    runId: z.string(),
+    count: z.literal(0),
+    cancelled: z.literal(false).optional(),
+    waitInterrupted: z.never().optional()
+  })
+)
 
 export function withWorkerStartNext(
   receipt: unknown,
@@ -58,8 +99,14 @@ export async function withRunCheckNext(
     : result
 }
 
-export function withTakenRunCheckNext<T>(db: OrchestrationDb, result: T, runId: string): T {
-  return db.getUnreadRunMailbox(runId, 1).length > 0 ? { ...result, next: MORE_MAIL } : result
+export function withTakenRunCheckNext<T>(
+  db: OrchestrationDb,
+  result: T,
+  runId: string,
+  hasMoreUnread?: () => boolean
+): T {
+  const more = hasMoreUnread ? hasMoreUnread() : db.getUnreadRunMailbox(runId, 1).length > 0
+  return more ? { ...result, next: MORE_MAIL } : result
 }
 
 /** A question arrives in a batch the caller has not finished handling. */
@@ -72,8 +119,16 @@ async function awaitsWorkerReports(runtime: OrcaRuntimeService, runId: string): 
   const db = runtime.getOrchestrationDb()
   const workers: Awaited<ReturnType<typeof projectWorkerListFleet>>['workers'] = []
   // Settled history projects to no action, so a long Run's past workers are never projected here.
-  for (const dispatchIds of db.listWorkerReportWaitCandidates(runId)) {
-    const rows = db.listWorkerTerminalResources({ runId, dispatchIds })
+  // The seed reads the whole fleet's unsettled rows, so it runs off main. The hint is optional: a read
+  // that fails or misses its deadline returns the check without it.
+  let slices: WorkerTerminalListRow[][]
+  try {
+    slices = await reportWaitRows(db, runId)
+  } catch (error) {
+    console.warn(`[orchestration] worker report wait read for ${runId} failed:`, error)
+    return false
+  }
+  for (const rows of slices) {
     const fleet = await projectWorkerListFleet(runtime, rows, {
       limit: rows.length,
       completeProjection: true

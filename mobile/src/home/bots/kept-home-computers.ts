@@ -109,7 +109,7 @@ export function foldKeptHomeComputer(
     return
   }
   const folded = foldComputerRead(hostId, record.kept ?? undefined, read)
-  const kept = { answers: folded.answers, groups: folded.groups, lastActivity }
+  const kept = { answers: folded.answers, groupsByKey: folded.groupsByKey, lastActivity }
   if (record.hydration === 'done') {
     keepComputerBots(hostId, kept)
   }

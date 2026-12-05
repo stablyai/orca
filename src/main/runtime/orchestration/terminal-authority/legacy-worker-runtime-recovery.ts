@@ -48,6 +48,7 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
   abstract prepareStructuredAgentSessionStartupRestoration(
     ...args: Parameters<StructuredSessionStartup['prepareStructuredAgentSessionStartupRestoration']>
   ): ReturnType<StructuredSessionStartup['prepareStructuredAgentSessionStartupRestoration']>
+  abstract projectVisibleStructuredAgentSessionTabs(sessionIds: Iterable<string>): void
   abstract readTerminalAgentPromptAftermath(
     ...args: Parameters<PromptCorrelation['readTerminalAgentPromptAftermath']>
   ): ReturnType<PromptCorrelation['readTerminalAgentPromptAftermath']>
@@ -57,13 +58,43 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
   protected continueAfterStartupRestoration(restoration: Promise<void>): Promise<void> {
     const launch = this.structuredAgentSessionLaunchContinuation
     return restoration.then(
-      () =>
-        launch.start(
-          structuredAgentSessionLaunchContinuationDeps(
-            getStructuredAgentSessionHost(),
-            () => this.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true
+      () => {
+        const deps = structuredAgentSessionLaunchContinuationDeps(
+          getStructuredAgentSessionHost(),
+          () => this.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true
+        )
+        launch.start(deps)
+        if (deps) {
+          const projectRecovered = <T>(
+            promise: Promise<T>,
+            extract: (value: T) => Iterable<string>,
+            label: string
+          ): void => {
+            void promise
+              .then((value) => {
+                const ids = [...extract(value)]
+                if (ids.length > 0) {
+                  this.projectVisibleStructuredAgentSessionTabs(ids)
+                }
+              })
+              .catch((error: unknown) => {
+                console.warn(`[agent-session] projecting ${label} restart chats failed`, error)
+              })
+          }
+          projectRecovered(launch.taken, (rows) => rows.map((row) => row.sessionId), 'reserved')
+          projectRecovered(
+            launch.continued,
+            (settled) =>
+              new Set([
+                ...settled.continued,
+                ...(settled.answer?.resumed.flatMap((row) =>
+                  row.outcome === 'resumed' ? [row.sessionId] : []
+                ) ?? [])
+              ]),
+            'continued'
           )
-        ),
+        }
+      },
       (error: unknown) => {
         launch.start(undefined, { retryable: true })
         throw error
@@ -144,6 +175,8 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
         reportUnconfirmedStart: (dispatchId) => this.reportUnconfirmedWorkerStart(dispatchId),
         armBackgroundWait: (dispatchId) =>
           this.terminalWorkerTurnStops.backgroundWaits.arm(db, dispatchId),
+        armUsageLimitStall: this.workerTurnStopReportDeps.usageLimitStall?.arm,
+        armUsageLimitStallsLater: this.workerTurnStopReportDeps.usageLimitStall?.rescanLater,
         resuming: (dispatchId) => this.terminalWorkerRestartResume.isResumingThisStart(dispatchId),
         chats: host
           ? {
@@ -229,7 +262,7 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
     )
   }
 
-  private readUnsubmittedWorkerScreen(handle: string): Promise<string | undefined> {
+  protected readUnsubmittedWorkerScreen(handle: string): Promise<string | undefined> {
     return this.readTerminal(handle, { screen: true, limit: 15 })
       .then((view) => {
         const { tail, draft } = redactWorkerTerminalView(view)

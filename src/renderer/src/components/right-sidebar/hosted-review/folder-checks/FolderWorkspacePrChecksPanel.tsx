@@ -1,3 +1,4 @@
+import { selectWorkspaceLastActivityAt } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
@@ -101,7 +102,17 @@ export default function FolderWorkspacePrChecksPanel({
   }, [refreshCandidates])
 
   useEffect(() => {
-    const candidates = refreshCandidatesRef.current
+    // Why at run time: the queue orders children by live activity, which the catalog row lags.
+    const { worktreeActivityStamps } = useAppStore.getState()
+    const candidates = refreshCandidatesRef.current.map((candidate) => {
+      const lastActivityAt = selectWorkspaceLastActivityAt(
+        worktreeActivityStamps,
+        candidate.worktree
+      )
+      return lastActivityAt === candidate.worktree.lastActivityAt
+        ? candidate
+        : { ...candidate, worktree: { ...candidate.worktree, lastActivityAt } }
+    })
     if (!isVisible || !folderWorkspaceId || childWorktrees.length === 0) {
       return
     }

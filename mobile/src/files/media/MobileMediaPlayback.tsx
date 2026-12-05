@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { filePreviewStyles as styles } from '../preview/mobile-file-preview-styles'
+import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 export type MobileMediaPlaybackProps = { uri: string; mimeType: string; title: string }
 
 export function MobileMediaPlayback({ uri, mimeType, title }: MobileMediaPlaybackProps) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(filePreviewStylesSheet)
   const mediaRef = useRef<HTMLMediaElement>(null)
   const [failure, setFailure] = useState('')
   useEffect(() => {
@@ -39,6 +39,8 @@ export function MobileMediaPlayback({ uri, mimeType, title }: MobileMediaPlaybac
   const props = {
     src: uri,
     controls: true,
+    // The shell drops WebView downloads, so Chromium's Download menu item would do nothing.
+    controlsList: 'nodownload',
     preload: 'metadata',
     'aria-label': title,
     ref: (element: HTMLMediaElement | null): void => {

@@ -21,12 +21,12 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.pluginConsents
   delete sanitizedArgs.disabledPlugins
   delete sanitizedArgs.pluginExternalHostGrants
-  // Only main's assignment writes this; other telemetry fields keep their existing handling.
-  if (sanitizedArgs.telemetry && 'browserExtensionsBanner' in sanitizedArgs.telemetry) {
-    const { browserExtensionsBanner: _mainOwned, ...telemetry } = sanitizedArgs.telemetry
-    void _mainOwned
-    sanitizedArgs.telemetry = telemetry
-  }
+  // Main-owned: frozen rollout cohorts and one-shot stamps are written only on load.
+  delete sanitizedArgs.floatingWorkspaceInSettings
+  delete sanitizedArgs.floatingTerminalDefaultedForAllUsers
+  delete sanitizedArgs.worktreeCardStyleInSettings
+  // Telemetry identity, consent, and cohorts are main-owned.
+  delete sanitizedArgs.telemetry
   if (
     'browserPasswordsFillRequiresReauth' in sanitizedArgs &&
     typeof sanitizedArgs.browserPasswordsFillRequiresReauth !== 'boolean'

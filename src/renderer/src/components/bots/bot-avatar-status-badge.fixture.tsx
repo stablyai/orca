@@ -16,7 +16,14 @@ const states: [string, BotAvatarBadgeState][] = [
   ['Interrupted', { status: 'interrupted', sleeping: false }],
   ['Couldn’t confirm', { status: 'unconfirmed', sleeping: false }],
   ['Paused', { status: 'inactive', sleeping: false }],
-  ['Usage limit', { status: 'active', sleeping: false, stopTip: 'Usage limit reached' }],
+  [
+    'Usage limit',
+    {
+      status: 'active',
+      sleeping: false,
+      stopTip: { title: 'Usage limit reached', detail: 'Resumes Mon, Nov 30, 8:13 PM' }
+    }
+  ],
   ['No status', { status: null, sleeping: false }]
 ]
 

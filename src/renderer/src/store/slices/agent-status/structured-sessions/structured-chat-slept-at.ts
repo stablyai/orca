@@ -1,8 +1,8 @@
 import type { StateCreator } from 'zustand'
-import { structuredAgentSessionPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 /** Host Sleep answers and the unidentified-owner awake fallback, by chat pane key.
  *  Written only by the status bridge, dropped with its projection, never saved. */
@@ -31,9 +31,7 @@ function createStructuredChatPresenceSelector(
       return cached
     }
     const result = tabs.some(
-      (tab) =>
-        isStructuredTab(tab) &&
-        matches(sleptAtByPaneKey[structuredAgentSessionPaneKey(tab.id, tab.entityId)])
+      (tab) => isStructuredTab(tab) && matches(sleptAtByPaneKey[chatPaneKey(tab.entityId)])
     )
     // Store selectors run on every write; immutable snapshots reuse scans without retaining closed tabs.
     bySleptAt ??= new WeakMap()
@@ -53,16 +51,31 @@ export const hasAwakeStructuredChat = createStructuredChatPresenceSelector(
   (sleptAt) => typeof sleptAt !== 'number'
 )
 
-export function withStructuredChatSleptAt(
-  current: StructuredChatSleptAtByPaneKey,
-  paneKey: string,
+export type StructuredChatSleptAtWrite = {
+  paneKey: string
   sleptAt: number | null | undefined
+}
+
+export function applyStructuredChatSleptAtWrites(
+  current: StructuredChatSleptAtByPaneKey,
+  writes: readonly StructuredChatSleptAtWrite[]
 ): StructuredChatSleptAtByPaneKey {
-  if (current[paneKey] === sleptAt) {
-    return current
+  let draft: Record<string, number | null> | null = null
+  for (const write of writes) {
+    const target = draft ?? current
+    if (target[write.paneKey] === write.sleptAt) {
+      continue
+    }
+    if (!draft) {
+      draft = { ...current }
+    }
+    if (write.sleptAt === undefined) {
+      delete draft[write.paneKey]
+    } else {
+      draft[write.paneKey] = write.sleptAt
+    }
   }
-  const { [paneKey]: _previous, ...rest } = current
-  return sleptAt === undefined ? rest : { ...rest, [paneKey]: sleptAt }
+  return draft ?? current
 }
 
 export const createStructuredChatSleptAtSlice: StateCreator<

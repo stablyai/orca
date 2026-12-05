@@ -1,4 +1,7 @@
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE } from '@/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-shell'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -6,6 +9,7 @@ import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
 import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
+import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import type { AppState } from '@/store/types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
 import type { AgentStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -68,7 +72,7 @@ export function resolveSshHostReportedPlatform(
 function lastRuntimeHostStatus(statuses: RuntimeStatuses, executionHostId: string | null) {
   const host = parseExecutionHostId(executionHostId)
   return host?.kind === 'runtime'
-    ? lastVerifiedRuntimeStatus(statuses.get(host.environmentId))
+    ? lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, host.environmentId))
     : null
 }
 
@@ -165,7 +169,9 @@ export function resolveAgentResumeLaunchTarget(
         ? args.connectionId
           ? null
           : args.runtimeHostTerminalWindowsShell
-        : args.terminalWindowsShell
+        : args.terminalWindowsShell,
+      // A paired server already reports its shell with a missing Git Bash resolved.
+      gitBashAvailable: isRemote ? undefined : readLocalGitBashAvailability()
     })
   }
 }

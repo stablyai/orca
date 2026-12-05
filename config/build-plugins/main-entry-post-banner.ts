@@ -5,12 +5,13 @@ import {
   createInheritedOrcaIdentityDropBanner,
   HOST_ENTRY_FILE_NAMES
 } from './inherited-orca-identity-banner'
+import { createLayoutOwnerBanner } from './layout-owner-banner'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import { createAppProfileHomesBanner } from './app-profile-homes-banner'
 
 // postBanner lands after minification and Rolldown shifts index.js.map past it, keeping crash traces on the right line.
 export function createMainEntryPostBanner(
-  chunk: Rollup.RenderedChunk,
+  chunk: Pick<Rollup.RenderedChunk, 'fileName' | 'moduleIds'>,
   startupDiagnosticsBanner: (chunkName: string) => string
 ): string {
   const identityDrop = HOST_ENTRY_FILE_NAMES.has(chunk.fileName)
@@ -27,6 +28,7 @@ export function createMainEntryPostBanner(
   return (
     identityDrop +
     createAppProfileHomesBanner() +
+    createLayoutOwnerBanner() +
     createBootstrapFatalExitBanner() +
     startupDiagnosticsBanner(chunk.fileName)
   )

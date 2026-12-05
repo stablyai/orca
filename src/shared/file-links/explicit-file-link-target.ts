@@ -21,7 +21,11 @@ type ParseExplicitFileLinkTargetOptions = {
 
 function canKeepTrailingSeparator(pathText: string): boolean {
   // Bare roots are ambiguous link targets; absolute/tilde paths need a real segment to identify directories.
-  if (/^[\\/]+$/.test(pathText) || /^~[\\/]$/.test(pathText) || /^[A-Za-z]:[\\/]$/.test(pathText)) {
+  if (
+    /^[\\/]+$/.test(pathText) ||
+    /^~[\\/]$/.test(pathText) ||
+    /^[\\/]?[A-Za-z]:[\\/]$/.test(pathText)
+  ) {
     return false
   }
   return /^(?:~[\\/]|[\\/]|[A-Za-z]:[\\/])/.test(pathText)

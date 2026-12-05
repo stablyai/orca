@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { openAsBlob } from 'node:fs'
 import { open, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
+import { escapeWindowsDeviceName } from '../../shared/browser/downloads/browser-download-filename'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -62,6 +63,12 @@ const UPLOAD_FAILED = (name: string) =>
     `Slack didn't take ${name}; nothing was posted. Try again in a moment.`
   )
 
+// Unlike an image's, a page's bytes don't say what they are, so the upload names its type.
+const UPLOAD_CONTENT_TYPES: Readonly<Record<string, string>> = {
+  '.html': 'text/html',
+  '.htm': 'text/html'
+}
+
 /** The file's bytes to the source's upload URL, read from disk as they go; the URL itself is the
  *  credential, so nothing else is sent. A file that changed size since staging is refused, as the
  *  slot was cut for the old size. */
@@ -70,7 +77,8 @@ export async function uploadFile(
   file: LocalFile,
   request: Fetch = (input, init) => fetch(input, init)
 ): Promise<void> {
-  const blob = await openAsBlob(file.path)
+  const type = UPLOAD_CONTENT_TYPES[extname(file.name).toLowerCase()]
+  const blob = await openAsBlob(file.path, type ? { type } : undefined)
   if (blob.size !== file.size) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -106,7 +114,7 @@ async function openDownload(
     .map((char) => (char < ' ' || '<>:"|?*'.includes(char) ? '_' : char))
     .join('')
     .replace(/[. ]+$/, '')
-  const name = safe || file.id
+  const name = escapeWindowsDeviceName(safe || file.id, process.platform)
   const ext = extname(name)
   const stem = name.slice(0, name.length - ext.length)
   for (let n = 1; ; n++) {

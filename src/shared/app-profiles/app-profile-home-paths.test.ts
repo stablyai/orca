@@ -69,6 +69,17 @@ const ALLOWED: Allowed[] = [
     reason: 'frozen Codex hook command bytes; a profile installs no managed hooks'
   },
   { file: 'src/main/wsl/discovery/wsl-distro-holder-command.ts', reason: WSL },
+  {
+    file: 'src/main/ai-vault/scanners/kiro/session-scanner-kiro-sources.ts',
+    line: 'v3WslRoots',
+    reason: WSL
+  },
+  {
+    file: 'src/main/ai-vault/deletion/session-delete-command.ts',
+    line: "resolve(join(homedir(), '.codex'))",
+    reason:
+      "compares only: a profile's own Codex home is never ~/.codex, so it keeps its CODEX_HOME"
+  },
   { file: 'src/main/wsl/host-lifecycle/wsl-host-ssh-orcad-conflict.ts', reason: WSL },
   { file: 'src/main/wsl/host-lifecycle/wsl-host-uninstall-server-stop.ts', reason: WSL },
   {

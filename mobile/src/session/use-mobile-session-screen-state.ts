@@ -1,9 +1,8 @@
 import { DEFAULT_TERMINAL_FONT_STYLE } from '../terminal/preferences/terminal-font-style'
+import type { ToastContent } from '../components/feedback/toast-content'
 import { useState, useRef, useMemo } from 'react'
 import { useTerminalSplitLayout } from '../terminal/session/pane-layout/use-terminal-split-layout'
 import { createLiveInputCapture } from '../terminal/session/input-controls/live-input-capture'
-import { Animated } from 'react-native'
-import type { MobileAnimatedValue } from '../platform/animated-handles'
 import { DEFAULT_LINK_OPEN_MODE, type MobileLinkOpenMode } from '../storage/preferences'
 import type { TerminalKeyboardAvoidanceMetrics } from '../terminal/webview/terminal-webview-contract'
 import {
@@ -26,12 +25,13 @@ import type {
 import type { MobileDisplayMode } from '../terminal/session/mobile-terminal-model'
 import type { TerminalRecord as Terminal } from '../terminal/session/inventory/mobile-terminal-records'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
-import { useMobileSessionTabActionTargets } from './tabs/use-mobile-session-tab-action-targets'
+import type { MobileSessionHeaderMenuTarget } from './mobile-header-menu-target'
 import type { MobileSessionFoundationModel } from './use-mobile-session-foundation'
-import type { MobileSessionTextSizeSheetKind } from './MobileSessionTextSizeSheet'
+import { createBotItemsPageSlot } from '../bots/bot-items-page-host'
 
 export function useMobileSessionScreenState(scope: MobileSessionFoundationModel) {
   const { worktreeId, initialCreateWarning } = scope
+  const [botItemsPageSlot] = useState(createBotItemsPageSlot)
   const terminalSplitLayout = useTerminalSplitLayout()
   const [terminals, setTerminals] = useState<Terminal[]>([])
   const terminalsRef = useRef<Terminal[]>([])
@@ -73,20 +73,19 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   )
   const [showCreateTabDrawer, setShowCreateTabDrawer] = useState(false)
   const [showQuickCommands, setShowQuickCommands] = useState(false)
-  const [showCreateBrowserModal, setShowCreateBrowserModal] = useState(false)
-  const [showHeaderMoreActions, setShowHeaderMoreActions] = useState(false)
+  const [headerMoreActionsTarget, setHeaderMoreActionsTarget] =
+    useState<MobileSessionHeaderMenuTarget | null>(null)
   const [showTerminalLayout, setShowTerminalLayout] = useState(false)
-  const [textSizeSheet, setTextSizeSheet] = useState<MobileSessionTextSizeSheetKind | null>(null)
-  const sessionTabActionTargets = useMobileSessionTabActionTargets()
   const [discardMarkdownTarget, setDiscardMarkdownTarget] = useState<Extract<
     MobileSessionTab,
     { type: 'markdown' }
   > | null>(null)
   const [leaveDrafts, setLeaveDrafts] = useState<DirtyMarkdownDraft[] | null>(null)
-  const [renameTarget, setRenameTarget] = useState<Terminal | null>(null)
+  const [renameTarget, setRenameTarget] = useState<MobileSessionRenameTarget | null>(null)
   const [customKeys, setCustomKeys] = useState<CustomKey[]>([])
   const [directionPadEnabled, setDirectionPadEnabled] = useState(true)
   const [smartRailEnabled, setSmartRailEnabled] = useState(false)
+  const [toolbarItemIds, setToolbarItemIds] = useState<string[] | undefined>(undefined)
   const [visibleBuiltInIds, setVisibleBuiltInIds] = useState<string[]>(
     getDefaultTerminalAccessoryBuiltInIds
   )
@@ -106,10 +105,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   // Only known hold/toggle modes bind mic handlers; preserve unknown/absent host values as inert until setup resolves.
   const [dictationMode, setDictationMode] = useState<string | undefined>('toggle')
   const [dictationEnabled, setDictationEnabled] = useState(true)
-  const [toastMessage, setToastMessage] = useState<string | null>(null)
-  const toastOpacityRef = useRef<MobileAnimatedValue>(new Animated.Value(0))
+  const [toast, setToast] = useState<ToastContent | null>(null)
   const toastHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const toastSeqRef = useRef(0)
   return {
     ...terminalSplitLayout,
     terminals,
@@ -169,15 +166,10 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setShowCreateTabDrawer,
     showQuickCommands,
     setShowQuickCommands,
-    showCreateBrowserModal,
-    setShowCreateBrowserModal,
-    showHeaderMoreActions,
-    setShowHeaderMoreActions,
+    headerMoreActionsTarget,
+    setHeaderMoreActionsTarget,
     showTerminalLayout,
     setShowTerminalLayout,
-    textSizeSheet,
-    setTextSizeSheet,
-    ...sessionTabActionTargets,
     discardMarkdownTarget,
     setDiscardMarkdownTarget,
     leaveDrafts,
@@ -190,6 +182,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setDirectionPadEnabled,
     smartRailEnabled,
     setSmartRailEnabled,
+    toolbarItemIds,
+    setToolbarItemIds,
     visibleBuiltInIds,
     setVisibleBuiltInIds,
     showCustomKeyModal,
@@ -211,13 +205,15 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setDictationMode,
     dictationEnabled,
     setDictationEnabled,
-    toastMessage,
-    setToastMessage,
-    toastOpacityRef,
+    toast,
+    setToast,
     toastHideTimerRef,
-    toastSeqRef
+    botItemsPageSlot
   }
 }
+
+/** What the rename sheet names: a terminal, or a chat by its session. */
+export type MobileSessionRenameTarget = Terminal | { sessionId: string; title: string }
 
 export type MobileSessionScreenStateModel = MobileSessionFoundationModel &
   ReturnType<typeof useMobileSessionScreenState>

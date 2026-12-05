@@ -8,7 +8,8 @@ import DeleteWorktreeDialog from './components/sidebar/workspace-actions/deletio
 import PreservedBranchBatchReviewModal from './components/sidebar/workspace-actions/deletion/PreservedBranchBatchReviewModal'
 import WorkspaceSpacePage from './components/workspace-space/WorkspaceSpacePage'
 import {
-  isSpaceWindowState,
+  fromSpaceWindowMessage,
+  isSpaceWindowMessage,
   selectSpaceWindowAnalysis
 } from './components/workspace-space/space-window-state'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -36,10 +37,11 @@ function SpaceWindowRoot(): React.JSX.Element {
 
   useEffect(() => {
     const api = window.api.workspaceSpace
-    const offState = api.onWindowState?.((value) => {
-      if (!isSpaceWindowState(value)) {
+    const offState = api.onWindowState?.((message) => {
+      if (!isSpaceWindowMessage(message)) {
         return
       }
+      const value = fromSpaceWindowMessage(message)
       const currentAnalysis = useAppStore.getState().workspaceSpaceAnalysis
       const currentScanning = useAppStore.getState().workspaceSpaceScanning
       const incomingAnalysis = value.workspaceSpaceAnalysis

@@ -9,6 +9,7 @@ import {
   createWorktreeContextMenuDeleteIntent,
   deferWorktreeContextMenuDeleteIntent
 } from './worktree-context-menu-delete-intent'
+import { failProjectGroupCreate } from '../../worktree-list/rows/project-group-create-failure'
 import { runSleepWorktrees } from '../sleep/sleep-worktree-flow'
 import { collectTwinHostsAlsoSlept } from '../sleep/sleep-twin-confirmation'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -79,6 +80,21 @@ export function useWorktreeContextMenuCommands(args: {
   const handleCopyName = useCallback(() => {
     window.api.ui.writeClipboardText(resolveWorktreeDisplayName(args.worktree))
   }, [args])
+  const handleCopyRenameError = useCallback(() => {
+    const stored = args.worktree.firstAgentMessageRenameError
+    if (!stored) {
+      return
+    }
+    // Main keeps this app's fuller CLI output in memory; a paired server's row carries only the stored error.
+    const local = (args.worktree.hostId ?? 'local') === 'local'
+    void (
+      local
+        ? window.api.worktrees
+            .getBranchRenameFailureOutput({ worktreeId: args.worktree.id })
+            .catch(() => null)
+        : Promise.resolve(null)
+    ).then((full) => window.api.ui.writeClipboardText(full ?? stored))
+  }, [args])
   const handleToggleRead = useCallback(() => {
     args.setWorkspaceUnreadByUser(
       args.worktree.id,
@@ -109,9 +125,10 @@ export function useWorktreeContextMenuCommands(args: {
         return
       }
       const group = await args.createProjectGroup(name, getRepoExecutionHostId(args.repo))
-      if (group) {
-        await args.moveProjectToGroup(args.repo, group.id)
+      if (!group) {
+        failProjectGroupCreate()
       }
+      await args.moveProjectToGroup(args.repo, group.id)
     },
     [args]
   )
@@ -243,6 +260,7 @@ export function useWorktreeContextMenuCommands(args: {
     handleAssignWorkspaceStatus,
     handleCloseTerminals,
     handleCopyName,
+    handleCopyRenameError,
     handleCopyPath,
     handleCreateGroupDialogOpenChange,
     handleCreateGroupFromRepo,
