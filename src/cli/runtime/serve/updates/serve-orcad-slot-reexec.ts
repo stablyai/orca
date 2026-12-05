@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { ORCAD_CLI_ENTRY_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { errorMessage } from '../../../../shared/errors/error-message'
@@ -10,6 +11,14 @@ import type {
   SupervisedOrcadBootBlocked
 } from './serve-orcad-slot-selection'
 
+function canonicalPath(filePath: string): string {
+  try {
+    return realpathSync(filePath)
+  } catch {
+    return resolve(filePath)
+  }
+}
+
 /** A successful re-exec replaces this process; a failed one must not boot the base tarball instead. */
 export function reexecSupervisorIntoSlot(options: {
   slot: ResolvedActiveOrcadSlot
@@ -20,19 +29,27 @@ export function reexecSupervisorIntoSlot(options: {
 }): { kind: 'in-slot' } | { kind: 'reexeced' } | SupervisedOrcadBootBlocked {
   const argv = options.argv ?? process.argv
   const cliEntry = join(options.slot.slotDir, ORCAD_CLI_ENTRY_FILENAME)
-  if (argv[1] && resolve(argv[1]) === resolve(cliEntry)) {
+  if (argv[1] && canonicalPath(argv[1]) === canonicalPath(cliEntry)) {
     return { kind: 'in-slot' }
   }
   try {
-    ;(options.execve ?? execveThisProcess)(
-      options.slot.runtime,
-      [options.slot.runtime, cliEntry, ...argv.slice(2)],
-      {
-        ...(options.env ?? process.env),
-        ELECTRON_RUN_AS_NODE: '1',
-        [SERVE_SUPERVISOR_APP_ROOT_ENV]: options.baseAppRoot
-      }
-    )
+    const isStandalone = options.slot.nodeSha256 === null
+    const nextEnv: NodeJS.ProcessEnv = {
+      ...(options.env ?? process.env),
+      ELECTRON_RUN_AS_NODE: '1',
+      [SERVE_SUPERVISOR_APP_ROOT_ENV]: options.baseAppRoot
+    }
+    delete nextEnv.BUN_OPTIONS
+    if (isStandalone) {
+      // Standalone Bun slots need BUN_BE_BUN=1 so compiled `orcad` executes the JS CLI entry.
+      nextEnv.BUN_BE_BUN = '1'
+    } else {
+      delete nextEnv.BUN_BE_BUN
+    }
+    const execArgs = isStandalone
+      ? [options.slot.runtime, '--config=/dev/null', '--no-env-file', cliEntry, ...argv.slice(2)]
+      : [options.slot.runtime, cliEntry, ...argv.slice(2)]
+    ;(options.execve ?? execveThisProcess)(options.slot.runtime, execArgs, nextEnv)
     return { kind: 'reexeced' }
   } catch (error) {
     return {

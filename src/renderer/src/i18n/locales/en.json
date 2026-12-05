@@ -1024,11 +1024,17 @@
         "systemFont": "System font",
         "fontPreviewLabel": "Chat font preview",
         "fontPreview": "The quick brown fox jumps over the lazy dog.",
+        "fontPreviewLineSpacing": "Longer replies wrap cleanly at your chosen line height.",
         "title": "Chat UI",
         "textSize": "Text size",
         "textSizeDescription": "Messages, tool activity and the message box. {{increase}} / {{decrease}} in a chat change this too.",
         "codeTextSize": "Code text size",
         "codeTextSizeDescription": "Code blocks, inline code, commands and tool output.",
+        "lineHeight": "Line height",
+        "lineHeightDescription": "Line spacing for message paragraphs and lists.",
+        "lineHeightKeywordLineHeight": "line height",
+        "lineHeightKeywordLineSpacing": "line spacing",
+        "lineHeightKeywordLeading": "leading",
         "width": "Width",
         "widthDescription": "How wide messages and the message box can grow in a wide pane.",
         "resetAppearance": "Reset chat appearance",
@@ -2660,6 +2666,13 @@
         "message": "Delete Orca account {{email}}?",
         "detail": "This permanently deletes your Orca cloud account and signs you out on every device. You can’t undo this."
       }
+    },
+    "projects": {
+      "showCheckouts": "Show checkouts for {{name}}",
+      "addToAnotherHost": "Add to another host…",
+      "checkouts": "Checkouts",
+      "cancelHostSetup": "Cancel host setup",
+      "removeCheckout": "Remove checkout {{path}}"
     }
   },
   "menu": {
@@ -8719,8 +8732,8 @@
               "lockedReason": "This workspace is locked by Git. Git reported: {{value0}}. Run git worktree unlock <worktree-path> from its repository, then retry deletion.",
               "unstoppedPty": "Orca could not confirm every terminal in this workspace has exited, so it stopped before deleting any files. Use Force Delete to remove it anyway.",
               "unstoppedPtyLive": "This workspace still has running terminals, so Orca stopped before deleting any files. Force Delete will kill them and discard any uncommitted work they hold.",
-              "runningAgentSession": "Orca could not confirm every agent session in this workspace has closed, so it stopped before deleting any files. Use Force Delete to remove it anyway.",
-              "runningAgentSessionLive": "This workspace still has running agent sessions that Orca could not close, so it stopped before deleting any files. Force Delete will discard any work they hold.",
+              "runningAgentSession": "Orca could not confirm every agent session in this workspace has closed. Use Force Delete to remove it anyway.",
+              "runningAgentSessionLive": "This workspace still has running agent sessions that Orca could not close. Force Delete will discard any work they hold.",
               "submodules": "This workspace contains submodules, so Git deletes it only with Force Delete. Force Delete also permanently removes anything in those submodules that was never pushed: commits, local branches and stashes."
             },
             "failure": {
@@ -10726,20 +10739,13 @@
           "b0a0c14a1c": "Project-specific display details for the sidebar and tabs.",
           "removeProjectAllHosts": "Remove this project from Orca on all configured hosts.",
           "removeProjectCheckout": "Remove this checkout from Orca. Other checkouts of this project stay.",
-          "removeProjectKeepCheckouts": "Remove this project from Orca. Checkouts that have their own settings stay.",
           "ee5a290616": "Opened as folder. Git features are unavailable for this workspace.",
           "323debba71": "Type:",
-          "availableHostsDescription": "Hosts where this project is set up.",
-          "availableHostsHelp": "Project paths and worktree settings are host-specific; creating a workspace can target any ready setup.",
-          "viewingHost": "Viewing host",
-          "currentSetup": "Current",
           "hostSetupStateReady": "Ready",
           "hostSetupStateNotSetUp": "Not set up",
           "hostSetupStateSettingUp": "Setting up",
           "hostSetupStateError": "Error",
           "hostSetupStateUnsupported": "Unsupported",
-          "setupPathPending": "Path pending",
-          "openSetup": "Open",
           "removeSetup": "Remove",
           "hostSetupBlockedVersion": "Orca server version is incompatible",
           "hostSetupMissingCapability": "Update Orca on this host to set up projects",
@@ -10757,9 +10763,6 @@
           "creatingPendingSetup": "Adding...",
           "499a437335": "Identity",
           "hostSetupCheckingCapability": "Checking host capabilities",
-          "hostAvailability": "Host availability",
-          "hostAvailabilityHelp": "Add this same project on another connected host.",
-          "addToAnotherHost": "Add to another host",
           "addProjectHost": "Add project to host",
           "addProjectHostHelp": "Choose where this project should also be available.",
           "closeHostSetup": "Close",
@@ -10779,7 +10782,6 @@
           "hostStateUnknown": "Unknown",
           "nestedHostLabel": "{{value0}} via {{value1}}",
           "hostStateWorkspaceWindowClosed": "Workspace window closed",
-          "hostWorkspaceWindowClosedHelp": "The server is reachable but its Orca window is closed. Open Orca on {{value0}} to use this setup.",
           "externalWorktrees": "External worktrees",
           "externalWorktreesDescription": "Override whether worktrees created outside Orca appear for this project.",
           "externalWorktreesInherited": "Using global: {{value0}}",
@@ -10792,7 +10794,6 @@
           "04eebebbea": "Remove project",
           "38df44846b": "Default worktree base",
           "077dc18a4a": "Use global",
-          "82733ff808": "Available hosts",
           "5ff7788414": "Worktree location",
           "e856e61455": "Project icon"
         },
@@ -15700,7 +15701,8 @@
         "accountsPaneActionErrors": {
           "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again.",
           "codexSignInUnavailable": "Codex sign-in is temporarily unavailable. Please try again in a minute.",
-          "claudeSignInFailed": "Claude sign-in failed. Please try again."
+          "claudeSignInFailed": "Claude sign-in failed. Please try again.",
+          "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `{{command}}` is on your {{pathVariable}} (restart Orca if you just installed it), then try again."
         },
         "StatusBarUsageFormatSetting": {
           "reset": "Reset",
@@ -22090,6 +22092,7 @@
         "messageTooLarge": "It is over the 256 KB limit for one message.",
         "shortenMessage": "Shorten or split it, then send it again.",
         "optionRejected": "The agent didn't accept this setting.",
+        "pickDropsApprovals": "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent.",
         "goalsUnsupported": "This agent doesn't support goals.",
         "goalsDisabled": "Goals are turned off in this agent's config, so the goal wasn't changed.",
         "agentRefused": "The agent turned this down.",
@@ -26778,6 +26781,7 @@
       "keepChildren": "Keep children",
       "forceReason": {
         "runningAgentSession": "Couldn't delete because an agent session is still running.",
+        "runningAgentSessionUnconfirmed": "Couldn't confirm all agent sessions have closed.",
         "unstoppedPty": "Couldn't delete because a terminal process is still running.",
         "submodules": "Contains submodules. Force delete permanently removes their unpushed commits, local branches, and stashes.",
         "orphanDirectory": "Workspace folder remains on disk without Git registration.",
@@ -27586,6 +27590,10 @@
     "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
     "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
     "killAllSessionsMenu": "Kill all sessions…",
+    "memoryUnavailable": "Memory unavailable",
+    "terminalsNotMeasured_one": "{{count}} terminal not measured",
+    "terminalsNotMeasured_other": "{{count}} terminals not measured",
+    "unmeasuredTerminals": "Unmeasured terminals",
     "sharedWithTeammates": "Shared with teammates",
     "teammateTerminal": "Terminal",
     "killTeammateTerminal": "Force-quits {{name}}'s terminal. Any unsaved work in the pane is lost. This can't be undone."
@@ -28193,6 +28201,7 @@
     "composedChoicesNote": "{{agent}} effort and speed choices are included in the model argument.",
     "searchAgentModels": "Search {{agent}} models…",
     "searchAllModelsAndAgents": "Search all models and agents",
+    "searchAllModelsAndAgentsPlaceholder": "Search all agents & models…",
     "moreModelsWithCount": "More models ({{total}})",
     "select": "Select agent",
     "promptPlaceholder": "Add a prompt (optional): / for skills, @ for files",
@@ -28716,6 +28725,16 @@
     "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again."
   },
   "bots": {
+    "connectorBrowser": {
+      "openIn": "Open in…",
+      "regularBrowser": "Regular browser on this computer",
+      "regularSignIn": "{{service}} sign-in in your regular browser.",
+      "defaultBrowser": "Default",
+      "localOrcaBrowser": "Orca browser on this computer",
+      "localOrcaSignIn": "{{service}} sign-in in Orca on this computer.",
+      "pairedOrcaBrowser": "Orca browser on {{host}}",
+      "pairedOrcaSignIn": "{{service}} sign-in in Orca for {{host}}."
+    },
     "row": {
       "deleteTitle": "Delete {{name}}?",
       "deleteDescription": "Its folder stays at {{path}}, with its soul and memory.",
@@ -28953,14 +28972,6 @@
       },
       "token": {
         "open": "Get config token",
-        "openIn": "Open in…",
-        "regularBrowser": "Regular browser on this computer",
-        "regularSignIn": "Slack sign-in in your regular browser.",
-        "defaultBrowser": "Default",
-        "localOrcaBrowser": "Orca browser on this computer",
-        "localOrcaSignIn": "Slack sign-in in Orca on this computer.",
-        "pairedOrcaBrowser": "Orca browser on {{host}}",
-        "pairedOrcaSignIn": "Slack sign-in in Orca for {{host}}.",
         "step1": "In Slack app settings, find “Your App Configuration Tokens” and choose Generate Token.",
         "step2": "Select the workspace for your bot.",
         "step3": "Copy the Refresh Token and paste it below.",

@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { default as MarkdownHeadingSlugger } from 'github-slugger'
+import { MARKDOWN_FRONT_MATTER_FORMATS } from '../source-scanning/markdown-frontmatter'
 import { normalizeMarkdownTocTitle, stripInlineMarkdownForToc } from './markdown-toc-text'
 
 export { normalizeMarkdownTocTitle, stripInlineMarkdownForToc }
@@ -67,7 +68,7 @@ export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[
     .use(remarkParse)
     .use(remarkGfm)
     .use(remarkCjkFriendly)
-    .use(remarkFrontmatter, ['yaml', 'toml'])
+    .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
     .parse(markdown)
 
   function visit(node: MarkdownAstNode): void {
