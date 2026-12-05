@@ -161,6 +161,18 @@ export class FeishuInbox {
       .get(account, mid)?.dm_route
     return typeof route === 'string' ? FeishuDmRoute.parse(JSON.parse(route)) : undefined
   }
+  /** A pending DM from before `dm_route` existed belongs to the paired owner. */
+  claimLegacyDm(account: string, mid: string, chatId: string, sender: string): FeishuDmRoute {
+    const existing = this.dmRoute(account, mid)
+    if (existing) {
+      return existing
+    }
+    const route = FeishuDmRoute.parse({ chatId, sender })
+    this.db
+      .prepare('UPDATE inbox SET dm_route=? WHERE account=? AND mid=? AND dm_route IS NULL')
+      .run(JSON.stringify(route), account, mid)
+    return route
+  }
   stored(account: string, mid: string, path: string): void {
     this.db
       .prepare('UPDATE inbox SET stored_path=? WHERE account=? AND mid=? AND body IS NOT NULL')

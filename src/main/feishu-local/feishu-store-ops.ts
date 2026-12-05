@@ -19,6 +19,7 @@ const OPS = [
   'next',
   'groupRoute',
   'dmRoute',
+  'claimLegacyDm',
   'stageFile',
   'artifact',
   'uploaded',
