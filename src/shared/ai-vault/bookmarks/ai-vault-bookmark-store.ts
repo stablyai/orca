@@ -43,10 +43,13 @@ export type AiVaultBookmarkStore = {
   subscribe: (listener: () => void) => () => void
   getSnapshot: () => AiVaultBookmarkSnapshot
   refresh: () => Promise<void>
+  /** `note` on an add restores a removed bookmark's note, as Undo does. */
   setBookmarked: (
-    session: AiVaultBookmarkRef & { cwd?: string | null },
+    session: AiVaultBookmarkRef & { cwd?: string | null; note?: string },
     bookmarked: boolean
   ) => Promise<void>
+  /** Sets or, with an empty note, clears the note on a bookmarked session. */
+  setNote: (session: AiVaultBookmarkRef, note: string) => Promise<void>
 }
 
 const EMPTY: AiVaultBookmarkState = { bookmarks: [] }
@@ -72,7 +75,8 @@ function sameBookmarks(a: readonly AiVaultBookmark[], b: readonly AiVaultBookmar
       (bookmark, index) =>
         aiVaultBookmarkKey(bookmark) === aiVaultBookmarkKey(b[index]) &&
         bookmark.cwd === b[index].cwd &&
-        bookmark.bookmarkedAt === b[index].bookmarkedAt
+        bookmark.bookmarkedAt === b[index].bookmarkedAt &&
+        bookmark.note === b[index].note
     )
   )
 }
@@ -226,6 +230,59 @@ export function createAiVaultBookmarkStore(
     }
   }
 
+  const writable = () => backend !== null && status === 'ready' && currentHost() === host
+
+  /** Shows the change at once; a refused change drops out, leaving the host's list. */
+  const send = async (mutation: AiVaultBookmarkMutation): Promise<void> => {
+    if (!backend) {
+      return
+    }
+    // Throws at the cap before anything is sent or shown.
+    mutateAiVaultBookmarkState(snapshot, mutation)
+    const writeHost = host
+    const startedAt = generation
+    const change: LocalChange = { mutation, acked: null }
+    changes.push(change)
+    publish()
+    try {
+      const state = await backend.mutate(mutation)
+      const index = changes.indexOf(change)
+      if (currentHost() !== writeHost || index === -1) {
+        return
+      }
+      if (generation === startedAt) {
+        // The host applies changes in the order they were sent, so this reply holds the earlier ones too.
+        changes.splice(0, index + 1)
+        confirm(state)
+      } else {
+        // A newer list arrived first, so this reply may predate it: keep the change shown.
+        acks += 1
+        change.acked = acks
+        reconcileWhenSettled = true
+      }
+    } catch (error) {
+      const index = changes.indexOf(change)
+      if (currentHost() === writeHost && backend.isUnsupported(error)) {
+        // A host that refuses the methods keeps no bookmarks, even after a successful read.
+        confirmed = EMPTY
+        status = 'unavailable'
+        changes.length = 0
+        publish()
+      } else if (currentHost() === writeHost && index !== -1) {
+        changes.splice(index, 1)
+        reconcileWhenSettled = true
+        publish()
+      }
+      throw error
+    } finally {
+      const settled = changes.every((pending) => pending.acked !== null)
+      if (settled && reconcileWhenSettled && currentHost() === writeHost) {
+        reconcileWhenSettled = false
+        void refresh()
+      }
+    }
+  }
+
   return {
     subscribe: (listener) => {
       listeners.add(listener)
@@ -246,68 +303,33 @@ export function createAiVaultBookmarkStore(
     },
     getSnapshot: () => (currentHost() === host ? snapshot : HOST_CHANGED),
     refresh,
-    /** Shows the change at once; a refused change drops out, leaving the host's list. */
     setBookmarked: async (session, bookmarked) => {
-      if (!backend || status !== 'ready' || currentHost() !== host) {
+      if (!writable() || snapshot.keys.has(aiVaultBookmarkKey(session)) === bookmarked) {
         return
       }
-      if (snapshot.keys.has(aiVaultBookmarkKey(session)) === bookmarked) {
-        return
-      }
-      const mutation: AiVaultBookmarkMutation = bookmarked
-        ? {
-            kind: 'add',
-            bookmark: {
-              agent: session.agent,
-              sessionId: session.sessionId,
-              cwd: session.cwd || null
+      const note = session.note?.trim()
+      await send(
+        bookmarked
+          ? {
+              kind: 'add',
+              bookmark: {
+                agent: session.agent,
+                sessionId: session.sessionId,
+                cwd: session.cwd || null,
+                ...(note ? { note } : {})
+              }
             }
-          }
-        : { kind: 'remove', agent: session.agent, sessionId: session.sessionId }
-      // Throws at the cap before anything is sent or shown.
-      mutateAiVaultBookmarkState(snapshot, mutation)
-      const writeHost = host
-      const startedAt = generation
-      const change: LocalChange = { mutation, acked: null }
-      changes.push(change)
-      publish()
-      try {
-        const state = await backend.mutate(mutation)
-        const index = changes.indexOf(change)
-        if (currentHost() !== writeHost || index === -1) {
-          return
-        }
-        if (generation === startedAt) {
-          // The host applies changes in the order they were sent, so this reply holds the earlier ones too.
-          changes.splice(0, index + 1)
-          confirm(state)
-        } else {
-          // A newer list arrived first, so this reply may predate it: keep the change shown.
-          acks += 1
-          change.acked = acks
-          reconcileWhenSettled = true
-        }
-      } catch (error) {
-        const index = changes.indexOf(change)
-        if (currentHost() === writeHost && backend.isUnsupported(error)) {
-          // A host that refuses the methods keeps no bookmarks, even after a successful read.
-          confirmed = EMPTY
-          status = 'unavailable'
-          changes.length = 0
-          publish()
-        } else if (currentHost() === writeHost && index !== -1) {
-          changes.splice(index, 1)
-          reconcileWhenSettled = true
-          publish()
-        }
-        throw error
-      } finally {
-        const settled = changes.every((pending) => pending.acked !== null)
-        if (settled && reconcileWhenSettled && currentHost() === writeHost) {
-          reconcileWhenSettled = false
-          void refresh()
-        }
+          : { kind: 'remove', agent: session.agent, sessionId: session.sessionId }
+      )
+    },
+    setNote: async (session, note) => {
+      const key = aiVaultBookmarkKey(session)
+      const current = snapshot.bookmarks.find((bookmark) => aiVaultBookmarkKey(bookmark) === key)
+      const next = note.trim() || null
+      if (!writable() || !current || (current.note ?? null) === next) {
+        return
       }
+      await send({ kind: 'note', agent: session.agent, sessionId: session.sessionId, note: next })
     }
   }
 }

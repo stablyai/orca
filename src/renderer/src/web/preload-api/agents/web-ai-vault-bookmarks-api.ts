@@ -1,9 +1,14 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
+  AI_VAULT_BOOKMARK_NOTES_UPDATE_REQUIRED,
   AI_VAULT_BOOKMARKS_UPDATE_REQUIRED,
+  type AiVaultBookmarkMutation,
   type AiVaultBookmarkState
 } from '../../../../../shared/ai-vault/bookmarks/ai-vault-bookmarks'
-import { AI_VAULT_BOOKMARKS_RUNTIME_CAPABILITY } from '../../../../../shared/ai-vault/contracts/ai-vault-runtime-capabilities'
+import {
+  AI_VAULT_BOOKMARK_NOTES_RUNTIME_CAPABILITY,
+  AI_VAULT_BOOKMARKS_RUNTIME_CAPABILITY
+} from '../../../../../shared/ai-vault/contracts/ai-vault-runtime-capabilities'
 import { callRuntimeResult, getRemoteRuntimeStatus } from '../../runtime/client/web-runtime-calls'
 import {
   assertActiveEnvironment,
@@ -17,10 +22,10 @@ type WebAiVaultBookmarksApi = Pick<
 
 const BOOKMARKS_TIMEOUT_MS = 15_000
 
-/** An older host reports "update required" instead of failing on an unknown method. */
+/** An older host reports "update required" instead of failing on an unknown method or field. */
 async function callBookmarksMethod(
   method: string,
-  params?: unknown
+  params?: AiVaultBookmarkMutation
 ): Promise<AiVaultBookmarkState> {
   const environmentId = requireActiveEnvironment().id
   const status = await getRemoteRuntimeStatus()
@@ -28,6 +33,12 @@ async function callBookmarksMethod(
   assertActiveEnvironment(environmentId)
   if (!status.capabilities?.includes(AI_VAULT_BOOKMARKS_RUNTIME_CAPABILITY)) {
     throw new Error(AI_VAULT_BOOKMARKS_UPDATE_REQUIRED)
+  }
+  const carriesNote =
+    params?.kind === 'note' || (params?.kind === 'add' && params.bookmark.note !== undefined)
+  if (carriesNote && !status.capabilities.includes(AI_VAULT_BOOKMARK_NOTES_RUNTIME_CAPABILITY)) {
+    // Not "update required" for bookmarks as a whole: this host still keeps them.
+    throw new Error(AI_VAULT_BOOKMARK_NOTES_UPDATE_REQUIRED)
   }
   return callRuntimeResult<AiVaultBookmarkState>(method, params, BOOKMARKS_TIMEOUT_MS)
 }

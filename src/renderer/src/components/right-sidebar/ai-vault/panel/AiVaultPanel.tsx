@@ -37,6 +37,7 @@ import {
 } from '../scope/use-ai-vault-panel-scan-scope'
 import { refreshAiVaultSessionBookmarks } from '../scope/ai-vault-session-bookmarks'
 import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
+import { AiVaultBookmarkNoteDialog } from '../session-actions/AiVaultBookmarkNoteDialog'
 import { AiVaultScanIssueBanners } from '../scanning/AiVaultScanIssueBanners'
 import { useAiVaultSessionDeleteAction } from '../session-actions/ai-vault-session-delete-action'
 import { useAiVaultPanelSearch } from '../search/use-ai-vault-search'
@@ -183,10 +184,8 @@ export default function AiVaultPanel({
     submitted: querySubmitted
   })
   const { searching, searchHits } = search
-  const { listMode, stale, sessions, resolverSessions } = useAiVaultPanelSearchSessions(
-    search,
-    history
-  )
+  const { listMode, stale, sessions, resolverSessions, bookmarkNotes } =
+    useAiVaultPanelSearchSessions(search, history, { query, agents })
   const requestedScanKey = aiVaultLocalScanKey({
     scopePaths,
     scopeOnly,
@@ -249,6 +248,7 @@ export default function AiVaultPanel({
     hideEmptySessions,
     alwaysHideEmptySessions,
     bookmarkKeys: bookmarks?.keys,
+    bookmarkNotes,
     searchHits,
     // A group room's member rows list once, in the group's home.
     roomRows: useAiVaultGroupRoomRows()
@@ -408,6 +408,7 @@ export default function AiVaultPanel({
           onStarted={onSessionOpened}
         />
       )}
+      <AiVaultBookmarkNoteDialog />
     </div>
   )
 }

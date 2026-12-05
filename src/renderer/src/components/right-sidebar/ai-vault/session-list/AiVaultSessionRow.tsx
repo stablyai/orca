@@ -39,9 +39,14 @@ import { AiVaultSearchEvidence } from '../search/AiVaultSearchEvidence'
 import { useAiVaultSessionDisplayTitle } from './use-ai-vault-session-display-title'
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
-import { useAiVaultSessionBookmarks } from '../scope/ai-vault-session-bookmarks'
+import {
+  useAiVaultSessionBookmarkNote,
+  useAiVaultSessionBookmarks
+} from '../scope/ai-vault-session-bookmarks'
 import { aiVaultBookmarkKey } from '../../../../../../shared/ai-vault/bookmarks/ai-vault-bookmarks'
 import { toggleAiVaultSessionBookmark } from '../session-actions/ai-vault-session-bookmark-toggle'
+import { openAiVaultBookmarkNoteDialog } from '../session-actions/AiVaultBookmarkNoteDialog'
+import { SessionBookmarkNoteLine } from './SessionBookmarkNoteLine'
 
 export function VaultSessionRow({
   session,
@@ -125,6 +130,9 @@ export function VaultSessionRow({
     bookmarkSnapshot.status === 'ready'
       ? (): void => toggleAiVaultSessionBookmark(session)
       : undefined
+  const bookmarkNote = useAiVaultSessionBookmarkNote(session)
+  const editNote =
+    bookmarked && toggleBookmark ? (): void => openAiVaultBookmarkNoteDialog(session) : undefined
   const resumeLabel = isAntigravityReferenceSession(session)
     ? t('aiVault.continueInCli', 'Continue in CLI')
     : defaultResumeLabel
@@ -254,9 +262,12 @@ export function VaultSessionRow({
           onRequestDelete={requestDelete}
           bookmarked={bookmarked}
           onToggleBookmark={toggleBookmark}
+          hasNote={bookmarkNote !== undefined}
+          onEditNote={editNote}
           actionsHidden={Boolean(onPick)}
         />
       </div>
+      {bookmarked && bookmarkNote ? <SessionBookmarkNoteLine note={bookmarkNote} /> : null}
       {searchHit ? <AiVaultSearchEvidence hit={searchHit} /> : null}
       {!detailsExpanded && !searchHit ? (
         <div className="mt-0.5 min-w-0 line-clamp-2 text-[12px] leading-4 text-muted-foreground">
@@ -336,6 +347,8 @@ export function VaultSessionRow({
           onDelete={requestDelete}
           bookmarked={bookmarked}
           onToggleBookmark={toggleBookmark}
+          hasNote={bookmarkNote !== undefined}
+          onEditNote={editNote}
         />
       </ContextMenuContent>
     </ContextMenu>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  AI_VAULT_BOOKMARK_NOTE_MAX_LENGTH,
   AI_VAULT_BOOKMARKS_MAX_COUNT,
   aiVaultBookmarkScanScope,
   mutateAiVaultBookmarkState,
@@ -113,5 +114,53 @@ describe('ai vault bookmarks', () => {
       ).scopeOnly
     ).toBe(false)
     expect(aiVaultBookmarkScanScope([], 8)).toEqual({ scopePaths: [], scopeOnly: false })
+  })
+
+  it('sets and clears a note without moving the bookmark', () => {
+    let state = mutateAiVaultBookmarkState(undefined, add('a'), 1)
+    const note = (value: string | null) =>
+      ({ kind: 'note', agent: 'claude', sessionId: 'a', note: value }) as const
+    state = mutateAiVaultBookmarkState(state, note('ask Dana'), 5)
+    expect(state.bookmarks).toEqual([
+      { agent: 'claude', sessionId: 'a', cwd: '/repo', bookmarkedAt: 1, note: 'ask Dana' }
+    ])
+    state = mutateAiVaultBookmarkState(state, note(null), 6)
+    expect(state.bookmarks).toEqual([
+      { agent: 'claude', sessionId: 'a', cwd: '/repo', bookmarkedAt: 1 }
+    ])
+  })
+
+  it('never revives a removed bookmark through its note', () => {
+    const state = mutateAiVaultBookmarkState(
+      { bookmarks: [] },
+      { kind: 'note', agent: 'claude', sessionId: 'gone', note: 'late edit' }
+    )
+    expect(state.bookmarks).toEqual([])
+  })
+
+  it('keeps a note when the session is bookmarked again, and restores one an add carries', () => {
+    let state = mutateAiVaultBookmarkState(
+      undefined,
+      { kind: 'add', bookmark: { agent: 'claude', sessionId: 'a', cwd: '/repo', note: 'why' } },
+      1
+    )
+    state = mutateAiVaultBookmarkState(state, add('a', '/moved'), 2)
+    expect(state.bookmarks[0]).toMatchObject({ cwd: '/moved', note: 'why' })
+  })
+
+  it('drops a damaged note but keeps its bookmark', () => {
+    const state = normalizeAiVaultBookmarkState({
+      bookmarks: [
+        {
+          agent: 'claude',
+          sessionId: 'a',
+          cwd: null,
+          bookmarkedAt: 1,
+          note: 'x'.repeat(AI_VAULT_BOOKMARK_NOTE_MAX_LENGTH + 1)
+        },
+        { agent: 'claude', sessionId: 'b', cwd: null, bookmarkedAt: 2, note: 7 }
+      ]
+    })
+    expect(state.bookmarks.map((bookmark) => bookmark.note)).toEqual([undefined, undefined])
   })
 })

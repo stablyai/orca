@@ -5,24 +5,36 @@ export const AI_VAULT_BOOKMARKS_MAX_COUNT = 500
 export const AI_VAULT_BOOKMARK_AGENT_MAX_LENGTH = 64
 export const AI_VAULT_BOOKMARK_SESSION_ID_MAX_LENGTH = 512
 export const AI_VAULT_BOOKMARK_CWD_MAX_LENGTH = 4096
+export const AI_VAULT_BOOKMARK_NOTE_MAX_LENGTH = 500
 export const AI_VAULT_BOOKMARKS_UPDATE_REQUIRED = 'Update Orca on this host to bookmark sessions.'
+export const AI_VAULT_BOOKMARK_NOTES_UPDATE_REQUIRED =
+  'Update Orca on this host to add notes to bookmarks.'
 export const AI_VAULT_BOOKMARKS_LIMIT_REACHED = 'Bookmark limit reached.'
 
-/** The cwd lets a scan find the session again once it ages out of the recent list. */
+/**
+ * The cwd lets a scan find the session again once it ages out of the recent list. `note` is the
+ * user's own reminder of why they kept it; absent when there is none.
+ */
 export type AiVaultBookmark = {
   agent: string
   sessionId: string
   cwd: string | null
   bookmarkedAt: number
+  note?: string
 }
 
 export type AiVaultBookmarkState = { bookmarks: AiVaultBookmark[] }
 
 export type AiVaultBookmarkRef = { agent: string; sessionId: string }
 
+/**
+ * `add` without a note keeps an existing bookmark's note; Undo passes the removed note back.
+ * `note` with `null` clears it, and changes nothing once the bookmark is gone.
+ */
 export type AiVaultBookmarkMutation =
-  | { kind: 'add'; bookmark: AiVaultBookmarkRef & { cwd: string | null } }
+  | { kind: 'add'; bookmark: AiVaultBookmarkRef & { cwd: string | null; note?: string } }
   | ({ kind: 'remove' } & AiVaultBookmarkRef)
+  | ({ kind: 'note'; note: string | null } & AiVaultBookmarkRef)
 
 /**
  * Agent and provider session id, without the host: a row's host id is relative to the client
@@ -54,8 +66,15 @@ export function normalizeAiVaultBookmarkState(value: unknown): AiVaultBookmarkSt
       agent: rawAgent,
       sessionId: rawSessionId,
       cwd,
-      bookmarkedAt
-    }: { agent?: unknown; sessionId?: unknown; cwd?: unknown; bookmarkedAt?: unknown } = entry
+      bookmarkedAt,
+      note
+    }: {
+      agent?: unknown
+      sessionId?: unknown
+      cwd?: unknown
+      bookmarkedAt?: unknown
+      note?: unknown
+    } = entry
     const agent = boundedText(rawAgent, AI_VAULT_BOOKMARK_AGENT_MAX_LENGTH)
     const sessionId = boundedText(rawSessionId, AI_VAULT_BOOKMARK_SESSION_ID_MAX_LENGTH)
     if (
@@ -71,11 +90,13 @@ export function normalizeAiVaultBookmarkState(value: unknown): AiVaultBookmarkSt
       continue
     }
     seen.add(key)
+    const keptNote = boundedText(note, AI_VAULT_BOOKMARK_NOTE_MAX_LENGTH)
     bookmarks.push({
       agent,
       sessionId,
       cwd: boundedText(cwd, AI_VAULT_BOOKMARK_CWD_MAX_LENGTH),
-      bookmarkedAt
+      bookmarkedAt,
+      ...(keptNote ? { note: keptNote } : {})
     })
   }
   bookmarks.sort((a, b) => a.bookmarkedAt - b.bookmarkedAt)
@@ -98,13 +119,33 @@ export function mutateAiVaultBookmarkState(
     return { bookmarks: rest }
   }
   const existing = bookmarks.find((bookmark) => aiVaultBookmarkKey(bookmark) === key)
+  if (mutation.kind === 'note') {
+    // A note never revives a bookmark another client removed meanwhile.
+    if (!existing) {
+      return { bookmarks }
+    }
+    const { note: _dropped, ...withoutNote } = existing
+    return normalizeAiVaultBookmarkState({
+      bookmarks: [...rest, mutation.note ? { ...withoutNote, note: mutation.note } : withoutNote]
+    })
+  }
   if (!existing && bookmarks.length >= AI_VAULT_BOOKMARKS_MAX_COUNT) {
     throw new Error(AI_VAULT_BOOKMARKS_LIMIT_REACHED)
   }
   const { agent, sessionId, cwd } = mutation.bookmark
+  const note = mutation.bookmark.note ?? existing?.note
   return normalizeAiVaultBookmarkState({
-    // Re-adding an existing bookmark keeps its date.
-    bookmarks: [...rest, { agent, sessionId, cwd, bookmarkedAt: existing?.bookmarkedAt ?? now }]
+    // Re-adding an existing bookmark keeps its date and, unless a note is given, its note.
+    bookmarks: [
+      ...rest,
+      {
+        agent,
+        sessionId,
+        cwd,
+        bookmarkedAt: existing?.bookmarkedAt ?? now,
+        ...(note ? { note } : {})
+      }
+    ]
   })
 }
 

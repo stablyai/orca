@@ -105,9 +105,31 @@ export function isAiVaultSessionBookmarked(session: AiVaultSession): boolean {
   return store().getSnapshot().keys.has(aiVaultBookmarkKey(session))
 }
 
+/** `note` on an add puts a removed bookmark's note back, as Undo does. */
 export function setAiVaultSessionBookmarked(
-  session: AiVaultSession,
+  session: AiVaultSession & { note?: string },
   bookmarked: boolean
 ): Promise<void> {
   return store().setBookmarked(session, bookmarked)
+}
+
+function noteIn(snapshot: AiVaultBookmarkSnapshot, session: AiVaultSession): string | undefined {
+  const key = aiVaultBookmarkKey(session)
+  return snapshot.bookmarks.find((bookmark) => aiVaultBookmarkKey(bookmark) === key)?.note
+}
+
+export function useAiVaultSessionBookmarkNote(session: AiVaultSession): string | undefined {
+  return noteIn(useAiVaultSessionBookmarks(), session)
+}
+
+export function readAiVaultSessionBookmarkNote(session: AiVaultSession): string | undefined {
+  return noteIn(store().getSnapshot(), session)
+}
+
+/** An empty note clears it. */
+export function setAiVaultSessionBookmarkNote(
+  session: AiVaultSession,
+  note: string
+): Promise<void> {
+  return store().setNote(session, note)
 }

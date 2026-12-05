@@ -8,6 +8,7 @@ import {
   MessageSquarePlus,
   PanelTopOpen,
   Play,
+  StickyNote,
   Trash2
 } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
@@ -40,7 +41,9 @@ export function SessionActionMenuItems({
   deleteBlockedReason,
   onDelete,
   bookmarked = false,
-  onToggleBookmark
+  onToggleBookmark,
+  hasNote = false,
+  onEditNote
 }: {
   menuKind?: 'dropdown' | 'context'
   resumeDisabled: boolean
@@ -68,6 +71,9 @@ export function SessionActionMenuItems({
   onDelete?: () => void
   bookmarked?: boolean
   onToggleBookmark?: () => void
+  hasNote?: boolean
+  /** Offered on bookmarked rows only: the note belongs to the bookmark. */
+  onEditNote?: () => void
 }) {
   const t = useTranslate()
   const Item = menuKind === 'context' ? ContextMenuItem : DropdownMenuItem
@@ -141,6 +147,14 @@ export function SessionActionMenuItems({
           {bookmarked
             ? t('aiVault.bookmarks.remove', 'Remove Bookmark')
             : t('aiVault.bookmarks.add', 'Add Bookmark')}
+        </Item>
+      ) : null}
+      {onEditNote ? (
+        <Item onSelect={onEditNote}>
+          <StickyNote className="size-3.5" />
+          {hasNote
+            ? t('aiVault.bookmarks.editNote', 'Edit Note…')
+            : t('aiVault.bookmarks.addNote', 'Add Note…')}
         </Item>
       ) : null}
       {onContinueInNewSession ? (

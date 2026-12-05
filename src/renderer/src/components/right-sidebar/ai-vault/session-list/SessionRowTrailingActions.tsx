@@ -56,6 +56,8 @@ export function SessionRowTrailingActions({
   onRequestDelete,
   bookmarked,
   onToggleBookmark,
+  hasNote,
+  onEditNote,
   actionsHidden = false
 }: {
   session: AiVaultSession
@@ -86,6 +88,8 @@ export function SessionRowTrailingActions({
   onRequestDelete?: () => void
   bookmarked: boolean
   onToggleBookmark?: () => void
+  hasNote?: boolean
+  onEditNote?: () => void
   /** Only the details toggle shows. */
   actionsHidden?: boolean
 }) {
@@ -300,6 +304,8 @@ export function SessionRowTrailingActions({
               onDelete={onRequestDelete}
               bookmarked={bookmarked}
               onToggleBookmark={onToggleBookmark}
+              hasNote={hasNote}
+              onEditNote={onEditNote}
             />
           </DropdownMenuContent>
         </DropdownMenu>

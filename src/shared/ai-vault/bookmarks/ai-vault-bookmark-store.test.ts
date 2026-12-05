@@ -340,4 +340,36 @@ describe('ai vault session bookmark store', () => {
     expect(store.getSnapshot().keys.has(key)).toBe(false)
     expect(store.getSnapshot().bookmarks).toHaveLength(AI_VAULT_BOOKMARKS_MAX_COUNT)
   })
+
+  it('shows a note at once and keeps it once the host saves it', async () => {
+    const host = fakeHost({
+      initial: { bookmarks: [{ ...session, bookmarkedAt: 1 }] }
+    })
+    const store = await readyStore(host.backend)
+    const noting = store.setNote(session, '  ask Dana  ')
+    expect(store.getSnapshot().bookmarks[0].note).toBe('ask Dana')
+    host.writes[0].settle(true)
+    await noting
+    await store.refresh()
+    expect(store.getSnapshot().bookmarks[0].note).toBe('ask Dana')
+  })
+
+  it('puts the previous note back when the host refuses a new one, keeping the bookmark', async () => {
+    const host = fakeHost({
+      initial: { bookmarks: [{ ...session, bookmarkedAt: 1, note: 'before' }] }
+    })
+    const store = await readyStore(host.backend)
+    const noting = store.setNote(session, 'after')
+    host.writes[0].settle(false)
+    await expect(noting).rejects.toThrow('offline')
+    expect(store.getSnapshot().status).toBe('ready')
+    expect(store.getSnapshot().bookmarks[0].note).toBe('before')
+  })
+
+  it('sends nothing for a note on a session that is not bookmarked', async () => {
+    const host = fakeHost()
+    const store = await readyStore(host.backend)
+    await store.setNote(session, 'orphan')
+    expect(host.writes).toHaveLength(0)
+  })
 })

@@ -7,6 +7,7 @@ import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts
 import {
   aiVaultSessionBookmarkHost,
   isAiVaultSessionBookmarked,
+  readAiVaultSessionBookmarkNote,
   setAiVaultSessionBookmarked
 } from '../scope/ai-vault-session-bookmarks'
 
@@ -24,11 +25,15 @@ function bookmarkFailedMessage(error: unknown, bookmarked: boolean): string {
 }
 
 /** Resolves once the host has the change; a refused change is reported here and resolves false. */
-async function saveBookmark(session: AiVaultSession, bookmarked: boolean): Promise<boolean> {
+async function saveBookmark(
+  session: AiVaultSession,
+  bookmarked: boolean,
+  note?: string
+): Promise<boolean> {
   try {
     // A group room's row shows the group's home, but the scan finds the session in its own folder.
     await setAiVaultSessionBookmarked(
-      { ...session, cwd: botGroupRoomRowSourceCwd(session) },
+      { ...session, cwd: botGroupRoomRowSourceCwd(session), note },
       bookmarked
     )
     return true
@@ -56,6 +61,7 @@ export function toggleAiVaultSessionBookmark(
     return
   }
   const removedFrom = aiVaultSessionBookmarkHost()
+  const removedNote = readAiVaultSessionBookmarkNote(session)
   void saveBookmark(session, false).then((removed) => {
     if (!removed || aiVaultSessionBookmarkHost() !== removedFrom) {
       return
@@ -66,7 +72,7 @@ export function toggleAiVaultSessionBookmark(
         label: translate('aiVault.bookmarks.undo', 'Undo'),
         onClick: () => {
           if (aiVaultSessionBookmarkHost() === removedFrom) {
-            void saveBookmark(session, true)
+            void saveBookmark(session, true, removedNote)
           }
         }
       }

@@ -10,6 +10,7 @@ import {
   type AiVaultBookmarkState
 } from '../../../../../../shared/ai-vault/bookmarks/ai-vault-bookmarks'
 import { resetAiVaultSessionBookmarksForTests } from '../scope/ai-vault-session-bookmarks'
+import { openAiVaultBookmarkNoteDialog } from '../session-actions/AiVaultBookmarkNoteDialog'
 import { ConfirmationDialogProvider } from '../../../dismiss/confirmation/confirmation-dialog'
 import { Toaster } from '../../../ui/sonner'
 
@@ -66,6 +67,9 @@ const SEEDS: SeedSession[] = [
 ]
 
 const BOOKMARKED = new Set(['checkout-retry', 'search-index', 'tax-rules'])
+const NOTES: Record<string, string> = {
+  'checkout-retry': 'Ask Dana before shipping: backoff caps at 8 s'
+}
 const NOW = Date.UTC(2026, 11, 4, 12, 0)
 
 function seedSession(seed: SeedSession): AiVaultSession {
@@ -119,7 +123,8 @@ function seedHistory(bookmarked: ReadonlySet<string> | Error): () => void {
           agent: session.agent,
           sessionId: session.sessionId,
           cwd: session.cwd,
-          bookmarkedAt: NOW - index
+          bookmarkedAt: NOW - index,
+          ...(NOTES[session.sessionId] ? { note: NOTES[session.sessionId] } : {})
         }))
     }
     window.api.ui.getAiVaultBookmarks = async () => state
@@ -217,6 +222,32 @@ export const rowMenu = defineFixture({
       .querySelector<HTMLElement>('[data-testid="ai-vault-session-more-actions"]')
       ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
     await settle(200)
+  }
+})
+
+/** A bookmarked row with a note: the note sits under the title, and the menu edits it. */
+export const noteRowMenu = defineFixture({
+  width: 380,
+  setup: seedHistory(BOOKMARKED),
+  render: panel,
+  interact: async (frame) => {
+    await pickScope('Bookmarks')(frame)
+    frame
+      .querySelector<HTMLElement>('[data-testid="ai-vault-session-more-actions"]')
+      ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    await settle(200)
+  }
+})
+
+/** Editing a note: the dialog starts from the note the host keeps. */
+export const editNote = defineFixture({
+  width: 380,
+  setup: seedHistory(BOOKMARKED),
+  render: panel,
+  interact: async (frame) => {
+    await pickScope('Bookmarks')(frame)
+    openAiVaultBookmarkNoteDialog(seedSession(SEEDS[0]))
+    await settle(300)
   }
 })
 
