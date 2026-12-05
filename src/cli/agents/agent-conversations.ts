@@ -16,6 +16,7 @@ import {
   type WithAnnotatedHostScope
 } from '../hosts/omitted-host-scope-selectors'
 import {
+  AGENT_CONVERSATION_REFUSAL_CODES,
   AGENT_READ_MAX_LIMIT,
   type AgentConversationRow,
   type AgentListResult,
@@ -89,7 +90,23 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const activePlace = shown.result.places[0]
-    const sessionId = chatSessionIdFromShow(shown.result)
+    const { currentChatSessionId } = shown.result
+    const sessionId =
+      currentChatSessionId === undefined
+        ? chatSessionIdFromPlace(activePlace)
+        : currentChatSessionId
+    if (!sessionId) {
+      if (currentChatSessionId === undefined) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          "This Orca host needs an open tab to locate this chat's current session. Open the chat or update Orca on that host."
+        )
+      }
+      throw new RuntimeClientError(
+        AGENT_CONVERSATION_REFUSAL_CODES.unavailable,
+        "Orca can't verify this chat's current session on this host."
+      )
+    }
     const optionsResponse = await callAgentMethod<AgentSessionOptionsResult>(
       client,
       'agentSession.options',
@@ -139,12 +156,10 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
   }
 }
 
-function chatSessionIdFromShow(shown: AgentShowResult): string {
-  const activePlace = shown.places[0]
-  const tabId = activePlace
-    ? (parsePaneKey(activePlace.paneKey)?.tabId ?? activePlace.paneKey)
+function chatSessionIdFromPlace(place: AgentConversationRow | undefined): string | null {
+  return place
+    ? structuredAgentSessionIdFromTabId(parsePaneKey(place.paneKey)?.tabId ?? place.paneKey)
     : null
-  return (tabId ? structuredAgentSessionIdFromTabId(tabId) : null) ?? shown.orcaSessionId
 }
 
 function resolveAgentId(id: string): string {
