@@ -179,7 +179,11 @@ export function NativeChatAttachmentPreviewHeader({
             open={menuOpen}
             onOpenChange={(open) => {
               if (open) {
-                setMenuActions(menu.getActions())
+                const actions = menu.getActions()
+                if (actions.length === 0) {
+                  return
+                }
+                setMenuActions(actions)
                 setMoreTooltipOpen(false)
               }
               setMenuOpen(open)

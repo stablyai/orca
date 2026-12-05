@@ -120,8 +120,10 @@ function AttachmentButton({
   }
   const stored = isChatAttachmentStorePath(path)
   const openPreview = stored
-    ? opener?.canOpen(path)
-      ? () => opener.open(path)
+    ? opener
+      ? opener.canOpen(path)
+        ? () => opener.open(path)
+        : null
       : () => setOpen(true)
     : null
   const openFile = !stored
@@ -131,8 +133,12 @@ function AttachmentButton({
         ? () => openAsChatFile(fileOpen, path)
         : null
     : null
-  const canOpen = Boolean(openPreview || openFile || isChatAttachmentHtmlPage(path, onLinkClick))
-  const previewLabel = t('components.native-chat.attachment.preview', 'Preview attachment')
+  const isHtmlPage = isChatAttachmentHtmlPage(path, onLinkClick)
+  const canOpen = Boolean(openPreview || openFile || isHtmlPage || (stored && onLinkClick))
+  const actionLabel =
+    openPreview && !isHtmlPage
+      ? t('components.native-chat.attachment.preview', 'Preview attachment')
+      : t('auto.components.terminal.pane.TerminalLinkActionPopover.openFile', 'Open file')
   return (
     <>
       <NativeChatFileCard
@@ -144,9 +150,9 @@ function AttachmentButton({
         action={
           canOpen
             ? {
-                label: previewLabel,
+                label: actionLabel,
                 // The full name, which the card may truncate, alongside what a click does.
-                tooltip: `${previewLabel}: ${name}`,
+                tooltip: `${actionLabel}: ${name}`,
                 onOpen: (event) => {
                   if (!visible) {
                     return

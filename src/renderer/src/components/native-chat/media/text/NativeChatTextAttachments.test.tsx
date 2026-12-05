@@ -16,7 +16,6 @@ import {
   useNativeChatExplicitFileOpener,
   useNativeChatFileLinkClick
 } from '../../links/actions/use-native-chat-file-link-click'
-import { handleChatAttachmentClick } from './native-chat-attachment-click'
 import {
   NativeChatAttachmentOpener,
   NativeChatTextAttachments,
@@ -26,16 +25,27 @@ import {
 const STORE = '/Users/u/Library/Application Support/orca/agent-session-attachments'
 const stored = (name: string): string => `${STORE}/0b0f1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d/${name}`
 const WORKTREE_ID = 'repo::/repo'
-const LINK_CONTEXT: NativeChatFileLinkContext = {
-  worktreeId: WORKTREE_ID,
-  worktreePath: '/repo',
-  runtimeEnvironmentId: null
+const WORKTREE: Worktree = {
+  id: WORKTREE_ID,
+  repoId: 'repo',
+  path: '/repo',
+  head: 'abc',
+  branch: 'refs/heads/main',
+  isBare: false,
+  isMainWorktree: true,
+  displayName: 'main',
+  comment: '',
+  linkedIssue: null,
+  linkedPR: null,
+  linkedLinearIssue: null,
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 0
 }
 
-function seedLocalWorkspace(
-  terminalLinkClickBehavior: TerminalLinkClickBehavior,
-  openLinksInApp = true
-) {
+function seedStore(behavior: TerminalLinkClickBehavior, openLinksInApp = true) {
   const createBrowserTab = vi.fn<AppState['createBrowserTab']>((worktreeId, url, options) => ({
     id: 'browser-tab-1',
     worktreeId,
@@ -48,60 +58,50 @@ function seedLocalWorkspace(
     loadError: null,
     createdAt: 0
   }))
-  const worktree: Worktree = {
-    id: WORKTREE_ID,
-    repoId: 'repo',
-    path: '/repo',
-    head: 'abc',
-    branch: 'refs/heads/main',
-    isBare: false,
-    isMainWorktree: true,
-    displayName: 'main',
-    comment: '',
-    linkedIssue: null,
-    linkedPR: null,
-    linkedLinearIssue: null,
-    isArchived: false,
-    isUnread: false,
-    isPinned: false,
-    sortOrder: 0,
-    lastActivityAt: 0
-  }
+  const openFileForLink = vi.fn<AppState['openFileForLink']>((file) => ({
+    fileId: file.filePath,
+    viewStateId: 'view-1',
+    groupId: 'group-1'
+  }))
   useAppStore.setState({
     activeWorktreeId: WORKTREE_ID,
     repos: [{ id: 'repo', path: '/repo', displayName: 'repo', badgeColor: '#888', addedAt: 0 }],
-    worktreesByRepo: { repo: [worktree] },
-    settings: { ...getDefaultSettings('/repo'), terminalLinkClickBehavior, openLinksInApp },
-    getKnownWorktreeById: (id: string) => (id === WORKTREE_ID ? worktree : undefined),
-    createBrowserTab
+    worktreesByRepo: { repo: [WORKTREE] },
+    settings: {
+      ...getDefaultSettings('/repo'),
+      terminalLinkClickBehavior: behavior,
+      openLinksInApp
+    },
+    getKnownWorktreeById: (id: string) => (id === WORKTREE_ID ? WORKTREE : undefined),
+    createBrowserTab,
+    openFileForLink
   })
-  return { createBrowserTab }
+  return { createBrowserTab, openFileForLink }
 }
 
 function RealChatHost({
-  paths,
+  path,
   opener,
   onPopoverRequest,
-  withLinks = true,
-  renderItems = false
+  linkContext,
+  surface = 'card'
 }: {
-  paths: string[]
+  path: string
   opener: NativeChatAttachmentOpen
   onPopoverRequest: (request: LinkActionRequest) => void
-  withLinks?: boolean
-  renderItems?: boolean
+  linkContext: NativeChatFileLinkContext | null
+  surface?: 'card' | 'item'
 }) {
-  const onLinkClick = useNativeChatFileLinkClick(withLinks ? LINK_CONTEXT : null, onPopoverRequest)
-  const openFile = useNativeChatExplicitFileOpener(withLinks ? LINK_CONTEXT : null)
+  const onLinkClick = useNativeChatFileLinkClick(linkContext, onPopoverRequest)
+  const openFile = useNativeChatExplicitFileOpener(linkContext)
   const links = useMemo(() => ({ onLinkClick, openFile }), [onLinkClick, openFile])
-  const content = paths.map((path) => `@"${path}"`).join(' ')
   return (
     <NativeChatAttachmentOpener.Provider value={opener}>
       <NativeChatLinkProviders links={links}>
-        {renderItems ? (
-          <BotItemCommentFiles paths={paths} />
+        {surface === 'item' ? (
+          <BotItemCommentFiles paths={[path]} />
         ) : (
-          <NativeChatTextAttachments content={content} structured renderText={() => null} />
+          <NativeChatTextAttachments content={`@"${path}"`} structured renderText={() => null} />
         )}
       </NativeChatLinkProviders>
     </NativeChatAttachmentOpener.Provider>
@@ -118,139 +118,148 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-describe('chat attachment click routing with real link handler and settings', () => {
-  it('opens the destination popover for a stored HTML card under default "actions" setting, and preview for .txt', () => {
-    seedLocalWorkspace('actions', true)
-    const opener: NativeChatAttachmentOpen = { canOpen: () => true, open: vi.fn() }
+type Case = [
+  name: string,
+  path: string,
+  opts: {
+    surface?: 'card' | 'item'
+    behavior: TerminalLinkClickBehavior
+    openLinksInApp?: boolean
+    canPreview?: boolean
+    withLinks?: boolean
+    remote?: boolean
+    metaKey?: boolean
+    outcome: 'popover' | 'browser' | 'editor' | 'preview'
+    popover?: [string, string | undefined]
+    tooltipPrefix?: string
+  }
+]
+
+describe('shared chat attachment click rule', () => {
+  it.each<Case>([
+    [
+      'stored HTML card under "actions" opens destination popover with Open file label',
+      stored('compare.html'),
+      {
+        behavior: 'actions',
+        outcome: 'popover',
+        popover: ['Orca Browser', 'System Browser'],
+        tooltipPrefix: 'Open file:'
+      }
+    ],
+    [
+      'stored HTML card under "open" opens Orca Browser directly',
+      stored('compare.html'),
+      { behavior: 'open', outcome: 'browser' }
+    ],
+    [
+      'stored HTML card under "none" falls back to preview',
+      stored('compare.html'),
+      { behavior: 'none', outcome: 'preview' }
+    ],
+    [
+      'stored HTML item under "none" falls back to preview',
+      stored('compare.html'),
+      { surface: 'item', behavior: 'none', outcome: 'preview' }
+    ],
+    [
+      'stored HTML card without a link handler falls back to preview',
+      stored('compare.html'),
+      { behavior: 'actions', withLinks: false, outcome: 'preview' }
+    ],
+    [
+      'non-store HTML card keeps direct Orca Browser open under "none"',
+      '/repo/report.html',
+      { behavior: 'none', openLinksInApp: false, canPreview: false, outcome: 'browser' }
+    ],
+    [
+      'stored non-HTML card opens preview on plain click',
+      stored('notes.txt'),
+      { behavior: 'actions', outcome: 'preview', tooltipPrefix: 'Preview attachment:' }
+    ],
+    [
+      'stored non-HTML card routes modified click to link handler',
+      stored('notes.txt'),
+      { behavior: 'actions', metaKey: true, outcome: 'editor' }
+    ],
+    [
+      'stored non-HTML item with no preview routes to link handler',
+      stored('notes.txt'),
+      {
+        surface: 'item',
+        behavior: 'actions',
+        canPreview: false,
+        outcome: 'popover',
+        popover: ['Open file', 'Open with default app']
+      }
+    ],
+    [
+      'remote stored HTML card routes to remote link handler actions',
+      stored('remote.html'),
+      {
+        behavior: 'actions',
+        remote: true,
+        outcome: 'popover',
+        popover: ['Open file', 'Download & open with default app']
+      }
+    ]
+  ])('%s', async (_name, path, opts) => {
+    const { createBrowserTab, openFileForLink } = seedStore(
+      opts.behavior,
+      opts.openLinksInApp ?? true
+    )
+    const opener: NativeChatAttachmentOpen = {
+      canOpen: () => opts.canPreview ?? true,
+      open: vi.fn()
+    }
     const onPopoverRequest = vi.fn<(request: LinkActionRequest) => void>()
+    const linkContext: NativeChatFileLinkContext | null =
+      opts.withLinks === false
+        ? null
+        : {
+            worktreeId: WORKTREE_ID,
+            worktreePath: '/repo',
+            runtimeEnvironmentId: opts.remote ? 'env-1' : null
+          }
 
     render(
       <RealChatHost
-        paths={[stored('compare.html'), stored('notes.txt')]}
+        path={path}
         opener={opener}
         onPopoverRequest={onPopoverRequest}
+        linkContext={linkContext}
+        surface={opts.surface}
       />
     )
 
-    fireEvent.click(screen.getByText('compare.html'))
-    expect(opener.open).not.toHaveBeenCalled()
-    expect(onPopoverRequest).toHaveBeenCalledTimes(1)
-    expect(onPopoverRequest.mock.calls[0][0].primary.label).toBe('Orca Browser')
-    expect(onPopoverRequest.mock.calls[0][0].alternate?.label).toBe('System Browser')
+    const label = path.split('/').pop()!
+    const target = screen.getByText(label)
+    if (opts.tooltipPrefix) {
+      expect(target.closest('button')?.getAttribute('title')).toMatch(
+        new RegExp(`^${opts.tooltipPrefix}`)
+      )
+    }
 
-    fireEvent.click(screen.getByText('notes.txt'))
-    expect(opener.open).toHaveBeenCalledWith(stored('notes.txt'))
-  })
+    fireEvent.click(target, opts.metaKey ? { metaKey: true } : undefined)
 
-  it('opens a stored HTML card directly in Orca Browser under "open" setting', async () => {
-    const { createBrowserTab } = seedLocalWorkspace('open', true)
-    const opener: NativeChatAttachmentOpen = { canOpen: () => true, open: vi.fn() }
-    const onPopoverRequest = vi.fn<(request: LinkActionRequest) => void>()
-
-    render(
-      <RealChatHost
-        paths={[stored('compare.html')]}
-        opener={opener}
-        onPopoverRequest={onPopoverRequest}
-      />
-    )
-
-    fireEvent.click(screen.getByText('compare.html'))
-    expect(opener.open).not.toHaveBeenCalled()
-    expect(onPopoverRequest).not.toHaveBeenCalled()
-    await waitFor(() => expect(createBrowserTab).toHaveBeenCalledTimes(1))
-    expect(createBrowserTab.mock.calls[0][1]).toContain('compare.html')
-  })
-
-  it('falls back to opening the preview for stored HTML when terminalLinkClickBehavior is "none" (cards and items)', () => {
-    seedLocalWorkspace('none', true)
-    const cardOpener: NativeChatAttachmentOpen = { canOpen: () => true, open: vi.fn() }
-    const onPopoverRequest = vi.fn<(request: LinkActionRequest) => void>()
-
-    const { unmount } = render(
-      <RealChatHost
-        paths={[stored('compare.html')]}
-        opener={cardOpener}
-        onPopoverRequest={onPopoverRequest}
-      />
-    )
-    fireEvent.click(screen.getByText('compare.html'))
-    expect(cardOpener.open).toHaveBeenCalledWith(stored('compare.html'))
-    expect(onPopoverRequest).not.toHaveBeenCalled()
-    unmount()
-
-    const itemOpener: NativeChatAttachmentOpen = { canOpen: () => true, open: vi.fn() }
-    render(
-      <RealChatHost
-        paths={[stored('compare.html')]}
-        opener={itemOpener}
-        onPopoverRequest={onPopoverRequest}
-        renderItems
-      />
-    )
-    fireEvent.click(screen.getByText('compare.html'))
-    expect(itemOpener.open).toHaveBeenCalledWith(stored('compare.html'))
-    expect(onPopoverRequest).not.toHaveBeenCalled()
-  })
-
-  it('keeps direct Orca Browser open for HTML files outside the attachment store regardless of link-click setting', async () => {
-    const { createBrowserTab } = seedLocalWorkspace('none', false)
-    const opener: NativeChatAttachmentOpen = { canOpen: () => false, open: vi.fn() }
-    const onPopoverRequest = vi.fn<(request: LinkActionRequest) => void>()
-
-    render(
-      <RealChatHost
-        paths={['/repo/report.html']}
-        opener={opener}
-        onPopoverRequest={onPopoverRequest}
-      />
-    )
-
-    fireEvent.click(screen.getByText('report.html'))
-    expect(opener.open).not.toHaveBeenCalled()
-    expect(onPopoverRequest).not.toHaveBeenCalled()
-    await waitFor(() => expect(createBrowserTab).toHaveBeenCalledTimes(1))
-    expect(createBrowserTab.mock.calls[0][1]).toContain('report.html')
-  })
-
-  it('falls back to preview for stored HTML when no link handler exists', () => {
-    seedLocalWorkspace('actions', true)
-    const opener: NativeChatAttachmentOpen = { canOpen: () => true, open: vi.fn() }
-
-    render(
-      <RealChatHost
-        paths={[stored('compare.html')]}
-        opener={opener}
-        onPopoverRequest={vi.fn()}
-        withLinks={false}
-      />
-    )
-
-    fireEvent.click(screen.getByText('compare.html'))
-    expect(opener.open).toHaveBeenCalledWith(stored('compare.html'))
-  })
-
-  it('keeps modified clicks on non-HTML composer pills opening the preview', () => {
-    seedLocalWorkspace('actions', true)
-    const openPreview = vi.fn()
-    const onLinkClick = vi.fn()
-    render(
-      <button
-        type="button"
-        onClick={(event) =>
-          handleChatAttachmentClick(event, {
-            path: stored('notes.txt'),
-            onLinkClick,
-            openPreview,
-            routeModifiedNonHtmlToLinkHandler: false
-          })
-        }
-      >
-        notes.txt
-      </button>
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'notes.txt' }), { metaKey: true })
-    expect(openPreview).toHaveBeenCalledTimes(1)
-    expect(onLinkClick).not.toHaveBeenCalled()
+    if (opts.outcome === 'preview') {
+      expect(opener.open).toHaveBeenCalledWith(path)
+      expect(onPopoverRequest).not.toHaveBeenCalled()
+    } else if (opts.outcome === 'popover') {
+      expect(opener.open).not.toHaveBeenCalled()
+      expect(onPopoverRequest).toHaveBeenCalledTimes(1)
+      expect([
+        onPopoverRequest.mock.calls[0][0].primary.label,
+        onPopoverRequest.mock.calls[0][0].alternate?.label
+      ]).toEqual(opts.popover)
+    } else if (opts.outcome === 'editor') {
+      expect(opener.open).not.toHaveBeenCalled()
+      await waitFor(() => expect(openFileForLink).toHaveBeenCalledTimes(1))
+    } else {
+      expect(opener.open).not.toHaveBeenCalled()
+      expect(onPopoverRequest).not.toHaveBeenCalled()
+      await waitFor(() => expect(createBrowserTab).toHaveBeenCalledTimes(1))
+      expect(createBrowserTab.mock.calls[0][1]).toContain(label)
+    }
   })
 })

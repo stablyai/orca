@@ -1,22 +1,21 @@
 import { useCallback, useContext, useMemo } from 'react'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-html-file-destinations'
 import { openDetectedFilePath } from '@/components/terminal-pane/links/files/terminal-file-open-routing'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import {
-  httpLinkActionDestinationsFor,
-  type HttpLinkDestination
-} from '@/lib/browser/navigation/http-link-destinations'
+  getTerminalFileContext,
+  shouldOpenTerminalFileWithSystemDefault
+} from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { useAppStore } from '@/store/index'
 import { isAbsoluteChatPath } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { resolveNativeChatFileLink } from '../../links/actions/native-chat-file-link'
+import {
+  resolveNativeChatFileLink,
+  type NativeChatResolvedFileLink
+} from '../../links/actions/native-chat-file-link'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
-import { resolveNativeChatHttpLinkSourceOwner } from '../../links/actions/native-chat-http-link-source-owner'
 import { useNativeChatFileOpen } from '../../links/actions/native-chat-link-click-context'
 import {
   nativeChatFileOpenDeps,
@@ -40,40 +39,47 @@ export type NativeChatAttachmentPreviewMenu = {
 
 function buildPreviewMenuActions({
   path,
+  href,
+  target,
   fileLinkContext,
   canEditInApp,
   t,
   onOpened
 }: {
   path: string
+  href: string
+  target: NativeChatResolvedFileLink
   fileLinkContext: NativeChatFileLinkContext
   canEditInApp: boolean
   t: Translate
   onOpened: () => void
 }): NativeChatAttachmentPreviewMenuAction[] {
-  const href = createNativeChatFileHref(path, 'literal')
   const linkActions = nativeChatLinkActions(href, fileLinkContext, t)
   if (!linkActions) {
     return []
   }
 
   const actions: NativeChatAttachmentPreviewMenuAction[] = []
-  const orcaLabel = t(
-    'components.native-chat.textAttachmentPreview.openInOrcaBrowser',
-    'Open in Orca browser'
-  )
-  const systemLabel = t(
-    'components.native-chat.textAttachmentPreview.openInSystemBrowser',
-    'Open in system browser'
-  )
   const editorLabel = t(
     'components.native-chat.textAttachmentPreview.openInEditor',
     'Open in editor'
   )
 
   if (isHtmlFilePath(path)) {
-    // Local HTML builds primary/alternate via buildHttpLinkActions(localHtmlFileDestinations()).
-    if (linkActions.primary.external !== undefined) {
+    const fileContext = getTerminalFileContext(
+      fileLinkContext.worktreeId,
+      fileLinkContext.worktreePath,
+      fileLinkContext.runtimeEnvironmentId
+    )
+    if (shouldOpenTerminalFileWithSystemDefault(fileContext)) {
+      const orcaLabel = t(
+        'components.native-chat.textAttachmentPreview.openInOrcaBrowser',
+        'Open in Orca browser'
+      )
+      const systemLabel = t(
+        'components.native-chat.textAttachmentPreview.openInSystemBrowser',
+        'Open in system browser'
+      )
       for (const entry of [linkActions.primary, linkActions.alternate]) {
         if (!entry) {
           continue
@@ -88,64 +94,40 @@ function buildPreviewMenuActions({
         })
       }
     } else {
-      const state = useAppStore.getState()
-      const canOpenInOrca = canShowWorkspaceFileBrowserAction(
-        state,
-        fileLinkContext.worktreeId,
-        path
-      )
-      const canOpenInSystem = Boolean(linkActions.alternate) && !isWebClientLocation()
-      const sourceOwner = resolveNativeChatHttpLinkSourceOwner(state, fileLinkContext.worktreeId)
-      const destinations = httpLinkActionDestinationsFor(
-        state.settings,
-        sourceOwner,
-        canOpenInOrca,
-        undefined,
-        fileLinkContext.worktreeId
-      )
-      const ordered: HttpLinkDestination[] = [
-        destinations.primary,
-        ...(destinations.alternate ? [destinations.alternate] : [])
-      ]
-      for (const destination of ordered) {
-        if (destination === 'orca' && canOpenInOrca) {
-          actions.push({
-            id: 'orca-browser',
-            label: orcaLabel,
-            onSelect: () => {
-              void linkActions.primary.run()
-              onOpened()
-            }
-          })
-        } else if (destination === 'system' && canOpenInSystem && linkActions.alternate) {
-          const systemAction = linkActions.alternate
-          actions.push({
-            id: 'system-browser',
-            label: systemLabel,
-            onSelect: () => {
-              void systemAction.run()
-              onOpened()
-            }
-          })
+      // Remote HTML keeps nativeChatLinkActions' own labels and order as returned.
+      actions.push({
+        id: 'orca-browser',
+        label: linkActions.primary.label,
+        onSelect: () => {
+          void linkActions.primary.run()
+          onOpened()
         }
-      }
-    }
-
-    if (canEditInApp) {
-      const target = resolveNativeChatFileLink(href, fileLinkContext)
-      if (target) {
+      })
+      if (linkActions.alternate) {
+        const alternate = linkActions.alternate
         actions.push({
-          id: 'editor',
-          label: editorLabel,
+          id: 'system-browser',
+          label: alternate.label,
           onSelect: () => {
-            openDetectedFilePath(target.absolutePath, target.line, target.column, {
-              ...nativeChatFileOpenDeps(target, fileLinkContext),
-              explicitDestination: 'editor'
-            })
+            void alternate.run()
             onOpened()
           }
         })
       }
+    }
+
+    if (canEditInApp) {
+      actions.push({
+        id: 'editor',
+        label: editorLabel,
+        onSelect: () => {
+          openDetectedFilePath(target.absolutePath, target.line, target.column, {
+            ...nativeChatFileOpenDeps(target, fileLinkContext),
+            explicitDestination: 'editor'
+          })
+          onOpened()
+        }
+      })
     }
     return actions
   }
@@ -202,20 +184,32 @@ export function useNativeChatAttachmentPreviewActions({
           : null),
     [effectiveTarget, fileOpen, imageOwner, runtimeContext]
   )
+  const href = useMemo(() => createNativeChatFileHref(path, 'literal'), [path])
+  const resolvedTarget = useMemo(
+    () =>
+      !isUnsavedPaste && isAbsoluteChatPath(path) && fileLinkContext
+        ? resolveNativeChatFileLink(href, fileLinkContext)
+        : null,
+    [fileLinkContext, href, isUnsavedPaste, path]
+  )
 
   const hasMenu =
-    !isUnsavedPaste &&
-    isAbsoluteChatPath(path) &&
-    Boolean(fileLinkContext) &&
-    Boolean(effectiveTarget) &&
-    (canEditInApp || isHtmlFilePath(path))
+    Boolean(resolvedTarget) && Boolean(effectiveTarget) && (canEditInApp || isHtmlFilePath(path))
 
   const getActions = useCallback(
     () =>
-      hasMenu && fileLinkContext
-        ? buildPreviewMenuActions({ path, fileLinkContext, canEditInApp, t, onOpened })
+      hasMenu && fileLinkContext && resolvedTarget
+        ? buildPreviewMenuActions({
+            path,
+            href,
+            target: resolvedTarget,
+            fileLinkContext,
+            canEditInApp,
+            t,
+            onOpened
+          })
         : [],
-    [canEditInApp, fileLinkContext, hasMenu, onOpened, path, t]
+    [canEditInApp, fileLinkContext, hasMenu, href, onOpened, path, resolvedTarget, t]
   )
 
   return { hasMenu, getActions }

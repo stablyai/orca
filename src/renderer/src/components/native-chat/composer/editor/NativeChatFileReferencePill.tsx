@@ -36,10 +36,17 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
   const live = pasteId ? nativeChatPastedTextOperations.get(pasteId) : undefined
   const liveText = live?.scopeKey === scope ? live.text : undefined
   const stored = liveText !== undefined || isChatAttachmentStorePath(path)
-  // An unsaved paste opens from memory.
+  const openPreview =
+    open && stored && (liveText !== undefined || open.canOpen(path))
+      ? () => open.open(path, liveText)
+      : null
+  const openFile = open && !stored && open.canOpen(path) ? () => open.open(path) : null
+  // An unsaved paste opens from memory; stored files without a preview fall through to the link handler.
   const canOpen = Boolean(
-    (open && (liveText !== undefined || open.canOpen(path))) ||
-    isChatAttachmentHtmlPage(path, onLinkClick, liveText)
+    openPreview ||
+    openFile ||
+    isChatAttachmentHtmlPage(path, onLinkClick, liveText) ||
+    (liveText === undefined && isChatAttachmentStorePath(path) && onLinkClick)
   )
   const unsaved = state === 'unsaved'
   const pasted = unsaved || Boolean(pasteId) || isNativeChatPastedTextPath(path)
@@ -75,9 +82,8 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
               path,
               text: liveText,
               onLinkClick,
-              openPreview: open && stored ? () => open.open(path, liveText) : null,
-              openFile: open && !stored ? () => open.open(path) : null,
-              routeModifiedNonHtmlToLinkHandler: false
+              openPreview,
+              openFile
             })
           }
         >

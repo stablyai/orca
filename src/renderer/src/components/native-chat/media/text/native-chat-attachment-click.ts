@@ -16,8 +16,6 @@ export type ChatAttachmentClickTarget = {
   openPreview: (() => void) | null
   /** Explicit opener for non-stored file paths (chat cards and composer pills). */
   openFile?: (() => void) | null
-  /** False on composer pills so modified clicks on non-HTML pills keep opening the preview. */
-  routeModifiedNonHtmlToLinkHandler?: boolean
 }
 
 function linkHandlerHandlesEvent(
@@ -49,14 +47,7 @@ export function isChatAttachmentHtmlPage(
 /** Shared click rule for chat attachment cards, composer pills, and item comment files. */
 export function handleChatAttachmentClick(
   event: MouseEvent<HTMLElement>,
-  {
-    path,
-    text,
-    onLinkClick,
-    openPreview,
-    openFile,
-    routeModifiedNonHtmlToLinkHandler = true
-  }: ChatAttachmentClickTarget
+  { path, text, onLinkClick, openPreview, openFile }: ChatAttachmentClickTarget
 ): void {
   const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
   const stored = text !== undefined || isChatAttachmentStorePath(path)
@@ -69,7 +60,7 @@ export function handleChatAttachmentClick(
       openPreview?.()
       return
     }
-    if (routeModifiedNonHtmlToLinkHandler && modified && text === undefined && onLinkClick) {
+    if (text === undefined && onLinkClick && (modified || !openPreview)) {
       onLinkClick(event, createNativeChatFileHref(path, 'literal'))
       return
     }
