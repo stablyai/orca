@@ -14,7 +14,7 @@ export function getRepositoryChatReferenceLinksSearchEntry(
     title: t('components.RepositoryChatReferenceLinksSection.title', 'Link bare #numbers in chat'),
     description: t(
       'components.RepositoryChatReferenceLinksSection.description',
-      'In chat, #123 and PR #123 link to this project’s GitHub repository. Turn this off when agents here work across several repositories. owner/repo#123 always links.'
+      'In chat, #123 and PR #123 link to this project’s GitHub repository. Turn this off when agents here work across several repositories. On github.com, owner/repo#123 always links.'
     ),
     keywords: [
       ...keyword('components.RepositoryChatReferenceLinksSection.keywordIssue', 'issue link'),
