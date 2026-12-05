@@ -289,6 +289,27 @@ describe('NativeChatQuestionCard', () => {
     ])
   })
 
+  it('shows the Enter hint only once a step is answered, so Skip never advertises an inactive key', () => {
+    vi.useFakeTimers()
+    renderCard({
+      prompt: { questions: [question('One'), question('Two')] },
+      freeTextInputs: [{ multiline: true, submitOnEnter: true }]
+    })
+    // Unanswered single-select offering Skip: Enter on the card does not skip.
+    expect(getByRole(container, 'button', { name: 'Skip' }).textContent).not.toContain('↵')
+
+    // Picking advances to the open last step, which offers Skip and submit while it stays unanswered.
+    act(() => optionRows()[0]!.click())
+    act(() => vi.runAllTimers())
+    expect(getByRole(container, 'button', { name: 'Skip and submit' }).textContent).not.toContain(
+      '↵'
+    )
+
+    act(() => optionRows()[0]!.click())
+    act(() => vi.runAllTimers())
+    expect(getByRole(container, 'button', { name: 'Submit' }).textContent).toContain('↵')
+  })
+
   it('sends Submit to the open step instead of skipping it when the caller needs every answer', () => {
     vi.useFakeTimers()
     const onAnswer = vi.fn()

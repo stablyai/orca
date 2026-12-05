@@ -17,7 +17,7 @@ export function NativeChatQuestionConfirmButton({
 }: {
   label: string
   answered: boolean
-  /** Only where Enter confirms: it adds a line in a plain multiline answer, and toggles a multi-select row. */
+  /** Only where an answered step confirms on Enter: it adds a line in a plain multiline answer, and toggles a multi-select row. */
   enterHint: boolean
   disabled: boolean
   onConfirm: () => void
