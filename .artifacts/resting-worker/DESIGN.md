@@ -1,4 +1,7 @@
-# Resting workers, then stop agents held by stuck Dispatches and finished bot runs: design D3
+# Resting workers, then stop agents held by stuck Dispatches and finished bot runs: design D3.1
+
+D3.1 amends D3 (head a7580d32, sha256 28402932…0701) for the chair's PASS WITH CONDITIONS (msg_08edab91b4d7):
+K1-K3, K5 and K6 gate PR 1; K4 gates PR 2; K7 and K8 gate PR 3. §11 maps each condition to the amended text and tests.
 
 Eng - Perf item 3415. This is a private design record, not PR text.
 
@@ -65,22 +68,55 @@ never stopped (`structured-worker-custody.ts:128-144`, `idle-sweep.ts:197-201`).
 - **Scope:** the marker is the record plus one transition. No lease shape or epoch field is needed, so there is no
   Path 1 split.
 
-**(b) Eligibility, decided at child end (unchanged from D2; B4 was closed).**
+**(b) Eligibility, decided at child end (B4 closed; narrowed in D3.1 for F-5).**
+- Six production stops pass `resting: true` on main:
+  - the idle sweep (`structured-agent-session-conversation-lifetime.ts:198`);
+  - outgrown retirement (`structured-agent-session-host-delivery.ts:133`);
+  - Stop all's unlisted work (`structured-agent-session-host-mutations.ts:168`);
+  - the two provider-switch stops (`structured-agent-session-provider-switch.ts:244`, `-provider-switch-commit.ts:237`);
+  - rewind (`structured-agent-session-rewind.ts:302`).
+
+  `resting` keeps main's meaning at all six.
+- A new optional stop-ending field `restMark: 'inactivity'` is passed only by:
+  - the idle sweep's `stopAgent`, which carries the ordinary stop and the PR 2 and PR 3 cuts;
+  - outgrown retirement, which retires only an agent that owes no work after its turn ended. That is inactivity in
+    the user's terms.
+
+  Stop all, provider switch and rewind do not pass it. They never write the marker and read as main. So the tooltip
+  "Paused after inactivity" is true of every marked rest. `stopAgent` copies the field to `child.close.restMark`.
 - In `endExitedStructuredAgentSessionChildUnderSerialize`:
 
   `rested = expected && !failedClose && !close?.failure && !exit.failure && close?.cause === 'evict'
-  && close.resting === true && !exitedDuringStartup`
+  && close.resting === true && close.restMark === 'inactivity' && !exitedDuringStartup`
 
-- The sink-failure rewrite (`structured-agent-session-event-recovery.ts:119-140`) drops `resting`.
+- The sink-failure rewrite (`structured-agent-session-event-recovery.ts:119-140`) drops `resting` and `restMark`.
 - The decision is carried in `lastEndedChild.rested` for retry releases. Paths with no `lastEndedChild` never write
   the marker.
 
 **(c) The process axis is unchanged; the worker overlay is new (R1, B2).**
 - `observeStructuredSession`, `observeStructuredWorker`, `structuredSessionCloseSettled`, `chatWorkerRunLiveness`
   and `inspectTerminalProcessIncarnationLiveness` are **byte-identical to main**.
-- New pure helper, in the worker-level module:
+- **`restValid` reads the conversation view the overlay sites already hold, not a raw lease (K3).** The view is
+  `agentSessionConversationView`, `agent-session-conversation-view.ts:27-56`:
 
-  `structuredWorkerAsleep(record, processStatus, held) = processStatus === 'exited' && restValid(record) && held === true`
+  `restValid(view) = wellFormed(view.restedAt) && view.ownerObservation.claimStatus === 'released'
+  && view.currentFence === view.restedAt.releasedFence
+  && view.ownerObservation.deathEvidence?.ownerFence === view.restedAt.ownerFence`
+
+  The view spreads every non-lease record field, so `restedAt` is on it. Readers of raw records (the store writer's
+  test and the restored-mail redrive) use `restValidRecord(record) = restValid(agentSessionConversationView(record))`,
+  so there is one rule.
+- **New pure helper**, in the worker-level module:
+
+  `structuredWorkerAsleep(view, processStatus, held) = processStatus === 'exited' && restValid(view) && held === true`
+
+  Every site evaluates it in this order:
+  1. the process verdict (main's);
+  2. `restValid` (in memory);
+  3. the custody read, last.
+
+  A missing database, a missing custody row or unreadable ownership is not asleep. `held` requires the row to exist:
+  `structuredWorkerAddressable` alone answers `owned` when there is no row.
 
   - The overlay is applied only on a *proven* exit. `unverifiable`, which includes null evidence, reservations and
     recovering leases, never becomes asleep (R1).
@@ -88,7 +124,8 @@ never stopped (`structured-worker-custody.ts:128-144`, `idle-sweep.ts:197-201`).
     (`structured-worker-custody.ts:103-122`) or `holdStructuredWorker`. That is the same predicate as mail routing.
     An unreadable tab index or ownership gives `null`, which is not asleep.
 
-Consumer audit. A grep test (C13) pins every caller of the process functions and every overlay site.
+Consumer audit. A grep test (C13) pins the *known direct* callers of the process functions and every overlay site.
+It is a tripwire for new callers, not a proof of completeness.
 
 | # | Caller | Axis | After |
 | --- | --- | --- | --- |
@@ -102,15 +139,16 @@ Consumer audit. A grep test (C13) pins every caller of the process functions and
 | 8 | Release completion (`worker-release-completion.ts:108,215-224,247,281`) | custody, orthogonal | unchanged |
 | 9 | `inspectSessionWorker` (`session-worker-observation.ts:57-60`), which holds `hold` | overlay site | `status` unchanged (process); adds `agentAsleep: true` when the overlay holds |
 | 10 | `inspectWorkerTerminal` (`worker-observation.ts:45`) and `exposeObservation` (`:141-150`) | carries row 9 | adds `agentAsleep` |
-| 11 | worker-control show/read (`worker-control.ts:77,235,258,305`) | worker, CLI JSON | `liveness: 'live'`, `agentAsleep: true` when row 10 has it; otherwise unchanged |
-| 12 | `structured-worker-terminal-read.ts:60`, which holds `hold` | overlay site | terminal state `running` when asleep; must agree with row 11 (C15) |
-| 13 | `createSessionWorkerLivenessReader` (`session-worker-liveness.ts:136,150,193`), which holds the worker subject plus a custody read | overlay site | `FleetSessionObservation {status:'asleep', activity?}` |
+| 11 | worker-control show/read (`worker-control.ts:77,258,305`) | worker, CLI JSON | `liveness` and `status.liveness` stay main's. They are the output source's and the process verdicts, deliberately two (`:126-128`). `agentAsleep: true` is added *beside* them when row 10 has it. The releasing recheck at `:235` is a process read and is unchanged |
+| 12 | `structured-worker-terminal-read.ts:60`, which holds `hold` | process (terminal state) plus overlay | the terminal state stays main's (`exited`), so a caller polling until the source ends still stops. The read result adds `agentAsleep` beside it, in agreement with row 11 (C15) |
+| 13 | `createSessionWorkerLivenessReader` (`session-worker-liveness.ts:137-180`) | overlay site | In the `observed.status === 'exited'` branch, *before* the `includeResumeGuidance`/`canResume` branch: when `running.kind === 'here'` and `restValid(running.record)` holds, read `db.getWorkerTerminalResourceByHandle(handle)` last. If the row exists and `structuredWorkerAddressable(db, running, row) === true`, return `{status:'asleep', activity}`, where activity comes from the same status row `live()` uses. Otherwise fall through to main's code, unchanged. The reader takes `db` today (`:150`); no new dependency |
 | 14 | Its users: Fleet (`worker-list-projection.ts:140`, `worker-observation.ts:229`), Crew (`crew-party-snapshot.ts:61`, `runtime-agent-orchestration-projection.ts:116,200`), Dock (`worker-dock-activity.ts:159`) | worker | via row 13 and §2.1(d) |
 | 15 | `withStructuredLiveness` (`session-workers-method.ts:228-250`; callers `:153`, `connector-worker-activity.ts:91`) | worker | re-projects through `projectOrchestrationFleetWorker`, not a liveness patch (D2-SOL-6) |
 | 16 | `observeChatAssignee` callers (`session-worker-liveness.ts:136`, `chat-assignee-admission.ts:50`, `chat-task-delivery.ts:46`, `worker-follow-up-choice.ts:92`) | chat reach | unchanged (a reachable chat is already `live`) |
 | 17 | `runtime-reference-agents.ts:102` | worker | `live` when asleep (it holds the record; custody through `structuredSessionMailReach`, which it already computes at `:90-92`) |
 | 18 | Remote producer `observeRemoteAttachmentLiveness` (`legacy-remote/federation-attachment-observation.ts:89-125`), forwarded by `federationFleetSnapshot` (`federation-control.ts:33-65`) and remote worker-show (`:115-135`) | wire | **unchanged.** It reads the PTY attachment (`showTerminal`, `isRemoteAttachmentProcessCurrent`, `checkTerminalAgentPresence`); its only structured call (`inspectTerminalProcessIncarnationLiveness`) proves absence after a reboot and stays a process read. No remote structured rest produces a new reading |
 | 19 | Home readers `applyFederatedFleetObservations` (`federated-fleet-snapshot.ts:253-261`), `federated-worker-show.ts:45-55` | wire | unchanged. A federated `agentAsleep` is out of scope (Path 1 follow-up, if remote structured workers ever rest) |
+| 20 | `openWorkerTerminal` (`worker-follow-up-choice.ts:153-183`) → `inspectTerminalProcessIncarnationLiveness` (`:167-170`) | process | unchanged. It is reached only for terminal workers: structured workers return at `:97-117`, and an asleep worker with an open tab gets `follow_up` there (W2). C13 pins it |
 
 **(d) Projection and derived fields (S7, D2-SOL-6).**
 - `FleetSessionObservation` adds `{status:'asleep'; activity?}`, which `projectLiveness` switches on exhaustively.
@@ -122,6 +160,10 @@ Consumer audit. A grep test (C13) pins every caller of the process functions and
   - **Evidence:** `evidence.liveStatus` is `'unavailable'`, and `lastObservedAt` is the row's time.
   - **Next action:** `none` when ready with no pending input or approval.
   - **Attention:** not interrupted.
+- **Activity selector (K5).** `sessionActivityEvidence` (`orchestration-fleet-worker-projection.ts:123-127`) returns
+  the activity for `live` *and* `asleep`, with the same `restoredUnconfirmed` exclusion. It runs before the stage,
+  provider, evidence time and waits are derived, so the asleep rules above apply to its output. C1 and C6 assert the
+  final normalized objects.
 - **Worker tray:** `state` stays `working`. The new optional `OrchestrationSessionWorker.agentAsleep` is absent from
   older hosts.
 - **Dock:** the state is the one the row gives, or `idle` with no row. The new optional `WorkerDockEntry.agentAsleep`
@@ -144,7 +186,23 @@ Consumer audit. A grep test (C13) pins every caller of the process functions and
 **(g) Restored mail across a restart (B6, R2).** Restored mail reaches an agent only through `RestoredMailRedrive`.
 Three sites change, all through one predicate:
 
-`restedWakeEligible(sessionId) = host installed && !shutting down && target resolved (resolveTarget, i.e. held custody) && record on this host's store && processStatus(observeStructuredSession) === 'exited' && restValid(record)`
+`restedWakeEligible(mailboxHandle, sessionId)` (K1, F-6). It takes the mailbox handle, so it can compute its own
+custody term. It holds when all of these do:
+- **Worker mailbox only.** `mailboxHandle` is `dispatch:<id>` or a structured worker handle
+  (`isStructuredWorkerHandle`).
+
+  A Run mailbox (`run:`) or a session address is never eligible. The marker is written for every chat stopped for
+  inactivity (`conversation-lifetime.ts:198`), but recovery still starts no coordinator, no bot Home chat and no
+  person's own chat. Main's rule that recovery starts no agent holds for them unchanged.
+- **Worker custody.** `structuredMailboxCustody(mailboxHandle, db)`, which goes through `workerMailCustody` for these
+  two kinds (`structured-session-mail-target.ts:99-125`), names this `sessionId`.
+
+  The classifier reuses its `resolveTarget` result for the same handle. `beforeRun` and the escalation retry re-read
+  it at their instant.
+- The host is installed and not shutting down.
+- The record is on this host's store.
+- `observeStructuredSession(sessionId).status === 'exited'`.
+- `restValidRecord(record)`.
 
 1. **Classifier** (`restored-mail-redrive.ts:288-309`). Before the `released → 'none'` branch, an eligible session
    returns a new `'rested'`.
@@ -158,13 +216,14 @@ Three sites change, all through one predicate:
 
 Bounds:
 - **Rate:** launches use the redrive's existing batching, at most 8 per 500 ms tick.
-- **Total:** bounded by the held rested workers that hold unread restored mail.
+- **Total:** bounded by the held rested *workers* (worker mailboxes only) that hold unread restored mail.
 - **Cold starts** are not otherwise rate-limited, as for any mail wake today. This is stated, not changed.
 - **A failed wake is deliberately not retried by restored mail.** Its fence moved, so it is not eligible. The next
   ordinary mail retries it.
 
 Test W4 enters through the real database access, redrive and coordinator chain, and asserts exactly one attempt per
-eligible session.
+eligible session. It also asserts zero attempts for marked non-worker chats: a coordinator's `run:` mailbox, a session
+address, and a bot Home chat.
 
 ### 2.2 Stuck-Dispatch rest (PR 2)
 
@@ -204,9 +263,10 @@ eligible session.
   per restart: each Orca restart grants one more hold.
 
 **(4) Guarded cut, with the three open parts now specified (B3 closed; should-fix).**
-- **Snapshot point.** The snapshot is taken in the *second* serialized section, after `confirmIdle` returns
-  (`idle-sweep.ts:160-172`). Facts from the first section are stale across that unserialized await. The snapshot
-  holds:
+- **Snapshot point (K4).** The snapshot is taken at the entry of `tickUnderSerialize`, in the *second* serialized
+  section after `confirmIdle` returns (`idle-sweep.ts:160-172`). It is taken before that section's first awaited read:
+  `owesWork` at `:197`, with its journal and child-work reads at `:229-254`. Facts from the first section are stale
+  across the unserialized `confirmIdle` await. The snapshot holds:
   - the cursor;
   - the physical cursor;
   - `operationalRevision`;
@@ -219,7 +279,7 @@ eligible session.
   - `!deliveryActive`;
   - `!childWorkOpen`;
   - `!providerHoldsDispatch`;
-  - the hold or window still elapsed under the live setting (Never vetoes).
+  - the selected policy's window still elapsed under the live setting (§2.2(5); Never vetoes).
 
   The lifetime's own `hasPendingIngress` check precedes it.
 - **Result.** A closure flag records whether `onlyIf` admitted the cut.
@@ -227,7 +287,29 @@ eligible session.
   - **`'kept'`**: not admitted. The sweep touches and returns, with no `closeConversation`.
   - **Unproven exit:** it throws (main), leaves `child.close` set and skips `closeConversation`. The next tick takes
     main's closing-child route.
+  - **A child already closing** (`child.close` set) is stopped through main's *unguarded* `stopAgent`, which rejoins
+    the close. The guarded route returns silently when closing (`host-lifetime.ts:80-82`), and that must not be read
+    as `kept`. The next tick rejoins any close still pending (S6).
 - This applies to every periodic stop of a running child. `release()` is unchanged.
+
+**(5) Policy selection (K7).** One policy is selected per tick for a running child, from the first matching row below.
+Both the precheck (`idle-sweep.ts:203-223`) and `onlyIf` evaluate only the selected policy. A marked run's guard does
+not also require the ordinary window.
+
+| # | Policy | Applies when | Quiet origin | Window | On `kept` |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Never | idle setting is Never | — | no periodic stop of a running child (main) | — |
+| 2 | Work hold | any kind-1 hold (§2.2(1)) | — | touch and return (main) | — |
+| 3 | Marked bot run | `child.runAgent` current (§2.3) | `quietSince` | `min(idle window, 2 min)` | no touch |
+| 4 | Held Dispatch | `openDispatchHold === 'holds'` | — | touch and return (main) | — |
+| 5 | Lapsable Dispatch | `openDispatchHold === 'lapsable'` | `lastActivityAt` | `dispatchHoldMs` | touch |
+| 6 | Ordinary | otherwise | `lastActivityAt` | idle window | touch |
+
+Notes:
+- **Precheck.** A precheck whose window has not elapsed returns without touching, as on main.
+- **Refusals.** `onlyIf` refuses only on a real change: ingress, a revision, an admission or child work. The marked
+  policy does not touch on `kept`. A real change either moves `lastActivityAt` itself or drops the mark (count ≥ 1),
+  so repeated refusals cannot push a quiet origin forward on their own.
 
 ### 2.3 Finished bot run rest (PR 3) (R4, B5)
 
@@ -240,10 +322,21 @@ eligible session.
 - The agent starts later, from `wakeDelivery`, which hands over the founded submission.
 
 **Token.**
-- `createBackgroundStructuredAgentSession` and `createStructuredAgentSessionForWorktree` return the host instance
-  they used on `ok` (`created.host`). It is captured inside the create, not re-read from the registry.
-- `startBotSession` returns `{ sessionId, runAgent? }`. `runAgent = { sessionId, host: created.host, opening: clientMessageId }`
-  is set only when `created.ok` and a first message was founded.
+- **The host stays off the wire (F-7).** The two create functions and their RPC results are unchanged. New main-only
+  variants, `createBackgroundStructuredAgentSessionWithHost` and the worktree equivalent, wrap the same code. They
+  return `{ created, host }`, where `host` is the instance `ensureHost` returned inside the create, not re-read from
+  the registry. Only the receipt helper below calls them, and the RPC handlers keep calling the existing functions. A
+  type test asserts that no RPC create result type has a `host` member.
+- **`startBotSession` keeps `Promise<string>` (K8).** It stays that way for its other production callers:
+  `bot-conversations.ts:69`, `bot-group-membership.ts:302`, `bots-take-over.ts:48-69`, `bot-chat-session.ts:313`
+  and `team-share/bot-share-session-start.ts:52-77`.
+
+  A new helper `startBotSessionReceipt` returns `{ sessionId, runAgent? }`. `startBotSession` becomes
+  `startBotSessionReceipt(...).then((r) => r.sessionId)`. Only `runtimeBotAutomationSessions.startSession`
+  (`bot-automation-sessions.ts:132-143`) calls the receipt helper. `startConversation`'s in-process result gains an
+  optional `runAgent`.
+- `runAgent = { sessionId, host, opening: clientMessageId }` is set only when `created.ok` and a first message was
+  founded.
 - **Baseline: 0, by construction.** The founding admits nothing. Any later admission, whether client, mail, drain of
   another queued message or compact, makes the count ≥ 1. A host restart gives a new instance, and the token refuses
   it.
@@ -253,15 +346,24 @@ eligible session.
 
 | Caller | How it gets the token |
 | --- | --- |
-| Dispatcher take+new (`bot-automation-launch.ts:245-247`) | Holds the `send` and passes `send.runAgent` |
-| Look around (`bot-look-around-runner.ts:224-236,278`) | Declares `let runAgent` in `run()`'s scope. The `start` closure assigns it when `startConversation` resolves. The `finally` passes it to `release` and wraps the `unsettled.finish` closure with it. A run whose conversation never started has none. |
-| Tidy up (`bot-memory-tidy-up-runner.ts:157,318-324`) | Same as Look around |
+| Dispatcher take+new (`automations/bot-automation-launch.ts:247-252`) | The `.finally` already holds `send` in scope and passes `send.runAgent`. The start resolved before `.next(send)`, so there is no late case |
+| Look around (`bot-look-around-runner.ts:223-237,265-309`) | `run()` creates a per-run `RunAgentSlot` and passes it to `runRegistered`, which owns the `start` closure. That closure calls `slot.offer(send.runAgent)` after `startConversation` resolves. `run()`'s `finally` calls `slot.seal()`, then passes the sealed token to `release` and to a wrapped closure for `unsettled.finish` |
+| Tidy up (`bot-memory-tidy-up-runner.ts:157,312-328`; `bot-memory-tidy-up-reply.ts:20-47`) | `run()` creates the slot and passes it to `startTidyUpTurn`, whose `start` closure offers. The `finally` seals. The deferred branch (`:316-318`) releases without a token |
 | Deferred prune (`bot-unsettled-sessions.ts:14,30`) | Stores the wrapped closure |
 
+**`RunAgentSlot` (K8).** A local object per run: `offer(token)` and `seal(): token | undefined`.
+- `seal()` returns the token only if it was offered before the seal. After the seal, `offer` is a no-op.
+- **Late results.** A start that resolves after the run finalized (the limit passed, or the run was deferred) offers
+  into a sealed slot and is ignored. No token, so no mark: late results are excluded from early rest. Main's
+  late-start cleanup is unchanged (`bot-background-run.ts:184-205` stops the late turn, and the release already
+  issued stands). That is the "keep main's late-start cleanup" option.
+- **Bounded.** The slot is reachable only from the run's closures and is collected with them. No module map exists.
+
 **Steps, in order:**
-1. `await host.releaseIdleSession(sessionId)`, byte-identical to main. With a token, it runs on `runAgent.host`;
-   otherwise on the registry host, as main does.
-2. If there is a token, `runAgent.host.restRunAgent(runAgent)`.
+1. `await getStructuredAgentSessionHost()?.releaseIdleSession(sessionId)`, with main's `.catch`. This is exactly
+   main's call on the registry host, token or not (F-9).
+2. If there is a token and `getStructuredAgentSessionHost() === runAgent.host`, `runAgent.host.restRunAgent(runAgent)`.
+   Otherwise nothing: a replaced host is a new instance, and the token refuses it.
 
 **Mark (`restRunAgent`, serialized).** It does nothing unless all of these hold:
 - **Host and chat:**
@@ -294,10 +396,12 @@ exists.
   - the window is not Never.
 
   Otherwise `quietSince = max(markedAt, lastActivityAt, latest childWork settledAt)`.
-- **Window:** in the periodic tick only, `min(idle window, 2 min)` from `quietSince`.
+- **Window:** policy 3 of §2.2(5), in the periodic tick only: `min(idle window, 2 min)` from `quietSince`. The
+  precheck and the guard use it, and the ordinary 30-minute window is not also required (K7).
 - **Cut:** the guarded cut of §2.2(4), plus `onlyIf` requiring the mark is current, the quiet still elapsed, and
   `!heldSends().size`.
-- **Timing:** on the 5-min tick, a quiet viewed run stops 2-7 min after its last activity. No new timer is added.
+- **Timing:** on the 5-min tick, a quiet viewed run typically stops 2-7 min after its last activity. This is not
+  guaranteed: a late sweep tick on a loaded host, and the provider's stop, add to it. No new timer is added.
 - **Never:** never stops.
 - **Unviewed runs:** main's release already stops them at release.
 
@@ -308,7 +412,17 @@ exists.
   the count is still 0".
 - Case 19 (new): "a runner whose conversation never started → `release(sessionId)` without a token, main's
   behavior".
+- Case 20 (K8): a runner-entry deferred start (the gate deferred) gets no token and main's release.
+- Case 21 (K8): a timeout before the create returns. The late start offers into a sealed slot: no mark, the turn is
+  stopped as on main, and the release was already issued.
+- Case 22 (K8): the host is replaced between create and release. Step 1 is main's; step 2 is skipped.
+- Case 23 (K7): a viewed finished run at the 30-minute setting stops on a tick at the 2-minute boundary, and on a
+  normal 5-minute tick. It fails if the precheck or the guard also requires the 30-minute window.
+- Case 24 (K8): a type test that `startBotSession` still returns `Promise<string>`, and that no RPC create result has
+  `host`.
 - Revert row "Baseline ignored": fails case 14.
+- New revert row "Guard also requires the ordinary window": fails case 23.
+- New revert row "Late offer accepted after seal": fails case 21.
 - New revert row "Duplicate release resets `markedAt`": fails case 15.
 
 ## 3. State machine: a worker held with an open or retained Dispatch
@@ -337,13 +451,13 @@ Transitions:
 
 | PR | Surface |
 | --- | --- |
-| 1 | `restedAt` write and `restValid`; `child.close.resting`; settlement eligibility and `lastEndedChild.rested`; the event-recovery spread |
-| 1 | Overlay sites, rows 9-17 |
+| 1 | `restedAt` write and `restValid` (view form plus raw adapter); `restMark` on the idle-sweep and outgrown stops, and `child.close.restMark`; settlement eligibility and `lastEndedChild.rested`; the event-recovery spread |
+| 1 | Overlay sites, rows 9-17; `sessionActivityEvidence` asleep arm |
 | 1 | `projectOrchestrationFleetWorker` rules |
 | 1 | Tray and Dock `agentAsleep`; renderer suffix and tooltip |
 | 1 | Restored-mail sites 1-3 |
-| 2 | `openDispatchHold`; the sweep hold split; the guarded periodic cut |
-| 3 | Create result `host`; `startBotSession` token; `release(sessionId, runAgent?)` and its 4 callers; `restRunAgent`, quiet, window and cut |
+| 2 | `openDispatchHold`; the sweep hold split; the §2.2(5) policy selection; the guarded periodic cut |
+| 3 | Main-only create variants with `host`; `startBotSessionReceipt` (string `startBotSession` kept); `RunAgentSlot`; `release(sessionId, runAgent?)` and its 4 callers; `restRunAgent`, quiet, window and cut |
 
 ## 5. Alternatives (new in D3)
 
@@ -372,6 +486,12 @@ Each test fails first on main, or on its parent PR.
 - **C5.** The remote producer is unchanged: a fixture remote attachment over a structured incarnation, with a valid local marker, reads exactly main's `status` and carries no `agentAsleep`.
 - **C6.** The `withStructuredLiveness` upgrade re-projects: derived fields agree with C1. `connector-worker-activity`
   reads it as not exited.
+
+  C1 and C6 (K5) assert the final normalized projection objects for:
+  - a retained waiting row;
+  - a stale `working` row with model wait and background wait.
+
+  Both go through `sessionActivityEvidence`.
 - **C7.** Rest → sink failure, a failure after a delivered kill, and a failed first lease write then retry.
 - **C8 (R1).** None of these become asleep, and every process consumer (rows 1-8) stays exactly main's reading:
   - released with null evidence;
@@ -382,12 +502,20 @@ Each test fails first on main, or on its parent PR.
 - **C10.** Earlier-run `restartFailed` fails the Dispatch once.
 - **C11.** Stop of an asleep worker: main's receipt.
 - **C12.** Reference agents report `live`.
-- **C13.** Grep pin on the caller and overlay list.
+- **C13.** Grep pin on the known direct caller and overlay list, including row 20 (a tripwire, not a completeness
+  proof).
+- **C17 (F-5).** Stop all, provider switch and rewind stop with `resting: true` but no `restMark`, and never write the
+  marker. Outgrown retirement and the idle sweep do write it.
+- **C18 (K3).** Row 13:
+  - a missing database or a missing custody row gives main's reading;
+  - `canResume` is never computed for an asleep worker;
+  - the custody read is not made when the marker is invalid (asserted by a counting fake).
 - **C14 (R3).** Through the unchanged stored-form codec:
   - new rest → old-build live proof at a higher fence with the field preserved → unexpected exit → new build: not
     asleep;
   - a worker rested before the upgrade (no field): `exited`.
-- **C15.** worker-control read and `structured-worker-terminal-read` agree for an asleep worker.
+- **C15 (K2).** For an asleep worker, worker-control read keeps main's `liveness` and `status.liveness`, and
+  `structured-worker-terminal-read` keeps main's `exited` terminal state. Both add `agentAsleep: true`, and they agree.
 - **C16.** The `/clear` successor of an asleep worker: the overlay reads the successor's record, and the root's stale
   marker never applies to the successor.
 - **W1.** Mail to `dispatch:<id>` and to the worker handle: one cold attach on the same handle chain, one submission,
@@ -415,7 +543,11 @@ Each test fails first on main, or on its parent PR.
   - a send during the provider stop: it waits, then exactly one attach;
   - a switch to Never during `confirmIdle`.
 
-  In addition, an unproven exit skips `closeConversation`.
+  In addition:
+  - an unproven exit skips `closeConversation`;
+  - a child with `close` set is stopped by main's unguarded call and never reported `kept`;
+  - the next tick rejoins a pending close (K4).
+- **S8 (K7).** The §2.2(5) precedence holds for every pair of policies. A precheck that rejects does not touch.
 - **S7.** An unpublished in-agent timer is cut after the hold. A timer published as child work holds.
 - **W3.** Waking a `start_unknown` worker confirms its start. Otherwise `start_unknown` stays `'holds'`.
 
@@ -442,7 +574,9 @@ Each test fails first on main, or on its parent PR.
   | 2 | Stuck-Dispatch rest | about 300 lines | Non-UI |
   | 3 | Finished-run rest | about 600 lines | Non-UI |
 - **Performance (code reasoning):**
-  - one record read and a fence compare per worker overlay;
+  - one in-memory fence compare per exited worker at each overlay site;
+  - row 13 adds one SQLite point read by handle (`getWorkerTerminalResourceByHandle`) per exited worker *with a
+    valid marker*, per Fleet publication. Workers without a valid marker add none (K3);
   - the marker write is folded into an existing transition;
   - the sweep drops a per-tick touch for Dispatch-only holds;
   - one SQL read per open-Dispatch session per tick for `openDispatchHold`, the same shape as today's
@@ -476,3 +610,17 @@ for the links.
 | `atRest` name collision | Renamed `agentAsleep` (§2.1(d)). |
 | Missing tests | W1b, C15, C2 (unreadable index), S7, C16, C5. |
 | Brief deviation | `observeStructuredSession` stays process-only, per R1 (header). Reported to Eng - Perf. |
+
+## 11. D3 conditions (chair, msg_08edab91b4d7)
+
+| Condition | Gates | Disposition |
+| --- | --- | --- |
+| K1 | PR 1 | Restricted to worker custody: `dispatch:` and worker-handle mailboxes, through `workerMailCustody`. Run and session-address mailboxes are never eligible, so recovery starts no non-worker chat (§2.1(g)). W4 has zero-attempt cases. No widening, so nothing for Jinjing |
+| K2 | PR 1 | Rows 11 and 12 keep main's process-valued fields and add `agentAsleep` beside them. `:235` is a process read and is unchanged (C15) |
+| K3 | PR 1 | The read is named (`getWorkerTerminalResourceByHandle`) and ordered last. A missing database or row is not asleep. The overlay sits before `canResume`. `restValid` is specified on the conversation view, with a raw-record adapter. The point read is counted in §8 (row 13; C18) |
+| K5 | PR 1 | `sessionActivityEvidence` gets the `asleep` arm with the same exclusion. C1 and C6 assert the final objects (§2.1(d)) |
+| K6 | PR 1 | Row 20 added; C13 reworded as a tripwire. F-5: the `restMark` field limits the marker to inactivity stops (§2.1(b), C17). F-6: the predicate takes the mailbox handle (§2.1(g)). F-7: main-only create variants, and RPC results are unchanged (§2.3, case 24). F-8: the token plumbing goes through `runRegistered` and `startTidyUpTurn` via `RunAgentSlot`. F-9: step 1 is main's exact registry call |
+| K4 | PR 2 | The snapshot is taken before `owesWork`'s first await. A closing child goes through the unguarded stop, and the next tick rejoins (§2.2(4), S6) |
+| K7 | PR 3 | The policy table with precedence and Never. The precheck and guard use the selected policy only. Case 23. Timing is restated as not guaranteed (§2.2(5), §2.3) |
+| K8 | PR 3 | Main's late-start cleanup is kept, and late results are excluded through a sealed `RunAgentSlot`. Cases 20-22. `startBotSession` keeps its string API, and a receipt helper is added for the automation entry only |
+
