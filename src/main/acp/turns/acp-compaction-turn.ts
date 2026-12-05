@@ -7,7 +7,10 @@ import type {
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { providerDiagnostic } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
-import { AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import {
+  AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION,
+  agentSessionCompactionRow
+} from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { structuredCompactionOutcome } from '../../native-chat/agent-session-wire/operations/structured-conversation-command-outcome'
 import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
@@ -174,9 +177,10 @@ export function acpCompactionEnd(
     return [end('cancellation')]
   }
   const failure = verdict.failure
+  const tokens = input.dialect.compactionReplyTokens?.(compaction.reply)
   const body =
     verdict.outcome === 'success' || !failure
-      ? { kind: 'status' as const, text: 'Context compacted', presentation: 'compaction' as const }
+      ? agentSessionCompactionRow(tokens?.tokensBefore, tokens?.tokensAfter)
       : {
           kind: 'status' as const,
           ...agentSessionFailureWords(failure, {
@@ -188,7 +192,7 @@ export function acpCompactionEnd(
   // The pre-compaction count is stale; it stays unknown until the agent restates it.
   const used =
     verdict.outcome === 'success' && !compaction.usageReported
-      ? compactedUsage(input.dialect, compaction.reply, input.at)
+      ? compactedUsage(tokens?.tokensAfter, input.at)
       : undefined
   return [
     { type: 'item.close', item: `compaction:${turn}`, body, join },
@@ -197,7 +201,6 @@ export function acpCompactionEnd(
   ]
 }
 
-function compactedUsage(dialect: AcpDialect, reply: string, at: number): AgentSessionContextUsed {
-  const tokens = dialect.compactedContextTokens?.(reply)
+function compactedUsage(tokens: number | undefined, at: number): AgentSessionContextUsed {
   return tokens === undefined ? { kind: 'unknown', capturedAt: at } : acpUsedEstimate(tokens, at)
 }

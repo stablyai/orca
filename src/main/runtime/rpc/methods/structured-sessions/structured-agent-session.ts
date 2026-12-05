@@ -1,3 +1,7 @@
+import {
+  SHARE_BY_ENVELOPE_SESSION,
+  SHARE_BY_SESSION
+} from '../../../../../shared/bots/bot-share-rpc-methods'
 import { STRUCTURED_AGENT_SESSION_CANCEL_METHOD } from '../structured-agent-session-cancel-method'
 import { STRUCTURED_AGENT_SESSION_MCP_METHODS } from './catalog/structured-agent-session-mcp'
 import { STRUCTURED_AGENT_SESSION_AUTO_REVIEW_METHODS } from './conversation/structured-agent-session-auto-review-approval'
@@ -16,6 +20,8 @@ import { clientSupportsSnapshotCatchUp } from './history/structured-agent-sessio
 import { projectBackgroundTaskHistory } from './history/structured-agent-session-background-task-capability'
 import { projectTurnItemHistory } from './history/structured-agent-session-turn-item-capability'
 import { defineMethod } from '../../core'
+import { callerListIn } from '../../../session-tabs/person/person-workspace-target'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   ensureStructuredHostInstalled as ensureHostInstalled,
   requireInstalledStructuredHost as requireInstalledHost,
@@ -53,6 +59,7 @@ import {
   CreateSupportParams,
   FindParams,
   HistoryParams,
+  RewindCheckpointParams,
   RewindParams,
   SendParams,
   SleepWorkspaceParams,
@@ -74,6 +81,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   defineMethod({
     name: 'agentSession.rewind',
     permission: 'workspace',
+    share: 'not-shared',
     params: RewindParams,
     handler: async (params, ctx) => {
       requireStructuredCapability(ctx)
@@ -82,21 +90,39 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     }
   }),
   defineMethod({
+    name: 'agentSession.rewindCheckpoint',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: RewindCheckpointParams,
+    handler: async (params, ctx) => {
+      requireStructuredCapability(ctx)
+      await ensureHostInstalled(ctx)
+      return requireSessionHost(ctx, params.sessionId).checkRewindCheckpoint(
+        params.sessionId,
+        params.itemId,
+        ctx.signal
+      )
+    }
+  }),
+  defineMethod({
     name: 'agentSession.conversationCommand',
     permission: 'workspace',
+    share: 'not-shared',
     params: ConversationCommandParams,
     handler: runConversationCommandForClient
   }),
   defineMethod({
     name: 'agentSession.createSupport',
     permission: 'workspace',
+    share: 'not-shared',
     params: CreateSupportParams,
     handler: handleStructuredAgentSessionCreateSupport
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agentSession.create',
     requires: ['accounts'],
     permission: 'workspace',
+    share: 'not-shared',
     params: CreateParams,
     handler: ORCA_LAYOUT_OWNER_IS_MAIN
       ? refusingStructuredAgentSessionCreatesClosedFirst(handleStructuredAgentSessionCreate)
@@ -105,12 +131,14 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   defineMethod({
     name: 'agentSession.ensure',
     permission: 'workspace',
+    share: 'not-shared',
     params: AttachParams,
     handler: async (params, ctx) => attachClientSuppliedLocation(params, ctx)
   }),
   defineMethod({
     name: 'agentSession.send',
     permission: 'workspace',
+    share: SHARE_BY_ENVELOPE_SESSION,
     params: SendParams,
     handler: sendStructuredAgentSessionForClient
   }),
@@ -118,18 +146,30 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   ...STRUCTURED_AGENT_SESSION_QUEUED_METHODS,
   STRUCTURED_AGENT_SESSION_CLOSE_METHOD,
   STRUCTURED_AGENT_SESSION_DELETE_METHOD,
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agentSession.sleepWorkspace',
     permission: 'workspace',
+    share: 'not-shared',
     params: SleepWorkspaceParams,
     handler: async (params, ctx) => {
       requireStructuredCapability(ctx)
+      // A teammate sleeps their own list's chats in their agent's Home; the owner sleeps them all.
+      const list = callerListIn(ctx.runtime.bots.list(), params.workspaceId, ctx.callerScope)
+      const member =
+        list === 'host'
+          ? undefined
+          : (sessionId: string) => ctx.runtime.chatTabPerson(sessionId) === list
       if (params.markAsleep) {
-        return (await requireInstalledHost(ctx)).sleepWorkspace(params.workspaceId, true)
+        return (await requireInstalledHost(ctx)).sleepWorkspace(
+          params.workspaceId,
+          true,
+          undefined,
+          member
+        )
       }
       const installed = getStructuredAgentSessionHost()
       if (installed) {
-        return installed.sleepWorkspace(params.workspaceId, params.markAsleep)
+        return installed.sleepWorkspace(params.workspaceId, params.markAsleep, undefined, member)
       }
       let store: Awaited<ReturnType<typeof ctx.runtime.openAgentSessionRecordStore>>
       try {
@@ -137,14 +177,14 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       } catch (error) {
         const appeared = getStructuredAgentSessionHost()
         if (appeared) {
-          return appeared.sleepWorkspace(params.workspaceId, params.markAsleep)
+          return appeared.sleepWorkspace(params.workspaceId, params.markAsleep, undefined, member)
         }
         console.warn('[agent-session] workspace sleep record inventory unavailable', error)
         return { stoppedSessionIds: [], failures: [{ reason: 'inventory-unavailable' }] }
       }
       const appeared = getStructuredAgentSessionHost()
       if (appeared) {
-        return appeared.sleepWorkspace(params.workspaceId, params.markAsleep)
+        return appeared.sleepWorkspace(params.workspaceId, params.markAsleep, undefined, member)
       }
       try {
         const records = store
@@ -152,7 +192,8 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
           .filter(
             (record) =>
               record.location.workspaceId === params.workspaceId &&
-              record.location.executionHostId === LOCAL_EXECUTION_HOST_ID
+              record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+              (member?.(record.sessionId) ?? true)
           )
         const stoppedSessionIds = records
           .filter((record) => record.neverStarted)
@@ -171,6 +212,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   defineMethod({
     name: 'agentSession.find',
     permission: 'workspace',
+    share: SHARE_BY_SESSION,
     params: FindParams,
     handler: async ({ sessionId, ...input }, ctx) => {
       const host = await requireInstalledHost(ctx, sessionId)
@@ -187,6 +229,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   defineMethod({
     name: 'agentSession.history',
     permission: 'workspace',
+    share: SHARE_BY_SESSION,
     params: HistoryParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledHost(ctx, params.sessionId)
@@ -216,6 +259,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   defineMethod({
     name: 'agentSession.unsubscribe',
     permission: 'workspace',
+    share: SHARE_BY_SESSION,
     params: UnsubscribeParams,
     handler: async (params, ctx) => {
       requireStructuredCleanupHost(ctx)

@@ -101,6 +101,14 @@ export const SendParams = lazyZodSchema(() =>
       selection: AgentSessionSelectionSchema.optional(),
       /** Harness the client's options/selection were composed for; gate strict payloads on agent-session.switch-provider.v1. */
       optionsAgent: StructuredAgent.optional(),
+      targetSelection: z
+        .object({
+          agent: StructuredAgent,
+          options: AgentSessionOptions.optional(),
+          permissionMode: z.enum(['own', 'ask', 'accept-edits', 'auto', 'full-access']).optional()
+        })
+        .strict()
+        .optional(),
       // Strict payload: only hosts advertising the bound usage-limit send capability accept this.
       usageLimitContinuationOfTurnItemId: Identifier('Invalid source turn item id').optional(),
       usageLimitContinuation: z
@@ -189,6 +197,20 @@ export const QueuedMessageActionParams = lazyZodSchema(() =>
 /** Resume dispatch after Stop/restart pauses; gated like queued draft actions. */
 export const QueuedMessagesResumeParams = lazyZodSchema(() =>
   z.object({ envelope: MutationEnvelope }).strict()
+)
+
+export const QueuedMessagesSendAllParams = lazyZodSchema(() =>
+  z
+    .object({
+      envelope: MutationEnvelope,
+      batch: z
+        .object({
+          revision: z.string().min(1).max(1024),
+          messageIds: z.array(Identifier('Invalid queued message id')).min(2).max(16384)
+        })
+        .strict()
+    })
+    .strict()
 )
 
 export const RespondParams = lazyZodSchema(() =>

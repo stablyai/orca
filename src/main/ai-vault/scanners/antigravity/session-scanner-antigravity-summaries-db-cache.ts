@@ -1,0 +1,79 @@
+import {
+  openAntigravitySummaryDb,
+  queryAntigravitySummaryWorkspaces,
+  type OpenedAntigravitySummaryDb
+} from './session-scanner-antigravity-summaries-db-query'
+
+const GUEST_HANDLE_CACHE_LIMIT = 4
+const GUEST_HANDLE_IDLE_MS = 5_000
+
+type CachedGuestHandle = {
+  opened: OpenedAntigravitySummaryDb
+  timer: ReturnType<typeof setTimeout>
+}
+
+const guestHandles = new Map<string, CachedGuestHandle>()
+
+function evictGuestHandle(dbPath: string): void {
+  const entry = guestHandles.get(dbPath)
+  if (!entry) {
+    return
+  }
+  clearTimeout(entry.timer)
+  guestHandles.delete(dbPath)
+  entry.opened.close()
+}
+
+function storeGuestHandle(dbPath: string, opened: OpenedAntigravitySummaryDb): void {
+  evictGuestHandle(dbPath)
+  while (guestHandles.size >= GUEST_HANDLE_CACHE_LIMIT) {
+    const oldest = guestHandles.keys().next().value
+    if (oldest === undefined) {
+      break
+    }
+    evictGuestHandle(oldest)
+  }
+  const timer = setTimeout(() => evictGuestHandle(dbPath), GUEST_HANDLE_IDLE_MS)
+  timer.unref?.()
+  guestHandles.set(dbPath, { opened, timer })
+}
+
+/** Reuse one read-only handle across worker batches until explicitly closed or idle. */
+export function queryCachedAntigravitySummaryWorkspaces(
+  dbPath: string,
+  conversationIds: readonly string[]
+): [string, string][] | null {
+  if (conversationIds.length === 0) {
+    return []
+  }
+  const existing = guestHandles.get(dbPath)
+  if (existing) {
+    existing.timer.refresh?.()
+    try {
+      return queryAntigravitySummaryWorkspaces(existing.opened, conversationIds)
+    } catch {
+      evictGuestHandle(dbPath)
+    }
+  }
+  const opened = openAntigravitySummaryDb(dbPath)
+  if (!opened) {
+    return null
+  }
+  storeGuestHandle(dbPath, opened)
+  try {
+    return queryAntigravitySummaryWorkspaces(opened, conversationIds)
+  } catch (error) {
+    evictGuestHandle(dbPath)
+    throw error
+  }
+}
+
+export function closeCachedAntigravitySummaryDb(dbPath?: string): void {
+  if (dbPath !== undefined) {
+    evictGuestHandle(dbPath)
+    return
+  }
+  for (const key of guestHandles.keys()) {
+    evictGuestHandle(key)
+  }
+}

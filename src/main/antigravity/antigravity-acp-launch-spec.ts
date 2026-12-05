@@ -7,9 +7,11 @@ import type { AcpSessionModelDiscovery } from '../acp/discovery/acp-model-discov
 import {
   antigravityAgyOrcaHomeRevision,
   antigravityChatRunsOnAgyHome,
+  captureAntigravityAgyAuthSnapshot,
   clearAntigravityAgySignedInProof,
   noteAntigravityAgySignedIn,
   onAntigravityAgyOrcaHomeChanged,
+  savedChatAuthIsPersonal,
   savedChatAuthOverridesAgyHost,
   savedChatAuthUsesAgyLogin
 } from './antigravity-chat-route'
@@ -41,9 +43,14 @@ import { deliverAntigravityInstructions } from '../acp/launch/acp-instructions'
 import { scrubAgyOrcaHomeEnvironment } from './antigravity-agy-orca-home-environment'
 import { ANTIGRAVITY_LAUNCH_GATE } from './antigravity-chat-account'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
+import {
+  agyDirectSharedServerRevision,
+  onAgySharedServersRetire
+} from './agy-direct-login-revision'
 import { reconcileAgyDirectLoginFromDisk } from './agy-login-store-snapshot'
 import { antigravityBillingAccountId } from './agy-usage-limit-accounts'
 import { restoreSelectedAntigravityAccount } from './native-account-launch'
+import { clearStaleAgyOverrideAuthState } from './agy-acp-auth-state'
 import {
   agentArgTerminatorIndex,
   removeAgentArgOption
@@ -64,6 +71,7 @@ import {
   resolveAntigravityUserLaunchArgs
 } from './antigravity-cli-settings'
 import { resolveAntigravityProcessCwd } from './antigravity-process-cwd'
+import { publishAntigravitySessionToolEnv } from './antigravity-session-tool-env'
 
 // Chats and terminals share agy's conversation store when a chat runs the host's `agy acp`. A bare
 // `-c` is not refused: managed chats live elsewhere, so it would block agy for every Chat user.
@@ -136,8 +144,8 @@ function agySessionModelDiscovery(pinnedHome?: string): AcpSessionModelDiscovery
   }
 }
 
-// agy on its own home uses agy's own Google login by default, and applies a saved API key or
-// Agent Platform method in-memory via ACP `authenticate` so existing ~/.gemini chats follow it.
+// agy on its own home uses its own Google login by default and a saved API key or Agent Platform
+// method via ACP `authenticate`, which agy persists, so a Google chat clears it before launch.
 const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   agent: 'antigravity',
   command: 'agy',
@@ -165,8 +173,9 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   authMethodBeforeSession: true,
   authMethodUnavailableMessage:
     'Antigravity does not support the selected account type. Update Antigravity or change the account type in Settings.',
+  captureAuthSnapshot: (launch) => captureAntigravityAgyAuthSnapshot(launch),
   onAuthObserved: (signedIn, launch) => {
-    if (!launch.antigravityChatAuth || savedChatAuthUsesAgyLogin(launch.antigravityChatAuth)) {
+    if (!launch.antigravityChatAuth || savedChatAuthIsPersonal(launch.antigravityChatAuth)) {
       if (signedIn) {
         noteAntigravityAgySignedIn(launch)
       } else {
@@ -187,10 +196,15 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     },
     // An agy still on a previous account may have written its login back over the selected one
     // (#50100); API-key and Agent Platform overrides verify their credentials without touching it.
-    prepare: (env, config, _assertCurrent, purpose) =>
-      savedChatAuthOverridesAgyHost(config)
-        ? prepareAntigravityOverrideAuth(env, config, purpose)
-        : restoreSelectedAntigravityAccount(env)
+    prepare: async (env, config, _assertCurrent, purpose, envToDelete) => {
+      if (savedChatAuthOverridesAgyHost(config)) {
+        return prepareAntigravityOverrideAuth(env, config, purpose)
+      }
+      if (purpose !== 'listing') {
+        await clearStaleAgyOverrideAuthState(env, config, envToDelete)
+      }
+      return restoreSelectedAntigravityAccount(env, envToDelete)
+    }
   },
   minimumVersions: [ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION],
   installDirectories: ({ env, homePath }) => [
@@ -208,7 +222,8 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
       'full-access': 'default'
     },
     fullAccessAtLaunch: true,
-    fullAccessAnswersRequests: true
+    fullAccessAnswersRequests: true,
+    checkAutoOffered: true
   },
   instructions: deliverAntigravityInstructions,
   // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
@@ -216,6 +231,11 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   transcriptImport: ANTIGRAVITY_TRANSCRIPT_IMPORT,
   observeChildSessions: observeAntigravityChildSessions,
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,
+  // Concurrent `agy acp` processes run crash-recovery against each other on the shared store;
+  // strip the process-wide skip-permissions flag so mixed-mode chats share one server while Orca
+  // enforces full-access per lease, and publish per-session tool caller identity on disk.
+  sharedServer: { stripArgs: [AGY_SKIP_PERMISSIONS_FLAG] },
+  sharedToolProcess: { publishSessionEnv: publishAntigravitySessionToolEnv },
   privateTempDirectory: true,
   // `session/load` replays the whole conversation, which the chat already holds.
   resumePreference: 'resume',
@@ -234,6 +254,8 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     current: AGY_HOST_SELECTION.current,
     target: AGY_HOST_SELECTION.target,
     spawned: AGY_HOST_SELECTION.spawned,
+    directLoginRevision: agyDirectSharedServerRevision,
+    onSharedServersRetire: onAgySharedServersRetire,
     usedBy: (launch) =>
       !launch.antigravityChatAuth || savedChatAuthUsesAgyLogin(launch.antigravityChatAuth),
     launchedId: (launch, accountKey) =>
@@ -250,6 +272,15 @@ const ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC: AcpLaunchSpec = {
   dialectForAuth: undefined,
   authMethod: undefined,
   authMethodBeforeSession: undefined,
+  onAuthObserved: (signedIn, launch) => {
+    if (!launch.antigravityChatAuth || savedChatAuthUsesAgyLogin(launch.antigravityChatAuth)) {
+      if (signedIn) {
+        noteAntigravityAgySignedIn(launch)
+      } else {
+        clearAntigravityAgySignedInProof()
+      }
+    }
+  },
   launchAccount: {
     ...ANTIGRAVITY_AGY_LAUNCH_SPEC.launchAccount,
     launchedId: (launch, accountKey) =>

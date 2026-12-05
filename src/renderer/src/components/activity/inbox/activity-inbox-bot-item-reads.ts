@@ -1,10 +1,15 @@
 // Bot items in the inbox: which are listed (every Needs you item you haven't cleared), which are read, and the
-// writes behind reading or re-marking them. Per-item marks are this device's; the bot's seen cursor on its host
-// still advances once every listed item of that bot is read, so a paired phone sees them read too.
+// writes behind reading or re-marking them. Per-item marks sync through the bot's host to paired devices; the bot's
+// seen cursor on its host also advances once every listed item of that bot is read.
 import { useAppStore } from '@/store'
 import { botRefKey } from '@/lib/bot-hosts'
 import { markBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
+import { queueBotItemMarkPrunes } from '@/lib/bot-item-mark-host-sync'
+import { isBotItemsReadCurrent } from '@/components/bots/items/use-bot-items'
+import { botHostTakes } from '@/components/bots/bot-host-capability'
+import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
+import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
 import { botItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
   botItemMarkKeysByBot,
@@ -42,7 +47,9 @@ export function withBotItemsNeedingYou(
       current.items === value.items &&
       current.open === value.open &&
       current.seen === value.seen &&
-      current.landed === value.landed)
+      current.landed === value.landed &&
+      current.current === value.current &&
+      current.source === value.source)
   ) {
     return previous
   }
@@ -53,6 +60,30 @@ export function withBotItemsNeedingYou(
     next.delete(key)
   }
   return next
+}
+
+/**
+ * `items` is the visible Needs you group. `open` includes snoozed items for mark pruning.
+ */
+export function botItemsInNeedsYou(
+  read: readonly BotItem[],
+  now: number
+): { items: BotItem[]; open: BotItem[]; deadline: number | null } {
+  const items: BotItem[] = []
+  const open: BotItem[] = []
+  let nextWake = Infinity
+  for (const item of read) {
+    if (item.status !== 'needs_you') {
+      continue
+    }
+    open.push(item)
+    if (item.snoozedUntil !== null && item.snoozedUntil > now) {
+      nextWake = Math.min(nextWake, item.snoozedUntil)
+    } else {
+      items.push(item)
+    }
+  }
+  return { items, open, deadline: nextWake < Infinity ? nextWake : null }
 }
 
 export const itemEntryKey = (bot: Bot, item: BotItem): string =>
@@ -93,9 +124,22 @@ export function buildBotItemEntries(
   return entries
 }
 
+/** The bot's report, when its list is current as of now: only such a list may move shared state. */
+function currentBotItems(
+  itemsByBot: BotItemsByBot,
+  bot: Bot
+): (BotItemsNeedingYou & { items: BotItem[]; open: BotItem[] }) | null {
+  const state = itemsByBot.get(botRefKey(bot))
+  const { items, open, source } = state ?? {}
+  return state?.current && items && open && source && isBotItemsReadCurrent(bot, source)
+    ? { ...state, items, open }
+    : null
+}
+
 /**
  * Moves the bot's host cursor up to its newest Needs you event once every item is read or cleared under
- * `marks`, so the bell and other devices see them done. A later unseen event keeps it where it is.
+ * `marks`, so the bell and other devices see them done. A later unseen event keeps it where it is. Only from a
+ * current list: a kept, behind or failed one may lack an unread item older than the ones it holds.
  */
 export function advanceBotItemCursors(
   itemsByBot: BotItemsByBot,
@@ -103,8 +147,8 @@ export function advanceBotItemCursors(
   marks: BotItemActivityMarks
 ): void {
   for (const bot of bots) {
-    const state = itemsByBot.get(botRefKey(bot))
-    if (!state?.items?.length || state.seen === null) {
+    const state = currentBotItems(itemsByBot, bot)
+    if (!state?.items.length || state.seen === null) {
       continue
     }
     const done = state.items.every((item) => {
@@ -157,7 +201,9 @@ export function markBotItemEntriesUnread(entries: readonly ItemEntry[]): void {
 
 /**
  * Prunes each counted bot's marks against its items still in Needs you (see `pruneBotItemMarksPatch`), and every mark
- * of a bot its live host no longer lists (the inbox reads no list for it). One pass over the marks.
+ * of a bot its live host no longer lists (the inbox reads no list for it). One pass over the marks. A bot whose host
+ * keeps the marks gets them as prune asks, which the host checks against its own items; only a host that keeps
+ * none has them applied here.
  */
 export function pruneBotItemMarks(
   itemsByBot: BotItemsByBot,
@@ -169,13 +215,17 @@ export function pruneBotItemMarks(
   const keysByBot = botItemMarkKeysByBot(marks)
   for (const [botKey, keys] of keysByBot) {
     const bot = countedBotsByKey.get(botKey)
-    const state = bot && itemsByBot.get(botKey)
-    // Only a current list decides: a kept or behind one may miss an item another device has marked since.
-    if (bot && state?.open && state.items && state.current) {
-      // The older of the visit's cursor and the bot's: a row read only by its mark must not flip mid-visit.
+    // Only a current list decides: a kept, behind or failed one may miss an item another device has marked since.
+    const state = bot && currentBotItems(itemsByBot, bot)
+    if (bot && state?.source) {
+      // The older of the visit's cursor and the bot's: a row read only by its mark must not flip mid-visit. A
+      // host's marks keep such reads: another device's visit may hold an older cursor than this one knows.
       const seen = state.seen === null ? null : Math.min(state.seen, readBotItemsSeen(bot))
-      const view = { listed: state.items, seen }
-      Object.assign(patch, pruneBotItemMarksPatch(marks, bot, state.open, keys, view))
+      const view = { listed: state.items, seen: bot.itemActivityMarks === undefined ? seen : null }
+      const found = pruneBotItemMarksPatch(marks, bot, state.open, keys, view)
+      if (found && !pruneOnHost(bot, state.source, marks, found)) {
+        Object.assign(patch, found)
+      }
     } else if (botsEnabled && !bot) {
       const [hostId, botId] = botKey.split('\u0000')
       if (isBotDroppedByLiveHost(hostId, botId)) {
@@ -188,4 +238,33 @@ export function pruneBotItemMarks(
   if (Object.keys(patch).length > 0) {
     useAppStore.getState().applyBotItemActivityMarks(patch)
   }
+}
+
+/** A small number per list read, so the prune asks it made are told apart without holding the read. */
+const readTokens = new WeakMap<BotItemsListRead, number>()
+let lastReadToken = 0
+
+/**
+ * Hands a bot's cleanups to its host as prune asks, which it checks against its own items; false when its host
+ * keeps no marks. A host that keeps them but can't check asks gets none: its marks stay until it can.
+ */
+function pruneOnHost(
+  bot: Bot,
+  source: BotItemsListRead,
+  marks: BotItemActivityMarks,
+  found: Readonly<Record<string, BotItemActivityMark | null>>
+): boolean {
+  if (bot.itemActivityMarks === undefined) {
+    return false
+  }
+  if (!botHostTakes(bot, BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY)) {
+    return true
+  }
+  let token = readTokens.get(source)
+  if (token === undefined) {
+    token = ++lastReadToken
+    readTokens.set(source, token)
+  }
+  const asked = Object.fromEntries(Object.keys(found).map((key) => [key, marks[key]]))
+  return queueBotItemMarkPrunes(bot, asked, token)
 }

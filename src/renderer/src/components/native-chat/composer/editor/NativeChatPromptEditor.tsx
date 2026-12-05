@@ -53,6 +53,10 @@ import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-m
 import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
 import { useAppStore } from '@/store'
+import {
+  nativeChatAddedSliceProps,
+  stripNativeChatAddedText
+} from '../controls/native-chat-hidden-characters'
 
 const NO_IMAGES: readonly string[] = []
 const NOT_COMPOSING = (): boolean => false
@@ -95,6 +99,7 @@ function NativePromptEditor({
       position.pending = false
     }
   }
+  const addedSlice = useMemo(() => nativeChatAddedSliceProps(scopeKey), [scopeKey])
   const { editor, historyPaths, selection } = useNativeChatComposerEditor(scopeKey ?? '', {
     extensions: [
       ...nativeChatPromptExtensions(),
@@ -121,7 +126,12 @@ function NativePromptEditor({
         // Chromium on macOS still applies system text replacements under spellcheck=false; autocorrect=off stops them.
         ...(spellcheck ? {} : { autocorrect: 'off', autocapitalize: 'off' }),
         class: `${className ?? ''} whitespace-pre-wrap break-words [&_p]:m-0 [&_p.is-editor-empty:only-child]:before:content-[attr(data-placeholder)] [&_p.is-editor-empty:only-child]:before:text-chat-foreground-faint [&_p.is-editor-empty:only-child]:before:float-start [&_p.is-editor-empty:only-child]:before:h-0 [&_p.is-editor-empty:only-child]:before:pointer-events-none`,
-        ...Object.fromEntries(Object.entries(events).filter(([key]) => key.startsWith('aria-')))
+        // An absent value drops the attribute; ProseMirror would write "undefined".
+        ...Object.fromEntries(
+          Object.entries(events).filter(
+            ([key, value]) => key.startsWith('aria-') && value !== undefined
+          )
+        )
       },
       // Clipboard input is read as plain text, as a draft is: a bot's token in it becomes its pill.
       handlePaste: (view, event) => {
@@ -130,15 +140,20 @@ function NativePromptEditor({
         }
         const text = event.clipboardData?.getData('text/plain')
         if (text == null) {
-          return false
+          return addedSlice.settlePaste(true)
         }
-        const content = editor?.schema.nodeFromJSON(promptTextContent(toLfPastedText(text)))
+        addedSlice.settlePaste(false)
+        const content = editor?.schema.nodeFromJSON(
+          promptTextContent(stripNativeChatAddedText(scopeKey, toLfPastedText(text)))
+        )
         if (!content) {
           return false
         }
         view.dispatch(view.state.tr.replaceSelection(new Slice(content.content, 1, 1)))
         return true
       },
+      transformPasted: addedSlice.transformPasted,
+      handleDrop: addedSlice.handleDrop,
       clipboardTextSerializer: (slice) =>
         resolveNativeChatPastedText(
           scopeKey ?? '',

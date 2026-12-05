@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { isPluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
 import { PLUGIN_PANEL_FRAME_NAME_PREFIX } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { fillPluginPanelShell } from '../../plugins/frames/plugin-panel-design-token-css'
@@ -23,6 +23,10 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 type PluginPanelProps = {
   tabKey: string
+  /** False while a kept panel is hidden behind another tab or a closed sidebar. */
+  visible?: boolean
+  /** Asks the host to close this hidden panel; it loads again when next shown. */
+  onEvict?: () => void
 }
 
 function PluginPanelMessage({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -33,7 +37,11 @@ function PluginPanelMessage({ children }: { children: React.ReactNode }): React.
   )
 }
 
-function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
+function PluginPanel({
+  tabKey,
+  visible = true,
+  onEvict
+}: PluginPanelProps): React.JSX.Element | null {
   const t = useTranslate()
   const panels = usePluginPanels()
   const setPanelHealth = usePluginPanelsStore((state) => state.setPanelHealth)
@@ -55,17 +63,40 @@ function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
     [panelShell]
   )
   const panelFrameKey = entry.status === 'ready' ? `${tabKey}:${entry.revision}` : null
+  // A hidden panel is kept only while it is ready with the document it showed; anything else
+  // (an error, a suspension, a new revision) closes it, so showing it again loads it fresh.
+  // The frame key last rendered while shown; adjusted during render, so no ref is read here.
+  const [shownFrameKey, setShownFrameKey] = useState(panelFrameKey)
+  if (visible && shownFrameKey !== panelFrameKey) {
+    setShownFrameKey(panelFrameKey)
+  }
+  const staleWhileHidden =
+    !visible && (declarative || panelFrameKey === null || panelFrameKey !== shownFrameKey)
+  // Why evict rather than remount: a hidden guest must stay the document the person last saw.
+  const onGuestGone = visible ? remountGone : onEvict
   const { onFrameLoad } = usePluginFrameHost({
     surface: 'panel',
     frameRef,
-    // Why null: a declarative panel's own host wires its hidden guest instead.
-    frameKey: declarative ? null : panelFrameKey,
+    // Why null: a declarative panel's own host wires its hidden guest instead, and a stale
+    // hidden panel is about to be closed.
+    frameKey: declarative || staleWhileHidden ? null : panelFrameKey,
     sessionToken: entry.status === 'ready' ? entry.sessionToken : null,
     onUnresponsive: markUnresponsive,
-    onGuestGone: remountGone
+    onGuestGone,
+    visible
   })
 
   useEffect(() => {
+    if (staleWhileHidden) {
+      onEvict?.()
+    }
+  }, [onEvict, staleWhileHidden])
+
+  useEffect(() => {
+    // A stale hidden panel is closed without a report; it loads (and reports) when next shown.
+    if (staleWhileHidden) {
+      return
+    }
     if (entry.status === 'ready') {
       setPanelHealth(tabKey, 'healthy')
     } else if (entry.status !== 'loading') {
@@ -75,8 +106,17 @@ function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
         `the panel ${entry.status === 'error' ? 'could not be loaded' : 'stopped responding'}`
       )
     }
-  }, [entry.status, setPanelHealth, tabKey])
-  useReportFramePanelDraw(tabKey, frameRef, guest && !declarative ? guest.url : null)
+  }, [entry.status, setPanelHealth, staleWhileHidden, tabKey])
+  useReportFramePanelDraw(
+    tabKey,
+    frameRef,
+    guest && !declarative && !staleWhileHidden ? guest.url : null
+  )
+
+  // Never draw a replacement document (and start its guest) behind a hidden slot being closed.
+  if (staleWhileHidden) {
+    return null
+  }
 
   // Persisted tabs can outlive an uninstalled or disabled plugin.
   if (!panel) {

@@ -6,6 +6,7 @@ import {
   type ResolvedTerminalFileLink
 } from '../../../../../../shared/terminal/links/terminal-links'
 import { normalizeAbsolutePath } from '../../../../../../shared/file-links/file-link-path-normalization'
+import { toWindowsHostDrivePath } from '../../../../../../shared/file-links/file-uri-path'
 import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
 import {
@@ -87,7 +88,11 @@ export function resolveFileLinkPath(
     const homeRelative = parsed.pathText.replace(/^(~[\\/])[\\/]+/, '$1')
     return { absolutePath: homeRelative, line: parsed.line, column: parsed.column }
   }
-  return host.cwd ? resolveTerminalFileLink(parsed, host.cwd, host.homePath) : null
+  if (!host.cwd) {
+    return null
+  }
+  const pathText = toWindowsHostDrivePath(parsed.pathText, host.cwd, host.worktreePath)
+  return resolveTerminalFileLink({ ...parsed, pathText }, host.cwd, host.homePath)
 }
 
 /** Detected path text to the host path it names; null when it cannot be a link. */
@@ -113,10 +118,8 @@ export function resolveFileLinkTarget(
   const isKnownWorktreeRoot = Boolean(
     resolveKnownWorktreeRootPathLink(absolutePath, useAppStore.getState(), fileContext)
   )
-  const folderText = /[\\/]$/.test(parsed.pathText) && !isKnownWorktreeRoot
-  if (folderText && !expandsOnHost) {
-    return null
-  }
+  const hostWorkspaceRootOnly =
+    expandsOnHost && /[\\/]$/.test(parsed.pathText) && !isKnownWorktreeRoot
   const isRemoteRuntimePath = isRemoteRuntimeFileOperation(fileContext, absolutePath)
   return {
     absolutePath,
@@ -131,7 +134,7 @@ export function resolveFileLinkTarget(
       runtimeEnvironmentId: host.runtimeEnvironmentId
     }),
     isKnownWorktreeRoot,
-    ...(folderText ? { hostWorkspaceRootOnly: true as const } : {})
+    ...(hostWorkspaceRootOnly ? { hostWorkspaceRootOnly: true as const } : {})
   }
 }
 

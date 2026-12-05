@@ -29,7 +29,7 @@ const settledTask = () =>
 /** A Claude chat (a bot's Chat, as the host sees it) with one finished turn on account A. Its agent
  *  launches under whichever folder is selected when it starts; the selection lookup captures the
  *  folder first and may then be held, as the real one waits on file reads. */
-async function idleClaudeChat(autoContinueClock?: () => number) {
+async function idleClaudeChat(autoContinueClock?: () => number, hasOpenDispatch?: () => boolean) {
   await rig?.dispose()
   let selected = '/homes/a'
   let held: { gate: Promise<void>; reached: () => void } | null = null
@@ -49,7 +49,8 @@ async function idleClaudeChat(autoContinueClock?: () => number) {
       : {}),
     acquiredAccountHome: () => home(selected),
     hostDeps: {
-      statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => childWork }
+      statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => childWork },
+      ...(hasOpenDispatch ? { hasOpenDispatch } : {})
     }
   })
   rig = current
@@ -178,9 +179,9 @@ it('keeps an agent that owes a wake-up even when a usage limit ended its last tu
 })
 
 /** A limited chat whose agent, while `open()` says so, holds work no send would replace it over. */
-async function limitedChatMovingToB() {
+async function limitedChatMovingToB(hasOpenDispatch?: () => boolean) {
   let clock = NOW
-  const chat = await idleClaudeChat(() => clock)
+  const chat = await idleClaudeChat(() => clock, hasOpenDispatch)
   await chat.rig.store.setSessionTabVisibility(SESSION, true)
   await chat.hitUsageLimit()
   const open = vi.fn(() => false)
@@ -416,13 +417,14 @@ it('keeps the agent when a background task settles after its check, before it is
 
 /** An idle chat whose agent keeps one home, telling saved accounts apart only by the key each
  *  start records (agy's accounts swap one login inside that home). */
-async function idleChatOnSavedAccount() {
+async function idleChatOnSavedAccount(options?: { hasOpenDispatch?: () => boolean }) {
   await rig?.dispose()
   let selected = 'account-a'
   const current = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
-    accountKey: () => selected
+    accountKey: () => selected,
+    ...(options?.hasOpenDispatch ? { hostDeps: { hasOpenDispatch: options.hasOpenDispatch } } : {})
   })
   rig = current
   await current.settleAccepted(await current.workingSend(), 'one')
@@ -437,7 +439,15 @@ async function idleChatOnSavedAccount() {
     select: (key: string) => {
       selected = key
     },
-    moveChats: () => releaseIdleChatsOnOtherAccount(current.host, 'claude', () => true)
+    moveChats: () => releaseIdleChatsOnOtherAccount(current.host, 'claude', () => true),
+    sendAfterStop: async (text = 'and then?') => {
+      const fence = current.store.getConversation(SESSION)!.currentFence
+      const { id, result } = current.send(text, undefined, { fence })
+      expect(await result).toMatchObject({ ok: true })
+      await eventually(async () =>
+        expect((await current.submission(id))?.handedOverAt).toBeDefined()
+      )
+    }
   }
 }
 
@@ -559,4 +569,121 @@ it('replaces an idle agent whose latest turn hit a usage limit on the next send,
   )
   await current.settleAccepted(await current.workingSend(), 'follow-up')
   expect(current.starts.mock.calls.length).toBe(starts + 1)
+})
+
+it('evicts an idle saved-account worker with an open dispatch on account switch without writing a turn notice', async () => {
+  const chat = await idleChatOnSavedAccount({ hasOpenDispatch: () => true })
+  const journal = chat.rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+  await appendUsageLimitedTurn(journal, {
+    fence: chat.child()!.fence,
+    resetsAt: NOW + 60_001,
+    name: 'spent',
+    at: NOW + 1
+  })
+  const appended = vi.spyOn(journal, 'appendItem')
+  const starts = chat.rig.starts.mock.calls.length
+
+  chat.select('account-b')
+  await moveChatsToSelectedAccount(
+    chat.rig.host,
+    'claude',
+    { target: () => 'account-b', email: (account) => `${account}@example.com` },
+    () => true
+  )
+
+  expect(chat.child()).toBeNull()
+  const switchNotes = appended.mock.calls.filter(
+    ([, body]) => body.kind === 'status' && readAgentAccountSwitchFrame(body.providerFrame) !== null
+  )
+  expect(switchNotes).toEqual([])
+
+  await chat.sendAfterStop('Continue where you left off.')
+  expect(chat.rig.starts.mock.calls.length).toBe(starts + 1)
+  expect(chat.child()?.accountKey).toBe('account-b')
+})
+
+it('replaces a saved-account worker with an open dispatch at the next send handover after its running turn settles', async () => {
+  const chat = await idleChatOnSavedAccount({ hasOpenDispatch: () => true })
+  const running = chat.child()!
+  const journal = chat.rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+  chat.rig
+    .providerEvents()
+    .appendItem(
+      { provider: 'claude', sessionId: THREAD, uuid: 'working' },
+      { kind: 'turn', turnId: 'working', state: 'running' },
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  await chat.rig.host.flushStreamedEvents(SESSION)
+
+  chat.select('account-b')
+  await moveChatsToSelectedAccount(
+    chat.rig.host,
+    'claude',
+    { target: () => 'account-b', email: (account) => `${account}@example.com` },
+    () => true
+  )
+  expect(chat.child()).toBe(running)
+
+  await journal.appendItem(
+    { provider: 'claude', sessionId: THREAD, uuid: 'working' },
+    {
+      kind: 'turn',
+      turnId: 'working',
+      state: 'completed',
+      outcome: 'failure',
+      completedAt: NOW + 1
+    },
+    { fence: running.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+
+  const starts = chat.rig.starts.mock.calls.length
+  await chat.sendAfterStop('Continue where you left off.')
+  expect(chat.rig.starts.mock.calls.length).toBe(starts + 1)
+  expect(chat.child()?.accountKey).toBe('account-b')
+})
+
+it('does not hold automatic continuation on the limited account solely because hasOpenDispatch is true', async () => {
+  const { chat, advance } = await limitedChatMovingToB(() => true)
+  const { host } = chat.rig
+  const conversation = chat.conversation()
+  advance(20_000)
+
+  await host.usageLimitContinue.tick()
+  expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({
+    resetsAt: NOW + 60_001,
+    state: 'scheduled',
+    continueAt: NOW + 20_000
+  })
+
+  advance(15_000)
+  await host.usageLimitContinue.tick()
+  await eventually(() => expect(chat.child()?.accountHome).toEqual(home('/homes/b')))
+  expect(chat.conversation()).toEqual(conversation)
+})
+
+it('re-checks the selected account at handover when a switch lands after prepare', async () => {
+  const chat = await idleClaudeChat()
+  const oldChild = chat.child()!
+  const starts = chat.rig.starts.mock.calls.length
+  const dispatchesBefore = chat.rig.dispatch.mock.calls.length
+  const lookup = chat.holdLookup()
+
+  const sent = chat.rig.send('Cross-switch send')
+  await lookup.parked
+  chat.select('/homes/b')
+  const move = chat.moveChats()
+  lookup.release()
+
+  expect(await sent.result).toMatchObject({ ok: true })
+  await move
+  await eventually(() =>
+    expect(chat.rig.dispatch.mock.calls.slice(dispatchesBefore)).toHaveLength(1)
+  )
+
+  const [delivered] = chat.rig.dispatch.mock.calls.slice(dispatchesBefore)
+  expect(chat.rig.starts.mock.calls.length).toBe(starts + 1)
+  expect(chat.child()).not.toBe(oldChild)
+  expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
+  expect(delivered![0].fence).toBe(chat.child()!.fence)
+  expect(delivered![0].fence).not.toBe(oldChild.fence)
 })

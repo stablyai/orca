@@ -33,7 +33,7 @@ export type ActivityInboxEntry =
       at: number
       thread: AgentPaneThread
       ask: boolean
-      /** Read rows stay listed, dimmed, until cleared. */
+      /** Read rows stay listed, drawn read, until cleared. */
       read: boolean
       /** Blocked on you: it stays until answered, opened or not. */
       todo?: true
@@ -71,6 +71,7 @@ const botAvatar = (bot: Bot): React.JSX.Element => (
 
 type RowProps<Kind extends ActivityInboxEntry['kind']> = {
   entry: Extract<ActivityInboxEntry, { kind: Kind }>
+  isFirst?: boolean
   selected: boolean
   /** Records the row you opened, before it opens: it stays listed and highlighted. */
   onOpened: (entry: ActivityInboxEntry) => void
@@ -78,6 +79,7 @@ type RowProps<Kind extends ActivityInboxEntry['kind']> = {
 
 type EntryRowProps = {
   entry: ActivityInboxEntry
+  isFirst?: boolean
   selected: boolean
   popoverOpen?: boolean
   onPopoverOpenChange?: (key: string, open: boolean) => void
@@ -114,6 +116,7 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
 
 function sameEntryRowProps(prev: EntryRowProps, next: EntryRowProps): boolean {
   return (
+    prev.isFirst === next.isFirst &&
     prev.selected === next.selected &&
     prev.popoverOpen === next.popoverOpen &&
     prev.onPopoverOpenChange === next.onPopoverOpenChange &&
@@ -126,6 +129,7 @@ function sameEntryRowProps(prev: EntryRowProps, next: EntryRowProps): boolean {
 
 export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
   entry,
+  isFirst = false,
   selected,
   popoverOpen = false,
   onPopoverOpenChange,
@@ -138,6 +142,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
       return (
         <AgentEntryRow
           entry={entry}
+          isFirst={isFirst}
           selected={selected}
           onOpened={onOpened}
           onOpenThread={onOpenThread}
@@ -147,6 +152,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
       return (
         <ItemEntryRow
           entry={entry}
+          isFirst={isFirst}
           selected={selected}
           popoverOpen={popoverOpen}
           onPopoverOpenChange={onPopoverOpenChange}
@@ -155,7 +161,9 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
         />
       )
     case 'access':
-      return <AccessEntryRow entry={entry} selected={selected} onOpened={onOpened} />
+      return (
+        <AccessEntryRow entry={entry} isFirst={isFirst} selected={selected} onOpened={onOpened} />
+      )
   }
 }, sameEntryRowProps)
 
@@ -168,6 +176,7 @@ function showBotHomePanel(): void {
 
 function AgentEntryRow({
   entry,
+  isFirst,
   selected,
   onOpened,
   onOpenThread
@@ -180,6 +189,7 @@ function AgentEntryRow({
   return (
     <ActivityInboxRow
       rowKey={entry.key}
+      isFirst={isFirst}
       {...controls}
       avatar={bot ? botAvatar(bot) : <AgentTypeIcon agentType={thread.agentType} size={14} />}
       title={bot ? bot.name : taskTitle}
@@ -214,6 +224,7 @@ function AgentEntryRow({
 
 function ItemEntryRow({
   entry,
+  isFirst,
   selected,
   popoverOpen,
   onPopoverOpenChange,
@@ -248,6 +259,7 @@ function ItemEntryRow({
         <ActivityInboxRow
           ref={anchorRef}
           rowKey={entry.key}
+          isFirst={isFirst}
           {...controls}
           avatar={botAvatar(bot)}
           title={bot.name}
@@ -279,7 +291,12 @@ function ItemEntryRow({
   )
 }
 
-function AccessEntryRow({ entry, selected, onOpened }: RowProps<'access'>): React.JSX.Element {
+function AccessEntryRow({
+  entry,
+  isFirst,
+  selected,
+  onOpened
+}: RowProps<'access'>): React.JSX.Element {
   const { request, bot } = entry
   const t = useTranslate()
   // The name can be empty; the request toast falls back to the handle the same way.
@@ -288,6 +305,7 @@ function AccessEntryRow({ entry, selected, onOpened }: RowProps<'access'>): Reac
   return (
     <ActivityInboxRow
       rowKey={entry.key}
+      isFirst={isFirst}
       avatar={bot ? botAvatar(bot) : <UserPlus className="size-3.5 text-muted-foreground" />}
       title={bot?.name ?? requester}
       timestamp={request.createdAt}
