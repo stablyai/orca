@@ -27769,6 +27769,8 @@
       "allowGroupSender": "允许此发送者",
       "receiptDm": "已在 Orca 收到，正在处理。",
       "receiptGroup": "Orca 已接收，处理完成后会回复这条消息。",
+      "busyDm": "Orca 当前较忙，请稍后再试。",
+      "busyGroup": "Orca 当前消息较多，请稍后再试。",
       "listeningGroup": "正在监听你与白名单成员的私聊，以及允许群中的 @ 消息。图片和文件仅在与你本人的私聊中接收。",
       "choose": "选择运行这个 bot 的电脑上的飞书 CLI 配置。",
       "connecting": "正在启动飞书监听…",

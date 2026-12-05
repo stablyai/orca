@@ -28807,6 +28807,8 @@
       "allowGroupSender": "Allow this sender",
       "receiptDm": "Received in Orca. I’m working on this.",
       "receiptGroup": "Received in Orca. I’ll reply to this message when it’s done.",
+      "busyDm": "Orca is busy right now. Please try again in a minute.",
+      "busyGroup": "Orca is handling a lot of messages right now. Please try again in a minute.",
       "listeningGroup": "Listening for DMs from you and allowlisted members, and for @mentions in allowed groups. Images and files are accepted only in your DM.",
       "choose": "Choose a Feishu CLI profile on the computer that runs this bot.",
       "connecting": "Starting the Feishu listener…",

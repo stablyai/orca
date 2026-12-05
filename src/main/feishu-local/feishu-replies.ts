@@ -74,3 +74,40 @@ export async function acknowledgeFeishuMessage(
     group
   ).catch(() => {})
 }
+
+/** At most one busy notice per sender a minute, so a flood cannot turn into a reply flood. */
+export async function notifyFeishuBusy(
+  api: Pick<FeishuTransport, 'reply'>,
+  inbox: Pick<FeishuStore, 'claimBusyNotice'>,
+  b: Binding,
+  mid: string,
+  chat: string,
+  sender: string,
+  group?: FeishuGroupRoute
+): Promise<void> {
+  if (!(await inbox.claimBusyNotice(b.account, sender, Date.now()))) {
+    return
+  }
+  await replyFeishu(
+    api,
+    b.account,
+    mid,
+    group?.chatId ?? chat,
+    {
+      type: 'text',
+      content: {
+        text: group
+          ? translateMain(
+              'bots.feishu.busyGroup',
+              'Orca is handling a lot of messages right now. Please try again in a minute.'
+            )
+          : translateMain(
+              'bots.feishu.busyDm',
+              'Orca is busy right now. Please try again in a minute.'
+            )
+      }
+    },
+    'progress',
+    group
+  ).catch(() => {})
+}
