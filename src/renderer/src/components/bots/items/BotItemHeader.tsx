@@ -17,7 +17,6 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   botItemPickerStatuses,
   formatBotItemNumber,
-  isBotItemLive,
   isBotItemSnoozed,
   isOpenBotItemStatus,
   type BotItem,
@@ -31,6 +30,12 @@ import { botItemPickName, botItemStatusName } from './bot-item-status-name'
 import { botHostTakes } from '../bot-host-capability'
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
+import { cn } from '@/lib/class-names'
+import { BOT_ITEM_GUTTER } from './bot-item-gutter'
+
+/** Plain item title typography shared by the item header and the chat question popover. */
+export const BOT_ITEM_HEADER_TITLE_CLASS =
+  'text-[15px] font-semibold leading-[21px] text-foreground'
 
 export function BotItemHeader({
   bot,
@@ -59,19 +64,25 @@ export function BotItemHeader({
   return (
     <div
       ref={header}
-      className="sticky top-0 z-10 flex shrink-0 flex-col gap-1.5 border-b border-border/60 bg-sidebar px-3.5 pt-1 pb-2"
+      className={cn(
+        'sticky top-0 z-10 flex shrink-0 flex-col gap-1.5 border-b border-border/60 bg-[var(--bot-item-surface,var(--sidebar))] pt-1 pb-2',
+        BOT_ITEM_GUTTER
+      )}
     >
       <div>
         <h2
           title={item.title}
-          className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
+          className={cn(
+            BOT_ITEM_HEADER_TITLE_CLASS,
+            'line-clamp-2 break-words [@media(max-height:620px)]:line-clamp-1'
+          )}
         >
           <span className="font-normal tabular-nums text-muted-foreground">
             {formatBotItemNumber(item.number)}
           </span>{' '}
           {item.title}
         </h2>
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="mt-1 flex min-w-0 items-center gap-2">
           <StatusMenu
             item={item}
             waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
@@ -134,7 +145,8 @@ function useScrollPaddingBelow(
     }
     const previous = root.style.scrollPaddingTop
     const measure = (): void => {
-      root.style.scrollPaddingTop = `${node.getBoundingClientRect().height}px`
+      // offsetHeight is immune to ancestor transform animations (e.g. popover zoom-in-95).
+      root.style.scrollPaddingTop = `${node.offsetHeight}px`
     }
     const observer = new ResizeObserver(measure)
     observer.observe(node)
@@ -165,7 +177,7 @@ function StatusMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="xs" className="-ml-1.5 shrink-0" disabled={disabled}>
-          <BotItemStatusIcon status={item.status} live={isBotItemLive(item)} />
+          <BotItemStatusIcon status={item.status} />
           {botItemStatusName(item.status, t)}
           <ChevronDown className="size-3 text-muted-foreground" />
         </Button>

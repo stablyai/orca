@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import {
+  slackMarkupPlainText,
   slackMarkupSegments,
   slackMarkupShownText,
   slackMentionsPlainText
 } from './slack-message-markup'
+
+describe('slackMarkupPlainText', () => {
+  it('decodes Slack escapes whether or not the message holds a token', () => {
+    expect(slackMarkupPlainText('Tom &amp; Jerry: a &lt; b &amp;amp;')).toBe(
+      'Tom & Jerry: a < b &amp;'
+    )
+    expect(slackMarkupPlainText('Tom &amp; Jerry <@U1|Ann>')).toBe('Tom & Jerry @Ann')
+  })
+})
 
 describe('slackMarkupSegments', () => {
   it('reads every token kind', () => {

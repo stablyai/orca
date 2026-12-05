@@ -30,7 +30,7 @@ const optionsSchema = lazyZodSchema(() =>
       title: z.string(),
       message: z.string(),
       contextMessage: z.string(),
-      buttons: z.array(z.object({ title: z.string() }).loose()).max(2),
+      buttons: z.array(z.object({ title: z.string() }).loose()),
       requireInteraction: z.boolean(),
       silent: z.boolean(),
       priority: z.number().int()
@@ -132,9 +132,10 @@ function show(caller: BrowserExtensionCaller, id: string, entry: Shown): void {
     timeoutType: options.requireInteraction ? 'never' : 'default',
     ...(icon && !icon.isEmpty() ? { icon } : {}),
     // Notification buttons exist only on macOS; elsewhere the body click still reaches the extension.
+    // Chrome shows the first two buttons and ignores the rest.
     ...(process.platform === 'darwin' && options.buttons?.length
       ? {
-          actions: options.buttons.map((button) => ({
+          actions: options.buttons.slice(0, 2).map((button) => ({
             type: 'button' as const,
             text: button.title
           }))
@@ -187,9 +188,12 @@ export function registerNotificationsNamespace(): void {
     permission: 'notifications',
     methods: {
       create: defineBrowserExtensionMethod(
-        z.union([z.tuple([optionsSchema]), z.tuple([z.string(), optionsSchema])]),
+        z.union([
+          z.tuple([optionsSchema]),
+          z.tuple([z.string().nullable().optional(), optionsSchema])
+        ]),
         (caller, ...args) =>
-          args.length === 2 ? create(caller, args[0], args[1]) : create(caller, '', args[0])
+          args.length === 2 ? create(caller, args[0] ?? '', args[1]) : create(caller, '', args[0])
       ),
       update: defineBrowserExtensionMethod(
         z.tuple([z.string(), optionsSchema]),

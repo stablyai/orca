@@ -3,7 +3,6 @@ import type {
   ConnectorAnswer
 } from '../../shared/connectors/connector-cloud-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '../../shared/bot-types'
 import {
@@ -145,10 +144,7 @@ export class ExternalConversationSeam {
     )
   }
 
-  /** The conversation a chat is linked to; null when none. */
-  linkedConversation(sessionId: string): ExternalConversationLink | null {
-    return findLinkForSession(this.deps.store, sessionId)?.link ?? null
-  }
+  linkForSession = (sessionId: string) => findLinkForSession(this.deps.store, sessionId)?.link
 
   private turnFacts(chats: ConversationChatHost | undefined) {
     return chatTurnFacts(chats, this.deps.store, (id) => this.chatDeliveries.pending(id))
@@ -214,7 +210,7 @@ export class ExternalConversationSeam {
           if (!isBotAgent(agent)) {
             return refused('unsupported_agent')
           }
-          const chat = await botChatFor(this.deps.store, host.bots, key, target)
+          const chat = await botChatFor(this.deps.store, host.bots, key, target, message)
           return 'outcome' in chat
             ? chat
             : this.deliverToChat(host, key, chat, { ...message, text: prompt, deliveryId }, signal)
@@ -342,7 +338,7 @@ export class ExternalConversationSeam {
     signal: AbortSignal
   ): Promise<Delivery> {
     const chat = link.bot
-      ? await botChatFor(this.deps.store, host.bots, key, link.bot)
+      ? await botChatFor(this.deps.store, host.bots, key, link.bot, message)
       : linkedChat(workspace.worktreeId, link)
     return 'outcome' in chat
       ? chat

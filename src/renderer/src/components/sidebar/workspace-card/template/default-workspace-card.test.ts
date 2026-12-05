@@ -100,4 +100,26 @@ describe('default workspace card', () => {
       }
     }
   })
+
+  // Folder and git rows mix in Status grouping, so every style marks a folder row with its project too.
+  it('shows the project chip on folder rows unless the group already names the project', () => {
+    for (const style of ['classic', 'compact', 'new']) {
+      for (const hideRepoBadge of [false, true]) {
+        const facts = {
+          ws: { kind: 'folder', title: 'notes', name: 'notes', branch: '', identity: null },
+          repo: { id: 'r', name: 'notes', ssh: false },
+          options: { style, show: allShown, detailsRow: true },
+          links: { count: 0 },
+          ports: { count: 0 },
+          place: { hideRepoBadge },
+          host: { kind: 'local' }
+        }
+        const drawn = flatten(compiled.render(facts, null).content)
+        expect(
+          drawn.some(({ node }) => node.el === 'RepoChip'),
+          `${style}, hideRepoBadge ${hideRepoBadge}`
+        ).toBe(!hideRepoBadge)
+      }
+    }
+  })
 })

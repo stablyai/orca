@@ -9,6 +9,7 @@ import {
   AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
   AGENT_CLI_UPDATES_AT_ONCE,
   agentCliUpdateRunAfter,
+  agentCliUpdateRunsAfterCheck,
   callAgentCliUpdateRun,
   sameAgentCliUpdates,
   type AgentCliUpdateHost,
@@ -22,6 +23,8 @@ import { agentCliUpdateRun, agentCliUpdatesCheck } from './agent-cli-update-oper
 /** A computer's CLIs as Edit computer shows them; `done` keeps "Updated to" rows until the screen opens again. */
 export type HostAgentCliUpdates = AgentCliUpdateHost & {
   done: Partial<Record<AgentCliUpdateAgent, string>>
+  /** Agents updated during this app session; persists across Edit computer visits until a check sees them behind again. */
+  updated?: Partial<Record<AgentCliUpdateAgent, true>>
 }
 
 // Reopening Edit computer soon after reuses the answer; the host reads up to 17 CLI versions per check.
@@ -38,8 +41,12 @@ type HostEntry = {
   slots: PrioritySemaphore
   /** The failed rows of runs whose answer never arrived (a dropped connection), until a check reads them. */
   unanswered: Map<AgentCliUpdateAgent, AgentCliUpdateRun>
-  /** When each agent's update last landed, so a check sent before it can't offer it again. */
+  /** Counts landed updates; a check remembers the count it was sent at. */
+  revision: number
+  /** The revision each agent's update landed at, so a check sent before it can't offer it again. */
   updatedAt: Map<AgentCliUpdateAgent, number>
+  /** The newest client a caller handed in; a queued check uses it, never a replaced one. */
+  client: RpcClient | null
 }
 
 // Kept per paired computer while the app runs, so leaving Edit computer never orphans a run.
@@ -56,7 +63,9 @@ function entryFor(hostId: string): HostEntry {
       checkedAt: 0,
       slots: new PrioritySemaphore(AGENT_CLI_UPDATES_AT_ONCE),
       unanswered: new Map(),
-      updatedAt: new Map()
+      revision: 0,
+      updatedAt: new Map(),
+      client: null
     }
     entries.set(hostId, entry)
   }
@@ -109,23 +118,26 @@ function checkEntry(
   if (entries.get(hostId) !== entry) {
     return Promise.resolve()
   }
+  entry.client = client
   if (entry.check) {
     if (!force) {
       return entry.check
     }
     // A forced check must be asked after whatever made it necessary, not answered by an older one;
-    // it reads every loss recorded before it is sent, so callers queued meanwhile share it.
+    // it reads every loss recorded before it is sent, so callers queued meanwhile share it, through
+    // the newest client any of them handed in.
     entry.forced ??= entry.check.then(() => {
       entry.forced = null
-      return checkEntry(hostId, entry, client, true)
+      return checkEntry(hostId, entry, entry.client ?? client, true)
     })
     return entry.forced
   }
   if (!force && Date.now() - entry.checkedAt < CHECK_REUSE_MS) {
     return Promise.resolve()
   }
-  const sentAt = Date.now()
-  entry.checkedAt = sentAt
+  const sentClock = Date.now()
+  entry.checkedAt = sentClock
+  const sentAt = entry.revision
   // Only runs already unanswered when this check is sent can be read from its reply.
   const lost = [...entry.unanswered]
   const check = agentCliUpdatesCheck
@@ -136,29 +148,43 @@ function checkEntry(
     )
     .then((reply) => {
       // An update that landed after this check was sent is newer than the check's answer.
-      const updates = agentCliUpdatesCheck
-        .interpret(reply)
-        .filter((update) => (entry.updatedAt.get(update.agent) ?? 0) <= sentAt)
+      const answer = agentCliUpdatesCheck.interpret(reply)
+      const updates = answer.updates.filter(
+        (update) => (entry.updatedAt.get(update.agent) ?? 0) <= sentAt
+      )
       for (const [agent, row] of lost) {
         if (entry.unanswered.get(agent) === row) {
           entry.unanswered.delete(agent)
         }
       }
       write(hostId, entry, (host) => {
+        const runs = { ...agentCliUpdateRunsAfterCheck(host.runs, answer.current, sentClock) }
         // A run whose answer was lost is unknown, not failed: once the computer no longer offers that
         // update the row goes (its CLI may have updated, or no longer reads), never claiming success.
         // Only that run's own row goes; a retry's failure since then is the host's real answer.
-        const runs = { ...host.runs }
         for (const [agent, row] of lost) {
           if (runs[agent] === row && !updates.some((u) => u.agent === agent)) {
             delete runs[agent]
           }
         }
         const runsChanged = Object.keys(runs).length !== Object.keys(host.runs).length
-        if (!runsChanged && sameAgentCliUpdates(host.updates, updates)) {
+        const staleUpdated =
+          host.updated !== undefined && updates.some((u) => host.updated?.[u.agent])
+        if (!runsChanged && !staleUpdated && sameAgentCliUpdates(host.updates, updates)) {
           return host
         }
-        return { ...host, updates, runs }
+        const nextUpdated = host.updated ? { ...host.updated } : undefined
+        if (nextUpdated) {
+          for (const update of updates) {
+            delete nextUpdated[update.agent]
+          }
+        }
+        return {
+          updates,
+          runs,
+          done: host.done,
+          ...(nextUpdated && Object.keys(nextUpdated).length > 0 ? { updated: nextUpdated } : {})
+        }
       })
     })
     .catch(() => {
@@ -177,37 +203,45 @@ function settleRun(
   hostId: string,
   entry: HostEntry,
   agent: AgentCliUpdateAgent,
-  result: AgentCliUpdateRunResult
+  result: AgentCliUpdateRunResult,
+  /** The version the run was started for; a check meanwhile may have moved the offer on. */
+  target: string
 ): AgentCliUpdateRun | null {
   const failed = agentCliUpdateRunAfter(result, Date.now())
   if (failed) {
     writeRun(hostId, entry, agent, failed)
     return failed
   }
-  entry.updatedAt.set(agent, Date.now())
+  entry.revision += 1
+  entry.updatedAt.set(agent, entry.revision)
   write(hostId, entry, (host) => {
     const runs = { ...host.runs }
     delete runs[agent]
-    const latest = host.updates.find((u) => u.agent === agent)?.latestVersion ?? ''
     return {
       updates: host.updates.filter((u) => u.agent !== agent),
       runs,
-      done: { ...host.done, [agent]: latest }
+      done: { ...host.done, [agent]: target },
+      updated: { ...host.updated, [agent]: true }
     }
   })
   return null
 }
 
-/** Runs one CLI's update on the computer, at most a few at a time; a second tap while queued does nothing. */
+/**
+ * Runs one CLI's update on the computer, at most a few at a time; a second tap while queued does nothing.
+ * Resolves true when the computer answered in time that the update failed.
+ */
 export async function runHostAgentCliUpdate(
   hostId: string,
   client: RpcClient,
   agent: AgentCliUpdateAgent
-): Promise<void> {
+): Promise<boolean> {
   const entry = entryFor(hostId)
   if (busy(entry.state.runs[agent])) {
-    return
+    return false
   }
+  entry.client = client
+  const target = entry.state.updates.find((u) => u.agent === agent)?.latestVersion ?? ''
   writeRun(hostId, entry, agent, { phase: 'queued' })
   const release = await entry.slots.acquire(0)
   writeRun(hostId, entry, agent, { phase: 'running' })
@@ -216,19 +250,24 @@ export async function runHostAgentCliUpdate(
       .request(client, { agent }, { timeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS })
       .then((reply) => agentCliUpdateRun.interpret(reply))
   ).finally(release)
-  const settled = settleRun(hostId, entry, agent, result)
+  const settled = settleRun(hostId, entry, agent, result, target)
   if (late && settled) {
     // The ceiling only means the answer is late: a check can already read the CLI, and a later
     // answer from the host still decides the row unless something replaced it.
     markUnanswered(hostId, entry, client, agent, settled)
     void late.then((answer) => {
       if (entry.state.runs[agent] === settled) {
-        settleAnswer(hostId, entry, client, agent, answer)
+        settleAnswer(hostId, entry, client, agent, answer, target)
       }
     })
   } else if (!answered && settled) {
     markUnanswered(hostId, entry, client, agent, settled)
+  } else {
+    // An answered run reads the rest again: another client may have updated a CLI meanwhile.
+    void checkEntry(hostId, entry, entry.client ?? client, true)
   }
+  // A late or unanswered run isn't a failure yet; the row says so when it is.
+  return settled !== null && answered && !late
 }
 
 function settleAnswer(
@@ -236,10 +275,13 @@ function settleAnswer(
   entry: HostEntry,
   client: RpcClient,
   agent: AgentCliUpdateAgent,
-  answer: AgentCliUpdateRunAnswer
+  answer: AgentCliUpdateRunAnswer,
+  target: string
 ): void {
   if (answer.answered) {
-    settleRun(hostId, entry, agent, answer.result)
+    settleRun(hostId, entry, agent, answer.result, target)
+    // As after an answer in time: another client may have updated a CLI meanwhile.
+    void checkEntry(hostId, entry, entry.client ?? client, true)
     return
   }
   const row = entry.state.runs[agent]
@@ -257,7 +299,7 @@ function markUnanswered(
   row: AgentCliUpdateRun
 ): void {
   entry.unanswered.set(agent, row)
-  void checkEntry(hostId, entry, client, true)
+  void checkEntry(hostId, entry, entry.client ?? client, true)
 }
 
 /** Forgets a removed computer; a run still going settles into nothing. */

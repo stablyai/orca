@@ -1,6 +1,7 @@
 // What a look-around run may do: read. Enforced where tools are called and where Orca's own
 // commands are answered, never by asking the model. Anything not listed is refused.
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import { CLI_BOOLEAN_FLAGS, CLI_GLOBAL_VALUE_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import {
   BOT_CLI_PREFIX,
   chainParts,
@@ -69,8 +70,10 @@ const READ_COMMANDS: Record<string, readonly (readonly string[])[]> = {
 
 /** Arguments that make an otherwise-read command write, run something, or send something. */
 const REFUSED_ARGUMENTS: Record<string, (word: string) => boolean> = {
-  // Joining a channel, saving a downloaded file, and showing a Connect card.
-  orca: (word) => /^--(join|download|out|offer)/.test(word),
+  // Joining a channel, saving a downloaded file, showing a Connect card, and reaching another Orca.
+  orca: (word) =>
+    /^--(join|download|out|offer)/.test(word) ||
+    CLI_GLOBAL_VALUE_FLAGS.some((flag) => word === `--${flag}` || word.startsWith(`--${flag}=`)),
   // Bundled short flags (`-iXPOST`, `-if`) count: any single-dash word naming X, f or F.
   gh: (word) => /^--(method|input|field|raw-field)/.test(word) || /^-[^-]*[XfF]/.test(word),
   // Output files, external programs, and pathspec magic.
@@ -115,6 +118,26 @@ function notARead(what: string): string {
   return `Looking around can only read: ${what}. Suggest this as a next step instead.`
 }
 
+/** The words the CLI reads as the command path, as its parser does: a flag that isn't boolean takes
+ *  the next word as its value, so `--bot open` names a bot while `--json open` is still `open`. */
+function cliPositionalWords(args: readonly string[]): string[] {
+  const positional: string[] = []
+  for (let index = 0; index < args.length; index++) {
+    const word = args[index]
+    if (!word.startsWith('--')) {
+      positional.push(word)
+    } else if (
+      !word.includes('=') &&
+      !CLI_BOOLEAN_FLAGS.has(word.slice(2)) &&
+      index + 1 < args.length &&
+      !args[index + 1].startsWith('--')
+    ) {
+      index++
+    }
+  }
+  return positional
+}
+
 /** Why one part of a chain is not a read the run may make, or null when it is. */
 function partRefusal(part: string, shell: LookAroundShell): string | null {
   const read = part.replace(TRAILING_REDIRECT[shell], '')
@@ -152,6 +175,9 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
   const refused = args.find((word) => REFUSED_ARGUMENTS[program]?.(word) === true)
   if (refused !== undefined) {
     return notARead(`"${refused}" makes "${name}" more than a read`)
+  }
+  if (name === 'orca bot chats' && cliPositionalWords(args).includes('open')) {
+    return notARead('"orca bot chats open" changes which tabs are open')
   }
   if (program === 'gh' && !ghStaysOnGitHub(args)) {
     return notARead(`"${name}" may only read github.com, without --web`)
@@ -284,6 +310,7 @@ const READ_ORCHESTRATION_METHODS: ReadonlySet<string> = new Set([
   'orchestration.workerList',
   'orchestration.workerShow',
   'orchestration.dispatchShow',
+  'orchestration.brief',
   'orchestration.gateList',
   'orchestration.callerShow',
   'orchestration.sessionAddress',

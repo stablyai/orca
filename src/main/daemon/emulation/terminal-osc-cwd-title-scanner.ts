@@ -20,6 +20,27 @@ export class TerminalOscCwdTitleScanner {
     this.parseOptions = options
   }
 
+  /** Reuse a pre-scanned OSC title when no incomplete OSC tail is open from an earlier chunk. */
+  applyPreScannedTitle(title: string | null): boolean {
+    if (this.scanTail.length > 0) {
+      return false
+    }
+    if (title !== null) {
+      this.lastTitle = title
+    }
+    return true
+  }
+
+  scanOrApplyPreScanned(
+    data: string,
+    preScanned?: { title: string | null; cleanTail: boolean }
+  ): void {
+    if (preScanned?.cleanTail && this.applyPreScannedTitle(preScanned.title)) {
+      return
+    }
+    this.scan(data)
+  }
+
   scan(data: string): void {
     // Skip scans on plain output while retaining a trailing ESC for a split OSC introducer.
     if (this.scanTail.length === 0 && !data.includes('\x1b]')) {

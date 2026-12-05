@@ -196,6 +196,13 @@ export function isDeltaProviderFrameKind(kind: string): boolean {
   return notificationKind(kind).toLowerCase().endsWith('delta')
 }
 
+/** Codex notifications whose class the payload can change (a failure surfaces as an error). */
+export const CODEX_PAYLOAD_CLASSIFIED_METHODS: ReadonlySet<string> = new Set([
+  'item/autoApprovalReview/completed',
+  'guardianWarning',
+  'hook/completed'
+])
+
 const CODEX_NOTIFICATION_CLASSIFICATIONS: Readonly<Record<string, ProviderFrameClassification>> =
   PROVIDER_FRAME_CLASSIFICATIONS.codex
 const CLAUDE_FRAME_CLASSIFICATIONS: Readonly<Record<string, ProviderFrameClassification>> =

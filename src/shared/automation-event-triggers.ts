@@ -2,6 +2,7 @@ import type { Automation } from './automations/automation-definition'
 import type { AutomationRun } from './automations/history/automation-run'
 import { hookIdOfRule, type WebhookFilters } from './connector-webhook-contract'
 import { assertAutomationOnce } from './automation-once'
+import { assertTriggerFilters } from './automation-trigger-filters'
 import { assertGitHubFilters, assertWorkflowWait } from './automation-github-triggers'
 import {
   assertGoogleTrigger,
@@ -111,6 +112,8 @@ export type AutomationConnectorEventTrigger = {
     event: (typeof AUTOMATION_EVENT_KINDS)[Source][number]
     /** Slack channel ids, GitHub "owner/name" repos or Linear team keys ("ENG"); absent listens wherever the bot hears. */
     in?: string[]
+    /** Linear only: issues in one of these projects, as refs (linear:<org>:project:<projectId>). */
+    project?: string[]
     /** Matched case-insensitively against the event's text. */
     textContains?: string
     /** github.labeled only: that label, in any case. */
@@ -121,12 +124,14 @@ export type AutomationConnectorEventTrigger = {
     subject?: string
     /** Only these people's events, by their id in the source; absent means anyone. */
     from?: string[]
+    /** Never these people's events, by their id in the source, even when `from` names them. */
+    exceptFrom?: string[]
     /** A Slack reaction only on a message the bot's owner wrote. */
     onOwnerMessage?: true
     /** The owner's own events count too, beside anyone `from` names; with no `from`, only theirs.
      *  github.pr_opened only (OWN_EVENT_KINDS): the bot works as its owner on GitHub. */
     fromOwner?: true
-    /** Display names ("#orca", "Nora") by the in, subject or from value they name; never matched. */
+    /** Display names ("#orca", "Nora") by the in, project, subject or people value they name; never matched. */
     names?: Record<string, string>
   }
 }[ConnectorEventSource]
@@ -141,28 +146,6 @@ export type AutomationWebhookTrigger = WebhookFilters & {
   event: 'call'
   /** Raised on each filter edit; the id, and so the URL, stays. */
   rev: number
-}
-
-/**
- * The rule with `names` cut to its own in, subject and from values, each within the cloud's display
- * cap; absent when none is named. Saved automations from before names have none.
- */
-export function withTriggerNames(
-  rule: AutomationConnectorEventTrigger,
-  names: Readonly<Record<string, string | undefined>>
-): AutomationConnectorEventTrigger {
-  const values = [...(rule.in ?? []), ...(rule.subject ? [rule.subject] : []), ...(rule.from ?? [])]
-  const kept = Object.fromEntries(
-    values.flatMap((value) => {
-      const name = names[value]?.trim()
-      return name ? [[value, name.slice(0, MAX_TRIGGER_FILTER_LENGTH)]] : []
-    })
-  )
-  const named: AutomationConnectorEventTrigger = { ...rule, names: kept }
-  if (Object.keys(kept).length === 0) {
-    delete named.names
-  }
-  return named
 }
 
 export function isWebhookTrigger(
@@ -234,10 +217,6 @@ export const THREAD_REPLIES_UNSUPPORTED =
   "Orca Cloud doesn't support this yet: results can't go to the event's thread. Send them to the Chat or a channel instead."
 
 export const MAX_AUTOMATION_EVENT_TRIGGERS = 20
-// The cloud's caps on a rule; it drops a rule over them, which would then never fire.
-const MAX_TRIGGER_PLACES = 10
-const MAX_TRIGGER_ID_LENGTH = 128
-const MAX_TRIGGER_FILTER_LENGTH = 200
 // A run remembers this many folded events; a resend older than that is past any source's retries.
 const MAX_RUN_EVENT_KEYS = 50
 export const MAX_AUTOMATION_EVENT_TEXT_LENGTH = 4096
@@ -345,18 +324,7 @@ export function assertAutomationEventTriggers(automation: Automation): void {
       assertGoogleTrigger(trigger)
       continue
     }
-    if (
-      (trigger.in?.length ?? 0) > MAX_TRIGGER_PLACES ||
-      (trigger.from?.length ?? 0) > MAX_TRIGGER_PLACES ||
-      [trigger.id, ...(trigger.in ?? []), ...(trigger.from ?? [])].some(
-        (id) => id.length > MAX_TRIGGER_ID_LENGTH
-      ) ||
-      [trigger.textContains, trigger.subject, trigger.label].some(
-        (text) => (text?.length ?? 0) > MAX_TRIGGER_FILTER_LENGTH
-      )
-    ) {
-      throw new Error(`The ${trigger.source}.${trigger.event} trigger's filters are too long.`)
-    }
+    assertTriggerFilters(trigger)
     assertGitHubFilters(trigger)
     assertWorkflowWait(trigger, automation)
     if (trigger.fromOwner && !takesOwnEvents(trigger)) {

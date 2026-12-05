@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 
+import { readHookProcessVerdict } from '../../../shared/agent-hook-listener/presence/agent-hook-owner-presence'
 import { isNewTurnEvent } from '../../../shared/agent-hook-listener/provider-event-routing'
+import type { AgentProcessIdentity } from '../../../shared/agent-status/process/agent-process-presence'
 import {
   parseLegacyNumericPaneKey,
   parsePaneKey
@@ -59,6 +61,12 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerCo
       retainedLaunchTokenHash?: string
       /** Foreground argv proves a fresh agent command. */
       processNewTurn?: boolean
+      /** Local hook sender process, checked against this host's cached pane-root verdict. */
+      localProcess?: AgentProcessIdentity
+      /** Execution host proved the sender is this pane's live foreground root agent process. */
+      processRooted?: boolean
+      /** Execution host cannot bind process roots (e.g. Windows), so live SessionStart cannot prove root. */
+      rootEvidenceUnavailable?: boolean
     }
   ): 'accept' | 'restart' | 'suppress' {
     const ownerPaneKey = this.resolvePaneKeyAlias(paneKey)
@@ -87,7 +95,15 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerCo
     }
     if (!paneRetired) {
       const tokenFence = this.restartedStatusLaunchTokenHashByPaneKey.get(ownerPaneKey)
-      // Only tokened SessionStart re-fences a deferred retirement; recurring prompts could revive a stale owner.
+      const processRooted =
+        tokenFence !== undefined &&
+        (event?.processRooted === true ||
+          (event?.localProcess !== undefined &&
+            readHookProcessVerdict(this.state, this.state.lastStatusByPaneKey.get(ownerPaneKey), {
+              paneKey: ownerPaneKey,
+              process: event.localProcess
+            }) === 'root'))
+      // Live SessionStart re-fences a deferred retirement; recurring prompts could revive a stale owner.
       if (
         event?.hookEventName === 'SessionStart' &&
         event.isReplay !== true &&
@@ -100,9 +116,32 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerCo
           })
           return 'accept'
         }
+        // A manually-started (tokenless) session lifts a restart fence when rooted or on rootless hosts; never lift a foreign-owner fence.
+        if (
+          !tokenFence.allowRetainedOwner &&
+          (processRooted || event.rootEvidenceUnavailable === true)
+        ) {
+          this.restartedStatusLaunchTokenHashByPaneKey.delete(ownerPaneKey)
+          return 'accept'
+        }
       }
-      if (event && event.processNewTurn !== true && tokenFence) {
+      if (event && tokenFence) {
+        if (event.processNewTurn === true) {
+          // Admit the run without lifting the fence: argv carries no token, so stale hooks stay fenced.
+          return !tokenFence.allowRetainedOwner || event.retainedLaunchTokenHash === tokenFence.hash
+            ? 'accept'
+            : 'suppress'
+        }
         const launchToken = event.launchToken?.trim()
+        if (
+          !launchToken &&
+          event.isReplay !== true &&
+          processRooted &&
+          !tokenFence.allowRetainedOwner
+        ) {
+          this.restartedStatusLaunchTokenHashByPaneKey.delete(ownerPaneKey)
+          return 'accept'
+        }
         const tokenHash =
           event.retainedLaunchTokenHash ??
           (launchToken ? createHash('sha256').update(launchToken).digest('hex') : undefined)

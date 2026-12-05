@@ -43,7 +43,8 @@ function Row({ item }: { item: BotItem }): React.JSX.Element {
   )
 }
 
-// Status glyphs at one weight: a spinning and a static In progress row, then the other statuses.
+// Status glyphs at one weight: In progress with a running and a finished worker (both still), then the
+// other statuses.
 export const statusGlyphs = defineFixture({
   width: 340,
   render: () => (

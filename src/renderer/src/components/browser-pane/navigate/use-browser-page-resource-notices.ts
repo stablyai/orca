@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import { formatPermissionNotice, formatPopupNotice } from './browser-notices'
+import type {
+  BrowserPermissionDeniedEvent,
+  BrowserPopupEvent
+} from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
 
 export type BrowserResourceNotice =
   | { kind: 'text'; text: string }
   | { kind: 'cookies-imported'; count: number }
+  | { kind: 'permission-denied'; event: BrowserPermissionDeniedEvent }
+  | { kind: 'popup'; event: BrowserPopupEvent }
 
 export function useBrowserPageResourceNotices(browserTabId: string): {
   resourceNotice: BrowserResourceNotice | null
@@ -52,21 +57,20 @@ export function useBrowserPageResourceNotices(browserTabId: string): {
       if (event.browserPageId !== browserTabId) {
         return
       }
-      setResourceNotice(formatPermissionNotice(event))
+      setNotice({ kind: 'permission-denied', event })
     })
-  }, [browserTabId, setResourceNotice])
+  }, [browserTabId])
 
   useEffect(() => {
     return window.api.browser.onPopup((event) => {
       if (event.browserPageId !== browserTabId) {
         return
       }
-      const notice = formatPopupNotice(event)
-      if (notice) {
-        setResourceNotice(notice)
+      if (event.action !== 'opened-in-orca') {
+        setNotice({ kind: 'popup', event })
       }
     })
-  }, [browserTabId, setResourceNotice])
+  }, [browserTabId])
 
   return { resourceNotice, setResourceNotice }
 }

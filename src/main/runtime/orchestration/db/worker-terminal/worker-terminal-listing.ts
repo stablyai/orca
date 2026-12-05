@@ -15,11 +15,16 @@ import {
 } from './worker-terminal-attention-query'
 import {
   countWorkerTerminalInventory,
-  scanWorkerTerminalStates,
-  WORKER_TERMINAL_HANDED_ON_SQL,
+  selectMatchingTerminalStateRowIds,
   WORKER_TERMINAL_HANDED_ON_TO_SQL
 } from './worker-terminal-inventory-counts'
-import { readFormerlyOwnedResources, readOwnedResources } from './worker-terminal-listing-resources'
+import {
+  getWorkerTerminalListingSnapshot,
+  getWorkerTerminalOrderingKey,
+  readFormerlyOwnedResources,
+  readOwnedResources
+} from './worker-terminal-listing-resources'
+export { getWorkerTerminalListingSnapshot, getWorkerTerminalOrderingKey }
 import {
   allowWorkerTerminalAutoClose,
   getWorkerAutoCloseState,
@@ -124,8 +129,8 @@ export function listWorkerTerminalResources(
     if (params.dispatchIds.length === 0) {
       return []
     }
-    where.push(`d.id IN (${params.dispatchIds.map(() => '?').join(',')})`)
-    values.push(...params.dispatchIds)
+    where.push('d.id IN (SELECT value FROM json_each(?))')
+    values.push(JSON.stringify(params.dispatchIds))
   }
   if (params.snapshot) {
     if ('databaseId' in params.snapshot) {
@@ -145,33 +150,35 @@ export function listWorkerTerminalResources(
   let detailValues = values
   let detailLimit = params.limit
   if (params.terminalState) {
-    // Derive states and page before fetching detail columns.
-    const matching = scanWorkerTerminalStates
-      .call(this, where, values)
-      .filter((row) => row.terminalState === params.terminalState)
-    const page = detailLimit === undefined ? matching : matching.slice(0, detailLimit)
-    if (page.length === 0) {
+    // Push selective terminal-state filters into SQL with LIMIT instead of scanning all dispatches into JS.
+    const pageRowIds = selectMatchingTerminalStateRowIds.call(
+      this,
+      where,
+      values,
+      params.terminalState,
+      detailLimit
+    )
+    if (pageRowIds.length === 0) {
       return []
     }
-    detailWhere = [`d.rowid IN (${page.map(() => '?').join(',')})`]
-    detailValues = page.map((row) => row.databaseId)
+    detailWhere = ['d.rowid IN (SELECT value FROM json_each(?))']
+    detailValues = [JSON.stringify(pageRowIds)]
     detailLimit = undefined
   }
   const limitClause = detailLimit === undefined ? '' : ' LIMIT ?'
   if (detailLimit !== undefined) {
     detailValues.push(detailLimit)
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this cast is unchanged and matches every other row cast in db/; the gate flags it only because this diff edits the ORDER BY inside its span.
+  // Compute handed_on_to once per row (previously 3x correlated subqueries) and mask handle/pane in JS.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this cast is unchanged and matches every other row cast in db/; the gate flags it only because this diff edits the SELECT list inside its span.
   const rows = this.db
     .prepare(
       `SELECT d.id AS dispatch_id,
               d.rowid AS database_id,
               ${orderExpression} AS created_at,
               COALESCE(w.state, 'unsupervised') AS worker_state,
-              CASE WHEN ${WORKER_TERMINAL_HANDED_ON_SQL} THEN NULL
-                ELSE COALESCE(w.agent_terminal_handle, d.assignee_handle) END AS agent_terminal_handle,
-              CASE WHEN ${WORKER_TERMINAL_HANDED_ON_SQL} THEN NULL
-                ELSE COALESCE(r.pane_key, d.assignee_pane_key) END AS pane_key,
+              COALESCE(w.agent_terminal_handle, d.assignee_handle) AS raw_agent_terminal_handle,
+              COALESCE(r.pane_key, d.assignee_pane_key) AS raw_pane_key,
               COALESCE(w.worktree_id, r.worktree_id) AS worktree_id,
               w.stage AS worker_stage,
               ${WORKER_TERMINAL_HANDED_ON_TO_SQL} AS handed_on_to,
@@ -197,8 +204,8 @@ export function listWorkerTerminalResources(
     .all(...detailValues) as {
     dispatch_id: string
     worker_state: WorkerDispatchListState
-    agent_terminal_handle: string | null
-    pane_key: string | null
+    raw_agent_terminal_handle: string | null
+    raw_pane_key: string | null
     worktree_id: string | null
     worker_stage: string | null
     handed_on_to: string | null
@@ -223,6 +230,8 @@ export function listWorkerTerminalResources(
   )
   return rows.map((row) => {
     const resource = resourceByOwner.get(row.dispatch_id) ?? null
+    const agentTerminalHandle = row.handed_on_to ? null : row.raw_agent_terminal_handle
+    const paneKey = row.handed_on_to ? null : row.raw_pane_key
     return {
       dispatchId: row.dispatch_id,
       taskId: row.task_id,
@@ -231,12 +240,12 @@ export function listWorkerTerminalResources(
       workerState: row.worker_state,
       dispatchStatus: row.dispatch_status,
       workerStage: row.worker_stage,
-      agentTerminalHandle: row.agent_terminal_handle,
-      paneKey: row.pane_key,
+      agentTerminalHandle,
+      paneKey,
       worktreeId: row.worktree_id,
       terminalState: deriveWorkerTerminalListState({
         workerState: row.worker_state,
-        agentTerminalHandle: row.agent_terminal_handle,
+        agentTerminalHandle,
         resource
       }),
       pendingInput: row.pending_input === 1,
@@ -255,37 +264,6 @@ export function listWorkerTerminalResources(
     }
   })
 }
-export function getWorkerTerminalListingSnapshot(
-  this: OrchestrationDb,
-  runId?: string
-): { databaseId: number } | null {
-  const row = this.db
-    .prepare(
-      `SELECT MAX(d.rowid) AS database_id
-         FROM dispatch_contexts d
-        ${runId ? 'WHERE d.run_id = ?' : ''}`
-    )
-    .get(...(runId ? [runId] : [])) as { database_id: number | null }
-  return row.database_id === null ? null : { databaseId: row.database_id }
-}
-export function getWorkerTerminalOrderingKey(
-  this: OrchestrationDb,
-  dispatchId: string
-): WorkerTerminalOrderingKey | null {
-  const row = this.db
-    .prepare(
-      `SELECT d.id AS dispatch_id, d.rowid AS database_id,
-              COALESCE(w.created_at, d.created_at) AS created_at
-         FROM dispatch_contexts d
-         LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
-        WHERE d.id = ?`
-    )
-    .get(dispatchId) as { dispatch_id: string; created_at: string; database_id: number } | undefined
-  return row
-    ? { createdAt: row.created_at, dispatchId: row.dispatch_id, databaseId: row.database_id }
-    : null
-}
-
 export type WorkerTerminalListingMethods = {
   allowWorkerTerminalAutoClose: typeof allowWorkerTerminalAutoClose
   getWorkerAutoCloseState: typeof getWorkerAutoCloseState

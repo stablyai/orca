@@ -22,8 +22,10 @@ import { printResult } from '../output/command-result-output'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { resolveAutomationDestination, routeAutomationCreate } from './automation-destination'
 import {
   AUTOMATION_RUNS_PAGE_SIZE,
@@ -35,6 +37,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { getExplicitTarget } from './automation-target-flags'
 import {
+  getBaseBranchFlag,
   getEnabledFlag,
   getOptionalPromptFlag,
   getOptionalProviderFlag,
@@ -50,6 +53,7 @@ import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automatio
 import { assertAutomationFieldsSupported } from './automation-host-support'
 import { assertAutomationSetupMode, getAutomationSetupFlag } from './automation-setup-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
+import { AUTOMATION_RUN_CANCEL_HANDLERS } from './automation-run-cancel-cli'
 import {
   createBotAutomation,
   editedBotTarget,
@@ -113,6 +117,7 @@ async function resolveAutomationMutationState(
 
 export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   ...AUTOMATION_EVENT_TRIGGER_HANDLERS,
+  ...AUTOMATION_RUN_CANCEL_HANDLERS,
   'automations list': async ({ client, json }) => {
     const listed = await client.call<AutomationListPayload>('automation.list')
     printAutomationResult(await withWontFire(client, listed), json, formatAutomationList)
@@ -155,7 +160,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       repo: target.repo,
       workspace: target.workspace,
       workspaceMode,
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      baseBranch: getBaseBranchFlag(flags) ?? undefined,
       reuseSession: getReuseSessionFlag(flags),
       ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),
@@ -208,7 +213,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       repo: target.repo,
       workspace: target.workspace,
       workspaceMode: getWorkspaceModeFlag(flags),
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      baseBranch: getBaseBranchFlag(flags),
       reuseSession: getReuseSessionFlag(flags),
       ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),
@@ -284,9 +289,9 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'automations runs': async ({ flags, client, json }) => {
-    const automationId = getOptionalStringFlag(flags, 'id')
-    const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const cursor = getOptionalStringFlag(flags, 'cursor')
+    const automationId = getPresentStringFlag(flags, 'id')
+    const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
+    const cursor = getPresentStringFlag(flags, 'cursor')
     if (limit === undefined && cursor === undefined) {
       printResult(
         await readAllAutomationRuns(automationRunsRpc(client), automationId),

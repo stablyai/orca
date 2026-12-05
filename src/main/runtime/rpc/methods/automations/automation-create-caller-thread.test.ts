@@ -1,20 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RpcContext } from '../../core'
 
-type Chat = { id: string; self: boolean; home: boolean }
+// The caller's live side chat, as callerBotChat finds it; null from a Home Chat.
+type Chat = { id: string; sessionId: string } | null
 const state = vi.hoisted(
   (): {
-    chats: () => Promise<Chat[]>
+    chat: () => Promise<Chat>
     chatReads: number
     link: Record<string, unknown> | null
-  } => ({ chats: async () => [], chatReads: 0, link: null })
+  } => ({ chat: async () => null, chatReads: 0, link: null })
 )
 
 vi.mock('../../../../bots/bot-session-tabs', () => ({ botOfSession: () => ({ id: 'bot-1' }) }))
+vi.mock('../../../../bots/bot-conversation-acts-for', () => ({ botHomeOfChat: () => 'owner' }))
 vi.mock('../bots-chats', () => ({
-  readBotChats: () => {
+  callerBotChat: () => {
     state.chatReads += 1
-    return state.chats()
+    return state.chat()
   }
 }))
 vi.mock('../../../../external-conversations/external-conversation-chat', () => ({
@@ -25,7 +27,7 @@ vi.mock('../../../automation-saved-card', () => ({ recordAutomationSavedCard: ()
 const { AUTOMATION_METHODS } = await import('./automations')
 const createMethod = AUTOMATION_METHODS.find((method) => method.name === 'automation.create')!
 
-const THREAD_CHAT: Chat = { id: 'chat-1', self: true, home: false }
+const THREAD_CHAT: Chat = { id: 'chat-1', sessionId: 'chat-1' }
 const CHANNEL_THREAD = {
   source: 'slack',
   externalId: 'T0123:C0123ABCD:1700000000.000100:UBOT',
@@ -45,7 +47,7 @@ function context(): RpcContext {
       lookAround: { botOfLook: () => null },
       getExternalConversationSeam: () => ({
         conversationTurn: () => true,
-        linkedConversation: () => state.link
+        linkForSession: () => state.link ?? undefined
       }),
       createAutomation: save
     }
@@ -63,7 +65,7 @@ async function create(
 }
 
 beforeEach(() => {
-  state.chats = async () => [THREAD_CHAT]
+  state.chat = async () => THREAD_CHAT
   state.chatReads = 0
   state.link = CHANNEL_THREAD
   save = vi.fn(async (input: Record<string, unknown>) => ({ id: 'a1', ...input }))
@@ -81,7 +83,7 @@ describe('automation.create: the caller thread a wait posts beside', () => {
   })
 
   it("reads the caller's chats once when default resolution keeps a Home Chat target", async () => {
-    state.chats = async () => [{ ...THREAD_CHAT, home: true }]
+    state.chat = async () => null
     const fromHome = { botId: 'bot-1', runsIn: 'chat', resultsTo: { channel: 'C9' } }
     const result = await create(fromHome, { runsInDefault: true })
     expect(state.chatReads).toBe(1)
@@ -90,14 +92,14 @@ describe('automation.create: the caller thread a wait posts beside', () => {
   })
 
   it('saves while the read is pending, and saves without a hint when it fails', async () => {
-    let answer: (chats: Chat[]) => void = () => {}
-    state.chats = () => new Promise((resolve) => (answer = resolve))
+    let answer: (chat: Chat) => void = () => {}
+    state.chat = () => new Promise((resolve) => (answer = resolve))
     const pending = create(TO_CHANNEL)
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1))
-    answer([THREAD_CHAT])
+    answer(THREAD_CHAT)
     expect((await pending).callerSlackThread).toEqual({ place: '#orca' })
 
-    state.chats = async () => {
+    state.chat = async () => {
       throw new Error('chats unreadable')
     }
     const failed = await create(TO_CHANNEL)

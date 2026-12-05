@@ -26,6 +26,7 @@ import {
   subscriptionOf,
   type ComposioWebhookSubscription
 } from './composio-api-answers'
+import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
 
 const API = 'https://backend.composio.dev/api/v3.1'
 // The bot connects apps only through Orca's Connect card, so Composio never hands it a raw link.
@@ -56,12 +57,16 @@ export {
   ComposioUnavailableError
 } from './composio-api-errors'
 
-type Fetch = typeof fetch
+type Fetch = MainHttpClient['fetch']
+
+// Omit credentials: the API key is the only auth, and the desktop session may hold unrelated cookies.
+const mainClientFetch: Fetch = (url, init) =>
+  getMainHttpClient().fetch(url, { ...init, credentials: 'omit' })
 
 export class ComposioApi {
   constructor(
     private readonly key: string,
-    private readonly fetchImpl: Fetch = fetch
+    private readonly fetchImpl: Fetch = mainClientFetch
   ) {}
 
   private async call<T>(

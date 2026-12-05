@@ -23,6 +23,7 @@ import {
   type BotAgentSetup
 } from '../../shared/bots/bot-agent-setup'
 import { BotLaunchSchema, botLaunchFromChoices } from '../../shared/bots/bot-launch'
+import { piModelOptionIdRefusal } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { botEventTriggerRefusal } from '../../shared/bot-event-sources'
 import type { HandlerContext } from '../dispatch/dispatch'
 import {
@@ -38,7 +39,7 @@ import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
 import { callerChat } from './automation-caller-chat'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
-import type { CallerSlackThread } from './automation-results-to'
+import type { CreatedAutomation } from './automation-results-to'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import type { AutomationOnce } from '../../shared/automation-once'
 
@@ -116,6 +117,12 @@ export function applyBotAgentSetupEdit(
   })
   if (launch && !BotLaunchSchema.safeParse(launch).success) {
     throw new RuntimeClientError('invalid_argument', 'Invalid launch choice')
+  }
+  // Pi chats select a model over RPC by exact provider and id, so a bare id fails every run.
+  const piRefusal =
+    agent === 'pi' && launch?.model ? piModelOptionIdRefusal(launch.model) : undefined
+  if (piRefusal) {
+    throw new RuntimeClientError('invalid_argument', piRefusal)
   }
   return { agent, ...(launch ? { launch } : {}) }
 }
@@ -308,10 +315,8 @@ export async function createBotAutomation(
     throw new RuntimeClientError('invalid_argument', refusal)
   }
   const item = await automationItemFlag(client, flags, bot.id)
-  const saved = await client.call<{
-    automation: Automation
-    callerSlackThread?: CallerSlackThread
-  }>('automation.create', {
+  const runsInDefault = !flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
+  const saved = await client.call<CreatedAutomation>('automation.create', {
     name: getRequiredStringFlag(flags, 'name'),
     prompt: getPromptFlag(flags),
     precheck: getPrecheckFlag(flags),
@@ -325,7 +330,7 @@ export async function createBotAutomation(
     ...(on?.length ? { on } : {}),
     ...(once ? { once } : {}),
     ...callerChat(),
-    ...(flags.has('runs-in') ? {} : { runsInDefault: true })
+    ...(runsInDefault ? { runsInDefault: true } : {})
   })
   if (item !== undefined) {
     await linkAutomationToItem(client, item, saved.result.automation.id)

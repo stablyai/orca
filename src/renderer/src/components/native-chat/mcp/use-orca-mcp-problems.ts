@@ -12,35 +12,47 @@ const NONE: Readonly<Record<string, BotToolProblem>> = {}
 
 /**
  * The problems of an at-rest chat's Orca servers (`ids`, a comma-joined key; none when empty) by
- * server id, from the check Settings runs over just those; one run per tray opening, ended when the
- * tray closes or the agent starts.
+ * server id, from the check Settings runs over just those; re-runs on `refreshKey` (re-opening
+ * `/mcp`, Retry, or Settings changes) and cancels when the tray closes or the agent starts.
  */
 export function useOrcaMcpProblems(
   target: RuntimeClientTarget,
   agent: string,
-  ids: string
-): Readonly<Record<string, BotToolProblem>> {
+  ids: string,
+  refreshKey: unknown = 0
+): { problems: Readonly<Record<string, BotToolProblem>>; checking: boolean } {
   const host = useStableMcpTarget(target)
   const [problems, setProblems] = useState(NONE)
+  const [checking, setChecking] = useState(false)
   useEffect(() => {
+    setProblems(NONE)
     if (!ids) {
+      setChecking(false)
       return undefined
     }
     let live = true
+    setChecking(true)
     const requestId = newMcpProblemsRequestId()
-    void readMcpServerProblems(host, { agent, ids: ids.split(','), requestId }).then(
-      (found) => {
+    void readMcpServerProblems(host, { agent, ids: ids.split(','), requestId })
+      .then(
+        (found) => {
+          if (live) {
+            setProblems(found)
+          }
+        },
+        // A check that can't run leaves the rows as the host listed them.
+        () => undefined
+      )
+      .finally(() => {
         if (live) {
-          setProblems(found)
+          setChecking(false)
         }
-      },
-      // A check that can't run leaves the rows as the host listed them.
-      () => undefined
-    )
+      })
     return () => {
       live = false
+      setChecking(false)
       cancelMcpServerProblems(host, requestId)
     }
-  }, [agent, ids, host])
-  return problems
+  }, [agent, ids, host, refreshKey])
+  return { problems, checking }
 }

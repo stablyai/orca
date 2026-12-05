@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { runInRemoteCliBrowserScope } from '../../desktop-browser-bridge/remote-cli-browser-scope'
-import { resolveBrowserHostWorkspaceSelector } from './browser-host-workspaces'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import {
+  ownsBrowserTabBarWorkspace,
+  resolveBrowserHostWorkspaceSelector
+} from './browser-host-workspaces'
 
 const SSH_WORKSPACE = 'repo-on-ssh-host::/home/me/app'
 
@@ -57,5 +61,37 @@ describe('resolveBrowserHostWorkspaceSelector', () => {
         )
       )
     ).rejects.toThrow('An SSH host can only reach browser tabs in its own workspaces.')
+  })
+
+  it('serves Floating Workspace without a page inventory, except to an SSH host', async () => {
+    const resolveFloating = (): Promise<{ id: string }> =>
+      resolveBrowserHostWorkspaceSelector(
+        `id:${FLOATING_TERMINAL_WORKTREE_ID}`,
+        notInCatalog,
+        new Map()
+      )
+
+    await expect(resolveFloating()).resolves.toEqual({ id: FLOATING_TERMINAL_WORKTREE_ID })
+    await expect(runInRemoteCliBrowserScope('other-workspace', resolveFloating)).rejects.toThrow(
+      'An SSH host can only reach browser tabs in its own workspaces.'
+    )
+  })
+})
+
+describe('ownsBrowserTabBarWorkspace', () => {
+  const emptyStore = { getRepos: () => [], getFolderWorkspaces: () => [] }
+
+  it('owns Floating Workspace outside SSH-bridged scope, and only the bridged workspace inside it', async () => {
+    expect(ownsBrowserTabBarWorkspace(emptyStore, FLOATING_TERMINAL_WORKTREE_ID)).toBe(true)
+    await expect(
+      runInRemoteCliBrowserScope(SSH_WORKSPACE, async () =>
+        ownsBrowserTabBarWorkspace(emptyStore, FLOATING_TERMINAL_WORKTREE_ID)
+      )
+    ).resolves.toBe(false)
+    await expect(
+      runInRemoteCliBrowserScope(SSH_WORKSPACE, async () =>
+        ownsBrowserTabBarWorkspace(emptyStore, SSH_WORKSPACE)
+      )
+    ).resolves.toBe(true)
   })
 })

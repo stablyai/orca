@@ -17,6 +17,7 @@ import {
 
 import { useAppStore } from '@/store'
 import type { TerminalColdActivationController } from '../workspace-mounting/terminal-cold-activation'
+import type { TerminalWatcherInputSnapshot } from './terminal-watcher-input-snapshot'
 import { selectParkedEquivalentMountTabIds } from '../workspace-mounting/startup-terminal-tab-hold'
 
 // Why shared: surfaces without watchable live tabs need no per-pass allocation.
@@ -87,10 +88,21 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
 
   const { revision, takeChangedWorkspaces } =
     useTerminalParkingWorkspaceChanges(workspaceSurfaceIds)
-  const previousWatcherInputs = useRef<TerminalWatcherController | null>(null)
+  const previousWatcherInputs = useRef<TerminalWatcherInputSnapshot | null>(null)
   useEffect(() => {
     const previous = previousWatcherInputs.current
-    previousWatcherInputs.current = controller
+    previousWatcherInputs.current = {
+      activeTabId,
+      activeView,
+      activityTerminalPortals,
+      anyMountedWorktreeHasLayout,
+      backgroundMountRevision,
+      effectiveParkedTerminalWorktreeIds,
+      evictionExemptTerminalTabIds,
+      renderedActiveWorktreeId,
+      startupTerminalTabHold,
+      workspaceSurfaceIds
+    }
     const dirty = takeChangedWorkspaces()
     if (mountedWorktreeIdsRef.current instanceof MountedTerminalWorktrees) {
       for (const id of mountedWorktreeIdsRef.current.takeCommittedChanges('watcher')) {
@@ -258,7 +270,6 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
     }
     syncParkedTerminalTabWatchersForWorkspaces(syncEntriesByWorktreeId)
   }, [
-    controller,
     revision,
     takeChangedWorkspaces,
     activationDeferredMountTabIdsByWorktreeRef,

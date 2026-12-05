@@ -13,6 +13,9 @@ type ResultsPlace = Extract<AutomationBotTarget['resultsTo'], object>
 /** What the host says of the caller's turn when a wait it made posts outside that turn's thread. */
 export type CallerSlackThread = { place?: string }
 
+/** What automation.create returns; an older host sends no callerSlackThread. */
+export type CreatedAutomation = { automation: Automation; callerSlackThread?: CallerSlackThread }
+
 /** A channel by its #name where Orca saved one, else by its id. */
 function channelName(place: ResultsPlace): string {
   const name = botResultsPlace(place)

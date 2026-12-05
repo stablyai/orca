@@ -162,21 +162,6 @@ function getHostModelCapabilityLabel(capability: string): string {
   }
 }
 
-export function getActiveServerModeDescription(
-  allowLocalRuntime: boolean,
-  t: Translate = translate
-): string {
-  return allowLocalRuntime
-    ? t(
-        'auto.components.settings.serverList.defaultHostHelp',
-        'Existing projects stay where they are.'
-      )
-    : t(
-        'auto.components.settings.serverList.defaultHostWebHelp',
-        'This browser opens new projects on the chosen server.'
-      )
-}
-
 export function isRuntimeEnvironmentRemovalBlocked(
   activeRuntimeEnvironmentId: string | null | undefined,
   environmentId: string

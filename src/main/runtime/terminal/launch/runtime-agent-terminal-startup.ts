@@ -39,6 +39,8 @@ import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
+import { WINDOWS_GIT_BASH_SHELL } from '../../../../shared/shell/launch/windows-terminal-shell'
+import { warmGitBashAvailabilityCache } from '../../../pty/shell-startup/git-bash'
 
 /** No launch command could be built for a requested `startupAgent`. */
 export class AgentLaunchUnbuildableError extends Error {}
@@ -114,6 +116,14 @@ export async function resolveAgentTerminalCreateOptions(
   }
   if (!launchAgent || !store) {
     return opts
+  }
+  const configuredShell = opts.shellOverride ?? store.getSettings().terminalWindowsShell
+  if (
+    process.platform === 'win32' &&
+    !workspace.connectionId &&
+    configuredShell?.trim() === WINDOWS_GIT_BASH_SHELL
+  ) {
+    await warmGitBashAvailabilityCache()
   }
   const runtime =
     opts.launchRuntime ??

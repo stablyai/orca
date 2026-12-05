@@ -5,7 +5,7 @@ import { salvagedOptional } from '../../../../../src/shared/validation/zod-salva
 import { SUPPORTED_UI_LOCALES } from '../../../../../src/shared/i18n/ui-locale'
 import { NODE_PLATFORM_NAMES } from '../../../transport/connection/mobile-runtime-host-platform'
 import { RpcEnvelopeFieldsSchema } from '../../../transport/rpc/rpc-envelope-fields'
-import { isRpcResponse } from '../../../transport/rpc/rpc-response-shape'
+import { isRpcResponse } from '../../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { BridgeConnectionSnapshotSchema } from './bridge-connection-snapshot'
 import { BridgeErrorCaptureSchema } from './bridge-error-capture'
@@ -23,6 +23,7 @@ import {
   BridgeTerminalKeyRailSchema
 } from '../native-capabilities/bridge-terminal-key'
 import { BRIDGE_ID_PATTERN, idSchema, methodSchema, versionSchema } from './bridge-frame-fields'
+import { tryReadBinaryEventMessage } from './bridge-binary-event-reader'
 
 import {
   isPageStorageKey,
@@ -141,7 +142,9 @@ const BridgeClientMessageSchema = z.discriminatedUnion('type', [
     appInactiveFrames: z.literal(true).optional().catch(undefined),
     // Pages that read `appResumed` frames, and answer each with `swapSafe`, say so.
     appResumedFrames: z.literal(true).optional().catch(undefined),
-    botItemLinks: z.literal(true).optional().catch(undefined)
+    botItemLinks: z.literal(true).optional().catch(undefined),
+    // Pages that scope /h/[hostId]/group/[groupId] by executionHost say so; older pages would run on the paired desktop.
+    relayedGroupRooms: z.literal(true).optional().catch(undefined)
   }),
   z.object({
     v: versionSchema,
@@ -335,17 +338,22 @@ export function readBridgeClientMessage(raw: string): BridgeRead<BridgeClientMes
 }
 
 export function readBridgeHostMessage(raw: string): BridgeRead<BridgeHostMessage> {
-  return readMessage(raw, BridgeHostMessageSchema, 'shell-to-page')
+  return readMessage(raw, BridgeHostMessageSchema, 'shell-to-page', tryReadBinaryEventMessage)
 }
 
 function readMessage<TMessage>(
   raw: string,
   schema: z.ZodType<TMessage>,
-  direction: BridgeDirection
+  direction: BridgeDirection,
+  fastPath?: (value: unknown) => TMessage | null | undefined
 ): BridgeRead<TMessage> {
   const framed = parseBridgeMessage(raw, direction)
   if (!framed.ok) {
     return framed
+  }
+  const fast = fastPath?.(framed.message)
+  if (fast !== undefined) {
+    return fast ? { ok: true, message: fast } : { ok: false, refusal: 'unrecognised-message' }
   }
   const parsed = schema.safeParse(framed.message)
   return parsed.success

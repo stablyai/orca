@@ -1,3 +1,4 @@
+import type { AgentCliUpdateAgent } from '../../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import type { ChatAccountSignIn } from '../../../../accounts/sign-in/use-chat-account-sign-in'
 import { createContext } from 'react'
 import type { MobileStructuredInterruptedContinue } from '../../composer/delivery/use-mobile-structured-interrupted-continue'
@@ -23,6 +24,19 @@ export type MobileNativeChatNoticeView = {
   openAntigravityAccounts?: () => void
   /** Rows whose failure no later successful turn resolved; absent when the transcript is unknown. */
   unresolvedFailureRows?: ReadonlySet<string>
+  /** Runs an agent CLI update on this chat's host, or gates the terminal fallback on connectivity. */
+  cliUpdate?:
+    | {
+        kind: 'rpc'
+        hostId: string
+        online: boolean
+        ready: boolean
+        run: (agent: AgentCliUpdateAgent) => Promise<void>
+      }
+    | {
+        kind: 'terminal'
+        online: boolean
+      }
 }
 
 export const MobileNativeChatNoticeContext = createContext<MobileNativeChatNoticeView>({

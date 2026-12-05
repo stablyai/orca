@@ -1,4 +1,9 @@
 import { installProviderProcessHost } from '../../provider-process/provider-process-spawn'
+import { configureKeptToolGrants } from '../../bots/tool-relay/kept-tool-grants'
+import {
+  adoptExistingLazyRelayClients,
+  ensureLazyRelayClient
+} from '../../daemon/provider-relay/lazy-relay-daemon-host'
 import { installProviderRelayRoute } from '../../provider-relay/app-provider-relays'
 import { nativeChatIdleStopMs } from '../../../shared/native-chat/settings/native-chat-idle-stop'
 import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/desktop-codex-session-migration'
@@ -18,6 +23,7 @@ import {
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { reportDaemonPtyCwdVerdict } from '../../daemon/observability/daemon-adoption-telemetry-event'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
+import { newerDaemonUnreachable } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
 import {
   hasAnyRecordedLegacyWslCodexPane,
@@ -221,7 +227,14 @@ export function bindTerminalRuntimeStartupServices(
     installProviderProcessHost(
       async () => {
         await state.localPtyProviderStartupReady
-        return getProviderProcessHostClient()
+        const primary = getProviderProcessHostClient()
+        if (!primary) {
+          return null
+        }
+        if (primary.getDaemonIdentity()?.providerSpawn) {
+          return primary
+        }
+        return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
       },
       (verdict) => {
         void reportDaemonPtyCwdVerdict({
@@ -231,20 +244,36 @@ export function bindTerminalRuntimeStartupServices(
       }
     )
   }
-  // Chat agents run under the terminal daemon so they outlive a restart; Windows keeps today's launch.
-  if ((process.platform === 'darwin' || process.platform === 'linux') && !state.isServeMode) {
+  // Chat agents run under the terminal daemon so they outlive a restart.
+  if (!state.isServeMode) {
     installProviderRelayRoute({
       current: async () => {
         await state.localPtyProviderStartupReady
-        return getProviderRelayHostClient()
+        const primary = getProviderRelayHostClient()
+        if (!primary) {
+          return null
+        }
+        if (primary.getDaemonIdentity()?.providerRelay) {
+          return primary
+        }
+        return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
       },
       all: async () => {
         await state.localPtyProviderStartupReady
-        return getProviderRelayHostClients()
+        const clients = getProviderRelayHostClients().filter(
+          (client) => client.getDaemonIdentity()?.providerRelay
+        )
+        const lazyClients = await adoptExistingLazyRelayClients(
+          getDaemonEndpointFacts()?.runtimeDir ?? null
+        )
+        return [...lazyClients.filter((client) => !clients.includes(client)), ...clients]
       },
       appVersion: app.getVersion(),
-      idleStopMs: () => nativeChatIdleStopMs(state.store?.getSettings())
+      idleStopMs: () => nativeChatIdleStopMs(state.store?.getSettings()),
+      heldByNewerOrca: (instance) => newerDaemonUnreachable(instance)
     })
+    // Bots' tool grants kept by the daemon for agents that outlive the app; deleted bots' are dropped.
+    configureKeptToolGrants({ bots: () => state.store?.getBots() ?? null })
   }
   state.firstWindowStartupServicesReady = services.then((value) => value.firstWindowReady)
   state.localPtyStartupReady = services.then((value) => value.localPtyReady)

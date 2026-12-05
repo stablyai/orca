@@ -44,7 +44,7 @@ function credentialSourceLabel(
 
 export function CursorAccountsSection(): React.JSX.Element {
   const t = useTranslate()
-  const refreshRateLimits = useAppStore((s) => s.refreshRateLimits)
+  const refreshCursorRateLimits = useAppStore((s) => s.refreshCursorRateLimits)
   const cursorUsage = useAppStore((s) => s.rateLimits.cursor)
   const [status, setStatus] = useState<CursorAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
@@ -88,7 +88,7 @@ export function CursorAccountsSection(): React.JSX.Element {
   const handleRefreshUsage = async (): Promise<void> => {
     setRefreshing(true)
     try {
-      await refreshRateLimits()
+      await refreshCursorRateLimits()
     } finally {
       setRefreshing(false)
     }

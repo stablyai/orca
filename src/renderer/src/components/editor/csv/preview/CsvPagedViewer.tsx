@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { detectCsvDelimiter } from '../document/csv-delimiter-detection'
 import { CsvFooter, csvChosenDelimiter } from '../CsvViewer'
 import { CsvGrid } from '../grid/CsvGrid'
-import type { CsvFilePreview } from './csv-file-content'
+import { markCsvPreviewFailed, type CsvFilePreview } from './csv-file-content'
 import type { CsvDelimiterChoice } from '../csv-delimiter-picker'
 import { useCsvPagedPreview } from './useCsvPagedPreview'
 import { EditorFileLoadErrorView } from '../../loading/EditorFileLoadErrorView'
@@ -44,6 +44,7 @@ export default function CsvPagedViewer({
       })
       .catch((error: unknown) => {
         if (!canceled) {
+          markCsvPreviewFailed(file)
           setSniff({
             delimiter: ',',
             error: error instanceof Error ? error.message : String(error)
