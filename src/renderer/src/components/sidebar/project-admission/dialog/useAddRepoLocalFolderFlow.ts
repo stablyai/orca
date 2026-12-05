@@ -12,7 +12,8 @@ import type { RepoSlice } from '@/store/repos/repo-state'
 import type { AppState } from '@/store/types'
 import type { ShowNestedRepoReviewArgs } from '../nested-import/useAddRepoNestedReviewState'
 import { createNestedRepoScanId } from './add-repo-dialog-types'
-import { confirmNonGitFolderAdd } from './non-git-folder-confirmation'
+import { needsFolderConfirmation, pauseForFolderConfirmation } from './non-git-folder-confirmation'
+import { holdPausedAdd, resetKeepingPausedAdd, type PausedAddRef } from './paused-add'
 import { translate } from '@/i18n/i18n'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -77,11 +78,12 @@ export function useAddRepoLocalFolderFlow({
   handleAddLocalPath: (path: string, source: AddRepoExistingWorkspaceSource) => Promise<unknown>
 } {
   const localAddGenRef = useRef(0)
+  const pausedAddRef: PausedAddRef = useRef(null)
   const droppedLocalPathHandledRef = useRef<string | null>(null)
   const pickedLocalPathsHandledRef = useRef<readonly string[] | null>(null)
 
   const resetLocalFolderFlow = useCallback((): void => {
-    localAddGenRef.current++
+    resetKeepingPausedAdd(pausedAddRef, localAddGenRef)
     droppedLocalPathHandledRef.current = null
     pickedLocalPathsHandledRef.current = null
   }, [])
@@ -177,13 +179,13 @@ export function useAddRepoLocalFolderFlow({
             )
             return { status: 'paused', projectAdded }
           }
-          if (scan?.selectedPathKind === 'non_git_folder') {
+          if (needsFolderConfirmation(scan, mode)) {
             closeModal()
-            const folder = confirmNonGitFolderAdd(openModal, path)
-            return {
-              status: 'paused',
-              projectAdded: folder.then((repo) => (repo ? { repo } : null))
-            }
+            return pauseForFolderConfirmation(openModal, path, scan, {
+              runtimeEnvironmentId: activeRuntimeEnvironmentId,
+              isCurrentAdd: holdPausedAdd(pausedAddRef, localAddGenRef, gen),
+              completeGitRepoAdd: (repoId, hostId) => onGitRepoReady(repoId, source, hostId)
+            })
           }
           setAddProjectBusyLabel(addRepoBusyLabels.openingProject())
           const repo = await addRepoPath(path, undefined, {
