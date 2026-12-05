@@ -60,7 +60,10 @@ function finish(icon: Img, t: Img, mask: Img, ring: number, sh: Shadow, off = 0)
 function grad(top: RGB, bot: RGB, size: number): Img {
   const t = linspace(0, 1, size)
   return fromChannels(
-    (_, y) => [0, 1, 2].map((c) => top[c] * (1 - t[y]) + bot[c] * t[y]).concat(255) as never,
+    (_, y) => {
+      const m = (c: number): number => top[c] * (1 - t[y]) + bot[c] * t[y]
+      return [m(0), m(1), m(2), 255]
+    },
     size,
     size
   )

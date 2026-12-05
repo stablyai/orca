@@ -87,6 +87,7 @@ describe('icon badger golden tests', () => {
     sticker: [0.965, 0.7, 110]
   }
 
+  // A full 1024 px render in plain TypeScript can take many seconds on a busy CI host.
   it(
     'matches the sticker reference with its die-cut box and bounding box',
     { timeout: 120_000 },
@@ -101,6 +102,7 @@ describe('icon badger golden tests', () => {
     }
   )
 
+  // A full 1024 px render in plain TypeScript can take many seconds on a busy CI host.
   it('finds the badge size with the overlap search', { timeout: 120_000 }, () => {
     const flat = normalizeIcon(fixture('swirl-app.png')).flat
     const fit = pageCurl(flat, new Logo(fixture('beta-badge.png')))
@@ -110,7 +112,7 @@ describe('icon badger golden tests', () => {
   })
 
   // The style ids of dock-icon-badger, in the order of its STYLES table.
-  const golden = [
+  const golden: IconStyle[] = [
     'white-tile',
     'tint-tile',
     'frosted',
@@ -125,9 +127,10 @@ describe('icon badger golden tests', () => {
     'round-peel',
     'ref-match',
     'ref-match-bigger'
-  ] as IconStyle[]
+  ]
 
   for (const style of golden) {
+    // A full 1024 px render in plain TypeScript can take many seconds on a busy CI host.
     it(`matches dock-icon-badger ${style}`, { timeout: 120_000 }, () => {
       const out = renderBadgedIcon(
         fixture('swirl-app.png'),

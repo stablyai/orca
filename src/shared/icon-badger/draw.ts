@@ -124,10 +124,8 @@ export function rotate(img: Img, deg: number): Img {
       for (let c = 0; c < 4; c++) {
         const row = (yy: number): number => {
           const o = yy * w
-          return cubic(
-            ...(xs.map((sx) => src[(o + sx) * 4 + c]) as [number, number, number, number]),
-            dx
-          )
+          const v = (k: number): number => src[(o + xs[k]) * 4 + c]
+          return cubic(v(0), v(1), v(2), v(3), dx)
         }
         // Rows below the image repeat the row before them, as in Pillow's BICUBIC_BODY.
         const v1 = row(Math.max(0, Math.min(h - 1, y - 1)))

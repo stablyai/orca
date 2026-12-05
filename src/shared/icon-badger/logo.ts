@@ -89,8 +89,10 @@ export function dominantColor(im: Img): RGB {
   if (!a.length) {
     return [128, 128, 128]
   }
-  const mean = (px: RGB[]): RGB =>
-    [0, 1, 2].map((c) => pyRound(px.reduce((s, p) => s + p[c], 0) / px.length)) as unknown as RGB
+  const mean = (px: RGB[]): RGB => {
+    const ch = (c: number): number => pyRound(px.reduce((s, p) => s + p[c], 0) / px.length)
+    return [ch(0), ch(1), ch(2)]
+  }
   const sel = a.filter((p) => {
     const mx = Math.max(...p)
     return (mx - Math.min(...p)) / Math.max(mx, 1) > 0.25 && mx > 50
@@ -137,7 +139,7 @@ export function tint(rgb: RGB, sat: number, val: number): RGB {
           [t, p, val],
           [val, p, q]
         ][i % 6]
-  return out.map((v) => pyRound(v * 255)) as unknown as RGB
+  return [pyRound(out[0] * 255), pyRound(out[1] * 255), pyRound(out[2] * 255)]
 }
 
 /** A badge image, trimmed to its pixels (Python `Logo`). */
