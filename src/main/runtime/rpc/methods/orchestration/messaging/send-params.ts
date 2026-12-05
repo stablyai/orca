@@ -10,6 +10,7 @@ import { MESSAGE_TYPES } from '../../../../orchestration/db/orchestration-record
 import {
   getLifecycleGroupRecipientError,
   isDispatchMutationMessageType,
+  SEND_FOR_QUESTION_EMPTY_ERROR,
   sendInterruptArgumentError,
   WORKER_DONE_BLANK_BODY_ERROR
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
@@ -55,7 +56,7 @@ export const SendParams = lazyZodSchema(() =>
       onClient: z.string().trim().min(1, 'Missing --on-client computer').optional(),
       /** With `to: dispatch:<id>`, the question this worker is directed to answer (`--for <message id>`),
        *  linked when the caller took it or reads the mailbox it sits in; otherwise the send goes ahead unlinked. */
-      forQuestion: OptionalString,
+      forQuestion: z.string().trim().min(1, SEND_FOR_QUESTION_EMPTY_ERROR).optional(),
       /** Stop a busy worker's current turn (its chat interrupt or terminal Stop key) so this message delivers as its next turn. */
       interrupt: OptionalBoolean,
       waitForLifecycleSettlement: OptionalBoolean,

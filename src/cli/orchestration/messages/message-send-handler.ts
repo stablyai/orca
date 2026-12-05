@@ -7,6 +7,7 @@ import { WORKER_FOLLOW_UP_VIEW } from '../workers/worker-start-agent-view'
 import { withResolvedNextCommands } from '../recovery/orchestration-mutation-recovery'
 import {
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
@@ -15,6 +16,7 @@ import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   INTERRUPT_UNAVAILABLE,
+  SEND_FOR_QUESTION_EMPTY_ERROR,
   sendInterruptArgumentError,
   WORKER_DONE_BLANK_BODY_ERROR,
   type SendInterruptStatus
@@ -60,6 +62,11 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     if (type === 'worker_done' && body?.trim() === '') {
       throw new RuntimeClientError('invalid_argument', WORKER_DONE_BLANK_BODY_ERROR)
     }
+    const rawForQuestion = getOptionalStringFlagAllowingEmpty(flags, 'for')
+    const forQuestion = rawForQuestion?.trim()
+    if (rawForQuestion !== undefined && forQuestion === '') {
+      throw new RuntimeClientError('invalid_argument', SEND_FOR_QUESTION_EMPTY_ERROR)
+    }
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
     const toFlag = getOptionalStringFlag(flags, 'to')
@@ -100,13 +107,12 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const from = isBackgroundWakeSender(declared)
       ? declared
       : await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
-    const forQuestion = getOptionalStringFlag(flags, 'for')
     const sendParams = {
       from,
       to,
       chat: getOptionalStringFlag(flags, 'chat'),
       item: getOptionalStringFlag(flags, 'item'),
-      ...(forQuestion ? { forQuestion } : {}),
+      ...(forQuestion !== undefined ? { forQuestion } : {}),
       ...attachedFiles(flags, cwd),
       run: getOptionalStringFlag(flags, 'run'),
       on: getOptionalStringFlag(flags, 'on'),
