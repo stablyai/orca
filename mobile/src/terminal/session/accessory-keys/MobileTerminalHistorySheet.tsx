@@ -22,10 +22,13 @@ import {
 /** Past dictation and sent chat messages; a tap sends one to the terminal as a paste. */
 export function MobileTerminalHistorySheet({
   visible,
+  canSend,
   onClose,
   onSend
 }: {
   visible: boolean
+  /** Entries can't be picked while the terminal can't take input. */
+  canSend: boolean
   onClose: () => void
   onSend: (text: string) => void
 }) {
@@ -48,6 +51,7 @@ export function MobileTerminalHistorySheet({
       {/* A closed drawer renders nothing, so each opening reads what other screens saved since. */}
       <HistoryContent
         t={t}
+        canSend={canSend}
         onPick={(text) => {
           sendAfterCloseRef.current = text
           onClose()
@@ -59,9 +63,11 @@ export function MobileTerminalHistorySheet({
 
 function HistoryContent({
   t,
+  canSend,
   onPick
 }: {
   t: ReturnType<typeof useMobileTranslation>
+  canSend: boolean
   onPick: (text: string) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -119,6 +125,7 @@ function HistoryContent({
                     subtitle={meta(entry)}
                     emphasis="content"
                     accessibilityRole="button"
+                    disabled={!canSend}
                     onPress={guardPress(() => onPick(entry.text))}
                   />
                 )}

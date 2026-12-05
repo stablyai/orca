@@ -341,6 +341,7 @@ export function MobileTerminalToolbar({
       </View>
       <MobileTerminalHistorySheet
         visible={historyOpen}
+        canSend={canSend}
         onClose={() => setHistoryOpen(false)}
         onSend={(text) => sendTerminalHistoryText(controller, text)}
       />
