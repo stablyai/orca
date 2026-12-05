@@ -50,6 +50,8 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
     setRightSidebarTab,
     updateWorktreeMeta
   } = model
+  // Read outside the callback so its deps name exactly what it uses.
+  const currentHeadOid = activeWorktree?.head ?? null
   return useCallback(
     async (
       result: {
@@ -72,7 +74,6 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
         if (activeWorktreeId && result.provider !== 'unsupported') {
           await updateWorktreeMeta(activeWorktreeId, createdLink.worktree)
         }
-        const currentHeadOid = activeWorktree?.head ?? null
         const linkedReviewNumbers = {
           linkedGitHubPR: linkedPR,
           fallbackGitHubPR: fallbackGitHubPRNumber,
@@ -119,7 +120,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       }
     },
     [
-      activeWorktree?.head,
+      currentHeadOid,
       activeWorktreeId,
       branch,
       fallbackGitHubPRNumber,
