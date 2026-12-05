@@ -11,6 +11,10 @@ import {
 import { installProviderRelayRunGate } from './provider-relay-run-liveness'
 import { installProviderRelayRecords } from './provider-relay-placed-records'
 import {
+  noteSharedProviderRelayAttached,
+  registerSharedProviderRelayAgent
+} from './provider-relay-shared-agents'
+import {
   chat,
   relayed
 } from '../native-chat/agent-session-wire/host/testing/provider-relay-kept-run.test-fixture'
@@ -86,6 +90,9 @@ afterEach(() => {
   forgetListedProviderRelayChat('chat-older-daemon')
   forgetListedProviderRelayChat('chat-stale-missing')
   forgetListedProviderRelayChat('chat-stale-unreachable')
+  forgetListedProviderRelayChat('chat-shared-part-ended')
+  forgetListedProviderRelayChat('chat-shared-part')
+  forgetListedProviderRelayChat('chat-unrecorded-relay')
   forgetListedProviderRelayChat('chat-other-run')
   forgetListedProviderRelayChat('chat-no-start')
   forgetListedProviderRelayChat('chat-restarted-list')
@@ -269,5 +276,54 @@ describe('stopListedDedicatedProviderRelay', () => {
 
     expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(false)
     expect(closeCalls).toEqual([])
+  })
+
+  it("refuses deletion when a restart leaves only a record-level 'gone' for a relay no run was recorded for", async () => {
+    const chatKey = 'chat-unrecorded-relay'
+    const info = liveRelayInfo(chatKey, 'relay-unrecorded')
+    const { client } = fakeDaemonClient({ closeThrows: true, startAfterClose: 'd2' })
+    rememberKeptProviderRelay(chatKey, {
+      channel: providerRelayChannel(client),
+      info,
+      daemonInstance: 'd1'
+    })
+    installProviderRelayRunGate(async () => 'gone')
+
+    expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(false)
+  })
+
+  it("refuses deletion of a shared agent's relay unless this chat's part is proven ended", async () => {
+    const chatKey = 'chat-shared-part'
+    registerSharedProviderRelayAgent('shared-test-agent', { dropped: () => {} })
+    const info = { ...liveRelayInfo(chatKey, 'relay-shared'), agent: 'shared-test-agent' }
+    const { client, closeCalls } = fakeDaemonClient()
+    rememberKeptProviderRelay(chatKey, {
+      channel: providerRelayChannel(client),
+      info,
+      daemonInstance: 'd1'
+    })
+
+    expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(false)
+    // The shared agent runs on for other chats: deletion never closes it.
+    expect(closeCalls).toEqual([])
+  })
+
+  it("deletes a shared agent's chat whose part this app proved ended", async () => {
+    const chatKey = 'chat-shared-part-ended'
+    registerSharedProviderRelayAgent('shared-test-agent-held', {
+      dropped: () => {},
+      holds: () => false
+    })
+    const info = { ...liveRelayInfo(chatKey, 'relay-shared-held'), agent: 'shared-test-agent-held' }
+    noteSharedProviderRelayAttached(info.relayId, true)
+    const { client } = fakeDaemonClient()
+    rememberKeptProviderRelay(chatKey, {
+      channel: providerRelayChannel(client),
+      info,
+      daemonInstance: 'd1'
+    })
+
+    expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(true)
+    noteSharedProviderRelayAttached(info.relayId, false)
   })
 })
