@@ -91,6 +91,7 @@ export function MobileSessionCommandDock({
     onOverlapChange?.(overlap)
   }, [onOverlapChange, overlap])
   const {
+    dockBottomInset,
     dictationMode,
     dictationEnabled,
     canSend,
@@ -149,7 +150,7 @@ export function MobileSessionCommandDock({
       // never resizes the terminal; they cover its bottom rows, which lift into view like the keyboard.
       style={[
         dockStyles.dock,
-        { paddingBottom: insets.bottom, marginTop: -overlap },
+        { paddingBottom: dockBottomInset, marginTop: -overlap },
         phoneDock && { paddingLeft: insets.left, paddingRight: insets.right },
         liftStyle
       ]}
