@@ -22659,7 +22659,10 @@
         "gcloudProject": "專案 {{project}}",
         "otherWaysMenu": "其他登入方式…",
         "useGcloudLogin": "使用你的 gcloud 登入",
-        "otherWaysLabel": "其他登入方式"
+        "otherWaysLabel": "其他登入方式",
+        "useGateway": "使用已設定的閘道",
+        "gatewayFound": "已為此主機上的 Antigravity 設定",
+        "askGateway": "改用已設定的 Antigravity 閘道？"
       },
       "pairedServerAsk": {
         "always": "一律允許 {{server}}",
@@ -25476,7 +25479,9 @@
       "openSwitcherAria": "開啟 Antigravity 詳細資訊與帳號切換器",
       "lastReadAgo": "上次讀取 {{time}}",
       "notReadYet": "尚未讀取",
-      "notReadYetHint": "此帳號處於使用中狀態時更新"
+      "notReadYetHint": "此帳號處於使用中狀態時更新",
+      "gateway": "已設定的閘道",
+      "gatewayOption": "已設定的 Antigravity 閘道"
     },
     "claude": {
       "added": "已新增帳戶。選擇它即可將其用於你下次啟動的 Claude。",

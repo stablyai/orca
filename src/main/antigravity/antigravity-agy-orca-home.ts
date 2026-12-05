@@ -19,6 +19,12 @@ import {
 import { hasAntigravityChatApiKey } from './antigravity-chat-api-key-store'
 import { envHasGeminiApiKey } from './antigravity-chat-credential'
 import { copyAgyLoginIntoOrcaHome } from './agy-login-copy'
+import { agySettingsAuthState, agyUserConfigPath, agyUserSettingsPath } from './agy-non-google-auth'
+import {
+  clearContainedStaleOverrideAuthState,
+  removeContainedSubdirectoryFile,
+  syncBoundedUserFile
+} from './antigravity-orca-home-config-sync'
 import { restoreSelectedAntigravityAccount } from './native-account-launch'
 import { ANTIGRAVITY_CHAT_HOME_FOLDER } from './antigravity-chat-home'
 import { AntigravitySignInSentence, writeAntigravityChatSettings } from './antigravity-chat-account'
@@ -100,6 +106,19 @@ export async function prepareAntigravityOverrideAuth(
 const isGoogle = (method: AntigravityChatAuthConfig['method']): boolean =>
   method === 'oauth-personal' || method === 'oauth-business'
 
+/** Wraps credential-boundary errors as `AcpListingRefused` during model/command discovery so a
+ *  listing never proceeds on stale settings, gateway config, or OAuth tokens. */
+function failListingBoundary(purpose: 'chat' | 'listing', error: unknown): never {
+  if (purpose === 'listing' && !(error instanceof AcpListingRefused)) {
+    const message = error instanceof Error ? error.message : String(error)
+    throw new AcpListingRefused(
+      `Antigravity account files could not be prepared for listing: ${message}`,
+      { cause: error }
+    )
+  }
+  throw error
+}
+
 /** An Orca home's binding: before every start or listing, settings.json for the saved method and
  *  that method's credential. A key chat without a key is refused: agy would fall back to its own
  *  saved login. A Google method uses agy's login; gcloud's ADC is agy's to find. */
@@ -119,12 +138,50 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
       }
       await folder.prepare?.(env)
       const user = antigravityUserHome(env)
+      const personalChat = role === 'chat' && auth.method === 'oauth-personal'
       if (role === 'chat') {
         await linkAntigravityUserSkills(home, user, process.platform, AGY_HOME_SKILL_FOLDERS)
         // agy reads the user's rules from its home, as from ~/.gemini.
         await copyAntigravityUserRules(home, user)
       }
-      await writeAntigravityChatSettings(home, auth, env, assertCurrent)
+      try {
+        await (personalChat
+          ? syncBoundedUserFile(
+              home,
+              'config',
+              'config.json',
+              agyUserConfigPath(user),
+              assertCurrent
+            )
+          : removeContainedSubdirectoryFile(home, 'config', 'config.json'))
+        let syncedCustomSettings = false
+        if (personalChat) {
+          const settingsState = await agySettingsAuthState(user)
+          if (settingsState === 'unusable') {
+            throw new AntigravitySignInSentence(
+              'Antigravity settings at ~/.gemini/antigravity-cli/settings.json could not be read. Fix or remove that file and try again.'
+            )
+          }
+          if (settingsState === 'nonGoogle') {
+            syncedCustomSettings = await syncBoundedUserFile(
+              home,
+              ANTIGRAVITY_ACP_HOME,
+              'settings.json',
+              agyUserSettingsPath(user),
+              assertCurrent
+            )
+          }
+        }
+        if (!syncedCustomSettings) {
+          await writeAntigravityChatSettings(home, auth, env, assertCurrent)
+        }
+      } catch (error) {
+        assertCurrent?.()
+        failListingBoundary(purpose, error)
+      }
+      if (role === 'chat' && isGoogle(auth.method) && purpose !== 'listing') {
+        await clearContainedStaleOverrideAuthState(home, ANTIGRAVITY_ACP_HOME)
+      }
       // Google chats here use agy's login too, so they (and their listings) follow the selected
       // account like terminals; naming runs have their own home and leave agy's login alone.
       const login =
@@ -133,7 +190,12 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
           : undefined
       const copied = await copyAgyLoginIntoOrcaHome(home, user, isGoogle(auth.method))
       if (copied === 'pending') {
-        throw new Error('Antigravity is switching accounts; try again in a moment.')
+        const error = new Error('Antigravity is switching accounts; try again in a moment.')
+        failListingBoundary(purpose, error)
+      }
+      // Non-Google listings must never proceed if a stale OAuth token copy could not be removed.
+      if (!copied && purpose === 'listing' && !isGoogle(auth.method)) {
+        throw new AcpListingRefused("agy's login file could not be cleared from the chat home")
       }
       // A fresh naming home has no earlier copy to fall back on.
       if (!copied && role === 'naming') {

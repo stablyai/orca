@@ -12,8 +12,15 @@ import {
   sweepExpiredOwnedDirectories
 } from '../filesystem/owned-temp-staging-root'
 import { inspectProcessSignal } from '../daemon/endpoint/identity/daemon-process-inspection'
+import type { AcpSessionModelDiscovery } from '../acp/discovery/acp-model-discovery-policy'
+import {
+  agentArgTerminatorIndex,
+  removeAgentArgOption
+} from '../../shared/agent-session/options/launch/agent-session-option-agent-args'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
+import { antigravityUserHome } from './antigravity-chat-user-skills'
+import { savedChatAuthIsPersonal, savedChatAuthOverridesAgyHost } from './antigravity-chat-route'
 import {
   hasCrossProcessAntigravityCredentialSwitch,
   waitForAntigravityCredentialSwitchSettlement
@@ -147,8 +154,9 @@ export async function agyDiscoveryHomeArgs(
       }
       ignoreMissing(error)
     })
-    // agy reads user gateway config from ~/.gemini/config/config.json on its own personal home only.
-    if (basename(sourceHome) === '.gemini' && options?.includeUserGatewayConfig !== false) {
+    // Copy gateway config for personal homes (defaulting to ~/.gemini unless callers explicitly opt in/out).
+    const includeGateway = options?.includeUserGatewayConfig ?? basename(sourceHome) === '.gemini'
+    if (includeGateway) {
       await copyBoundedRegularFile(
         join(sourceHome, 'config', 'config.json'),
         join(home, 'config', 'config.json')
@@ -162,4 +170,43 @@ export async function agyDiscoveryHomeArgs(
     }).catch(ignoreMissing)
   }
   return ['--gemini-dir', home, '--app-data-dir', appData]
+}
+
+const AGY_DIR_OPTIONS = [
+  '--gemini-dir',
+  '--gemini_dir',
+  '-gemini-dir',
+  '-gemini_dir',
+  '--app-data-dir',
+  '--app_data_dir',
+  '-app-data-dir',
+  '-app_data_dir'
+] as const
+
+/** Session-based model discovery for agy: lists in a disposable folder without touching chat history. */
+export function agySessionModelDiscovery(pinnedHome?: string): AcpSessionModelDiscovery {
+  return {
+    kind: 'session',
+    listingNamesConfiguredModel: false,
+    inPrivateFolder: true,
+    listsOnDemand: true,
+    createSessionFolder: agyDiscoveryFolder,
+    argsInSessionFolder: async (folder, args, env, options) => {
+      const kept = removeAgentArgOption('antigravity', args, AGY_DIR_OPTIONS, undefined, 'required')
+      const includeUserGatewayConfig =
+        options?.antigravityChatAuth === undefined
+          ? undefined
+          : pinnedHome !== undefined
+            ? savedChatAuthIsPersonal(options.antigravityChatAuth)
+            : !savedChatAuthOverridesAgyHost(options.antigravityChatAuth)
+      const homeArgs = await agyDiscoveryHomeArgs(
+        folder,
+        pinnedHome ?? join(antigravityUserHome(env), '.gemini'),
+        includeUserGatewayConfig === undefined ? undefined : { includeUserGatewayConfig }
+      )
+      kept.splice(agentArgTerminatorIndex('antigravity', kept), 0, ...homeArgs)
+      return kept
+    },
+    listsCommandsInChatFolder: true
+  }
 }

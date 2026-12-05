@@ -22469,7 +22469,10 @@
         "gcloudProject": "Proyecto {{project}}",
         "otherWaysMenu": "Otras formas de iniciar sesión…",
         "useGcloudLogin": "Usar tu inicio de sesión de gcloud",
-        "otherWaysLabel": "Otras formas de iniciar sesión"
+        "otherWaysLabel": "Otras formas de iniciar sesión",
+        "useGateway": "Usar la puerta de enlace configurada",
+        "gatewayFound": "Configurada para Antigravity en este host",
+        "askGateway": "¿Usar la puerta de enlace de Antigravity configurada en su lugar?"
       },
       "pairedServerAsk": {
         "always": "Permitir siempre {{server}}",
@@ -25345,7 +25348,9 @@
       "openSwitcherAria": "Abrir detalles de Antigravity y selector de cuentas",
       "lastReadAgo": "Última lectura {{time}}",
       "notReadYet": "Aún sin leer",
-      "notReadYetHint": "Se actualiza cuando esta cuenta está activa"
+      "notReadYetHint": "Se actualiza cuando esta cuenta está activa",
+      "gateway": "Puerta de enlace configurada",
+      "gatewayOption": "Tu puerta de enlace de Antigravity configurada"
     },
     "claude": {
       "added": "Cuenta agregada. Selecciónala para usarla en el próximo Claude que inicies.",

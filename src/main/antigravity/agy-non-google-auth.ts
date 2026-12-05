@@ -16,6 +16,7 @@ import { envSelectsAgyAdcAuth, envValue } from './antigravity-chat-credential'
 
 type AuthFileSummary = {
   nonGoogleSettings: boolean
+  gatewayAuthType: boolean
   gatewayEnabled: boolean | null
   gatewayHasUrl: boolean
   unusable: boolean
@@ -24,6 +25,7 @@ type CachedAuthFile = { statKey: string; summary: AuthFileSummary }
 
 const EMPTY_SUMMARY: AuthFileSummary = {
   nonGoogleSettings: false,
+  gatewayAuthType: false,
   gatewayEnabled: null,
   gatewayHasUrl: false,
   unusable: false
@@ -37,45 +39,39 @@ const inFlightConfigReads = new Map<string, Promise<CachedAuthFile>>()
 const isJsonObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const readField = (record: Record<string, unknown>, key: string): unknown => {
-  if (key in record) {
-    return record[key]
-  }
-  const lower = key.toLowerCase()
-  return Object.entries(record).find(([candidate]) => candidate.toLowerCase() === lower)?.[1]
-}
+const readField = (record: Record<string, unknown>, key: string): unknown =>
+  key in record
+    ? record[key]
+    : Object.entries(record).find(
+        ([candidate]) => candidate.toLowerCase() === key.toLowerCase()
+      )?.[1]
 
-const isMissingCode = (error: unknown): boolean => {
-  const code = error instanceof Error && 'code' in error ? error.code : undefined
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
+const isMissingCode = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
 
 const statIdentity = (s: { size: bigint; mtimeNs: bigint; ctimeNs: bigint; ino: bigint }): string =>
   `${s.size}:${s.mtimeNs}:${s.ctimeNs}:${s.ino}`
+
+const isNonEmptyString = (value: unknown): boolean =>
+  typeof value === 'string' && value.trim().length > 0
 
 function parseAuthSummary(parsed: Record<string, unknown>): AuthFileSummary {
   const provider = readField(parsed, 'modelProvider')
   const auth = readField(parsed, 'auth')
   const rawType = isJsonObject(auth) ? readField(auth, 'type') : undefined
   const type = typeof rawType === 'string' ? rawType.trim() : ''
-  const nonGoogleSettings =
-    (typeof provider === 'string' ? provider.trim().length > 0 : Boolean(provider)) ||
-    (type.length > 0 && type !== 'oauth-personal' && type !== 'oauth-business')
-
   const gateway = readField(parsed, 'gateway')
-  if (!isJsonObject(gateway)) {
-    return { nonGoogleSettings, gatewayEnabled: null, gatewayHasUrl: false, unusable: false }
-  }
-  const enabled = readField(gateway, 'enabled')
-  const url = readField(gateway, 'url')
-  const baseUrl = readField(gateway, 'baseUrl')
-  const gatewayHasUrl =
-    (typeof url === 'string' && url.trim().length > 0) ||
-    (typeof baseUrl === 'string' && baseUrl.trim().length > 0)
+  const enabled = isJsonObject(gateway) ? readField(gateway, 'enabled') : undefined
   return {
-    nonGoogleSettings,
+    nonGoogleSettings:
+      (typeof provider === 'string' ? provider.trim().length > 0 : Boolean(provider)) ||
+      (type.length > 0 && type !== 'oauth-personal' && type !== 'oauth-business'),
+    gatewayAuthType: type.toLowerCase() === 'gateway',
     gatewayEnabled: typeof enabled === 'boolean' ? enabled : null,
-    gatewayHasUrl,
+    gatewayHasUrl:
+      isJsonObject(gateway) &&
+      (isNonEmptyString(readField(gateway, 'url')) ||
+        isNonEmptyString(readField(gateway, 'baseUrl'))),
     unusable: false
   }
 }
@@ -136,13 +132,11 @@ async function readCachedAuthFile(filePath: string): Promise<CachedAuthFile> {
   const stats = await stat(filePath, { bigint: true }).catch((error: unknown) =>
     isMissingCode(error) ? ('missing' as const) : ('io-error' as const)
   )
-  if (stats === 'missing') {
+  if (stats === 'missing' || stats === 'io-error' || !stats.isFile()) {
     parsedConfigCache.delete(filePath)
-    return { statKey: 'missing', summary: EMPTY_SUMMARY }
-  }
-  if (stats === 'io-error' || !stats.isFile()) {
-    parsedConfigCache.delete(filePath)
-    return { statKey: 'io-error', summary: UNUSABLE_SUMMARY }
+    return stats === 'missing'
+      ? { statKey: 'missing', summary: EMPTY_SUMMARY }
+      : { statKey: 'io-error', summary: UNUSABLE_SUMMARY }
   }
   const statKey = statIdentity(stats)
   const cached = parsedConfigCache.get(filePath)
@@ -176,49 +170,62 @@ const resolveEffectiveGatewayActive = (admin: AuthFileSummary, user: AuthFileSum
   (admin.gatewayEnabled ?? user.gatewayEnabled ?? true) !== false &&
   (admin.gatewayHasUrl || user.gatewayHasUrl)
 
-const agyUserSettingsPath = (homePath: string): string =>
+export const agyUserSettingsPath = (homePath: string): string =>
   join(homePath, '.gemini', 'antigravity-cli', 'settings.json')
 
-const agyUserConfigPath = (homePath: string): string =>
+export const agyUserConfigPath = (homePath: string): string =>
   join(homePath, '.gemini', 'config', 'config.json')
 
+type EnvMap = Readonly<Record<string, string | undefined>>
+type AgyAuthProbeOptions = { platform?: NodeJS.Platform; adminSettingsPath?: string }
+
 export function agyAdminSettingsPath(
-  env: Readonly<Record<string, string | undefined>>,
+  env: EnvMap,
   platform: NodeJS.Platform = process.platform
 ): string {
   if (platform === 'darwin') {
     return '/Library/Application Support/Antigravity/admin_settings.json'
   }
-  if (platform === 'win32') {
-    const programData = envValue(env, 'ProgramData', 'win32')?.trim() || 'C:\\ProgramData'
-    return win32.join(programData, 'Antigravity', 'admin_settings.json')
-  }
-  return '/etc/antigravity/admin_settings.json'
+  return platform === 'win32'
+    ? win32.join(
+        envValue(env, 'ProgramData', 'win32')?.trim() || 'C:\\ProgramData',
+        'Antigravity',
+        'admin_settings.json'
+      )
+    : '/etc/antigravity/admin_settings.json'
 }
 
-export async function agyAdminSettingsUsesGateway(
-  env: Readonly<Record<string, string | undefined>>,
+const isGatewaySummaryActive = (summary: AuthFileSummary): boolean =>
+  summary.gatewayEnabled !== false && summary.gatewayHasUrl
+
+export const agyAdminSettingsUsesGateway = async (
+  env: EnvMap,
   platform: NodeJS.Platform = process.platform,
   pathOverride?: string
-): Promise<boolean> {
-  const { summary } = await readCachedAuthFile(pathOverride ?? agyAdminSettingsPath(env, platform))
-  return summary.gatewayEnabled !== false && summary.gatewayHasUrl
+): Promise<boolean> =>
+  isGatewaySummaryActive(
+    (await readCachedAuthFile(pathOverride ?? agyAdminSettingsPath(env, platform))).summary
+  )
+
+export const agySettingsUseNonGoogleAuth = async (homePath: string): Promise<boolean> =>
+  (await readCachedAuthFile(agyUserSettingsPath(homePath))).summary.nonGoogleSettings
+
+/** Distinguishes unusable (malformed/unreadable/oversized) user settings so callers fail closed. */
+export const agySettingsAuthState = async (
+  homePath: string
+): Promise<'google' | 'nonGoogle' | 'unusable'> => {
+  const { summary } = await readCachedAuthFile(agyUserSettingsPath(homePath))
+  return summary.unusable ? 'unusable' : summary.nonGoogleSettings ? 'nonGoogle' : 'google'
 }
 
-export async function agySettingsUseNonGoogleAuth(homePath: string): Promise<boolean> {
-  return (await readCachedAuthFile(agyUserSettingsPath(homePath))).summary.nonGoogleSettings
-}
-
-export async function agyUserConfigUsesGateway(homePath: string): Promise<boolean> {
-  const { summary } = await readCachedAuthFile(agyUserConfigPath(homePath))
-  return summary.gatewayEnabled !== false && summary.gatewayHasUrl
-}
+export const agyUserConfigUsesGateway = async (homePath: string): Promise<boolean> =>
+  isGatewaySummaryActive((await readCachedAuthFile(agyUserConfigPath(homePath))).summary)
 
 /** Fail closed on unreadable/malformed gateway configs so chat naming never falls back to Google. */
 export async function agyHomeMayUseFileGateway(
   homePath: string,
-  env: Readonly<Record<string, string | undefined>>,
-  options?: { platform?: NodeJS.Platform; adminSettingsPath?: string }
+  env: EnvMap,
+  options?: AgyAuthProbeOptions
 ): Promise<boolean> {
   const platform = options?.platform ?? process.platform
   const [userConfigFile, adminFile] = await Promise.all([
@@ -233,45 +240,82 @@ export async function agyHomeMayUseFileGateway(
   )
 }
 
-/** Whether agy on its own home may authenticate without a Google OAuth token, so sign-in checks
- *  should ask `agy acp` `session/list` instead of short-circuiting to `signedOut`. */
-export async function agyHomeCanAuthWithoutGoogleLogin(
+export const agyHomeAuthFilePaths = (
   homePath: string,
-  childEnv: Readonly<Record<string, string | undefined>>,
-  options?: { platform?: NodeJS.Platform; adminSettingsPath?: string }
-): Promise<boolean> {
+  env: EnvMap,
+  options?: AgyAuthProbeOptions
+): [string, string, string] => [
+  agyUserSettingsPath(homePath),
+  agyUserConfigPath(homePath),
+  options?.adminSettingsPath ?? agyAdminSettingsPath(env, options?.platform ?? process.platform)
+]
+
+const readHomeAuthMode = async (
+  homePath: string,
+  childEnv: EnvMap,
+  mode: 'gateway' | 'anyNonGoogle',
+  options?: AgyAuthProbeOptions
+): Promise<boolean> => {
   const platform = options?.platform ?? process.platform
   if (
     envValue(childEnv, 'AGY_LLM_GATEWAY_URL', platform)?.trim() ||
-    envSelectsAgyAdcAuth(childEnv, platform)
+    (mode === 'anyNonGoogle' && envSelectsAgyAdcAuth(childEnv, platform))
   ) {
     return true
   }
-  const [settingsFile, userConfigFile, adminFile] = await Promise.all([
-    readCachedAuthFile(agyUserSettingsPath(homePath)),
-    readCachedAuthFile(agyUserConfigPath(homePath)),
-    readCachedAuthFile(options?.adminSettingsPath ?? agyAdminSettingsPath(childEnv, platform))
-  ])
-  return (
-    settingsFile.summary.nonGoogleSettings ||
-    resolveEffectiveGatewayActive(adminFile.summary, userConfigFile.summary)
+  const [settingsPath, userConfigPath, adminPath] = agyHomeAuthFilePaths(
+    homePath,
+    childEnv,
+    options
   )
+  const [settingsFile, userConfigFile, adminFile] = await Promise.all([
+    readCachedAuthFile(settingsPath),
+    readCachedAuthFile(userConfigPath),
+    readCachedAuthFile(adminPath)
+  ])
+  if (resolveEffectiveGatewayActive(adminFile.summary, userConfigFile.summary)) {
+    return true
+  }
+  return mode === 'anyNonGoogle'
+    ? settingsFile.summary.nonGoogleSettings
+    : settingsFile.summary.gatewayAuthType ||
+        (settingsFile.summary.nonGoogleSettings &&
+          Boolean(envValue(childEnv, 'GOOGLE_GEMINI_BASE_URL', platform)?.trim()))
 }
+
+/** Whether agy on its own home has explicit gateway routing configured (not direct Google API key). */
+export const agyHomeUsesGateway = (
+  homePath: string,
+  childEnv: EnvMap,
+  options?: AgyAuthProbeOptions
+): Promise<boolean> => readHomeAuthMode(homePath, childEnv, 'gateway', options)
+
+/** Whether agy on its own home may authenticate without a Google OAuth token, so sign-in checks
+ *  should ask `agy acp` `session/list` instead of short-circuiting to `signedOut`. */
+export const agyHomeCanAuthWithoutGoogleLogin = (
+  homePath: string,
+  childEnv: EnvMap,
+  options?: AgyAuthProbeOptions
+): Promise<boolean> => readHomeAuthMode(homePath, childEnv, 'anyNonGoogle', options)
+
+const ENV_FINGERPRINT_KEYS = [
+  'AGY_LLM_GATEWAY_URL',
+  'AGY_LLM_GATEWAY_API_KEY',
+  'AGY_LLM_GATEWAY_HEADERS',
+  'GOOGLE_APPLICATION_CREDENTIALS',
+  'GEMINI_API_KEY',
+  'GOOGLE_GEMINI_BASE_URL'
+] as const
 
 /** Secret-free digest of the env vars that can authenticate or route agy on its own home. */
 export function agyAuthEnvironmentFingerprint(
-  env: Readonly<Record<string, string | undefined>>,
+  env: EnvMap,
   platform: NodeJS.Platform = process.platform
 ): string {
   const parts = [
     antigravityUserHome(env, platform),
-    envValue(env, 'AGY_LLM_GATEWAY_URL', platform)?.trim() ?? '',
-    envValue(env, 'AGY_LLM_GATEWAY_API_KEY', platform)?.trim() ?? '',
-    envValue(env, 'AGY_LLM_GATEWAY_HEADERS', platform)?.trim() ?? '',
     envSelectsAgyAdcAuth(env, platform) ? '1' : '0',
-    envValue(env, 'GOOGLE_APPLICATION_CREDENTIALS', platform)?.trim() ?? '',
-    envValue(env, 'GEMINI_API_KEY', platform)?.trim() ?? '',
-    envValue(env, 'GOOGLE_GEMINI_BASE_URL', platform)?.trim() ?? ''
+    ...ENV_FINGERPRINT_KEYS.map((key) => envValue(env, key, platform)?.trim() ?? '')
   ]
   return createHash('sha256').update(parts.join('\u0000')).digest('hex')
 }
@@ -279,22 +323,17 @@ export function agyAuthEnvironmentFingerprint(
 /** Secret-free digest of auth env vars and on-disk auth/gateway config identities. */
 export async function agyAuthProbeConfigFingerprint(
   homePath: string,
-  env: Readonly<Record<string, string | undefined>>,
-  options?: { platform?: NodeJS.Platform; adminSettingsPath?: string }
+  env: EnvMap,
+  options?: AgyAuthProbeOptions
 ): Promise<string> {
-  const platform = options?.platform ?? process.platform
-  const envDigest = agyAuthEnvironmentFingerprint(env, platform)
-  const [settingsStat, userConfigStat, adminStat] = await Promise.all(
-    [
-      agyUserSettingsPath(homePath),
-      agyUserConfigPath(homePath),
-      options?.adminSettingsPath ?? agyAdminSettingsPath(env, platform)
-    ].map((filePath) =>
+  const envDigest = agyAuthEnvironmentFingerprint(env, options?.platform ?? process.platform)
+  const stats = await Promise.all(
+    agyHomeAuthFilePaths(homePath, env, options).map((filePath) =>
       stat(filePath, { bigint: true }).then(
         (s) => (s.isFile() ? statIdentity(s) : 'missing'),
         () => 'missing'
       )
     )
   )
-  return `${envDigest}\u0000${settingsStat}\u0000${userConfigStat}\u0000${adminStat}`
+  return `${envDigest}\u0000${stats.join('\u0000')}`
 }
