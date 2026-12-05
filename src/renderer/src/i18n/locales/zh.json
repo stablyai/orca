@@ -1409,12 +1409,19 @@
         "sourceHint": "粘贴服务器 URL、启动命令或配置，也可以自己填写详细信息",
         "nameTaken": "已经有名为 {{name}} 的服务器，请换一个名称",
         "line": "URL、启动命令或配置",
-        "foundTaken": "已添加"
+        "foundTaken": "已添加",
+        "addMany_other": "添加 {{count}} 个服务器",
+        "found_other": "找到 {{count}} 个服务器"
       },
       "empty": {
         "copied": "已从 {{host}} 复制 {{count}} 个服务器",
         "title": "{{host}} 上没有 MCP 服务器",
-        "copyFrom": "从 {{host}} 复制"
+        "copyFrom": "从 {{host}} 复制",
+        "copying": "正在复制…",
+        "copyNote": "从 {{host}} 复制地址和命令。已保存的密钥和登录信息不会被复制",
+        "copied_other": "已从 {{host}} 复制 {{count}} 个服务器",
+        "copiedPartial": "出错前已复制 {{total}} 个服务器中的 {{copied}} 个：{{reason}}",
+        "copyProgress": "正在从 {{host}} 复制服务器（{{done}}/{{total}}）…已保存的密钥和登录信息不会被复制"
       },
       "addServer": "添加服务器",
       "toast": {
@@ -1438,7 +1445,19 @@
         "staleTerminalsRestartSome_other": "其中 {{restartable}} 个可在此恢复，其余 {{count}} 个请手动重启",
         "addedMany": "已添加 {{count}} 个服务器",
         "repoOn": "已在 {{repo}} 中开启 {{name}}",
-        "repoOff": "已在 {{repo}} 中关闭 {{name}}"
+        "repoOff": "已在 {{repo}} 中关闭 {{name}}",
+        "someOn_other": "已为 {{count}} 个智能体开启 {{name}}",
+        "someOff_other": "已为 {{count}} 个智能体关闭 {{name}}",
+        "addedMany_other": "已添加 {{count}} 个服务器",
+        "newSessionsAllBusy_other": "对新会话生效。{{count}} 个正在运行的会话仍在工作",
+        "newSessionsSomeBusy_other": "对新会话生效。其中 {{count}} 个仍在工作",
+        "staleTerminalsAllBusy_other": "{{count}} 个正在运行的会话仍在工作。请在它们空闲后重启，以重新连接 Orca 的 MCP 服务器",
+        "staleTerminalsRestartSomeAndBusy_other": "其中 {{restartable}} 个空闲会话可在此恢复，{{busy}} 个仍在工作，另有 {{count}} 个需要手动重启",
+        "staleTerminalsRestartIdleBusy_other": "其中 {{restartable}} 个空闲会话可在此恢复，{{count}} 个仍在工作",
+        "restarted_other": "已重启 {{count}} 个会话",
+        "restartedSkippedDetail_other": "已跳过 {{count}} 个会话，因为它们仍在工作或无法恢复",
+        "restartNone": "没有重启任何会话",
+        "restartIdle_other": "重启 {{count}} 个空闲会话"
       },
       "fileAgent": {
         "title": "允许 Orca 编辑 {{agent}} 的 MCP 文件？",
@@ -1453,14 +1472,19 @@
         "someOff": "已关闭 {{count}} 个智能体",
         "none": "无智能体",
         "some": "{{total}} 个智能体中的 {{on}} 个",
-        "blocked": "已被你所在组织的 Claude 设置阻止"
+        "blocked": "已被你所在组织的 Claude 设置阻止",
+        "someOff_other": "已关闭 {{count}} 个智能体"
       },
       "stale": "此服务器已在其他地方更改，现显示其当前状态",
       "launch": {
         "title": "启动",
         "command": "命令",
         "args": "参数",
-        "env": "环境"
+        "env": "环境",
+        "loading": "正在读取服务器详情…",
+        "argsFixedHint": "这些参数包含特殊字符或换行符，无法直接在此编辑",
+        "name": "名称",
+        "argsInvalid": "请检查是否有未闭合的引号或不支持的 shell 运算符"
       },
       "connection": {
         "title": "连接",
@@ -1475,7 +1499,10 @@
         "needsSignIn": "需要登录",
         "signedIn": "已登录",
         "commandFailed": "在 {{host}} 上找不到命令",
-        "unreachable": "无法连接到 {{host}}"
+        "unreachable": "无法连接到 {{host}}",
+        "ready": "连接已验证",
+        "notChecked": "尚未检查",
+        "startFailed": "无法在 {{host}} 上启动"
       },
       "signIn": "登录",
       "signInActions": "登录操作",
@@ -1486,7 +1513,8 @@
         "title": "移除 {{name}}？",
         "line": "{{host}} 上的新会话将不再使用它。其已保存的值和登录信息会被删除",
         "confirm": "移除",
-        "button": "移除服务器"
+        "button": "移除服务器",
+        "removing": "正在移除…"
       },
       "found": {
         "onlyIn": "{{agents}} · 仅限 {{projects}}",
@@ -1497,7 +1525,11 @@
         "copied": "已将 {{name}} 复制到 Orca",
         "title": "来自你的智能体",
         "summary": "在 {{agents}} 中找到 {{count}} 个服务器",
-        "moveAll": "全部移至 Orca"
+        "moveAll": "全部移至 Orca",
+        "moved": "已将 {{name}} 移至 Orca",
+        "movedMany_other": "已将 {{count}} 个服务器移至 Orca",
+        "movedPartial": "出错前已将 {{total}} 个服务器中的 {{moved}} 个移至 Orca：{{reason}}",
+        "summary_other": "在 {{agents}} 中找到 {{count}} 个服务器"
       },
       "signedInToast": "已登录 {{name}}",
       "pasteRefused": "该地址不属于此次登录",
@@ -1526,7 +1558,8 @@
         "allTitle": "将 {{count}} 个服务器移至 Orca？",
         "line": "Orca 会将它从 {{agents}} 的设置中移除，并保留备份",
         "allLine": "Orca 会将它们从 {{agents}} 的设置中移除，并保留备份",
-        "confirm": "移动"
+        "confirm": "移动",
+        "allTitle_other": "将 {{count}} 个服务器移至 Orca？"
       },
       "yours": "你的服务器",
       "fromPlugins": "来自插件",
@@ -1539,6 +1572,22 @@
         "add": "为此仓库添加服务器",
         "files": "来自此仓库的文件",
         "open": "打开 {{file}}"
+      },
+      "refresh": "刷新",
+      "retry": "重试",
+      "unreadableOnHost": "无法在 {{host}} 上打开已保存的登录信息或密钥",
+      "checkingConnection": "正在检查连接…",
+      "checkConnection": "检查连接",
+      "serverFallbackTitle": "MCP 服务器",
+      "backToList": "返回 MCP 服务器",
+      "openServer": "打开 {{name}}",
+      "signInStarting": "正在开始登录…",
+      "signInChecking": "正在检查 {{app}}…",
+      "unreachable": "无法连接到 {{host}}。请确认它已在线并已连接，然后重试",
+      "folder": {
+        "on": "已在此文件夹中开启",
+        "add": "为此文件夹添加服务器",
+        "files": "来自此文件夹的文件"
       }
     },
     "navigation": {
