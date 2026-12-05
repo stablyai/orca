@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import { DndContext } from '@dnd-kit/core'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -73,6 +75,11 @@ function seedWorkspace(initialTitle = 'Initial terminal') {
     isDetectingAgents: false,
     ensureDetectedAgents: async () => ['claude', 'codex']
   })
+  // The + menu reads the workspace's own runtime context list, which a real probe fills too.
+  const contextKey = localAgentInventoryContextKey(
+    getLocalAgentPreflightContext(useAppStore.getState(), undefined, undefined, worktree.id)
+  )
+  useAppStore.setState({ localDetectedAgentIdsByContext: { [contextKey]: ['claude', 'codex'] } })
   return { worktree, groupId, terminalId, tabId, terminalTab }
 }
 
