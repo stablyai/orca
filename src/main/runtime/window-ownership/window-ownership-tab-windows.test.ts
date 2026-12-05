@@ -36,7 +36,14 @@ type Observation = {
 }
 
 /** Fake windows and PTY holders around the real service and real layout commands (the layout port). */
-function harness(options: { readySucceeds?: boolean; heldInput?: Record<string, string> } = {}) {
+function harness(
+  options: {
+    readySucceeds?: boolean
+    heldInput?: Record<string, string>
+    /** Commands after the three terminal tabs a, b and c. */
+    more?: (model: WorkspaceLayoutModel) => Parameters<typeof build>[1]
+  } = {}
+) {
   const context = testContext()
   const built = build(context, [
     { type: 'createTerminalTab', workspace: WS },
@@ -44,7 +51,8 @@ function harness(options: { readySucceeds?: boolean; heldInput?: Record<string, 
     { type: 'createTerminalTab', workspace: WS }
   ])
   const [a, b, c] = built.results.map((result) => result.tabId!) as [string, string, string]
-  let model: WorkspaceLayoutModel = built.model
+  const extra = options.more ? build(context, options.more(built.model), built.model) : undefined
+  let model: WorkspaceLayoutModel = extra?.model ?? built.model
   const live = new Set<string>([MAIN_WINDOW_KEY])
   const holders = new Map<string, string>()
   const held: { ptyId: string; to: string; text?: string }[] = []
@@ -171,6 +179,7 @@ function harness(options: { readySucceeds?: boolean; heldInput?: Record<string, 
   }
   return {
     service,
+    extraTabIds: extra?.results.map((result) => result.tabId) ?? [],
     a,
     b,
     c,
@@ -227,6 +236,37 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     expect(h.holders.get('pty-b')).toBe(MAIN_WINDOW_KEY)
     expect(h.closed).toEqual([tabWindow])
     expect(h.service.claimsSnapshot().claims).toEqual([])
+    h.assertInvariants()
+  })
+
+  it('pops out a file open in two groups: the other same-kind tab closes into it (S10)', async () => {
+    const h = harness({
+      more: (model) => {
+        const first = model.workspaces[WS]!.groups[0]!.id
+        const file = { filePath: '/w/a.ts', relativePath: 'a.ts', language: 'typescript' }
+        return [
+          { type: 'openEditorTab', workspace: WS, fileId: '/w/a.ts', contentType: 'editor', file },
+          {
+            type: 'openEditorTab',
+            workspace: WS,
+            fileId: '/w/a.ts',
+            contentType: 'editor',
+            file,
+            groupId: 'beside',
+            split: { besideGroupId: first, direction: 'right' }
+          }
+        ]
+      }
+    })
+    const [left, right] = h.extraTabIds as [string, string]
+    expect(left).not.toBe(right)
+
+    const tabWindow = await h.popOut(left)
+
+    // One tab shows the file, in the tab window; the other window keeps none of it.
+    expect(h.layout().tabs.map((tab) => tab.id)).toContain(left)
+    expect(h.layout().tabs.map((tab) => tab.id)).not.toContain(right)
+    expect(h.service.groups.ownerOfTab(WS_ID, left)).toBe(tabWindow)
     h.assertInvariants()
   })
 

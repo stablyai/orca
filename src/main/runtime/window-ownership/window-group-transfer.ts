@@ -205,28 +205,7 @@ async function popOut(
       return split.ok ? { ok: false, code: 'commit_failed' } : split
     }
   }
-  const written = ctx.ports.layout.readWorkspace?.(ws) ?? layout
-  const rest = joinable(
-    written,
-    groupId,
-    tabIds.filter((id) => groupOfTab(written, id) !== groupId)
-  )
-  if (rest.length === 0) {
-    return { ok: true }
-  }
-  return runCommit(
-    ctx,
-    ws,
-    {
-      type: 'moveTabs',
-      workspace: workspaceKey,
-      toGroupId: groupId,
-      moves: moveSteps(rest)
-    },
-    noClaimChange,
-    held,
-    'claim'
-  )
+  return joinGroup(ctx, ws, workspaceKey, groupId, tabIds, held)
 }
 
 /** §6.3: tabs join the target tab window's active group. */
@@ -243,19 +222,55 @@ async function moveIntoTabWindow(
   if (!target || !claim) {
     return { ok: false, code: 'commit_failed' }
   }
-  return runCommit(
-    ctx,
-    ws,
-    {
-      type: 'moveTabs',
-      workspace: claim.workspaceKey,
-      toGroupId: target,
-      moves: moveSteps(tabIds)
-    },
-    noClaimChange,
-    held,
-    'claim'
-  )
+  return joinGroup(ctx, ws, claim.workspaceKey, target, tabIds, held)
+}
+
+/**
+ * Tabs not yet in `groupId` move into it. S10: one showing a file the group already shows in the same
+ * kind closes into that tab instead (a group shows a file once per kind; the file and its draft stay).
+ */
+async function joinGroup(
+  ctx: GroupTransferContext,
+  ws: WorkspaceIdentity,
+  workspaceKey: string,
+  groupId: string,
+  tabIds: readonly string[],
+  held: HeldInput
+): Promise<Committed> {
+  const layout = ctx.ports.layout.readWorkspace?.(ws)
+  if (!layout) {
+    return { ok: false, code: 'commit_failed' }
+  }
+  const outside = tabIds.filter((id) => groupOfTab(layout, id) !== groupId)
+  const rest = joinable(layout, groupId, outside)
+  const folds = outside.filter((id) => !rest.includes(id))
+  if (rest.length > 0) {
+    const moved = await runCommit(
+      ctx,
+      ws,
+      { type: 'moveTabs', workspace: workspaceKey, toGroupId: groupId, moves: moveSteps(rest) },
+      noClaimChange,
+      held,
+      'claim'
+    )
+    if (!moved.ok) {
+      return moved
+    }
+  }
+  for (const tabId of folds) {
+    const closed = await runCommit(
+      ctx,
+      ws,
+      { type: 'closeTabs', workspace: workspaceKey, tabIds: [tabId] },
+      noClaimChange,
+      held,
+      'claim'
+    )
+    if (!closed.ok) {
+      return closed
+    }
+  }
+  return { ok: true }
 }
 
 /**

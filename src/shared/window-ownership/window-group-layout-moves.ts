@@ -5,6 +5,7 @@ import {
   editorTabFile,
   editorTabShowsFile
 } from '../workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { groupShowsTabFile } from '../workspace-layout/editor-tabs/workspace-layout-workspace-move'
 import { applyLayoutCommand } from '../workspace-layout/workspace-layout-commands'
 import type {
   CommandOf,
@@ -32,7 +33,6 @@ function groupOfTab(workspace: WorkspaceLayout, tabId: string) {
   return workspace.groups.find((group) => group.tabOrder.includes(tabId))
 }
 
-/** S10: a tab and every other tab of the workspace on the same editor file, in group then strip order. */
 /** S10: the first editor tab showing a file, which is open in one window per workspace. */
 export function editorTabOfFile(
   workspace: WorkspaceLayout,
@@ -49,6 +49,7 @@ export function editorTabOfFile(
   )?.id
 }
 
+/** S10: a tab and every other tab of the workspace on the same editor file, in group then strip order. */
 export function tabsPoppedOutWith(workspace: WorkspaceLayout, tabId: string): string[] {
   const tab = workspace.tabs.find((entry) => entry.id === tabId)
   const file =
@@ -76,7 +77,8 @@ export function tabsPoppedOutWith(workspace: WorkspaceLayout, tabId: string): st
 }
 
 /** Put `tabIds` (first one leading) into one group for a tab window: their own group when they are all of
- * it, else a new group split to the right of the first tab's group, which records where to return. */
+ * it, else a new group split to the right of the first tab's group, which records where to return.
+ * A sibling showing the same file as a tab already in that group, in the same kind, closes into it. */
 export function popOutTabs(
   model: WorkspaceLayoutModel,
   workspaceKey: string,
@@ -113,23 +115,27 @@ export function popOutTabs(
     const after = source.tabOrder.slice(source.tabOrder.indexOf(first!) + 1)
     returnTo = { groupId: source.id, beforeTabId: after.find((id) => !moving.has(id)) ?? null }
   }
-  const rest = tabIds.filter(
-    (id) =>
-      !next.workspaces[workspaceKey]?.groups
-        .find((group) => group.id === groupId)
-        ?.tabOrder.includes(id)
-  )
-  if (rest.length > 0) {
-    const order = next.workspaces[workspaceKey]!.groups.find(
-      (group) => group.id === groupId
-    )!.tabOrder
+  // A sibling of the same kind as a tab already there folds into it: a group shows a file once per kind.
+  const folds: string[] = []
+  for (const tabId of tabIds) {
+    const current = next.workspaces[workspaceKey]!
+    const target = current.groups.find((group) => group.id === groupId)!
+    const tab = current.tabs.find((entry) => entry.id === tabId)
+    if (!tab || target.tabOrder.includes(tabId)) {
+      continue
+    }
+    if (groupShowsTabFile(current, groupId, tab)) {
+      folds.push(tabId)
+      continue
+    }
     const moved = applyLayoutCommand(
       next,
       {
-        type: 'moveTabs',
+        type: 'moveTab',
         workspace: workspaceKey,
+        tabId,
         toGroupId: groupId,
-        moves: rest.map((tabId, index) => ({ tabId, index: order.length + index }))
+        index: target.tabOrder.length
       },
       context
     )
@@ -137,6 +143,18 @@ export function popOutTabs(
       return moved
     }
     next = moved.model
+  }
+  if (folds.length > 0) {
+    const closed = applyLayoutCommand(
+      next,
+      // The file record and its draft stay with the tab kept.
+      { type: 'closeTabs', workspace: workspaceKey, tabIds: folds },
+      context
+    )
+    if (!closed.ok) {
+      return closed
+    }
+    next = closed.model
   }
   return { ok: true, model: next, groupId, ...(returnTo ? { returnTo } : {}) }
 }
