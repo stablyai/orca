@@ -1,4 +1,5 @@
 import type * as WorkerPlacement from '../../../shared/orchestration/workers/worker-tab-placement'
+import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type {
   RuntimeEditorTabReveal,
@@ -52,10 +53,7 @@ import type {
   BrowserPageTabShortcut
 } from '../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import type { BrowserPageZoomCommand } from '../../../shared/browser/site-settings/browser-page-zoom'
-import type {
-  AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
-} from '../../../shared/agent-session/lifecycle/agent-session-resume'
+import type * as AgentResume from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { TerminalPaneSplitSource } from '../../../shared/feature-education/feature-education-telemetry'
 import type { RendererTerminalSplitRequest } from '../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import type { RuntimeMobileSessionTabMove } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -89,6 +87,9 @@ export type UiCommandEventApi = {
   set: (args: Partial<PersistedUIState>) => Promise<void>
   /** Unlike web set, rejects transport failures so the diff writer retries unacknowledged patches. */
   setWithAck?: (args: Partial<PersistedUIState>) => Promise<void>
+  /** Activity marks per key, so another device's change to a different key is never overwritten. Desktop only. */
+  /** `live`: the panes open in this window, sent near the cap so eviction keeps their marks. */
+  patchActivityMarks?: (patch: ActivityMarkPatch, live?: readonly string[]) => Promise<void>
   recordFeatureInteraction: (id: FeatureInteractionId) => Promise<PersistedUIState>
   onStateChanged: (callback: (ui: PersistedUIState) => void) => () => void
   onOpenSettings: (callback: () => void) => () => void
@@ -205,8 +206,8 @@ export type UiCommandEventApi = {
       command?: string
       cwd?: string
       env?: Record<string, string>
-      launchConfig?: SleepingAgentLaunchConfig
-      resumeProviderSession?: AgentProviderSessionMetadata
+      launchConfig?: AgentResume.SleepingAgentLaunchConfig
+      resumeProviderSession?: AgentResume.AgentProviderSessionMetadata
       launchToken?: string
       launchAgent?: TuiAgent
       viewMode?: 'terminal' | 'chat'

@@ -25,6 +25,7 @@ import {
   SessionSearchOrphanCleanup
 } from './session-search-retention-delete'
 import { openSessionSearchDatabase } from './session-search-schema'
+import { SessionSearchFileRecords } from './session-search-file-records'
 import { seedSessionSearchDeletedRows } from './session-search-index-compaction'
 
 export class SessionSearchStore {
@@ -38,6 +39,7 @@ export class SessionSearchStore {
   private resumableCursorStmt: ReturnType<SyncDatabase['prepare']> | null = null
   private markFailedFileStmt: ReturnType<SyncDatabase['prepare']> | null = null
   private updateFileStateStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private readonly records: SessionSearchFileRecords
 
   constructor(
     path: string,
@@ -57,6 +59,7 @@ export class SessionSearchStore {
       onMessagesChanged,
       this.onError
     )
+    this.records = new SessionSearchFileRecords(this.db)
     this.writer = new SessionSearchIndexWriter(
       this.db,
       SESSION_SEARCH_COMMIT_CHARS,
@@ -191,31 +194,7 @@ export class SessionSearchStore {
   }
 
   files(): SessionSearchFileRow[] {
-    return (
-      this.db
-        .prepare(
-          // Numeric stat IDs may exceed SQLite's safe INTEGER-to-number read range.
-          `SELECT path, CAST(dev AS REAL) AS dev, CAST(ino AS REAL) AS ino,
-                  mtime_ms AS mtimeMs, size_bytes AS sizeBytes,
-                  state, fail_count AS failCount, failed_mtime_ms AS failedMtimeMs
-           FROM files`
-        )
-        .all() as (Omit<SessionSearchFileRow, 'identity'> & {
-        dev: number | null
-        ino: number | null
-      })[]
-    ).map((row) => ({
-      path: row.path,
-      identity:
-        typeof row.dev === 'number' && typeof row.ino === 'number'
-          ? { dev: row.dev, ino: row.ino }
-          : null,
-      mtimeMs: row.mtimeMs,
-      sizeBytes: row.sizeBytes,
-      state: row.state,
-      failCount: row.failCount,
-      failedMtimeMs: row.failedMtimeMs
-    }))
+    return this.records.files()
   }
 
   setFileState(path: string, state: SessionSearchFileState, atMtimeMs?: number): void {
@@ -288,6 +267,30 @@ export class SessionSearchStore {
     }
   }
 
+  applySessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): string[] {
+    if (this.closed || updates.length === 0) {
+      return []
+    }
+    const updated = this.records.updateSessionCwds(updates)
+    if (updated.length > 0) {
+      this.scheduleIdleShrink()
+    }
+    return updated
+  }
+
+  updateSessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): Promise<boolean> {
+    if (this.closed) {
+      return Promise.resolve(false)
+    }
+    try {
+      this.applySessionCwds(updates)
+      return Promise.resolve(true)
+    } catch (error) {
+      this.onError(error)
+      return Promise.resolve(false)
+    }
+  }
+
   async purgeOlderThan(cutoffMs: number | null, signal?: AbortSignal): Promise<void> {
     try {
       await deleteExpiredSearchFiles(
@@ -319,6 +322,7 @@ export class SessionSearchStore {
     this.markFailedFileStmt = null
     this.updateFileStateStmt = null
     this.orphanCleanup.close()
+    this.records.close()
     this.writer.close()
     this.db.close()
   }

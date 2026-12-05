@@ -51,4 +51,56 @@ describe('scanOpenCodeUsageDatabases', () => {
       ['ses_default', 'wt-1', 10]
     ])
   })
+
+  it('takes the model from the latest assistant message when the session row has none', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    writeOpenCodeUsageDatabase(join(root, 'data', 'opencode', 'opencode.db'), {
+      generation: 'v2-only',
+      v2Sessions: [
+        { id: 'ses_acp', directory: worktreePath, model: null, tokensInput: 10 },
+        { id: 'ses_tui', directory: worktreePath, tokensInput: 10 }
+      ],
+      assistantMessages: [
+        { sessionId: 'ses_acp', model: 'claude-sonnet-4-5', timeCreated: 1_740_000_000_000 },
+        { sessionId: 'ses_acp', model: 'claude-opus-4-5', timeCreated: 1_740_000_600_000 },
+        { sessionId: 'ses_tui', model: 'claude-opus-4-5', timeCreated: 1_740_000_600_000 }
+      ]
+    })
+
+    const result = await scanOpenCodeUsageDatabases(
+      [{ repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }],
+      []
+    )
+
+    expect(
+      result.sessions.map((session) => [session.sessionId, session.primaryModel]).sort()
+    ).toEqual([
+      ['ses_acp', 'anthropic/claude-opus-4-5'],
+      ['ses_tui', 'anthropic/claude-sonnet-4-5']
+    ])
+  })
+
+  it('keeps scanning when the latest assistant message holds malformed JSON', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    writeOpenCodeUsageDatabase(join(root, 'data', 'opencode', 'opencode.db'), {
+      generation: 'v2-only',
+      v2Sessions: [{ id: 'ses_bad', directory: worktreePath, model: null, tokensInput: 10 }],
+      assistantMessages: [{ sessionId: 'ses_bad', rawData: '{not json' }]
+    })
+
+    const result = await scanOpenCodeUsageDatabases(
+      [{ repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }],
+      []
+    )
+
+    expect(result.sessions.map((session) => [session.sessionId, session.primaryModel])).toEqual([
+      ['ses_bad', 'Unknown model']
+    ])
+  })
 })

@@ -63,9 +63,9 @@ export async function spawnLocalPty(
     const incarnationId = randomUUID()
     let plan = createLocalPtyLaunchPlan(args, getOptions)
     if (plan instanceof DeferredLocalPtyLaunchPlan) {
-      const available = await plan.availability
+      const pwsh = await plan.pwsh
       throwIfCanceled()
-      plan = plan.finish(available)
+      plan = plan.finish(pwsh)
     }
     throwIfCanceled()
     // Daemon-off (the daemon failed to start) a restore spawns here: same E9 hold as the daemon's.
@@ -100,7 +100,10 @@ export async function spawnLocalPty(
     })
 
     const fallbackHistory = historyResult?.historyDir ? historyResult : undefined
-    const [spawn] = await Promise.all([loadLocalPtyRuntimeSpawn(), prepareMacosTccLoginShell()])
+    const [spawn] = await Promise.all([
+      loadLocalPtyRuntimeSpawn({ useRustPtyHost: args.useRustPtyHost }),
+      prepareMacosTccLoginShell()
+    ])
     return reserveLocalPtySpawn(id, async () => {
       const checkCanceled = (): void => {
         throwIfCanceled()

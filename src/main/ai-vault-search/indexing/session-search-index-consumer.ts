@@ -25,6 +25,7 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   qoder: true,
   codebuddy: true,
   codex: false, // session_index.jsonl can override titles.
+  gemini: true,
   copilot: true,
   cursor: false, // Sibling chat metadata enriches the transcript.
   antigravity: false, // Workspace history enriches the transcript separately.
@@ -44,7 +45,8 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   kimi: false, // agents/main/wire.jsonl supplies messages.
   muse: true,
   jcode: true,
-  kiro: false // A .jsonl sidecar supplies messages.
+  kiro: false, // A .jsonl sidecar supplies messages.
+  dsh: false // Compressed frames cannot resume from a plain byte offset.
 } satisfies Record<AiVaultAgent, boolean>
 
 /** Proven index gaps need whole reads; declined transfers leave committed coverage unchanged. */

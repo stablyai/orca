@@ -16,7 +16,7 @@ import type { SshMutationExpectation } from '../../../../shared/remote-runtime/s
 import { assertSshMutationExpectation } from '../../../ssh/connection/authority/ssh-connection-generation'
 import { renameLocalPathSerializedByDestination } from '../../../filesystem/destination-serialized-local-rename'
 import {
-  assertNotExists,
+  createLocalDir,
   createLocalFile
 } from '../../../filesystem/local-file-io/filesystem-create-path'
 import type {
@@ -78,8 +78,7 @@ export function registerFilesystemMutationHandlers(
         throw new SshHostNotServedError(args.connectionId)
       }
       const dirPath = windowsFsPath(await resolveDesktopAuthorizedPath(args.dirPath, store))
-      await assertNotExists(dirPath)
-      await mkdir(dirPath, { recursive: true })
+      await createLocalDir(dirPath)
     }
   )
 
@@ -134,9 +133,8 @@ export function registerFilesystemMutationHandlers(
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
-      const sourcePath = await resolveDesktopAuthorizedPath(args.sourcePath, store, {
-        preserveSymlink: true
-      })
+      // Resolve sourcePath through symlinks because copyFile dereferences its source.
+      const sourcePath = await resolveDesktopAuthorizedPath(args.sourcePath, store)
       const destinationPath = await resolveDesktopAuthorizedPath(args.destinationPath, store, {
         preserveSymlink: true
       })

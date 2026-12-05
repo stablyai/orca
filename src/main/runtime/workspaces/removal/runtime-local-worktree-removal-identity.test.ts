@@ -26,6 +26,7 @@ import {
 } from '../../../workspaces/removal/worktree-background-removal'
 import type * as AsarFs from '../../../filesystem/asar-transparent-fs'
 import type * as HostTreeRemoval from '../../../filesystem/host-tree-removal'
+import type * as WorktreeRemoval from '../../../git/worktrees/removal/worktree-removal'
 import type * as WorktreeRemovalTable from '../../../workspaces/removal/worktree-removal-table'
 import {
   closeWorktreeRemovalRecords,
@@ -41,7 +42,7 @@ import {
   sweepStaleWorktreeTrash
 } from '../../../workspaces/removal/worktree-trash'
 import { interruptedLocalWorktreeRemovalJob } from './runtime-interrupted-local-worktree-removal'
-import { finishRuntimeLocalWorktreeRemoval } from './runtime-registered-local-worktree-removal'
+import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -51,6 +52,15 @@ let onRenameHook:
   | ((from: string, to: string, realRename: typeof AsarFs.rename) => Promise<void>)
   | undefined
 let onRemoveHostTree: ((targetPath: string) => void) | undefined
+let removeWorktreeFailure: Error | undefined
+vi.mock('../../../git/worktrees/removal/worktree-removal', async (importOriginal) => {
+  const actual = await importOriginal<typeof WorktreeRemoval>()
+  return {
+    ...actual,
+    removeWorktree: (...args: Parameters<typeof actual.removeWorktree>) =>
+      removeWorktreeFailure ? Promise.reject(removeWorktreeFailure) : actual.removeWorktree(...args)
+  }
+})
 vi.mock('../../../workspaces/removal/worktree-removal-table', async (importOriginal) => {
   const actual = await importOriginal<typeof WorktreeRemovalTable>()
   return {
@@ -719,8 +729,9 @@ it('does not purge metadata or emit removed when a live checkout occupies the or
     }
   )
 
-  await job.run(new AbortController().signal)
+  const result = await job.run(new AbortController().signal)
 
+  expect(result).toEqual({ replacementCheckoutAtPath: true })
   expect(existsSync(trashPath)).toBe(false)
   expect(existsSync(worktreePath)).toBe(true)
   expect(purged).toBe(false)
@@ -757,6 +768,7 @@ it('does not purge metadata or emit removed when a replacement checkout is regis
       isMainWorktree: false,
       isBare: false
     }
+    const gateFinishArgs: boolean[] = []
     const outcome = await finishRuntimeLocalWorktreeRemoval(
       {
         repo: { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 },
@@ -773,7 +785,11 @@ it('does not purge metadata or emit removed when a replacement checkout is regis
         }
       },
       accepted,
-      { finish: async () => {} },
+      {
+        finish: async (removed: boolean) => {
+          gateFinishArgs.push(removed)
+        }
+      },
       undefined,
       () => assertCheckoutNotReplaced({ worktreePath, gitdir }),
       { expectedMarker: gitdir }
@@ -784,7 +800,86 @@ it('does not purge metadata or emit removed when a replacement checkout is regis
     expect(existsSync(join(worktreePath, 'replacement.txt'))).toBe(true)
     expect(purged).toBe(false)
     expect(outcome.notifyRemoved).toBe(false)
+    expect(outcome.result).toEqual({ replacementCheckoutAtPath: true })
+    expect(gateFinishArgs).toEqual([false])
   } finally {
+    onTrashRecorded = undefined
+  }
+})
+
+it('omits preservedBranch while keeping the branch in Git when a replacement checkout appears during recovery', async () => {
+  const repoPath = join(scratchDir, 'repo')
+  const worktreePath = join(scratchDir, 'checkout')
+  await initRepo(repoPath)
+  await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature'], repoPath)
+  await writeFile(join(worktreePath, 'unmerged.txt'), 'unmerged work\n')
+  await git(['add', '-A'], worktreePath)
+  await git(['commit', '-qm', 'unmerged commit'], worktreePath)
+  const featureHead = (
+    await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: worktreePath })
+  ).stdout.trim()
+  const savedGitFile = await import('node:fs/promises').then((fs) =>
+    fs.readFile(join(worktreePath, '.git'), 'utf8')
+  )
+  await git(['worktree', 'remove', '--force', worktreePath], repoPath)
+  await mkdir(worktreePath, { recursive: true })
+  await writeFile(join(worktreePath, '.git'), savedGitFile)
+  await writeFile(join(worktreePath, 'old.txt'), 'old\n')
+  const gitdir = await readCheckoutMarkerIdentity(worktreePath)
+
+  let purged = false
+  removeWorktreeFailure = new Error('Directory not empty')
+  onTrashRecorded = async () => {
+    await git(['worktree', 'add', '-q', worktreePath, '-b', 'replacement'], repoPath)
+    await writeFile(join(worktreePath, 'replacement.txt'), 'keep me\n')
+  }
+  try {
+    const accepted: GitWorktreeInfo = {
+      path: worktreePath,
+      branch: 'refs/heads/feature',
+      head: featureHead,
+      isMainWorktree: false,
+      isBare: false
+    }
+    const gateFinishArgs: boolean[] = []
+    const outcome = await finishRuntimeLocalWorktreeRemoval(
+      {
+        repo: { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 },
+        target: { id: 'repo::checkout' },
+        removedPushTarget: undefined,
+        store: testRuntimeStore(repoPath),
+        localOptions: {},
+        force: true,
+        deleteBranch: true,
+        closeWatchers: async () => {},
+        preserveBranchHead: (value) => value ?? {},
+        finishRemoval: async () => {
+          purged = true
+        }
+      },
+      accepted,
+      {
+        finish: async (removed: boolean) => {
+          gateFinishArgs.push(removed)
+        }
+      },
+      undefined,
+      () => assertCheckoutNotReplaced({ worktreePath, gitdir }),
+      { expectedMarker: gitdir }
+    )
+
+    expect(purged).toBe(false)
+    expect(outcome.notifyRemoved).toBe(false)
+    expect(outcome.result).toEqual({ replacementCheckoutAtPath: true })
+    expect(gateFinishArgs).toEqual([false])
+    expect(outcome.result.preservedBranch).toBeUndefined()
+    const retainedHead = (
+      await execFileAsync('git', ['rev-parse', '--verify', 'refs/heads/feature'], { cwd: repoPath })
+    ).stdout.trim()
+    expect(retainedHead).toBe(featureHead)
+    expect(existsSync(join(worktreePath, 'replacement.txt'))).toBe(true)
+  } finally {
+    removeWorktreeFailure = undefined
     onTrashRecorded = undefined
   }
 })

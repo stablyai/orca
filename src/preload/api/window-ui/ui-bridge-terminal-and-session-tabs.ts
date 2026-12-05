@@ -1,3 +1,4 @@
+import type { StartupDraftNotPastedEvent } from '../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type {
   WorkerTabPlacement,
   WorkerChatPlacement
@@ -155,6 +156,12 @@ export const uiTerminalAndSessionTabsApi = {
       callback(notice)
     ipcRenderer.on('ui:placeWorkerChat', listener)
     return () => ipcRenderer.removeListener('ui:placeWorkerChat', listener)
+  },
+  onStartupDraftNotPasted: (callback: (data: StartupDraftNotPastedEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: StartupDraftNotPastedEvent) =>
+      callback(data)
+    ipcRenderer.on('ui:startupDraftNotPasted', listener)
+    return () => ipcRenderer.removeListener('ui:startupDraftNotPasted', listener)
   },
   onLaunchRecipe: (callback: (data: PaneLaunchRecipe) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: PaneLaunchRecipe) => callback(data)

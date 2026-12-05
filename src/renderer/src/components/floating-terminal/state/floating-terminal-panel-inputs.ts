@@ -6,7 +6,6 @@ type FloatingTerminalPanelState = Pick<
   | 'browserTabsByWorktree'
   | 'expandedPaneByTabId'
   | 'groupsByWorktree'
-  | 'openFiles'
   | 'tabsByWorktree'
   | 'unifiedTabsByWorktree'
 >
@@ -14,7 +13,6 @@ type FloatingTerminalPanelState = Pick<
 export type FloatingTerminalPanelInputs = {
   browserTabs: NonNullable<AppState['browserTabsByWorktree'][string]>
   expandedPaneByTabId: Record<string, boolean>
-  floatingFiles: AppState['openFiles']
   groups: NonNullable<AppState['groupsByWorktree'][string]>
   tabs: NonNullable<AppState['tabsByWorktree'][string]>
   unifiedTabs: NonNullable<AppState['unifiedTabsByWorktree'][string]>
@@ -22,21 +20,13 @@ export type FloatingTerminalPanelInputs = {
 
 type SelectorDependencies = {
   onExpandedTabVisited?: (tabId: string) => void
-  onOpenFileVisited?: (fileId: string) => void
 }
 
 const EMPTY_BROWSER_TABS: FloatingTerminalPanelInputs['browserTabs'] = []
 const EMPTY_EXPANDED_PANES: FloatingTerminalPanelInputs['expandedPaneByTabId'] = {}
-const EMPTY_FILES: FloatingTerminalPanelInputs['floatingFiles'] = []
 const EMPTY_GROUPS: FloatingTerminalPanelInputs['groups'] = []
 const EMPTY_TABS: FloatingTerminalPanelInputs['tabs'] = []
 const EMPTY_UNIFIED_TABS: FloatingTerminalPanelInputs['unifiedTabs'] = []
-
-function reuseArrayIfEqual<T>(previous: T[], next: T[]): T[] {
-  return previous.length === next.length && next.every((value, index) => previous[index] === value)
-    ? previous
-    : next
-}
 
 function reuseExpandedPanesIfEqual(
   previous: Record<string, boolean>,
@@ -52,8 +42,6 @@ function reuseExpandedPanesIfEqual(
 export function createFloatingTerminalPanelInputsSelector(
   dependencies: SelectorDependencies = {}
 ): (state: FloatingTerminalPanelState) => FloatingTerminalPanelInputs {
-  let openFilesSource: AppState['openFiles'] | null = null
-  let floatingFiles = EMPTY_FILES
   let expandedTabsSource: FloatingTerminalPanelInputs['tabs'] | null = null
   let expandedPanesSource: AppState['expandedPaneByTabId'] | null = null
   let expandedPaneByTabId = EMPTY_EXPANDED_PANES
@@ -66,18 +54,6 @@ export function createFloatingTerminalPanelInputsSelector(
     const groups = state.groupsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? EMPTY_GROUPS
     const unifiedTabs =
       state.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? EMPTY_UNIFIED_TABS
-
-    if (state.openFiles !== openFilesSource) {
-      const nextFloatingFiles = [] as AppState['openFiles']
-      for (const file of state.openFiles) {
-        dependencies.onOpenFileVisited?.(file.id)
-        if (file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
-          nextFloatingFiles.push(file)
-        }
-      }
-      floatingFiles = reuseArrayIfEqual(floatingFiles, nextFloatingFiles)
-      openFilesSource = state.openFiles
-    }
 
     if (tabs !== expandedTabsSource || state.expandedPaneByTabId !== expandedPanesSource) {
       const nextExpandedPaneByTabId: Record<string, boolean> = {}
@@ -97,7 +73,6 @@ export function createFloatingTerminalPanelInputsSelector(
       previous.browserTabs === browserTabs &&
       previous.groups === groups &&
       previous.unifiedTabs === unifiedTabs &&
-      previous.floatingFiles === floatingFiles &&
       previous.expandedPaneByTabId === expandedPaneByTabId
     ) {
       return previous
@@ -106,7 +81,6 @@ export function createFloatingTerminalPanelInputsSelector(
     previous = {
       browserTabs,
       expandedPaneByTabId,
-      floatingFiles,
       groups,
       tabs,
       unifiedTabs

@@ -1,5 +1,16 @@
 import { resolveExpectedTeardownScope } from '../../crash-reporting/process-exits/expected-teardown-state'
-import type { ExpectedTeardownScope } from '../../crash-reporting/process-exits/process-gone-classification'
+import {
+  childProcessNames,
+  shouldRecordProcessGoneCrash,
+  type ExpectedTeardownScope
+} from '../../crash-reporting/process-exits/process-gone-classification'
+import {
+  DEFAULT_PROCESS_GONE_DEDUPE_WINDOW_MS,
+  getProcessGoneDedupeKey
+} from '../../crash-reporting/process-exits/process-gone-dedupe'
+import { recordCoalescedDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
+import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
+import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
 import { isQuittingForUpdate } from '../../updater/updater-service-slot'
 import { mainProcessState as state } from '../main-process-state'
 
@@ -44,6 +55,31 @@ export function recordProcessGoneCrash(
   // Capture teardown scope and store synchronously before awaiting the recorder module.
   const crashReports = state.crashReports
   const expectedTeardown = getExpectedTeardownScope(webContentsId)
+  const names = childProcessNames(details)
+  if (
+    isCrashReportReason(reason) &&
+    shouldRecordProcessGoneCrash({
+      platform: process.platform,
+      source,
+      processType,
+      ...names,
+      reason,
+      exitCode,
+      expectedTeardown
+    })
+  ) {
+    // Async drain keeps envelope capture off recovery scheduling's synchronous disk path.
+    recordCoalescedDurableCrashBreadcrumb({
+      name: 'process_gone_envelope',
+      data: { source, processType, reason, exitCode, expectedTeardown },
+      coalesceKey: `process-gone-envelope:${getProcessGoneDedupeKey(source, processType, reason, exitCode, webContentsId)}`,
+      minIntervalMs: DEFAULT_PROCESS_GONE_DEDUPE_WINDOW_MS,
+      flushMode: 'async',
+      ...(webContentsId === undefined
+        ? {}
+        : { origin: rendererCrashBreadcrumbOrigin(webContentsId) })
+    })
+  }
   void import('../../crash-reporting/process-exits/process-gone-recorder')
     .then(({ recordProcessGoneCrash: recordProcessGoneCrashEvent }) =>
       recordProcessGoneCrashEvent(crashReports, {

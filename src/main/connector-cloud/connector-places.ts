@@ -1,4 +1,5 @@
 // A place is the bot home a connector start runs in; its id names the bot with no lookup.
+import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
@@ -19,6 +20,13 @@ import {
 } from '../../shared/bot-types'
 import { GITHUB_ID_PATTERN } from '../../shared/connector-bot-github-contract'
 import type { ExternalConversationBot } from '../../shared/connectors/external-conversation-link'
+import { BOT_MAX_SHARES, botShareUsable, type BotShare } from '../../shared/bots/bot-team-shares'
+import {
+  ConnectorBotShareSchema,
+  type ConnectorBotShare
+} from '../../shared/connector-share-contract'
+import type { AgentCard } from '../../shared/bots/agent-card-contract'
+import { agentCardOf } from '../../shared/bots/shared-agent-card'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
 const Place = lazyZodSchema(() => z.tuple([z.enum(['bot', 'bot-chat']), z.string().min(1)]))
@@ -56,6 +64,37 @@ export const BOT_HELLO_BUDGET_BYTES = Math.floor(
     CONNECTOR_CLIENT_LIMITS.maxHelloBots
 )
 
+// Each as the contract reads it, at most its maxBotShares, so one bad record never voids the hello.
+// Absent when there are none, which the cloud reads as not shared.
+function sharedWith(shares: readonly BotShare[] | undefined): { sharedWith?: ConnectorBotShare[] } {
+  // Off, the cloud hears of no share, and keeps the ones it has as they are.
+  if (!teamSharingOn()) {
+    return {}
+  }
+  const people = (shares ?? [])
+    // A declined share is not shared: the cloud hears nothing of it.
+    .filter((share) => share.kind !== 'account' || botShareUsable(share))
+    .map((share) =>
+      share.kind === 'account'
+        ? { shareId: share.shareId, accountId: share.accountId }
+        : { shareId: share.shareId, email: share.email }
+    )
+    .filter((share) => ConnectorBotShareSchema.safeParse(share).success)
+    .slice(0, BOT_MAX_SHARES)
+  return people.length > 0 ? { sharedWith: people } : {}
+}
+
+// Only a shared bot's, so none while sharing is off.
+function purposeField(botPurpose: string | undefined): { botPurpose?: string } {
+  return botPurpose && teamSharingOn() ? { botPurpose } : {}
+}
+
+// Only an agent the hello lists as shared: nobody else is shown it.
+function cardField(bot: Bot, google: boolean): { agentCard?: AgentCard } {
+  const agentCard = sharedWith(bot.shares).sharedWith ? agentCardOf(bot, google) : undefined
+  return agentCard ? { agentCard } : {}
+}
+
 /** A bot's GitHub people go on each installation, so a bot over its share drops installations from the end. */
 function withinBotBudget(bot: ConnectorBot): ConnectorBot {
   const workspaces = [...(bot.sharedAppWorkspaces ?? [])]
@@ -79,7 +118,11 @@ export function connectorBots(
   botsEnabled = true,
   gitHubInstallationIds: readonly string[] = [],
   /** What the cloud's last hello answer listed; null before one. */
-  cloudFeatures: ReadonlySet<string> | null = null
+  cloudFeatures: ReadonlySet<string> | null = null,
+  /** A shared bot's purpose (`ConnectorBotPurposes`); absent, none goes. */
+  purposeOf: (botId: string) => string | undefined = () => undefined,
+  /** Whether a shared bot's Google works (`ConnectorBotGoogle`); absent, its card names none. */
+  googleWorks: (botId: string) => boolean = () => false
 ): ConnectorBot[] {
   const {
     maxHelloBots,
@@ -186,13 +229,16 @@ export function connectorBots(
               )
             )
           : [])
-      ])
+      ]),
+      ...sharedWith(bot.shares),
+      ...purposeField(purposeOf(bot.id)),
+      ...cardField(bot, googleWorks(bot.id))
     }))
     .map(withinBotBudget)
 }
 
 /** At most the contract's display length, never splitting a surrogate pair. */
-function displayText(text: string): string {
+export function displayText(text: string): string {
   const max = CONNECTOR_CLIENT_LIMITS.maxDisplayTextLength
   if (text.length <= max) {
     return text

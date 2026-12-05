@@ -1,3 +1,4 @@
+import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type { WorkerTabPlacement } from '../../../../shared/orchestration/workers/worker-tab-placement'
 import {
   normalizeMobileSessionTabSelection,
@@ -44,6 +45,19 @@ export type StructuredSessionTabPublicationInput = {
   placedByWindow?: boolean
   /** Where the creating paired client opens the chat. */
   placement?: { groupId?: string; afterTabId?: string }
+}
+
+export function notifyWorkerChatPlacement(
+  notifier: Pick<RuntimeNotifier, 'placeWorkerChat'> | null,
+  input: StructuredSessionTabPublicationInput
+): void {
+  if (input.workerPlacement) {
+    notifier?.placeWorkerChat?.({
+      worktreeId: input.workspaceId,
+      sessionId: input.sessionId,
+      placement: input.workerPlacement
+    })
+  }
 }
 
 /** Caller opens require a committed lifetime; legacy opens retain their best-effort Retry surface. */
@@ -134,19 +148,46 @@ export type StructuredSessionRawPublicationInput = Pick<
   | 'tabId'
   | 'placement'
   | 'placedByWindow'
-> & { eligible?: () => boolean; savedOrder?: MainSessionTabRows }
+> & {
+  eligible?: () => boolean
+  savedOrder?: MainSessionTabRows
+  /** A list whose chat rows keep their own ids (a teammate's), never the host's tab table's. */
+  rowId?: string
+}
 
 export function projectStructuredSessionTab(
   runtime: Pick<
     OrcaRuntimeService,
     'mobileSessionTabsByWorktree' | 'storeMobileSessionSnapshot' | 'reopenClosedMobileSessionTab'
-  >,
+  > &
+    Partial<
+      Pick<
+        OrcaRuntimeService,
+        | 'resolveLocalStructuredSessionSnapshotWorktreeId'
+        | 'hydrateHeadlessMobileSessionTabsFromWorkspaceSession'
+      >
+    >,
   input: StructuredSessionRawPublicationInput,
   emit: (snapshot: RuntimeMobileSessionTabsSnapshot) => void
 ): void {
-  const existing = runtime.mobileSessionTabsByWorktree.get(input.workspaceId)
+  const snapshotWorktreeId =
+    runtime.resolveLocalStructuredSessionSnapshotWorktreeId?.(input.workspaceId) ??
+    input.workspaceId
+  // Hydrate persisted terminals/editors before seeding a first chat snapshot on a windowless host.
+  // A teammate's own list (`rowId`) hydrates through PersonChatTabs before projecting.
+  if (
+    !input.rowId &&
+    input.eligible?.() !== false &&
+    !runtime.mobileSessionTabsByWorktree.get(snapshotWorktreeId)?.tabs.length
+  ) {
+    runtime.hydrateHeadlessMobileSessionTabsFromWorkspaceSession?.(snapshotWorktreeId)
+  }
+  const existing = runtime.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
   const id =
-    input.tabId && isReopenedChatTabId(input.tabId) ? input.tabId : mobileChatTabId(input.sessionId)
+    input.rowId ??
+    (input.tabId && isReopenedChatTabId(input.tabId)
+      ? input.tabId
+      : mobileChatTabId(input.sessionId))
   if (existing?.tabs.some((tab) => tab.id === id)) {
     // Background republish does not write/emit; healing missing client mirrors needs activate or explicit republish.
     if (!input.activate) {
@@ -180,7 +221,7 @@ export function projectStructuredSessionTab(
       throw new Error('Chat tab publication was superseded')
     }
     const stored = runtime.storeMobileSessionSnapshot(
-      input.workspaceId,
+      snapshotWorktreeId,
       normalizeMobileSessionTabSelection(snapshot)
     )
     if (input.notify !== false) {
@@ -204,7 +245,7 @@ export function projectStructuredSessionTab(
   const navigation = existing ?? input.savedOrder
   const priorGroups = navigation?.tabGroups ?? [
     {
-      id: getHeadlessMobileSessionGroupId(input.workspaceId),
+      id: getHeadlessMobileSessionGroupId(snapshotWorktreeId),
       activeTabId: navigation?.activeTabId ?? null,
       tabOrder: []
     }
@@ -225,7 +266,7 @@ export function projectStructuredSessionTab(
   const groupId =
     (input.savedOrder ? placement.groupId : (listingGroupId ?? placement.groupId)) ??
     priorGroups[0]?.id ??
-    getHeadlessMobileSessionGroupId(input.workspaceId)
+    getHeadlessMobileSessionGroupId(snapshotWorktreeId)
   const tabGroups = priorGroups.map((group) =>
     group.id === groupId
       ? {
@@ -238,7 +279,7 @@ export function projectStructuredSessionTab(
       : group
   )
   const snapshot: RuntimeMobileSessionTabsSnapshot = {
-    worktree: input.workspaceId,
+    worktree: snapshotWorktreeId,
     publicationEpoch: existing?.publicationEpoch ?? `structured:${Date.now().toString(36)}`,
     snapshotVersion: (existing?.snapshotVersion ?? 0) + 1,
     activeGroupId: input.activate ? groupId : navigation ? navigation.activeGroupId : groupId,
@@ -252,13 +293,13 @@ export function projectStructuredSessionTab(
     throw new Error('Chat tab publication was superseded')
   }
   // A reopened chat returns under its old id; clients that missed its close would otherwise keep hiding it.
-  runtime.reopenClosedMobileSessionTab(input.workspaceId, id)
+  runtime.reopenClosedMobileSessionTab(snapshotWorktreeId, id)
   const selected = input.savedOrder
     ? withMainTabOrder(snapshot, input.savedOrder, input.activate ? tab : undefined)
     : input.activate
       ? selectMobileSessionTab(snapshot, tab)
       : normalizeMobileSessionTabSelection(snapshot)
-  const stored = runtime.storeMobileSessionSnapshot(input.workspaceId, selected)
+  const stored = runtime.storeMobileSessionSnapshot(snapshotWorktreeId, selected)
   if (input.notify !== false) {
     emit(stored)
   }

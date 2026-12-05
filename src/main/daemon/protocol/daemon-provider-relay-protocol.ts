@@ -3,12 +3,21 @@
 import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
 export const TOOL_RELAY_FRONT_PROTOCOL_VERSION = 65
+export const PROVIDER_RELAY_FLOW_CONTROL_PROTOCOL_VERSION = 68
+
+/** Default per-attachment credit window, refill threshold, ceiling, and fixed record overhead. */
+export const RELAY_FLOW_INITIAL_CREDIT_BYTES = 256 * 1024
+export const RELAY_FLOW_REFILL_THRESHOLD_BYTES = 64 * 1024
+export const RELAY_FLOW_MAX_IN_FLIGHT_BYTES = 512 * 1024
+export const RELAY_FLOW_RECORD_OVERHEAD_BYTES = 64
+export const RELAY_ATTACHMENT_ID_MAX_CHARS = 128
 
 export type ProviderRelayCapability =
   | 'providerRelay'
   | 'providerRelayKeep'
   | 'providerRelayAcks'
   | 'toolRelayFront'
+  | 'providerRelayFlowControl'
 
 /**
  * The hello capabilities a relaying daemon of each protocol advertises. An app adopts any running
@@ -21,7 +30,8 @@ export const PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL: Readonly<
 > = {
   63: ['providerRelay'],
   64: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks'],
-  65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
+  65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront'],
+  68: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
 }
 
 /** What a relaying daemon of this protocol advertises: its newest row at or below it. */
@@ -45,6 +55,8 @@ export type ProviderRelaySpawnSpec = {
   env: Record<string, string>
   /** The app's native provider owner; the daemon cannot resolve app resources itself. */
   ownerExecutable: string
+  /** Limits a durable launch attempt to one daemon start and its admission deadline. */
+  spawnFence?: { instance: string; deadlineAtMs: number }
   /**
    * The launching app's bundle. A daemon kept from an older bundle for its live sessions starts
    * relays for a newer app too, as it does terminals (the relay protocol matched at hello); the
@@ -79,6 +91,10 @@ export type ProviderRelayRequest =
         policy?: ProviderRelayDetachPolicy
         /** Send the kept lines (`relayKept`): the app's first reattach is the one that reads them. */
         kept?: true
+        /** Opaque per-attach lease ID (v68+, `providerRelayFlowControl`); absent on legacy attaches. */
+        attachmentId?: string
+        /** Initial delivery byte credit for this attachment (clamped to the window ceiling). */
+        initialCreditBytes?: number
       }
     }
   /**
@@ -108,9 +124,17 @@ export type ProviderRelayRequest =
   | { id: string; type: 'relayAck'; payload: ProviderRelayAckPayload }
   /** Several relays' acks in one request; `results` answers each in order, `{ error }` for a refused one. */
   | { id: string; type: 'relayAcks'; payload: { acks: ProviderRelayAckPayload[] } }
-  | { id: string; type: 'relayClose'; payload: { relayId: string; grace?: 'brief' } }
-  /** `relayIds`, else `chatKeys`, lists only those relays; a daemon from before a filter lists all. */
-  | { id: string; type: 'relayList'; payload?: { relayIds?: string[]; chatKeys?: string[] } }
+  | {
+      id: string
+      type: 'relayClose'
+      payload: { relayId: string; grace?: 'brief'; finishedOn?: string }
+    }
+  /** `relayIds`, else `chatKeys`, lists only those relays; an older daemon lists all. */
+  | {
+      id: string
+      type: 'relayList'
+      payload?: { relayIds?: string[]; chatKeys?: string[]; spawnFenceProof?: true }
+    }
   | {
       id: string
       type: 'relayDetach'
@@ -130,6 +154,12 @@ export const PROVIDER_RELAY_REQUEST_TYPES: ReadonlySet<string> = new Set<
   'relayDetach'
 ])
 
+export type ProviderRelayCreditResult = {
+  applied: boolean
+  availableBytes: number
+  lastGrantId: number
+}
+
 export type ProviderRelayAckPayload = {
   relayId: string
   seq: number
@@ -139,6 +169,8 @@ export type ProviderRelayAckPayload = {
   cutKeys?: string[]
   /** Every line through here is in the client's journal. */
   savedThrough?: number
+  /** Active flow-control attachment ID; stale IDs are ignored. */
+  attachmentId?: string
 }
 
 /** More acks than this in one `relayAcks` is refused whole. */
@@ -312,6 +344,10 @@ export type ProviderRelayInfo = {
   nextSeq: number
   ackedSeq: number
   pendingCount: number
+  outputEnded?: true
+  exitDelivered?: true
+  /** A close on this relay failed to prove its descendant tree exited; keep for retry. */
+  treeCloseUnproven?: true
   /** Its agent's tool grants are held by this start's front (a newer daemon only). */
   toolGrants?: true
   /**
@@ -347,6 +383,10 @@ export type ProviderRelayListResult = {
   daemonInstance?: string
   /** It answers a `chatKeys` list with those chats alone; an older daemon lists every relay. */
   listsChats?: true
+  /** This daemon enforces same-start, finished-only relayClose. */
+  closesFinishedRelays?: true
+  /** This start will no longer accept a fenced spawn with a deadline at or before this time. */
+  spawnFencedThroughMs?: number
 }
 
 /** A line longer than one frame piece arrives as consecutive pieces of one seq; `more` marks all but the last. */
@@ -360,7 +400,7 @@ export type ProviderRelayDataEvent = {
    */
   event: 'relayData' | 'relayPending' | 'relayInitialize' | 'relayKept'
   sessionId: string
-  payload: { seq: number; line: string; more?: true }
+  payload: { seq: number; line: string; more?: true; attachmentId?: string }
 }
 
 /**
@@ -373,14 +413,14 @@ export type ProviderRelayAckWantedEvent = {
   type: 'event'
   event: 'relayAckWanted'
   sessionId: string
-  payload: { seq: number }
+  payload: { seq: number; attachmentId?: string }
 }
 
 export type ProviderRelayExitEvent = {
   type: 'event'
   event: 'relayExit'
   sessionId: string
-  payload: ProviderRelayExit
+  payload: ProviderRelayExit & { attachmentId?: string }
 }
 
 /**

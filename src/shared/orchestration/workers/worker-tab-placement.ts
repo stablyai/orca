@@ -6,3 +6,8 @@ export type WorkerChatPlacement = {
   sessionId: string
   placement: WorkerTabPlacement
 }
+
+export type WorkerTabPlacementSettings = {
+  /** Group worker tabs in a split to the right of the tab that started them; absent means off. */
+  orchestrationWorkerTabsBesideCoordinator?: boolean
+}

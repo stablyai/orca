@@ -21,16 +21,11 @@ import { OrchestrationSkillAgentCoverage } from './OrchestrationSkillAgentCovera
 import { SkillUsageExamplesSection } from '../../skills/examples/SkillUsageExamplesSection'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { resolveNestedWorkerMaxDepth } from '../../../../../shared/orchestration/workers/nested-worker-depth'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { getWorkerSplitTitle, getWorkerSplitDescription } from './worker-split-copy'
-import { NumberField, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import {
-  getNestedWorkerDepthDescription,
-  getNestedWorkerDepthTitle
-} from './nested-worker-depth-copy'
-import { OrchestrationWorkerAutoReleaseSetting } from './OrchestrationWorkerAutoReleaseSetting'
-import { OrchestrationCoordinatorApprovalsSetting } from './OrchestrationCoordinatorApprovalsSetting'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { OrchestrationHostWorkerSettings } from './OrchestrationHostWorkerSettings'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 const EXAMPLE_ICONS = {
@@ -46,11 +41,13 @@ function resolveOrchestrationExampleIcon(example: SkillUsageExample): LucideIcon
 }
 
 type OrchestrationPaneProps = {
+  hostScope: SettingsHostScope
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
 export function OrchestrationPane({
+  hostScope,
   settings,
   updateSettings
 }: OrchestrationPaneProps): React.JSX.Element {
@@ -154,18 +151,6 @@ export function OrchestrationPane({
           />
         </div>
         {showLocalRuntimeSettings ? (
-          <NumberField
-            label={getNestedWorkerDepthTitle(t)}
-            description={getNestedWorkerDepthDescription(t)}
-            value={resolveNestedWorkerMaxDepth(settings)}
-            min={1}
-            integer
-            onChange={(nestedWorkerMaxDepth) => {
-              void updateSettings({ nestedWorkerMaxDepth })
-            }}
-          />
-        ) : null}
-        {showLocalRuntimeSettings ? (
           <SettingsSwitchRow
             label={getWorkerSplitTitle(t)}
             ariaLabel={getWorkerSplitTitle(t)}
@@ -180,13 +165,8 @@ export function OrchestrationPane({
           />
         ) : null}
         {showLocalRuntimeSettings ? (
-          <OrchestrationWorkerAutoReleaseSetting
-            settings={settings}
-            updateSettings={updateSettings}
-          />
-        ) : null}
-        {showLocalRuntimeSettings ? (
-          <OrchestrationCoordinatorApprovalsSetting
+          <OrchestrationHostWorkerSettings
+            hostScope={hostScope}
             settings={settings}
             updateSettings={updateSettings}
           />

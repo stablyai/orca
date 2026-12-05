@@ -9,9 +9,10 @@ import remarkFrontmatter from 'remark-frontmatter'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import { remarkMarkdownDocLinks } from '../../markdown/documents/markdown-doc-links'
+import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/markdown-frontmatter'
 import { GITHUB_CALLOUT_SANITIZE_ATTRIBUTE } from '../../../../../../shared/github/markdown/github-callouts'
-import { remarkGitHubCallouts } from '@/lib/markdown/remark-github-callouts'
-import { remarkLineBreaks } from '@/lib/markdown/remark-line-breaks'
+import { remarkGitHubCallouts } from '../../../../../../shared/markdown/remark-github-callouts'
+import { remarkLineBreaks } from '../../../../../../shared/markdown/remark-line-breaks'
 import { remarkAutolinkLiteralProseBoundary } from '@/lib/markdown/remark-autolink-literal-prose-boundary'
 import { MARKDOWN_CODE_LANGUAGES } from '@/lib/markdown/markdown-code-languages'
 
@@ -26,7 +27,8 @@ const markdownPreviewSanitizeSchema = {
     ...defaultSchema.protocols,
     // Why: keep file:// through sanitize so the click handler can open the target.
     href: [...(defaultSchema.protocols?.href ?? []), 'file'],
-    src: [...(defaultSchema.protocols?.src ?? []), 'file']
+    // attachment: is inert in a browser; notebook cells map it to the cell's own image data.
+    src: [...(defaultSchema.protocols?.src ?? []), 'file', 'attachment']
   },
   attributes: {
     ...defaultSchema.attributes,
@@ -69,7 +71,7 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkCjkFriendly,
   remarkGitHubCallouts,
   remarkLineBreaks,
-  remarkFrontmatter,
+  [remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS],
   remarkMath,
   remarkMarkdownDocLinks
 ]

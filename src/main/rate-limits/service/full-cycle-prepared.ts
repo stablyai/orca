@@ -13,7 +13,7 @@ export type FetchAllCyclePrepared = {
   codexTarget: NormalizedCodexAccountSelectionTarget
   previousState: InternalRateLimitState
   codexFetchGated: boolean
-  codexDisabled: boolean
+  codexGateAt: number | null
   codexStateBeforeFetch: ProviderRateLimits | null
   codexProvenance: string | null
   codexHomePath: string | null
@@ -25,6 +25,7 @@ export type FetchAllCyclePrepared = {
   miniMaxGeneration: number
   miniMaxDisabled: boolean
   grokDisabled: boolean
+  geminiDisabled: boolean
   cursorDisabled: boolean
   zcodeConfigChanged: boolean
   zcodeGeneration: number
@@ -39,6 +40,7 @@ export type FetchAllCyclePrepared = {
     PromiseSettledResult<ProviderRateLimits>
   ]
   grokResultPromise: Promise<SettledProviderResult>
+  geminiResultPromise: Promise<SettledProviderResult>
   cursorResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>
 }

@@ -8,6 +8,7 @@ import {
   type PersistedRuntimeEnvironment
 } from '../host-catalog/runtime-environments'
 import { hardenExistingSecureFile } from '../../secure-storage/secure-file'
+import { isBlankFileContent } from '../../file-content/blank-file-content'
 import {
   remoteServerPairingFailureText,
   type RemoteServerPairingFailureCode,
@@ -117,7 +118,7 @@ export function readEnvironmentStoreRecords(
   } catch {
     throw invalidEnvironmentStoreError(path)
   }
-  if (options.recoverBlankStore && /^[\s\0]*$/.test(text)) {
+  if (options.recoverBlankStore && isBlankFileContent(text)) {
     return { environments: [], unreadable: [], blankFile: true }
   }
   return parseEnvironmentStoreRecordsText(path, text)
