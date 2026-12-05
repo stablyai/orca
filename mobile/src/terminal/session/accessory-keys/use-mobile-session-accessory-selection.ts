@@ -117,9 +117,10 @@ export function useMobileSessionAccessorySelection(scope: MobileSessionTerminalI
       let holdStarted = false
       return {
         tap: () => (holdStarted ? Promise.resolve(false) : sender(input)),
-        hold: (firstRepeatDelayMs?: number) => {
+        /** Starts the repeat and returns its own stop, which ends nothing a later hold started. */
+        hold: (firstRepeatDelayMs?: number): (() => void) => {
           holdStarted = true
-          accessoryRepeat.start(input, sender, firstRepeatDelayMs)
+          return accessoryRepeat.start(input, sender, firstRepeatDelayMs)
         }
       }
     },

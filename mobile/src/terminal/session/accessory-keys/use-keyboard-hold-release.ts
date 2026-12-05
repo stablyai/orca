@@ -91,7 +91,8 @@ export function useKeyboardHoldRelease(
 ) {
   const gesturesRef = useRef(new Map<string, Gesture>())
   const contactsRef = useRef(new Map<string, Contact | undefined>())
-  const liftWatchesRef = useRef(new Set<() => void>())
+  // Each lift watch's unwatch, by the key whose press it ends.
+  const liftWatchesRef = useRef(new Map<() => void, string>())
   const mountedRef = useRef(false)
   // Stable, so the ⌫ fit effect that depends on it runs only when ⌫ comes or goes.
   const drop = useCallback(
@@ -103,6 +104,20 @@ export function useKeyboardHoldRelease(
     },
     [keyboardPresses]
   )
+  // A key whose control left: its gesture, keyboard press, contact and lift watches go with it, so
+  // none of them can reach the control that next shows that key.
+  const retire = useCallback(
+    (id: string) => {
+      drop(id)
+      contactsRef.current.delete(id)
+      for (const [unwatch, watched] of liftWatchesRef.current) {
+        if (watched === id) {
+          unwatch()
+        }
+      }
+    },
+    [drop]
+  )
   useEffect(() => {
     const gestures = gesturesRef.current
     const liftWatches = liftWatchesRef.current
@@ -113,7 +128,7 @@ export function useKeyboardHoldRelease(
         gesture.detach()
       }
       gestures.clear()
-      for (const unwatch of liftWatches) {
+      for (const unwatch of liftWatches.keys()) {
         unwatch()
       }
     }
@@ -147,7 +162,7 @@ export function useKeyboardHoldRelease(
   // ends when that press would have: the mouse comes up, or no finger is left on the key, seen at
   // the next touch event, so a lift this misses still ends it. A finger lifting elsewhere, or a
   // newer hold, leaves it be. Removing the key or its row cancels the repeat anyway.
-  const stopAtContactLift = (contact: Contact | undefined) => {
+  const stopAtContactLift = (id: string, contact: Contact | undefined) => {
     if (!contact) {
       stopRepeat()
       return
@@ -172,7 +187,7 @@ export function useKeyboardHoldRelease(
       document.addEventListener(type, watch, true)
     }
     window.addEventListener('blur', watch)
-    liftWatchesRef.current.add(unwatch)
+    liftWatchesRef.current.set(unwatch, id)
   }
   // Ends a press that react-native-web lost; the row's stale press was used up by the reset.
   const recover = (id: string, gesture: Gesture) => {
@@ -190,6 +205,7 @@ export function useKeyboardHoldRelease(
   }
   return {
     drop,
+    retire,
     /** A touch hold is starting: no keyboard gesture may stop its repeat. */
     claim: () => {
       owner.latest += 1
@@ -204,7 +220,7 @@ export function useKeyboardHoldRelease(
         // A touch press, even one a stale keyboard release ended.
         keyboardPresses.release(id)
         if (event instanceof Event && resetKeyups.has(event)) {
-          stopAtContactLift(contactsRef.current.get(id))
+          stopAtContactLift(id, contactsRef.current.get(id))
         } else {
           stopRepeat()
         }

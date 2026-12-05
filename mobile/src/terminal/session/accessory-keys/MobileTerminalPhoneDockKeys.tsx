@@ -23,12 +23,9 @@ import type {
 } from '../../../../../src/shared/terminal/input/agent-smart-keys'
 import { SIDEBAR_SWIPE_OWNER_ATTRIBUTE } from '../../document/surface-input/sidebar-swipe-handoff'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
-import { createTerminalKeyChordInput } from '../../key-input/terminal-key-chord-input'
 import {
-  SPECIAL_KEY_LABELS,
   TERMINAL_ACCESSORY_KEY_DEFINITIONS,
-  terminalAccessoryKeyAccessibilityLabel,
-  terminalSpecialKeyAccessibilityLabel
+  terminalAccessoryKeyAccessibilityLabel
 } from '../../key-input/terminal-key-definitions'
 import { TERMINAL_RAIL_KEY_IDS } from '../../key-input/terminal-accessory-layout'
 import { isTerminalPhoneDisplayMode } from '../pane-layout/terminal-phone-display-mode'
@@ -46,6 +43,8 @@ import {
 import { useTerminalKeyRowTouch, type KeyRowTouch } from './use-terminal-key-row-touch'
 import { usePhoneDockKeyPresses } from './use-phone-dock-key-presses'
 import { PhoneDockAction, PhoneDockKey, PhoneDockSection } from './PhoneDockKey'
+import { PlacedKey, type KeyLease } from './placed-key'
+import { phoneDockSpecialKeys } from './phone-dock-special-keys'
 import {
   PHONE_DOCK_SHORTCUTS,
   phoneDockShortcutLabel,
@@ -63,9 +62,6 @@ const ALWAYS_SHOWN_IDS: ReadonlySet<string> = new Set([
   'enter',
   ...PHONE_DOCK_SHORTCUTS.map((key) => key.id)
 ])
-const SPECIAL_EDIT_IDS = ['home', 'end', 'pageUp', 'pageDown', 'insert']
-const FUNCTION_IDS = Array.from({ length: 12 }, (_, index) => `f${index + 1}`)
-const PLAIN = { ctrl: false, alt: false, shift: false }
 
 type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']>
 
@@ -81,6 +77,7 @@ export function MobileTerminalPhoneDockKeys({
   showDelete,
   smartKeys: latestSmartKeys,
   pressProps,
+  onRetireKey,
   preparePress,
   keyboardPresses,
   keyboardHold,
@@ -94,7 +91,13 @@ export function MobileTerminalPhoneDockKeys({
   showDelete: boolean
   smartKeys: AgentSmartKeySet | null
   /** The bar's own press handling, for the keys that repeat while held. */
-  pressProps: (key: TerminalAccessoryKey, touch: KeyRowTouch) => PressableProps
+  pressProps: (
+    key: TerminalAccessoryKey,
+    touch: KeyRowTouch,
+    lease: KeyLease | null
+  ) => PressableProps
+  /** Ends what a repeating key's control started, when that control leaves. */
+  onRetireKey: (lease: KeyLease) => void
   /** A key with the held Shift, Ctrl or Alt, as the bar sends it. */
   preparePress: (key: TerminalAccessoryKey) => PreparedPress
   /** The bar's keyboard presses, shared so a press is owned once whichever key it's on. */
@@ -151,15 +154,7 @@ export function MobileTerminalPhoneDockKeys({
     regionRef,
     moreRef
   })
-  const specialKeys = useMemo(() => {
-    const key = (id: string): TerminalAccessoryKey => ({
-      id,
-      label: SPECIAL_KEY_LABELS[id]!,
-      bytes: createTerminalKeyChordInput({ key: id, ...PLAIN })!.bytes,
-      accessibilityLabel: terminalSpecialKeyAccessibilityLabel(id, t)
-    })
-    return { edit: SPECIAL_EDIT_IDS.map(key), function: FUNCTION_IDS.map(key) }
-  }, [t])
+  const specialKeys = useMemo(() => phoneDockSpecialKeys(t), [t])
 
   const gridWidth = screen.width - insets.left - insets.right - 2 * PHONE_DOCK_PADDING
   const { renderedScale, fontSize } = phoneDockOptionalKeyTypography(screen.fontScale)
@@ -205,30 +200,41 @@ export function MobileTerminalPhoneDockKeys({
       {children}
     </PhoneDockKey>
   )
-  const dockKey = (key: TerminalAccessoryKey, width: number) =>
-    key.repeatable ? (
-      <PhoneDockKey
-        key={key.id}
-        style={keyStyle(width)}
-        {...pressProps(key, touch)}
-        // A button on the page, so Space presses it once and assistive tech names it one.
-        accessibilityRole="button"
-      >
-        {key === BACKSPACE_KEY ? (
-          <Delete size={21} color={colors.textPrimary} strokeWidth={2} />
-        ) : (
-          label(key.label)
-        )}
-      </PhoneDockKey>
-    ) : (
-      onceKey(
+  const heldKey = (key: TerminalAccessoryKey, width: number, lease: KeyLease | null) => (
+    <PhoneDockKey
+      key={key.id}
+      style={keyStyle(width)}
+      {...pressProps(key, touch, lease)}
+      // A button on the page, so Space presses it once and assistive tech names it one.
+      accessibilityRole="button"
+    >
+      {key === BACKSPACE_KEY ? (
+        <Delete size={21} color={colors.textPrimary} strokeWidth={2} />
+      ) : (
+        label(key.label)
+      )}
+    </PhoneDockKey>
+  )
+  const dockKey = (key: TerminalAccessoryKey, width: number) => {
+    if (!key.repeatable) {
+      return onceKey(
         key.id,
         width,
         () => void preparePress(key).tap(),
         { accessibilityLabel: terminalAccessoryKeyAccessibilityLabel(key, t) ?? key.label },
         label(key.label)
       )
+    }
+    // ⌫ leaves these keys while they stay open when it refits into the bar, so a configurable held
+    // key's control retires exactly what it started. The settings-driven editing keys stay as they were.
+    return TERMINAL_RAIL_KEY_IDS.has(key.id) ? (
+      <PlacedKey key={key.id} id={key.id} onRetire={onRetireKey}>
+        {(lease) => heldKey(key, width, lease)}
+      </PlacedKey>
+    ) : (
+      heldKey(key, width, null)
     )
+  }
   // A shortcut sends its own bytes and uses up a held Ctrl or Alt rather than adding it; a locked
   // one stays on.
   const chordWidth = Math.floor(

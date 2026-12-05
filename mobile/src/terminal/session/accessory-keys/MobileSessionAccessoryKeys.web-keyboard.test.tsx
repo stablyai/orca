@@ -90,10 +90,10 @@ function renderBar(variant: 'phoneBar' | 'row' | 'sheet' = 'phoneBar', { repeati
         hold: (firstRepeatDelayMs) => {
           held = true
           if (repeating) {
-            repeat.start(input, send, firstRepeatDelayMs)
-          } else {
-            sent.push(input.bytes)
+            return repeat.start(input, send, firstRepeatDelayMs)
           }
+          sent.push(input.bytes)
+          return () => {}
         }
       }
     }),

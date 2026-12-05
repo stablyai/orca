@@ -84,7 +84,7 @@ function fakeController(
         sent.push(input.bytes)
         return true
       },
-      hold: () => {}
+      hold: () => () => {}
     })),
     handlePaste: vi.fn<KeyRowFields['handlePaste']>(),
     dockKeys: {
@@ -234,7 +234,7 @@ it('draws Enter like its neighbours, with no fill or width of its own', () => {
 })
 
 it('sends ⌫ through the key row path and repeats it while held', () => {
-  const hold = vi.fn<(delay?: number) => void>()
+  const hold = vi.fn<(delay?: number) => () => void>(() => () => {})
   const sent: string[] = []
   const { controller } = fakeController({
     prepareAccessoryPress: vi.fn<KeyRowFields['prepareAccessoryPress']>((input) => ({
@@ -346,6 +346,9 @@ it('keeps an ↑ hold through a rerender while ⌫ sits in ⋯', () => {
       tap: async () => true,
       hold: () => {
         holding = true
+        return () => {
+          holding = false
+        }
       }
     })
   })

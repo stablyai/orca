@@ -118,6 +118,7 @@ function renderDock(
         hold: () => {
           held = true
           sent.push(input.bytes)
+          return () => {}
         }
       }
     }),
