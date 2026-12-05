@@ -1,26 +1,27 @@
-import type { PluginBlockNotice } from '../../../shared/plugins/catalog/plugin-kill-list'
+import type {
+  PluginMarketplaceInstallPreview,
+  PluginMarketplaceInstallResult,
+  PluginMarketplacePreviewIdentity
+} from './plugin-marketplace-install-types'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
-import type { PluginHostImages } from '../../../shared/plugins/images/plugin-image-url'
 import type { PluginImageCache } from '../media/plugin-image-cache'
-import type { PluginVmRecipeIdentities } from '../../../shared/plugins/approval/plugin-update-access-growth'
-import { pluginCatalogReleaseCompatibilityError } from '../../../shared/plugins/manifest/plugin-manifest-compatibility'
+import type { PluginInstallResult } from '../installation/plugin-install'
 import { isQualifiedPluginKey } from '../../../shared/plugins/manifest/plugin-manifest'
 import { getUserPluginsDir } from '../discovery/plugin-discovery'
-import type { PluginInstallResult } from '../installation/plugin-install'
+import {
+  listingReleaseCompatibilityError,
+  marketplaceInstallRefreshError,
+  withMarketplaceInstallEligibility
+} from './plugin-marketplace-install-eligibility'
 import type {
   PluginMarketplaceListing,
   PluginMarketplaceService
 } from './plugin-marketplace-service'
 import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
 import { installedCatalogMissingError } from '../installation/plugin-catalog-install-guard'
-import {
-  marketplaceInstallMoved,
-  marketplaceInstallOf,
-  type MarketplaceInstall
-} from './plugin-marketplace-install-origin'
+import { marketplaceInstallMoved, marketplaceInstallOf } from './plugin-marketplace-install-origin'
 import type {
   PluginLockEntry,
   PluginLockfile
@@ -31,36 +32,11 @@ import {
   type PluginInstallTrigger
 } from '../../telemetry/plugin-install-telemetry'
 
-export type PluginMarketplaceInstallPreview = {
-  marketplaceSourceId: string
-  marketplaceName: string
-  marketplaceOwner: string
-  marketplaceCommit: string
-  pluginKey: string
-  source: PluginMarketplaceListing['source']
-  resolvedCommit: string
-  contentHash: string
-  consentFingerprint: string
-  manifest: PluginManifest
-  official: boolean
-  managedByTeams?: string[]
-  bundled: boolean
-  blockedByKillList?: PluginBlockNotice
-  /** The manifest's images, verified at preview and cached by hash. */
-  images?: PluginHostImages
-  /** What each recipe file can run, read before the staging tree is deleted; null if unreadable. */
-  vmRecipeIdentities?: PluginVmRecipeIdentities
-  /** The catalog now points at a different repository than the installed copy came from. */
-  repositoryMoved?: true
-}
-
-/** `repositoryMoved`: this replaced an install that came from a different repository. */
-export type PluginMarketplaceInstallResult = PluginInstallResult & { repositoryMoved?: true }
-
-export type PluginMarketplacePreviewIdentity = Pick<
+export type {
   PluginMarketplaceInstallPreview,
-  'marketplaceSourceId' | 'marketplaceCommit' | 'pluginKey' | 'resolvedCommit'
->
+  PluginMarketplaceInstallResult,
+  PluginMarketplacePreviewIdentity
+} from './plugin-marketplace-install-types'
 
 export class PluginMarketplaceInstaller {
   private readonly marketplace: PluginMarketplaceService
@@ -68,7 +44,8 @@ export class PluginMarketplaceInstaller {
   private readonly hostVersion: string
   private readonly blockedPluginReason: (pluginKey: string) => string | null
   private readonly imageCache: PluginImageCache | null
-  private readonly revokeConsent: (pluginKey: string) => Promise<void>
+  private readonly revokeConsent: (pluginKey: string) => void
+  private readonly reconcileConsent: () => Promise<void>
 
   constructor(options: {
     marketplace: PluginMarketplaceService
@@ -76,10 +53,12 @@ export class PluginMarketplaceInstaller {
     hostVersion: string
     blockedPluginReason?: (pluginKey: string) => string | null
     imageCache?: PluginImageCache
-    revokeConsent: (pluginKey: string) => Promise<void>
+    revokeConsent: (pluginKey: string) => void
+    reconcileConsent?: () => Promise<void>
   }) {
     this.imageCache = options.imageCache ?? null
     this.revokeConsent = options.revokeConsent
+    this.reconcileConsent = options.reconcileConsent ?? (() => Promise.resolve())
     this.marketplace = options.marketplace
     this.userDataPath = options.userDataPath
     this.hostVersion = options.hostVersion
@@ -91,7 +70,7 @@ export class PluginMarketplaceInstaller {
     pluginKey: string
   ): Promise<PluginMarketplaceInstallPreview> {
     const listing = await this.requireListing(marketplaceSourceId, pluginKey)
-    const incompatible = this.releaseCompatibilityError(listing)
+    const incompatible = listingReleaseCompatibilityError(listing, this.hostVersion)
     if (incompatible) {
       throw new Error(incompatible)
     }
@@ -170,7 +149,18 @@ export class PluginMarketplaceInstaller {
       stillAllowed?: () => boolean
     } = {}
   ): Promise<PluginMarketplaceInstallResult> {
-    const listing = await this.requireListing(preview.marketplaceSourceId, preview.pluginKey)
+    try {
+      await this.marketplace.waitForSourceRefresh(preview.marketplaceSourceId)
+    } catch (error) {
+      return { ok: false, error: marketplaceInstallRefreshError(error) }
+    }
+    const listing = await this.marketplace.findPlugin(
+      preview.marketplaceSourceId,
+      preview.pluginKey
+    )
+    if (!listing || listing.marketplaceCommit !== preview.marketplaceCommit) {
+      return { ok: false, error: 'marketplace changed after preview; review the plugin again' }
+    }
     const blockedReason =
       listing.blockedByKillList?.reason ?? this.blockedPluginReason(preview.pluginKey)
     if (blockedReason) {
@@ -181,23 +171,17 @@ export class PluginMarketplaceInstaller {
           : `plugin is blocked by Orca's safety list: ${blockedReason}`
       }
     }
-    const incompatible = this.releaseCompatibilityError(listing)
+    const incompatible = listingReleaseCompatibilityError(listing, this.hostVersion)
     if (incompatible) {
       return { ok: false, error: incompatible }
-    }
-    if (listing.marketplaceCommit !== preview.marketplaceCommit) {
-      return { ok: false, error: 'marketplace changed after preview; review the plugin again' }
     }
     const registeredCatalogs = await this.marketplace.listSources()
     const sourceState = registeredCatalogs.find(({ id }) => id === preview.marketplaceSourceId)
     if (!sourceState) {
       return { ok: false, error: 'marketplace source is no longer configured' }
     }
-    // Why read first: the install rewrites the lock entry this comparison needs.
-    const priorEntry = await this.readLockEntry(preview.pluginKey)
-    const repositoryMoved = marketplaceInstallMoved(priorEntry, listing.source)
-    // Why revoke before publishing: a content-only fingerprint does not name its repository.
-    await (repositoryMoved ? this.revokeConsent(preview.pluginKey) : undefined)
+    let previousVersion: string | null = null
+    let repositoryMoved = false
     const { installPluginFromMarketplace } = await import('../installation/plugin-install')
     const result = await installPluginFromMarketplace({
       pluginsDir: getUserPluginsDir(this.userDataPath),
@@ -216,6 +200,21 @@ export class PluginMarketplaceInstaller {
         ...(listing.source.path ? { path: listing.source.path } : {})
       },
       ...(listing.release ? { release: listing.release } : {}),
+      withPublication: (publish, previous, staged) => {
+        previousVersion = previous?.version ?? null
+        repositoryMoved = marketplaceInstallMoved(previous ?? null, listing.source)
+        return withMarketplaceInstallEligibility(
+          this.marketplace,
+          listing,
+          { hostVersion: this.hostVersion, manifest: staged },
+          () => {
+            if (repositoryMoved) {
+              this.revokeConsent(preview.pluginKey)
+            }
+            return publish()
+          }
+        )
+      },
       blockedPluginReason: (key) => {
         if (
           options.stillAllowed?.() === false ||
@@ -231,12 +230,13 @@ export class PluginMarketplaceInstaller {
         ? { expectedInstalledContentHash: options.expectedInstalledContentHash }
         : {})
     })
+    await (repositoryMoved ? this.reconcileConsent() : undefined)
     if (result.ok) {
       trackPluginInstalled({
         marketplaceUrl: sourceState.source.url,
         plugin_key: result.pluginKey,
         version: result.version,
-        kind: pluginInstallKind(priorEntry?.version ?? null, result.version),
+        kind: pluginInstallKind(previousVersion, result.version),
         trigger: options.trigger ?? 'catalog'
       })
     }
@@ -253,18 +253,8 @@ export class PluginMarketplaceInstaller {
     return (await this.readInstallLockfile()).plugins[pluginKey] ?? null
   }
 
-  /** The catalog an installed plugin came from, or null when it was not a marketplace install. */
-  private async readMarketplaceInstall(
-    pluginKey: string,
-    lock?: PluginLockfile
-  ): Promise<MarketplaceInstall | null> {
-    return marketplaceInstallOf(
-      lock ? (lock.plugins[pluginKey] ?? null) : await this.readLockEntry(pluginKey)
-    )
-  }
-
   async previewInstalledUpdate(pluginKey: string): Promise<PluginMarketplaceInstallPreview> {
-    const installed = await this.readMarketplaceInstall(pluginKey)
+    const installed = marketplaceInstallOf(await this.readLockEntry(pluginKey))
     if (!installed) {
       throw new Error(`plugin ${pluginKey} was not installed from a marketplace`)
     }
@@ -284,7 +274,8 @@ export class PluginMarketplaceInstaller {
     listing: PluginMarketplaceListing
     officialCatalog: boolean
   } | null> {
-    const from = (await this.readMarketplaceInstall(pluginKey, lock))?.marketplace
+    const lockEntry = lock ? (lock.plugins[pluginKey] ?? null) : await this.readLockEntry(pluginKey)
+    const from = marketplaceInstallOf(lockEntry)?.marketplace
     const source = from && installedCatalogSource(from, await this.marketplace.listSources())
     const listing = source ? await this.marketplace.findPlugin(source.id, pluginKey) : null
     return listing ? { listing, officialCatalog: source?.official === true } : null
@@ -307,12 +298,6 @@ export class PluginMarketplaceInstaller {
       hostVersion: this.hostVersion,
       blockedPluginReason: this.blockedPluginReason
     })
-  }
-
-  private releaseCompatibilityError(listing: PluginMarketplaceListing): string | null {
-    return listing.release
-      ? pluginCatalogReleaseCompatibilityError(listing.release, this.hostVersion)
-      : null
   }
 
   private async requireListing(

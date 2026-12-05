@@ -593,7 +593,7 @@
 1 src/main/ipc/linear/register-handlers.ts
 7 src/main/ipc/notebook.ts
 4 src/main/ipc/orca-uninstall.ts
-3 src/main/ipc/plugins/plugin-management-ipc.ts # moved from plugins.ts for lazy IPC loading
+2 src/main/ipc/plugins/plugin-management-ipc.ts # moved from plugins.ts for lazy IPC loading
 1 src/main/ipc/plugins/plugins.ts # lazy loader references registerPluginManagementHandlers
 3 src/main/ipc/preflight/preflight-command-exec.ts
 1 src/main/ipc/preflight/preflight-local-env.ts
@@ -991,12 +991,9 @@
 3 src/main/pi/managed-extensions/titlebar-extension-service.ts
 2 src/main/pi/rpc/launch/rpc-launch-resolution.ts
 1 src/main/plugins/appearance/plugin-appearance-service.ts
-1 src/main/plugins/bootstrap/plugin-bundled-bootstrap.ts
-1 src/main/plugins/catalog/plugin-marketplace-installer.ts
-2 src/main/plugins/cli/plugin-cli-install-candidates.ts
+1 src/main/plugins/cli/plugin-cli-install-candidates.ts
 5 src/main/plugins/development/plugin-dev-watcher.ts
-4 src/main/plugins/installation/plugin-install.ts
-2 src/main/plugins/installation/plugin-staged-install.ts
+1 src/main/plugins/installation/plugin-staged-install.ts
 1 src/main/plugins/panels/frame-serving/plugin-frame-module-transform.ts
 4 src/main/plugins/panels/guest-isolation/plugin-frame-guest-sessions.ts
 1 src/main/plugins/panels/plugin-frame-protocol.ts
