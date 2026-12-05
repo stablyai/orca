@@ -162,7 +162,13 @@ const block = lazyZodSchema(() =>
           toModel: z.string().optional()
         })
         .optional(),
-      compaction: z.object({ idle: z.literal(true).optional() }).optional()
+      compaction: z
+        .object({
+          tokensBefore: z.number().optional(),
+          tokensAfter: z.number().optional(),
+          idle: z.literal(true).optional()
+        })
+        .optional()
     }),
     toolCallBlock.extend({ state: text, endedAs: text }),
     toolResultBlock.extend({

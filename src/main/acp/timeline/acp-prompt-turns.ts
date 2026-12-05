@@ -10,6 +10,7 @@ import { acpPromptFailureEnding } from '../turns/acp-prompt-failure'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import { hookOutcomeRowBody } from '../../../shared/agent-session/journal/agent-session-hook-outcome'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
+import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
 export type AcpPromptTurn = {
   clientMessageId: string
@@ -77,7 +78,10 @@ export class AcpPromptTurns {
         opened: true,
         compaction: { reply: '' }
       }
-      return { promptId: compactionTurn, events: [] }
+      return {
+        promptId: compactionTurn,
+        events: [{ type: 'activity', text: NATIVE_CHAT_COMPACTING_ACTIVITY }]
+      }
     }
     const turn = acpPromptTurnId(clientMessageId)
     this.current = { clientMessageId, turn, requestedAt: at, opened: adopted }

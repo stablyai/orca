@@ -524,7 +524,11 @@
       "autoReviewDenied": "{{agent}} ajanının otomatik incelemesi işlemi reddetti: {{action}}",
       "notSignedIn": "{{agent}} oturumu açık değil.",
       "signInAccountHint": "Bu sohbeti çalıştıran bilgisayarda bu hesapta yeniden oturum açar",
-      "signedInSendAgain": "Oturum açıldı. Yeniden gönderin."
+      "signedInSendAgain": "Oturum açıldı. Yeniden gönderin.",
+      "compactionTokens": "{{before}} → {{after}} token",
+      "compactionTokensBefore": "{{before}} tokendan",
+      "compactionTokensAfter": "şimdi {{after}} token",
+      "idleCompaction": "Bağlam boştayken sıkıştırıldı"
     },
     "ciResultLine": {
       "failingLead": "CI başarısız:",
@@ -798,7 +802,8 @@
       "toggleDetails": "Tur ayrıntılarını aç/kapat",
       "workedFor": "{{value0}} boyunca çalıştı",
       "working": "Çalışıyor…",
-      "workingFor": "{{value0}} süredir çalışıyor"
+      "workingFor": "{{value0}} süredir çalışıyor",
+      "compacting": "Bağlam sıkıştırılıyor…"
     },
     "usageLimit": {
       "reached": "{{agent}} kullanım sınırına ulaştı.",
