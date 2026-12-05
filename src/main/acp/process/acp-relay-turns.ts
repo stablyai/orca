@@ -12,16 +12,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export class AcpRelayTurns {
   private activeCount = 0
   private current: AcpRelayAckFloor | null = null
-  /** The running prompt's request id. */
-  private promptId: number | null = null
+  /** Running prompts' request ids (more than one while a prompt-steered turn overlaps). */
+  private readonly promptIds = new Set<number>()
   /** Told when no turn running at an attach can resume: an agent turn's end, a send, an answer. */
   onAgentTurnOver: (() => void) | null = null
 
   /** A fresh floor for each attach, holding a prompt that runs across it. */
   readonly ackFloor = (): AcpRelayAckFloor => {
     this.current = new AcpRelayAckFloor(this.activeCount > 0)
-    if (this.activeCount > 0 && this.promptId !== null) {
-      this.current.promptId = this.promptId
+    if (this.activeCount > 0 && this.promptIds.size > 0) {
+      this.current.promptIds = this.promptIds
     }
     return this.current
   }
@@ -38,23 +38,31 @@ export class AcpRelayTurns {
       this.onAgentTurnOver?.()
     }
     let ended = false
+    let myId: number | null = null
     const end = (): void => {
       if (ended) {
         return
       }
       ended = true
+      if (myId !== null) {
+        this.promptIds.delete(myId)
+      }
       this.activeCount = Math.max(0, this.activeCount - 1)
       if (this.activeCount === 0) {
-        this.promptId = null
+        this.promptIds.clear()
+        if (this.current) {
+          this.current.promptIds = null
+        }
         this.current?.endTurn(true)
         this.onAgentTurnOver?.()
       }
     }
     const answered = send((id) => {
       if (!ended) {
-        this.promptId = id
+        myId = id
+        this.promptIds.add(id)
         if (this.current) {
-          this.current.promptId = id
+          this.current.promptIds = this.promptIds
         }
       }
     })

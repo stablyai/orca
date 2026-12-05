@@ -602,10 +602,11 @@ describe('provider relay kept lines', () => {
     })
     client({ id: 4, method: 'session/set_model', params: { sessionId: 'sB', modelId: 'm3' } })
     agent(5, { id: 4, result: {} })
-    // Two overlapping steered prompts in sA (one answered while detached, one still running) + one in sB.
+    // Two overlapping steered prompts in sA (one answered while detached, one still running) + two in sB (one answered, one still awaited).
     client({ id: 5, method: 'session/prompt', params: { sessionId: 'sA', prompt: [] } })
     client({ id: 6, method: 'session/prompt', params: { sessionId: 'sA', prompt: [] } })
     client({ id: 7, method: 'session/prompt', params: { sessionId: 'sB', prompt: [] } })
+    client({ id: 9, method: 'session/prompt', params: { sessionId: 'sB', prompt: [] } })
     agent(6, { id: 5, result: { stopReason: 'end_turn' } })
     agent(7, { id: 7, result: { stopReason: 'end_turn' } })
 
@@ -623,10 +624,11 @@ describe('provider relay kept lines', () => {
     expect(details.outstanding).toEqual([
       { id: 5, method: 'session/prompt', sessionId: 'sA', answered: true, replayedWhole: true },
       { id: 7, method: 'session/prompt', sessionId: 'sB', answered: true, replayedWhole: true },
-      { id: 6, method: 'session/prompt', sessionId: 'sA', replayedWhole: true }
+      { id: 6, method: 'session/prompt', sessionId: 'sA', replayedWhole: true },
+      { id: 9, method: 'session/prompt', sessionId: 'sB', replayedWhole: true }
     ])
 
-    // Closing sB evicts only sB's kept lines and answered prompts, leaving sA intact.
+    // Closing sB evicts sB's kept lines, answered prompts, AND awaited prompts, leaving sA intact.
     client({ id: 8, method: 'session/close', params: { sessionId: 'sB' } })
     agent(8, { id: 8, result: {} })
     const afterClose = pending.kept.attachDetails(5)
@@ -639,6 +641,26 @@ describe('provider relay kept lines', () => {
       { id: 5, method: 'session/prompt', sessionId: 'sA', answered: true, replayedWhole: true },
       { id: 6, method: 'session/prompt', sessionId: 'sA', replayedWhole: true }
     ])
+
+    // Oversized replacement drops stale kept line and prunes empty sessionKeys set.
+    agent(9, {
+      method: 'session/update',
+      params: {
+        sessionId: 'sC',
+        update: { sessionUpdate: 'config_option_update', configOptions: [] }
+      }
+    })
+    agent(10, {
+      method: 'session/update',
+      params: {
+        sessionId: 'sC',
+        update: { sessionUpdate: 'config_option_update', blob: 'x'.repeat(1024 * 1024 + 16) }
+      }
+    })
+    expect(pending.kept.attachDetails(5).kept?.some((k) => k.name.endsWith(':sC'))).toBe(false)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Inspecting private map size in unit test.
+    const keys = (pending.kept as unknown as { sessionKeys: Map<string, Set<string>> }).sessionKeys
+    expect(keys.has('sC')).toBe(false)
   })
 })
 

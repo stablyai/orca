@@ -191,12 +191,14 @@ export async function adoptAcpKeptTempFolderForRelay(input: {
       await readFile(join(path, ACP_KEPT_TEMP_OWNER_FILE), 'utf8').catch(() => '')
     )
     if (
+      activeFolders.has(path) ||
       !owner ||
       owner.daemon.instance !== input.daemonInstance ||
       (owner.relayId !== input.relayId && (!input.attemptId || owner.attemptId !== input.attemptId))
     ) {
       continue
     }
+    heldFolders.delete(path)
     activeFolders.add(path)
     const ownerPath = join(path, ACP_KEPT_TEMP_OWNER_FILE)
     let releasing: Promise<void> | undefined

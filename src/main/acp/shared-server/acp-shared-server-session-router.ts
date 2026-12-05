@@ -3,6 +3,8 @@ import { AcpRpcError } from '../transport/acp-errors'
 import type { AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
 
+const MAX_EARLY_NOTIFICATIONS_PER_SESSION = 64
+const MAX_EARLY_SESSIONS = 16
 const MAX_UNROUTED_FRAMES = 2_000
 const UNROUTED_TTL_MS = 30_000
 
@@ -19,9 +21,13 @@ export type AcpUnroutedFrame =
       seq?: number
     }
 
-function dropUnroutedFrame(frame: AcpUnroutedFrame): void {
+export function dropUnroutedFrame(frame: AcpUnroutedFrame): void {
   if (frame.kind === 'settlement') {
-    frame.run()
+    try {
+      frame.run()
+    } catch {
+      /* ignore settlement failure while dropping unrouted frames */
+    }
   } else if (frame.kind === 'request') {
     if (frame.method === 'session/request_permission') {
       frame.resolve({ outcome: { outcome: 'cancelled' } })
@@ -29,6 +35,15 @@ function dropUnroutedFrame(frame: AcpUnroutedFrame): void {
       frame.reject(new AcpRpcError(-32601, `Unknown ACP client method: ${frame.method}`))
     }
   }
+}
+
+export function runUnroutedRequest(
+  lease: AcpSharedServerLease,
+  frame: Extract<AcpUnroutedFrame, { kind: 'request' }>
+): void {
+  void Promise.resolve()
+    .then(() => lease.handleRequest(frame.method, frame.params, frame.context))
+    .then(frame.resolve, frame.reject)
 }
 
 /** Port of CodexSharedServerUnrouted: holds frames for unclaimed sessions, capped and TTL-swept. */
@@ -138,15 +153,11 @@ function extractSessionId(params: unknown): string | null {
 export class AcpSharedServerSessionRouter {
   private readonly sessions = new Map<string, AcpSharedServerLease>()
   private readonly closingReservations = new Map<string, AcpSharedServerLease>()
+  private readonly earlyBySession = new Map<string, { method: string; params: unknown }[]>()
   private inFlightSessionCreates = 0
   private holdUnclaimed: (sessionId: string) => boolean = () => false
   private currentSeq: () => number | undefined = () => undefined
   private onNotification: ((params: unknown) => void) | null = null
-  private deliverSettlement: (
-    lease: AcpSharedServerLease,
-    run: () => void,
-    payload: unknown
-  ) => void = (_lease, run) => run()
   readonly unrouted: AcpSharedServerUnrouted
 
   constructor(onUnroutedChanged?: () => void) {
@@ -160,14 +171,10 @@ export class AcpSharedServerSessionRouter {
     holdUnclaimed: (sessionId: string) => boolean
     currentSeq: () => number | undefined
     onNotification: (params: unknown) => void
-    deliverSettlement?: (lease: AcpSharedServerLease, run: () => void, payload: unknown) => void
   }): void {
     this.holdUnclaimed = hooks.holdUnclaimed
     this.currentSeq = hooks.currentSeq
     this.onNotification = hooks.onNotification
-    if (hooks.deliverSettlement) {
-      this.deliverSettlement = hooks.deliverSettlement
-    }
   }
 
   leaseFor = (sessionId: string): AcpSharedServerLease | undefined => this.sessions.get(sessionId)
@@ -178,10 +185,13 @@ export class AcpSharedServerSessionRouter {
 
   endSessionCreate(): void {
     this.inFlightSessionCreates = Math.max(0, this.inFlightSessionCreates - 1)
+    if (this.inFlightSessionCreates === 0) {
+      this.earlyBySession.clear()
+    }
     this.unrouted.openSettled()
   }
 
-  register(sessionId: string, lease: AcpSharedServerLease): { method: string; params: unknown }[] {
+  register(sessionId: string, lease: AcpSharedServerLease): AcpUnroutedFrame[] {
     if (sessionId.length === 0) {
       throw new Error('ACP sessionId must be non-empty')
     }
@@ -194,23 +204,19 @@ export class AcpSharedServerSessionRouter {
       throw new Error(`ACP session ${sessionId} is awaiting cleanup by another lease`)
     }
     this.sessions.set(sessionId, lease)
-    for (const frame of this.unrouted.take(sessionId)) {
-      if (frame.kind === 'notification') {
-        lease.deliverNotification(frame.method, frame.params)
-      } else if (frame.kind === 'settlement') {
-        this.deliverSettlement(lease, frame.run, undefined)
-      } else {
-        this.deliverSettlement(
-          lease,
-          () =>
-            void Promise.resolve()
-              .then(() => lease.handleRequest(frame.method, frame.params, frame.context))
-              .then(frame.resolve, frame.reject),
-          frame.params
-        )
-      }
+    const early = this.earlyBySession.get(sessionId)
+    if (early) {
+      this.earlyBySession.delete(sessionId)
     }
-    return []
+    const buffered: AcpUnroutedFrame[] = early
+      ? early.map((entry) => ({
+          kind: 'notification',
+          method: entry.method,
+          params: entry.params
+        }))
+      : []
+    const unclaimed = this.unrouted.take(sessionId)
+    return buffered.length > 0 ? buffered.concat(unclaimed) : unclaimed
   }
 
   unregister(sessionId: string, lease: AcpSharedServerLease): void {
@@ -260,13 +266,31 @@ export class AcpSharedServerSessionRouter {
       lease.deliverNotification(method, params)
       return
     }
-    if (this.inFlightSessionCreates > 0 || this.holdUnclaimed(sessionId)) {
+    if (this.holdUnclaimed(sessionId)) {
       this.unrouted.hold(sessionId, {
         kind: 'notification',
         method,
         params,
         seq: this.currentSeq()
       })
+      return
+    }
+    if (this.inFlightSessionCreates > 0) {
+      let queue = this.earlyBySession.get(sessionId)
+      if (!queue) {
+        if (this.earlyBySession.size >= MAX_EARLY_SESSIONS) {
+          const oldest = this.earlyBySession.keys().next().value
+          if (oldest !== undefined) {
+            this.earlyBySession.delete(oldest)
+          }
+        }
+        queue = []
+        this.earlyBySession.set(sessionId, queue)
+      }
+      if (queue.length >= MAX_EARLY_NOTIFICATIONS_PER_SESSION) {
+        queue.shift()
+      }
+      queue.push({ method, params })
     }
   }
 
@@ -298,6 +322,7 @@ export class AcpSharedServerSessionRouter {
   clear(): void {
     this.sessions.clear()
     this.closingReservations.clear()
+    this.earlyBySession.clear()
     this.unrouted.clear()
     this.inFlightSessionCreates = 0
   }

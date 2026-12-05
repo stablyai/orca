@@ -10,20 +10,55 @@ import {
   allocateAcpKeptTempFolder
 } from '../launch/acp-kept-temp-folders'
 import { AcpRelayTurns } from '../process/acp-relay-turns'
+import { sendAcpTurnPrompt, type AcpInFlightTurn } from '../turns/acp-structured-turn-settlement'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
+import { AcpLeaseEventDispatcher } from './acp-shared-server-lease-state'
 import { AcpSharedServerSessionRouter } from './acp-shared-server-session-router'
+import type { AcpSharedServerHost } from './acp-shared-server-types'
 
-function fakeLease(events: string[]): AcpSharedServerLease {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Router calls only delivery hooks on a bound lease.
-  return {
+function bindWithDispatcher(
+  router: AcpSharedServerSessionRouter,
+  sessionId: string,
+  events: string[],
+  opts?: { paused?: boolean }
+) {
+  const dispatcher = new AcpLeaseEventDispatcher({}, () => {})
+  if (opts?.paused) {
+    dispatcher.pause()
+  }
+  let closed = false
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test host exposes only session registration hooks.
+  const host = {
+    registerSession: (id: string, lease: AcpSharedServerLease) => router.register(id, lease),
+    unregisterSession: (id: string, lease: AcpSharedServerLease) => router.unregister(id, lease)
+  } as unknown as AcpSharedServerHost
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test lease exposes only delivery and close hooks.
+  const lease = {
+    get closed() {
+      return closed
+    },
+    handleServerLost: () => {
+      if (closed) {
+        return
+      }
+      closed = true
+      dispatcher.unbind(host, lease)
+      dispatcher.clear()
+    },
     deliverNotification: (method: string, params: unknown) => {
-      events.push(`notify:${method}:${JSON.stringify(params)}`)
+      if (opts?.paused) {
+        dispatcher.deliverNotification(closed, method, params, lease.handleServerLost)
+      } else {
+        events.push(`notify:${method}:${JSON.stringify(params)}`)
+      }
     },
     handleRequest: (method: string, params: unknown) => {
       events.push(`request:${method}:${JSON.stringify(params)}`)
       return { outcome: { outcome: 'selected', optionId: 'allow' } }
     }
   } as unknown as AcpSharedServerLease
+  dispatcher.bind(host, lease, sessionId)
+  return { dispatcher, lease }
 }
 
 describe('AcpSharedServerSessionRouter unrouted frames', () => {
@@ -53,7 +88,7 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
     expect(router.enqueueSettlement('sA', () => events.push('settled:sA'))).toBe(true)
     expect(router.unrouted.earliestSeq()).toBe(10)
 
-    router.register('sA', fakeLease(events))
+    bindWithDispatcher(router, 'sA', events)
     expect(await reqPromise).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } })
     expect(router.unrouted.earliestSeq()).toBeNull()
     expect(events).toEqual([
@@ -63,7 +98,54 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
     ])
   })
 
-  it('sweeps unclaimed frames after the TTL when the session never opens (missed event)', async () => {
+  it('unbinds cleanly on bind() paused-buffer overflow so a replacement lease can bind', async () => {
+    const router = new AcpSharedServerSessionRouter()
+    router.configureKeep({
+      holdUnclaimed: () => true,
+      currentSeq: () => 1,
+      onNotification: () => {}
+    })
+    // Exceed 4 MiB paused byte cap across 3 notifications, followed by a permission request.
+    const big = 'x'.repeat(2 * 1024 * 1024)
+    router.routeNotification('session/update', { sessionId: 'sOver', big })
+    router.routeNotification('session/update', { sessionId: 'sOver', big })
+    router.routeNotification('session/update', { sessionId: 'sOver', big })
+    const perm = Promise.resolve(
+      router.routeRequest(
+        'session/request_permission',
+        { sessionId: 'sOver' },
+        { id: 10, signal: new AbortController().signal }
+      )
+    )
+
+    const first = bindWithDispatcher(router, 'sOver', [], { paused: true })
+    expect(first.lease.closed).toBe(true)
+    expect(router.leaseFor('sOver')).toBeUndefined()
+    expect(await perm).toEqual({ outcome: { outcome: 'cancelled' } })
+    // A fresh lease can now bind the same sessionId without throwing.
+    const events: string[] = []
+    bindWithDispatcher(router, 'sOver', events)
+    expect(router.leaseFor('sOver')).toBeDefined()
+  })
+
+  it('keeps non-kept early session/new notifications capped at 64 and cleared on endSessionCreate', () => {
+    const router = new AcpSharedServerSessionRouter()
+    router.beginSessionCreate()
+    for (let i = 0; i < 80; i += 1) {
+      router.routeNotification('session/update', { sessionId: 'new-1', i })
+    }
+    const events: string[] = []
+    bindWithDispatcher(router, 'new-1', events)
+    expect(events).toHaveLength(64)
+    expect(events[0]).toContain('"i":16')
+    router.routeNotification('session/update', { sessionId: 'new-2', i: 1 })
+    router.endSessionCreate()
+    const events2: string[] = []
+    bindWithDispatcher(router, 'new-2', events2)
+    expect(events2).toHaveLength(0)
+  })
+
+  it('sweeps unclaimed frames after the TTL when the session never opens and isolates throwing settlements', async () => {
     vi.useFakeTimers()
     let seq = 5
     const changed = vi.fn()
@@ -73,7 +155,9 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
       currentSeq: () => seq,
       onNotification: () => {}
     })
-    let settled = false
+    router.enqueueSettlement('never-opened', () => {
+      throw new Error('boom')
+    })
     const perm = Promise.resolve(
       router.routeRequest(
         'session/request_permission',
@@ -89,15 +173,11 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
         { id: 3, signal: new AbortController().signal }
       )
     ).catch((err: unknown) => err)
-    router.enqueueSettlement('never-opened', () => {
-      settled = true
-    })
     expect(router.unrouted.earliestSeq()).toBe(5)
 
     await vi.advanceTimersByTimeAsync(30_000)
     expect(await perm).toEqual({ outcome: { outcome: 'cancelled' } })
     expect(await unknown).toBeInstanceOf(Error)
-    expect(settled).toBe(true)
     expect(router.unrouted.earliestSeq()).toBeNull()
     expect(changed).toHaveBeenCalled()
   })
@@ -124,48 +204,85 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
 })
 
 describe('AcpRelayTurns overlapping prompt steering', () => {
-  it('holds the ack floor until both overlapping prompts settle', async () => {
+  it('tracks all overlapping prompt ids even when the second settles before the first', async () => {
     const turns = new AcpRelayTurns()
     const floor = turns.ackFloor()
     const first = Promise.withResolvers<string>()
     const second = Promise.withResolvers<string>()
-
-    const p1 = turns.track((onId) => {
-      onId(1)
-      return first.promise
-    })
-    floor.observe(
-      10,
+    const chunk = (id: string) =>
       JSON.stringify({
         method: 'session/update',
         params: {
           sessionId: 'sA',
           update: {
             sessionUpdate: 'agent_message_chunk',
+            messageId: id,
             content: { type: 'text', text: 'a' }
           }
         }
       })
-    )
+
+    const p1 = turns.track((onId) => {
+      onId(1)
+      return first.promise
+    })
+    floor.observe(10, chunk('m1'))
     expect(floor.floor(10)).toBe(10)
 
     const p2 = turns.track((onId) => {
       onId(2)
       return second.promise
     })
-    first.resolve('ok1')
-    await p1
-    // First prompt ended, second still running: floor stays held.
-    expect(floor.floor(10)).toBe(10)
-
+    // Second prompt answers first at seq 11; floor stays held while prompt 1 runs.
+    floor.observe(11, JSON.stringify({ jsonrpc: '2.0', id: 2, result: { stopReason: 'end_turn' } }))
     second.resolve('ok2')
     await p2
-    expect(floor.floor(10)).toBeNull()
+    expect(floor.floor(11)).toBe(10)
+
+    // First prompt answers at seq 12, followed by next-turn chunk at seq 13 before microtask end().
+    floor.observe(12, JSON.stringify({ jsonrpc: '2.0', id: 1, result: { stopReason: 'end_turn' } }))
+    floor.observe(13, chunk('m2'))
+    first.resolve('ok1')
+    await p1
+    // m1 (seq 10 <= answeredAt 12) is cleared, while next-turn m2 (seq 13 > 12) stays held.
+    expect(floor.floor(13)).toBe(13)
+  })
+})
+
+describe('sendAcpTurnPrompt adopted wire-order callback', () => {
+  it('passes synchronous onResult/onError to adopted earlier prompt on promptSteers dialects', () => {
+    const events: string[] = []
+    const entry: AcpInFlightTurn = {
+      send: { clientMessageId: 'm1', prompt: [], requestedAt: 1, adopted: true },
+      sent: true
+    }
+    sendAcpTurnPrompt(
+      {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only dialect/lane fields read by sendAcpTurnPrompt.
+        connection: {} as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal dialect flag under test.
+        dialect: { promptSteers: true } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal lane flag under test.
+        lane: { translator: { injectsPromptIdentity: false } } as never
+      },
+      entry,
+      'p1',
+      {
+        onResult: (r) => events.push(`sync:${r.stopReason}`),
+        onError: () => events.push('err')
+      },
+      (received) => {
+        received?.({ stopReason: 'end_turn' })
+        return Promise.resolve({ stopReason: 'end_turn' })
+      }
+    )
+    // Settled synchronously before any microtask, and deduplicated against the promise resolution.
+    expect(events).toEqual(['sync:end_turn'])
   })
 })
 
 describe('adoptAcpKeptTempFolderForRelay', () => {
-  it('adopts a preserved kept folder by relayId and preserves it on non-exited release', async () => {
+  it('adopts a preserved kept folder once even under concurrent adoption attempts', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'acp-adopt-'))
     try {
       const created = await allocateAcpKeptTempFolder({
@@ -182,16 +299,27 @@ describe('adoptAcpKeptTempFolderForRelay', () => {
       expect(
         acpSharedRelayAttemptId(`acp-shared:antigravity:${created.attemptId}`, 'antigravity')
       ).toBe(created.attemptId)
-      const adopted = await adoptAcpKeptTempFolderForRelay({
-        dataDirectory: dir,
-        agent: 'antigravity',
-        poolKey: 'pool-1',
-        relayId: 'relay-1',
-        daemonInstance: 'inst-1'
-      })
-      expect(adopted?.path).toBe(created.path)
+      const [first, second] = await Promise.all([
+        adoptAcpKeptTempFolderForRelay({
+          dataDirectory: dir,
+          agent: 'antigravity',
+          poolKey: 'pool-1',
+          relayId: 'relay-1',
+          daemonInstance: 'inst-1'
+        }),
+        adoptAcpKeptTempFolderForRelay({
+          dataDirectory: dir,
+          agent: 'antigravity',
+          poolKey: 'pool-1',
+          relayId: 'relay-1',
+          daemonInstance: 'inst-1'
+        })
+      ])
+      const winners = [first, second].filter((f) => f !== null)
+      expect(winners).toHaveLength(1)
+      expect(winners[0]?.path).toBe(created.path)
       expect(acpKeptTempFolderActive(created.path)).toBe(true)
-      await adopted!.removeIfProvenExited(true)
+      await winners[0]!.removeIfProvenExited(true)
       expect(existsSync(created.path)).toBe(false)
     } finally {
       await rm(dir, { recursive: true, force: true })

@@ -79,8 +79,8 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
   private wakeAck: (() => void) | null = null
   /** The running prompt's answer, where it was read: its turn ends only after later lines were. */
   private answeredAt: number | null = null
-  /** The running prompt's request id, whose answer line ends its turn (ids never repeat). */
-  promptId: number | null = null
+  /** The running prompts' request ids, whose answer lines end their turn (ids never repeat). */
+  promptIds: ReadonlySet<number> | null = null
   /** An earlier cut named fewer than it split: this attach's cuts say so too. */
   private carriedOverflow = false
   /** Child sessions open at that cut: their unnamed messages may resume past the prompt's end. */
@@ -103,9 +103,8 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
     const kind = update?.sessionUpdate
     if (!update || !kind) {
       // The running prompt's own answer, a result or an error.
-      const prompt = this.promptId
-      this.answeredAt =
-        prompt !== null && !update && jsonRpcAnswerId(line) === prompt ? seq : this.answeredAt
+      const id = !update && this.promptIds?.size ? jsonRpcAnswerId(line) : null
+      this.answeredAt = typeof id === 'number' && this.promptIds?.has(id) ? seq : this.answeredAt
       return
     }
     const session = update.sessionId
