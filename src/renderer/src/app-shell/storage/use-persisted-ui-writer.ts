@@ -211,6 +211,7 @@ export function usePersistedUIWriter(): void {
       activityBarOrder: s.activityBarOrder,
       activityBarBotOrder: s.activityBarBotOrder,
       activityBarHidden: s.activityBarHidden,
+      statusBarMenuOnlyUsage: s.statusBarMenuOnlyUsage,
       markdownTocPanelWidth: s.markdownTocPanelWidth,
       combinedDiffFileTreeWidth: s.combinedDiffFileTreeWidth,
       groupBy: s.groupBy,

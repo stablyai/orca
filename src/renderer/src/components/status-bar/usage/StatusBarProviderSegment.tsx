@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { resolveStatusBarUsageTemplate } from '../../../../../shared/status-bar/status-bar-usage-format'
-import { buildUsageFormatValues, renderUsageFormatTemplate } from './usage-format-template'
+import { renderUsageFormatTemplate } from './usage-format-template'
 import { AlertTriangle } from 'lucide-react'
 import React from 'react'
 import { useSectionOnScreen } from '../../right-sidebar/source-control/panel/section-viewport-presence'
@@ -214,10 +214,7 @@ function CustomUsageText({
   const locale = useIntlLocale()
   return (
     <span className="whitespace-pre tabular-nums">
-      {renderUsageFormatTemplate(
-        template,
-        buildUsageFormatValues(limits, { display, now, locale })
-      )}
+      {renderUsageFormatTemplate(template, limits, { display, now, locale })}
     </span>
   )
 }
