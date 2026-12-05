@@ -44,6 +44,32 @@ function assertPixels(width: number, height: number): void {
   }
 }
 
+// TIFF Orientation (tag 274) values 2-8 as canvas transforms of the stored w x h pixels.
+const ORIENTATION_TRANSFORMS: Record<number, (w: number, h: number) => DOMMatrix2DInit> = {
+  2: (w) => ({ a: -1, b: 0, c: 0, d: 1, e: w, f: 0 }),
+  3: (w, h) => ({ a: -1, b: 0, c: 0, d: -1, e: w, f: h }),
+  4: (_w, h) => ({ a: 1, b: 0, c: 0, d: -1, e: 0, f: h }),
+  5: () => ({ a: 0, b: 1, c: 1, d: 0, e: 0, f: 0 }),
+  6: (_w, h) => ({ a: 0, b: 1, c: -1, d: 0, e: h, f: 0 }),
+  7: (w, h) => ({ a: 0, b: -1, c: -1, d: 0, e: h, f: w }),
+  8: (w) => ({ a: 0, b: -1, c: 1, d: 0, e: 0, f: w })
+}
+
+// HEIC needs none of this: libheif already applies the container's rotation and mirroring.
+function upright(stored: OffscreenCanvas, orientation: number): OffscreenCanvas {
+  const transform = ORIENTATION_TRANSFORMS[orientation]
+  if (!transform) {
+    return stored
+  }
+  const { width, height } = stored
+  const swaps = orientation >= 5
+  const canvas = new OffscreenCanvas(swaps ? height : width, swaps ? width : height)
+  const surface = context(canvas)
+  surface.setTransform(transform(width, height))
+  surface.drawImage(stored, 0, 0)
+  return canvas
+}
+
 /** The whole image, in sRGB, on a canvas of its own size. */
 async function decode(bytes: ArrayBuffer): Promise<OffscreenCanvas> {
   const view = new DataView(bytes)
@@ -99,7 +125,7 @@ async function decode(bytes: ArrayBuffer): Promise<OffscreenCanvas> {
       0,
       0
     )
-    return canvas
+    return upright(canvas, Number(page?.t274?.[0]))
   }
   throw new Error('Not a HEIC, HEIF or TIFF image')
 }
