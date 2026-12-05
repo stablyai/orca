@@ -183,7 +183,8 @@ export function readNativeChatQuotableSelection(
 }
 
 export function formatNativeChatQuote(text: string): string {
-  const lines = text.trim().split(/\r?\n/)
+  // Every line break, so a Unicode paragraph separator cannot carry text out of the quote.
+  const lines = text.trim().split(/\r\n|[\r\n\u2028\u2029]/)
   return `${lines.map((line) => (line.trim() ? `> ${line}` : '>')).join('\n')}\n\n`
 }
 
