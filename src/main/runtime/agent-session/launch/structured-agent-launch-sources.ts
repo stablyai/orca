@@ -54,6 +54,7 @@ export function structuredAgentLaunchSources(
     ...(deps.resolveSessionLinkedSkills
       ? { resolveLinkedSkills: deps.resolveSessionLinkedSkills }
       : {}),
+    ...(deps.resolveSessionOwnSkills ? { resolveOwnSkills: deps.resolveSessionOwnSkills } : {}),
     ...(deps.reportSessionLinkedSkills
       ? { reportLinkedSkills: deps.reportSessionLinkedSkills }
       : {}),

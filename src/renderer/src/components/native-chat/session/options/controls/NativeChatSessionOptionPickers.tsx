@@ -18,7 +18,6 @@ import {
   nativeChatOptionsPillTitle,
   nativeChatSessionOptionActionLabel,
   nativeChatSessionChoiceLabel,
-  nativeChatSessionChoiceShortLabel,
   selectedNativeChatChoice,
   nativeChatSessionOptionDisabledReason
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
@@ -32,7 +31,9 @@ import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWrit
 import { NativeChatSessionOptionPickerTrigger } from './NativeChatSessionOptionPickerTrigger'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatHarnessSwitcherPopover } from './NativeChatHarnessSwitcherPopover'
+import { harnessSwitchOptionsLabel } from './native-chat-harness-switcher-options'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
+import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { useNativeChatViewGuard } from '../../../pane/ownership/native-chat-view-memory'
 
 export type NativeChatSessionOptionPickersProps = {
@@ -104,7 +105,9 @@ function SessionOptionPopover(props: {
   defaultOpen?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const { model, options, pendingIds, demandModelCatalog, harnessSwitch } = props
+  const { model, options, pendingIds, demandModelCatalog } = props
+  // Until released, the pill and picker stay as they were before switching: no agent icon or tabs.
+  const harnessSwitch = isAgentSessionProviderSwitchReleased() ? props.harnessSwitch : null
   const canOpen =
     Boolean(harnessSwitch) ||
     [model, ...options].some(
@@ -140,21 +143,15 @@ function SessionOptionPopover(props: {
     effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
   const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)
   const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
+  const targetSelection = harnessSwitch?.pickedTargetSelection
   const shownAgent = harnessSwitch ? harnessSwitch.selectedAgent : null
   const shownAgentLabel = shownAgent ? structuredAgentLabel(shownAgent) : null
-  const modelLabel = pendingSwitch
-    ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel)
-    : liveModelLabel
-  const liveOptionsLabel = nativeChatOptionValuesLabel(options, say, ' ')
-  const optionsLabel = pendingSwitch
-    ? pendingSwitch.effort
-      ? nativeChatSessionChoiceShortLabel(
-          { value: pendingSwitch.effort, label: pendingSwitch.effort },
-          say,
-          'effort'
-        )
-      : ''
-    : liveOptionsLabel
+  const modelLabel =
+    harnessSwitch?.targetModelLabel ??
+    targetSelection?.options?.model ??
+    (pendingSwitch ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel) : liveModelLabel)
+  const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
+  const optionsLabel = harnessSwitchOptionsLabel(pendingSwitch, liveOptionsLabel, say)
   const baseTooltipLabel = pendingSwitch
     ? [modelLabel, shownAgentLabel !== modelLabel ? shownAgentLabel : null, optionsLabel || null]
         .filter(Boolean)
@@ -178,9 +175,7 @@ function SessionOptionPopover(props: {
   const modelName =
     knownModel || pendingSwitch
       ? pillAccessibleName(modelTitle, baseTooltipLabel, t)
-      : shownAgentLabel
-        ? pillAccessibleName(modelLabel, shownAgentLabel, t)
-        : baseTooltipLabel
+      : baseTooltipLabel
   const optionsTitle = nativeChatOptionsPillTitle(options, say)
   const modelReason = nativeChatSessionOptionDisabledReason(model.disabledReason, say)
   const optionsReason =
@@ -194,10 +189,6 @@ function SessionOptionPopover(props: {
       return
     }
     focusReturn.notePick()
-    // Why: effort is the last thing set before typing, so its level closes the picker.
-    if (descriptor.id === 'effort') {
-      setOpen(false)
-    }
     // During a provider fallback, picking the saved model is a real change.
     if (
       descriptor.valueSource === 'unknown' ||
@@ -223,6 +214,7 @@ function SessionOptionPopover(props: {
     <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
       <NativeChatSessionOptionPickerTrigger
         agentIcon={shownAgent}
+        agentLabel={shownAgentLabel}
         modelLabel={modelLabel}
         optionsLabel={optionsLabel}
         tooltipLabel={baseTooltipLabel}
@@ -268,6 +260,7 @@ function SessionOptionPopover(props: {
           if (optionId) {
             const row = content.querySelector(`[data-option-id="${CSS.escape(optionId)}"]`)
             const control =
+              row?.querySelector<HTMLElement>('[role="slider"]:not([aria-disabled])') ??
               row?.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)') ??
               row?.querySelector<HTMLElement>('button:not(:disabled)')
             if (control) {

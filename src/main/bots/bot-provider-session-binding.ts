@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { sep } from 'node:path'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { BotAgentReadSchema, type Bot } from '../../shared/bot-types'
+import { isBotAgent, type Bot } from '../../shared/bot-types'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { BotProviderError } from '../../shared/bots/bot-provider-errors'
 import {
@@ -169,15 +169,14 @@ export function createBotProviderSessionResolver(deps: {
       return null
     }
 
-    const parsedAgent = BotAgentReadSchema.safeParse(record.provider)
-    if (!parsedAgent.success) {
+    if (!isBotAgent(record.provider)) {
       throw new BotProviderError(
         'incompatible_provider_adapter',
         `Session agent "${record.provider}" is incompatible with independent Bot provider execution.`,
         { executionHostId: record.location.executionHostId }
       )
     }
-    const effectiveAgent = parsedAgent.data
+    const effectiveAgent = record.provider
     const resolved = await resolveBotExecutionContext({
       bot: { ...bot, agent: effectiveAgent },
       runId: `run_${record.sessionId}_${randomUUID().slice(0, 8)}`,

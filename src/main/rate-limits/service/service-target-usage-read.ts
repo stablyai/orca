@@ -8,15 +8,23 @@ import {
   type NormalizedClaudeAccountSelectionTarget
 } from '../../claude-accounts/selection/runtime-selection'
 import type {
+  AntigravityTargetUsageRead,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RuntimeTargetUsageProvider,
   RuntimeTargetUsageRead
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  antigravityTargetUsageReadError,
+  executeAntigravityTargetUsageRead,
+  raceDeadline,
+  resolveNormalizedAntigravityTargetKey
+} from './antigravity-target-usage-read'
 import { RateLimitServiceAccountRefresh } from './service-account-refresh'
 
 // Why: a hung WSL probe must not pin the renderer's owner usage read forever.
 const TARGET_USAGE_READ_TIMEOUT_MS = 30_000
+const ANTIGRAVITY_TARGET_KEY_RESOLVE_TIMEOUT_MS = 10_000
 
 const PROVIDERS: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']
 
@@ -173,21 +181,67 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     }
     return { reading, readingAccountId }
   }
+
+  /** A WSL distro's Antigravity reading on its own lane; never switches this desktop's fetch target or publishes state. */
+  async readAntigravityUsageForTarget(
+    target: RateLimitRuntimeTarget,
+    explicit = false
+  ): Promise<AntigravityTargetUsageRead> {
+    if (target.runtime === 'wsl' && process.platform !== 'win32') {
+      return {
+        reading: antigravityTargetUsageReadError(new Error('WSL is not available on this device.')),
+        accounts: []
+      }
+    }
+    const providerSignal = this.providerUsageAbortSignal('antigravity')
+    const isStoppedOrDisabled = (): boolean =>
+      this.publicationStopped ||
+      providerSignal.aborted ||
+      !this.isProviderUsageEnabled('antigravity')
+    if (isStoppedOrDisabled()) {
+      return { reading: null, accounts: [] }
+    }
+    const resolveSignal = AbortSignal.any([
+      AbortSignal.timeout(ANTIGRAVITY_TARGET_KEY_RESOLVE_TIMEOUT_MS),
+      providerSignal
+    ])
+    const targetKey = await resolveNormalizedAntigravityTargetKey(target, resolveSignal)
+    if (isStoppedOrDisabled()) {
+      return { reading: null, accounts: [] }
+    }
+    return this.antigravityTargetUsageReads.run(targetKey, explicit, (flightSignal) =>
+      executeAntigravityTargetUsageRead(
+        {
+          target,
+          targetKey,
+          explicit,
+          providerSignal,
+          isStoppedOrDisabled,
+          getLiveFetchTarget: () => this.antigravityFetchTarget,
+          getLiveGeneration: () => this.antigravityFetchGeneration,
+          isLiveLaneFetching: () => this.isAntigravityFetching,
+          waitForLiveLaneIdle: () => this.waitForAntigravityFetchIdle(),
+          shouldRefreshLiveLaneNow: () =>
+            !this.shouldSkipAutomatedFetch('antigravity', this.state.antigravity) &&
+            this.shouldRefreshAntigravityNow(Date.now()),
+          fetchLiveLane: (force) => this.fetchAntigravityOnly({ force, allowDisabled: false }),
+          readLiveLaneSnapshot: () => ({
+            reading: this.state.antigravity,
+            accounts: this.antigravityAccounts
+          }),
+          recorder: this.antigravityAccountUsageRecorder,
+          networkProxySettings: this.networkProxySettingsResolver?.()
+        },
+        flightSignal
+      )
+    )
+  }
 }
 
-/** Rejects at the signal's deadline; the abandoned probe cannot be cancelled, only ignored. */
-function raceDeadline<T>(
-  promise: Promise<T> | undefined,
-  signal: AbortSignal
-): Promise<T | undefined> {
-  signal.throwIfAborted()
-  const deadline = new Promise<never>((_resolve, reject) => {
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-  })
-  return Promise.race([promise ?? Promise.resolve(undefined), deadline])
-}
-
-function usageReadError(provider: 'claude' | 'codex', error: unknown): ProviderRateLimits {
+function usageReadError(
+  provider: 'claude' | 'codex' | 'antigravity',
+  error: unknown
+): ProviderRateLimits {
   return {
     provider,
     session: null,

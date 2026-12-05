@@ -52,6 +52,7 @@ import {
 } from '../bot-settings-row-states'
 import { useBotTools } from '../bot-tool-checks'
 import { useDeleteBot } from '../use-delete-bot'
+import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotProviderBindingBanner } from '../../settings/bots/BotProviderBindingBanner'
@@ -300,11 +301,12 @@ export function BotSettingsRoot({
   const deleteBot = useDeleteBot(bot)
   const controlsOff = useContext(SettingsControlsOffContext)
   const shareLabel = t('bots.settingsView.shareAction', 'Share')
-  const [sharing, setSharing] = useState(false)
+  const sharingOffered = useTeamSharingOffered()
+  const [sharingCopy, setSharingCopy] = useState(false)
   const picture = useBotPictureSetting(bot, update)
   return (
     <>
-      {sharing ? <BotShareFlow bot={bot} onClose={() => setSharing(false)} /> : null}
+      {sharingCopy ? <BotShareFlow bot={bot} onClose={() => setSharingCopy(false)} /> : null}
       <div className="rounded-[10px] bg-foreground/[0.035] p-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <fieldset disabled={controlsOff} className="contents">
@@ -336,7 +338,7 @@ export function BotSettingsRoot({
                     className="size-7"
                     aria-label={shareLabel}
                     disabled={controlsOff}
-                    onClick={() => setSharing(true)}
+                    onClick={() => (sharingOffered ? open('sharing') : setSharingCopy(true))}
                   >
                     <Share2 className="size-3.5" />
                   </Button>

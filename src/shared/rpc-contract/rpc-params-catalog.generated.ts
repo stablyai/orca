@@ -22,6 +22,12 @@ import {
 } from '../bots/bot-group'
 import { BotOfferAnswerParams } from '../bots/bot-offer-answers'
 import {
+  BotShareProvisionPhoneParams,
+  BotShareRevokePhoneParams,
+  SharedBotsPhoneAnswerParams,
+  SharedBotsPhoneProvisionParams
+} from '../bots/bot-share-phone'
+import {
   BrowserClientFileChannelAbortParams,
   BrowserClientFileChannelBeginParams,
   BrowserClientFileChannelReadParams,
@@ -101,9 +107,10 @@ import {
   SelectCodexAccountForTargetParams,
   SelectDataAccountParams
 } from './accounts/accounts-params'
-import { AgentHookDecideParams, PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
+import { PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
 import {
   AntigravityAccountMutationParams,
+  AntigravityAccountReorderParams,
   AntigravityAccountSelectParams,
   AntigravityAccountTargetParams,
   AntigravityChatApiKeySaveParams,
@@ -173,6 +180,13 @@ import {
   BotProvidersList
 } from './bot-provider-params'
 import {
+  BotOfferKey,
+  BotRemoteOfferReceipt,
+  BotRemoteOfferReservation,
+  BotRemoteOfferReserve,
+  BotRemoteOfferSubmit
+} from './bot-remote-offer-params'
+import {
   ComposioApp,
   ComposioApps,
   ComposioBot,
@@ -195,11 +209,13 @@ import {
   BotLinearDefaultBot,
   BotLinearMembers,
   BotLinearWorkspace,
+  BotLinkedAccount,
   BotSlackBot,
   BotSlackGrant,
   BotSlackMembers,
   BotSlackPostAs,
   BotSlackSetUp,
+  BotSlackSetUpForAccount,
   BotSlackTeam,
   ConnectorConnectCancel,
   ConnectorConnectRedeemParams,
@@ -218,15 +234,18 @@ import {
   BotItemsOwnerList,
   BotItemsOwnerMark,
   BotItemsOwnerOpened,
+  BotItemsOwnerReassign,
   BotItemsOwnerShow,
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus,
+  BotItemsReassign,
   BotItemsSet,
   BotItemsShow
 } from './bots-items-params'
 import {
   BotAccessDecide,
   BotAccessRedeem,
+  BotAgentChoices,
   BotCreate,
   BotCreateOfferRequest,
   BotDelete,
@@ -272,6 +291,7 @@ import {
   BotShareStatusParams,
   BotShareStop
 } from './bots-share-params'
+import { BotTeamSharesAdd, BotTeamSharesRemove } from './bots-team-shares-params'
 import {
   BotToolAdd,
   BotToolFinishSignIn,
@@ -377,6 +397,7 @@ import {
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
 import {
+  ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
   ClientEventsUnsubscribeParams
 } from './client-ui/client-events-params'
@@ -756,6 +777,7 @@ import {
 } from './orchestration/orchestration-gates-params'
 import {
   AskParams,
+  BriefParams,
   CheckParams,
   DispatchParams,
   DispatchShowParams,
@@ -799,12 +821,10 @@ import {
 import { WorkerStartParams } from './orchestration/orchestration-worker-start-params'
 import { WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerStopParams } from './orchestration/orchestration-worker-stop-params'
 import {
-  PairedServerAllowParams,
-  PairedServerAllowancesParams,
   PairedServerAskDecideParams,
-  PairedServerAskIntroduceParams,
   PairedServerAskListParams,
-  PairedServerDisallowParams
+  PairedServerServersParams,
+  PairedServerSetAccessParams
 } from './paired-server-asks-params'
 import {
   PluginCatalogAddParams,
@@ -876,19 +896,21 @@ import {
 } from './projects/repo-params'
 import { ReferenceFind, ReferenceList } from './references/reference-params'
 import { BrowserTarget, ExpectUrlBrowserTarget } from './rpc-param-primitives'
+import { OpenFileTab } from './session-tabs/session-tab-open-file-params'
 import {
   SessionTabsSubscribeAllParams,
   SessionTabsUnsubscribeAllParams
 } from './session-tabs/session-tabs-params'
 import {
-  ActivateTab,
   BotLinkActivateTab,
   CloseLifecycleTab,
   CloseTab,
   CreateTerminalTab,
   MovePaneToNewTab,
   MoveTab,
+  ReadMarkdownTab,
   SaveMarkdownTab,
+  SessionTabListRead,
   SessionTabsUnsubscribe,
   SetTabProps,
   UpdatePaneLayout,
@@ -993,7 +1015,10 @@ import {
   AttachmentUploadStartParams
 } from './structured-agent-session/agent-session-attachment-params'
 import { CurrentRequestsParams } from './structured-agent-session/agent-session-current-requests-params'
-import { ReadVisualParams } from './structured-agent-session/agent-session-visual-params'
+import {
+  ReadVisualImageParams,
+  ReadVisualParams
+} from './structured-agent-session/agent-session-visual-params'
 import { SkipAsyncQuestionsParams } from './structured-agent-session/skip-async-questions-params'
 import { AutoReviewApprovalParams } from './structured-agent-session/structured-agent-session-auto-review-params'
 import { ContinueInterruptedParams } from './structured-agent-session/structured-agent-session-continue-params'
@@ -1005,6 +1030,7 @@ import {
   OptionsParams,
   QueuedMessageActionParams,
   QueuedMessagesResumeParams,
+  QueuedMessagesSendAllParams,
   RespondParams,
   SendParams,
   SetOptionParams
@@ -1027,6 +1053,7 @@ import {
   RestartResumableParams,
   RestartResumeParams,
   RevealParams,
+  RewindCheckpointParams,
   RewindParams,
   SleepWorkspaceParams,
   SubscribeTurnCompletionsParams,
@@ -1212,10 +1239,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.antigravityMoveUnheldTerminals': AntigravityUnheldTerminalsParams,
   'accounts.antigravityReadCurrent': AntigravityAccountTargetParams,
   'accounts.antigravityRemove': AntigravityAccountMutationParams,
+  'accounts.antigravityReorder': AntigravityAccountReorderParams,
   'accounts.antigravitySelect': AntigravityAccountSelectParams,
   'accounts.beginClaudeSignIn': BeginClaudeSignInParams,
   'accounts.cancelClaudeSignIn': FinishClaudeSignInParams,
   'accounts.consumeCodexResetCredit': ConsumeCodexResetCreditParams,
+  'accounts.deepseekClearApiKey': null,
+  'accounts.deepseekCredentialsStatus': null,
+  'accounts.deepseekSaveApiKey': UsageCredentialApiKeyParams,
   'accounts.finishClaudeSignIn': FinishClaudeSignInParams,
   'accounts.hostSignInCancel': HostAccountSignInFlowParams,
   'accounts.hostSignInStart': HostAccountSignInStartParams,
@@ -1258,9 +1289,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentCliUpdate.check': AgentCliUpdateCheckParams,
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentCliUpdate.subscribe': null,
-  'agentHooks.decide': AgentHookDecideParams,
   'agentHooks.prepareCodexForWslPane': PrepareCodexForWslPaneParams,
-  'agentHooks.statuses': null,
   'agentSession.accountUsage': OptionsParams,
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
   'agentSession.agents': AgentsParams,
@@ -1295,7 +1324,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.queuedMessageSend': QueuedMessageActionParams,
   'agentSession.queuedMessageUpdate': QueuedMessageUpdateParams,
   'agentSession.queuedMessagesResume': QueuedMessagesResumeParams,
+  'agentSession.queuedMessagesSendAll': QueuedMessagesSendAllParams,
   'agentSession.readVisual': ReadVisualParams,
+  'agentSession.readVisualImage': ReadVisualImageParams,
   'agentSession.regenerateName': OptionsParams,
   'agentSession.release': HoldParams,
   'agentSession.rename': RenameParams,
@@ -1308,9 +1339,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.restartResume': RestartResumeParams,
   'agentSession.reveal': RevealParams,
   'agentSession.rewind': RewindParams,
+  'agentSession.rewindCheckpoint': RewindCheckpointParams,
   'agentSession.send': SendParams,
   'agentSession.sendRecorded': SendRecordedParams,
   'agentSession.setOption': SetOptionParams,
+  'agentSession.signInEnv': OptionsParams,
   'agentSession.skipAsyncQuestions': SkipAsyncQuestionsParams,
   'agentSession.sleepWorkspace': SleepWorkspaceParams,
   'agentSession.subscribe': SubscribeParams,
@@ -1356,11 +1389,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'bitbucket.connect': BitbucketConnectParams,
   'bitbucket.disconnect': null,
   'bitbucket.status': null,
+  'botShare.provisionPhone': BotShareProvisionPhoneParams,
+  'botShare.revokePhone': BotShareRevokePhoneParams,
   'bots.access.decide': BotAccessDecide,
   'bots.access.list': null,
   'bots.access.redeem': BotAccessRedeem,
   'bots.activity': BotActivityRead,
-  'bots.agentChoices': null,
+  'bots.agentChoices': BotAgentChoices,
   'bots.avatar.read': BotAvatarRead,
   'bots.avatar.slackIcon.upload': BotSlackIconUpload,
   'bots.avatar.slackIcon.wanted': BotSlackIconWanted,
@@ -1435,9 +1470,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.items.owner.list': BotItemsOwnerList,
   'bots.items.owner.mark': BotItemsOwnerMark,
   'bots.items.owner.opened': BotItemsOwnerOpened,
+  'bots.items.owner.reassign': BotItemsOwnerReassign,
   'bots.items.owner.show': BotItemsOwnerShow,
   'bots.items.owner.snooze': BotItemsOwnerSnooze,
   'bots.items.owner.status': BotItemsOwnerStatus,
+  'bots.items.reassign': BotItemsReassign,
   'bots.items.set': BotItemsSet,
   'bots.items.show': BotItemsShow,
   'bots.kickoff.retry': BotChat,
@@ -1445,6 +1482,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.linear.setDefaultBot': BotLinearDefaultBot,
   'bots.linear.state': null,
   'bots.linear.unlink': BotLinearWorkspace,
+  'bots.links.list': null,
+  'bots.links.unlink': BotLinkedAccount,
   'bots.list': null,
   'bots.lookAround.lookNow': BotLookNow,
   'bots.lookAround.set': BotLookAroundSet,
@@ -1452,7 +1491,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.memory.forget': BotMemoryForget,
   'bots.memory.history': BotChat,
   'bots.memory.undo': BotMemoryUndo,
+  'bots.offer.abandon': BotRemoteOfferReservation,
   'bots.offer.answer': BotOfferAnswerParams,
+  'bots.offer.create': BotRemoteOfferSubmit,
+  'bots.offer.lookup': BotRemoteOfferReservation,
+  'bots.offer.reservation': BotOfferKey,
+  'bots.offer.reserve': BotRemoteOfferReserve,
+  'bots.offer.settle': BotRemoteOfferReceipt,
   'bots.providers.create': BotProviderCreate,
   'bots.providers.delete': BotProviderDelete,
   'bots.providers.deleteCredential': BotProviderDeleteCredential,
@@ -1479,11 +1524,15 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.slack.saveGrant': BotSlackGrant,
   'bots.slack.setPostAs': BotSlackPostAs,
   'bots.slack.setUpApp': BotSlackSetUp,
+  'bots.slack.setUpAppForAccount': BotSlackSetUpForAccount,
   'bots.slack.state': BotSlackBot,
   'bots.suggest': BotSuggest,
   'bots.suggestions.dismiss': BotSuggestionAct,
   'bots.suggestions.start': BotSuggestionAct,
   'bots.takeOver': BotTakeOverParams,
+  'bots.teamShares.add': BotTeamSharesAdd,
+  'bots.teamShares.remove': BotTeamSharesRemove,
+  'bots.teamShares.resend': BotTeamSharesRemove,
   'bots.templates.suggest': null,
   'bots.tidyUp.get': BotTidyUpAct,
   'bots.tidyUp.now': BotTidyUpAct,
@@ -2021,7 +2070,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'managedServer.status': ManagedServerStatus,
   'managedServer.stop': ManagedServerSelector,
   'managedServer.update': ManagedServerUpdate,
-  'markdown.readTab': ActivateTab,
+  'markdown.readTab': ReadMarkdownTab,
   'markdown.saveTab': SaveMarkdownTab,
   'mcpServers.add': McpServerAdd,
   'mcpServers.agentFiles.allow': McpServerAgentFilesAllow,
@@ -2087,6 +2136,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orcad.terminalCensus': OrcadTerminalCensusParamsSchema,
   'orchestration.approvalAnswer': ApprovalAnswerParams,
   'orchestration.ask': AskParams,
+  'orchestration.brief': BriefParams,
   'orchestration.callerShow': null,
   'orchestration.check': CheckParams,
   'orchestration.dispatch': DispatchParams,
@@ -2147,12 +2197,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.workerStop': WorkerDispatchParamsOfOrchestrationWorkerStopParams,
   'orchestration.workerTerminalUserInput': OrchestrationWorkerSubjectParams,
   'orchestration.workerTranscript': WorkerTranscriptParams,
-  'pairedServerAsks.allow': PairedServerAllowParams,
-  'pairedServerAsks.allowances': PairedServerAllowancesParams,
   'pairedServerAsks.decide': PairedServerAskDecideParams,
-  'pairedServerAsks.disallow': PairedServerDisallowParams,
-  'pairedServerAsks.introduce': PairedServerAskIntroduceParams,
   'pairedServerAsks.list': PairedServerAskListParams,
+  'pairedServerAsks.servers': PairedServerServersParams,
+  'pairedServerAsks.setServerAccess': PairedServerSetAccessParams,
   'pairing.createOffer': PairingCreateOfferParamsSchema,
   'pairing.delegatedMobileDevice.createOffer': DelegatedPhoneServerOfferParamsSchema,
   'pairing.delegatedMobileDevice.sync': DelegatedMobileDeviceSyncParamsSchema,
@@ -2246,6 +2294,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'runtime.automaticWork.resume': null,
   'runtime.automaticWork.status': null,
   'runtime.clientCapabilities.update': ClientCapabilitiesUpdate,
+  'runtime.clientEvents.claimLegacyJournalRetirement': ClaimLegacyJournalRetirementParams,
   'runtime.clientEvents.subscribe': ClientEventsSubscribeParams,
   'runtime.clientEvents.unsubscribe': ClientEventsUnsubscribeParams,
   'runtimeEnvironment.wakeRecipeVm': RecipeVmWakeParams,
@@ -2254,12 +2303,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'session.tabs.close': CloseTab,
   'session.tabs.closeLifecycle': CloseLifecycleTab,
   'session.tabs.createTerminal': CreateTerminalTab,
-  'session.tabs.list': WorktreeTabSelector,
+  'session.tabs.list': SessionTabListRead,
   'session.tabs.listAll': null,
   'session.tabs.move': MoveTab,
   'session.tabs.movePaneToNewTab': MovePaneToNewTab,
+  'session.tabs.openFile': OpenFileTab,
+  'session.tabs.reopenClosed': WorktreeTabSelector,
   'session.tabs.setTabProps': SetTabProps,
-  'session.tabs.subscribe': WorktreeTabSelector,
+  'session.tabs.subscribe': SessionTabListRead,
   'session.tabs.subscribeAll': SessionTabsSubscribeAllParams,
   'session.tabs.terminalShellChoices': WorktreeTabSelector,
   'session.tabs.unsubscribe': SessionTabsUnsubscribe,
@@ -2273,6 +2324,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'settings.update': SettingsUpdate,
   'settings.updatePRBotAuthorOverride': PRBotAuthorOverrideUpdate,
   'settings.updateTerminalQuickCommands': TerminalQuickCommandsUpdate,
+  'sharedBots.phone.accept': SharedBotsPhoneAnswerParams,
+  'sharedBots.phone.decline': SharedBotsPhoneAnswerParams,
+  'sharedBots.phone.list': null,
+  'sharedBots.phone.provision': SharedBotsPhoneProvisionParams,
   'sidebarInputs.activityFacts': null,
   'sidebarInputs.desktopFacts': null,
   'sidebarInputs.pairedServerRows': null,

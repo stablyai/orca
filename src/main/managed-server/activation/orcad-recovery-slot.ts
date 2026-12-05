@@ -1,6 +1,7 @@
 /** Only positive host evidence proves slot exit. Unanswered probes stay unverifiable and never authorize starting a second slot. */
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { OrcadActivationExpectation } from './orcad-activation-gate'
+import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
 import { computeRemoteInstallDir } from '../install/remote-versioned-install'
 import { readRemoteOrcadBuildHash } from '../install/orcad-remote-build-hash'
@@ -204,7 +205,7 @@ export async function quiesceInterruptedOrcadSlot(
   return 'exited'
 }
 
-async function dataRootOwnerAdmission(
+export async function dataRootOwnerAdmission(
   options: OrcadSlotOptions,
   remoteDir: string
 ): Promise<OrcadInitialActivationAdmission> {
@@ -219,6 +220,40 @@ async function dataRootOwnerAdmission(
       )
     )
   )
+}
+
+/** A dead `.orcad-pid` can name an older launcher's shell; the data-root owner records must be clear too. */
+export async function slotProvenStopped(
+  options: OrcadSlotOptions,
+  remoteDir: string,
+  /** Slots whose runtime may read the owner records when this slot's own runtime is what broke. */
+  fallbackRuntimeDirs: readonly string[] = []
+): Promise<boolean> {
+  if (!orcadLivenessProvenExited(await slotLiveness(options, remoteDir))) {
+    return false
+  }
+  for (const dir of [remoteDir, ...fallbackRuntimeDirs]) {
+    const output = await execOrcadRemote(
+      options,
+      initialOrcadActivationAdmissionCommand(
+        options.host,
+        options.userDataDir,
+        dir,
+        options.nodePath
+      )
+    ).catch((error: unknown) => {
+      // A runtime that exits non-zero answered nothing; a dropped SSH command proves nothing either way.
+      if (isUnconfirmedSshCommandTermination(error)) {
+        throw error
+      }
+      return ''
+    })
+    // Any runtime reads the same owner records; only a silent one (it could not start) tries the next.
+    if (/^(CLEAR|LIVE |UNVERIFIABLE )/mu.test(output)) {
+      return parseInitialOrcadActivationAdmission(output).decision === 'proceed'
+    }
+  }
+  return false
 }
 
 export async function slotLiveness(

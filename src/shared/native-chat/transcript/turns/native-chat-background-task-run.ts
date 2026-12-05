@@ -5,7 +5,6 @@ import type { BackgroundTaskSay } from '../../../agent-status/presentation/backg
 import {
   backgroundTaskStateReason,
   backgroundTaskStateWord,
-  formatBackgroundTaskTokens,
   resolveBackgroundTaskName
 } from '../../../agent-status/presentation/background-tasks/background-task-roster'
 import {
@@ -13,8 +12,28 @@ import {
   normalizeBackgroundTaskKind,
   normalizeBackgroundTaskState
 } from '../../input/task-lists/native-chat-background-task-row'
+import { formatContextTokenCount } from '../../native-chat-context-usage-summary'
 import type { NativeChatBackgroundTaskBlock } from '../../native-chat-types'
 import { formatNativeChatDuration } from './native-chat-turn-status'
+
+/** Orca's ACP handoff names a backgrounded call's task by the call id and reports the call's output tail,
+ * never a sentence; provider-reported tasks (Claude, Grok) carry their own ids. Only shell output is collapsed. */
+function reportsCommandOutput(block: NativeChatBackgroundTaskBlock, kind: string): boolean {
+  return kind === 'command' && block.parentToolUseId === block.taskId
+}
+
+/** Closing JSON/array punctuation alone says nothing about the result. */
+const PUNCTUATION_ONLY = /^[\s[\]{}(),;]*$/
+
+/** The last meaningful line, whitespace collapsed: where a command's result or error usually is. */
+function lastOutputLine(output: string): string {
+  const lines = output
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+  // An all-punctuation result (`[]`, `{}`) is still a result, unlike no output.
+  return lines.findLast((line) => !PUNCTUATION_ONLY.test(line)) ?? lines.at(-1) ?? ''
+}
 
 /** Read the host's durable task state, never the turn's: background work can outlive the turn that launched it. */
 export function nativeChatBackgroundTaskRun(
@@ -32,6 +51,8 @@ export function nativeChatBackgroundTaskRun(
     block.settledAt !== undefined
       ? formatNativeChatDuration(Math.max(0, (block.settledAt - block.startedAt) / 1000))
       : null
+  const report = block.summary?.trim() || block.error?.trim() || null
+  const commandOutput = report !== null && reportsCommandOutput(block, kind) ? report : null
   return {
     kind,
     dotState,
@@ -40,13 +61,16 @@ export function nativeChatBackgroundTaskRun(
     status: [
       backgroundTaskStateWord(state, say),
       backgroundTaskStateReason(state, say),
-      block.tokens === undefined ? null : formatBackgroundTaskTokens(block.tokens),
+      block.tokens === undefined ? null : formatContextTokenCount(block.tokens),
       duration
     ]
       .filter((part): part is string => part !== null)
       .join(' · '),
     // Keep the provider's outcome sentence here because its duplicate is removed from the surrounding prose.
-    sentence: block.summary?.trim() || block.error?.trim() || null,
+    sentence: commandOutput === null ? report : null,
+    // Captured stdout stays behind a disclosure: inline it buries the turn under raw JSON and logs.
+    commandOutput,
+    commandOutputLastLine: commandOutput === null ? null : lastOutputLine(commandOutput),
     output: block.outputFile ? say('outputFile', { value0: block.outputFile }) : null
   }
 }

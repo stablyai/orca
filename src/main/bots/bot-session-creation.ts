@@ -4,20 +4,21 @@ import {
   newChatPermissionMode
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { Bot, BotAgent } from '../../shared/bot-types'
+import { opensHostTab } from '../../shared/bots/bot-acts-for'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import type { InProcessCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { createBackgroundStructuredAgentSession } from '../runtime/rpc/methods/structured-agent-session-create-background'
 import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create'
-import { botMessageBody, type BotRunFields } from './bot-run-message-body'
+import { botMessageBody } from './bot-chat-delivery'
+import type { BotSessionStart } from './bot-session-start'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import { resolveBotStartOptions } from './bot-start-options'
 import { botStructuredHost } from './bot-structured-host'
+import { actsForTabPerson } from './team-share/teammate-rules'
 
 /** The selector native chat resolves a bot's home folder workspace by. */
 export function botWorkspaceSelector(bot: Pick<Bot, 'folderWorkspaceId'>): string {
@@ -27,19 +28,11 @@ export function botWorkspaceSelector(bot: Pick<Bot, 'folderWorkspaceId'>): strin
 /** A new native chat in the bot's home, through native chat's own create, on the bot's agent (and its
  *  model, options and permission override, if any); the launch adds the preamble. With `message`, that message starts it,
  *  under the caller's id so its turn can be found. A `background` one (a thread's or a run's) gets no
- *  tab; it waits in the bot's Activity. */
+ *  tab; it waits in the bot's Activity. Nor does one a teammate started (`opensHostTab`). */
 export async function startBotSession(
   runtime: OrcaRuntimeService,
   bot: Bot,
-  input: {
-    sessionId?: string
-    message?: { text: string; clientMessageId: string; run?: BotRunFields }
-    background?: true
-    /** Whom the conversation acts for, recorded before it starts; unrecorded, its first message says. */
-    actsFor?: BotConversationActsFor
-    /** Background work that cancels instead of installing the host once it is shutting down. */
-    refuseDuringShutdown?: true
-  } & InProcessCreateOptions = {}
+  input: BotSessionStart
 ): Promise<string> {
   const sessionId = input.sessionId ?? randomUUID()
   if (input.actsFor) {
@@ -64,9 +57,13 @@ export async function startBotSession(
     ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {})
   }
   const host = botStructuredHost(runtime, input.refuseDuringShutdown)
-  const create = input.background
-    ? createBackgroundStructuredAgentSession
-    : createStructuredAgentSessionForWorktree
+  // A chat the owner made in a teammate's workspace is listed there, as theirs are: no host tab.
+  const create =
+    input.background ||
+    input.actsFor?.listHolder !== undefined ||
+    !opensHostTab(input.actsFor?.actsFor)
+      ? createBackgroundStructuredAgentSession
+      : createStructuredAgentSessionForWorktree
   const created = await create({
     runtime,
     ensureHost: host,
@@ -79,6 +76,8 @@ export async function startBotSession(
     },
     worktree: botWorkspaceSelector(bot),
     agent: bot.agent,
+    // Whom it acts for names its tab's person; background work has none.
+    person: input.background ? 'no-one' : actsForTabPerson(bot, input.actsFor.actsFor),
     // A picked model replaces the default selection, so a default effort for another model never rides along.
     // Background work always replaces it: the chat defaults hold the owner's last pick in any chat.
     ...(launch.model || input.background

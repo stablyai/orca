@@ -14,7 +14,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { testBotProviderConnection } from '../../../bots/bot-provider-connection-test'
 import { createHostBotProviderServices } from '../../../bots/bot-provider-store'
-import { defineMethod, InvalidArgumentError } from '../core'
+import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import { ownerOnly } from './bots-caller-gates'
 
 function mapProviderError(error: unknown): never {
@@ -36,7 +36,7 @@ function resolveProviderExecutionHostId(executionHostId?: string): string {
 export const BOT_PROVIDER_METHODS = [
   defineMethod({
     name: 'bots.providers.list',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: BotProvidersList,
     handler: async (params, context) => {
       const { providers } = createHostBotProviderServices()
@@ -50,7 +50,7 @@ export const BOT_PROVIDER_METHODS = [
   }),
   defineMethod({
     name: 'bots.providers.create',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: BotProviderCreate,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the owner can create bot providers.')
@@ -91,7 +91,7 @@ export const BOT_PROVIDER_METHODS = [
   }),
   defineMethod({
     name: 'bots.providers.update',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: BotProviderUpdate,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the owner can update bot providers.')
@@ -117,7 +117,7 @@ export const BOT_PROVIDER_METHODS = [
   }),
   defineMethod({
     name: 'bots.providers.delete',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: BotProviderDelete,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the owner can delete bot providers.')
@@ -136,7 +136,7 @@ export const BOT_PROVIDER_METHODS = [
   }),
   defineMethod({
     name: 'bots.providers.setCredential',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: BotProviderSetCredential,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the owner can update provider credentials.')
@@ -170,7 +170,7 @@ export const BOT_PROVIDER_METHODS = [
   }),
   defineMethod({
     name: 'bots.providers.deleteCredential',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: BotProviderDeleteCredential,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the owner can delete provider credentials.')
@@ -202,7 +202,7 @@ export const BOT_PROVIDER_METHODS = [
   }),
   defineMethod({
     name: 'bots.providers.testConnection',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: BotProviderTestConnection,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the owner can test bot provider connections.')

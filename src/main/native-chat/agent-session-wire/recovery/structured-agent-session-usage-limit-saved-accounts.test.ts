@@ -8,6 +8,7 @@ import {
 } from '../../../antigravity/agy-direct-login-revision'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
+import { UsageLimitSavedAccountResets } from './structured-agent-session-usage-limit-saved-accounts'
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 
@@ -247,5 +248,63 @@ it('wires real agyUsageLimitAccounts through StructuredAgentSessionUsageLimitCon
     expect(release).toHaveBeenCalledTimes(2)
   } finally {
     controller.dispose()
+  }
+})
+
+it.each([100, 1000])(
+  'prunes expired Antigravity reset keys across %i identities while retaining an active other-group hold',
+  (count) => {
+    const resets = new UsageLimitSavedAccountResets()
+    for (let i = 0; i < count; i += 1) {
+      resets.note('antigravity', `acct-${i}`, ENDED + 1_000, 'gemini', ENDED)
+      resets.note('antigravity', `acct-${i}`, ENDED + 1_000, '3p', ENDED)
+    }
+    resets.note('antigravity', 'active-acct', ENDED + 60_000, '3p', ENDED)
+    expect(resets.size).toBe(count * 2 + 1)
+    resets.pruneExpired(ENDED + 2_000)
+    expect(resets.size).toBe(1)
+    expect(
+      resets.move('antigravity', 'other', 'active-acct', ENDED + 2_000, '3p')?.limitedUntil
+    ).toBe(ENDED + 60_000)
+  }
+)
+
+it('caches Antigravity cursor group derivation per session and drops closed sessions on retain', () => {
+  const resets = new UsageLimitSavedAccountResets()
+  const parseSpy = vi.spyOn(JSON, 'parse')
+  try {
+    const mkRecord = (model: string) => ({
+      provider: 'antigravity' as const,
+      providerHandleChain: [
+        {
+          linkId: 'l1',
+          origin: 'created' as const,
+          mintedAtFence: 1,
+          observedAt: ENDED,
+          handle: {
+            agent: 'antigravity' as const,
+            transport: 'acp' as const,
+            nativeId: 's1',
+            resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model })
+          }
+        }
+      ]
+    })
+    const gemini = mkRecord('gemini-4-neon-high')
+    parseSpy.mockClear()
+    expect(resets.groupFor('s1', gemini)).toBe('gemini')
+    expect(resets.groupFor('s1', gemini)).toBe('gemini')
+    expect(resets.groupFor('s1', gemini)).toBe('gemini')
+    expect(parseSpy).toHaveBeenCalledTimes(1)
+
+    // Updating the cursor invalidates that session's cached group; closing prunes it.
+    const claude = mkRecord('claude-opus-5-5-high')
+    expect(resets.groupFor('s1', claude)).toBe('3p')
+    expect(parseSpy).toHaveBeenCalledTimes(2)
+    resets.retain(new Set())
+    expect(resets.groupFor('s1', claude)).toBe('3p')
+    expect(parseSpy).toHaveBeenCalledTimes(3)
+  } finally {
+    parseSpy.mockRestore()
   }
 })

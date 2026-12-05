@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
@@ -18,6 +18,11 @@ import {
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+
+vi.mock(
+  '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  () => ({ isAgentSessionProviderSwitchReleased: () => true })
+)
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
@@ -293,19 +298,12 @@ describe('in-chat harness switching', () => {
     )
     await current.settleAccepted(runningId, 'running')
 
-    // Pending switch commits automatically, writes the divider after Claude's reply, and holds
-    // queued messages paused until the user explicitly sends them on the new provider.
-    await eventually(async () => {
-      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-      expect(await current.drafts()).toMatchObject([{ state: 'waiting', paused: true }])
-    })
+    // Pending switch commits automatically, writes the divider after Claude's reply, and the
+    // queued message then runs on the new provider.
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBeforeQueue + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(current.store.getRecord(SESSION)?.pendingProviderSwitch).toBeUndefined()
     expect(await listHarnessSwitchDividers(current)).toHaveLength(1)
-    expect(current.dispatch.mock.calls.length).toBe(dispatchBeforeQueue)
-    const [heldDraft] = await current.drafts()
-
-    expect(await current.sendNow(heldDraft!.messageId)).toMatchObject({ ok: true })
-    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBeforeQueue + 1))
 
     // Verify transcript order: Claude reply -> inline divider -> queued Codex prompt.
     const pageAfter = await current.host.history({ sessionId: SESSION, direction: 'tail' })
@@ -483,14 +481,8 @@ describe('in-chat harness switching', () => {
     expect(await queued.result).toMatchObject({ ok: true })
 
     await current.settleAccepted(runningId, 'running')
-    await eventually(async () => {
-      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-      expect(await current.drafts()).toMatchObject([{ state: 'waiting', paused: true }])
-    })
-    expect(current.dispatch.mock.calls.length).toBe(dispatchBefore)
-    const [heldDraft] = await current.drafts()
-    expect(await current.sendNow(heldDraft!.messageId)).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(current.dispatch.mock.calls[dispatchBefore]![0].executionOptions?.model).not.toBe(
       'claude-opus-4-8'
     )
@@ -567,14 +559,8 @@ describe('in-chat harness switching', () => {
     ).toMatchObject({ ok: true, value: { agent: 'codex', applied: 'pending' } })
 
     await current.settleAccepted(runningId, 'turn-pre-queue')
-    await eventually(async () => {
-      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-      expect(await current.drafts()).toMatchObject([{ state: 'waiting', paused: true }])
-    })
-    expect(current.dispatch.mock.calls.length).toBe(dispatchBefore)
-    const [heldDraft] = await current.drafts()
-    expect(await current.sendNow(heldDraft!.messageId)).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
 
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(current.dispatch.mock.calls[dispatchBefore]![0].executionOptions?.model).not.toBe(
@@ -857,5 +843,48 @@ describe('in-chat harness switching', () => {
       ]
     )
     expect(projected.agent).toBe('codex')
+  })
+
+  it('recovers earlier user prompt and assistant prose on first harness switch behind a 300-tool-call tail', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const firstId = await current.workingSend()
+    await appendAssistantReply(
+      current,
+      'claude',
+      'Billing retry uses exponential backoff.',
+      'turn-1'
+    )
+    for (let i = 0; i < 300; i++) {
+      current.providerEvents().appendItem(
+        { provider: 'claude', sessionId: THREAD, uuid: `tool-tail-${i}` },
+        {
+          kind: 'tool-call',
+          name: 'shell',
+          callId: `call-${i}`,
+          input: { command: `check-${i}` },
+          state: 'completed',
+          output: { head: 'ok', byteLength: 2, digest: `d-${i}`, truncated: false }
+        },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    }
+    await current.host.flushStreamedEvents(SESSION)
+    await current.settleAccepted(firstId, 'one')
+    await waitForIdleLoop(current)
+
+    expect(await switchHarness(current, 'codex')).toMatchObject({ ok: true })
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const followUp = current.send('Summarize the retry limits', undefined, {
+      fence: currentFence(current)
+    })
+    expect(await followUp.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+
+    const sentPrompt = dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)
+    expect(sentPrompt).toContain('[user] work on this')
+    expect(sentPrompt).toContain('Billing retry uses exponential backoff.')
+    expect(sentPrompt).toContain('Summarize the retry limits')
   })
 })

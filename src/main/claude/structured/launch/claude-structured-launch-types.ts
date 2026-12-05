@@ -1,6 +1,7 @@
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { BotProviderSessionResolver } from '../../../bots/bot-provider-session-binding'
+import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { ClaudeRelayBotProviderBinding } from '../../relay/claude-relay-kept-mode'
 import type { ClaudeStructuredAuthPolicy } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
 import type {
@@ -69,6 +70,8 @@ export type ClaudeStructuredLaunch = {
   configuredProgram?: string
   /** Chain head replaced by this rewind fork. */
   forkedFromKey?: string
+  /** The session may only read; its permission requests are refused, never prompted. */
+  readOnly?: ReadOnlySessionMode | null
 }
 
 export type ClaudeStructuredLaunchPartDeps = {

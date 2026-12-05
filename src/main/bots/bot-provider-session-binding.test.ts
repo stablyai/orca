@@ -799,7 +799,7 @@ describe('Bot provider worker lineage with real OrchestrationDb SQL (H1)', () =>
     const chats = botChatSessions({
       bots: {
         list: () => [provBotWithHostChat, hostBotWithChat],
-        setChatSession: async (botId, sessionId) => {
+        setHome: async (botId, _of, sessionId) => {
           if (botId === provBotWithHostChat.id) {
             provBotWithHostChat = { ...provBotWithHostChat, chatSessionId: sessionId }
             return provBotWithHostChat
@@ -815,7 +815,7 @@ describe('Bot provider worker lineage with real OrchestrationDb SQL (H1)', () =>
     })
 
     // Provider Bot must NOT reuse the pre-existing host-authenticated chat; it must replace it with a fresh chat
-    const ensuredProv = await chats.ensure(provBotWithHostChat.id)
+    const ensuredProv = await chats.ensure(provBotWithHostChat.id, 'owner')
     expect(ensuredProv).not.toBe(existingHostChatId)
     expect(closeChat).toHaveBeenCalledWith(existingHostChatId)
     expect(createChat).toHaveBeenCalledTimes(1)
@@ -826,7 +826,7 @@ describe('Bot provider worker lineage with real OrchestrationDb SQL (H1)', () =>
     ).rejects.toThrowError(BotProviderError)
 
     // host_default Bot continues to reuse its existing chat unchanged
-    const ensuredHost = await chats.ensure(hostBotWithChat.id)
+    const ensuredHost = await chats.ensure(hostBotWithChat.id, 'owner')
     expect(ensuredHost).toBe(hostBotChatId)
   })
 })

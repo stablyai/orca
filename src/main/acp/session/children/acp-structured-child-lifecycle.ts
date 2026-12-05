@@ -27,6 +27,7 @@ import { AcpAgentExitedError } from '../../transport/acp-errors'
 import { AgentSessionStartEndings } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { acpRefusedStart, acpStartFailure } from '../start/acp-startup-outcome'
 import { acpPoisonedSessionRow } from '../start/acp-session-reopen-failure'
+import * as resumeCursor from '../../options/acp-resume-cursor-sync'
 
 /** An agent that never ran names its missing CLI or folder; any other end while starting is its exit. */
 function acpStartupEndFailure(session: AcpStructuredChild): SubmissionRejectionFact {
@@ -53,7 +54,10 @@ export class AcpStructuredChildren {
   // Resumed provider sessions that failed with a poisoned model key are replaced on next start.
   private readonly poisonedProviderSessions = new BoundedMap<string, true>({ maxEntries: 2_048 })
   private readonly staleModelRetried = new BoundedMap<string, true>({ maxEntries: 2_048 })
+  readonly pendingBackgroundWrites = new Set<Promise<void>>()
   constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {}
+  drainPendingWrites = () =>
+    resumeCursor.drainAcpPendingWrites(this.pendingBackgroundWrites, this.sessions)
 
   claimStaleModelRecycle = (sessionId: string, clientMessageId: string): boolean => {
     const key = `${sessionId}:${clientMessageId}`
@@ -61,6 +65,7 @@ export class AcpStructuredChildren {
       return false
     }
     this.staleModelRetried.set(key, true)
+    this.sessions.get(sessionId)?.connection.retireSharedServer?.()
     return true
   }
 
@@ -196,13 +201,7 @@ export class AcpStructuredChildren {
     if (!session) {
       return true
     }
-    while (session.resumeCursorWrite) {
-      const pending = session.resumeCursorWrite
-      await pending
-      if (session.resumeCursorWrite === pending) {
-        break
-      }
-    }
+    await resumeCursor.drainAcpResumeCursorWrite(session)
     if (session.ended) {
       return true
     }
@@ -214,6 +213,8 @@ export class AcpStructuredChildren {
         .then((proven) => {
           if (proven) {
             this.finish(session, session.exitObservedAt ?? this.now())
+          } else if (session.connection.sharedHasLiveSiblings) {
+            session.releaseSpawnWindow?.()
           }
           return proven
         })
@@ -227,6 +228,7 @@ export class AcpStructuredChildren {
       session.historyCatchUp?.abort()
       session.closeRequested = true
       await windDownAcpTurn(session, this.stopGraceMs())
+      await resumeCursor.drainAcpResumeCursorWrite(session)
       if (session.ended) {
         return true
       }
@@ -237,6 +239,7 @@ export class AcpStructuredChildren {
       session.lane.flush()
     }
     const proven = await session.connection.close()
+    await resumeCursor.drainAcpResumeCursorWrite(session)
     if (proven) {
       this.finish(session, session.exitObservedAt ?? this.now())
     }
@@ -266,6 +269,7 @@ export class AcpStructuredChildren {
         failure: acpStartupEndFailure(session)
       })
     }
+    resumeCursor.trackAcpBackgroundWrite(this.pendingBackgroundWrites, session.resumeCursorWrite)
     if (this.sessions.get(session.sessionId) === session) {
       this.sessions.delete(session.sessionId)
     }
@@ -327,10 +331,6 @@ export class AcpStructuredChildren {
     void this.stopAfterFailure(session.sessionId, reason)
   }
 
-  private stopGraceMs(): number {
-    return this.deps.stopGraceMs ?? ACP_STOP_GRACE_MS
-  }
-  private now(): number {
-    return (this.deps.now ?? Date.now)()
-  }
+  private readonly stopGraceMs = (): number => this.deps.stopGraceMs ?? ACP_STOP_GRACE_MS
+  private readonly now = (): number => (this.deps.now ?? Date.now)()
 }
