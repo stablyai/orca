@@ -22,6 +22,11 @@ import { imageParamsSchema, imageResultSchema } from './bridge-image-verbs'
 import { BRIDGE_SPEECH_VERB, speechParamsSchema, speechResultSchema } from './bridge-speech-verbs'
 import { BRIDGE_STORE_VERB, storeParamsSchema, storeResultSchema } from './bridge-store-verb'
 import {
+  BRIDGE_RECENT_PHOTOS_VERB,
+  recentPhotosParamsSchema,
+  recentPhotosResultSchema
+} from './bridge-recent-photos-verb'
+import {
   BRIDGE_SHARED_AGENTS_VERB,
   sharedAgentsParamsSchema,
   sharedAgentsResultSchema
@@ -50,6 +55,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.media.read',
   'native.media.release',
   'native.media.name',
+  BRIDGE_RECENT_PHOTOS_VERB,
   'native.audio.start',
   'native.audio.read',
   'native.audio.stop',
@@ -224,6 +230,10 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
   'native.media.name': {
     params: mediaNameParamsSchema,
     result: mediaNameResultSchema
+  },
+  [BRIDGE_RECENT_PHOTOS_VERB]: {
+    params: recentPhotosParamsSchema,
+    result: recentPhotosResultSchema
   },
   'native.audio.start': {
     params: audioStartParamsSchema,

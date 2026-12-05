@@ -11,6 +11,7 @@ import {
   type NativeVerbs
 } from '../../mobile-web-shell/bridge/native-capabilities/use-native-verbs'
 import {
+  CameraPermissionError,
   MobileFileTooLargeError,
   MobilePickedFileGoneError,
   MobilePickedFilesBusyError,
@@ -73,14 +74,28 @@ async function* readPicked(
   }
 }
 
-async function pickFileItems(verbs: NativeVerbs): Promise<readonly BridgeMediaItem[]> {
+async function pickMediaItems(
+  verbs: NativeVerbs,
+  source: MobileImageSource,
+  multiple: boolean
+): Promise<readonly BridgeMediaItem[]> {
   try {
-    return await verbs.pickMedia('files', true)
+    return await verbs.pickMedia(source, multiple)
   } catch (error) {
-    throw error instanceof NativeVerbError && error.reason === 'native_media_too_large'
-      ? new MobileFileTooLargeError(null)
-      : error
+    if (error instanceof NativeVerbError) {
+      if (error.reason === 'native_media_permission_denied' && source === 'camera') {
+        throw new CameraPermissionError()
+      }
+      if (error.reason === 'native_media_too_large') {
+        throw new MobileFileTooLargeError(null)
+      }
+    }
+    throw error
   }
+}
+
+async function pickFileItems(verbs: NativeVerbs): Promise<readonly BridgeMediaItem[]> {
+  return pickMediaItems(verbs, 'files', true)
 }
 
 async function* readPickedFiles(
@@ -101,6 +116,25 @@ async function* readPickedFiles(
     }
   } finally {
     await releaseAllStagedMedia(verbs, unread)
+  }
+}
+
+function recentPhotosPicker(verbs: NativeVerbs): MediaPicker['pickRecentPhotos'] {
+  if (!verbs.canPickMedia || !verbs.canPickRecentPhotos) {
+    return null
+  }
+  return async () => {
+    const { items } = await verbs.pickRecentPhotos()
+    if (items.length === 0) {
+      return null
+    }
+    return {
+      recentPhotos: {
+        [Symbol.asyncIterator]: () => readPicked(verbs, items, 'library')
+      },
+      // Releasing a handle the reader already released is a normal false.
+      release: () => void releaseAllStagedMedia(verbs, items)
+    }
   }
 }
 
@@ -145,14 +179,18 @@ export function useMediaPicker(): MediaPicker {
   return useMemo<MediaPicker>(
     () => ({
       pickImage: async (source) => {
-        for await (const image of readPicked(verbs, await verbs.pickMedia(source, false), source)) {
+        for await (const image of readPicked(
+          verbs,
+          await pickMediaItems(verbs, source, false),
+          source
+        )) {
           return image
         }
         return null
       },
       pickImages: (source) => ({
         [Symbol.asyncIterator]: async function* () {
-          yield* readPicked(verbs, await verbs.pickMedia(source, true), source)
+          yield* readPicked(verbs, await pickMediaItems(verbs, source, true), source)
         }
       }),
       pickFiles: () => ({
@@ -160,6 +198,9 @@ export function useMediaPicker(): MediaPicker {
           yield* readPickedFiles(verbs, await pickFileItems(verbs))
         }
       }),
+      recentPhotos: null,
+      pickRecentPhotos: recentPhotosPicker(verbs),
+      canTakePhoto: verbs.canPickMedia && verbs.canTakePhoto,
       ...(verbs.canPickMedia ? { pickStagedFiles: () => stagedFiles(verbs) } : {})
     }),
     [verbs]

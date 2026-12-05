@@ -20,6 +20,7 @@ import { serveNativeAnnounceVerb } from './accessibility/native-accessibility-an
 import { serveNativeLinkOpenVerb } from './external-links/native-link-open-verb'
 import { createNativeMediaVerbServer } from './media-picking/native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './media-picking/native-media-device'
+import type { RecentPhotosPresenter } from './media-picking/native-recent-photos'
 import { recomputeOn } from '../hooks/recompute-on'
 import { BRIDGE_DIRECT_PAIRINGS_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-direct-pairings-verb'
 import { directPairingInstallationIds } from '../host-descriptors/direct-pairing-installations'
@@ -33,12 +34,13 @@ export type NativeDeviceVerb = Exclude<
 export function useNativeDeviceVerbs(
   sessionId: string | null,
   // The page's own computer: its shared agents and direct pairings are the ones the page reads.
-  hostId: string
+  hostId: string,
+  presentRecentPhotos?: RecentPhotosPresenter
 ): (verb: NativeDeviceVerb, params: unknown) => Promise<unknown> {
   const registry = useMediaHandleRegistry({ sessionId, discard: discardStagedMedia })
   const serveMedia = useMemo(
-    () => createNativeMediaVerbServer(nativeMediaDeviceDeps(registry)),
-    [registry]
+    () => createNativeMediaVerbServer({ ...nativeMediaDeviceDeps(registry), presentRecentPhotos }),
+    [registry, presentRecentPhotos]
   )
   // A new session is a new document; close any mic its predecessor left open.
   const audio = useMemo(

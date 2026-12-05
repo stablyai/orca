@@ -391,7 +391,6 @@
     },
     "composer": {
       "addToMessage": "Adicionar à mensagem",
-      "attachImage": "Anexar imagem",
       "askAnything": "Pergunte qualquer coisa",
       "cancelEditing": "Cancelar edição",
       "saveEditedMessage": "Salvar mensagem editada",
@@ -400,7 +399,8 @@
       "sendSteer": "Orientar",
       "sendSteerQueued": "Orientar o próximo",
       "sendQueueHint": "Executa depois do turno atual",
-      "sendSteerHint": "Entra no que o agente está fazendo agora"
+      "sendSteerHint": "Entra no que o agente está fazendo agora",
+      "attachImage": "Anexar imagem"
     },
     "contextUsage": {
       "title": "Contexto",
@@ -874,7 +874,8 @@
       "attachFailed": "Falha ao anexar",
       "disconnected": "Falha ao anexar (desconectado)",
       "imageTooLarge": "Imagem grande demais para anexar",
-      "permissionDenied": "Permissão de acesso às fotos negada"
+      "permissionDenied": "Permissão de acesso às fotos negada",
+      "cameraPermissionDenied": "Permissão da câmera negada"
     },
     "textAttachmentPreview": {
       "unreadableReply": "A resposta do anexo não pode ser lida. Tente novamente.",
@@ -3720,10 +3721,11 @@
       "commands": "Comandos",
       "plan": "Planejar primeiro",
       "goal": "Definir um objetivo",
-      "files": "Arquivos",
-      "photos": "Fotos",
       "skills": "Skills",
-      "workspaceFile": "Arquivo do espaço de trabalho"
+      "workspaceFile": "Arquivo do espaço de trabalho",
+      "takePhoto": "Tirar uma foto",
+      "files": "Arquivos",
+      "photos": "Fotos"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Continuar no terminal"
@@ -4000,7 +4002,8 @@
       "attachFailed": "Falha ao anexar",
       "disconnected": "Falha ao anexar (desconectado)",
       "imageTooLarge": "Imagem grande demais para anexar",
-      "permissionDenied": "Permissão de acesso às fotos negada"
+      "permissionDenied": "Permissão de acesso às fotos negada",
+      "cameraPermissionDenied": "Permissão da câmera negada"
     },
     "useMarkdownActions": {
       "copyFailed": "Não foi possível copiar",
@@ -4249,6 +4252,12 @@
     },
     "usePrTextAction": {
       "updateFailed": "Falha ao atualizar o pull request."
+    },
+    "nativeChatAddContext": {
+      "attachSelected": "Anexar ({{count}})",
+      "choosePhotos": "Escolher fotos",
+      "recentPhoto": "Foto recente",
+      "recentPhotos": "Fotos recentes"
     },
     "smartKeys": {
       "always": "Sempre",

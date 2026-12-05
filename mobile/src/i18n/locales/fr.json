@@ -391,7 +391,6 @@
     },
     "composer": {
       "addToMessage": "Ajouter au message",
-      "attachImage": "Joindre une image",
       "askAnything": "Posez votre question",
       "cancelEditing": "Annuler la modification",
       "saveEditedMessage": "Enregistrer le message modifié",
@@ -400,7 +399,8 @@
       "sendSteer": "Envoyer maintenant",
       "sendSteerQueued": "Envoyer le suivant",
       "sendQueueHint": "S’exécute après le tour en cours",
-      "sendSteerHint": "S’ajoute à ce que l’agent fait en ce moment"
+      "sendSteerHint": "S’ajoute à ce que l’agent fait en ce moment",
+      "attachImage": "Joindre une image"
     },
     "contextUsage": {
       "title": "Contexte",
@@ -874,7 +874,8 @@
       "attachFailed": "Échec de l'ajout",
       "disconnected": "Échec de l'ajout (déconnecté)",
       "imageTooLarge": "Image trop volumineuse pour être jointe",
-      "permissionDenied": "Accès aux photos refusé"
+      "permissionDenied": "Accès aux photos refusé",
+      "cameraPermissionDenied": "Accès à l’appareil photo refusé"
     },
     "textAttachmentPreview": {
       "unreadableReply": "La réponse de la pièce jointe est illisible. Réessayez.",
@@ -3720,10 +3721,11 @@
       "commands": "Commandes",
       "plan": "Planifier d’abord",
       "goal": "Définir un objectif",
-      "files": "Fichiers",
-      "photos": "Photos",
       "skills": "Skills",
-      "workspaceFile": "Fichier d'espace de travail"
+      "workspaceFile": "Fichier d'espace de travail",
+      "takePhoto": "Prendre une photo",
+      "files": "Fichiers",
+      "photos": "Photos"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Continuer dans le terminal"
@@ -4000,7 +4002,8 @@
       "attachFailed": "Impossible de joindre l'image",
       "disconnected": "Échec de l'ajout (déconnecté)",
       "imageTooLarge": "Image trop volumineuse pour être jointe",
-      "permissionDenied": "Accès aux photos refusé"
+      "permissionDenied": "Accès aux photos refusé",
+      "cameraPermissionDenied": "Accès à l’appareil photo refusé"
     },
     "useMarkdownActions": {
       "copyFailed": "Impossible de copier",
@@ -4221,6 +4224,12 @@
       "worktreeDeleted": "Le worktree a été supprimé.",
       "projectRemoved": "Le projet a été retiré d’Orca.",
       "folderWorkspaceRemoved": "L’espace de travail de type dossier a été retiré."
+    },
+    "nativeChatAddContext": {
+      "attachSelected": "Joindre ({{count}})",
+      "choosePhotos": "Choisir des photos",
+      "recentPhoto": "Photo récente",
+      "recentPhotos": "Photos récentes"
     },
     "nativeChatView": {
       "loading": "Chargement de la conversation…",

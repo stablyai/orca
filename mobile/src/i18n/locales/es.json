@@ -391,7 +391,6 @@
     },
     "composer": {
       "addToMessage": "Añadir al mensaje",
-      "attachImage": "Adjuntar imagen",
       "askAnything": "Pregunta lo que quieras",
       "cancelEditing": "Cancelar edición",
       "saveEditedMessage": "Guardar mensaje editado",
@@ -400,7 +399,8 @@
       "sendSteer": "Enviar ahora",
       "sendSteerQueued": "Enviar el siguiente ahora",
       "sendQueueHint": "Se ejecuta después del turno actual",
-      "sendSteerHint": "Entra en lo que el agente está haciendo ahora"
+      "sendSteerHint": "Entra en lo que el agente está haciendo ahora",
+      "attachImage": "Adjuntar imagen"
     },
     "contextUsage": {
       "title": "Contexto",
@@ -857,7 +857,8 @@
       "attachFailed": "No se pudo adjuntar",
       "disconnected": "No se pudo adjuntar (sin conexión)",
       "imageTooLarge": "Imagen demasiado grande para adjuntarla",
-      "permissionDenied": "Permiso de acceso a las fotos denegado"
+      "permissionDenied": "Permiso de acceso a las fotos denegado",
+      "cameraPermissionDenied": "Permiso de cámara denegado"
     },
     "textAttachmentPreview": {
       "unreadableReply": "La respuesta del adjunto no se puede leer. Inténtalo de nuevo.",
@@ -3720,10 +3721,11 @@
       "commands": "Comandos",
       "plan": "Planificar primero",
       "goal": "Establecer un objetivo",
-      "files": "Archivos",
-      "photos": "Fotos",
       "skills": "Habilidades",
-      "workspaceFile": "Archivo del espacio de trabajo"
+      "workspaceFile": "Archivo del espacio de trabajo",
+      "takePhoto": "Hacer una foto",
+      "files": "Archivos",
+      "photos": "Fotos"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Continuar en terminal"
@@ -4000,7 +4002,8 @@
       "attachFailed": "No se pudo adjuntar",
       "disconnected": "No se pudo adjuntar (desconectado)",
       "imageTooLarge": "Imagen demasiado grande para adjuntarla",
-      "permissionDenied": "Acceso a las fotos denegado"
+      "permissionDenied": "Acceso a las fotos denegado",
+      "cameraPermissionDenied": "Permiso de cámara denegado"
     },
     "useMarkdownActions": {
       "copyFailed": "No se pudo copiar",
@@ -4221,6 +4224,12 @@
       "unsupported": "El chat de {{agent}} no se puede volver a abrir hasta que se actualice Orca.",
       "unreachable": "El chat de {{agent}} aún no está disponible. Vuelve a intentarlo en un momento.",
       "paneUnavailable": "El panel del agente ya no está disponible."
+    },
+    "nativeChatAddContext": {
+      "attachSelected": "Adjuntar ({{count}})",
+      "choosePhotos": "Elegir fotos",
+      "recentPhoto": "Foto reciente",
+      "recentPhotos": "Fotos recientes"
     },
     "nativeChatView": {
       "linkedMessageMissing": "No se pudo encontrar ese mensaje.",

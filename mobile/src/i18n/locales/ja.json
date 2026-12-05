@@ -384,7 +384,6 @@
     },
     "composer": {
       "addToMessage": "メッセージに追加",
-      "attachImage": "画像を添付",
       "askAnything": "何でも聞いてください",
       "cancelEditing": "編集をキャンセル",
       "saveEditedMessage": "編集したメッセージを保存",
@@ -393,7 +392,8 @@
       "sendSteer": "今すぐ送信",
       "sendSteerQueued": "次を今すぐ送信",
       "sendQueueHint": "現在のターンの後に実行します",
-      "sendSteerHint": "Agent が今行っている作業に加えます"
+      "sendSteerHint": "Agent が今行っている作業に加えます",
+      "attachImage": "画像を添付"
     },
     "contextUsage": {
       "title": "コンテキスト",
@@ -830,7 +830,8 @@
       "attachFailed": "添付に失敗しました。",
       "disconnected": "添付に失敗しました（接続切断）。",
       "imageTooLarge": "画像が大きすぎて添付できません。",
-      "permissionDenied": "写真へのアクセスが拒否されました。"
+      "permissionDenied": "写真へのアクセスが拒否されました。",
+      "cameraPermissionDenied": "カメラへのアクセスが拒否されました"
     },
     "textAttachmentPreview": {
       "unreadableReply": "添付ファイルの応答を読み取れません。もう一度お試しください。",
@@ -3593,10 +3594,11 @@
       "commands": "コマンド",
       "plan": "先にプランを作成",
       "goal": "目標を設定",
-      "files": "ファイル",
-      "photos": "写真",
       "skills": "スキル",
-      "workspaceFile": "ワークスペースファイル"
+      "workspaceFile": "ワークスペースファイル",
+      "takePhoto": "写真を撮る",
+      "files": "ファイル",
+      "photos": "写真"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "ターミナルで続行"
@@ -3872,7 +3874,8 @@
       "attachFailed": "添付に失敗しました。",
       "disconnected": "添付に失敗しました（切断済み）。",
       "imageTooLarge": "画像が大きすぎるため添付できません。",
-      "permissionDenied": "写真へのアクセスが拒否されました。"
+      "permissionDenied": "写真へのアクセスが拒否されました。",
+      "cameraPermissionDenied": "カメラへのアクセスが拒否されました"
     },
     "useMarkdownActions": {
       "copyFailed": "コピーできませんでした",
@@ -4092,6 +4095,12 @@
       "worktreeDeleted": "ワークツリーは削除されました。",
       "projectRemoved": "プロジェクトは Orca から削除されました。",
       "folderWorkspaceRemoved": "フォルダーワークスペースは削除されました。"
+    },
+    "nativeChatAddContext": {
+      "attachSelected": "添付（{{count}}）",
+      "choosePhotos": "写真を選択",
+      "recentPhoto": "最近の写真",
+      "recentPhotos": "最近の写真"
     },
     "nativeChatView": {
       "loading": "会話を読み込んでいます…",

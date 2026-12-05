@@ -384,7 +384,6 @@
     },
     "composer": {
       "addToMessage": "新增至訊息",
-      "attachImage": "附加圖片",
       "askAnything": "有問題儘管問",
       "cancelEditing": "取消編輯",
       "saveEditedMessage": "儲存編輯後的訊息",
@@ -393,7 +392,8 @@
       "sendSteer": "引導",
       "sendSteerQueued": "引導下一則",
       "sendQueueHint": "在目前回合結束後執行",
-      "sendSteerHint": "加入代理程式目前正在進行的工作"
+      "sendSteerHint": "加入代理程式目前正在進行的工作",
+      "attachImage": "附加圖片"
     },
     "contextUsage": {
       "title": "上下文",
@@ -830,7 +830,8 @@
       "attachFailed": "附加失敗",
       "disconnected": "附加失敗（連線已中斷）",
       "imageTooLarge": "圖片太大，無法附加",
-      "permissionDenied": "照片存取權限遭拒"
+      "permissionDenied": "照片存取權限遭拒",
+      "cameraPermissionDenied": "相機權限遭拒"
     },
     "textAttachmentPreview": {
       "unreadableReply": "無法讀取附件回應。請重試。",
@@ -3593,10 +3594,11 @@
       "commands": "命令",
       "plan": "先擬定計畫",
       "goal": "設定目標",
-      "files": "檔案",
-      "photos": "照片",
       "skills": "技能",
-      "workspaceFile": "工作區檔案"
+      "workspaceFile": "工作區檔案",
+      "takePhoto": "拍照",
+      "files": "檔案",
+      "photos": "照片"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "在終端機中繼續"
@@ -3872,7 +3874,8 @@
       "attachFailed": "附加失敗",
       "disconnected": "加入附件失敗（已中斷連線）",
       "imageTooLarge": "圖片太大，無法附加",
-      "permissionDenied": "照片存取權限遭拒"
+      "permissionDenied": "照片存取權限遭拒",
+      "cameraPermissionDenied": "相機權限遭拒"
     },
     "useMarkdownActions": {
       "copyFailed": "無法複製",
@@ -4093,6 +4096,12 @@
       "worktreeDeleted": "工作樹已刪除。",
       "projectRemoved": "專案已從 Orca 移除。",
       "folderWorkspaceRemoved": "資料夾工作區已移除。"
+    },
+    "nativeChatAddContext": {
+      "attachSelected": "附加（{{count}}）",
+      "choosePhotos": "選擇照片",
+      "recentPhoto": "最近的照片",
+      "recentPhotos": "最近的照片"
     },
     "nativeChatView": {
       "loading": "正在載入對話…",

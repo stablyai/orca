@@ -382,7 +382,6 @@
     },
     "composer": {
       "addToMessage": "添加到消息",
-      "attachImage": "添加图片",
       "askAnything": "随心输入",
       "cancelEditing": "取消编辑",
       "saveEditedMessage": "保存编辑后的消息",
@@ -391,7 +390,8 @@
       "sendSteer": "立即发送",
       "sendSteerQueued": "立即发送下一条",
       "sendQueueHint": "在当前回合结束后运行",
-      "sendSteerHint": "加入智能体当前正在进行的工作"
+      "sendSteerHint": "加入智能体当前正在进行的工作",
+      "attachImage": "添加图片"
     },
     "contextUsage": {
       "title": "上下文",
@@ -825,7 +825,8 @@
       "attachFailed": "添加失败",
       "disconnected": "添加失败（连接已断开）",
       "imageTooLarge": "图片过大，无法添加",
-      "permissionDenied": "照片访问权限被拒绝"
+      "permissionDenied": "照片访问权限被拒绝",
+      "cameraPermissionDenied": "相机权限被拒绝"
     },
     "textAttachmentPreview": {
       "unreadableReply": "无法读取附件响应。请重试",
@@ -3577,10 +3578,11 @@
       "commands": "命令",
       "plan": "先做计划",
       "goal": "设定目标",
-      "files": "文件",
-      "photos": "照片",
       "skills": "技能",
-      "workspaceFile": "工作区文件"
+      "workspaceFile": "工作区文件",
+      "takePhoto": "拍照",
+      "files": "文件",
+      "photos": "照片"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "在终端中继续"
@@ -3856,7 +3858,8 @@
       "attachFailed": "添加附件失败",
       "disconnected": "添加附件失败（已断开连接）",
       "imageTooLarge": "图片过大，无法添加为附件",
-      "permissionDenied": "照片访问权限被拒绝"
+      "permissionDenied": "照片访问权限被拒绝",
+      "cameraPermissionDenied": "相机权限被拒绝"
     },
     "useMarkdownActions": {
       "copyFailed": "无法复制",
@@ -4076,6 +4079,12 @@
       "worktreeDeleted": "工作树已删除",
       "projectRemoved": "项目已从 Orca 中移除",
       "folderWorkspaceRemoved": "文件夹工作区已移除"
+    },
+    "nativeChatAddContext": {
+      "attachSelected": "附加（{{count}}）",
+      "choosePhotos": "选择照片",
+      "recentPhoto": "最近的照片",
+      "recentPhotos": "最近的照片"
     },
     "nativeChatView": {
       "linkedMessageMissing": "找不到该消息",
