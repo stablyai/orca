@@ -3,7 +3,10 @@ import { agentSessionFailureFact } from '../../../../../../shared/agent-session/
 import { agentSessionFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { structuredAgentSessionDeliveryNotices } from '../../session/structured/delivery/structured-agent-session-delivery-notices'
-import { queuedMessagePausedAction } from '../../queue/NativeChatQueuedMessageCard'
+import {
+  queuedMessagePausedAction,
+  queuedMessagePausedPresentation
+} from '../../queue/native-chat-queued-paused-card'
 import { nativeChatSelectionPauseButton } from './native-chat-selection-pause'
 import { readerUsageLimitResetWords } from '../notices/agent-session-reader-reset-words'
 
@@ -83,4 +86,40 @@ it('words a pause’s reset on the reader’s clock, not the host text', () => {
   const text = notice && 'text' in notice ? notice.text : ''
   expect(text).toContain(readerUsageLimitResetWords(resetsAt))
   expect(text).not.toContain('a host clock')
+})
+
+// On a narrow dock with a mouse a retryable caption gives way to Retry; a paused card's way out never does.
+it('a paused card keeps its way out visible, and Retry gives the reason then the way out', () => {
+  const reason = 'Gemini 4 Neon is unavailable until 10:43 PM.'
+  const card = { hold: 'returned' as const, returnedRejection: paused('model') }
+  expect(
+    queuedMessagePausedPresentation({
+      reason,
+      pausedAction: queuedMessagePausedAction(card),
+      retries: true,
+      waitsForAgent: false
+    })
+  ).toEqual({
+    captionYieldsWhenNarrow: false,
+    captionWraps: true,
+    retryHint: `${reason} Pick another model to send.`,
+    expandedReason: reason
+  })
+  const signedOut = {
+    hold: 'returned' as const,
+    returnedRejection: agentSessionFailureFact('notSignedIn')
+  }
+  expect(
+    queuedMessagePausedPresentation({
+      reason: 'Not sent',
+      pausedAction: queuedMessagePausedAction(signedOut),
+      retries: true,
+      waitsForAgent: false
+    })
+  ).toEqual({
+    captionYieldsWhenNarrow: true,
+    captionWraps: false,
+    retryHint: 'Not sent',
+    expandedReason: null
+  })
 })

@@ -34,18 +34,23 @@ export function NativeChatSignInRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const Icon = view.signedIn ? CircleCheck : AlertCircle
+  const button = view.button && !view.signedIn ? view.button : null
+  // Icon and button sit on the first line when the text wraps; a single line looks as centered.
   return (
-    <div className={cn('flex min-w-0 items-center gap-2 text-xs', className)}>
-      <Icon
-        aria-hidden
-        className={cn(
-          'size-3.5 shrink-0',
-          view.signedIn ? 'text-status-success' : 'text-status-warning-foreground'
-        )}
-      />
+    <div className={cn('flex min-w-0 items-start gap-2 text-xs', className)}>
+      <span className={cn('flex shrink-0 items-center', button ? 'h-6' : 'h-[22px]')}>
+        <Icon
+          aria-hidden
+          className={cn(
+            'size-3.5',
+            view.signedIn ? 'text-status-success' : 'text-status-warning-foreground'
+          )}
+        />
+      </span>
       <p
         className={cn(
           TEXT,
+          button && 'py-0.5',
           surface === 'composer' ? 'text-foreground' : 'text-chat-foreground-faint'
         )}
       >
@@ -53,7 +58,7 @@ export function NativeChatSignInRow({
           ? t('components.native-chat.signInNotice.signedIn', 'Signed in. Send again.')
           : (view.steps ?? sentence)}
       </p>
-      {view.button && !view.signedIn ? <SignInButton button={view.button} /> : null}
+      {button ? <SignInButton button={button} /> : null}
     </div>
   )
 }

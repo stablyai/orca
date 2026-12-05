@@ -41,10 +41,11 @@ import {
   QueuedMessageRowTool,
   queuedRowToolsMask
 } from '@/components/native-chat/queue/NativeChatQueuedMessageRowTools'
+import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import {
-  readAgentSessionFailureFact,
-  type AgentSessionFailureFact
-} from '../../../../../shared/agent-session/failures/agent-session-failure'
+  queuedMessagePausedAction,
+  queuedMessagePausedPresentation
+} from './native-chat-queued-paused-card'
 import {
   NativeChatQueuedMessageComposer,
   type QueuedEditAttachTarget
@@ -54,21 +55,6 @@ import { nativeChatImageLabelCopy } from '@/components/native-chat/media/images/
 import { QueuedMessageFullText } from '@/components/native-chat/queue/NativeChatQueuedMessageFullText'
 import { QueuedMessageExpandToggle } from '@/components/native-chat/queue/NativeChatQueuedMessageExpandToggle'
 import { readerUsageLimitResetWords } from '../messages/notices/agent-session-reader-reset-words'
-
-/** A card paused after the agent's sign-in changed leads with what sends it; its reason stays in
- *  Retry's tooltip. Null for any other card. */
-export function queuedMessagePausedAction(
-  card: Pick<QueuedMessageCard, 'hold' | 'returnedRejection'>,
-  t: Translate = translate
-): string | null {
-  const fact = card.hold === 'returned' ? readAgentSessionFailureFact(card.returnedRejection) : null
-  if (fact?.kind !== 'selectionUnavailableAfterSignInChange') {
-    return null
-  }
-  return fact.selection?.which === 'effort'
-    ? t('components.native-chat.queuedMessages.pickEffortToSend', 'Pick another effort to send.')
-    : t('components.native-chat.queuedMessages.pickModelToSend', 'Pick another model to send.')
-}
 
 /** The visible caption under the text; the default waiting hold needs none. `reason` is why it
  *  waits, where a paused card's caption says what sends it instead. */
@@ -177,6 +163,12 @@ export function NativeChatQueuedMessageCard({
   const sendNow = queuedMessageCardSendNow(card, agentWorking, steerInterrupts, t)
   // A retry that would cancel the running turn says so instead of reading Retry.
   const retries = failed && sendNow.action !== 'interrupt'
+  const paused = queuedMessagePausedPresentation({
+    reason,
+    pausedAction: queuedMessagePausedAction(card, t),
+    retries,
+    waitsForAgent: Boolean(card.waitsForAgent)
+  })
   const busy = pending !== null
   const isMac = isMacPlatform()
   // Allow inspecting clipped text before acting; another agent may have authored the card.
@@ -301,9 +293,10 @@ export function NativeChatQueuedMessageCard({
           {caption ? (
             <p
               className={cn(
-                'truncate text-xs',
+                'text-xs',
+                paused.captionWraps ? '[overflow-wrap:anywhere]' : 'truncate',
                 returned ? 'text-destructive' : 'text-muted-foreground',
-                retries && !card.waitsForAgent && 'can-hover:pointer-fine:@max-[400px]:sr-only'
+                paused.captionYieldsWhenNarrow && 'can-hover:pointer-fine:@max-[400px]:sr-only'
               )}
             >
               {attention && drag?.grip ? (
@@ -313,6 +306,11 @@ export function NativeChatQueuedMessageCard({
                 />
               ) : null}
               {caption}
+            </p>
+          ) : null}
+          {expanded && paused.expandedReason ? (
+            <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+              {paused.expandedReason}
             </p>
           ) : null}
         </div>
@@ -359,6 +357,7 @@ export function NativeChatQueuedMessageCard({
           ) : null}
           {expanded ||
           clipped ||
+          paused.expandedReason ||
           (replyQuote && (quoteClipped || nativeChatReplySummaryOmits(replyQuote))) ? (
             <QueuedMessageExpandToggle
               expanded={expanded}
@@ -394,7 +393,7 @@ export function NativeChatQueuedMessageCard({
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
                 <span className="flex items-center gap-2">
-                  <span>{retries ? reason : sendNow.hint}</span>
+                  <span>{retries ? paused.retryHint : sendNow.hint}</span>
                   {showsSteerShortcut ? (
                     <ShortcutKeyCombo keys={isMac ? ['⌘', '⇧', '⏎'] : ['Ctrl', 'Shift', 'Enter']} />
                   ) : null}
