@@ -1,0 +1,168 @@
+// A relayed WSL host is called only through a paired machine that said it relays this client: an
+// older one ignores `executionHost` and would run the call on itself.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import {
+  parseRelayedWslHostEnvironmentId,
+  toRelayedWslHostEnvironmentId
+} from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+
+const { snapshots, sent, disconnected } = vi.hoisted(() => {
+  const calls: unknown[][] = []
+  return { snapshots: new Map<string, unknown>(), sent: calls, disconnected: new Set<string>() }
+})
+vi.mock('../connections/runtime-environment-request-connections', () => ({
+  getRuntimeEnvironmentStatusSnapshot: (id: string) => snapshots.get(id) ?? null
+}))
+vi.mock('./relayed-wsl-host-connection', () => ({
+  relayedWslHostConnection: (environmentId: string, connection: unknown) => ({
+    request: async (...args: unknown[]) => {
+      sent.push([environmentId, connection, ...args])
+      return { id: 'r', ok: true, result: { hosts: [] }, _meta: { runtimeId: 'windows' } }
+    }
+  })
+}))
+vi.mock('../connectivity/runtime-environment-manual-disconnect', () => ({
+  isRuntimeEnvironmentManuallyDisconnected: (id: string) => disconnected.has(id)
+}))
+vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+  resolveEnvironment: async (_path: string, id: string) => ({
+    id,
+    name: 'Windows',
+    pairingRevision: 3,
+    runtimeId: 'windows-runtime'
+  }),
+  listEnvironments: async () => [
+    { id: 'windows', name: 'Windows' },
+    { id: 'old-mac', name: 'Old Mac' }
+  ]
+}))
+vi.mock('../../../../shared/remote-runtime/host-catalog/runtime-environments', () => ({
+  getPreferredPairedRuntimeConnection: (environment: { id: string }) => ({ via: environment.id })
+}))
+
+const { callRelayedWslHost } = await import('./relayed-wsl-host-calls')
+const { listRelayedWslHosts, relayedWslHostsFrom } = await import('./relayed-wsl-host-list')
+
+const relaying = (capabilities: string[], verification = 'verified') => ({
+  verification,
+  status: { capabilities }
+})
+const target = { pairedEnvironmentId: 'windows', hostEnvironmentId: 'wsl:Ubuntu' }
+
+beforeEach(() => {
+  snapshots.clear()
+  sent.length = 0
+  disconnected.clear()
+})
+
+describe('relayed WSL host calls', () => {
+  it.each([
+    ['no status yet', undefined],
+    ['an unverified status', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY], 'checking')],
+    ['an older machine', relaying([])]
+  ])('refuses without sending on %s', async (_case, snapshot) => {
+    if (snapshot) {
+      snapshots.set('windows', snapshot)
+    }
+    const response = await callRelayedWslHost('/data', target, { method: 'repo.list' })
+    expect(response).toMatchObject({ ok: false, error: { code: 'remote_runtime_unavailable' } })
+    expect(sent).toEqual([])
+  })
+
+  it('refuses a disconnected machine, and sends a vouched one the call naming its host', async () => {
+    snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+    disconnected.add('windows')
+    expect(await callRelayedWslHost('/data', target, { method: 'repo.list' })).toMatchObject({
+      ok: false,
+      error: { code: 'runtime_manually_disconnected' }
+    })
+    disconnected.clear()
+    await callRelayedWslHost('/data', target, { method: 'repo.list', params: { a: 1 } })
+    expect(sent).toEqual([
+      [
+        'windows',
+        { via: 'windows' },
+        'repo.list',
+        { a: 1 },
+        15_000,
+        { executionHost: 'runtime:wsl%3AUbuntu' },
+        undefined,
+        { idlePassive: undefined }
+      ]
+    ])
+  })
+
+  it('lists only a vouched machine’s well-formed WSL rows, under ids naming both', async () => {
+    snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+    await listRelayedWslHosts('/data')
+    // The machine that never vouched is not even asked.
+    expect(sent.map((args) => args[0])).toEqual(['windows'])
+
+    const rows = relayedWslHostsFrom(
+      { id: 'windows', name: 'Windows' },
+      {
+        hosts: [
+          {
+            hostId: 'runtime:wsl%3AUbuntu',
+            label: 'Ubuntu',
+            relay: 'ready',
+            wsl: { distro: 'Ubuntu' }
+          },
+          { hostId: 'runtime:paired-mac', label: 'Mac', relay: 'ready' },
+          { hostId: 'ssh:box', label: 'Box', relay: 'ready', wsl: { distro: 'Box' } },
+          { hostId: 'runtime:x', label: 'X', relay: 'sure', wsl: { distro: 'X' } }
+        ]
+      }
+    )
+    expect(rows).toEqual([
+      {
+        environmentId: toRelayedWslHostEnvironmentId(target),
+        pairedEnvironmentId: 'windows',
+        pairedName: 'Windows',
+        label: 'Ubuntu',
+        distro: 'Ubuntu',
+        relay: 'ready'
+      }
+    ])
+    expect(parseRelayedWslHostEnvironmentId(rows[0]!.environmentId)).toEqual(target)
+  })
+
+  it('reads no other environment id as relayed', () => {
+    expect(parseRelayedWslHostEnvironmentId('windows')).toBeNull()
+    expect(parseRelayedWslHostEnvironmentId('relayed-wsl:windows')).toBeNull()
+    expect(parseRelayedWslHostEnvironmentId('relayed-wsl:a:b:c')).toBeNull()
+    expect(parseRelayedWslHostEnvironmentId('relayed-wsl:%E0%A4%A:b')).toBeNull()
+  })
+
+  it('refuses a call made for an older pairing, or expecting a runtime it cannot have seen', async () => {
+    snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+    const call = { method: 'repo.list', expectedEnvironmentPairingRevision: 2 }
+    expect(await callRelayedWslHost('/data', target, call)).toMatchObject({
+      ok: false,
+      error: { code: 'runtime_environment_changed' }
+    })
+    const expecting = { method: 'repo.list', expectedEnvironmentRuntimeId: 'windows-runtime' }
+    expect(await callRelayedWslHost('/data', target, expecting)).toMatchObject({
+      ok: false,
+      error: { code: 'runtime_environment_changed' }
+    })
+    expect(sent).toEqual([])
+    await callRelayedWslHost('/data', target, {
+      method: 'repo.list',
+      expectedEnvironmentPairingRevision: 3
+    })
+    expect(sent).toHaveLength(1)
+  })
+
+  it('never updates a host it reaches through another computer', async () => {
+    snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+    for (const method of ['updater.check', 'updater.download', 'updater.install']) {
+      expect(await callRelayedWslHost('/data', target, { method })).toMatchObject({
+        ok: false,
+        error: { code: 'forbidden' }
+      })
+    }
+    expect(sent).toEqual([])
+  })
+})

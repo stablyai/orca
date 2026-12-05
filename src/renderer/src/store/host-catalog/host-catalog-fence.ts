@@ -1,3 +1,7 @@
+import {
+  loadableRelayedWslHostIds,
+  refreshRelayedWslHosts
+} from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 import type { AppState } from '../types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -122,16 +126,22 @@ export async function loadRuntimeHostCatalogs(
 ): Promise<void> {
   // A shared agent's host lists its agent's workspaces here (its repos load for worker pages and
   // stay out of Projects). Its shares are awaited, so a load at startup does not read them as gone.
-  const [listed] = await Promise.all([
+  const [listed, , relayed] = await Promise.all([
     listRuntimeEnvironmentsForAllHostLoad(),
-    sharedBotHostsAnswered()
+    sharedBotHostsAnswered(),
+    refreshRelayedWslHosts()
   ])
   if (!isCurrentLoad()) {
     return
   }
   const shared = sharedBotHostEnvironmentIds()
   const environmentIds = [
-    ...new Set([...(listed ?? []).map((environment) => environment.id), ...shared])
+    ...new Set([
+      ...(listed ?? []).map((environment) => environment.id),
+      ...shared,
+      // Paired machines' own WSL hosts, read through those machines.
+      ...loadableRelayedWslHostIds(relayed)
+    ])
   ]
   if (listed) {
     onListed?.(environmentIds)
