@@ -44,10 +44,8 @@ import {
 import { useMobileNativeChatComposerCollapse } from './field/use-mobile-native-chat-composer-collapse'
 import { useMobileNativeChatComposerGoalMode } from './commands/use-mobile-native-chat-composer-goal-mode'
 import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-chat-orca-commands'
-import {
-  composerPlaceholder,
-  type MobileNativeChatComposerProps
-} from './mobile-native-chat-composer-props'
+// prettier-ignore
+import { composerPlaceholder, type MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
 import { MobileNativeChatEdgeTabs } from './hidden-characters/MobileNativeChatEdgeTabs'
 import { composerCornerStyles } from './MobileNativeChatWidthToggle'
