@@ -113,9 +113,24 @@ export class WindowLayoutSubscriptionPool {
         this.deps.browserHydrationSource,
         this.deps.homeHostId
       ),
+      // Filtered by the share now, which may have moved since the window's last frame.
       visible: {
-        drafts: (key, all) => groups.drafts(key, all),
-        browserHydration: (key, all) => groups.browserHydration(key, all)
+        drafts: (key, all) => {
+          const share = shareOf(key)
+          return share.kind === 'groups'
+            ? groups.drafts(key, all, share.groupIds, this.deps.getShownLayout(key))
+            : share.kind === 'all'
+              ? all
+              : undefined
+        },
+        browserHydration: (key, all) => {
+          const share = shareOf(key)
+          return share.kind === 'groups'
+            ? groups.browserHydration(key, all, share.groupIds, this.deps.getShownLayout(key))
+            : share.kind === 'all'
+              ? all
+              : undefined
+        }
       },
       nextSeq: () => ++localSeq,
       onEvent: options.onEvent

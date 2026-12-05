@@ -26,6 +26,7 @@ const ALLOWED = new Set([
   // A tab move's source of truth for "the workspace's own window" (the receiver of a move back).
   'runtime/window-ownership/window-group-commit.ts:ownerOfWorkspace',
   'runtime/window-ownership/window-group-transfer.ts:ownerOfWorkspace',
+  'runtime/window-ownership/window-group-release.ts:ownerOfWorkspace',
   // An unbound PTY (not yet in a tab) belongs to its workspace's window.
   'window/ownership/desktop-window-ownership-adapter.ts:ownerWindow',
   'window/runtime-notifier/runtime-notifier-targets.ts:sendToWorkspaceOwner',

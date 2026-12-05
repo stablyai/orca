@@ -96,7 +96,11 @@ describe('a tab move between windows (stage 2 group transfer)', () => {
         direction: 'right'
       },
       context,
-      { onApplied: (_result, workspace) => seen.push(workspace?.groups.map((g) => g.id) ?? []) }
+      {
+        onApplied: (_result, workspace) => {
+          seen.push(workspace?.groups.map((g) => g.id) ?? [])
+        }
+      }
     )
 
     expect(split.value.ok).toBe(true)

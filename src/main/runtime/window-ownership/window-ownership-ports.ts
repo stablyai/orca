@@ -89,7 +89,8 @@ export type WindowOwnershipLayoutPort = {
   applyInCommit?(
     ws: WorkspaceIdentity,
     command: Exclude<WindowLayoutCommand, { type: 'renameTabs' }>,
-    commit: (result: LayoutCommandResult, workspace: WorkspaceLayout | undefined) => void,
+    /** Returns false to veto the write (the ownership commit failed). */
+    commit: (result: LayoutCommandResult, workspace: WorkspaceLayout | undefined) => boolean,
     visibility?: LayoutClientVisibility
   ): Promise<LayoutApplyReply>
 }

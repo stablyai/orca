@@ -1,3 +1,4 @@
+import { WorkspaceTransferLocks } from './workspace-transfer-locks'
 import { resolveProjectMembershipRoots } from '../../../shared/window-ownership/project-membership-roots'
 import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership/window-claim-restore'
 import {
@@ -59,7 +60,7 @@ export class WindowOwnershipState {
   readonly tabByPty = new Map<string, string>()
   /** Where each bound PTY's holder was last put, so a group commit moves only the ones that change. */
   readonly holderByPty = new Map<string, string>()
-  readonly transferLockCounts = new Map<WorkspaceIdentity, number>()
+  private readonly transferLocks = new WorkspaceTransferLocks()
   readonly closingWindows = new Set<string>()
   readonly restoredRecordsByKey = new Map<string, RestoredWindowClaimRecord>()
 
@@ -117,24 +118,20 @@ export class WindowOwnershipState {
   }
 
   isTransferring(ws: WorkspaceIdentity): boolean {
-    return (this.transferLockCounts.get(ws) ?? 0) > 0
+    return this.transferLocks.isLocked(ws)
   }
 
   lockWorkspaces(workspaces: Iterable<WorkspaceIdentity>): void {
-    for (const ws of workspaces) {
-      this.transferLockCounts.set(ws, (this.transferLockCounts.get(ws) ?? 0) + 1)
-    }
+    this.transferLocks.lock(workspaces)
+  }
+
+  /** Resolves once no transfer holds `ws` (a release queued behind a running move waits for it). */
+  whenUnlocked(ws: WorkspaceIdentity): Promise<void> {
+    return this.transferLocks.whenUnlocked(ws)
   }
 
   unlockWorkspaces(workspaces: Iterable<WorkspaceIdentity>): void {
-    for (const ws of workspaces) {
-      const next = (this.transferLockCounts.get(ws) ?? 0) - 1
-      if (next <= 0) {
-        this.transferLockCounts.delete(ws)
-      } else {
-        this.transferLockCounts.set(ws, next)
-      }
-    }
+    this.transferLocks.unlock(workspaces)
   }
 
   syncHasClaims(): void {

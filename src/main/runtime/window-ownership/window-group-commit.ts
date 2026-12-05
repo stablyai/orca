@@ -49,6 +49,8 @@ export type CommitExtra = {
   readonly targetView?: () =>
     | { readonly windowKey: string; readonly view: WindowOwnershipView }
     | undefined
+  /** A window the commit gives tabs to: dead before or inside the write, nothing is written. */
+  readonly liveTarget?: string
 }
 
 export function noClaimChange(windows: readonly WindowClaims[]): WindowClaimMutationResult {
@@ -166,6 +168,7 @@ function commitGroups(
       reason,
       insideLayoutWrite: extra.insideLayoutWrite,
       forceHolderSync: [ws],
+      ...(extra.liveTarget ? { requiredLiveTargetWindowKey: extra.liveTarget } : {}),
       ...(extra.targetView ? { resolveTargetView: extra.targetView } : {})
     })
     if (result.ok) {
@@ -218,13 +221,16 @@ export async function runCommit(
   if (!apply) {
     return { ok: false, code: 'commit_failed' }
   }
-  let committed: Committed = { ok: false, code: 'commit_failed' }
-  let applied: LayoutCommandResult | undefined
+  // Re-validated after every wait: a target that died during quiesce gets nothing written.
+  if (extra.liveTarget && !ctx.ports.windows.isLive(extra.liveTarget)) {
+    return { ok: false, code: 'target_failed' }
+  }
+  let committed: Committed | undefined
   const reply = await apply(
     ws,
     command,
+    // Layout, claims and holders change together: a failed commit vetoes the write.
     (result, written) => {
-      applied = result
       committed = commitGroups(
         ctx,
         ws,
@@ -237,13 +243,28 @@ export async function runCommit(
           insideLayoutWrite: true
         }
       )
+      return committed.ok
     },
     extra.visibility
   )
   if (!reply.ok) {
-    return { ok: false, code: 'commit_failed', reply }
+    return { ok: false, code: committed?.ok === false ? committed.code : 'commit_failed', reply }
   }
-  return { ...committed, reply, ...(applied ? { result: applied } : {}) }
+  const result = reply.result
+  // A write that changed nothing publishes no frame, so the commit runs (and publishes) on its own.
+  committed ??= commitGroups(
+    ctx,
+    ws,
+    undefined,
+    (current) => mutate(current, result),
+    held,
+    reason,
+    {
+      ...extra,
+      insideLayoutWrite: false
+    }
+  )
+  return { ...committed, reply, result }
 }
 
 export function groupClaim(

@@ -14,6 +14,7 @@ import {
   quiesceTabs,
   runCommit,
   type GroupLayoutCommand,
+  type Committed,
   type GroupTransferContext
 } from './window-group-commit'
 
@@ -75,35 +76,59 @@ export async function executeSplitWorkspaceCommand(
   visibility: LayoutClientVisibility | undefined,
   crossesOwners: boolean
 ): Promise<LayoutApplyReply> {
-  const { state } = ctx
-  const anchorId = splitAnchorOf(command)
-  const holder = anchorId ? state.appliedGroups.get(ws)?.get(anchorId) : undefined
-  const anchor = holder
-    ? claimedGroupsOf(state, holder).find((claim) => claim.groupId === anchorId)
-    : undefined
+  const { state, ports } = ctx
   if (state.isTransferring(ws)) {
     return BUSY
   }
+  const anchorOf = () => {
+    const anchorId = splitAnchorOf(command)
+    const holder = anchorId ? state.appliedGroups.get(ws)?.get(anchorId) : undefined
+    return holder
+      ? claimedGroupsOf(state, holder).find((claim) => claim.groupId === anchorId)
+      : undefined
+  }
+  // The window the command gives tabs to; it must outlive the quiesce.
+  const destinationOf = (): string | undefined => {
+    const groupId = 'toGroupId' in command ? command.toGroupId : splitAnchorOf(command)
+    const holder = groupId ? state.appliedGroups.get(ws)?.get(groupId) : undefined
+    return holder ?? undefined
+  }
+  const destination = destinationOf()
   state.lockWorkspaces([ws])
   try {
     const moved = crossesOwners ? movedTabIdsOf(command) : []
     const held = await quiesceTabs(ctx, ws, moved, new Set())
-    const committed = await runCommit(
-      ctx,
-      ws,
-      command,
-      (windows, result) => {
-        const made = newGroupIdOf(command, result)
-        return anchor && made && made !== anchor.groupId
-          ? joinAnchorGroupClaim(windows, anchor, made)
-          : noClaimChange(windows)
-      },
-      held,
-      'claim',
-      visibility ? { visibility } : {}
-    )
-    finishHeld(ctx, held, held.transfers, committed.ok)
-    return committed.reply ?? { ok: false, code: 'invalid_params' }
+    let committed: Committed & { reply?: LayoutApplyReply } = { ok: false, code: 'commit_failed' }
+    try {
+      // Re-validated after quiesce: a destination that closed or changed hands meanwhile refuses.
+      if (destination === destinationOf() && (!destination || ports.windows.isLive(destination))) {
+        const anchor = anchorOf()
+        committed = await runCommit(
+          ctx,
+          ws,
+          command,
+          (windows, result) => {
+            const made = newGroupIdOf(command, result)
+            return anchor && made && made !== anchor.groupId
+              ? joinAnchorGroupClaim(windows, anchor, made)
+              : noClaimChange(windows)
+          },
+          held,
+          'claim',
+          {
+            ...(visibility ? { visibility } : {}),
+            ...(destination ? { liveTarget: destination } : {})
+          }
+        )
+      }
+    } finally {
+      finishHeld(ctx, held, held.transfers, committed.ok)
+    }
+    if (!committed.ok) {
+      // The sender redraws from main's next frame.
+      return committed.reply && !committed.reply.ok ? committed.reply : BUSY
+    }
+    return committed.reply ?? BUSY
   } finally {
     state.unlockWorkspaces([ws])
   }

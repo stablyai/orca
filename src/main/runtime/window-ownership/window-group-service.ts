@@ -26,7 +26,12 @@ import {
 import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
-import type { GroupLayoutCommand, GroupTransferContext } from './window-group-commit'
+import {
+  noClaimChange,
+  runCommit,
+  type GroupLayoutCommand,
+  type GroupTransferContext
+} from './window-group-commit'
 import {
   ownerOfTab,
   ownershipLevelsOf,
@@ -244,11 +249,31 @@ export class WindowGroupOwnership {
       )
       return
     }
+    // A layout read late (a restored host) can leave PTYs bound by workspace: hand them to their tab's window.
+    const stale = [...layouts.keys()].filter((ws) => this.hasStaleHolders(ws))
+    if (stale.length > 0) {
+      void this.deps.enqueueMutation(async () => {
+        for (const ws of stale) {
+          const held = { byPty: new Map<string, string>(), delivered: new Set<string>() }
+          await runCommit(this.ctx(), ws, null, noClaimChange, held, 'claim')
+        }
+      })
+    }
     const split = JSON.stringify(splitByWorkspaceOf(this.state, (ws) => this.read(ws)))
     if (split !== this.lastSplitBroadcast) {
       this.lastSplitBroadcast = split
       this.ports().windows.broadcastChanged(this.state.claimsSnapshot())
     }
+  }
+
+  private hasStaleHolders(ws: WorkspaceIdentity): boolean {
+    for (const ptyId of this.state.ptysByWorkspace.get(ws) ?? []) {
+      const holder = this.state.holderByPty.get(ptyId)
+      if (holder !== undefined && holder !== this.ownerOfPty(ptyId)) {
+        return true
+      }
+    }
+    return false
   }
 
   /** Split workspaces' layouts, skipping any mid-transfer (its steps briefly leave groups in between). */
