@@ -80,3 +80,41 @@ it('journals Codex throttles as provider unavailability and quota errors as usag
     'usageLimitReached'
   ])
 })
+
+it('journals a Codex model switch in its turn without exposing incomplete events', () => {
+  const rows: AgentJournalStatusItem[] = []
+  const translator = createCodexJournalTranslator({
+    sink: {
+      appendItem: (_identity, body) => {
+        if (body.kind === 'status' && body.providerFrame?.kind === 'notification:model/rerouted') {
+          rows.push(body)
+        }
+      },
+      appendTombstone: () => {},
+      publish: () => {}
+    }
+  })
+  for (const toModel of ['gpt-6.2-sol', '', 'gpt-6.2-astra']) {
+    translator.handle({
+      type: 'notification',
+      sessionId: 'session',
+      threadId: 'thread',
+      method: 'model/rerouted',
+      params: {
+        threadId: 'thread',
+        turnId: 'turn',
+        fromModel: 'gpt-6.2-astra',
+        toModel,
+        reason: 'highRiskCyberActivity'
+      }
+    })
+  }
+  translator.flush()
+
+  expect(rows).toEqual([
+    expect.objectContaining({
+      text: 'Codex switched models: GPT 6.2 Astra → GPT 6.2 Sol.',
+      tone: 'notice'
+    })
+  ])
+})
