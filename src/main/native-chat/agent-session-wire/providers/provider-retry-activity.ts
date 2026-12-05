@@ -129,8 +129,9 @@ export function mapProviderRetryTurnActivity(
       : undefined
   const now = input.observedAt ?? Date.now()
   const retryAt = delayMs !== undefined ? Math.round(now + delayMs) : undefined
-  const rawMessage = resolveRawMessage(trimmedString(input.rawMessage), status, error)
-  const kind = classifyRetryKind(status, error, rawMessage)
+  const normalizedRawMessage = trimmedString(input.rawMessage)
+  const rawMessage = resolveRawMessage(normalizedRawMessage, status, error)
+  const kind = classifyRetryKind(status, error, normalizedRawMessage ?? rawMessage)
   const retry: AgentSessionTurnRetryActivity = {
     kind,
     ...(attempt !== undefined ? { attempt } : {}),
