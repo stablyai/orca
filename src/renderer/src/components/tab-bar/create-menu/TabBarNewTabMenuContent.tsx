@@ -134,6 +134,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
   })
   const {
     agentMenu,
+    rawAgentMenu,
     agentPickerInventory,
     selectPickerAgent,
     launchAgentRow,
@@ -155,7 +156,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onOpenFileTab
   }
 
-  const botOffers = bot ? botHomeOffers(bot, agentMenu, sharedBot) : null
+  const botOffers = bot ? botHomeOffers(bot, rawAgentMenu, sharedBot) : null
   const workspaceTabs = botOffers?.workspaceTabs ?? 'all'
 
   return (
