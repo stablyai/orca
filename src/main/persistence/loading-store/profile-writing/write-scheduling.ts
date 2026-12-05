@@ -1,4 +1,5 @@
 import type { StoreRuntimeState } from '../store-runtime-state'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { PrimaryStateWriteOperations } from './primary-state-writes'
 import { enqueueWrite } from './primary-state-writes'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -10,6 +11,7 @@ import {
 } from '../workspace-sessions/workspace-session-write-listeners'
 import {
   ptyBindingGenerationOf,
+  ptyBindingGenerationsForHost,
   ptyBindingGenerationVersion
 } from '../terminal-bindings/pty-binding-generations'
 import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
@@ -133,15 +135,21 @@ export class WriteSchedulingOperations {
     }
   }
 
-  getPtyBindingGeneration(hostId: ExecutionHostId, leafId: string): number | undefined {
+  getPtyBindingGeneration(hostId: WorkspaceSessionPartitionId, leafId: string): number | undefined {
     return ptyBindingGenerationOf(this[writeSchedulingOperationsContext].runtime, hostId, leafId)
+  }
+
+  getPtyBindingGenerations(
+    hostId: WorkspaceSessionPartitionId
+  ): ReadonlyMap<string, number> | undefined {
+    return ptyBindingGenerationsForHost(this[writeSchedulingOperationsContext].runtime, hostId)
   }
 
   getPtyBindingGenerationVersion(): number {
     return ptyBindingGenerationVersion(this[writeSchedulingOperationsContext].runtime)
   }
 
-  getHeldLayouts(hostId: ExecutionHostId): PartitionHeldLayout | undefined {
+  getHeldLayouts(hostId: WorkspaceSessionPartitionId): PartitionHeldLayout | undefined {
     return this[writeSchedulingOperationsContext].runtime.heldLayouts.get(hostId)
   }
 
@@ -181,7 +189,7 @@ export class WriteSchedulingOperations {
 export function scheduleSave(
   owner: WriteSchedulingOperations,
   domains: ProfileSaveDomains,
-  writtenHostId?: ExecutionHostId,
+  writtenHostId?: WorkspaceSessionPartitionId,
   written?: WrittenWorkspaceScope,
   options?: StateWriteOptions
 ): void {
@@ -196,7 +204,7 @@ export function scheduleFullProfileSave(owner: WriteSchedulingOperations): void 
 function scheduleDomainSave(
   owner: WriteSchedulingOperations,
   dirtyDomains: readonly string[] | undefined,
-  writtenHostId?: ExecutionHostId,
+  writtenHostId?: WorkspaceSessionPartitionId,
   written?: WrittenWorkspaceScope,
   options?: StateWriteOptions
 ): void {

@@ -7,7 +7,7 @@ import {
   openProjectWindowCreateComposer
 } from '@/lib/workspace/creation/project-window-create-target'
 import { useAppStore } from '@/store'
-import { isRepoHidden } from '../../../../../../shared/project/catalog/hidden-projects'
+import { everyUserProjectHidden } from '../../../../../../shared/project/catalog/hidden-projects'
 import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
 
 export function SidebarWorktreeListEmptyState({
@@ -28,7 +28,7 @@ export function SidebarWorktreeListEmptyState({
     [projectScope, repos]
   )
   const everyProjectHidden = useMemo(
-    () => !projectScope && repos.length > 0 && repos.every(isRepoHidden),
+    () => !projectScope && everyUserProjectHidden(repos),
     [projectScope, repos]
   )
   if (projectWindowScope?.kind === 'pending') {

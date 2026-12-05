@@ -7,6 +7,7 @@ import { botHomeWorktreeId, hostBotsKey } from '../../bots/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { pairedNewBotComputers, type NewBotComputer } from '../../bots/new-bot-computers'
 import type { KeptComputerBots } from '../../bots/kept-computer-bots'
+import type { HomeBotOwnWork } from './home-bot-own-work-query'
 import {
   bestHomeRoutes,
   foldComputerRead,
@@ -56,6 +57,8 @@ export type HomeBotRowsInput = {
   /** Paired computers that answer nothing until something changes, as their Home rows say. */
   unreachableHosts: ReadonlySet<string>
   botsByHost: Readonly<Record<string, HomeComputerBots | undefined>>
+  /** Each paired computer's own agents' chats and other people's work; absent unread. */
+  ownWorkByHost?: Readonly<Record<string, HomeBotOwnWork>>
   /** Paired computers whose read came after their latest connect. */
   freshHosts: ReadonlySet<string>
   /** Each paired computer's last answers, from this launch or the device. */
@@ -130,18 +133,12 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       const folded = foldComputerRead(host.id, last, read)
       // Until the device copy is in, a failed answer may yet have a kept one: show only good ones, and wait.
       all.push(...(hydrated ? folded.entries : folded.entries.filter(succeeded)))
-      for (const [key, groups] of Object.entries(folded.groupsByKey)) {
-        groupsOf.set(key, groups)
-      }
-      for (const [key, groups] of Object.entries(read.groupsByKey)) {
-        freshGroupsOf.set(key, groups)
-      }
+      Object.entries(folded.groupsByKey).forEach(([key, groups]) => groupsOf.set(key, groups))
+      Object.entries(read.groupsByKey).forEach(([key, groups]) => freshGroupsOf.set(key, groups))
       awaiting ||= !hydrated
     } else if (last) {
       all.push(...keptComputerEntries(last, offline ? 'offline' : 'pending'))
-      for (const [key, groups] of Object.entries(last.groupsByKey)) {
-        groupsOf.set(key, groups)
-      }
+      Object.entries(last.groupsByKey).forEach(([key, groups]) => groupsOf.set(key, groups))
     }
     // No answer of its own to show (none yet, a failed first read, an empty kept copy): Runs on still
     // lists the computer, Offline while it is down and Checking… while it may answer.
@@ -258,6 +255,8 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       const homes = homesOf(pairedHostId)
       const workersOf = own ? workersByHome(input.worktreeInfo[pairedHostId]) : null
       const access = input.botsByHost[pairedHostId]?.accessRequests[entry.key] ?? []
+      // Only the paired computer's own agents answered its own-work read.
+      const ownWork = own ? input.ownWorkByHost?.[pairedHostId] : undefined
       for (const bot of answer.bots) {
         const home = botHomeWorktreeId(bot)
         rows.push(
@@ -267,7 +266,13 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
             bot,
             homes.get(home) ?? NO_AGENTS,
             input.now,
-            { workers: workersOf?.(home), access },
+            {
+              workers: workersOf?.(home, ownWork?.othersWork?.[bot.id]),
+              access,
+              ...(ownWork
+                ? { own: { chats: ownWork.chats[bot.id], others: ownWork.othersWork?.[bot.id] } }
+                : {})
+            },
             input.t
           )
         )

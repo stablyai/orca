@@ -1,6 +1,11 @@
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { AppState } from '../../../store/types'
+import {
+  ownWorkspaceEntries,
+  ownWorkspaceValues,
+  viewedWorkspaceEntries
+} from '@/lib/workspace/ownership/own-workspace-entries'
 
 /** Refuse desktop-runtime browser commands where a paired server owns or may own the workspace; its page registry is authoritative. */
 export function isBrowserWorkspaceOwnedByPairedServer(
@@ -55,7 +60,7 @@ export function isDesktopRenderedBrowserTab(
   state: Pick<AppState, 'browserTabsByWorktree' | 'browserPagesByWorkspace'>,
   tabOrPageId: string
 ): boolean {
-  for (const tabs of Object.values(state.browserTabsByWorktree)) {
+  for (const tabs of ownWorkspaceValues(state.browserTabsByWorktree)) {
     for (const tab of tabs) {
       const pages = state.browserPagesByWorkspace[tab.id] ?? []
       if (tab.id === tabOrPageId || pages.some((page) => page.id === tabOrPageId)) {
@@ -70,7 +75,7 @@ export function findBrowserTabWorktreeId(
   state: Pick<AppState, 'browserTabsByWorktree' | 'browserPagesByWorkspace'>,
   tabOrPageId: string
 ): string | null {
-  for (const [worktreeId, tabs] of Object.entries(state.browserTabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.browserTabsByWorktree)) {
     for (const tab of tabs) {
       if (
         tab.id === tabOrPageId ||
@@ -81,4 +86,18 @@ export function findBrowserTabWorktreeId(
     }
   }
   return null
+}
+
+/** Whether a teammate's viewed workspace holds this tab or page: theirs, so no request here acts on it. */
+export function isViewedWorkspaceBrowserTab(
+  state: Pick<AppState, 'browserTabsByWorktree' | 'browserPagesByWorkspace'>,
+  tabOrPageId: string
+): boolean {
+  return viewedWorkspaceEntries(state.browserTabsByWorktree).some(([, tabs]) =>
+    tabs.some(
+      (tab) =>
+        tab.id === tabOrPageId ||
+        (state.browserPagesByWorkspace[tab.id] ?? []).some((page) => page.id === tabOrPageId)
+    )
+  )
 }

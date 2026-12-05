@@ -6,7 +6,8 @@ import type { AppState } from '../../types'
 export type FloatingWorkspacePanelVisibilityState = Pick<
   AppState,
   'settings' | 'floatingWorkspacePanelOpen'
->
+> &
+  Partial<Pick<AppState, 'floatingWorkspaceEnabledForWindow'>>
 
 type FloatingVisibleTabCountState = Pick<
   AppState,
@@ -33,9 +34,21 @@ export function selectFloatingWorkspacePanelVisible(
   state: FloatingWorkspacePanelVisibilityState
 ): boolean {
   return (
-    state.settings?.floatingTerminalEnabled === true &&
+    selectFloatingWorkspaceEnabled(state) &&
     state.floatingWorkspacePanelOpen &&
     isFloatingTerminalOwnedByThisWindow()
+  )
+}
+
+export function selectFloatingWorkspaceEnabled(
+  state: Pick<
+    FloatingWorkspacePanelVisibilityState,
+    'settings' | 'floatingWorkspaceEnabledForWindow'
+  >
+): boolean {
+  return (
+    state.settings?.floatingTerminalEnabled === true ||
+    state.floatingWorkspaceEnabledForWindow === true
   )
 }
 

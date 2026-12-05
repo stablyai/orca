@@ -157,7 +157,7 @@ export function formatGmailRead(view: GmailReadView, ref: string): string {
   })
   return [
     `${view.ref} in ${view.account}, times in ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
-    untrustedContent('subject', view.subject.slice(0, 1_000) || '(no subject)'),
+    untrustedContent('subject', sliceAtCodeUnitLimit(view.subject, 1_000) || '(no subject)'),
     ...messages,
     ...(view.nextOffset !== undefined
       ? [`More: orca gmail read ${ref} --offset ${view.nextOffset}${accountFlag(view.account)}`]

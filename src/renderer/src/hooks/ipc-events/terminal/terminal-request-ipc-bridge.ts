@@ -86,16 +86,13 @@ export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
                   : {})
               }
             : undefined
-        const createOptions =
-          tabOptions || pendingStartup || (ORCA_LAYOUT_OWNER_IS_MAIN && data.afterTabId)
-            ? {
-                ...tabOptions,
-                ...(pendingStartup ? { pendingStartup } : {}),
-                ...(ORCA_LAYOUT_OWNER_IS_MAIN && data.afterTabId
-                  ? { afterTabId: data.afterTabId }
-                  : {})
-              }
-            : undefined
+        const createOptions = {
+          ...tabOptions,
+          ...(pendingStartup ? { pendingStartup } : {}),
+          ...(ORCA_LAYOUT_OWNER_IS_MAIN && data.afterTabId ? { afterTabId: data.afterTabId } : {}),
+          // IPC request callers synchronously apply title, reveal, or background mount right after createTab.
+          drawLocally: true
+        }
         const tab = store.createTab(
           worktreeId,
           data.targetGroupId,

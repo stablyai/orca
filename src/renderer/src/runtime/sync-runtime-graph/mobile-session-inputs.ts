@@ -31,6 +31,7 @@ import {
   getRuntimeLeafIdsForTerminal,
   resolveMobileTabWideAgentHintLeafId
 } from './mobile-session-surfaces'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
 export function getOpenFileIndexes(openFiles: AppState['openFiles']): OpenFileIndexes {
@@ -61,6 +62,8 @@ export function getOpenFileIndexes(openFiles: AppState['openFiles']): OpenFileIn
 }
 
 type PlacementOpenFileIndexes = OpenFileIndexes & { crossPlacedWorkspaces: ReadonlySet<string> }
+const EMPTY_CROSS_PLACED_WORKSPACES: ReadonlySet<string> = new Set<string>()
+const emptyPlacementFileIndexes = new WeakMap<OpenFileIndexes, PlacementOpenFileIndexes>()
 const placementFileIndexes = new WeakMap<
   AppState['unifiedTabsByWorktree'],
   WeakMap<OpenFileIndexes, { revision: number; projection: PlacementOpenFileIndexes }>
@@ -71,6 +74,14 @@ export function excludeCrossPlacedEditorFiles(
   indexes: OpenFileIndexes,
   tabs: AppState['unifiedTabsByWorktree']
 ): PlacementOpenFileIndexes {
+  if (ORCA_LAYOUT_OWNER_IS_MAIN && indexes.byWorktreeAndId.size === 0) {
+    let empty = emptyPlacementFileIndexes.get(indexes)
+    if (!empty) {
+      empty = { ...indexes, crossPlacedWorkspaces: EMPTY_CROSS_PLACED_WORKSPACES }
+      emptyPlacementFileIndexes.set(indexes, empty)
+    }
+    return empty
+  }
   let byFiles = placementFileIndexes.get(tabs)
   const cached = byFiles?.get(indexes)
   const revision = pendingTabRevision()

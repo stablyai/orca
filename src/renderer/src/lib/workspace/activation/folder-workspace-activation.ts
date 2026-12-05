@@ -19,6 +19,7 @@ import {
 } from './worktree-activation-surface-selection'
 import { gateAndReseedEmptyWorkspace } from './worktree-activation-gated-empty-reseed'
 import { markVisited, readPreviousActive, recordShownTabFocus } from './worktree-activation-visit'
+import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type {
   FolderWorkspaceActivationOptions,
@@ -34,6 +35,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   folderWorkspaceId: string,
   opts?: FolderWorkspaceActivationOptions
 ): WorkspaceActivationOutcome {
+  signalWorkspaceActivation()
   const state = useAppStore.getState()
   const folderWorkspaceOwner = findFolderWorkspaceOwner(
     state,

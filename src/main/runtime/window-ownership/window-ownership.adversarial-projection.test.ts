@@ -138,13 +138,14 @@ describe('REVIEW-55819 adversarial: per-window gapless sequence (D7)', () => {
       ['pty-1', 'one'],
       ['pty-2', 'two']
     ])
+    const store = {
+      getWorkspaceSession: () => session,
+      getWorkspaceSessionHostIds: () => [HOST],
+      onWorkspaceSessionWritten: () => () => {},
+      onWorkspaceSessionOperationEnded: () => () => {}
+    }
     const stream = new WorkspaceLayoutStream({
-      store: () => ({
-        getWorkspaceSession: () => session,
-        getWorkspaceSessionHostIds: () => [HOST],
-        onWorkspaceSessionWritten: () => () => {},
-        onWorkspaceSessionOperationEnded: () => () => {}
-      }),
+      store: () => store,
       homeHostId: () => HOST,
       liveTitle: (ptyId) => titles.get(ptyId) ?? null
     })
@@ -152,8 +153,10 @@ describe('REVIEW-55819 adversarial: per-window gapless sequence (D7)', () => {
       const events: WorkspaceLayoutStreamEvent[] = []
       const sub = stream.subscribeForWindow({
         windowKey,
-        ownsWorkspaceKey: (k) =>
-          (owners.get(workspaceIdentityOf(HOST, k)) ?? MAIN_WINDOW_KEY) === windowKey,
+        shareOf: (k) =>
+          (owners.get(workspaceIdentityOf(HOST, k)) ?? MAIN_WINDOW_KEY) === windowKey
+            ? { kind: 'all' }
+            : { kind: 'none' },
         onEvent: (event) => events.push(event)
       })
       return { events, sub }

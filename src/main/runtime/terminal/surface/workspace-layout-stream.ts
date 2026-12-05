@@ -3,8 +3,8 @@
 
 import { randomUUID } from 'node:crypto'
 import { afterRequestWrites } from '../../../persistence/request-write-scope'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -22,7 +22,7 @@ import {
   notifyLayoutStreamState,
   workspaceLayoutPartitionReadObserver
 } from './workspace-layout-frame-observer'
-import { addDirtyPartition, watchWorkspaceLayoutStore } from './projected-layout-partition'
+import { addDirtyPartition, watchWorkspaceLayoutStore } from './workspace-layout-stream-hydration'
 import {
   WorkspaceLayoutProjection,
   type DirtyPartitions,
@@ -38,7 +38,7 @@ import {
 export type { WindowLayoutSubscriptionOptions } from './window-layout-subscription-pool'
 
 /** Partitions written by an operation or task; null when unscoped. */
-export type LayoutOperationCommit = { hostIds: readonly ExecutionHostId[] | null }
+export type LayoutOperationCommit = { hostIds: readonly WorkspaceSessionPartitionId[] | null }
 
 export type WorkspaceLayoutReads = Pick<
   WorkspaceLayoutStream,
@@ -77,7 +77,7 @@ export class WorkspaceLayoutStream {
   constructor(
     private readonly deps: PaneStartStatuses.PaneFactSources & {
       store: () => StreamStore | null
-      homeHostId: (key: string) => ExecutionHostId | null
+      homeHostId: (key: string) => WorkspaceSessionPartitionId | null
       liveTitle: (ptyId: string) => string | null
       routeListingToken?: () => unknown
     }
@@ -142,7 +142,7 @@ export class WorkspaceLayoutStream {
   }
 
   /** Shared read-only partition while subscribed, otherwise loaded per call; tests freeze it. Null without a Store. */
-  readPartition(hostId: ExecutionHostId): LoadedWorkspaceLayoutRead | null {
+  readPartition(hostId: WorkspaceSessionPartitionId): LoadedWorkspaceLayoutRead | null {
     const loaded = this.projection.loaded(hostId, this.stopWatching !== null)
     if (loaded) {
       workspaceLayoutPartitionReadObserver()?.(loaded)
@@ -225,7 +225,7 @@ export class WorkspaceLayoutStream {
   }
 
   private markDirty(
-    hostId: ExecutionHostId | null,
+    hostId: WorkspaceSessionPartitionId | null,
     workspaces?: ReadonlySet<string>,
     refs?: ReadonlySet<string>
   ): void {
@@ -260,7 +260,7 @@ export class WorkspaceLayoutStream {
           throw error
         }
         // A partial cache update requires reprojection of every partition on the next write.
-        this.projection.forgetPartitions()
+        this.projection.forgetPartitions(true)
         this.recheckAll = true
         this.logFailure('projection', error)
       }

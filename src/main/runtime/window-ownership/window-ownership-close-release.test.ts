@@ -427,7 +427,7 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
     const mainEvents: WorkspaceLayoutStreamEvent[] = []
     const mainSub = stream.subscribeForWindow({
       windowKey: MAIN_WINDOW_KEY,
-      ownsWorkspaceKey: () => ownerWindowKey === MAIN_WINDOW_KEY,
+      shareOf: () => (ownerWindowKey === MAIN_WINDOW_KEY ? { kind: 'all' } : { kind: 'none' }),
       onEvent: (event) => mainEvents.push(event)
     })
     expect(mainSub.snapshot).toEqual([])

@@ -1,4 +1,5 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { resolvePtyExecutionHost } from '../provider/registry'
 import {
@@ -12,6 +13,7 @@ import { makeDroppedOutputPayload } from './pending'
 import { getRendererInFlightCharsForPty } from './accounting'
 import { clearFlushTimerIfIdle } from './flush'
 import type { PtyIpcSession } from '../session'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function rememberSyntheticKillExit(
   session: PtyIpcSession,
@@ -183,7 +185,11 @@ export function sendPtyExitToRenderer(
   session: PtyIpcSession,
   payload: { id: string; code: number; incarnationId?: string }
 ): void {
+  session.announcedSpawnedIncarnationByPty.delete(payload.id)
   session.options?.onPtyExit?.(payload.id, allocatePtyLifecycleSequence())
+  if (!windowHearsPty(payload.id)) {
+    return
+  }
   const release = preparePtyExitForRenderer(session, payload)
   if (!release) {
     return
@@ -198,8 +204,8 @@ export function sendPtyExitToRenderer(
 export function sendPtySpawnedToRenderer(session: PtyIpcSession, id: string): void {
   // Debug-build guard for missed bindPty call sites (§5.6).
   if (
-    !getAppEnvironment().isPackaged() &&
     session.runtime?.windowOwnership &&
+    !getAppEnvironment().isPackaged() &&
     !session.runtime.windowOwnership.hasPtyBinding(id)
   ) {
     const knownWorktree = session.runtime.getKnownWorktreeIdForPty?.(id)
@@ -210,11 +216,51 @@ export function sendPtySpawnedToRenderer(session: PtyIpcSession, id: string): vo
     }
   }
   const slot = session.ptyWindowHolders.resolveLiveSlot(id)
-  if (slot) {
+  if (slot && windowHearsPty(id)) {
+    const incarnationId = ptyIncarnationById.get(id)
     slot.webContents.send('pty:spawned', {
       id,
-      incarnationId: ptyIncarnationById.get(id),
+      incarnationId,
       hostId: resolvePtyExecutionHost(id)
     })
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && incarnationId !== undefined) {
+      session.announcedSpawnedIncarnationByPty.set(id, {
+        webContents: slot.webContents,
+        lifecycleResetCount: session.rendererLifecycleResetCount,
+        incarnationId
+      })
+    }
   }
+}
+
+function hasAnnouncedPtySpawnToRenderer(
+  session: PtyIpcSession,
+  id: string,
+  incarnationId?: string
+): boolean {
+  const slot = session.ptyWindowHolders.resolveLiveSlot(id)
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !slot) {
+    return false
+  }
+  const effectiveIncarnationId = incarnationId ?? ptyIncarnationById.get(id)
+  if (effectiveIncarnationId === undefined) {
+    return false
+  }
+  const announced = session.announcedSpawnedIncarnationByPty.get(id)
+  return (
+    announced !== undefined &&
+    announced.webContents === slot.webContents &&
+    announced.lifecycleResetCount === session.rendererLifecycleResetCount &&
+    announced.incarnationId === effectiveIncarnationId
+  )
+}
+
+export function sendAdoptedPtySpawnedToRenderer(
+  session: PtyIpcSession,
+  result: { id: string; incarnationId?: string }
+): void {
+  if (hasAnnouncedPtySpawnToRenderer(session, result.id, result.incarnationId)) {
+    return
+  }
+  session.sendPtySpawnedToRenderer(result.id)
 }

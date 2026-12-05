@@ -267,11 +267,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   }
 
   /** Read-only layout stream; layout.subscribe is not advertised yet. */
-  subscribeWorkspaceLayouts(
-    listener: Parameters<WorkspaceLayouts.WorkspaceLayoutStream['subscribe']>[0]
-  ): ReturnType<WorkspaceLayouts.WorkspaceLayoutStream['subscribe']> {
-    return this.getOwnershipLayoutStream().subscribe(listener)
-  }
+  subscribeWorkspaceLayouts: WorkspaceLayouts.WorkspaceLayoutStream['subscribe'] = (listener) =>
+    this.getOwnershipLayoutStream().subscribe(listener)
 
   /** Per-window filtered layout subscription with its own gapless sequence (D7). */
   subscribeWorkspaceLayoutsForWindow(
@@ -281,8 +278,10 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   ): ReturnType<WorkspaceLayouts.WorkspaceLayoutStream['subscribeForWindow']> {
     return this.getOwnershipLayoutStream().subscribeForWindow({
       windowKey,
-      ownsWorkspaceKey: (key) =>
-        this.windowOwnership.ownerOf(this.resolveWorkspaceIdentity(key)) === windowKey,
+      shareOf: (key) =>
+        this.windowOwnership.ownerOf(this.resolveWorkspaceIdentity(key)) === windowKey
+          ? { kind: 'all' }
+          : { kind: 'none' },
       wanted,
       onEvent: listener
     })

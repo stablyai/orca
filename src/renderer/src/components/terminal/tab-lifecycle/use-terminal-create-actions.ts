@@ -18,6 +18,7 @@ import { translate } from '@/i18n/i18n'
 import { getActiveWorktreeRuntimeEnvironmentId } from '../workbench/terminal-workspace-model'
 import type { TerminalColdActivationController } from '../workspace-mounting/terminal-cold-activation'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function useTerminalCreateActions(controller: TerminalColdActivationController) {
   const {
@@ -57,6 +58,14 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
       }
       const tabId = createBrowserUuid()
       createTab(activeWorktreeId, undefined, shellOverride, { id: tabId })
+      if (
+        ORCA_LAYOUT_OWNER_IS_MAIN &&
+        !(useAppStore.getState().tabsByWorktree[activeWorktreeId] ?? []).some(
+          (tab) => tab.id === tabId
+        )
+      ) {
+        return
+      }
       setActiveTabType('terminal', activeWorktreeId)
       persistAgentLaunchTabOrder(activeWorktreeId, tabId)
       focusTerminalTabSurface(tabId)

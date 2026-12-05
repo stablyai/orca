@@ -34,7 +34,7 @@ import {
   readMobileSessionWorkspaceSources
 } from './mobile-session-dirty-workspaces'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { mainListsWorkspaceTerminals } from './main-owned-terminal-list'
+import { resolveNonMainMobileWorkspaces } from './main-listed-mobile-workspaces'
 import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -44,26 +44,33 @@ export function buildMobileSessionTabSnapshots(
   systemPrefersDark = getSystemPrefersDark(),
   ambiguousTerminalTabIds: ReadonlySet<string> = collectAmbiguousTerminalTabIds(
     state.tabsByWorktree
-  )
+  ),
+  precomputedPublicationInputs?: ReturnType<typeof mobileSessionPublicationInputs>
 ): RuntimeMobileSessionTabsSnapshot[] {
-  const publicationInputs = mobileSessionPublicationInputs(state, systemPrefersDark)
+  const publicationInputs =
+    precomputedPublicationInputs ?? mobileSessionPublicationInputs(state, systemPrefersDark)
   const { browserTabsByWorktree } = publicationInputs
   const { openFileIndexes } = publicationInputs
-  const liveFolderWorkspaceIds = getLiveFolderWorkspaceIds(state)
-  const worktreeIds = getMobileSessionWorktreeIds(state, browserTabsByWorktree)
-  const snapshots: RuntimeMobileSessionTabsSnapshot[] = []
   const sources = { state, publication: publicationInputs, ambiguousTerminalTabIds }
+  let worktreeIds: ReadonlySet<string>
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    worktreeIds = resolveNonMainMobileWorkspaces(state, browserTabsByWorktree)
+    if (worktreeIds.size === 0) {
+      graphState.mobileSessionSnapshotCacheByWorktree.clear()
+      graphState.mobileSessionPublicationSources = sources
+      return []
+    }
+  } else {
+    worktreeIds = getMobileSessionWorktreeIds(state, browserTabsByWorktree)
+  }
+  const liveFolderWorkspaceIds = getLiveFolderWorkspaceIds(state)
+  const snapshots: RuntimeMobileSessionTabsSnapshot[] = []
   const dirtyWorkspaces = collectDirtyMobileSessionWorkspaces(
     graphState.mobileSessionPublicationSources,
     sources
   )
 
   for (const worktreeId of worktreeIds) {
-    // Switch point: main writes the rows of the workspaces it owns; this window reports its view.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && mainListsWorkspaceTerminals(state, worktreeId)) {
-      graphState.mobileSessionSnapshotCacheByWorktree.delete(worktreeId)
-      continue
-    }
     const workspaceScope = parseWorkspaceKey(worktreeId)
     if (
       workspaceScope?.type === 'folder' &&

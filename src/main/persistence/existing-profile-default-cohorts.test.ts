@@ -71,6 +71,19 @@ describe('existing-profile default cohorts', () => {
     expect(afterOptIn.getSettings().showMobileButton).toBe(true)
   })
 
+  it('keeps first-session Recent sort, Option as Alt and card choices of a new profile across restart', async () => {
+    const store = createStore()
+    store.updateUI({ sortBy: 'recent', worktreeCardProperties: ['status', 'unread'] })
+    store.updateSettings({ terminalMacOptionAsAlt: 'true' })
+    await store.flushAsync()
+    await closeTestStores()
+
+    const reopened = createStore()
+    expect(reopened.getUI().sortBy).toBe('recent')
+    expect(reopened.getUI().worktreeCardProperties).toEqual(['status', 'unread'])
+    expect(reopened.getSettings().terminalMacOptionAsAlt).toBe('true')
+  })
+
   it('defaults Activity Center off and keeps it coupled to App rail on settings updates', () => {
     const store = createStore()
     expect(store.getSettings().experimentalActivityCenter).toBe(false)
@@ -396,6 +409,24 @@ describe('existing-profile default cohorts', () => {
   })
 
   it.each([
+    ['missing', () => {}],
+    [
+      'revision-zero',
+      () => {
+        const { databaseFile, profileId } = offlineLocation()
+        openProfileStateDatabase(databaseFile, profileId).db.close()
+      }
+    ]
+  ])(
+    'keeps the default Recent sort of a %s profile first written by an offline hooks change',
+    (_name, prepareProfile) => {
+      prepareProfile()
+      updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+      expect(createStore().getUI().sortBy).toBe('recent')
+    }
+  )
+
+  it.each([
     ['Classic', false, true, false],
     ['New', true, false, true]
   ])(
@@ -465,8 +496,7 @@ describe('existing-profile default cohorts', () => {
         settingsPath: location.databaseFile,
         settings: {
           agentCmdOverrides: { claude: 'my-claude' },
-          disabledTuiAgents: ['gemini'],
-          agentHookConsent: {}
+          disabledTuiAgents: ['gemini']
         }
       })
 

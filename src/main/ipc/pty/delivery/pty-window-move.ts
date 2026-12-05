@@ -1,4 +1,5 @@
 import type { PtyIpcSession, PtyRendererDelivery } from '../session'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 import { tryGetProviderForPty } from '../provider/registry'
 import { clearDeliveryResyncProbeForSlot } from './accounting'
 import {
@@ -52,7 +53,7 @@ export function detachPtyFromSlot(
         tryGetProviderForPty(id)?.acknowledgeDataEvent(id, releasedInFlight)
       }
     }
-    if (isPtyWindowSlotLive(previousSlot)) {
+    if (isPtyWindowSlotLive(previousSlot) && windowHearsPty(id)) {
       try {
         previousSlot.webContents.send('pty:detached', { id })
       } catch {
