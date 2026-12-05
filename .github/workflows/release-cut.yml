@@ -1746,8 +1746,8 @@ jobs:
           if (-not ($list | Where-Object { $_ -like '*conpty_console_list.node' })) {
             throw 'node-pty conpty_console_list.node was not staged; this is the file from issue #7785.'
           }
-          if (-not ($list | Where-Object { $_ -like '*orca-terminal-host.exe' })) {
-            throw 'orca-terminal-host.exe was not staged for signing; unpacked layout changed?'
+          if (-not ($list -contains 'resources\bin\orca-terminal-host.exe')) {
+            throw 'resources\bin\orca-terminal-host.exe was not staged for signing; unpacked layout changed?'
           }
 
           Set-Content -Path 'inner-signing-list.txt' -Value ($list -join "`n")

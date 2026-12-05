@@ -155,7 +155,14 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion, s
     }
   }
   requireContent(join(targetDir, ORCAD_SERVER_TARGET_FILENAME), target, `${target} server target`)
-  if (!standalone) {
+  if (standalone) {
+    const orcadExe = targetPlatform === 'win32' ? 'orcad.exe' : 'orcad'
+    requireContent(
+      join(targetDir, '.build-hash'),
+      requireSha256(files[orcadExe], `${target} ${orcadExe} checksum`).slice(0, 16),
+      `${target} .build-hash`
+    )
+  } else {
     requireContent(
       join(targetDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME),
       pinnedNodeRuntimeAsset(target).executableSha256,
@@ -301,11 +308,18 @@ function verifyPackagedOrcadTemplate(resourcesDir, targets = ORCAD_TEMPLATE_TARG
           `[verify-packaged-orcad-template] invalid targetAliases entry ${alias} -> ${String(canonical)}`
         )
       }
-      if (alias === 'linux-x64-glibc217' && process.platform === 'linux') {
-        verifyLinuxGlibcFloor(join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, canonical), {
-          targetArch: 'x64',
-          glibcFloor: COMPAT_SLOT_GLIBC_FLOOR
-        })
+      if (alias === 'linux-x64-glibc217') {
+        if (canonical !== 'linux-x64-glibc') {
+          throw new Error(
+            `[verify-packaged-orcad-template] linux-x64-glibc217 must alias linux-x64-glibc, got ${canonical}`
+          )
+        }
+        if (process.platform === 'linux') {
+          verifyLinuxGlibcFloor(join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, canonical), {
+            targetArch: 'x64',
+            glibcFloor: COMPAT_SLOT_GLIBC_FLOOR
+          })
+        }
       }
     }
   }

@@ -205,7 +205,7 @@ export function resolveBundledConptyDllPath(binaryPath: string): Promise<string 
     } catch {}
     for (const candidate of candidates) {
       try {
-        await access(candidate)
+        await Promise.all([access(candidate), access(join(dirname(candidate), 'OpenConsole.exe'))])
         return candidate
       } catch {}
     }
@@ -213,6 +213,27 @@ export function resolveBundledConptyDllPath(binaryPath: string): Promise<string 
   })()
   conptyDllCache.set(binaryPath, pending)
   return pending
+}
+
+export function parseHostEventMessage(
+  message: Record<string, unknown>
+): { ptyId: number; event: BufferedPtyEvent } | null {
+  if (typeof message.event !== 'string' || typeof message.ptyId !== 'number') {
+    return null
+  }
+  if (message.event === 'exit') {
+    const exitCode = typeof message.exitCode === 'number' ? message.exitCode : 1
+    const signal = typeof message.signal === 'number' ? message.signal : undefined
+    return {
+      ptyId: message.ptyId,
+      event: { type: 'exit', exitCode, ...(signal !== undefined ? { signal } : {}) }
+    }
+  }
+  if (message.event === 'inputClosed') {
+    const reason = typeof message.reason === 'string' ? message.reason : 'input_closed'
+    return { ptyId: message.ptyId, event: { type: 'inputClosed', reason } }
+  }
+  return null
 }
 
 export function encodeFencedWriteCommandFrame(

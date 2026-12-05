@@ -287,23 +287,47 @@ async function main() {
     }
   }
   let targetAliases
-  if (isStandaloneBunMode && Object.hasOwn(targets, 'linux-x64-glibc')) {
-    // Only alias linux-x64-glibc217 -> linux-x64-glibc when every ELF in linux-x64-glibc passes the glibc 2.17 floor.
-    const linuxX64Dir = join(outputDir, ORCAD_TEMPLATE_TARGETS_DIR, 'linux-x64-glibc')
-    let meetsGlibc217 = false
-    try {
-      glibcVerification.verifyLinuxGlibcFloor(linuxX64Dir, {
-        targetArch: 'x64',
-        glibcFloor: glibcVerification.COMPAT_SLOT_GLIBC_FLOOR
-      })
-      meetsGlibc217 = true
-    } catch (error) {
-      process.stdout.write(
-        `[build-orcad-template] omitting linux-x64-glibc217 alias (base slot requires newer glibc): ${error instanceof Error ? error.message : String(error)}\n`
-      )
+  if (isStandaloneBunMode) {
+    if (process.platform === 'linux') {
+      for (const target of Object.keys(targets)) {
+        if (target.startsWith('linux-') && target.endsWith('-glibc')) {
+          const [, arch] = target.split('-')
+          glibcVerification.verifyLinuxGlibcFloor(
+            join(outputDir, ORCAD_TEMPLATE_TARGETS_DIR, target),
+            {
+              targetArch: arch,
+              glibcFloor: glibcVerification.SERVER_SLOT_GLIBC_FLOOR
+            }
+          )
+        }
+      }
     }
-    if (meetsGlibc217) {
-      targetAliases = { 'linux-x64-glibc217': 'linux-x64-glibc' }
+    if (Object.hasOwn(targets, 'linux-x64-glibc')) {
+      // Alias linux-x64-glibc217 -> linux-x64-glibc only when every ELF in linux-x64-glibc passes the glibc 2.17 floor.
+      const linuxX64Dir = join(outputDir, ORCAD_TEMPLATE_TARGETS_DIR, 'linux-x64-glibc')
+      const compatPrebuildsPresent = existsSync(
+        join(root, 'out', 'orcad-prebuilds', 'linux-x64-glibc217')
+      )
+      let meetsGlibc217 = false
+      try {
+        glibcVerification.verifyLinuxGlibcFloor(linuxX64Dir, {
+          targetArch: 'x64',
+          glibcFloor: glibcVerification.COMPAT_SLOT_GLIBC_FLOOR
+        })
+        meetsGlibc217 = true
+      } catch (error) {
+        if (compatPrebuildsPresent) {
+          throw new Error(
+            `[build-orcad-template] linux-x64-glibc standalone Bun slot failed glibc 2.17 floor despite compat prebuilds: ${error instanceof Error ? error.message : String(error)}`
+          )
+        }
+        process.stdout.write(
+          `[build-orcad-template] omitting linux-x64-glibc217 alias (base slot requires newer glibc): ${error instanceof Error ? error.message : String(error)}\n`
+        )
+      }
+      if (meetsGlibc217) {
+        targetAliases = { 'linux-x64-glibc217': 'linux-x64-glibc' }
+      }
     }
   }
   const commonSha256 = Object.fromEntries(

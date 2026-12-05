@@ -8,6 +8,7 @@ import { attachPtySpawnRetirement } from './rust-pty-spawn-retirement'
 import {
   buildRustPtySpawnPayload,
   isRecord,
+  parseHostEventMessage,
   resolveBundledConptyDllPath,
   RustPtyFrameDecoder,
   type BufferedPtyEvent,
@@ -50,8 +51,13 @@ export class RustPtyHostClient {
     if (!stdin || !stdout || !stderr) {
       throw new Error('orca-terminal-host spawned without stdio pipes')
     }
+    const failClosed = (error: unknown): void => {
+      if (!this.closed) {
+        this.closeInternal(error instanceof Error ? error : new Error(String(error)))
+      }
+    }
     this.stdin = stdin
-    this.rpc = new RustPtyRpcChannel(stdin, () => this.closed)
+    this.rpc = new RustPtyRpcChannel(stdin, () => this.closed, failClosed)
 
     this.transport = {
       isClosed: () => this.closed,
@@ -72,7 +78,7 @@ export class RustPtyHostClient {
       try {
         frames = this.decoder.push(chunk)
       } catch (error) {
-        this.closeInternal(error instanceof Error ? error : new Error(String(error)))
+        failClosed(error)
         return
       }
       for (const frame of frames) {
@@ -98,7 +104,8 @@ export class RustPtyHostClient {
         console.warn(`[rust-pty-host] ${text}`)
       }
     })
-    this.stdin.on('error', () => {})
+    this.stdin.on('error', failClosed)
+    this.stdin.once('close', () => failClosed(new Error('orca-terminal-host stdin closed')))
     this.child.once('error', (error) => this.closeInternal(error))
     this.child.once('close', (code, signal) => {
       this.childExited = true
@@ -251,19 +258,9 @@ export class RustPtyHostClient {
       this.rpc.resolveReply(message.id, message.ok === true, message.payload, message.error)
       return
     }
-    if (typeof message.event === 'string' && typeof message.ptyId === 'number') {
-      if (message.event === 'exit') {
-        const exitCode = typeof message.exitCode === 'number' ? message.exitCode : 1
-        const signal = typeof message.signal === 'number' ? message.signal : undefined
-        this.dispatchEvent(message.ptyId, {
-          type: 'exit',
-          exitCode,
-          ...(signal !== undefined ? { signal } : {})
-        })
-      } else if (message.event === 'inputClosed') {
-        const reason = typeof message.reason === 'string' ? message.reason : 'input_closed'
-        this.dispatchEvent(message.ptyId, { type: 'inputClosed', reason })
-      }
+    const parsed = parseHostEventMessage(message)
+    if (parsed) {
+      this.dispatchEvent(parsed.ptyId, parsed.event)
     }
   }
 

@@ -174,8 +174,12 @@ export function parseGlibcFloorArg(argv = process.argv.slice(2)) {
     return flag.slice('--glibc-floor='.length)
   }
   const idx = argv.indexOf('--glibc-floor')
-  if (idx !== -1 && argv[idx + 1]) {
-    return argv[idx + 1]
+  if (idx !== -1) {
+    const next = argv[idx + 1]
+    if (!next || next.startsWith('-')) {
+      throw new Error('Missing value for --glibc-floor (expected desktop, server, or compat)')
+    }
+    return next
   }
   return 'desktop'
 }
@@ -234,7 +238,8 @@ export function buildRustBinary(
   { platform = process.platform, optional = false, glibcFloor = 'desktop' } = {}
 ) {
   const { crateName, fallbackLabel } = spec
-  const glibcFloorProfile = platform === 'linux' ? resolveGlibcFloorProfile(glibcFloor) : undefined
+  const validatedFloorProfile = resolveGlibcFloorProfile(glibcFloor)
+  const glibcFloorProfile = platform === 'linux' ? validatedFloorProfile : undefined
   const root = resolve(import.meta.dirname, '../../..')
   const crateRoot = join(root, 'native', crateName)
   mkdirSync(dirname(output), { recursive: true })

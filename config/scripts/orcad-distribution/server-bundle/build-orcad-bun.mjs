@@ -53,6 +53,7 @@ import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
 import { stageOrcadWindowsSecurity } from './orcad-windows-security.mjs'
 import { resolveBuildSourceCommit } from '../../build-identity/build-source-commit.mjs'
 import { verifyNativeBinaryFormat } from '../../native-build/native-binary-format.mjs'
+import { windowsConptyRuntimeDir } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..', '..')
 const argv = process.argv.slice(2)
@@ -137,10 +138,29 @@ function resolveRustBinary(crateName, binName) {
     join(ROOT, 'native', crateName, '.build', serverTarget, filename),
     join(ROOT, 'native', crateName, '.build', buildTargetKey, filename),
     ...(crateName === 'provider-exec'
-      ? [join(ROOT, 'out', 'orcad-prebuilds', serverTarget, 'provider-exec', filename)]
+      ? [
+          ...(serverTarget === 'linux-x64-glibc'
+            ? [
+                join(
+                  ROOT,
+                  'out',
+                  'orcad-prebuilds',
+                  'linux-x64-glibc217',
+                  'provider-exec',
+                  filename
+                )
+              ]
+            : []),
+          join(ROOT, 'out', 'orcad-prebuilds', serverTarget, 'provider-exec', filename)
+        ]
       : []),
     ...(crateName === 'journal-file-lock'
-      ? [join(ROOT, 'out', 'orcad-prebuilds', serverTarget, filename)]
+      ? [
+          ...(serverTarget === 'linux-x64-glibc'
+            ? [join(ROOT, 'out', 'orcad-prebuilds', 'linux-x64-glibc217', filename)]
+            : []),
+          join(ROOT, 'out', 'orcad-prebuilds', serverTarget, filename)
+        ]
       : [])
   ]
   const hostFallbacks = isHostTarget
@@ -253,7 +273,7 @@ writeFileSync(
 )
 writeFileSync(join(outDir, ORCAD_SERVER_TARGET_FILENAME), `${serverTarget}\n`)
 
-// 3b. On Windows targets, stage N-API addons (`windows-process-tree.node`, `windows-security.node`) and `bin/orca.exe`.
+// 3b. On Windows targets, stage N-API addons, `bin/orca.exe`, and bundled ConPTY (`bin/conpty/{conpty.dll,OpenConsole.exe}`).
 if (isWindowsTarget) {
   stageOrcadWindowsProcessTree(ROOT, outDir, buildTargetKey)
   stageOrcadWindowsSecurity(ROOT, outDir, buildTargetKey)
@@ -263,6 +283,17 @@ if (isWindowsTarget) {
     'win32',
     targetArch
   )
+  const conptySourceDir = windowsConptyRuntimeDir(
+    join(ROOT, 'node_modules', 'node-pty'),
+    targetArch
+  )
+  const conptyDestDir = join(outDir, 'bin', 'conpty')
+  mkdirSync(conptyDestDir, { recursive: true })
+  for (const conptyFile of ['conpty.dll', 'OpenConsole.exe']) {
+    const dest = join(conptyDestDir, conptyFile)
+    copyFileSync(join(conptySourceDir, conptyFile), dest)
+    verifyNativeBinaryFormat(dest, 'win32', targetArch)
+  }
 }
 
 // 4. Stage static runtime assets (emoji shortcodes, ripgrep + licenses, computer-use runtimes, mobile-web, native-chat visuals).

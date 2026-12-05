@@ -183,7 +183,7 @@ fn finish_in_flight_dispose(
 
 fn close_and_drain_spawn_pool(spawn_pool: &Arc<(Mutex<SpawnPoolState>, Condvar)>) {
     let (lock, cvar) = &**spawn_pool;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(400);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(1_000);
     let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
     pool.closed = true;
     pool.queue.clear();
@@ -232,7 +232,16 @@ fn main() {
         }
     }
     if let Some(allow_breakaway) = kill_on_close_job_mode {
-        let _ = process_inspect::assign_current_process_to_kill_on_close_job(allow_breakaway);
+        let assigned = process_inspect::assign_current_process_to_kill_on_close_job(allow_breakaway);
+        if !allow_breakaway && !assigned {
+            #[cfg(windows)]
+            {
+                eprintln!(
+                    "orca-terminal-host: --strict-kill-on-close-job failed to assign Windows kill-on-close job object"
+                );
+                std::process::exit(1);
+            }
+        }
     }
 
     #[cfg(unix)]

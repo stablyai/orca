@@ -7,6 +7,7 @@ import {
 } from './rust-pty-wire'
 
 const DEFAULT_RPC_TIMEOUT_MS = 10_000
+const MAX_CLIENT_QUEUED_WRITE_BYTES = 16 * 1024 * 1024
 
 type PendingReply = {
   resolve: (payload: unknown) => void
@@ -17,7 +18,10 @@ type PendingReply = {
 export class RustPtyRpcChannel {
   private readonly pendingReplies = new Map<number, PendingReply>()
   private readonly controlQueue: Buffer[] = []
-  private readonly writeQueues = new Map<number, Buffer[]>()
+  private readonly writeQueues = new Map<
+    number,
+    { frames: Buffer[]; bytes: number; warned: boolean }
+  >()
   private readonly activeWritePtys: number[] = []
   private waitingForDrain = false
   private nextRequestId = 1
@@ -28,7 +32,8 @@ export class RustPtyRpcChannel {
 
   constructor(
     private readonly stdin: Writable,
-    private readonly isClosed: () => boolean
+    private readonly isClosed: () => boolean,
+    private readonly onWriteError?: (error: Error) => void
   ) {
     this.stdin.on('drain', this.onDrain)
   }
@@ -52,9 +57,19 @@ export class RustPtyRpcChannel {
     const bytes = Buffer.from(data, 'utf8')
     let queue = this.writeQueues.get(ptyId)
     if (!queue) {
-      queue = []
+      queue = { frames: [], bytes: 0, warned: false }
       this.writeQueues.set(ptyId, queue)
       this.activeWritePtys.push(ptyId)
+    }
+    if (queue.bytes + bytes.length > MAX_CLIENT_QUEUED_WRITE_BYTES) {
+      if (!queue.warned) {
+        queue.warned = true
+        console.warn(
+          `[rust-pty-host] PTY ${ptyId} outbound write queue saturated (${queue.bytes} bytes pending); dropping overflow write`
+        )
+      }
+      this.flushQueue()
+      return
     }
     for (let offset = 0; offset < bytes.length; offset += MAX_WRITE_CHUNK_BYTES) {
       const slice = bytes.subarray(offset, Math.min(bytes.length, offset + MAX_WRITE_CHUNK_BYTES))
@@ -62,7 +77,8 @@ export class RustPtyRpcChannel {
         expectedFgPgid !== undefined
           ? encodeFencedWriteCommandFrame(ptyId, expectedFgPgid, slice)
           : encodeWriteCommandFrame(ptyId, slice)
-      queue.push(frame)
+      queue.frames.push(frame)
+      queue.bytes += frame.length
     }
     this.flushQueue()
   }
@@ -79,12 +95,16 @@ export class RustPtyRpcChannel {
     while (this.activeWritePtys.length > 0) {
       const ptyId = this.activeWritePtys.shift()!
       const queue = this.writeQueues.get(ptyId)
-      if (!queue || queue.length === 0) {
+      if (!queue || queue.frames.length === 0) {
         this.writeQueues.delete(ptyId)
         continue
       }
-      const frame = queue.shift()!
-      if (queue.length > 0) {
+      const frame = queue.frames.shift()!
+      queue.bytes = Math.max(0, queue.bytes - frame.length)
+      if (queue.bytes <= MAX_CLIENT_QUEUED_WRITE_BYTES / 2) {
+        queue.warned = false
+      }
+      if (queue.frames.length > 0) {
         this.activeWritePtys.push(ptyId)
       } else {
         this.writeQueues.delete(ptyId)
@@ -105,7 +125,8 @@ export class RustPtyRpcChannel {
           this.waitingForDrain = true
           return
         }
-      } catch {
+      } catch (error) {
+        this.onWriteError?.(error instanceof Error ? error : new Error(String(error)))
         return
       }
     }

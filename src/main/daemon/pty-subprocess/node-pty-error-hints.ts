@@ -14,7 +14,7 @@ const NODE_PTY_DIAGNOSTIC_RE = /^node-pty: ([A-Za-z0-9_]+) failed: .*?\(errno (\
 const NODE_PTY_DIAGNOSTIC_ANYWHERE_RE =
   /node-pty: ([A-Za-z0-9_]+) failed: .*?\(errno (\d+)(?:, [^)]*)?\)/
 const RUST_PTY_ALLOC_DIAGNOSTIC_RE =
-  /\b(openpty|dup PTY (?:writer|reader) FD|create PTY wakeup pipe) failed: .*?\(os error (\d+)\)/
+  /\b(openpty|dup PTY (?:writer|reader) FD|create (?:PTY wakeup|exec error) pipe) failed: .*?\(os error (\d+)\)/
 const RUST_PTY_SPAWN_DIAGNOSTIC_RE =
   /\bspawn_command failed for '[^']*'(?: \([^)]*\))?: .*?\(os error (\d+)\)/
 const GENERIC_PTY_ALLOCATION_RE = /\b(?:openpty|forkpty)\(3\) failed\b/i

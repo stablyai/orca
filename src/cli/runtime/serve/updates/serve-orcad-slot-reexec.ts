@@ -24,17 +24,23 @@ export function reexecSupervisorIntoSlot(options: {
     return { kind: 'in-slot' }
   }
   try {
-    ;(options.execve ?? execveThisProcess)(
-      options.slot.runtime,
-      [options.slot.runtime, cliEntry, ...argv.slice(2)],
-      {
-        ...(options.env ?? process.env),
-        ELECTRON_RUN_AS_NODE: '1',
-        // Standalone Bun slots need BUN_BE_BUN=1 so compiled `orcad` executes the JS CLI entry.
-        ...(options.slot.nodeSha256 === null ? { BUN_BE_BUN: '1' } : {}),
-        [SERVE_SUPERVISOR_APP_ROOT_ENV]: options.baseAppRoot
-      }
-    )
+    const isStandalone = options.slot.nodeSha256 === null
+    const nextEnv: NodeJS.ProcessEnv = {
+      ...(options.env ?? process.env),
+      ELECTRON_RUN_AS_NODE: '1',
+      [SERVE_SUPERVISOR_APP_ROOT_ENV]: options.baseAppRoot
+    }
+    delete nextEnv.BUN_OPTIONS
+    if (isStandalone) {
+      // Standalone Bun slots need BUN_BE_BUN=1 so compiled `orcad` executes the JS CLI entry.
+      nextEnv.BUN_BE_BUN = '1'
+    } else {
+      delete nextEnv.BUN_BE_BUN
+    }
+    const execArgs = isStandalone
+      ? [options.slot.runtime, '--config=/dev/null', '--no-env-file', cliEntry, ...argv.slice(2)]
+      : [options.slot.runtime, cliEntry, ...argv.slice(2)]
+    ;(options.execve ?? execveThisProcess)(options.slot.runtime, execArgs, nextEnv)
     return { kind: 'reexeced' }
   } catch (error) {
     return {

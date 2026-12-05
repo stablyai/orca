@@ -21,7 +21,6 @@ use std::os::unix::io::{AsRawFd, RawFd};
 
 const READ_BUF_SIZE: usize = 64 * 1024;
 const MAX_PENDING_WRITE_BYTES: usize = 16 * 1024 * 1024;
-#[cfg(windows)]
 const CONTROL_WRITE_HEADROOM_BYTES: usize = 4 * 1024;
 #[cfg(unix)]
 const WRITE_DRAIN_POLL_TIMEOUT_MS: i32 = 100;
@@ -102,27 +101,11 @@ struct WakeupPipe {
 #[cfg(unix)]
 impl WakeupPipe {
     fn new() -> io::Result<Self> {
-        let mut fds = [0 as libc::c_int; 2];
-        // SAFETY: fds is a valid 2-element array for pipe(2).
-        if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        for &fd in &fds {
-            // SAFETY: setting FD_CLOEXEC and O_NONBLOCK on our newly created pipe FDs.
-            unsafe {
-                let flags = libc::fcntl(fd, libc::F_GETFD);
-                if flags >= 0 {
-                    libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
-                }
-                let fl = libc::fcntl(fd, libc::F_GETFL);
-                if fl >= 0 {
-                    libc::fcntl(fd, libc::F_SETFL, fl | libc::O_NONBLOCK);
-                }
-            }
-        }
+        use std::os::fd::IntoRawFd;
+        let (read_fd, write_fd) = crate::unix_pty::create_nonblocking_cloexec_pipe()?;
         Ok(Self {
-            read_fd: fds[0],
-            write_fd: fds[1],
+            read_fd: read_fd.into_raw_fd(),
+            write_fd: write_fd.into_raw_fd(),
         })
     }
 
@@ -541,7 +524,12 @@ impl PtySession {
         {
             let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
             if !queue.chunks.is_empty() || queue.draining {
-                if queue.queued_bytes.saturating_add(data.len()) > MAX_PENDING_WRITE_BYTES {
+                let limit = if data.len() <= 4 {
+                    MAX_PENDING_WRITE_BYTES + CONTROL_WRITE_HEADROOM_BYTES
+                } else {
+                    MAX_PENDING_WRITE_BYTES
+                };
+                if queue.queued_bytes.saturating_add(data.len()) > limit {
                     if !queue.overflow_warned {
                         queue.overflow_warned = true;
                         eprintln!(
@@ -739,7 +727,7 @@ impl PtySession {
 
     #[cfg(windows)]
     fn enqueue_windows_write(self: &Arc<Self>, data: &[u8]) -> Result<(), String> {
-        self.enqueue_windows_write_with_limit(data, MAX_PENDING_WRITE_BYTES)
+        self.enqueue_windows_write_with_limit(data, MAX_PENDING_WRITE_BYTES, false)
     }
 
     #[cfg(windows)]
@@ -747,6 +735,7 @@ impl PtySession {
         self.enqueue_windows_write_with_limit(
             data,
             MAX_PENDING_WRITE_BYTES + CONTROL_WRITE_HEADROOM_BYTES,
+            true,
         )
     }
 
@@ -755,7 +744,9 @@ impl PtySession {
         self: &Arc<Self>,
         data: &[u8],
         max_pending_bytes: usize,
+        priority_front: bool,
     ) -> Result<(), String> {
+        const WINDOWS_WRITE_SLICE_BYTES: usize = 8 * 1024;
         let need_spawn = {
             let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
             if queue.queued_bytes.saturating_add(data.len()) > max_pending_bytes {
@@ -769,9 +760,17 @@ impl PtySession {
                 return Err("PTY write buffer full".to_string());
             }
             queue.queued_bytes += data.len();
-            queue.chunks.push_back(QueuedWrite {
-                bytes: data.to_vec(),
-            });
+            if priority_front {
+                queue.chunks.push_front(QueuedWrite {
+                    bytes: data.to_vec(),
+                });
+            } else {
+                for slice in data.chunks(WINDOWS_WRITE_SLICE_BYTES) {
+                    queue.chunks.push_back(QueuedWrite {
+                        bytes: slice.to_vec(),
+                    });
+                }
+            }
             if queue.draining {
                 false
             } else {
@@ -876,7 +875,7 @@ impl PtySession {
         {
             let guard = self.master.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(master) = guard.as_ref() {
-                let _ = master.clear();
+                master.clear();
             }
         }
     }
@@ -925,6 +924,9 @@ impl PtySession {
                     let (cols, rows) = *self.size.lock().unwrap_or_else(|e| e.into_inner());
                     if rows > 1 {
                         let _ = self.resize(cols, rows - 1);
+                        let _ = self.resize(cols, rows);
+                    } else if cols > 1 {
+                        let _ = self.resize(cols - 1, rows);
                         let _ = self.resize(cols, rows);
                     }
                     Ok(())
@@ -1119,8 +1121,13 @@ impl PtySession {
         if let Some(pid) = self.pid.filter(|&p| p > 0) {
             if self.pid_matches_identity(pid) {
                 let mut status: libc::c_int = 0;
-                // SAFETY: pid is our verified child process; waitpid reaps it after SIGKILL.
-                let _ = unsafe { libc::waitpid(pid as libc::pid_t, &mut status, 0) };
+                loop {
+                    // SAFETY: pid is our verified child process; waitpid reaps it after SIGKILL.
+                    let rc = unsafe { libc::waitpid(pid as libc::pid_t, &mut status, 0) };
+                    if rc >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                        break;
+                    }
+                }
             }
         }
     }
@@ -1301,7 +1308,7 @@ impl PtySession {
                 // guarantees the PID cannot be recycled.
                 None => self.is_alive.load(Ordering::Acquire),
             },
-            None => true,
+            None => self.is_alive.load(Ordering::Acquire),
         }
     }
 
@@ -1651,16 +1658,27 @@ fn schedule_unix_dispose_escalation(session: &Arc<PtySession>) {
 #[cfg(unix)]
 pub fn drain_pending_dispose_escalations(extra: &[Arc<PtySession>]) {
     let pair = unix_dispose_reaper();
-    let mut pending: Vec<(Instant, Arc<PtySession>)> = {
-        let mut st = pair.0.lock().unwrap_or_else(|e| e.into_inner());
-        pair.1.notify_all();
-        std::mem::take(&mut st.queue)
-    };
     let extra_deadline = Instant::now() + DISPOSE_HANGUP_GRACE;
-    for session in extra {
-        pending.push((extra_deadline, Arc::clone(session)));
-    }
-    while !pending.is_empty() {
+    let mut pending: Vec<(Instant, Arc<PtySession>)> = extra
+        .iter()
+        .map(|session| (extra_deadline, Arc::clone(session)))
+        .collect();
+    loop {
+        {
+            let mut st = pair.0.lock().unwrap_or_else(|e| e.into_inner());
+            if !st.queue.is_empty() {
+                pair.1.notify_all();
+                pending.extend(std::mem::take(&mut st.queue));
+            } else if pending.is_empty() {
+                while st.in_flight > 0 && st.queue.is_empty() {
+                    st = pair.1.wait(st).unwrap_or_else(|e| e.into_inner());
+                }
+                if st.queue.is_empty() {
+                    break;
+                }
+                pending.extend(std::mem::take(&mut st.queue));
+            }
+        }
         let now = Instant::now();
         let mut next_wait: Option<Instant> = None;
         let mut still_waiting = Vec::with_capacity(pending.len());
@@ -1684,11 +1702,6 @@ pub fn drain_pending_dispose_escalations(extra: &[Arc<PtySession>]) {
                 std::thread::sleep(sleep_dur);
             }
         }
-    }
-    // Wait for any batch already popped by pty-dispose-reaper to finish its SIGKILL calls.
-    let mut st = pair.0.lock().unwrap_or_else(|e| e.into_inner());
-    while st.in_flight > 0 {
-        st = pair.1.wait(st).unwrap_or_else(|e| e.into_inner());
     }
 }
 

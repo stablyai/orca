@@ -71,8 +71,11 @@ pub fn quote_windows_arg(arg: &str) -> String {
 /// Returns true when `path` ends with a Windows batch script extension (`.cmd` or `.bat`).
 #[cfg(any(windows, test))]
 pub fn is_windows_batch_file(path: &str) -> bool {
-    let lower = path.trim().to_ascii_lowercase();
-    lower.ends_with(".cmd") || lower.ends_with(".bat")
+    // Win32/NTFS strips trailing spaces and dots when resolving filenames (e.g. `npm.cmd.`).
+    let normalized = path
+        .trim_end_matches(|c: char| c.is_ascii_whitespace() || c == '.')
+        .to_ascii_lowercase();
+    normalized.ends_with(".cmd") || normalized.ends_with(".bat")
 }
 
 /// Resolves `%COMSPEC%` from explicit spawn env, current env, or System32 default.
@@ -96,17 +99,25 @@ pub fn resolve_comspec(env_pairs: Option<&[(String, String)]>) -> String {
     r"C:\Windows\System32\cmd.exe".to_string()
 }
 
-/// Quotes one argument safely for `cmd.exe /d /s /c "..."` without permitting shell injection.
+/// Quotes one argument safely for `cmd.exe /d /s /v:off /c "..."` without permitting shell injection.
 #[cfg(any(windows, test))]
 fn quote_cmd_batch_arg(arg: &str) -> Result<String, String> {
+    // cmd.exe has no safe quote escape inside "..." (`\"` closes quotes -> CVE-2024-24576) and
+    // always expands %VAR% even inside double quotes (while `%^` corrupts args inside quotes).
     if arg.contains('\r') || arg.contains('\n') || arg.contains('\0') {
         return Err("Windows batch argument contains CR, LF, or NUL".to_string());
+    }
+    if arg.contains('"') || arg.contains('%') {
+        return Err(
+            "Windows batch argument contains '\"' or '%' which cannot be passed safely to cmd.exe"
+                .to_string(),
+        );
     }
     let needs_quote = arg.is_empty()
         || arg.chars().any(|c| {
             matches!(
                 c,
-                ' ' | '\t' | '&' | '|' | '<' | '>' | '(' | ')' | '^' | ';' | ',' | '=' | '%' | '!' | '"'
+                ' ' | '\t' | '&' | '|' | '<' | '>' | '(' | ')' | '^' | ';' | ',' | '=' | '!'
             )
         });
     if !needs_quote {
@@ -114,37 +125,17 @@ fn quote_cmd_batch_arg(arg: &str) -> Result<String, String> {
     }
     let mut out = String::with_capacity(arg.len() + 4);
     out.push('"');
-    let mut backslashes = 0usize;
-    for ch in arg.chars() {
-        if ch == '\\' {
-            backslashes += 1;
-        } else if ch == '"' {
-            for _ in 0..(backslashes * 2 + 1) {
-                out.push('\\');
-            }
-            out.push('"');
-            backslashes = 0;
-        } else {
-            for _ in 0..backslashes {
-                out.push('\\');
-            }
-            backslashes = 0;
-            if ch == '%' {
-                // Prevent cmd.exe from expanding %VAR% inside quoted batch args.
-                out.push_str("%^");
-            } else {
-                out.push(ch);
-            }
-        }
-    }
-    for _ in 0..(backslashes * 2) {
+    let trailing_backslashes = arg.bytes().rev().take_while(|&b| b == b'\\').count();
+    out.push_str(arg);
+    // Double trailing backslashes before closing quote so downstream MS CRT parsers do not escape `"`.
+    for _ in 0..trailing_backslashes {
         out.push('\\');
     }
     out.push('"');
     Ok(out)
 }
 
-/// Builds a `cmd.exe /d /s /c "..."` command line for executing a `.cmd`/`.bat` target via `CreateProcessW`.
+/// Builds a `cmd.exe /d /s /v:off /c "..."` command line for executing a `.cmd`/`.bat` target via `CreateProcessW`.
 #[cfg(any(windows, test))]
 pub fn build_windows_batch_command_line(
     comspec: &str,
@@ -155,15 +146,23 @@ pub fn build_windows_batch_command_line(
         || batch_file.contains('\n')
         || batch_file.contains('\0')
         || batch_file.contains('"')
+        || batch_file.contains('%')
+        || batch_file.contains('!')
     {
-        return Err("Windows batch path contains invalid control or quote characters".to_string());
+        return Err(
+            "Windows batch path contains invalid control, quote, or expansion characters"
+                .to_string(),
+        );
     }
     let mut inner = format!("\"{batch_file}\"");
     for arg in args {
         inner.push(' ');
         inner.push_str(&quote_cmd_batch_arg(arg)?);
     }
-    Ok(format!("{} /d /s /c \"{inner}\"", quote_windows_arg(comspec)))
+    Ok(format!(
+        "{} /d /s /v:off /c \"{inner}\"",
+        quote_windows_arg(comspec)
+    ))
 }
 
 /// Builds a Win32 command-line string for `CreateProcessW`.
@@ -238,7 +237,7 @@ mod win32 {
     type FnConptyResize = unsafe extern "system" fn(HPCON, Coord) -> HRESULT;
     type FnConptyClear = unsafe extern "system" fn(HPCON) -> HRESULT;
     type FnConptyClose = unsafe extern "system" fn(HPCON);
-    type FnConptyRelease = unsafe extern "system" fn(HPCON);
+    type FnConptyRelease = unsafe extern "system" fn(HPCON) -> HRESULT;
 
     struct BundledConptyApi {
         _module: HMODULE,
@@ -406,6 +405,15 @@ mod win32 {
                 candidates.push(parent.join("conpty").join("conpty.dll"));
                 candidates.push(
                     parent
+                        .join("node_modules")
+                        .join("node-pty")
+                        .join("build")
+                        .join("Release")
+                        .join("conpty")
+                        .join("conpty.dll"),
+                );
+                candidates.push(
+                    parent
                         .join("app.asar.unpacked")
                         .join("node_modules")
                         .join("node-pty")
@@ -430,7 +438,11 @@ mod win32 {
         if let Some(&cached) = map.get(&dll_path) {
             return cached;
         }
-        let wide = to_wide_nul(&dll_path.to_string_lossy());
+        let wide: Vec<u16> = dll_path
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
         // SAFETY: `dll_path` is an absolute path; LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | SYSTEM32 avoids CWD/PATH hijacking.
         let module = unsafe {
             LoadLibraryExW(
@@ -445,11 +457,16 @@ mod win32 {
         }
         // SAFETY: Looking up exported C ABI functions from the loaded `conpty.dll` module.
         let loaded = unsafe {
-            let p_create = GetProcAddress(module, b"ConptyCreatePseudoConsole\0".as_ptr());
-            let p_resize = GetProcAddress(module, b"ConptyResizePseudoConsole\0".as_ptr());
-            let p_close = GetProcAddress(module, b"ConptyClosePseudoConsole\0".as_ptr());
-            let p_clear = GetProcAddress(module, b"ConptyClearPseudoConsole\0".as_ptr());
-            let p_release = GetProcAddress(module, b"ConptyReleasePseudoConsole\0".as_ptr());
+            let p_create =
+                GetProcAddress(module, c"ConptyCreatePseudoConsole".as_ptr().cast::<u8>());
+            let p_resize =
+                GetProcAddress(module, c"ConptyResizePseudoConsole".as_ptr().cast::<u8>());
+            let p_close =
+                GetProcAddress(module, c"ConptyClosePseudoConsole".as_ptr().cast::<u8>());
+            let p_clear =
+                GetProcAddress(module, c"ConptyClearPseudoConsole".as_ptr().cast::<u8>());
+            let p_release =
+                GetProcAddress(module, c"ConptyReleasePseudoConsole".as_ptr().cast::<u8>());
             if p_create.is_null() || p_resize.is_null() || p_close.is_null() {
                 let _ = FreeLibrary(module);
                 None
@@ -476,6 +493,12 @@ mod win32 {
             return false;
         };
         if dir.join("msys-2.0.dll").is_file() || dir.join("cygwin1.dll").is_file() {
+            return true;
+        }
+        let child_usr_bin = dir.join("usr").join("bin");
+        if child_usr_bin.join("msys-2.0.dll").is_file()
+            || child_usr_bin.join("cygwin1.dll").is_file()
+        {
             return true;
         }
         if let Some(parent) = dir.parent() {
@@ -549,9 +572,11 @@ mod win32 {
                 y: rows.clamp(1, i16::MAX as u16) as i16,
             };
             // SAFETY: self.hpc is a live HPCON handle created by self.backend.
-            let hr = match self.backend {
-                ConptyBackend::Bundled(api) => unsafe { (api.resize)(self.hpc, coord) },
-                ConptyBackend::System => unsafe { ResizePseudoConsole(self.hpc, coord) },
+            let hr = unsafe {
+                match self.backend {
+                    ConptyBackend::Bundled(api) => (api.resize)(self.hpc, coord),
+                    ConptyBackend::System => ResizePseudoConsole(self.hpc, coord),
+                }
             };
             if hr != S_OK {
                 return Err(format!("ResizePseudoConsole failed: HRESULT 0x{hr:08x}"));
@@ -576,7 +601,7 @@ mod win32 {
                     // SAFETY: Matches node-pty conpty.cc: releases OpenConsole ownership of conout
                     // once the child process is attached so natural child exit closes the output pipe.
                     unsafe {
-                        release_fn(self.hpc);
+                        let _ = release_fn(self.hpc);
                     }
                 }
             }
@@ -587,9 +612,11 @@ mod win32 {
         fn drop(&mut self) {
             if !self.hpc.is_null() {
                 // SAFETY: WinConPtyMaster uniquely owns this HPCON handle from self.backend.
-                match self.backend {
-                    ConptyBackend::Bundled(api) => unsafe { (api.close)(self.hpc) },
-                    ConptyBackend::System => unsafe { ClosePseudoConsole(self.hpc) },
+                unsafe {
+                    match self.backend {
+                        ConptyBackend::Bundled(api) => (api.close)(self.hpc),
+                        ConptyBackend::System => ClosePseudoConsole(self.hpc),
+                    }
                 }
                 self.hpc = std::ptr::null_mut();
             }
@@ -669,6 +696,7 @@ mod win32 {
 
     fn resolve_windows_executable(
         file: &str,
+        cwd: Option<&str>,
         env_pairs: Option<&[(String, String)]>,
     ) -> String {
         let trimmed = file.trim();
@@ -709,6 +737,13 @@ mod win32 {
         };
 
         if candidate.is_absolute() || trimmed.contains('\\') || trimmed.contains('/') {
+            if !candidate.is_absolute() {
+                if let Some(base_cwd) = cwd.filter(|c| !c.is_empty()) {
+                    if let Some(found) = try_with_exts(&Path::new(base_cwd).join(candidate)) {
+                        return found.to_string_lossy().into_owned();
+                    }
+                }
+            }
             if let Some(found) = try_with_exts(candidate) {
                 return found.to_string_lossy().into_owned();
             }
@@ -863,7 +898,7 @@ mod win32 {
             ));
         }
 
-        let resolved_file = resolve_windows_executable(cfg.file, cfg.env_pairs);
+        let resolved_file = resolve_windows_executable(cfg.file, cfg.cwd, cfg.env_pairs);
         let (app_name_wide, cmd_line_str) = if is_windows_batch_file(&resolved_file) {
             let comspec = resolve_comspec(cfg.env_pairs);
             let batch_cmd = build_windows_batch_command_line(&comspec, &resolved_file, cfg.args)?;
@@ -882,17 +917,15 @@ mod win32 {
         let effective_env: Option<Vec<(String, String)>> = match (cfg.env_pairs, cfg.name.filter(|n| !n.is_empty())) {
             (Some(pairs), Some(term_name)) => {
                 let mut v = pairs.to_vec();
-                if !v.iter().any(|(k, val)| k.eq_ignore_ascii_case("TERM") && !val.is_empty()) {
-                    v.push(("TERM".to_string(), term_name.to_string()));
-                }
+                v.retain(|(k, _)| !k.eq_ignore_ascii_case("TERM"));
+                v.push(("TERM".to_string(), term_name.to_string()));
                 Some(v)
             }
             (Some(pairs), None) => Some(pairs.to_vec()),
             (None, Some(term_name)) => {
                 let mut v: Vec<(String, String)> = std::env::vars().collect();
-                if !v.iter().any(|(k, val)| k.eq_ignore_ascii_case("TERM") && !val.is_empty()) {
-                    v.push(("TERM".to_string(), term_name.to_string()));
-                }
+                v.retain(|(k, _)| !k.eq_ignore_ascii_case("TERM"));
+                v.push(("TERM".to_string(), term_name.to_string()));
                 Some(v)
             }
             (None, None) => None,
@@ -1058,26 +1091,28 @@ mod tests {
     }
 
     #[test]
-    fn windows_batch_command_line_quotes_safely_and_rejects_newlines() {
+    fn windows_batch_command_line_quotes_safely_and_rejects_injection() {
         assert_eq!(
             resolve_comspec(Some(&[("ComSpec".into(), r"D:\Custom\cmd.exe".into())])),
             r"D:\Custom\cmd.exe"
         );
         assert!(is_windows_batch_file(r"C:\Tools\npm.CMD"));
-        assert!(is_windows_batch_file(r"C:\Tools\run.bat"));
+        assert!(is_windows_batch_file(r"C:\Tools\npm.cmd. "));
+        assert!(is_windows_batch_file(r"C:\Tools\run.bat..."));
         assert!(!is_windows_batch_file(r"C:\Tools\node.exe"));
 
         let cmd = build_windows_batch_command_line(
             r"C:\Windows\System32\cmd.exe",
             r"C:\Program Files\nodejs\npm.cmd",
-            &["run".into(), "a&b".into(), "%TEMP%".into()],
+            &["run".into(), "a&b|c!PATH!".into(), r"C:\my dir\".into()],
         )
         .expect("safe batch args should succeed");
         assert_eq!(
             cmd,
-            r#"C:\Windows\System32\cmd.exe /d /s /c ""C:\Program Files\nodejs\npm.cmd" run "a&b" "%^TEMP%^"""#
+            r#"C:\Windows\System32\cmd.exe /d /s /v:off /c ""C:\Program Files\nodejs\npm.cmd" run "a&b|c!PATH!" "C:\my dir\\"""#
         );
 
+        // CVE-2024-24576: reject CR/LF/NUL, quotes, and `%` in batch args/paths.
         assert!(build_windows_batch_command_line(
             r"C:\Windows\System32\cmd.exe",
             r"C:\npm.cmd",
@@ -1086,9 +1121,79 @@ mod tests {
         .is_err());
         assert!(build_windows_batch_command_line(
             r"C:\Windows\System32\cmd.exe",
+            r"C:\npm.cmd",
+            &[r#"a"&calc.exe"#.into()],
+        )
+        .is_err());
+        assert!(build_windows_batch_command_line(
+            r"C:\Windows\System32\cmd.exe",
+            r"C:\npm.cmd",
+            &["%TEMP%".into()],
+        )
+        .is_err());
+        assert!(build_windows_batch_command_line(
+            r"C:\Windows\System32\cmd.exe",
             r#"C:\bad"path.cmd"#,
             &[],
         )
         .is_err());
+        assert!(build_windows_batch_command_line(
+            r"C:\Windows\System32\cmd.exe",
+            r"C:\bad%TEMP%\npm.cmd",
+            &[],
+        )
+        .is_err());
+        assert!(build_windows_batch_command_line(
+            r"C:\Windows\System32\cmd.exe",
+            r"C:\bad!PATH!\npm.cmd",
+            &[],
+        )
+        .is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_batch_roundtrip_does_not_execute_metacharacters() {
+        use std::os::windows::process::CommandExt;
+
+        let dir = std::env::temp_dir().join(format!(
+            "orca-batch-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let bat = dir.join("echo-arg.cmd");
+        let sentinel = dir.join("pwned.txt");
+        std::fs::write(&bat, "@echo off\r\necho ARG=%~1\r\n").expect("write batch file");
+
+        let comspec = resolve_comspec(None);
+        let arg = format!("hello&echo pwned>{}", sentinel.display());
+        let full_cmd = build_windows_batch_command_line(
+            &comspec,
+            bat.to_string_lossy().as_ref(),
+            std::slice::from_ref(&arg),
+        )
+        .expect("build batch cmd");
+        let raw_args = full_cmd
+            .strip_prefix(&quote_windows_arg(&comspec))
+            .expect("strip comspec")
+            .trim_start();
+        let output = std::process::Command::new(&comspec)
+            .raw_arg(raw_args)
+            .output()
+            .expect("run cmd.exe");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            !sentinel.exists(),
+            "cmd.exe metacharacter injection executed sentinel creation"
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.contains(&format!("ARG={arg}")),
+            "expected literal arg in stdout, got: {stdout:?}"
+        );
     }
 }

@@ -75,7 +75,8 @@ impl UnixPtyChild {
             if libc::WIFSIGNALED(status) {
                 return (0, Some(libc::WTERMSIG(status) as u32));
             }
-            return (1, None);
+            // Ignore non-terminal statuses (e.g. stopped/continued) and keep waiting to avoid zombies.
+            continue;
         }
     }
 }
@@ -264,16 +265,73 @@ fn query_close_fd_limit() -> libc::c_int {
     4096
 }
 
+pub fn create_nonblocking_cloexec_pipe() -> io::Result<(OwnedFd, OwnedFd)> {
+    #[cfg(target_os = "linux")]
+    {
+        let mut fds = [0 as libc::c_int; 2];
+        // SAFETY: `fds` is a valid 2-element array for atomic `pipe2(2)`.
+        if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: both pipe descriptors are freshly created and exclusively owned.
+        return Ok(unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) });
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _fork_guard = FORK_FD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut fds = [0 as libc::c_int; 2];
+        // SAFETY: `fds` is a valid 2-element array for `pipe(2)`.
+        if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        for &fd in &fds {
+            set_cloexec(fd);
+            // SAFETY: setting O_NONBLOCK on our freshly created pipe descriptor.
+            unsafe {
+                let fl = libc::fcntl(fd, libc::F_GETFL);
+                if fl >= 0 {
+                    libc::fcntl(fd, libc::F_SETFL, fl | libc::O_NONBLOCK);
+                }
+            }
+        }
+        // SAFETY: both pipe descriptors are freshly created and exclusively owned.
+        Ok(unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) })
+    }
+}
+
 fn create_cloexec_pipe() -> io::Result<(OwnedFd, OwnedFd)> {
     let mut fds = [0 as libc::c_int; 2];
-    // SAFETY: `fds` is a valid 2-element array for `pipe(2)`.
-    if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
-        return Err(io::Error::last_os_error());
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: `fds` is a valid 2-element array for atomic `pipe2(2)`.
+        if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
     }
-    set_cloexec(fds[0]);
-    set_cloexec(fds[1]);
+    #[cfg(not(target_os = "linux"))]
+    {
+        // SAFETY: `fds` is a valid 2-element array for `pipe(2)` (caller holds FORK_FD_LOCK).
+        if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        set_cloexec(fds[0]);
+        set_cloexec(fds[1]);
+    }
     // SAFETY: both pipe descriptors are freshly created and exclusively owned.
-    Ok(unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) })
+    let read_fd = unsafe { OwnedFd::from_raw_fd(fds[0]) };
+    // SAFETY: See above.
+    let mut write_fd = unsafe { OwnedFd::from_raw_fd(fds[1]) };
+    if write_fd.as_raw_fd() <= 2 {
+        // Relocate the exec-error write FD above 0..=2 so post-fork dup2(slave, 0..=2) can never clobber it.
+        // SAFETY: `write_fd` is a valid open descriptor; F_DUPFD_CLOEXEC duplicates it to >= 3.
+        let relocated = unsafe { libc::fcntl(write_fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3) };
+        if relocated < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `relocated` is a freshly duplicated descriptor owned by this function.
+        write_fd = unsafe { OwnedFd::from_raw_fd(relocated) };
+    }
+    Ok((read_fd, write_fd))
 }
 
 #[inline]
@@ -291,7 +349,13 @@ unsafe fn write_child_error_and_exit(err_write_fd: RawFd, step: i32, errno: i32)
             buf.as_ptr().add(written).cast::<libc::c_void>(),
             buf.len() - written,
         );
-        if n <= 0 {
+        if n < 0 {
+            if last_errno() == libc::EINTR {
+                continue;
+            }
+            break;
+        }
+        if n == 0 {
             break;
         }
         written += n as usize;
@@ -321,12 +385,12 @@ unsafe fn close_extra_fds_post_fork(err_write_fd: RawFd, max_fd: libc::c_int) {
     #[cfg(target_os = "linux")]
     {
         // Prefer raw `SYS_close_range` with CLOSE_RANGE_CLOEXEC so we never link glibc 2.34's
-        // wrapper and keep `err_write_fd` open until `execve` succeeds.
+        // wrapper and keep `err_write_fd` open until `execve` succeeds. Pass c_ulong to match C varargs ABI.
         let rc = libc::syscall(
             libc::SYS_close_range,
-            3 as libc::c_uint,
-            libc::c_uint::MAX,
-            CLOSE_RANGE_CLOEXEC,
+            3 as libc::c_ulong,
+            libc::c_uint::MAX as libc::c_ulong,
+            CLOSE_RANGE_CLOEXEC as libc::c_ulong,
         );
         if rc == 0 {
             return;
@@ -335,15 +399,15 @@ unsafe fn close_extra_fds_post_fork(err_write_fd: RawFd, max_fd: libc::c_int) {
         if err_write_fd > 3 {
             let rc1 = libc::syscall(
                 libc::SYS_close_range,
-                3 as libc::c_uint,
-                (err_write_fd - 1) as libc::c_uint,
-                0 as libc::c_uint,
+                3 as libc::c_ulong,
+                (err_write_fd - 1) as libc::c_ulong,
+                0 as libc::c_ulong,
             );
             let rc2 = libc::syscall(
                 libc::SYS_close_range,
-                (err_write_fd + 1) as libc::c_uint,
-                libc::c_uint::MAX,
-                0 as libc::c_uint,
+                (err_write_fd + 1) as libc::c_ulong,
+                libc::c_uint::MAX as libc::c_ulong,
+                0 as libc::c_ulong,
             );
             if rc1 == 0 && rc2 == 0 {
                 return;
@@ -351,9 +415,9 @@ unsafe fn close_extra_fds_post_fork(err_write_fd: RawFd, max_fd: libc::c_int) {
         } else if err_write_fd == 3 {
             let rc2 = libc::syscall(
                 libc::SYS_close_range,
-                4 as libc::c_uint,
-                libc::c_uint::MAX,
-                0 as libc::c_uint,
+                4 as libc::c_ulong,
+                libc::c_uint::MAX as libc::c_ulong,
+                0 as libc::c_ulong,
             );
             if rc2 == 0 {
                 return;
@@ -504,6 +568,13 @@ pub fn spawn_unix_pty(cfg: UnixPtySpawnConfig<'_>) -> Result<UnixPtySpawned, Str
                     write_child_error_and_exit(err_write_num, STEP_TIOCSCTTY, last_errno());
                 }
                 for target_fd in 0..=2 {
+                    if slave_num == target_fd {
+                        // dup2(fd, fd) is a no-op that preserves FD_CLOEXEC; clear it explicitly.
+                        if libc::fcntl(target_fd, libc::F_SETFD, 0) < 0 {
+                            write_child_error_and_exit(err_write_num, STEP_DUP2, last_errno());
+                        }
+                        continue;
+                    }
                     loop {
                         if libc::dup2(slave_num, target_fd) >= 0 {
                             break;
@@ -514,8 +585,12 @@ pub fn spawn_unix_pty(cfg: UnixPtySpawnConfig<'_>) -> Result<UnixPtySpawned, Str
                         }
                     }
                 }
-                let _ = libc::close(master_num);
-                let _ = libc::close(err_read_num);
+                if master_num > 2 {
+                    let _ = libc::close(master_num);
+                }
+                if err_read_num > 2 {
+                    let _ = libc::close(err_read_num);
+                }
                 if slave_num > 2 {
                     let _ = libc::close(slave_num);
                 }
@@ -578,9 +653,7 @@ pub fn spawn_unix_pty(cfg: UnixPtySpawnConfig<'_>) -> Result<UnixPtySpawned, Str
     }
     drop(err_read);
 
-    if read_total == 8 {
-        let step = i32::from_ne_bytes([err_buf[0], err_buf[1], err_buf[2], err_buf[3]]);
-        let errno = i32::from_ne_bytes([err_buf[4], err_buf[5], err_buf[6], err_buf[7]]);
+    if read_total > 0 {
         // Reap the failed child synchronously so we never leak a zombie.
         let mut status: libc::c_int = 0;
         loop {
@@ -590,6 +663,14 @@ pub fn spawn_unix_pty(cfg: UnixPtySpawnConfig<'_>) -> Result<UnixPtySpawned, Str
                 break;
             }
         }
+        if read_total < 8 {
+            return Err(format!(
+                "spawn_command failed for '{}': truncated exec error pipe ({read_total} bytes)",
+                cfg.file
+            ));
+        }
+        let step = i32::from_ne_bytes([err_buf[0], err_buf[1], err_buf[2], err_buf[3]]);
+        let errno = i32::from_ne_bytes([err_buf[4], err_buf[5], err_buf[6], err_buf[7]]);
         let os_err = io::Error::from_raw_os_error(errno);
         let stage = match step {
             STEP_SETSID => "setsid",

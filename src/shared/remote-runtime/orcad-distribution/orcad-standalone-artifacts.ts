@@ -76,7 +76,13 @@ export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
     ripgrepArtifactForTarget(target)
   ]
   if (isWindowsTarget(target)) {
-    files.push('windows-process-tree.node', 'windows-security.node', 'bin/orca.exe')
+    files.push(
+      'windows-process-tree.node',
+      'windows-security.node',
+      'bin/orca.exe',
+      'bin/conpty/conpty.dll',
+      'bin/conpty/OpenConsole.exe'
+    )
   } else {
     files.push('bin/orca-provider-exec')
   }

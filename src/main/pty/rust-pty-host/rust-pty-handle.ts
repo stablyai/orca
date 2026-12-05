@@ -86,12 +86,17 @@ export class RustPtyHandle implements pty.IPty {
   readonly onExit: pty.IEvent<{ exitCode: number; signal?: number }> = (listener) => {
     if (this.exitEvent && !this.disposed) {
       const event = this.exitEvent
+      let subscriptionDisposed = false
       queueMicrotask(() => {
-        if (!this.disposed) {
+        if (!subscriptionDisposed && !this.disposed) {
           invokeSafely([listener], event)
         }
       })
-      return { dispose: () => {} }
+      return {
+        dispose: () => {
+          subscriptionDisposed = true
+        }
+      }
     }
     this.exitListeners.add(listener)
     return { dispose: () => this.exitListeners.delete(listener) }

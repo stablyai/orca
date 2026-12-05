@@ -22,6 +22,10 @@ on:
       - '.github/workflows/node-server-tests.yml'
   workflow_dispatch:
     inputs:
+      ref:
+        description: Git ref every lane checks out (defaults to dispatched branch)
+        type: string
+        default: ''
       build_template:
         description: Also merge every lane's slot into the desktop orcad template artifact
         type: boolean
@@ -158,7 +162,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.runners || '["ubuntu-22.04","ubuntu-24.04-arm","macos-15","macos-15-intel","windows-2022","windows-11-arm"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       JOBS: ${{ (github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'max' || '' }}
@@ -412,8 +416,9 @@ jobs:
         shell: bash
         run: |
           if ! command -v cargo >/dev/null 2>&1; then
-            echo "::error::cargo is required on ${RUNNER_OS} to build standalone Bun Rust helpers"
-            exit 1
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+            export PATH="$HOME/.cargo/bin:$PATH"
           fi
           node config/scripts/native-build/build-orca-terminal-host.mjs
           node config/scripts/native-build/build-orca-sidecar.mjs
@@ -531,7 +536,7 @@ jobs:
             image: quay.io/pypa/manylinux_2_28_aarch64@sha256:c22ffd129ac99a8a42d1f2c2f4e88a9089288dd9ee987a7092da1c7dc48f27a9
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.image }}
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       # The image puts /opt/clang first on PATH; the slot is built with its gcc-toolset.
@@ -689,7 +694,7 @@ jobs:
       matrix:
         os: [ubuntu-22.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
     steps:
@@ -762,10 +767,18 @@ jobs:
           bun config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs --target "linux-${arch}-musl" --out-dir out/orcad-bun-musl
           docker exec -i orcad-alpine sh -s <<'ALPINE_BUN_SMOKE'
           set -eu
-          /work/out/orcad-bun-musl/orcad --version
+          rm -rf /tmp/orcad-alpine-cwd /tmp/orcad-alpine-ud
+          mkdir -p /tmp/orcad-alpine-cwd /tmp/orcad-alpine-ud
+          cd /tmp/orcad-alpine-cwd
+          expected_version="$(tr -d '\r\n' < /work/out/orcad-bun-musl/.version)"
+          expected_hash="$(tr -d '\r\n' < /work/out/orcad-bun-musl/.build-hash)"
+          actual_version="$(/work/out/orcad-bun-musl/orcad --version | tr -d '\r\n')"
+          if [ "$actual_version" != "$expected_version" ]; then
+            echo "Alpine --version mismatch: got '$actual_version', expected '$expected_version'"
+            exit 1
+          fi
           /work/out/orcad-bun-musl/orcad --orcad-native-preflight | grep -q '"status":"ok"'
           /work/out/orcad-bun-musl/orcad --orcad-smoke-load-check
-          rm -rf /tmp/orcad-alpine-ud && mkdir -p /tmp/orcad-alpine-ud
           ORCA_USER_DATA=/tmp/orcad-alpine-ud /work/out/orcad-bun-musl/orcad --port 0 --json --no-pairing > /tmp/orcad-alpine-ready.log 2>/tmp/orcad-alpine-err.log &
           pid=$!
           ok=0
@@ -783,7 +796,14 @@ jobs:
             cat /tmp/orcad-alpine-ready.log /tmp/orcad-alpine-err.log
             exit 1
           fi
-          grep -q '"state":"live"' /tmp/orcad-alpine-ready.log
+          EXPECTED_HASH="$expected_hash" node -e '
+            const fs = require("node:fs");
+            const lines = fs.readFileSync("/tmp/orcad-alpine-ready.log", "utf8").trim().split(/\r?\n/);
+            const ready = lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((o) => o && o.event === "orca_server_ready");
+            if (!ready) throw new Error("missing orca_server_ready JSON");
+            if (ready.health?.terminalDaemon?.state !== "live") throw new Error("expected terminalDaemon.state=live, got " + JSON.stringify(ready.health?.terminalDaemon));
+            if (ready.health?.buildHash !== process.env.EXPECTED_HASH) throw new Error("buildHash mismatch: " + ready.health?.buildHash + " vs " + process.env.EXPECTED_HASH);
+          '
           ALPINE_BUN_SMOKE
           rm -rf out/orcad-bun-musl
       - name: Clean up the Alpine qualification container
@@ -816,7 +836,7 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
         with:
@@ -829,7 +849,7 @@ jobs:
           retries: 3
           retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
-            const deadline = Date.now() + 25 * 60_000
+            const deadline = Date.now() + 35 * 60_000
             const pollIntervalMs = 15_000
             const maxTransientRetries = 5
             let consecutiveErrors = 0
