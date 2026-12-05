@@ -14,9 +14,10 @@ export async function serializeAgentPromptQueue<T>(
   const previous = tails.get(queueKey) ?? Promise.resolve()
   let abandoned = false
   const queuedSince = Date.now()
-  let waitedMs = 0
+  let waitedMs: number | undefined
   const captureQueueWait = () => {
-    waitedMs ||= Date.now() - queuedSince
+    // First capture wins: a legitimate 0ms wait is a measurement, not an unset value.
+    waitedMs ??= Date.now() - queuedSince
   }
   const submission = previous
     .catch(() => undefined)
