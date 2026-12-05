@@ -22,7 +22,7 @@ import {
   useMobileNativeChatCards,
   useOrcaUiCardFile,
   useOrcaUiSurfaceRender
-} from './mobile-native-chat-cards-context'
+} from './mobile-native-chat-card-state'
 import { MobileNativeChatCardNode } from './MobileNativeChatCardNode'
 import { cardStyles } from './mobile-native-chat-card-styles'
 import { openExternalLink } from '../../../platform/external-links/external-link'

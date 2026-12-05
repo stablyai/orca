@@ -1,17 +1,10 @@
 // The phone chat's native cards: every surface built from the chat's replies in order, the
 // person's edits saved on the chat's host (when it can), and card files read like visuals.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo } from 'react'
 import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
 import type { AgentSessionReadCardStatesResult } from '../../../../../src/shared/rpc-contract/structured-agent-session/agent-session-card-state-params'
-import type { OrcaUiComponent } from '../../../../../src/shared/native-chat/cards/orca-ui-catalog'
-import type { OrcaUiScope } from '../../../../../src/shared/native-chat/cards/orca-ui-resolve'
-import {
-  createOrcaUiChatCardHooks,
-  type OrcaUiCardHost,
-  type OrcaUiChatCards,
-  type OrcaUiSurfaceRender
-} from '../../../../../src/shared/native-chat/cards/use-orca-ui-chat-cards'
+import type { OrcaUiCardHost } from '../../../../../src/shared/native-chat/cards/use-orca-ui-chat-cards'
 import {
   cachedMobileNativeChatVisual,
   readMobileNativeChatVisual,
@@ -26,32 +19,7 @@ import {
   MobileNativeChatCardBlock,
   MobileNativeChatCardFileBlock
 } from './MobileNativeChatCardBlock'
-
-export const { useOrcaUiChatCards, useOrcaUiSurfaceRender, useOrcaUiCardFile } =
-  createOrcaUiChatCardHooks({ useCallback, useEffect, useMemo, useRef, useState })
-
-type MobileNativeChatCards = OrcaUiChatCards & { host: OrcaUiCardHost | null }
-
-const MobileNativeChatCardsContext = createContext<MobileNativeChatCards | null>(null)
-
-export function useMobileNativeChatCards(): MobileNativeChatCards | null {
-  return useContext(MobileNativeChatCardsContext)
-}
-
-export type MobileNativeChatCardRender = OrcaUiSurfaceRender
-export type MobileNativeChatCardNodeProps = { component: OrcaUiComponent; scope: OrcaUiScope }
-
-export const MobileNativeChatCardRenderContext = createContext<MobileNativeChatCardRender | null>(
-  null
-)
-
-export function useMobileNativeChatCardRender(): MobileNativeChatCardRender {
-  const render = useContext(MobileNativeChatCardRenderContext)
-  if (!render) {
-    throw new Error('A card component rendered outside its surface')
-  }
-  return render
-}
+import { MobileNativeChatCardsContext, useOrcaUiChatCards } from './mobile-native-chat-card-state'
 
 /** A refusal means an older host (or relay) that doesn't keep edits. */
 function cardHost(source: MobileNativeChatVisualSource): OrcaUiCardHost {

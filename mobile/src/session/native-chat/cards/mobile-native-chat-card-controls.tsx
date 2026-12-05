@@ -27,7 +27,7 @@ import { cardStyles } from './mobile-native-chat-card-styles'
 import {
   useMobileNativeChatCardRender,
   type MobileNativeChatCardNodeProps
-} from './mobile-native-chat-cards-context'
+} from './mobile-native-chat-card-state'
 
 function useBinding(component: OrcaUiComponent, scope: OrcaUiScope) {
   const render = useMobileNativeChatCardRender()

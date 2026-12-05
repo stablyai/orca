@@ -22,7 +22,7 @@ import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { cardStyles } from './mobile-native-chat-card-styles'
-import type { MobileNativeChatCardNodeProps } from './mobile-native-chat-cards-context'
+import type { MobileNativeChatCardNodeProps } from './mobile-native-chat-card-state'
 import { mobileNativeChatCardIcon } from './mobile-native-chat-card-icons'
 
 const PART_STYLE = {

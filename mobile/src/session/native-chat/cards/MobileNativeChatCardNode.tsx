@@ -15,7 +15,7 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 import {
   useMobileNativeChatCardRender,
   type MobileNativeChatCardNodeProps
-} from './mobile-native-chat-cards-context'
+} from './mobile-native-chat-card-state'
 import { cardStyles } from './mobile-native-chat-card-styles'
 import { MOBILE_NATIVE_CHAT_CARD_DISPLAY } from './mobile-native-chat-card-display'
 import { MOBILE_NATIVE_CHAT_CARD_CONTROLS } from './mobile-native-chat-card-controls'

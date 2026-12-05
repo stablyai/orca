@@ -6,7 +6,7 @@ import { orcaUiChartView } from '../../../../../src/shared/native-chat/cards/orc
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { cardStyles } from './mobile-native-chat-card-styles'
-import type { MobileNativeChatCardNodeProps } from './mobile-native-chat-cards-context'
+import type { MobileNativeChatCardNodeProps } from './mobile-native-chat-card-state'
 
 /** Orca's chart colors (--chart-1..5), the same in light and dark. */
 const COLORS = ['#8ec5ff', '#2b7fff', '#155dfc', '#1447e6', '#193cb8'] as const
