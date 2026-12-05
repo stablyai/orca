@@ -25,6 +25,7 @@ export const BOT_FEISHU_LOCAL_METHODS = [
   defineMethod({
     name: 'bots.feishuLocal.stageFile',
     permission: 'workspace',
+    share: 'not-shared',
     params: FeishuGeneratedFile,
     handler: async ({ sessionId, name, base64 }, context) => {
       const caller = sessionCallerOf(context.orchestrationCaller)?.sessionId
@@ -59,18 +60,21 @@ export const BOT_FEISHU_LOCAL_METHODS = [
   defineMethod({
     name: 'bots.feishuLocal.state',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: FeishuLocalBot,
     handler: ({ botId }, context) => ownerHost(context).state(botId)
   }),
   defineMethod({
     name: 'bots.feishuLocal.profiles',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: null,
     handler: (_, context) => ownerHost(context).profiles()
   }),
   defineMethod({
     name: 'bots.feishuLocal.connect',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: FeishuLocalConnect,
     handler: async ({ botId, ...setup }, context) => {
       await ownerHost(context).connect(botId, setup)
@@ -80,6 +84,7 @@ export const BOT_FEISHU_LOCAL_METHODS = [
   defineMethod({
     name: 'bots.feishuLocal.remove',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: FeishuLocalBot,
     handler: async ({ botId }, context) => {
       await ownerHost(context).remove(botId)

@@ -12,7 +12,7 @@
 2 src/main/plugins/catalog/plugin-marketplace-store.ts
 1 src/main/plugins/workers/host-api/plugin-host-method-bindings.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/stop/worker-stop-remote-receipt.ts
-30 src/shared/agent-session/journal/agent-session-journal-schemas.ts
+29 src/shared/agent-session/journal/agent-session-journal-schemas.ts
 1 src/shared/attachment-text/attachment-text-source.ts
 2 src/shared/bots/bot-chat-tree-schema.ts
 1 src/shared/bots/bot-proposal.ts
@@ -52,7 +52,6 @@
 1 src/shared/rpc-contract/google-call-params.ts
 1 src/shared/rpc-contract/google-files-params.ts
 1 src/shared/rpc-contract/preflight/preflight-params.ts
-2 src/shared/rpc-contract/session-tabs/session-tabs-schemas-params.ts
 1 src/shared/rpc-contract/session-tabs/session-terminal-scrollback-params.ts
 2 src/shared/rpc-contract/structured-agent-session/structured-agent-session-create-tab-params.ts
 2 src/shared/settings/host-owned-settings.ts

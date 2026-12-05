@@ -11,7 +11,8 @@ import {
 } from './external-conversation-chat'
 import { answerConversation } from './external-conversation-answer'
 import { chatPromptFacts } from './external-conversation-chat-prompts'
-import { botChatFor, startBotChat } from './external-conversation-bots'
+import { botChatFor, linkFeishuGroupStart } from './external-conversation-bots'
+import { isBotAgent } from '../../shared/bot-types'
 import {
   ChatDeliveries,
   linkedChat,
@@ -206,7 +207,11 @@ export class ExternalConversationSeam {
       [agent, target, prompt],
       () =>
         this.chain.enqueue(conversationId(key), async (signal) => {
-          const chat = await startBotChat(this.deps.store, host.bots, key, input)
+          if (!isBotAgent(agent)) {
+            return refused('unsupported_agent')
+          }
+          const chat = await botChatFor(this.deps.store, host.bots, key, target, message)
+          linkFeishuGroupStart(this.deps.store, key, chat, prompt)
           return 'outcome' in chat
             ? chat
             : this.deliverToChat(host, key, chat, { ...message, text: prompt, deliveryId }, signal)
@@ -336,7 +341,7 @@ export class ExternalConversationSeam {
     signal: AbortSignal
   ): Promise<Delivery> {
     const chat = link.bot
-      ? await botChatFor(this.deps.store, host.bots, key, link.bot)
+      ? await botChatFor(this.deps.store, host.bots, key, link.bot, message)
       : linkedChat(workspace.worktreeId, link)
     return 'outcome' in chat
       ? chat

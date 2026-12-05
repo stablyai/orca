@@ -14,6 +14,7 @@ import {
 } from './google/setup-cards/google-setup-run-store'
 import { botErrorMessage } from './bot-presentation'
 import { handOffConnectorSetup } from './connector-setup-handoff'
+import { useOwnedSlackSetup } from './slack/slack-setup-request'
 import type { Bot } from '../../../../shared/bot-types'
 import { googleBotConnectState } from '../../../../shared/google/google-bot-connect-state'
 
@@ -23,11 +24,6 @@ const BotFeishuSetup = lazy(() =>
 const BotLinearSetupDialog = lazy(() =>
   import('./linear/BotLinearSetupDialog').then((module) => ({
     default: module.BotLinearSetupDialog
-  }))
-)
-const BotSlackSetupDialog = lazy(() =>
-  import('./slack/BotSlackSetupDialog').then((module) => ({
-    default: module.BotSlackSetupDialog
   }))
 )
 const GoogleAccountsDialog = lazy(() =>
@@ -48,6 +44,7 @@ export function useConnectorSetup(bot: Bot): {
   dialogs: React.JSX.Element
 } {
   const [setupOpen, setSetupOpen] = useState<BotConnectorId | 'google-accounts' | null>(null)
+  const openSlackSetup = useOwnedSlackSetup(bot)
   const start = (connector: BotConnectorId, options: { workspace?: string } = {}): void => {
     if (handOffConnectorSetup(bot, connector)) {
       return
@@ -92,19 +89,16 @@ export function useConnectorSetup(bot: Bot): {
       openGitHubInstall(bot)
       return
     }
+    if (connector === 'slack') {
+      openSlackSetup()
+      return
+    }
     setSetupOpen(connector)
   }
   const dialogs = (
     <Suspense fallback={null}>
       {setupOpen === 'feishu-local' ? (
         <BotFeishuSetup key={bot.id} bot={bot} onClose={() => setSetupOpen(null)} />
-      ) : null}
-      {setupOpen === 'slack' ? (
-        <BotSlackSetupDialog
-          bot={bot}
-          open
-          onOpenChange={(next) => setSetupOpen(next ? 'slack' : null)}
-        />
       ) : null}
       {setupOpen === 'linear' ? (
         <BotLinearSetupDialog

@@ -92,16 +92,23 @@ export function NativeChatCardStatus({
  *  strength, as the chat styleguide asks, so they clear 3:1 on the card's fill. */
 export function NativeChatCardActions({
   start,
+  stretchOnNarrow = true,
   children
 }: {
   start?: ReactNode
+  stretchOnNarrow?: boolean
   children?: ReactNode
 }): React.JSX.Element {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ring">
       {start}
       {children ? (
-        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 *:h-auto *:min-h-8 *:max-w-full *:py-1.5 *:whitespace-normal @max-[420px]/card:w-full @max-[420px]/card:*:flex-1">
+        <div
+          className={cn(
+            'ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 *:h-auto *:min-h-8 *:max-w-full *:py-1.5 *:whitespace-normal',
+            stretchOnNarrow && '@max-[420px]/card:w-full @max-[420px]/card:*:flex-1'
+          )}
+        >
           {children}
         </div>
       ) : null}

@@ -43,7 +43,7 @@ async function loadWithRetries(
   fresh: boolean
 ): Promise<void> {
   for (let retry = 0; ; retry += 1) {
-    const outcome = await readNativeChatVisual(identity, { fresh })
+    const outcome = await readNativeChatVisual(identity, { fresh, signal })
     if (signal.aborted) {
       return
     }
