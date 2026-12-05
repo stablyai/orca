@@ -79,6 +79,7 @@ export function hydrateWorkspaceFilters(
     agentsCompactMode: ui.agentsCompactMode !== false,
     agentsShowSearch: ui.agentsShowSearch !== false,
     agentsReadFilter: normalizeThreadReadFilter(ui.agentsReadFilter),
-    agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy)
+    agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy),
+    agentsCollapsedGroups: new Set(ui.agentsCollapsedGroups ?? [])
   }
 }
