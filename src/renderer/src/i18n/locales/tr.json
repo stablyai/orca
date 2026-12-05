@@ -23755,7 +23755,7 @@
         "composerSpellcheckSearchSpelling": "yazım denetimi",
         "composerSpellcheckSearchAutocorrect": "otomatik düzeltme",
         "usageLimitContinueTitle": "Kullanım sınırı sıfırlandığında sohbetlere otomatik olarak devam et",
-        "usageLimitContinueCopy": "Sınır sıfırlandığında Orca, “Kaldığın yerden devam et.” mesajını gönderir. Bu ayar, sıfırlama zamanı bilinen tüm sohbetler için geçerlidir.",
+        "usageLimitContinueCopy": "Sınır sıfırlandığında Orca, “Continue where you left off. Retry with the same models you were using, including for subagents.” mesajını gönderir. Bu ayar, sıfırlama zamanı bilinen tüm sohbetler için geçerlidir.",
         "usageLimitContinueSearchLimit": "kullanım sınırı",
         "usageLimitContinueSearchReset": "sıfırla",
         "usageLimitContinueToggleLabel": "Kullanım sınırı sıfırlandığında sohbete devam etme özelliğini aç veya kapat",
