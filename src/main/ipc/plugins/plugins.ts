@@ -183,11 +183,12 @@ export function registerPluginHandlers(
   // Renderer forwards frame host calls; main enforces capabilities and surfaces.
   ipcMain.handle(
     'plugins:panelAction',
-    async (event, args: unknown): Promise<PluginHostCallOutcome> => {
+    async (event, args: unknown, editor?: unknown): Promise<PluginHostCallOutcome> => {
       await pluginService.whenReady()
       return pluginService.panels.execute(rendererPanelOwner(event.sender.id), args, {
         desktop: true,
-        callerWebContentsId: event.sender.id
+        callerWebContentsId: event.sender.id,
+        editor
       })
     }
   )

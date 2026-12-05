@@ -21,12 +21,32 @@ export const PLUGIN_PANEL_POST_MAX_BYTES = 256 * 1024
 /** Posts per plugin, across its panels. */
 export const PLUGIN_PANEL_POST_RATE_LIMIT = { maxMessages: 200, perMs: 10_000 }
 
+/** The desktop editor view a worker request came from. The frame never receives the location. */
+export const pluginEditorDocumentSchema = lazyZodSchema(() =>
+  z.object({
+    workspaceId: z.string().min(1).max(1024),
+    path: z.string().min(1).max(4096),
+    hostId: z.string().max(1024).nullable()
+  })
+)
+export type PluginEditorDocument = z.infer<typeof pluginEditorDocumentSchema>
+
+export const pluginEditorCallerSchema = lazyZodSchema(() =>
+  z.object({
+    documentId: z.hash('sha256'),
+    document: pluginEditorDocumentSchema.optional().catch(undefined)
+  })
+)
+export type PluginEditorCaller = z.infer<typeof pluginEditorCallerSchema>
+
 /** Who asked: one open panel or editor of the plugin. `id` stays the same while it stays open. */
 export const pluginPanelCallerSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1).max(64),
     surface: z.enum(['panel', 'editor']),
-    contributionId: z.string().min(1).max(256)
+    contributionId: z.string().min(1).max(256),
+    documentId: z.hash('sha256').optional(),
+    document: pluginEditorDocumentSchema.optional()
   })
 )
 export type PluginPanelCaller = z.infer<typeof pluginPanelCallerSchema>

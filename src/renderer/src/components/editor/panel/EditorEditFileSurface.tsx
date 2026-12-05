@@ -149,14 +149,14 @@ export function EditorEditFileSurface({
       />
     )
   }
+  const customEditorView = { file: activeFile, tabId: viewStateScopeId, onSave: handleSave }
   if (customEditor?.contentKind === 'bytes') {
     return (
       <PluginBytesCustomEditorSurface
         key={`${activeFile.id}\u0000${customEditor.key}`}
         editor={customEditor}
-        file={activeFile}
+        {...customEditorView}
         fileContent={fileContent}
-        onSave={handleSave}
         reloadContent={reloadContent}
       />
     )
@@ -310,11 +310,10 @@ export function EditorEditFileSurface({
     <PluginCustomEditorFrame
       key={`${activeFile.id}\u0000${customEditor.key}`}
       editor={customEditor}
-      fileId={activeFile.id}
+      {...customEditorView}
       content={currentContent}
       readOnly={activeFile.readOnly === true}
       onContentChange={handleContentChange}
-      onSave={handleSave}
       onDirtyHint={handleDirtyStateHint}
     />
   ) : isMarkdown ? (
