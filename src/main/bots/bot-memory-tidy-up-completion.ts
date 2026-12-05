@@ -8,13 +8,14 @@ import type { tidyUpFormat } from './bot-memory-tidy-up-format'
 import type { TidyUpFailed, TidyUpHistoryReads } from './bot-memory-tidy-up-reply'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import {
-  endTidyUp,
+  type BotTidyUpState,
   TIDY_UP_FAILURES,
   type TidyUpApplied,
   tidyUpRunSummary,
   tidyUpState
 } from './bot-memory-tidy-up'
 import { TidyUpReads } from './bot-tidy-up-slots'
+import { endTidyUp, tidyUpProgress } from './bot-memory-tidy-up-progress'
 
 export type Run = { bot: Bot; sessionId: string; startedAt: number; chatCount: number }
 export type Applying = ReturnType<typeof applyTidyUpDraft>
@@ -51,11 +52,26 @@ export async function applyTidyUpReply(
   }
 }
 
-export function applyOutcome(outcome: Awaited<Applying>, readAt: number): Ended {
+export function applyOutcome(
+  outcome: Awaited<Applying>,
+  scan: { from: number; until: number },
+  sessionIds: string[],
+  replay: { prior: BotTidyUpState; pilot: boolean } | null
+): Ended {
   if ('error' in outcome) {
     return outcome
   }
-  return outcome.opsFailed ? { error: outcome.opsFailed, alerted: false } : { through: readAt }
+  if (outcome.opsFailed) {
+    return { error: outcome.opsFailed, alerted: false }
+  }
+  return replay
+    ? tidyUpProgress(
+        replay.prior,
+        { from: scan.from, until: scan.until, sessionIds },
+        replay.pilot,
+        outcome.rereadChats === true
+      )
+    : { through: scan.until }
 }
 
 export function recordTidyUpEnd(
@@ -122,18 +138,29 @@ export async function settleLateTidyUpApply(
     run: Run
     applying: Applying
     readAt: number
+    /** Of the run that is already recorded: where its apply finishes decides, and its chats it read. */
+    sessionIds: string[]
+    scan: { from: number; until: number }
+    replay: { prior: BotTidyUpState; pilot: boolean } | null
     failure: string
     history: TidyUpHistoryReads
     drop: () => void
   }
 ): Promise<void> {
-  const { run, applying, readAt, failure, history, drop } = pending
+  const { run, applying, sessionIds, scan, replay, failure, history, drop } = pending
   let error: string | undefined = failure
   try {
     const applied = await applying.catch(() => null)
     if (applied && !('error' in applied) && deps.bots().some((bot) => bot.id === run.bot.id)) {
       const rows = await history.read(run.bot.id)
-      recordTidyUpEnd(deps, run, applyOutcome(applied, readAt), applied, rows, true)
+      recordTidyUpEnd(
+        deps,
+        run,
+        applyOutcome(applied, scan, sessionIds, replay),
+        applied,
+        rows,
+        true
+      )
       error = applied.opsFailed
     }
   } finally {

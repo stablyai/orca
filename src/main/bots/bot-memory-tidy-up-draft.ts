@@ -17,6 +17,7 @@ import { redactSecretLike } from '../../shared/crash-reporting/crash-report-reda
 import { liveGroupsMatch } from './bot-memory-tidy-up-groups'
 import {
   TIDY_UP_ARCHIVE,
+  TIDY_UP_COVERAGE_BLOCK,
   TIDY_UP_FAILURES,
   TIDY_UP_INDEX_BLOCK,
   TIDY_UP_MAX_FILED,
@@ -31,6 +32,7 @@ export class TidyUpRefused extends Error {}
 
 export type TidyUpDraft = {
   index: string
+  chatsComplete: boolean
   /** Lines to add to memory/<topic>.md, by topic. */
   topics: Map<string, string[]>
   /** Old MEMORY.md lines a newer line replaced. */
@@ -89,11 +91,11 @@ export function tidyUpDraft(reply: string): TidyUpDraft | null {
   return {
     index: `${index.join('\n').trimEnd()}\n`,
     topics,
+    chatsComplete: blocks.get(TIDY_UP_COVERAGE_BLOCK)?.join('\n').trim() === 'COMPLETE',
     replaced: nonBlank(blocks.get(TIDY_UP_REPLACED_BLOCK) ?? [])
   }
 }
 
-const looksSecret = (line: string): boolean => redactSecretLike(line) !== line
 const keyOf = (line: string): string | null => botMemoryLineKey({ line, after: null })
 const keysOf = (lines: readonly string[]): Set<string> =>
   new Set(lines.flatMap((line) => keyOf(line) ?? []))
@@ -117,7 +119,7 @@ export function checkTidyUpDraft(
   const secret = new Set(
     botMemoryChange(before, draft.index)
       .added.map(({ line }) => line)
-      .filter(looksSecret)
+      .filter((line) => redactSecretLike(line) !== line)
   )
   const index = draft.index
     .split('\n')
