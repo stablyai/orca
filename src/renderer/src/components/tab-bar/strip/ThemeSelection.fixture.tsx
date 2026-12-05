@@ -1,4 +1,4 @@
-import { Files, GitBranch, LayoutGrid } from 'lucide-react'
+import { Files, GitBranch, House, LayoutGrid, MessagesSquare } from 'lucide-react'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import {
   makeRepo,
@@ -75,7 +75,32 @@ function SelectionPreview({ palette }: { palette?: ThemeVariables }): React.JSX.
               main.go
             </div>
           </div>
-          <div className="flex bg-sidebar">
+          <div className="flex items-center gap-0.5 bg-sidebar">
+            {/* Bot-page labeled pills, which take the same selected and inactive tab fills. */}
+            <ActivityBarButton
+              item={{
+                id: 'bot-activity',
+                icon: House,
+                title: 'Home',
+                shortcut: '',
+                labeledTab: true
+              }}
+              active
+              onClick={() => {}}
+              layout="top"
+            />
+            <ActivityBarButton
+              item={{
+                id: 'bot-chats',
+                icon: MessagesSquare,
+                title: 'Chats',
+                shortcut: '',
+                labeledTab: true
+              }}
+              active={false}
+              onClick={() => {}}
+              layout="top"
+            />
             <ActivityBarButton
               item={{ id: 'explorer', icon: Files, title: 'Files', shortcut: '' }}
               active
@@ -133,7 +158,7 @@ const store: Partial<AppState> = {
   ptyIdsByTabId: { [activeTab.id]: [activeTab.ptyId], [idleTab.id]: [idleTab.ptyId] }
 }
 
-// A plugin theme with accent tokens: pill tabs derive from the theme while activity bar buttons keep --tab-active-indicator.
+// A plugin theme with accent tokens: pill tabs and the activity bar's selected pills both derive from the theme.
 export const pluginAccents = defineFixture({
   width: 760,
   store,

@@ -241,7 +241,7 @@ export function ActivityBarButton({
               showLabel ? 'min-w-0 shrink gap-1.5 px-2' : 'w-7 shrink-0',
               active
                 ? 'bg-pill-active-bg text-tab-active-foreground'
-                : 'text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground'
+                : 'bg-pill-bg text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground'
             )
           : cn(
               // The hit area keeps the strip's full size; the selected pill inside it matches a selected tab.
