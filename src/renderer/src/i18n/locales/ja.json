@@ -24573,6 +24573,11 @@
     "loadingReviewDetails": "レビューの詳細を読み込み中…"
   },
   "sourceControl": {
+    "fileMenu": {
+      "stageChanges": "変更をステージ",
+      "unstageChanges": "変更をアンステージ",
+      "discardChanges": "変更を破棄する"
+    },
     "sectionAgentStarted": "{{value0}} で開始しました",
     "actionSaveFailed": "このアクションを保存できませんでした。設定でもう一度保存してください。",
     "unlinkedPr": {
