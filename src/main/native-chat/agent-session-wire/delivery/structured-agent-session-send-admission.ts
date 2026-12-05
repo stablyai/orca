@@ -20,6 +20,7 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
 export type StructuredSendAdmissionParams = {
@@ -105,6 +106,16 @@ export async function admitStructuredAgentSessionSend(
     params.envelope.expectedRuntimeFence !== null &&
     params.envelope.expectedRuntimeFence < record.providerSwitchedAtFence
   )
+  // The card keeps the options it was composed with, as before picks, so turning switching off
+  // runs it unchanged. A pick carries its own, kept for its agent; empty means none of the outgoing.
+  if (targetSelection && (targetSelection.options || targetSelection.agent !== record?.provider)) {
+    targetSelection = {
+      ...targetSelection,
+      options:
+        filterSupportedSwitchOptions(ctx.agents, targetSelection.agent, targetSelection.options) ??
+        {}
+    }
+  }
   // Never bake the outgoing harness's model/effort onto a send composed for a previous or pending harness.
   const captured =
     pendingSwitch || staleOptionsAgent || staleSwitchFence

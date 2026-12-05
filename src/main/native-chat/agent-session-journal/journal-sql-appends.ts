@@ -180,9 +180,10 @@ export abstract class SqlJournalAppends {
     capture: () => JournalAutomaticSelection | Promise<JournalAutomaticSelection>,
     owed: (source: AgentMessageSource) => QueuedMessageOwed,
     receipt?: JournalOperationReceipt,
-    admit?: JournalAutomaticAdmit
+    admit?: JournalAutomaticAdmit,
+    owedWork?: () => Promise<boolean>
   ) {
-    return claimJournalAutomaticSubmission(this, input, capture, owed, receipt, admit)
+    return claimJournalAutomaticSubmission(this, input, capture, owed, receipt, admit, owedWork)
   }
 
   appendQueueBatch(
@@ -190,10 +191,12 @@ export abstract class SqlJournalAppends {
     clientMessageId: string,
     fence: number,
     capture: () => JournalCurrentWorkAuthority,
-    receipt?: JournalOperationReceipt
+    receipt?: JournalOperationReceipt,
+    picksApply = false
   ): Promise<AgentJournalCursor> {
+    const operation = { kind: 'queue-batch' as const, batch, clientMessageId, fence }
     return this.answerOf(
-      this.write({ kind: 'queue-batch', batch, clientMessageId, fence }, () => ({
+      this.write(picksApply ? { ...operation, picksApply: true } : operation, () => ({
         facts: { send: capture() },
         receipt
       }))

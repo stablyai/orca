@@ -35,7 +35,9 @@ type Scenario = {
       'nativeChatSessionOptions' | 'nativeChatPermissionMode' | 'agentLaunchChoices'
     >
   >
-  coordinatorPermission?: 'ask' | 'full-access'
+  coordinatorPermission?: 'ask' | 'auto' | 'full-access'
+  /** The coordinator chat's agent; a worker's own agent unless a scenario starts across agents. */
+  coordinatorAgent?: TuiAgent
   expected: Record<string, string>
 }
 
@@ -227,12 +229,52 @@ it.each<Scenario>([
       }
     },
     expected: { model: 'gemini-4-neon-medium', permissionMode: 'full-access' }
+  },
+  {
+    name: 'DSH --model and --effort seed structured chat workers directly',
+    agent: 'dsh',
+    model: 'deepseek-official/deepseek-v4-flash',
+    effort: 'max',
+    settings: {
+      nativeChatPermissionMode: 'full-access'
+    },
+    expected: {
+      model: 'deepseek-official/deepseek-v4-flash',
+      effort: 'max',
+      permissionMode: 'full-access'
+    }
+  },
+  {
+    name: 'Antigravity worker asks under a Claude coordinator in Auto',
+    agent: 'antigravity',
+    coordinatorAgent: 'claude',
+    coordinatorPermission: 'auto',
+    settings: {},
+    expected: { permissionMode: 'ask' }
+  },
+  {
+    name: 'Antigravity worker keeps Auto from an Antigravity coordinator in Auto',
+    agent: 'antigravity',
+    coordinatorPermission: 'auto',
+    settings: {},
+    expected: { permissionMode: 'auto' }
+  },
+  {
+    name: 'Codex worker keeps a Claude coordinator in Auto',
+    agent: 'codex',
+    coordinatorAgent: 'claude',
+    coordinatorPermission: 'auto',
+    settings: {},
+    expected: { permissionMode: 'auto' }
   }
 ])('$name', async (scenario) => {
-  const { db, runtime } = createWorkerReleaseFixture()
+  const { db, runtime } = createWorkerReleaseFixture({
+    ...scenario.settings,
+    nativeChatProviders: { [scenario.agent]: true }
+  })
   const record = {
     ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION })),
-    provider: scenario.agent,
+    provider: scenario.coordinatorAgent ?? scenario.agent,
     permissionMode: scenario.coordinatorPermission
   }
   const caller: OrchestrationSessionCaller = {
@@ -251,13 +293,6 @@ it.each<Scenario>([
       'Test stops at chat creation.'
     )
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub supplies only the settings read by worker and chat seeding.
-  vi.spyOn(runtime, 'requireStore').mockReturnValue({
-    getSettings: () => ({
-      ...scenario.settings,
-      nativeChatProviders: { [scenario.agent]: true }
-    })
-  } as never)
   vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({ supported: true })
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
   vi.spyOn(runtime, 'resolveStructuredAgentSessionCreateIntent').mockImplementation(

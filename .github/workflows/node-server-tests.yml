@@ -248,21 +248,68 @@ jobs:
         if: needs.changes.outputs.qualification != 'false'
         uses: actions/github-script@v8
         with:
+          retries: 3
+          retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
             const deadline = Date.now() + 15 * 60_000
+            const pollIntervalMs = 10_000
+            const maxTransientRetries = 5
+            let consecutiveErrors = 0
+            const isTransientError = (error) => {
+              const status = error?.status ?? error?.response?.status
+              if (typeof status === 'number') {
+                if (status >= 500 || status === 408 || status === 429) return true
+                if (status === 403) {
+                  const headers = error?.response?.headers ?? {}
+                  return (headers['retry-after'] != null && headers['retry-after'] !== '') ||
+                    String(headers['x-ratelimit-remaining']) === '0' ||
+                    /rate limit/i.test(String(error?.message ?? ''))
+                }
+                return false
+              }
+              const code = error?.code ?? error?.cause?.code
+              return (typeof code === 'string' && /^(ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EPIPE|EHOSTUNREACH|ENETUNREACH|UND_ERR_)/.test(code)) ||
+                error?.name === 'AbortError' ||
+                /fetch failed|network|socket|timeout|econnreset/i.test(String(error?.message ?? ''))
+            }
+            const getRetryDelayMs = (error, fallbackMs) => {
+              const headers = error?.response?.headers ?? {}
+              const retryAfterSec = Number(headers['retry-after'])
+              let delayMs = fallbackMs
+              if (Number.isFinite(retryAfterSec) && retryAfterSec > 0) {
+                delayMs = Math.max(fallbackMs, Math.min(retryAfterSec * 1000, 60_000))
+              } else if (String(headers['x-ratelimit-remaining']) === '0') {
+                const resetMs = Number(headers['x-ratelimit-reset']) * 1000 - Date.now() + 1000
+                if (Number.isFinite(resetMs) && resetMs > fallbackMs) {
+                  delayMs = Math.min(resetMs, 60_000)
+                }
+              }
+              return delayMs
+            }
             while (Date.now() < deadline) {
-              const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
-                ...context.repo, run_id: context.runId, per_page: 100
-              })
-              if (artifacts.some(a => a.name === 'orcad-mobile-web-bundle' && !a.expired)) return
-              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
-              })
+              let jobs
+              try {
+                const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+                  ...context.repo, run_id: context.runId, per_page: 100
+                })
+                if (artifacts.some(a => a.name === 'orcad-mobile-web-bundle' && !a.expired)) return
+                jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                  ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
+                })
+                consecutiveErrors = 0
+              } catch (error) {
+                const remainingMs = deadline - Date.now()
+                if (!isTransientError(error) || ++consecutiveErrors > maxTransientRetries || remainingMs <= 0) throw error
+                const delayMs = Math.min(getRetryDelayMs(error, pollIntervalMs), remainingMs)
+                core.warning(`Transient GitHub API error while polling mobile_web_bundle (retry ${consecutiveErrors}/${maxTransientRetries}, status=${error?.status ?? error?.response?.status ?? error?.code ?? error?.cause?.code ?? 'network'}): ${error?.message ?? error}; retrying in ${Math.ceil(delayMs / 1000)}s`)
+                await new Promise(resolve => setTimeout(resolve, delayMs))
+                continue
+              }
               const producer = jobs.find(j => j.name === 'mobile_web_bundle' || j.name.endsWith(' / mobile_web_bundle'))
               if (producer && producer.status === 'completed' && producer.conclusion !== 'success') {
                 throw new Error(`mobile_web_bundle failed (${producer.conclusion})`)
               }
-              await new Promise(resolve => setTimeout(resolve, 10_000))
+              await new Promise(resolve => setTimeout(resolve, pollIntervalMs))
             }
             throw new Error('Timed out waiting for orcad-mobile-web-bundle artifact.')
       - uses: actions/download-artifact@v8
@@ -692,8 +739,44 @@ jobs:
       - name: Wait for every template qualification lane
         uses: actions/github-script@v8
         with:
+          retries: 3
+          retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
             const deadline = Date.now() + 25 * 60_000
+            const pollIntervalMs = 15_000
+            const maxTransientRetries = 5
+            let consecutiveErrors = 0
+            const isTransientError = (error) => {
+              const status = error?.status ?? error?.response?.status
+              if (typeof status === 'number') {
+                if (status >= 500 || status === 408 || status === 429) return true
+                if (status === 403) {
+                  const headers = error?.response?.headers ?? {}
+                  return (headers['retry-after'] != null && headers['retry-after'] !== '') ||
+                    String(headers['x-ratelimit-remaining']) === '0' ||
+                    /rate limit/i.test(String(error?.message ?? ''))
+                }
+                return false
+              }
+              const code = error?.code ?? error?.cause?.code
+              return (typeof code === 'string' && /^(ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EPIPE|EHOSTUNREACH|ENETUNREACH|UND_ERR_)/.test(code)) ||
+                error?.name === 'AbortError' ||
+                /fetch failed|network|socket|timeout|econnreset/i.test(String(error?.message ?? ''))
+            }
+            const getRetryDelayMs = (error, fallbackMs) => {
+              const headers = error?.response?.headers ?? {}
+              const retryAfterSec = Number(headers['retry-after'])
+              let delayMs = fallbackMs
+              if (Number.isFinite(retryAfterSec) && retryAfterSec > 0) {
+                delayMs = Math.max(fallbackMs, Math.min(retryAfterSec * 1000, 60_000))
+              } else if (String(headers['x-ratelimit-remaining']) === '0') {
+                const resetMs = Number(headers['x-ratelimit-reset']) * 1000 - Date.now() + 1000
+                if (Number.isFinite(resetMs) && resetMs > fallbackMs) {
+                  delayMs = Math.min(resetMs, 60_000)
+                }
+              }
+              return delayMs
+            }
             const expected = {
               persistence: 6,
               mobile_web_bundle: 1,
@@ -702,9 +785,20 @@ jobs:
               linux_musl: 2
             }
             while (Date.now() < deadline) {
-              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
-              })
+              let jobs
+              try {
+                jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                  ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
+                })
+                consecutiveErrors = 0
+              } catch (error) {
+                const remainingMs = deadline - Date.now()
+                if (!isTransientError(error) || ++consecutiveErrors > maxTransientRetries || remainingMs <= 0) throw error
+                const delayMs = Math.min(getRetryDelayMs(error, pollIntervalMs), remainingMs)
+                core.warning(`Transient GitHub API error while polling template qualification lanes (retry ${consecutiveErrors}/${maxTransientRetries}, status=${error?.status ?? error?.response?.status ?? error?.code ?? error?.cause?.code ?? 'network'}): ${error?.message ?? error}; retrying in ${Math.ceil(delayMs / 1000)}s`)
+                await new Promise(resolve => setTimeout(resolve, delayMs))
+                continue
+              }
               const assemblers = jobs.filter(job =>
                 job.name === 'desktop_template' || job.name.endsWith(' / desktop_template'))
               if (assemblers.length > 1) throw new Error('Ambiguous desktop template qualification')
@@ -724,7 +818,7 @@ jobs:
                 }
                 if (ready) return
               }
-              await new Promise(resolve => setTimeout(resolve, 15_000))
+              await new Promise(resolve => setTimeout(resolve, pollIntervalMs))
             }
             throw new Error('Timed out waiting for every template qualification lane')
 

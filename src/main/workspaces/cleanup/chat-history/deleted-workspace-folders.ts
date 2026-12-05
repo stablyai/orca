@@ -166,11 +166,19 @@ async function linkTargets(path: string): Promise<{ targets: string[]; complete:
   }
 }
 
-export async function readListedFolders(store: RuntimeStore): Promise<ListedFolders> {
-  return resolveListedFolders(listedPaths(store))
+export async function readListedFolders(
+  store: RuntimeStore,
+  signal?: AbortSignal
+): Promise<ListedFolders> {
+  signal?.throwIfAborted()
+  return resolveListedFolders(listedPaths(store), signal)
 }
 
-export async function resolveListedFolders(paths: readonly string[]): Promise<ListedFolders> {
+export async function resolveListedFolders(
+  paths: readonly string[],
+  signal?: AbortSignal
+): Promise<ListedFolders> {
+  signal?.throwIfAborted()
   const listed: ListedFolders = {
     present: new Set(),
     claims: new Set(),
@@ -206,6 +214,7 @@ export async function resolveListedFolders(paths: readonly string[]): Promise<Li
     return proven
   }
   for (const listedPath of new Set(paths)) {
+    signal?.throwIfAborted()
     const { targets, complete } = await linkTargets(listedPath)
     listed.complete &&= complete
     if (targets.length > 1) {
@@ -280,18 +289,22 @@ export function workspaceParentPaths(store: RuntimeStore): string[] {
 
 export async function readWorkspaceParents(
   store: RuntimeStore,
-  listed: ListedFolders
+  listed: ListedFolders,
+  signal?: AbortSignal
 ): Promise<{ scopePaths: string[]; ids: Set<Identity> }> {
-  return resolveWorkspaceParents(workspaceParentPaths(store), listed)
+  signal?.throwIfAborted()
+  return resolveWorkspaceParents(workspaceParentPaths(store), listed, signal)
 }
 
 export async function resolveWorkspaceParents(
   paths: readonly string[],
-  listed: ListedFolders
+  listed: ListedFolders,
+  signal?: AbortSignal
 ): Promise<{ scopePaths: string[]; ids: Set<Identity> }> {
   const scopePaths: string[] = []
   const ids = new Set<Identity>()
   for (const directory of paths) {
+    signal?.throwIfAborted()
     const id = await identityOf(directory)
     if (!id || ids.has(id)) {
       continue
@@ -349,13 +362,18 @@ export async function isStillGone(
 }
 
 /** Whether every listed symlink still leads where it did when `listed` was read. */
-export async function listedLinksUnchanged(listed: ListedFolders): Promise<boolean> {
+export async function listedLinksUnchanged(
+  listed: ListedFolders,
+  signal?: AbortSignal
+): Promise<boolean> {
   for (const [folder, recorded] of listed.ancestorLinks) {
+    signal?.throwIfAborted()
     if ((await readAncestorLink(folder)) !== recorded) {
       return false
     }
   }
   for (const [listedPath, recorded] of listed.links) {
+    signal?.throwIfAborted()
     const { targets, complete } = await linkTargets(listedPath)
     if (!complete || targets.join('\0') !== recorded) {
       return false

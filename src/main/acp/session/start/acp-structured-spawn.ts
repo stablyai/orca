@@ -4,7 +4,7 @@ import type { AcpLoadHistory } from '../../history/acp-history-replay'
 import { asReattachHistory } from '../../history/acp-reattach-history'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import { acpClientInfo } from '../../launch/acp-client-info'
-import { withAcpSpawnWindow } from '../../launch/acp-launch-gate'
+import { acpSpawnWindowKey, withAcpSpawnWindow } from '../../launch/acp-launch-gate'
 import {
   acpLaunchConnect,
   connectAcpWithSpawnAdmission,
@@ -78,9 +78,11 @@ export async function spawnAcpStructuredConnection(input: {
 }> {
   const { deps, acquire, run, launch, sessionId, now, closedBeforeSpawn, slot, whenLane } = input
   const { spec } = launch
+  const accountHome =
+    launch.accountHome ?? launch.launchedAccountHome ?? acquire.launch?.accountHome
   return withAcpSpawnWindow(
     spec.launchGate,
-    launch.accountHome ?? launch.launchedAccountHome ?? acquire.launch?.accountHome,
+    accountHome,
     acquire.signal,
     () => {
       void launch.release?.().catch(() => undefined)
@@ -186,6 +188,8 @@ export async function spawnAcpStructuredConnection(input: {
               try {
                 opened = await input.sharedServers.open({
                   launch: { ...processLaunch, cwd },
+                  sessionId,
+                  credentialStoreKey: acpSpawnWindowKey(accountHome),
                   prefixArgs: spawning.prefixArgs,
                   stripArgs,
                   options: connectionOptions,
@@ -227,7 +231,17 @@ export async function spawnAcpStructuredConnection(input: {
               input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
             }
             // From here, cancellation closes this connection even before exit is proven.
-            input.track(opened, spawning, handoff())
+            try {
+              input.track(opened, spawning, handoff())
+            } catch (error) {
+              const closed = await opened.close().catch(() => false)
+              if (closed || opened.sharedHasLiveSiblings) {
+                releaseWindow()
+              } else {
+                opened.onExit(releaseWindow)
+              }
+              throw error
+            }
             return opened
           })
         )

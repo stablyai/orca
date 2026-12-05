@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { WORKSPACE_LINEAGE_DOMAINS } from '../../../persistence/profile-save-domains'
 import type { Store } from '../../../persistence/loading-store/store'
 
-type LineageWriteSource = Pick<Store, 'onStateWritten'>
+type LineageWriteSource = Partial<Pick<Store, 'onStateWritten'>>
 
 const WORKSPACE_LINEAGE_DOMAIN_SET: ReadonlySet<string> = new Set(WORKSPACE_LINEAGE_DOMAINS)
 const lineageRevisionsByStore = new WeakMap<LineageWriteSource, { epoch: string; seq: number }>()

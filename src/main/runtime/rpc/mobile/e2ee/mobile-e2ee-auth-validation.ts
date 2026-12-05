@@ -1,3 +1,4 @@
+import { hostReadsTokenCapabilities } from '../../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
 import { publicKeyFromBase64 } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
 import { parseRemoteRuntimeJsonText } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
@@ -5,14 +6,34 @@ import {
   isDeviceProofB64,
   verifyDeviceProof
 } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
+import {
+  parseTeammateViewAuth,
+  type TeammateViewAuth
+} from '../../../../../shared/remote-runtime/pairing/teammate-view-auth'
 
 export type ClassifiedE2EEAuth =
-  | { kind: 'token'; deviceToken: string; clientCapabilities?: unknown }
-  | { kind: 'device-key'; deviceId: string; deviceProofB64: string; clientCapabilities?: unknown }
+  | {
+      kind: 'token'
+      deviceToken: string
+      clientCapabilities?: unknown
+      teammateView?: TeammateViewAuth
+    }
+  | {
+      kind: 'device-key'
+      deviceId: string
+      deviceProofB64: string
+      clientCapabilities?: unknown
+      teammateView?: TeammateViewAuth
+    }
   | { kind: 'invalid' }
 
 const V2_TOKEN_KEYS = 'deviceToken,transcriptHashB64,type,v'
-const V2_DEVICE_KEY_KEYS = new Set(['clientCapabilities', 'deviceId', 'deviceProofB64'])
+const V2_DEVICE_KEY_KEYS = new Set([
+  'clientCapabilities',
+  'deviceId',
+  'deviceProofB64',
+  'teammateView'
+])
 // Bound unauthenticated bearer candidates before registry lookup (tokens are 48-128 hex chars).
 const MAX_E2EE_AUTH_DEVICE_TOKEN_LENGTH = 512
 
@@ -28,7 +49,7 @@ function isValidAuthDeviceToken(value: unknown): value is string {
 export function classifyE2EEAuth(
   plaintext: string,
   v2Session: Pick<DesktopMobileE2EEV2Session, 'transcriptHashB64'> | null,
-  // Direct sockets only: Relay token auth stays the exact mobile shape.
+  // Direct sockets; over Relay only for the test pairing (runtime-relay-endpoint.ts).
   v2TokenCapabilities = false
 ): ClassifiedE2EEAuth {
   let auth: Record<string, unknown>
@@ -45,8 +66,10 @@ export function classifyE2EEAuth(
     return { kind: 'invalid' }
   }
   if (!v2Session) {
-    // Why: legacy framing keeps today's token shape; key auth exists only inside a v2 transcript.
+    // Why: legacy framing keeps today's token shape; key auth and a teammate view exist only
+    // inside a v2 transcript, so a legacy auth naming a view never signs in as the plain device.
     return isValidAuthDeviceToken(auth.deviceToken) &&
+      !('teammateView' in auth) &&
       auth.v === undefined &&
       auth.transcriptHashB64 === undefined &&
       auth.deviceId === undefined &&
@@ -62,19 +85,24 @@ export function classifyE2EEAuth(
     return { kind: 'invalid' }
   }
   const keys = Object.keys(auth).sort()
-  // Why: runtime clients (desktop, CLI, web) carry capabilities on v2 token auth as on legacy.
+  const teammateView = 'teammateView' in auth ? parseTeammateViewAuth(auth.teammateView) : undefined
+  // Why: runtime clients (desktop, CLI, web) carry capabilities on v2 token auth as on legacy; an
+  // owner's paired device acting in a teammate's workspace names it (teammate-view-auth.ts).
   const tokenKeys = keys
     .filter((key) => !(v2TokenCapabilities && key === 'clientCapabilities'))
+    .filter((key) => !(teammateView && key === 'teammateView'))
     .join(',')
   if (tokenKeys === V2_TOKEN_KEYS && isValidAuthDeviceToken(auth.deviceToken)) {
     return {
       kind: 'token',
       deviceToken: auth.deviceToken,
-      ...('clientCapabilities' in auth ? { clientCapabilities: auth.clientCapabilities } : {})
+      ...('clientCapabilities' in auth ? { clientCapabilities: auth.clientCapabilities } : {}),
+      ...(teammateView ? { teammateView } : {})
     }
   }
   const rest = keys.filter((key) => key !== 'type' && key !== 'v' && key !== 'transcriptHashB64')
   if (
+    teammateView !== null &&
     rest.every((key) => V2_DEVICE_KEY_KEYS.has(key)) &&
     typeof auth.deviceId === 'string' &&
     auth.deviceId.length > 0 &&
@@ -85,7 +113,8 @@ export function classifyE2EEAuth(
       kind: 'device-key',
       deviceId: auth.deviceId,
       deviceProofB64: auth.deviceProofB64,
-      clientCapabilities: auth.clientCapabilities
+      clientCapabilities: auth.clientCapabilities,
+      ...(teammateView ? { teammateView } : {})
     }
   }
   return { kind: 'invalid' }
@@ -106,23 +135,55 @@ export type DeviceKeyResolution<TDevice> =
   | { kind: 'refused' }
   | { kind: 'unavailable' }
 
-export function authenticateMobileE2EE<TDevice extends { deviceToken?: string }>(args: {
+export function authenticateMobileE2EE<
+  TDevice extends {
+    deviceToken?: string
+    scope?: string
+    parentDeviceId?: string
+    botShare?: unknown
+    teammateView?: TeammateViewAuth
+  }
+>(args: {
   plaintext: string
   v2Session: DesktopMobileE2EEV2Session | null
   v2TokenCapabilities?: boolean
+  /** Decides v2TokenCapabilities when it isn't given (runtime-relay-endpoint.ts). */
+  transport?: 'direct' | 'relay'
   resolveDevice: (token: string) => TDevice | null
   // Absent on a host that does not accept device keys: key auth is then bad_auth, as before.
   resolveDeviceKey?: (deviceId: string) => DeviceKeyResolution<TDevice>
 }):
   | { ok: true; device: TDevice; clientCapabilities: unknown }
   | { ok: false; code: MobileE2EEAuthFailureCode; deviceId?: string } {
-  const auth = classifyE2EEAuth(args.plaintext, args.v2Session, args.v2TokenCapabilities)
+  const auth = classifyE2EEAuth(
+    args.plaintext,
+    args.v2Session,
+    args.v2TokenCapabilities ??
+      (args.transport ? hostReadsTokenCapabilities(args.transport) : false)
+  )
   if (auth.kind === 'token') {
     const device = args.resolveDevice(auth.deviceToken)
     // Why: a keyed row has no token, so presenting one can never match it.
-    return device?.deviceToken === auth.deviceToken
-      ? { ok: true, device, clientCapabilities: auth.clientCapabilities }
-      : { ok: false, code: 'unauthorized' }
+    if (device?.deviceToken !== auth.deviceToken) {
+      return { ok: false, code: 'unauthorized' }
+    }
+    // Only a paired computer's v2 Relay auth carries capabilities; a phone's keeps its exact shape.
+    if (
+      args.v2Session &&
+      args.transport === 'relay' &&
+      auth.clientCapabilities !== undefined &&
+      device.scope !== 'runtime'
+    ) {
+      return { ok: false, code: 'bad_auth' }
+    }
+    if (auth.teammateView && !mayViewTeammates(device, auth.teammateView)) {
+      return { ok: false, code: 'bad_auth' }
+    }
+    return {
+      ok: true,
+      device: auth.teammateView ? { ...device, teammateView: auth.teammateView } : device,
+      clientCapabilities: auth.clientCapabilities
+    }
   }
   if (auth.kind === 'invalid' || !args.resolveDeviceKey || !args.v2Session) {
     return { ok: false, code: 'bad_auth' }
@@ -146,9 +207,36 @@ export function authenticateMobileE2EE<TDevice extends { deviceToken?: string }>
     purpose: 'auth',
     transcriptHashB64: args.v2Session.transcriptHashB64
   })
-  return verified
-    ? { ok: true, device: resolution.device, clientCapabilities: auth.clientCapabilities }
-    : { ok: false, code: 'bad_proof' }
+  if (!verified) {
+    return { ok: false, code: 'bad_proof' }
+  }
+  if (auth.teammateView && !mayViewTeammates(resolution.device, auth.teammateView)) {
+    return { ok: false, code: 'bad_auth' }
+  }
+  return {
+    ok: true,
+    device: auth.teammateView
+      ? { ...resolution.device, teammateView: auth.teammateView }
+      : resolution.device,
+    clientCapabilities: auth.clientCapabilities
+  }
+}
+
+/** Who may name a teammate's workspace for the connection (teammate-view-auth.ts): a teammate's
+ *  share device, by person alone (its share names the agent), or one of the owner's own paired
+ *  devices, naming the agent too; never a phone paired through another computer. */
+function mayViewTeammates(
+  device: { scope?: string; parentDeviceId?: string; botShare?: unknown },
+  view: TeammateViewAuth
+): boolean {
+  if (device.botShare) {
+    return view.botId === undefined
+  }
+  return (
+    view.botId !== undefined &&
+    (device.scope === 'runtime' ||
+      (device.scope === 'mobile' && device.parentDeviceId === undefined))
+  )
 }
 
 // Seal revocation so only the pinned host can make clients delete keys; storage failures must not become Unauthorized re-pair prompts.
