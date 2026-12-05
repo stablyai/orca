@@ -6,8 +6,10 @@ import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { HostAccountSignInFlows } from '../../../agent-session/environment/host-account-sign-in-flows'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
+import { importWindowsDevinAccount } from '../../../../managed-data-accounts/windows-devin-import'
 import {
   AddDataAccountParams,
+  ImportWindowsDevinAccountParams,
   SelectDataAccountParams,
   RemoveDataAccountParams,
   AccountsUnsubscribeParams,
@@ -145,6 +147,17 @@ const ACCOUNT_METHOD_DEFINITIONS = [
         throw new Error('Adding accounts is only available on the Orca host runtime.')
       }
       return runtime.addDataAccountFromHome(params.provider, params.sourceDataHome, params.label)
+    }
+  }),
+  defineMethod({
+    name: 'accounts.importWindowsDevin',
+    permission: 'accounts-admin',
+    params: ImportWindowsDevinAccountParams,
+    handler: async ({ label }, { clientKind }) => {
+      if (clientKind !== undefined) {
+        throw new Error('Adding accounts is only available on the Orca host runtime.')
+      }
+      return importWindowsDevinAccount(label)
     }
   }),
   defineMethod({

@@ -5,7 +5,6 @@
 4 src/main/bots/sharing/bot-share-client.ts
 1 src/main/browser/extensions/api/tabs-page-methods.ts
 3 src/main/google/google-sheets.ts
-1 src/main/managed-data-accounts/service.ts
 23 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format-1.ts
 2 src/main/native-chat/agent-session-journal/outcomes/journal-state-schema.ts
 4 src/main/orcad/browser-providers/electron/electron-serve-browser-process.ts

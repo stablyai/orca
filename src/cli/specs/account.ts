@@ -13,7 +13,8 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Runs the agent login (`claude login` / `codex login`) in this terminal, then registers the account with the local Orca runtime.',
       'Codex uses device authorization so the browser can complete sign-in from a different machine.',
-      'OpenCode 2 uses `opencode auth login --standalone` in private XDG directories. Devin uses `devin auth login --force-manual-token-flow`.',
+      'OpenCode 2 uses `opencode auth login --standalone` in private XDG directories. On macOS and Linux, Devin uses `devin auth login --force-manual-token-flow`.',
+      'On Windows, sign in with `devin auth login` before importing the account. Select System to launch Devin.',
       'Use --integration <id> to skip the OpenCode integration picker; --label names the saved OpenCode or Devin profile.',
       'Use --method <id> and repeated --answer <key=value> to pass OpenCode its login method and form answers, so sign-in can finish without an interactive terminal.',
       'Antigravity accounts are saved from the current `agy` login in Orca Settings > AI Provider Accounts.',
@@ -46,7 +47,8 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
     notes: [
       "--account takes an id, email or label from `orca account list`, or `system` for the provider's own sign-in. An email shared by several accounts is refused; pass the id.",
-      'The selection applies to agents launched on this host after it, like the status-bar account switcher. Antigravity has no `system` default.'
+      'The selection applies to agents launched on this host after it, like the status-bar account switcher. Antigravity has no `system` default.',
+      'On Windows, Devin only supports the System selection.'
     ],
     examples: [
       'orca account select --agent claude --account me@work.example',
