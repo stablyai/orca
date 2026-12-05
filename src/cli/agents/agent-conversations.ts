@@ -192,11 +192,11 @@ async function callAgentMethod<TResult>(client: RuntimeClient, method: string, p
         'This Orca host has no agent commands yet. Update Orca on that host to use agent commands.'
       )
     }
-    // Chat reads answer with bare wire codes; say what they mean.
     if ([error.code, error.message].includes('structured_agent_session_unsupported')) {
+      const operation = method === 'agentSession.close' ? 'close' : 'read'
       throw new RuntimeClientError(
         'incompatible_runtime',
-        "This Orca host can't read that chat from the CLI. Update Orca on that host, or check that it has chats turned on.",
+        `This Orca host can't ${operation} that chat from the CLI. Update Orca on that host, or check that it has chats turned on.`,
         error.data
       )
     }
