@@ -10,7 +10,10 @@ import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run
 import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
 import { keptProviderRelayAttachable } from '../../../provider-relay/provider-relay-launch-inventory'
 import { connectedRelayClient } from '../../../provider-relay/provider-relay-connected-client'
-import { settleEndedKeptProviderRelay } from '../../../provider-relay/provider-relay-ended-settlement'
+import {
+  settleEndedKeptProviderRelay,
+  settleEndedKeptProviderRelayForDelete
+} from '../../../provider-relay/provider-relay-ended-settlement'
 import {
   providerRelayPlacedRun,
   providerRelayPlacedRunOf
@@ -92,6 +95,9 @@ export async function codexPooledRunGateForDelete(
   captured: ProviderRelayDeleteRun
 ): Promise<KeptProviderRelay | null> {
   const verdict = await providerRelayDeleteRunGate(sessionId, captured)
+  if (!providerRelayDeleteRunCurrent(sessionId, captured)) {
+    throw new KeptProviderRelayUnreachableError(sessionId)
+  }
   if (verdict === 'gone') {
     if (providerRelayRebinding(sessionId)) {
       throw new KeptProviderRelayEndedError(sessionId)
@@ -107,13 +113,7 @@ export async function codexPooledRunGateForDelete(
     throw new KeptProviderRelayUnreachableError(sessionId)
   }
   if (kept.info.exit !== null && !keptProviderRelayAttachable(kept.info, kept.reportsOutputEnded)) {
-    const connected = (await connectedRelayClient(kept.channel.client)) !== null
-    await settleEndedKeptProviderRelay(sessionId, kept, { connected })
-    // Its settlement may close, verify or ask again: all of it must still be about this run.
-    if (!providerRelayDeleteRunCurrent(sessionId, captured)) {
-      throw new KeptProviderRelayUnreachableError(sessionId)
-    }
-    return null
+    return settleEndedKeptProviderRelayForDelete(sessionId, kept, captured)
   }
   return kept
 }

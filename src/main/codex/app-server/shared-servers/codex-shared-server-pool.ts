@@ -325,5 +325,6 @@ export function sharedCodexServerPool(): CodexSharedServerPool {
 }
 
 onCodexSharedRelayChats({
-  holds: (chatKey, relayId) => pool?.kept.holds(chatKey, relayId) ?? true
+  endedWorkload: (chatKey, relayId, instance) =>
+    pool?.kept.endedWorkload(chatKey, relayId, instance)
 })

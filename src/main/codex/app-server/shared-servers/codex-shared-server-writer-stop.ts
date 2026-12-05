@@ -242,14 +242,21 @@ export function stopSharedServerLeaseWriter(
 /** In-flight unopened-kept delete teardowns per server so concurrent deletes join one proof. */
 const inFlightKeptDeletes = new WeakMap<CodexSharedServer, Map<string, Promise<boolean>>>()
 
+type UnopenedKeptDelete = {
+  sessionId: string
+  workload: string
+  fence?: number
+  rootThreadIds: readonly string[]
+}
+
 /** Stops an unopened kept chat's threads on a shared server (delete before tab reopen): interrupts
  *  its loaded root + subagent subtree, stops its workload commands, unsubscribes its threads, and
  *  retires its kept-run entry. False when turn-stop proof failed or another lease owns a root. */
 export function stopUnopenedKeptCodexChat(
   server: CodexSharedServer,
-  input: { sessionId: string; workload: string; rootThreadIds: readonly string[] }
+  input: UnopenedKeptDelete
 ): Promise<boolean> {
-  const key = `${input.sessionId}\0${input.workload}`
+  const key = JSON.stringify([input.sessionId, input.workload, input.fence])
   let active = inFlightKeptDeletes.get(server)
   if (!active) {
     active = new Map()
@@ -270,12 +277,11 @@ export function stopUnopenedKeptCodexChat(
 
 async function runUnopenedKeptDelete(
   server: CodexSharedServer,
-  input: { sessionId: string; workload: string; rootThreadIds: readonly string[] }
+  input: UnopenedKeptDelete
 ): Promise<boolean> {
   if (server.exited) {
     await server.afterReap()
-    // A lost relay or a hand-back reads as exited without that exit being observed: no proof.
-    if (server.keep.exitUnobserved || server.workloadVerdict() !== 'exited') {
+    if (server.workloadVerdict() !== 'exited') {
       return false
     }
     server.keep.partEnded(input.sessionId, input.workload)

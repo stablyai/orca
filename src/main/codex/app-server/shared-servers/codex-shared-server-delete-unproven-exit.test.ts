@@ -5,7 +5,10 @@ import {
   setProviderRelayRunPlacement
 } from '../../../provider-relay/app-provider-relays'
 import type { ProviderRelayRunLiveness } from '../../../provider-relay/app-provider-relays'
-import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
+import {
+  installProviderRelayRecords,
+  providerRelayPlacedRunOf
+} from '../../../provider-relay/provider-relay-placed-records'
 import {
   forgetListedProviderRelayChat,
   keptProviderRelay,
@@ -19,20 +22,30 @@ import {
 import { createQueuedMessageTestRig } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_SESSION as SESSION } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
-  chat as recordOf,
   relay as relayInfo,
   relayed as relayedPlacement
 } from '../../../native-chat/agent-session-wire/host/testing/provider-relay-kept-run.test-fixture'
+import { BOT_TOOLS_TOKEN_ENV } from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { CodexSharedServer } from './codex-shared-server'
 import { CodexSharedServerLease } from './codex-shared-server-lease'
 import { codexPooledRunFromRecord, type CodexPooledRun } from './codex-shared-server-kept-runs'
-import { providerRelayDeleteRunOf } from '../../../provider-relay/provider-relay-delete-proof'
 import { stopListedDedicatedProviderRelay } from '../../../provider-relay/provider-relay-chat-drop'
-import { noteSharedProviderRelayAttached } from '../../../provider-relay/provider-relay-shared-agents'
+import {
+  beginProviderRelayRunAsk,
+  forgetProviderRelayRunVerdict,
+  noteProviderRelayRunVerdict,
+  providerRelayRunUnknown
+} from '../../../provider-relay/provider-relay-run-verdicts'
+import {
+  forgetKeptSharedToolChat,
+  restoreKeptSharedToolCaller,
+  sharedToolProcessCaller
+} from '../../../runtime/agent-session/environment/shared-tool-process-callers'
 import { CODEX_SHARED_RELAY_AGENT } from './codex-shared-server-relay'
 import { readProcessStartTimeMs } from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
 import { chat, launch, startThread } from './codex-shared-server-pool-fixture'
+import { sharedCodexServerPool, type CodexSharedServerPool } from './codex-shared-server-pool'
 import {
   holdNextScriptedWrite,
   leaseOf,
@@ -51,7 +64,7 @@ vi.mock('../codex-app-server-relay', async (original) =>
 // unless the run's daemon start answers for that same run.
 
 const DAEMON = { instance: 'daemon-start', pid: 7, startedAtMs: 1 }
-const RUN: CodexPooledRun = { relayId: 'pool-relay', workload: 'kept-workload', daemon: DAEMON }
+const RUN: CodexPooledRun = { relayId: 'relay-1', workload: 'kept-workload', daemon: DAEMON }
 const KEPT = { sessionId: SESSION, workload: RUN.workload, rootThreadIds: ['kept-root'] }
 const HANDED_BACK = 'codex app-server handed back to its daemon'
 
@@ -62,6 +75,8 @@ afterEach(async () => {
   installProviderRelayRunGate(null)
   installProviderRelayRecords(null)
   forgetListedProviderRelayChat(SESSION)
+  forgetProviderRelayRunVerdict(SESSION)
+  forgetKeptSharedToolChat(SESSION)
   resetScriptedRelays()
   await Promise.all(rigs.splice(0).map((rig) => rig.dispose()))
 })
@@ -70,9 +85,10 @@ afterEach(async () => {
 async function relayedServer(
   placed = false,
   /** The process sweep a leaving chat's release waits on. */
-  sweep: () => Promise<boolean> = async () => true
+  sweep: () => Promise<boolean> = async () => true,
+  singleton?: CodexSharedServerPool
 ) {
-  const pool = relayedPool(sweep)
+  const pool = relayedPool(sweep, singleton)
   const first = leaseOf(
     await pool.open(launch(), chat().handlers, { sessionId: 'open-chat', skillRoots: [] })
   )
@@ -126,6 +142,8 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const relayed = await relayedServer()
     await loseRelay(relayed)
+    await relayed.server.afterReap()
+    expect(relayed.server.workloadVerdict()).toBe('unverifiable')
     expect(await stopUnopenedKeptCodexChat(relayed.server, KEPT)).toBe(false)
     expect(relayed.server.keep.endedChats.has(SESSION)).toBe(false)
   }
@@ -136,6 +154,8 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const relayed = await relayedServer()
     await handBack(relayed)
+    await relayed.server.afterReap()
+    expect(relayed.server.workloadVerdict()).toBe('unverifiable')
     expect(await stopUnopenedKeptCodexChat(relayed.server, KEPT)).toBe(false)
     expect(relayed.server.keep.endedChats.has(SESSION)).toBe(false)
   }
@@ -192,8 +212,12 @@ it.skipIf(process.platform === 'win32')(
 
 /** The kept chat's record names `recorded` as its pooled run, on a pool that maps RUN's server;
  *  `remove` deletes the chat's run `deleting`. */
-async function keptChatOnPool(recorded: CodexPooledRun = RUN, deleting: CodexPooledRun = RUN) {
-  const relayed = await relayedServer(true)
+async function keptChatOnPool(
+  recorded: CodexPooledRun = RUN,
+  deleting: CodexPooledRun = RUN,
+  singleton?: CodexSharedServerPool
+) {
+  const relayed = await relayedServer(true, undefined, singleton)
   setProviderRelayRunPlacement(SESSION, { kind: 'relayed', ...recorded })
   // The record is the host's, made outside the route: its attach must not look for kept agents.
   const route = providerRelayRoute()
@@ -235,7 +259,7 @@ function listKeptRelay(
   overrides: Partial<ReturnType<typeof relayInfo>> = {},
   /** The daemon start the relay's channel answers for now: by default the row's, as when connected. */
   channelInstance: string | null = daemonInstance
-): void {
+) {
   const info = {
     ...relayInfo(relayId),
     chatKey: server.relayed!.chatKey,
@@ -243,12 +267,14 @@ function listKeptRelay(
     ...overrides
   }
   const channel = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH }).channel
+  const close = vi.spyOn(channel, 'close')
   Object.defineProperty(channel, 'daemonInstance', { get: () => channelInstance })
   rememberKeptProviderRelay(SESSION, {
     channel,
     info,
     ...(daemonInstance === null ? {} : { daemonInstance })
   })
+  return close
 }
 
 it.skipIf(process.platform === 'win32')(
@@ -461,26 +487,36 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
-  'a later run recorded while the daemon is asked (a newer fence) proves nothing about this one',
+  'a daemon answer proves exit only if the recorded fence stayed the same during the ask',
   async () => {
-    const kept = await keptChatOnPool()
-    const placement = (fence: number) => ({
-      ...relayedPlacement(DAEMON.pid, process.pid, DAEMON.instance),
-      fence,
-      relayId: RUN.relayId,
-      workload: RUN.workload
-    })
-    let record = { ...recordOf(placement(3)), sessionId: SESSION }
-    installProviderRelayRecords({ get: () => record as never, list: () => [] })
-    const askedAtFence: (number | undefined)[] = []
-    installProviderRelayRunGate(async (chatKey) => {
-      askedAtFence.push(providerRelayDeleteRunOf(chatKey)?.fence)
-      record = { ...recordOf(placement(4)), sessionId: SESSION }
-      return 'gone'
-    })
-    expect(await endDuringDelete(kept, kept.remove)).toBe(false)
-    // The gate was asked about the captured run (fence 3); the answer came back about fence 4.
-    expect(askedAtFence).toEqual([3])
+    for (const nextFence of [4, 3]) {
+      const kept = await keptChatOnPool()
+      const { store } = kept
+      const record = store.getRecord(SESSION)!
+      const placement = (fence: number) => ({
+        ...relayedPlacement(DAEMON.pid, process.pid),
+        ...RUN,
+        fence
+      })
+      let fence = 3
+      installProviderRelayRecords({
+        get: () => ({
+          ...record,
+          lease: { ...record.lease, ownerProcess: null },
+          lastRunPlacement: placement(fence)
+        }),
+        list: () => []
+      })
+      const askedAtFence: (number | undefined)[] = []
+      installProviderRelayRunGate(async (chatKey) => {
+        askedAtFence.push(providerRelayPlacedRunOf(chatKey)?.placement.fence)
+        fence = nextFence
+        return 'gone'
+      })
+      expect(await endDuringDelete(kept, kept.remove)).toBe(nextFence === 3)
+      expect(askedAtFence).toEqual([3])
+      resetScriptedRelays()
+    }
   }
 )
 
@@ -517,14 +553,18 @@ it.skipIf(process.platform === 'win32')(
   'a nested settlement ask that sees another run recorded proves nothing about this one',
   async () => {
     const kept = await keptChatOnPool()
+    const record = kept.store.getRecord(SESSION)!
+    const captured = providerRelayPlacedRunOf(SESSION)!.placement
+    let placement = captured
+    installProviderRelayRecords({
+      get: () => ({ ...record, lastRunPlacement: placement }),
+      list: () => []
+    })
     const answers: ProviderRelayRunLiveness[] = ['kept', 'gone']
-    installProviderRelayRunGate(async (chatKey) => {
+    installProviderRelayRunGate(async () => {
       const verdict = answers.shift()!
       if (verdict === 'gone') {
-        await kept.store.updateRecord(chatKey, {
-          kind: 'pooled-run-part-ended',
-          workload: RUN.workload
-        })
+        placement = { ...captured, fence: captured.fence + 1, workload: 'replacement-workload' }
       }
       return verdict
     })
@@ -547,21 +587,46 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
-  "a shared Codex server's row is deleted only on Codex's own proof that this chat's part ended",
+  'a shared relay keeps running while delete requires and cleans up proof for this chat’s own workload',
   async () => {
-    // Attached here, but no server here proved this chat's close: Codex's hook says it still holds a part.
-    noteSharedProviderRelayAttached(RUN.relayId, true)
-    const channel = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH }).channel
-    Object.defineProperty(channel, 'daemonInstance', { get: () => DAEMON.instance })
-    rememberKeptProviderRelay(SESSION, {
-      channel,
-      info: { ...relayInfo(RUN.relayId), agent: CODEX_SHARED_RELAY_AGENT },
-      daemonInstance: DAEMON.instance
+    const kept = await keptChatOnPool(RUN, RUN, sharedCodexServerPool())
+    const shared = { agent: CODEX_SHARED_RELAY_AGENT, attached: true }
+    const close = listKeptRelay(kept, RUN.relayId, DAEMON.instance, shared)
+    expect(await stopListedDedicatedProviderRelay(SESSION)).toBe(false)
+    expect(keptProviderRelay(SESSION)).toBeDefined()
+    expect(await kept.remove()).toBe(true)
+
+    const record = kept.store.getRecord(SESSION)!
+    const recorded = providerRelayPlacedRunOf(SESSION)!.placement
+    installProviderRelayRecords({
+      get: () => ({ ...record, lastRunPlacement: { ...recorded, workload: 'another-workload' } }),
+      list: () => []
     })
-    try {
-      expect(await stopListedDedicatedProviderRelay(SESSION)).toBe(false)
-    } finally {
-      noteSharedProviderRelayAttached(RUN.relayId, false)
-    }
+    expect(await stopListedDedicatedProviderRelay(SESSION)).toBe(false)
+    installProviderRelayRecords({ get: () => kept.store.getRecord(SESSION), list: () => [] })
+
+    const caller = { [BOT_TOOLS_TOKEN_ENV]: 'restricted-tool-grant' }
+    const token = 'kept-chat-caller'
+    restoreKeptSharedToolCaller(SESSION, { owner: 'owner', token, caller })
+    noteProviderRelayRunVerdict(SESSION, beginProviderRelayRunAsk(SESSION), 'unknown')
+    expect(providerRelayRunUnknown(SESSION)).toBe(true)
+    expect(sharedToolProcessCaller(token)).toEqual(caller)
+    expect(await stopListedDedicatedProviderRelay(SESSION)).toBe(true)
+    expect(keptProviderRelay(SESSION)).toBeUndefined()
+    expect(providerRelayRunUnknown(SESSION)).toBe(false)
+    expect(sharedToolProcessCaller(token)).toBeNull()
+
+    await kept.store.updateRecord(SESSION, {
+      kind: 'pooled-run-part-ended',
+      workload: RUN.workload
+    })
+    expect(codexPooledRunFromRecord(kept.store.getRecord(SESSION)!)).toBeNull()
+    const restarted = listKeptRelay(kept, RUN.relayId, DAEMON.instance, shared, 'another-start')
+    expect(await stopListedDedicatedProviderRelay(SESSION)).toBe(false)
+    const attached = listKeptRelay(kept, RUN.relayId, DAEMON.instance, shared)
+    expect(await stopListedDedicatedProviderRelay(SESSION)).toBe(true)
+    expect([close, restarted, attached].flatMap((method) => method.mock.calls)).toEqual([])
+    expect(kept.server.exited).toBe(false)
+    await loseRelay(kept)
   }
 )

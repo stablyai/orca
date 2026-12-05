@@ -17,6 +17,11 @@ import {
   providerRelayRebinding
 } from './provider-relay-kept-rebind'
 import { captureProviderRelayObservation } from './provider-relay-ownership'
+import {
+  providerRelayDeleteRunGate,
+  type ProviderRelayDeleteRun
+} from './provider-relay-delete-proof'
+import { providerRelayPlacedRunOf } from './provider-relay-placed-records'
 import { providerRelayRunGate, type ProviderRelayRunLiveness } from './provider-relay-run-liveness'
 import {
   providerRelayAgentShared,
@@ -52,7 +57,12 @@ async function verifySingleRelay(
   if (!keptProviderRelayOutstanding(current)) {
     return { verdict: 'gone', relayGone: true }
   }
-  return sharedProviderRelayPartEnded(chatKey, current)
+  return sharedProviderRelayPartEnded(
+    chatKey,
+    current,
+    instance,
+    providerRelayPlacedRunOf(chatKey)?.placement ?? null
+  )
     ? { verdict: 'gone', relayGone: false }
     : { verdict: 'kept', relayGone: false }
 }
@@ -113,10 +123,29 @@ export async function settleEndedKeptProviderRelay(
       options.newerRefused === true && verdict === 'kept' ? 'newer-orca' : 'unreachable'
     )
   }
+  return finishSettlement(chatKey, relay, relayGone)
+}
+
+/** A listed exit proves the stop unless its tree is still unproven. Ask for that same run again. */
+export async function settleEndedKeptProviderRelayForDelete(
+  chatKey: string,
+  relay: KeptProviderRelay,
+  captured: ProviderRelayDeleteRun
+): Promise<null> {
+  if (
+    relay.info.treeCloseUnproven &&
+    (await providerRelayDeleteRunGate(chatKey, captured)) !== 'gone'
+  ) {
+    throw new KeptProviderRelayUnreachableError(chatKey)
+  }
+  return finishSettlement(chatKey, relay, !providerRelayAgentShared(relay.info.agent))
+}
+
+function finishSettlement(chatKey: string, relay: KeptProviderRelay, relayGone: boolean): null {
   forgetKeptProviderRelay(chatKey, relay)
   forgetProviderRelayRunVerdict(chatKey)
-  if (instance && relayGone) {
-    forgetProviderRelayListingEntry(instance, info.relayId)
+  if (relay.daemonInstance && relayGone) {
+    forgetProviderRelayListingEntry(relay.daemonInstance, relay.info.relayId)
   }
   if (providerRelayRebinding(chatKey)) {
     throw new KeptProviderRelayEndedError(chatKey)

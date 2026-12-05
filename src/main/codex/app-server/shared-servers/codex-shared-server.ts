@@ -296,6 +296,9 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
 
   /** Whether the process's descendants (the chats' commands) were proven gone when it closed. */
   workloadVerdict(): DescendantTreeVerdict {
+    if (this.keep.exitUnobserved) {
+      return 'unverifiable'
+    }
     if (!this.physicalConnection) {
       return 'exited'
     }

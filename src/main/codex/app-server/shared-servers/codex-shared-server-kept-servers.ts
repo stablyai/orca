@@ -55,11 +55,11 @@ export class CodexKeptServers {
     this.relayIds.delete(server)
   }
 
-  /** Whether the chat may still have a part on this relay's server: false only once a chat's close
-   *  here proved its part ended. True when no server here is on the relay (its daemon decides). */
-  holds(sessionId: string, relayId: string): boolean {
+  endedWorkload(sessionId: string, relayId: string, instance: string): string | undefined {
     const server = this.byRelay.get(relayId)
-    return !server || server.exited || !server.keep.endedChats.has(sessionId)
+    return server && !server.exited && this.placements.get(server)?.daemon.instance === instance
+      ? server.keep.endedChats.get(sessionId)
+      : undefined
   }
 
   /** The kept server this chat's run is on, attached once for all its chats; null for a new run. */
@@ -70,7 +70,7 @@ export class CodexKeptServers {
   ): Promise<CodexSharedServer | null> {
     await this.handing.get(run.relayId)
     let server = this.byRelay.get(run.relayId)
-    if (server && !server.exited && server.keep.endedChats.has(sessionId)) {
+    if (this.endedWorkload(sessionId, run.relayId, run.daemon.instance) === run.workload) {
       // Its part here was proven over: its next run is a new one.
       return null
     }
@@ -106,13 +106,13 @@ export class CodexKeptServers {
   ): Promise<{ kind: 'server'; server: CodexSharedServer } | { kind: 'ended' | 'unreachable' }> {
     await this.handing.get(run.relayId)
     let server = this.byRelay.get(run.relayId)
-    if (server && !server.exited && server.keep.endedChats.has(sessionId)) {
+    if (this.endedWorkload(sessionId, run.relayId, run.daemon.instance) === run.workload) {
       return { kind: 'ended' }
     }
     if (!server || server.exited) {
       if (server?.exited) {
         await server.afterReap()
-        if (server.workloadVerdict() !== 'exited') {
+        if (!server.keep.exitUnobserved && server.workloadVerdict() !== 'exited') {
           return { kind: 'unreachable' }
         }
       }
@@ -133,6 +133,9 @@ export class CodexKeptServers {
           relay,
           run
         )
+    }
+    if (this.placements.get(server)?.daemon.instance !== run.daemon.instance) {
+      return { kind: 'unreachable' }
     }
     try {
       await server.ready

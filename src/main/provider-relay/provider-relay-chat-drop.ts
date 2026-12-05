@@ -4,7 +4,12 @@ import {
   keptProviderRelay,
   keptProviderRelayUnread
 } from './provider-relay-launch-inventory'
-import { providerRelayDeleteRunGate, providerRelayDeleteRunOf } from './provider-relay-delete-proof'
+import {
+  providerRelayDeleteRunCurrent,
+  providerRelayDeleteRunGate,
+  providerRelayDeleteRunOf,
+  type ProviderRelayDeleteRun
+} from './provider-relay-delete-proof'
 import { forgetKeptSharedToolChat } from '../runtime/agent-session/environment/shared-tool-process-callers'
 import {
   sharedProviderRelayChatDropped,
@@ -28,7 +33,15 @@ export async function stopListedDedicatedProviderRelay(chatKey: string): Promise
   let relay = keptProviderRelay(chatKey)
   if (!relay) {
     const verdict = await providerRelayDeleteRunGate(chatKey, captured)
+    if (!providerRelayDeleteRunCurrent(chatKey, captured)) {
+      return false
+    }
     if (verdict === 'gone') {
+      if (keptProviderRelay(chatKey)) {
+        return false
+      }
+      forgetKeptSharedToolChat(chatKey)
+      forgetProviderRelayRunVerdict(chatKey)
       return true
     }
     if (verdict !== 'kept') {
@@ -49,48 +62,59 @@ export async function stopListedDedicatedProviderRelay(chatKey: string): Promise
   ) {
     return false
   }
-  if (sharedProviderRelayDropped(listed.info.agent)) {
-    // Others ride a shared agent, so a delete never closes it: only this chat's proven part end does.
-    return sharedProviderRelayPartEnded(chatKey, listed.info)
-  }
-  const sameStart = (): boolean => listed.channel.daemonInstance === start
-  // No answer from that start (it restarted, or can't be reached): only the run gate, about the
-  // recorded run, is left. A relay no run was recorded for has nothing it could answer.
-  const provenByGate = async (): Promise<boolean> => {
-    if (captured === null) {
-      return false
-    }
-    forgetKeptProviderRelay(chatKey, listed)
-    if ((await providerRelayDeleteRunGate(chatKey, captured)) !== 'gone') {
-      return false
-    }
-    forgetKeptSharedToolChat(chatKey)
-    forgetProviderRelayRunVerdict(chatKey)
-    return true
-  }
-  if (!sameStart()) {
-    return provenByGate()
-  }
-  let closeFailed = false
-  const closeReply = await listed.channel.close(relayId).catch(() => {
-    closeFailed = true
-    return null
-  })
-  if (!closeFailed && !(closedTree(closeReply) && sameStart())) {
-    return false
-  }
-  const remaining = await listed.channel.list(undefined, [relayId]).catch(() => null)
-  if (!remaining || !sameStart()) {
-    // A close this start confirmed, then no listing from it: unproven.
-    return closeFailed ? provenByGate() : false
-  }
-  if (remaining.relays.some((info) => info.relayId === relayId)) {
+  const stopped = sharedProviderRelayDropped(listed.info.agent)
+    ? listed.channel.daemonInstance === start &&
+      sharedProviderRelayPartEnded(chatKey, listed.info, start, captured)
+    : await dedicatedRelayStopped(chatKey, listed, start, captured)
+  const current = keptProviderRelay(chatKey)
+  if (
+    !stopped ||
+    (current && current !== listed) ||
+    !providerRelayDeleteRunCurrent(chatKey, captured)
+  ) {
     return false
   }
   forgetKeptSharedToolChat(chatKey)
   forgetKeptProviderRelay(chatKey, listed)
   forgetProviderRelayRunVerdict(chatKey)
   return true
+}
+
+async function dedicatedRelayStopped(
+  chatKey: string,
+  { channel, info: { relayId } }: NonNullable<ReturnType<typeof keptProviderRelay>>,
+  start: string,
+  captured: ProviderRelayDeleteRun | null
+): Promise<boolean> {
+  const sameStart = (): boolean => channel.daemonInstance === start
+  const provenByGate = async (): Promise<boolean> =>
+    captured !== null && (await providerRelayDeleteRunGate(chatKey, captured)) === 'gone'
+  if (!sameStart()) {
+    return provenByGate()
+  }
+  let closeFailed = false
+  const closeReply = await channel.close(relayId).catch(() => {
+    closeFailed = true
+    return null
+  })
+  if (!closeFailed && !closedTree(closeReply)) {
+    return false
+  }
+  if (closeFailed && captured === null) {
+    return false
+  }
+  if (!sameStart()) {
+    return closeFailed ? provenByGate() : false
+  }
+  const remaining = await channel.list(undefined, [relayId]).catch(() => null)
+  if (
+    !remaining ||
+    !sameStart() ||
+    (remaining.daemonInstance !== undefined && remaining.daemonInstance !== start)
+  ) {
+    return closeFailed ? provenByGate() : false
+  }
+  return !remaining.relays.some((info) => info.relayId === relayId)
 }
 
 /** Ended relays found at launch are dropped once their chat cold-resumes. */
