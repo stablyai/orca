@@ -26,6 +26,11 @@ import {
 import { CodexSharedServer } from './codex-shared-server'
 import { CodexSharedServerLease } from './codex-shared-server-lease'
 import { codexPooledRunFromRecord, type CodexPooledRun } from './codex-shared-server-kept-runs'
+import { providerRelayDeleteRunOf } from '../../../provider-relay/provider-relay-delete-proof'
+import { stopListedDedicatedProviderRelay } from '../../../provider-relay/provider-relay-chat-drop'
+import { noteSharedProviderRelayAttached } from '../../../provider-relay/provider-relay-shared-agents'
+import { CODEX_SHARED_RELAY_AGENT } from './codex-shared-server-relay'
+import { readProcessStartTimeMs } from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
 import { chat, launch, startThread } from './codex-shared-server-pool-fixture'
 import {
@@ -185,8 +190,9 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-/** The kept chat's record names `recorded` as its pooled run, on a pool that maps RUN's server. */
-async function keptChatOnPool(recorded: CodexPooledRun = RUN) {
+/** The kept chat's record names `recorded` as its pooled run, on a pool that maps RUN's server;
+ *  `remove` deletes the chat's run `deleting`. */
+async function keptChatOnPool(recorded: CodexPooledRun = RUN, deleting: CodexPooledRun = RUN) {
   const relayed = await relayedServer(true)
   setProviderRelayRunPlacement(SESSION, { kind: 'relayed', ...recorded })
   // The record is the host's, made outside the route: its attach must not look for kept agents.
@@ -210,7 +216,11 @@ async function keptChatOnPool(recorded: CodexPooledRun = RUN) {
     })
   }
   const remove = () =>
-    relayed.pool.stopKeptChat({ sessionId: SESSION, run: RUN, rootThreadIds: KEPT.rootThreadIds })
+    relayed.pool.stopKeptChat({
+      sessionId: SESSION,
+      run: deleting,
+      rootThreadIds: KEPT.rootThreadIds
+    })
   return { ...relayed, store: rig.store, asked, gate, remove }
 }
 
@@ -222,15 +232,18 @@ function listKeptRelay(
   relayId = RUN.relayId,
   /** The start the row names; null for a row that names none. */
   daemonInstance: string | null = DAEMON.instance,
-  exit: ReturnType<typeof relayInfo>['exit'] = null,
-  /** The daemon start the relay's channel is connected to now (none when undefined). */
-  channelInstance?: string
+  overrides: Partial<ReturnType<typeof relayInfo>> = {},
+  /** The daemon start the relay's channel answers for now: by default the row's, as when connected. */
+  channelInstance: string | null = daemonInstance
 ): void {
-  const info = { ...relayInfo(relayId, exit), chatKey: server.relayed!.chatKey, pendingCount: 0 }
-  const channel = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH }).channel
-  if (channelInstance !== undefined) {
-    Object.defineProperty(channel, 'daemonInstance', { get: () => channelInstance })
+  const info = {
+    ...relayInfo(relayId),
+    chatKey: server.relayed!.chatKey,
+    pendingCount: 0,
+    ...overrides
   }
+  const channel = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH }).channel
+  Object.defineProperty(channel, 'daemonInstance', { get: () => channelInstance })
   rememberKeptProviderRelay(SESSION, {
     channel,
     info,
@@ -264,6 +277,8 @@ it.skipIf(process.platform === 'win32')(
   'with no run gate installed, the pool refuses to call a lost run over',
   async () => {
     const kept = await keptChatOnPool()
+    // Not even the session host's own gate: none at all.
+    installProviderRelayRunGate(null)
     expect(await endDuringDelete(kept, kept.remove)).toBe(false)
   }
 )
@@ -279,9 +294,10 @@ it.skipIf(process.platform === 'win32').each([
   async (_field, recorded) => {
     const kept = await keptChatOnPool(recorded)
     kept.gate('gone')
-    expect(await endDuringDelete(kept, kept.remove)).toBe(false)
-    // Refused before the gate: no answer was asked for a run the delete wasn't about.
+    expect(await kept.remove()).toBe(false)
+    // Refused before the gate, and before any stop: nothing was asked about a run not being deleted.
     expect(kept.asked).toEqual([])
+    expect(kept.relay.requests).not.toContain('thread/loaded/list')
   }
 )
 
@@ -303,7 +319,7 @@ it.skipIf(process.platform === 'win32')(
     kept.gate('kept')
     listKeptRelay(kept, RUN.relayId, null)
     const row = keptProviderRelay(SESSION)!
-    expect([row.daemonInstance, row.channel.daemonInstance]).toEqual([undefined, undefined])
+    expect([row.daemonInstance, row.channel.daemonInstance]).toEqual([undefined, null])
     expect(await endDuringDelete(kept, kept.remove)).toBe(false)
     expect(scriptedRelays()).toHaveLength(1)
   }
@@ -314,7 +330,7 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const kept = await keptChatOnPool()
     kept.gate('kept')
-    listKeptRelay(kept, RUN.relayId, DAEMON.instance, null, 'restarted-start')
+    listKeptRelay(kept, RUN.relayId, DAEMON.instance, {}, 'restarted-start')
     expect(await endDuringDelete(kept, kept.remove)).toBe(false)
     expect(scriptedRelays()).toHaveLength(1)
   }
@@ -358,7 +374,7 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const kept = await keptChatOnPool()
     kept.gate('kept', 'gone')
-    listKeptRelay(kept, 'another-relay', DAEMON.instance, { code: 0, signal: null })
+    listKeptRelay(kept, 'another-relay', DAEMON.instance, { exit: { code: 0, signal: null } })
     expect(await endDuringDelete(kept, kept.remove)).toBe(false)
     expect(kept.asked).toEqual([SESSION])
   }
@@ -435,8 +451,11 @@ it.skipIf(process.platform === 'win32')(
 it.skipIf(process.platform === 'win32')(
   "with the host's own gate, a lost run whose daemon start can't be asked is not deleted",
   async () => {
-    // keptChatOnPool leaves the run gate the session host installed (it asks the run's daemon start).
-    const kept = await keptChatOnPool()
+    // The run's daemon start is this live process, which no listing answers for: nothing proves it gone.
+    const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
+    const live = { ...RUN, daemon: { ...DAEMON, pid: process.pid, startedAtMs } }
+    // keptChatOnPool leaves the run gate the session host installed.
+    const kept = await keptChatOnPool(live, live)
     expect(await endDuringDelete(kept, kept.remove)).toBe(false)
   }
 )
@@ -453,22 +472,65 @@ it.skipIf(process.platform === 'win32')(
     })
     let record = { ...recordOf(placement(3)), sessionId: SESSION }
     installProviderRelayRecords({ get: () => record as never, list: () => [] })
-    installProviderRelayRunGate(async () => {
+    const askedAtFence: (number | undefined)[] = []
+    installProviderRelayRunGate(async (chatKey) => {
+      askedAtFence.push(providerRelayDeleteRunOf(chatKey)?.fence)
       record = { ...recordOf(placement(4)), sessionId: SESSION }
       return 'gone'
     })
     expect(await endDuringDelete(kept, kept.remove)).toBe(false)
+    // The gate was asked about the captured run (fence 3); the answer came back about fence 4.
+    expect(askedAtFence).toEqual([3])
+  }
+)
+
+/** The run's own relay, ended with nothing unread: settled, never reattached. */
+const ENDED = { exit: { code: 0, signal: null }, ackedSeq: 19 }
+
+it.skipIf(process.platform === 'win32')(
+  "the run's own ended relay whose exit its listing already proved is settled with no further ask",
+  async () => {
+    const kept = await keptChatOnPool()
+    kept.gate('kept')
+    listKeptRelay(kept, RUN.relayId, DAEMON.instance, ENDED)
+    expect(await endDuringDelete(kept, kept.remove)).toBe(true)
+    expect(kept.asked).toEqual([SESSION])
+    expect(scriptedRelays()).toHaveLength(1)
+  }
+)
+
+it.skipIf(process.platform === 'win32').each([
+  ['gone', true],
+  ['unknown', false]
+] as const)(
+  "the run's own ended relay with an unproven tree is settled by a nested ask: %s",
+  async (nested, deleted) => {
+    const kept = await keptChatOnPool()
+    kept.gate('kept', nested)
+    listKeptRelay(kept, RUN.relayId, DAEMON.instance, { ...ENDED, treeCloseUnproven: true })
+    expect(await endDuringDelete(kept, kept.remove)).toBe(deleted)
+    expect(kept.asked).toEqual([SESSION, SESSION])
   }
 )
 
 it.skipIf(process.platform === 'win32')(
-  "the matching run's ended relay is settled through its own nested ask, inside the delete's checks",
+  'a nested settlement ask that sees another run recorded proves nothing about this one',
   async () => {
     const kept = await keptChatOnPool()
-    kept.gate('kept', 'gone')
-    listKeptRelay(kept, RUN.relayId, DAEMON.instance, { code: 0, signal: null })
-    expect(await endDuringDelete(kept, kept.remove)).toBe(true)
-    expect(kept.asked).toEqual([SESSION, SESSION])
+    const answers: ProviderRelayRunLiveness[] = ['kept', 'gone']
+    installProviderRelayRunGate(async (chatKey) => {
+      const verdict = answers.shift()!
+      if (verdict === 'gone') {
+        await kept.store.updateRecord(chatKey, {
+          kind: 'pooled-run-part-ended',
+          workload: RUN.workload
+        })
+      }
+      return verdict
+    })
+    listKeptRelay(kept, RUN.relayId, DAEMON.instance, { ...ENDED, treeCloseUnproven: true })
+    expect(await endDuringDelete(kept, kept.remove)).toBe(false)
+    expect(answers).toEqual([])
   }
 )
 
@@ -481,5 +543,25 @@ it.skipIf(process.platform === 'win32')(
     await expect(
       kept.pool.open(launch(), chat().handlers, { sessionId: SESSION, skillRoots: [] })
     ).resolves.toBeInstanceOf(CodexSharedServerLease)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  "a shared Codex server's row is deleted only on Codex's own proof that this chat's part ended",
+  async () => {
+    // Attached here, but no server here proved this chat's close: Codex's hook says it still holds a part.
+    noteSharedProviderRelayAttached(RUN.relayId, true)
+    const channel = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH }).channel
+    Object.defineProperty(channel, 'daemonInstance', { get: () => DAEMON.instance })
+    rememberKeptProviderRelay(SESSION, {
+      channel,
+      info: { ...relayInfo(RUN.relayId), agent: CODEX_SHARED_RELAY_AGENT },
+      daemonInstance: DAEMON.instance
+    })
+    try {
+      expect(await stopListedDedicatedProviderRelay(SESSION)).toBe(false)
+    } finally {
+      noteSharedProviderRelayAttached(RUN.relayId, false)
+    }
   }
 )
