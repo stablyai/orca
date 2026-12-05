@@ -29,7 +29,7 @@ export function openClientPageTabFirst(
     ? host.getRuntimeBrowserPageRegistry().workspaceOfPage(pageId, context.worktree.id)
     : undefined
   // A windowed server writes it too: a paired desktop draws the page from the frame that lists it.
-  if (!serveTabs || !worktreeId) {
+  if (!serveTabs || !worktreeId || serveTabs.canWriteClientPageTab?.(worktreeId) === false) {
     return null
   }
   const pairedDeviceId = context.caller?.pairedDeviceId

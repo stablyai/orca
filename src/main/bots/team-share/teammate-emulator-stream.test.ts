@@ -193,17 +193,13 @@ it('streams the hostâ€™s simulator to a teammate, opening nothing in the ownerâ€
     async () => {
       const autoAttachCalls: unknown[][] = []
       const previousNotifier = r.runtime['notifier']!
-      r.runtime.setNotifier(
-        new Proxy(previousNotifier, {
-          get: (target, prop, receiver) =>
-            prop === 'emulatorAutoAttach'
-              ? (worktreeId: string, info: EmulatorSessionInfo, openTab?: boolean) => {
-                  autoAttachCalls.push([worktreeId, info, openTab])
-                  return target.emulatorAutoAttach?.(worktreeId, info, openTab)
-                }
-              : Reflect.get(target, prop, receiver)
-        })
-      )
+      r.runtime.setNotifier({
+        ...previousNotifier,
+        emulatorAutoAttach: (worktreeId: string, info: EmulatorSessionInfo, openTab?: boolean) => {
+          autoAttachCalls.push([worktreeId, info, openTab])
+          return previousNotifier.emulatorAutoAttach?.(worktreeId, info, openTab)
+        }
+      })
       const attached = await call('mate-desk', 'emulator.attach', {
         worktree: r.home,
         backend: 'ios',

@@ -42,7 +42,8 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     // Only a windowless host places Home; an attached window's own placer already did, and main-owned layouts are not yet covered.
     // A teammate's own workspace has no window placer and places its reader's Home.
     const homeSessionId =
-      ORCA_LAYOUT_OWNER_IS_MAIN || (windowOwns(worktreeId) && this.hasAuthoritativeWindow())
+      (ORCA_LAYOUT_OWNER_IS_MAIN && startedMainTerminalSurfaces(this) !== null) ||
+      (windowOwns(worktreeId) && this.hasAuthoritativeWindow())
         ? null
         : tabListHomeSessionId(this.store, worktreeId)
     if (homeSessionId) {

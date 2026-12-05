@@ -228,7 +228,11 @@ export type RuntimeNotifier = {
   browserDriverChanged?(browserPageId: string, driver: RuntimeTerminalDriverState): void
   browserRemoteViewersChanged?(browserPageId: string, hasRemoteViewers: boolean): void
   clientHostedBrowserRowsChanged?(event: ClientHostedBrowserRowsEvent): void
-  emulatorAutoAttach?(worktreeId: string, info: EmulatorSessionInfo, openTab?: boolean): boolean | void
+  emulatorAutoAttach?(
+    worktreeId: string,
+    info: EmulatorSessionInfo,
+    openTab?: boolean
+  ): boolean | void
   emulatorPaneFocus?(worktreeId: string): boolean | void
   /** The CLI, a phone or another client switched an agent's account on this host. */
   accountSelectedElsewhere?<A extends keyof AccountSelectedElsewhere>(

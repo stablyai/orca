@@ -1,6 +1,7 @@
 // Incremental set of workspaces whose terminals main does not list on main-owned layout builds.
 
 import type { AppState } from '@/store/types'
+import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { isRendererLayoutCacheOracleEnabled } from '../workspace-layout/testing/renderer-open-files-oracle-harness'
@@ -101,7 +102,7 @@ export function resolveNonMainMobileWorkspaces(
       if (
         (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
         isRendererLayoutCacheOracleEnabled() &&
-        Object.keys(state.unifiedTabsByWorktree).length <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+        ownWorkspaceKeys(state.unifiedTabsByWorktree).length <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
       ) {
         const actual = [...memo.nonMainWorkspaces].sort()
         verifyMemoizedView('incremental-non-main-mobile-workspaces', JSON.stringify(actual), () =>

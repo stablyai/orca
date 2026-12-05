@@ -28,8 +28,16 @@ describe('the workspace tier’s method table', () => {
     const unclassified = registered.filter((name) => !classOf.has(name))
     expect(unclassified, 'classify these in teammate-method-classes.json').toEqual([])
     expect(classified.length).toBe(classOf.size)
-    // session.tabs.reopenClosed is registered only when ORCA_LAYOUT_OWNER_IS_MAIN is on, but stays classified for switch-on.
-    const gatedOff = ORCA_LAYOUT_OWNER_IS_MAIN ? [] : ['session.tabs.reopenClosed']
+    // Switch-on methods are registered only when ORCA_LAYOUT_OWNER_IS_MAIN is on, but stay classified for switch-on.
+    const gatedOff = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? []
+      : [
+          'layout.apply',
+          'layout.reopenHeldPanes',
+          'layout.reportView',
+          'layout.startWslHeldPanes',
+          'session.tabs.reopenClosed'
+        ]
     expect(
       [...classOf.keys()].filter((name) => !registered.includes(name) && !gatedOff.includes(name))
     ).toEqual([])

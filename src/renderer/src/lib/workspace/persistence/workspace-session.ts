@@ -193,14 +193,10 @@ export function buildEditorSessionData(
     )
   }
 
-  const persistedActiveTabTypeByWorktree = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? filterPersistedActiveTabTypes(activeTabTypeByWorktree, persistedActiveFileIdByWorktree)
-    : (Object.fromEntries(
-        Object.entries(activeTabTypeByWorktree).filter(
-          ([worktreeId, tabType]) =>
-            tabType !== 'editor' || Boolean(persistedActiveFileIdByWorktree[worktreeId])
-        )
-      ) as Record<string, WorkspaceVisibleTabType>)
+  const persistedActiveTabTypeByWorktree = filterPersistedActiveTabTypes(
+    activeTabTypeByWorktree,
+    persistedActiveFileIdByWorktree
+  )
 
   return {
     // Why: the window rebuilds this field wholesale, so drafts it could not restore are written back.

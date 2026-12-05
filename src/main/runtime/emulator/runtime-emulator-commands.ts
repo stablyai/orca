@@ -296,7 +296,10 @@ export class RuntimeEmulatorCommands {
     openTab = true
   ): void {
     const shown = openTab ? {} : { openTab }
-    if (!this.host.notifyEmulatorAutoAttach?.(worktreeId, info, openTab)) {
+    const handled = openTab
+      ? this.host.notifyEmulatorAutoAttach?.(worktreeId, info)
+      : this.host.notifyEmulatorAutoAttach?.(worktreeId, info, openTab)
+    if (!handled) {
       sendEmulatorRendererFallback(this.host, 'ui:emulatorAutoAttach', {
         worktreeId,
         info,

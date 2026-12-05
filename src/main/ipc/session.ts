@@ -62,7 +62,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     isWslMoveWindowWriteHeld()
 
   const resolveFullWindowKey = (event: IpcMainInvokeEvent): string | null => {
-    const sender = windowOfSender(event.sender)
+    const sender = event?.sender ? windowOfSender(event.sender) : null
     if (sender) {
       return sender.trust === 'full' ? sender.windowKey : null
     }
@@ -73,13 +73,13 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
 
   // Optional hostId preserves local-partition behavior for older renderers.
   ipcMain.handle('session:get', async (event, hostId?: string | null) => {
-    await runtime.windowOwnership.ready
+    await runtime.windowOwnership?.ready
     if (refusesWindowWrites(hostId)) {
       return getDefaultWorkspaceSession()
     }
     const session = store.getWorkspaceSession(hostId)
     const senderWindowKey = resolveFullWindowKey(event)
-    if (!senderWindowKey) {
+    if (!senderWindowKey || !runtime.windowOwnership) {
       return session
     }
     const projected = projectWindowSessionForRead(
@@ -99,19 +99,17 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     return visibleSessionHostIds(store, store.getWorkspaceSessionHostIds())
   })
 
+  const reconnectFactsFor =
+    typeof runtime.shutdownReconnectFactsFor === 'function'
+      ? runtime.shutdownReconnectFactsFor.bind(runtime)
+      : undefined
   // Main owns layout membership: it writes the window's view record into its own layout records.
   const sessionForMain = (
     args: WorkspaceSessionState,
     hostId: string | null | undefined,
     view: WindowViewRecord | undefined
   ) =>
-    windowViewSaveForMain(
-      store.getWorkspaceSession(hostId),
-      args,
-      hostId,
-      view,
-      (session, partition) => runtime.shutdownReconnectFactsFor(session, partition)
-    )
+    windowViewSaveForMain(store.getWorkspaceSession(hostId), args, hostId, view, reconnectFactsFor)
   /** `entries`: the window's changed keys, when it sent only those. */
   const patchForMain = (
     args: WorkspaceSessionPatch,
@@ -125,7 +123,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       args,
       hostId,
       view,
-      (session, partition) => runtime.shutdownReconnectFactsFor(session, partition)
+      reconnectFactsFor
     )
     // Main merges layout fields itself, so the keys it wrote bound what the save changes.
     return {

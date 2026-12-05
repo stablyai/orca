@@ -84,11 +84,11 @@ export class ServeBrowserTabs {
       await opening
       return { browserPageId: pageId }
     }
-    if (this.savedTabOf(saved, worktreeId, pageId) && page.clientHost) {
-      // Its record outlived its page: its desktop starts it again, never this host's backend.
-      return this.starting.run(pageId, start)
-    }
     if (this.savedTabOf(saved, worktreeId, pageId)) {
+      if (page.clientHost) {
+        // Its record outlived its page: its desktop starts it again, never this host's backend.
+        return this.starting.run(pageId, start)
+      }
       // Another screen drew this page from the frame before it ran: it is this page, started once.
       const started = await this.start(worktreeId, pageId)
       if (!started && !this.deps.livePageIds(worktreeId).has(pageId)) {
@@ -98,6 +98,10 @@ export class ServeBrowserTabs {
     }
     // Registered before the write, so no second caller starts it between the write and the start.
     return this.starting.run(pageId, () => this.openAndStart(page, applyLayout, start, stop))
+  }
+
+  canWriteClientPageTab(worktreeId: string): boolean {
+    return !!(ORCA_LAYOUT_OWNER_IS_MAIN && this.deps.applyLayout && this.deps.session(worktreeId))
   }
 
   /** A page opening now is listed nowhere yet, but callers wait for it. */
@@ -362,6 +366,5 @@ export class ServeBrowserTabs {
   }
 }
 
-function closedWhileOpening(): BrowserError {
-  return new BrowserError('browser_tab_not_found', 'The browser tab was closed while it opened.')
-}
+const closedWhileOpening = () =>
+  new BrowserError('browser_tab_not_found', 'The browser tab was closed while it opened.')

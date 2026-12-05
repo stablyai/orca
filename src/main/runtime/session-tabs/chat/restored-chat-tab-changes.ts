@@ -113,6 +113,10 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     return ids
   }
 
+  canSaveMainLayout(): boolean {
+    return typeof this.store?.applyLayoutCommand === 'function'
+  }
+
   hasPublishedStructuredAgentSessionTab(
     workspaceId: string,
     sessionId: string,

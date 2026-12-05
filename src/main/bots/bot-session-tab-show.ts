@@ -37,7 +37,9 @@ export function syncBotSessionTabSnapshot(
   runtime: Partial<
     Pick<
       OrcaRuntimeService,
-      'hasPublishedStructuredAgentSessionTab' | 'projectStructuredAgentSessionTab'
+      | 'canSaveMainLayout'
+      | 'hasPublishedStructuredAgentSessionTab'
+      | 'projectStructuredAgentSessionTab'
     >
   >,
   host: BotSessionTabHost,
@@ -52,8 +54,9 @@ export function syncBotSessionTabSnapshot(
   if (runtime.hasPublishedStructuredAgentSessionTab(workspaceId, sessionId, tabId)) {
     return true
   }
-  // Main-owned layouts rebuild from persisted layout rows, so missing rows must take the full save path.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN || typeof runtime.projectStructuredAgentSessionTab !== 'function') {
+  // Main-owned layouts rebuild from persisted layout rows when backed by a layout store.
+  const savesMainLayout = ORCA_LAYOUT_OWNER_IS_MAIN && runtime.canSaveMainLayout?.() === true
+  if (savesMainLayout || typeof runtime.projectStructuredAgentSessionTab !== 'function') {
     return false
   }
   runtime.projectStructuredAgentSessionTab({
