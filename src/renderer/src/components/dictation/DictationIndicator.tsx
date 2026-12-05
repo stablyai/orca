@@ -3,7 +3,8 @@ import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
@@ -21,7 +22,10 @@ import { DictationSetupPill } from './DictationSetupPill'
 import { loadSpeechCatalog } from './speech-model-update-check'
 import type { SpeechModelUpdateTarget } from './speech-model-update-target'
 import type { DictationFailureKind } from './dictation-toasts'
-import type { DictationQueuedSendKind } from './use-dictation-queued-send'
+import type {
+  DictationAutoSendCountdown,
+  DictationQueuedSendKind
+} from './use-dictation-queued-send'
 import type { DictationCleanupNotice } from './use-dictation-cleanup'
 import { DictationCleanupNoticePill } from './DictationCleanupNoticePill'
 
@@ -29,6 +33,17 @@ import { DictationCleanupNoticePill } from './DictationCleanupNoticePill'
 const FINISH_SPINNER_DELAY_MS = 200
 // The timer warns a minute before cloud dictation stops.
 const CLOUD_LIMIT_WARNING_SECONDS = CLOUD_DICTATION_MAX_SECONDS - 60
+// Intl formatter caches key on option identity, so these must be module constants.
+const SECONDS_NARROW: Intl.NumberFormatOptions = {
+  style: 'unit',
+  unit: 'second',
+  unitDisplay: 'narrow'
+}
+const SECONDS_LONG: Intl.NumberFormatOptions = {
+  style: 'unit',
+  unit: 'second',
+  unitDisplay: 'long'
+}
 
 type DictationIndicatorProps = {
   /** The mic is recording (and buffering) while the speech engine is still starting. */
@@ -44,6 +59,7 @@ type DictationIndicatorProps = {
     notice: DictationCleanupNotice | null
     dismissNotice: () => void
   }
+  autoSend: DictationAutoSendCountdown | null
 }
 
 type DictationSetupProps = {
@@ -142,6 +158,28 @@ function useDelayedFlag(on: boolean, delayMs: number): boolean {
     return () => window.clearTimeout(id)
   }, [on, delayMs])
   return delayed
+}
+
+function secondsUntil(deadline: number): number {
+  return Math.max(0, Math.ceil((deadline - performance.now()) / 1000))
+}
+
+// A hidden window takes the send over, so pausing the tick while hidden is fine.
+function DictationAutoSendSeconds({ deadline }: { deadline: number }) {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const [seconds, setSeconds] = useState(() => secondsUntil(deadline))
+  useEffect(
+    () =>
+      installWindowVisibilityInterval({
+        run: () => setSeconds(secondsUntil(deadline)),
+        intervalMs: 250
+      }),
+    [deadline]
+  )
+  return t('auto.components.dictation.DictationIndicator.sendingIn', 'Sending in {{duration}}', {
+    duration: uiNumberFormat(SECONDS_NARROW, intlLocale).format(seconds)
+  })
 }
 
 // Only this re-renders per meter tick, not the whole pill.
@@ -246,8 +284,16 @@ export function DictationPillFinishButton({
   )
 }
 
-function DictationPill({ captureLive, anchor, failure, queued, cleanup }: DictationIndicatorProps) {
+function DictationPill({
+  captureLive,
+  anchor,
+  failure,
+  queued,
+  autoSend,
+  cleanup
+}: DictationIndicatorProps) {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const dictationState = useAppStore((state) => state.dictationState)
   const liveText = useAppStore((state) => state.liveText)
   const isHoldMode = useAppStore((state) => state.settings?.voice?.dictationMode === 'hold')
@@ -257,8 +303,8 @@ function DictationPill({ captureLive, anchor, failure, queued, cleanup }: Dictat
   const recording = dictationState === 'listening' || (dictationState === 'starting' && captureLive)
   // Counts recorded time, so it waits for the mic to open.
   const seconds = useElapsedSeconds(recording)
-  const showSpinner = useDelayedFlag(finishing, FINISH_SPINNER_DELAY_MS)
-  const nearCloudLimit = cloudModel && seconds >= CLOUD_LIMIT_WARNING_SECONDS
+  const showSpinner = useDelayedFlag(finishing && !autoSend, FINISH_SPINNER_DELAY_MS)
+  const nearCloudLimit = recording && cloudModel && seconds >= CLOUD_LIMIT_WARNING_SECONDS
   const failedKind = dictationState === 'error' ? failure : null
   const { committed, speechPending } = liveText
   const tentative = liveText.tentative.trim()
@@ -282,9 +328,17 @@ function DictationPill({ captureLive, anchor, failure, queued, cleanup }: Dictat
     : finishing
       ? t('auto.components.dictation.DictationIndicator.finishing', 'Finishing…')
       : t('auto.components.dictation.DictationIndicator.listening', 'Listening…')
-  const announced = nearCloudLimit
-    ? `${status} ${t('auto.components.dictation.DictationIndicator.oneMinuteLeft', 'One minute left.')}`
-    : (queuedStatus ?? status)
+  // Announced once with the whole delay; the live seconds would re-announce every tick.
+  const autoSendAnnouncement = autoSend
+    ? t('auto.components.dictation.DictationIndicator.sendingIn', 'Sending in {{duration}}', {
+        duration: uiNumberFormat(SECONDS_LONG, intlLocale).format(autoSend.delayMs / 1000)
+      })
+    : null
+  const announced =
+    autoSendAnnouncement ??
+    (nearCloudLimit
+      ? `${status} ${t('auto.components.dictation.DictationIndicator.oneMinuteLeft', 'One minute left.')}`
+      : (queuedStatus ?? status))
   const cancelLabel = cleaning
     ? t('components.dictation.DictationIndicator.skipCleanup', 'Skip cleanup')
     : t('auto.components.dictation.DictationIndicator.cancel', 'Cancel')
@@ -302,17 +356,23 @@ function DictationPill({ captureLive, anchor, failure, queued, cleanup }: Dictat
         <>
           <DictationPillCloseButton label={cancelLabel} />
           <DictationPillMeter recording={recording} status={announced} />
-          {queuedStatus ? (
+          {autoSend || queuedStatus ? (
             <span
               aria-hidden
               className="flex min-w-0 flex-1 items-center gap-1.5 text-muted-foreground"
             >
-              {queued === 'chat' ? (
+              {autoSend || queued === 'chat' ? (
                 <ArrowUp className="size-3.5 shrink-0" />
               ) : (
                 <CornerDownLeft className="size-3.5 shrink-0" />
               )}
-              <span className="truncate">{queuedStatus}</span>
+              <span className="truncate">
+                {autoSend ? (
+                  <DictationAutoSendSeconds key={autoSend.deadline} deadline={autoSend.deadline} />
+                ) : (
+                  queuedStatus
+                )}
+              </span>
             </span>
           ) : !cleaning && (committed || tentative || speechPending) ? (
             <DictationPillWords
@@ -323,7 +383,8 @@ function DictationPill({ captureLive, anchor, failure, queued, cleanup }: Dictat
           ) : (
             <DictationPillStatus label={status} />
           )}
-          <DictationPillElapsed seconds={seconds} warning={nearCloudLimit} />
+          {/* Recording has stopped, so the countdown takes the frozen timer's room. */}
+          {autoSend ? null : <DictationPillElapsed seconds={seconds} warning={nearCloudLimit} />}
           {finishing ? (
             <span
               aria-hidden

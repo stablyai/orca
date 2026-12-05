@@ -350,6 +350,7 @@ export function NativeChatResolvedView({
             onSwitchToTerminal={onSwitchToTerminal}
             launchSeed={{ ...launchDraftSignal, ownsTabWideLaunchDraft, readTerminalDraft }}
             recallSource={{ messages: sessionWithPending.messages, commands: commandMarkers }}
+            conversationId={sessionId}
           />
         </div>
       </NativeChatSubagentSheetLayer>

@@ -41,6 +41,35 @@ function readPillBox(anchor: DictationPillAnchor): DictationPillBox | null {
   }
 }
 
+/** A chat composer's `data-dictation-pill-slot`, when the pill goes above one: in the dock's flow,
+ *  above the composer's notices and joined card and below the queued rows, so it covers no row. Null
+ *  floats the pill while the composer is hidden or gone (a non-chat tab took its place, or the chat
+ *  closed during a model install), and the pill docks again once the composer shows. Switching to
+ *  another chat reuses the same composer, so the pill stays docked in it. */
+export function useDictationPillSlot(anchor: DictationPillAnchor | null): HTMLElement | null {
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const found =
+      anchor?.placement === 'above'
+        ? anchor.element.querySelector<HTMLElement>('[data-dictation-pill-slot]')
+        : null
+    if (!anchor || !found) {
+      setSlot(null)
+      return
+    }
+    const update = (): void =>
+      setSlot(
+        found.isConnected && found.checkVisibility({ visibilityProperty: true }) ? found : null
+      )
+    update()
+    // Hiding, showing or removing the composer resizes it, so this hears each one.
+    const observer = new ResizeObserver(update)
+    observer.observe(anchor.element)
+    return () => observer.disconnect()
+  }, [anchor])
+  return slot
+}
+
 /** Follows the anchor pane's size; once it's hidden or gone, null puts the pill at the window's bottom centre. */
 export function useDictationPillBox(anchor: DictationPillAnchor | null): DictationPillBox | null {
   const [box, setBox] = useState<DictationPillBox | null>(null)
