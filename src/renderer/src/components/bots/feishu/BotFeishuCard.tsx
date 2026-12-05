@@ -7,6 +7,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { FeishuLocalState } from '../../../../../shared/bots/feishu-local'
 import { BotConnectorRowFrame } from '../BotConnectorRow'
 import { BotFeishuSetup } from './BotFeishuSetup'
+import { feishuCardStatus } from './feishu-card-status'
 export function BotFeishuCard({
   bot,
   state
@@ -22,7 +23,7 @@ export function BotFeishuCard({
       logo={<BotAppBrandLogo app={{ id: 'feishu-local' }} />}
       name={t('bots.feishu.name', 'Feishu')}
       description={t('bots.feishu.line', 'Direct messages and trusted group @mentions')}
-      status={null}
+      status={feishuCardStatus(t, state)}
     >
       <p className="text-xs text-muted-foreground">
         {state.method === 'sdk' ? t('bots.feishu.credentials', 'App credentials') : state.profile}

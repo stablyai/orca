@@ -26,6 +26,7 @@ import { botConnectorTitleSeparator } from './bot-connector-titles'
 import { translate } from '@/i18n/i18n'
 
 import { useFeishuState } from './feishu/feishu-local-client'
+import { feishuCardStatus } from './feishu/feishu-card-status'
 import type { FeishuLocalState } from '../../../../shared/bots/feishu-local'
 export type BotConnectorEntry =
   | SharedEntry
@@ -103,21 +104,13 @@ export function useBotConnectorInventory(
     }
     const entries = botConnectorEntries(bot, { slack, linear, github, google, composio, tools }, t)
     if (feishu && feishu.status !== 'off') {
+      const status = feishuCardStatus(t, feishu)
       entries.push({
         kind: 'feishu-local',
         key: 'feishu-local',
         title: { service: 'Feishu', name: null },
         state: feishu,
-        needsOwner: [
-          'expired',
-          'review',
-          'pairing',
-          'verification-failed',
-          'permission',
-          'subscription',
-          'cli-missing',
-          'profile-changed'
-        ].includes(feishu.status)
+        needsOwner: status?.tone === 'attention'
       })
     }
     return {
