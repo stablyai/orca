@@ -116,6 +116,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   goose: null,
   // Orca knows no skill folders of theirs; their sessions report what they load as commands.
   kilo: null,
+  codemaker: null,
   'mimo-code': null,
   omp: null,
   // No folder scan until Gemini's ACP is checked to load a picked skill.

@@ -88,6 +88,8 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     loginCommand: ['kilo', 'auth', 'login'],
     installCommand: 'curl -fsSL https://kilo.ai/cli/install | bash'
   },
+  // CodeMaker's installer is internal, so a launch resolves an install from PATH only.
+  { agent: 'codemaker', loginCommand: ['codemaker', 'auth', 'login'] },
   {
     agent: 'mimo-code',
     loginCommand: ['mimo', 'auth', 'login'],

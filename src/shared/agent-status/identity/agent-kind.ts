@@ -14,6 +14,7 @@ const TUI_AGENT_KIND_BY_AGENT = {
   autohand: 'autohand',
   opencode: 'opencode',
   opencode2: 'opencode2',
+  codemaker: 'codemaker',
   'mimo-code': 'mimo-code',
   pi: 'pi',
   omp: 'omp',

@@ -36,6 +36,7 @@ describe('standing instructions on every start', () => {
       goose: true,
       aug: true,
       kilo: true,
+      codemaker: true,
       'mimo-code': true,
       gemini: true,
       droid: true,

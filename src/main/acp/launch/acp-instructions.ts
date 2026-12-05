@@ -140,6 +140,9 @@ const deliverOpenCode1Instructions = inlineConfigInstructions('OPENCODE_CONFIG_C
 export const deliverKiloInstructions = givenEachStart(
   inlineConfigInstructions('KILO_CONFIG_CONTENT')
 )
+export const deliverCodeMakerInstructions = givenEachStart(
+  inlineConfigInstructions('CODEMAKER_CONFIG_CONTENT')
+)
 export const deliverMimoInstructions = givenEachStart(
   inlineConfigInstructions('MIMOCODE_CONFIG_CONTENT')
 )

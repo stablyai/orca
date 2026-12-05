@@ -11,6 +11,7 @@ const ICONABLE_AGENT_TYPES: Record<TerminalAgent, true> = {
   autohand: true,
   opencode: true,
   opencode2: true,
+  codemaker: true,
   'mimo-code': true,
   pi: true,
   omp: true,

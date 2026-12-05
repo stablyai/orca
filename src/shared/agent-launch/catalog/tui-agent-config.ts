@@ -127,6 +127,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // Mirror OpenCode’s cursor gate by parity; MiMo startup has not been separately validated.
     draftPasteReadySignal: 'render-cursor-after-bracketed-paste'
   },
+  codemaker: { detectCmd: 'codemaker', promptInjectionMode: 'flag-prompt' },
   pi: {
     detectCmd: 'pi',
     promptInjectionMode: 'argv',
