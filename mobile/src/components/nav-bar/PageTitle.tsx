@@ -132,6 +132,17 @@ export function useCollapsingTitle(
     }
   }, [])
 
+  // Drives the same collapse state from a Reanimated ScrollView handler.
+  const syncScrollOffset = useCallback(
+    (offset: number) => {
+      scrollY.setValue(offset)
+      offsetRef.current = offset
+      onOffset?.(offset)
+      scheduleSettle()
+    },
+    [onOffset, scheduleSettle, scrollY]
+  )
+
   // The list went away (no rows), so nothing is scrolled under the bar any more.
   const reset = useCallback(() => {
     offsetRef.current = 0
@@ -157,7 +168,15 @@ export function useCollapsingTitle(
     [scrollY, titleHeight]
   )
 
-  return { onScroll, touchHandlers, onTitleLayout, reset, barTitleOpacity, barDividerOpacity }
+  return {
+    onScroll,
+    syncScrollOffset,
+    touchHandlers,
+    onTitleLayout,
+    reset,
+    barTitleOpacity,
+    barDividerOpacity
+  }
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
