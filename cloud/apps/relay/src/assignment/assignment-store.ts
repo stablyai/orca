@@ -6069,6 +6069,49 @@ export class RelayAssignmentStore {
     }
   }
 
+  // A dormant edge move off a cell with no process to poll (a fenced GCE cell at size 0), judged
+  // inside the move's transaction, after its assignment and lease locks. Null means the process
+  // the caller snapshotted is provably gone: no seat can exist on it, so the seat feed the move
+  // otherwise requires is not needed. The only proof is a committed fence (cellHasCommittedFence):
+  // silence alone, however long, never moves a row.
+  // A cell that reads enabled, or whose process still heartbeats, is answered feed_not_fresh from
+  // a plain read: a live cell is never locked here. A disabled, silent one has only its runtime
+  // row locked, and everything is read again under it: recordCellHeartbeat locks that row and
+  // deletes the fences in one transaction, so a returning process either committed before these
+  // reads (refused here) or waits for the move's commit. relay_cells is read, never locked: the
+  // move holds its locks across the edge push, and every placement locks the whole inventory.
+  // The lock is NOWAIT (database_lock_unavailable): a waiter would hold one of the director's few
+  // connections. Heartbeats and fence attestations lock relay_cells before the runtime row, so
+  // the move's own later write to the source's relay_cells row must not wait on it
+  // (EdgeAssignments.moveToEdge takes it NOWAIT, after the push).
+  async deadDormantEdgeSource(
+    transaction: RelayDatabase,
+    cellId: string,
+    runtimeIncarnation: string
+  ): Promise<'source_returned' | 'feed_not_fresh' | 'source_not_fenced' | null> {
+    const now = this.now()
+    const judge = (cell: SqlRow | undefined, runtime: SqlRow | undefined) => {
+      // Still placeable, or the process still heartbeats: alive, only its feed is unreadable.
+      if (!cell || integer(cell, 'enabled') !== 0) { return 'feed_not_fresh' as const }
+      if (runtime && integer(runtime, 'last_heartbeat_at') > now - this.heartbeatTtlMs) {
+        return 'feed_not_fresh' as const
+      }
+      if (!runtime || text(runtime, 'cell_incarnation') !== runtimeIncarnation) { return 'source_returned' as const }
+      return null
+    }
+    const cellSql = `SELECT enabled FROM relay_cells WHERE cell_id = ?`
+    const runtimeSql = `SELECT cell_incarnation, last_heartbeat_at FROM relay_cell_runtime WHERE cell_id = ?`
+    const unlocked = judge(
+      (await transaction.query(cellSql, [cellId]))[0],
+      (await transaction.query(runtimeSql, [cellId]))[0]
+    )
+    if (unlocked) { return unlocked }
+    const runtime = (await transaction.queryLocked(runtimeSql, [cellId], { failIfUnavailable: true }))[0]
+    const locked = judge((await transaction.query(cellSql, [cellId]))[0], runtime)
+    if (locked) { return locked }
+    return (await this.cellHasCommittedFence(transaction, cellId, now)) ? null : 'source_not_fenced'
+  }
+
   // The region a dormant host is judged and recorded for on the edge: its last asked-for region,
   // else its cell's. A dormant host makes no ask, so this stands in for the region its ask names.
   async dormantHostRegion(identity: AssignmentIdentity, cellId: string): Promise<RelayRegion> {

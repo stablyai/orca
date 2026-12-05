@@ -1417,8 +1417,9 @@ export function createRelayApp(
       return context.json({ error: 'relay_edge_move_busy', reason }, 503)
     }
     // A refusal the seat feed may clear within seconds is retryable; any other is the row's.
+    // source_returned: the source's process came back mid-move, so its feed will be live shortly.
     const reject = (reason: EdgeDormantMoveRefusal): Response =>
-      reason === 'feed_not_fresh' ? busy(reason) : refuse(reason)
+      reason === 'feed_not_fresh' || reason === 'source_returned' ? busy(reason) : refuse(reason)
     // Every seat map reading below must come from a poll sent after this instant.
     const startedAt = Date.now()
     const edge = operations.edgeAssignments
@@ -1460,11 +1461,24 @@ export function createRelayApp(
       while (!feedLive(true) && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, EDGE_DORMANT_FEED_CHECK_MS))
       }
-      if (!feedLive(true)) { return busy('feed_not_fresh') }
+      // A fenced GCE cell has no process, so its feed never answers and every row on it would be
+      // refused here forever. A source the map does not read as live, with a runtime row to pin,
+      // goes on without a feed: the move then proves under its row lock that the process is gone
+      // (deadDormantEdgeSource: a disabled cell with a committed fence). A live source with a stale or foreign feed stays retryable, and
+      // so does one with no runtime row, which nothing can prove dead.
+      const sourceLive = (): boolean => shadow.cellState(sourceCellId)?.status === 'live'
+      const deadIncarnation = feedLive(true) || sourceLive() ? null : source.runtimeIncarnation
+      if (!feedLive(true) && deadIncarnation === null) { return busy('feed_not_fresh') }
       // Run here, under the row lock and again after the push (EdgeDormantMoveGuard.recheck).
       const hostActive = (): EdgeDormantMoveRefusal | null => {
         const now = Date.now()
-        if (!feedLive(false)) { return 'feed_not_fresh' }
+        // A dead source has no feed to judge; the map reading it live again means it came back.
+        // Every other cell's seats, departures and bookings below are judged as for a live one.
+        if (deadIncarnation !== null) {
+          if (sourceLive()) { return 'source_returned' }
+        } else if (!feedLive(false)) {
+          return 'feed_not_fresh'
+        }
         if (shadow.seatsOf(userId, relayHostId).length > 0) { return 'host_seated' }
         if (
           shadow
@@ -1497,7 +1511,20 @@ export function createRelayApp(
           operations.reservePlacement?.rowEpochFloor(identity) ?? 0
         ),
         region,
-        { sourceCellId, staleCounters: reserve, recheck: hostActive }
+        {
+          sourceCellId,
+          staleCounters: reserve,
+          recheck: hostActive,
+          ...(deadIncarnation === null
+            ? {}
+            : {
+                deadSource: {
+                  runtimeIncarnation: deadIncarnation,
+                  proof: (transaction, cellId, incarnation) =>
+                    operations.assignments.deadDormantEdgeSource(transaction, cellId, incarnation)
+                }
+              })
+        }
       )
       // Any later re-placement off the edge mints above the edge epoch, as after an ask's move.
       operations.reservePlacement?.raiseEpochFloor(identity, moved.assignmentEpoch)
