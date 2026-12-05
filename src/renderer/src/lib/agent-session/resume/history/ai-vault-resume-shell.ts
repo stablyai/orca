@@ -31,15 +31,11 @@ type AiVaultResumeShellState = Pick<
   | 'worktreesByRepo'
 >
 
-export function resolveAiVaultResumeStartupShell(args: {
+/** The shell a new local Windows tab in this workspace opens, as its PTY spawn resolves it. */
+export function resolveAiVaultResumeWindowsShell(args: {
   state: AiVaultResumeShellState
   worktreeId?: string | null
-  platform: NodeJS.Platform
-}): AgentStartupShell {
-  // No login-shell probe: quoting and env clearing are deliberately valid in both sh and fish.
-  if (args.platform !== 'win32') {
-    return 'posix'
-  }
+}): string | null | undefined {
   const projectRuntime = getLocalProjectExecutionRuntimeContext(
     args.state,
     args.worktreeId,
@@ -55,10 +51,19 @@ export function resolveAiVaultResumeStartupShell(args: {
     isWslWorktree: Boolean(workspacePath && parseWslUncPath(workspacePath)),
     projectRuntime
   })
-  const shellOverride = resolveAvailableWindowsTerminalShell(
-    rawShellOverride,
-    readLocalGitBashAvailability()
-  )
+  return resolveAvailableWindowsTerminalShell(rawShellOverride, readLocalGitBashAvailability())
+}
+
+export function resolveAiVaultResumeStartupShell(args: {
+  state: AiVaultResumeShellState
+  worktreeId?: string | null
+  platform: NodeJS.Platform
+}): AgentStartupShell {
+  // No login-shell probe: quoting and env clearing are deliberately valid in both sh and fish.
+  if (args.platform !== 'win32') {
+    return 'posix'
+  }
+  const shellOverride = resolveAiVaultResumeWindowsShell(args)
   const shell = shellOverride ? resolveWindowsShellStartupFamily(shellOverride) : undefined
   return resolveStartupShell(args.platform, shell)
 }
