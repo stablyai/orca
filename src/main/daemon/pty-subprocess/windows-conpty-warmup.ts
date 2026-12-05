@@ -1,6 +1,7 @@
 import os from 'node:os'
 import type * as pty from 'node-pty'
 import { createRequire } from 'node:module'
+import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { assignHostProcessToKillOnCloseJob } from '../../windows/windows-pty-job'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
 import { getSharedRustPtyHostClient } from '../../pty/rust-pty-host/pty-backend'
@@ -26,10 +27,13 @@ export function warmWindowsConptyOnce(spawnPty: typeof pty.spawn = spawnWarmupPt
       try {
         // Establish the kill-on-close host job before spawning either orca-terminal-host.exe or node-pty.
         assignHostProcessToKillOnCloseJob()
+        const shell =
+          process.env.ComSpec?.trim() ||
+          process.env.COMSPEC?.trim() ||
+          windowsSystem32Binary('cmd.exe')
         if (spawnPty === spawnWarmupPty) {
           const rustHost = await getSharedRustPtyHostClient()
           if (rustHost) {
-            const shell = process.env.COMSPEC || 'cmd.exe'
             const proc = await rustHost.spawnPty(shell, ['/c', 'exit'], {
               name: 'xterm-256color',
               cols: 2,
@@ -50,7 +54,6 @@ export function warmWindowsConptyOnce(spawnPty: typeof pty.spawn = spawnWarmupPt
             return
           }
         }
-        const shell = process.env.COMSPEC || 'cmd.exe'
         // Warm the bundled ConPTY binaries used by real terminal spawns, falling back as they do.
         const proc = spawnWithSystemConptyFallback(
           (useConptyDll) =>
