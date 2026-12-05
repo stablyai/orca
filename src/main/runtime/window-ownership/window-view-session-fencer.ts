@@ -8,7 +8,8 @@ import type {
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
 import { CloseIntentProvenanceTracker } from './window-view-close-intent-provenance'
-import { fenceWindowViewRecord, type WorkspaceOwnerLookup } from './window-view-record-fence'
+import type { WorkspaceOwnerLookup } from './window-view-record-fence'
+import { fenceWindowViewRecord, type WorkspaceShareLookup } from './window-view-split-fence'
 import {
   fenceWindowSessionEntriesPatch,
   fenceWindowSessionPatch,
@@ -18,6 +19,8 @@ import {
 
 export type WindowSessionOwnershipAdapter = {
   readonly ownerOf: WorkspaceOwnerLookup
+  /** Stage 2: a split workspace's view is written per group (§3.3). */
+  readonly shareOf?: WorkspaceShareLookup
   readonly hasSecondaryClaims: () => boolean
   readonly updateWindowView: (windowKey: string, update: Partial<WindowOwnershipView>) => void
 }
@@ -95,6 +98,15 @@ export function createWindowSessionFencer(ownership: WindowSessionOwnershipAdapt
       record: Parameters<typeof fenceWindowViewRecord>[1],
       hostId: string | null | undefined,
       key: string
-    ) => fenceWindowViewRecord(stored, record, hostId, key, ownerOf, hasSecondary())
+    ) =>
+      fenceWindowViewRecord(
+        stored,
+        record,
+        hostId,
+        key,
+        ownerOf,
+        hasSecondary(),
+        ownership.shareOf && ((windowKey, ws) => ownership.shareOf!(windowKey, ws))
+      )
   }
 }
