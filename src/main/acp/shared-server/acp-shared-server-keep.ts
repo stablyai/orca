@@ -1,5 +1,6 @@
 import { registerPooledProviderRelayChat } from '../../provider-relay/app-provider-relays'
 import type { ProviderRelayHandBack } from '../../provider-relay/provider-relay-detach-policy-for'
+import { forgetListedProviderRelayChat } from '../../provider-relay/provider-relay-launch-inventory'
 import { endProviderRelayPooledRunPart } from '../../provider-relay/provider-relay-placed-records'
 import { PooledRelayKeep } from '../../provider-relay/provider-relay-pooled-keep'
 import { RELAYED_CHILD_HANDED_OFF } from '../../provider-relay/relayed-provider-child'
@@ -56,6 +57,8 @@ export class AcpSharedServerKeep extends PooledRelayKeep<AcpSharedServerLease> {
   private readonly binding = new Map<string, AcpKeptSession>()
   private readonly leaseBindings = new Map<AcpSharedServerLease, string>()
   private readonly chatUnregisters = new Map<AcpSharedServerLease, () => void>()
+  private readonly closingSessions = new Map<string, Promise<boolean>>()
+  private readonly pendingClose = new Set<string>()
   protected readonly handBack: ProviderRelayHandBack = { idleStopMs: 60_000, forgettable: [] }
 
   constructor(
@@ -120,6 +123,9 @@ export class AcpSharedServerKeep extends PooledRelayKeep<AcpSharedServerLease> {
   get launchNote(): string | undefined {
     return this.child.attachResult?.launchNote
   }
+  get isHandedOff(): boolean {
+    return this.handedOff
+  }
 
   claimSession(sid: string): AcpKeptSession | null {
     const kept = this.keptSessions.get(sid)
@@ -140,20 +146,48 @@ export class AcpSharedServerKeep extends PooledRelayKeep<AcpSharedServerLease> {
   }
 
   lose(sid: string): void {
-    const hadUnclaimed = this.unclaimed.delete(sid)
-    const kept = this.keptSessions.get(sid) ?? this.binding.get(sid)
-    this.keptSessions.delete(sid)
-    if (!hadUnclaimed && !kept && !this.binding.delete(sid)) {
-      return
+    void this.loseSession(sid)
+  }
+
+  loseSession(sid: string): Promise<boolean> {
+    const active = this.closingSessions.get(sid)
+    if (active) {
+      return active
     }
-    this.binding.delete(sid)
+    const tracked =
+      this.unclaimed.has(sid) ||
+      this.keptSessions.has(sid) ||
+      this.binding.has(sid) ||
+      this.pendingClose.has(sid)
+    if (!tracked) {
+      return Promise.resolve(true)
+    }
     this.lost.add(sid)
+    this.pendingClose.add(sid)
+    const kept = this.keptSessions.get(sid) ?? this.binding.get(sid)
     this.leaseBindings.forEach((claimed, lease) => claimed === sid && lease.dropClaimedSession(sid))
     kept?.rejectAdopted(new Error('agent_kept_running_unrestorable'))
-    this.floors.dropSession(sid)
-    void closeSharedServerLeaseSession(this.server, sid, this.closeTimeoutMs)
+    const done = closeSharedServerLeaseSession(this.server, sid, this.closeTimeoutMs)
       .catch(() => false)
-      .then((closed) => !closed && !this.server.exited && this.server.drain())
+      .then((closed) => {
+        if (closed || this.server.exited) {
+          this.unclaimed.delete(sid)
+          this.keptSessions.delete(sid)
+          this.binding.delete(sid)
+          this.pendingClose.delete(sid)
+          this.floors.dropSession(sid)
+          return true
+        }
+        this.server.drain()
+        return false
+      })
+      .finally(() => {
+        if (this.closingSessions.get(sid) === done) {
+          this.closingSessions.delete(sid)
+        }
+      })
+    this.closingSessions.set(sid, done)
+    return done
   }
 
   onLeaseAttached(lease: AcpSharedServerLease, opts?: AcpLeaseKeepOptions): void {
@@ -192,6 +226,9 @@ export class AcpSharedServerKeep extends PooledRelayKeep<AcpSharedServerLease> {
     if (lease.chatSessionId && lease.leaseId) {
       this.partEnded(lease.chatSessionId, lease.leaseId)
     }
+    if (this.server.exited && !this.keepsUnopenedWork()) {
+      void this.child.settle().catch(() => {})
+    }
   }
 
   finishHandOff(
@@ -210,6 +247,7 @@ export class AcpSharedServerKeep extends PooledRelayKeep<AcpSharedServerLease> {
 
   partEnded(sessionId: string, workload: string): void {
     this.endedChats.add(sessionId)
+    forgetListedProviderRelayChat(sessionId)
     void endProviderRelayPooledRunPart(sessionId, workload)
   }
 
@@ -225,7 +263,10 @@ export class AcpSharedServerKeep extends PooledRelayKeep<AcpSharedServerLease> {
     this.chatUnregisters.delete(lease)
   }
 
-  keepsUnopenedWork = (): boolean => this.unclaimed.size > 0 || this.floors.hasActive()
+  keepsUnopenedWork = (): boolean =>
+    this.unclaimed.size > 0 ||
+    (!this.server.exited && this.pendingClose.size > 0) ||
+    this.floors.hasActive()
   protected leases = () => this.server.leases
   protected exited = () => this.server.exited
   protected chatKey = () => this.relayed.chatKey

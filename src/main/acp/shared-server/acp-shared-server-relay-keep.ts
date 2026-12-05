@@ -7,6 +7,7 @@ import {
   registerReattachableProviderRelayAgent,
   type KeptProviderRelay
 } from '../../provider-relay/app-provider-relays'
+import type { PooledRelayRun } from '../../provider-relay/provider-relay-pooled-runs'
 import type { SharedProviderRelayAgent } from '../../provider-relay/provider-relay-shared-agents'
 import { isJsonRpcAnswerAbove } from '../../provider-relay/relayed-json-rpc-lines'
 import {
@@ -32,10 +33,24 @@ import type {
 
 export const acpSharedRelayAgent = (agent: string): string => `acp-shared:${agent}`
 
-let sharedRelayCallbacks: SharedProviderRelayAgent | null = null
-export const onAcpSharedRelayChats = (callbacks: SharedProviderRelayAgent): void => {
+export type StopKeptAcpSharedChat = (input: {
+  sessionId: string
+  run: PooledRelayRun
+  providerSessionId?: string
+}) => Promise<boolean>
+
+let sharedRelayCallbacks:
+  | (SharedProviderRelayAgent & { stopKeptChat?: StopKeptAcpSharedChat })
+  | null = null
+export const onAcpSharedRelayChats = (
+  callbacks: SharedProviderRelayAgent & { stopKeptChat?: StopKeptAcpSharedChat }
+): void => {
   sharedRelayCallbacks = callbacks
 }
+export const stopKeptAcpSharedChat: StopKeptAcpSharedChat = (input) =>
+  sharedRelayCallbacks?.stopKeptChat
+    ? sharedRelayCallbacks.stopKeptChat(input)
+    : Promise.resolve(true)
 registerReattachableProviderRelayAgent(acpSharedRelayAgent('antigravity'), {
   provider: 'antigravity',
   opensEnded: true,
@@ -214,7 +229,8 @@ export function buildRelayedLaunchResult(
   setDurable: (fn: (force: boolean) => Promise<boolean>) => void,
   placement: AcpSharedServerRelayPlacement,
   serverStartTimeMs: number | null,
-  settleOwner: () => void
+  settleOwner: () => void,
+  serverKey?: string
 ): AcpSharedServerRelayedLaunch {
   managed.onExit(settleOwner)
   relayed.child.once(RELAYED_CHILD_HANDED_OFF, settleOwner)
@@ -228,6 +244,7 @@ export function buildRelayedLaunchResult(
     floors,
     setDurable,
     placement: { ...placement, ...start },
+    ...(serverKey ? { serverKey } : {}),
     adoptOwner: settleOwner
   }
 }

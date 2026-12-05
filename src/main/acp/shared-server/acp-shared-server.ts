@@ -306,7 +306,9 @@ export class AcpSharedServer
       this.router.clear()
       const active = Array.from(this.leases)
       this.leases.clear()
-      active.forEach((l) => (this.keep?.unregister(l), l.handleServerExited(err, exit, expected)))
+      active.forEach(
+        (l) => (this.keep?.onLeaseReleased(l), l.handleServerExited(err, exit, expected))
+      )
       sharedProcess.notifySharedServerExitListeners(this.exitListeners)
       void this.config.cleanupTemp?.().catch(() => undefined)
       this.config.onFreed(this)

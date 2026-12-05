@@ -35,7 +35,8 @@ const ownerSchema = lazyZodSchema(() => {
     agentProcess: z
       .object({ pid: z.int().positive(), startedAtMs: z.number().nullable() })
       .optional(),
-    accountKey: z.string().optional()
+    accountKey: z.string().optional(),
+    serverKey: z.string().optional()
   })
 })
 
@@ -106,6 +107,7 @@ export async function allocateAcpKeptTempFolder(input: {
   agent: string
   daemon: AcpKeptTempOwner['daemon']
   accountKey?: string
+  serverKey?: string
   poolKey?: string
   attemptId?: string
   spawnDeadlineAtMs?: number
@@ -126,6 +128,7 @@ export async function allocateAcpKeptTempFolder(input: {
     createdAtMs: Date.now(),
     daemon: input.daemon,
     accountKey: input.accountKey,
+    ...(input.serverKey !== undefined ? { serverKey: input.serverKey } : {}),
     spawnDeadlineAtMs: input.spawnDeadlineAtMs
   }
   const ownerPath = join(path, ACP_KEPT_TEMP_OWNER_FILE)
@@ -261,7 +264,7 @@ export async function reserveAcpKeptTempFolder(
   client: DaemonClient,
   input: Pick<
     Parameters<typeof allocateAcpKeptTempFolder>[0],
-    'dataDirectory' | 'agent' | 'accountKey' | 'poolKey' | 'attemptId' | 'logger'
+    'dataDirectory' | 'agent' | 'accountKey' | 'serverKey' | 'poolKey' | 'attemptId' | 'logger'
   >
 ) {
   const identity = client.getDaemonIdentity()
