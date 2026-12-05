@@ -2,6 +2,7 @@ import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
 import { Alert, Text, View } from 'react-native'
 import { FileText } from 'lucide-react-native'
+import type { useMobileFileExplorerShare } from '../explorer/use-mobile-file-explorer-share'
 import type { MobileFilePreviewResult } from './mobile-file-preview-response'
 import { MobileFileMarkdownPreview } from '../markdown/MobileFileMarkdownPreview'
 import type { MobilePreviewMode } from './documents/MobilePreviewSourceTabs'
@@ -25,6 +26,8 @@ import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
 
 type Props = {
   preview: MobileFilePreviewResult
+  sharing: ReturnType<typeof useMobileFileExplorerShare>
+  shareDisabled: boolean
   client?: MobileFilePreviewRpcSender | null
   worktreeId?: string
   relativePath: string
@@ -47,6 +50,14 @@ export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   const router = useWorkspaceRouteHandoff()
+  const shareFile =
+    options.sharing && options.worktreeId && !options.shareDisabled
+      ? () =>
+          options.sharing?.share(
+            { name: options.title, relativePath: options.relativePath },
+            () => {}
+          )
+      : null
   const openFile = (pathText: string) => {
     const href = linkParams && mobileMarkdownFileLink(linkParams, pathText)
     if (href) {
@@ -57,6 +68,45 @@ export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props
         t('files.filePreviewScreen.chooseWorkspaceFile', 'Choose a file inside this workspace.')
       )
     }
+  }
+  if (options.sharing?.sharing) {
+    return (
+      <MobileStateView
+        loading
+        title={t('files.filePreviewBody.preparingShare', 'Preparing file to share…')}
+        message={options.title}
+        action={{ label: t('common.cancel', 'Cancel'), onPress: options.sharing.cancel }}
+      />
+    )
+  }
+  if (options.sharing?.error) {
+    return (
+      <MobileLoadErrorState
+        title={t('files.filePreviewBody.shareFailed', 'Unable to share file')}
+        error={options.sharing.error}
+        onRetry={shareFile}
+      />
+    )
+  }
+  if (preview.status === 'unsupported') {
+    return (
+      <MobileStateView
+        icon={FileText}
+        title={preview.message}
+        message={t(
+          'files.filePreviewBody.shareBinaryFile',
+          'Save this file or send it to another app.'
+        )}
+        action={
+          shareFile
+            ? {
+                label: t('files.documentSharing.shareFile', 'Share / Save to device'),
+                onPress: shareFile
+              }
+            : null
+        }
+      />
+    )
   }
   if (preview.status === 'loading') {
     return <MobileStateView loading title={preview.message} />

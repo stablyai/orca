@@ -2520,7 +2520,10 @@
     },
     "filePreviewBody": {
       "emptyFile": "Пустой файл",
-      "imageLabel": "Изображение «{{title}}»"
+      "imageLabel": "Изображение «{{title}}»",
+      "preparingShare": "Подготовка файла к отправке…",
+      "shareFailed": "Не удалось отправить файл",
+      "shareBinaryFile": "Сохраните файл или отправьте его в другое приложение."
     },
     "filePreviewEditableSource": {
       "editorLabel": "Редактор «{{title}}»"

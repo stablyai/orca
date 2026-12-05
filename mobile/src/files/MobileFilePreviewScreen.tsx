@@ -16,6 +16,7 @@ import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { MobileFilePreviewBody } from './preview/MobileFilePreviewBody'
+import { useMobileFileExplorerShare } from './explorer/use-mobile-file-explorer-share'
 import {
   MobilePreviewSourceTabs,
   previewSourceSwitchLabels,
@@ -284,6 +285,12 @@ function MobileFilePreviewDocument({ route }: Props) {
     savedContent
   })
 
+  const sharing = useMobileFileExplorerShare(
+    JSON.stringify([previewParams?.hostId, executionHost, previewSourceKey]),
+    previewSource?.worktreeId ?? '',
+    showToast
+  )
+
   // Unmount retires pending saves; a refused back keeps the document and its save alive.
   const leave = useCallback(() => router.back(), [router])
   const editDraftKey = filePreviewEditDraftKey(previewSource, previewParams?.hostId, executionHost)
@@ -344,6 +351,7 @@ function MobileFilePreviewDocument({ route }: Props) {
                   preview={preview}
                   draft={editing ? draftContent : null}
                   unsaved={hasUnsavedDraft}
+                  sharing={sharing}
                   showToast={showToast}
                 />
               ) : null}
@@ -362,6 +370,8 @@ function MobileFilePreviewDocument({ route }: Props) {
       </SafeAreaView>
       <MobileFilePreviewBody
         preview={preview}
+        sharing={sharing}
+        shareDisabled={hasUnsavedDraft}
         client={client}
         worktreeId={previewSource?.source === 'worktree' ? previewSource.worktreeId : undefined}
         relativePath={displayPath}
@@ -372,13 +382,7 @@ function MobileFilePreviewDocument({ route }: Props) {
         saveError={saveError}
         lineColumn={lineColumn}
         onDraftChange={setDraftContent}
-        onImageError={() =>
-          setPreview({
-            status: 'error',
-            message: t('files.filePreviewScreen.loadFailed', 'Unable to load preview'),
-            reconnect: false
-          })
-        }
+        onImageError={() => setPreview(previewError(''))}
         onRetry={retry}
         linkParams={previewParams}
       />

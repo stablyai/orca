@@ -14,7 +14,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useWorkspaceOnPairedHost } from '../../navigation/workspace-execution-host'
-import { useMobileFileExplorerShare } from '../explorer/use-mobile-file-explorer-share'
+import type { useMobileFileExplorerShare } from '../explorer/use-mobile-file-explorer-share'
 import { sourceFileOpenRun } from '../session-documents/mobile-source-file-open-operations'
 import { selectOpenedSessionFileTab } from '../../source-control/review/diff-state/select-opened-session-file-tab'
 import { interpretOrThrowRefusalMessage } from '../../transport/rpc/rpc-refusal-message'
@@ -32,6 +32,7 @@ type Props = {
   draft: string | null
   /** Edits not saved yet: the session would open the file without them. */
   unsaved: boolean
+  sharing: ReturnType<typeof useMobileFileExplorerShare>
   showToast: (message: string) => void
 }
 
@@ -97,8 +98,7 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
   const router = useWorkspaceRouteHandoff()
   const clipboard = useClipboardWriter()
   const onPairedHost = useWorkspaceOnPairedHost()
-  const { worktreeId, path, name, text, truncated, showToast, client } = options
-  const sharing = useMobileFileExplorerShare(path, worktreeId ?? '', showToast)
+  const { worktreeId, path, name, text, truncated, showToast, client, sharing } = options
   // The open in flight. Leaving or covering the preview (the stack keeps it mounted under a pushed
   // file) drops it, so a late reply neither switches the session's tab nor navigates.
   const attemptRef = useRef<object | null>(null)

@@ -2428,7 +2428,10 @@
     },
     "filePreviewBody": {
       "emptyFile": "Empty file",
-      "imageLabel": "{{title}} image"
+      "imageLabel": "{{title}} image",
+      "preparingShare": "Preparing file to share…",
+      "shareFailed": "Unable to share file",
+      "shareBinaryFile": "Save this file or send it to another app."
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} editor"
