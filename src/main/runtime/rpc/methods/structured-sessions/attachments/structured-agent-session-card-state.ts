@@ -1,3 +1,4 @@
+import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
 import {
   ReadCardStatesParams,
   WriteCardStateParams,
@@ -10,6 +11,7 @@ export const STRUCTURED_AGENT_SESSION_CARD_STATE_METHODS = [
   defineMethod({
     name: 'agentSession.readCardStates',
     permission: 'workspace',
+    share: SHARE_BY_SESSION,
     params: ReadCardStatesParams,
     handler: async (params, ctx): Promise<AgentSessionReadCardStatesResult> => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId, true)
@@ -26,6 +28,7 @@ export const STRUCTURED_AGENT_SESSION_CARD_STATE_METHODS = [
   defineMethod({
     name: 'agentSession.writeCardState',
     permission: 'workspace',
+    share: SHARE_BY_SESSION,
     params: WriteCardStateParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
