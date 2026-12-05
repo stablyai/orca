@@ -26074,6 +26074,11 @@
       "switchedIn": "In {{workspace}}",
       "thisComputer": "this computer",
       "updateHost": "Update Orca on {{host}} to switch branches from here."
+    },
+    "detachedHead": {
+      "sidebarLabel": "Detached HEAD @ {{head}}",
+      "label": "Detached HEAD · {{head}}",
+      "tooltip": "Detached HEAD at {{head}}. You are viewing a commit, not a branch."
     }
   },
   "agentsSidebarIntro": {
