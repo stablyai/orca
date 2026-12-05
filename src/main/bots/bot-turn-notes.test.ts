@@ -79,7 +79,13 @@ const runtime = () =>
         list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
       }),
       views: async (records: BotItemRecord[]) =>
-        records.map((record) => ({ ...record, links: [], wait: null, chat: { id: record.chatId } }))
+        records.map((record) => ({
+          ...record,
+          links: [],
+          wait: null,
+          chat: { id: record.chatId }
+        })),
+      wakeViews: async () => []
     },
     botWork: { listActive: async () => [] }
   }) as never

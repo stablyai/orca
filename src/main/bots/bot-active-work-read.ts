@@ -10,7 +10,8 @@ import { type BotItemAccess, botItemListScope } from './bot-item-access'
 const FRESH_MS = 15_000
 /** Items in progress or waiting read, newest first; the block shows at most 12 rows anyway. */
 const WORKING_READ = 12
-/** Needs you items are read whole, a page at a time, so the oldest ask is never the one cut. */
+/** Needs you items, and Waiting ones a day old, are read whole, a page at a time, so the oldest is
+ *  never the one cut. */
 const PAGE = 100
 
 type Listed = Pick<BotItemRecord, 'number' | 'lastActivityAt'>
@@ -23,10 +24,33 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
     cursor?: { at: number; number: number }
   ) => Promise<{ items: R[]; counts: Partial<Record<BotItem['status'], number>> }>
   views: (items: readonly R[]) => Promise<Shown[]>
+  /** Lighter views for items read only for the idle note: links and worker states. */
+  wakeViews?: (items: readonly R[]) => Promise<Shown[]>
   workers: () => Promise<BotWorkerSummary[]>
 }
 
 type Cached = { at: number; section: Promise<BotActiveWorkSection>; pending: boolean }
+
+/** Every item of `status`, a page at a time; with `before`, only those last active by then. */
+async function readWhole<R extends Listed>(
+  reads: BotActiveWorkReads<R>,
+  status: 'needs_you' | 'waiting',
+  before?: number
+): Promise<{ items: R[]; counts: Partial<Record<BotItem['status'], number>> }> {
+  const items: R[] = []
+  let page = await reads.items(
+    status,
+    PAGE,
+    before === undefined ? undefined : { at: before, number: Number.MAX_SAFE_INTEGER }
+  )
+  items.push(...page.items)
+  while (page.items.length === PAGE) {
+    const last = page.items.at(-1)!
+    page = await reads.items(status, PAGE, { at: last.lastActivityAt, number: last.number })
+    items.push(...page.items)
+  }
+  return { items, counts: page.counts }
+}
 
 /** A reader of the section, which rejects on a failure so the turn keeps what it last had.
  *  Concurrent or slow reads for the same bot coalesce onto the single in-flight read so a
@@ -46,45 +70,31 @@ export function createBotActiveWorkReader() {
       return hit.section
     }
     const section = (async () => {
-      const needsYou: R[] = []
-      let page = await reads.items('needs_you', PAGE)
-      needsYou.push(...page.items)
-      while (page.items.length === PAGE) {
-        const last = page.items.at(-1)!
-        page = await reads.items('needs_you', PAGE, {
-          at: last.lastActivityAt,
-          number: last.number
-        })
-        needsYou.push(...page.items)
-      }
-      const [working, waiting, workers] = await Promise.all([
+      const [needsYouRead, working, waiting, waitingDayOld, workers] = await Promise.all([
+        readWhole(reads, 'needs_you'),
         reads.items('working', WORKING_READ),
         reads.items('waiting', WORKING_READ),
+        // Waiting items untouched for a day, which the newest-first read leaves out once a bot has
+        // more than it reads: read whole but light, only for the idle note, never as rows.
+        readWhole(reads, 'waiting', startedAt - BOT_ITEM_WAITING_IDLE_MS),
         reads.workers()
       ])
-      // Waiting items untouched for a day, which the newest-first read leaves out once a bot has
-      // more than it reads: one page, only for the idle note, never as rows.
+      const { items: needsYou, counts } = needsYouRead
       const newest = new Set(waiting.items.map(({ number }) => number))
-      const dayOld =
-        waiting.items.length < (waiting.counts.waiting ?? 0)
-          ? (
-              await reads.items('waiting', PAGE, {
-                at: startedAt - BOT_ITEM_WAITING_IDLE_MS,
-                number: Number.MAX_SAFE_INTEGER
-              })
-            ).items.filter(({ number }) => !newest.has(number))
-          : []
-      const views = await reads.views([...needsYou, ...working.items, ...waiting.items, ...dayOld])
-      const shown = views.length - dayOld.length
-      return botActiveWorkSection(views.slice(0, shown), workers, {
+      const dayOld = waitingDayOld.items.filter(({ number }) => !newest.has(number))
+      const [items, dayOldViews] = await Promise.all([
+        reads.views([...needsYou, ...working.items, ...waiting.items]),
+        (reads.wakeViews ?? reads.views)(dayOld)
+      ])
+      return botActiveWorkSection(items, workers, {
         // Items the reads left out still count toward "N more".
         unread:
           Math.max(0, (working.counts.working ?? 0) - working.items.length) +
           Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
-          Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
+          Math.max(0, (counts.needs_you ?? 0) - needsYou.length),
         now: startedAt,
         // An item that moved on between the reads is left to the next turn's rows.
-        idleOnly: views.slice(shown).filter(({ status }) => status === 'waiting'),
+        idleOnly: dayOldViews.filter(({ status }) => status === 'waiting'),
         lookItemNumbers: new Set(
           [...working.items, ...waiting.items, ...dayOld].map(({ number }) => number)
         )
@@ -135,6 +145,7 @@ export function readBotActiveWork(
         .store()
         .list({ botId, statuses: [status], ...people, limit, ...(cursor ? { cursor } : {}) }),
     views: (items) => runtime.botItems.views(items),
+    wakeViews: (items) => runtime.botItems.wakeViews(items),
     workers: async () => (scope.workers ? runtime.botWork.listActive(botId) : [])
   })
 }
