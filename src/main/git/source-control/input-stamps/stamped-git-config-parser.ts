@@ -1,11 +1,11 @@
 import { access } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import * as path from 'node:path'
 import { iterateNulDelimitedFields } from '../../../../shared/git/commands/nul-delimited-fields'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
+import { isAbsoluteConfigPath, type GitConfigEnvironment } from './stamped-git-config-environment'
 
 // Only keys callers inspect are retained; heavy repos can carry tens of thousands of branch.* entries.
 export type StampedGitConfigKey =
@@ -26,9 +26,10 @@ const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
 export type ParsedGitConfigList = {
   values: Map<StampedGitConfigKey, string>
   inputFiles: string[]
-  originFiles: ReadonlySet<string>
-  conditionalIncludeTargets: ReadonlySet<string>
+  systemFiles: ReadonlyMap<string, string>
   hasConditionalInclude: boolean
+  hasSystemConditionalInclude: boolean
+  hasWorktreeOrigin: boolean
   hasNonFileOrigin: boolean
 }
 
@@ -55,62 +56,77 @@ export function dedupeConfigFiles(files: readonly string[]): string[] {
   return unique
 }
 
-export function hasRelativeConfigEnvOverride(): boolean {
-  const globalOverride = process.env.GIT_CONFIG_GLOBAL
-  const systemOverride = process.env.GIT_CONFIG_SYSTEM
-  return (
-    (Boolean(globalOverride) && !path.isAbsolute(globalOverride!)) ||
-    (Boolean(systemOverride) && !path.isAbsolute(systemOverride!))
-  )
-}
-
-/** Parse `--list --show-origin -z` (`<origin>\0<key>\n<value>\0`) into values and every file that feeds them. */
+/** Each record is scope, origin and key/value. Pre-2.26 Git omits scope. */
 export function parseStampedGitConfigList(
   stdout: string,
-  locations: { hostWorktreePath: string; gitDir: string }
-): ParsedGitConfigList {
+  locations: { hostWorktreePath: string; gitDir: string },
+  scoped: boolean,
+  home: string
+): ParsedGitConfigList | null {
+  if (stdout !== '' && !stdout.endsWith('\0')) {
+    return null
+  }
   const values = new Map<StampedGitConfigKey, string>()
   const inputFiles = new Map<string, string>()
-  const originKeys = new Set<string>()
-  const originFiles = new Set<string>()
-  const conditionalIncludeTargets = new Set<string>()
+  const systemFiles = new Map<string, string>()
+  const worktreeConfigKey = configFileKey(path.join(locations.gitDir, 'config.worktree'))
   let hasConditionalInclude = false
+  let hasSystemConditionalInclude = false
+  let hasWorktreeOrigin = false
   let hasNonFileOrigin = false
-  let origin: string | null = null
-  for (const field of iterateNulDelimitedFields(stdout)) {
-    if (origin === null) {
-      origin = field
-      continue
+  // Strip Git's terminator so the iterator emits exactly the fields in each record.
+  const fields = iterateNulDelimitedFields(stdout.slice(0, -1))
+  let previousOrigin: string | undefined
+  let originFile: string | undefined
+  let originKey: string | undefined
+  let absoluteOrigin = false
+  for (const first of stdout === '' ? [] : fields) {
+    const scope = scoped ? first : null
+    const origin: string | undefined = scoped ? fields.next().value : first
+    const field: string | undefined = fields.next().value
+    if ((scope !== null && !/^[a-z][a-z0-9_-]*$/i.test(scope)) || !origin || !field) {
+      return null
     }
-    // Repository files print relative to the worktree.
-    const originFile = origin.startsWith('file:')
-      ? path.resolve(locations.hostWorktreePath, origin.slice('file:'.length))
-      : null
+    if (origin !== previousOrigin) {
+      if (
+        !/^(?:file|blob|standard input|submodule-blob|command line):/.test(origin) ||
+        origin === 'file:'
+      ) {
+        return null
+      }
+      const file = origin.startsWith('file:') ? origin.slice('file:'.length) : undefined
+      originFile = file === undefined ? undefined : path.resolve(locations.hostWorktreePath, file)
+      originKey = originFile === undefined ? undefined : configFileKey(originFile)
+      absoluteOrigin =
+        file !== undefined && isAbsoluteConfigPath(file, process.platform === 'win32')
+      previousOrigin = origin
+    }
     if (!originFile) {
       hasNonFileOrigin = true
     }
-    origin = null
     const newline = field.indexOf('\n')
     const rawKey = newline === -1 ? field : field.slice(0, newline)
+    // Git permits a leading dot in section names and arbitrary punctuation in subsections.
+    if (!/^[a-z0-9.-][a-z0-9-]*(?:\.[^\n]*)?\.[a-z][a-z0-9-]*$/i.test(rawKey)) {
+      return null
+    }
     const rawValue = newline === -1 ? 'true' : field.slice(newline + 1)
     if (rawKey.startsWith('includeif.')) {
       hasConditionalInclude = true
+      hasSystemConditionalInclude ||= scope === 'system'
     }
     const retainedKey = RETAINED_CONFIG_KEYS.get(rawKey)
     if (retainedKey !== undefined) {
       // Detach slices so cached config maps do not pin the full `git config --list -z` stdout.
       values.set(retainedKey, ownRetainedString(rawValue))
     }
-    // Every field repeats its origin; track origin files independently so include targets still record as origins.
-    if (originFile) {
-      const originKey = configFileKey(originFile)
-      if (!originKeys.has(originKey)) {
-        originKeys.add(originKey)
-        const owned = ownRetainedString(originFile)
-        originFiles.add(owned)
-        if (!inputFiles.has(originKey)) {
-          inputFiles.set(originKey, owned)
-        }
+    hasWorktreeOrigin ||= scope === 'worktree' || originKey === worktreeConfigKey
+    if (originKey !== undefined && originFile !== undefined) {
+      if (!inputFiles.has(originKey)) {
+        inputFiles.set(originKey, ownRetainedString(originFile))
+      }
+      if (scope === 'system' && absoluteOrigin && !systemFiles.has(originKey)) {
+        systemFiles.set(originKey, inputFiles.get(originKey)!)
       }
     }
     // Include targets may be empty or missing now and filled in later.
@@ -119,15 +135,13 @@ export function parseStampedGitConfigList(
       const target = ownRetainedString(
         resolveGitConfigPath(
           rawValue,
-          originFile ? path.dirname(originFile) : locations.hostWorktreePath
+          originFile ? path.dirname(originFile) : locations.hostWorktreePath,
+          home
         )
       )
       const targetKey = configFileKey(target)
       if (!inputFiles.has(targetKey)) {
         inputFiles.set(targetKey, target)
-      }
-      if (isConditionalIncludePath) {
-        conditionalIncludeTargets.add(targetKey)
       }
     }
     // onbranch: conditions switch with the checked-out branch.
@@ -142,16 +156,17 @@ export function parseStampedGitConfigList(
   return {
     values,
     inputFiles: [...inputFiles.values()],
-    originFiles,
-    conditionalIncludeTargets,
+    systemFiles,
     hasConditionalInclude,
+    hasSystemConditionalInclude,
+    hasWorktreeOrigin,
     hasNonFileOrigin
   }
 }
 
-export function resolveGitConfigPath(value: string, baseDirectory: string): string {
+function resolveGitConfigPath(value: string, baseDirectory: string, home: string): string {
   if (value.startsWith('~/')) {
-    return path.join(gitHomeDirectories().home, value.slice(2))
+    return path.join(home, value.slice(2))
   }
   return path.resolve(baseDirectory, value)
 }
@@ -159,82 +174,32 @@ export function resolveGitConfigPath(value: string, baseDirectory: string): stri
 export function buildStampedGitConfig(
   values: ReadonlyMap<StampedGitConfigKey, string>,
   files: readonly string[],
-  locations: Pick<ConfigLocations, 'commonDir' | 'hostWorktreePath'>
+  locations: Pick<ConfigLocations, 'commonDir' | 'hostWorktreePath'>,
+  { home, xdgConfigHome, appData }: Pick<GitConfigEnvironment, 'home' | 'xdgConfigHome' | 'appData'>
 ): {
   values: ReadonlyMap<StampedGitConfigKey, string>
   files: readonly string[]
   attributeFiles: readonly string[]
 } {
+  const configured = values.get('core.attributesfile')
   return {
     values,
     files,
     attributeFiles: [
       path.join(locations.commonDir, 'info', 'attributes'),
-      globalAttributesFile(values.get('core.attributesfile'), locations.hostWorktreePath)
+      ...(configured
+        ? [resolveGitConfigPath(configured, locations.hostWorktreePath, home)]
+        : [
+            path.join(xdgConfigHome, 'git', 'attributes'),
+            ...(appData ? [path.join(appData, 'Git', 'attributes')] : [])
+          ])
     ]
   }
 }
 
 export function isWithinDirectory(filePath: string, directory: string): boolean {
   const relative = path.relative(configFileKey(directory), configFileKey(filePath))
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))
-}
-
-export function repoConfigCacheKey(commonDir: string): string {
-  return [
-    configFileKey(commonDir),
-    process.env.GIT_CONFIG_NOSYSTEM ?? '',
-    process.env.GIT_CONFIG_SYSTEM ?? '',
-    process.env.GIT_CONFIG_GLOBAL ?? ''
-  ].join('\0')
-}
-
-export function globalAttributesFile(
-  configured: string | undefined,
-  hostWorktreePath: string
-): string {
-  if (configured) {
-    return resolveGitConfigPath(configured, hostWorktreePath)
-  }
-  return path.join(gitHomeDirectories().xdgConfigHome, 'git', 'attributes')
-}
-
-/** Git's own HOME resolution, including Windows' HOMEDRIVE/HOMEPATH before USERPROFILE. */
-export function gitHomeDirectories(): { home: string; xdgConfigHome: string } {
-  const env = process.env
-  const windowsHome =
-    process.platform === 'win32' && env.HOMEDRIVE && env.HOMEPATH
-      ? path.join(env.HOMEDRIVE, env.HOMEPATH)
-      : undefined
-  const home = env.HOME || windowsHome || homedir()
-  return { home, xdgConfigHome: env.XDG_CONFIG_HOME || path.join(home, '.config') }
-}
-
-export function buildConfigCandidates(
-  hostWorktreePath: string,
-  gitDir: string,
-  commonDir: string,
-  discoveredSystemFiles: Iterable<string>
-): string[] {
-  const { home, xdgConfigHome } = gitHomeDirectories()
-  const windowsProgramDataConfig =
-    process.platform === 'win32' && process.env.PROGRAMDATA
-      ? [path.join(process.env.PROGRAMDATA, 'Git', 'config')]
-      : []
-  const systemCandidates = process.env.GIT_CONFIG_NOSYSTEM
-    ? []
-    : process.env.GIT_CONFIG_SYSTEM
-      ? [path.resolve(hostWorktreePath, process.env.GIT_CONFIG_SYSTEM)]
-      : [...discoveredSystemFiles]
-  return dedupeConfigFiles([
-    path.join(commonDir, 'config'),
-    path.join(gitDir, 'config.worktree'),
-    ...(process.env.GIT_CONFIG_GLOBAL
-      ? [path.resolve(hostWorktreePath, process.env.GIT_CONFIG_GLOBAL)]
-      : [path.join(home, '.gitconfig'), path.join(xdgConfigHome, 'git', 'config')]),
-    ...windowsProgramDataConfig,
-    ...systemCandidates
-  ])
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
 }
 
 export async function resolveConfigLocations(

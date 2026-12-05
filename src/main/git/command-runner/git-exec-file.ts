@@ -67,10 +67,10 @@ async function gitExecFileAsyncUnlocked(
       let resolved = resolveGitCommand(args, options, false, true)
       const environmentReady = prepareWindowsHostGitEnvironment(
         resolved,
-        options.env,
+        options.preserveWindowsPath ? undefined : options.env,
         options.signal
       )
-      const env = environmentReady ? await environmentReady : options.env
+      const env = (environmentReady ? await environmentReady : undefined) ?? options.env
       const effectiveOptions = env === options.env ? options : { ...options, env }
       resolved = resolveGitCommand(args, effectiveOptions, false, true)
       const policy =
