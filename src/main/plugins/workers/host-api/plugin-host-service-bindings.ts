@@ -17,6 +17,11 @@ import {
   type PluginAgentStatusRow,
   type PluginListedTerminal
 } from './plugin-workspace-projection'
+import {
+  listPairedTerminals,
+  pairedEnvironmentId,
+  sendPairedTerminalText
+} from './plugin-paired-terminals'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 
@@ -27,7 +32,15 @@ export type PluginRuntimeDelegate = {
     path: string
     branch: string
     displayName: string
+    executionHostId?: string
   } | null>
+  /** A paired server's runtime RPC, by environment id; absent where no server is paired. */
+  callEnvironment?(
+    environmentId: string,
+    method: string,
+    params: unknown,
+    timeoutMs: number
+  ): Promise<unknown>
   listTerminals(
     worktreeSelector?: string,
     limit?: number,
@@ -78,6 +91,7 @@ export function bindPluginHostServices(input: {
       ? statusBarServices(input.statusBar, input.declaredStatusBarItemIds, input.statusBarRevision)
       : null,
     runtimeRpc: delegate.callRuntime ?? null,
+    callEnvironment: delegate.callEnvironment ?? null,
     renderer: input.renderer ?? null,
     resolveActiveWorktreeContext: async () => {
       const context = await delegate.resolveActiveWorktreeContext()
@@ -89,11 +103,16 @@ export function bindPluginHostServices(input: {
       return {
         worktreeId: context.worktreeId,
         ...(context.identityKey ? { identityKey: context.identityKey } : {}),
+        ...(context.executionHostId ? { executionHostId: context.executionHostId } : {}),
         branch: context.branch,
         displayName: context.displayName
       }
     },
-    listWorktreeTerminals: async (worktreeId) => {
+    listWorktreeTerminals: async (worktreeId, executionHostId) => {
+      const environmentId = pairedEnvironmentId(executionHostId)
+      if (environmentId && delegate.callEnvironment) {
+        return listPairedTerminals(delegate.callEnvironment, environmentId, worktreeId)
+      }
       const result = await delegate.listTerminals(
         `id:${worktreeId}`,
         PLUGIN_WORKSPACE_TERMINAL_LIMIT,
@@ -110,7 +129,11 @@ export function bindPluginHostServices(input: {
         return new Map()
       }
     },
-    sendTerminalText: async (terminalId, action) => {
+    sendTerminalText: async (terminalId, action, executionHostId) => {
+      const environmentId = pairedEnvironmentId(executionHostId)
+      if (environmentId && delegate.callEnvironment) {
+        return sendPairedTerminalText(delegate.callEnvironment, environmentId, terminalId, action)
+      }
       const result = await delegate.sendTerminal(terminalId, action, { inputKind: 'driving' })
       return { accepted: result.accepted }
     },
