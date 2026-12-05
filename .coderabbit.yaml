@@ -12,8 +12,9 @@ reviews:
           workspace names, real file paths or usernames in paths, email addresses, account names
           or avatars, API keys or tokens, or customer data.
           Where you can view the media, fail if it appears to show real user data that is not
-          cropped or blurred. Where you cannot view it, judge its alt text, file name, caption and
-          surrounding text, and fail if they reveal real user data.
+          cropped or blurred. Where you cannot view it, fail if its alt text, file name, caption or
+          surrounding text reveals real user data, or if the description neither has the screenshot
+          checklist item checked nor states that the captures use seeded data, fixtures or mockups.
           Pass if there is no media, or if the media uses a dev build with a seeded test profile,
           fixtures or mockups, with any real data cropped or blurred.
           On failure, ask the author to replace the capture with one from a dev build with a
