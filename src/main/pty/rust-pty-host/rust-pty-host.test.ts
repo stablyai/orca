@@ -113,7 +113,7 @@ describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', (
     await waitFor('SH>')
     const liveFg = await sh.getForegroundProcessGroupAsync()
     expect(liveFg).toBeGreaterThan(0)
-    expect(sh.getForegroundProcessGroup()).toBeUndefined()
+    expect(sh.getForegroundProcessGroup()).toBe(liveFg)
 
     sh.resize(120, 35)
     sh.write('stty size\n')
@@ -138,5 +138,23 @@ describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', (
     sh.write('exit 0\n')
     const exitInfo = await exitPromise
     expect(exitInfo.exitCode).toBe(0)
+
+    // Explicit `name` injects TERM without mutating caller env.
+    const callerEnv: Record<string, string> = { PATH: '/usr/bin:/bin' }
+    const termProc = await client.spawnPty('/bin/sh', ['-c', 'printf "TERM=%s" "$TERM"'], {
+      cols: 80,
+      rows: 24,
+      name: 'xterm-kitty',
+      env: callerEnv
+    })
+    expect(callerEnv.TERM).toBeUndefined()
+    let termOut = ''
+    termProc.onData((chunk) => {
+      termOut += chunk
+    })
+    await new Promise<{ exitCode: number; signal?: number }>((resolve) => {
+      termProc.onExit(resolve)
+    })
+    expect(termOut).toContain('TERM=xterm-kitty')
   })
 })

@@ -89,11 +89,7 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       context.runtime.bots.assertEnabled()
-      return runtimeBotGroups(context.runtime).read(
-        params.groupId,
-        params.beforeSequence,
-        params.threadId
-      )
+      return runtimeBotGroups(context.runtime).read(params)
     }
   }),
   defineMethod({

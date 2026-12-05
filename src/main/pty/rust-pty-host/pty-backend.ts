@@ -12,9 +12,12 @@ export type UnifiedPtySpawnOptions = RustPtySpawnOptions & {
   name?: string
 }
 
+const FAILED_BINARY_CACHE_MS = 60_000
+
 let sharedClient: RustPtyHostClient | null = null
 let sharedClientInit: Promise<RustPtyHostClient | null> | null = null
 let shutdownEpoch = 0
+let failedBinaryUntil = 0
 let ensureSpawnHelperPromise: Promise<void> | null = null
 
 async function ensureNodePtySpawnHelperExecutableAsync(): Promise<void> {
@@ -52,6 +55,9 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
   if (sharedClientInit) {
     return sharedClientInit
   }
+  if (Date.now() < failedBinaryUntil) {
+    return null
+  }
   const epoch = shutdownEpoch
   sharedClientInit = (async () => {
     const candidates = await resolveRustPtyHostBinaryCandidates()
@@ -68,19 +74,23 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
         })
         const ok = await client.ping(3_000)
         if (!ok || epoch !== shutdownEpoch) {
-          await client.shutdown()
+          await client.shutdown({ skipRpc: !ok })
           if (epoch !== shutdownEpoch) {
             return null
           }
           continue
         }
+        failedBinaryUntil = 0
         sharedClient = client
         return client
       } catch {
         if (client) {
-          await client.shutdown().catch(() => {})
+          await client.shutdown({ skipRpc: true }).catch(() => {})
         }
       }
+    }
+    if (candidates.length > 0 && epoch === shutdownEpoch && !isBunStandaloneRuntime()) {
+      failedBinaryUntil = Date.now() + FAILED_BINARY_CACHE_MS
     }
     return null
   })().finally(() => {
@@ -91,6 +101,7 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
 
 export async function shutdownSharedRustPtyHostClient(): Promise<void> {
   shutdownEpoch += 1
+  failedBinaryUntil = 0
   const pending = sharedClientInit
   const client = sharedClient
   sharedClient = null

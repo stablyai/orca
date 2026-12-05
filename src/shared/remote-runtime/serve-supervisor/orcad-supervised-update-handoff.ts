@@ -17,9 +17,21 @@ export const ORCAD_TARBALL_CORE_ARTIFACTS: readonly string[] = [
   '.runtime-node'
 ]
 
+/** Version-stable slot files for standalone Bun server tarballs (zero pinned Node). */
+export const ORCAD_STANDALONE_TARBALL_CORE_ARTIFACTS: readonly string[] = [
+  'orcad',
+  'bin/orca-terminal-host',
+  'bin/orca-sidecar',
+  'bin/journal-file-lock',
+  'out/cli/index.js',
+  'out/package.json',
+  'daemon-entry.js',
+  '.version',
+  '.build-hash'
+]
+
 type OrcadServerTarballIdentity = { appVersion: string; orcadVersion: string; target: string }
 
-/** Standalone Bun carries no pinned Node, so it never takes the supervised update path. */
 export type OrcadServerTarballManifest =
   | (OrcadServerTarballIdentity & { runtime: 'node'; nodeVersion: string })
   | (OrcadServerTarballIdentity & { runtime: 'standalone-bun' })

@@ -4,7 +4,6 @@ import type { ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { ORCAD_LAUNCHER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import type { ServeOrcaAppArgs } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
 import type { OrcadBaseIdentity } from '../../../../main/managed-server/activation/orcad-activation-record'
@@ -46,7 +45,7 @@ import {
   refusePendingOrcadActivationIntent,
   type ServeChildExit
 } from './serve-orcad-pending-intent'
-import { pinnedNodeRuntime } from './serve-orcad-pinned-runtime'
+import { resolveOrcadSlotRuntime } from './serve-orcad-pinned-runtime'
 import { readBaseTarballManifest } from './serve-orcad-slot-selection'
 import {
   rememberSupervisorFenceTokens,
@@ -131,9 +130,9 @@ export async function executeSupervisedOrcadCutover(options: {
           userDataPath,
           candidateVersion
         )
-        const runtime = await pinnedNodeRuntime(options, candidateDir)
+        const runtime = await resolveOrcadSlotRuntime(options, candidateDir)
         if (!runtime) {
-          return refuse(`candidate slot ${candidateVersion} is missing its pinned Node runtime.`)
+          return refuse(`candidate slot ${candidateVersion} is missing its runtime executable.`)
         }
         // Without a provable way back the incumbent is restarted rather than replaced.
         let incumbent: OrcadSlotIdentity
@@ -150,8 +149,8 @@ export async function executeSupervisedOrcadCutover(options: {
           if (recordBefore.active) {
             incumbent = await resolveOrcadSlotIdentity(slotOpts, recordBefore.active)
           } else {
-            if (base?.runtime !== 'node') {
-              throw new Error('the base tarball is not a Node build.')
+            if (!base) {
+              throw new Error('the base tarball manifest is missing.')
             }
             const remoteDir = join(options.appRoot, 'orcad')
             const buildHash = await readRemoteOrcadBuildHash(slotOpts, remoteDir)
@@ -231,9 +230,8 @@ export async function executeSupervisedOrcadCutover(options: {
           {
             kind: 'orcad',
             runtime: runtime.runtime,
-            // The launcher checks the server entry against its embedded digest, so the build hash the
-            // candidate reports also vouches for the server bytes it loaded.
-            entry: join(candidateDir, ORCAD_LAUNCHER_FILENAME),
+            // Node slots boot through the launcher (digest-verified); standalone Bun slots run their embedded server directly.
+            entry: runtime.launcherEntry,
             version: candidateVersion
           },
           options.args,

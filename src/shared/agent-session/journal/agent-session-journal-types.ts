@@ -167,6 +167,8 @@ export type AgentJournalFreeTextInput = {
   multiline?: boolean
   initialValue?: string
   placeholder?: string
+  /** The agent checks the text against a type (a number, a date), so no file lines may join it. */
+  typedValue?: true
 }
 
 export type AgentJournalQuestion = {

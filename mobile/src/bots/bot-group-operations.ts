@@ -1,5 +1,10 @@
 import * as z from 'zod'
-import { BotGroupSchema, BotGroupMessageSchema } from '../../../src/shared/bots/bot-group-schema'
+import {
+  BotGroupSchema,
+  BotGroupMessageSchema,
+  BotGroupPostedReplySchema
+} from '../../../src/shared/bots/bot-group-schema'
+import { BotGroupReplyPosition } from '../../../src/shared/bots/bot-group-command-schemas'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
@@ -23,6 +28,9 @@ export const groupRead = bindDeferredRpcOperation(
       z.object({
         group: BotGroupSchema,
         messages: z.array(BotGroupMessageSchema),
+        replies: z.array(BotGroupPostedReplySchema).optional(),
+        nextReply: BotGroupReplyPosition.optional(),
+        replyCursor: z.number().int().nonnegative().optional(),
         hasEarlier: z.boolean()
       })
     )

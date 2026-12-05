@@ -42,6 +42,7 @@ import {
 import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-scroll'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileNativeChatAskHold } from './use-mobile-native-chat-ask-hold'
+import type { MobileNativeChatAskFiles } from './use-mobile-native-chat-ask-attachments'
 
 type Props = {
   prompt: AskPrompt
@@ -68,6 +69,9 @@ type Props = {
   answerLines?: { min: number; max: number }
   /** False while the card is hidden/collapsed so a free-text box never steals focus mid-typing. */
   autoFocus?: boolean
+  /** Where files on a typed answer upload; absent where the host takes none on an answer. */
+  files?: MobileNativeChatAskFiles | null
+  onStepChange?: (index: number) => void
 }
 
 // Sentinel index for the free-text "Other…" row (never a real option index).
@@ -86,7 +90,9 @@ export function MobileNativeChatAsk({
   questionKeys,
   drafts,
   answerLines,
-  autoFocus = true
+  autoFocus = true,
+  files: askFiles = null,
+  onStepChange
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -105,6 +111,7 @@ export function MobileNativeChatAsk({
     answer: answerHeld,
     cancel: cancelHeld
   } = useMobileNativeChatAskHold(answerSendSource)
+  useEffect(() => onStepChange?.(index), [index, onStepChange])
   const busy = (): boolean => requestOut() || held || answerPending
   const submitting = held || answerPending
   const cancelBusy = busyControl === 'cancel' && held
@@ -172,12 +179,22 @@ export function MobileNativeChatAsk({
     const picked = (sel[qi] ?? []).filter((i) => i !== OTHER)
     const typed = typesOnly(qi) || (sel[qi] ?? []).includes(OTHER)
     const other = typed ? askTypedText(otherText[qi] ?? '', freeTextInputs?.[qi]) : ''
-    return other || acceptsEmpty(qi) ? { indices: picked, other } : { indices: picked }
+    const files = takesFiles(qi) ? (askFiles?.pathsFor(qi) ?? []) : []
+    return {
+      indices: picked,
+      ...(other || acceptsEmpty(qi) ? { other } : {}),
+      ...(files.length > 0 ? { attachments: files } : {})
+    }
   }
 
   const isAnswered = (qi: number, sel = selections): boolean => {
     const answer = selectionFor(qi, sel)
-    return answer.indices.length > 0 || (answer.other ?? '').length > 0 || acceptsEmpty(qi)
+    return (
+      answer.indices.length > 0 ||
+      (answer.other ?? '').length > 0 ||
+      (answer.attachments?.length ?? 0) > 0 ||
+      acceptsEmpty(qi)
+    )
   }
 
   const total = prompt.questions.length
@@ -185,17 +202,25 @@ export function MobileNativeChatAsk({
   const anyAnswered = (sel = selections) => prompt.questions.some((_, i) => isAnswered(i, sel))
 
   const submit = async (sel: number[][]): Promise<void> => {
-    if (!anyAnswered(sel) || busy()) {
+    if (!anyAnswered(sel) || busy() || askFiles?.uploadingAnywhere()) {
       return
     }
     setBusyControl('confirm')
     triggerSelection()
-    await answerHeld((hooks) =>
-      onAnswer(
+    await answerHeld(async (hooks) => {
+      const accepted = await onAnswer(
         prompt.questions.map((_, i) => selectionFor(i, sel)),
         hooks
       )
-    )
+      if (accepted) {
+        askFiles?.clear()
+      }
+      return accepted
+    })
+  }
+  // Files ride the typed answer, unless the agent checks that text against a type.
+  function takesFiles(qi: number): boolean {
+    return allowOther?.[qi] !== false && !freeTextInputs?.[qi]?.typedValue
   }
 
   const advance = async (sel = selections): Promise<void> => {
@@ -209,7 +234,13 @@ export function MobileNativeChatAsk({
     if (!requestOut() && onCancel) {
       setBusyControl(control)
       triggerSelection()
-      await cancelHeld(onCancel)
+      await cancelHeld(async () => {
+        const accepted = await onCancel()
+        if (accepted) {
+          askFiles?.clear()
+        }
+        return accepted
+      })
     }
   }
 
@@ -346,8 +377,10 @@ export function MobileNativeChatAsk({
             lines={answerLines}
             onSubmitEditing={confirm}
             autoFocus={autoFocus}
+            leading={askFiles && takesFiles(index) ? askFiles.button(submitting) : undefined}
           />
         ) : null}
+        {askFiles?.strip(submitting)}
       </ScrollView>
 
       <View style={styles.footer}>
@@ -360,9 +393,9 @@ export function MobileNativeChatAsk({
           pending={cancelBusy}
           disabled={sending}
         />
-        {notice ? (
+        {(notice ?? askFiles?.notice) ? (
           <Text style={styles.notice} accessibilityRole="alert">
-            {notice}
+            {notice ?? askFiles?.notice}
           </Text>
         ) : total > 1 ? (
           <Text style={styles.progress}>
@@ -378,7 +411,9 @@ export function MobileNativeChatAsk({
                 : t('chat.ask.skip', 'Skip')
           }
           pending={confirmBusy}
-          disabled={submitting || confirmBlocked || (confirmSkips && isLast)}
+          disabled={
+            submitting || confirmBlocked || (confirmSkips && isLast) || askFiles?.uploading === true
+          }
           onPress={confirm}
           skips={skips}
           alone={!(onCancel || collapse)}
