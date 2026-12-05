@@ -47,6 +47,7 @@ export function createPdfViewerSession({
   formsEditable,
   getScalePreference,
   scaleBounds,
+  onPageChanging,
   onScaleChanging,
   onWheelZoom
 }: {
@@ -57,12 +58,14 @@ export function createPdfViewerSession({
   formsEditable: boolean
   getScalePreference: () => PdfScalePreference
   scaleBounds: { min: number; max: number }
+  onPageChanging: (pageNumber: number) => void
   onScaleChanging: (scale: number) => void
   onWheelZoom: (scale: PdfScalePreference) => void
 }): {
   viewer: InstanceType<typeof PdfJsViewer>
   eventBus: InstanceType<typeof EventBus>
   findController: InstanceType<typeof PDFFindController>
+  goToPage: (pageNumber: number) => boolean
   dispose: () => void
 } {
   let cancelled = false
@@ -129,6 +132,26 @@ export function createPdfViewerSession({
     userMoved = true
     detachInputWatcher?.()
     recorder?.arm()
+  }
+
+  const goToPage = (pageNumber: number): boolean => {
+    if (
+      cancelled ||
+      !Number.isInteger(pageNumber) ||
+      pageNumber < 1 ||
+      pageNumber > viewer.pagesCount
+    ) {
+      return false
+    }
+    markUserMoved()
+    viewer.scrollPageIntoView({ pageNumber })
+    return true
+  }
+
+  const handlePageChanging = ({ pageNumber }: { pageNumber: number }): void => {
+    if (!cancelled) {
+      onPageChanging(pageNumber)
+    }
   }
 
   const handlePagesInit = (): void => {
@@ -227,6 +250,7 @@ export function createPdfViewerSession({
   }
   eventBus.on('pagesinit', handlePagesInit)
   eventBus.on('pagesloaded', handlePagesLoaded)
+  eventBus.on('pagechanging', handlePageChanging)
   eventBus.on('updateviewarea', handleUpdateViewArea)
   // Why: finding a match moves the reader without input on the scroll container.
   eventBus.on('find', markUserMoved)
@@ -247,6 +271,7 @@ export function createPdfViewerSession({
     eventBus.off('annotationlayerrendered', handleAnnotationLayerRendered)
     eventBus.off('pagesinit', handlePagesInit)
     eventBus.off('pagesloaded', handlePagesLoaded)
+    eventBus.off('pagechanging', handlePageChanging)
     eventBus.off('updateviewarea', handleUpdateViewArea)
     eventBus.off('find', markUserMoved)
     eventBus.off('scalechanging', handleScaleChanging)
@@ -270,5 +295,5 @@ export function createPdfViewerSession({
     dispose()
     throw error
   }
-  return { viewer, eventBus, findController, dispose }
+  return { viewer, eventBus, findController, goToPage, dispose }
 }
