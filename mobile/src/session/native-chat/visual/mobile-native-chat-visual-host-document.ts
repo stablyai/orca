@@ -1,11 +1,13 @@
 import {
   NATIVE_CHAT_VISUAL_HOST_CSP,
+  NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS
+} from '../../../../../src/shared/native-chat/visuals/native-chat-visual-shell'
+import {
   NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE,
   NATIVE_CHAT_VISUAL_PING_TYPE,
-  NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS,
   NATIVE_CHAT_VISUAL_PONG_TYPE,
   NATIVE_CHAT_VISUAL_SIZE_TYPE
-} from '../../../../../src/shared/native-chat/visuals/native-chat-visual-shell'
+} from '../../../../../src/shared/native-chat/visuals/native-chat-visual-frame-script'
 import { inlineScriptLiteral } from '../../../platform/web-document/inline-script-json'
 
 /** `inline` sizes the frame to the height the app applies; `fullscreen` fills the screen and scrolls. */
