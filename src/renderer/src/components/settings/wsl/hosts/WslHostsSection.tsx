@@ -23,6 +23,7 @@ import {
 } from '../../../sidebar/host-admission/ssh/AddRemoteHostDialog'
 import { HostRemoveDialog } from '../../../sidebar/host-lifecycle/HostRemoveDialog'
 import { WslHostRestartAsWslHostDialog } from './WslHostRestartAsWslHostDialog'
+import { wslHostDeferredUpdateAction } from './wsl-host-deferred-update-action'
 import {
   openWslHostsExperimentalSetting,
   useWslHostsAcceptNewWork,
@@ -199,6 +200,7 @@ export function WslHostsSection({
             const deferred = unavailableLabel ? null : status?.deferredUpdate
             // Started by an SSH host, not as a WSL host: a restart, not an update, fixes it.
             const notWslHost = deferred?.code === ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE
+            const updateAction = wslHostDeferredUpdateAction(deferred)
             const connectDisabled =
               unavailableLabel !== null || connectingId !== null || status?.state === 'connecting'
             const distro = environment.orcadDeployment.distro
@@ -277,16 +279,25 @@ export function WslHostsSection({
                         'Restart as WSL host'
                       )}
                     </Button>
-                  ) : // A newer Orca's host refuses Update; Force stays in the menu.
-                  deferred && deferred.code !== ORCAD_HOST_NEWER_DEFERRAL_CODE ? (
+                  ) : updateAction ? (
                     <Button
                       type="button"
                       size="xs"
                       variant="outline"
                       disabled={connectingId !== null}
-                      onClick={() => void connect(environment.id, 'update')}
+                      onClick={() =>
+                        void connect(
+                          environment.id,
+                          updateAction === 'update-keeping-terminals' ? 'force' : 'update'
+                        )
+                      }
                     >
-                      {t('auto.components.settings.managedServers.row.update', 'Update')}
+                      {updateAction === 'update-keeping-terminals'
+                        ? t(
+                            'auto.components.settings.wslHosts.updateKeepingTerminals',
+                            'Update now (terminals keep running)'
+                          )
+                        : t('auto.components.settings.managedServers.row.update', 'Update')}
                     </Button>
                   ) : ready && !unavailableLabel ? null : (
                     <Button
@@ -306,6 +317,7 @@ export function WslHostsSection({
                 menuItems={
                   <>
                     {deferred?.forceable &&
+                    updateAction !== 'update-keeping-terminals' &&
                     (!isOrcadUncountedTerminalsDeferral(deferred.code) ||
                       deferred.incumbentVersion !== undefined) ? (
                       <DropdownMenuItem

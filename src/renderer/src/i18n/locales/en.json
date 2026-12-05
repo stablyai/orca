@@ -14979,6 +14979,7 @@
           "add": "Add WSL distro",
           "connect": "Connect",
           "forceUpdate": "Force update",
+          "updateKeepingTerminals": "Update now (terminals keep running)",
           "turnOn": "Open Experimental",
           "chip": "WSL",
           "notStartedAsWslHost": "An SSH host started this server, so projects can't move here. Restart it as a WSL host to fix this.",
