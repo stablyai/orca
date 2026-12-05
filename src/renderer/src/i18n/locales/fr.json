@@ -32001,7 +32001,8 @@
       "rebase": "Rebaser et fusionner"
     },
     "errors": {
-      "loadPullRequest": "Certaines données de la pull request n’ont pas pu être chargées."
+      "loadPullRequest": "Certaines données de la pull request n’ont pas pu être chargées.",
+      "reviewCommentNoHead": "La pull request n’a pas pu être chargée, les commentaires de ligne ne peuvent donc pas être publiés. Rouvrez-la et réessayez."
     }
   }
 }

@@ -33375,7 +33375,8 @@
       "rebase": "Rebase and merge"
     },
     "errors": {
-      "loadPullRequest": "Some pull request data could not be loaded."
+      "loadPullRequest": "Some pull request data could not be loaded.",
+      "reviewCommentNoHead": "The pull request could not be loaded, so line comments cannot be posted. Reopen it and try again."
     }
   }
 }

@@ -32010,7 +32010,8 @@
       "rebase": "Rebasar y fusionar"
     },
     "errors": {
-      "loadPullRequest": "No se pudieron cargar algunos datos de la pull request."
+      "loadPullRequest": "No se pudieron cargar algunos datos de la pull request.",
+      "reviewCommentNoHead": "No se pudo cargar la pull request, así que no se pueden publicar comentarios de línea. Vuelve a abrirla e inténtalo de nuevo."
     }
   }
 }

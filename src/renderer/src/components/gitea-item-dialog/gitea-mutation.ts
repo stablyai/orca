@@ -28,15 +28,26 @@ export function refreshAfterGiteaWrite<T>(
   void read().then(apply, () => toast.error(refreshFailedMessage))
 }
 
-/** Wraps a setter so that, of overlapping reads started on one counter, only the newest applies. */
+/** Read order on one list: `started` numbers reads, `applied` is the newest read that has landed. */
+export type ReadOrder = { started: number; applied: number }
+
+export function createReadOrder(): ReadOrder {
+  return { started: 0, applied: 0 }
+}
+
+/**
+ * Wraps a setter so an older read never replaces a list a newer read has already applied. A newer
+ * read that fails therefore leaves the last applied list in place instead of hiding it.
+ */
 export function newestReadOnly<T>(
-  counter: { current: number },
+  order: { current: ReadOrder },
   apply: (value: T) => void
 ): (value: T) => void {
-  counter.current += 1
-  const readId = counter.current
+  order.current.started += 1
+  const readId = order.current.started
   return (value) => {
-    if (readId === counter.current) {
+    if (readId > order.current.applied) {
+      order.current.applied = readId
       apply(value)
     }
   }

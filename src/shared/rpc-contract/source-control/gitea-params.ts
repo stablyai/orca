@@ -12,9 +12,9 @@ export const GiteaRepoSelector = lazyZodSchema(() =>
 
 const IssueNumber = lazyZodSchema(() => z.number().int().positive())
 
-/** A `.` or `..` path segment, literal or percent-encoded, which URL parsing would resolve. */
+/** A literal `.` or `..` path segment, which URL parsing would resolve. */
 export function isDotSegment(segment: string): boolean {
-  return /^(?:\.|%2e){1,2}$/i.test(segment)
+  return /^\.{1,2}$/.test(segment)
 }
 
 // A repository file path: an authenticated raw read must never climb out of the repository route.

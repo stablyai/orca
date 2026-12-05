@@ -120,7 +120,16 @@ function GiteaPullRequestWorkspaceContent({
   const handleAddReviewComment = useCallback(
     async (path: string, line: number, body: string): Promise<boolean> => {
       const commitId = detail?.headSha
-      if (!scope || !item || !commitId) {
+      if (!scope || !item) {
+        return false
+      }
+      if (!commitId) {
+        toast.error(
+          translate(
+            'gitea.errors.reviewCommentNoHead',
+            'The pull request could not be loaded, so line comments cannot be posted. Reopen it and try again.'
+          )
+        )
         return false
       }
       // Once Gitea accepts the review, a failed refresh must not report it failed: a retry would post it twice.

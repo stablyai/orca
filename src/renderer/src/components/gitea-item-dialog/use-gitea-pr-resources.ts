@@ -11,7 +11,7 @@ import type {
 } from '../../../../shared/gitea/gitea-types'
 import type { GiteaWorkspaceSelection } from './GiteaIssueWorkspace'
 import { scoped } from './gitea-pr-request-scope'
-import { newestReadOnly } from './gitea-mutation'
+import { createReadOrder, newestReadOnly } from './gitea-mutation'
 
 export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
   const requestRef = useRef(0)
@@ -24,10 +24,10 @@ export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
   const [comments, setComments] = useState<GiteaComment[]>([])
   const [reviewComments, setReviewComments] = useState<GiteaPRReviewComment[]>([])
   const [loading, setLoading] = useState(false)
-  // Shared with the post-write refreshes: of the initial read and later refreshes, only the newest
-  // started read may replace a list, so a slow initial read cannot drop a just-posted comment.
-  const commentReadRef = useRef(0)
-  const reviewCommentReadRef = useRef(0)
+  // Shared with the post-write refreshes: a slow initial read cannot drop a just-posted comment, and a
+  // failed refresh leaves the initial list in place.
+  const commentReadRef = useRef(createReadOrder())
+  const reviewCommentReadRef = useRef(createReadOrder())
 
   useEffect(() => {
     if (!selection || !item || !scope) {

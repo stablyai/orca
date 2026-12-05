@@ -31864,7 +31864,8 @@
       "rebase": "리베이스 후 병합"
     },
     "errors": {
-      "loadPullRequest": "일부 풀 리퀘스트 데이터를 불러오지 못했습니다."
+      "loadPullRequest": "일부 풀 리퀘스트 데이터를 불러오지 못했습니다.",
+      "reviewCommentNoHead": "풀 리퀘스트를 불러오지 못해 줄 댓글을 게시할 수 없습니다. 다시 열고 다시 시도하세요."
     }
   }
 }

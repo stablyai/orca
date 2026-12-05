@@ -31721,7 +31721,8 @@
       "rebase": "变基并合并"
     },
     "errors": {
-      "loadPullRequest": "无法加载部分拉取请求数据。"
+      "loadPullRequest": "无法加载部分拉取请求数据。",
+      "reviewCommentNoHead": "无法加载拉取请求，因此无法发布行评论。请重新打开后重试。"
     }
   }
 }

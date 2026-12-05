@@ -64,7 +64,8 @@ function mapCheckState(value: string | null | undefined): GiteaPRCheck['state'] 
 // Encodes a repo file path for the raw-content endpoint, preserving slashes.
 function encodePath(path: string): string {
   const segments = path.split('/')
-  // URL parsing resolves `.`/`..` (also percent-encoded), which would leave the repository's raw route.
+  // URL parsing resolves `.`/`..`, which would leave the repository's raw route. Every other segment is
+  // percent-encoded below, so a literal `%2e` stays a file name.
   if (segments.some((segment) => isDotSegment(segment))) {
     throw new Error('Invalid file path')
   }

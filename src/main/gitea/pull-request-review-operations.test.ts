@@ -90,7 +90,7 @@ describe('Gitea review comments', () => {
 })
 
 describe('Gitea PR file paths', () => {
-  it.each(['../other/capture', 'a/./b', 'a/%2e%2e/b', '..'])('rejects %s', (path) => {
+  it.each(['../other/capture', 'a/./b', '..'])('rejects %s', (path) => {
     const parsed = GiteaPullRequestFileContents.safeParse({
       repo: '/repo',
       path,
@@ -123,5 +123,28 @@ describe('Gitea PR file paths', () => {
       })
     ).rejects.toThrow('Invalid file path')
     expect(repoGetText).not.toHaveBeenCalled()
+  })
+
+  it('reads a file whose name is a literal percent-encoded dot', async () => {
+    repoGetText.mockResolvedValue('content')
+    const parsed = GiteaPullRequestFileContents.safeParse({
+      repo: '/repo',
+      path: 'a/%2e%2e/b',
+      status: 'added',
+      baseSha: 'a',
+      headSha: 'b'
+    })
+    expect(parsed.success).toBe(true)
+    await getGiteaPullRequestFileContents(target, {
+      path: 'a/%2e%2e/b',
+      status: 'added',
+      baseSha: 'a',
+      headSha: 'b'
+    })
+    expect(repoGetText).toHaveBeenCalledWith(
+      expect.anything(),
+      '/repos/team/app/raw/a/%252e%252e/b',
+      { searchParams: { ref: 'b' } }
+    )
   })
 })
