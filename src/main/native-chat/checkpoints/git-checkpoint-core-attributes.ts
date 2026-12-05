@@ -1,102 +1,48 @@
-import { constants as fsConstants } from 'node:fs'
-import { open, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { realpath } from 'node:fs/promises'
 import path from 'node:path'
+import { runProcess } from '@orca/process-host'
+import {
+  buildWslCapturedLoginShellCommand,
+  buildWslExecArgs
+} from '../../../shared/shell/wsl/wsl-login-shell-command'
 import {
   assertSafeWslPosixPath,
-  fsErrorCode,
   guardGitInfoAttributes,
   inspectSymlinkChain,
-  isAbsentFsError,
   isPathInAnyMutableWorktree,
   type WorktreeRootBounds
 } from './git-checkpoint-attributes-guard'
+import { copyBoundedCoreAttributes } from './git-checkpoint-core-attributes-snapshot'
 import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
 import { isSafeWslHostPosixPath, toHostFsPath } from './git-checkpoint-path-containment'
+export { prepareCheckpointCoreAttributesArgs } from './git-checkpoint-core-attributes-snapshot'
 
-const MAX_CORE_ATTRIBUTES_BYTES = 16 * 1024 * 1024
-const COPY_CHUNK_BYTES = 64 * 1024
-
-function assertRegularAttrFile(info: { isFile: () => boolean; size: number }, hostPath: string) {
-  if (!info.isFile()) {
-    throw new Error(
-      `Cannot restore checkpoint: core.attributesFile is not a regular file: ${hostPath}`
-    )
-  }
-  if (info.size > MAX_CORE_ATTRIBUTES_BYTES) {
-    throw new Error(
-      `Cannot restore checkpoint: core.attributesFile exceeds ${MAX_CORE_ATTRIBUTES_BYTES} bytes.`
-    )
-  }
-}
-
-async function copyBoundedCoreAttributes(
-  hostSourcePath: string,
-  hostDestPath: string
-): Promise<boolean> {
-  let info: Awaited<ReturnType<typeof stat>>
-  try {
-    info = await stat(hostSourcePath)
-  } catch (error) {
-    if (isAbsentFsError(error)) {
-      return false
-    }
-    throw error
-  }
-  // Treat directories and character devices (e.g. /dev/null) as empty attributes files like Git does.
-  if (info.isDirectory() || info.isCharacterDevice()) {
-    return false
-  }
-  assertRegularAttrFile(info, hostSourcePath)
-  let src: Awaited<ReturnType<typeof open>>
-  try {
-    src = await open(hostSourcePath, fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0))
-  } catch (error) {
-    if (isAbsentFsError(error) || fsErrorCode(error) === 'EISDIR') {
-      return false
-    }
-    throw error
-  }
-  let dst: Awaited<ReturnType<typeof open>> | null = null
-  try {
-    const fdInfo = await src.stat()
-    if (fdInfo.isDirectory() || fdInfo.isCharacterDevice()) {
-      return false
-    }
-    assertRegularAttrFile(fdInfo, hostSourcePath)
-    dst = await open(
-      hostDestPath,
-      fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_TRUNC,
-      0o600
-    )
-    const buf = Buffer.allocUnsafe(COPY_CHUNK_BYTES)
-    let totalBytes = 0
-    for (;;) {
-      const { bytesRead } = await src.read(buf, 0, COPY_CHUNK_BYTES, null)
-      if (bytesRead === 0) {
-        break
-      }
-      totalBytes += bytesRead
-      if (totalBytes > MAX_CORE_ATTRIBUTES_BYTES) {
-        throw new Error(
-          `Cannot restore checkpoint: core.attributesFile exceeds ${MAX_CORE_ATTRIBUTES_BYTES} bytes.`
-        )
-      }
-      await dst.write(buf, 0, bytesRead)
-    }
-    return true
-  } catch (error) {
-    await dst?.close().catch(() => {})
-    dst = null
-    await rm(hostDestPath, { force: true }).catch(() => {})
-    throw error
-  } finally {
-    await Promise.all([dst?.close().catch(() => {}), src.close().catch(() => {})])
-  }
-}
+const WSL_XDG_PROBE_TIMEOUT_MS = 5_000
 
 function readNulValue(stdout: string): string {
   const nul = stdout.indexOf('\0')
   return nul === -1 ? stdout : stdout.slice(0, nul)
+}
+
+async function resolveWslGuestXdgConfigHome(distro: string): Promise<string | null> {
+  if (process.platform !== 'win32') {
+    return process.env.XDG_CONFIG_HOME || null
+  }
+  const systemRoot = process.env.SystemRoot || 'C:\\Windows'
+  const captured = buildWslCapturedLoginShellCommand('printf "%s" "${XDG_CONFIG_HOME:-}"')
+  const result = await runProcess({
+    program: path.join(systemRoot, 'System32', 'wsl.exe'),
+    args: buildWslExecArgs(distro, ['sh', '-lc', captured.command]),
+    env: { ...process.env, WSL_UTF8: '1' },
+    cwd: systemRoot,
+    timeoutMs: WSL_XDG_PROBE_TIMEOUT_MS,
+    maxOutputBytes: 8 * 1024
+  })
+  if (result.timedOut || result.code !== 0) {
+    return null
+  }
+  const value = captured.readStdout(result.stdout)
+  return value && !/[\0\r\n]/.test(value) ? value : null
 }
 
 async function resolveCoreAttributesCandidate(input: {
@@ -124,28 +70,36 @@ async function resolveCoreAttributesCandidate(input: {
       assertSafeWslPosixPath(resolvedPosix, input.wslDistro, 'core.attributesFile')
       return { hostPath: toHostFsPath(resolvedPosix, input.wslDistro), isExplicit: true }
     }
-    const hostPath = path.isAbsolute(raw) ? raw : `${input.topLevel}${path.sep}${raw}`
-    return { hostPath, isExplicit: true }
+    return {
+      hostPath: path.isAbsolute(raw) ? raw : `${input.topLevel}${path.sep}${raw}`,
+      isExplicit: true
+    }
   }
   if (input.wslDistro) {
-    const defaultResult = await runCheckpointGit(
-      input.topTarget,
-      [
-        'config',
-        '--null',
-        '--type=path',
-        '--default',
-        '~/.config/git/attributes',
-        '--get',
-        'core.attributesFile'
-      ],
-      { allowNonZeroExit: true }
-    )
-    const raw = defaultResult.exitCode === 0 ? readNulValue(defaultResult.stdout) : ''
-    if (!raw) {
+    const guestXdg = await resolveWslGuestXdgConfigHome(input.wslDistro)
+    let resolvedPosix = guestXdg
+      ? path.posix.resolve(input.topLevel, guestXdg, 'git', 'attributes')
+      : ''
+    if (!resolvedPosix) {
+      const defaultResult = await runCheckpointGit(
+        input.topTarget,
+        [
+          'config',
+          '--null',
+          '--type=path',
+          '--default',
+          '~/.config/git/attributes',
+          '--get',
+          'core.attributesFile'
+        ],
+        { allowNonZeroExit: true }
+      )
+      const raw = defaultResult.exitCode === 0 ? readNulValue(defaultResult.stdout) : ''
+      resolvedPosix = raw ? path.posix.resolve(input.topLevel, raw) : ''
+    }
+    if (!resolvedPosix) {
       return null
     }
-    const resolvedPosix = path.posix.resolve(input.topLevel, raw)
     if (!isSafeWslHostPosixPath(resolvedPosix)) {
       const rel = path.posix.relative(path.posix.resolve(input.topLevel), resolvedPosix)
       if (rel === '' || (!rel.startsWith('../') && rel !== '..' && !path.posix.isAbsolute(rel))) {
@@ -224,12 +178,7 @@ export async function snapshotLiveCoreAttributes(input: {
       (p) => isPathInAnyMutableWorktree(allRoots, p) && !isPathInAnyMutableWorktree([ownRoot], p)
     )
   const mergedPolicyFiles = [
-    ...new Set([
-      ...policyFiles,
-      candidate.hostPath,
-      ...chain.symlinkHops,
-      ...(chain.exists ? [chain.finalPath] : [])
-    ])
+    ...new Set([...policyFiles, candidate.hostPath, ...chain.symlinkHops, chain.finalPath])
   ]
   const hasSnapshot = await copyBoundedCoreAttributes(
     chain.exists ? chain.finalPath : candidate.hostPath,
@@ -242,70 +191,4 @@ export async function snapshotLiveCoreAttributes(input: {
     policyFiles: mergedPolicyFiles,
     worktreeRoot: ownRoot
   }
-}
-
-/** Resolve extra `-c core.attributesFile=...` to union into checkpoint-side tracked filtering so reverse transitions cannot overwrite LFS payloads while never loosening live LFS protection. */
-export async function prepareCheckpointCoreAttributesArgs(input: {
-  topTarget: CheckpointGitTarget
-  commitOid: string
-  cwdPrefix: string
-  coreAttrsRelFromTop: string | null
-  inExtraWorktree: boolean
-  longPaths: readonly string[]
-  wslDistro: string | undefined
-  checkpointCoreAttrsPath: string
-  liveAttrsGitArgs: readonly string[]
-}): Promise<readonly string[]> {
-  if (!input.coreAttrsRelFromTop) {
-    return input.inExtraWorktree ? input.liveAttrsGitArgs : []
-  }
-  if (!input.coreAttrsRelFromTop.startsWith(input.cwdPrefix)) {
-    return []
-  }
-  const lsResult = await runCheckpointGit(
-    input.topTarget,
-    [
-      '--literal-pathspecs',
-      ...input.longPaths,
-      'ls-tree',
-      '-l',
-      '-z',
-      input.commitOid,
-      '--',
-      input.coreAttrsRelFromTop
-    ],
-    { allowNonZeroExit: true }
-  )
-  if (lsResult.exitCode !== 0) {
-    throw new Error(
-      lsResult.stderr.trim() || 'Could not inspect checkpoint core.attributesFile during restore.'
-    )
-  }
-  const record = lsResult.stdout.split('\0').find((entry) => entry.length > 0)
-  const tab = record ? record.indexOf('\t') : -1
-  if (!record || tab === -1) {
-    return []
-  }
-  const [mode = '', type = '', oid = '', rawSize = ''] = record.slice(0, tab).trim().split(/\s+/)
-  if (
-    (mode !== '100644' && mode !== '100755') ||
-    type !== 'blob' ||
-    !/^[0-9a-f]{40,64}$/.test(oid)
-  ) {
-    return []
-  }
-  const size = Number(rawSize)
-  if (!Number.isFinite(size) || size < 0 || size > MAX_CORE_ATTRIBUTES_BYTES) {
-    throw new Error(
-      `Cannot restore checkpoint: checkpoint core.attributesFile exceeds ${MAX_CORE_ATTRIBUTES_BYTES} bytes.`
-    )
-  }
-  const blob = await runCheckpointGit(input.topTarget, ['cat-file', 'blob', oid], {
-    maxBuffer: MAX_CORE_ATTRIBUTES_BYTES + 1024
-  })
-  await writeFile(toHostFsPath(input.checkpointCoreAttrsPath, input.wslDistro), blob.stdout, {
-    encoding: 'utf8',
-    mode: 0o600
-  })
-  return ['-c', `core.attributesFile=${input.checkpointCoreAttrsPath}`]
 }

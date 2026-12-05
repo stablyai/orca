@@ -19,6 +19,7 @@ import {
 } from './git-checkpoint-live-attributes'
 import { toHostFsPath } from './git-checkpoint-path-containment'
 import {
+  resolveCheckpointCommit,
   resolveCheckpointGitCommonDir,
   resolveLocalGitCommonDir
 } from './git-checkpoint-repo-probe'
@@ -35,6 +36,10 @@ export type SeededRestoreContext = {
   topTarget: CheckpointGitTarget
   lfsFilters: string[]
   liveAttrsTracker: LiveGitAttributesTracker
+  prevalidatedCheckpoint?: {
+    commitOid: string
+    checkpointCoreAttrsArgs: readonly string[]
+  }
 }
 
 async function resolveWorktreeRootBounds(ctx: SeededRestoreContext): Promise<WorktreeRootBounds> {
@@ -110,11 +115,12 @@ export async function prepareSeededRestoreContext(
   }
 }
 
-/** Seed all submodule live-attribute snapshots and guards before the superproject mutates disk. */
+/** Seed all submodule live-attribute snapshots, checkpoint blob checks, and guards before the superproject mutates disk. */
 export async function preseedSubmoduleRestoreContexts(
   target: CheckpointGitTarget,
   parentCtx: SeededRestoreContext,
-  submodules: readonly { cwd: string; required: boolean }[]
+  submodules: readonly { cwd: string; required: boolean }[],
+  checkpointRef: string
 ): Promise<Map<string, SeededRestoreContext>> {
   const seeded = new Map<string, SeededRestoreContext>()
   if (submodules.length === 0) {
@@ -123,8 +129,15 @@ export async function preseedSubmoduleRestoreContexts(
   const parentRoot = await resolveWorktreeRootBounds(parentCtx)
   try {
     for (const sub of submodules) {
-      const subCtx = await prepareSeededRestoreContext({ ...target, cwd: sub.cwd }, [parentRoot])
+      const subTarget = { ...target, cwd: sub.cwd }
+      const subCtx = await prepareSeededRestoreContext(subTarget, [parentRoot])
       seeded.set(sub.cwd, subCtx)
+      const subCommitOid = await resolveCheckpointCommit(subTarget, checkpointRef)
+      if (subCommitOid) {
+        const checkpointCoreAttrsArgs =
+          await subCtx.liveAttrsTracker.getCheckpointGitArgs(subCommitOid)
+        subCtx.prevalidatedCheckpoint = { commitOid: subCommitOid, checkpointCoreAttrsArgs }
+      }
     }
     return seeded
   } catch (error) {

@@ -12,6 +12,7 @@ import {
 import { resolveCheckpointGitCommonDir } from './git-checkpoint-repo-probe'
 
 const MAX_SYMLINK_EXPANSIONS = 40
+const PATH_SEP_RE = process.platform === 'win32' ? /[\\/]+/ : /\/+/
 
 export type WorktreeRootBounds = {
   realTopLevel: string
@@ -100,7 +101,7 @@ export async function inspectSymlinkChain(
   let resolvedSegments: string[] = []
   let pending = initial
     .slice(root.length)
-    .split(/[\\/]+/)
+    .split(PATH_SEP_RE)
     .filter((segment) => segment.length > 0)
   const symlinkHops: string[] = []
   let expansions = 0
@@ -144,20 +145,14 @@ export async function inspectSymlinkChain(
         const uncTarget = toWindowsWslUncPath(rawTarget, wslDistro)
         const parsedTarget = path.parse(uncTarget)
         targetRoot = parsedTarget.root
-        targetParts = uncTarget
-          .slice(targetRoot.length)
-          .split(/[\\/]+/)
-          .filter(Boolean)
+        targetParts = uncTarget.slice(targetRoot.length).split(PATH_SEP_RE).filter(Boolean)
       } else {
         const parsedTarget = path.parse(rawTarget)
         if (parsedTarget.root) {
           targetRoot = parsedTarget.root
-          targetParts = rawTarget
-            .slice(targetRoot.length)
-            .split(/[\\/]+/)
-            .filter(Boolean)
+          targetParts = rawTarget.slice(targetRoot.length).split(PATH_SEP_RE).filter(Boolean)
         } else {
-          targetParts = rawTarget.split(/[\\/]+/).filter(Boolean)
+          targetParts = rawTarget.split(PATH_SEP_RE).filter(Boolean)
         }
       }
       if (targetRoot !== null) {
@@ -252,9 +247,7 @@ export async function guardGitInfoAttributes(input: {
       )
     }
   }
-  const policyFiles = [
-    ...new Set([infoAttrsHost, ...chain.symlinkHops, ...(chain.exists ? [chain.finalPath] : [])])
-  ]
+  const policyFiles = [...new Set([infoAttrsHost, ...chain.symlinkHops, chain.finalPath])]
   return { realCommonDir, policyFiles }
 }
 

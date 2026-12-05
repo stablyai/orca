@@ -149,7 +149,8 @@ export async function filterNonLfsCheckpointPaths(
   paths: readonly string[],
   lfsFilters: readonly string[],
   scratchEnv: NodeJS.ProcessEnv,
-  extraGitArgs?: readonly string[]
+  extraGitArgs?: readonly string[],
+  exemptExtraPath?: string | null
 ): Promise<string[]> {
   if (paths.length === 0 || lfsFilters.length === 0) {
     return [...paths]
@@ -168,7 +169,9 @@ export async function filterNonLfsCheckpointPaths(
       : Promise.resolve(new Set<string>())
   ])
   for (const entry of extraCachedLfs) {
-    cachedLfs.add(entry)
+    if (entry !== exemptExtraPath) {
+      cachedLfs.add(entry)
+    }
   }
   return paths.filter((entry) => isGitAttributesPath(entry) || !cachedLfs.has(entry))
 }

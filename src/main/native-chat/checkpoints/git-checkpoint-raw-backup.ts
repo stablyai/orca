@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { chmod, copyFile, lstat, mkdir, readlink, rename, rm, symlink } from 'node:fs/promises'
 import path from 'node:path'
+import { isAbsentFsError } from './git-checkpoint-attributes-guard'
 import {
   assertParentContainedInRoot,
   canSafelyOverwriteForRollback,
@@ -17,6 +18,7 @@ export type ApprovedDirectorySnapshot = {
   treeSnapshot: string
   policySnapshot: string
   gitInfoExcludePath?: string | null
+  extraPolicyFiles?: readonly string[]
 }
 
 type EntryLocation = {
@@ -35,10 +37,6 @@ type BackupEntry =
   | (EntryLocation & { kind: 'file'; backupPath: string; mode: number; preFingerprint: string })
   | (EntryLocation & { kind: 'moved'; backupPath: string })
   | (EntryLocation & { kind: 'symlink'; target: string; preFingerprint: string })
-
-function errorCode(error: unknown): unknown {
-  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-}
 
 /**
  * Byte-for-byte working-tree backup taken right before files are overwritten or cleaned.
@@ -104,8 +102,7 @@ export class RawWorkspaceBackup {
     try {
       info = await lstat(hostPath, { bigint: true })
     } catch (error) {
-      const code = errorCode(error)
-      if (code === 'ENOTDIR' || code === 'ENOENT') {
+      if (isAbsentFsError(error)) {
         await this.captureBlockingAncestor(baseDir, relPath, wslDistro)
       }
       this.entries.set(hostPath, {
@@ -126,16 +123,15 @@ export class RawWorkspaceBackup {
       if (!approved || approved.rootIdentity !== `${info.dev}:${info.ino}`) {
         throw new Error(`Refused to replace unverified directory during restore: ${relPath}`)
       }
-      if (
-        (await this.moveOutPath(
-          baseDir,
-          relPath,
-          wslDistro,
-          expectedBlobOid,
-          commitOid,
-          approved
-        )) !== 'moved'
-      ) {
+      const moved = await this.moveOutPath(
+        baseDir,
+        relPath,
+        wslDistro,
+        expectedBlobOid,
+        commitOid,
+        approved
+      )
+      if (moved !== 'moved') {
         throw new Error(`Could not move directory before restore: ${relPath}`)
       }
       return
@@ -233,16 +229,17 @@ export class RawWorkspaceBackup {
       })
     }
     if (approvedDir) {
+      const { gitInfoExcludePath, extraPolicyFiles } = approvedDir
       const [movedSnapshot, currentPolicy] = await Promise.all([
         snapshotDirectoryTree(backupPath),
-        snapshotPolicyFilesForPath(hostBaseDir, relPath, approvedDir.gitInfoExcludePath)
+        snapshotPolicyFilesForPath(hostBaseDir, relPath, gitInfoExcludePath, extraPolicyFiles)
       ])
-      const policyChanged = currentPolicy !== approvedDir.policySnapshot
-      const treeChanged =
+      if (
+        currentPolicy !== approvedDir.policySnapshot ||
         !movedSnapshot ||
         movedSnapshot.hasBareGitRepo ||
         movedSnapshot.digest !== approvedDir.treeSnapshot
-      if (treeChanged || policyChanged) {
+      ) {
         const occupied = await lstat(hostPath).then(
           () => true,
           () => false

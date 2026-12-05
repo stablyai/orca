@@ -46,6 +46,7 @@ export type LiveGitAttributesTracker = {
   getGitArgs: () => readonly string[]
   getCheckpointGitArgs: (commitOid: string) => Promise<readonly string[]>
   hasCoreAttributesSnapshot: () => boolean
+  getCoreAttributesRelFromTop: () => string | null
   getPolicyFiles: () => readonly string[]
   getWorktreeRoot: () => WorktreeRootBounds | null
   syncPathsFromTop: (attrPathsFromTop: readonly string[]) => Promise<void>
@@ -284,7 +285,6 @@ export function createLiveGitAttributesTracker(input: {
       : prepareCheckpointCoreAttributesArgs({
           topTarget: input.topTarget,
           commitOid,
-          cwdPrefix: input.cwdPrefix,
           coreAttrsRelFromTop,
           inExtraWorktree: coreAttrsInExtraWorktree,
           longPaths: input.longPaths,
@@ -299,6 +299,7 @@ export function createLiveGitAttributesTracker(input: {
     getGitArgs,
     getCheckpointGitArgs,
     hasCoreAttributesSnapshot: () => hasCoreAttrsSnapshot,
+    getCoreAttributesRelFromTop: () => coreAttrsRelFromTop,
     getPolicyFiles: () => policyFiles,
     getWorktreeRoot: () => worktreeRoot,
     syncPathsFromTop

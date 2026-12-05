@@ -17,11 +17,24 @@ afterEach(async () => {
   )
 })
 
+const INHERITED_GIT_ENV_KEYS = [
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_COMMON_DIR',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES'
+] as const
+
 async function git(cwd: string, args: string[], envOverrides?: NodeJS.ProcessEnv): Promise<string> {
+  const cleanEnv: NodeJS.ProcessEnv = { ...process.env }
+  for (const key of INHERITED_GIT_ENV_KEYS) {
+    delete cleanEnv[key]
+  }
   const { stdout } = await execFileAsync('git', args, {
     cwd,
     env: {
-      ...process.env,
+      ...cleanEnv,
       GIT_AUTHOR_NAME: 'Test',
       GIT_AUTHOR_EMAIL: 'test@example.com',
       GIT_COMMITTER_NAME: 'Test',
@@ -469,6 +482,20 @@ describe('git-checkpoint core.attributesFile and info/attributes safety (STA-234
     expect(await restoreGitCheckpoint({ cwd: appCwd }, subRef)).toBe(true)
     expect(await readFile(path.join(appCwd, 'index.ts'), 'utf8')).toBe('v1\n')
     expect(await readFile(path.join(appCwd, 'data.bin'), 'utf8')).toBe('dirty-lfs-outside-prefix\n')
+
+    // Case 3: subdirectory workspace where committed root rule outside cwdPrefix is cleared before rewind
+    await git(subRepo, ['add', 'config/abs.attrs'])
+    await git(subRepo, ['commit', '-m', 'commit root lfs rule'])
+    const revSubRef = 'refs/orca/checkpoints/sta23419/outside-prefix-reverse'
+    await captureGitCheckpoint({ cwd: appCwd }, revSubRef)
+    await writeFile(path.join(subRepo, 'config', 'abs.attrs'), '', 'utf8')
+    await writeFile(path.join(appCwd, 'data.bin'), 'preserve-under-cleared-root-rule\n', 'utf8')
+    await writeFile(path.join(appCwd, 'index.ts'), 'v3\n', 'utf8')
+    expect(await restoreGitCheckpoint({ cwd: appCwd }, revSubRef)).toBe(true)
+    expect(await readFile(path.join(appCwd, 'index.ts'), 'utf8')).toBe('v1\n')
+    expect(await readFile(path.join(appCwd, 'data.bin'), 'utf8')).toBe(
+      'preserve-under-cleared-root-rule\n'
+    )
   })
 
   it.skipIf(process.platform === 'win32')(
@@ -709,6 +736,24 @@ describe('git-checkpoint core.attributesFile and info/attributes safety (STA-234
         /\.git\/info\/attributes/i
       )
       expect(await readFile(path.join(symRepo, 'code.ts'), 'utf8')).toBe('v3-guarded\n')
+
+      // Case 3: POSIX filename with literal backslash in core.attributesFile is not split on `\`
+      const bsRepo = await createTempRepo()
+      await installMockLfsFilter(bsRepo)
+      await mkdir(path.join(bsRepo, 'config'), { recursive: true })
+      await writeFile(path.join(bsRepo, 'config', 'live\\set.attrs'), '', 'utf8')
+      await git(bsRepo, ['config', 'core.attributesFile', 'config/live\\set.attrs'])
+      await git(bsRepo, ['add', '.'])
+      await git(bsRepo, ['commit', '-m', 'init backslash attrs'])
+
+      const bsRef = 'refs/orca/checkpoints/sta23419/posix-backslash'
+      await captureGitCheckpoint({ cwd: bsRepo }, bsRef)
+      await writeFile(path.join(bsRepo, 'config', 'live\\set.attrs'), '*.bin filter=lfs\n', 'utf8')
+      await writeFile(path.join(bsRepo, 'bs-payload.bin'), 'keep-backslash-attrs\n', 'utf8')
+      expect(await restoreGitCheckpoint({ cwd: bsRepo }, bsRef)).toBe(true)
+      expect(await readFile(path.join(bsRepo, 'bs-payload.bin'), 'utf8')).toBe(
+        'keep-backslash-attrs\n'
+      )
     }
   )
 })

@@ -28,7 +28,6 @@ type CollidingDirectory = {
   identity: string
   treeSnapshot: string
   policySnapshot: string
-  extraPolicySnapshot: string
 }
 
 function findOwnerDirectory(dirs: readonly CollidingDirectory[], reportedPath: string): string {
@@ -70,10 +69,6 @@ export async function preflightRestoreTargets(input: {
   const collidingDirs: CollidingDirectory[] = []
   const blockingFiles = new Set<string>()
   const seen = new Set<string>()
-  const snapshotExtraPolicy = (hostRoot: string, relPath: string) =>
-    input.extraPolicyFiles?.length
-      ? snapshotPolicyFilesForPath(hostRoot, relPath, undefined, input.extraPolicyFiles)
-      : Promise.resolve('')
   for (const relPath of input.relPaths) {
     if (seen.has(relPath)) {
       continue
@@ -108,10 +103,14 @@ export async function preflightRestoreTargets(input: {
       continue
     }
     if (info.isDirectory()) {
-      const [treeSnapshot, policySnapshot, extraPolicySnapshot] = await Promise.all([
+      const [treeSnapshot, policySnapshot] = await Promise.all([
         snapshotDirectoryTree(resolved.hostPath),
-        snapshotPolicyFilesForPath(resolved.hostBaseDir, relPath, input.gitInfoExcludePath),
-        snapshotExtraPolicy(resolved.hostBaseDir, relPath)
+        snapshotPolicyFilesForPath(
+          resolved.hostBaseDir,
+          relPath,
+          input.gitInfoExcludePath,
+          input.extraPolicyFiles
+        )
       ])
       if (!treeSnapshot) {
         throw new Error(`Could not inspect colliding directory before restore: ${relPath}`)
@@ -127,8 +126,7 @@ export async function preflightRestoreTargets(input: {
         hostRoot: resolved.hostBaseDir,
         identity: `${info.dev}:${info.ino}`,
         treeSnapshot: treeSnapshot.digest,
-        policySnapshot,
-        extraPolicySnapshot
+        policySnapshot
       })
     }
   }
@@ -248,17 +246,20 @@ export async function preflightRestoreTargets(input: {
     }
   }
   for (const dir of collidingDirs) {
-    const [afterSnapshot, afterPolicy, afterExtraPolicy] = await Promise.all([
+    const [afterSnapshot, afterPolicy] = await Promise.all([
       snapshotDirectoryTree(dir.hostPath),
-      snapshotPolicyFilesForPath(dir.hostRoot, dir.relPath, input.gitInfoExcludePath),
-      snapshotExtraPolicy(dir.hostRoot, dir.relPath)
+      snapshotPolicyFilesForPath(
+        dir.hostRoot,
+        dir.relPath,
+        input.gitInfoExcludePath,
+        input.extraPolicyFiles
+      )
     ])
     if (
       !afterSnapshot ||
       afterSnapshot.hasBareGitRepo ||
       afterSnapshot.digest !== dir.treeSnapshot ||
-      afterPolicy !== dir.policySnapshot ||
-      afterExtraPolicy !== dir.extraPolicySnapshot
+      afterPolicy !== dir.policySnapshot
     ) {
       throw new Error(
         `Cannot restore checkpoint: colliding directory "${dir.relPath}" changed during preflight inspection.`
@@ -268,7 +269,8 @@ export async function preflightRestoreTargets(input: {
       rootIdentity: dir.identity,
       treeSnapshot: dir.treeSnapshot,
       policySnapshot: dir.policySnapshot,
-      gitInfoExcludePath: input.gitInfoExcludePath
+      gitInfoExcludePath: input.gitInfoExcludePath,
+      ...(input.extraPolicyFiles?.length ? { extraPolicyFiles: input.extraPolicyFiles } : {})
     })
   }
   return approvedDirs
