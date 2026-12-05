@@ -19,7 +19,8 @@ export type OwnerServerRuntime = RemoteOwnedRuntime
 
 // Short: a sleeping server only leaves the row as this Orca recorded it.
 const OWNER_READ_TIMEOUT_MS = 5_000
-// A follow-up chain longer than this is read from where it stops; the next list goes on from there.
+// An older server names only the follow-up that took over its terminal, one hop per read; a chain
+// longer than this stays at the last one reached until that server names its newest follow-up.
 const MAX_FOLLOW_UPS = 8
 
 const ServerWorkerShow = lazyZodSchema(() =>
@@ -31,7 +32,8 @@ const ServerWorkerShow = lazyZodSchema(() =>
         worktreeId: z.string().nullish()
       })
       .nullish(),
-    handedOnTo: z.string().nullish()
+    handedOnTo: z.string().nullish(),
+    newestFollowUp: z.string().nullish()
   })
 )
 
@@ -68,7 +70,7 @@ const SERVER_SETTLED: Record<string, OrchestrationSessionWorkerState> = {
 
 /** The open link of the Run a server-owned Dispatch belongs to; a follow-up this Orca never
  *  recorded is found by the workspace it shares with the work it continues. */
-function linkOf(
+export function ownerServerLinkOf(
   runtime: Pick<OwnerServerRuntime, 'getOrchestrationDb'>,
   worker: Pick<BotWorkWorker, 'dispatchId' | 'host' | 'worktreeId'>
 ): RemoteRunLinkRow | undefined {
@@ -111,20 +113,28 @@ export async function readWorkerOnOwningServer(
   runtime: OwnerServerRuntime,
   worker: BotWorkWorker
 ): Promise<BotWorkWorker | undefined> {
-  const link = linkOf(runtime, worker)
+  const link = ownerServerLinkOf(runtime, worker)
   if (!link) {
     return undefined
   }
   try {
     let dispatchId = worker.dispatchId
     let show = await showOnServer(runtime, link, dispatchId)
-    for (
-      let hop = 0;
-      hop < MAX_FOLLOW_UPS && show.handedOnTo && show.handedOnTo !== dispatchId;
-      hop++
-    ) {
-      dispatchId = show.handedOnTo
-      show = await showOnServer(runtime, link, dispatchId)
+    if (show.newestFollowUp !== undefined) {
+      // The server names the lineage's newest follow-up, whatever process each one ran in.
+      if (show.newestFollowUp && show.newestFollowUp !== dispatchId) {
+        dispatchId = show.newestFollowUp
+        show = await showOnServer(runtime, link, dispatchId)
+      }
+    } else {
+      for (
+        let hop = 0;
+        hop < MAX_FOLLOW_UPS && show.handedOnTo && show.handedOnTo !== dispatchId;
+        hop++
+      ) {
+        dispatchId = show.handedOnTo
+        show = await showOnServer(runtime, link, dispatchId)
+      }
     }
     const settled = show.worker ? SERVER_SETTLED[show.worker.state] : undefined
     const settledAt =
@@ -146,19 +156,21 @@ export async function readWorkerOnOwningServer(
 /** The worker's workspace on its server and the PR that server shows for it; null when unread. */
 export async function readWorkspaceOnOwningServer(
   runtime: OwnerServerRuntime,
-  worker: BotWorkWorker
+  worker: BotWorkWorker,
+  link: RemoteRunLinkRow
 ): Promise<BotWorkWorkspace | null> {
   const worktreeId = worker.worktreeId
-  const link = worktreeId ? linkOf(runtime, worker) : undefined
-  if (!worktreeId || !link) {
+  if (!worktreeId) {
     return null
   }
+  // Workspace methods take no peer Run, so they are read as the pairing the link is pinned to.
   const call = async (method: string, params: unknown): Promise<unknown> =>
     await callRemoteOwnedServer(runtime, link, {
       method,
       params,
       timeoutMs: OWNER_READ_TIMEOUT_MS,
-      whileLink: ['open']
+      whileLink: ['open'],
+      asPeerRun: false
     })
   try {
     const { worktree } = ServerWorktree.parse(

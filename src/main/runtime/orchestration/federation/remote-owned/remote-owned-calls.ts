@@ -37,6 +37,9 @@ export async function callRemoteOwnedServer(
     timeoutMs: number
     requestId?: string
     whileLink: readonly RemoteRunLinkRow['state'][]
+    /** False for a read of a method that is not an orchestration method (a workspace or its PR):
+     *  the server admits a peer Run only on orchestration methods. The pairing guards still hold. */
+    asPeerRun?: false
   }
 ): Promise<unknown> {
   const db = runtime.getOrchestrationDb()
@@ -108,14 +111,16 @@ export async function callRemoteOwnedServer(
     call.method,
     call.params,
     call.timeoutMs,
-    {
-      ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
-      orchestrationPeerRun: {
-        runId: link.run_id,
-        conversationId: link.conversation_id,
-        label: runtime.readMachineName()
-      }
-    },
+    call.asPeerRun === false
+      ? undefined
+      : {
+          ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
+          orchestrationPeerRun: {
+            runId: link.run_id,
+            conversationId: link.conversation_id,
+            label: runtime.readMachineName()
+          }
+        },
     {
       expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,
       prepareGuard

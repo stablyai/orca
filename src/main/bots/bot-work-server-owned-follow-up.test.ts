@@ -5,12 +5,16 @@ import type { OrchestrationWorkerServer } from '../runtime/orchestration/federat
 import { importRemoteOwnedItem } from '../runtime/orchestration/db/remote-owned/remote-owned-import'
 import { reserveRemotePlacement } from '../runtime/orchestration/db/remote-owned/remote-placements'
 import {
+  closeRemoteRunLink,
   openRemoteRunLink,
   remoteServerPin,
   type RemoteRunLinkRow
 } from '../runtime/orchestration/db/remote-owned/remote-run-links'
+import { newestFollowUpOf } from '../runtime/rpc/methods/orchestration/worker/observation/worker-show-custody'
 import { readServerOwnedWorkers } from './bot-work-server-owned-worker'
 import { readWorkerOnOwningServer, type OwnerServerRuntime } from './bot-work-owner-server-read'
+import { readRemoteWorkspace } from './bot-work-remote-workspace'
+import type { BotWorkWorker } from './bot-work-types'
 
 const SERVER: OrchestrationWorkerServer = {
   environmentId: 'env_server',
@@ -176,5 +180,90 @@ describe('a bot work row for a worker a paired server runs', () => {
       worktreeId: 'repo::/first',
       settledAt: Date.parse('2026-12-02T23:00:41.000Z')
     })
+  })
+
+  it('follows a follow-up the server reopened in a new process, which takes no terminal over', async () => {
+    const first = startOnServer(TASK, 'repo::/first')
+    importQueue()
+    settleOnServer(first)
+    const reopened = startOnServer('task_followup0001', 'repo::/first', first)
+    settleOnServer(reopened)
+    const newest = startOnServer('task_followup0002', 'repo::/first', reopened)
+    const record = (await readServerOwnedWorkers(runtime(), [first])).get(first)!
+
+    const asked: string[] = []
+    const owner: OwnerServerRuntime = {
+      ...runtime(),
+      readMachineName: () => 'home',
+      getRuntimeId: () => 'runtime_home',
+      notifyMessageArrived: () => undefined,
+      // Each follow-up ran in its own process, so the server hands no terminal on.
+      callOrchestrationWorkerServer: async (_environment, _method, params) => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker-show's params are always { dispatch }.
+        const dispatch = (params as { dispatch: string }).dispatch
+        asked.push(dispatch)
+        const worker = server.getWorkerDispatch(dispatch)!
+        return {
+          worker: { state: worker.state, worktreeId: worker.worktree_id },
+          handedOnTo: null,
+          newestFollowUp: newestFollowUpOf(server, dispatch)
+        }
+      }
+    }
+    const read = await readWorkerOnOwningServer(owner, record)
+    expect(asked).toEqual([first, newest])
+    expect(read).toMatchObject({ dispatchId: newest, state: 'working' })
+  })
+
+  it('reads the workspace and its PR without a peer Run, per Run link', async () => {
+    const other = openRemoteRunLink(
+      home,
+      home.createRun({ objective: 'p', coordinatorHandle: null, coordinatorPaneKey: null }).id,
+      SERVER
+    )
+    const insert = home.db.prepare(
+      `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status)
+       VALUES (?, ?, ?, 'env_server', ?, 'dispatched')`
+    )
+    insert.run('ctx_closedlink01', link.conversation_id, link.run_id, TASK)
+    insert.run('ctx_openlink0001', other.conversation_id, other.run_id, 'task_otherlink001')
+    closeRemoteRunLink(home, link.conversation_id, 'reset')
+
+    const methods: string[] = []
+    const reader = {
+      ...runtime(),
+      readMachineName: () => 'home',
+      getRuntimeId: () => 'runtime_home',
+      notifyMessageArrived: () => undefined,
+      // As the server admits it: a peer Run only on an orchestration method.
+      callOrchestrationWorkerServer: async (
+        _environment: string,
+        method: string,
+        _params: unknown,
+        _timeoutMs?: number,
+        metadata?: { orchestrationPeerRun?: unknown }
+      ) => {
+        if (metadata?.orchestrationPeerRun !== undefined && !method.startsWith('orchestration.')) {
+          throw new Error(`${method} is not an orchestration method, so it takes no peer Run.`)
+        }
+        methods.push(method)
+        return method === 'worktree.show'
+          ? { worktree: { displayName: 'report', branch: 'report', head: 'abc123' } }
+          : null
+      }
+    }
+    const worker = (dispatchId: string) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read uses only these fields.
+      ({ dispatchId, host: 'env_server', worktreeId: 'repo::/shared' }) as BotWorkWorker
+    const cache = new Map()
+
+    expect(await readRemoteWorkspace(reader, worker('ctx_closedlink01'), cache)).toBeNull()
+    expect(await readRemoteWorkspace(reader, worker('ctx_openlink0001'), cache)).toMatchObject({
+      name: 'report',
+      branch: 'report',
+      head: 'abc123',
+      pullRequest: null
+    })
+    expect(methods).toEqual(['worktree.show', 'hostedReview.forBranch'])
   })
 })
