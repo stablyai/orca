@@ -16,6 +16,7 @@ import type { AgentSessionSlashCommand } from '../../../shared/agent-session/age
 
 import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { ReplacementSelectionIntent } from './acp-replacement-selection'
 import {
   unpickedSessionConfiguredChoice,
   withLiveCatalogListing,
@@ -48,8 +49,20 @@ export class AcpStructuredOptions {
   private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
   // Only new sessions resolve configured defaults; loaded sessions retain their saved choices.
   private resolvesConfig = false
-  /** Replacement opened after a backend change: unlisted saved choices keep the new backend's default. */
+  /** Replacement opened after a backend change: the chat keeps its model or pauses (acp-replacement-selection). */
   replacedBackend = false
+  /** The model the chat ran on before the replacement, when nothing saved names one. */
+  replacementIntent: ReplacementSelectionIntent | undefined = undefined
+  /** This send's intent and what was written for it, read back before the prompt is admitted. */
+  replacementSend:
+    | { intent: ReplacementSelectionIntent; written: ReplacementSelectionIntent }
+    | undefined = undefined
+  /** The intent the cursor keeps across restarts: set while paused or unconfirmed, null clears it. */
+  intendedModel: ReplacementSelectionIntent | null | undefined = undefined
+  /** The running model was read back for this send; a dispatch it admits clears the kept intent. */
+  replacementConfirmed = false
+  /** This start replaced the backend or still owes a model: the read-back writes one notice row. */
+  replacementNotice = false
   readonly picked = new Set<string>()
   readonly appliedInput = new Map<string, string>()
   readonly applied = new Map<string, string>()

@@ -123,13 +123,22 @@ export async function runJournalSqlCommand(
     case 'accept-late':
     case 'late-dispatch': {
       const result = applyJournalDomainDispatchCommand(db, target, operation, savedAt)
+      const kept =
+        'keptCardSequence' in result && typeof result.keptCardSequence === 'number'
+          ? result.keptCardSequence
+          : undefined
       return finishJournalSqlCommand(
         db,
         stateDirectory,
         command,
         result,
         result.value,
-        journalSqlInputCoordinates(target.epoch, result.coordinates),
+        [
+          ...(kept === undefined
+            ? []
+            : [{ kind: 'queue' as const, epoch: target.epoch, seq: kept }]),
+          ...journalSqlInputCoordinates(target.epoch, result.coordinates)
+        ],
         [...result.items.map((item) => item.itemId), ...result.removedItemIds]
       )
     }

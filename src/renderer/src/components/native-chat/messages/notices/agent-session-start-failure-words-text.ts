@@ -57,6 +57,41 @@ export const START_FAILURE_PIECES = {
       'components.native-chat.failureWords.sessionBackendChanged',
       COPY.sessionBackendChanged
     ),
+  selectionModelUnavailable: (values) =>
+    translate(
+      'components.native-chat.failureWords.selectionModelUnavailable',
+      COPY.selectionModelUnavailable,
+      values
+    ),
+  selectionModelUnavailableUntil: (values) =>
+    translate(
+      'components.native-chat.failureWords.selectionModelUnavailableUntil',
+      COPY.selectionModelUnavailableUntil,
+      values
+    ),
+  selectionEffortUnavailable: (values) =>
+    translate(
+      'components.native-chat.failureWords.selectionEffortUnavailable',
+      COPY.selectionEffortUnavailable,
+      values
+    ),
+  selectionEffortUnavailableUntil: (values) =>
+    translate(
+      'components.native-chat.failureWords.selectionEffortUnavailableUntil',
+      COPY.selectionEffortUnavailableUntil,
+      values
+    ),
+  signInChangedModel: (values) =>
+    translate(
+      'components.native-chat.failureWords.signInChangedModel',
+      COPY.signInChangedModel,
+      values
+    ),
+  signInChangedModelUnconfirmed: () =>
+    translate(
+      'components.native-chat.failureWords.signInChangedModelUnconfirmed',
+      COPY.signInChangedModelUnconfirmed
+    ),
   sessionRestoredWithHistory: (values) =>
     translate(
       'components.native-chat.failureWords.sessionRestoredWithHistory',

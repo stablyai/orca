@@ -3310,7 +3310,13 @@
       "chooseClaudeAccount": "Choose or add one in Claude Accounts settings.",
       "chooseClaudeAccountThenRunCommand": "Choose or add one in Claude Accounts settings, then run /{{command}} again.",
       "chooseClaudeAccountThenSend": "Choose or add one in Claude Accounts settings, then send your message again.",
-      "unconfirmed": "Couldn't confirm whether this was sent. It hasn't been resent."
+      "unconfirmed": "Couldn't confirm whether this was sent. It hasn't been resent.",
+      "selectionModelUnavailable": "{{detail}} isn't offered on this sign-in, no reset time known. Pick another model to continue.",
+      "selectionModelUnavailableUntil": "{{detail}} isn't offered on this sign-in until {{when}}. Pick another model to continue.",
+      "selectionEffortUnavailable": "{{detail}} has no {{option}} effort on this sign-in, no reset time known. Pick another effort to continue.",
+      "selectionEffortUnavailableUntil": "{{detail}} has no {{option}} effort on this sign-in until {{when}}. Pick another effort to continue.",
+      "signInChangedModel": "Now on {{detail}} after the sign-in changed.",
+      "signInChangedModelUnconfirmed": "Couldn't confirm the model after the sign-in changed."
     },
     "writeNotice": {
       "notDoneReadHistory": "This chat's history couldn't be loaded.",

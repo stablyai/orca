@@ -591,7 +591,7 @@ describe('buildAcpHandshakeLink linkId', () => {
       kept: false,
       launch: { spec: ANTIGRAVITY_LAUNCH_SPEC, resume: null, antigravityChatAuth: undefined },
       started: { kind: 'new', sessionId, response: { sessionId } },
-      options: { concreteModelId: () => undefined },
+      options: { concreteModelId: () => undefined, intendedModel: undefined },
       takeover: null,
       fence: 1,
       now: 1_000

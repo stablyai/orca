@@ -428,7 +428,7 @@ describe('an Antigravity chat open', () => {
     )
   })
 
-  it('preserves replacedBackend across reopen so a stale unavailable model stays skipped', async () => {
+  it('keeps replacedBackend across reopen, so a stale unavailable model pauses instead of running the default', async () => {
     const { options } = await openAntigravityChat({
       currentModelId: 'gemini-4-neon-high',
       cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
@@ -445,7 +445,12 @@ describe('an Antigravity chat open', () => {
         async (k, v) => void writes.push(`${k}=${v}`),
         () => true
       )
-    ).resolves.toBe(true)
+    ).rejects.toMatchObject({
+      rejection: {
+        kind: 'selectionUnavailableAfterSignInChange',
+        selection: { which: 'model', model: 'gemini-4-carbon' }
+      }
+    })
     expect(writes).toEqual([])
   })
 

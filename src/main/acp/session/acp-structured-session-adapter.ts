@@ -16,6 +16,7 @@ import { admitAcpDispatch, rejectedAcpDispatch } from '../turns/acp-dispatch-rej
 import type { AcpStructuredSession } from './acp-structured-session-contract'
 
 import { applyAcpMessageOptions, mailModelCommand } from '../turns/acp-message-execution-options'
+import * as replacement from '../options/acp-replacement-selection'
 import * as stop from '../turns/acp-structured-stop'
 import { acpDispatchPrompt } from '../turns/acp-prompt-content'
 import * as adapterDeps from './acp-structured-session-adapter-deps'
@@ -165,6 +166,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         await acpControlsSettled(session, signal)
         // A mode picked before this send (or deferred mid-turn) must reach the agent before the prompt does.
         await perm.flushDeferredAcpPermissionMode(session, this.writeBound(session, signal))
+        // After a sign-in change: what runs now, read back once its writes settled, before admission.
+        replacement.confirmReplacementSelection(session)
       }
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()
@@ -179,7 +182,10 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
           mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
       )
-      return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
+      return replacement.settleReplacementDispatch(
+        session,
+        admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
+      )
     })
   }
 

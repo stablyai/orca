@@ -14,6 +14,11 @@ import type { AcpStructuredSession } from '../session/acp-structured-session-con
 import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
 import { acpEffortOption } from '../options/acp-select-choices'
 import {
+  replacementEffortPause,
+  replacementSelectionRequest,
+  replacementWriteRefusal
+} from '../options/acp-replacement-selection'
+import {
   acpAuthenticationRequired,
   acpPromptErrorDetail,
   acpSignInRequiredFailure
@@ -48,10 +53,15 @@ export async function applyAcpMessageOptions(
   /** Claims a single host-managed child recycle when a degraded process rejects a model as unknown. */
   claimStaleModelRecycle?: () => boolean
 ): Promise<boolean> {
-  if (!requested || session.turns?.steerCancel.is('recycling')) {
+  if (session.turns?.steerCancel.is('recycling')) {
     return true
   }
-  const options = withListedModel(session, requested)
+  // On a replaced backend the chat keeps its model or pauses before the prompt (never a silent default).
+  const kept = replacementSelectionRequest(session, requested)
+  if (!kept) {
+    return true
+  }
+  const options = withListedModel(session, kept)
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
   for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
@@ -62,7 +72,7 @@ export async function applyAcpMessageOptions(
       session.options.refusesEffort(value)
     ) {
       if (session.options.replacedBackend) {
-        continue
+        throw replacementEffortPause(session, value)
       }
       const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
       throw withProviderDiagnostic(
@@ -123,6 +133,10 @@ export async function applyAcpMessageOptions(
         throw modelCommandRefusal(error, value, await acpAgentUpdate(session))
       }
       if (error instanceof AcpAgentError) {
+        const pause = replacementWriteRefusal(session, key, error, Date.now())
+        if (pause) {
+          throw pause
+        }
         if (
           staleModelTarget !== undefined &&
           session.spec.dialect.staleModelOptionError?.(error, staleModelTarget) &&
@@ -193,7 +207,8 @@ function withListedModel(
       fastMode: rest.fastMode ?? named.fastMode
     }
   }
-  return session.options.replacedBackend && listed.length > 0 ? rest : options
+  // A replaced backend's unlisted model was judged before this (acp-replacement-selection): sent as is.
+  return options
 }
 
 /** The running model's own spelling of an effort it lists under another name. */

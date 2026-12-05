@@ -23,6 +23,14 @@ const cursorSchema = lazyZodSchema(() =>
         z.array(z.string().regex(MCP_NAME_HASH_RE)).max(MAX_MCP_NAME_HASHES),
         z.string().regex(MCP_DIGEST_RE)
       ])
+      .optional(),
+    // The model a chat paused or unconfirmed on after a sign-in change still owes; an older build's
+    // strict parse drops a cursor carrying it.
+    intendedModel: z
+      .strictObject({
+        model: z.string().min(1).max(256),
+        effort: z.string().min(1).max(32).optional()
+      })
       .optional()
   })
 )
@@ -144,7 +152,8 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
       v: 1,
       auth: recorded?.auth ?? authRoute(launch),
       ...(model && model.length <= 256 ? { model } : {}),
-      ...(mcp !== undefined ? { mcp } : {})
+      ...(mcp !== undefined ? { mcp } : {}),
+      ...(recorded?.intendedModel ? { intendedModel: recorded.intendedModel } : {})
     })
   },
   withModel: (cursor, model) => {
@@ -167,5 +176,33 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
   offeredResumeModel: (cursor, response) => {
     const model = readAgyConversationBackend(cursor)?.model
     return model && resumeModelInventory(response).ids.includes(model) ? model : undefined
+  },
+  recordedSelection: (cursor) => {
+    const recorded = readAgyConversationBackend(cursor)
+    return {
+      ...(recorded?.model ? { model: recorded.model } : {}),
+      ...(recorded?.intendedModel ? { intended: recorded.intendedModel } : {})
+    }
+  },
+  withIntendedModel: (cursor, intended) => {
+    const recorded = readAgyConversationBackend(cursor)
+    if (!recorded) {
+      return undefined
+    }
+    const { intendedModel: kept, ...rest } = recorded
+    if (!intended) {
+      return kept ? JSON.stringify(rest) : undefined
+    }
+    // One the schema would refuse would drop the whole cursor on its next read.
+    if (intended.model.length > 256 || (intended.effort?.length ?? 0) > 32) {
+      return undefined
+    }
+    const next = {
+      model: intended.model,
+      ...(intended.effort ? { effort: intended.effort } : {})
+    }
+    return kept?.model === next.model && kept.effort === next.effort
+      ? undefined
+      : JSON.stringify({ ...rest, intendedModel: next })
   }
 }

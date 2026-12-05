@@ -30,7 +30,8 @@ const CATEGORY_OF: Partial<Record<AgentSessionFailureKind, ConnectorFailureCateg
   agentCommandNotRunnable: 'not_set_up',
   claudeAccountFolderMissing: 'not_set_up',
   claudeAccountSetupFailed: 'not_set_up',
-  launchFolderMissing: 'folder_missing'
+  launchFolderMissing: 'folder_missing',
+  selectionUnavailableAfterSignInChange: 'model_unavailable'
 }
 
 type StopReadingChat = {
@@ -48,15 +49,19 @@ export async function savedStop(chat: StopReadingChat, sessionId: string): Promi
 }
 
 /** A rejected send's recovered end, failed with why; none while its card waits in the queue
- *  again, whose own run answers its rows. A person's Stop already told its rows when it took the
+ *  again, whose own run answers its rows (except a paused send's card, which answers none). A person's Stop already told its rows when it took the
  *  send back (journal-connector-stop-withdrawal). */
 export function rejectedSendVerdict(
   send: AgentJournalSubmission,
   rejectionOf: (send: AgentJournalSubmission) => { failure?: ConnectorFailure }
 ): { outcome: 'failed'; failure?: ConnectorFailure } | null {
+  // A paused send's kept card carries no reply key (journal-domain-kept-rejected-send), so its rows
+  // settle failed now, with why, instead of waiting for a run that will never answer them.
+  const paused = send.rejection?.kind === 'selectionUnavailableAfterSignInChange'
   const queued =
-    send.keptAsQueuedMessageId !== undefined ||
-    (send.queuedMessageId !== undefined && queuedHandOffOutcome(send) === 'waiting')
+    !paused &&
+    (send.keptAsQueuedMessageId !== undefined ||
+      (send.queuedMessageId !== undefined && queuedHandOffOutcome(send) === 'waiting'))
   return queued ? null : { outcome: 'failed', ...rejectionOf(send) }
 }
 

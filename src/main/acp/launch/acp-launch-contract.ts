@@ -52,6 +52,16 @@ export type AcpConversationBackend = {
     cursor: string | undefined,
     response: AcpSessionStarted['response']
   ): string | undefined
+  /** The model a cursor recorded, and the one a paused or unconfirmed chat still owes. */
+  recordedSelection?(cursor: string | undefined): {
+    model?: string
+    intended?: { model: string; effort?: string }
+  }
+  /** The cursor with the owed model set, or cleared by null; undefined when that changes nothing. */
+  withIntendedModel?(
+    cursor: string | undefined,
+    intended: { model: string; effort?: string } | null
+  ): string | undefined
 }
 
 /** Where preparation left a login several saved accounts share (`AcpLaunchAccount`): `key` is the

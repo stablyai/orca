@@ -162,3 +162,39 @@ it('tracks MCP server name sets and triggers mcp-servers-changed when servers ar
     })
   ).toBe('mcp-servers-changed')
 })
+
+it('keeps the model a paused chat owes through every cursor rewrite until cleared', () => {
+  const backend = AGY_CONVERSATION_BACKEND
+  const base = '{"v":1,"auth":"gemini-api-key","model":"gemini-3.1-pro-high"}'
+  const owed = backend.withIntendedModel?.(base, { model: 'gemini-4-neon', effort: 'high' })
+  expect(backend.recordedSelection?.(owed)).toEqual({
+    model: 'gemini-3.1-pro-high',
+    intended: { model: 'gemini-4-neon', effort: 'high' }
+  })
+  // The same owed model writes nothing new.
+  expect(backend.withIntendedModel?.(owed, { model: 'gemini-4-neon', effort: 'high' })).toBe(
+    undefined
+  )
+  const remodelled = backend.withModel?.(owed, 'gemini-3.1-pro-low')
+  const resumed = backend.record(
+    {},
+    { models: { currentModelId: 'x', availableModels: [] } },
+    remodelled,
+    {
+      kept: true,
+      effectiveModel: 'gemini-3.1-pro-low'
+    }
+  )
+  expect(readAgyConversationBackend(resumed)?.intendedModel).toEqual({
+    model: 'gemini-4-neon',
+    effort: 'high'
+  })
+  const cleared = backend.withIntendedModel?.(resumed, null)
+  expect(readAgyConversationBackend(cleared)).toEqual({
+    v: 1,
+    auth: 'gemini-api-key',
+    model: 'gemini-3.1-pro-low'
+  })
+  // One the strict schema would refuse is never written, so the cursor stays readable.
+  expect(backend.withIntendedModel?.(base, { model: 'x'.repeat(257) })).toBeUndefined()
+})

@@ -1,0 +1,190 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import {
+  agentSessionFailureFact,
+  readAgentSessionFailureFact,
+  type SubmissionRejectionFact
+} from '../../../shared/agent-session/failures/agent-session-failure'
+import {
+  connectorFailure,
+  rejectedSendVerdict
+} from '../../external-conversations/external-conversation-failure'
+import { readJournalDomainSubmissionAttempt } from './journal-domain-submission-records'
+import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { ensureAgentSessionAttachmentClaimTables } from '../agent-session-attachments/agent-session-attachment-claims'
+import Database from '../../sqlite/sync-database'
+import { readJournalConnectorReplies } from './connector-replies/journal-connector-replies-read'
+import { applyJournalDomainDispatchCommand } from './journal-domain-dispatch-command'
+import { journalDomainLifecycleCommit } from './journal-domain-lifecycle'
+import { applyJournalDomainLifecycleDispatches } from './journal-domain-lifecycle-dispatch'
+import { journalDomainQueueRow } from './journal-domain-queue-rows'
+import { migrateJournalDomainSchema } from './journal-domain-schema'
+import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
+
+// The real journal writer: a Slack-delivered send, then how its rejection settles.
+const NOW = 1_800_000_000_000
+const target = { sessionId: 'chat-1', epoch: 'e' }
+let dir = ''
+let db: Database
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'orca-kept-rejected-'))
+  db = new Database(join(dir, 'journal.db'))
+  migrateJournalDomainSchema(db)
+  ensureAgentSessionAttachmentClaimTables(db)
+  db.prepare(
+    `INSERT INTO journal_chat_state(workspace_id,session_id,epoch,last_sequence,highest_fence)
+     VALUES('workspace','chat-1','e',10,1)`
+  ).run()
+})
+afterEach(() => {
+  db.close()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+const inWriter = <T>(write: () => T): T => {
+  db.exec('BEGIN IMMEDIATE')
+  const value = write()
+  db.exec('COMMIT')
+  return value
+}
+
+const fromSlack = (deliveryId: string): AgentJournalMessageItem => ({
+  kind: 'message',
+  role: 'user',
+  origin: 'connector',
+  blocks: [{ type: 'text', text: 'polish the picker' }],
+  connectorConversation: { source: 'slack', externalId: 'slack:T1:C1:1.2' },
+  connectorDelivery: {
+    account: 'account-a',
+    conversation: { source: 'slack', externalId: 'slack:T1:C1:1.2' },
+    deliveryId
+  }
+})
+
+/** Admitted as a connector send is: a person's message (personsMessage maps to the user source). */
+function send(messageId: string, body: AgentJournalMessageItem = fromSlack(messageId)): void {
+  inWriter(() =>
+    applyJournalDomainSubmission(
+      db,
+      dir,
+      target,
+      {
+        kind: 'submission',
+        input: {
+          clientMessageId: messageId,
+          body,
+          payloadFingerprint: agentSessionSendBodyFingerprint('chat-1', body),
+          fence: 1,
+          handoverRecorded: true,
+          origin: 'client',
+          source: { kind: 'user' }
+        }
+      },
+      {
+        identity: {
+          ...target,
+          workspaceId: 'workspace',
+          hostId: 'host',
+          agent: 'antigravity',
+          providerHandle: null
+        }
+      },
+      NOW
+    )
+  )
+}
+
+const rejection = (fact: SubmissionRejectionFact) =>
+  agentSessionFailureWords(fact, { surface: 'rejection' })
+
+const paused = agentSessionFailureFact('selectionUnavailableAfterSignInChange', {
+  selection: { which: 'model', model: 'Gemini 4 Neon (High)' }
+})
+
+const rejectLive = (messageId: string, fact: SubmissionRejectionFact) =>
+  inWriter(() =>
+    applyJournalDomainDispatchCommand(
+      db,
+      target,
+      {
+        kind: 'dispatch',
+        input: { clientMessageId: messageId, fence: 1, state: 'rejected', ...rejection(fact) }
+      },
+      NOW + 1
+    )
+  )
+
+const card = (messageId: string) => journalDomainQueueRow(db, target, messageId)?.card ?? null
+
+it('keeps a paused connector send as exactly one returned card with no reply key', () => {
+  send('d1')
+  const result = rejectLive('d1', paused)
+  expect(result.cards.map((row) => row.messageId)).toEqual(['d1'])
+  const kept = card('d1')
+  expect(kept?.state).toBe('returned')
+  expect(kept?.returnedRejection?.kind).toBe('selectionUnavailableAfterSignInChange')
+  expect(kept?.body.connectorDelivery).toBeUndefined()
+  expect(kept?.body.connectorConversation).toEqual(fromSlack('d1').connectorConversation)
+  // The other half: its delivery settles failed now, with its own category, not owed to the card.
+  const stored = readJournalDomainSubmissionAttempt(db, target, 'd1')!.submission
+  expect(
+    rejectedSendVerdict(stored, (send) => ({
+      failure: connectorFailure(readAgentSessionFailureFact(send.rejection), 'antigravity')
+    }))
+  ).toMatchObject({ outcome: 'failed', failure: { category: 'model_unavailable' } })
+  // Settling again keeps the one card.
+  rejectLive('d1', paused)
+  expect(db.prepare('SELECT COUNT(*) AS n FROM journal_queue_cards').get()?.n).toBe(1)
+})
+
+it('adds no reply-outbox row when the kept card is retried', () => {
+  send('d1')
+  rejectLive('d1', paused)
+  const before = readJournalConnectorReplies(db)
+  expect(before.map((row) => row.deliveryId)).toEqual(['d1'])
+  send('retry-1', card('d1')!.body)
+  expect(readJournalConnectorReplies(db)).toEqual(before)
+})
+
+it('keeps no card for any other live rejection', () => {
+  send('d1')
+  rejectLive('d1', agentSessionFailureFact('modelUnavailable'))
+  expect(card('d1')).toBeNull()
+})
+
+it('keeps a failed start’s send as sent, as before', () => {
+  send('d1')
+  const result = inWriter(() => {
+    const commit = journalDomainLifecycleCommit(db, target)
+    applyJournalDomainLifecycleDispatches(
+      db,
+      target,
+      {
+        settlementId: 's1',
+        mutations: [],
+        fence: 1,
+        keepFailedStart: true,
+        dispatches: [
+          {
+            clientMessageId: 'd1',
+            fence: 1,
+            state: 'rejected',
+            ...rejection(agentSessionFailureFact('providerStartFailed'))
+          }
+        ]
+      },
+      NOW + 1,
+      commit
+    )
+    return commit
+  })
+  const kept = card('d1')
+  expect(kept?.state).toBe('returned')
+  expect(kept?.body).toEqual(fromSlack('d1'))
+  expect(kept?.position).toBe(-1)
+  expect(result.coordinates).toContainEqual({ kind: 'queue', epoch: 'e', seq: 12 })
+})

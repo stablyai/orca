@@ -23,7 +23,7 @@ import {
 import { commandRefusedByReason } from './agent-session-command-refusal-words'
 import { agent, attachmentProblemSentence } from './agent-session-attachment-failure-words'
 import { joinSentences } from '../../text/sentence-joining'
-import { modelUnavailableSentence } from './agent-session-model-failure-words'
+import * as modelWords from './agent-session-model-failure-words'
 import { quotingPersonDetail } from './agent-session-failure-quoted-detail'
 import { requestTimeoutSeconds } from './agent-session-request-timeout'
 import { namingAgent, SETUP_REFUSAL_SENTENCES } from './agent-session-setup-refusal-words'
@@ -199,7 +199,7 @@ const FAILURE_SENTENCES = {
     ),
   restartFailed: couldNot('couldNotRestart'),
   claudeEffortInvalid: (_context, _fact, _surface, say) => say('claudeEffortInvalid'),
-  modelUnavailable: modelUnavailableSentence,
+  modelUnavailable: modelWords.modelUnavailableSentence,
   modelNotSelected: (context, _fact, _surface, say) => say('modelNotSelected', agent(say, context)),
   providerUnavailable: namingAgent('providerUnavailable'),
   providerSafetyStopped: namingAgent('providerSafetyStopped'),
@@ -275,7 +275,10 @@ const FAILURE_SENTENCES = {
   previousExitUnverifiable: namingAgent('previousExitUnverifiable'),
   sessionNotRestored: namingAgent('sessionNotRestored'),
   sessionRestoredWithHistory: namingAgent('sessionRestoredWithHistory'),
-  sessionBackendChanged: (_context, _fact, _surface, say) => say('sessionBackendChanged')
+  sessionBackendChanged: (_context, _fact, _surface, say) => say('sessionBackendChanged'),
+  selectionUnavailableAfterSignInChange: modelWords.selectionUnavailableSentence,
+  signInChangedModel: modelWords.signInChangedModelSentence,
+  signInChangedModelUnconfirmed: modelWords.signInChangedModelUnconfirmedSentence
 } satisfies Record<AgentSessionFailureKind, Sentence>
 
 /** The sentence a person reads for this fact on this surface; never a marker. */
