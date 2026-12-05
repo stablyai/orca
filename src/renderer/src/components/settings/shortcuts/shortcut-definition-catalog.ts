@@ -37,6 +37,8 @@ export function buildShortcutDefinitionCatalog(
     macCapturedDigitChords?: readonly MacCapturedDigitChord[]
     missionControlConflictMessage: string
     floatingWorkspaceShortcutsActive: boolean
+    /** Fail-open like the setting: only a profile stamped as new drops the board row. */
+    workspaceBoardAvailable?: boolean
   },
   t: Translate = translate
 ): ShortcutDefinitionCatalog {
@@ -50,9 +52,10 @@ export function buildShortcutDefinitionCatalog(
         )
     )
   )
-  const inactiveActionIds = inactiveFloatingWorkspaceActionIds(
-    options.floatingWorkspaceShortcutsActive
-  )
+  const inactiveActionIds: readonly KeybindingActionId[] = [
+    ...inactiveFloatingWorkspaceActionIds(options.floatingWorkspaceShortcutsActive),
+    ...(options.workspaceBoardAvailable === false ? (['workspace.openBoard'] as const) : [])
+  ]
   // Rows, conflicts and the live map agree: an inactive action is neither listed nor checked.
   const groups = groupDefinitions(options.disabledTuiAgents, pluginDefinitions, inactiveActionIds)
   const definitions = groups.flatMap((group) => group.items)

@@ -9,6 +9,7 @@ import { WORKSPACE_LIST_REGION_ID } from './app-rail-layout'
 import { activateListRailItem, navigateFromRail } from './app-rail-navigation'
 import { decodeRailListState, selectRailListState } from './app-rail-list-state'
 import { ActivityRailButton } from './ActivityRailButton'
+import { RevealCurrentRailButton } from './RevealCurrentRailButton'
 import {
   APP_RAIL_ICON_SIZE,
   APP_RAIL_ICON_STROKE_WIDTH,
@@ -95,10 +96,13 @@ export function AppRail({
   )
   // Hidden destinations are left out before partitioning; hidden is never folded.
   const shownDestinations = shownRailDestinationsFromKey(shownDestinationsKey)
-  // Activity (when Activity Center is on) is fixed under Workspaces and never folds, so it takes one slot before partitioning.
+  // Reveal current sits above the account button only while the Workspaces list is in front (its rows are what it
+  // scrolls to). Like Activity, it never folds, so each takes one slot before partitioning.
+  const revealCurrentShown = workspacesActive && listVisible
+  const fixedExtraSlots = (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0)
   const partition = partitionAppRail(
     shownDestinations.length,
-    activityInbox ? Math.max(0, capacity - 1) : capacity
+    Math.max(0, capacity - fixedExtraSlots)
   )
   const railDestinations = shownDestinations.slice(0, partition.shownDestinations)
   const foldedDestinations = shownDestinations.slice(partition.shownDestinations)
@@ -109,6 +113,7 @@ export function AppRail({
     ...(activityInbox ? (['activity'] as const) : []),
     ...railDestinations,
     partition.more ? 'more' : 'customize',
+    ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
     'account'
   ]
   const shownCurrentDestination =
@@ -361,6 +366,9 @@ export function AppRail({
           )}
         </div>
         <div className="flex flex-col items-center gap-2.5">
+          {revealCurrentShown ? (
+            <RevealCurrentRailButton tabStop={tabStopItem === 'revealCurrent'} />
+          ) : null}
           <AppRailAccountMenu
             help={help}
             milestones={milestones}
