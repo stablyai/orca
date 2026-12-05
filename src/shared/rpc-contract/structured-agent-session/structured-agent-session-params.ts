@@ -36,6 +36,10 @@ export {
   OptionsParams
 } from './structured-agent-session-core-params'
 
+export const DeleteChatParams = lazyZodSchema(() =>
+  OptionsParams.extend({ closedBotId: Identifier('Invalid bot').optional() }).strict()
+)
+
 /** One relaunch cannot offer more chats than a profile plausibly holds. */
 export const MAX_RESTART_RESUME_SESSIONS = 512
 

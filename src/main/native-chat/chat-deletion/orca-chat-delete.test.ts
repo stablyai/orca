@@ -1,9 +1,11 @@
 import { afterEach, expect, it } from 'vitest'
 import { foldAgentSessionStatusEvent } from '../../../shared/agent-session/view/agent-session-status-snapshot-fold'
 import type { AgentSessionStatusEvent } from '../../../shared/agent-session/agent-session-wire'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import {
+  HOST_TEST_LOCATION,
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
 } from '../agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
@@ -90,8 +92,15 @@ it('drops a deleted chat from status readers subscribed, offline at the delete, 
 })
 
 it('drops Orca queued follow-ups before stopping the provider when deleting a chat', async () => {
-  rig = await createQueuedMessageTestRig()
-  const { host, drafts, closeSession, dispatch, workingSend, send } = rig
+  const folderWorkspaceId = 'bot-folder'
+  rig = await createQueuedMessageTestRig({
+    location: {
+      ...HOST_TEST_LOCATION,
+      workspaceId: folderWorkspaceKey(folderWorkspaceId),
+      workspaceKind: 'folder'
+    }
+  })
+  const { host, drafts, closeSession, dispatch, workingSend, send, store } = rig
   setStructuredAgentSessionHost(host)
   await eventually(() =>
     expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
@@ -111,13 +120,24 @@ it('drops Orca queued follow-ups before stopping the provider when deleting a ch
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members; its orchestration-db steps catch this throw.
   const runtime = {
     ensureStructuredAgentSessionHost: async () => {},
-    bots: { list: () => [] },
+    bots: {
+      list: () => [{ id: 'bot-id', folderWorkspaceId, chatSessionId: null }],
+      update: async () => {}
+    },
     chatTabPeople: () => [],
     closeChatTabs: async () => ({ hostList: true }),
     getOrchestrationDb: () => {
       throw new Error('no orchestration db in this test')
     }
   } as unknown as OrcaRuntimeService
+
+  expect(await deleteOrcaChat(runtime, SESSION, 'bot-id')).toEqual({
+    outcome: 'refused',
+    reason: 'unavailable'
+  })
+  expect(store.getRecord(SESSION)).toBeDefined()
+  expect(await drafts()).toHaveLength(1)
+  expect(closeSession).not.toHaveBeenCalled()
 
   expect(await deleteOrcaChat(runtime, SESSION)).toEqual({ outcome: 'deleted' })
   expect(waitingAtClose).toBe(0)

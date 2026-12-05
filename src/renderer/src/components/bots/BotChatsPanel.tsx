@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostDown, useBotHostOffline } from '@/lib/bot-host-views'
@@ -19,6 +20,7 @@ import {
   type BotChatSearchAsk
 } from '../../../../shared/bots/use-bot-chat-search'
 import type { BotChatSearchResult } from '../../../../shared/bots/bot-chat-search'
+import { canSelectClosedBotChat, useDeleteClosedBotChats } from './use-delete-closed-bot-chats'
 import { BotChatTreeGroup } from './BotChatTreeGroup'
 import {
   BotUsageLimitStopsContext,
@@ -75,7 +77,13 @@ function ChatsReadNote({ retry }: { retry: () => void }): React.JSX.Element {
 export default function BotChatsPanel(): React.JSX.Element | null {
   const workspaceId = useAppStore((s) => s.activeWorktreeId)
   const bot = useBotForWorkspace(workspaceId)
-  return bot ? <BotChatsTab key={bot.id} bot={bot} workspaceId={workspaceId ?? undefined} /> : null
+  return bot ? (
+    <BotChatsTab
+      key={JSON.stringify([bot.hostId, bot.id])}
+      bot={bot}
+      workspaceId={workspaceId ?? undefined}
+    />
+  ) : null
 }
 
 export function BotChatsTab({
@@ -156,6 +164,39 @@ export function BotChatsTab({
   const searching = query.trim() !== ''
   // A search lists the chats it found by their own words, then the workers it found by title.
   const chatHits = found.filter((hit) => hit.matches === null)
+  const [selected, setSelected] = useState<ReadonlySet<string> | null>(null)
+  const bulk = useDeleteClosedBotChats(bot)
+  const bulkAllowed = bulk.available && !bot.shareViewer && !offline
+  const eligible = bulkAllowed
+    ? chatHits.map(({ chat }) => chat).filter(canSelectClosedBotChat)
+    : []
+  const selectedChats = eligible.filter((chat) => selected?.has(chat.chatId))
+  const toggleSelected = (chatId: string, checked: boolean): void => {
+    setSelected((current) => {
+      const next = new Set(current)
+      if (checked) {
+        next.add(chatId)
+      } else {
+        next.delete(chatId)
+      }
+      return next
+    })
+  }
+  const deleteSelected = async (): Promise<void> => {
+    const deleted = await bulk.remove(selectedChats)
+    if (deleted.length > 0) {
+      setSelected((current) => {
+        if (!current) {
+          return null
+        }
+        const next = new Set(current)
+        deleted.forEach((chatId) => next.delete(chatId))
+        return next.size > 0 ? next : null
+      })
+      tree.retry()
+      search?.retry()
+    }
+  }
   const workerHits = found.flatMap(({ chat, matches }) =>
     matches
       ? [...chat.running, ...chat.finished]
@@ -176,19 +217,23 @@ export function BotChatsTab({
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setSelected(null)
+                setQuery(event.target.value)
+              }}
               placeholder={searchLabel}
               aria-label={searchLabel}
               density="compact"
               inset="leadingIcon"
               adornment={entries ? 'trailing' : 'none'}
-              disabled={offline}
+              disabled={offline || bulk.busy}
             />
             {entries ? (
               <BotChatsPersonFilter
                 entries={entries}
                 pick={pick}
                 onPick={(next) => {
+                  setSelected(null)
                   setPick(next)
                   setSteps(0)
                 }}
@@ -196,7 +241,35 @@ export function BotChatsTab({
             ) : null}
           </div>
         </div>
-        <fieldset disabled={offline} className="contents">
+        <fieldset disabled={offline || bulk.busy} className="contents">
+          {bulkAllowed && (selected || eligible.length > 0) ? (
+            <div className="flex flex-wrap items-center gap-1 px-0.5 pb-2">
+              {selected ? (
+                <>
+                  <Button size="sm" variant="ghost" onClick={() => setSelected(null)}>
+                    {t('bots.chats.bulkCancel', 'Cancel selection')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={selectedChats.length === 0}
+                    onClick={() => void deleteSelected()}
+                  >
+                    {t('bots.chats.bulkDelete', 'Delete selected')}
+                  </Button>
+                  <span className="text-xs text-muted-foreground" role="status">
+                    {t('bots.chats.bulkCount', 'Selected: {{count}}', {
+                      count: selectedChats.length
+                    })}
+                  </span>
+                </>
+              ) : (
+                <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+                  {t('bots.chats.bulkSelect', 'Select closed chats')}
+                </Button>
+              )}
+            </div>
+          ) : null}
           {chats.length === 0 && tree.state !== 'ready' ? (
             // A host still connecting has nothing to say yet: its chats are loading, not unreadable.
             tree.state === 'loading' || connecting ? (
@@ -216,16 +289,29 @@ export function BotChatsTab({
             </p>
           ) : null}
           {chatHits.map(({ chat }) => (
-            <BotChatTreeGroup
-              key={chat.chatId}
-              bot={bot}
-              workspaceId={workspaceId}
-              chat={chat}
-              hidePerson={!entries || pick.kind !== 'everyone'}
-              unfolded={searching ? null : unfolded.has(chat.chatId)}
-              onFold={(open) => fold(chat.chatId, open)}
-              loadMore={tree.loadMore}
-            />
+            <div key={chat.chatId} className="flex min-w-0 items-start gap-1">
+              {bulkAllowed && selected && canSelectClosedBotChat(chat) ? (
+                <Checkbox
+                  className="mt-2.5 ml-2 shrink-0"
+                  checked={selected.has(chat.chatId)}
+                  onCheckedChange={(checked) => toggleSelected(chat.chatId, checked === true)}
+                  aria-label={t('bots.chats.bulkSelectChat', 'Select {{title}}', {
+                    title: chat.title || t('bots.chats.untitled', 'New chat')
+                  })}
+                />
+              ) : null}
+              <div className="min-w-0 flex-1">
+                <BotChatTreeGroup
+                  bot={bot}
+                  workspaceId={workspaceId}
+                  chat={chat}
+                  hidePerson={!entries || pick.kind !== 'everyone'}
+                  unfolded={searching ? null : unfolded.has(chat.chatId)}
+                  onFold={(open) => fold(chat.chatId, open)}
+                  loadMore={tree.loadMore}
+                />
+              </div>
+            </div>
           ))}
           {workerHits.length > 0 ? (
             <>
