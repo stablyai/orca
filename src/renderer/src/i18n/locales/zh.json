@@ -19660,6 +19660,7 @@
           "openSettings": "打开产物设置",
           "sharing": "正在分享…",
           "sharePublicLink": "生成链接",
+          "shareAnyway": "仍要分享",
           "publishedDescription": "任何持有此链接的人都可以查看已分享的文件",
           "checkingLink": "正在检查是否已有链接…",
           "checkFailed": "无法检查是否已有链接",
@@ -21287,6 +21288,11 @@
         "action": "回溯到此处"
       },
       "visualUnavailable": "可视化不可用",
+      "visualImageNotFound": "找不到图片",
+      "visualImageNotAnImage": "不是图片文件",
+      "visualImageTooLarge": "图片太大",
+      "visualImageUnavailable": "图片不可用",
+      "visualShareImagesLeftOut": "部分图片无法放入分享的副本，将以占位符显示：{{names}}",
       "visualLoading": "正在加载可视化",
       "visualOpenInNewTab": "在新标签页中打开",
       "promptSuggestion": {
@@ -22814,7 +22820,7 @@
         "shellEnvSearchPath": "PATH",
         "shellEnvSearchProxy": "代理",
         "usageLimitContinueTitle": "使用额度重置后自动继续聊天",
-        "usageLimitContinueCopy": "额度重置后，Orca 会发送“Continue where you left off.”。适用于所有已知重置时间的聊天",
+        "usageLimitContinueCopy": "额度重置后，Orca 会发送“Continue where you left off. Retry with the same models you were using, including for subagents.”。适用于所有已知重置时间的聊天",
         "usageLimitContinueSearchLimit": "使用额度",
         "usageLimitContinueSearchReset": "重置",
         "usageLimitContinueToggleLabel": "切换使用额度重置后自动继续聊天",

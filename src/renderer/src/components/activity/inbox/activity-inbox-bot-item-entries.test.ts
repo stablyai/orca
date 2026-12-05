@@ -8,7 +8,6 @@ import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const NOW = 100 * DAY_MS
-const STALE_DAYS = 5
 
 function bot(hostId: string): Bot {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the entries read only id, hostId and name.
@@ -34,12 +33,12 @@ function item(
 }
 
 function state(read: readonly BotItem[], seen: number | null): BotItemsNeedingYou {
-  const { items, open } = botItemsInNeedsYou(read, STALE_DAYS, NOW)
+  const { items, open } = botItemsInNeedsYou(read, NOW)
   return { items, open, seen, landed: true, current: true, source: null }
 }
 
 describe('botItemsInNeedsYou', () => {
-  it('lists what Home counts: Needs you items that are not snoozed or stale', () => {
+  it('lists what Home counts, including old questions that are awake', () => {
     const read = [
       item('u1'),
       item('u2', { snoozedUntil: NOW + DAY_MS }),
@@ -47,10 +46,10 @@ describe('botItemsInNeedsYou', () => {
       item('u4', { status: 'done' }),
       item('u5', { status: 'working' })
     ]
-    const { items, open } = botItemsInNeedsYou(read, STALE_DAYS, NOW)
-    expect(items.map((entry) => entry.uid)).toEqual(['u1'])
-    // Snoozed and stale stay open, so their marks outlive the snooze.
+    const { items, open, deadline } = botItemsInNeedsYou(read, NOW)
+    expect(items.map((entry) => entry.uid)).toEqual(['u1', 'u3'])
     expect(open.map((entry) => entry.uid)).toEqual(['u1', 'u2', 'u3'])
+    expect(deadline).toBe(NOW + DAY_MS)
   })
 })
 
@@ -86,6 +85,7 @@ describe('buildBotItemEntries', () => {
       ['item:local\u0000b1:u11', false],
       ['item:local\u0000b1:u12', true],
       ['item:local\u0000b1:u14', true],
+      ['item:local\u0000b1:u16', true],
       ['item:remote-1\u0000b1:u11', true],
       ['item:remote-1\u0000b1:u21', false]
     ])

@@ -123,8 +123,13 @@ export function NativeChatNoticeRow({
     const label =
       look.label === 'contextCleared'
         ? t('components.native-chat.notices.contextCleared', NATIVE_CHAT_NOTICE_COPY.contextCleared)
-        : t('components.native-chat.notices.compaction', NATIVE_CHAT_NOTICE_COPY.compaction)
-    const Row = look.label === 'compaction' ? NativeChatCompactionRow : NativeChatDividerRow
+        : look.label === 'idleCompaction'
+          ? t(
+              'components.native-chat.notices.idleCompaction',
+              NATIVE_CHAT_NOTICE_COPY.idleCompaction
+            )
+          : t('components.native-chat.notices.compaction', NATIVE_CHAT_NOTICE_COPY.compaction)
+    const Row = look.label === 'contextCleared' ? NativeChatDividerRow : NativeChatCompactionRow
     return <Row label={label} />
   }
   if (look.kind === 'command-output') {

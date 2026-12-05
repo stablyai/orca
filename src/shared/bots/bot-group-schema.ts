@@ -30,7 +30,7 @@ export {
 } from './bot-group-record-schema'
 
 /** One native operation a post started; the bot's name, avatar and agent as they were then. */
-const BotGroupTurnSchema = lazyZodSchema(() =>
+export const BotGroupTurnSchema = lazyZodSchema(() =>
   z.object({
     operationId: z.string(),
     botId: z.string(),
@@ -59,6 +59,17 @@ const BotGroupTurnSchema = lazyZodSchema(() =>
     frozenItems: z
       .array(z.custom<AgentJournalRenderItem>(isAdmissibleAgentJournalRenderItem))
       .optional()
+  })
+)
+
+export const BotGroupPostedReplySchema = lazyZodSchema(() =>
+  z.object({
+    order: z.object({
+      after: z.number().int().nonnegative(),
+      reply: z.number().int().positive(),
+      tie: z.number().int().nonnegative().optional()
+    }),
+    turn: BotGroupTurnSchema
   })
 )
 
@@ -132,7 +143,7 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     /** A member's line for a worker report that landed after the request it served was stopped: a
      *  request of its own, as `fromItems` is. */
     fromReports: z.literal(true).optional(),
-    /** Kept for recovery of completion intents written by hosts with detached replies. */
+    /** This mail wake can post its finished reply separately from the wake line. */
     mailFollowUp: z.literal(true).optional(),
     /** On a post an automation's run made, served as its owner's: the run, shown as its run row. */
     automationRun: AutomationRunMessageSchema.optional().catch(undefined),
@@ -157,6 +168,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
 
 export type BotGroupRemoteAsk = z.infer<typeof BotGroupRemoteAskSchema>
 export type BotGroupTurn = z.infer<typeof BotGroupTurnSchema>
+export type BotGroupReplyOrder = BotGroupPostedReply['order']
+export type BotGroupPostedReply = z.infer<typeof BotGroupPostedReplySchema>
 export type BotGroupMessageImage = z.infer<typeof BotGroupMessageImageSchema>
 export type BotGroupMessage = z.infer<typeof BotGroupMessageSchema>
 

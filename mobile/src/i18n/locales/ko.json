@@ -837,6 +837,10 @@
       "defaultTitle": "시각화",
       "openFullscreen": "{{title}}을(를) 전체 화면으로 열기",
       "retryHint": "다시 불러오기를 시도합니다.",
+      "imageNotFound": "이미지를 찾을 수 없습니다",
+      "imageNotAnImage": "이미지 파일이 아닙니다",
+      "imageTooLarge": "이미지가 너무 큽니다",
+      "imageUnavailable": "이미지를 사용할 수 없습니다",
       "unavailable": "시각화를 사용할 수 없습니다"
     },
     "notice": {
@@ -4084,7 +4088,6 @@
       "deleteWord": "단어 삭제",
       "deleteLine": "줄 시작까지 삭제",
       "shortcuts": "단축키",
-      "functionKeys": "기능 키",
       "add": "추가"
     },
     "terminalPaneView": {
