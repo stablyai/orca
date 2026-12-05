@@ -91,3 +91,34 @@ export const otherPageNoReveal = defineFixture({
   },
   render: () => <RailFrame height={TALL_PX} />
 })
+
+// Signed in, so the bottom button is the account avatar that Reveal current sits above.
+const SIGNED_IN_STORE = {
+  orcaProfileAuthStatus: {
+    activeProfileId: 'fixture',
+    configured: true,
+    state: 'connected',
+    persistence: 'encrypted',
+    cloud: {
+      cloudProfileId: 'c1',
+      userId: 'u1',
+      email: 'alex@example.com',
+      displayName: 'Alex Chen',
+      linkedAt: 1
+    }
+  }
+} as const
+
+export const tallSignedIn = defineFixture({
+  width: 300,
+  store: SIGNED_IN_STORE,
+  setup: () => echoSettingsWrites(),
+  render: () => <RailFrame height={TALL_PX} />
+})
+
+export const shortFoldedSignedIn = defineFixture({
+  width: 300,
+  store: SIGNED_IN_STORE,
+  setup: () => echoSettingsWrites(),
+  render: () => <RailFrame height={SHORT_PX} />
+})
