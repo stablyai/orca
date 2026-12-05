@@ -51,12 +51,12 @@ export function buildAcceptedAgentPromptDelivery(args: {
   }
 }
 
-/** The prompt's own write result; with `deferSubmissionVerify`, the read-only watch runs in `verify` (#57417). */
+/** The prompt's own write result; a receipt watch (with `deferSubmissionVerify`) runs later, in `verify` (#57417). */
 export type AgentPromptSubmissionWritten = {
   submits: number
   bytesWritten: number
   prompt?: RuntimeTerminalPromptDelivery
-  /** The read-only post-write watch; the caller runs it after the queue turn ends. */
+  /** The receipt watch; the caller runs it after the queue turn ends. Plain sends have none. */
   verify?: () => Promise<AgentPromptSubmissionWritten>
 }
 
