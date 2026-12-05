@@ -15,7 +15,6 @@ import { codexAuthIdentityContradictsAccount } from '../credentials/codex-auth-i
 import { hasStoredCodexSubscription } from '../credentials/managed-codex-auth-readiness'
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
-import { dismissAutomaticAccountSwitchCuts } from '../../../shared/settings/host-owned-settings'
 import {
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
@@ -195,15 +194,12 @@ export class CodexAccountSelection {
       accountId,
       effectiveTarget
     )
-    // Only a person's pick dismisses earlier quota stops; an automatic switch leaves them to chain on.
-    const personMovedHost =
-      !beforeCommit && normalizeCodexRuntimeSelection(previousSettings).host !== nextSelection.host
-    this.saveSettings({
+    const patch = {
       activeCodexManagedAccountId:
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
-      activeCodexManagedAccountIdsByRuntime: nextSelection,
-      ...(personMovedHost ? dismissAutomaticAccountSwitchCuts(previousSettings, ['codex']) : {})
-    })
+      activeCodexManagedAccountIdsByRuntime: nextSelection
+    }
+    this.saveSettings(patch)
     await this.dependencies.configMirror.safeSyncToManagedHomes()
     this.dependencies.runtimeHome.syncForCurrentSelection(effectiveTarget)
     if (

@@ -17,6 +17,7 @@ import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
+import { dismissQuotaStopsWhenPersonMovesHostAccount } from '../providers/accounts/person-host-account-move'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
@@ -30,7 +31,13 @@ export class ClaudeAccountService {
   private readonly mutationQueue = new Map<string, Promise<void>>()
   readonly accountMutationIdle = () => !this.mutationQueue.has('accounts')
 
+  /** A person's account change; only the automatic switch's own select bypasses it. */
   private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
+    return this.serializeAutomaticSwitch(() =>
+      dismissQuotaStopsWhenPersonMovesHostAccount('claude', this.store, operation)
+    )
+  }
+  private serializeAutomaticSwitch<T>(operation: () => Promise<T>): Promise<T> {
     return runKeyedSerializedOperation(this.mutationQueue, 'accounts', operation)
   }
   private readonly renameListeners = new Set<() => void>()
@@ -189,7 +196,7 @@ export class ClaudeAccountService {
       return Promise.resolve(undefined)
     }
     const check = () => beforeCommit(() => this.mutationQueue.get('accounts') === tail)
-    const selected = this.serializeMutation(() =>
+    const selected = this.serializeAutomaticSwitch(() =>
       this.trackSelection(() => this.selection.select(accountId, { runtime: 'host' }, check))
     )
     const tail = this.mutationQueue.get('accounts')
