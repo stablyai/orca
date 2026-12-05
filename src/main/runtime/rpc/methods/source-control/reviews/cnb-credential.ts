@@ -3,12 +3,12 @@ import {
   clearHostCnbReviewToken,
   saveHostCnbReviewToken
 } from '../../../../../host/cnb-review-credential'
-import { defineMethod } from '../../../core'
+import { defineMethod, notShared } from '../../../core'
 
 export const CNB_CREDENTIAL_METHODS = [
   defineMethod({
     name: 'cnb.saveReviewToken',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: CnbSaveReviewTokenParams,
     handler: async ({ token }) => {
       await saveHostCnbReviewToken(token)
@@ -17,7 +17,7 @@ export const CNB_CREDENTIAL_METHODS = [
   }),
   defineMethod({
     name: 'cnb.clearReviewToken',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: null,
     handler: async () => {
       await clearHostCnbReviewToken()
