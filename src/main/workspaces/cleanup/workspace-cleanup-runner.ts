@@ -44,7 +44,8 @@ import {
   reportedWorkspaceCleanupNextRunAt,
   scheduledDelayAfterRun,
   SETTINGS_DEBOUNCE_MS,
-  STARTUP_DELAY_MS
+  STARTUP_DELAY_MS,
+  startupDelayAfterLastRun
 } from './workspace-cleanup-run-schedule'
 
 const RUNNER_GIT_CAUSE = { family: 'cleanup', reason: 'cleanup-runner', cache: 'uncached' } as const
@@ -101,6 +102,28 @@ export class WorkspaceCleanupRunner {
       { consumesTerminalSideEffects: false }
     )
     this.schedule(STARTUP_DELAY_MS, 'startup')
+    void this.deferStartupAfterLastRun()
+  }
+
+  /** Pushes the startup run out while the last finished run's idle time, earned before the restart, lasts. */
+  private async deferStartupAfterLastRun(): Promise<void> {
+    try {
+      const runs = await readWorkspaceCleanupRunHistory(this.deps.historyDirectory)
+      // A run that could not finish (cancelled at quit) read only part of the fleet; it earns no idle time.
+      const lastRun = runs.find((run) => run.error === undefined)
+      const delayMs = startupDelayAfterLastRun(lastRun, Date.now())
+      // Only the untouched startup timer moves: a rules change or a run asked for meanwhile wins.
+      if (
+        delayMs > STARTUP_DELAY_MS &&
+        this.unsubscribe &&
+        this.timer &&
+        this.nextTrigger === 'startup'
+      ) {
+        this.schedule(delayMs, 'startup')
+      }
+    } catch (error) {
+      console.error('[workspace-cleanup] Could not read the last run before startup', error)
+    }
   }
 
   stop(): void {
