@@ -67,10 +67,10 @@ export async function createProfileStateStoreForStartup(
   )
   // Before any window or client hydrates sessions, or a fresh tab under `C:/` strands the old ones
   // (#57602). Only the authoritative desktop store writes, and a failure never blocks launch.
-  if (process.platform === 'win32' && options.storageAuthority === 'desktop') {
+  if (process.platform === 'win32') {
     await import('../../../workspaces/catalog/windows-separator-startup')
-      .then(({ rekeyWindowsSeparatorWorktreesAtStartup }) =>
-        rekeyWindowsSeparatorWorktreesAtStartup(result.store)
+      .then(({ rekeyWindowsSeparatorWorktreesForStartup }) =>
+        rekeyWindowsSeparatorWorktreesForStartup(result.store, options)
       )
       .catch((error: unknown) => console.error('[worktrees] startup re-key failed:', error))
   }

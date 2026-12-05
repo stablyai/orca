@@ -13,7 +13,10 @@ import {
 } from '../../../persistence/persistence-test-harness'
 import type { Store } from '../../../persistence/loading-store/store'
 import { terminalTab } from '../../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
-import { rekeyWindowsSeparatorWorktreesAtStartup } from '../../../workspaces/catalog/windows-separator-startup'
+import {
+  rekeyWindowsSeparatorWorktreesAtStartup,
+  rekeyWindowsSeparatorWorktreesForStartup
+} from '../../../workspaces/catalog/windows-separator-startup'
 import { hashWorktreeId } from '../../../pty/history/terminal-history-id'
 import { buildDetectedGitWorktrees } from './ssh-worktree-fallback'
 
@@ -123,10 +126,31 @@ it('never throws, so a failed re-key cannot stop launch', async () => {
   )
 })
 
-// Automation.workspaceId keeps the old `C:\` id; `id:` selectors fall back to the identity key.
+// Regression guard: Automation.workspaceId keeps the old `C:\` id, which `id:` selectors resolve
+// only through their identity-key fallback; this fails if that key stops folding separators.
 it('lets an automation pinned to the old id resolve the re-keyed worktree', () => {
   expect(worktreeIdentityKey(backslashId)).toBe(worktreeIdentityKey(forwardId))
   expect(worktreeIdentityKey(backslashId)).not.toBe(
     worktreeIdentityKey('repo-1::D:/Users/dev/gitproj')
   )
+})
+
+// A runtime or orcad store is not the authority over this profile, so startup never writes to it.
+it('re-keys only for the authoritative desktop store on Windows', async () => {
+  const store = await upgradedStore()
+
+  const skipped = await rekeyWindowsSeparatorWorktreesForStartup(
+    store,
+    { storageAuthority: 'runtime', platform: 'win32' },
+    async () => []
+  )
+  expect(skipped.size).toBe(0)
+  expect(store.getWorktreeMeta(backslashId)?.displayName).toBe('renamed-main')
+
+  const moved = await rekeyWindowsSeparatorWorktreesForStartup(
+    store,
+    { storageAuthority: 'desktop', platform: 'win32' },
+    async () => []
+  )
+  expect(moved.get(backslashId)).toBe(forwardId)
 })

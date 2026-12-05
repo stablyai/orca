@@ -58,3 +58,18 @@ async function moveShellHistory(root: string, oldId: string, newId: string): Pro
     await writeFile(metaPath, JSON.stringify({ ...meta, worktreeId: newId }), { mode: 0o600 })
   }
 }
+
+/** Only the authoritative desktop store on Windows re-keys; a runtime or orcad store never writes. */
+export async function rekeyWindowsSeparatorWorktreesForStartup(
+  store: Store,
+  context: { storageAuthority: string; platform?: NodeJS.Platform },
+  shellHistoryRoots?: () => Promise<readonly string[]>
+): Promise<ReadonlyMap<string, string>> {
+  if (
+    (context.platform ?? process.platform) !== 'win32' ||
+    context.storageAuthority !== 'desktop'
+  ) {
+    return new Map()
+  }
+  return rekeyWindowsSeparatorWorktreesAtStartup(store, shellHistoryRoots)
+}
