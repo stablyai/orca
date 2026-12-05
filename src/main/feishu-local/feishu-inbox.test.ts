@@ -239,39 +239,24 @@ it('opens a legacy paired CLI grant without changing its identity and reserves b
   }
 })
 
-it('reads a legacy single-group policy as one chat with the same sender list', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'feishu-legacy-group-'))
+it('reads legacy and partial saved group policies without trusting anyone unlisted', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-saved-group-policies-'))
   const file = join(dir, 'inbox.sqlite')
   try {
     const old = new Database(file)
     old.exec(`CREATE TABLE bindings(account TEXT PRIMARY KEY, scope TEXT NOT NULL, bot TEXT NOT NULL, profile TEXT NOT NULL, app TEXT NOT NULL UNIQUE, owner TEXT, chat TEXT, pairedAt INTEGER, group_policy TEXT, UNIQUE(scope,bot));
-      INSERT INTO bindings VALUES('account','scope','bot','cli_example','cli_example','ou_owner','oc_owner',1,'{"chatId":"oc_group","members":["ou_member"]}')`)
+      INSERT INTO bindings VALUES
+        ('account','scope','bot-legacy','cli_example','cli_example','ou_owner','oc_owner',1,'{"chatId":"oc_group","members":["ou_member"]}'),
+        ('account-2','scope','bot-partial','cli_example_2','cli_example_2','ou_owner','oc_owner',1,'{"chatIds":["oc_group"]}')`)
     old.close()
     const store = new FeishuInbox(file)
     try {
-      expect(store.bindings('scope')[0]?.group).toEqual({
+      const byBot = new Map(store.bindings('scope').map((binding) => [binding.bot, binding]))
+      expect(byBot.get('bot-legacy')?.group).toEqual({
         chatIds: ['oc_group'],
         senders: ['ou_member']
       })
-    } finally {
-      store.close()
-    }
-  } finally {
-    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
-  }
-})
-
-it('reads a saved group policy without a sender list as trusting nobody', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'feishu-missing-group-senders-'))
-  const file = join(dir, 'inbox.sqlite')
-  try {
-    const old = new Database(file)
-    old.exec(`CREATE TABLE bindings(account TEXT PRIMARY KEY, scope TEXT NOT NULL, bot TEXT NOT NULL, profile TEXT NOT NULL, app TEXT NOT NULL UNIQUE, owner TEXT, chat TEXT, pairedAt INTEGER, group_policy TEXT, UNIQUE(scope,bot));
-      INSERT INTO bindings VALUES('account','scope','bot','cli_example','cli_example','ou_owner','oc_owner',1,'{"chatIds":["oc_group"]}')`)
-    old.close()
-    const store = new FeishuInbox(file)
-    try {
-      expect(store.bindings('scope')[0]?.group).toEqual({
+      expect(byBot.get('bot-partial')?.group).toEqual({
         chatIds: ['oc_group'],
         senders: []
       })
