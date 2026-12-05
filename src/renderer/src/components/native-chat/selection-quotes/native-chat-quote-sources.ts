@@ -93,7 +93,7 @@ export function rememberNativeChatQuoteSource(text: string, messageId: string | 
 export type NativeChatSentQuote = { line: number; messageIds: string[]; firstLine: string }
 
 const QUOTE_LINE = /^ {0,3}> ?/
-const FENCE = /^ {0,3}(`{3,}|~{3,})/
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/
 
 /**
  * The quotes in a sent message whose source is known, in order. A quote is a run of `>` lines
@@ -124,13 +124,19 @@ export function nativeChatSentQuotes(markdown: string): NativeChatSentQuote[] {
     block = []
   }
   markdown.split(/\r?\n/).forEach((line, index) => {
-    const marker = FENCE.exec(line)?.[1]
+    const match = FENCE.exec(line)
+    const marker = match?.[1]
     if (fence !== null || marker) {
       flush()
-      // A fence closes with the same character, at least as long as it opened.
+      // A fence closes with the same character, at least as long as it opened, and nothing after it.
       if (fence === null) {
         fence = marker ?? null
-      } else if (marker && marker[0] === fence[0] && marker.length >= fence.length) {
+      } else if (
+        marker &&
+        marker[0] === fence[0] &&
+        marker.length >= fence.length &&
+        !match?.[2]?.trim()
+      ) {
         fence = null
       }
       return

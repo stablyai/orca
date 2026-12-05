@@ -34,6 +34,7 @@ describe('native chat quote sources', () => {
     expect(sourcesOf('> Typed by hand\n\nhello')).toEqual([])
     expect(sourcesOf('Known')).toEqual([])
     expect(sourcesOf('~~~text\n> Known\n~~~')).toEqual([])
+    expect(sourcesOf('~~~\n~~~text\n> Known\n~~~')).toEqual([])
     expect(sourcesOf('````md\n```\n> Known\n````\n> Known')).toEqual([['msg-1']])
   })
 
