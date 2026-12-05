@@ -14,6 +14,7 @@ import {
 } from './orca-yaml-file-limit'
 import { parseEphemeralVmRecipeTimeoutSeconds } from '../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
 import { parseRecipePassEnv } from '../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
+import { normalizeOrcaYamlCleanup } from './orca-yaml-cleanup'
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -215,9 +216,11 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
   return { recipes, diagnostics }
 }
 
-export function parseOrcaYaml(content: string): OrcaHooks | null {
+export type ParseOrcaYamlResult = { ok: true; hooks: OrcaHooks | null } | { ok: false }
+
+export function parseOrcaYamlStatus(content: string): ParseOrcaYamlResult {
   if (!isOrcaYamlTextWithinLimit(content)) {
-    return null
+    return { ok: false }
   }
 
   let root: unknown
@@ -230,16 +233,20 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
       uniqueKeys: true
     })
     if (document.errors.length > 0 || !isOrcaYamlConversionWithinLimit(document)) {
-      return null
+      return { ok: false }
     }
     root = document.toJS({ maxAliasCount: MAX_ORCA_YAML_ALIAS_COUNT })
   } catch {
-    return null
+    return { ok: false }
+  }
+
+  if (root === null || root === undefined) {
+    return { ok: true, hooks: null }
   }
 
   const record = asRecord(root)
   if (!record) {
-    return null
+    return { ok: false }
   }
 
   const scriptsRecord = asRecord(record.scripts)
@@ -259,6 +266,7 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
   const sharedDirectories = worktreeRecord
     ? normalizeSharedDirectories(worktreeRecord.sharedDirectories)
     : []
+  const cleanup = normalizeOrcaYamlCleanup(record.cleanup)
 
   if (
     !setup &&
@@ -268,21 +276,31 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
     defaultTabs.length === 0 &&
     environmentRecipes.length === 0 &&
     environmentRecipeDiagnostics.length === 0 &&
-    sharedDirectories.length === 0
+    sharedDirectories.length === 0 &&
+    !cleanup
   ) {
-    return null
+    return { ok: true, hooks: null }
   }
 
   return {
-    scripts: {
-      ...(setup ? { setup } : {}),
-      ...(archive ? { archive } : {})
-    },
-    ...(setupAgentStartupPolicy ? { setupAgentStartupPolicy } : {}),
-    ...(issueCommand ? { issueCommand } : {}),
-    ...(defaultTabs.length > 0 ? { defaultTabs } : {}),
-    ...(environmentRecipes.length > 0 ? { environmentRecipes } : {}),
-    ...(environmentRecipeDiagnostics.length > 0 ? { environmentRecipeDiagnostics } : {}),
-    ...(sharedDirectories.length > 0 ? { worktree: { sharedDirectories } } : {})
+    ok: true,
+    hooks: {
+      scripts: {
+        ...(setup ? { setup } : {}),
+        ...(archive ? { archive } : {})
+      },
+      ...(setupAgentStartupPolicy ? { setupAgentStartupPolicy } : {}),
+      ...(issueCommand ? { issueCommand } : {}),
+      ...(defaultTabs.length > 0 ? { defaultTabs } : {}),
+      ...(environmentRecipes.length > 0 ? { environmentRecipes } : {}),
+      ...(environmentRecipeDiagnostics.length > 0 ? { environmentRecipeDiagnostics } : {}),
+      ...(sharedDirectories.length > 0 ? { worktree: { sharedDirectories } } : {}),
+      ...(cleanup ? { cleanup } : {})
+    }
   }
+}
+
+export function parseOrcaYaml(content: string): OrcaHooks | null {
+  const result = parseOrcaYamlStatus(content)
+  return result.ok ? result.hooks : null
 }

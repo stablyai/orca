@@ -1,3 +1,5 @@
+import type { OrcaYamlCleanup, OrcaYamlCleanupRules } from '../workspace-setup/orca-yaml-cleanup'
+
 export const WORKSPACE_CLEANUP_POLICY_MIN_DAYS = 1
 export const WORKSPACE_CLEANUP_POLICY_MAX_DAYS = 3650
 
@@ -211,10 +213,48 @@ function withArchiveSupport(
   }
 }
 
+function mergeYamlCleanupRules(
+  base: WorkspaceCleanupRules,
+  yamlRules: OrcaYamlCleanupRules
+): WorkspaceCleanupRules {
+  return {
+    botWorkspaces: {
+      enabled: yamlRules.botWorkspaces?.enabled ?? base.botWorkspaces.enabled
+    },
+    merged: {
+      enabled: yamlRules.merged?.enabled ?? base.merged.enabled
+    },
+    unchanged: {
+      enabled: yamlRules.unchanged?.enabled ?? base.unchanged.enabled,
+      afterDays: yamlRules.unchanged?.afterDays ?? base.unchanged.afterDays
+    },
+    inactive: {
+      enabled: yamlRules.inactive?.enabled ?? base.inactive.enabled,
+      afterDays: yamlRules.inactive?.afterDays ?? base.inactive.afterDays,
+      action: yamlRules.inactive?.action ?? base.inactive.action
+    },
+    automationRuns: {
+      enabled: yamlRules.automationRuns?.enabled ?? base.automationRuns.enabled
+    },
+    orchestrationWorkers: {
+      enabled: yamlRules.orchestrationWorkers?.enabled ?? base.orchestrationWorkers.enabled
+    },
+    keepWhen: yamlRules.keepWhen ?? base.keepWhen
+  }
+}
+
+export const UNREADABLE_ORCA_YAML_CLEANUP = { status: 'error' } as const
+export type WorkspaceCleanupYamlSource =
+  | OrcaYamlCleanup
+  | typeof UNREADABLE_ORCA_YAML_CLEANUP
+  | null
+  | undefined
+
 /** The one place that decides which cleanup rules apply to a project's workspaces. Inputs are store-normalized. */
 export function resolveWorkspaceCleanupPolicy(
   settings: { workspaceCleanupPolicy?: WorkspaceCleanupRules },
-  repo: { workspaceCleanupPolicy?: RepoWorkspaceCleanupPolicy } | null | undefined
+  repo: { workspaceCleanupPolicy?: RepoWorkspaceCleanupPolicy } | null | undefined,
+  yamlCleanup?: WorkspaceCleanupYamlSource
 ): ResolvedWorkspaceCleanupPolicy {
   // Absent only on settings objects built before load normalization ran.
   const globalRules = settings.workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules()
@@ -224,6 +264,16 @@ export function resolveWorkspaceCleanupPolicy(
   }
   if (override?.mode === 'off') {
     return withArchiveSupport('project-off', withEveryRuleOff(globalRules))
+  }
+  if (yamlCleanup && 'status' in yamlCleanup && yamlCleanup.status === 'error') {
+    // Fail closed when orca.yaml cannot be read or parsed so a project-disabled rule never falls back to global removal.
+    return withArchiveSupport('project-off', withEveryRuleOff(globalRules))
+  }
+  if (yamlCleanup && !('status' in yamlCleanup) && yamlCleanup.rules) {
+    return withArchiveSupport(
+      'project-custom',
+      mergeYamlCleanupRules(globalRules, yamlCleanup.rules)
+    )
   }
   return withArchiveSupport('global', globalRules)
 }

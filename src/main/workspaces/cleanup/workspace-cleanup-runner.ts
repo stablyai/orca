@@ -16,17 +16,13 @@ import type {
 } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
-import {
-  appendWorkspaceCleanupRun,
-  readWorkspaceCleanupRunHistory
-} from './workspace-cleanup-run-history'
+import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
 import {
   evaluateWorkspaceCleanupPass,
-  hasNewCleanupEntry,
   isWorkspaceCleanupRulesChangeEvent,
-  listEnabledWorkspaceCleanupRules,
   partitionDecidedWorkspaceCleanups,
-  shouldRecordWorkspaceCleanupRun,
+  persistWorkspaceCleanupRunIfNeeded,
+  refreshCleanupEnabledState,
   type DecidedCleanupWorkspace
 } from './workspace-cleanup-enabled-rules'
 import {
@@ -70,6 +66,7 @@ export class WorkspaceCleanupRunner {
   private nextRunAt: number | null = null
   private nextTrigger: WorkspaceCleanupRunTrigger | null = null
   private enabledRules = new Set<string>()
+  private refreshGeneration = 0
   private chatHistoryParts: ReadonlySet<string> = new Set()
   private unsubscribe: (() => void) | null = null
   private readonly abort = new AbortController()
@@ -86,12 +83,12 @@ export class WorkspaceCleanupRunner {
     if (this.unsubscribe) {
       return
     }
-    this.enabledRules = listEnabledWorkspaceCleanupRules(this.deps.store)
     this.chatHistoryParts = this.chatHistory.enabledParts()
+    void this.refreshEnabledRules(false)
     this.unsubscribe = this.deps.runtime.onClientEvent(
       (event) => {
         if (isWorkspaceCleanupRulesChangeEvent(event)) {
-          this.noteRulesChanged()
+          void this.refreshEnabledRules(true)
         }
       },
       // Counting as a consumer would turn on per-chunk terminal output scanning on headless hosts.
@@ -197,6 +194,7 @@ export class WorkspaceCleanupRunner {
     try {
       // A run already going may have read the rules before the change that scheduled this one.
       await this.current?.catch(() => undefined)
+      await this.refreshEnabledRules(false)
       // Off by default: with nothing due, a scheduled run costs nothing and leaves no record.
       if (
         this.unsubscribe &&
@@ -214,16 +212,23 @@ export class WorkspaceCleanupRunner {
     }
   }
 
-  private noteRulesChanged(): void {
-    const previous = this.enabledRules
-    const chatHistoryWasOn = this.chatHistoryParts
-    this.enabledRules = listEnabledWorkspaceCleanupRules(this.deps.store)
-    this.chatHistoryParts = this.chatHistory.enabledParts()
-    if (
-      hasNewCleanupEntry(this.enabledRules, previous) ||
-      hasNewCleanupEntry(this.chatHistoryParts, chatHistoryWasOn)
-    ) {
-      this.schedule(SETTINGS_DEBOUNCE_MS, 'settings')
+  private async refreshEnabledRules(scheduleIfChanged: boolean): Promise<void> {
+    const generation = ++this.refreshGeneration
+    const previousChat = this.chatHistoryParts
+    const currentChat = this.chatHistory.enabledParts()
+    const { nextRules, hasNewEntry } = await refreshCleanupEnabledState(
+      this.deps.store,
+      this.enabledRules,
+      currentChat,
+      previousChat,
+      { signal: this.abort.signal }
+    )
+    if (this.unsubscribe && generation === this.refreshGeneration) {
+      this.enabledRules = nextRules
+      this.chatHistoryParts = currentChat
+      if (scheduleIfChanged && hasNewEntry) {
+        this.schedule(SETTINGS_DEBOUNCE_MS, 'settings')
+      }
     }
   }
 
@@ -249,22 +254,20 @@ export class WorkspaceCleanupRunner {
     readAutomationIndex?: () => BotAutomationIndex,
     gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
   ): Promise<DecidedCleanupWorkspace[]> {
-    return runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
-      evaluateWorkspaceCleanupPass({
-        store: this.deps.store,
-        runtime: this.deps.runtime,
-        historyDirectory: this.deps.historyDirectory,
-        globalRules,
-        now,
-        reviewNow: () => Date.now(),
-        readAutomationIndex,
-        gitEvidenceReuse,
-        signal: this.abort.signal
-      })
-    )
+    const args = {
+      ...this.deps,
+      globalRules,
+      now,
+      reviewNow: () => Date.now(),
+      readAutomationIndex,
+      gitEvidenceReuse,
+      signal: this.abort.signal
+    }
+    return runWithGitCause(RUNNER_GIT_CAUSE, undefined, () => evaluateWorkspaceCleanupPass(args))
   }
 
   private async execute(trigger: WorkspaceCleanupRunTrigger): Promise<WorkspaceCleanupRun> {
+    await this.refreshEnabledRules(false)
     const startedAt = Date.now()
     const rows: WorkspaceCleanupRunRow[] = []
     let error: string | undefined
@@ -292,9 +295,9 @@ export class WorkspaceCleanupRunner {
           signal: this.abort.signal
         })
       )
-      for (const { ref, reason, outcome } of removalResults) {
-        rows.push({ ...ref, reason, ...outcome })
-      }
+      rows.push(
+        ...removalResults.map(({ ref, reason, outcome }) => ({ ...ref, reason, ...outcome }))
+      )
     } catch (cause) {
       error = errorMessage(cause)
     } finally {
@@ -311,14 +314,11 @@ export class WorkspaceCleanupRunner {
       chatHistory: sweep.chatHistory,
       error: [error, sweep.error].filter(Boolean).join('\n') || undefined
     })
-    const persist = shouldRecordWorkspaceCleanupRun(this.deps.store, run)
-    if (persist) {
-      try {
-        await appendWorkspaceCleanupRun(this.deps.historyDirectory, run)
-      } catch (error) {
-        console.error('[workspace-cleanup] Could not save the run report', error)
-      }
-    }
+    const persist = await persistWorkspaceCleanupRunIfNeeded(
+      this.deps.store,
+      this.deps.historyDirectory,
+      run
+    )
     // Clear `current` atomically before notifying so no late `report()` can return `running: true` without a finish event.
     const shouldNotify = persist || this.reportedRunning
     this.current = null

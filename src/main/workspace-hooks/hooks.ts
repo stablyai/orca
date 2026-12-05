@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs'
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
+import { parseOrcaYaml, parseOrcaYamlStatus } from '../../shared/workspace-setup/orca-yaml'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getHookRuntimeTarget, getHookWslContext } from './hook-runtime-target'
@@ -118,6 +118,61 @@ export function loadHooks(repoPath: string): OrcaHooks | null {
   } catch {
     return null
   }
+}
+
+export const DEFAULT_ORCA_YAML_READ_TIMEOUT_MS = 2_000
+
+export type HooksLoadResult =
+  | { status: 'ok'; hooks: OrcaHooks | null }
+  | { status: 'missing' }
+  | { status: 'error' }
+
+function isMissingHooksFileError(error: unknown): boolean {
+  const code = error instanceof Error && 'code' in error ? error.code : undefined
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
+export async function loadHooksDetailedAsync(
+  repoPath: string,
+  options?: { signal?: AbortSignal; timeoutMs?: number }
+): Promise<HooksLoadResult> {
+  if (options?.signal?.aborted) {
+    return { status: 'error' }
+  }
+  const controller = new AbortController()
+  const onAbort = (): void => controller.abort(options?.signal?.reason)
+  options?.signal?.addEventListener('abort', onAbort, { once: true })
+  const timer =
+    options?.timeoutMs !== undefined && options.timeoutMs > 0
+      ? setTimeout(
+          () => controller.abort(new Error('Timed out reading orca.yaml')),
+          options.timeoutMs
+        )
+      : null
+  timer?.unref?.()
+  try {
+    const content = await readFile(orcaYamlPath(repoPath), {
+      encoding: 'utf-8',
+      signal: controller.signal
+    })
+    const parsed = parseOrcaYamlStatus(content)
+    return parsed.ok ? { status: 'ok', hooks: parsed.hooks } : { status: 'error' }
+  } catch (error) {
+    return isMissingHooksFileError(error) ? { status: 'missing' } : { status: 'error' }
+  } finally {
+    if (timer !== null) {
+      clearTimeout(timer)
+    }
+    options?.signal?.removeEventListener('abort', onAbort)
+  }
+}
+
+export async function loadHooksAsync(
+  repoPath: string,
+  options?: { signal?: AbortSignal; timeoutMs?: number }
+): Promise<OrcaHooks | null> {
+  const result = await loadHooksDetailedAsync(repoPath, options)
+  return result.status === 'ok' ? result.hooks : null
 }
 
 export function hasHooksFile(repoPath: string): boolean {
