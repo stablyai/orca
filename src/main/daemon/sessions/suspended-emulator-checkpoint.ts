@@ -143,6 +143,16 @@ export function decompressSuspendedVisibleProjection(
   return structuredClone(checkpoint.visibleProjection)
 }
 
+export function readSuspendedSnapshot(
+  checkpoint: SuspendedEmulatorCheckpoint,
+  scrollbackRows?: number
+): TerminalSnapshot | null {
+  if (scrollbackRows !== undefined && scrollbackRows < checkpoint.scrollbackLines) {
+    return null
+  }
+  return tryDecompressSuspendedSnapshot(checkpoint)
+}
+
 export function tryDecompressSuspendedSnapshot(
   checkpoint: SuspendedEmulatorCheckpoint
 ): TerminalSnapshot | null {

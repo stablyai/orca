@@ -170,6 +170,7 @@
       "statusBar": {
         "claudeToggleDescription": "활성 워크스페이스에 대한 Claude 토큰 및 비용 사용량을 표시합니다.",
         "codexToggleDescription": "활성 워크스페이스에 대한 Codex 토큰 및 비용 사용량을 표시합니다.",
+        "geminiToggleDescription": "활성 워크스페이스에 대한 Gemini 토큰 및 비용 사용량을 표시합니다.",
         "opencodeGoToggleDescription": "활성 워크스페이스에 대한 OpenCode Go 토큰 및 비용 사용량을 표시합니다.",
         "kimiToggleDescription": "활성 워크스페이스의 Kimi 구독 사용량을 표시합니다.",
         "minimaxToggleDescription": "활성 워크스페이스의 MiniMax 구독 사용량을 표시합니다.",
@@ -1898,9 +1899,6 @@
           "0216895fb5": "브랜치를 삭제하지 못했습니다.",
           "5366d13eec": "워크스페이스가 삭제되었고 브랜치는 유지되었습니다",
           "2e17f825d4": "워크트리가 삭제되었고 브랜치는 유지되었습니다",
-          "78e08cd877": "Git이 \"{{value0}}\" 브랜치를 안전하게 삭제할 수 없어 Orca가 로컬 커밋 손실을 방지하기 위해 유지했습니다.",
-          "3b57982bf6": "\"{{value1}}\" 워크스페이스를 삭제한 후 Git이 \"{{value0}}\" 브랜치를 안전하게 삭제할 수 없어 Orca가 로컬 커밋 손실을 방지하기 위해 유지했습니다.",
-          "81f13f48d2": "\"{{value1}}\" 워크트리를 삭제한 후 Git이 \"{{value0}}\" 브랜치를 안전하게 삭제할 수 없어 Orca가 로컬 커밋 손실을 방지하기 위해 유지했습니다.",
           "runtimeScopeForbiddenTitle": "이 연결은 제한된(모바일) 액세스입니다",
           "runtimeScopeForbiddenDescription": "모바일 범위 페어링에서는 워크스페이스를 사용할 수 없습니다. 설정 → 원격 Orca 서버 → 이 Orca 서버 공유에서 브라우저 액세스 링크로 다시 연결하세요.",
           "createdWithoutParentNesting": "\"{{value0}}\" 아래에 중첩하지 않고 생성했습니다",
@@ -2050,6 +2048,7 @@
           "8da11d876c": "Goose",
           "b32627f09b": "Aider",
           "691dd11789": "Antigravity",
+          "12e6baa4f7": "Gemini",
           "09973b4d84": "OMP",
           "302934c5d9": "Pi",
           "e7a4ca5103": "OpenCode",
@@ -2712,6 +2711,11 @@
           "failedToLoadUsage": "사용량 데이터를 불러오지 못했습니다",
           "failedToParseCliOutput": "CLI 출력을 해석하지 못했습니다",
           "fetchAborted": "사용량 한도 가져오기가 중단되었습니다",
+          "geminiCredentialsNotFound": "Gemini CLI 자격 증명을 찾을 수 없습니다",
+          "geminiOauthDisabled": "설정에서 Gemini CLI OAuth가 꺼져 있습니다",
+          "geminiProjectIdLoadFailed": "Gemini 프로젝트 ID를 불러오지 못했습니다 (HTTP {{status}})",
+          "geminiProjectIdMissingInResponse": "API 응답에 Gemini 프로젝트 ID가 없습니다",
+          "geminiProjectIdNotFound": "Gemini 프로젝트 ID를 찾을 수 없습니다",
           "grokAuthInvalid": "Grok 인증 파일이 올바르지 않습니다",
           "grokAuthUnreadable": "Grok 인증 파일을 읽을 수 없습니다",
           "grokBillingConfigMissing": "Grok 결제 응답에 설정이 없습니다",
@@ -2750,11 +2754,13 @@
           "opencodeNoWorkspaceIdShort": "워크스페이스 ID를 찾을 수 없습니다",
           "ptyTimeout": "PTY 시간 초과",
           "ptyUsageTimeout": "PTY 시간 초과 — /usage 패널이 표시되지 않았습니다",
+          "quotaFetchFailed": "할당량을 가져오지 못했습니다 ({{status}})",
           "rpcFailed": "RPC 실패",
           "rpcProcessExited": "RPC 프로세스가 예기치 않게 종료되었습니다",
           "rpcTimeout": "RPC 시간 초과",
           "sessionCookieNotConfigured": "세션 쿠키가 설정되지 않았습니다",
           "signInWithChatgpt": "ChatGPT로 로그인",
+          "tokenRefreshFailed": "토큰을 새로 고치지 못했습니다",
           "unknown": "알 수 없는 오류",
           "usagePageFetchFailed": "사용량 페이지를 가져오지 못했습니다 ({{status}})",
           "waitingForClaudeSession": "Claude 세션 대기 중",
@@ -5381,6 +5387,7 @@
             "24ac89df1a": "원격 호스트",
             "5e59007df4": "Kimi 사용량",
             "8c86cd77b0": "OpenCode Go 사용량",
+            "c1df0d67ec": "Gemini 사용량",
             "c0909c686e": "Codex 사용량",
             "3885eb74d8": "Claude 사용량",
             "c8857b40f7": "사용량 데이터 새로고침",
@@ -8279,6 +8286,12 @@
           "67e3c33670": "OpenCode Go 세션 쿠키",
           "ea631977b5": "OpenCode Go 공급자 설정을 구성합니다.",
           "4ac10b4d08": "OpenCode Go",
+          "c2aee76420": "{{value0}}에서 Google에 인증하기 위해 로컬 Gemini CLI 설치에서 OAuth 자격 증명을 추출합니다. 이는 Orca가 아닌 Gemini CLI 앱에 발급된 자격 증명을 사용합니다. Google이 CLI를 업데이트하면 중단될 수 있습니다. 자신의 책임하에 사용하세요.",
+          "96f3649526": "Gemini CLI 자격 증명 사용(실험적)",
+          "d676c41fc6": "Google 인증을 위해 로컬 Gemini CLI 설치에서 OAuth 자격 증명을 추출합니다. 이는 Orca가 아닌 Gemini CLI 앱에 발급된 자격 증명을 사용합니다. Google이 CLI를 업데이트하면 중단될 수 있습니다. 자신의 책임하에 사용하세요.",
+          "0c7f915b01": "Gemini CLI 자격 증명 사용",
+          "973741a871": "기존 Gemini CLI 세션은 계속 사용할 수 있습니다. Gemini 자격 증명으로는 Antigravity에 로그인되지 않습니다.",
+          "0c64dc2a64": "Gemini CLI (레거시)",
           "db209ee572": "제거",
           "8a0f870153": "재인증",
           "3d245ef7d9": "Codex에서 이 로그인이 오래되었다고 보고했습니다.",
@@ -9273,7 +9286,8 @@
           "workerAutoReleaseKeywordClose": "닫기",
           "workerAutoReleaseKeywordRelease": "해제",
           "coordinatorApprovalsTitle": "코디네이터가 워커의 권한 요청을 승인하도록 허용",
-          "coordinatorApprovalsDescription": "코디네이터 에이전트가 이유와 함께 워커의 권한 요청을 허용할 수 있습니다. 허용과 거부는 계속 표시되며, 먼저 입력한 응답이 적용됩니다. 이 컴퓨터에서 실행 중인 워커에 적용됩니다.",
+          "coordinatorApprovalsDescription": "코디네이터 에이전트가 이유와 함께 워커의 권한 요청을 허용할 수 있습니다. 허용과 거부는 계속 표시되며, 먼저 입력한 응답이 적용됩니다.",
+          "coordinatorApprovalsDescriptionOnHost": "코디네이터 에이전트가 이유와 함께 워커의 권한 요청을 허용할 수 있습니다. 허용과 거부는 계속 표시되며, 먼저 입력한 응답이 적용됩니다. {{host}}에서 실행 중인 워커에 적용됩니다.",
           "coordinatorApprovalsKeywordApprove": "승인",
           "coordinatorApprovalsKeywordPermission": "권한",
           "8a94078d05": "에이전트 오케스트레이션"
@@ -10003,7 +10017,6 @@
           "30255b39dc": "작업 공급자"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "창 구분선의 두께입니다.",
           "db632cb50e": "현재 활성화되지 않은 창에 불투명도가 적용됩니다.",
           "04cdf85dec": "터미널 커서의 불투명도입니다.",
           "2de6b5a699": "선택한 커서 모양의 깜박이는 변형을 사용합니다.",
@@ -10029,7 +10042,6 @@
           "4adb9364f4": "커서 모양",
           "4d8b35c479": "비활성 창 불투명도",
           "55c3f22e7c": "커서 불투명도",
-          "835aad4f9d": "구분선 두께",
           "e4cccb139e": "글꼴 합자",
           "0f6515bf50": "터미널 창",
           "d9c0df9673": "줄 높이",
@@ -10147,32 +10159,26 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "{{value0}} 테마 미리보기",
-          "2c248fcc27": "테마 미리보기",
-          "f8931d407d": "미리보기에 창 구분선 표시",
-          "50419052fe": "창 구분선"
+          "2c248fcc27": "테마 미리보기"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "라이트 모드에서 창 사이의 분할 구분선을 제어합니다.",
           "d56af60e6f": "Orca가 라이트 모드일 때 사용되는 테마를 선택합니다.",
-          "cbe56a0f79": "어두운 모드에서 창 사이의 분할 구분선을 제어합니다.",
           "7add204bd5": "다크 모드에서 사용되는 터미널 테마를 선택하세요.",
           "target_aria": "터미널 테마 모드",
           "target_dark": "다크",
           "target_light": "라이트",
           "match_dark_mode": "다크 모드와 일치",
-          "match_dark_mode_description": "라이트 모드에서 다크 터미널 테마와 구분선 색상을 공유합니다.",
           "light_preview_description": "적용 중인 라이트 터미널 모양을 표시합니다.",
           "dark_preview_description": "적용 중인 다크 터미널 모양을 표시합니다.",
           "deleted_imported_theme": "\"{{value0}}\"을(를) 삭제했습니다",
           "undo": "실행 취소",
           "3ebb499929": "다크 모드 미리보기",
-          "43afde3df7": "라이트 디바이더 색상",
           "2a11e028ff": "라이트 모드 미리보기",
           "a39d64fe4a": "터미널 테마",
           "2318e07c68": "테마 모드",
-          "3a05b51211": "다크 디바이더 색상",
           "3d91303d0d": "라이트 테마",
-          "44a006ab99": "어두운 테마"
+          "44a006ab99": "어두운 테마",
+          "match_dark_mode_theme_description": "라이트 모드에서 다크 터미널 테마를 공유합니다."
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI 마젠타색",
@@ -10320,6 +10326,13 @@
             "38d22ff8d6": "자동 조회가 실패하면 선택적 워크스페이스 ID가 재정의됩니다.",
             "9c4e40cf6b": "세션",
             "61f7d1fcbe": "쿠키",
+            "b7c2cee442": "실험적",
+            "7118d2f908": "자격 증명",
+            "933deaf732": "OAuth",
+            "8630464352": "CLI",
+            "e8e1ff3887": "gemini",
+            "bada4a3218": "Google 인증을 위해 로컬 Gemini CLI 설치에서 OAuth 자격 증명을 추출합니다.",
+            "d819755b02": "Gemini CLI 자격 증명 사용",
             "35b461d817": "로그인",
             "f2d666a886": "선택 사항",
             "8b06729e0f": "활성",
@@ -10648,6 +10661,7 @@
             "1b404ee6ad": "Orca 모바일 버튼 표시",
             "183e6b8ef9": "ZCode 사용량",
             "d408ece868": "닫을 때 트레이로 최소화",
+            "585be839e9": "Gemini 사용량",
             "20e7d30150": "OpenCode Go 사용량",
             "ca64c95969": "Grok 사용량",
             "7f5d534f81": "자동화 버튼 표시",
@@ -10665,7 +10679,9 @@
             "ba1f9d39a6": "Antigravity 사용량",
             "antigravityUsageDescription": "상태 표시줄에 Antigravity 구독 사용량을 표시합니다.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "2804a920ad": "gemini",
+            "9660c5b2f1": "상태 표시줄에 Gemini 토큰과 비용 사용량을 표시합니다."
           }
         },
         "auto": {
@@ -11899,15 +11915,12 @@
             "rows": "행",
             "f7d56b6281": "보관할 데스크톱 터미널 행입니다.",
             "411229c636": "라이트",
-            "781f49d942": "분할기",
-            "77d9f9cd55": "라이트 모드에서 창 사이의 분할 구분선을 제어합니다.",
             "7718d70356": "미리보기",
             "1dee533bd9": "Orca가 라이트 모드일 때 사용되는 테마를 선택합니다.",
             "da864e6cec": "라이트 모드",
             "f268092ee3": "라이트 모드는 자체 터미널 테마를 사용할 수 있습니다.",
             "match_dark_mode_title": "다크 모드와 일치",
             "f785374072": "다크",
-            "9c32726f47": "어두운 모드에서 창 사이의 분할 구분선을 제어합니다.",
             "13f6310dd3": "다크 모드에서 사용되는 터미널 테마를 선택하세요.",
             "f036794286": "활성",
             "846a7a1204": "창",
@@ -11915,8 +11928,6 @@
             "b5116e7b12": "따라가기",
             "f5d1e3d472": "포커스",
             "17cc3ea102": "터미널 창 위에 마우스를 올리면 클릭하지 않고도 활성화됩니다. Ghostty의 focus-follows-mouse 설정과 같은 동작입니다. 선택 및 창 전환은 안전하게 유지됩니다.",
-            "f637a7dee9": "두께",
-            "e58d4040d0": "창 구분선의 두께입니다.",
             "6c4c85ba43": "디밍",
             "18dd5026c6": "현재 활성화되지 않은 창에 불투명도가 적용됩니다.",
             "d4f7d1ce5c": "터미널 커서의 불투명도입니다.",
@@ -12036,13 +12047,10 @@
             "6e795fc619": "비활성 창 불투명도",
             "bf8746544c": "세션 관리",
             "1b00063795": "실행 중인 터미널을 닫기 전에 확인",
-            "9ae234eae2": "구분선 두께",
-            "88f3d1cec0": "다크 모드 구분선 색상",
             "e4d3288a81": "라이트 테마",
             "3fdccf0277": "수직 패딩",
             "651c993c32": "글꼴 패밀리",
-            "64f6b4fdf6": "마우스를 따라 포커스 이동",
-            "18a9f63aff": "라이트 모드 구분선 색상"
+            "64f6b4fdf6": "마우스를 따라 포커스 이동"
           },
           "windows": {
             "search": {
@@ -16216,7 +16224,6 @@
         "ThemeStep": {
           "a4b254779d": "macOS 옵션 키",
           "6c51398942": "마우스",
-          "8ca01945f2": "구분선",
           "b3a99a2d29": "창",
           "86c0f1caa2": "패딩",
           "06a24f4f2d": "색상",
@@ -19733,6 +19740,7 @@
           "openSettings": "아티팩트 설정 열기",
           "sharing": "공유 중…",
           "sharePublicLink": "링크 생성",
+          "shareAnyway": "그래도 공유",
           "publishedDescription": "이 링크가 있는 사람 누구나 공유 파일을 볼 수 있습니다.",
           "checkingLink": "기존 링크를 확인하는 중…",
           "checkFailed": "기존 링크를 확인할 수 없습니다.",
@@ -21003,7 +21011,8 @@
         "workedFor": "{{value0}} 작업 완료",
         "interruptedAfter": "{{value0}} 후 중단됨",
         "failedAfter": "{{value0}} 후 실패",
-        "toggleDetails": "턴 세부 정보 전환"
+        "toggleDetails": "턴 세부 정보 전환",
+        "compacting": "컨텍스트 압축 중…"
       },
       "jumpToLatest": "최신으로 이동",
       "newRowsAnnouncement": "자리를 비운 동안 새 메시지가 도착했습니다",
@@ -21216,7 +21225,11 @@
         "antigravityOutdated": "Antigravity CLI가 1.5.15보다 오래된 버전입니다. 이 채팅이 유휴 상태가 되면 백그라운드 하위 에이전트가 중지될 수 있고, 완료된 백그라운드 명령은 다음 메시지를 보낸 후에야 표시될 수 있습니다. \"agy update\"를 실행한 다음 새 채팅을 시작하세요.",
         "antigravityUpdated": "Antigravity CLI가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",
         "orcaStopReboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
-        "orcaStopRebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다."
+        "orcaStopRebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다.",
+        "compactionTokens": "{{before}} → {{after}} 토큰",
+        "compactionTokensBefore": "{{before}} 토큰에서",
+        "compactionTokensAfter": "현재 {{after}} 토큰",
+        "idleCompaction": "유휴 중 컨텍스트 압축됨"
       },
       "providerFrame": {
         "byteCount_one": "{{count}}바이트",
@@ -21541,6 +21554,11 @@
         "confirmation": "이 메시지와 그 이후의 모든 내용을 버릴까요? 메시지가 입력창으로 돌아와 편집하고 다시 보낼 수 있습니다. 디스크의 파일 변경 사항은 유지됩니다."
       },
       "visualUnavailable": "시각화를 사용할 수 없습니다",
+      "visualImageNotFound": "이미지를 찾을 수 없습니다",
+      "visualImageNotAnImage": "이미지 파일이 아닙니다",
+      "visualImageTooLarge": "이미지가 너무 큽니다",
+      "visualImageUnavailable": "이미지를 사용할 수 없습니다",
+      "visualShareImagesLeftOut": "일부 이미지는 공유 사본에 넣을 수 없어 자리 표시자로 표시됩니다: {{names}}",
       "visualLoading": "시각화 로드 중",
       "visualOpenInNewTab": "새 탭에서 열기",
       "resumeCommand": {
@@ -22681,7 +22699,9 @@
           "multipleErrorsCount_one": "저장소 {{count}}개({{names}})를 확인할 수 없습니다. 일부 워크스페이스가 빠졌을 수 있습니다. 새로고침한 뒤 다시 시도하세요.",
           "multipleErrorsCount_other": "저장소 {{count}}개({{names}})를 확인하지 못했습니다. 일부 워크스페이스가 누락되었을 수 있습니다. 새로고침하여 다시 시도하세요.",
           "readyCount_one": "워크스페이스 {{count}}개를 찾았습니다.",
-          "readyCount_other": "워크스페이스 {{count}}개를 찾았습니다."
+          "readyCount_other": "워크스페이스 {{count}}개를 찾았습니다.",
+          "pairedServerDisconnected": "페어링된 Orca 서버와의 연결이 끊어졌습니다.",
+          "pairedScanStreamClosed": "워크스페이스 정리 검사 스트림이 닫혔습니다"
         },
         "presentation": {
           "gitlabMergeRequestNumber": "MR #{{value0}}",
@@ -22975,7 +22995,7 @@
         "composerSpellcheckSearchSpelling": "맞춤법 검사",
         "composerSpellcheckSearchAutocorrect": "자동 고침",
         "usageLimitContinueTitle": "사용 한도가 재설정되면 채팅을 자동으로 계속하기",
-        "usageLimitContinueCopy": "한도가 재설정되면 Orca가 \"Continue where you left off.\"를 보냅니다. 재설정 시간을 알 수 있는 모든 채팅에 적용됩니다.",
+        "usageLimitContinueCopy": "한도가 재설정되면 Orca가 \"Continue where you left off. Retry with the same models you were using, including for subagents.\"를 보냅니다. 재설정 시간을 알 수 있는 모든 채팅에 적용됩니다.",
         "usageLimitContinueSearchLimit": "사용 한도",
         "usageLimitContinueSearchReset": "재설정",
         "usageLimitContinueToggleLabel": "사용 한도 재설정 시 채팅 계속하기 전환",
@@ -25319,6 +25339,8 @@
       "transcriptTooLarge": "{{label}} 대화가 너무 커서 세션 기록에 불러올 수 없습니다. {{label}}에서 직접 이어서 진행해 보세요.",
       "openCodeScannerUnavailable": "백그라운드 스캐너를 시작할 수 없어 OpenCode 기록을 건너뛰었습니다. 앱은 계속 응답합니다.",
       "openCodeScanIncomplete": "OpenCode 기록 스캔이 완료되지 않았습니다: {{detail}}",
+      "orcaJournalScannerUnavailable": "스캐너를 시작할 수 없어 Orca 채팅 기록을 건너뛰었습니다.",
+      "orcaJournalScanIncomplete": "Orca 채팅 기록 스캔이 완료되지 않았습니다: {{detail}}",
       "openCodeWslReaderPreparing": "WSL SQLite 리더를 준비하는 중입니다. 설정이 끝나면 Vault를 새로고침하세요.",
       "openCodeWslReaderNotPrepared": "WSL SQLite 리더가 준비되지 않았습니다. Vault를 새로고침하여 다시 시도하세요.",
       "openCodeDatabaseBusy": "{{label}}에서 현재 {{name}}에 쓰는 중이므로 기록을 건너뛰었습니다. 다음 새로고침 때 다시 읽습니다.",
@@ -28057,7 +28079,7 @@
       "emptySubtitle": "{{name}}에게 무엇이든 물어보세요. 채팅이 달라도 중요한 내용은 기억합니다.",
       "nothingToReport": "보고할 내용 없음",
       "mentionPaused": "일시 중지됨",
-      "mentionPlaceholder": "무엇이든 물어보세요. @로 봇이나 파일 멘션, /로 명령 실행",
+      "mentionPlaceholder": "무엇이든 물어보세요, @ 또는 /",
       "mentionLabel": "멘션된 봇: {{name}}",
       "mentionMissing": "이 봇은 더 이상 없으므로 이 메시지가 전달되지 않습니다",
       "mentionStateTitle": "{{name}}: {{why}}",
@@ -31575,6 +31597,8 @@
     "caughtUpDetail": "응답을 기다리는 에이전트, 확인이 필요한 봇 작업, 완료된 작업이 여기에 표시됩니다. 실행 중인 에이전트는 워크스페이스 카드에 표시됩니다.",
     "itemNeedsYou": "확인 필요",
     "accessContextExpires": "액세스 요청 · {{source}} · {{left}} 후 만료",
-    "toDo": "할 일"
+    "toDo": "할 일",
+    "rowCount_one": "항목 {{count}}개",
+    "rowCount_other": "항목 {{count}}개"
   }
 }

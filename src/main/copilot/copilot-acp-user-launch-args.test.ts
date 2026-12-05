@@ -264,6 +264,7 @@ describe('resolveCopilotUserLaunchArgs', () => {
         instructions: async () => null,
         toolServers: async () => SessionMcpTools.none,
         linkedSkills: async () => NO_LINKED_SKILLS,
+        ownSkills: async () => [],
         linkedSkillsRefused: () => {},
         commandSettings: () => ({}),
         readOnly: null,

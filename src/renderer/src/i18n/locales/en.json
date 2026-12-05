@@ -986,6 +986,7 @@
       "statusBar": {
         "claudeToggleDescription": "Show Claude token and cost usage for the active workspace.",
         "codexToggleDescription": "Show Codex token and cost usage for the active workspace.",
+        "geminiToggleDescription": "Show Gemini token and cost usage for the active workspace.",
         "opencodeGoToggleDescription": "Show OpenCode Go token and cost usage for the active workspace.",
         "kimiToggleDescription": "Show Kimi subscription usage for the active workspace.",
         "minimaxToggleDescription": "Show MiniMax subscription usage for the active workspace.",
@@ -2274,7 +2275,7 @@
     },
     "navigation": {
       "accounts": {
-        "description": "Optional account switching and usage setup for Claude, Codex, Antigravity, OpenCode Go, MiniMax, and Grok."
+        "description": "Optional account switching and usage setup for Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, and Grok."
       }
     },
     "mcpServers": {
@@ -2659,12 +2660,6 @@
         "erase": "erase",
         "closeAccount": "close account",
         "gdpr": "GDPR"
-      },
-      "nativeConfirm": {
-        "confirm": "Delete account",
-        "cancel": "Cancel",
-        "message": "Delete Orca account {{email}}?",
-        "detail": "This permanently deletes your Orca cloud account and signs you out on every device. You can’t undo this."
       }
     },
     "projects": {
@@ -2967,9 +2962,6 @@
           "c6cf133786": "This workspace is no longer available.",
           "5366d13eec": "Workspace deleted, branch kept",
           "2e17f825d4": "Worktree deleted, branch kept",
-          "78e08cd877": "Git could not safely delete branch \"{{value0}}\", so Orca kept it to avoid losing local commits.",
-          "3b57982bf6": "Git could not safely delete branch \"{{value0}}\" after deleting workspace \"{{value1}}\", so Orca kept it to avoid losing local commits.",
-          "81f13f48d2": "Git could not safely delete branch \"{{value0}}\" after deleting worktree \"{{value1}}\", so Orca kept it to avoid losing local commits.",
           "runtimeScopeForbiddenTitle": "This connection has limited (mobile) access",
           "runtimeScopeForbiddenDescription": "Workspaces are unavailable on a mobile-scope pairing. Reconnect using the browser access link from Settings → Runtime Environments → Share this Orca server.",
           "a17f4d2e93": "Could not update this workspace.",
@@ -3142,6 +3134,7 @@
           "8da11d876c": "Goose",
           "b32627f09b": "Aider",
           "691dd11789": "Antigravity",
+          "12e6baa4f7": "Gemini",
           "09973b4d84": "OMP",
           "302934c5d9": "Pi",
           "e7a4ca5103": "OpenCode",
@@ -3784,6 +3777,11 @@
           "failedToLoadUsage": "Failed to load usage data",
           "failedToParseCliOutput": "Failed to parse CLI output",
           "fetchAborted": "Rate-limit fetch aborted",
+          "geminiCredentialsNotFound": "Gemini CLI credentials not found",
+          "geminiOauthDisabled": "Gemini CLI OAuth is disabled in settings",
+          "geminiProjectIdLoadFailed": "Failed to load Gemini project ID (HTTP {{status}})",
+          "geminiProjectIdMissingInResponse": "Gemini project ID not found in API response",
+          "geminiProjectIdNotFound": "Gemini project ID not found",
           "grokAuthInvalid": "Grok auth file is invalid",
           "grokAuthUnreadable": "Unable to read Grok auth file",
           "grokBillingConfigMissing": "Grok billing response did not include config",
@@ -3822,11 +3820,13 @@
           "opencodeNoWorkspaceIdShort": "No workspace ID found",
           "ptyTimeout": "PTY timeout",
           "ptyUsageTimeout": "PTY timeout — /usage panel did not render",
+          "quotaFetchFailed": "Quota fetch failed ({{status}})",
           "rpcFailed": "RPC failed",
           "rpcProcessExited": "RPC process exited unexpectedly",
           "rpcTimeout": "RPC timeout",
           "sessionCookieNotConfigured": "Session cookie not configured",
           "signInWithChatgpt": "Sign in with ChatGPT",
+          "tokenRefreshFailed": "Token refresh failed",
           "unknown": "Unknown error",
           "usagePageFetchFailed": "Usage page fetch failed ({{status}})",
           "waitingForClaudeSession": "Waiting for Claude session",
@@ -6522,6 +6522,7 @@
             "24ac89df1a": "Remote Hosts",
             "5e59007df4": "Kimi Usage",
             "8c86cd77b0": "OpenCode Go Usage",
+            "c1df0d67ec": "Gemini Usage",
             "c0909c686e": "Codex Usage",
             "3885eb74d8": "Claude Usage",
             "c8857b40f7": "Refresh usage data",
@@ -9486,6 +9487,12 @@
           "0335bd31d5": "Paste the full opencode.ai Cookie header, including __Host-console_session, for rate limit fetching.",
           "ea631977b5": "Configure OpenCode Go provider settings.",
           "4ac10b4d08": "OpenCode Go",
+          "c2aee76420": "Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google for {{value0}}. This uses credentials issued to the Gemini CLI app, not Orca. May break if Google updates the CLI. Use at your own risk.",
+          "96f3649526": "Use Gemini CLI credentials (experimental)",
+          "d676c41fc6": "Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google. This uses credentials issued to the Gemini CLI app, not Orca. May break if Google updates the CLI. Use at your own risk.",
+          "0c7f915b01": "Use Gemini CLI credentials",
+          "973741a871": "Keep existing Gemini CLI sessions available. Gemini credentials do not sign you into Antigravity.",
+          "0c64dc2a64": "Gemini CLI (legacy)",
           "db209ee572": "Remove",
           "8a0f870153": "Re-authenticate",
           "3d245ef7d9": "Codex reported this sign-in is out of date",
@@ -10525,7 +10532,8 @@
           "workerAutoReleaseKeywordClose": "close",
           "workerAutoReleaseKeywordRelease": "release",
           "coordinatorApprovalsTitle": "Let coordinators approve worker permission prompts",
-          "coordinatorApprovalsDescription": "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins. Applies to workers running on this computer.",
+          "coordinatorApprovalsDescription": "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins.",
+          "coordinatorApprovalsDescriptionOnHost": "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins. Applies to workers running on {{host}}.",
           "coordinatorApprovalsKeywordApprove": "approve",
           "coordinatorApprovalsKeywordPermission": "permission",
           "7bc082f4de": "Copy install command",
@@ -11265,7 +11273,6 @@
           "30255b39dc": "Task providers"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "Thickness of the pane divider line.",
           "db632cb50e": "Opacity applied to panes that are not currently active.",
           "04cdf85dec": "Opacity of the terminal cursor.",
           "2de6b5a699": "Uses the blinking variant of the selected cursor shape.",
@@ -11291,7 +11298,6 @@
           "4adb9364f4": "Cursor shape",
           "4d8b35c479": "Inactive pane opacity",
           "55c3f22e7c": "Cursor opacity",
-          "835aad4f9d": "Divider thickness",
           "e4cccb139e": "Font ligatures",
           "0f6515bf50": "Terminal panes",
           "d9c0df9673": "Line height",
@@ -11413,32 +11419,26 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "Preview {{value0}} theme",
-          "2c248fcc27": "Preview theme",
-          "f8931d407d": "Show pane divider in preview",
-          "50419052fe": "Pane divider"
+          "2c248fcc27": "Preview theme"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "Controls the split divider line between panes in light mode.",
           "d56af60e6f": "Choose the theme used when Orca is in light mode.",
-          "cbe56a0f79": "Controls the split divider line between panes in dark mode.",
           "7add204bd5": "Choose the terminal theme used in dark mode.",
           "target_aria": "Terminal theme mode",
           "target_dark": "Dark",
           "target_light": "Light",
           "match_dark_mode": "Match dark mode",
-          "match_dark_mode_description": "Share the dark terminal theme and divider color in light mode.",
           "light_preview_description": "Shows the effective light terminal appearance.",
           "dark_preview_description": "Shows the effective dark terminal appearance.",
           "deleted_imported_theme": "Deleted \"{{value0}}\"",
           "undo": "Undo",
           "3ebb499929": "Dark mode preview",
-          "43afde3df7": "Light divider color",
           "2a11e028ff": "Light mode preview",
           "a39d64fe4a": "Terminal themes",
           "2318e07c68": "Theme mode",
-          "3a05b51211": "Dark divider color",
           "3d91303d0d": "Light theme",
-          "44a006ab99": "Dark theme"
+          "44a006ab99": "Dark theme",
+          "match_dark_mode_theme_description": "Share the dark terminal theme in light mode."
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI magenta color",
@@ -11588,6 +11588,13 @@
             "61f7d1fcbe": "cookie",
             "37020a02c2": "console",
             "25591bf95b": "Paste the full opencode.ai Cookie header, including __Host-console_session, for rate limit fetching.",
+            "b7c2cee442": "experimental",
+            "7118d2f908": "credentials",
+            "933deaf732": "oauth",
+            "8630464352": "cli",
+            "e8e1ff3887": "gemini",
+            "bada4a3218": "Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google.",
+            "d819755b02": "Use Gemini CLI credentials",
             "35b461d817": "sign in",
             "f2d666a886": "optional",
             "8b06729e0f": "active",
@@ -11933,6 +11940,7 @@
             "1b404ee6ad": "Show Orca Mobile button",
             "183e6b8ef9": "ZCode usage",
             "d408ece868": "Minimize to tray on close",
+            "585be839e9": "Gemini usage",
             "20e7d30150": "OpenCode Go usage",
             "ca64c95969": "Grok usage",
             "7f5d534f81": "Show automations button",
@@ -11951,6 +11959,8 @@
             "antigravityUsageDescription": "Show Antigravity subscription usage in the status bar.",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google",
+            "2804a920ad": "gemini",
+            "9660c5b2f1": "Show Gemini token and cost usage in the status bar.",
             "deepseekTitle": "DeepSeek balance",
             "deepseekDescription": "Show your DeepSeek API prepaid balance in the status bar.",
             "deepseek": "deepseek",
@@ -12300,6 +12310,15 @@
               "notifications": "notifications",
               "agents": "agents",
               "bots": "bots"
+            },
+            "rustTerminalHost": {
+              "title": "Rust terminal host",
+              "description": "Runs new terminals through the native Rust PTY host instead of node-pty. Applies to terminals started after you change it; existing terminals stay running.",
+              "rust": "rust",
+              "terminal": "terminal",
+              "pty": "pty",
+              "host": "host",
+              "shell": "shell"
             }
           }
         },
@@ -13217,15 +13236,12 @@
             "rows": "rows",
             "f7d56b6281": "Retained desktop terminal rows.",
             "411229c636": "light",
-            "781f49d942": "divider",
-            "77d9f9cd55": "Controls the split divider line between panes in light mode.",
             "7718d70356": "preview",
             "1dee533bd9": "Choose the theme used when Orca is in light mode.",
             "da864e6cec": "light mode",
             "f268092ee3": "Light mode can use its own terminal theme.",
             "match_dark_mode_title": "Match dark mode",
             "f785374072": "dark",
-            "9c32726f47": "Controls the split divider line between panes in dark mode.",
             "13f6310dd3": "Choose the terminal theme used in dark mode.",
             "f036794286": "active",
             "846a7a1204": "pane",
@@ -13233,8 +13249,6 @@
             "b5116e7b12": "follows",
             "f5d1e3d472": "focus",
             "17cc3ea102": "Hovering a terminal pane activates it without needing to click. Mirrors Ghostty's focus-follows-mouse setting. Selections and window switching stay safe.",
-            "f637a7dee9": "thickness",
-            "e58d4040d0": "Thickness of the pane divider line.",
             "6c4c85ba43": "dimming",
             "18dd5026c6": "Opacity applied to panes that are not currently active.",
             "d4f7d1ce5c": "Opacity of the terminal cursor.",
@@ -13340,13 +13354,10 @@
             "6e795fc619": "Inactive pane opacity",
             "bf8746544c": "Manage sessions",
             "1b00063795": "Ask before closing running terminals",
-            "9ae234eae2": "Divider thickness",
-            "88f3d1cec0": "Dark divider color",
             "e4d3288a81": "Light theme",
             "3fdccf0277": "Vertical padding",
             "651c993c32": "Font family",
-            "64f6b4fdf6": "Focus follows mouse",
-            "18a9f63aff": "Light divider color"
+            "64f6b4fdf6": "Focus follows mouse"
           },
           "windows": {
             "search": {
@@ -14787,6 +14798,8 @@
           },
           "loadFailed": "Orca couldn’t load SSH hosts and unfinished moves. Reopen Settings to try again.",
           "outcome": {
+            "chatsRunning": "Not done yet: chats are running on this host. Update when they finish.",
+            "chatsUncounted": "Not done yet: this host’s server can’t say whether chats are running, and updating would end them. Update when the host is idle.",
             "live": "Not done: terminals or kept chats on this server are still active. Close them and try again.",
             "unverifiable": "Not done: Orca couldn’t confirm what is running on this server. Try again when the host is reachable.",
             "migration": "Not done: a move onto this server is unfinished. Resume it first.",
@@ -14976,6 +14989,7 @@
           "add": "Add WSL distro",
           "connect": "Connect",
           "forceUpdate": "Force update",
+          "updateKeepingTerminals": "Update now (terminals keep running)",
           "turnOn": "Open Experimental",
           "chip": "WSL",
           "notStartedAsWslHost": "An SSH host started this server, so projects can't move here. Restart it as a WSL host to fix this.",
@@ -17537,7 +17551,6 @@
         "ThemeStep": {
           "a4b254779d": "macOS Option key",
           "6c51398942": "Mouse",
-          "8ca01945f2": "Dividers",
           "b3a99a2d29": "Window",
           "86c0f1caa2": "Padding",
           "06a24f4f2d": "Colors",
@@ -21145,6 +21158,7 @@
           "openSettings": "Open Artifacts settings",
           "sharing": "Sharing…",
           "sharePublicLink": "Generate link",
+          "shareAnyway": "Share anyway",
           "publishedDescription": "Anyone with this link can view the shared file.",
           "checkingLink": "Checking for an existing link…",
           "checkFailed": "Could not check for an existing link.",
@@ -22161,6 +22175,7 @@
       "notices": {
         "contextCleared": "Context cleared",
         "compaction": "Context compacted",
+        "idleCompaction": "Context compacted while idle",
         "details": "Details",
         "plan": "Plan",
         "historyRepaired": "Part of this chat's history couldn't be loaded.",
@@ -22200,7 +22215,10 @@
         "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
         "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
         "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
-        "harnessSwitched": "Switched from {{from}} to {{to}}"
+        "harnessSwitched": "Switched from {{from}} to {{to}}",
+        "compactionTokens": "{{before}} → {{after}} tokens",
+        "compactionTokensBefore": "from {{before}} tokens",
+        "compactionTokensAfter": "now {{after}} tokens"
       },
       "composer": {
         "send": "Send",
@@ -22359,7 +22377,15 @@
         "permissionAppliesNextMessage": "{{saved}} applies to your next message; currently using {{active}}",
         "modelAndEffort": "Model and effort",
         "modelsLoading": "Loading models…",
-        "signInForModels": "Sign in to see the models you can use."
+        "signInForModels": "Sign in to see the models you can use.",
+        "convertingImage": "Converting {{name}} to JPEG…",
+        "imageConversionFailed": "Couldn't convert {{files}} to JPEG, so it attached as a file. The image may be damaged.",
+        "conversionHoldsSend": "Send waits while {{name}} converts to JPEG.",
+        "imageConversionPages": "{{files}} has several pages, so it attached as a file instead of one JPEG.",
+        "codeLanguageSearch": "Language",
+        "codeLanguageNone": "No language found",
+        "codeLanguagePlain": "Plain text",
+        "codeLanguagePick": "Code block language"
       },
       "tool": {
         "exitCode": "exit {{value0}}",
@@ -22474,7 +22500,8 @@
         "workedFor": "Worked for {{value0}}",
         "interruptedAfter": "Interrupted after {{value0}}",
         "failedAfter": "Failed after {{value0}}",
-        "toggleDetails": "Toggle turn details"
+        "toggleDetails": "Toggle turn details",
+        "compacting": "Compacting context…"
       },
       "backgroundTasks": {
         "monitoring": "Monitoring background tasks",
@@ -22644,6 +22671,13 @@
         "reasonSentAsMessage": "Reason, sent as a message",
         "needsAccess": "Needs access to",
         "needsNewerOrca": "This request needs a newer version of Orca.",
+        "denyAndSend": "Deny and send",
+        "sendAndKeepPlanning": "Send and keep planning",
+        "declineWords": "Or tell {{agent}} what to do instead…",
+        "declineWordsPlan": "Or tell {{agent}} what to change…",
+        "cancelWords": "Cancel",
+        "cancelWordsLabel": "Cancel note",
+        "escKey": "Esc",
         "folderTrust": {
           "title": "Trust this folder?",
           "hint": "The agent asks before it can read, edit and run files in this folder.",
@@ -22890,6 +22924,11 @@
         "showLess": "Show less"
       },
       "visualUnavailable": "Visualization unavailable",
+      "visualImageNotFound": "Image not found",
+      "visualImageNotAnImage": "Not an image file",
+      "visualImageTooLarge": "Image too large",
+      "visualImageUnavailable": "Image unavailable",
+      "visualShareImagesLeftOut": "Some images can’t go in the shared copy and will show as placeholders: {{names}}",
       "visualLoading": "Loading visualization",
       "visualOpenInNewTab": "Open in new tab",
       "promptSuggestion": {
@@ -23256,8 +23295,6 @@
         "statusCanContinueAt": "You can continue at {{time}}.",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} is out of quota until {{time}}",
-        "allAccountsSpent": "All {{agent}} accounts are out",
-        "allAccountsSpentUntil": "All {{agent}} accounts are out · first back {{time}}",
         "statusAccountOutOfQuota": "{{account}} is out of quota until {{time}}.",
         "unnamedAccountOutOfQuota": "That account is out of quota until {{time}}",
         "statusUnnamedAccountOutOfQuota": "That account is out of quota until {{time}}.",
@@ -23876,7 +23913,10 @@
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
         "otherChats": "Other chats",
-        "untitledChat": "Untitled chat"
+        "untitledChat": "Untitled chat",
+        "runningSection": "Running",
+        "questionsLabel": "{{count}} open questions: {{question}}",
+        "questionsAndWorkersLabel": "{{count}} open questions: {{question}}, {{workers}}"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",
@@ -23916,18 +23956,27 @@
       "attachment": {
         "preview": "Preview attachment"
       },
-      "needsYou": {
-        "tag": "Needs you",
-        "open": "Open"
+      "botQuestions": {
+        "pager": "Question pager",
+        "previous": "Previous question",
+        "next": "Next question"
       },
       "botFold": {
         "count": "{{count}} updates",
         "memoryUpdated": "Memory updated",
         "toolAdded": "Tool added",
+        "importDone": "Import finished",
         "ran": "Ran",
         "automationCreated": "Automation created",
         "automationUpdated": "Automation updated",
         "waitOver": "Wait over"
+      },
+      "attachmentPreview": {
+        "tooLarge": "This file is too large to preview.",
+        "loadFailed": "Couldn't load this attachment.",
+        "noPreview": "This file type can't be previewed here. Save it to open it in another app.",
+        "loadingProgress": "{{loaded}} of {{total}}",
+        "loading": "Loading attachment…"
       }
     },
     "tab": {
@@ -24167,7 +24216,9 @@
           "multipleErrorsCount_one": "Could not check {{count}} repository ({{names}}). Some workspaces may be missing. Refresh to try again.",
           "multipleErrorsCount_other": "Could not check {{count}} repositories ({{names}}). Some workspaces may be missing. Refresh to try again.",
           "readyCount_one": "{{count}} workspace found.",
-          "readyCount_other": "{{count}} workspaces found."
+          "readyCount_other": "{{count}} workspaces found.",
+          "pairedServerDisconnected": "The paired Orca server is disconnected.",
+          "pairedScanStreamClosed": "Workspace cleanup scan stream closed"
         },
         "relativeTime": {
           "never": "Never",
@@ -24472,6 +24523,12 @@
         "idleStopSearchIdle": "idle",
         "idleStopSearchTimeout": "timeout",
         "idleStopSearchKeepAlive": "keep alive",
+        "idleCompactionTitle": "Compact idle Claude chats",
+        "idleCompactionCopy": "When a Claude chat over 200k tokens sits idle for most of an hour, compacts it before Claude's prompt cache expires, so your next message costs far less of your usage. Claude Code does the same in a terminal.",
+        "idleCompactionSearchCompact": "compact",
+        "idleCompactionSearchCache": "cache",
+        "idleCompactionSearchUsage": "usage",
+        "idleCompactionToggleLabel": "Toggle compacting idle Claude chats",
         "idleStopNever": "Never",
         "openedPullRequestsTitle": "Opened pull requests",
         "openedPullRequestsCopy": "Shows the pull requests each turn opened, with titles and line counts, below the reply.",
@@ -24494,7 +24551,11 @@
         "composerDetailsSearchComposer": "composer",
         "composerDetailsSearchRow": "bottom row",
         "composerDetailsSearchBranch": "branch",
-        "composerDetailsSearchFolder": "folder"
+        "composerDetailsSearchFolder": "folder",
+        "composerMarkdownTitle": "Format Markdown as you type",
+        "composerMarkdownCopy": "Shows bold, lists, headings and code blocks styled in the message box. The agent still gets exactly the Markdown you typed.",
+        "composerMarkdownSearchMarkdown": "markdown",
+        "composerMarkdownSearchRichText": "rich text"
       },
       "voice": {
         "dictationLanguage": {
@@ -26159,6 +26220,8 @@
       "transcriptTooLarge": "A {{label}} conversation is too large to load in Session History. Try resuming it in {{label}} directly.",
       "openCodeScannerUnavailable": "OpenCode history was skipped because its background scanner could not start; the app remains responsive.",
       "openCodeScanIncomplete": "OpenCode history scan did not complete: {{detail}}",
+      "orcaJournalScannerUnavailable": "Orca chat history was skipped because its scanner could not start.",
+      "orcaJournalScanIncomplete": "Orca chat history scan incomplete: {{detail}}",
       "openCodeWslReaderPreparing": "Preparing the WSL SQLite reader. Refresh Vault after setup finishes.",
       "openCodeWslReaderNotPrepared": "The WSL SQLite reader is not prepared. Refresh Vault to retry.",
       "openCodeDatabaseBusy": "{{label}} is writing to {{name}} right now, so its history was skipped. It is read again on the next refresh.",
@@ -26406,10 +26469,6 @@
     "addTypedPathCode": "Add <path/>"
   },
   "accounts": {
-    "experiment": {
-      "title": "Account order and auto-switching",
-      "description": "Reorder saved accounts and opt in to automatic switching."
-    },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
       "description": "Agents there use the distro's default Claude and Codex accounts until Orca in WSL is updated."
@@ -26702,11 +26761,7 @@
     },
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
-      "title": "Switch accounts automatically",
-      "dialogTitle": "Switch accounts automatically?",
-      "risk": "When an agent runs out of usage, Orca switches to your next saved account. Providers may restrict accounts that switch automatically.",
-      "cancel": "Cancel",
-      "confirm": "Turn on"
+      "title": "Switch accounts automatically"
     }
   },
   "fileSearch": {
@@ -26730,7 +26785,8 @@
     "moreActions": "More force delete options",
     "moreBranchActions": "More branch delete options",
     "alwaysForceDeleteBranches": "Always delete preserved branches",
-    "alwaysForceDeleteBranchesDescription": "Applies to branches kept after future workspace deletions."
+    "alwaysForceDeleteBranchesDescription": "Applies to branches kept after future workspace deletions.",
+    "preservedBranchDescription": "Git couldn't safely delete it."
   },
   "worktree": {
     "setupTrust": {
@@ -27679,6 +27735,18 @@
     },
     "messageTime": {
       "yesterday": "Yesterday {{time}}"
+    },
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "Unicode tags",
+        "zeroWidth": "zero-width characters",
+        "direction": "text direction controls",
+        "variationSelector": "stray variation selectors",
+        "control": "control characters",
+        "other": "other invisible characters"
+      },
+      "removedOne": "1 hidden character removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
+      "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see."
     }
   },
   "quitAndStopAllSessions": {
@@ -28391,7 +28459,13 @@
         "linearTeam": "{{count}} Linear teams",
         "people": "{{count}} people",
         "linearProject_one": "a Linear project",
-        "linearProject_other": "{{count}} Linear projects"
+        "linearProject_other": "{{count}} Linear projects",
+        "slackWorkspace_one": "a Slack workspace",
+        "slackWorkspace_other": "{{count}} Slack workspaces",
+        "githubAccount_one": "a GitHub account",
+        "githubAccount_other": "{{count}} GitHub accounts",
+        "linearWorkspace_one": "a Linear workspace",
+        "linearWorkspace_other": "{{count}} Linear workspaces"
       },
       "newDraft": "Set up an automation that runs when ",
       "addDraft": "Change the automation “{{name}}” so it also runs when ",
@@ -29229,7 +29303,7 @@
       "emptySubtitle": "Ask {{name}} anything. It remembers what matters across chats.",
       "nothingToReport": "Nothing to report",
       "mentionPaused": "Paused",
-      "mentionPlaceholder": "Ask anything, @ to mention bots or files, / for commands",
+      "mentionPlaceholder": "Ask anything, @ or /",
       "mentionLabel": "Mentioned bot: {{name}}",
       "mentionMissing": "This bot no longer exists; this message won't reach it",
       "mentionStateTitle": "{{name}}: {{why}}",
@@ -32611,7 +32685,9 @@
     "search": "Search activity",
     "searchPlaceholder": "Filter activity…",
     "clearSearch": "Clear search",
-    "filterByStatusActive": "Filter: {{status}}"
+    "filterByStatusActive": "Filter: {{status}}",
+    "rowCount_one": "{{count}} item",
+    "rowCount_other": "{{count}} items"
   },
   "orchestration": {
     "progressNote": {
@@ -32630,6 +32706,10 @@
       "orca": "Orca",
       "servers": "Servers",
       "skills": "Skills",
+      "wslHosts": "WSL hosts",
+      "wslUpdatesDeferred_one": "{{count}} update deferred",
+      "wslUpdatesDeferred_other": "{{count}} updates deferred",
+      "wslUpdatesDeferredTooltip": "Open WSL hosts to see why and update",
       "resumingProgress": "Resuming {{done}}/{{total}}",
       "updatesCount_one": "{{count}} update",
       "updatesCount_other": "{{count}} updates",
@@ -32660,7 +32740,14 @@
   },
   "workspaceCleanup": {
     "removal": {
+      "gitUnconfirmed": "Couldn't check with Git, so cleanup didn't finish",
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
+    }
+  },
+  "hosts": {
+    "relayedWsl": {
+      "label": "{{distro}} on {{machine}}",
+      "needsUpdate": "Update Orca on {{distro}} to open its projects here"
     }
   }
 }

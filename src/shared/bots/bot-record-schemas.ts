@@ -17,7 +17,6 @@ import {
   BotSharesSchema,
   botItemActivityMarksSchema
 } from './bot-team-shares'
-import { BOT_AGENT_SUCCESSORS, BOT_RETIRED_AGENTS, isBotRetiredAgent } from './bot-retired-agents'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** Native-chat agents a bot cannot run on yet; each waits on a live check of its preamble delivery. */
@@ -42,6 +41,7 @@ export const BOT_AGENTS = [
   'goose',
   'kilo',
   'mimo-code',
+  'gemini',
   'droid',
   'qwen-code',
   'cline',
@@ -53,15 +53,6 @@ export const BOT_AGENTS = [
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
 export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((agent) =>
   agent === 'antigravity' ? [] : agent === 'pi' ? [agent, 'antigravity' as const] : [agent]
-)
-
-/** A bot agent as old records and peers name it: a retired agent reads as its successor. */
-export const BotAgentReadSchema = lazyZodSchema(() =>
-  z
-    .enum([...BOT_AGENTS, ...BOT_RETIRED_AGENTS])
-    .transform((agent): BotAgent =>
-      isBotRetiredAgent(agent) ? BOT_AGENT_SUCCESSORS[agent] : agent
-    )
 )
 
 export const BOT_NAME_MAX_LENGTH = 64

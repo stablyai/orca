@@ -140,7 +140,9 @@ export function createQueuedRigProvider(
           handle:
             identity.agent === 'claude'
               ? claudeProviderHandle(thread, null)
-              : codexProviderHandle(thread),
+              : identity.agent === 'codex'
+                ? codexProviderHandle(thread)
+                : { transport: 'acp', agent: identity.agent, nativeId: thread },
           origin: resumes ? ('resumed' as const) : ('created' as const),
           mintedAtFence: fence,
           observedAt: NOW

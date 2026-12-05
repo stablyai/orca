@@ -268,10 +268,7 @@ it.each<Scenario>([
     expected: { permissionMode: 'auto' }
   }
 ])('$name', async (scenario) => {
-  const { db, runtime } = createWorkerReleaseFixture({
-    ...scenario.settings,
-    nativeChatProviders: { [scenario.agent]: true }
-  })
+  const { db, runtime } = createWorkerReleaseFixture()
   const record = {
     ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION })),
     provider: scenario.coordinatorAgent ?? scenario.agent,
@@ -293,6 +290,13 @@ it.each<Scenario>([
       'Test stops at chat creation.'
     )
   })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub supplies only the settings read by worker and chat seeding.
+  vi.spyOn(runtime, 'requireStore').mockReturnValue({
+    getSettings: () => ({
+      ...scenario.settings,
+      nativeChatProviders: { [scenario.agent]: true }
+    })
+  } as never)
   vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({ supported: true })
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
   vi.spyOn(runtime, 'resolveStructuredAgentSessionCreateIntent').mockImplementation(

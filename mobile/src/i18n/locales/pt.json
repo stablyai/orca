@@ -506,6 +506,10 @@
       "defaultTitle": "Visualização",
       "openFullscreen": "Abrir {{title}} em tela cheia",
       "retryHint": "Tenta carregar novamente",
+      "imageNotFound": "Imagem não encontrada",
+      "imageNotAnImage": "Não é um arquivo de imagem",
+      "imageTooLarge": "Imagem muito grande",
+      "imageUnavailable": "Imagem indisponível",
       "unavailable": "Visualização indisponível"
     },
     "notice": {
@@ -527,7 +531,11 @@
       "forkedFrom": "Ramificado de",
       "notSignedIn": "O {{agent}} não está conectado à conta.",
       "signInAccountHint": "Entra novamente nesta conta no computador que executa este chat",
-      "signedInSendAgain": "Login feito. Envie novamente."
+      "signedInSendAgain": "Login feito. Envie novamente.",
+      "compactionTokens": "{{before}} → {{after}} tokens",
+      "compactionTokensBefore": "de {{before}} tokens",
+      "compactionTokensAfter": "agora {{after}} tokens",
+      "idleCompaction": "Contexto compactado enquanto ocioso"
     },
     "ciResultLine": {
       "failingLead": "CI falhando em",
@@ -840,7 +848,8 @@
       "toggleDetails": "Alternar detalhes do turno",
       "workedFor": "Trabalhou por {{value0}}",
       "working": "Trabalhando…",
-      "workingFor": "Trabalhando há {{value0}}"
+      "workingFor": "Trabalhando há {{value0}}",
+      "compacting": "Compactando o contexto…"
     },
     "usageLimit": {
       "reached": "{{agent}} atingiu seu limite de uso.",
@@ -4192,7 +4201,6 @@
       "deleteWord": "Excluir palavra",
       "deleteLine": "Excluir até o início da linha",
       "shortcuts": "Atalhos",
-      "functionKeys": "Teclas de função",
       "add": "Adicionar"
     },
     "terminalPaneView": {
@@ -5601,7 +5609,8 @@
       "trustFailed": "Falha ao marcar o script de configuração como confiável."
     },
     "worktreeCreateRetry": {
-      "createFailed": "Falha ao criar espaço de trabalho"
+      "createFailed": "Falha ao criar espaço de trabalho",
+      "hostBusy": "Este host está ocupado. Tente novamente em instantes."
     },
     "hostedMerge": {
       "confirmGitHubMerge": "Mesclar PR #{{number}}?",
@@ -6858,7 +6867,6 @@
         "replyTo": "Responder a {{name}}…",
         "replyingTo": "Respondendo a:",
         "showLess": "Mostrar menos",
-        "fileOnComputer": "Abra {{name}} no seu computador.",
         "hideReplyingTo": "Ocultar"
       },
       "link": {
