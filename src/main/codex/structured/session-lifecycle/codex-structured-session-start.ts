@@ -2,25 +2,19 @@ import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-ser
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
 import { reopenKeptCodexState, type KeptCodexHelperLeads } from '../threads/codex-kept-reopen'
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
-import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type {
   StructuredAgentSessionProviderOpenInput,
   StructuredAgentSessionProviderOpenResult
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import { initializeCodexAppServerConnection } from '../../app-server/codex-app-server-handshake'
-import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import {
   CodexBackgroundTaskTracker,
   codexChildWorkSink
 } from '../background-work/codex-background-task-tracker'
-import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
-import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
-import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
@@ -44,30 +38,9 @@ import { readCodexConfiguredLaunchDefaults } from '../launch/codex-configured-la
 import {
   assertCodexConnectionOpen,
   codexSessionLifecycle,
-  type CodexAcquisitionRegistry,
-  type CodexAcquisitionAttempt,
-  type CodexSession,
-  type CodexStructuredLaunch,
-  type CodexStructuredSessionAdapterDeps
+  type CodexSession
 } from './codex-structured-session-state'
-import type { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
-
-type CodexOpenContext = {
-  input: StructuredAgentSessionAcquireInput
-  deps: CodexStructuredSessionAdapterDeps
-  launch: CodexStructuredLaunch
-  account: AgentSessionAccountKind | undefined
-  sessions: Map<string, CodexSession>
-  acquisitions: CodexAcquisitionRegistry
-  attempt: CodexAcquisitionAttempt
-  connection: CodexAppServerConnection
-  translator: CodexJournalTranslator | null
-  dispatchEchoes: CodexDispatchEchoes
-  subagentExecutions: CodexSubagentExecutions
-  setPrimaryThreadId: (threadId: string) => void
-  forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
-  unbindReadingControl?: () => void
-}
+import type { CodexOpenContext } from './codex-structured-open-context'
 
 /** The host owns the open promise and closes the spawned child if this rejects. */
 export async function openCodexStructuredSession(
