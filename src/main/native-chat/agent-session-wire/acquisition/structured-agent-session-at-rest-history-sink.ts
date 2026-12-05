@@ -6,7 +6,8 @@ import type { StructuredAgentSessionEventSink } from '../journal-ingress/structu
 
 export function createAtRestHistorySink(
   journal: Pick<AgentSessionJournal, 'appendSteps' | 'cursor' | 'reads' | 'readInOrder'>,
-  fence: number
+  fence: number,
+  beforeCommit?: () => Promise<boolean>
 ): StructuredAgentSessionEventSink {
   let written: Promise<{ ok: true } | { ok: false; error: unknown }> = Promise.resolve({ ok: true })
   return {
@@ -27,6 +28,9 @@ export function createAtRestHistorySink(
           return previous
         }
         try {
+          if (beforeCommit && !(await beforeCommit())) {
+            return { ok: false as const, error: new Error('at-rest-source-changed') }
+          }
           const result = await journal.appendSteps(steps, transition.beforeRun)
           transition.onResolved?.(result.outcomes, result)
           if (result.failure) {

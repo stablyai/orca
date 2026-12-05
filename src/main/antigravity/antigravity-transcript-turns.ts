@@ -1,6 +1,7 @@
 // Streams agy's transcript files into digest-backed turns with post-read stability validation.
 
 import { createReadStream } from 'node:fs'
+import { extractString } from '../../shared/text/trimmed-string'
 import { parseJsonObject } from '../ai-vault/parsing/session-json-object'
 import { legacyItemBody } from '../native-chat/agent-session-journal/history-import/journal-replacement-items'
 import { MAX_LEGACY_IMPORT_RECORD_BYTES } from '../native-chat/agent-session-journal/history-import/journal-legacy-transcript-stream'
@@ -13,10 +14,10 @@ import {
   type AntigravityTranscriptSource
 } from './antigravity-transcript-source-discovery'
 import {
+  candidateAntigravityUserDigests,
   digestAntigravityText,
   extractAntigravityMessageText,
   normalizeAntigravityText,
-  stripRecognizedOrcaWrappers,
   type AntigravityTranscriptTurn,
   type DecodedAntigravityStep
 } from './antigravity-transcript-turn-matching'
@@ -29,6 +30,20 @@ const OVERSIZED_SENTINEL = '__ORCA_OVERSIZED_LINE__'
 export type ReadAntigravityTranscriptResult =
   | { ok: true; turns: AntigravityTranscriptTurn[] }
   | { ok: false; reason: 'malformed' | 'oversized' | 'too-large' | 'file-changed' }
+
+function isDamagedConversationRecord(record: Record<string, unknown>): boolean {
+  const source = extractString(record.source)
+  const type = extractString(record.type)
+  const isChatRecord =
+    ((source === 'USER_EXPLICIT' || source === 'USER') &&
+      (type === 'USER_INPUT' || type === 'REQUEST')) ||
+    (source === 'MODEL' && type === 'PLANNER_RESPONSE')
+  if (!isChatRecord) {
+    return false
+  }
+  const step = typeof record.step_index === 'number' ? String(record.step_index) : record.step_index
+  return typeof step !== 'string' || !/^\d+$/.test(step) || typeof record.content !== 'string'
+}
 
 function finalizeTranscriptTurn(
   user: DecodedAntigravityStep | null,
@@ -48,10 +63,8 @@ function finalizeTranscriptTurn(
   )
   return {
     user,
-    userFullDigest: user ? digestAntigravityText(stripRecognizedOrcaWrappers(user.fullText)) : null,
-    userBoundedDigest: user
-      ? digestAntigravityText(stripRecognizedOrcaWrappers(user.boundedText))
-      : null,
+    userFullDigests: user ? candidateAntigravityUserDigests(user.fullText) : [],
+    userBoundedDigests: user ? candidateAntigravityUserDigests(user.boundedText) : [],
     assistants,
     hasAssistText: fullAssist.length > 0 || boundedAssist.length > 0,
     fullAssistDigest: fullAssist.length > 0 ? digestAntigravityText(fullAssist) : null,
@@ -96,7 +109,8 @@ export async function readAntigravityTranscriptTurns(input: {
         }
         const trimmed = line.endsWith('\r') ? line.slice(0, -1) : line
         if (trimmed.length > 0) {
-          if (!parseJsonObject(trimmed)) {
+          const parsedRecord = parseJsonObject(trimmed)
+          if (!parsedRecord || isDamagedConversationRecord(parsedRecord)) {
             return { ok: false, reason: 'malformed' }
           }
           const decoded = decodeAntigravityTranscriptLine(trimmed)

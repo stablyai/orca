@@ -22,6 +22,8 @@ export type AntigravityTranscriptSource = {
   files: readonly string[]
   chunkDir?: string
   isFullTranscript: boolean
+  /** True only for the highest-priority full monolithic file so cache hits cannot mask a newer preferred source. */
+  isTopPriority: boolean
   stamp: string
   cacheKey: string
 }
@@ -104,6 +106,7 @@ async function probeLogsDir(
   logs: string,
   providerSessionId: string,
   isFullTranscript: boolean,
+  isPrimaryDir: boolean,
   signal: AbortSignal
 ): Promise<FindAntigravityTranscriptResult | null> {
   const monoName = isFullTranscript ? FULL_TRANSCRIPT : COMPACT_TRANSCRIPT
@@ -113,7 +116,13 @@ async function probeLogsDir(
     if (stamp !== null) {
       return {
         kind: 'found',
-        source: { files: [filePath], isFullTranscript, stamp, cacheKey: filePath }
+        source: {
+          files: [filePath],
+          isFullTranscript,
+          isTopPriority: isFullTranscript && isPrimaryDir,
+          stamp,
+          cacheKey: filePath
+        }
       }
     }
   }
@@ -137,7 +146,14 @@ async function probeLogsDir(
   }
   return {
     kind: 'found',
-    source: { files, chunkDir, isFullTranscript, stamp, cacheKey: `${chunkDir}#${names.length}` }
+    source: {
+      files,
+      chunkDir,
+      isFullTranscript,
+      isTopPriority: false,
+      stamp,
+      cacheKey: `${chunkDir}#${names.length}`
+    }
   }
 }
 
@@ -168,14 +184,31 @@ export async function findAntigravityTranscriptSource(
   addHome(record.launchedAccount?.accountHome)
   addHome(record.accountHome)
 
-  // Prefer full transcripts (monolithic or chunked) across all candidate dirs over compact ones.
-  for (const isFullTranscript of [true, false]) {
-    for (const logs of logDirs) {
-      const result = await probeLogsDir(logs, providerSessionId, isFullTranscript, signal)
-      if (result) {
-        return result
-      }
+  // Prefer full transcripts across all candidate dirs; keep probing past an oversized full candidate
+  // before falling back, and never let a compact source override an oversized full transcript.
+  let oversizedFull: Extract<FindAntigravityTranscriptResult, { kind: 'too-large' }> | null = null
+  for (const [index, logs] of logDirs.entries()) {
+    const result = await probeLogsDir(logs, providerSessionId, true, index === 0, signal)
+    if (result?.kind === 'found') {
+      return result
+    }
+    if (result?.kind === 'too-large' && !oversizedFull) {
+      oversizedFull = result
     }
   }
-  return { kind: 'missing' }
+  if (oversizedFull) {
+    return oversizedFull
+  }
+  let oversizedCompact: Extract<FindAntigravityTranscriptResult, { kind: 'too-large' }> | null =
+    null
+  for (const logs of logDirs) {
+    const result = await probeLogsDir(logs, providerSessionId, false, false, signal)
+    if (result?.kind === 'found') {
+      return result
+    }
+    if (result?.kind === 'too-large' && !oversizedCompact) {
+      oversizedCompact = result
+    }
+  }
+  return oversizedCompact ?? { kind: 'missing' }
 }

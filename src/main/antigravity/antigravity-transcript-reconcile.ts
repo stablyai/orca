@@ -1,7 +1,6 @@
 // Reconciles an at-rest Antigravity chat journal against agy's transcript on disk when the
 // conversation was rewound or continued externally (e.g. via `agy -r`), preserving untouched turns.
 
-import { BoundedMap } from '../../shared/collections/bounded-map'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { activeProviderContext } from '../../shared/agent-session/conversation-context/agent-session-provider-context'
@@ -10,47 +9,25 @@ import { runHistoryCatchUp } from '../native-chat/agent-session-wire/acquisition
 import type { StructuredAgentSessionGoneRun } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { readAntigravityJournalView } from './antigravity-transcript-journal-view'
+import {
+  getReconcileCacheEntry,
+  matchesCleanReconcileCache,
+  readReconcileBoundaryKey,
+  reconcileCursorKey,
+  storeReconcileCooldown,
+  storeReconcileSuccess
+} from './antigravity-transcript-reconcile-cache'
 import { planAntigravityReconcileBatches } from './antigravity-transcript-reconcile-plan'
-import { antigravityTurnsMatch } from './antigravity-transcript-turn-matching'
 import {
   findAntigravityTranscriptSource,
-  revalidateAntigravitySourceStamp,
-  type AntigravityTranscriptSource
+  revalidateAntigravitySourceStamp
 } from './antigravity-transcript-source-discovery'
+import { antigravityTurnsMatch } from './antigravity-transcript-turn-matching'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 
 const RECONCILE_CONCURRENCY = new PrioritySemaphore(4)
 const TOTAL_DEADLINE_MS = 10_000
-const FAILURE_COOLDOWN_MS = 30_000
-const MAX_CACHED_STAMPS = 512
-
-type ReconcileCacheEntry = {
-  source?: AntigravityTranscriptSource
-  cacheKey: string
-  stamp: string
-  providerSessionId: string
-  cursor: string
-  boundaryKey: string
-  outcome: 'ok' | 'cooldown'
-  expiresAt?: number
-}
-
-const reconciledStamps = new BoundedMap<string, ReconcileCacheEntry>({
-  maxEntries: MAX_CACHED_STAMPS
-})
 const inFlightReconciles = new Map<string, Promise<void>>()
-
-function cursorKey(cursor: { epoch: string; sequence: number }): string {
-  return `${cursor.epoch}:${cursor.sequence}`
-}
-
-async function readBoundaryKey(journal: StructuredAgentSessionGoneRun['journal']): Promise<string> {
-  const [floor, newestTurn] = await Promise.all([
-    journal.reads.contextFloor(),
-    journal.reads.newestTurn()
-  ])
-  return `${floor?.sequence ?? 0}:${newestTurn?.turnId ?? ''}:${newestTurn?.state ?? ''}:${newestTurn?.outcome ?? ''}`
-}
 
 export async function reconcileAntigravityTranscriptHistory(
   input: StructuredAgentSessionGoneRun
@@ -111,30 +88,21 @@ async function runReconcile(
   try {
     input.assertCurrent?.()
     const now = Date.now()
-    const currentCursor = cursorKey(journal.cursor())
-    const cached = reconciledStamps.get(record.sessionId)
+    const currentCursor = reconcileCursorKey(journal.cursor())
+    const cached = getReconcileCacheEntry(record.sessionId)
 
-    // Fast path: revalidate only the cached source before running full multi-home discovery.
+    // Fast path: revalidate only when no higher-priority source could mask the cached entry.
     if (cached && cached.providerSessionId === providerSessionId) {
       if (cached.outcome === 'cooldown' && !cached.source && (cached.expiresAt ?? 0) > now) {
         return
       }
-      if (cached.source && (cached.outcome === 'cooldown' || cached.source.isFullTranscript)) {
+      if (cached.source && (cached.outcome === 'cooldown' || cached.source.isTopPriority)) {
         const revalidated = await revalidateAntigravitySourceStamp(cached.source, controller.signal)
-        if (revalidated === cached.stamp) {
-          if (cached.outcome === 'cooldown' && (cached.expiresAt ?? 0) > now) {
-            return
-          }
-          if (cached.outcome === 'ok') {
-            if (cached.cursor === currentCursor) {
-              return
-            }
-            const boundary = await readBoundaryKey(journal)
-            if (boundary === cached.boundaryKey) {
-              reconciledStamps.set(record.sessionId, { ...cached, cursor: currentCursor })
-              return
-            }
-          }
+        if (
+          revalidated === cached.stamp &&
+          (await matchesCleanReconcileCache(record.sessionId, cached, journal, currentCursor, now))
+        ) {
+          return
         }
       }
     }
@@ -148,15 +116,7 @@ async function runReconcile(
       return
     }
     if (found.kind === 'too-large') {
-      reconciledStamps.set(record.sessionId, {
-        cacheKey: found.cacheKey,
-        stamp: '',
-        providerSessionId,
-        cursor: currentCursor,
-        boundaryKey: '',
-        outcome: 'cooldown',
-        expiresAt: now + FAILURE_COOLDOWN_MS
-      })
+      storeReconcileCooldown(record.sessionId, providerSessionId, found.cacheKey, currentCursor)
       input.logger.warn('Antigravity chat did not catch up on turns made outside it', {
         scope: 'antigravity-transcript-reconcile',
         sessionId: record.sessionId,
@@ -169,21 +129,17 @@ async function runReconcile(
       cached &&
       cached.cacheKey === source.cacheKey &&
       cached.stamp === source.stamp &&
-      cached.providerSessionId === providerSessionId
+      cached.providerSessionId === providerSessionId &&
+      (await matchesCleanReconcileCache(
+        record.sessionId,
+        cached,
+        journal,
+        currentCursor,
+        now,
+        source
+      ))
     ) {
-      if (cached.outcome === 'cooldown' && (cached.expiresAt ?? 0) > now) {
-        return
-      }
-      if (cached.outcome === 'ok') {
-        if (cached.cursor === currentCursor) {
-          return
-        }
-        const boundary = await readBoundaryKey(journal)
-        if (boundary === cached.boundaryKey) {
-          reconciledStamps.set(record.sessionId, { ...cached, source, cursor: currentCursor })
-          return
-        }
-      }
+      return
     }
 
     const { handleChain } = activeProviderContext(record)
@@ -194,12 +150,16 @@ async function runReconcile(
       record.providerHandoff !== undefined
 
     let cacheOutcome: 'ok' | 'cooldown' | null = null
+    let comparedCursor: string | null = null
     const remainingMs = Math.max(1, deadline - Date.now())
     const outcome = await runHistoryCatchUp({
       agentName: 'Antigravity',
       scope: 'antigravity-transcript-reconcile',
       sessionId: record.sessionId,
-      sink: createAtRestHistorySink(journal, record.currentFence),
+      sink: createAtRestHistorySink(journal, record.currentFence, async () => {
+        const stamp = await revalidateAntigravitySourceStamp(source, controller.signal)
+        return stamp === source.stamp
+      }),
       signal: controller.signal,
       ...(input.assertCurrent ? { assertCurrent: input.assertCurrent } : {}),
       timeoutMs: remainingMs,
@@ -215,6 +175,7 @@ async function runReconcile(
       prepare: async ({ view, history, signal, check, yieldTurn, warn }) => {
         const baseline = await view()
         check()
+        comparedCursor = reconcileCursorKey(baseline.physicalCursor)
         if (baseline.hasActiveWork) {
           return null
         }
@@ -267,6 +228,10 @@ async function runReconcile(
           cacheOutcome = 'ok'
           return null
         }
+        if ((await revalidateAntigravitySourceStamp(source, signal)) !== source.stamp) {
+          warn('file-changed')
+          return null
+        }
         return planned.plans
       }
     })
@@ -276,30 +241,31 @@ async function runReconcile(
       outcome === 'checked' ||
       (outcome === 'nothing' && cacheOutcome === 'ok')
     ) {
-      const boundaryKey = await readBoundaryKey(journal).catch(() => '')
-      reconciledStamps.set(record.sessionId, {
-        source,
-        cacheKey: source.cacheKey,
-        stamp: source.stamp,
-        providerSessionId,
-        cursor: cursorKey(journal.cursor()),
-        boundaryKey,
-        outcome: 'ok'
-      })
+      const verifiedCursor =
+        outcome === 'committed'
+          ? reconcileCursorKey(journal.cursor())
+          : (comparedCursor ?? reconcileCursorKey(journal.cursor()))
+      const boundaryKey = await readReconcileBoundaryKey(journal).catch(() => '')
+      if (reconcileCursorKey(journal.cursor()) === verifiedCursor) {
+        storeReconcileSuccess(
+          record.sessionId,
+          providerSessionId,
+          source,
+          verifiedCursor,
+          boundaryKey
+        )
+      }
     } else if (
       cacheOutcome === 'cooldown' ||
       (outcome === 'skipped' && controller.signal.aborted)
     ) {
-      reconciledStamps.set(record.sessionId, {
-        source,
-        cacheKey: source.cacheKey,
-        stamp: source.stamp,
+      storeReconcileCooldown(
+        record.sessionId,
         providerSessionId,
-        cursor: cursorKey(journal.cursor()),
-        boundaryKey: '',
-        outcome: 'cooldown',
-        expiresAt: Date.now() + FAILURE_COOLDOWN_MS
-      })
+        source.cacheKey,
+        reconcileCursorKey(journal.cursor()),
+        source
+      )
     }
   } finally {
     clearTimeout(timer)

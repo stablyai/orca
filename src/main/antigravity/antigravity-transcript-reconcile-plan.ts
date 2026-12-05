@@ -85,6 +85,12 @@ export async function planAntigravityReconcileBatches(input: {
         matchedPrefix > 0
           ? journalTurns[matchedPrefix - 1]!.endPosition
           : baseline.conversationFloorPosition
+      const keptTurnItemIds = new Set<string>()
+      for (let index = 0; index < matchedPrefix; index++) {
+        for (const turnItemId of journalTurns[index]!.turnItemIds) {
+          keptTurnItemIds.add(turnItemId)
+        }
+      }
       const rewoundTurnIndexByTurnItemId = new Map<string, number>()
       const rewoundTurnStarts: {
         index: number
@@ -130,6 +136,10 @@ export async function planAntigravityReconcileBatches(input: {
                 }
                 const scopedTurnId =
                   item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined
+                // Never delete a row scoped to a kept turn even if a later revision moved its sequence.
+                if (scopedTurnId !== undefined && keptTurnItemIds.has(scopedTurnId)) {
+                  return
+                }
                 const atOrAfterRewind = compareAgentJournalItems(item, rewindStart) >= 0
                 const inRewoundTurn =
                   scopedTurnId !== undefined && rewoundTurnIndexByTurnItemId.has(scopedTurnId)
@@ -201,16 +211,12 @@ export async function planAntigravityReconcileBatches(input: {
           if (entries.length === 0) {
             continue
           }
-          if (entries.length <= HISTORY_CATCH_UP_MAX_OPERATIONS) {
-            tombstoneBatches.pushGroup(entries)
-            await tombstoneBatches.pause()
-          } else {
-            for (const entry of entries) {
-              check()
-              tombstoneBatches.revise(entry.mutation, entry.expected!)
-              await tombstoneBatches.pause()
-            }
+          if (entries.length > HISTORY_CATCH_UP_MAX_OPERATIONS) {
+            // Decline rewinding a single turn that cannot be tombstoned atomically in one commit.
+            return { kind: 'cooldown', reason: 'plan-too-large' }
           }
+          tombstoneBatches.pushGroup(entries)
+          await tombstoneBatches.pause()
         }
         if (tombstoneBatches.size > 0) {
           plans.push(
