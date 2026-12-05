@@ -49,6 +49,33 @@ export function parseConnectorLinkUrl(value: string): ConnectorLinkDeepLink | nu
 /** `orca://bot/access-request?t=<token>`, the owner's "Review in Orca" on a request for access to a bot. */
 export type BotAccessRequestDeepLink = { token: string }
 
+/**
+ * `orca://terminal/<handle>`: shows that terminal's tab, by the handle `orca terminal list` prints.
+ * Any page can open it, so it only shows an existing terminal: never creates one or types into it.
+ */
+export type TerminalDeepLink = { handle: string }
+
+// Only looked up among live terminals, never used as a path or command; bounded as terminal output links take it.
+const TERMINAL_DEEP_LINK_PATH = /^\/(term_[A-Za-z0-9_-]{1,128})\/?$/
+
+export function parseTerminalDeepLink(value: string): TerminalDeepLink | null {
+  let url: URL
+  try {
+    url = new URL(value.trim())
+  } catch {
+    return null
+  }
+  const handle =
+    url.protocol === 'orca:' && url.host === 'terminal'
+      ? url.pathname.match(TERMINAL_DEEP_LINK_PATH)?.[1]
+      : undefined
+  return handle ? { handle } : null
+}
+
+export function formatTerminalDeepLink({ handle }: TerminalDeepLink): string {
+  return `orca://terminal/${handle}`
+}
+
 /** A pulled bot link: main focused its terminal, the renderer opens its chat, or it is gone. */
 export type BotDeepLinkOutcome =
   | { kind: 'chat'; workspaceId: string; sessionId: string; itemId?: string }
@@ -59,6 +86,7 @@ export type BotDeepLinkOutcome =
   | ({ kind: 'access-request' } & BotAccessRequestDeepLink)
   | { kind: 'bot-share'; shareId: string }
   | { kind: 'bot-item'; botId: string; botItem: number }
+  | ({ kind: 'terminal' } & TerminalDeepLink)
 
 const ACCESS_REQUEST_PATH = 'access-request'
 

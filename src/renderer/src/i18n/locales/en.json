@@ -29214,7 +29214,9 @@
       "pick": "More than one computer has a bot for this link: {{hosts}}. Open it from the sidebar.",
       "updateNeeded": "Update Orca on {{hosts}} to open this bot here.",
       "itemMissing": "That item isn't on this computer.",
-      "itemNotOwner": "This work is tracked in its owner's Orca. Only the agent's owner can open it."
+      "itemNotOwner": "This work is tracked in its owner's Orca. Only the agent's owner can open it.",
+      "terminalMissing": "That terminal isn't open on this computer.",
+      "terminalUnreachable": "Orca couldn't reach that terminal."
     },
     "chatOpen": {
       "homeDidNotLoad": "Bot's Home didn't load."

@@ -85,6 +85,11 @@ export function registerMainProcessIpcHandlers(): void {
   )
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
   ipcMain.handle('ui:consumePendingBotLink', async () => {
+    // A terminal link shows a terminal, not a bot, so it opens with bots off too.
+    const terminalLink = state.deepLinks.consumeTerminalLink()
+    if (terminalLink) {
+      return { kind: 'terminal', ...terminalLink }
+    }
     // Bots off: the link only brings Orca forward.
     if (!areHostBotsEnabled(state.store?.getSettings())) {
       state.deepLinks.discardConnectorLinks()

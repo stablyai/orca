@@ -1,5 +1,6 @@
 // An agent's `[words](item:<n>)` in a chat whose home is a bot's or a group's: the words open that
 // item (botItemPanel picks the panel). In any other chat they stay plain words: no item opens there.
+// `[words](orca://terminal/<handle>)` opens that terminal in any chat, as the OS link does.
 import type { ComponentPropsWithoutRef, ElementType, KeyboardEvent } from 'react'
 import type { Components, ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
@@ -8,6 +9,7 @@ import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { openBotHome, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open'
+import { openTerminalLink } from '@/lib/terminal-link-open'
 import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
@@ -15,11 +17,14 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { botItemReferenceNumber } from '../../../../../shared/bots/bot-item-references'
+import { formatTerminalDeepLink, parseTerminalDeepLink } from '../../../../../shared/bot-deep-link'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 // Hast property sanitize must let through to the span renderer.
 const ITEM_PROPERTY = 'dataOrcaBotItem'
+// Sanitize and the URL transform drop `orca:` hrefs, so the handle rides a span instead.
+const TERMINAL_PROPERTY = 'dataOrcaTerminal'
 
 type MarkdownNode = {
   type: string
@@ -31,11 +36,14 @@ type MarkdownNode = {
 function markItemLinks(node: MarkdownNode): void {
   for (const child of node.children ?? []) {
     const number = child.type === 'link' ? botItemReferenceNumber(child.url) : null
-    if (number === null) {
+    const terminal = child.type === 'link' ? parseTerminalDeepLink(child.url ?? '') : null
+    if (number !== null) {
+      child.data = { hName: 'span', hProperties: { [ITEM_PROPERTY]: String(number) } }
+    } else if (terminal) {
+      child.data = { hName: 'span', hProperties: { [TERMINAL_PROPERTY]: terminal.handle } }
+    } else {
       markItemLinks(child)
-      continue
     }
-    child.data = { hName: 'span', hProperties: { [ITEM_PROPERTY]: String(number) } }
   }
 }
 
@@ -66,6 +74,24 @@ function openChatItem(home: { bot: BotRef; group: boolean }, number: number): vo
 
 type SpanProps = ComponentPropsWithoutRef<'span'> & ExtraProps
 
+function OrcaLink({ open, children }: { open: () => void; children: React.ReactNode }) {
+  return (
+    <a
+      role="link"
+      tabIndex={0}
+      className="cursor-pointer underline"
+      onClick={open}
+      onKeyDown={(event: KeyboardEvent) => {
+        if (event.key === 'Enter') {
+          open()
+        }
+      }}
+    >
+      {children}
+    </a>
+  )
+}
+
 /** Item links; `span` draws every other span (mentions, visuals). */
 export function createNativeChatItemLinkExtension(
   span?: Components['span']
@@ -81,37 +107,35 @@ export function createNativeChatItemLinkExtension(
     if (!home) {
       return <>{children}</>
     }
-    const open = (): void => openChatItem(home, number)
-    return (
-      <a
-        role="link"
-        tabIndex={0}
-        className="cursor-pointer underline"
-        onClick={open}
-        onKeyDown={(event: KeyboardEvent) => {
-          if (event.key === 'Enter') {
-            open()
-          }
-        }}
-      >
-        {children}
-      </a>
-    )
+    return <OrcaLink open={() => openChatItem(home, number)}>{children}</OrcaLink>
   }
   function ItemLinkSpan({
     'data-orca-bot-item': item,
+    'data-orca-terminal': terminalHandle,
     ...props
-  }: SpanProps & { 'data-orca-bot-item'?: string }): React.JSX.Element {
+  }: SpanProps & {
+    'data-orca-bot-item'?: string
+    'data-orca-terminal'?: string
+  }): React.JSX.Element {
     const number = item === undefined ? null : botItemReferenceNumber(`item:${item}`)
-    return number === null ? (
-      <Span {...props} />
-    ) : (
-      <ItemLink number={number}>{props.children}</ItemLink>
-    )
+    // Raw HTML can carry the attribute too, so only a handle the link parser takes whole opens.
+    const terminal =
+      terminalHandle !== undefined &&
+      parseTerminalDeepLink(formatTerminalDeepLink({ handle: terminalHandle }))?.handle ===
+        terminalHandle
+        ? terminalHandle
+        : null
+    if (number !== null) {
+      return <ItemLink number={number}>{props.children}</ItemLink>
+    }
+    if (terminal) {
+      return <OrcaLink open={() => void openTerminalLink(terminal)}>{props.children}</OrcaLink>
+    }
+    return <Span {...props} />
   }
   return {
     remarkPlugins: [() => markItemLinks],
-    sanitizeAttributes: { span: [ITEM_PROPERTY] },
+    sanitizeAttributes: { span: [ITEM_PROPERTY, TERMINAL_PROPERTY] },
     components: { span: ItemLinkSpan }
   }
 }
