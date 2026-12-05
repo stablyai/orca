@@ -14,8 +14,12 @@ import {
 } from '@/store/slices/ui/agent-task-group-source'
 import { structuredAgentSessionTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentTaskGroup } from '../../../../../../shared/agent-task-groups/agent-task-groups'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  UNRESOLVED_OWNER_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { agentTaskGroupWorkspaceKey } from './agent-task-group-workspace-key'
+import { taskGroupWorkspaceRoot } from './agent-task-group-chat-filing'
 
 const NO_GROUPS: readonly AgentTaskGroup[] = []
 
@@ -24,6 +28,8 @@ export type TaskGroupLaunchTarget = {
   executionHostId: ExecutionHostId | undefined
   /** The host the launch must run on, so the session starts on the copy whose groups it joins. */
   launchExecutionHostId: ExecutionHostId
+  /** The root of that copy, which a group folder must sit inside; null when there is none. */
+  workspaceRoot: string | null
   activeTabId: string | null
   groups: readonly AgentTaskGroup[]
   /** Null: the session goes under the branch, outside every group. */
@@ -43,12 +49,14 @@ export function resolveTaskGroupLaunchTarget(
   const activeHostId =
     state.activeWorktreeId === worktreeId ? state.activeWorkspaceExecutionHostId : null
   const isFolder = parseWorkspaceKey(worktreeId)?.type === 'folder'
+  // Conflicting owners leave the launch without a host, so no copy's groups are offered.
+  const launchHostResolved = launchExecutionHostId !== UNRESOLVED_OWNER_HOST_ID
   // Another host can list the same id, so the groups come from the launch's copy, keyed by that
   // row's own host as its sidebar card keys them; a row naming no host counts only when it is the
   // id's only owner.
   const worktreesByRepo = selectWorktreesByRepo(state) ?? {}
   const launchRow =
-    activeHostId || isFolder
+    activeHostId || isFolder || !launchHostResolved
       ? null
       : (findIndexedWorktreeOwnerForHost(worktreesByRepo, worktreeId, launchExecutionHostId) ??
         (findIndexedWorktreeOwner(worktreesByRepo, worktreeId)
@@ -58,11 +66,17 @@ export function resolveTaskGroupLaunchTarget(
   const workspaceKey = agentTaskGroupWorkspaceKey(worktreeId, executionHostId)
   // Read from that row itself: looking it up again by a row's missing host would take the id's
   // first row. With no copy to name, the session goes under the branch, not another copy's group.
+  const namesCopy = Boolean(activeHostId || isFolder)
   const record = launchRow
     ? agentTaskGroupsOfHostRow(state, launchRow, worktreeId, executionHostId)
-    : activeHostId || isFolder
+    : namesCopy
       ? selectWorkspaceAgentTaskGroups(state, worktreeId, executionHostId)
       : undefined
+  const workspaceRoot = launchRow
+    ? launchRow.path
+    : namesCopy
+      ? taskGroupWorkspaceRoot(state, worktreeId, executionHostId)
+      : null
   const active = selectActiveTabForWorktree(state, worktreeId)
   const activeTabId = active?.id ?? null
   const groups = record?.groups ?? NO_GROUPS
@@ -81,6 +95,7 @@ export function resolveTaskGroupLaunchTarget(
     workspaceKey,
     executionHostId,
     launchExecutionHostId,
+    workspaceRoot,
     activeTabId,
     groups,
     group: groups.find((candidate) => candidate.id === groupId) ?? null
