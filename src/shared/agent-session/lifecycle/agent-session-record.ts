@@ -152,6 +152,9 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
    *  never replaces a user's name, and a window's pre-upgrade tab rename only fills a name Orca
    *  chose. */
   conversationNameSource?: 'user'
+  /** The last title the agent itself reported for this conversation, so a relaunched host can tell
+   *  an unchanged provider snapshot from a rename without trusting the first snapshot it sees. */
+  providerConversationTitle?: string
   /** When the user's Sleep stopped this chat; the next admitted send clears it. */
   sleptAt?: number
   /** Latest turn edge for lists that must not open conversation history. */
@@ -330,6 +333,8 @@ export function isPersistedAgentSessionObservationRecord(
       (record.conversationName === undefined ||
         isAgentSessionConversationName(record.conversationName)) &&
       (record.conversationNameSource === undefined || record.conversationNameSource === 'user') &&
+      (record.providerConversationTitle === undefined ||
+        isAgentSessionConversationName(record.providerConversationTitle)) &&
       (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
       hasValidOptionalProviderSwitchFields(record) &&
       !Object.hasOwn(record, 'launchEnv') &&

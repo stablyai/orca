@@ -57,6 +57,25 @@ export function setAgentSessionRecordUserName(
   }
 }
 
+/** Provider-reported metadata, like names: normalize without contending on the writer fence. */
+export function setAgentSessionRecordProviderConversationTitle(
+  record: AgentSessionRecord,
+  title: string | null,
+  now: number
+): AgentSessionRecord {
+  const normalized = title === null ? null : normalizeAgentSessionConversationName(title)
+  if ((record.providerConversationTitle ?? null) === normalized) {
+    return record
+  }
+  const next = { ...record, updatedAt: now }
+  if (normalized === null) {
+    delete next.providerConversationTitle
+    return next
+  }
+  next.providerConversationTitle = normalized
+  return next
+}
+
 /** Only while the chat still bears `name`, so a rename the user made since stays. */
 function releaseAgentSessionRecordUserName(
   record: AgentSessionRecord,

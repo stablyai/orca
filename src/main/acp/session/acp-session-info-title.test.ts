@@ -75,6 +75,7 @@ async function openAcpChat(
   }
 
   const observedTitles: { sessionId: string; name: string }[] = []
+  const persistedTitles = new Map<string, string>()
   let host: StructuredAgentSessionHost | undefined
   const launch = async (input?: {
     identity?: { providerHandle?: { nativeId: string } | null }
@@ -99,20 +100,36 @@ async function openAcpChat(
         : null
     }
   }
-  const adapter = new AcpStructuredSessionAdapter({
-    spec,
-    resolveLaunch: launch,
-    readLaunch: () => launch(),
-    dataDirectory: tmpdir(),
-    readProcessStartTime: async () => 1,
-    stopGraceMs: 1,
-    connect: (input, connectOptions) => new FakeAcpChild(input, connectOptions, makeAgent()),
-    onTitleChanged: (sessionId, name) => observedTitles.push({ sessionId, name }),
-    onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
-    onEvent: (event) => host?.handleAdapterEvent(event)
+  const makeAdapter = () =>
+    new AcpStructuredSessionAdapter({
+      spec,
+      resolveLaunch: launch,
+      readLaunch: () => launch(),
+      dataDirectory: tmpdir(),
+      readProcessStartTime: async () => 1,
+      stopGraceMs: 1,
+      connect: (input, connectOptions) => new FakeAcpChild(input, connectOptions, makeAgent()),
+      onTitleChanged: (sessionId, name) => observedTitles.push({ sessionId, name }),
+      providerTitle: {
+        read: (sessionId) => persistedTitles.get(sessionId),
+        write: (sessionId, title) => {
+          persistedTitles.set(sessionId, title)
+        }
+      },
+      onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
+      onEvent: (event) => host?.handleAdapterEvent(event)
+    })
+  let adapter = makeAdapter()
+  // A cold relaunch means a brand-new adapter: nothing but the persisted title survives.
+  const adapterProxy = new Proxy(adapter, {
+    get: (_target, property) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the proxy forwards a property key of this very adapter instance, so the indexed access is sound.
+      const value = adapter[property as keyof AcpStructuredSessionAdapter]
+      return typeof value === 'function' ? value.bind(adapter) : value
+    }
   })
   const registry = new StructuredAgentRegistry([
-    { definition: acpStructuredAgentDefinition(spec), adapter }
+    { definition: acpStructuredAgentDefinition(spec), adapter: adapterProxy }
   ])
   const router = new StructuredAgentSessionAdapterRouter(registry, () => adapter.closeAll())
   const rig = await createQueuedMessageTestRig({
@@ -151,7 +168,19 @@ async function openAcpChat(
     })
   }
 
-  return { adapter, observedTitles, notifyTitle, sendAndAccept, getLoadCount: () => loadCount }
+  const relaunch = async () => {
+    await adapter.closeAll()
+    adapter = makeAdapter()
+  }
+
+  return {
+    adapter: () => adapter,
+    relaunch,
+    observedTitles,
+    notifyTitle,
+    sendAndAccept,
+    getLoadCount: () => loadCount
+  }
 }
 
 describe('ACP session_info_update title sync', () => {
@@ -196,7 +225,7 @@ describe('ACP session_info_update title sync', () => {
       }
     )
 
-    await adapter.closeAll()
+    await adapter().closeAll()
     await sendAndAccept('continue after reload')
     expect(getLoadCount()).toBe(1)
 
@@ -216,7 +245,7 @@ describe('ACP session_info_update title sync', () => {
       expect(observedTitles).toEqual([{ sessionId: HOST_TEST_SESSION, name: 'Original Title' }])
     })
 
-    await adapter.closeAll()
+    await adapter().closeAll()
     await sendAndAccept('continue after title-less reload')
     expect(getLoadCount()).toBe(1)
 
@@ -226,6 +255,27 @@ describe('ACP session_info_update title sync', () => {
       expect(observedTitles).toEqual([
         { sessionId: HOST_TEST_SESSION, name: 'Original Title' },
         { sessionId: HOST_TEST_SESSION, name: 'Renamed After Reload' }
+      ])
+    })
+  })
+
+  it('restores the persisted baseline on a fresh adapter: an unchanged snapshot is ignored and a genuine first rename propagates', async () => {
+    const { relaunch, observedTitles, notifyTitle, sendAndAccept } = await openAcpChat()
+
+    notifyTitle({ title: 'Original Title' })
+    await vi.waitFor(() => {
+      expect(observedTitles).toEqual([{ sessionId: HOST_TEST_SESSION, name: 'Original Title' }])
+    })
+
+    await relaunch()
+    await sendAndAccept('after cold relaunch')
+
+    notifyTitle({ title: 'Original Title' })
+    notifyTitle({ title: 'Renamed After Relaunch' })
+    await vi.waitFor(() => {
+      expect(observedTitles).toEqual([
+        { sessionId: HOST_TEST_SESSION, name: 'Original Title' },
+        { sessionId: HOST_TEST_SESSION, name: 'Renamed After Relaunch' }
       ])
     })
   })

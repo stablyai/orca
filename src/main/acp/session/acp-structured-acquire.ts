@@ -87,6 +87,7 @@ export async function acquireAcpStructuredSession(input: {
   const slot = new AcpSessionLaneSlot()
   const options = new AcpStructuredOptions(spec.dialect)
   const titleTracker = new AcpSessionTitleTracker(input.observedTitles)
+  let persistedTitle = deps.providerTitle?.read(sessionId)
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
@@ -134,8 +135,15 @@ export async function acquireAcpStructuredSession(input: {
               !session.ended &&
               !slot.reattaching &&
               !isReplay
-            // A resumed conversation whose baseline this process never saw seeds it from its
-            // first live snapshot, so a stale provider title cannot overwrite an Orca rename.
+            if (session?.resumed === true && !titleTracker.knows(providerSessionId)) {
+              const persisted = deps.providerTitle?.read(sessionId)
+              if (persisted !== undefined) {
+                titleTracker.seed(providerSessionId, persisted)
+              }
+            }
+            // A resumed conversation whose baseline neither this process nor the record knows
+            // seeds it from its first live snapshot, so a stale provider title cannot overwrite
+            // an Orca rename.
             const seedsResumedBaseline =
               live && session?.resumed === true && !titleTracker.knows(providerSessionId)
             const changedTitle = titleTracker.observe(
@@ -147,6 +155,11 @@ export async function acquireAcpStructuredSession(input: {
             )
             if (changedTitle !== null) {
               deps.onTitleChanged?.(sessionId, changedTitle)
+            }
+            const observed = titleTracker.current(providerSessionId)
+            if (observed !== undefined && observed !== persistedTitle) {
+              persistedTitle = observed
+              deps.providerTitle?.write(sessionId, observed)
             }
           }
         }
