@@ -1,5 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   useCustomEditorViewStore,
@@ -31,7 +33,8 @@ import {
 import { createCustomEditorHost } from './plugin-custom-editor-host'
 import type {
   CustomEditorBinaryDocument,
-  CustomEditorEditRefusal
+  CustomEditorEditRefusal,
+  CustomEditorHost
 } from './plugin-custom-editor-host-types'
 
 type PluginCustomEditorFrameProps = {
@@ -39,6 +42,7 @@ type PluginCustomEditorFrameProps = {
   /** The tab's file id; every save of it first flushes this frame. */
   fileId?: string
   content: string
+  reveal?: PendingEditorReveal
   readOnly: boolean
   onContentChange: (content: string) => void
   onSave: (content: string) => Promise<boolean>
@@ -47,6 +51,20 @@ type PluginCustomEditorFrameProps = {
   /** Set for a binary editor: its bytes once loaded (null before). Text props are then unused. */
   binaryDocument?: CustomEditorBinaryDocument | null
   onBytesChange?: (document: CustomEditorBinaryDocument) => void
+}
+
+function deliverReveal(host: CustomEditorHost, reveal: PendingEditorReveal | undefined): void {
+  const state = useAppStore.getState()
+  if (!reveal || state.pendingEditorReveal !== reveal || reveal.canApply?.() === false) {
+    return
+  }
+  const { line, column, matchLength } = reveal
+  if (
+    host.reveal({ line, column, ...(matchLength > 0 ? { endColumn: column + matchLength } : {}) })
+  ) {
+    state.setPendingEditorReveal(null)
+    reveal.onApplied?.()
+  }
 }
 
 function FrameMessage({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -62,6 +80,7 @@ export default function PluginCustomEditorFrame({
   editor,
   fileId,
   content,
+  reveal,
   readOnly,
   onContentChange,
   onSave,
@@ -80,6 +99,7 @@ export default function PluginCustomEditorFrame({
   // Why refs: the host is built once per frame; props change on every keystroke.
   const latestRef = useRef({
     content,
+    reveal,
     readOnly,
     onContentChange,
     onSave,
@@ -90,6 +110,7 @@ export default function PluginCustomEditorFrame({
   useLayoutEffect(() => {
     latestRef.current = {
       content,
+      reveal,
       readOnly,
       onContentChange,
       onSave,
@@ -120,6 +141,7 @@ export default function PluginCustomEditorFrame({
         readOnly: latestRef.current.readOnly
       }),
       ...(isBinary ? { getBinaryDocument: () => latestRef.current.binaryDocument ?? null } : {}),
+      onReady: () => deliverReveal(created, latestRef.current.reveal),
       onEdit: (text) => {
         setRefusal(null)
         setSaveBlocked(false)
@@ -211,7 +233,8 @@ export default function PluginCustomEditorFrame({
 
   useEffect(() => {
     host.syncDocument()
-  }, [content, readOnly, binaryDocument, host])
+    deliverReveal(host, reveal)
+  }, [content, readOnly, binaryDocument, host, reveal])
 
   useEffect(() => {
     if (fileId === undefined) {

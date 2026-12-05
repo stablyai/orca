@@ -1,4 +1,7 @@
-import type { CustomEditorKeyChord } from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
+import type {
+  CustomEditorKeyChord,
+  CustomEditorReveal
+} from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
 import type { PluginFrameEditorChannel } from '../../plugins/frames/plugin-frame-host'
 import type {
   PluginFrameMessageContext,
@@ -21,6 +24,7 @@ export type CustomEditorHostOptions = {
   /** Binary editors only: the document's bytes, or null while they load. */
   getBinaryDocument?: () => CustomEditorBinaryDocument | null
   onEdit: (text: string) => void
+  onReady?: () => void
   /** Binary editors: the frame's full replacement; the host then treats it as what the frame holds. */
   onBytesEdit?: (document: CustomEditorBinaryDocument) => void
   onEditRefused?: (reason: CustomEditorEditRefusal) => void
@@ -43,6 +47,7 @@ export type CustomEditorHost = {
   channel: PluginFrameEditorChannel
   /** Push the buffer when it changed outside the frame (reload, revert, Source edits). */
   syncDocument: () => void
+  reveal: (target: CustomEditorReveal) => boolean
   /** Waits for edits still in the frame's debounce window; false on timeout or when an edit
    *  never reached the buffer, so a save must not mark the tab clean. */
   flush: () => Promise<boolean>
