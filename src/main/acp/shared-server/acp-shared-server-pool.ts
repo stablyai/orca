@@ -43,23 +43,24 @@ export class AcpSharedServerPool {
   constructor(private readonly config: AcpSharedServerPoolConfig = {}) {
     this.kept = new AcpKeptServers({
       isClosed: () => this.closed,
-      register: (server) => this.servers.set(server.spec.key, server),
+      register: (s) => void (!this.servers.has(s.spec.key) && this.servers.set(s.spec.key, s)),
       remove: (server) => this.remove(server),
       stopServer: (server) => this.stopServer(server),
       poolConfig: this.config,
       serverHooks: this.serverHooks()
     })
-    const onQuit = () =>
-      this.kept.settleQuitAll(new Set([...this.servers.values(), ...this.guard.allGuarded()]))
-    this.retireUnsubscribers.add(onProviderRelayQuit(onQuit))
+    this.retireUnsubscribers.add(onProviderRelayQuit(() => this.kept.settleQuitAll(this.tracked())))
   }
 
   private serverHooks() {
     return {
       onFreed: (s: AcpSharedServer) => this.onServerFreed(s),
       onRetired: (s: AcpSharedServer, m: serverTypes.AcpSharedServerRetireMode) =>
-        this.onServerRetired(s, m),
-      onStopping: (s: AcpSharedServer, d: Promise<boolean>) => this.trackStopping(s, d)
+        this.kept.onServerRetired(s, m, this.guard),
+      onStopping: (s: AcpSharedServer, d: Promise<boolean>) => (
+        this.remove(s),
+        this.guard.trackStopping(s, d)
+      )
     }
   }
 
@@ -94,8 +95,19 @@ export class AcpSharedServerPool {
         )
         this.assertOpen(input)
         if (isRelayOwnershipEnabled(this.config.relayOwnership) && !this.config.spawnProcess) {
-          const kept = await this.kept.resolveForOpen(spec, input, () => this.assertOpen(input))
-          if (kept) {
+          const isCurrent = () =>
+            !this.closed && !open.retired && readLoginRevision() === spec.loginRevision
+          const kept = await this.kept.resolveForOpen(
+            spec,
+            input,
+            () => this.assertOpen(input),
+            isCurrent
+          )
+          if (kept?.kind === 'stale') {
+            needsRefresh = true
+            continue
+          }
+          if (kept?.kind === 'kept') {
             return this.attachForChat(kept.server, input, { ...kept, restored: true })
           }
         }
@@ -199,11 +211,7 @@ export class AcpSharedServerPool {
     scope: AcpSharedServerRetireScope = 'all'
   ): void {
     this.guard.recordRetire(scope)
-    for (const server of Array.from(this.servers.values())) {
-      if (predicate(server.spec)) {
-        server.drain(true)
-      }
-    }
+    this.tracked().forEach((server) => predicate(server.spec) && server.drain(true))
     for (const [key, entry] of Array.from(this.starting.entries())) {
       if (!predicate(entry.spec)) {
         continue
@@ -238,8 +246,17 @@ export class AcpSharedServerPool {
       ...[...this.starting.values()].map((entry) => entry.promise),
       ...this.retiredStarts
     ])
-    const all = new Set([...this.servers.values(), ...this.guard.allGuarded()])
-    return this.kept.closeAllServers(all, this.unprovenRelays, (s) => this.guard.clearExited(s))
+    return this.kept.closeAllServers(this.tracked(), this.unprovenRelays, (s) =>
+      this.guard.clearExited(s)
+    )
+  }
+
+  private tracked(): Set<AcpSharedServer> {
+    return new Set([
+      ...this.servers.values(),
+      ...this.guard.allGuarded(),
+      ...this.kept.allServers()
+    ])
   }
 
   private trackUnproven(owner: serverTypes.AcpUnprovenRelayOwner): void {
@@ -279,13 +296,6 @@ export class AcpSharedServerPool {
     return attachSharedServerLease(server, input, kept)
   }
 
-  private onServerRetired(
-    server: AcpSharedServer,
-    mode: serverTypes.AcpSharedServerRetireMode
-  ): void {
-    this.kept.onServerRetired(server, mode, this.guard)
-  }
-
   private onServerFreed(server: AcpSharedServer): void {
     if (server.exited) {
       this.remove(server)
@@ -302,11 +312,6 @@ export class AcpSharedServerPool {
     this.remove(server)
     this.kept.forget(server)
     void server.close().catch(() => false)
-  }
-
-  private trackStopping(server: AcpSharedServer, done: Promise<boolean>): void {
-    this.remove(server)
-    this.guard.trackStopping(server, done)
   }
 
   private remove(server: AcpSharedServer): void {

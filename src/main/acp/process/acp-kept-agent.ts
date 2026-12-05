@@ -90,10 +90,10 @@ export async function launchRelayedAcpAgent(
   processLaunch: ProviderProcessLaunch
 ): Promise<AcpRelayedProcess | null> {
   const { spec } = input.deps
-  const versionSkipped = takeAcpKeptVersionSkip(input.acquire.identity.sessionId)
   if (!acpSpecRelays(spec)) {
     return null
   }
+  const versionSkipped = takeAcpKeptVersionSkip(input.acquire.identity.sessionId)
   // Grants no daemon start holds end with this app and a tool-free run's folder goes with its launch,
   // so neither starts a kept agent; the chat's kept one is still reattached, never a second beside
   // it, and owes a fresh agent at its next send.

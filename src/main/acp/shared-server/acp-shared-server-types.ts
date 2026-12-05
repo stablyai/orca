@@ -38,6 +38,7 @@ export type AcpSharedServerRelayedLaunch = {
   floors: ReturnType<typeof acpRelayFloorsBySession>
   setDurable: (fn: (force: boolean) => Promise<boolean>) => void
   placement: AcpSharedServerRelayPlacement
+  serverKey?: string
   adoptOwner: () => void
 }
 

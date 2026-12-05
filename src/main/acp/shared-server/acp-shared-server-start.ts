@@ -1,15 +1,20 @@
 import {
+  KeptProviderRelayUnreachableError,
   providerRelayRouteInstalled,
-  setProviderRelayRunPlacement
+  setProviderRelayRunPlacement,
+  type KeptProviderRelay
 } from '../../provider-relay/app-provider-relays'
+import type { PooledRelayRun } from '../../provider-relay/provider-relay-pooled-runs'
 import {
   launchProviderRelayFrontPin,
   refuseUnrelayedFront
 } from '../../provider-relay/provider-relay-front-pins'
+import { acpKeptAgent } from '../process/acp-kept-agent-state'
 import type { AcpKeptSession } from '../process/acp-kept-session'
 import { AcpConnectionClosedError } from '../transport/acp-errors'
 import {
   buildPooledSharedServerConfig,
+  resolveSharedServerOpenSpec,
   withSharedServerTempDirectory,
   type AcpSharedServerSpec
 } from './acp-shared-server-key'
@@ -96,6 +101,7 @@ export async function startAcpSharedServer(
           ...input,
           launch: spec.launch,
           accountKey: spec.accountKey,
+          serverKey: spec.key,
           isCanceled: () => isClosed() || state.waiters <= 0 || state.retired,
           onUnproven
         })
@@ -154,4 +160,54 @@ export async function startAcpSharedServer(
     await cleanup()
     throw error
   }
+}
+
+export async function reattachKeptSharedServer(
+  target: { spec: AcpSharedServerSpec; input: AcpSharedServerOpenInput; registerInPool?: boolean },
+  relay: KeptProviderRelay,
+  run: PooledRelayRun,
+  host: {
+    isClosed: () => boolean
+    register: (server: AcpSharedServer) => void
+    poolConfig: AcpSharedServerPoolConfig
+    serverHooks: Pick<AcpSharedServerConfig, 'onFreed' | 'onRetired' | 'onStopping'>
+  }
+): Promise<AcpSharedServer> {
+  const { spec, input, registerInPool = true } = target
+  const launched = await launchRelayedSharedServerProcess({
+    ...input,
+    launch: spec.launch,
+    accountKey: spec.accountKey,
+    attach: relay,
+    placement: { kind: 'relayed', relayId: run.relayId, daemon: run.daemon },
+    isCanceled: () => host.isClosed()
+  })
+  if (launched.kind !== 'relayed') {
+    throw new KeptProviderRelayUnreachableError(input.sessionId ?? run.relayId)
+  }
+  const keptVersion = acpKeptAgent(launched.child)?.initialize?.agentInfo?.version
+  const resolvedSpec = launched.serverKey
+    ? { ...spec, key: launched.serverKey }
+    : !input.version && keptVersion && input.launch.command
+      ? await resolveSharedServerOpenSpec(
+          { ...input, version: keptVersion },
+          spec.loginRevision,
+          spec.accountKey
+        )
+      : spec
+  const server = new AcpSharedServer(resolvedSpec, {
+    ...buildPooledSharedServerConfig(host.poolConfig, input, undefined, {
+      ...host.serverHooks,
+      managed: launched.managed,
+      relayPlacement: launched.placement
+    }),
+    relay: launched
+  })
+  input.launchGate?.retain(server)
+  input.onServerSpawned?.(server)
+  launched.adoptOwner()
+  if ((registerInPool || launched.serverKey) && !server.keep?.agentExited) {
+    host.register(server)
+  }
+  return server
 }

@@ -342,8 +342,10 @@ test.describe('Antigravity warm reattach golden journey', () => {
       ])
       expect(afterRestart1!.itemIds.length).toBeGreaterThanOrEqual(2)
       expect(new Set(afterRestart1!.itemIds).size).toBe(afterRestart1!.itemIds.length)
+      expect(afterRestart1!.assistantTexts).toEqual(['part-1:r1-c1 part-2:r1-c1 part-3:r1-c1'])
       expect(afterRestart2!.itemIds.length).toBeGreaterThanOrEqual(2)
       expect(new Set(afterRestart2!.itemIds).size).toBe(afterRestart2!.itemIds.length)
+      expect(afterRestart2!.assistantTexts).toEqual(['part-1:r1-c2 part-2:r1-c2 part-3:r1-c2'])
 
       const logAfterRestart = readStubLog(logPath)
       expect(logAfterRestart.filter(isSharedChatSpawn).map((e) => e.pid)).toEqual([sharedPid])
@@ -430,8 +432,16 @@ test.describe('Antigravity warm reattach golden journey', () => {
       ])
       expect(afterUpdate1!.itemIds.length).toBeGreaterThanOrEqual(4)
       expect(new Set(afterUpdate1!.itemIds).size).toBe(afterUpdate1!.itemIds.length)
+      expect(afterUpdate1!.assistantTexts).toEqual([
+        'part-1:r1-c1 part-2:r1-c1 part-3:r1-c1',
+        'part-1:u1-c1 part-2:u1-c1 part-3:u1-c1'
+      ])
       expect(afterUpdate2!.itemIds.length).toBeGreaterThanOrEqual(4)
       expect(new Set(afterUpdate2!.itemIds).size).toBe(afterUpdate2!.itemIds.length)
+      expect(afterUpdate2!.assistantTexts).toEqual([
+        'part-1:r1-c2 part-2:r1-c2 part-3:r1-c2',
+        'part-1:u1-c2 part-2:u1-c2 part-3:u1-c2'
+      ])
 
       const finalLog = readStubLog(logPath)
       expect(finalLog.filter(isSharedChatSpawn).map((e) => e.pid)).toEqual([sharedPid])

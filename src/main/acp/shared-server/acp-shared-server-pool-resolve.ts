@@ -9,7 +9,10 @@ export { closeAdapterWithSharedServers }
 
 /** Returns the adapter's shared server pool when its spec opts in and uses the real connection. */
 export function resolveAcpSharedServerPool(
-  deps: Pick<AcpStructuredSessionAdapterDeps, 'spec' | 'connect' | 'sharedServerPool'>
+  deps: Pick<
+    AcpStructuredSessionAdapterDeps,
+    'spec' | 'connect' | 'sharedServerPool' | 'dataDirectory'
+  >
 ): AcpSharedServerPool | undefined {
   const pool =
     deps.sharedServerPool ??
@@ -21,7 +24,9 @@ export function resolveAcpSharedServerPool(
   if (pool && deps.spec.agent === 'antigravity') {
     onAcpSharedRelayChats({
       dropped: () => {},
-      holds: (chatKey, relayId) => pool.kept.holds(chatKey, relayId)
+      holds: (chatKey, relayId) => pool.kept.holds(chatKey, relayId),
+      stopKeptChat: (input) =>
+        pool.kept.stopKeptChat({ ...input, dataDirectory: deps.dataDirectory })
     })
   }
   pool?.watchRetire(deps.spec.launchAccount?.onSharedServersRetire)
