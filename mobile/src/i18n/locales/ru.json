@@ -872,7 +872,15 @@
       "workedFor": "Работал {{value0}}",
       "working": "Работает…",
       "workingFor": "Работает {{value0}}",
-      "compacting": "Сжатие контекста…"
+      "compacting": "Сжатие контекста…",
+      "rateLimitedRetryingInAttempts": "Превышен лимит запросов · повтор через {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "Превышен лимит запросов · повтор через {{duration}}",
+      "rateLimitedRetryingAttempts": "Превышен лимит запросов · повтор ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "Превышен лимит запросов · повтор",
+      "serverBusyRetryingInAttempts": "Сервер занят · повтор через {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "Сервер занят · повтор через {{duration}}",
+      "serverBusyRetryingAttempts": "Сервер занят · повтор ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "Сервер занят · повтор"
     },
     "usageLimit": {
       "reached": "{{agent}} достиг лимита использования.",
@@ -2540,7 +2548,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "Вернуться к файлам",
-      "chooseWorkspaceFile": "Выберите файл в этом рабочем пространстве.",
       "discard": "Отменить изменения",
       "discardMessage": "Несохранённые изменения будут потеряны.",
       "discardMessageSaving": "Текущее сохранение может не завершиться. Несохранённые изменения будут потеряны.",
@@ -5776,7 +5783,8 @@
       "trustFailed": "Не удалось добавить скрипт настройки в доверенные."
     },
     "worktreeCreateRetry": {
-      "createFailed": "Не удалось создать рабочее пространство"
+      "createFailed": "Не удалось создать рабочее пространство",
+      "hostBusy": "Сервер занят — повторите попытку чуть позже."
     },
     "filterSheet": {
       "issueSource": "Источник задач",

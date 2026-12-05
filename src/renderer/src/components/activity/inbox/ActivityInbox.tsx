@@ -38,6 +38,7 @@ import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-ent
 import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
 import { ActivityInboxEmpty } from './ActivityInboxEmpty'
+import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
 import {
@@ -79,10 +80,12 @@ const ROW_HEIGHT_ESTIMATE_PX = 96
  */
 export default function ActivityInbox({
   actionsTarget,
+  countTarget,
   readFilter,
   setReadFilter
 }: {
   actionsTarget?: HTMLElement | null
+  countTarget?: HTMLElement | null
   readFilter: ThreadReadFilter
   setReadFilter: (filter: ThreadReadFilter) => void
 }): React.JSX.Element {
@@ -376,6 +379,7 @@ export default function ActivityInbox({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
+      <ActivityInboxHeaderCount rows={shownEntries} target={countTarget} pending={itemsPending} />
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}

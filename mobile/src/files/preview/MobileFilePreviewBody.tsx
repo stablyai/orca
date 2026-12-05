@@ -19,8 +19,9 @@ import {
 } from '../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useCallback } from 'react'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
-import { mobileMarkdownFileLink } from '../markdown/mobile-markdown-file-link'
+import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
 import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
 
 type Props = {
@@ -47,17 +48,18 @@ export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   const router = useWorkspaceRouteHandoff()
-  const openFile = (pathText: string) => {
-    const href = linkParams && mobileMarkdownFileLink(linkParams, pathText)
-    if (href) {
-      router.push(href)
-    } else {
-      Alert.alert(
-        t('files.filePreviewScreen.openFailed', 'Unable to open file'),
-        t('files.filePreviewScreen.chooseWorkspaceFile', 'Choose a file inside this workspace.')
-      )
-    }
-  }
+  const onOpenFileFailed = useCallback(
+    (message: string) => {
+      Alert.alert(t('files.filePreviewScreen.openFailed', 'Unable to open file'), message)
+    },
+    [t]
+  )
+  const openFile = useMobileMarkdownFileLinkOpener({
+    client: options.client,
+    linkParams,
+    pushPreviewRoute: router.push,
+    onOpenFailed: onOpenFileFailed
+  })
   if (preview.status === 'loading') {
     return <MobileStateView loading title={preview.message} />
   }
