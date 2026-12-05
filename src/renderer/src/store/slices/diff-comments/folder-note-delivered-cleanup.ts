@@ -240,6 +240,10 @@ export function captureFolderDeliveredCleanup(args: {
       if (proven) {
         // A checked removal on the same floor turns only the first direct edit into add-if-absent.
         promoteFirstEdits(copy, edits, expected)
+        if (!checked.snapshot && removed.size > 0 && copy.authoritative) {
+          // An unknown re-add verdict must not reveal a base revision this cleanup removed.
+          copy.authoritative = copy.authoritative.filter((note) => !removed.has(note.id))
+        }
       }
       reconcileFloor(
         (notes) => {

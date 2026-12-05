@@ -300,6 +300,37 @@ describe('protected delivered cleanup on its own floor', () => {
     }
   )
 
+  it('keeps a removed revision out of the paired display after a snapshot-free add loses', async () => {
+    const { host, edit, cleared, answer, shown, requests, startCatalogFetch } =
+      await cleanupAwaitingReply('paired', 'no-snapshot', [delivered(), note('Y', 'untouched', 2)])
+    const promoted = edit('X', 'promoted')
+    host.peer((notes) => [...notes, peerCopy()])
+    host.nextMerges.push('no-snapshot')
+    answer()
+
+    expect(await cleared).toBe(true)
+    expect(await promoted).toBe(false)
+    expect(sentMerges(host.requests.slice(requests))[0].diffCommentsBase).toEqual([])
+    const shownAfterLoss = shown()
+    const staleEditSaved = await edit('X', 'stale replacement')
+    expect({
+      shown: shownAfterLoss,
+      saved: staleEditSaved,
+      host: host.notes(),
+      merges: sentMerges(host.requests.slice(requests)).length
+    }).toEqual({
+      shown: ['Y=untouched'],
+      saved: false,
+      host: ['Y=untouched', 'X=peer'],
+      merges: 1
+    })
+
+    await startCatalogFetch().deliver()
+    expect(shown()).toEqual(['Y=untouched', 'X=peer'])
+    expect(await edit('X', 'based on peer')).toBe(true)
+    expect(host.notes()).toEqual(['Y=untouched', 'X=based on peer'])
+  })
+
   it('reports the younger edit as not saved when the host refuses it, keeping the removal', async () => {
     const original = delivered()
     const { host, owner, clearDelivered, failOnce, edit } = setupFolderNotes('local', [original])
