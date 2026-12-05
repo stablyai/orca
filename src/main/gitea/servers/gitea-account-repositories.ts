@@ -43,7 +43,9 @@ async function readAccountRepositories(
         searchParams: { limit: PAGE_LIMIT, page },
         token: credential.token,
         timeoutMs: PAGE_TIMEOUT_MS
-      }
+      },
+      // A failed page must not end the listing as if it were the last one.
+      true
     )
     // Why: servers may cap the page size below the requested limit, so only an empty page ends the listing.
     if (!Array.isArray(batch) || batch.length === 0) {
@@ -57,7 +59,14 @@ async function readAccountRepositories(
 /** Repositories the connected accounts can clone, most recently updated first. */
 export async function listGiteaAccountRepositories(): Promise<GiteaAccountRepository[]> {
   const credentials = await accountCredentials()
-  const rows = (await Promise.all(credentials.map(readAccountRepositories))).flat()
+  const listings = await Promise.allSettled(credentials.map(readAccountRepositories))
+  // A server whose listing failed contributes nothing rather than a cut-off list; only when every
+  // server failed does the picker get the error instead of looking like an empty account.
+  const failure = listings.find((listing) => listing.status === 'rejected')
+  if (failure && listings.every((listing) => listing.status === 'rejected')) {
+    throw failure.reason
+  }
+  const rows = listings.flatMap((listing) => (listing.status === 'fulfilled' ? listing.value : []))
   const seen = new Set<string>()
   return rows
     .toSorted((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? ''))
