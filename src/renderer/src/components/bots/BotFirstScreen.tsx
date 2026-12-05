@@ -31,11 +31,7 @@ import { useStructuredAgentSessionHostExecutionPhase } from '../native-chat/sess
 import { NativeChatInstallStrip } from '../native-chat/host-access/NativeChatInstallStrip'
 import { NativeChatSignInStrip } from '../native-chat/host-access/NativeChatSignInStrip'
 import { useBotSetupInstall } from './BotSetupInstall'
-import { useAppStore } from '@/store'
-import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { useBotHostLabel } from './use-bot-host-label'
-import { botSignInWhereText } from './bot-sign-in-where'
+import { useBotSignInWhere } from './bot-sign-in-where'
 
 function RowMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Element {
   switch (state) {
@@ -158,23 +154,7 @@ function BotSetupSteps({
   const { install, signIn } = useBotSetupInstall(bot, failed && isVisible, retry)
   const setup = useNativeChatHostSetupView()
   const owed = nativeChatFirstScreenSignIn(firstScreen)
-  const hostLabel = useBotHostLabel(bot.hostId)
-  const hasWslHost = useAppStore((s) =>
-    s.runtimeEnvironments.some((environment) => environment.orcadDeployment?.kind === 'wsl')
-  )
-  const signInWhere = owed
-    ? botSignInWhereText(
-        {
-          agent,
-          hostLabel,
-          windowsWithWslHost:
-            bot.hostId === LOCAL_EXECUTION_HOST_ID &&
-            getRendererAppPlatform() === 'win32' &&
-            hasWslHost
-        },
-        t
-      )
-    : null
+  const signInWhere = useBotSignInWhere(bot.hostId, agent, owed !== null)
   const signInView =
     owed && !install && !signIn
       ? nativeChatSignInNoticeView(

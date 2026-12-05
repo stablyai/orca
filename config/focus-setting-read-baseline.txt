@@ -19,9 +19,6 @@
 1 src/renderer/src/components/automations/hosts/automation-host-client.ts
 1 src/renderer/src/components/automations/use-automations-page-controller.ts
 1 src/renderer/src/components/bots/BotSidebarOptionsMenu.tsx # Hosts reuses the projects' host list, which names the default host
-1 src/renderer/src/components/bots/ImportBotDialog.tsx # Import bot starts on the default host for new projects
-1 src/renderer/src/components/bots/bot-create-hosts.ts # New bot starts on the default host for new projects, so a WSL user's bot runs their WSL agent
-1 src/renderer/src/components/bots/use-bot-offer-host-choice.ts # New bot starts on the default host for new projects
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-page-stream.ts
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-stream-activation.ts
 2 src/renderer/src/components/cmd-j/quick-action-context.ts

@@ -3,8 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
-import { botHostTarget } from '@/lib/bot-hosts'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -13,17 +11,17 @@ import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import {
-  getSettingsFocusedExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../../../shared/execution-host/execution-host-registry'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
-import type { OrcaAccountServerStatus } from '../../../../shared/orca-account-server-sign-in'
 import { lastVerifiedRuntimeStatus } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { useBotWslSetup, type BotWslSetup } from './use-bot-wsl-setup'
 import { useBotWslWakes } from './use-bot-wsl-wakes'
+import { useBotCreateDefaultHost } from './bot-create-default-host'
+import { useServerAccounts } from './bot-create-server-accounts'
 
 export type BotCreateHostBlock = 'offline' | 'no-bots' | 'needs-server'
 
@@ -34,6 +32,8 @@ export type BotCreateHost = {
   blocked?: BotCreateHostBlock
   /** The paired server's environment; absent for this computer. */
   environmentId?: string
+  /** Its WSL distro, for a WSL host. */
+  wslDistro?: string
   /** Its OS, once known. */
   platform?: NodeJS.Platform | null
   /** The host keeps paths the Windows way; absent for this app's own, which knows its own. */
@@ -70,7 +70,10 @@ export function botCreateHosts(input: BotCreateHostsInput): BotCreateHost[] {
     const base = {
       hostId,
       label: labels.get(hostId) ?? environment.name,
-      environmentId: environment.id
+      environmentId: environment.id,
+      ...(environment.orcadDeployment?.kind === 'wsl'
+        ? { wslDistro: environment.orcadDeployment.distro }
+        : {})
     }
     const entry = input.runtimeStatusByEnvironmentId?.get(environment.id)
     const connection = runtimeHostConnectionStateForEntry(entry)
@@ -138,47 +141,6 @@ export function botCreateHostBlockedHint(
   return null
 }
 
-const NO_ACCOUNTS: ReadonlyMap<string, string | null> = new Map()
-
-/** Each paired server's Orca account by environment id, read once per open; null when signed out or it can't say. */
-function useServerAccounts(
-  environmentIds: readonly string[],
-  open: boolean
-): ReadonlyMap<string, string | null> {
-  const [accounts, setAccounts] = useState(NO_ACCOUNTS)
-  const asked = useRef(new Set<string>())
-  const generation = useRef(0)
-  const key = environmentIds.join('\n')
-  useEffect(() => {
-    if (!open) {
-      generation.current += 1
-      asked.current = new Set()
-      setAccounts(NO_ACCOUNTS)
-      return
-    }
-    const current = generation.current
-    for (const environmentId of key ? key.split('\n') : []) {
-      if (asked.current.has(environmentId)) {
-        continue
-      }
-      asked.current.add(environmentId)
-      const target = botHostTarget(toRuntimeExecutionHostId(environmentId))
-      void callRuntimeRpc<OrcaAccountServerStatus>(target, 'orcaAccount.status')
-        .then(
-          (status) => (status.state === 'signed-in' ? (status.email ?? null) : null),
-          // An older server can't say; nothing is shown rather than a guess.
-          () => null
-        )
-        .then((email) => {
-          if (generation.current === current) {
-            setAccounts((previous) => new Map(previous).set(environmentId, email))
-          }
-        })
-    }
-  }, [key, open])
-  return accounts
-}
-
 export type BotCreateHostChoice = {
   hosts: readonly BotCreateHost[]
   host: BotCreateHost
@@ -189,6 +151,8 @@ export type BotCreateHostChoice = {
   otherAccountOf: (hostId: ExecutionHostId) => string | null
   /** The list is shown: read every ready server's account, once. */
   setListing: (listing: boolean) => void
+  /** The owner's default host when it can't take a bot now, so this computer was picked instead. */
+  defaultUnavailable: BotCreateHost | null
   /** A distro picked under Add host, being set up as a host in place. */
   wslSetup: BotWslSetup
   /** That setup still runs (or failed): no bot can be made until a computer is settled. */
@@ -224,7 +188,6 @@ export function useBotCreateHost(
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const wslHostStatuses = useAppStore((s) => s.wslHostStatuses)
   const settings = useAppStore((s) => s.settings?.hostSettingOverrides)
-  const defaultHostId = useAppStore((s) => getSettingsFocusedExecutionHostId(s.settings))
   const ownEmail = useAppStore((s) =>
     s.orcaProfileAuthStatus?.state === 'connected'
       ? s.orcaProfileAuthStatus.cloud?.email
@@ -258,9 +221,10 @@ export function useBotCreateHost(
     onlyKey,
     t
   ])
-  // Null follows the starting host, so settings that load (or change) while closed still count.
+  // Null follows the starting host: `initialHostId`, else the default one (`useBotCreateDefaultHost`).
   const [picked, setHostId] = useState<ExecutionHostId | null>(null)
-  const hostId = picked ?? initialHostId ?? defaultHostId
+  const startHost = useBotCreateDefaultHost(hosts, open)
+  const hostId = picked ?? initialHostId ?? startHost.hostId
   // The pick a WSL setup started from, given back when that setup is cancelled.
   const pickedBeforeSetup = useRef<ExecutionHostId | null>(null)
   const pickAddedWslHost = useCallback(
@@ -280,8 +244,13 @@ export function useBotCreateHost(
   const accounts = useServerAccounts(asked, open)
   // A sleeping host picked (or picked already, or gone idle while open) is the owner using it: wake it,
   // once; a failed wake waits for a re-pick or a new sleep (`botWslMayAutoWake`).
+  // The default host is never woken: opening New bot doesn't start a distro.
   const sleepingPick =
-    open && host.sleeping && host.environmentId && wakes.mayAutoWake(host.environmentId)
+    open &&
+    (picked ?? initialHostId) &&
+    host.sleeping &&
+    host.environmentId &&
+    wakes.mayAutoWake(host.environmentId)
       ? host.environmentId
       : undefined
   useEffect(() => {
@@ -308,6 +277,7 @@ export function useBotCreateHost(
       setHostId(next)
     },
     otherAccount: host.blocked ? null : otherAccountOf(host.hostId),
+    defaultUnavailable: picked || initialHostId ? null : startHost.unavailable,
     otherAccountOf,
     setListing,
     wslSetup: {
