@@ -12,16 +12,26 @@ export type MarkdownLineContinuation =
   | { kind: 'clearMarker' }
   | { kind: 'insertLines'; lines: readonly string[]; caretLine: number }
 
-const FENCE_OPEN = /^\s*(`{3,})/
-const FENCE_CLOSE = /^\s*(`{3,})\s*$/
+// CommonMark: an opener is at most three spaces deep and its info string has no backticks;
+// a closer is at most three spaces deep with nothing but whitespace after the backticks.
+const FENCE_OPEN = /^ {0,3}(`{3,})[^`]*$/
+const FENCE_CLOSE = /^ {0,3}(`{3,})\s*$/
 const HEADING = /^(#{1,6}) /
 const LIST_ITEM = /^(\s*)([-*+]|\d+\.) /
 const TABLE_ROW = /^\s*\|.*\|\s*$/
-const TABLE_SEPARATOR = /^\s*\|(\s*:?-{3,}:?\s*\|)+\s*$/
-const UNESCAPED_PIPE = /(?<!\\)\|/
+const TABLE_SEPARATOR = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
 
 function tableCellCount(line: string): number {
-  return line.trim().slice(1, -1).split(UNESCAPED_PIPE).length
+  const inner = line.trim().slice(1, -1)
+  let cells = 1
+  let backslashes = 0
+  for (const char of inner) {
+    if (char === '|' && backslashes % 2 === 0) {
+      cells += 1
+    }
+    backslashes = char === '\\' ? backslashes + 1 : 0
+  }
+  return cells
 }
 
 export function classifyMarkdownLines(lines: readonly string[]): MarkdownSourceLine[] {
@@ -98,7 +108,11 @@ export function markdownLineContinuation(
       if (below?.kind === 'tableRow' && below.separator) {
         return { kind: 'none' }
       }
-      return { kind: 'insertLines', lines: [separatorRow(role.cells), ''], caretLine: 1 }
+      return {
+        kind: 'insertLines',
+        lines: [separatorRow(role.cells), bodyRow(role.cells)],
+        caretLine: 1
+      }
     }
     return { kind: 'insertLines', lines: [bodyRow(role.cells)], caretLine: 0 }
   }

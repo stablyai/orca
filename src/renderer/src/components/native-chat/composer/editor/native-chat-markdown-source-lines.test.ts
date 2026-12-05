@@ -22,11 +22,19 @@ describe('markdownLineContinuation', () => {
     expect(markdownLineContinuation(['- '], 0)).toEqual({ kind: 'clearMarker' })
   })
 
-  it('adds a separator row under a new table header', () => {
+  it('adds a separator row and an empty body row under a new table header', () => {
     expect(markdownLineContinuation(['| a | b |'], 0)).toEqual({
       kind: 'insertLines',
-      lines: ['| --- | --- |', ''],
+      lines: ['| --- | --- |', '|   |   |'],
       caretLine: 1
+    })
+  })
+
+  it('continues a table after a shorter separator with one hyphen per cell', () => {
+    expect(markdownLineContinuation(['| a | b |', '| -- | -- |'], 1)).toEqual({
+      kind: 'insertLines',
+      lines: ['|   |   |'],
+      caretLine: 0
     })
   })
 
@@ -54,8 +62,28 @@ describe('markdownLineContinuation', () => {
   it('does not count an escaped pipe as a cell delimiter', () => {
     expect(markdownLineContinuation(['| a \\| b | c |'], 0)).toEqual({
       kind: 'insertLines',
-      lines: ['| --- | --- |', ''],
+      lines: ['| --- | --- |', '|   |   |'],
       caretLine: 1
+    })
+  })
+
+  it('counts a pipe after an escaped backslash as a delimiter', () => {
+    expect(markdownLineContinuation(['| a\\\\| b | c |'], 0)).toEqual({
+      kind: 'insertLines',
+      lines: ['| --- | --- | --- |', '|   |   |   |'],
+      caretLine: 1
+    })
+  })
+
+  it('does not open a fence on an inline code span', () => {
+    expect(markdownLineContinuation(['```literal```'], 0)).toEqual({ kind: 'none' })
+  })
+
+  it('does not close a fence with a closer indented four spaces', () => {
+    expect(markdownLineContinuation(['```', '    ```', '- literal'], 0)).toEqual({
+      kind: 'insertLines',
+      lines: ['', '```'],
+      caretLine: 0
     })
   })
 
