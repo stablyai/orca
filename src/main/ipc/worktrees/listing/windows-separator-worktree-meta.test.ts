@@ -79,17 +79,42 @@ describe('worktree metadata saved under a backslash drive path', () => {
     expect(store.getWorkspaceSession().tabsByWorktree?.[forwardId]).toHaveLength(1)
   })
 
-  it('fills only the fields a listed id with saved state lacks, deleting nothing', async () => {
+  it('keeps newer work under the listed id and fills in the old entry', async () => {
     const { store: written, repo } = setup()
-    written.setWorktreeMeta(local(backslashId), { comment: 'old note' })
-    written.setWorktreeMeta(local(forwardId), { displayName: 'Current task', sortOrder: 2 })
+    written.setWorktreeMeta(local(backslashId), { comment: 'old note', lastActivityAt: 100 })
+    written.setWorktreeMeta(local(forwardId), { displayName: 'Current task', lastActivityAt: 200 })
     const store = await reload(written)
 
     const task = buildDetectedGitWorktrees(store, repo, listed).find((r) => r.id === forwardId)
     expect(task?.displayName).toBe('Current task')
     expect(store.getWorktreeMeta(forwardId)?.comment).toBe('old note')
-    expect(store.getWorktreeMeta(forwardId)?.sortOrder).toBe(2)
-    expect(store.getWorktreeMeta(backslashId)?.displayName).toBe('Old task')
+    // Moved, not deleted.
+    expect(store.getWorktreeMeta(backslashId)).toBeUndefined()
+  })
+
+  // Started on Windows, switched to WSL and kept working there: discovery's backfill under `C:/`
+  // is newer but holds no work, so the WSL entry, its tabs and its name win (#57602 review).
+  it('moves the WSL entry over a newer discovery backfill', async () => {
+    const { store: written, repo } = setup()
+    written.setWorktreeMeta(local(backslashId), {
+      displayName: 'Renamed in WSL',
+      comment: 'wsl note',
+      lastActivityAt: 100
+    })
+    written.setWorkspaceSession({
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: { [backslashId]: [terminalTab('tab-1', backslashId, null, null)] }
+    })
+    written.setWorktreeMeta(local(forwardId), { lastActivityAt: 999, projectId: 'project-1' })
+    const store = await reload(written)
+
+    const task = buildDetectedGitWorktrees(store, repo, listed).find((r) => r.id === forwardId)
+    expect(task?.displayName).toBe('Renamed in WSL')
+    const meta = store.getWorktreeMeta(forwardId)
+    expect(meta?.comment).toBe('wsl note')
+    expect(meta?.projectId).toBe('project-1')
+    expect(store.getWorktreeMeta(backslashId)).toBeUndefined()
+    expect(store.getWorkspaceSession().tabsByWorktree?.[forwardId]).toHaveLength(1)
   })
 
   it('never moves metadata to another drive or folder', async () => {

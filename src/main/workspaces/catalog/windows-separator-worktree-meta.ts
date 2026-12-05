@@ -23,8 +23,11 @@ type AdoptStore = HostQualifiedWorktreeMetaStore & {
 }
 
 const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/
-// Ownership and ordering stay with the listed entry; only descriptive fields fill in.
-const IDENTITY_FIELDS = new Set([
+// The base keeps its instance id (its lineage) and its place in the list.
+const BASE_ONLY_FIELDS = new Set(['instanceId', 'sortOrder'])
+// What desktop discovery backfills onto a listed checkout without metadata (worktree-discovery-metadata).
+const BACKFILL_FIELDS = new Set([
+  'lastActivityAt',
   'instanceId',
   'hostId',
   'projectId',
@@ -37,27 +40,41 @@ const checkedByStore = new WeakMap<AdoptStore, Set<string>>()
 
 let defaults: Readonly<Record<string, unknown>> | undefined
 
-/** Descriptive fields the kept entry has at their default while the old entry set them. */
-function fieldsKeptLacks(kept: WorktreeMeta, old: WorktreeMeta): Partial<WorktreeMeta> {
+/** Fields set away from their write default. */
+function savedFields(meta: WorktreeMeta): [string, unknown][] {
   defaults ??= mergeWorktreeMetaForWrite(undefined, {})
   const fresh = defaults
-  const keptFields: Readonly<Record<string, unknown>> = kept
+  return Object.entries(meta).filter(
+    ([field, value]) => value !== undefined && !isDeepStrictEqual(value, fresh[field])
+  )
+}
+
+/** Only what discovery writes for a checkout nobody has named, commented on or linked. */
+function isBackfillOnly(meta: WorktreeMeta): boolean {
+  return savedFields(meta).every(([field]) => BACKFILL_FIELDS.has(field))
+}
+
+/** `other`'s saved fields that `base` leaves at their default, or all of them when `otherWins`. */
+function mergePatch(
+  base: WorktreeMeta,
+  other: WorktreeMeta,
+  otherWins: boolean
+): Partial<WorktreeMeta> {
+  const baseSaved = new Set(savedFields(base).map(([field]) => field))
   return Object.fromEntries(
-    Object.entries(old).filter(
-      ([field, value]) =>
-        !IDENTITY_FIELDS.has(field) &&
-        value !== undefined &&
-        !isDeepStrictEqual(value, fresh[field]) &&
-        (keptFields[field] === undefined || isDeepStrictEqual(keptFields[field], fresh[field]))
+    savedFields(other).filter(
+      ([field]) => !BASE_ONLY_FIELDS.has(field) && (otherWins || !baseSaved.has(field))
     )
   )
 }
 
 /**
  * Re-key metadata saved under another spelling of a listed Windows drive path (`C:\…` from WSL
- * Git, or `C:/…` for a main checkout now spelled like repo.path) to the listed id. A listed id
- * holding only a scan stamp takes the whole entry; one with saved state keeps it and only fills
- * fields it lacks, so nothing is deleted without being moved. Different drives never match.
+ * Git, or `C:/…` for a main checkout now spelled like repo.path) to the listed id, moving its
+ * sessions and lineage too. When both entries hold metadata, the one with newer work is the base
+ * (a discovery backfill never counts as work) and the other's saved fields fill in. If the listed
+ * id has sessions or lineage of its own, nothing moves: it only gains fields it lacks.
+ * Different drives never match.
  */
 export function adoptWindowsSeparatorWorktreeMeta(
   store: AdoptStore,
@@ -100,14 +117,29 @@ export function adoptWindowsSeparatorWorktreeMeta(
       continue
     }
     const target = hostWorktreeTargetForRepo(listedId, repo)
-    if (store.adoptWorktreeIdentity(hostWorktreeTargetForRepo(staleId, repo), listedId)) {
+    const kept = allMeta[listedId]
+    // The moved entry is the base unless the listed one holds newer work of its own.
+    const keptWins =
+      !!kept &&
+      !isBackfillOnly(kept) &&
+      (kept.lastActivityAt ?? 0) >= (staleMeta.lastActivityAt ?? 0)
+    // Sessions and lineage move with the old entry; a collision with the listed id's own refuses.
+    if (
+      store.adoptWorktreeIdentity(hostWorktreeTargetForRepo(staleId, repo), listedId, {
+        replaceDestinationMeta: true
+      })
+    ) {
       adopted = true
+      const patch = kept ? mergePatch(staleMeta, kept, keptWins) : {}
+      if (store.setWorktreeMeta && Object.keys(patch).length > 0) {
+        store.setWorktreeMeta(target, patch)
+      }
       continue
     }
-    const kept = allMeta[listedId]
-    const missing = kept ? fieldsKeptLacks(kept, staleMeta) : {}
-    if (kept && store.setWorktreeMeta && Object.keys(missing).length > 0) {
-      store.setWorktreeMeta(target, missing)
+    // Refused: the listed id has its own sessions or lineage; fill what it lacks, delete nothing.
+    const patch = kept ? mergePatch(kept, staleMeta, false) : {}
+    if (store.setWorktreeMeta && Object.keys(patch).length > 0) {
+      store.setWorktreeMeta(target, patch)
       adopted = true
     }
   }
