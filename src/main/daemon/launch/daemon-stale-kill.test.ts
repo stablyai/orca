@@ -36,7 +36,10 @@ describe.skipIf(process.platform === 'win32')('killStaleDaemon over an empty pid
     async (record, outcome) => {
       writeFileSync(pidPath(), record, { mode: 0o600 })
 
-      await expect(killWithProbe(outcome)).resolves.toMatchObject({ liveOwnerSurvived: false })
+      await expect(killWithProbe(outcome)).resolves.toEqual({
+        killed: false,
+        liveOwnerSurvived: false
+      })
       expect(existsSync(pidPath())).toBe(false)
 
       publishDaemonPidFile(pidPath(), { pid: process.pid, startedAtMs: 1 })
