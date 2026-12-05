@@ -38,6 +38,7 @@ import { useDocumentAppearance } from './app-shell/appearance/use-document-appea
 import { useFloatingWorkspacePanel } from './components/floating-terminal/workspace/use-floating-workspace-panel'
 import { useGlobalKeybindings } from './hooks/app-commands/use-global-keybindings'
 import { useOnboardingAndFeatureTips } from './app-shell/startup/use-onboarding-and-feature-tips'
+import { RemotePairingLinkDialogHost } from './components/sidebar/host-admission/ssh/RemotePairingLinkDialogHost'
 import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-writer'
 import { useRuntimeGraphSync } from './runtime/sync-runtime-graph/use-runtime-graph-sync'
 import { useWindowVisibilityEffects } from './app-shell/chrome/use-window-visibility-effects'
@@ -139,6 +140,8 @@ function App(): React.JSX.Element {
                 />
                 <BrowserWebAuthnAccountDialog />
                 <BrowserExtensionInstallDialog />
+                {/* Own store: an orca://pair link opens this prefilled; the user still confirms. */}
+                <RemotePairingLinkDialogHost />
               </LinkRoutingPreferenceDialogProvider>
             </ConfirmationDialogProvider>
             <PlainSshTerminalPanels />
