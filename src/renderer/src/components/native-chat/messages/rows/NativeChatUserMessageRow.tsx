@@ -1,6 +1,9 @@
 import { useContext } from 'react'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
-import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
+import {
+  NativeChatSignInRow,
+  NativeChatTranscriptSignInNotice
+} from '../../host-access/NativeChatSignInRow'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
 import { Clock, Goal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -36,6 +39,11 @@ import { NativeChatConnectorNoAccessNote } from '../../NativeChatConnectorNoAcce
 import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { useNativeChatHostSetupView } from '../../host-access/native-chat-host-setup'
+import {
+  nativeChatSelectionPauseButton,
+  type NativeChatSelectionPick
+} from './native-chat-selection-pause'
 
 const USER_META_REVEAL =
   'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'
@@ -247,6 +255,12 @@ export function NativeChatUserMessageRow({
           className="max-w-[85%]"
           fallback={() => <NativeChatDeliveryLine notice={deliveryNotice} rowId={message.id} />}
         />
+      ) : deliveryNotice?.text !== undefined && deliveryNotice.selectionPick ? (
+        <NativeChatSelectionPauseLine
+          notice={deliveryNotice}
+          pick={deliveryNotice.selectionPick}
+          rowId={message.id}
+        />
       ) : deliveryNotice?.text !== undefined ? (
         <NativeChatDeliveryLine notice={deliveryNotice} rowId={message.id} />
       ) : null}
@@ -260,6 +274,30 @@ export function NativeChatUserMessageRow({
         </div>
       ) : null}
     </div>
+  )
+}
+
+/** A send paused after the agent's sign-in changed: Sign in's line, with the picker as its button. */
+function NativeChatSelectionPauseLine({
+  notice,
+  pick,
+  rowId
+}: {
+  notice: Extract<NativeChatDeliveryNotice, { text: string }>
+  pick: NativeChatSelectionPick
+  rowId: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const open = useNativeChatHostSetupView()?.openOptionPicker
+  return open ? (
+    <NativeChatSignInRow
+      view={{ signedIn: false, button: nativeChatSelectionPauseButton(pick, open, t) }}
+      sentence={notice.text}
+      surface="transcript"
+      className="max-w-[85%]"
+    />
+  ) : (
+    <NativeChatDeliveryLine notice={notice} rowId={rowId} />
   )
 }
 

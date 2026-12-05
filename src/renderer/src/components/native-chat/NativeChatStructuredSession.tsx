@@ -55,8 +55,8 @@ import { NativeChatStructuredComposerTabStrips } from '@/components/native-chat/
 import { nativeChatPaneHeader } from '@/components/native-chat/pane/actions/NativeChatPaneHeader'
 import { NativeChatWorkerAutoCloseBanner } from '@/components/native-chat/worker-lifetime/NativeChatWorkerAutoCloseBanner'
 import { structuredAgentSessionReadFailureNotice } from '@/components/native-chat/messages/notices/structured-agent-session-read-failure-notice'
-import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/use-structured-agent-session-delivery-notices'
 import { dispatchWasWithdrawn } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/use-structured-agent-session-delivery-notices'
 import { useNativeChatHostOutage } from '@/components/native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
 import { useBotForWorkspace } from '@/components/bots/bot-workspace'
@@ -87,7 +87,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     controller.commandRefusalCauses,
     props.sessionId
   )
-  const { optionPickerRequest, setOptionPickerRequest, transcriptResetCount } =
+  const { optionPickerRequest, setOptionPickerRequest, openOptionPicker, transcriptResetCount } =
     useNativeChatSessionSwapState(props.sessionId, controller.epoch, controller.contextClear.clears)
   const historyPhase = structuredChatHistoryPhase(provisionalLaunch, controller)
   const hostOutage = useNativeChatHostOutage(props.target)
@@ -217,7 +217,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     controller,
     continuation,
     deliveryNotices,
-    agentLabel,
     viewState,
     readFailure,
     composerError,
@@ -225,7 +224,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     sessionActive,
     hostSendGate,
     hostNotice: botServerDown ? null : hostNotice,
-    kickoffSignIn: bot.signInOwed
+    kickoffSignIn: bot.signInOwed,
+    openOptionPicker
   })
   const usageDock = {
     shown: !readFailure?.final,

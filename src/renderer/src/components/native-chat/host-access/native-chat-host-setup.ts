@@ -91,6 +91,8 @@ export type NativeChatHostSetup = {
   unresolvedFailureRows?: ReadonlySet<string>
   /** The composer's notice shows Sign in, so transcript rows only say what wasn't sent. */
   signInInComposer?: boolean
+  /** Opens this chat's picker on one option: a paused send's Change model or Change effort. */
+  openOptionPicker?: (id: 'model' | 'effort') => void
 }
 
 export const NativeChatHostSetupContext = createContext<NativeChatHostSetup | null>(null)

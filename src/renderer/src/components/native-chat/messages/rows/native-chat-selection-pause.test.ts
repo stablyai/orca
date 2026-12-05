@@ -1,0 +1,50 @@
+import { expect, it, vi } from 'vitest'
+import { agentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { structuredAgentSessionDeliveryNotices } from '../../session/structured/delivery/structured-agent-session-delivery-notices'
+import { queuedMessagePausedAction } from '../../queue/NativeChatQueuedMessageCard'
+import { nativeChatSelectionPauseButton } from './native-chat-selection-pause'
+
+const paused = (which: 'model' | 'effort') =>
+  agentSessionFailureFact('selectionUnavailableAfterSignInChange', {
+    selection: { which, model: 'Gemini 4 Neon', ...(which === 'effort' ? { effort: 'High' } : {}) }
+  })
+
+// A paused send's line carries which picker its button opens, from the host's fact.
+it.each(['model', 'effort'] as const)('a %s pause’s button opens that picker', (which) => {
+  const notices = structuredAgentSessionDeliveryNotices({
+    pending: [],
+    submissions: [
+      {
+        clientMessageId: 'd1',
+        fence: 1,
+        payloadFingerprint: 'd1',
+        dispatchState: 'rejected',
+        providerItemId: null,
+        ...agentSessionFailureWords(paused(which), { surface: 'rejection' }),
+        submittedAt: 1,
+        resolvedAt: 2,
+        handoverRecorded: true
+      }
+    ],
+    agentName: 'Antigravity',
+    startFailures: []
+  })
+  const notice = notices.get(agentJournalSubmissionKey('d1'))
+  const pick = notice && 'selectionPick' in notice ? notice.selectionPick : undefined
+  expect(pick).toBe(which)
+  const open = vi.fn()
+  nativeChatSelectionPauseButton(pick!, open).onClick()
+  expect(open).toHaveBeenCalledWith(which)
+})
+
+it('a paused queued card leads with what sends it; other cards keep their reason', () => {
+  const card = (fact: ReturnType<typeof agentSessionFailureFact>) => ({
+    hold: 'returned' as const,
+    returnedRejection: fact
+  })
+  expect(queuedMessagePausedAction(card(paused('model')))).toBe('Pick another model to send.')
+  expect(queuedMessagePausedAction(card(paused('effort')))).toBe('Pick another effort to send.')
+  expect(queuedMessagePausedAction(card(agentSessionFailureFact('notSignedIn')))).toBeNull()
+})

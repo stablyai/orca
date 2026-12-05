@@ -41,7 +41,10 @@ import {
   QueuedMessageRowTool,
   queuedRowToolsMask
 } from '@/components/native-chat/queue/NativeChatQueuedMessageRowTools'
-import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  readAgentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '../../../../../shared/agent-session/failures/agent-session-failure'
 import {
   NativeChatQueuedMessageComposer,
   type QueuedEditAttachTarget
@@ -52,15 +55,36 @@ import { QueuedMessageFullText } from '@/components/native-chat/queue/NativeChat
 import { QueuedMessageExpandToggle } from '@/components/native-chat/queue/NativeChatQueuedMessageExpandToggle'
 import { readerUsageLimitResetWords } from '../messages/notices/agent-session-reader-reset-words'
 
-/** The visible caption under the text; the default waiting hold needs none. */
+/** A card paused after the agent's sign-in changed leads with what sends it; its reason stays in
+ *  Retry's tooltip. Null for any other card. */
+export function queuedMessagePausedAction(
+  card: Pick<QueuedMessageCard, 'hold' | 'returnedRejection'>,
+  t: Translate = translate
+): string | null {
+  const fact = card.hold === 'returned' ? readAgentSessionFailureFact(card.returnedRejection) : null
+  if (fact?.kind !== 'selectionUnavailableAfterSignInChange') {
+    return null
+  }
+  return fact.selection?.which === 'effort'
+    ? t('components.native-chat.queuedMessages.pickEffortToSend', 'Pick another effort to send.')
+    : t('components.native-chat.queuedMessages.pickModelToSend', 'Pick another model to send.')
+}
+
+/** The visible caption under the text; the default waiting hold needs none. `reason` is why it
+ *  waits, where a paused card's caption says what sends it instead. */
 export function queuedMessageCardCaption(
   card: QueuedMessageCard,
   agentName?: string,
   statedFailures: readonly AgentSessionFailureFact[] = [],
-  t: Translate = translate
+  t: Translate = translate,
+  form: 'caption' | 'reason' = 'caption'
 ): string | null {
   switch (card.hold) {
     case 'returned': {
+      const action = form === 'caption' ? queuedMessagePausedAction(card, t) : null
+      if (action) {
+        return action
+      }
       const notice = queuedMessageReturnedNotice(
         card,
         agentName,
@@ -141,6 +165,7 @@ export function NativeChatQueuedMessageCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const caption = queuedMessageCardCaption(card, agentName, statedFailures, t)
+  const reason = queuedMessageCardCaption(card, agentName, statedFailures, t, 'reason')
   const cardText = queuedMessageCardLine(card, nativeChatImageLabelCopy(t))
   // A reply's card leads with the user's own words; its quote sits under them, muted, and opens
   // in full so the user can check what the agent will read.
@@ -369,7 +394,7 @@ export function NativeChatQueuedMessageCard({
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
                 <span className="flex items-center gap-2">
-                  <span>{retries ? caption : sendNow.hint}</span>
+                  <span>{retries ? reason : sendNow.hint}</span>
                   {showsSteerShortcut ? (
                     <ShortcutKeyCombo keys={isMac ? ['⌘', '⇧', '⏎'] : ['Ctrl', 'Shift', 'Enter']} />
                   ) : null}

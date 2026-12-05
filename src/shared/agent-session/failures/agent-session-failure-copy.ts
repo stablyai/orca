@@ -219,14 +219,11 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
   sessionBackendChanged:
     'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.',
-  selectionModelUnavailable:
-    "{{detail}} isn't available on this sign-in. Pick another model to continue.",
-  selectionModelUnavailableUntil:
-    '{{detail}} is unavailable until {{when}}. Pick another model to continue.',
-  selectionEffortUnavailable:
-    "{{option}} effort isn't available for {{detail}}. Pick another effort to continue.",
+  selectionModelUnavailable: "{{detail}} isn't available on this sign-in.",
+  selectionModelUnavailableUntil: '{{detail}} is unavailable until {{when}}.',
+  selectionEffortUnavailable: "{{option}} effort isn't available for {{detail}}.",
   signInChangedModel: 'Now on {{detail}} after the sign-in changed.',
-  signInChangedModelUnconfirmed: "Couldn't confirm the model."
+  signInChangedModelUnconfirmed: "Couldn't confirm which model this chat is on."
 } as const
 
 export type AgentSessionFailureCopyId = keyof typeof AGENT_SESSION_FAILURE_COPY

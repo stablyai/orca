@@ -51,6 +51,7 @@ export function NativeChatQueueHeader({
     count,
     defaultValue_one: '{{count}} queued'
   })
+  const narrowKeepsState = Boolean(pause && !expanded && attentionCaption)
   return (
     <div
       data-native-chat-dock-pinned
@@ -73,9 +74,20 @@ export function NativeChatQueueHeader({
           aria-controls={listId}
           onClick={onToggle}
         >
-          <span className="min-w-0 truncate">
-            {pause && !expanded ? <span>{state} · </span> : null}
-            <span className="font-medium text-foreground group-hover/queue-header:text-accent-foreground">
+          {/* A narrow dock keeps the paused state and its alert whole, and drops the count and caption. */}
+          <span className={cn('min-w-0 truncate', narrowKeepsState && '@max-[360px]:shrink-0')}>
+            {pause && !expanded ? (
+              <span>
+                {state}
+                <span className={cn(narrowKeepsState && '@max-[360px]:hidden')}> · </span>
+              </span>
+            ) : null}
+            <span
+              className={cn(
+                'font-medium text-foreground group-hover/queue-header:text-accent-foreground',
+                narrowKeepsState && '@max-[360px]:hidden'
+              )}
+            >
               {expanded ? state : hiddenCount}
             </span>
           </span>
@@ -87,7 +99,7 @@ export function NativeChatQueueHeader({
           {attentionCaption ? (
             <span className="flex min-w-0 items-center gap-1 text-destructive">
               <AlertCircle className="size-3.5 shrink-0" aria-hidden />
-              <span className="truncate">{attentionCaption}</span>
+              <span className="truncate @max-[360px]:hidden">{attentionCaption}</span>
             </span>
           ) : null}
         </button>

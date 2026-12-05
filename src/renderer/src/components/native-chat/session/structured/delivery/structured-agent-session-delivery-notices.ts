@@ -62,6 +62,9 @@ export function structuredAgentSessionDeliveryNotices(args: {
         ...(fact?.kind === 'notSignedIn' && !statedByRow
           ? { signIn: { agentName, ...(fact.account ? { account: fact.account } : {}) } }
           : {}),
+        ...(fact?.kind === 'selectionUnavailableAfterSignInChange' && !statedByRow
+          ? { selectionPick: fact.selection?.which ?? 'model' }
+          : {}),
         text: agentSessionWriteNoticeText(
           statedByRow
             ? agentSessionWriteNotDoneParts('send')
