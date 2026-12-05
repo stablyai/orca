@@ -62,6 +62,7 @@ export async function stopListedDedicatedProviderRelay(chatKey: string): Promise
   ) {
     return false
   }
+  // With no recorded run, retries can keep refusing once the pool hands back a shared row and loses its proof.
   const stopped = sharedProviderRelayDropped(listed.info.agent)
     ? listed.channel.daemonInstance === start &&
       sharedProviderRelayPartEnded(chatKey, listed.info, start, captured)
@@ -87,6 +88,7 @@ async function dedicatedRelayStopped(
   captured: ProviderRelayDeleteRun | null
 ): Promise<boolean> {
   const sameStart = (): boolean => channel.daemonInstance === start
+  // An unrecorded row on a restarted or unreachable daemon has no same-start proof a retry can use.
   const provenByGate = async (): Promise<boolean> =>
     captured !== null && (await providerRelayDeleteRunGate(chatKey, captured)) === 'gone'
   if (!sameStart()) {
