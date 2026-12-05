@@ -1755,7 +1755,8 @@ export class RelayAssignmentStore {
         classify
           ? `, home_admission.admission_state AS home_admission_state,
          home_admission.roll_isolated_at AS home_roll_isolated_at,
-         CASE WHEN EXISTS (
+         CASE WHEN home_admission.roll_isolated_at IS NULL THEN 0
+           WHEN EXISTS (
              SELECT 1 FROM relay_assignment_migrations migration
              WHERE migration.user_id = assignment.user_id
                AND migration.relay_host_id = assignment.relay_host_id
@@ -1782,14 +1783,12 @@ export class RelayAssignmentStore {
       return null
     }
     const homeAdmissionState = row['home_admission_state']
-    // A migration owns this epoch; the sticky path keeps the pin, so it is not a drain return.
-    const migrationFree =
-      classify &&
-      integer(row, 'migration_leases') === 0 &&
-      integer(row, 'home_open_migrations') === 0
     const homeCellRollIsolated =
-      migrationFree &&
+      classify &&
       isCellAdmissionState(homeAdmissionState) &&
+      // A migration owns this epoch; the sticky path keeps the pin, so it is not a drain return.
+      integer(row, 'migration_leases') === 0 &&
+      integer(row, 'home_open_migrations') === 0 &&
       rollIsolationIsCurrent(
         {
           state: homeAdmissionState,
@@ -1797,6 +1796,12 @@ export class RelayAssignmentStore {
         },
         now
       )
+    // The open-migration probe runs only when the home's feed already says draining, so an
+    // ordinary reconnect pays nothing beyond the stamped-home EXISTS above.
+    const homeCellDraining =
+      classify &&
+      !homeCellRollIsolated &&
+      (await this.mayLeaveDrainingCell(this.database, identity, row, text(row, 'cell_id'), now))
     return {
       ...identity,
       cellId: text(row, 'cell_id'),
@@ -1805,9 +1810,7 @@ export class RelayAssignmentStore {
       assignmentEpoch: integer(row, 'assignment_epoch'),
       leaseExpiresAt: integer(row, 'lease_expires_at'),
       ...(homeCellRollIsolated ? { homeCellRollIsolated: true } : {}),
-      ...(migrationFree && !homeCellRollIsolated && this.cellDraining?.(text(row, 'cell_id'), now)
-        ? { homeCellDraining: true }
-        : {})
+      ...(homeCellDraining ? { homeCellDraining: true } : {})
     }
   }
 
