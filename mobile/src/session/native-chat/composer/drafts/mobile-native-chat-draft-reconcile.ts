@@ -25,8 +25,8 @@ export type UnconfirmedSend = {
 
 export type PendingImagePreviewEcho = Pick<
   NativeChatPendingSend,
-  'id' | 'text' | 'sentAt' | 'afterMessageId' | 'matchingOccurrence'
-> & { images?: string[]; imagePreviewOccurrence?: number }
+  'id' | 'text' | 'sentAt' | 'afterMessageId' | 'matchingOccurrence' | 'claimedGluedRowIds'
+> & { images?: string[] }
 
 export type SentImagePreview = {
   messageId: string
@@ -140,6 +140,7 @@ export function findLandedImagePreviewEchoes(
   let foldTargets: Map<string, string> | undefined
   const readFoldTargets = () => (foldTargets ??= imageSourceFoldTargets(messages))
   const claimedMessageIds = new Set<string>()
+  const claimedGluedRowIds = new Set(entries.flatMap((entry) => entry.claimedGluedRowIds ?? []))
   const landed: LandedImagePreviewEcho[] = []
 
   for (const entry of entries) {
@@ -148,7 +149,7 @@ export function findLandedImagePreviewEchoes(
     }
     const targetText = normalizeNativeChatUserText(entry.text)
     const candidates = normalized.filter((message) => {
-      if (message.role !== 'user') {
+      if (message.role !== 'user' || claimedGluedRowIds.has(message.id)) {
         return false
       }
       if (targetText) {
@@ -166,10 +167,9 @@ export function findLandedImagePreviewEchoes(
     })
     const tailIndex = foldedBoundaryIndex(readFoldTargets, messageIndexById, entry.afterMessageId)
     // Same boundary-relative occurrence as the shared pending rule, so older identical rows cannot bind.
-    const occurrence = entry.imagePreviewOccurrence ?? nativeChatPendingOccurrence(entry, 0)
     const candidate = candidates.filter(
       (message) => tailIndex === undefined || (messageIndexById.get(message.id) ?? -1) > tailIndex
-    )[occurrence - 1]
+    )[nativeChatPendingOccurrence(entry, 0) - 1]
     if (!candidate || claimedMessageIds.has(candidate.id)) {
       continue
     }

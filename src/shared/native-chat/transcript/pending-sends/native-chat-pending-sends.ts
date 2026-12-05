@@ -95,18 +95,28 @@ export function prunePendingSends<T extends NativeChatPendingSend>(
   if (kept.length === pending.length) {
     return pending
   }
-  const carryImages = claimedImageRows.size !== carriedImageCount ? [...claimedImageRows] : null
-  const carryExact = claimedExactRows.size !== carriedExactCount ? [...claimedExactRows] : null
-  const carryGlued = claimedGluedRows.size !== carriedGluedCount ? [...claimedGluedRows] : null
+  const carryImages = claimedImageRows.size > 0 ? [...claimedImageRows] : null
+  const carryExact = claimedExactRows.size > 0 ? [...claimedExactRows] : null
+  const carryGlued = claimedGluedRows.size > 0 ? [...claimedGluedRows] : null
   return kept.map((state) => {
     const entry = pending[state.index]!
     const nextOccurrence =
       state.gluedReduced > 0 && entry.matchingOccurrence !== undefined
         ? Math.max(1, entry.matchingOccurrence - state.gluedReduced)
         : undefined
-    const withImageClaims = carryImages !== null && Boolean(entry.imagePaths?.length)
-    const withExactClaims = carryExact !== null
-    const withGluedClaims = carryGlued !== null
+    const withImageClaims =
+      carryImages !== null &&
+      Boolean(entry.imagePaths?.length) &&
+      (claimedImageRows.size !== carriedImageCount ||
+        (entry.claimedImageRowIds?.length ?? 0) < carryImages.length)
+    const withExactClaims =
+      carryExact !== null &&
+      (claimedExactRows.size !== carriedExactCount ||
+        (entry.claimedUserRowIds?.length ?? 0) < carryExact.length)
+    const withGluedClaims =
+      carryGlued !== null &&
+      (claimedGluedRows.size !== carriedGluedCount ||
+        (entry.claimedGluedRowIds?.length ?? 0) < carryGlued.length)
     if (!withImageClaims && !withExactClaims && !withGluedClaims && nextOccurrence === undefined) {
       return entry
     }

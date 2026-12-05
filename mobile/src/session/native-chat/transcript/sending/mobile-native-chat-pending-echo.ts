@@ -14,8 +14,6 @@ import {
 export type MobileNativeChatPendingMessage = NativeChatPendingSend & {
   // Phone-local preview URIs; these echoes retire only once their preview binds to a transcript row.
   images?: string[]
-  // Keep original occurrence for image-preview binding when glued text pruning adjusts matchingOccurrence.
-  imagePreviewOccurrence?: number
 }
 
 export type MobileNativeChatSendOrigin = {
@@ -108,21 +106,14 @@ export function retireLandedMobileNativeChatPending(
       if (!kept || nativeChatPendingContentKey(kept) === 'empty') {
         return []
       }
-      const { images: _bound, imagePreviewOccurrence: _previewOccurrence, ...caption } = kept
+      const { images: _bound, ...caption } = kept
       return [caption]
     }
     if (kept) {
-      const nextItem =
-        kept.images?.length &&
-        kept.matchingOccurrence !== item.matchingOccurrence &&
-        kept.imagePreviewOccurrence === undefined &&
-        item.matchingOccurrence !== undefined
-          ? { ...kept, imagePreviewOccurrence: item.matchingOccurrence }
-          : kept
-      if (nextItem !== item) {
+      if (kept !== item) {
         changed = true
       }
-      return [nextItem]
+      return [kept]
     }
     if (item.images?.length) {
       return [item]
