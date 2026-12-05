@@ -1,4 +1,6 @@
 import { toast } from 'sonner'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { floatingWorkspaceTabCreationCommands } from '../../floating-terminal/workspace/floating-workspace-tab-creation'
 import { useAppStore } from '../../../store/index'
 import { focusTerminalTabSurface } from '../../terminal-pane/input/focus/focus-terminal-tab-surface'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -43,26 +45,35 @@ export function useTabGroupCreationCommands({
     (state) => state.openNewTerminalTabInActiveWorkspace
   )
 
+  const floating = isFloatingWorkspaceId(worktreeId)
+    ? floatingWorkspaceTabCreationCommands(useAppStore.getState, groupId)
+    : null
+
   return {
+    openFileTab: floating?.openFileTab,
     newBrowserTab: () => {
+      if (floating) {
+        return floating.newBrowserTab()
+      }
       void openNewBrowserTabInActiveWorkspace(groupId).catch((error) => {
         toast.error(error instanceof Error ? error.message : String(error))
       })
     },
-    newSimulatorTab: worktreeState.mobileEmulatorEnabled
-      ? () => {
-          if (getSimulatorTabForWorktree(worktreeId)) {
-            void ensureSimulatorTab(worktreeId, { surfacePane: true })
-            return
+    newSimulatorTab:
+      !floating && worktreeState.mobileEmulatorEnabled
+        ? () => {
+            if (getSimulatorTabForWorktree(worktreeId)) {
+              void ensureSimulatorTab(worktreeId, { surfacePane: true })
+              return
+            }
+            void openMobileEmulatorTab(worktreeId, {
+              placement: 'rightSplit',
+              targetGroupId: groupId
+            }).catch((error) => {
+              toast.error(error instanceof Error ? error.message : String(error))
+            })
           }
-          void openMobileEmulatorTab(worktreeId, {
-            placement: 'rightSplit',
-            targetGroupId: groupId
-          }).catch((error) => {
-            toast.error(error instanceof Error ? error.message : String(error))
-          })
-        }
-      : undefined,
+        : undefined,
     openEntry: async (args: TabCreateEntryArgs) => {
       await openTabBarEntry(args)
     },
@@ -72,6 +83,14 @@ export function useTabGroupCreationCommands({
         const tabs = state.browserTabsByWorktree[worktreeId] ?? []
         const source = tabs.find((t) => t.id === browserTabId)
         if (!source) {
+          return
+        }
+        if (floating) {
+          createBrowserTab(worktreeId, source.url, {
+            ...buildDuplicatedBrowserTabOptions(source),
+            afterTabId: sourceUnifiedTabId,
+            browserRuntimeEnvironmentId: null
+          })
           return
         }
         const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
@@ -115,12 +134,18 @@ export function useTabGroupCreationCommands({
     },
     // Why: target the owning group explicitly; the "+" menu can fire from an unfocused panel without updating global group focus.
     newFileTab: async () => {
-      await openNewMarkdownInActiveWorkspace(groupId)
+      await (floating?.newFileTab() ?? openNewMarkdownInActiveWorkspace(groupId))
     },
     newTerminalTab: () => {
+      if (floating) {
+        return floating.newTerminalWithShell()
+      }
       void openNewTerminalTabInActiveWorkspace(groupId)
     },
     newTerminalWithShell: (shellOverride: string) => {
+      if (floating) {
+        return floating.newTerminalWithShell(shellOverride)
+      }
       void (async () => {
         const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(
           useAppStore.getState(),
