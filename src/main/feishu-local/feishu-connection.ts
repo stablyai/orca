@@ -6,6 +6,7 @@ import { drainFeishuOutbox } from './feishu-outbox'
 import type { FeishuInboundMessage, FeishuMessage } from './feishu-message'
 import { feishuCliTransport } from './feishu-cli-transport'
 import { feishuProblem } from './feishu-cli-status'
+import { feishuSdkProblem } from './feishu-sdk-status'
 import { FeishuUploadPermissionError } from './feishu-transport'
 import { openFeishuSdk } from './feishu-sdk'
 import type { FeishuTransport } from './feishu-transport'
@@ -124,7 +125,9 @@ export class FeishuConnection {
       },
       retrying: () => this.setPhase('retrying'),
       failure: (error) =>
-        this.setPhase(this.binding.profile !== null ? feishuProblem(error) : 'retrying'),
+        this.setPhase(
+          this.binding.profile !== null ? feishuProblem(error) : feishuSdkProblem(error)
+        ),
       message: (api, message) => this.receive(api, message)
     })
   }
