@@ -38,7 +38,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       '--purpose becomes the first line of its SOUL.md, written before its first turn; it starts by reading and reporting only. --template takes a built-in template id (pr-review, release, support…; a wrong id lists them all) and fills --name, --purpose, --watches, --does and --reports when you leave them out.',
       "--worktree takes id:<id> or name:<workspace name>, as `orca worktree ps` shows them; the new bot's first turn takes each over. Repeat it for several.",
       '--agent: the agent the new bot runs on (claude, codex…; a wrong id lists them all). Your owner sees it on the card and can change it. Default: the agent you run on.',
-      '--model and --effort set the model and reasoning effort its chats start on; --effort needs --model. Your owner can change them later with `orca bot edit`.'
+      '--model and --effort set the model and reasoning effort its chats start on; --model needs --agent, and --effort needs --model. If your owner picks another agent on the card, the bot starts on that agent’s defaults. Your owner can change them later with `orca bot edit`.'
     ]
   },
   {
