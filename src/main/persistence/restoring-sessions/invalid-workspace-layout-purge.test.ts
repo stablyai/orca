@@ -181,6 +181,58 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     return store
   }
 
+  function getForgetRemovedHandler(store: Store) {
+    const ipcHandlers = new Map<string, Parameters<IpcHandleRegistrar['handle']>[1]>()
+    registerHostCatalogHandlers(
+      { store },
+      {
+        handle: (channel, handler) => {
+          ipcHandlers.set(channel, handler)
+        }
+      }
+    )
+
+    return ipcHandlers.get('worktrees:forgetRemovedForExecutionHost')!
+  }
+
+  it('forgets only the removed paired layout when its metadata is already gone', () => {
+    const state = getDefaultPersistedState('/tmp/orca-paired-layout')
+    state.repos = [
+      {
+        id: 'repo',
+        path: '/repo',
+        displayName: 'Repo',
+        badgeColor: '#000000',
+        addedAt: 1,
+        executionHostId: 'runtime:one'
+      }
+    ]
+    const removed = 'repo::/wt/removed'
+    const kept = 'repo::/wt/kept'
+    const layout = (worktree: string) => ({
+      worktree,
+      publicationEpoch: 'epoch',
+      snapshotVersion: 1,
+      activeGroupId: null,
+      activeTabId: null,
+      activeTabType: null,
+      tabs: []
+    })
+    state.remoteLayoutSnapshots = {
+      one: { workspaces: { [removed]: layout(removed), [kept]: layout(kept) } },
+      two: { workspaces: { [removed]: layout(removed) } }
+    }
+    const store = createInMemoryStore(state)
+    Reflect.apply(getForgetRemovedHandler(store), undefined, [
+      undefined,
+      { repoId: 'repo', executionHostId: 'runtime:one', worktreeIds: [removed] }
+    ])
+    expect(store.parts.remoteLayoutSnapshots.getRemoteLayoutSnapshots()).toEqual({
+      one: { workspaces: { [kept]: layout(kept) } },
+      two: { workspaces: { [removed]: layout(removed) } }
+    })
+  })
+
   it('removeWorktreeMetaBatch preserves sibling fencing rules and other-host identity rows', () => {
     const sshHost: ExecutionHostId = 'ssh:box-1'
     const state = getDefaultPersistedState('/tmp/orca-meta-batch')
@@ -441,16 +493,6 @@ describe('batched session owner & worktree metadata removal invariants', () => {
       ])
     )
 
-    const ipcHandlers = new Map<string, Parameters<IpcHandleRegistrar['handle']>[1]>()
-    registerHostCatalogHandlers(
-      { store },
-      {
-        handle: (channel, handler) => {
-          ipcHandlers.set(channel, handler)
-        }
-      }
-    )
-
     const gone: {
       hostId: ExecutionHostId
       workspaceKey: string
@@ -471,10 +513,9 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     const runtimeStub = { releaseRemovedWorktreeHostSessions: () => {} }
     try {
       // 1. Scan-based remote cleanup must NOT release window ownership or close the window.
-      const forgetRemoved = ipcHandlers.get('worktrees:forgetRemovedForExecutionHost')
-      expect(forgetRemoved).toBeDefined()
+      const forgetRemoved = getForgetRemovedHandler(store)
       expect(
-        Reflect.apply(forgetRemoved!, undefined, [
+        Reflect.apply(forgetRemoved, undefined, [
           undefined,
           {
             repoId: 'repo-scan',

@@ -123,12 +123,24 @@ export function registerHostCatalogHandlers(
       const forgottenWorktreeIds: string[] = []
       const targetsToRemove: HostWorktreeTarget[] = []
       for (const worktreeId of worktreeIds) {
-        const meta = typeof worktreeId === 'string' ? allMeta[worktreeId] : undefined
-        if (!meta || getRepoIdFromWorktreeId(worktreeId) !== repo.id) {
+        if (typeof worktreeId !== 'string' || getRepoIdFromWorktreeId(worktreeId) !== repo.id) {
           continue
         }
         // Legacy unhosted rows belong to the sole owner; foreign rows require their own host's scan.
-        if (meta.hostId && meta.hostId !== requestedExecutionHostId) {
+        const meta = allMeta[worktreeId]
+        if (meta?.hostId && meta.hostId !== requestedExecutionHostId) {
+          continue
+        }
+        // A paired layout can outlive its metadata row.
+        if (parsedHost.kind === 'runtime') {
+          store.parts.remoteLayoutSnapshots.setRemoteLayoutSnapshotWorkspace(
+            parsedHost.environmentId,
+            worktreeId,
+            null,
+            'now'
+          )
+        }
+        if (!meta) {
           continue
         }
         targetsToRemove.push(
