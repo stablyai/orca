@@ -6,13 +6,13 @@ import type { OrchestrationDb } from '../db/orchestration-db'
 import type { DispatchContextRow } from '../db/orchestration-records'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../db/row-column-lists'
 import {
-  readPresentationDispatchCandidates,
-  isRecentPresentationDispatch
-} from '../db/dispatch-context/dispatch-presentation'
+  isRecentPresentationDispatch,
+  type PresentationDispatchCandidate
+} from '../db/dispatch-context/presentation-completion-source'
 import { paneKeyMatchSuffix } from '../db/pane-key-match'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
-type Candidate = DispatchContextRow & { presentation_order: number }
+type Candidate = PresentationDispatchCandidate
 const active = (row: DispatchContextRow) => row.status === 'pending' || row.status === 'dispatched'
 const paneAddress = (key: string) => `pane:${parsePaneKey(key) ? paneKeyMatchSuffix(key) : key}`
 type Read = <T>(owner: string, key: string, dependencies: readonly string[], read: () => T) => T
@@ -28,30 +28,42 @@ export class PresentationDispatchIndex {
     private readonly read: Read,
     private readonly release: (id: string) => void
   ) {}
-  refresh(now: number, dirty: readonly string[], cold: boolean): void {
-    if (cold) {
-      for (const row of readPresentationDispatchCandidates(this.db, now)) {
-        if (active(row) || isRecentPresentationDispatch(row, now)) {
-          this.put(row)
+  seed(rows: readonly Candidate[], now: number): void {
+    for (const row of rows) {
+      if (active(row) || isRecentPresentationDispatch(row, now)) {
+        if (this.candidates.has(row.id)) {
+          this.remove(row.id)
         }
+        this.put(row)
       }
-    } else {
-      for (const key of dirty) {
-        if (!key.startsWith('candidate:')) {
-          continue
-        }
-        const id = key.slice(10)
-        this.remove(id)
-        const raw = this.db.db
-          .prepare(
-            `SELECT rowid AS presentation_order, ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE id = ?`
-          )
-          .get(id)
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: complete schema-owned dispatch projection plus SQLite rowid.
-        const row = raw as Candidate | undefined
-        if (row && (active(row) || isRecentPresentationDispatch(row, now))) {
-          this.put(row)
-        }
+    }
+  }
+
+  replaceActive(rows: readonly Candidate[], now: number): void {
+    for (const row of this.candidates.values()) {
+      if (active(row)) {
+        this.remove(row.id)
+      }
+    }
+    this.seed(rows, now)
+  }
+
+  refresh(now: number, dirty: Iterable<string>): void {
+    for (const key of dirty) {
+      if (!key.startsWith('candidate:')) {
+        continue
+      }
+      const id = key.slice(10)
+      this.remove(id)
+      const raw = this.db.db
+        .prepare(
+          `SELECT rowid AS presentation_order, ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE id = ?`
+        )
+        .get(id)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: complete dispatch projection plus SQLite rowid.
+      const row = raw as Candidate | undefined
+      if (row && (active(row) || isRecentPresentationDispatch(row, now))) {
+        this.put(row)
       }
     }
     for (const id of this.expiry.expired(now)) {
@@ -148,6 +160,20 @@ export class PresentationDispatchIndex {
     return id === undefined ? undefined : this.candidates.get(id)
   }
 
+  keepsLastGood(row: Candidate, replacement: unknown, now: number): boolean {
+    if (typeof replacement !== 'string') {
+      return false
+    }
+    const latest: unknown = JSON.parse(replacement)
+    return (
+      Array.isArray(latest) &&
+      latest[0] === row.assignee_orca_session_id &&
+      typeof latest[1] === 'string' &&
+      isRecentPresentationDispatch({ status: 'completed', completed_at: latest[1] }, now) &&
+      this.newest(`session:${row.assignee_orca_session_id}`, false) === row
+    )
+  }
+
   activeFor(handle: string, pane?: string): Candidate | undefined {
     return (
       this.newest(`handle:${handle}`) ??
@@ -190,21 +216,26 @@ export class PresentationDispatchIndex {
       }
     }
     return [...selected].flatMap(([key, row]) => {
+      const expected = row.presentation_order
       const latest =
         active(row) && !row.assignee_handle
           ? this.newest(`session:${row.assignee_orca_session_id}`)
-          : this.read(row.id, `session-latest:${active(row)}:${key}`, [key], () =>
+          : this.read(row.id, `session-latest:${active(row)}:${key}:${expected}`, [key], () =>
               this.db.db
                 .prepare(
-                  `SELECT rowid AS n FROM dispatch_contexts WHERE ${row.assignee_handle ? 'assignee_handle' : 'assignee_orca_session_id'} = ? ${active(row) ? "AND status IN ('pending', 'dispatched')" : ''} ORDER BY rowid DESC LIMIT 1`
+                  `SELECT rowid AS n, CASE WHEN rowid > ? AND status NOT IN ('pending', 'dispatched')
+                      THEN json_array(assignee_orca_session_id, completed_at) END AS completion
+                    FROM dispatch_contexts WHERE ${row.assignee_handle ? 'assignee_handle' : 'assignee_orca_session_id'} = ?
+                    ${active(row) ? "AND status IN ('pending', 'dispatched')" : ''} ORDER BY rowid DESC LIMIT 1`
                 )
-                .get(row.assignee_handle || row.assignee_orca_session_id)
+                .get(expected, row.assignee_handle || row.assignee_orca_session_id)
             )
       const order =
         latest && ('presentation_order' in latest ? latest.presentation_order : latest.n)
-      return order === row.presentation_order &&
+      const replacement = latest && 'completion' in latest ? latest.completion : null
+      return (order === expected || this.keepsLastGood(row, replacement, now)) &&
         (active(row) || isRecentPresentationDispatch(row, now))
-        ? [{ dispatch: row, order: row.presentation_order }]
+        ? [{ dispatch: row, order: expected }]
         : []
     })
   }

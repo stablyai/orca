@@ -1,127 +1,106 @@
-import type Database from '../../../../sqlite/sync-database'
+import { createHash } from 'node:crypto'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
-import { dispatchCompletionEpoch } from './dispatch-completion-epoch'
+import type { OrchestrationDbConnection } from '../orchestration-db'
+import type { DispatchContextRow } from '../orchestration-records'
 import {
-  completionTable,
-  completionState,
-  presentationCompletionSchema
-} from './presentation-completion-schema'
+  DISPATCH_CONTEXT_COLUMN_LIST,
+  DISPATCH_CONTEXT_COLUMNS,
+  selectColumns
+} from '../row-column-lists'
+import { dispatchCompletionEpoch } from './dispatch-completion-epoch'
 
-type Snapshot = { revision: number; version: number }
-const sources = new WeakMap<Database.Database, PresentationCompletionSource>()
+export type PresentationDispatchCandidate = DispatchContextRow & { presentation_order: number }
 
-/** Normalization belongs to the connection, independently of disposable projection caches. */
-class PresentationCompletionSource {
-  private installed = false
-  private snapshot: Snapshot | undefined
-
-  constructor(private readonly db: Database.Database) {
-    db.function('orchestration_completion_epoch', dispatchCompletionEpoch)
-    db.function('orchestration_presentation_now', () => Date.now())
-  }
-
-  read<T>(now: number, read: (snapshot: Snapshot) => T): T {
-    if (this.snapshot) {
-      return read(this.snapshot)
-    }
-    const outer = this.db.isTransaction
-    this.db.exec('SAVEPOINT orchestration_presentation_source')
-    try {
-      this.install()
-      // Acquire the main snapshot before observing its data_version, including an empty source.
-      this.db.prepare('SELECT rowid FROM main.dispatch_contexts LIMIT 1').get()
-      const state = this.db
-        .prepare(`SELECT *, (SELECT data_version FROM pragma_data_version) AS current_version
-          FROM temp.${completionState} WHERE id = 1`)
-        .get()
-      if (
-        !state ||
-        typeof state.current_version !== 'number' ||
-        typeof state.revision !== 'number'
-      ) {
-        throw new Error('Orchestration presentation source is unavailable')
-      }
-      const zone = `${process.env.TZ ?? ''}|${Intl.DateTimeFormat().resolvedOptions().timeZone}`
-      let revision = state.revision
-      if (
-        state.ready !== 1 ||
-        state.recovery === 1 ||
-        state.version !== state.current_version ||
-        state.zone !== zone ||
-        typeof state.stamp !== 'number' ||
-        now < state.stamp
-      ) {
-        this.rebuild(now)
-        revision++
-        this.db
-          .prepare(`UPDATE temp.${completionState} SET ready = 1, version = ?, zone = ?,
-            recovery = 0, revision = ? WHERE id = 1`)
-          .run(state.current_version, zone, revision)
-      }
-      this.db
-        .prepare(`DELETE FROM temp.${completionTable} WHERE epoch < ?`)
-        .run(now - AGENT_STATUS_STALE_AFTER_MS)
-      this.db.prepare(`UPDATE temp.${completionState} SET stamp = ? WHERE id = 1`).run(now)
-      this.snapshot = { revision, version: state.current_version }
-      const result = read(this.snapshot)
-      this.db.exec('RELEASE orchestration_presentation_source')
-      if (!outer) {
-        this.installed = true
-      }
-      return result
-    } catch (error) {
-      this.db.exec('ROLLBACK TO orchestration_presentation_source')
-      this.db.exec('RELEASE orchestration_presentation_source')
-      throw error
-    } finally {
-      this.snapshot = undefined
-    }
-  }
-
-  private install(): void {
-    if (this.installed) {
-      return
-    }
-    // First initialization inside a caller transaction may have rolled back its TEMP schema.
-    if (
-      !this.db
-        .prepare('SELECT 1 FROM sqlite_temp_master WHERE type = ? AND name = ?')
-        .get('table', completionState)
-    ) {
-      this.db.exec(presentationCompletionSchema)
-    }
-  }
-
-  private rebuild(now: number): void {
-    this.db.prepare(`DELETE FROM temp.${completionTable}`).run()
-    const insert = this.db.prepare(`INSERT INTO temp.${completionTable}(id, epoch) VALUES (?, ?)`)
-    // Bound the scan with idx_dispatch_crew_recent using a 24h cushion for non-UTC ISO timestamps;
-    // exact freshness is still enforced in JS by dispatchCompletionEpoch below.
-    const cutoffIso = new Date(now - AGENT_STATUS_STALE_AFTER_MS - 86_400_000).toISOString()
-    for (const row of this.db
-      .prepare(
-        `SELECT id, completed_at FROM dispatch_contexts
-          WHERE status NOT IN ('pending', 'dispatched')
-            AND julianday(completed_at) >= julianday(?)`
-      )
-      .iterate(cutoffIso)) {
-      const epoch = dispatchCompletionEpoch(row.completed_at)
-      if (epoch !== null && epoch >= now - AGENT_STATUS_STALE_AFTER_MS) {
-        insert.run(row.id, epoch)
-      }
-    }
-  }
+export function isRecentPresentationDispatch(
+  dispatch: Pick<DispatchContextRow, 'status' | 'completed_at'>,
+  now: number
+): boolean {
+  const epoch = dispatchCompletionEpoch(dispatch.completed_at)
+  return (
+    dispatch.status !== 'pending' &&
+    dispatch.status !== 'dispatched' &&
+    epoch !== null &&
+    now - epoch <= AGENT_STATUS_STALE_AFTER_MS
+  )
 }
 
-export function withPresentationCompletionSource<T>(
-  db: Database.Database,
-  now: number,
-  read: (snapshot: Snapshot) => T
-): T {
-  let source = sources.get(db)
-  if (!source) {
-    source = new PresentationCompletionSource(db)
-    sources.set(db, source)
+export function readActivePresentationDispatches({
+  db
+}: OrchestrationDbConnection): PresentationDispatchCandidate[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: complete dispatch projection plus SQLite rowid.
+  return db
+    .prepare(`SELECT rowid AS presentation_order, ${DISPATCH_CONTEXT_COLUMN_LIST}
+    FROM dispatch_contexts WHERE status IN ('pending', 'dispatched')`)
+    .all() as PresentationDispatchCandidate[]
+}
+
+export type CompletionTime = { order: number; stamp: string }
+
+export type CompletionBatch = { rows: PresentationDispatchCandidate[]; fingerprint: string }
+export type CompletionRows = CompletionBatch & { localTimes: CompletionTime[] }
+
+// Presentation never reads the stored brief. Retain the optional field in the row shape.
+const COMPLETION_COLUMNS = `${selectColumns(
+  DISPATCH_CONTEXT_COLUMNS.filter((column) => column !== 'brief_context'),
+  'd'
+)}, NULL AS brief_context`
+
+function completionBatch(rows: PresentationDispatchCandidate[]): CompletionBatch {
+  if (rows.length === 0) {
+    return { rows, fingerprint: '' }
   }
-  return source.read(now, read)
+  const hash = createHash('sha256')
+  for (const row of rows) {
+    hash.update(JSON.stringify(row))
+  }
+  return { rows, fingerprint: hash.digest('base64url') }
+}
+
+export function readPresentationCompletions(
+  { db }: OrchestrationDbConnection,
+  now: number,
+  deferLocalTimes = false
+): CompletionRows {
+  // Keep the expression-index range, with one day for offsetless ISO dates parsed in local time.
+  const oldest = now - AGENT_STATUS_STALE_AFTER_MS
+  const cutoff = new Date(oldest - 86_400_000).toISOString()
+  const eligible: number[] = []
+  const localTimes: CompletionTime[] = []
+  const times = db.prepare(`SELECT rowid AS ordinal, completed_at FROM dispatch_contexts
+    WHERE status NOT IN ('pending', 'dispatched') AND julianday(completed_at) >= julianday(?)`)
+  for (const { ordinal, completed_at: stamp } of times.iterate(cutoff)) {
+    if (typeof ordinal !== 'number' || typeof stamp !== 'string') {
+      continue
+    }
+    if (deferLocalTimes && stamp.includes('T') && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(stamp)) {
+      localTimes.push({ order: ordinal, stamp })
+      continue
+    }
+    const epoch = dispatchCompletionEpoch(stamp)
+    if (epoch !== null && epoch >= oldest) {
+      eligible.push(ordinal)
+    }
+  }
+  if (eligible.length === 0) {
+    return { ...completionBatch([]), localTimes }
+  }
+  const rows = db
+    .prepare(`SELECT d.rowid AS presentation_order, ${COMPLETION_COLUMNS}
+    FROM json_each(?) t CROSS JOIN dispatch_contexts d ON d.rowid = t.value`)
+    .all(JSON.stringify(eligible))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: complete dispatch projection plus SQLite rowid.
+  return { ...completionBatch(rows as PresentationDispatchCandidate[]), localTimes }
+}
+
+export function hydrateLocalPresentationCompletions(
+  { db }: OrchestrationDbConnection,
+  times: readonly CompletionTime[]
+): CompletionBatch {
+  const rows = db
+    .prepare(`SELECT d.rowid AS presentation_order, ${COMPLETION_COLUMNS}
+    FROM json_each(?) t CROSS JOIN dispatch_contexts d ON d.rowid = json_extract(t.value, '$.order')
+    WHERE d.status NOT IN ('pending', 'dispatched') AND d.completed_at = json_extract(t.value, '$.stamp')`)
+    .all(JSON.stringify(times))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: complete dispatch projection plus SQLite rowid.
+  return completionBatch(rows as PresentationDispatchCandidate[])
 }

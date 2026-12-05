@@ -8,6 +8,7 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 export type CrewFacet =
   | 'topology'
   | 'assignments'
+  | 'presentation-completions'
   | 'records'
   | 'status'
   | 'names'

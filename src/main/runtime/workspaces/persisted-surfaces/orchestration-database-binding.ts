@@ -34,7 +34,18 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
     return this.agentOrchestrationSnapshot.since(sinceRevision)
   }
 
+  private invalidateAgentOrchestrationSnapshot(): void {
+    this.agentOrchestrationSnapshot.invalidate()
+    this.agentProjections.orchestrationReply.invalidate()
+    this.noteAgentOrchestrationChanged()
+  }
+
   protected bindWorkerTerminalAutoRelease(db: OrchestrationDb): void {
+    db.presentationCompletionsChanged = () => {
+      if (this._orchestrationDb === db) {
+        this.invalidateAgentOrchestrationSnapshot()
+      }
+    }
     // A worker can settle with no agent phase change (a failed start, a release); bots re-read.
     db.workerStatusListener = (dispatchId, change) => {
       if (change === 'progress' && dispatchId !== null) {
@@ -51,9 +62,7 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
       }
       this.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
       this.botDispatchChanged(dispatchId, change)
-      this.agentOrchestrationSnapshot.invalidate()
-      this.agentProjections.orchestrationReply.invalidate()
-      this.noteAgentOrchestrationChanged()
+      this.invalidateAgentOrchestrationSnapshot()
     }
     db.workerTerminalAutoReleaseListener = () => {
       if (this._orchestrationDb === db) {
