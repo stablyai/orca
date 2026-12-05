@@ -48,7 +48,8 @@ import {
 
 /** What an offered row's button needs; the same object while support and pending hold. */
 export type NativeChatForkRowAction = {
-  support: Exclude<NativeChatForkSupport, { kind: 'none' }>
+  /** `none`: the agent can't copy the chat, so Fork opens the window for a recap only. */
+  support: NativeChatForkSupport
   /** The row whose fork is opening; every fork action in the chat waits for it. */
   pendingItemId: string | null
   /** Undefined when nothing started: a fork is already opening, or the chat has no workspace. */
@@ -107,7 +108,7 @@ export type NativeChatPaneFork = NativeChatForkSurface & {
   worktreeForkDialog: NativeChatWorktreeForkDialog | null
 }
 
-/** The chat's "Fork from this response"; undefined where its agent or host can't fork. */
+/** The chat's "Fork from this response"; recap-only where its agent or host can't copy the chat. */
 export function useNativeChatFork(input: {
   sessionId: string
   tabId: string
@@ -136,11 +137,10 @@ export function useNativeChatFork(input: {
     AGENT_SESSION_CREATE_FORK_WORKTREE_RUNTIME_CAPABILITY
   )
   const registered = useHostStructuredAgent(input.target, input.agent)
-  const support = nativeChatForkSupport(
-    host,
-    registered,
-    input.sessionForkSupport,
-    inheritedOriginalHost
+  // Kept while its inputs hold, so the rows' action stays the same object.
+  const support = useMemo(
+    () => nativeChatForkSupport(host, registered, input.sessionForkSupport, inheritedOriginalHost),
+    [host, registered, input.sessionForkSupport, inheritedOriginalHost]
   )
   const latest = useRef({ ...input, support })
   useLayoutEffect(() => {
@@ -243,31 +243,20 @@ export function useNativeChatFork(input: {
   const worktreeForkOffered = worktreeHost === 'supported'
   const { openWorktreeFork, openWorktreeForkLatest, worktreeForkDialog } =
     useNativeChatWorktreeForkDialog(inFlight, latestForkItemId)
-  const supportKind = support.kind
-  const fork = support.kind === 'known' ? support.fork : undefined
-  const inheritedOriginal = support.kind === 'known' && support.inheritedOriginal === true
   const rowAction = useMemo<NativeChatForkRowAction>(
     () => ({
-      support: fork ? { kind: 'known', fork, inheritedOriginal } : { kind: 'unknown' },
+      support,
       pendingItemId,
       request,
       forkPointBefore,
       openWorktreeFork,
       worktreeForkOffered
     }),
-    [
-      fork,
-      forkPointBefore,
-      inheritedOriginal,
-      openWorktreeFork,
-      pendingItemId,
-      request,
-      worktreeForkOffered
-    ]
+    [forkPointBefore, openWorktreeFork, pendingItemId, request, support, worktreeForkOffered]
   )
   return useMemo(
     () =>
-      supportKind === 'none' || !input.worktreeId || !isTuiAgent(input.agent)
+      !input.worktreeId || !isTuiAgent(input.agent)
         ? undefined
         : {
             ...rowAction,
@@ -287,7 +276,6 @@ export function useNativeChatFork(input: {
       input.agent,
       input.worktreeId,
       rowAction,
-      supportKind,
       openWorktreeForkLatest,
       worktreeForkDialog
     ]

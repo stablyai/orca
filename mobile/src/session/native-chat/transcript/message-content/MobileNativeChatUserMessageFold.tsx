@@ -4,7 +4,7 @@ import {
   NATIVE_CHAT_USER_MESSAGE_MAX_UNFOLDED_LINES,
   nativeChatUserMessageFolds
 } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-user-message-fold'
-import { stylesSheet } from '../../../../components/markdown/mobile-markdown-styles'
+import { chatStylesSheet } from '../../../../components/markdown/mobile-markdown-chat-ramp'
 import { spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
@@ -29,7 +29,7 @@ export function MobileNativeChatUserMessageFold({
   status?: React.ReactNode
   children: React.ReactNode
 }): React.JSX.Element {
-  const markdownStyles = useThemedStyles(stylesSheet)
+  const markdownStyles = useThemedStyles(chatStylesSheet)
   const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
   const longText = useMemo(() => nativeChatUserMessageFolds(text), [text])

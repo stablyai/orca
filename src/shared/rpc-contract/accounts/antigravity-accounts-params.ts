@@ -20,6 +20,13 @@ export const AntigravityAccountMutationParams = lazyZodSchema(() =>
     .strict()
 )
 
+export const AntigravityAccountReorderParams = lazyZodSchema(() =>
+  z.strictObject({
+    target: AntigravityAccountTargetParams,
+    accountIds: z.array(z.string().min(1).max(128)).max(4096)
+  })
+)
+
 export const AntigravityAccountSelectParams = lazyZodSchema(() =>
   z
     .object({
@@ -55,6 +62,13 @@ export const AntigravityChatSignInStartParams = lazyZodSchema(() =>
 export const AntigravityChatSignInFlowParams = lazyZodSchema(() =>
   z.strictObject({
     flowId: z.string().min(1).max(64)
+  })
+)
+
+/** Ends one `accounts.antigravityLoginSubscribe` stream on a shared connection, by its request id. */
+export const AntigravityLoginUnsubscribeParams = lazyZodSchema(() =>
+  z.strictObject({
+    subscriptionId: z.string().min(1).max(256)
   })
 )
 

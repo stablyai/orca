@@ -9,6 +9,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { visibleWithOverflow } from '../../../../../shared/list-overflow'
 
 const SHOWN_SKILLS = 5
 
@@ -46,11 +47,14 @@ export type ListedSkill = { id: string; name: string; description: string | null
 export function SkillList({ skills }: { skills: readonly ListedSkill[] }): React.JSX.Element {
   const t = useTranslate()
   const [all, setAll] = useState(false)
-  const hidden = all ? 0 : Math.max(0, skills.length - SHOWN_SKILLS)
+  const { visible, hiddenCount: hidden } = visibleWithOverflow(
+    skills,
+    all ? skills.length : SHOWN_SKILLS
+  )
   return (
     <>
       <ul className="flex flex-col gap-0.5">
-        {(all ? skills : skills.slice(0, SHOWN_SKILLS)).map((skill) => (
+        {visible.map((skill) => (
           <li key={skill.id} className="flex h-7 min-w-0 items-center gap-2 text-sm">
             <span className="shrink-0 font-mono text-xs">{skill.name}</span>
             {skill.label ? <Badge variant="referenceLabel">{skill.label}</Badge> : null}

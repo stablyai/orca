@@ -16,11 +16,9 @@ import {
 } from './tab-strip-scroll-anchor'
 import {
   findOffscreenOpenedTabStripSlot,
-  getActiveTabDockSide,
   readTabStripSlotIds,
   revealTabStripSlot,
-  updateTabStripDockAvailability,
-  type ActiveTabDockSide
+  updateTabStripDockAttributes
 } from './tab-strip-slot-geometry'
 import { useTabDragActive } from '../../tab-group/drag/tab-drag-context'
 import {
@@ -53,7 +51,6 @@ export function useTabStripOverflowNavigation({
 }): {
   tabStripRef: RefObject<HTMLDivElement | null>
   tabStripOverflowState: TabStripOverflowState
-  activeTabDockSide: ActiveTabDockSide | null
   scrollTabStrip: (direction: 'start' | 'end', behavior?: ScrollBehavior) => void
   subscribeToStripResize: (listener: () => void) => () => void
 } {
@@ -78,7 +75,6 @@ export function useTabStripOverflowNavigation({
   const [tabStripOverflowState, setTabStripOverflowState] = useState<TabStripOverflowState>(
     EMPTY_TAB_STRIP_OVERFLOW_STATE
   )
-  const [activeTabDockSide, setActiveTabDockSide] = useState<ActiveTabDockSide | null>(null)
   const updateTabStripOverflowState = useCallback((): void => {
     const el = tabStripRef.current
     if (!el) {
@@ -88,8 +84,7 @@ export function useTabStripOverflowNavigation({
     setTabStripOverflowState((previous) =>
       sameTabStripOverflowState(previous, next) ? previous : next
     )
-    updateTabStripDockAvailability(el)
-    setActiveTabDockSide(getActiveTabDockSide(el))
+    updateTabStripDockAttributes(el)
   }, [])
   const scrollTabStrip = useCallback(
     (direction: 'start' | 'end', behavior: ScrollBehavior = 'smooth'): void => {
@@ -298,7 +293,6 @@ export function useTabStripOverflowNavigation({
   return {
     tabStripRef,
     tabStripOverflowState,
-    activeTabDockSide,
     scrollTabStrip,
     subscribeToStripResize
   }

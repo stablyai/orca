@@ -121,21 +121,26 @@ export function MobileChatForkSheet(props: {
     source.usageLimited && agent && agent !== source.agent
       ? t(
           'chat.fork.sheet.usageLimited',
-          '{{agent}} is at its usage limit, so the fork starts with {{other}}, which gets a recap of this chat.',
+          '{{agent}} is at its usage limit, so the fork starts with {{other}}, which gets a recap of this chat as its first message when you fork.',
           { agent: TUI_AGENT_DISPLAY_NAMES[source.agent], other: TUI_AGENT_DISPLAY_NAMES[agent] }
         )
       : null
+  // The phone's host has no way to stage a recap unsent, so the note says it is sent.
   const recapNote =
     !usageLimitNote && agent && selection.path === 'recap'
       ? selection.sameAgentRecap
         ? t(
             'chat.fork.sheet.recapNoCopy',
-            'An exact copy can’t reach this host or kind, so {{agent}} starts with a recap of this chat up to here.',
+            'An exact copy can’t reach this host or kind, so {{agent}} starts with a recap of this chat up to here, sent as its first message when you fork.',
             { agent: TUI_AGENT_DISPLAY_NAMES[agent] }
           )
-        : t('chat.fork.sheet.recapNote', '{{agent}} starts with a recap of this chat up to here.', {
-            agent: TUI_AGENT_DISPLAY_NAMES[agent]
-          })
+        : t(
+            'chat.fork.sheet.recapNote',
+            '{{agent}} starts with a recap of this chat up to here, sent as its first message when you fork.',
+            {
+              agent: TUI_AGENT_DISPLAY_NAMES[agent]
+            }
+          )
       : null
   // iOS can't present a picker's Modal while the sheet's is closing; both share one host instead.
   return (

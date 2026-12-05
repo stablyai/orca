@@ -8,6 +8,7 @@ import type { resolveCliCommand } from '../../../shared/shell/command-resolution
 import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import {
   resolveStructuredAgentCommand,
+  resolveStructuredAgentCommandAsync,
   type StructuredAgentCommand,
   type StructuredAgentCommandSettings
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
@@ -15,6 +16,10 @@ import {
   copyBesidePinnedMembers,
   resolveInstalledRuntimeRelease
 } from '../../node-runtime/managed-runtime-release'
+import {
+  copyBesidePinnedMembersAsync,
+  resolveInstalledRuntimeReleaseAsync
+} from '../../node-runtime/managed-runtime-release-async'
 import {
   isUnderWindowsDriveMount,
   isWslGuestProcessAsync,
@@ -66,6 +71,47 @@ export function resolveAcpLaunchCommand(
   }
   const { command } = resolve(pathEnv)
   const pinned = command !== spec.command && copyBesidePinnedMembers(command, pin)
+  return { command: pinned || spec.command, prefixArgs: [] }
+}
+
+/** Async counterpart to resolveAcpLaunchCommand, keeping PATH probes off the main thread. */
+export async function resolveAcpLaunchCommandAsync(
+  spec: AcpLaunchSpec,
+  env: Readonly<Record<string, string>>,
+  options: {
+    commandSettings?: StructuredAgentCommandSettings
+    resolveCommand?: typeof resolveCliCommandAsync
+    homePath?: string
+    dataDirectory: string | null
+  }
+): Promise<StructuredAgentCommand & { version?: string }> {
+  const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
+  const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
+    .filter((entry): entry is string => Boolean(entry))
+    .join(delimiter)
+  const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
+  const resolve = (searchPath: string) =>
+    resolveStructuredAgentCommandAsync(
+      spec.agent,
+      settings,
+      { pathEnv: searchPath, homePath },
+      {
+        command: spec.command,
+        ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
+      }
+    )
+  const { managedRuntime } = spec
+  if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
+    return resolve(pathEnv)
+  }
+  const pin = managedRuntime.pin()
+  const root = options.dataDirectory && managedRuntime.root(options.dataDirectory)
+  const release = root ? (await resolveInstalledRuntimeReleaseAsync(root, pin)).release : null
+  if (release) {
+    return { ...(await resolve(release.folder)), version: release.version }
+  }
+  const { command } = await resolve(pathEnv)
+  const pinned = command !== spec.command && (await copyBesidePinnedMembersAsync(command, pin))
   return { command: pinned || spec.command, prefixArgs: [] }
 }
 

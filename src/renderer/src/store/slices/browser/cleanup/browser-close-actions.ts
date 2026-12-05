@@ -11,7 +11,10 @@ import { findWorkspace } from '../pages/browser-page-records'
 import { pickNeighbor } from '../../tabs/tab-selection-history'
 import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
-import { getFallbackTabTypeForWorktree, isLocalBrowserPageOwner } from '../hosts/browser-host-state'
+import {
+  getFallbackTabTypeForWorktree,
+  isDesktopActiveTrackedBrowserPage
+} from '../hosts/browser-host-state'
 import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { destroyWorkspaceWebviews } from './browser-webview-cleanup'
@@ -243,9 +246,10 @@ export function createBrowserCloseActions(
             : undefined
           if (
             activeWorkspace?.activePageId &&
-            isLocalBrowserPageOwner(
+            isDesktopActiveTrackedBrowserPage(
               state,
               activeBrowserWorktreeIdToNotify,
+              activeWorkspace.activePageId,
               activePage?.browserRuntimeEnvironmentId
             ) &&
             typeof window !== 'undefined' &&

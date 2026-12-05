@@ -2,6 +2,7 @@ import type { StateCreator } from 'zustand'
 import type { StoredAgentAttentionUnread } from '@/attention/agent-attention-contract'
 import type { AgentAttentionUnreadWrite } from '@/attention/agent-attention-policy'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { NotificationWorkspaceOwner } from '../../../../../shared/notifications/notification-source'
 import type { HostScopedWorktreeKey } from '../../../../../shared/worktree/host-qualified-identity'
 import type { AppState } from '../../types'
 
@@ -25,6 +26,7 @@ export type TerminalPaneAttentionTarget = {
   worktreeId: string
   tabId: string
   paneKey: string
+  workspaceOwner?: NotificationWorkspaceOwner
 }
 
 /** The unread records and every transition on them; in-`set()` ones live in `subject-attention-transitions.ts`. */

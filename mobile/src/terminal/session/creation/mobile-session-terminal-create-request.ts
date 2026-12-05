@@ -15,7 +15,7 @@ export type MobileSessionTerminalCreateOptions = MobileQuickCommandLaunch['optio
 }
 
 /** The fork source the host reads: the session, and the transcript cut only when one was picked. */
-export function chatForkRequestSource(fork: { sessionId: string; throughEntryId?: string }): {
+function chatForkRequestSource(fork: { sessionId: string; throughEntryId?: string }): {
   sessionId: string
   throughEntryId?: string
 } {
@@ -61,7 +61,7 @@ export function requestMobileSessionTerminalCreate(args: {
     ...(options?.agentPrompt ? { agentPrompt: options.agentPrompt } : {}),
     ...(agent ? { agent } : {}),
     ...(shell ? { shell } : {}),
-    ...(sourceChatFork ? { sourceChatFork } : {}),
+    ...(sourceChatFork ? { sourceChatFork: chatForkRequestSource(sourceChatFork) } : {}),
     ...(viewMode ? { viewMode } : {}),
     ...(sourceChatFork && forkName ? { forkName } : {}),
     activate: false,

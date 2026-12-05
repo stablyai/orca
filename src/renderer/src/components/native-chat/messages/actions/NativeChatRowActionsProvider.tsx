@@ -109,16 +109,19 @@ export function NativeChatRowActionsProvider({
                   kind: 'structured',
                   agent,
                   sessionId: pane.sessionId,
-                  cutsHere: true,
+                  // An agent that can't copy its chat still forks, with a recap only.
+                  cutsHere: forks.fork.support.kind !== 'none',
                   worktreeId,
                   target,
                   label: chatTabLabel(pane.tabId, worktreeId) ?? agent,
                   usageLimited,
-                  subagentOffered: forks.fork.subagentOffered !== false,
+                  subagentOffered:
+                    forks.fork.support.kind !== 'none' && forks.fork.subagentOffered !== false,
                   newWorktreeOffered:
                     forks.fork.worktreeForkOffered === true &&
                     nativeChatWorktreeForkSourceBranch(worktreeId) !== null,
-                  destinationOffered: forks.fork.worktreeForkOffered === true,
+                  destinationOffered:
+                    forks.fork.support.kind !== 'none' && forks.fork.worktreeForkOffered === true,
                   messages: () => messages,
                   cutThrough: (throughItemId) => throughItemId,
                   request: forks.fork.request

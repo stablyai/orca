@@ -23,6 +23,8 @@ export type BotChatTreeWorker = {
   note?: 'handed-over' | 'from-closed-chat' | 'automation-terminal'
   /** Running, but its turn is over and it waits on background tasks it started. Absent from older hosts. */
   waitsOnBackground?: true
+  /** An open Dispatch whose agent finished its turn. Absent on older hosts. */
+  idle?: true
   /** Stop and open go through it; absent for a handed-over agent. */
   dispatchId?: string
   /** `runtime:<id>` when the workspace runs on another paired computer. */
@@ -35,7 +37,15 @@ export type BotChatTreeWorker = {
   neverStarted?: true
   /** A terminal-only automation run, opened as a run rather than a pane. */
   run?: { automationId: string; runId: string }
+  /** Whose work it is when not its chat's, by its Run's starter. Absent from older hosts. */
+  whose?: BotChatWhose
 }
+
+/** A teammate the bot is shared with, by Orca account, as their share names them (name, else email). */
+export type BotChatPerson = { accountId: string; name: string }
+
+/** Whose work a chat or worker is: one teammate's, else the owner's (whose workspace runs it). */
+export type BotChatWhose = 'owner' | BotChatPerson
 
 export type BotChatTreeChat = {
   chatId: string
@@ -43,6 +53,8 @@ export type BotChatTreeChat = {
   origin: BotChatOrigin
   /** The thread's place or the automation's name, e.g. '#orca'. */
   originLabel?: string
+  /** Another person's Home Chat, by their name; the row draws a house. Absent from older hosts. */
+  homeOf?: string
   live: 'replying' | 'needs-you' | 'idle'
   /** The session running the chat now, when a /clear moved it past `chatId`: its status is keyed
    *  by this id. Absent from older hosts. */
@@ -54,7 +66,9 @@ export type BotChatTreeChat = {
   turnDone?: { paneKey: string; at: number }
   closed: boolean
   closedAt?: number
-  /** Its tab is open on the bot's host; absent from an older host. */
+  /** Its tab is open where it is viewed: the host's own tabs for the owner; a teammate's client fills
+   *  it from its own tabs (`withViewerChatTabs`), since the host never sends its tabs to them. Absent
+   *  from an older host. */
   tab?: boolean
   /** A thread the bot started on its own that the owner has not opened yet. */
   unseen?: boolean
@@ -62,6 +76,11 @@ export type BotChatTreeChat = {
   run?: { automationId: string; runId: string; worktreeId?: string; paneKey?: string }
   /** Line 2: the last thing said. */
   preview?: string
+  /** The teammate it acts for, on the owner's list; absent for the owner's own and unrecorded chats. */
+  person?: BotChatPerson
+  /** Everyone else with a worker under it, by each Run's starter, finished ones the rows leave out
+   *  included. Absent from older hosts and when there is no one else. */
+  workPeople?: BotChatWhose[]
   /** Needs-you first, then newest; up to the page the host was asked for. */
   running: BotChatTreeWorker[]
   runningTotal: number
@@ -121,12 +140,13 @@ export function chatWaitingCount(chat: BotChatTreeChat): number {
   return chat.running.filter((worker) => worker.state === 'needs-you').length
 }
 
-/** A chat's workers still running, not counting those waiting on the owner or out of sight. */
+export function botChatTreeWorkerIsWorking(worker: BotChatTreeWorker): boolean {
+  return worker.state === 'running' && !worker.waitsOnBackground && !worker.idle
+}
+
+/** A chat's workers still working, using the available rows to exclude workers known to be resting. */
 export function chatRunningCount(chat: BotChatTreeChat): number {
-  // A worker its host can't see is not counted as running.
-  const notRunning = chat.running.filter(
-    (worker) => worker.state === 'needs-you' || worker.state === 'unreachable'
-  ).length
+  const notRunning = chat.running.filter((worker) => !botChatTreeWorkerIsWorking(worker)).length
   return chat.runningTotal - notRunning
 }
 
@@ -140,10 +160,10 @@ export function chatFoldCounts(chat: BotChatTreeChat): ChatFoldCounts | null {
   return waiting > 0 || running > 0 ? { waiting, running } : null
 }
 
-/** Delete chat's rows: a terminal-only run has no chat, and the live Home, where the agent's mail
- *  and connectors land, stays. */
+/** Delete chat's rows: a terminal-only run has no chat, and a live Home (the viewer's own, or another
+ *  person's by `homeOf`), where the agent's mail and connectors land, stays. */
 export function botChatOffersDelete(chat: BotChatTreeChat): boolean {
-  return !chat.run && !(chat.origin === 'home' && !chat.closed)
+  return !chat.run && !((chat.origin === 'home' || chat.homeOf !== undefined) && !chat.closed)
 }
 
 /** Each client's `t`: the desktop's and the phone's both fit. */

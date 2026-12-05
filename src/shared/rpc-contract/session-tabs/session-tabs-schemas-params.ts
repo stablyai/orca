@@ -1,6 +1,7 @@
 import { BotLinkOpenTargetSchema } from '../../bots/bot-link-open-target'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { SessionTabListPerson } from './session-tab-list-person-params'
 import { RUNTIME_NAVIGATION_TARGETS } from '../../remote-runtime/session-graph/runtime-navigation'
 import { TAB_ACTIVATION_INTENTS } from '../../workspace-layout/tab-groups/tab-activation-intent'
 import { OptionalBoolean } from '../rpc-param-primitives'
@@ -34,6 +35,10 @@ export const WorktreeTabSelector = lazyZodSchema(() =>
   })
 )
 
+export const SessionTabListRead = lazyZodSchema(() =>
+  WorktreeTabSelector.extend({ person: SessionTabListPerson.optional() })
+)
+
 export const SessionTabsUnsubscribe = lazyZodSchema(() =>
   WorktreeTabSelector.extend({
     subscriptionId: z.string().min(1).optional()
@@ -53,7 +58,8 @@ export const ActivateTab = lazyZodSchema(() =>
 
 export const BotLinkActivateTab = lazyZodSchema(() =>
   ActivateTab.extend({
-    botLinkTarget: BotLinkOpenTargetSchema.optional()
+    botLinkTarget: BotLinkOpenTargetSchema.optional(),
+    person: SessionTabListPerson.optional()
   })
 )
 
@@ -64,6 +70,8 @@ export const CloseTab = lazyZodSchema(() =>
     reason: z.enum(['user', 'replay']).optional(),
     // Confirmed pinned-tab close; gate on SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY because old hosts strip and refuse.
     force: z.literal(true).optional(),
+    // Closes the tab in the list a viewer watches (another person's); absent, the caller's own.
+    person: SessionTabListPerson.optional(),
     // The terminal handle the client saw; a pane now running another terminal refuses. Gate on
     // SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY because old hosts strip it.
     terminal: z.string().min(1).max(256).optional()
@@ -78,70 +86,14 @@ export const CloseLifecycleTab = lazyZodSchema(() =>
   })
 )
 
-export type TerminalPaneLayoutNodeInput =
-  | { type: 'leaf'; leafId: string }
-  | {
-      type: 'split'
-      direction: 'horizontal' | 'vertical'
-      first: TerminalPaneLayoutNodeInput
-      second: TerminalPaneLayoutNodeInput
-      ratio?: number
-    }
-
-// Cap depth/node count iteratively before building: recursive parsing of untrusted layout trees can overflow main’s stack.
-export const MAX_PANE_LAYOUT_DEPTH = 64
-
-export const MAX_PANE_LAYOUT_NODES = 1024
-
-export function parseTerminalPaneLayoutNode(value: unknown): TerminalPaneLayoutNodeInput | null {
-  let nodeCount = 0
-  const stack: { raw: unknown; depth: number }[] = [{ raw: value, depth: 0 }]
-  while (stack.length > 0) {
-    const { raw, depth } = stack.pop()!
-    if (depth > MAX_PANE_LAYOUT_DEPTH || ++nodeCount > MAX_PANE_LAYOUT_NODES) {
-      return null
-    }
-    if (typeof raw !== 'object' || raw === null) {
-      return null
-    }
-    const node = raw as Record<string, unknown>
-    if (node.type === 'leaf') {
-      if (typeof node.leafId !== 'string' || node.leafId.length < 1 || node.leafId.length > 128) {
-        return null
-      }
-      continue
-    }
-    if (node.type === 'split') {
-      if (node.direction !== 'horizontal' && node.direction !== 'vertical') {
-        return null
-      }
-      if (
-        node.ratio !== undefined &&
-        (typeof node.ratio !== 'number' ||
-          !Number.isFinite(node.ratio) ||
-          node.ratio < 0 ||
-          node.ratio > 1)
-      ) {
-        return null
-      }
-      stack.push({ raw: node.first, depth: depth + 1 }, { raw: node.second, depth: depth + 1 })
-      continue
-    }
-    return null
-  }
-  return value as TerminalPaneLayoutNodeInput
-}
-
-export const TerminalPaneLayoutNodeSchema = lazyZodSchema(() =>
-  z
-    .unknown()
-    .transform((value) => parseTerminalPaneLayoutNode(value))
-    .pipe(
-      z.custom<TerminalPaneLayoutNodeInput>((value) => value !== null, {
-        message: 'Invalid or too-deep pane layout tree'
-      })
-    )
-)
+import { TerminalPaneLayoutNodeSchema } from './terminal-pane-layout-node-params'
+export {
+  MAX_PANE_LAYOUT_DEPTH,
+  MAX_PANE_LAYOUT_NODES,
+  parseTerminalPaneLayoutNode,
+  TerminalPaneLayoutNodeSchema,
+  type TerminalPaneLayoutNodeInput
+} from './terminal-pane-layout-node-params'
 
 export const UpdatePaneLayout = lazyZodSchema(() =>
   WorktreeTabSelector.extend({
@@ -151,7 +103,8 @@ export const UpdatePaneLayout = lazyZodSchema(() =>
     chatLeafId: z.string().max(128).nullable().optional(),
     titlesByLeafId: z.record(z.string(), z.string()).optional(),
     // Only these leaves were renamed; other titles are resends. Older gesture intent is stripped unread.
-    renamedLeafIds: z.array(z.string().max(128)).max(64).optional().catch(undefined)
+    renamedLeafIds: z.array(z.string().max(128)).max(64).optional().catch(undefined),
+    person: SessionTabListPerson.optional()
   })
 )
 
@@ -169,7 +122,8 @@ export const MovePaneToNewTab = lazyZodSchema(() =>
     leafId: MovePaneId,
     // Where the client dropped the new tab; without it the host appends the tab.
     targetGroupId: z.string().min(1).max(512).optional(),
-    index: z.number().int().min(0).optional()
+    index: z.number().int().min(0).optional(),
+    person: SessionTabListPerson.optional()
   })
 )
 export const SetTabProps = lazyZodSchema(() =>
@@ -181,12 +135,14 @@ export const SetTabProps = lazyZodSchema(() =>
     // undefined = leave unchanged; no "clear" semantic (absence means default 'terminal').
     viewMode: z.enum(['terminal', 'chat']).optional(),
     // A terminal tab's manual name; null clears it. Older hosts strip it and change nothing.
-    customTitle: z.string().max(512).nullable().optional()
+    customTitle: z.string().max(512).nullable().optional(),
+    person: SessionTabListPerson.optional()
   })
 )
 
 export const CreateTerminalTab = lazyZodSchema(() =>
   WorktreeTabSelector.extend({
+    person: SessionTabListPerson.optional(),
     sourceChatFork: SourceChatForkParam.optional(),
     sourceChatImport: SourceChatImportParam.optional(),
     // A fork's session name, given to CLIs that take one. Older hosts strip it.
@@ -287,13 +243,17 @@ export const CreateTerminalTab = lazyZodSchema(() =>
   })
 )
 
-export const MoveTabBase = {
-  worktree: WorktreeTabSelector.shape.worktree,
-  tabId: requiredTabId(),
-  targetGroupId: z
+const requiredString = (message: string) =>
+  z
     .unknown()
     .transform((v) => (typeof v === 'string' ? v : ''))
-    .pipe(z.string().min(1, 'Missing target group id'))
+    .pipe(z.string().min(1, message))
+
+export const MoveTabBase = {
+  worktree: WorktreeTabSelector.shape.worktree,
+  tabId: requiredString('Missing tab id'),
+  targetGroupId: requiredString('Missing target group id'),
+  person: SessionTabListPerson.optional()
 } as const
 
 export const MoveTab = lazyZodSchema(() =>
@@ -322,12 +282,16 @@ export const MoveTab = lazyZodSchema(() =>
   ])
 )
 
+export const ReadMarkdownTab = lazyZodSchema(() =>
+  ActivateTab.extend({
+    person: SessionTabListPerson.optional()
+  })
+)
+
 export const SaveMarkdownTab = lazyZodSchema(() =>
   ActivateTab.extend({
-    baseVersion: z
-      .unknown()
-      .transform((v) => (typeof v === 'string' ? v : ''))
-      .pipe(z.string().min(1, 'Missing base version')),
-    content: z.string()
+    baseVersion: requiredString('Missing base version'),
+    content: z.string(),
+    person: SessionTabListPerson.optional()
   })
 )

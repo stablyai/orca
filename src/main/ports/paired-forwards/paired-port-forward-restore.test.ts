@@ -136,4 +136,62 @@ describe('paired port forward restore', () => {
       resetWindowsSecurityLoadForTests()
     }
   })
+
+  it('rejects verified ensure and leaves no listener or saved forward when the server tunnel cannot attach', async () => {
+    const port = await freePort()
+    const hostKey = Buffer.alloc(32, 1).toString('base64')
+    const saved = configureWithSaved(
+      { hostKeyFingerprint: runtimeHostKeyFingerprint(hostKey), forwards: [] },
+      hostKey
+    )
+    await expect(
+      ensurePairedPortForward({ environmentId: 'env-1', remotePort: port, verify: true })
+    ).rejects.toThrow(/Could not connect to the remote Orca runtime|ECONNREFUSED|unavailable/i)
+    expect(listPairedPortForwards('env-1')).toEqual([])
+    expect(saved.get('env-1')).toEqual({
+      hostKeyFingerprint: runtimeHostKeyFingerprint(hostKey),
+      forwards: []
+    })
+  })
+
+  it('restores lazily without preparing the environment, while verified ensure prepares before dialing', async () => {
+    const localPort = await freePort()
+    const hostKey = Buffer.alloc(32, 2).toString('base64')
+    const prepareCalls: boolean[] = []
+    const record = {
+      hostKeyFingerprint: runtimeHostKeyFingerprint(hostKey),
+      forwards: [{ localPort, remoteHost: 'localhost', remotePort: 5173 }]
+    }
+    const saved = new Map<string, unknown>([['env-1', record]])
+    configurePairedPortForwards({
+      resolveConnection: async (_environmentId, options) => {
+        const prepare = Boolean(options?.prepare)
+        prepareCalls.push(prepare)
+        if (prepare) {
+          throw new Error('managed tunnel start failed')
+        }
+        return connectionWithHostKey(hostKey)
+      },
+      onChanged: () => {},
+      saved: {
+        all: () => Object.fromEntries(saved),
+        set: (environmentId, next) => {
+          if (next) {
+            saved.set(environmentId, next)
+          } else {
+            saved.delete(environmentId)
+          }
+        }
+      }
+    })
+
+    await restorePairedPortForwards('env-1')
+    expect(listPairedPortForwards('env-1').map((entry) => entry.localPort)).toEqual([localPort])
+    expect(prepareCalls).toEqual([false])
+
+    await expect(
+      ensurePairedPortForward({ environmentId: 'env-1', remotePort: 5173, verify: true })
+    ).rejects.toThrow('managed tunnel start failed')
+    expect(prepareCalls).toEqual([false, false, true])
+  })
 })

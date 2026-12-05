@@ -17,6 +17,8 @@ export type DriveListView = {
   /** The folder listed, when it was a folder listing or a search inside one. */
   folder?: { id: string; name: string }
   files: DriveFileSummary[]
+  /** Google could not search every drive; the returned files may omit matches. */
+  incompleteSearch?: true
   nextPageToken?: string
 }
 

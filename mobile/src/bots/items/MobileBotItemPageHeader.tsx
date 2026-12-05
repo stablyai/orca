@@ -1,16 +1,21 @@
-// The item page's header, titled like the drawer's other pages (the item's number leads its own heading
-// below): Back to the list, and up and down through it with "4 of 6", as the desktop's stepper steps.
+// The item page's header: the item's number as its title (the heading below is the title alone), "4 of 6 ·
+// Needs you" under it, Back to the list, and up and down through it, as the desktop's stepper steps.
 import { ChevronDown, ChevronUp } from 'lucide-react-native'
+import { formatBotItemNumber, type BotItem } from '../../../../src/shared/bots/bot-items'
+import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
 
 export function MobileBotItemPageHeader({
+  item,
   stepper,
   online,
   onBack
 }: {
+  /** Null while it loads or when it couldn't be read. */
+  item: Pick<BotItem, 'number' | 'status'> | null
   /** Null when the item opened from elsewhere than the list. */
   stepper: PhoneBotItemStepper | null
   /** Offline, both arrows rest, as on the desktop. */
@@ -18,17 +23,27 @@ export function MobileBotItemPageHeader({
   onBack: () => void
 }) {
   const t = useMobileTranslation()
+  const subtitle = [
+    stepper
+      ? t('bots.items.view.placeOf', '{{index}} of {{total}}', {
+          index: stepper.index,
+          total: stepper.total
+        })
+      : null,
+    item ? botItemStatusName(item.status, t) : null
+  ]
+    .filter((part) => part !== null)
+    .join(' · ')
   return (
     <SheetHeader
-      title={t('bots.items.view.title', 'Item')}
-      subtitle={
-        stepper
-          ? t('bots.items.view.placeOf', '{{index}} of {{total}}', {
-              index: stepper.index,
-              total: stepper.total
-            })
+      title={item ? formatBotItemNumber(item.number) : t('bots.items.view.title', 'Item')}
+      // "#528" alone is read as "number 528"; say what it numbers.
+      titleAccessibilityLabel={
+        item
+          ? t('bots.items.view.numberLabel', 'Item {{number}}', { number: item.number })
           : undefined
       }
+      subtitle={subtitle || undefined}
       onBack={{
         label: t('bots.panel.backTo', 'Back to {{name}}', { name: t('bots.items.tab', 'Items') }),
         onPress: onBack

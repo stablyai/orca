@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react'
 import { Info, Loader2, RotateCw } from 'lucide-react'
+import { isOrcaAccountSelfDeleteAvailable } from '../../../../../shared/orca-profiles/account-deletion'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useOrcaProfileAuthStatusRefresh } from '@/components/orca-profiles/use-orca-profile-auth-status-refresh'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
@@ -14,6 +17,7 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
 import { OrcaUninstallSection } from './uninstall/OrcaUninstallSection'
+import { DeleteAccountSection } from './account-deletion/DeleteAccountSection'
 
 type AdvancedPaneProps = {
   settings: GlobalSettings
@@ -23,6 +27,9 @@ type AdvancedPaneProps = {
 export function AdvancedPane({ settings, updateSettings }: AdvancedPaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const authStatus = useAppStore((s) => s.orcaProfileAuthStatus)
+  const showAccountDeletion = !isWebClientLocation() && isOrcaAccountSelfDeleteAvailable(authStatus)
+  useOrcaProfileAuthStatusRefresh()
   const mountedRef = useMountedRef()
   const http1CompatibilityInitialRef = useRef(Boolean(settings.electronHttp1CompatibilityMode))
   const [http1CompatibilityRelaunching, setHttp1CompatibilityRelaunching] = useState(false)
@@ -155,6 +162,20 @@ export function AdvancedPane({ settings, updateSettings }: AdvancedPaneProps): R
       >
         <OrcaUninstallSection />
       </SettingsGroup>
+
+      {showAccountDeletion ? (
+        <SettingsGroup
+          id="advanced-orca-account"
+          title={t('settings.deleteAccount.groupTitle', 'Orca account')}
+          className={
+            matchesSettingsSearch(searchQuery, [getAdvancedSearchEntry().deleteAccount])
+              ? undefined
+              : 'hidden'
+          }
+        >
+          <DeleteAccountSection />
+        </SettingsGroup>
+      ) : null}
     </div>
   )
 }

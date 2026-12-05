@@ -156,7 +156,13 @@ export function resolveChatForkSelection(input: {
     agentChoices,
     newWorktreeOffered,
     subagentOffered,
-    ready: hostReady && agent !== null && workspace !== null && openAs !== null
+    // At a usage limit the agent waits for the list, or Fork would start the limited one.
+    ready:
+      hostReady &&
+      agent !== null &&
+      workspace !== null &&
+      openAs !== null &&
+      !(source.usageLimited && input.targetAgents === null)
   }
 }
 

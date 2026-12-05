@@ -154,6 +154,59 @@ describe('provider relay pending requests', () => {
     }
   })
 
+  it('re-arms the six asks only when an ack advances a paused relay', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { managed, stdout } = fakeManaged()
+    const relay = new ProviderRelay({
+      relayId: 'r-progress',
+      chatKey: 'chat',
+      managed,
+      spoolPath: join(dir, 'r-progress.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    try {
+      const socket = new PassThrough()
+      let asks = 0
+      socket.on('data', (chunk: Buffer) => {
+        if (chunk.toString().includes('"relayAckWanted"') && stdout.isPaused()) {
+          asks++
+        }
+      })
+      await relay.attach('app', { socket }, 0)
+      for (let n = 0; n < 16; n++) {
+        stdout.write(`${'x'.repeat(64 * 1024)}\n`)
+      }
+      expect(stdout.isPaused()).toBe(true)
+      vi.advanceTimersByTime(600_000)
+      expect(asks).toBe(6)
+
+      relay.write('{"method":"ping"}\n')
+      relay.ack(0)
+      vi.advanceTimersByTime(600_000)
+      expect(asks).toBe(6)
+
+      // Receipt advances, even though the kept floor prevents any physical release.
+      expect(relay.ack(2, 1).ackedThrough).toBe(0)
+      vi.advanceTimersByTime(600_000)
+      expect(asks).toBe(12)
+      relay.ack(2, 1)
+      vi.advanceTimersByTime(600_000)
+      expect(asks).toBe(12)
+
+      // Releasing those kept lines also earns a window at the same received cursor.
+      expect(relay.ack(2).ackedThrough).toBe(2)
+      vi.advanceTimersByTime(600_000)
+      expect(asks).toBe(18)
+      expect(relay.ack(16).ackedThrough).toBe(16)
+      expect(stdout.isPaused()).toBe(false)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      await relay.dispose()
+      vi.useRealTimers()
+    }
+  })
+
   it('never replays a request the client already answered, while an unanswered one is still asked', async () => {
     const { managed, stdout } = fakeManaged()
     const relay = new ProviderRelay({
@@ -502,6 +555,18 @@ describe('provider relay kept lines', () => {
     expect(pending.kept.records().map(({ seq, line }) => [seq, JSON.parse(line).params])).toEqual([
       [2, { modelId: 'picked' }]
     ])
+  })
+
+  it('preserves a note-only keep spec as launchNote on attach and ignores an empty note', () => {
+    const pending = new ProviderRelayPendingRequests()
+    pending.kept.configure({ answers: [], lines: [], outstanding: [], note: 'tools=none' })
+    expect(pending.kept.attachDetails(0)).toEqual({ launchNote: 'tools=none' })
+    pending.kept.sendOnAttach = true
+    expect(pending.kept.attachDetails(0)).toEqual({ launchNote: 'tools=none' })
+
+    const empty = new ProviderRelayPendingRequests()
+    empty.kept.configure({ answers: [], lines: [], outstanding: [], note: '' })
+    expect(empty.kept.attachDetails(0)).toEqual({})
   })
 })
 

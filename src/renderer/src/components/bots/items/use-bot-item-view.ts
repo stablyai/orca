@@ -136,9 +136,10 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
       }
     }
     void read()
+    // Automations too: a linked wait that ends or is cancelled leaves the header.
     const stop = onBotsChanged(() => void read(), hostId, {
       botId: id,
-      kinds: ['items', 'workers']
+      kinds: ['items', 'workers', 'automations']
     })
     const reread = (): void => void read()
     const viewKey = `${hostId}\0${id}\0${uid}`

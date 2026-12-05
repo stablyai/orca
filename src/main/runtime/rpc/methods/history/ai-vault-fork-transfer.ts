@@ -23,6 +23,7 @@ export const AI_VAULT_FORK_TRANSFER_METHODS = [
   defineMethod({
     name: 'aiVault.exportChatFork',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultExportChatForkParams,
     handler: (params, context) =>
       exportChatFork({
@@ -35,6 +36,7 @@ export const AI_VAULT_FORK_TRANSFER_METHODS = [
   defineMethod({
     name: 'aiVault.readChatForkExport',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultReadChatForkExportParams,
     handler: (params, context) =>
       chatForkTransferStore().readExport(
@@ -47,6 +49,7 @@ export const AI_VAULT_FORK_TRANSFER_METHODS = [
   defineMethod({
     name: 'aiVault.releaseChatForkExport',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultReleaseChatForkExportParams,
     handler: (params, context) => ({
       released: chatForkTransferStore().releaseExport(
@@ -58,6 +61,7 @@ export const AI_VAULT_FORK_TRANSFER_METHODS = [
   defineMethod({
     name: 'aiVault.beginChatForkImport',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultBeginChatForkImportParams,
     handler: async (params, context) => {
       // The host resolves its own workspace path; the client never sends one.
@@ -79,6 +83,7 @@ export const AI_VAULT_FORK_TRANSFER_METHODS = [
   defineMethod({
     name: 'aiVault.appendChatForkImport',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultAppendChatForkImportParams,
     handler: (params, context) =>
       chatForkTransferStore().appendImport(
@@ -91,6 +96,7 @@ export const AI_VAULT_FORK_TRANSFER_METHODS = [
   defineMethod({
     name: 'aiVault.commitChatForkImport',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultChatForkImportIdParams,
     handler: (params, context) =>
       chatForkTransferStore().commitImport(
@@ -102,6 +108,7 @@ export const AI_VAULT_FORK_TRANSFER_METHODS = [
   defineMethod({
     name: 'aiVault.cancelChatForkImport',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultChatForkImportIdParams,
     handler: (params, context) => ({
       cancelled: chatForkTransferStore().cancelImport(

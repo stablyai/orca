@@ -100,7 +100,11 @@ export function createActivityThreadActions({
       return
     }
     if (
-      activateStructuredAgentSessionTab({ worktreeId: thread.worktree.id, tabId: thread.tab.id })
+      activateStructuredAgentSessionTab({
+        worktreeId: thread.worktree.id,
+        tabId: thread.tab.id,
+        flashPane: true
+      })
     ) {
       if (isFloatingTerminal) {
         revealFloatingWorkspacePanel(useAppStore.getState())

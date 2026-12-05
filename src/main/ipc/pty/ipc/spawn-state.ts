@@ -17,7 +17,7 @@ import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { localProvider } from '../provider/registry'
 import type { AdoptStablePaneResult, PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
-import type { PaneAgentLaunch } from './spawn-agent-launch-end'
+import type { PaneAgentLaunch } from '../../../agent-launch/pane-agent-launch-lifecycle'
 
 export type PtyIpcSpawnState = {
   deps: PtySpawnIpcDeps

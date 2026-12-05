@@ -21,18 +21,26 @@ export type NativeChatForkSupport =
       inheritedOriginal?: boolean
     }
 
+// A recap or a relay is built from the transcript itself, so any finished reply can start one.
+export const NATIVE_CHAT_RECAP_FORK_SUPPORT: NativeChatForkSupport = {
+  kind: 'known',
+  fork: 'checkpoint'
+}
+
 /** `agent` is the host's registered row for the chat's agent: undefined until the host has listed it.
  *  `session` is the chat's options answer about its installed agent; absent until that read lands. */
 export function nativeChatForkSupport(
   host: StructuredAgentSessionHostCapabilityState,
-  agent: { capabilities: Pick<AgentSessionCapabilities, 'fork'> } | undefined,
+  agent: { capabilities: Pick<AgentSessionCapabilities, 'fork' | 'portableFork'> } | undefined,
   session: AgentSessionOptionsResult['forkSupport'],
   inheritedOriginal: StructuredAgentSessionHostCapabilityState = 'unknown'
 ): NativeChatForkSupport {
-  const fork = agent?.capabilities.fork
+  // Orca copies the replies an agent's own latest-only fork can't reach, so every reply offers Fork.
+  const declared = agent?.capabilities
+  const fork = declared?.fork === 'tip' && declared.portableFork ? 'portable' : declared?.fork
   if (
     host === 'unsupported' ||
-    (agent && fork !== 'checkpoint' && fork !== 'tip') ||
+    (agent && fork !== 'checkpoint' && fork !== 'tip' && fork !== 'portable') ||
     session === 'unsupported'
   ) {
     return { kind: 'none' }
@@ -119,7 +127,7 @@ export function nativeChatRowOffersFork(
     sequence !== undefined &&
     sequence > chat.contextFloorSequence &&
     (chat.support.kind === 'unknown' ||
-      chat.support.fork === 'checkpoint' ||
+      chat.support.fork !== 'tip' ||
       row.inLatestTurn ||
       (chat.support.inheritedOriginal === true && sequence <= (chat.inheritedThroughSequence ?? 0)))
   )
@@ -128,7 +136,7 @@ export function nativeChatRowOffersFork(
 /** Nonlatest copied replies of tip-only agents need the host's original-resolution extension. */
 export function nativeChatForkRequiresInheritedOriginal(
   items: readonly AgentJournalRenderItem[],
-  fork: 'tip' | 'checkpoint',
+  fork: NonNullable<AgentSessionCapabilities['fork']>,
   throughItemId: string,
   journal: Omit<NativeChatTurnJournal, 'items'> = { submissions: [] }
 ): boolean {
