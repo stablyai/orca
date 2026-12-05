@@ -163,6 +163,7 @@ export class AcpLeaseEventDispatcher {
   private readonly pausedQueue: PausedDelivery[] = []
   private pausedBytes = 0
   private paused = false
+  private heldForKept = false
   private reportedUpdateAnomaly = false
   registeredSessionId: string | null = null
 
@@ -178,19 +179,20 @@ export class AcpLeaseEventDispatcher {
 
   clear(): void {
     this.paused = false
+    this.heldForKept = false
     const dropped = this.pausedQueue.splice(0)
     this.pausedBytes = 0
     this.listeners.clear()
     dropped.forEach((item) => item.kind === 'settlement' && item.onDrop?.())
   }
 
-  pause(): void {
-    this.paused = true
+  pause(kept = false): void {
+    this[kept ? 'heldForKept' : 'paused'] = true
   }
 
-  resume(isClosed: () => boolean): void {
-    this.paused = false
-    while (!this.paused && !isClosed() && this.pausedQueue.length > 0) {
+  resume(isClosed: () => boolean, kept = false): void {
+    this[kept ? 'heldForKept' : 'paused'] = false
+    while (!this.paused && !this.heldForKept && !isClosed() && this.pausedQueue.length > 0) {
       const next = this.pausedQueue.shift()!
       this.pausedBytes = Math.max(0, this.pausedBytes - next.bytes)
       if (next.kind === 'notification') {
@@ -213,7 +215,7 @@ export class AcpLeaseEventDispatcher {
       onDrop?.()
       return
     }
-    if (!this.paused && this.pausedQueue.length === 0) {
+    if (!this.paused && !this.heldForKept && this.pausedQueue.length === 0) {
       run()
       return
     }
@@ -231,16 +233,18 @@ export class AcpLeaseEventDispatcher {
       host.unregisterSession(previous, lease)
     }
     this.registeredSessionId = sessionId
+    // Kept state updates (mode, config, commands) land ahead of buffered unrouted frames.
+    const updates = lease.kept?.takeKeptUpdates(sessionId)
+    updates?.forEach((u) => !lease.closed && this.dispatch(u.method, u.params))
     for (const frame of buffered) {
       if (lease.closed) {
         dropUnroutedFrame(frame)
       } else if (frame.kind === 'notification') {
         lease.deliverNotification(frame.method, frame.params)
       } else {
-        const isReq = frame.kind === 'request'
         this.deliverSettlement(
-          isReq ? () => runUnroutedRequest(lease, frame) : frame.run,
-          isReq ? frame.params : undefined,
+          frame.kind === 'request' ? () => runUnroutedRequest(lease, frame) : frame.run,
+          frame.kind === 'request' ? frame.params : undefined,
           () => lease.closed,
           lease.handleServerLost,
           () => dropUnroutedFrame(frame)
@@ -265,7 +269,7 @@ export class AcpLeaseEventDispatcher {
     if (closed) {
       return
     }
-    if (this.paused || this.pausedQueue.length > 0) {
+    if (this.paused || this.heldForKept || this.pausedQueue.length > 0) {
       this.enqueue(
         { kind: 'notification', method, params, bytes: estimatePayloadBytes(params) },
         onOverflow
