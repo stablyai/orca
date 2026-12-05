@@ -195,13 +195,15 @@ export function getLinkedWorkItemWorkspaceName(
   options: WorkspaceSeedNameOptions = {}
 ): WorkspaceIntentName | null {
   const identifier = item.linearIdentifier ?? item.jiraIdentifier
+  // GitHub and GitLab issues share the #<n> reference; an untitled issue keeps the "Issue <n>" fallback.
+  const key =
+    identifier ?? (item.type === 'issue' && item.number > 0 ? `#${item.number}` : undefined)
   let subject = getLinkedWorkItemTitleSubject(item) || item.title.trim()
-  if (identifier) {
-    subject = subject
-      .replace(new RegExp(`^${escapeRegex(identifier)}\\s*[:-]?\\s*`, 'i'), '')
-      .trim()
+  if (key) {
+    subject = subject.replace(new RegExp(`^${escapeRegex(key)}\\b\\s*[:-]?\\s*`, 'i'), '').trim()
   }
-  const displayName = [identifier, subject].filter(Boolean).join(' ') || workItemIdentity(item)
+  const displayName =
+    [subject ? key : identifier, subject].filter(Boolean).join(' ') || workItemIdentity(item)
   const seedName = applyJiraIssueKeyCasing(
     slugifyForWorkspaceName(displayName),
     item.provider === 'jira' || (!item.provider && !item.linearIdentifier)
