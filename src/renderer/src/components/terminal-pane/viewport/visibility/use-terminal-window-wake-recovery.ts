@@ -45,19 +45,22 @@ export function useTerminalWindowWakeRecovery({
     if (!isVisible) {
       return
     }
-    let wakeRecoveryFrameId: number | null = null
+    let pendingWake: { frameId: number; reportCancelled: () => void } | null = null
     let dprRecoveryFrameId: number | null = null
     let dprRecoveryFramesRemaining = 0
     let settledClearGlyphAtlases = false
     let observedDevicePixelRatio = window.devicePixelRatio
     let fittedDevicePixelRatio = observedDevicePixelRatio
     const cancelScheduledWakeRecovery = (): void => {
-      if (wakeRecoveryFrameId === null || typeof cancelAnimationFrame !== 'function') {
-        wakeRecoveryFrameId = null
+      const wake = pendingWake
+      if (!wake) {
         return
       }
-      cancelAnimationFrame(wakeRecoveryFrameId)
-      wakeRecoveryFrameId = null
+      pendingWake = null
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(wake.frameId)
+      }
+      wake.reportCancelled()
     }
     const cancelScheduledDprRecovery = (): void => {
       if (dprRecoveryFrameId !== null && typeof cancelAnimationFrame === 'function') {
@@ -78,7 +81,7 @@ export function useTerminalWindowWakeRecovery({
       source: 'focus' | 'visibilitychange' | 'system-resumed'
     ): void => {
       // Focus and visibility often fire together; keep one immediate recovery and one settled RAF pass.
-      if (wakeRecoveryFrameId !== null) {
+      if (pendingWake !== null) {
         // A coalesced settled pass may only strengthen: later focus must not cancel a genuine wake’s atlas clear.
         settledClearGlyphAtlases = settledClearGlyphAtlases || clearGlyphAtlases
         return
@@ -110,8 +113,11 @@ export function useTerminalWindowWakeRecovery({
             return
           }
           settledClearGlyphAtlases = clearGlyphAtlases
-          wakeRecoveryFrameId = requestAnimationFrame(() => {
-            wakeRecoveryFrameId = null
+          const frameId = requestAnimationFrame(() => {
+            if (pendingWake?.frameId !== frameId) {
+              return
+            }
+            pendingWake = null
             const clearGlyphAtlasesOnSettle = settledClearGlyphAtlases
             settledClearGlyphAtlases = false
             const settledManager = managerRef.current
@@ -132,10 +138,11 @@ export function useTerminalWindowWakeRecovery({
               (settledMs) => reportWake(settledMs, clearGlyphAtlasesOnSettle)
             )
           })
+          pendingWake = { frameId, reportCancelled: () => reportWake(null, clearGlyphAtlases) }
         },
         (durationMs) => {
           immediateMs = durationMs
-          if (wakeRecoveryFrameId === null) {
+          if (pendingWake === null) {
             reportWake(null, clearGlyphAtlases)
           }
         }
