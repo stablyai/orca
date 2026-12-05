@@ -10289,7 +10289,9 @@
           "prAutoRefreshDescription": "How often Orca checks GitHub for pull request and CI changes.",
           "prAutoRefreshHintOff": "Updates when you push or click Refresh.",
           "prAutoRefreshUnsupportedHost": "Update Orca on {{host}} to change this",
-          "prAutoRefreshUnknownHost": "the selected server"
+          "prAutoRefreshUnknownHost": "the selected server",
+          "syncWorkspaceStatusFromPRTitle": "Sync board status with pull requests",
+          "syncWorkspaceStatusFromPRDescription": "Moves a workspace on the board when its linked pull request changes: a draft stays In progress, an open pull request goes to In review, and a merged or closed one goes to Done. A card you move yourself stays put until the pull request changes again. Turning this on also moves workspaces whose pull request already changed."
         },
         "HiddenExperimentalGroup": {
           "7c4e18d2f6": "Arms the bold-glitch capture gestures on this machine: {{samplingShortcut}} starts a sampling burst; {{captureShortcut}} captures pane evidence to disk.",
@@ -12563,7 +12565,15 @@
             "410e821889": "Keep local main up to date",
             "f760fc929e": "Jira key casing",
             "52d52b099d": "GitHub API budget",
-            "25eac7e904": "Branch prefix"
+            "25eac7e904": "Branch prefix",
+            "board": "board",
+            "workspaceStatus": "workspace status",
+            "pullRequest": "pull request",
+            "merged": "merged",
+            "done": "done",
+            "inReview": "in review",
+            "kanban": "kanban",
+            "sync": "sync"
           }
         },
         "input": {

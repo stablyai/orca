@@ -60,6 +60,11 @@ export function registerDeferredDesktopCoreServices(
       ensureCleanupRunner().catch((error: unknown) =>
         console.warn('[workspace-cleanup] deferred startup failed:', error)
       ),
+      import('../workspaces/status-sync/pr-status-sync-runner')
+        .then(({ startPRStatusSyncRunner }) => startPRStatusSyncRunner(runtime, store))
+        .catch((error: unknown) =>
+          console.warn('[pr-status-sync] deferred startup failed:', error)
+        ),
       ensureStarNag().catch((error: unknown) =>
         console.warn('[star-nag] deferred startup failed:', error)
       )
