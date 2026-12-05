@@ -100,8 +100,9 @@ export function wireStructuredAgentSessionQueuedMessages(
           !record ||
           (ctx.deps.adapter.steeringMode?.(sessionId) ??
             ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
-        ...(record?.providerSwitchedAt
-          ? { ignoreCardOptionsBefore: record.providerSwitchedAt }
+        ...(record ? { provider: record.provider } : {}),
+        ...(record?.providerSwitchedAtFence !== undefined
+          ? { providerSwitchedAtFence: record.providerSwitchedAtFence }
           : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
         ...(released && record ? { picks: { owner: record.provider } } : {})
