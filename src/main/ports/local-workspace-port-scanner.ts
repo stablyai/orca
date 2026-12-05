@@ -66,7 +66,8 @@ export async function scanWorkspacePorts(
         )
         if (!refreshed.complete) {
           complete = false
-        } else if (refreshed.aliasChanged) {
+        }
+        if (refreshed.aliasChanged) {
           attributedPorts = attributePortsToWorkspaces(
             rawPorts,
             normalizedWorktrees,

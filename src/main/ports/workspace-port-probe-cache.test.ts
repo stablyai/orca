@@ -11,13 +11,7 @@ import {
   testState
 } from '../persistence/persistence-test-harness'
 import { AdvertisedUrlWatcher } from './advertised-url-watcher'
-import {
-  attributePortsToWorkspaces,
-  reconcileAdvertisedUrls,
-  refreshMissingTrackedWorktreeAliases,
-  resolveCachedWorkspacePortProbes,
-  resolveWorkspacePortProbes
-} from './local-workspace-port-attribution'
+import * as portAttribution from './local-workspace-port-attribution'
 import {
   getCachedStoreWorkspacePortProbes,
   getStoreWorkspacePortProbes,
@@ -30,6 +24,14 @@ import * as platformScanner from './local-workspace-platform-port-scanner'
 import type { PlatformListeningPortScan } from './local-workspace-port-scan-state'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { WorkspacePortScanResult } from '../../shared/workspace/ports/workspace-ports'
+
+const {
+  attributePortsToWorkspaces,
+  reconcileAdvertisedUrls,
+  refreshMissingTrackedWorktreeAliases,
+  resolveCachedWorkspacePortProbes,
+  resolveWorkspacePortProbes
+} = portAttribution
 
 let workDir: string
 
@@ -282,7 +284,8 @@ describe('workspace-port-probe-cache', () => {
       })
       expect(watcher.lookup(worktreeId, 5173, 777)?.origin).toBe('http://tracked.local:5173')
 
-      // A timed-out refresh must report complete: false even when a prior cached alias exists.
+      // A timed-out refresh must report complete: false even when a prior cached alias exists,
+      // while scanWorkspacePorts still re-attributes when aliasChanged is true and complete is false.
       const timedOutRefresh = await refreshMissingTrackedWorktreeAliases(
         snapshot,
         [worktreeId],
@@ -297,6 +300,29 @@ describe('workspace-port-probe-cache', () => {
         0
       )
       expect(timedOutRefresh.complete).toBe(false)
+
+      const reconcileBeforePartial = vi.spyOn(watcher, 'reconcileWorkspaces')
+      vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockResolvedValueOnce({
+        ports: [{ host: '127.0.0.1', port: 5173, pid: 777, cwd: realpathSync(targetA) }],
+        metadataAvailable: true
+      })
+      unlinkSync(trackedLink)
+      symlinkSync(targetA, trackedLink)
+      const partialSpy = vi
+        .spyOn(portAttribution, 'refreshMissingTrackedWorktreeAliases')
+        .mockImplementationOnce(async () => {
+          snapshot.recordAlias(trackedLink, realpathSync(targetA), 3_000)
+          return { aliasChanged: true, complete: false }
+        })
+      const partialScan = await scanWorkspacePorts(snapshot.probes, watcher, {
+        probeCache: snapshot
+      })
+      expect(partialSpy).toHaveBeenCalledTimes(1)
+      expect(partialScan.ports[0]).toMatchObject({
+        kind: 'workspace',
+        owner: { worktreeId }
+      })
+      expect(reconcileBeforePartial).not.toHaveBeenCalled()
     }
   )
 
