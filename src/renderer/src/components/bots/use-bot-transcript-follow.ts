@@ -52,12 +52,19 @@ export function useBotTranscriptFollow({
     ...input,
     showsTailRow: false,
     alignToViewportTop: useCallback(
-      (row: HTMLElement) =>
-        scrollTo(
-          row.getBoundingClientRect().top -
-            (scrollRef.current?.getBoundingClientRect().top ?? 0) +
-            (scrollRef.current?.scrollTop ?? 0)
-        ),
+      (row: HTMLElement, _edge?: unknown, inset = 0) => {
+        const scroller = scrollRef.current
+        if (!scroller) {
+          return
+        }
+        const scrollerRect = scroller.getBoundingClientRect()
+        // Unscale rect deltas when an ancestor animates with transform: scale() (e.g. popover zoom-in-95).
+        const scale = scroller.offsetHeight > 0 ? scrollerRect.height / scroller.offsetHeight : 1
+        const visualDelta = row.getBoundingClientRect().top - scrollerRect.top
+        const layoutDelta = scale > 0 ? visualDelta / scale : visualDelta
+        const stickyTop = Number.parseFloat(scroller.style.scrollPaddingTop) || 0
+        scrollTo(Math.max(0, layoutDelta + scroller.scrollTop - stickyTop - inset))
+      },
       [scrollTo]
     ),
     isAlignPending: useCallback(() => false, []),

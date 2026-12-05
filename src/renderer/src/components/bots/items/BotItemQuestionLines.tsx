@@ -22,7 +22,12 @@ import {
 import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemAnswerLine, BotItemQuestionStep } from './BotItemQuestionStep'
-import { BotItemQuickReplyRows } from './BotItemQuickReplyRows'
+import {
+  BOT_ITEM_OPEN_QUESTION_BLOCK,
+  BOT_ITEM_OPEN_QUESTION_TEXT,
+  BotItemQuickReplyRows,
+  type BotItemQuestionSurface
+} from './BotItemQuickReplyRows'
 import { BotItemHeldAnswerAttachments, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { useBotItemHeldAnswers } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
@@ -40,7 +45,7 @@ export function BotItemQuestionLines({
   ended = null,
   onShowLive,
   actions,
-  className
+  surface = 'item'
 }: {
   shape: BotItemQuestionShape
   /** The ask's event id. */
@@ -59,8 +64,7 @@ export function BotItemQuestionLines({
   onShowLive?: () => void
   /** While it waits, what its quick replies do; absent where the item takes no comment. */
   actions?: BotItemQuickReplyActions
-  /** Its spacing from the body above; by default a gap under a body. */
-  className?: string
+  surface?: BotItemQuestionSurface
 }): React.JSX.Element {
   const t = useTranslate()
   const steps = actions?.steps?.askId === askId ? actions.steps : null
@@ -82,11 +86,18 @@ export function BotItemQuestionLines({
     return words ? { words, markdown: false } : null
   })
   const answered = lines.map((line) => line?.words ?? null)
-  const spacing = className ?? (shape.body.trim() ? 'mt-4' : undefined)
+  const spacing = shape.body.trim() ? 'mt-4' : undefined
   if (waiting && several && steps && actions) {
     return (
       <div data-bot-item-question="waiting" className={spacing}>
-        <BotItemQuestionStep shape={shape} answered={answered} steps={steps} actions={actions} />
+        <BotItemQuestionStep
+          key={steps.askId}
+          shape={shape}
+          answered={answered}
+          steps={steps}
+          actions={actions}
+          surface={surface}
+        />
       </div>
     )
   }
@@ -120,13 +131,19 @@ export function BotItemQuestionLines({
                   question={decision.question}
                   words={shown.words}
                   // Not sent: into the box, its files and skills too, to send as a comment.
-                  onClick={() => {
-                    const { text, paths, skills } = botItemHeldAnswersComment(shape, unsent)
-                    // Held until the box's draft is saved, so a reload can't lose them.
-                    if (actions.restore({ words: text, images: paths, skills }, true)) {
-                      stored.hold(stored.held.map((entry, index) => (sent?.[index] ? entry : null)))
-                    }
-                  }}
+                  onClick={
+                    actions.restore
+                      ? () => {
+                          const { text, paths, skills } = botItemHeldAnswersComment(shape, unsent)
+                          // Held until the box's draft is saved, so a reload can't lose them.
+                          if (actions.restore?.({ words: text, images: paths, skills }, true)) {
+                            stored.hold(
+                              stored.held.map((entry, index) => (sent?.[index] ? entry : null))
+                            )
+                          }
+                        }
+                      : undefined
+                  }
                 />
                 <BotItemHeldAnswerAttachments images={shown.images} files={shown.files} />
               </div>
@@ -138,27 +155,34 @@ export function BotItemQuestionLines({
               <div
                 className={cn(
                   open
-                    ? 'font-semibold [&_p]:font-semibold'
+                    ? actions
+                      ? BOT_ITEM_OPEN_QUESTION_TEXT
+                      : 'font-semibold [&_p]:font-semibold'
                     : 'font-medium text-muted-foreground [&_*]:text-muted-foreground [&_p]:font-medium'
                 )}
               >
                 <BotItemMarkdown text={decision.question} />
               </div>
               {open && actions ? (
-                <BotItemQuickReplyRows
-                  question={decision.question}
-                  quickReplies={decision.replies}
-                  onPick={(reply, edit) => {
-                    const text = botItemQuickReplyText(shape, decision, reply)
-                    if (edit) {
-                      actions.edit(text)
-                    } else {
-                      actions.send(text)
-                    }
-                  }}
-                  onOther={actions.send}
-                  onAnswerInBox={(words) => actions.type(words)}
-                />
+                <div className={surface === 'popover' ? undefined : BOT_ITEM_OPEN_QUESTION_BLOCK}>
+                  <BotItemQuickReplyRows
+                    key={askId}
+                    question={decision.question}
+                    quickReplies={decision.replies}
+                    multi={decision.multi === true}
+                    onPick={(reply, edit) => {
+                      const text = botItemQuickReplyText(shape, decision, reply)
+                      if (edit && actions.edit) {
+                        actions.edit(text)
+                      } else {
+                        actions.send(text)
+                      }
+                    }}
+                    onOther={actions.send}
+                    onAnswerInBox={(words) => actions.type?.(words)}
+                    surface={surface}
+                  />
+                </div>
               ) : null}
             </div>
           )

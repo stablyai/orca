@@ -34,7 +34,7 @@ function WorkerDockStopAll({
         variant="ghost"
         size="xs"
         // Never cut: a long translation in a narrow pane wraps inside the button, right-aligned.
-        className="my-1 h-auto min-h-6 min-w-0 shrink whitespace-normal text-right"
+        className="h-auto min-h-6 min-w-0 shrink whitespace-normal text-right"
         title={note ?? undefined}
         aria-describedby={note ? noteId : undefined}
         aria-disabled={stopAll.pending}
@@ -55,11 +55,9 @@ function WorkerDockStopAll({
   )
 }
 
-/** The open list's bulk actions, at the right of its header, drawn only when they apply: Clear
- *  failed once two or more failures can be acknowledged, and the chat's own Stop all. They never
- *  wrap onto two rows: when the header is too narrow for both labels, only Stop shows (failed rows
- *  keep their own Clear). A press aimed at a chip that opened under the pointer lands where the chip
- *  was, on the list's last rows, never up here. */
+/** The open panel's bulk actions, atop it, drawn only when they apply: Clear failed once two or
+ *  more failures can be acknowledged, and the chat's own Stop all. They never wrap onto two rows:
+ *  when the panel is too narrow for both labels, only Stop shows (failed rows keep their own Clear). */
 export function WorkerDockHeadActions({
   clearable,
   clearing,
@@ -95,16 +93,15 @@ export function WorkerDockHeadActions({
         <Button
           variant="ghost"
           size="xs"
-          // Beside Stop in a header too narrow for both labels, the bulk Clear steps aside: every
-          // failed row it would clear has its own Clear, and Stop's label is never cut.
-          // The header width both labels need beside the chip's own label (its lead never yields):
-          // the longer Clear label needs more.
+          // Beside Stop in a panel too narrow for both labels, the bulk Clear steps aside: every
+          // failed row it would clear has its own Clear, and Stop's label is never cut. The width
+          // both labels need: the longer Clear label needs more.
           className={
             !stopAll
               ? 'shrink-0'
               : namesWorkers
-                ? 'hidden shrink-0 @min-[29rem]/dock-header:inline-flex'
-                : 'hidden shrink-0 @min-[25rem]/dock-header:inline-flex'
+                ? 'hidden shrink-0 @min-[22rem]/dock-header:inline-flex'
+                : 'hidden shrink-0 @min-[18rem]/dock-header:inline-flex'
           }
           aria-label={clearName}
           aria-disabled={clearing}
@@ -120,6 +117,38 @@ export function WorkerDockHeadActions({
         </Button>
       ) : null}
       {stopAll ? <WorkerDockStopAll stopAll={stopAll} scope={stopAllScope} /> : null}
+    </div>
+  )
+}
+
+/** Header above the running list: muted "Running" label (no rule line) when open questions sit above
+ *  it, or the bordered bulk-actions strip when only workers are shown. */
+export function WorkerDockPanelHeader({
+  hasQuestions,
+  bulk,
+  actions
+}: {
+  hasQuestions: boolean
+  bulk: boolean
+  actions: Parameters<typeof WorkerDockHeadActions>[0]
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  if (hasQuestions) {
+    return (
+      <div className="flex items-center justify-between px-4 pt-2 pb-1">
+        <span className="text-2xs leading-4 font-medium text-muted-foreground">
+          {t('components.native-chat.workerDock.runningSection', 'Running')}
+        </span>
+        {bulk ? <WorkerDockHeadActions {...actions} /> : null}
+      </div>
+    )
+  }
+  if (!bulk) {
+    return null
+  }
+  return (
+    <div className="@container/dock-header flex justify-end border-b border-border px-1.5 py-1">
+      <WorkerDockHeadActions {...actions} />
     </div>
   )
 }

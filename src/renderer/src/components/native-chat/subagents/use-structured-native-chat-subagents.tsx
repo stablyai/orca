@@ -1,3 +1,4 @@
+import type { Bot } from '../../../../../shared/bot-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionCancelResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
@@ -11,7 +12,7 @@ import { useNativeChatOpenSubagent } from './native-chat-open-subagent'
 import { NativeChatStructuredSubagentStop } from './NativeChatStructuredSubagentStop'
 import { NativeChatSubagentSheetPromptSlot } from './NativeChatSubagentSheetLayer'
 import { nativeChatWorkerApprovalParty } from '../worker-approvals/NativeChatWorkerApprovals'
-import { NativeChatPairedServerAskStack } from '../paired-server-asks/NativeChatPairedServerAskStack'
+import type { BotChatOpenQuestionsProp } from '../bot-items/BotChatOpenQuestionCard'
 
 /** A structured chat's agents strip and its subagent sheet, which share the strip's one Stop. */
 export function useStructuredNativeChatSubagents({
@@ -19,12 +20,14 @@ export function useStructuredNativeChatSubagents({
   target,
   paneKey,
   isVisible,
-  controller
+  controller,
+  bot = null
 }: {
   sessionId: string
   target: RuntimeClientTarget
   paneKey: string
   isVisible: boolean
+  bot?: Bot | null
   controller: {
     subagentRoster?: StructuredAgentSubagentRoster
     backgroundTasks: StructuredSessionBackgroundTasksView
@@ -45,7 +48,7 @@ export function useStructuredNativeChatSubagents({
     background.children?.length ||
     background.incomplete
   )
-  const strip = (
+  const renderStrip = (botQuestions?: BotChatOpenQuestionsProp) => (
     <NativeChatStructuredSessionStatus
       sessionId={sessionId}
       target={target}
@@ -54,6 +57,7 @@ export function useStructuredNativeChatSubagents({
       backgroundTasks={controller.backgroundTasks}
       stop={stop}
       currentAgentId={openId}
+      botQuestions={botQuestions}
     />
   )
   const party = nativeChatWorkerApprovalParty({ sessionId })
@@ -61,7 +65,8 @@ export function useStructuredNativeChatSubagents({
     <NativeChatStructuredDock
       part="chip"
       hasWork={hasWork}
-      strip={strip}
+      bot={bot}
+      renderStrip={renderStrip}
       target={target}
       party={party}
       isVisible={isVisible}
@@ -71,7 +76,6 @@ export function useStructuredNativeChatSubagents({
     <NativeChatStructuredDock
       part="approvals"
       hasWork={hasWork}
-      strip={strip}
       target={target}
       party={party}
       isVisible={isVisible}
@@ -106,8 +110,6 @@ export function useStructuredNativeChatSubagents({
     /** The worker chip, for the transcript's end. */
     chip,
     /** Workers' open prompts, for the dock above the composer. */
-    dock: approvals,
-    /** Agents in this paired server's chat asking agents on this computer: answered here. */
-    pairedAsks: <NativeChatPairedServerAskStack target={target} party={party} />
+    dock: approvals
   }
 }

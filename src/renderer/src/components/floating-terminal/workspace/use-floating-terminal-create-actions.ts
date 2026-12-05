@@ -91,13 +91,14 @@ export function useFloatingTerminalCreateActions({
   }, [activeGroup, browserDefaultUrl, createBrowserTab])
 
   const createFloatingMarkdownTab = useCallback(() => {
-    if (!markdownCwd) {
-      return
-    }
     void (async () => {
       try {
+        const targetDir = markdownCwd ?? (await window.api.app.getFloatingMarkdownDirectory())
+        if (!targetDir) {
+          return
+        }
         const fileInfo = await createUntitledMarkdownFileWithTemplateSelection(
-          markdownCwd,
+          targetDir,
           FLOATING_TERMINAL_WORKTREE_ID,
           getConnectionId(FLOATING_TERMINAL_WORKTREE_ID) ?? undefined,
           LOCAL_TARGET

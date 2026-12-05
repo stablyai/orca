@@ -2,22 +2,39 @@ import {
   terminalGridSizeForBox,
   type TerminalFitMetrics
 } from '@/lib/pane-manager/terminal-fit/terminal-grid-size-for-box'
+import { hasDeferredPaneMetricOptions } from '@/lib/pane-manager/terminal-fit/pane-metric-options-deferral'
 import { readTerminalStableCellSize } from '@/lib/pane-manager/terminal-fit/terminal-stable-cell-fit-addon'
 import { mountedTerminalTabEntries } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 
 type GridSize = { cols: number; rows: number }
 
-/** Metrics a new tab's pane will have, read from a mounted pane shaped like one: default font size
- *  (a zoomed pane has its own cells) and no header inset or banner. */
+function cssPixels(value: string | undefined): number {
+  return Number.parseFloat(value ?? '') || 0
+}
+
+/** Height the pane header adds over a bare pane's top padding; split panes always reserve one. */
+function paneHeaderExtraHeight(host: HTMLElement): number {
+  const style = getComputedStyle(host)
+  const declaredPadding = Number.parseFloat(style.getPropertyValue('--pane-padding-y'))
+  const paddingY = Number.isFinite(declaredPadding) ? declaredPadding : 4
+  return (Number.parseFloat(style.marginTop) || 0) - paddingY
+}
+
+/** Metrics a new tab's pane will have, read from a mounted pane shaped like one: default font size,
+ *  unzoomed (a zoomed pane drops its card), no deferred metric updates, no banner, and its header removed. */
 function readDefaultPaneFit(
   defaultFontSize: number
 ): { metrics: TerminalFitMetrics; inset: { width: number; height: number } } | null {
   for (const [, registered] of mountedTerminalTabEntries()) {
-    for (const { terminal, container } of registered.getManager()?.getPanes() ?? []) {
+    for (const pane of registered.getManager()?.getPanes() ?? []) {
+      if (hasDeferredPaneMetricOptions(pane)) {
+        continue
+      }
+      const { terminal, container } = pane
       const cell = readTerminalStableCellSize(terminal)
       if (
         terminal.options.fontSize !== defaultFontSize ||
-        container.matches('[data-has-title], [data-has-recent-images]') ||
+        container.hasAttribute('data-pane-zoomed') ||
         container.querySelector(':scope > .pane-top-banner') ||
         !terminal.element ||
         !cell ||
@@ -26,12 +43,15 @@ function readDefaultPaneFit(
       ) {
         continue
       }
-      const hostRect = terminal.element.parentElement?.getBoundingClientRect()
-      if (!hostRect || hostRect.width <= 0 || hostRect.height <= 0) {
+      const host = terminal.element.parentElement
+      const hostRect = host?.getBoundingClientRect()
+      if (!host || !hostRect || hostRect.width <= 0 || hostRect.height <= 0) {
         continue
       }
       const paneRect = container.getBoundingClientRect()
       const style = getComputedStyle(terminal.element)
+      const root = container.closest<HTMLElement>('.terminal-pane-root')
+      const rootStyle = root ? getComputedStyle(root) : null
       return {
         metrics: {
           cell: { width: cell.width, height: cell.height },
@@ -44,7 +64,20 @@ function readDefaultPaneFit(
           scrollback: terminal.options.scrollback,
           scrollbar: terminal.options.scrollbar
         },
-        inset: { width: paneRect.width - hostRect.width, height: paneRect.height - hostRect.height }
+        // The new tab's single pane keeps the card border and the root's card inset, but no header.
+        inset: {
+          width:
+            paneRect.width -
+            hostRect.width +
+            cssPixels(rootStyle?.paddingLeft) +
+            cssPixels(rootStyle?.paddingRight),
+          height:
+            paneRect.height -
+            hostRect.height -
+            paneHeaderExtraHeight(host) +
+            cssPixels(rootStyle?.paddingTop) +
+            cssPixels(rootStyle?.paddingBottom)
+        }
       }
     }
   }
@@ -53,6 +86,67 @@ function readDefaultPaneFit(
 
 // Content area minus a lone group's body (its tab row and border), last seen on a single-group workspace.
 let singleGroupBodyInset: { width: number; height: number } | null = null
+let cachedGridSizes: { cacheKey: string; value: TerminalGroupGridSizes | undefined } | null = null
+let activeWorkbenchGridSizeObservers = 0
+
+export type TerminalGridSizeSettings = {
+  terminalFontSize?: number
+  terminalFontFamily?: string
+  terminalLineHeight?: number
+  terminalFontWeight?: number | string
+  terminalScrollbackRows?: number
+  terminalPaddingX?: number
+  terminalPaddingY?: number
+}
+
+function terminalGridSizeCacheKey(
+  defaultFontSize: number,
+  settings?: TerminalGridSizeSettings | null
+): string {
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1
+  return `${defaultFontSize}|${settings?.terminalFontFamily ?? ''}|${settings?.terminalLineHeight ?? ''}|${settings?.terminalFontWeight ?? ''}|${settings?.terminalScrollbackRows ?? ''}|${settings?.terminalPaddingX ?? ''}|${settings?.terminalPaddingY ?? ''}|${dpr}`
+}
+
+/** Mark cached DOM grid measurements stale after layout resize, fit, mount/unmount, or font change. */
+export function invalidateTerminalGroupGridSizes(): void {
+  cachedGridSizes = null
+}
+
+/** Reset module-level grid-size cache state between unit tests. */
+export function resetTerminalGroupGridSizesForTests(): void {
+  cachedGridSizes = null
+  singleGroupBodyInset = null
+  activeWorkbenchGridSizeObservers = 0
+}
+
+/** Track active workbench ResizeObservers so syncRuntimeGraph avoids forced layout reads when observed. */
+export function trackTerminalGroupGridSizeObserver(delta: 1 | -1, insideWorkbench = true): void {
+  if (insideWorkbench) {
+    activeWorkbenchGridSizeObservers = Math.max(0, activeWorkbenchGridSizeObservers + delta)
+  }
+  cachedGridSizes = null
+}
+
+/** Cached grid-size lookup for high-frequency graph syncs; bypasses forced DOM reflow when observed and clean. */
+export function getCachedTerminalGroupGridSizes(
+  defaultFontSize: number,
+  settings?: TerminalGridSizeSettings | null
+): TerminalGroupGridSizes | undefined {
+  const cacheKey = terminalGridSizeCacheKey(defaultFontSize, settings)
+  if (
+    activeWorkbenchGridSizeObservers > 0 &&
+    cachedGridSizes !== null &&
+    cachedGridSizes.cacheKey === cacheKey
+  ) {
+    return cachedGridSizes.value
+  }
+  cachedGridSizes = null
+  const value = measureTerminalGroupGridSizes(defaultFontSize)
+  if (activeWorkbenchGridSizeObservers > 0 && value !== undefined) {
+    cachedGridSizes = { cacheKey, value }
+  }
+  return value
+}
 
 export type TerminalGroupGridSizes = {
   groups: Record<string, GridSize>
