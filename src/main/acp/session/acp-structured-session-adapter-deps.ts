@@ -42,9 +42,12 @@ export type AcpStructuredSessionAdapterDeps = {
   sharedServerPool?: AcpSharedServerPool
   /** The chat's running turn and its latest unanswered send, for a kept agent to carry on, and
    *  when the prompt it owes was sent. */
-  keptWork?: (
-    sessionId: string
-  ) => Promise<{ turnId: string | null; unansweredSendId: string | null; sentAt?: number | null }>
+  keptWork?: (sessionId: string) => Promise<{
+    turnId: string | null
+    unansweredSendId: string | null
+    unansweredSendIds?: readonly string[]
+    sentAt?: number | null
+  }>
   readProcessStartTime?: (pid: number) => Promise<number | null>
   onEvent?: (event: StructuredAgentSessionLifecycleEvent) => void
   /** `producer` is the reporting child's sink for durable changes. */
