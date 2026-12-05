@@ -1636,11 +1636,11 @@
       "signedOutOnHost": "请在 {{host}} 上重新登录 Orca。",
       "slackOff": "暂不支持关联 Slack。",
       "title": "已关联的账户",
-      "unlink": "解除关联",
+      "unlink": "取消关联",
       "unlinkNote": "在 {{service}} 上，共享给你的机器人将无法识别你的身份。",
       "unlinkNoteWorkspace": "在该工作区中，共享给你的机器人将无法识别你的身份。",
-      "unlinkTitle": "要解除与 {{service}} 账户 {{name}} 的关联吗？",
-      "unlinkTitleIn": "要解除与 {{workspace}} 中的账户 {{name}} 的关联吗？",
+      "unlinkTitle": "要取消与 {{service}} 账户 {{name}} 的关联吗？",
+      "unlinkTitleIn": "要取消与 {{workspace}} 中的账户 {{name}} 的关联吗？",
       "unreachable": "无法连接到 Orca Cloud。请检查网络连接后重试。",
       "waiting": "正在等待 {{service}}…"
     },
@@ -7961,7 +7961,7 @@
                 "0e0379f24a_one": "保留 {{count}} 分支",
                 "0e0379f24a_other": "保留 {{count}} 分支",
                 "0e0379f24a": "保留 {{count}} 分支",
-                "branchesToReview_other": "有 {{count}} 个分支待检查",
+                "branchesToReview_other": "有 {{count}} 个分支待查看",
                 "review": "查看"
               }
             }
@@ -23016,7 +23016,7 @@
         "promptSuggestionsCopy": "Claude 或 Codex 回复后，它对你下一条消息的猜测会显示在空的消息框中。按 Tab 即可使用。每次猜测都是一次额外请求，会计入该智能体的用量",
         "promptSuggestionsSearchNext": "下一条提示词",
         "promptSuggestionsSearchGhost": "幽灵文本",
-        "idleCompactionCopy": "当 Claude 聊天超过 20 万个 token 且已闲置近一小时，Orca 会在 Claude 的提示缓存到期前压缩上下文，从而显著减少下一条消息消耗的额度。终端中的 Claude Code 也会这样做。",
+        "idleCompactionCopy": "当 Claude 聊天超过 20 万个 token 且已闲置近一小时，Orca 会在 Claude 的提示缓存到期前压缩上下文，从而显著减少下一条消息消耗的用量。终端中的 Claude Code 也会这样做。",
         "idleCompactionSearchCache": "缓存",
         "idleCompactionSearchCompact": "压缩",
         "idleCompactionSearchUsage": "用量",
@@ -24094,7 +24094,7 @@
       "hostRowNamed": "托管于 {{device}}",
       "hostRow": "托管于其他设备",
       "teammatePaneDescription": "{{name}} 的浏览器标签页显示在其自己的电脑上。",
-      "teammatePaneTitle": "在 {{name}} 的电脑上打开"
+      "teammatePaneTitle": "已在 {{name}} 的电脑上打开"
     },
     "navigation": {
       "back": "后退",
@@ -31284,7 +31284,7 @@
         "warning": "他们在这台电脑上将拥有与你相同的访问权限。"
       },
       "invite": "邀请 {{email}}",
-      "inviteActions": "{{name}} 的邀请选项",
+      "inviteActions": "{{name}} 的邀请操作",
       "invited": "已邀请",
       "keepEditing": "继续编辑",
       "namesAnd": " 和 ",
@@ -31724,7 +31724,7 @@
     "command": "排队的斜杠命令必须单独发送。",
     "editing": "请先完成对排队消息的编辑，再发送队列中的消息。",
     "held": "队列中有一条暂缓发送的消息，必须单独发送。",
-    "incomplete": "必须载入完整队列才能发送全部消息。",
+    "incomplete": "必须加载完整队列才能发送全部消息。",
     "limits": "队列中的消息合在一起超出了单条消息的限制。",
     "prompt": "请先回应待处理的请求，再发送队列中的消息。",
     "separate": "队列中有一条消息必须单独发送。",
