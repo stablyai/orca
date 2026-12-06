@@ -150,6 +150,9 @@ const COMMAND_SEPARATORS = new Set(['|', '||', '&&', '&', ';'])
 const FETCH_WRAPPERS = new Set(['sudo', 'env', 'command', 'nohup'])
 // A wrapper's own options and assignments: `sudo -E curl`, `env MODE=x curl`.
 const WRAPPER_PREFIX = /^(?:-|[A-Za-z_][A-Za-z0-9_]*=)/
+// `command -v sudo` asks where sudo is; only the plain form runs it.
+const COMMAND_LOOKUP_FLAGS = new Set(['-v'])
+const MAX_WRAPPER_HOPS = 32
 // A shell's "run this string" flag: `cmd /c "curl …"`, `sh -c "curl …"`.
 const SHELL_COMMAND_FLAGS = new Set(['/c', '/k', '-c', '-command', '-encodedcommand'])
 // `bash <(curl …)`, `sh -c "$(curl …)"`, `iex (irm …)` and `iex ((New-Object Net.WebClient).DownloadString(…))`
@@ -171,13 +174,18 @@ const FORM_OPTION = /^(?:-F|--form)$/
 const UPLOAD_OPTION = /^(?:-T|--upload-file)$/
 // A quoted Windows path such as "C:\Program Files\sudo.exe": one word where it names the command, as a shell reads it.
 const COMMAND_WORD = /"[a-z]:[\\/][^"|&;]*"|\S+/gi
-// A quoted span that is one program, not a command line: `cmd /c "curl -T file url"` holds several words.
-const EXECUTABLE_PATH = /^"[a-z]:[\\/][^"|&;]*\.(?:exe|cmd|bat|ps1)"?$/i
+// A quoted span is one program path unless it carries an argument: `cmd /c "curl -T file url"` holds several words.
+const PROGRAM_WITH_ARGS = /\s-|\.(?:exe|cmd|bat|ps1)["']?\s/i
 
 /** Where a command starts: first, or after a pipe, &&, `&`, ;, a `$`, a wrapper like sudo, or `cmd /c`. */
 function startsCommand(words: readonly string[], index: number): boolean {
   let word = index
+  let hops = 0
   while (word > 0) {
+    // A line of nothing but wrappers would otherwise walk it once per word.
+    if (hops++ >= MAX_WRAPPER_HOPS) {
+      return false
+    }
     const before = words[word - 1]
     if (COMMAND_SEPARATORS.has(before) || before === '$') {
       return true
@@ -192,6 +200,13 @@ function startsCommand(words: readonly string[], index: number): boolean {
     }
     // The wrapper must start a command itself: `echo env sudo whoami` runs neither env nor sudo.
     if (FETCH_WRAPPERS.has(commandName(before))) {
+      // `command -v sudo` looks the name up; it does not run it.
+      if (
+        commandName(before) === 'command' &&
+        COMMAND_LOOKUP_FLAGS.has((words[word] ?? '').toLowerCase())
+      ) {
+        return false
+      }
       word -= 1
       continue
     }
@@ -208,9 +223,9 @@ function startsCommand(words: readonly string[], index: number): boolean {
 function commandWords(line: string): string[] {
   const words: string[] = []
   for (const token of line.replace(/\|\|?|&&|;/g, ' $& ').match(COMMAND_WORD) ?? []) {
-    // A quoted program path stays one word (`"C:\Program Files\sudo.exe" whoami`); any other quoted
-    // span is a command line with arguments (`cmd /c "curl -T file url"`), so it splits.
-    const oneWord = !token.startsWith('"') || EXECUTABLE_PATH.test(token)
+    // A quoted program path stays one word (`"C:\Program Files\sudo.exe" whoami`); a span that
+    // carries an argument (`cmd /c "curl -T file url"`) is a command line, so it splits.
+    const oneWord = !token.startsWith('"') || !PROGRAM_WITH_ARGS.test(token)
     for (const piece of oneWord ? [token] : token.split(/\s+/)) {
       const word = piece.replace(/^["'`(]+|["'`)]+$/g, '')
       if (word) {
