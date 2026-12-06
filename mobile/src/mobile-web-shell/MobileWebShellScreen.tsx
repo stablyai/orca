@@ -329,7 +329,7 @@ export function MobileWebShellScreen({
     publishKeyboardInset(keyboardInset)
   }, [publishKeyboardInset, keyboardInset])
   usePublishedFoldDivision(bridge.publishFoldDivision, pageFold.division)
-  usePublishedShellKeyRail(keyRail.keys, bridge, keyRail.inputOwner, keyRail.toolbar)
+  usePublishedShellKeyRail(keyRail, bridge, { claimed: backClaimed, pop: popShellStack })
 
   // Use navigation screen options to disable this stack entry’s gesture; the router has no such option.
   useShellPageBack({
