@@ -250,6 +250,22 @@ export function agentMcpConfigEntryDisabled(
 }
 
 /**
+ * Whether an entry names a server of its own. Codex refuses a table with neither `command` nor
+ * `url` ("invalid transport"), so one only overrides a same-named server from another layer or
+ * the command line; every other dialect's entry counts as defined, readable or not.
+ */
+export function agentMcpConfigEntryDefinesServer(
+  raw: unknown,
+  dialect: AgentMcpConfigDialect
+): boolean {
+  if (dialect !== 'codex-toml') {
+    return true
+  }
+  const entry = record(raw)
+  return !entry || entry.command !== undefined || entry.url !== undefined
+}
+
+/**
  * Null when Orca can't run the entry exactly as its agent does: SSE, a key Orca would drop (tool
  * filters, OAuth client, token file, working folder), a value the agent substitutes, a bad value.
  */

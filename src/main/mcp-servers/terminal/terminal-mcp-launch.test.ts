@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -349,6 +349,35 @@ describe('the host list in an agent terminal', () => {
     const codexResult = await withTerminalMcpServers(codexInput, { relay, hostFolder: folder })
     expect(codexResult.command).toBe('codex')
     expect(codexResult.pane?.fingerprint).toBeNull()
+  })
+
+  it('gives a Codex terminal Orca’s server when the project file only switches that name on', async () => {
+    const hostFolder = tempDir('mcp-host-list-')
+    await changeBotToolEntries(hostFolder, () => [
+      {
+        server: { name: 'plain', url: 'https://plain.example.test/mcp' },
+        extras: { id: 'id-plain-001' }
+      }
+    ])
+    const project = tempDir('mcp-project-')
+    mkdirSync(join(project, '.codex'), { recursive: true })
+    // All a Move left of `plain` in this repo: the override that switched it on here.
+    writeFileSync(join(project, '.codex', 'config.toml'), '[mcp_servers.plain]\nenabled = true\n')
+    const codexHome = tempDir('codex-home-')
+    const input = launch('codex', 'codex')
+    input.cwd = project
+    input.codexHome = codexHome
+    input.env = { PATH: '/usr/bin:/bin', CODEX_HOME: codexHome }
+    const { command, pane } = await withTerminalMcpServers(input, { relay, hostFolder })
+    // Codex refuses a table with no transport; Orca's dotted-key override is what completes it.
+    const parsed = tokenizeStartupCommand(command!, 'posix')
+    const tokens = parsed.ok ? parsed.tokens : []
+    expect(tokens).toEqual([
+      'codex',
+      '-c',
+      "mcp_servers.plain.url='https://plain.example.test/mcp'"
+    ])
+    expect(pane?.fingerprint).toEqual(expect.any(String))
   })
 
   it('splices MCP servers into subfolder resume commands', async () => {

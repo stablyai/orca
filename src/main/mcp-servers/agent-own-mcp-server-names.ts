@@ -23,7 +23,7 @@ const configAgentOf = (agent: string): McpConfigAgent | null =>
   CONFIG_AGENT_OF[agent] ?? MCP_CONFIG_AGENTS.find((known) => known === agent) ?? null
 
 export type AgentOwnMcpConfig = {
-  /** Names the agent's files hold here, readable entries or not; a name may repeat. */
+  /** Names the agent's files define a server for here, readable entries or not; a name may repeat. */
   names: string[]
   /** Host-list servers Orca's own bridge entries in its files already serve. */
   bridged: string[]
@@ -95,7 +95,9 @@ export async function agentOwnMcpConfig(
   }
   const entries = names.filter(inFolder)
   return {
-    names: entries.map(({ name }) => name),
+    // A Codex table that names no server only overrides fields of one defined elsewhere, which,
+    // after a Move, is the server in Orca's list: its `enabled` still applies to what Orca passes.
+    names: entries.filter(({ defined }) => defined).map(({ name }) => name),
     bridged,
     entries,
     orcaOwned,

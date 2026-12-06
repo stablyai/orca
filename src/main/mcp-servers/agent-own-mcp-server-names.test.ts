@@ -26,4 +26,36 @@ describe('the server names an agent already uses', () => {
       await agentOwnMcpServerNames('codex', { CODEX_HOME: codexHome }, join(home, 'repo'))
     ).toEqual(['pg'])
   })
+
+  it('leaves a Codex name free whose entry only switches on a server defined elsewhere', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'agent-names-'))
+    dirs.push(home)
+    const codexHome = join(home, '.codex')
+    mkdirSync(codexHome)
+    writeFileSync(join(codexHome, 'config.toml'), '[mcp_servers.other]\ncommand = "other-mcp"\n')
+    const project = join(home, 'repo')
+    mkdirSync(join(project, '.codex'), { recursive: true })
+    // A Move took the user-level entry; the project's `enabled = true` is all that's left here.
+    writeFileSync(join(project, '.codex', 'config.toml'), '[mcp_servers.planer]\nenabled = true\n')
+    expect(await agentOwnMcpServerNames('codex', { CODEX_HOME: codexHome }, project)).toEqual([
+      'other'
+    ])
+  })
+
+  it('still counts a Codex name its user file defines beside a project override', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'agent-names-'))
+    dirs.push(home)
+    const codexHome = join(home, '.codex')
+    mkdirSync(codexHome)
+    writeFileSync(
+      join(codexHome, 'config.toml'),
+      '[mcp_servers.planer]\nurl = "https://planer.example.test/mcp"\n'
+    )
+    const project = join(home, 'repo')
+    mkdirSync(join(project, '.codex'), { recursive: true })
+    writeFileSync(join(project, '.codex', 'config.toml'), '[mcp_servers.planer]\nenabled = true\n')
+    expect(await agentOwnMcpServerNames('codex', { CODEX_HOME: codexHome }, project)).toEqual([
+      'planer'
+    ])
+  })
 })
