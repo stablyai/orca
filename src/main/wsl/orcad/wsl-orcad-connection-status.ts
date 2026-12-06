@@ -106,7 +106,17 @@ export function wslConnectFailedStatus(
   if (!deferral) {
     return { state: 'failed', reason, terminals: 'unverifiable' }
   }
+  // Keep every row hint (incumbent pin, counted chats, stopped server); dropping them re-defers Update (#52171).
   const { candidateVersion, code, reason: why, forceable } = deferral
-  const deferredUpdate = { candidateVersion, code, reason: why, forceable }
+  const { incumbentVersion, countedNoChats, incumbentStopped } = deferral
+  const deferredUpdate: WslHostDeferredUpdate = {
+    candidateVersion,
+    code,
+    reason: why,
+    forceable,
+    ...(incumbentVersion !== undefined ? { incumbentVersion } : {}),
+    ...(countedNoChats ? { countedNoChats } : {}),
+    ...(incumbentStopped ? { incumbentStopped } : {})
+  }
   return { state: 'failed', reason, terminals: 'unverifiable', deferredUpdate }
 }
