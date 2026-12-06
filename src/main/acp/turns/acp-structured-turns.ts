@@ -177,7 +177,12 @@ export class AcpStructuredTurns {
   holdSteer(): () => void {
     this.preparingSteers += 1
     this.flight.interruptActive('steer')
+    let released = false
     return () => {
+      if (released) {
+        return
+      }
+      released = true
       this.preparingSteers -= 1
       if (!this.ended && !this.steerCancel.is('recycling')) {
         this.steers.advance()
@@ -196,7 +201,12 @@ export class AcpStructuredTurns {
       return
     }
     this.steers.unsettled.add(send.clientMessageId)
-    if (!this.running && !this.steers.held && !this.steerCancel.is('recycling')) {
+    if (
+      !this.running &&
+      !this.steers.held &&
+      this.preparingSteers === 0 &&
+      !this.steerCancel.is('recycling')
+    ) {
       this.flight.start(send)
       return
     }
@@ -208,7 +218,12 @@ export class AcpStructuredTurns {
     await runAcpCompactTurn(
       this.deps,
       command,
-      () => this.running || this.steers.held || this.ended || this.steerCancel.is('recycling'),
+      () =>
+        this.running ||
+        this.steers.held ||
+        this.preparingSteers > 0 ||
+        this.ended ||
+        this.steerCancel.is('recycling'),
       (send, promptId) => this.flight.startCompact(send, promptId)
     )
     return { state: 'accepted', providerIdentity: null }
