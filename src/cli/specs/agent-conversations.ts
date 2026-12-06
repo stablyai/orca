@@ -47,6 +47,19 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['agent', 'options'],
+    summary: "Show a chat agent's current model, effort, fast mode, and available choices",
+    usage: 'orca agent options <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    notes: [
+      '<id> is the `orca_session_id:` ID from `orca agent list` or Copy Orca Session ID.',
+      'Applies only to chat sessions; terminal agents are refused with `invalid_argument`.',
+      '`--json` returns normalized `current` settings (`model`, `effort`, boolean `fastMode`) and available `choices` from `agentSession.options`.'
+    ],
+    examples: ['orca agent options orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --json']
+  },
+  {
     path: ['agent', 'send'],
     summary: 'Send a message to a chat agent, by its Orca session ID',
     usage: 'orca agent send <id> <text> [--now] [--retry-request <id>] [--json]',

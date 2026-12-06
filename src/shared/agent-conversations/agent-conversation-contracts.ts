@@ -32,6 +32,8 @@ export type AgentListResult = {
 export type AgentShowResult = {
   orcaSessionId: string
   kind: AgentConversationKind
+  /** The chat's current session on this host, including closed chats. Null when it cannot be verified. */
+  currentChatSessionId?: string | null
   /** Open places, each with the same title and last reply as its `list` row. */
   places: AgentConversationRow[]
 }
