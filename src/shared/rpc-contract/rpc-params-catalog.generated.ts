@@ -87,6 +87,11 @@ import {
 } from '../remote-runtime/relay/mobile-relay-credential-contract'
 import { MobileRelayHostWorktreesParamsSchema } from '../remote-runtime/relay/mobile-relay-hosts-contract'
 import {
+  AccountTiersReadParams,
+  AccountTiersReserveParams,
+  AccountTiersSetParams
+} from './accounts/account-tiers-params'
+import {
   AccountsUnsubscribeParams,
   AddClaudeFromConfigDirParams,
   AddCodexFromHomeParams,
@@ -1267,6 +1272,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.selectData': SelectDataAccountParams,
   'accounts.setHostLaunchEnv': HostAccountLaunchEnvParams,
   'accounts.subscribe': null,
+  'accounts.tiers': AccountTiersReadParams,
+  'accounts.tiersReserve': AccountTiersReserveParams,
+  'accounts.tiersSet': AccountTiersSetParams,
   'accounts.unsubscribe': AccountsUnsubscribeParams,
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,

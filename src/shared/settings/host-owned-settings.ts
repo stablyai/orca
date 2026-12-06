@@ -8,6 +8,7 @@ import {
   ProviderAccountOrderUpdateSchema
 } from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
+import { ProviderAccountTiersSchema, ReserveAllowedSchema } from './provider-account-tiers'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
@@ -156,6 +157,8 @@ const HostOwnedSettingsSchema = z.object({
   providerAccountOrder: ProviderAccountOrderSchema,
   automaticAccountSwitching: z.boolean(),
   pausedAccounts: PausedAccountsSchema,
+  providerAccountTiers: ProviderAccountTiersSchema,
+  reserveAllowed: ReserveAllowedSchema,
   deleteChatHistoryWithWorkspace: z.boolean(),
   deleteOrcaChatsWithWorkspace: z.boolean(),
   deleteAgentTranscriptsWithWorkspace: z.boolean(),
@@ -198,6 +201,8 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   providerAccountOrder: {},
   automaticAccountSwitching: false,
   pausedAccounts: {},
+  providerAccountTiers: {},
+  reserveAllowed: {},
   deleteChatHistoryWithWorkspace: false,
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,

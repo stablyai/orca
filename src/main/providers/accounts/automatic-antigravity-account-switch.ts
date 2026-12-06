@@ -1,4 +1,4 @@
-import { accountsAfterInOrder } from '../../../shared/agent-accounts/next-account-in-order'
+import { accountSwitchCandidates } from '../../../shared/agent-accounts/account-tier-order'
 import { normalizeProviderAccountOrder } from '../../../shared/agent-accounts/provider-account-order'
 import {
   automaticAccountSwitchAfter,
@@ -48,7 +48,7 @@ import {
   sameAutomaticSwitchSettings,
   type AccountSwitchSettings,
   type AccountSwitchStatePatch,
-  type AutomaticAccountSwitchCut,
+  type AutomaticAccountSwitchResult,
   type AutomaticAccountSwitchRequest
 } from './automatic-account-switch'
 
@@ -56,7 +56,6 @@ export type HostAutomaticAccountSwitchRequest = Omit<AutomaticAccountSwitchReque
   provider: AutomaticAccountSwitchProvider
   hostId: string
 }
-export type AutomaticAccountSwitchResult = AutomaticAccountSwitchCut & { movedTo?: string }
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
 
 export async function switchAntigravityAfterLimit(
@@ -103,6 +102,10 @@ export async function switchAntigravityAfterLimit(
   const environmentRevision = hostShellEnvironmentRevision()
   const cooldowns = settings.accountCooldowns?.antigravity
   const paused = readPausedAccountIds(settings, 'antigravity')
+  const tiers = settings.providerAccountTiers?.antigravity
+  const tierPolicy = tiers
+    ? { tiers, reserveAllowed: settings.reserveAllowed?.antigravity === true }
+    : undefined
   const hostTarget = { runtime: 'host' as const, wslDistro: null }
 
   const stillValid = () =>
@@ -131,7 +134,7 @@ export async function switchAntigravityAfterLimit(
       account: AntigravityAccountVault['accounts'][number]
       parsed: ReturnType<typeof readDeps.parseCredential>
     }[] = []
-    for (const account of accountsAfterInOrder(ordered, vault.selectedAccountId)) {
+    for (const account of accountSwitchCandidates(ordered, vault.selectedAccountId, tiers)) {
       const same = Boolean(sourceAccount.subject && sourceAccount.subject === account.subject)
       if (paused.has(account.id) || same) {
         continue
@@ -158,7 +161,10 @@ export async function switchAntigravityAfterLimit(
   }
   const homePath = resolveAntigravityHostHome(env, process.platform)
   const expectedHome = antigravityHostAccountHome(homePath)
-  const candidateByGroup = new Map<AgyQuotaGroup, { accountId: string; label: string } | null>()
+  const candidateByGroup = new Map<
+    AgyQuotaGroup,
+    NonNullable<ReturnType<typeof pickAgySwitchCandidate>> | null
+  >()
   const pickCandidate = (group: AgyQuotaGroup) => {
     if (candidateByGroup.has(group)) {
       return candidateByGroup.get(group) ?? undefined
@@ -169,7 +175,8 @@ export async function switchAntigravityAfterLimit(
       group,
       hostTarget,
       now,
-      STALE_THRESHOLD_MS
+      STALE_THRESHOLD_MS,
+      tierPolicy
     )
     candidateByGroup.set(group, found ?? null)
     return found
@@ -269,7 +276,13 @@ export async function switchAntigravityAfterLimit(
           }
         )
         committed = selected?.activeAccountId === candidate.accountId
-        return committed ? { ...trigger, movedTo: candidate.label } : undefined
+        return committed
+          ? {
+              ...trigger,
+              movedTo: candidate.label,
+              ...(candidate.reserveCrunch ? { reserveCrunch: true } : {})
+            }
+          : undefined
       } catch (error) {
         definiteUnpublished = isDefinitePrePublishFailure(error)
         if (!(error instanceof AntigravitySelectionSuperseded)) {

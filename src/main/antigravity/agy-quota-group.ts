@@ -1,3 +1,5 @@
+import { isAccountInReserve } from '../../shared/agent-accounts/account-tier-order'
+import type { AccountTiers } from '../../shared/settings/provider-account-tiers'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type {
@@ -104,18 +106,38 @@ export function pickAgySwitchCandidate(
   group: AgyQuotaGroup,
   target: RateLimitRuntimeTarget,
   now: number,
-  staleMs: number
-): { accountId: string; label: string } | undefined {
+  staleMs: number,
+  tierPolicy?: { tiers: AccountTiers; reserveAllowed: boolean }
+): { accountId: string; label: string; reserveCrunch?: true } | undefined {
+  let allPrimarySpent = true
   for (const { account } of backups) {
-    if (isAgyAccountCoolingDown(cooldowns, account.id, group, now)) {
+    const reserve = isAccountInReserve(tierPolicy?.tiers, account.id)
+    if (reserve && !tierPolicy?.reserveAllowed && !allPrimarySpent) {
       continue
     }
-    if (agyReadingVetoesGroup(storedAntigravityReading(account, target), group, now, staleMs)) {
+    const reading = storedAntigravityReading(account, target)
+    if (
+      isAgyAccountCoolingDown(cooldowns, account.id, group, now) ||
+      agyReadingVetoesGroup(reading, group, now, staleMs)
+    ) {
+      continue
+    }
+    if (!reserve) {
+      allPrimarySpent = false
+    }
+    if (
+      tierPolicy &&
+      (reading?.status !== 'ok' ||
+        reading.error !== null ||
+        now - reading.updatedAt > staleMs ||
+        !reading.buckets?.some((bucket) => matchesQuotaGroup(bucket, group)))
+    ) {
       continue
     }
     return {
       accountId: account.id,
-      label: getOptionalEmailAccountInlineLabel(account, 'Google account')
+      label: getOptionalEmailAccountInlineLabel(account, 'Google account'),
+      ...(reserve && !tierPolicy?.reserveAllowed ? { reserveCrunch: true } : {})
     }
   }
   return undefined
@@ -247,17 +269,23 @@ export function agyReadingVetoesGroup(
   ) {
     return false
   }
-  return reading.buckets.some((bucket) => {
-    const matches =
-      group === 'all'
-        ? true
-        : bucket.id
-          ? bucket.id.startsWith(`${group}-`)
-          : group === 'gemini'
-            ? /^gemini\b/i.test(bucket.group ?? '')
-            : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group))
-    return (
-      matches && bucket.usedPercent >= 100 && (bucket.resetsAt === null || bucket.resetsAt > now)
-    )
-  })
+  return reading.buckets.some(
+    (bucket) =>
+      matchesQuotaGroup(bucket, group) &&
+      bucket.usedPercent >= 100 &&
+      (bucket.resetsAt === null || bucket.resetsAt > now)
+  )
+}
+
+function matchesQuotaGroup(
+  bucket: NonNullable<ProviderRateLimits['buckets']>[number],
+  group: AgyQuotaGroup
+): boolean {
+  if (group === 'all') {
+    return true
+  }
+  if (bucket.id) {
+    return bucket.id.startsWith(`${group}-`)
+  }
+  return Boolean(bucket.group && /^gemini\b/i.test(bucket.group) === (group === 'gemini'))
 }

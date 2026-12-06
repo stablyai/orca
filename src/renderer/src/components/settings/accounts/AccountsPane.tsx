@@ -26,6 +26,7 @@ import {
   providerAccountMatchesView
 } from '../../provider-accounts/provider-account-visibility'
 import { GrokAccountsSection } from './providers/GrokAccountsSection'
+import { AccountTierEditor } from './providers/AccountTierEditor'
 import { AntigravityAccountsSection } from './providers/AntigravityAccountsSection'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { renderAccountsUsageSections } from './accounts-pane-usage-sections'
@@ -154,6 +155,8 @@ export function AccountsPane({
     settings,
     updateSettingsOrThrow
   })
+  const automaticSwitchLabel = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
+  const automaticSwitchShown = matchesSettingsSearch(searchQuery, { title: automaticSwitchLabel })
   const claudeSectionShown = matchesSettingsSearch(searchQuery, getAccountsClaudeSearchEntries())
   const codexSectionShown = matchesSettingsSearch(searchQuery, getAccountsCodexSearchEntries())
   const { claudeAccountUsage, codexAccountUsage } = useObservedAccountUsage({
@@ -162,8 +165,8 @@ export function AccountsPane({
       scopeEnvironmentId && ownerUsage?.environmentId === scopeEnvironmentId
         ? ownerUsage.rateLimits
         : null,
-    claudeShown: claudeSectionShown,
-    codexShown: codexSectionShown
+    claudeShown: claudeSectionShown || automaticSwitchShown,
+    codexShown: codexSectionShown || automaticSwitchShown
   })
   // This desktop's names change with its settings, e.g. a rename in another window.
   const localNames = isRemoteAccountScope ? undefined : settings.managedAccountDisplayNames
@@ -332,15 +335,16 @@ export function AccountsPane({
     entries: ReturnType<typeof getAccountsLocationSearchEntries>,
     node: React.JSX.Element
   ): React.JSX.Element | null => (readsOwnerLocalAccounts && matches(entries) ? node : null)
-  const automaticSwitchLabel = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
   const devinKey = `devin:${accountOwnerKey}`
   const visibleSections = [
-    automaticSwitching && matchesSettingsSearch(searchQuery, { title: automaticSwitchLabel }) ? (
+    automaticSwitching && automaticSwitchShown ? (
       <AutomaticAccountSwitchingSetting
         key={`automatic-switch:${accountOwnerKey}`}
         label={automaticSwitchLabel}
         switching={automaticSwitching}
-      />
+      >
+        <AccountTierEditor model={model} environmentId={scopeEnvironmentId} />
+      </AutomaticAccountSwitchingSetting>
     ) : null,
     wslSupportedPlatform &&
     !isRemoteAccountScope &&

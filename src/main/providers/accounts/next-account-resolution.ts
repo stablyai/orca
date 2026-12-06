@@ -1,8 +1,10 @@
 import { join } from 'node:path'
+import { subscriptionSpentUntil } from '../../../shared/agent-accounts/next-account-in-order'
 import {
-  accountsAfterInOrder,
-  subscriptionSpentUntil
-} from '../../../shared/agent-accounts/next-account-in-order'
+  accountSwitchCandidates,
+  isAccountInReserve
+} from '../../../shared/agent-accounts/account-tier-order'
+import { hasVerifiedAccountRoom } from '../../../shared/agent-accounts/account-tier-burn'
 import {
   normalizeProviderAccountOrder,
   type OrderedAccountProvider
@@ -33,6 +35,8 @@ export type AccountCandidateSettings = Partial<
     | 'codexManagedAccounts'
     | 'providerAccountOrder'
     | 'pausedAccounts'
+    | 'providerAccountTiers'
+    | 'reserveAllowed'
     | 'managedAccountDisplayNames'
   >
 >
@@ -40,6 +44,7 @@ export type AccountCandidateSettings = Partial<
 export type AccountCandidate = {
   id: string
   label: string
+  reserveCrunch?: true
 }
 
 export function hostCooldownAccountKey(
@@ -68,8 +73,7 @@ const recoveryModelWindow = (chats: readonly { record: AgentSessionRecord }[]) =
     ? 'fableWeekly'
     : undefined
 
-/** First later saved signed-in account in order that can open history and is not cooling down.
- *  A fresh existing observation may veto when it shows spent; unknown is eligible. */
+/** Finds a signed-in account with reachable history at an existing quota switch point. */
 export async function selectNextHostAccount(input: {
   provider: OrderedAccountProvider
   settings: AccountCandidateSettings
@@ -85,7 +89,9 @@ export async function selectNextHostAccount(input: {
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   const ordered = normalizeProviderAccountOrder(roster, settings.providerAccountOrder?.[provider])
-  const candidates = accountsAfterInOrder(ordered, activeAccount.id)
+  const tiers = settings.providerAccountTiers?.[provider]
+  const reserveAllowed = settings.reserveAllowed?.[provider] === true
+  const candidates = accountSwitchCandidates(ordered, activeAccount.id, tiers)
   if (!candidates.length) {
     return undefined
   }
@@ -103,9 +109,14 @@ export async function selectNextHostAccount(input: {
   const modelWindow = recoveryModelWindow(input.affectedChats)
   const names = settings.managedAccountDisplayNames
 
+  let allPrimarySpent = true
   for (const account of candidates) {
     input.assertCurrent?.()
     if (paused.has(account.id)) {
+      continue
+    }
+    const reserve = isAccountInReserve(tiers, account.id)
+    if (reserve && !reserveAllowed && !allPrimarySpent) {
       continue
     }
     const runtime =
@@ -145,6 +156,12 @@ export async function selectNextHostAccount(input: {
     if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
       continue
     }
+    if (!reserve) {
+      allPrimarySpent = false
+    }
+    if (tiers && !hasVerifiedAccountRoom(reading, now, modelWindow)) {
+      continue
+    }
     const failure = reading?.usageMetadata?.failureKind
     const authRejected =
       (failure === 'stale-token' || failure === 'missing-credentials') &&
@@ -166,7 +183,8 @@ export async function selectNextHostAccount(input: {
     }
     return {
       id: account.id,
-      label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
+      label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email,
+      ...(reserve && !reserveAllowed ? { reserveCrunch: true } : {})
     }
   }
   return undefined

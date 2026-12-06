@@ -27167,6 +27167,27 @@
       "clear": "Clear search",
       "clearButton": "Clear"
     },
+    "tiers": {
+      "actions": "Actions for {{name}}",
+      "active": "Active",
+      "add": "Add tier",
+      "delete": "Delete tier",
+      "moveTo": "Move to {{name}}",
+      "name": "Tier name",
+      "nextReset": "next reset {{time}}",
+      "orderBreach": "Higher tier has room",
+      "organizationSuffix": "Organization ···{{suffix}}",
+      "paused": "Paused",
+      "rename": "Rename",
+      "reserve": "Reserve",
+      "reserveActive": "Reserve active",
+      "save": "Save",
+      "saveFailed": "Could not save account tiers",
+      "unassigned": "Unassigned",
+      "usable": "{{usable}} of {{total}} usable",
+      "useReserve": "Use in a crunch",
+      "weekUsed": "week {{percent}}% used"
+    },
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
       "title": "Switch accounts automatically"

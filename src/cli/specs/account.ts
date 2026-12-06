@@ -4,6 +4,29 @@ import type { CommandSpec } from '../discovery/command-spec'
 // Terminal login lets headless hosts manage accounts without the desktop login UI.
 export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['accounts', 'tiers'],
+    summary: 'Show automatic account tiers and quota usage',
+    usage: 'orca accounts tiers [--provider claude|codex|antigravity] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'provider']
+  },
+  {
+    path: ['accounts', 'tiers', 'set'],
+    summary: 'Replace the tiers and assignments for one provider',
+    usage: 'orca accounts tiers set --provider claude|codex|antigravity --config <json> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'provider', 'config'],
+    notes: [
+      'Pass a JSON object with tiers (an ordered array of {id, name, reserve}) and accountTier (saved account IDs mapped to tier IDs).',
+      'An empty tiers array restores the flat automatic switch order.'
+    ]
+  },
+  {
+    path: ['accounts', 'tiers', 'reserve'],
+    summary: 'Allow automatic switching to use a provider’s reserve tier',
+    usage:
+      'orca accounts tiers reserve --provider claude|codex|antigravity --allow on|off [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'provider', 'allow']
+  },
+  {
     path: ['account', 'add'],
     summary: 'Add a managed agent account by signing in on this Orca host',
     usage:

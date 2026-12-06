@@ -25,6 +25,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '',
   'Accounts:',
   '  account add               Add a managed agent account on this Orca host',
+  '  accounts tiers           Show automatic account tiers and quota usage',
   '  account list              List managed agent accounts on this Orca host',
   '  account select            Select the account new agent launches use',
   '  account rm                Remove a managed agent account and its private data',

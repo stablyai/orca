@@ -206,9 +206,11 @@ function beginAccountSwitch(
               `automatic-switch:${cut.turnItemId}`,
               {
                 kind: 'status',
-                text: moved.movedTo
-                  ? `Moved to ${moved.movedTo}.`
-                  : `Switched this host to the next ${agent} account automatically.`,
+                text: moved.reserveCrunch
+                  ? `Moved to ${moved.movedTo} from the reserve because the regular accounts are out of quota or cooling down.`
+                  : moved.movedTo
+                    ? `Moved to ${moved.movedTo}.`
+                    : `Switched this host to the next ${agent} account automatically.`,
                 tone: 'notice',
                 presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
               }

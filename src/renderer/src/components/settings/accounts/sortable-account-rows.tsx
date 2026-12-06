@@ -74,12 +74,13 @@ export function SortableAccountRows<T extends { id: string }>({
   )
 }
 
-function SortableAccountRow({
+export function SortableAccountRow({
   id,
   label,
   saving,
   moveUp,
   moveDown,
+  extraActions,
   render,
   t
 }: {
@@ -88,6 +89,7 @@ function SortableAccountRow({
   saving: boolean
   moveUp?: () => void
   moveDown?: () => void
+  extraActions?: React.ReactNode
   render: (handle: React.ReactNode) => React.ReactNode
   t: Translate
 }): React.JSX.Element {
@@ -140,6 +142,7 @@ function SortableAccountRow({
               <DropdownMenuItem disabled={!moveDown || saving} onSelect={moveDown}>
                 {t('accounts.order.moveDown', 'Move down')}
               </DropdownMenuItem>
+              {extraActions}
             </DropdownMenuContent>
           </DropdownMenu>
         </span>

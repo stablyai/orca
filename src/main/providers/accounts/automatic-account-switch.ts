@@ -40,6 +40,10 @@ export type AutomaticAccountSwitchCut = {
   home: AgentSessionAccountHome
   launchedAccountId?: string
 }
+export type AutomaticAccountSwitchResult = AutomaticAccountSwitchCut & {
+  movedTo?: string
+  reserveCrunch?: true
+}
 export type AutomaticAccountSwitchRequest = {
   provider: OrderedAccountProvider
   cuts: readonly AutomaticAccountSwitchCut[]
@@ -97,6 +101,8 @@ export function sameAutomaticSwitchSettings(
     latest.automaticAccountSwitchHandledCuts?.[provider] ===
       before.automaticAccountSwitchHandledCuts?.[provider] &&
     samePausedAccountIds(latest.pausedAccounts?.[provider], before.pausedAccounts?.[provider]) &&
+    latest.providerAccountTiers?.[provider] === before.providerAccountTiers?.[provider] &&
+    latest.reserveAllowed?.[provider] === before.reserveAllowed?.[provider] &&
     latest.agentDefaultEnv?.[provider] === before.agentDefaultEnv?.[provider] &&
     latest.httpProxyUrl === before.httpProxyUrl &&
     latest.httpProxyBypassRules === before.httpProxyBypassRules
@@ -121,7 +127,7 @@ export function sameAutomaticSwitchSettings(
 export async function switchAccountAfterLimit(
   { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
   deps: Deps
-): Promise<(AutomaticAccountSwitchCut & { movedTo?: string }) | undefined> {
+): Promise<AutomaticAccountSwitchResult | undefined> {
   const settings = deps.settings()
   const now = deps.now()
   const after = automaticAccountSwitchAfter(settings, provider)
@@ -260,7 +266,13 @@ export async function switchAccountAfterLimit(
           }
         })
         moved = selected?.activeAccountId === candidate.id
-        return moved ? { ...trigger, movedTo: candidate.label } : undefined
+        return moved
+          ? {
+              ...trigger,
+              movedTo: candidate.label,
+              ...(candidate.reserveCrunch ? { reserveCrunch: true } : {})
+            }
+          : undefined
       } catch (error) {
         if (error === superseded) {
           return

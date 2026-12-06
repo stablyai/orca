@@ -155,7 +155,11 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           .join(',')
         const agySignIn =
           provider === 'antigravity' ? `:${antigravityChatSignIn.get().revision}` : ''
-        return `${accountSources.accountWitness(provider)}:${activeCooldowns}${agySignIn}`
+        const tiers = current.providerAccountTiers?.[provider]
+        const tierState = tiers
+          ? `:${JSON.stringify(tiers)}:${current.reserveAllowed?.[provider] === true}`
+          : ''
+        return `${accountSources.accountWitness(provider)}:${activeCooldowns}${agySignIn}${tierState}`
       },
       isAccountMutationIdle: (provider) =>
         provider === 'antigravity'

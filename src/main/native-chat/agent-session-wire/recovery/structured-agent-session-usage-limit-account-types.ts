@@ -1,9 +1,7 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
-import type {
-  AutomaticAccountSwitchResult,
-  HostAutomaticAccountSwitchRequest
-} from '../../../providers/accounts/automatic-antigravity-account-switch'
+import type { AutomaticAccountSwitchResult } from '../../../providers/accounts/automatic-account-switch'
+import type { HostAutomaticAccountSwitchRequest } from '../../../providers/accounts/automatic-antigravity-account-switch'
 
 export type UsageLimitAccountSwitching = {
   automaticSwitchAfter?: (provider: AutomaticAccountSwitchProvider) => number
