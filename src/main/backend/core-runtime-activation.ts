@@ -15,6 +15,7 @@ import {
   stopOrcadStructuredAgentSessions
 } from '../orcad/host-lifecycle/orcad-lifecycle'
 import type { BackendServiceCleanup } from './service-composition'
+import { closeRemoteServerUpdater } from '../runtime/hosts/management/remote-server-updater'
 import { bindOrcadStopTerminalAdmission } from '../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { beginOrcadIdleExit } from '../orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host'
 import {
@@ -103,6 +104,8 @@ export async function activateBackendRuntime(
   registerCleanup(profileShutdown.finalize)
   registerCleanup(stopOrcadStructuredAgentSessions)
   registerCleanup(() => disposeWatcherProcessAndWait())
+  // An update's download, staging and collection must not outlive the host that started them.
+  registerCleanup(closeRemoteServerUpdater)
   const { startOrcadDesktopPushService } = await import('../orcad/host-runtime/orcad-desktop-push')
 
   const runtimeUserDataPath = getAppEnvironment().getPath('userData')
@@ -215,8 +218,7 @@ export async function activateBackendRuntime(
     }
   })
   bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
-  profileShutdown.paneGrids = runtime
-  profileShutdown.paintLedger = runtime
+  profileShutdown.paneGrids = profileShutdown.paintLedger = runtime
   runtime.beginStructuredAgentSessionStartupOpen(chatJournal.maintenanceAfter, chatJournal.open)
   const relay = await attachOrcadRuntimeServices({
     runtime,

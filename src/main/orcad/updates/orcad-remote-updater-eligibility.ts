@@ -125,6 +125,46 @@ export type OrcadRemoteUpdaterSetupOptions = {
   shutdownDelayMs?: number
 }
 
+/**
+ * The cheap launch facts an automatic update needs: Linux, a supervisor that performs cutovers,
+ * and neither a managed slot nor an AppImage. Nothing heavier may load unless this passes.
+ */
+export function orcadRemoteUpdaterLaunchArch(launch: {
+  platform: NodeJS.Platform
+  arch: string
+  supervisorOwned: boolean
+  managed: boolean
+  appImage: boolean
+}): LinuxServerArch | null {
+  return launch.supervisorOwned && !launch.managed && !launch.appImage
+    ? asLinuxServerArch(launch.platform, launch.arch)
+    : null
+}
+
+/** Startup entry. Loads the updater only for a launch and an install it can serve; every other launch pays two cheap checks at most. */
+export async function configureOrcadRemoteUpdaterForLaunch(
+  launch: Parameters<typeof orcadRemoteUpdaterLaunchArch>[0],
+  options: Pick<
+    OrcadRemoteUpdaterSetupOptions,
+    'userDataPath' | 'installRoot' | 'getShutdownTrigger'
+  >
+): Promise<boolean> {
+  const arch = orcadRemoteUpdaterLaunchArch(launch)
+  if (!arch) {
+    return false
+  }
+  const kind = await classifyStandaloneOrcadInstall(options.installRoot, options.userDataPath)
+  if (
+    (kind !== 'node-tarball' && kind !== 'activated-slot') ||
+    !(await probeOrcadRemoteStoreWritable(options.userDataPath))
+  ) {
+    return false
+  }
+  const { configureOrcadRemoteUpdater } = await import('./orcad-remote-updater')
+  await configureOrcadRemoteUpdater({ ...options, arch })
+  return true
+}
+
 export function defaultOrcadAppVersion(): string {
   return process.env.ORCA_APP_VERSION ?? process.env.ORCA_VERSION ?? '0.0.0-orcad'
 }
