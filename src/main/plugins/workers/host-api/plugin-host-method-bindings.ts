@@ -9,8 +9,10 @@ import {
 import {
   projectPluginWorkspaceAgents,
   pluginFrameWorkspaceContext,
+  pluginGrantedWorkspaceContext,
   projectPluginWorkspaceContext,
   type PluginAgentStatusRow,
+  type PluginFocusedTab,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
@@ -80,6 +82,8 @@ export type PluginHostServices = {
   resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
   listWorktreeTerminals(worktreeId: string): Promise<PluginWorkspaceTerminal[]>
   listAgentStatuses(): readonly PluginAgentStatusRow[]
+  /** The tab the desktop window shows in a workspace; undefined when unknown. */
+  readFocusedTab?(worktreeId: string): PluginFocusedTab | undefined
   /** The title of the orchestration task each pane runs, by pane key (`tabId:leafId`); absent
    *  where no runtime dispatches tasks. */
   listAgentTaskTitles?(): ReadonlyMap<string, string>
@@ -162,13 +166,18 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   }),
   'workspace.readContext': bind(
     api['workspace.readContext'],
-    async (_params, { services, surface }) => {
+    async (_params, { services, surface, grantedCapabilities }) => {
       const context = await services.resolveActiveWorktreeContext()
       // A remote host may be unreachable; its workspace context still exists, so omit only its terminals.
       const terminals = context
         ? await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
         : []
-      const projected = projectPluginWorkspaceContext(context, terminals)
+      const tab = context ? services.readFocusedTab?.(context.worktreeId) : undefined
+      const focus = tab && { tab, rows: services.listAgentStatuses() }
+      const projected = pluginGrantedWorkspaceContext(
+        projectPluginWorkspaceContext(context, terminals, focus),
+        grantedCapabilities
+      )
       return surface === 'worker' ? projected : pluginFrameWorkspaceContext(projected)
     }
   ),

@@ -3,6 +3,7 @@ import type { PluginHostMethodSpec } from '../../../../shared/plugins/workers/pl
 import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginSurface } from '../../../../shared/plugins/frames/plugin-protocol'
 import type { PluginHostServices } from './plugin-host-method-bindings'
+import type { PluginCapabilityKind } from '../../../../shared/plugins/capabilities/plugin-capabilities'
 
 export type PluginHostMethodContext = {
   pluginId: string
@@ -10,6 +11,8 @@ export type PluginHostMethodContext = {
   surface: PluginSurface
   services: PluginHostServices
   scope: PluginHostCallScope
+  /** The caller's consented capabilities, for results whose fields another capability gates. */
+  grantedCapabilities?: readonly PluginCapabilityKind[]
 }
 
 export type PreparedPluginHostCall =

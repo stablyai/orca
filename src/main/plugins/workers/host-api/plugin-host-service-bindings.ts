@@ -15,6 +15,7 @@ import type { TerminalInputKind } from '../../../../shared/terminal/input/termin
 import {
   pluginWorkspaceTerminal,
   type PluginAgentStatusRow,
+  type PluginFocusedTab,
   type PluginListedTerminal
 } from './plugin-workspace-projection'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
@@ -49,6 +50,8 @@ export type PluginRuntimeDelegate = {
   listAgentTaskTitles?(): ReadonlyMap<string, string>
   /** The runtime RPC the `orca` CLI calls, in process; absent where none is bound. */
   callRuntime?: PluginRuntimeRpc
+  /** The tab the desktop window shows in a workspace; undefined when unknown. */
+  readFocusedTab?(worktreeId: string): PluginFocusedTab | undefined
 }
 
 export function bindPluginHostServices(input: {
@@ -102,6 +105,7 @@ export function bindPluginHostServices(input: {
       return result.terminals.slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT).map(pluginWorkspaceTerminal)
     },
     listAgentStatuses: () => delegate.listAgentStatuses?.() ?? [],
+    readFocusedTab: (worktreeId) => delegate.readFocusedTab?.(worktreeId),
     listAgentTaskTitles: () => {
       try {
         return delegate.listAgentTaskTitles?.() ?? new Map()

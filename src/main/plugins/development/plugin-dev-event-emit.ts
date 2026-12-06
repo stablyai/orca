@@ -12,6 +12,7 @@ import {
   type PluginEventName
 } from '../../../shared/plugins/contributions/plugin-event-contribution'
 import { PLUGIN_EVENT_PAYLOAD_SCHEMAS } from '../../../shared/plugins/events/plugin-events'
+import { pluginGrantedEventPayload } from '../workers/host-api/plugin-workspace-projection'
 import { isInvalidDiscoveredPlugin, type DiscoveredPlugin } from '../discovery/plugin-discovery'
 import {
   discoveredAt,
@@ -175,7 +176,8 @@ export async function emitPluginDevEvent(input: {
   const worker = reason === null
   if (worker) {
     try {
-      await deliverPluginEventToWorker(plugin, event, projected.data, service.eventDelivery)
+      const payload = pluginGrantedEventPayload(event, projected.data, granted)
+      await deliverPluginEventToWorker(plugin, event, payload, service.eventDelivery)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       throw new Error(`${plugin.pluginKey}'s worker did not start: ${message}. ${LOGS_HINT}`)

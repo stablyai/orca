@@ -2,6 +2,7 @@ import type { PluginEventName } from '../../../shared/plugins/contributions/plug
 import type { PluginCapabilityKind } from '../../../shared/plugins/capabilities/plugin-capabilities'
 import { pluginEventCapabilityGranted } from '../../../shared/plugins/contributions/plugin-event-contribution'
 import { PLUGIN_EVENT_PAYLOAD_SCHEMAS } from '../../../shared/plugins/events/plugin-events'
+import { pluginGrantedEventPayload } from '../workers/host-api/plugin-workspace-projection'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
@@ -91,12 +92,15 @@ export function deliverPluginEvent(
       continue
     }
     const logWarning = options.logWarning(plugin.pluginKey)
-    void deliverPluginEventToWorker(plugin, options.event, projected.data, options).catch(
-      (error) => {
-        logWarning(
-          `event ${options.event} dropped: ${error instanceof Error ? error.message : String(error)}`
-        )
-      }
+    const payload = pluginGrantedEventPayload(
+      options.event,
+      projected.data,
+      options.grantedCapabilities(plugin.pluginKey)
     )
+    void deliverPluginEventToWorker(plugin, options.event, payload, options).catch((error) => {
+      logWarning(
+        `event ${options.event} dropped: ${error instanceof Error ? error.message : String(error)}`
+      )
+    })
   }
 }
