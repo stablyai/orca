@@ -43,7 +43,7 @@ export function focusChatSplitPane(id: string): void {
     })
   }
   const target = structuredAgentSessionTargetForHost(reference.executionHostId)
-  if (isStructuredTab(tab) && target?.kind === 'environment') {
+  if (isStructuredTab(tab) && target) {
     activateStructuredAgentSessionTabOnOwner(tab.worktreeId, tab.entityId, target, {
       callerOnly: true
     })
@@ -84,9 +84,11 @@ export function openChatSplitWorkbench(): void {
         break
       }
     }
-    store.setPaneCount(Math.max(2, references.length))
-    for (const [index, pane] of useChatSplitStore.getState().snapshot.panes.entries()) {
-      store.setPane(pane.id, references[index] ?? null)
+    if (references.length > 0) {
+      store.setPaneCount(Math.max(2, references.length))
+      for (const [index, pane] of useChatSplitStore.getState().snapshot.panes.entries()) {
+        store.setPane(pane.id, references[index] ?? null)
+      }
     }
   }
   useAppStore.getState().setActiveView('terminal')

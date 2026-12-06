@@ -3,7 +3,7 @@ import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { ContextMenuItem } from '@/components/ui/context-menu'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { chatSplitTabOwner } from './chat-split-reference'
 import { useChatSplitStore } from './chat-split-state'
 import { placeChatInWorkbench, resolveChatSplitReference } from './chat-split-placement'
 
@@ -21,7 +21,7 @@ export function ChatSplitAgentMenuItems({
   const tab = useAppStore((state) =>
     state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)
   )
-  const owner = useAppStore((state) => (tab ? structuredAgentSessionOwnerForTab(state, tab) : null))
+  const owner = useAppStore((state) => (tab ? chatSplitTabOwner(state, tab) : null))
   const available = useAppStore((state) =>
     Boolean(resolveChatSplitReference(state, worktreeId, tabId))
   )

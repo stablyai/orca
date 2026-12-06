@@ -7,6 +7,7 @@ import {
   updateSplitRatio
 } from '../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { chatSplitGrid } from './chat-split-layout'
+import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   parseChatSplitState,
   sameChatSplitReference,
@@ -51,7 +52,7 @@ type ChatSplitState = {
     reference: ChatSplitReference | null
   ) => string | null
   removePane: (id: string) => void
-  setRatio: (path: string[], ratio: number) => void
+  setRatio: (path: string[], ratio: number, layout: TabGroupLayoutNode) => void
   toggleMaximize: (id: string) => void
   placeChat: (reference: ChatSplitReference, paneId?: string) => string | null
 }
@@ -152,10 +153,14 @@ export const useChatSplitStore = create<ChatSplitState>((set, get) => ({
       focusedPane: snapshot.focusedPane === id ? panes[0]!.id : snapshot.focusedPane
     })
   },
-  setRatio: (path, ratio) =>
+  setRatio: (path, ratio, layout) => {
+    if (get().snapshot.layout !== layout) {
+      return
+    }
     get().update({
-      layout: updateSplitRatio(get().snapshot.layout, path, Math.min(0.85, Math.max(0.15, ratio)))
-    }),
+      layout: updateSplitRatio(layout, path, Math.min(0.85, Math.max(0.15, ratio)))
+    })
+  },
   toggleMaximize: (id) => {
     const snapshot = get().snapshot
     if (!snapshot.panes.some((pane) => pane.id === id)) {

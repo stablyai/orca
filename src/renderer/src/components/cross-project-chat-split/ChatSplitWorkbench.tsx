@@ -317,7 +317,9 @@ export function ChatSplitWorkbench(): React.JSX.Element {
             maximizedLeafId={split.maximizedPane}
             renderLeaf={(id) => <ChatSplitPane id={id} />}
             onResizeStart={() => useAppStore.getState().recordFeatureInteraction('tab-splits')}
-            onRatioChange={(path, ratio) => useChatSplitStore.getState().setRatio(path, ratio)}
+            onRatioChange={(path, ratio) =>
+              useChatSplitStore.getState().setRatio(path, ratio, split.layout)
+            }
           />
         </div>
       </div>

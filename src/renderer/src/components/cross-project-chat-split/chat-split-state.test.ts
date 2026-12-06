@@ -4,6 +4,44 @@ import { parseChatSplitState, type ChatSplitReference } from './chat-split-refer
 import { useChatSplitStore } from './chat-split-state'
 import { chatSplitGrid } from './chat-split-layout'
 
+it('discards a ratio gesture after its split is replaced but accepts a gesture across focus changes', () => {
+  const initial = parseChatSplitState(
+    JSON.stringify({
+      version: 2,
+      enabled: true,
+      focusedPane: 'a',
+      panes: ['a', 'b', 'c'].map((id) => ({ id, reference: null })),
+      layout: {
+        type: 'split',
+        direction: 'horizontal',
+        ratio: 0.5,
+        first: { type: 'leaf', groupId: 'a' },
+        second: {
+          type: 'split',
+          direction: 'vertical',
+          ratio: 0.4,
+          first: { type: 'leaf', groupId: 'b' },
+          second: { type: 'leaf', groupId: 'c' }
+        }
+      }
+    })
+  )!
+  useChatSplitStore.setState({ snapshot: initial })
+  vi.stubGlobal('localStorage', { setItem: () => {} })
+  try {
+    useChatSplitStore.getState().removePane('a')
+    const promoted = useChatSplitStore.getState().snapshot.layout
+    useChatSplitStore.getState().setRatio([], 0.8, initial.layout)
+    expect(useChatSplitStore.getState().snapshot.layout).toBe(promoted)
+    expect(promoted).toMatchObject({ ratio: 0.4 })
+    useChatSplitStore.getState().update({ focusedPane: 'c' })
+    useChatSplitStore.getState().setRatio([], 0.63, promoted)
+    expect(useChatSplitStore.getState().snapshot.layout).toMatchObject({ ratio: 0.63 })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('keeps pane references and focus attached to stable IDs when a sibling is added then removed', () => {
   const panes = ['a', 'b', 'c', 'd'].map((id) => ({
     id,

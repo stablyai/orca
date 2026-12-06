@@ -181,6 +181,11 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
       const splitTab = focusedChatSplitTab()
       if (splitTab === null) {
         const split = useChatSplitStore.getState()
+        if (
+          split.snapshot.panes.find((pane) => pane.id === split.snapshot.focusedPane)?.reference
+        ) {
+          return true
+        }
         split.removePane(split.snapshot.focusedPane)
         void import('@/components/cross-project-chat-split/chat-split-activation').then(
           ({ focusChatSplitPane }) => {

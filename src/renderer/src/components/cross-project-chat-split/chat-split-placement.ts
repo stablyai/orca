@@ -1,8 +1,11 @@
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store'
 import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
-import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { resolveChatSplitTab, type ChatSplitReference } from './chat-split-reference'
+import {
+  chatSplitTabOwner,
+  resolveChatSplitTab,
+  type ChatSplitReference
+} from './chat-split-reference'
 import { focusChatSplitPane } from './chat-split-activation'
 import { useChatSplitStore } from './chat-split-state'
 
@@ -11,11 +14,13 @@ export function resolveChatSplitReference(
   worktreeId: string,
   tabId: string
 ): ChatSplitReference | null {
-  const tab = state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)
+  const tab = Object.hasOwn(state.unifiedTabsByWorktree, worktreeId)
+    ? state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)
+    : undefined
   if (!tab || (!isStructuredTab(tab) && tab.contentType !== 'terminal')) {
     return null
   }
-  const executionHostId = structuredAgentSessionOwnerForTab(state, tab)
+  const executionHostId = chatSplitTabOwner(state, tab)
   if (!executionHostId) {
     return null
   }
