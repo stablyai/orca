@@ -9,9 +9,10 @@ import {
 import {
   EDGE_CELL_ID,
   EDGE_DISPLACED_CHECK_WINDOW_MS,
-  EDGE_DISPLACER_LIVE_MS,
+  EDGE_STICKY_HOLDER_LIVE_MS,
   EDGE_EXPORT_FREEZE_MS,
   EDGE_STICKY_VERIFIED_TTL_MS,
+  EDGE_STICKY_VERIFY_CONCURRENCY,
   EDGE_STICKY_VERIFY_PER_SECOND,
   EdgeAssignments,
   EdgeMoveBusyError,
@@ -204,8 +205,8 @@ async function switchedAway(frontDoorUrls?: ReadonlySet<string>) {
   expect(second.assignmentEpoch).toBeGreaterThan(first.assignmentEpoch)
   expect(context.relay.assignment?.userId).toBe(SECOND.userId)
   expect(context.relay.devices.map((row) => row.relay_device_id)).toEqual(['phone-second'])
-  // The second account then goes idle (the machine switched back): past EDGE_DISPLACER_LIVE_MS.
-  context.advance(2 * 60 * 60_000)
+  // The second account then goes idle (the machine switched back): past EDGE_STICKY_HOLDER_LIVE_MS.
+  context.advance(EDGE_STICKY_HOLDER_LIVE_MS + 60 * 60_000)
   context.relay.pushes.length = 0
   return { ...context, first, second, route }
 }
@@ -254,7 +255,7 @@ describe('edge account switch on one machine (plain edge)', () => {
     await edge.moveToEdge(FIRST, 0, 'us-central1')
     advance(5_000)
     const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
-    advance(2 * 60 * 60_000)
+    advance(EDGE_STICKY_HOLDER_LIVE_MS + 60 * 60_000)
     await edge.moveToEdge(SECOND, 0, 'us-central1')
     advance(5_000)
     const back = await edge.moveToEdge(SECOND, 0, 'us-central1')
@@ -365,11 +366,12 @@ describe('edge sticky ask checked against the edge', () => {
     for (const inFlight of ['lease', 'pending'] as const) {
       const { edge, relay, raw, advance } = await setup()
       await edge.moveToEdge(FIRST, 0, 'us-central1')
-      if (inFlight === 'lease') {
-        await raw.query(`UPDATE relay_assignments SET migration_leases = 1 WHERE user_id = ?`, [FIRST.userId])
-      } else {
-        await raw.query(`UPDATE relay_edge_host_regions SET pending_epoch = 99 WHERE user_id = ?`, [FIRST.userId])
-      }
+      await raw.query(
+        inFlight === 'lease'
+          ? `UPDATE relay_assignments SET migration_leases = 1 WHERE user_id = ?`
+          : `UPDATE relay_edge_host_regions SET pending_epoch = 99 WHERE user_id = ?`,
+        [FIRST.userId]
+      )
       relay.pushes.length = 0
       advance(5_000)
       await edge.moveToEdge(FIRST, 0, 'us-central1')
@@ -405,11 +407,12 @@ describe('edge sticky ask checked against the edge', () => {
   it('another account whose row has left the edge, or has no region record, still holding the object: reclaimed', async () => {
     for (const leftBy of ['cell', 'region'] as const) {
       const { edge, relay, raw, advance, second } = await switchedAway()
-      if (leftBy === 'cell') {
-        await raw.query(`UPDATE relay_assignments SET cell_id = 'production-gce-c3' WHERE user_id = ?`, [SECOND.userId])
-      } else {
-        await raw.query(`DELETE FROM relay_edge_host_regions WHERE user_id = ?`, [SECOND.userId])
-      }
+      await raw.query(
+        leftBy === 'cell'
+          ? `UPDATE relay_assignments SET cell_id = 'production-gce-c3' WHERE user_id = ?`
+          : `DELETE FROM relay_edge_host_regions WHERE user_id = ?`,
+        [SECOND.userId]
+      )
       await edge.moveToEdge(FIRST, 0, 'us-central1')
       advance(5_000)
       const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
@@ -494,7 +497,7 @@ describe('edge account switch on one machine (front doors)', () => {
 })
 
 describe('edge account switch guards', () => {
-  it('another account that asked within EDGE_DISPLACER_LIVE_MS may be live too: no reclaim (no ping-pong)', async () => {
+  it('another account that asked within EDGE_STICKY_HOLDER_LIVE_MS may be live too: no reclaim (no ping-pong)', async () => {
     const { edge, relay, advance, first } = await switchedAway()
     await edge.moveToEdge(SECOND, 0, 'us-central1')
     relay.pushes.length = 0
@@ -506,12 +509,74 @@ describe('edge account switch guards', () => {
     // Checked, and the edge says another placement holds it, but that account is live.
     expect(shape(relay.pushes)).toEqual([probe(FIRST, first.assignmentEpoch)])
     expect(relay.assignment?.userId).toBe(SECOND.userId)
-    advance(EDGE_DISPLACER_LIVE_MS)
+    advance(EDGE_STICKY_HOLDER_LIVE_MS)
     await edge.moveToEdge(FIRST, 0, 'us-central1')
     advance(5_000)
     const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
     expect(reclaimed.assignmentEpoch).toBeGreaterThan(first.assignmentEpoch)
     expect(relay.assignment?.userId).toBe(FIRST.userId)
+  })
+
+  it('a connected holder that asked 50 minutes ago is not reclaimed', async () => {
+    const { edge, relay, advance, first } = await switchedAway()
+    // The second account's desktop is connected: it asked at its last hourly refresh.
+    await edge.moveToEdge(SECOND, 0, 'us-central1')
+    advance(50 * 60_000)
+    relay.pushes.length = 0
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    advance(5_000)
+    expect((await edge.moveToEdge(FIRST, 0, 'us-central1')).assignmentEpoch).toBe(first.assignmentEpoch)
+    expect(relay.assignment?.userId).toBe(SECOND.userId)
+    expect(relay.devices.map((row) => row.relay_device_id)).toEqual(['phone-second'])
+  })
+
+  it('applied: an object that was behind (emptied, restarted at a low epoch) is reclaimed with a wipe, not kept', async () => {
+    const { edge, relay, advance, rowEpoch, addDevice } = await setup()
+    await addDevice(device(FIRST, 'phone-first'))
+    const first = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    // The object restarted under an earlier account at epoch 0 and holds that account's devices.
+    relay.assignment = { userId: SECOND.userId, cellId: EDGE_CELL_ID, assignmentEpoch: 0 }
+    relay.devices = [device(SECOND, 'phone-second')]
+    relay.pushes.length = 0
+    advance(5_000)
+    const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    expect(reclaimed.assignmentEpoch).toBe(first.assignmentEpoch + 1)
+    expect(shape(relay.pushes)).toEqual([probe(FIRST, first.assignmentEpoch), [FIRST.userId, first.assignmentEpoch + 1, []]])
+    expect(relay.devices).toEqual([])
+    expect(relay.accepts(FIRST, reclaimed.assignmentEpoch)).toBe(true)
+    expect(await rowEpoch(FIRST)).toBe(reclaimed.assignmentEpoch)
+  })
+
+  it("another director's export is not seen here: its freeze is lifted by the verify push (it ends within 30 s anyway)", async () => {
+    const { edge, relay, advance } = await setup()
+    const first = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    // Frozen by an export this director did not make.
+    relay.frozen = true
+    relay.pushes.length = 0
+    advance(5_000)
+    expect((await edge.moveToEdge(FIRST, 0, 'us-central1')).assignmentEpoch).toBe(first.assignmentEpoch)
+    expect(shape(relay.pushes)).toEqual([probe(FIRST, first.assignmentEpoch)])
+    expect(relay.frozen).toBe(false)
+  })
+
+  it('verify pushes in flight are capped apart from the locked-call slots moves use', async () => {
+    const { edge, relay, advance, counterLines } = await setup()
+    const first = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    // Every verify slot is taken (slow edge): the check is skipped, nothing is pushed.
+    const slots = edge as unknown as { verifyCalls: number; lockedCalls: number }
+    slots.verifyCalls = EDGE_STICKY_VERIFY_CONCURRENCY
+    relay.pushes.length = 0
+    advance(5_000)
+    expect((await edge.moveToEdge(FIRST, 0, 'us-central1')).assignmentEpoch).toBe(first.assignmentEpoch)
+    expect(relay.pushes).toEqual([])
+    // A real move still goes out: it does not share those slots.
+    expect(slots.lockedCalls).toBe(0)
+    const moved = await edge.moveToEdge(SECOND, 0, 'us-central1')
+    expect(relay.accepts(SECOND, moved.assignmentEpoch)).toBe(true)
+    slots.verifyCalls = 0
+    advance(60_000)
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    expect(counterLines()[0]).toMatchObject({ budget_skip: 1 })
   })
 
   it('a pending switch reclaims with a wiped push even while the other account is live', async () => {

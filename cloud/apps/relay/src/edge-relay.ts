@@ -70,6 +70,14 @@ export const EDGE_DISPLACER_LIVE_MS = 2 * 60_000
 // displacer whose row left the edge, has no region record, or never committed the epoch the edge
 // holds (#48050). Edge admin pushes, not Postgres reads: at most this many per second per director.
 export const EDGE_STICKY_VERIFY_PER_SECOND = 5
+// Verify pushes in flight per director, apart from the locked-call slots real moves use, so a slow
+// edge cannot starve moves. One over the cap is skipped (budget_skip) and checked at a later re-ask.
+export const EDGE_STICKY_VERIFY_CONCURRENCY = 2
+// Another account recorded on the edge for this host that asked this recently may still be
+// connected (a connected desktop asks about hourly): its hold is left alone, as today, so two
+// accounts live on one host id never wipe each other back and forth. A holder this check cannot see
+// (no region record, row off the edge) has stopped asking here, and is reclaimable.
+export const EDGE_STICKY_HOLDER_LIVE_MS = 3 * 60 * 60_000
 // A host the edge just verified ('unchanged') is not pushed again for this long.
 export const EDGE_STICKY_VERIFIED_TTL_MS = 2 * 60_000
 const EDGE_STICKY_VERIFIED_MAX = 4_096
@@ -1368,15 +1376,17 @@ export class EdgeAssignments {
   // ORCA_RELAY_EDGE_STICKY_VERIFY=1: the sticky check asks the edge. Only when the row's own last
   // ask is within EDGE_DISPLACED_CHECK_WINDOW_MS (a refused desktop re-asks within seconds; a
   // healthy one about hourly), the row's own placement is pushed again with no devices: the edge's
-  // retried-push path. 'unchanged' or 'applied': the object verifies this row (not pushed again for
-  // EDGE_STICKY_VERIFIED_TTL_MS). 'stale' or 'conflict': the object holds a newer epoch or another
-  // placement, another account's or this account's own push whose move rolled back, so it is
-  // reclaimed (wiped) above the edge's epoch, unless another account recorded on the edge for this
-  // host asked within EDGE_DISPLACER_LIVE_MS. Never while the host may be mid-leave or mid-move: a
+  // retried-push path. 'unchanged': the object verifies this row (not pushed again for
+  // EDGE_STICKY_VERIFIED_TTL_MS). 'applied': the object was behind and now names this row over its
+  // old host data, so it is reclaimed (wiped). 'stale' or 'conflict': the object holds a newer epoch
+  // or another placement, another account's or this account's own push whose move rolled back, so it
+  // is reclaimed (wiped) above the edge's epoch, unless another account recorded on the edge for
+  // this host asked within EDGE_STICKY_HOLDER_LIVE_MS. Never while the host may be mid-leave or mid-move: a
   // migration lease on the row, a pending switch recorded, or this director's own export within its
   // freeze, since a same-epoch push lifts an export's freeze. (Another director's export can still
   // overlap; its freeze ends on its own within EDGE_EXPORT_FREEZE_MS and its leave then fences.)
   private stickyChecks = { second: -1, used: 0 }
+  private verifyCalls = 0
   private readonly stickyVerified = new Map<string, { epoch: number; at: number }>()
   private readonly ownExports = new Map<string, number>()
   readonly stickyCounters = new StickyVerifyCounters(() => this.now())
@@ -1415,22 +1425,40 @@ export class EdgeAssignments {
       return undefined
     }
     this.stickyChecks.used += 1
+    if (this.verifyCalls >= EDGE_STICKY_VERIFY_CONCURRENCY) {
+      this.stickyCounters.record('budget_skip')
+      return undefined
+    }
     let result
+    this.verifyCalls += 1
     try {
-      result = await this.lockedAssign({
-        ...identity,
-        cellId: EDGE_CELL_ID,
-        assignmentEpoch: rowEpoch,
-        locationHint: edgeLocationHint(push.region, push.viaFrontDoor)
-      })
+      result = await this.admin!.assign(
+        {
+          ...identity,
+          cellId: EDGE_CELL_ID,
+          assignmentEpoch: rowEpoch,
+          locationHint: edgeLocationHint(push.region, push.viaFrontDoor)
+        },
+        { timeoutMs: EDGE_ADMIN_LOCKED_TIMEOUT_MS }
+      )
     } catch (error) {
       if (error instanceof EdgeAdminUnavailableError || error instanceof EdgeMoveDeferredError) {
         this.stickyCounters.record('edge_unreachable')
         return undefined
       }
       throw error
+    } finally {
+      this.verifyCalls -= 1
     }
-    if (result.outcome === 'applied' || result.outcome === 'unchanged') {
+    // 'applied': the object held an older epoch (or none: emptied and started over) and now names
+    // this row while keeping whatever host data it had, possibly an earlier account's devices and
+    // credentials. Reclaimed with a wipe at once, whoever held it: the push already moved it.
+    if (result.outcome === 'applied') {
+      this.stickyCounters.record('applied')
+      this.stickyCounters.record('reclaim_wipe')
+      return result.assignmentEpoch
+    }
+    if (result.outcome === 'unchanged') {
       this.stickyCounters.record(result.outcome)
       this.stickyVerified.delete(key)
       this.stickyVerified.set(key, { epoch: rowEpoch, at: now })
@@ -1454,7 +1482,7 @@ export class EdgeAssignments {
       )
     )[0]
     const otherLast = other?.last_activity_at
-    if (otherLast !== null && otherLast !== undefined && now - integer(other!, 'last_activity_at') < EDGE_DISPLACER_LIVE_MS) {
+    if (otherLast !== null && otherLast !== undefined && now - integer(other!, 'last_activity_at') < EDGE_STICKY_HOLDER_LIVE_MS) {
       this.stickyCounters.record('live_other_skip')
       return undefined
     }
