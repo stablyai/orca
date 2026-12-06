@@ -33,7 +33,10 @@ export function readListedBot(
   bot: Pick<Bot, 'hostId' | 'id'>
 ): { kind: 'bot'; paused: boolean; hostId: ExecutionHostId } | null {
   const live = readHostBots(bot.hostId).find((candidate) => candidate.id === bot.id)
-  return live ? { kind: 'bot', paused: live.paused, hostId: bot.hostId } : null
+  // A pinned bot shows under Hide paused, so it reveals as an unpaused one does.
+  return live
+    ? { kind: 'bot', paused: live.paused && live.pinnedAt === undefined, hostId: bot.hostId }
+    : null
 }
 
 /** The group as its host lists it now; null once it's gone. */

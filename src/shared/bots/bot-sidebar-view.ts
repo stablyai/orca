@@ -69,9 +69,23 @@ export function withoutSharedBots<E extends { kind: 'bot' | 'group' }>(
     : entries
 }
 
+// A phone reads `pinnedAt` loosely, so its type is checked here.
 type ArrangedEntry =
-  | { kind: 'bot'; bot: { name: string; paused: boolean; createdAt?: unknown } }
-  | { kind: 'group'; group: { name: string; createdAt?: unknown } }
+  | { kind: 'bot'; bot: { name: string; paused: boolean; createdAt?: unknown; pinnedAt?: unknown } }
+  | { kind: 'group'; group: { name: string; createdAt?: unknown; pinnedAt?: unknown } }
+
+/** Pinned by its owner: it leads the list whatever the sort, and no hide option drops it. */
+export function isPinnedBotSidebarEntry(entry: ArrangedEntry): boolean {
+  return typeof (entry.kind === 'bot' ? entry.bot.pinnedAt : entry.group.pinnedAt) === 'number'
+}
+
+/** The pinned entries, then the rest, each in the order given. */
+export function pinnedBotSidebarEntriesFirst<E extends ArrangedEntry>(entries: readonly E[]): E[] {
+  const pinned = entries.filter(isPinnedBotSidebarEntry)
+  return pinned.length === 0
+    ? [...entries]
+    : [...pinned, ...entries.filter((entry) => !isPinnedBotSidebarEntry(entry))]
+}
 
 export type BotSidebarEntryActivity = {
   /** It or one of its workers waits on the owner. */
@@ -88,8 +102,19 @@ export function botSidebarEntryRecency(entry: ArrangedEntry, activityAt: number)
   return typeof createdAt === 'number' && createdAt > activityAt ? createdAt : activityAt
 }
 
-/** The Bots section's rows as the options list them; entries come in saved (Manual) order, which breaks ties. */
+/** The Bots section's rows as the options list them, pinned ones first unless `pinnedFirst` is off
+ *  (a search ranks its matches without them); entries come in saved (Manual) order, which breaks ties. */
 export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
+  entries: readonly E[],
+  view: BotSidebarView,
+  activityOf: (entry: E) => BotSidebarEntryActivity,
+  { pinnedFirst = true }: { pinnedFirst?: boolean } = {}
+): E[] {
+  const sorted = sortBotSidebarEntries(entries, view, activityOf)
+  return pinnedFirst ? pinnedBotSidebarEntriesFirst(sorted) : sorted
+}
+
+function sortBotSidebarEntries<E extends ArrangedEntry>(
   entries: readonly E[],
   view: BotSidebarView,
   activityOf: (entry: E) => BotSidebarEntryActivity
@@ -107,6 +132,7 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
   const shown = entries.filter(
     (entry) =>
       entry.kind !== 'bot' ||
+      isPinnedBotSidebarEntry(entry) ||
       ((!view.hidePausedBots || !entry.bot.paused) &&
         (!view.hideSleepingBots || !activity(entry).asleep))
   )

@@ -1,6 +1,6 @@
 import type React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { ChevronDown, ChevronRight } from 'lucide-react-native'
+import { ChevronDown, ChevronRight, Pin } from 'lucide-react-native'
 import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
 import { BoldMatches } from './MobileBotPreviewMatches'
 import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/workspace-list-types'
@@ -107,6 +107,7 @@ export function MobileBotHomeRow({
         />
       }
       title={item.displayName}
+      pinned={bot.pinned === true}
       unread={item.unread}
       preview={preview}
       previewBold={down ? undefined : bot.searchPurpose?.ranges}
@@ -208,6 +209,7 @@ export function MobileBotGroupRow({
         </>
       }
       title={item.displayName}
+      pinned={facts.group.pinnedAt !== undefined}
       unread={item.unread}
       preview={down ? '' : line.text}
       accessibilityContext={[facts.host?.label, facts.host?.word].filter(Boolean).join(', ')}
@@ -256,7 +258,8 @@ export function MobileBotRowView({
   onPress,
   onLongPress,
   titleTrailing = null,
-  titleMark = null
+  titleMark: givenTitleMark = null,
+  pinned = false
 }: {
   avatar: React.ReactNode
   title: string
@@ -282,11 +285,22 @@ export function MobileBotRowView({
   titleTrailing?: React.ReactNode
   /** Right after the title, e.g. a shared agent's people mark. */
   titleMark?: React.ReactNode
+  /** Pinned atop the Bots list: a pin by the title, as the desktop's mark, and said in its label. */
+  pinned?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
+  const pinnedLabel = pinned ? t('bots.row.pinned', 'Pinned') : ''
+  const titleMark = pinned ? (
+    <>
+      {givenTitleMark}
+      <Pin size={12} color={colors.textMuted} />
+    </>
+  ) : (
+    givenTitleMark
+  )
   return (
     <Pressable
       onPress={onPress}
@@ -296,6 +310,7 @@ export function MobileBotRowView({
       accessibilityRole="button"
       accessibilityLabel={[
         title,
+        pinnedLabel,
         accessibilityContext,
         preview,
         unread ? t('bots.chats.unread', 'Unread') : ''
