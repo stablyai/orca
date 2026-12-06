@@ -15,6 +15,7 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatReasoningBody } from '../message-content/MobileNativeChatReasoningRow'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import type { MobileNativeChatLiveLine as LiveLine } from '../turn-state/use-mobile-native-chat-turn-disclosure'
+import { useMobileRetryCountdownSeconds } from './use-mobile-retry-countdown-seconds'
 
 // Keep the clock in the turn bar; the live line may disclose reasoning whose standalone row is hidden.
 export function MobileNativeChatLiveLine({
@@ -35,10 +36,17 @@ export function MobileNativeChatLiveLine({
   const { reasoning, reasoningExpanded } = line
   const open = reasoning !== null && reasoningExpanded
   const waitingFor = line.awaitsAgent ? waitingOn : null
-  const label = formatMobileNativeChatActiveTurnLabel({ ...line, waitingFor }, t)
+  const resolved = describeNativeChatActiveTurnLabel({ ...line, waitingFor })
+  const retryAt = resolved.source === 'retry' ? resolved.retry.retryAt : undefined
+  const remainingRetrySeconds = useMobileRetryCountdownSeconds(retryAt)
+  const label = formatMobileNativeChatActiveTurnLabel(
+    { ...line, waitingFor },
+    t,
+    remainingRetrySeconds
+  )
   // Android has no inline selection; the finished row's long-press sheet copies the live text too.
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
-  if (describeNativeChatActiveTurnLabel(line).source === 'compacting') {
+  if (resolved.source === 'compacting') {
     return (
       <View style={styles.body}>
         <MobileNativeChatDivider label={label} state="running" />
