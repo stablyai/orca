@@ -43,4 +43,13 @@ describe('resolveRepoPathArgument from a legacy WSL shell', () => {
       'C:\\proj\\out\\shot.png'
     )
   })
+
+  it('leaves a relative path under a network share where it resolves', () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    process.env.ORCA_CLI_WSL_DISTRO = 'Ubuntu'
+
+    expect(resolveRepoPathArgument('out/shot.png', '\\\\server\\share\\proj', false)).toBe(
+      '\\\\server\\share\\proj\\out\\shot.png'
+    )
+  })
 })

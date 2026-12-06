@@ -7,7 +7,7 @@ import { open, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
 import { escapeWindowsDeviceName } from '../../shared/browser/downloads/browser-download-filename'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import { toLinuxPath } from '../../shared/file-access/wsl-paths'
+import { isWslUncPath, toLinuxPath, wslUncPathToLinux } from '../../shared/file-access/wsl-paths'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { getWslCallerDistro, isForwardedShell } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -184,7 +184,12 @@ export async function saveDownload(
     }
     saved = true
     // A WSL shell opens the Windows file through its mount, not as C:\...
-    return getWslCallerDistro() ? toLinuxPath(path) : path
+    const distro = getWslCallerDistro()
+    if (!distro) {
+      return path
+    }
+    // Another distro's UNC names a different Linux file, so it is reported as written.
+    return wslUncPathToLinux(path, distro) ?? (isWslUncPath(path) ? path : toLinuxPath(path))
   } finally {
     await handle.close()
     if (!saved) {

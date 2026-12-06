@@ -7,8 +7,8 @@ export function resolveCallerLocalPath(
   cwd: string,
   wslDistro: string | null
 ): string {
-  // A WSL shell's `..` climbs out of a mounted drive, not out of the drive root; a UNC cwd already does.
-  if (wslDistro && !win32.isAbsolute(inputPath) && !isWslUncPath(cwd)) {
+  // A WSL shell's `..` climbs out of a mounted drive, not out of the drive root; any other cwd resolves as it always did.
+  if (wslDistro && !win32.isAbsolute(inputPath) && /^[A-Za-z]:[/\\]/.test(cwd)) {
     const linuxPath = posix.normalize(posix.join(toLinuxPath(cwd), inputPath))
     return toWindowsWslDrivePath(linuxPath) ?? toWindowsWslUncPath(linuxPath, wslDistro)
   }
