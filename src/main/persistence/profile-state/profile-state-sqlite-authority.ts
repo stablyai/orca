@@ -87,12 +87,13 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     rawJson: string
   ): ProfileStateAuthorityInitialState<ProfileStateSqliteAuthority> | undefined {
     this.assertActive()
-    const opened = openProfileStateDatabaseReadOnly(this.databasePath, this.profileId, {
-      verifyIntegrity: this.options.verifyBootstrapReadIntegrity
-    })
+    const opened = this.openReadOnly(this.options.verifyBootstrapReadIntegrity)
     try {
       const snapshot = readAcceptedProfileStateParsedSnapshot(opened.db, rawJson)
       if (snapshot === undefined) {
+        if (this.options.verifyBootstrapReadIntegrity === false) {
+          this.openReadOnly(true).db.close()
+        }
         return undefined
       }
       return this.createInitialState(snapshot.revision, snapshot.state)
@@ -107,10 +108,7 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
       return this.createInitialState(0, undefined)
     }
     const opened =
-      this.writableDatabase ??
-      openProfileStateDatabaseReadOnly(this.databasePath, this.profileId, {
-        verifyIntegrity: this.options.verifyBootstrapReadIntegrity
-      })
+      this.writableDatabase ?? this.openReadOnly(this.options.verifyBootstrapReadIntegrity)
     try {
       const snapshot = readProfileStateParsedSnapshot(opened.db)
       return this.createInitialState(
@@ -131,8 +129,7 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
       this.observedRevision = 0
       return undefined
     }
-    const opened =
-      this.writableDatabase ?? openProfileStateDatabaseReadOnly(this.databasePath, this.profileId)
+    const opened = this.writableDatabase ?? this.openReadOnly()
     try {
       const snapshot = readProfileStateSnapshot(opened.db)
       this.observedRevision = snapshot.revision
@@ -309,6 +306,10 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     if (this.retired) {
       throw new Error('Profile state authority was retired for worker ownership')
     }
+  }
+
+  private openReadOnly(verifyIntegrity = true) {
+    return openProfileStateDatabaseReadOnly(this.databasePath, this.profileId, { verifyIntegrity })
   }
 
   private openWritableDatabase(): NonNullable<ProfileStateSqliteAuthority['writableDatabase']> {

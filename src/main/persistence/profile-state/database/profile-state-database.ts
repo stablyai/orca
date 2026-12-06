@@ -158,7 +158,7 @@ export function openProfileStateDatabaseReadOnly(
 
   try {
     const storedVersion = profileStatePragmaNumber(db, 'user_version')
-    if (verifyIntegrity) {
+    if (verifyIntegrity || storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
       verifyProfileStateIntegrity(db)
     }
     if (storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {

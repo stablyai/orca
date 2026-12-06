@@ -1,16 +1,25 @@
 import { build } from 'esbuild'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { hasProfileStateAuthorityMarker } from '../database/profile-state-authority-marker'
 import {
   openProfileStateDatabase,
   openProfileStateDatabaseReadOnly
 } from '../database/profile-state-database'
-import { PROFILE_STATE_DOCUMENT_PARTS_TABLE } from '../database/profile-state-database-schema'
+import {
+  PROFILE_STATE_DATABASE_SCHEMA_VERSION,
+  PROFILE_STATE_DOCUMENT_PARTS_TABLE
+} from '../database/profile-state-database-schema'
 import { ProfileStateDatabaseOpenError } from '../database/profile-state-database-errors'
+import {
+  hashProfileStatePayload,
+  ProfileStateDocumentCorruptionError
+} from '../documents/profile-state-document-validation'
 import { importProfileStateJson } from '../documents/profile-state-documents'
 import { ProfileStateRecoveryRequiredError } from '../recovery/profile-state-recovery-required'
+import { ProfileStateWriterError } from '../writer/profile-state-writer-errors'
 import { createLiveProfileStateStore } from './profile-state-live-store-factory'
 import {
   formatProfileStateStartupFailure,
@@ -43,7 +52,13 @@ afterEach(() => {
 })
 afterAll(() => rmSync(bundleRoot, { recursive: true, force: true }))
 
-function corruptUnusedTableFixture() {
+function profileFixture(
+  options: {
+    corruptUnusedTable?: boolean
+    divergedJson?: boolean
+    schemaVersion?: number
+  } = {}
+) {
   const root = mkdtempSync(join(tmpdir(), 'orca-live-corrupt-'))
   roots.push(root)
   const databaseFile = join(root, 'profile-state.db')
@@ -53,7 +68,17 @@ function corruptUnusedTableFixture() {
   let pageSize: number
   let unusedRootPage: number
   try {
-    importProfileStateJson(opened.db, JSON.stringify({ settings: { theme: 'dark' } }))
+    const initialJson = JSON.stringify({ settings: { theme: 'dark' } })
+    importProfileStateJson(
+      opened.db,
+      initialJson,
+      options.divergedJson
+        ? { acceptedLegacyJsonHash: hashProfileStatePayload(initialJson) }
+        : undefined
+    )
+    if (options.schemaVersion !== undefined) {
+      opened.db.pragma(`user_version = ${options.schemaVersion}`)
+    }
     opened.db.pragma('wal_checkpoint(TRUNCATE)')
     pageSize = Number(opened.db.pragma('page_size', { simple: true }))
     const row = opened.db
@@ -71,15 +96,20 @@ function corruptUnusedTableFixture() {
   } finally {
     opened.db.close()
   }
-  const bytes = readFileSync(databaseFile)
-  bytes[(unusedRootPage - 1) * pageSize] = 0xff
-  writeFileSync(databaseFile, bytes)
-  return { dataFile, databaseFile, profileId }
+  if (options.divergedJson) {
+    writeFileSync(dataFile, JSON.stringify({ settings: { theme: 'older-build-edit' } }))
+  }
+  if (options.corruptUnusedTable) {
+    const bytes = readFileSync(databaseFile)
+    bytes[(unusedRootPage - 1) * pageSize] = 0xff
+    writeFileSync(databaseFile, bytes)
+  }
+  return { root, dataFile, databaseFile, profileId }
 }
 
 describe('live profile state store deferred integrity verification', () => {
-  it('wraps worker quick_check corruption in ProfileStateRecoveryRequiredError', async () => {
-    const { dataFile, databaseFile, profileId } = corruptUnusedTableFixture()
+  it('wraps worker quick_check corruption in ProfileStateRecoveryRequiredError without writing .authority', async () => {
+    const { dataFile, databaseFile, profileId } = profileFixture({ corruptUnusedTable: true })
 
     const unchecked = openProfileStateDatabaseReadOnly(databaseFile, profileId, {
       verifyIntegrity: false
@@ -110,5 +140,66 @@ describe('live profile state store deferred integrity verification', () => {
     expect(formatProfileStateStartupFailure(error)).toContain(
       'Orca cannot safely open the active profile because its SQLite state is unreadable.'
     )
+    expect(hasProfileStateAuthorityMarker(databaseFile)).toBe(false)
+  })
+
+  it('requires recovery instead of copy-choice or newer-schema when corruption accompanies diverged JSON or future schema', async () => {
+    const diverged = profileFixture({ corruptUnusedTable: true, divergedJson: true })
+    const divergedError = await createLiveProfileStateStore(
+      {
+        dataFile: diverged.dataFile,
+        databaseFile: diverged.databaseFile,
+        profileId: diverged.profileId
+      },
+      { workerPath }
+    ).catch((caught: unknown) => caught)
+    expect(divergedError).toBeInstanceOf(ProfileStateRecoveryRequiredError)
+    expect(profileStateStartupFailureClass(divergedError)).toBe('recovery-required')
+
+    const future = profileFixture({
+      corruptUnusedTable: true,
+      schemaVersion: PROFILE_STATE_DATABASE_SCHEMA_VERSION + 1
+    })
+    const futureError = await createLiveProfileStateStore(
+      {
+        dataFile: future.dataFile,
+        databaseFile: future.databaseFile,
+        profileId: future.profileId
+      },
+      { workerPath }
+    ).catch((caught: unknown) => caught)
+    expect(futureError).toBeInstanceOf(ProfileStateRecoveryRequiredError)
+    expect(profileStateStartupFailureClass(futureError)).toBe('recovery-required')
+    expect(futureError).not.toBeInstanceOf(ProfileStateDocumentCorruptionError)
+  })
+
+  it('distinguishes pre-ready worker exit on corrupt vs healthy databases', async () => {
+    const corrupt = profileFixture({ corruptUnusedTable: true })
+    const crashingWorker = join(corrupt.root, 'crash-worker.cjs')
+    writeFileSync(crashingWorker, 'process.exit(27)\n')
+
+    const corruptError = await createLiveProfileStateStore(
+      {
+        dataFile: corrupt.dataFile,
+        databaseFile: corrupt.databaseFile,
+        profileId: corrupt.profileId
+      },
+      { workerPath: crashingWorker }
+    ).catch((caught: unknown) => caught)
+    expect(corruptError).toBeInstanceOf(ProfileStateRecoveryRequiredError)
+    expect(profileStateStartupFailureClass(corruptError)).toBe('recovery-required')
+
+    const healthy = profileFixture()
+    const healthyError = await createLiveProfileStateStore(
+      {
+        dataFile: healthy.dataFile,
+        databaseFile: healthy.databaseFile,
+        profileId: healthy.profileId
+      },
+      { workerPath: crashingWorker }
+    ).catch((caught: unknown) => caught)
+    expect(healthyError).toBeInstanceOf(ProfileStateWriterError)
+    expect(profileStateStartupFailureClass(healthyError)).toBe('writer-unavailable')
+    expect(existsSync(`${healthy.databaseFile}.authority`)).toBe(false)
   })
 })

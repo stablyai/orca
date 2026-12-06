@@ -93,7 +93,9 @@ export function bootstrapProfileStateAuthority(
         'diverged-json'
       )
     }
-    ensureProfileStateAuthorityMarker(options.databaseFile)
+    if (options.verifyBootstrapReadIntegrity !== false) {
+      ensureProfileStateAuthorityMarker(options.databaseFile)
+    }
     return { classification, authority, initialState, migrated: false }
   } catch (error) {
     authority.close()
