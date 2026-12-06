@@ -340,4 +340,47 @@ describe('extractCatalogImages', () => {
       ).toEqual(valid)
     }
   )
+
+  it('reads a path again when an earlier declaration only reused bytes by hash', async () => {
+    const first = pngImageBytes(256, 256, 16 * 1024, 1)
+    const second = pngImageBytes(256, 256, 16 * 1024, 2)
+    const manifest = Buffer.from(JSON.stringify({ icon: 'icon.png' }))
+    const files = new Map([
+      ['plugins/a/icon.png', first],
+      ['plugins/b/icon.png', second],
+      ['plugins/a/orca-plugin.json', manifest],
+      ['plugins/b/orca-plugin.json', manifest]
+    ])
+    const source = { kind: 'git' as const, url: 'https://example.invalid/p.git', ref: 'main' }
+    const monorepo = (path: string) => ({
+      kind: 'git' as const,
+      url: CATALOG_URL,
+      ref: 'main',
+      path
+    })
+    const plugins = [
+      catalogEntryFixture('acme.a', source, {
+        icon: catalogImageFixture('plugins/a/icon.png', first)
+      }),
+      // A stale declaration names b with a's bytes; it is kept by hash without reading b.
+      catalogEntryFixture('acme.stale', source, {
+        icon: catalogImageFixture('plugins/b/icon.png', first)
+      }),
+      catalogEntryFixture('acme.discovered-a', monorepo('plugins/a')),
+      catalogEntryFixture('acme.discovered-b', monorepo('plugins/b'))
+    ]
+    const memo = createCatalogBufferMemo()
+
+    const { marketplace } = await extractCatalogImages(
+      { name: 'Acme', owner: 'acme', plugins },
+      reader(files),
+      (entry, read) => monorepoImageReferences(entry, CATALOG_URL, read, memo),
+      memo
+    )
+
+    const icons = marketplace.plugins.map((plugin) => plugin.releases?.[0]?.images?.icon?.sha256)
+    const { sha256: firstSha } = catalogImageFixture('plugins/a/icon.png', first)
+    const { sha256: secondSha } = catalogImageFixture('plugins/b/icon.png', second)
+    expect(icons).toEqual([firstSha, firstSha, firstSha, secondSha])
+  })
 })

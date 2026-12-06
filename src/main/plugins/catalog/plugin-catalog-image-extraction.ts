@@ -87,8 +87,8 @@ export async function extractCatalogImages(
     // Why reuse kept bytes first: bytes another listing already kept cost no budget, so a shared
     // image must not be dropped just because what is left is smaller than it. They are still
     // checked below against this listing's kind and declared size.
-    const keptSha =
-      declared && verified.has(declared.sha256) ? declared.sha256 : verifiedPaths.get(path)
+    const pathSha = verifiedPaths.get(path)
+    const keptSha = declared && verified.has(declared.sha256) ? declared.sha256 : pathSha
     const kept = keptSha === undefined ? undefined : verified.get(keptSha)
     // Why the remaining budget caps every other read: a discovered image is read here, not ahead
     // of selection, so discovery asks for no image the budget could no longer keep.
@@ -113,7 +113,9 @@ export async function extractCatalogImages(
       budget -= bytes.byteLength
       verified.set(image.sha256, bytes)
     }
-    if (ok && image) {
+    // Why only bytes read from this path: bytes reused by hash say nothing about what the path
+    // holds, so a later discovered use of it must read it.
+    if (ok && image && (kept === undefined || keptSha === pathSha)) {
       verifiedPaths.set(path, image.sha256)
     } else if (!bytesOk && rejectKey !== undefined) {
       rejected.add(rejectKey)
