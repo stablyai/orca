@@ -26265,6 +26265,12 @@
       "cancel": "Annuler",
       "save": "Enregistrer",
       "unsupportedHost": "Mettez à jour Orca sur {{host}} pour y modifier ce paramètre."
+    },
+    "order": {
+      "handle": "Réorganiser {{account}}",
+      "moveDown": "Descendre",
+      "moveUp": "Monter",
+      "saveFailed": "Impossible d’enregistrer l’ordre des comptes"
     }
   },
   "osDocumentOpen": {

@@ -26029,6 +26029,12 @@
       "cancel": "Abbrechen",
       "save": "Speichern",
       "unsupportedHost": "Aktualisiere Orca auf {{host}}, um diese Einstellung dort zu ändern."
+    },
+    "order": {
+      "handle": "{{account}} neu anordnen",
+      "moveDown": "Nach unten verschieben",
+      "moveUp": "Nach oben verschieben",
+      "saveFailed": "Die Kontoreihenfolge konnte nicht gespeichert werden"
     }
   },
   "fileSearch": {

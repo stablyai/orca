@@ -25663,6 +25663,12 @@
       "cancel": "取消",
       "save": "儲存",
       "unsupportedHost": "請更新 {{host}} 上的 Orca，才能在那裡變更此設定。"
+    },
+    "order": {
+      "handle": "調整 {{account}} 的順序",
+      "moveDown": "向下移動",
+      "moveUp": "向上移動",
+      "saveFailed": "無法儲存帳戶順序"
     }
   },
   "fileSearch": {
