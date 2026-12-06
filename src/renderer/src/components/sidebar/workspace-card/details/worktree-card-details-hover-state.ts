@@ -24,15 +24,16 @@ function focusTargetFor(invoker: HTMLElement): HTMLElement | null {
   if (inner instanceof HTMLElement) {
     return inner
   }
-  const row = invoker.closest('[role="option"]')
   for (let parent = invoker.parentElement; parent; parent = parent.parentElement) {
     if (!isTabbable(parent)) {
       continue
     }
-    // A listbox keeps focus and announces its active row, which only selection moves. Return to
-    // it only when that row is this one; each pinned or grouped copy has its own option id.
-    if (row && parent.getAttribute('role') === 'listbox') {
-      return parent.getAttribute('aria-activedescendant') === row.id ? parent : null
+    // A listbox keeps focus and announces its active row, which only selection moves. Returning
+    // to it restores the row that was active, so it needs one; selection is never changed here.
+    if (parent.getAttribute('role') === 'listbox') {
+      const activeId = parent.getAttribute('aria-activedescendant')
+      const active = activeId ? parent.ownerDocument.getElementById(activeId) : null
+      return active?.getAttribute('role') === 'option' && parent.contains(active) ? parent : null
     }
     return parent
   }

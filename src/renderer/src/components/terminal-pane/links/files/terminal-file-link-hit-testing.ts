@@ -35,6 +35,8 @@ type FileLinkHitTestDeps = {
   sourceTabId?: string | null
   /** Tells the user why a click opened nothing; skipped once a later click supersedes it. */
   onOpenFailure?: (absolutePath: string, failure: FileOpenFailure) => void
+  /** Asked once a file is accepted, before it opens; false leaves the gesture with the terminal app. */
+  claimGesture?: () => boolean
 }
 
 type ClickedFileLink = FileLinkTarget & {
@@ -141,7 +143,7 @@ export function openFilePathLinkAtBufferPosition(
 ): boolean {
   const gesture = ++latestClickGesture
   const reading = resolveTerminalFileClick(buffer, position, terminalColumns, deps)
-  if (!reading) {
+  if (!reading || deps.claimGesture?.() === false) {
     return false
   }
   const { shown, best, toProbe, visible, immediate } = reading

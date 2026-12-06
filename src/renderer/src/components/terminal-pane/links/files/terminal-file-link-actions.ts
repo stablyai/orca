@@ -1,4 +1,5 @@
 import { buildHttpLinkActions } from '@/lib/browser/navigation/http-link-destinations'
+import { isFileFallbackRelease } from './terminal-file-fallback-release'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   getTerminalFileContext,
@@ -61,8 +62,8 @@ export function handleTerminalFileLink(
   actionContext?: TerminalLinkActionContext | null,
   actionDestination?: string
 ): boolean {
-  // An earlier handler (the file click fallback) already took this release.
-  if (event?.defaultPrevented) {
+  // The file click fallback already settled this release.
+  if (isFileFallbackRelease(event)) {
     return false
   }
   if (isTerminalLinkDirectActivation(event)) {

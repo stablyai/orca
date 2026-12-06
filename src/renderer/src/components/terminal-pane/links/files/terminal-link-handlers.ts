@@ -7,6 +7,7 @@ import { preferLongestNonOverlappingMatches } from '../../../../../../shared/tex
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { buildCandidateLogicalLinesForBufferPosition } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
+import { markFileFallbackRelease } from './terminal-file-fallback-release'
 import './terminal-file-open-routing'
 import { shouldOpenTerminalFileWithSystemDefault } from '../../host-files/terminal-file-path-mapping'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
@@ -48,6 +49,8 @@ export type LinkHandlerDeps = {
   getLinkActionContext?: (paneId: number) => TerminalLinkActionContext | null
   /** Drops the pane's held PTY mouse reports for a winning open, even when link menus are off. */
   claimPaneMouseGesture?: (paneId: number) => boolean
+  /** A direct open's claim: false when this gesture's held press already went to the PTY. */
+  claimPaneDirectMouseGesture?: (paneId: number) => boolean
   /** The terminal tab whose panes print these links; editor opens place beside its group. */
   sourceTabId?: string
 }
@@ -245,17 +248,28 @@ export function installFilePathLinkClickFallback(
     if (!position) {
       return
     }
+    let ownsGesture = true
     // Retry hit testing on modifier mouseup: wrapped links can hover active without clickable-row activation.
     const opened = openFilePathLinkAtBufferPosition(
       terminal.buffer.active,
       position,
       terminal.cols,
-      { ...fileClickDeps(paneId, deps), openWithSystemDefault: event.shiftKey }
+      {
+        ...fileClickDeps(paneId, deps),
+        openWithSystemDefault: event.shiftKey,
+        claimGesture: () => {
+          ownsGesture = deps.claimPaneDirectMouseGesture?.(paneId) ?? true
+          return ownsGesture
+        }
+      }
     )
-    if (opened) {
-      deps.claimPaneMouseGesture?.(paneId)
-      // Why: marked, not stopped. Xterm drops its document mouse listeners on this release, so a
-      // swallowed release would leave a TUI's drag/release reports armed; later link handlers skip it.
+    // Why: marked, not stopped. Xterm drops its document mouse listeners on this release, so a
+    // swallowed release would leave a TUI's drag/release reports armed; later link handlers skip it.
+    if (!ownsGesture) {
+      // A drag already gave the press to the TUI, so the file it lands on stays unopened.
+      markFileFallbackRelease(event)
+    } else if (opened) {
+      markFileFallbackRelease(event)
       event.preventDefault()
       terminal.clearSelection()
     }

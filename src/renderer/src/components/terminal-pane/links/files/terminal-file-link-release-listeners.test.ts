@@ -71,11 +71,13 @@ async function deferredOscLinkPane() {
   // Button-event tracking (drags while held) with SGR reports, then the hyperlinked label.
   await write('\x1b[?1002h\x1b[?1006h')
   await write(`see \x1b]8;;https://example.com/\x07${FILE}\x1b]8;;\x07 now\r\n`)
+  // A drag past the click slop hands the held press to the TUI.
+  let dragged = false
   const suppression = installTerminalLinkPtyMouseSuppression(
     terminal,
     () => false,
     () => false,
-    () => true,
+    () => !dragged,
     () => true
   )
   const forwarded: string[] = []
@@ -99,7 +101,8 @@ async function deferredOscLinkPane() {
     linkProviderDisposablesRef: { current: new Map() },
     pathExistsCache,
     getLinkActionContext: () => null,
-    claimPaneMouseGesture: () => suppression.claimAction()
+    claimPaneMouseGesture: () => suppression.claimAction(),
+    claimPaneDirectMouseGesture: () => suppression.claimDirectAction()
   }
   const fallback = installFilePathLinkClickFallback(1, terminal, deps)
   cleanups.push(() => {
@@ -126,6 +129,15 @@ async function deferredOscLinkPane() {
       // Blur settles the deferral through the same finish as its 0 ms fallback.
       window.dispatchEvent(new Event('blur'))
       return release
+    },
+    /** Cmd/Ctrl-press on the label, drag within it until the TUI owns the press, then release. */
+    dragThenRelease: (): void => {
+      const init = { ...at, ctrlKey: true, buttons: 1 }
+      screen.dispatchEvent(new MouseEvent('mousedown', init))
+      dragged = true
+      screen.dispatchEvent(new MouseEvent('mousemove', { ...init, clientX: 95 }))
+      screen.dispatchEvent(new MouseEvent('mouseup', { ...init, buttons: 0 }))
+      window.dispatchEvent(new Event('blur'))
     },
     /** A later button-held drag and release elsewhere in the window, outside the terminal. */
     dragOutside: () => {
@@ -168,6 +180,13 @@ describe('a file open that wins a deferred OSC link release (C20-X1)', () => {
     pane.openFileFromLink()
     pane.dragOutside()
     expect(pane.forwarded).toEqual([])
+  })
+
+  it('opens no file once a drag gave the held press to the TUI', async () => {
+    const pane = await deferredOscLinkPane()
+    pane.dragThenRelease()
+    expect(opened).toEqual([])
+    expect(pane.forwarded).toEqual(['\x1b[<16;9;1M', '\x1b[<48;10;1M', '\x1b[<16;9;1m'])
   })
 
   it('forwards a later ordinary click to the TUI unchanged', async () => {

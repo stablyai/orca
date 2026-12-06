@@ -46,24 +46,29 @@ describe('hover trigger focus fallback', () => {
   })
 
   // A pinned workspace also listed in its group renders two options for one worktree.
-  const listbox = (activeRow: string, invokingRow: string) =>
+  const listbox = (activeRow: string | null, invokingRow: string) =>
     mount(
-      `<div role="listbox" tabindex="0" aria-activedescendant="${activeRow}">` +
+      `<div role="listbox" tabindex="0" ${activeRow ? `aria-activedescendant="${activeRow}"` : ''}>` +
         `<div role="option" id="pinned"><span ${invokingRow === 'pinned' ? 'data-invoker' : ''}>meta</span></div>` +
         `<div role="option" id="grouped"><span ${invokingRow === 'grouped' ? 'data-invoker' : ''}>meta</span></div>` +
         '</div>'
     )
+  const activeRow = () => document.activeElement?.getAttribute('aria-activedescendant')
 
   it('returns to the listbox when its active row is the invoking row', () => {
     const invoker = listbox('grouped', 'grouped')
     expect(focusFallback(invoker)).toBe(document.querySelector('[role="listbox"]'))
-    expect(document.activeElement?.getAttribute('aria-activedescendant')).toBe(
-      invoker.closest('[role="option"]')!.id
-    )
+    expect(activeRow()).toBe(invoker.closest('[role="option"]')!.id)
   })
 
-  it("does not return to the listbox on another row, even the same worktree's other copy", () => {
+  it("returns to the row that was active from another row, even the same worktree's other copy", () => {
     const invoker = listbox('pinned', 'grouped')
+    expect(focusFallback(invoker)).toBe(document.querySelector('[role="listbox"]'))
+    expect(activeRow()).toBe('pinned')
+  })
+
+  it('leaves focus alone when the listbox has no active row', () => {
+    const invoker = listbox(null, 'grouped')
     expect(focusFallback(invoker)).toBe(document.body)
   })
 })

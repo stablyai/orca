@@ -99,7 +99,8 @@ async function mouseReportingPane() {
     linkProviderDisposablesRef: { current: new Map() },
     pathExistsCache,
     getLinkActionContext: () => null,
-    claimPaneMouseGesture: () => suppression.claimAction()
+    claimPaneMouseGesture: () => suppression.claimAction(),
+    claimPaneDirectMouseGesture: () => suppression.claimDirectAction()
   }
   cleanups.push(() => {
     element.removeEventListener('mousedown', press)

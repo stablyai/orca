@@ -155,6 +155,10 @@ export function prepareTerminalPaneMount(
       refs.httpLinkClickFallbackDisposablesRef.current
         .get(paneId)
         ?.ptyMouseSuppression.claimAction() ?? false,
+    claimPaneDirectMouseGesture: (paneId) =>
+      refs.httpLinkClickFallbackDisposablesRef.current
+        .get(paneId)
+        ?.ptyMouseSuppression.claimDirectAction() ?? true,
     sourceTabId: deps.tabId
   }
   let resizeRaf: number | null = null
