@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger
 } from '../../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+import type { ResetOutcome } from '../../reset-with-undo/reset-undo-toast'
 import { ShortcutRemoveButton } from './ShortcutRemoveButton'
 import { ShortcutResetButton } from './ShortcutResetButton'
 import { useTranslate } from '@/i18n/use-translate'
@@ -25,7 +26,7 @@ type ShortcutRowActionButtonsProps = {
   canDisable: boolean
   isMulti: boolean
   onAppend: () => void
-  onResetAction: (actionId: KeybindingActionId, button: HTMLButtonElement) => void
+  onResetAction: (actionId: KeybindingActionId, button: HTMLButtonElement) => ResetOutcome
   onDisable: () => void
   onRemoveBindingAt: (actionId: KeybindingActionId, index: number) => void
 }

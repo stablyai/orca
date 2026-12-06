@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
 import { Input } from '../../ui/input'
 import { Textarea } from '../../ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
@@ -12,80 +12,6 @@ import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
 import { AgentArgsChoiceChips } from './AgentArgsChoiceChips'
 import type { AgentArgsChoice } from './agent-args-choice'
 
-export function AgentCommandOverrideInput({
-  defaultCmd,
-  cmdOverride,
-  onSaveOverride
-}: {
-  defaultCmd: string
-  cmdOverride: string | undefined
-  onSaveOverride: (value: string) => void | Promise<void>
-}): React.JSX.Element {
-  const t = useTranslate()
-  const draftSeed = cmdOverride ?? defaultCmd
-  const [cmdDraft, setCmdDraft] = useState(draftSeed)
-  const { pending, write } = useAgentLaunchFieldWrite()
-  const commitCmd = (): void => {
-    const trimmed = cmdDraft.trim()
-    if (!trimmed || trimmed === defaultCmd) {
-      write(
-        '',
-        () => onSaveOverride(''),
-        () => setCmdDraft(defaultCmd)
-      )
-    } else {
-      write(trimmed, () => onSaveOverride(trimmed))
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">
-        {t('auto.components.settings.AgentsPane.2e45ca29b6', 'Command')}
-      </span>
-      <div className="flex items-center gap-2">
-        <Input
-          value={cmdDraft}
-          readOnly={pending}
-          onChange={(event) => setCmdDraft(event.target.value)}
-          onBlur={commitCmd}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              commitCmd()
-              event.currentTarget.blur()
-            }
-            if (event.key === 'Escape') {
-              setCmdDraft(draftSeed)
-              event.currentTarget.blur()
-            }
-          }}
-          placeholder={defaultCmd}
-          spellCheck={false}
-          variant="code"
-          className="h-7 flex-1"
-        />
-        {cmdOverride && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              write(
-                '',
-                () => onSaveOverride(''),
-                () => setCmdDraft(defaultCmd)
-              )
-            }}
-            className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-          </Button>
-        )}
-      </div>
-    </div>
-  )
-}
-
 export function AgentDefaultArgsInput({
   defaultArgs,
   argsOverride,
@@ -97,6 +23,7 @@ export function AgentDefaultArgsInput({
   placeholder,
   onResetArgs,
   hideLabel = false,
+  resetKey,
   onDiscardArgs,
   containsFocus
 }: {
@@ -113,6 +40,8 @@ export function AgentDefaultArgsInput({
   onDraftChange?: (value: string) => void
   /** The caller already labels the field, e.g. with a disclosure row. */
   hideLabel?: boolean
+  /** Names the host, agent and field, so Undo survives this input remounting. */
+  resetKey: string
 }): React.JSX.Element {
   const t = useTranslate()
   const [draft, setDraft] = useState<string | null>(null)
@@ -121,6 +50,11 @@ export function AgentDefaultArgsInput({
   const chipButtonRef = useRef<HTMLButtonElement>(null)
   const argsDraft = onDraftChange ? argsOverride : (draft ?? argsOverride)
   const { pending, write } = useAgentLaunchFieldWrite()
+  // Undo calls the newest save callback, which compares against the reset value, not the one before.
+  const latestSaveArgs = useRef(onSaveArgs)
+  useLayoutEffect(() => {
+    latestSaveArgs.current = onSaveArgs
+  })
   const chipFlags = choiceChips?.map((chip) => chip.flag).join(' ')
   useLayoutEffect(() => {
     const input = inputRef.current
@@ -249,29 +183,37 @@ export function AgentDefaultArgsInput({
             className="block min-h-5 max-w-full [field-sizing:content] [overflow-wrap:anywhere]"
           />
         </div>
-        {(argsOverride !== defaultArgs ||
-          argsDraft !== defaultArgs ||
-          Boolean(onResetArgs && choiceChips?.length)) && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            disabled={disabled}
-            onClick={() => {
-              if (!onDraftChange) {
-                setDraft(argsDraft)
-              }
-              write(
-                defaultArgs,
-                () => (onResetArgs ? onResetArgs() : onSaveArgs?.(defaultArgs)),
-                () => setDraft((current) => (current === argsDraft ? null : current))
-              )
-            }}
-            className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-          </Button>
-        )}
+        <ResetWithUndoButton
+          variant="ghost"
+          size="xs"
+          disabled={disabled}
+          hidden={
+            argsOverride === defaultArgs &&
+            argsDraft === defaultArgs &&
+            !(onResetArgs && choiceChips?.length)
+          }
+          resetKey={resetKey}
+          undoLabel={t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
+          onReset={async () => {
+            if (!onDraftChange) {
+              setDraft(argsDraft)
+            }
+            const reset = write(
+              defaultArgs,
+              () => (onResetArgs ? onResetArgs() : onSaveArgs?.(defaultArgs)),
+              () => setDraft((current) => (current === argsDraft ? null : current))
+            )
+            const previous = argsDraft.trim()
+            // A custom onResetArgs may change more than the text, so only a plain save can be undone.
+            // Agent saves report their own failures, so Undo returns no result.
+            return (await reset) && !onResetArgs && onSaveArgs && previous !== defaultArgs
+              ? () => void write(previous, () => latestSaveArgs.current?.(previous))
+              : undefined
+          }}
+          className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
+        >
+          {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
+        </ResetWithUndoButton>
       </div>
       {note ? <p className="text-[11px] text-muted-foreground">{note}</p> : null}
     </div>
@@ -281,11 +223,14 @@ export function AgentDefaultArgsInput({
 export function AgentDefaultEnvInput({
   defaultEnv,
   envOverride,
-  onSaveEnv
+  onSaveEnv,
+  resetKey
 }: {
   defaultEnv: Record<string, string>
   envOverride: Record<string, string>
   onSaveEnv: (value: Record<string, string>) => void | Promise<void>
+  /** Names the host and agent, so Undo survives this input remounting. */
+  resetKey: string
 }): React.JSX.Element {
   const t = useTranslate()
   const defaultEnvText = stringifyAgentDefaultEnvDraft(defaultEnv)
@@ -351,27 +296,35 @@ export function AgentDefaultEnvInput({
           variant="code"
           className="h-7 flex-1"
         />
-        {(draftSeed !== defaultEnvText || envDraft !== defaultEnvText) && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              setDraft(envDraft)
-              write(
-                defaultEnvText,
-                () => onSaveEnv(defaultEnv),
-                () => {
-                  setDraft((current) => (current === envDraft ? null : current))
-                  setEnvDraftError(null)
-                }
-              )
-            }}
-            className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-          </Button>
-        )}
+        <ResetWithUndoButton
+          variant="ghost"
+          size="xs"
+          hidden={draftSeed === defaultEnvText && envDraft === defaultEnvText}
+          resetKey={resetKey}
+          undoLabel={t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')}
+          onReset={async () => {
+            setDraft(envDraft)
+            const reset = write(
+              defaultEnvText,
+              () => onSaveEnv(defaultEnv),
+              () => {
+                setDraft((current) => (current === envDraft ? null : current))
+                setEnvDraftError(null)
+              }
+            )
+            // An unparseable draft was never saved, so Undo returns to the saved environment.
+            const parsed = parseAgentDefaultEnvDraft(envDraft)
+            const previous = parsed.invalidReason ? envOverride : parsed.env
+            const previousText = stringifyAgentDefaultEnvDraft(previous)
+            // Agent saves report their own failures, so Undo returns no result.
+            return (await reset) && previousText !== defaultEnvText
+              ? () => void write(previousText, () => onSaveEnv(previous))
+              : undefined
+          }}
+          className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
+        >
+          {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
+        </ResetWithUndoButton>
       </div>
       {envDraftError && (
         <p id={envDraftErrorId} className="mt-1 text-[11px] text-destructive">

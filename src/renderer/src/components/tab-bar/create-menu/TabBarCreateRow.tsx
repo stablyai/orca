@@ -35,6 +35,7 @@ const LazyTabBarCreateRowCustomizer = lazyWithRetry(
 import { useCreateRowScroller } from './use-create-row-scroller'
 import { isPressedPointer, useCreateRowHoverTooltip } from './use-create-row-hover-tooltip'
 import type { IntroArrowAnchor } from '../../emulator-pane/tab-intro/use-intro-arrow'
+import { dismissResetUndo, offerResetUndo } from '../../reset-with-undo/reset-undo-toast'
 
 const EMPTY_LAYOUT: NewTabMenuLayout = { order: [], hidden: [] }
 
@@ -109,7 +110,10 @@ export function TabBarCreateRow({
     )
   }
 
+  const resetKey = `tab-bar-create-row:${layoutSetting}`
+  // Every layout write (arrange, reset, undo) retires an older reset's Undo.
   const saveLayout = (next: NewTabMenuLayout): void => {
+    dismissResetUndo(resetKey)
     setPendingLayout(next)
     void updateSettings({ [layoutSetting]: next }).finally(() =>
       setPendingLayout((current) => (current === next ? null : current))
@@ -258,7 +262,17 @@ export function TabBarCreateRow({
                   }
                 }
               }}
-              onReset={() => saveLayout(EMPTY_LAYOUT)}
+              onReset={() => {
+                const previous = layout
+                saveLayout(EMPTY_LAYOUT)
+                if (previous) {
+                  offerResetUndo({
+                    resetKey,
+                    label: t('tabBar.createRow.resetUndoLabel', '+ menu order'),
+                    undo: () => saveLayout(previous)
+                  })
+                }
+              }}
               onOpenShortcutSettings={() => {
                 closeMenu()
                 const store = useAppStore.getState()

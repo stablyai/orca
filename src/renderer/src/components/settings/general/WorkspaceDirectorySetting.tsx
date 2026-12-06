@@ -12,6 +12,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { normalizeWorkspaceDirInput } from '../../../../../shared/worktree/paths/workspace-dir-input'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { HostCombobox } from '../../host-picker/HostCombobox'
@@ -71,6 +72,10 @@ export function WorkspaceDirectorySetting({
     setDraftValue(value)
     draftValueRef.current = value
   }, [value])
+  const latestSettingsRef = useRef(settings)
+  useEffect(() => {
+    latestSettingsRef.current = settings
+  }, [settings])
 
   const setDraft = (next: string): void => {
     draftValueRef.current = next
@@ -114,9 +119,9 @@ export function WorkspaceDirectorySetting({
     setDraft(value)
   }
 
-  const resetOverride = (): void => {
-    if (!editingHost) {
-      return
+  const resetOverride = (): (() => void) | undefined => {
+    if (!editingHost || hostOverride === undefined) {
+      return undefined
     }
     updateSettings({
       hostSettingOverrides: clearHostSettingOverride(
@@ -125,6 +130,21 @@ export function WorkspaceDirectorySetting({
         'defaultWorktreeLocation'
       )
     })
+    return () => {
+      // Rebuild from the latest settings so other hosts' overrides changed meanwhile survive.
+      const latest = latestSettingsRef.current
+      if (getHostSettingOverride(latest, activeScope, 'defaultWorktreeLocation') !== undefined) {
+        return
+      }
+      updateSettings({
+        hostSettingOverrides: setHostSettingOverride(
+          latest,
+          activeScope,
+          'defaultWorktreeLocation',
+          hostOverride
+        )
+      })
+    }
   }
 
   const handleBrowse = async (): Promise<void> => {
@@ -238,18 +258,21 @@ export function WorkspaceDirectorySetting({
                   'Inherits the client default'
                 )}
           </p>
-          {hasOverride && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 gap-1.5 text-xs"
-              onClick={resetOverride}
-            >
-              <RotateCcw className="size-3.5" />
-              {t('auto.components.settings.WorkspaceDirectorySetting.5e6f7a8b9c', 'Reset')}
-            </Button>
-          )}
+          <ResetWithUndoButton
+            variant="ghost"
+            size="sm"
+            className="h-7 gap-1.5 text-xs"
+            hidden={!hasOverride}
+            resetKey={`workspace-directory:${activeScope}`}
+            undoLabel={t(
+              'auto.components.settings.GeneralWorkspaceSettingsSection.9d0ef6a2a6',
+              'Workspace directory'
+            )}
+            onReset={resetOverride}
+          >
+            <RotateCcw className="size-3.5" />
+            {t('auto.components.settings.WorkspaceDirectorySetting.5e6f7a8b9c', 'Reset')}
+          </ResetWithUndoButton>
         </div>
       )}
       {/* Describe only the client-default resolver; host creation semantics differ. */}

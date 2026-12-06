@@ -1,7 +1,9 @@
 import React, { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
-import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
+import type { ResetOutcome } from '../../reset-with-undo/reset-undo-toast'
+import { shortcutResetUndoKey } from './shortcut-reset-undo-key'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -11,7 +13,7 @@ type ShortcutResetButtonProps = {
   clearOnly: boolean
   dashboardOffStatusId: string
   dashboardOffLabel: string
-  onResetAction: (actionId: KeybindingActionId, button: HTMLButtonElement) => void
+  onResetAction: (actionId: KeybindingActionId, button: HTMLButtonElement) => ResetOutcome
 }
 
 export function ShortcutResetButton({
@@ -28,8 +30,7 @@ export function ShortcutResetButton({
   return (
     <Tooltip open={tooltipOpen} onOpenChange={setTooltipOpen}>
       <TooltipTrigger asChild>
-        <Button
-          type="button"
+        <ResetWithUndoButton
           variant="ghost-muted"
           size="icon-xs"
           aria-label={t(
@@ -39,10 +40,12 @@ export function ShortcutResetButton({
           )}
           // Spread only while closed: an own undefined prop overrides Radix's TooltipTrigger aria-describedby.
           {...(clearOnly && !tooltipOpen ? { 'aria-describedby': dashboardOffStatusId } : {})}
-          onClick={(event) => onResetAction(actionId, event.currentTarget)}
+          resetKey={shortcutResetUndoKey(actionId)}
+          undoLabel={title}
+          onReset={(event) => onResetAction(actionId, event.currentTarget)}
         >
           <RotateCcw className="size-3" />
-        </Button>
+        </ResetWithUndoButton>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         {t('auto.components.settings.ShortcutCommandBlock.9b02917027', 'Reset to default')}

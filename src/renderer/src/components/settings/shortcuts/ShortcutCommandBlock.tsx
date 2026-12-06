@@ -19,6 +19,8 @@ import { ShortcutBindingSubRow } from './ShortcutBindingSubRow'
 import { ShortcutRecorderButton } from './ShortcutRecorderButton'
 import { ShortcutRowActionButtons, ShortcutRowActionsMenu } from './ShortcutRowActionsMenu'
 import type { ShortcutTerminalStatus } from './shortcut-terminal-status'
+import { shortcutResetUndoKey } from './shortcut-reset-undo-key'
+import { runResetWithUndo, type ResetOutcome } from '../../reset-with-undo/reset-undo-toast'
 import { useTranslate } from '@/i18n/use-translate'
 
 type ShortcutCommandBlockProps = {
@@ -41,7 +43,7 @@ type ShortcutCommandBlockProps = {
   onCapture: (actionId: KeybindingActionId, input: KeybindingInput) => void
   onClearError: (actionId: KeybindingActionId) => void
   onRemoveBindingAt: (actionId: KeybindingActionId, index: number) => void
-  onResetAction: (actionId: KeybindingActionId, button: HTMLButtonElement) => void
+  onResetAction: (actionId: KeybindingActionId, button: HTMLButtonElement) => ResetOutcome
   onDisableAction: (actionId: KeybindingActionId) => void
   onEnableAction: (actionId: KeybindingActionId) => void
 }
@@ -113,9 +115,13 @@ export function ShortcutCommandBlock({
   const handleMenuReset = useCallback(
     (button: HTMLButtonElement) => {
       pendingMenuFallbackFocusRef.current = true
-      onResetAction(item.id, button)
+      runResetWithUndo({
+        resetKey: shortcutResetUndoKey(item.id),
+        label: item.title,
+        reset: () => onResetAction(item.id, button)
+      })
     },
-    [item.id, onResetAction]
+    [item.id, item.title, onResetAction]
   )
   const handleMenuOpen = useCallback(() => {
     pendingMenuFallbackFocusRef.current = false

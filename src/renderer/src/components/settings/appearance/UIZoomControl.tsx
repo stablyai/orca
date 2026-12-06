@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
 import { Minus, Plus, RotateCcw } from 'lucide-react'
 import { applyUIZoom } from '@/app-shell/chrome/ui-zoom'
 import {
@@ -50,16 +51,22 @@ export function UIZoomControl(): React.JSX.Element {
       >
         <Plus className="size-3" />
       </Button>
-      <Button
+      <ResetWithUndoButton
         variant="outline"
         size="sm"
-        onClick={() => applyZoom(0)}
+        resetKey="ui-zoom"
+        undoLabel={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
+        onReset={() => {
+          const previous = zoomLevel
+          applyZoom(0)
+          return () => applyZoom(previous)
+        }}
         disabled={zoomLevel === 0}
         className="ml-1 gap-1.5"
       >
         <RotateCcw className="size-3" />
         {t('auto.components.settings.UIZoomControl.c2c64b24d0', 'Reset')}
-      </Button>
+      </ResetWithUndoButton>
     </div>
   )
 }

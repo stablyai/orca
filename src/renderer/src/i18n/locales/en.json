@@ -1071,6 +1071,7 @@
         "width": "Width",
         "widthDescription": "How wide messages and the message box can grow in a wide pane.",
         "resetAppearance": "Reset chat appearance",
+        "resetUndoLabel": "Chat appearance",
         "resetDescription": "Restore the defaults above.",
         "resetKeyword": "reset",
         "comfortable": "Comfortable",
@@ -9915,6 +9916,7 @@
           "3f1bdf3cb4": "Environment text is too large to parse safely.",
           "codexSessionSource": "Import Codex conversations from",
           "codexSessionSourceInfo": "About importing Codex conversations",
+          "codexSessionSourceUndoLabel": "Codex conversation folder",
           "codexSessionSourceTooltip": "While history is shared across accounts, Orca copies this Codex home's conversations into ~/.codex so /resume lists them. Turns added in this folder after a conversation is copied don't reach the copy.",
           "noAgentsDetected": "No agents detected. If one is installed, the probe may have timed out.",
           "9f30095d49": "Agent permissions"
@@ -26540,6 +26542,11 @@
       "scannerStopped": "The session scanner stopped unexpectedly. Refresh to try again."
     }
   },
+  "resetWithUndo": {
+    "message": "{{setting}} reset to default",
+    "undo": "Undo",
+    "undoFailed": "{{setting}} could not be restored."
+  },
   "common": {
     "new": "New",
     "search": "Search",
@@ -32737,6 +32744,7 @@
       "shownLabel": "In the + menu",
       "hiddenHint": "Hidden items still open from search and their shortcuts.",
       "reset": "Reset Order",
+      "resetUndoLabel": "+ menu order",
       "allShortcuts": "All Keyboard Shortcuts…",
       "hiddenLabel": "Hidden",
       "hiddenEmpty": "Drag items here to hide them",

@@ -1,3 +1,4 @@
+import { useAppStore } from '@/store/index'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpdateButton'
@@ -119,6 +120,12 @@ export function AgentLaunchSettingsCatalog({
       ? { kind: 'git-worktree' as const, runtimeEnvironmentId: detectionTarget.environmentId }
       : { kind: 'floating' as const }
   useChatProgramFacts(workspace, detectionTarget.kind !== 'ssh')
+  const resetKeyHost =
+    detectionTarget.kind === 'ssh'
+      ? `ssh:${detectionTarget.connectionId}`
+      : detectionTarget.kind === 'runtime'
+        ? `runtime:${detectionTarget.environmentId}`
+        : 'local'
   const chosen = settings.defaultTuiAgent
   // The chat-or-CLI choice is this computer's, so a paired host's page doesn't offer it.
   const chatAgents = local
@@ -219,6 +226,7 @@ export function AgentLaunchSettingsCatalog({
       <AgentCliUpdateButton detectionTarget={detectionTarget} agent={agent.id} />
     ) : undefined,
     agentId: agent.id,
+    resetKeyPrefix: `agent-launch:${resetKeyHost}:${agent.id}`,
     label: agent.label,
     homepageUrl: agent.homepageUrl,
     defaultCmd: agent.cmd,
@@ -255,6 +263,7 @@ export function AgentLaunchSettingsCatalog({
                     : { kind: 'local' }
               }
               agent={agent.id}
+              resetKey={`agent-launch:${resetKeyHost}:${agent.id}:args`}
               label={agent.label}
               choices={settings.agentChoices?.defaults[agent.id]}
               userArgs={settings.agentChoices?.userArgs[agent.id] ?? ''}
@@ -293,7 +302,9 @@ export function AgentLaunchSettingsCatalog({
       : {}),
     sessionSourceHome:
       local && isDetected && agent.id === 'codex'
-        ? buildCodexSessionSourceHomeControl(local.settings, local.updateSettings)
+        ? buildCodexSessionSourceHomeControl(local.settings, (updates) =>
+            useAppStore.getState().updateSettingsOrThrow(updates)
+          )
         : undefined
   })
   const rowProps = (

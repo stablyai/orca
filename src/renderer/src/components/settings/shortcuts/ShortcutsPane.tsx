@@ -20,6 +20,8 @@ import { KeybindingFileDiagnostics } from './KeybindingFileDiagnostics'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useKeybindingActionEditor } from './use-keybinding-action-editor'
 import { useShortcutRecorderFocus } from './use-shortcut-recorder-focus'
+import { dismissResetUndo } from '../../reset-with-undo/reset-undo-toast'
+import { shortcutResetUndoKey } from './shortcut-reset-undo-key'
 import type { KeybindingActionId, KeybindingInput } from '../../../../../shared/keybindings/types'
 
 export function ShortcutsPane(): React.JSX.Element {
@@ -110,6 +112,7 @@ export function ShortcutsPane(): React.JSX.Element {
     input: KeybindingInput
   ): Promise<void> => {
     if (await captureBindingAt(actionId, input, recordingBindingIndex)) {
+      dismissResetUndo(shortcutResetUndoKey(actionId))
       setRecordingActionId(null)
       setRecordingBindingIndex(null)
     }
@@ -118,28 +121,33 @@ export function ShortcutsPane(): React.JSX.Element {
   const removeBinding = async (actionId: KeybindingActionId, index: number): Promise<void> => {
     setErrors((prev) => ({ ...prev, [actionId]: undefined }))
     const current = effectiveBindingsForAction(actionId)
-    await saveBindings(actionId, removeBindingAt(current, index))
+    if (await saveBindings(actionId, removeBindingAt(current, index))) {
+      dismissResetUndo(shortcutResetUndoKey(actionId))
+    }
   }
 
   const resetBinding = async (
     actionId: KeybindingActionId,
     button: HTMLButtonElement
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const restoreFocus =
       !agentDashboardEnabled && actionId === 'dashboard.toggle' && document.activeElement === button
+    const saved = await saveBindings(actionId, effectiveBindingsForAction(actionId, {}))
     if (
-      (await saveBindings(actionId, effectiveBindingsForAction(actionId, {}))) &&
+      saved &&
       restoreFocus &&
       (document.activeElement === button || document.activeElement === document.body)
     ) {
       shortcutSearchRef.current?.focus({ preventScroll: true })
     }
+    return saved
   }
 
   const disableBinding = async (actionId: KeybindingActionId): Promise<void> => {
     setErrors((prev) => ({ ...prev, [actionId]: undefined }))
     try {
       await disableKeybindingAction(actionId)
+      dismissResetUndo(shortcutResetUndoKey(actionId))
     } catch (error) {
       if (mountedRef.current) {
         setErrors((prev) => ({
@@ -246,9 +254,14 @@ export function ShortcutsPane(): React.JSX.Element {
               }
               void removeBinding(actionId, index)
             }}
-            onResetAction={(actionId, button) => {
+            onResetAction={async (actionId, button) => {
+              const previous = effectiveBindingsForAction(actionId)
               clearRecordingForAction(actionId)
-              void resetBinding(actionId, button)
+              // A reset the conflict check rejects changed nothing, so it offers no Undo.
+              // Undo reports failure in a toast: under the Modified filter the reset row is gone.
+              return (await resetBinding(actionId, button))
+                ? () => saveBindings(actionId, previous)
+                : undefined
             }}
             onDisableAction={(actionId) => {
               const current = effectiveBindingsForAction(actionId)
@@ -259,7 +272,9 @@ export function ShortcutsPane(): React.JSX.Element {
             onEnableAction={(actionId) => {
               const remembered = disableMemory[actionId]
               if (remembered && remembered.length > 0) {
-                void saveBindings(actionId, remembered)
+                void saveBindings(actionId, remembered).then(
+                  (saved) => saved && dismissResetUndo(shortcutResetUndoKey(actionId))
+                )
               }
             }}
           />

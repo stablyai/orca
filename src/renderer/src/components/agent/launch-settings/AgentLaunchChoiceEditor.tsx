@@ -25,9 +25,12 @@ export function AgentLaunchChoiceEditor({
   permissionControlRef,
   save,
   catalogTarget,
+  resetKey,
   showArguments = true
 }: {
   showArguments?: boolean
+  /** The Arguments Reset's Undo key; names the host and agent. */
+  resetKey: string
   /** The host whose models this editor lists; null keeps the release's seed models. */
   catalogTarget: RuntimeClientTarget | null
   agent: TuiAgent
@@ -48,12 +51,12 @@ export function AgentLaunchChoiceEditor({
   const [draft, setDraft] = useState<string | null>(null)
   const text = draft ?? userArgs
   const { pending, write } = useAgentLaunchFieldWrite()
-  const saveArgs = (raw: string): void => {
+  const saveArgs = (raw: string): Promise<boolean> => {
     if (raw === userArgs.trim()) {
       setDraft(null)
-      return
+      return Promise.resolve(true)
     }
-    write(
+    return write(
       JSON.stringify([null, raw]),
       () => save(undefined, raw),
       () => setDraft((current) => (current === raw ? null : current))
@@ -61,7 +64,7 @@ export function AgentLaunchChoiceEditor({
   }
   const onOpenChange = (open: boolean): void => {
     if (!open && !menu.current.committed) {
-      saveArgs(text.trim())
+      void saveArgs(text.trim())
     }
     menu.current = { open, committed: false }
   }
@@ -100,7 +103,7 @@ export function AgentLaunchChoiceEditor({
       className="space-y-3"
       onBlur={(event) => {
         if (!menu.current.open && !event.currentTarget.contains(event.relatedTarget)) {
-          saveArgs(text.trim())
+          void saveArgs(text.trim())
         }
       }}
     >
@@ -135,6 +138,7 @@ export function AgentLaunchChoiceEditor({
       {showArguments ? (
         <AgentDefaultArgsInput
           defaultArgs=""
+          resetKey={resetKey}
           argsOverride={text}
           disabled={pending}
           onDraftChange={setDraft}
@@ -153,7 +157,12 @@ export function AgentLaunchChoiceEditor({
                 )
               : undefined
           }
-          onSaveArgs={saveArgs}
+          onSaveArgs={async (raw) => {
+            // Reset offers Undo once this resolves, so a save that failed must reject.
+            if (!(await saveArgs(raw))) {
+              throw new Error('Arguments were not saved.')
+            }
+          }}
         />
       ) : null}
     </div>
