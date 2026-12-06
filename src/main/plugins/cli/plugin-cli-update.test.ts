@@ -69,9 +69,35 @@ describe('updateAllApprovalError', () => {
     expect(error?.message).toBe(
       [
         '1 plugin update(s) need approval before they install:',
-        `- samples.demo 1.1.0: ${request.grants.executionDescription} Fingerprint: ${request.approvalFingerprint}`
+        `- samples.demo 1.1.0: It now comes from a different repository: github.com/old/demo → github.com/samples/demo. ${request.grants.executionDescription} Fingerprint: ${request.approvalFingerprint}`
       ].join('\n')
     )
+  })
+
+  it('names the access growth on a waiting row, so it reads the same as the structured reason', () => {
+    const request = buildPluginApprovalRequest(
+      {
+        pluginKey: 'samples.demo',
+        manifest,
+        consentFingerprint: 'fingerprint',
+        contentIdentity: 'new-hash',
+        isDev: false
+      },
+      'update',
+      {
+        update: {
+          fromVersion: '1.0.0',
+          growth: { capabilities: ['workspace:write'], execution: null, contributions: [] },
+          repositoryMoved: null
+        }
+      }
+    )
+    const error = updateAllApprovalError(resultWith([request]))
+
+    expect(error?.message).toContain(
+      `- samples.demo 1.1.0: Updating 1.0.0 → 1.1.0 asks for more access: capability workspace:write. ${request.grants.executionDescription} Fingerprint: ${request.approvalFingerprint}`
+    )
+    expect(error?.message).not.toContain('different repository')
   })
 
   it('lists landed and waiting updates in their own sections', () => {

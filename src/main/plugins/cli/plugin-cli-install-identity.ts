@@ -15,6 +15,7 @@ import {
   type PluginInstallSourceInfo
 } from '../../../shared/plugins/installation/plugin-install-source-info'
 import { gitUrlPluginPublisher } from '../../../shared/plugins/installation/plugin-publisher-derivation'
+import { marketplaceSourceId } from '../catalog/plugin-marketplace-store'
 import type {
   PluginCliInstallCandidate,
   PluginInstallLocation
@@ -88,8 +89,31 @@ export function installedRecordOf(
   return entry
 }
 
+/** A catalog this host has configured; the lockfile keeps only the catalog's repository. */
+export type ConfiguredCatalog = { id: string; name: string; url: string; official: boolean }
+
+/** The catalog a marketplace record was listed by. Official status comes from the configured catalog,
+ *  since the record cannot vouch for it; a catalog no longer configured is never official. */
+function recordedCatalogOf(
+  marketplace: { url: string; ref: string },
+  catalogs: readonly ConfiguredCatalog[]
+): ConfiguredCatalog {
+  const configured = catalogs.find((catalog) => isSameGitRepository(catalog.url, marketplace.url))
+  return (
+    configured ?? {
+      id: marketplaceSourceId({ kind: 'git', url: marketplace.url, ref: marketplace.ref }),
+      name: marketplace.url,
+      url: marketplace.url,
+      official: false
+    }
+  )
+}
+
 /** Where the durable record says its bytes came from, as the install report names a source. */
-export function recordedSourceInfo(entry: PluginLockEntry): PluginInstallSourceInfo {
+export function recordedSourceInfo(
+  entry: PluginLockEntry,
+  catalogs: readonly ConfiguredCatalog[] = []
+): PluginInstallSourceInfo {
   const { source } = entry
   const repository = (url: string, ref: string, path?: string): PluginInstallSourceInfo => ({
     kind: 'git',
@@ -119,12 +143,16 @@ export function recordedSourceInfo(entry: PluginLockEntry): PluginInstallSourceI
       }
     case 'git':
       return repository(source.url, source.ref)
-    case 'marketplace':
+    case 'marketplace': {
+      const catalog = recordedCatalogOf(source.marketplace, catalogs)
       return {
         ...repository(source.plugin.url, source.plugin.ref, source.plugin.path),
         kind: 'catalog',
-        publisher: splitQualifiedPluginKey(entry.pluginKey)?.publisher ?? null
+        official: catalog.official,
+        publisher: splitQualifiedPluginKey(entry.pluginKey)?.publisher ?? null,
+        catalog
       }
+    }
   }
 }
 

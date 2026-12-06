@@ -198,3 +198,81 @@ describe('orca plugin update --all', () => {
     expect(String(write.mock.calls[0]?.[0])).toContain('acme.pin 3.0.0 is pinned: Pinned.')
   })
 })
+
+/** A reinstall whose retained record kept its catalog: the request came from the catalog, the bytes from the record. */
+function retainedCatalogInstall(official: boolean) {
+  const catalog = {
+    id: 'catalog-id',
+    name: official ? 'Orca catalog' : 'Community',
+    url: 'https://github.com/orca/catalog.git',
+    official
+  }
+  const source = {
+    kind: 'catalog',
+    official,
+    publisher: 'acme',
+    repository: 'github.com/acme/good',
+    url: 'https://github.com/acme/good.git',
+    ref: 'v1.1.0',
+    commit: 'a'.repeat(40),
+    path: null,
+    catalog
+  }
+  return {
+    pluginKey: 'acme.good',
+    version: '1.1.0',
+    previousVersion: null,
+    contentHash: 'hash',
+    resolvedCommit: 'a'.repeat(40),
+    approval: 'kept',
+    source,
+    requestedSource: { ...source, ref: 'main', commit: 'b'.repeat(40) }
+  }
+}
+
+function installRetained(result: unknown, json: boolean) {
+  return PLUGIN_INSTALL_HANDLERS['plugin install']({
+    flags: new Map([['source', 'acme.good']]),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: install uses only client.call, supplied here.
+    client: { call: async () => ({ result }) } as never,
+    cwd: '/',
+    json,
+    rawArgs: ['plugin', 'install', 'acme.good']
+  })
+}
+
+describe('orca plugin install of a retained catalog record', () => {
+  it('names an official retained catalog as official and gives no trust warning', async () => {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+
+    await installRetained(retainedCatalogInstall(true), false)
+    const output = String(write.mock.calls[0]?.[0])
+    expect(output).toContain(`Listed by: Orca catalog (Orca's official catalog).`)
+    expect(output).toContain('Requested from github.com/acme/good (main) at commit ')
+    expect(output).not.toContain('Make sure you trust')
+  })
+
+  it('keeps a non-official retained catalog unofficial and still warns about trust', async () => {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+
+    await installRetained(retainedCatalogInstall(false), false)
+    const output = String(write.mock.calls[0]?.[0])
+    expect(output).toContain('Listed by: Community.')
+    expect(output).not.toContain("Orca's official catalog")
+    expect(output).toContain('Make sure you trust')
+  })
+
+  it('reports the retained catalog in JSON, with its official status', async () => {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+
+    await installRetained(retainedCatalogInstall(true), true)
+    const parsed = JSON.parse(String(write.mock.calls[0]?.[0])) as {
+      result: { source: { kind: string; official: boolean; catalog: { id: string } | null } }
+    }
+    expect(parsed.result.source).toMatchObject({
+      kind: 'catalog',
+      official: true,
+      catalog: { id: 'catalog-id' }
+    })
+  })
+})

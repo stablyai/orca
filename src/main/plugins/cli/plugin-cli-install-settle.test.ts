@@ -53,8 +53,22 @@ type InstalledFixture = {
   commit?: string | null
   /** The ref the lockfile recorded for a Git source; defaults to the candidate's `main`. */
   ref?: string
-  /** A whole recorded source, e.g. the bundled copy; overrides `url` and `ref`. */
-  source?: { kind: 'bundled'; bundleId: string }
+  /** A whole recorded source, e.g. the bundled copy or a catalog install; overrides `url` and `ref`. */
+  source?:
+    | { kind: 'bundled'; bundleId: string }
+    | {
+        kind: 'marketplace'
+        marketplace: { url: string; ref: string; resolvedCommit: string }
+        plugin: { url: string; ref: string }
+      }
+}
+
+const CATALOG_URL = 'https://github.com/orca/catalog.git'
+const OFFICIAL_CATALOG = {
+  id: 'official-id',
+  name: 'Orca catalog',
+  url: CATALOG_URL,
+  official: true
 }
 
 function lockOf(installed: InstalledFixture | null) {
@@ -83,12 +97,32 @@ function lockOf(installed: InstalledFixture | null) {
  */
 function settle(
   installed: InstalledFixture | null,
-  options: { action?: 'install' | 'update'; before?: InstalledFixture | null } = {}
+  options: {
+    action?: 'install' | 'update'
+    before?: InstalledFixture | null
+    /** The request is a catalog listing rather than a Git URL. */
+    requestedFromCatalog?: boolean
+    /** The catalogs configured on this host; the retained record's catalog is looked up here. */
+    catalogs?: { id: string; name: string; url: string; official: boolean }[]
+  } = {}
 ) {
   const readInstallLockfile = vi
     .fn()
     .mockResolvedValueOnce(lockOf(options.before ?? null))
     .mockResolvedValue(lockOf(installed))
+  const requestedSource = options.requestedFromCatalog
+    ? {
+        kind: 'catalog',
+        official: false,
+        publisher: 'samples',
+        repository: 'github.com/samples/demo',
+        url: URL,
+        ref: 'main',
+        commit: 'b'.repeat(40),
+        path: null,
+        catalog: { id: 'official-id', name: 'Orca catalog', url: CATALOG_URL, official: true }
+      }
+    : { kind: 'git', url: URL, ref: 'main' }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture carries only the fields settling reads
   const candidate = {
     pluginKey: PLUGIN_KEY,
@@ -96,7 +130,7 @@ function settle(
     contentHash: NEW_HASH,
     consentFingerprint: 'fingerprint',
     resolvedCommit: 'b'.repeat(40),
-    source: { kind: 'git', url: URL, ref: 'main' },
+    source: requestedSource,
     location: { kind: 'repository', url: URL },
     install: vi.fn(),
     dispose: async () => undefined
@@ -108,7 +142,18 @@ function settle(
       findValidPlugin: () => null,
       recordApprovalAudit: async () => undefined
     },
-    catalogs: { installer: { readInstallLockfile } },
+    catalogs: {
+      installer: { readInstallLockfile },
+      marketplace: {
+        listSources: async () =>
+          (options.catalogs ?? []).map((catalog) => ({
+            id: catalog.id,
+            official: catalog.official,
+            source: { url: catalog.url },
+            marketplace: { name: catalog.name }
+          }))
+      }
+    },
     applyConsent: vi.fn(),
     executionHost: 'the Orca host',
     caller: undefined
@@ -339,5 +384,65 @@ describe('settlePluginCliCandidate approval owed after a landed update', () => {
     const message = failure instanceof Error ? failure.message : ''
     expect(message).toContain(approvalCarryOverWhy('1.0.0'))
     expect(message).not.toContain('different repository')
+  })
+})
+
+describe('settlePluginCliCandidate when a catalog install is retained after its commit changed', () => {
+  // Why this record: same bytes and plugin repository as the request, but published at an older commit by a catalog.
+  const catalogRecord: InstalledFixture = {
+    version: '1.1.0',
+    contentHash: NEW_HASH,
+    source: {
+      kind: 'marketplace',
+      marketplace: { url: CATALOG_URL, ref: 'main', resolvedCommit: 'c'.repeat(40) },
+      plugin: { url: URL, ref: 'main' }
+    }
+  }
+
+  it('reports the retained catalog and its official status from the configured catalog', async () => {
+    vi.mocked(installCatalogReleaseWithApproval).mockResolvedValueOnce(landedInstall(false))
+    const outcome = await settle(catalogRecord, {
+      action: 'install',
+      requestedFromCatalog: true,
+      catalogs: [OFFICIAL_CATALOG]
+    })
+    expect(outcome.source).toMatchObject({
+      kind: 'catalog',
+      official: true,
+      url: URL,
+      catalog: { id: 'official-id', name: 'Orca catalog', url: CATALOG_URL, official: true }
+    })
+    expect(outcome.requestedSource).toMatchObject({ kind: 'catalog', official: false })
+    expect(outcome.resolvedCommit).toBe('a'.repeat(40))
+  })
+
+  it('keeps a non-official catalog unofficial and still names it', async () => {
+    vi.mocked(installCatalogReleaseWithApproval).mockResolvedValueOnce(landedInstall(false))
+    const community = {
+      ...OFFICIAL_CATALOG,
+      id: 'community-id',
+      name: 'Community',
+      official: false
+    }
+    const outcome = await settle(catalogRecord, {
+      action: 'install',
+      requestedFromCatalog: true,
+      catalogs: [community]
+    })
+    expect(outcome.source).toMatchObject({
+      kind: 'catalog',
+      official: false,
+      catalog: { id: 'community-id', name: 'Community', official: false }
+    })
+  })
+
+  it('reports an unconfigured catalog by its repository and never as official', async () => {
+    vi.mocked(installCatalogReleaseWithApproval).mockResolvedValueOnce(landedInstall(false))
+    const outcome = await settle(catalogRecord, { action: 'install', requestedFromCatalog: true })
+    expect(outcome.source).toMatchObject({
+      kind: 'catalog',
+      official: false,
+      catalog: { name: CATALOG_URL, url: CATALOG_URL, official: false }
+    })
   })
 })

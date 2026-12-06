@@ -203,7 +203,7 @@ export function updateAllApprovalError(result: PluginCliUpdateAllResult): Plugin
           `${waiting.length} plugin update(s) need approval before they install:`,
           ...waiting.map(
             (request) =>
-              `- ${request.pluginKey} ${request.version}: ${request.grants.executionDescription} Fingerprint: ${request.approvalFingerprint}`
+              `- ${request.pluginKey} ${request.version}: ${approvalReasonOf(request)} ${request.grants.executionDescription} Fingerprint: ${request.approvalFingerprint}`
           )
         ]
       : []),
