@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -126,6 +126,139 @@ describe('adoptSessionToolCaller', () => {
       expect(env.UNRELATED_KEY).toBeUndefined()
     } finally {
       await rm(home, { recursive: true, force: true })
+    }
+  })
+
+  it('adopts Antigravity file tokens only under ORCA_SHARED_TOOL_PROCESS_PROVIDER=antigravity and fails closed on missing or unreadable files', async () => {
+    const appDataDir = await mkdtemp(join(tmpdir(), 'orca-agy-caller-'))
+    const lockedFile = join(appDataDir, 'orca-sessions', 'conv-sandboxed.json')
+    try {
+      await mkdir(join(appDataDir, 'orca-sessions'))
+      await writeFile(
+        join(appDataDir, 'orca-sessions', 'conv-1.json'),
+        JSON.stringify({
+          ORCA_AGENT_SESSION_TOOL_TOKEN: 'agy-token-1',
+          ORCA_USER_DATA_PATH: '/orca-agy',
+          ORCA_STRUCTURED_SESSION: '1'
+        })
+      )
+      await writeFile(
+        join(appDataDir, 'orca-sessions', 'conv-bot-closed.json'),
+        JSON.stringify({ orcaBot: '1' })
+      )
+      await writeFile(lockedFile, JSON.stringify({ ORCA_AGENT_SESSION_TOOL_TOKEN: 'locked' }))
+
+      // Inside a shared Antigravity server: reads token from file and trades it.
+      const sharedEnv: NodeJS.ProcessEnv = {
+        ORCA_SHARED_TOOL_PROCESS_PROVIDER: 'antigravity',
+        ORCA_STRUCTURED_SESSION: '1',
+        ANTIGRAVITY_APP_DATA_DIR: appDataDir,
+        ANTIGRAVITY_CONVERSATION_ID: 'conv-1',
+        ORCA_AGENT_SESSION_ID: 'stale-other-chat'
+      }
+      await adoptSessionToolCaller(sharedEnv, async (token) =>
+        token === 'agy-token-1' ? { env: { ORCA_AGENT_SESSION_ID: 'agy-chat-1' } } : { env: null }
+      )
+      expect(sharedEnv.ORCA_AGENT_SESSION_ID).toBe('agy-chat-1')
+      expect(sharedEnv.ORCA_USER_DATA_PATH).toBe('/orca-agy')
+
+      // Standalone terminal or nested non-Antigravity structured session ignores Antigravity's file.
+      for (const extra of [{}, { ORCA_STRUCTURED_SESSION: '1' }]) {
+        const env: NodeJS.ProcessEnv = {
+          ...extra,
+          ANTIGRAVITY_APP_DATA_DIR: appDataDir,
+          ANTIGRAVITY_CONVERSATION_ID: 'conv-1'
+        }
+        let traded = false
+        await adoptSessionToolCaller(env, async () => {
+          traded = true
+          return { env: null }
+        })
+        expect(traded).toBe(false)
+      }
+
+      // Under ORCA_SHARED_TOOL_PROCESS_PROVIDER=antigravity: missing id, absent file, and closed-bot
+      // sentinel ALL fail closed (never falling through as CLI owner).
+      const noTrade = async () => ({ env: null })
+      await expect(
+        adoptSessionToolCaller(
+          {
+            ORCA_SHARED_TOOL_PROCESS_PROVIDER: 'antigravity',
+            ANTIGRAVITY_APP_DATA_DIR: appDataDir
+          },
+          noTrade
+        )
+      ).rejects.toThrow(/ran nothing/)
+      await expect(
+        adoptSessionToolCaller(
+          {
+            ORCA_SHARED_TOOL_PROCESS_PROVIDER: 'antigravity',
+            ANTIGRAVITY_APP_DATA_DIR: appDataDir,
+            ANTIGRAVITY_CONVERSATION_ID: 'conv-absent'
+          },
+          noTrade
+        )
+      ).rejects.toThrow(/ran nothing/)
+      await expect(
+        adoptSessionToolCaller(
+          {
+            ORCA_SHARED_TOOL_PROCESS_PROVIDER: 'antigravity',
+            ANTIGRAVITY_APP_DATA_DIR: appDataDir,
+            ANTIGRAVITY_CONVERSATION_ID: 'conv-bot-closed'
+          },
+          noTrade
+        )
+      ).rejects.toThrow(/ran nothing/)
+
+      // Simulating macOS Seatbelt sandbox blocking reads (EACCES): must fail closed, never become owner.
+      if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+        await chmod(lockedFile, 0o000)
+        await expect(
+          adoptSessionToolCaller(
+            {
+              ORCA_SHARED_TOOL_PROCESS_PROVIDER: 'antigravity',
+              ANTIGRAVITY_APP_DATA_DIR: appDataDir,
+              ANTIGRAVITY_CONVERSATION_ID: 'conv-sandboxed'
+            },
+            noTrade
+          )
+        ).rejects.toThrow(/BypassSandbox: true/)
+      }
+    } finally {
+      await chmod(lockedFile, 0o600).catch(() => undefined)
+      await rm(appDataDir, { recursive: true, force: true })
+    }
+  })
+
+  it('preserves ORCA_CLI_COMMAND under the packaged Windows launcher even when published as a path or null', async () => {
+    const appDataDir = await mkdtemp(join(tmpdir(), 'orca-win-launcher-'))
+    try {
+      await mkdir(join(appDataDir, 'orca-sessions'))
+      for (const [id, publishedCommand] of [
+        ['conv-path', 'C:\\Users\\alice\\AppData\\Local\\Programs\\orca\\resources\\bin\\orca.exe'],
+        ['conv-null', null]
+      ] as const) {
+        await writeFile(
+          join(appDataDir, 'orca-sessions', `${id}.json`),
+          JSON.stringify({
+            ORCA_AGENT_SESSION_TOOL_TOKEN: `tok-${id}`,
+            ORCA_USER_DATA_PATH: '/orca-win',
+            ORCA_CLI_COMMAND: publishedCommand
+          })
+        )
+        const env: NodeJS.ProcessEnv = {
+          ORCA_SHARED_TOOL_PROCESS_PROVIDER: 'antigravity',
+          ANTIGRAVITY_APP_DATA_DIR: appDataDir,
+          ANTIGRAVITY_CONVERSATION_ID: id,
+          ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER: '1',
+          ORCA_CLI_COMMAND: 'orca'
+        }
+        await adoptSessionToolCaller(env, async () => ({ env: { ORCA_AGENT_SESSION_ID: id } }))
+        expect(env.ORCA_CLI_COMMAND).toBe('orca')
+        expect(env.ORCA_USER_DATA_PATH).toBe('/orca-win')
+      }
+    } finally {
+      await rm(appDataDir, { recursive: true, force: true })
     }
   })
 })

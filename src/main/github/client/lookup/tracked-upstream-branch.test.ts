@@ -87,12 +87,28 @@ describe('tracked upstream lookups follow each linked worktree’s effective con
     await expect(getReviewBranchSource(worktreePath, 'feature')).resolves.toEqual(linkedSource)
   })
 
+  it('keeps a slashed remote name instead of splitting the upstream at the first slash', async () => {
+    const { repoPath } = fixture
+    fixtureGit(repoPath, 'remote', 'add', 'team/origin', FORK_URL)
+    fixtureGit(repoPath, 'branch', 'topic')
+    fixtureGit(repoPath, 'config', 'branch.topic.remote', 'team/origin')
+    fixtureGit(repoPath, 'config', 'branch.topic.merge', 'refs/heads/topic')
+    await expect(getTrackedUpstreamBranch(repoPath, 'topic')).resolves.toEqual({
+      remoteName: 'team/origin',
+      branchName: 'topic'
+    })
+    await expect(getTrackedUpstreamBranch(repoPath, 'feature')).resolves.toEqual({
+      remoteName: 'origin',
+      branchName: 'feature'
+    })
+  })
+
   it('resolves each worktree’s own source, linked first, and serves both warm without Git', async () => {
     const { repoPath, worktreePath } = fixture
     await expect(getReviewBranchSource(worktreePath, 'feature')).resolves.toEqual(linkedSource)
     await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(mainSource)
     expect(callsIn(worktreePath)).toEqual([
-      'for-each-ref --format=%(refname)%00%(upstream)',
+      'for-each-ref --format=%(refname)%00%(upstream)%00%(upstream:remotename)',
       'config --list',
       'remote -v'
     ])
@@ -185,7 +201,9 @@ describe('tracked upstream lookups follow each linked worktree’s effective con
     gitCalls.length = 0
 
     await getTrackedUpstreamBranch(worktreePath, 'feature', null, {}, true)
-    expect(callsIn(worktreePath)).toEqual(['for-each-ref --format=%(refname)%00%(upstream)'])
+    expect(callsIn(worktreePath)).toEqual([
+      'for-each-ref --format=%(refname)%00%(upstream)%00%(upstream:remotename)'
+    ])
     gitCalls.length = 0
     await getReviewBranchSource(worktreePath, 'feature', null, {}, true)
     expect(callsIn(worktreePath)).toHaveLength(3)
@@ -196,8 +214,8 @@ describe('tracked upstream lookups follow each linked worktree’s effective con
     await getTrackedUpstreamBranch(worktreePath, 'feature')
     await getReviewBranchSource(worktreePath, 'feature')
     expect(callsIn(worktreePath)).toEqual([
-      'for-each-ref --format=%(refname)%00%(upstream)',
-      'for-each-ref --format=%(refname)%00%(upstream)',
+      'for-each-ref --format=%(refname)%00%(upstream)%00%(upstream:remotename)',
+      'for-each-ref --format=%(refname)%00%(upstream)%00%(upstream:remotename)',
       'config --list',
       'remote -v'
     ])

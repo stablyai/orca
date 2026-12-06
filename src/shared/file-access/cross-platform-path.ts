@@ -59,9 +59,36 @@ function collapseRuntimePathSlashes(value: string): string {
 
 /** Comparison keys only, never real paths. NFC unifies macOS picker NFD with agent NFC (#10832); this knowingly permits canonical equivalence on byte-exact Linux/SSH hosts. */
 export function normalizeRuntimePathForComparison(rawValue: string): string {
+  return normalizePathForComparison(rawValue, true, true)
+}
+
+/** Platform-aware comparison key: macOS folds Unicode to NFC, Windows/WSL folds path syntax, Linux stays byte-exact (preserving POSIX // paths). */
+export function normalizeRuntimePathForLocalPlatform(
+  rawValue: string,
+  platform: NodeJS.Platform
+): string {
+  return normalizePathForComparison(rawValue, platform === 'darwin', platform === 'win32')
+}
+
+function isLocalWindowsPathLike(value: string, treatForwardDoubleSlashAsUnc: boolean): boolean {
+  if (treatForwardDoubleSlashAsUnc) {
+    return isWindowsAbsolutePathLike(value)
+  }
+  return (
+    /^[A-Za-z]:[\\/]/.test(value) ||
+    /^\\\\[^\\/]+\\[^\\/]+/.test(value) ||
+    /^\/\/(?:wsl\.localhost|wsl\$)\/[^/]+/i.test(value)
+  )
+}
+
+function normalizePathForComparison(
+  rawValue: string,
+  foldUnicode: boolean,
+  treatForwardDoubleSlashAsUnc: boolean
+): string {
   // Normalize before any folding so the WSL alias branch below is covered too.
-  const value = rawValue.normalize('NFC')
-  const isWindowsPath = isWindowsAbsolutePathLike(value)
+  const value = foldUnicode ? rawValue.normalize('NFC') : rawValue
+  const isWindowsPath = isLocalWindowsPathLike(value, treatForwardDoubleSlashAsUnc)
   // Backslash is legal in POSIX names; fold only paths proving Windows drive/UNC semantics.
   const normalized = trimRuntimePathTrailingSlash(
     isWindowsPath ? normalizeRuntimePathSeparators(value) : collapseRuntimePathSlashes(value)
@@ -115,13 +142,19 @@ export function resolveRuntimePath(
 }
 
 export function getRuntimePathBasename(value: string): string {
-  const last = value.charCodeAt(value.length - 1)
-  const trimmed = last === SLASH_CHAR_CODE || last === 92 ? value.replace(/[\\/]+$/g, '') : value
-  if (!trimmed) {
+  let end = value.length
+  while (end > 0) {
+    const code = value.charCodeAt(end - 1)
+    if (code !== SLASH_CHAR_CODE && code !== 92) {
+      break
+    }
+    end -= 1
+  }
+  if (end === 0) {
     return ''
   }
-  const separator = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'))
-  return trimmed.slice(separator + 1)
+  const separator = Math.max(value.lastIndexOf('/', end - 1), value.lastIndexOf('\\', end - 1))
+  return value.slice(separator + 1, end)
 }
 
 /** Normalize roots once; require already-normalized candidates. WSL UNC normalization is not idempotent (a second pass lowercases the Linux tail), so raw candidates silently mismatch. */
@@ -263,4 +296,24 @@ function splitRuntimePathRoot(
     return { root: '/', rest: value.slice(1) }
   }
   return { root: '', rest: value }
+}
+
+/** `path` moved from under `oldRoot` to under `newRoot`, in the new root's separator style; null when it was not inside. */
+export function rebasePathInsideRoot(
+  path: string,
+  oldRoot: string,
+  newRoot: string
+): string | null {
+  const relative = relativePathInsideRoot(oldRoot, path)
+  if (relative === null) {
+    return null
+  }
+  if (!relative) {
+    return newRoot
+  }
+  const useBackslash = isWindowsAbsolutePathLike(newRoot) && newRoot.includes('\\')
+  const separator = useBackslash ? '\\' : '/'
+  const base = newRoot.replace(/[\\/]+$/g, '')
+  const suffix = useBackslash ? relative.replace(/\//g, '\\') : relative
+  return `${base}${separator}${suffix}`
 }

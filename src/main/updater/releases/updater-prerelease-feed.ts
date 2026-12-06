@@ -1,9 +1,6 @@
 import { compareVersions, isPrereleaseVersion } from './updater-fallback'
-import {
-  fetchReleaseFeedTags,
-  getPlatformManifestStatus,
-  type PlatformManifestStatus
-} from './updater-release-readiness'
+import { fetchReleaseFeedTags } from './updater-release-feed-fetch'
+import { getPlatformManifestStatus, type PlatformManifestStatus } from './updater-release-readiness'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 

@@ -1,16 +1,66 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { AcpConversationBackend } from '../acp/launch/acp-launch-contract'
+import type {
+  AcpConversationBackend,
+  AcpConversationBackendLaunch,
+  AcpConversationBackendReplacementReason
+} from '../acp/launch/acp-launch-contract'
 import { savedChatAuthOverridesAgyHost } from './antigravity-chat-route'
 
 const MAX_CURSOR_LENGTH = 4096
+const MAX_MCP_NAME_HASHES = 200
+const MCP_NAME_HASH_RE = /^[0-9a-f]{12}$/
+const MCP_DIGEST_RE = /^[0-9a-f]{16}$/
+
 const cursorSchema = lazyZodSchema(() =>
   z.strictObject({
     v: z.literal(1),
     auth: z.enum(['agy-login', 'gemini-api-key', 'agent-platform']),
-    model: z.string().min(1).max(256).optional()
+    model: z.string().min(1).max(256).optional(),
+    mcp: z
+      .union([
+        z.array(z.string().regex(MCP_NAME_HASH_RE)).max(MAX_MCP_NAME_HASHES),
+        z.string().regex(MCP_DIGEST_RE)
+      ])
+      .optional()
   })
 )
+
+type RecordedMcpState = readonly string[] | string
+
+function hashMcpServerName(name: string): string {
+  return createHash('sha256').update(name).digest('hex').slice(0, 12)
+}
+
+function digestMcpNameHashes(sortedHashes: readonly string[]): string {
+  return createHash('sha256').update(JSON.stringify(sortedHashes)).digest('hex').slice(0, 16)
+}
+
+function launchMcpNameHashes(launch: Pick<AcpConversationBackendLaunch, 'mcpServers'>): string[] {
+  const names = (launch.mcpServers ?? []).map((server) => server.name)
+  return [...new Set(names.map(hashMcpServerName))].sort()
+}
+
+function encodeMcpState(sortedHashes: readonly string[]): RecordedMcpState {
+  return sortedHashes.length > MAX_MCP_NAME_HASHES
+    ? digestMcpNameHashes(sortedHashes)
+    : [...sortedHashes]
+}
+
+function recordedMcpForLaunch(
+  launch: Pick<AcpConversationBackendLaunch, 'mcpServers'>,
+  recordedMcp: RecordedMcpState | undefined
+): RecordedMcpState {
+  const currentHashes = launchMcpNameHashes(launch)
+  if (recordedMcp !== undefined) {
+    if (Array.isArray(recordedMcp)) {
+      return encodeMcpState([...new Set([...recordedMcp, ...currentHashes])].sort())
+    }
+    return encodeMcpState(currentHashes)
+  }
+  return encodeMcpState(currentHashes)
+}
 
 export function readAgyConversationBackend(cursor: string | undefined) {
   if (!cursor || cursor.length > MAX_CURSOR_LENGTH) {
@@ -23,7 +73,7 @@ export function readAgyConversationBackend(cursor: string | undefined) {
   }
 }
 
-function authRoute({ antigravityChatAuth }: Parameters<AcpConversationBackend['record']>[0]) {
+function authRoute({ antigravityChatAuth }: AcpConversationBackendLaunch) {
   return savedChatAuthOverridesAgyHost(antigravityChatAuth)
     ? antigravityChatAuth.method
     : 'agy-login'
@@ -43,6 +93,42 @@ function modelSelectOptionIds(option: ReturnType<typeof modelSelectOption>): str
   )
 }
 
+function resumeModelInventory(response: Parameters<AcpConversationBackend['record']>[1]) {
+  const { models } = response
+  if (models && models.availableModels.length > 0) {
+    return {
+      ids: models.availableModels.map(({ modelId }) => modelId),
+      current: models.currentModelId
+    }
+  }
+  const option = modelSelectOption(response)
+  return { ids: modelSelectOptionIds(option), current: option?.currentValue }
+}
+
+function replacementReasonBeforeResume(
+  cursor: string | undefined,
+  launch: AcpConversationBackendLaunch
+): AcpConversationBackendReplacementReason | undefined {
+  const recorded = readAgyConversationBackend(cursor)
+  if (recorded !== undefined && recorded.auth !== authRoute(launch)) {
+    return 'backend-changed'
+  }
+  const currentHashes = launchMcpNameHashes(launch)
+  const recordedMcp = recorded?.mcp
+  if (recordedMcp === undefined) {
+    // Any pre-fix Orca cursor (recorded without `mcp`) or untracked bot/MCP launch may hold stale
+    // un-suffixed MCP servers in agy's conversation DB, even if the current server list is empty.
+    return recorded !== undefined || launch.botScopedMcp === true || currentHashes.length > 0
+      ? 'mcp-servers-changed'
+      : undefined
+  }
+  if (Array.isArray(recordedMcp)) {
+    const currentSet = new Set(currentHashes)
+    return recordedMcp.some((hash) => !currentSet.has(hash)) ? 'mcp-servers-changed' : undefined
+  }
+  return encodeMcpState(currentHashes) !== recordedMcp ? 'mcp-servers-changed' : undefined
+}
+
 export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
   record: (launch, response, cursor, reattach) => {
     const recorded = readAgyConversationBackend(cursor)
@@ -53,10 +139,12 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
         ? reattach.effectiveModel
         : (recorded?.model ?? reattach.effectiveModel ?? startupModel)
       : startupModel || recorded?.model
+    const mcp = reattach?.kept ? recorded?.mcp : recordedMcpForLaunch(launch, recorded?.mcp)
     return JSON.stringify({
       v: 1,
       auth: recorded?.auth ?? authRoute(launch),
-      ...(model && model.length <= 256 ? { model } : {})
+      ...(model && model.length <= 256 ? { model } : {}),
+      ...(mcp !== undefined ? { mcp } : {})
     })
   },
   withModel: (cursor, model) => {
@@ -66,29 +154,18 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
     }
     return JSON.stringify({ ...recorded, model })
   },
-  movedBeforeResume: (cursor, launch) => {
-    const recorded = readAgyConversationBackend(cursor)
-    return recorded !== undefined && recorded.auth !== authRoute(launch)
-  },
+  replacementReasonBeforeResume,
+  movedBeforeResume: (cursor, launch) =>
+    replacementReasonBeforeResume(cursor, launch) !== undefined,
   movedAfterResume: (cursor, response) => {
-    const recorded = readAgyConversationBackend(cursor)
-    const { models } = response
-    if (models && models.availableModels.length > 0) {
-      const offered = new Set(models.availableModels.map(({ modelId }) => modelId))
-      return Boolean(
-        (recorded?.model && !offered.has(recorded.model)) ||
-        (models.currentModelId && !offered.has(models.currentModelId))
-      )
-    }
-    const option = modelSelectOption(response)
-    const ids = modelSelectOptionIds(option)
-    if (ids.length === 0) {
-      return false
-    }
-    const offered = new Set(ids)
+    const model = readAgyConversationBackend(cursor)?.model
+    const { ids, current } = resumeModelInventory(response)
     return Boolean(
-      (recorded?.model && !offered.has(recorded.model)) ||
-      (option?.currentValue && !offered.has(option.currentValue))
+      ids.length && ((model && !ids.includes(model)) || (current && !ids.includes(current)))
     )
+  },
+  offeredResumeModel: (cursor, response) => {
+    const model = readAgyConversationBackend(cursor)?.model
+    return model && resumeModelInventory(response).ids.includes(model) ? model : undefined
   }
 }

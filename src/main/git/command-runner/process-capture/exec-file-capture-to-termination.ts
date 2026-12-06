@@ -83,7 +83,6 @@ export async function execFileCaptureToTermination(
                 options.onWorkerLost,
                 reportTerminated,
                 options.workerLossEndsLifetime === true || !options.onChildTerminated,
-                options.workerRoute,
                 captureMode ?? outputCapture
               )
           }),

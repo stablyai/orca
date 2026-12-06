@@ -12,6 +12,7 @@ import {
 } from '../../markdown/chat-markdown-pipeline'
 import { NATIVE_CHAT_FIND_SEGMENT_BREAK } from './native-chat-find-match-count'
 import { boundUnclosedHtmlComments } from '../../markdown/markdown-html-comment-guard'
+import { agentMessageDisplayText } from '../../agent-session/view/messages/agent-message-display-text'
 
 const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
 
@@ -35,7 +36,10 @@ export function nativeChatFindSource(message: NativeChatMessage): string | null 
   ) {
     return null
   }
-  const text = message.drawnMarkdown ?? nativeChatMessageCopyText(message)
+  const text =
+    message.drawnMarkdown ??
+    agentMessageDisplayText(message.blocks, message.from, message.shortened) ??
+    nativeChatMessageCopyText(message)
   return text.trim() ? text : null
 }
 

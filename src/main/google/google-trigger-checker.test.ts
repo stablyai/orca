@@ -124,13 +124,11 @@ describe('Calendar timers follow their rule', () => {
     await checker.tick()
     expect(runs).toHaveLength(1)
     bot = { ...bot, googleAccounts: ['b@x.com'] }
-    runs[0]?.()
-    await Promise.resolve()
+    await runs[0]?.()
     expect(runForEvent).not.toHaveBeenCalled()
     // Given back before the timer fires, the account starts its run.
     bot = { ...bot, googleAccounts: ['A@x.com'] }
-    runs[0]?.()
-    await Promise.resolve()
+    await runs[0]?.()
     expect(runForEvent).toHaveBeenCalledTimes(1)
     checker.stop()
   })
@@ -183,6 +181,67 @@ describe('Calendar timers follow their rule', () => {
     expect(siblingTimer.every((timer) => pending.has(timer))).toBe(true)
     checker.stop()
   })
+
+  const accountless: AutomationGoogleTrigger = {
+    id: 'r1',
+    source: 'calendar',
+    event: 'starting_soon',
+    minutesBefore: 10
+  }
+  it.each([
+    {
+      change: 'its delay',
+      edited: { ...accountless, minutesBefore: 5 },
+      fallback: 'a@x.com',
+      runs: 0
+    },
+    {
+      change: 'its calendar',
+      edited: { ...accountless, calendar: 'team@x.com' },
+      fallback: 'a@x.com',
+      runs: 0
+    },
+    { change: 'the default account', edited: accountless, fallback: 'b@x.com', runs: 0 },
+    { change: 'nothing', edited: accountless, fallback: 'a@x.com', runs: 1 }
+  ])(
+    'checks the current rule when a timer fires after $change changed',
+    async ({ edited, fallback, runs }) => {
+      let current = accountless
+      let defaultAccount = 'a@x.com'
+      const timers: (() => void | Promise<void>)[] = []
+      const runForEvent = vi.fn(async () => undefined)
+      const checker = new GoogleTriggerChecker({
+        automations: () => [
+          {
+            id: 'auto',
+            enabled: true,
+            bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
+            on: [current]
+          }
+        ],
+        bots: () => [{ id: 'b1', google: true }],
+        accounts: () => ['a@x.com', 'b@x.com'],
+        defaultAccount: async () => ({ email: defaultAccount }),
+        api: (account) => calendarApi(account),
+        runForEvent,
+        readState: () => ({ accounts: {}, listeners: {} }),
+        writeState: () => {},
+        now: () => NOW,
+        tickMs: 120_000,
+        setTimer: (run) => {
+          timers.push(run)
+          return setTimeout(() => {}, 0)
+        }
+      })
+      await checker.tick()
+      expect(timers).toHaveLength(1)
+      current = edited
+      defaultAccount = fallback
+      await timers[0]?.()
+      expect(runForEvent).toHaveBeenCalledTimes(runs)
+      checker.stop()
+    }
+  )
 })
 
 describe('rules without an account', () => {

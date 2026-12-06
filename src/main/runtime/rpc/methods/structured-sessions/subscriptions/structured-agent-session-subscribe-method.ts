@@ -1,3 +1,4 @@
+import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
 import { defineStreamingMethod } from '../../../core'
 import { sendingTextAppends } from '../../../../../../shared/agent-session/view/live-read/agent-session-text-append'
 import { recordMobileViewOpened } from '../../../../../telemetry/mobile-client-telemetry'
@@ -23,6 +24,7 @@ import {
 export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
   name: 'agentSession.subscribe',
   permission: 'workspace',
+  share: SHARE_BY_SESSION,
   params: SubscribeParams,
   handler: async (params, ctx, emitFrame) => {
     const { capabilities } = params
@@ -57,19 +59,16 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
       projectQueuePublication: (publication) =>
         queuedImages.projectQueuedImageCardPublication(publication, ctx),
       emit: (event) =>
-        // A receipt carries no rows and the reader drops it, so it must not move the append state.
-        event.type === 'batch' && event.providerReceived !== undefined
-          ? emitFrame(event)
-          : emit(
-              projectReceiptDeviceEvent(
-                projectTurnItemEvent(
-                  projectBackgroundTaskEvent(event, ctx),
-                  ctx,
-                  host.sessionAgent(params.sessionId)
-                ),
-                ctx
-              )
+        emit(
+          projectReceiptDeviceEvent(
+            projectTurnItemEvent(
+              projectBackgroundTaskEvent(event, ctx),
+              ctx,
+              host.sessionAgent(params.sessionId)
             ),
+            ctx
+          )
+        ),
       end: (cause) => {
         if (stream.isClosed()) {
           return
@@ -85,8 +84,6 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
       ...(params.cursor ? { cursor: params.cursor } : {}),
       snapshotCatchUp: clientSupportsSnapshotCatchUp(ctx),
       ...(capabilities?.promptSuggestions === 1 ? { showsPromptSuggestions: true } : {}),
-      // This desktop's own windows only; phones, remote desktops and the CLI are left as before.
-      ...(ctx.caller?.kind === 'desktop' ? { receivesProviderReceipts: true } : {}),
       ...(appends ? { holdsTextBase: appends.holdsBase } : {}),
       ...(viewer
         ? {

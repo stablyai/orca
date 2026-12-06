@@ -1,28 +1,48 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react'
+import { useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   BrowserGrabPayload,
   BrowserGrabResult,
+  BrowserNavigateGrabResult,
   BrowserPageAnnotation
 } from '../../../../../../shared/browser/element-grab/browser-grab-types'
 import { formatBrowserAnnotationsAsMarkdown } from '../../../../../../shared/browser/annotations/browser-annotation-output'
+import {
+  INITIAL_BROWSER_OVERLAY_VIEWPORT,
+  type BrowserOverlayViewport
+} from '../../describe-page/browser-annotation-geometry'
+import { BrowserGuestAnnotateOverlays } from '../browser-guest-annotate-overlays'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { BrowserGuestToolsTransport } from '../browser-guest-tools-transport'
 import { useBrowserGrabShortcuts } from '../use-browser-grab-shortcuts'
 import { useBrowserPageGrabAnnotations } from './use-browser-page-grab-annotations'
 import { useGrabMode } from './useGrabMode'
 
 const addedAnnotations: BrowserPageAnnotation[] = []
+const mockStoreState = {
+  keybindings: {},
+  worktreesByRepo: {},
+  unifiedTabsByWorktree: {},
+  recordFeatureInteraction: () => {},
+  addBrowserPageAnnotation: (annotation: BrowserPageAnnotation) => {
+    addedAnnotations.push(annotation)
+  }
+}
 
 vi.mock('@/store/index', () => ({
-  useAppStore: (select: (state: Record<string, unknown>) => unknown) =>
-    select({
-      keybindings: {},
-      recordFeatureInteraction: () => {},
-      addBrowserPageAnnotation: (annotation: BrowserPageAnnotation) => {
-        addedAnnotations.push(annotation)
-      }
-    })
+  useAppStore: Object.assign(
+    (select: (state: typeof mockStoreState) => unknown) => select(mockStoreState),
+    { getState: () => mockStoreState }
+  )
+}))
+
+vi.mock('@/store', () => ({
+  useAppStore: Object.assign(
+    (select: (state: typeof mockStoreState) => unknown) => select(mockStoreState),
+    { getState: () => mockStoreState }
+  )
 }))
 
 vi.mock('../../host-guest/input/use-guest-escape', () => ({
@@ -331,5 +351,252 @@ describe('host grab shortcuts across keyboard layouts', () => {
     press({ key: 'c', code: 'KeyI' })
     press({ key: 'j', code: 'KeyC' })
     expect(handleGrabActionShortcut.mock.calls).toEqual([['c'], ['s'], ['c']])
+  })
+
+  it('swallows held arrow-key repeats without dispatching DOM navigation', () => {
+    const onNavigateSelection = vi.fn()
+    renderHook(() =>
+      useBrowserGrabShortcuts({
+        transport,
+        browserTabId: 'page-1',
+        workspaceId: 'ws-1',
+        chromeShortcutScope: 'focused',
+        markupIsActive: false,
+        startGrabIntent: () => {},
+        handleGrabActionShortcut: () => {},
+        hasSelectedElements: true,
+        onNavigateSelection,
+        grabIsInteractive: true
+      })
+    )
+    const target = document.createElement('div')
+    document.body.appendChild(target)
+
+    const initial = new KeyboardEvent('keydown', {
+      key: 'ArrowUp',
+      bubbles: true,
+      cancelable: true,
+      repeat: false
+    })
+    const repeated = new KeyboardEvent('keydown', {
+      key: 'ArrowUp',
+      bubbles: true,
+      cancelable: true,
+      repeat: true
+    })
+    act(() => {
+      target.dispatchEvent(initial)
+      target.dispatchEvent(repeated)
+    })
+
+    expect(initial.defaultPrevented).toBe(true)
+    expect(repeated.defaultPrevented).toBe(true)
+    expect(onNavigateSelection).toHaveBeenCalledTimes(1)
+    expect(onNavigateSelection).toHaveBeenCalledWith('up')
+  })
+})
+
+describe('pending annotation card continuity across retargeting and anchor chip removal', () => {
+  it('keeps pasted images, comment, and intent intact across parent retarget and anchor removal without leaving orphaned drafts', async () => {
+    const savedImagePath = '/tmp/orca-pasted-annotation.png'
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: {
+        ui: {
+          writeClipboardText: async (text: string) => {
+            clipboardWrites.push(text)
+          },
+          saveClipboardImageAsTempFile: async () => savedImagePath
+        }
+      }
+    })
+
+    const waiters: ((result: BrowserGrabResult) => void)[] = []
+    const first = makePayload('button.primary', 'button', 'Start trial')
+    const second = makePayload('h1.title', 'h1', 'Pricing')
+    const parent = makePayload('section.hero', 'section', 'Hero')
+    const pendingNavResolvers: ((result: BrowserNavigateGrabResult) => void)[] = []
+    const transport: BrowserGuestToolsTransport = {
+      setGrabMode: async () => ({ ok: true }),
+      awaitGrabSelection: () => new Promise<BrowserGrabResult>((resolve) => waiters.push(resolve)),
+      cancelGrab: async () => true,
+      grabPickedElementPresent: async () => true,
+      captureSelectionScreenshot: async () => ({ ok: false, reason: 'none' }),
+      extractHoverPayload: async () => ({ ok: false, reason: 'none' }),
+      navigateGrabSelection: () =>
+        new Promise<BrowserNavigateGrabResult>((resolve) => {
+          pendingNavResolvers.push(resolve)
+        }),
+      setAnnotationViewportBridge: async () => true,
+      onGrabPolicyRetired: () => () => {},
+      onGrabModeToggle: () => () => {},
+      onGrabActionShortcut: () => () => {}
+    }
+
+    let latestApi: {
+      startAnnotate: () => void
+      openPending: () => void
+      navigateUp: () => void
+    } | null = null
+
+    function Harness() {
+      const containerRef = useRef<HTMLDivElement | null>(null)
+      const guestSurfaceRef = useRef<HTMLDivElement | null>(null)
+      const [viewport, setViewport] = useState<BrowserOverlayViewport>(
+        INITIAL_BROWSER_OVERLAY_VIEWPORT
+      )
+      const grab = useGrabMode('page-1', transport, false)
+      const grabAnnotations = useBrowserPageGrabAnnotations({
+        browserTabId: 'page-1',
+        isActive: true,
+        grab,
+        containerRef,
+        guestSurfaceRef,
+        setBrowserOverlayViewport: setViewport,
+        browserAnnotationsLength: 0
+      })
+      latestApi = {
+        startAnnotate: () => grabAnnotations.startGrabIntent('annotate'),
+        openPending: grabAnnotations.handleOpenPendingFromSelection,
+        navigateUp: () => grabAnnotations.handleNavigateGrabSelection('up')
+      }
+      const annotationSend: Parameters<typeof BrowserGuestAnnotateOverlays>[0]['annotationSend'] = {
+        browserAnnotations: [],
+        annotationBannerSendOpen: false,
+        annotationTraySendOpen: false,
+        handleAnnotationBannerSendOpenChange: () => {},
+        handleAnnotationTraySendOpenChange: () => {},
+        activeGroupId: undefined,
+        browserAnnotationsPrompt: '',
+        includePageDetails: false,
+        handleIncludePageDetailsChange: () => {},
+        handleBrowserAnnotationsSentToAgent: () => {},
+        handleBrowserAnnotationsHandedOff: () => {},
+        canSendBrowserAnnotations: () => false,
+        handleCopyBrowserAnnotations: () => {},
+        handleClearBrowserAnnotations: () => {},
+        browserAnnotationsCopied: false,
+        createBrowserAnnotationsClearRequest: () => ({ description: '', clear: async () => true }),
+        sendableAnnotationCount: 0,
+        handleDeleteBrowserAnnotation: () => {},
+        handleUpdateBrowserAnnotation: () => {}
+      }
+      const toolSwitch: NonNullable<
+        Parameters<typeof BrowserGuestAnnotateOverlays>[0]['toolSwitch']
+      > = {
+        activeTool: 'annotate',
+        toolTargetId: 'page-1',
+        drawOwner: 'page-1',
+        drawSession: 0,
+        drawWaitingForPage: false,
+        restoredShapes: undefined,
+        selectTool: () => {},
+        selectToolByKey: () => {},
+        toggleTool: () => {},
+        exit: () => {},
+        reportShapes: () => {}
+      }
+
+      return (
+        <TooltipProvider>
+          <div ref={containerRef}>
+            <div ref={guestSurfaceRef} />
+            <BrowserGuestAnnotateOverlays
+              grab={grab}
+              annotationSend={annotationSend}
+              grabAnnotations={grabAnnotations}
+              containerRef={containerRef}
+              guestSurfaceRef={guestSurfaceRef}
+              browserOverlayViewport={viewport}
+              worktreeId="wt-1"
+              currentUrl="https://example.com/app"
+              toolSwitch={toolSwitch}
+              canPickElements
+              isActive
+            />
+          </div>
+        </TooltipProvider>
+      )
+    }
+
+    const view = render(<Harness />)
+
+    act(() => {
+      latestApi!.startAnnotate()
+    })
+    await waitFor(() => expect(waiters).toHaveLength(1))
+
+    // Pick two elements additively and open the pending annotation card (anchor is `second`).
+    act(() => {
+      waiters.shift()!({ opId: 'op-1', kind: 'selected', payload: first, additive: true })
+    })
+    await waitFor(() => expect(waiters).toHaveLength(1))
+    act(() => {
+      waiters.shift()!({ opId: 'op-2', kind: 'selected', payload: second, additive: true })
+    })
+    await waitFor(() => expect(waiters).toHaveLength(1))
+    act(() => {
+      latestApi!.openPending()
+    })
+
+    const textarea = await view.findByRole('textbox')
+    fireEvent.change(textarea, { target: { value: 'Keep this note and image' } })
+    fireEvent.click(view.getByRole('radio', { name: /question/i }))
+
+    // Paste an image into the composer textarea.
+    const imageFile = new File(['png-bytes'], 'clip.png', { type: 'image/png' })
+    const clipboardData = {
+      getData: () => '',
+      items: [{ kind: 'file', type: 'image/png', getAsFile: () => imageFile }],
+      files: [imageFile]
+    }
+    const findSubmitButton = () =>
+      view.getByRole('button', {
+        name: (label) => /^add\b/i.test(label) && !/another element/i.test(label)
+      })
+    fireEvent.paste(textarea, { clipboardData })
+    await waitFor(() => expect(findSubmitButton().hasAttribute('disabled')).toBe(false))
+
+    // Concurrent navigate calls stay single-flight while one is pending.
+    act(() => {
+      latestApi!.navigateUp()
+      latestApi!.navigateUp()
+    })
+    expect(pendingNavResolvers).toHaveLength(1)
+
+    const readTextareaValue = (element: HTMLElement): string => {
+      expect(element).toBeInstanceOf(HTMLTextAreaElement)
+      return element instanceof HTMLTextAreaElement ? element.value : ''
+    }
+
+    // Retarget anchor `second` -> `parent`: card must NOT remount or lose comment/intent/image.
+    act(() => {
+      pendingNavResolvers.shift()!({ ok: true, payload: parent })
+    })
+    await waitFor(() => expect(view.getByText('Hero')).toBeTruthy())
+    expect(readTextareaValue(view.getByRole('textbox'))).toBe('Keep this note and image')
+    expect(view.getByRole('radio', { name: /question/i }).getAttribute('data-state')).toBe('on')
+
+    // Remove the anchor chip (`parent`, index 1) so `first` becomes the new anchor.
+    fireEvent.click(view.getByRole('button', { name: /remove element 2/i }))
+    await waitFor(() => expect(view.queryByText('Hero')).toBeNull())
+    expect(readTextareaValue(view.getByRole('textbox'))).toBe('Keep this note and image')
+    expect(view.getByRole('radio', { name: /question/i }).getAttribute('data-state')).toBe('on')
+
+    // Submit the annotation and verify the pasted image survived both transitions.
+    fireEvent.click(findSubmitButton())
+    expect(addedAnnotations).toHaveLength(1)
+    expect(addedAnnotations[0].payload.target.selector).toBe('button.primary')
+    expect(addedAnnotations[0].comment).toBe('Keep this note and image')
+    expect(addedAnnotations[0].intent).toBe('question')
+    expect(addedAnnotations[0].imagePaths).toEqual([savedImagePath])
+
+    // Re-picking the replaced element `second` must NOT resurrect an orphaned draft.
+    await waitFor(() => expect(waiters.length).toBeGreaterThanOrEqual(1))
+    act(() => {
+      waiters.pop()!({ opId: 'op-reopen', kind: 'selected', payload: second })
+    })
+    const reopenedTextarea = await view.findByRole('textbox')
+    expect(readTextareaValue(reopenedTextarea)).toBe('')
   })
 })

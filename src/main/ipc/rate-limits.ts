@@ -39,8 +39,13 @@ export function registerRateLimitHandlers(
   )
   ipc.handle('rateLimits:refreshGrok', () => rateLimits.refreshGrok())
   ipc.handle('rateLimits:refreshCursor', () => rateLimits.refreshCursor())
+  ipc.handle('rateLimits:refreshCopilot', () => rateLimits.refreshCopilot())
   ipc.handle('rateLimits:refreshOpenCodeGo', () => rateLimits.refreshOpenCodeGo())
   ipc.handle('rateLimits:refreshZcode', () => rateLimits.refreshZcode())
+  ipc.handle('rateLimits:refreshDeepSeek', () => rateLimits.refreshDeepSeek())
+  ipc.handle('rateLimits:refreshAntigravity', () =>
+    rateLimits.refreshAntigravity({ allowDisabled: false })
+  )
   // Why: a focused WSL host's distro usage is read without switching the desktop's own target.
   ipc.handle(
     'rateLimits:readUsageForRuntimeTarget',
@@ -62,5 +67,11 @@ export function registerRateLimitHandlers(
         },
         explicit === true
       )
+  )
+  // Isolated from Claude/Codex so slow WSL agy probes never delay fast OAuth/account reads.
+  ipc.handle(
+    'rateLimits:readAntigravityUsageForTarget',
+    (_event, target: RateLimitRuntimeTarget, explicit?: boolean) =>
+      rateLimits.readAntigravityUsageForTarget(target, explicit === true)
   )
 }

@@ -68,6 +68,11 @@ function manualCodexUpdateCommand(realPath: string): string {
   )
 }
 
+// A Windows npm install resolves to its .cmd shim, not into node_modules, so it isn't recognized.
+export function isNpmInstall(realPath: string): boolean {
+  return realPath.includes('/node_modules/')
+}
+
 // Other self-updates follow how the CLI was installed (native, npm, bun, Homebrew), and a
 // package manager behind the release is caught by the version read after it.
 const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDefinition> = {

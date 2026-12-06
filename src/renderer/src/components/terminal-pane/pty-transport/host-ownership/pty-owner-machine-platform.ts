@@ -1,7 +1,10 @@
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { PtyTransport } from '../pty-transport-types'
 
 export type PtyOwnerMachineState = Pick<AppState, 'sshConnectionStates' | 'sshStateByEnvironment'>
@@ -23,7 +26,10 @@ export function runtimeHostPlatform(
   statuses: RuntimeStatuses,
   runtimeEnvironmentId: string
 ): NodeJS.Platform | null {
-  return lastVerifiedRuntimeStatus(statuses.get(runtimeEnvironmentId))?.hostPlatform ?? null
+  return (
+    lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, runtimeEnvironmentId))
+      ?.hostPlatform ?? null
+  )
 }
 
 export type PaneOwnerTransport = Partial<

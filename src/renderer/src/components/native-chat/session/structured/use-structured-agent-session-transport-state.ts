@@ -51,9 +51,17 @@ export function useStructuredAgentSessionTransportState(
     enabled ? state.nextQueuedMessageId : null,
     isWorking
   )
+  const retryHostClock =
+    enabled && state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
   const turnActivity = useMemo(
-    () => selectStructuredAgentTurnActivity(rows, turnId, enabled ? state.activity : null),
-    [enabled, rows, state.activity, turnId]
+    () =>
+      selectStructuredAgentTurnActivity(
+        rows,
+        turnId,
+        enabled ? state.activity : null,
+        retryHostClock
+      ),
+    [enabled, retryHostClock, rows, state.activity, turnId]
   )
   const turnTiming = useStructuredAgentTurnTiming(
     {
