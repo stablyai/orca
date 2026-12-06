@@ -208,6 +208,7 @@ const emojiShortcodeDatasetResource = {
 const journalFileLockBuildDir = 'native/journal-file-lock/.build'
 const orcaSidecarBuildDir = 'native/orca-sidecar/.build'
 const orcaTerminalHostBuildDir = 'native/orca-terminal-host/.build'
+const orcaSessionScannerBuildDir = 'native/orca-session-scanner/.build'
 function createPlatformRustHelperResources(platform) {
   const exe = platform === 'win32' ? '.exe' : ''
   return [
@@ -220,7 +221,16 @@ function createPlatformRustHelperResources(platform) {
       from: `${orcaTerminalHostBuildDir}/${platform}-\${arch}`,
       to: 'bin',
       filter: [`orca-terminal-host${exe}`]
-    }
+    },
+    ...(platform === 'win32'
+      ? []
+      : [
+          {
+            from: `${orcaSessionScannerBuildDir}/${platform}-\${arch}`,
+            to: 'bin',
+            filter: ['orca-session-scanner']
+          }
+        ])
   ]
 }
 
@@ -539,6 +549,25 @@ module.exports = {
           }
         )
       }),
+      import('./scripts/native-build/build-orca-session-scanner.mjs').then(
+        ({ buildOrcaSessionScanner }) => {
+          const platform = context.electronPlatformName
+          if (platform !== 'win32') {
+            const arch = normalizeElectronArchitecture(context.arch)
+            buildOrcaSessionScanner(
+              join(
+                __dirname,
+                '..',
+                orcaSessionScannerBuildDir,
+                `${platform}-${arch}`,
+                'orca-session-scanner'
+              ),
+              arch,
+              { platform }
+            )
+          }
+        }
+      ),
       import('./scripts/native-build/build-orca-terminal-host.mjs').then(
         ({ buildOrcaTerminalHost }) => {
           const binName =
@@ -761,7 +790,12 @@ module.exports = {
     if (!existsSync(packagedTerminalHostBin)) {
       throw new Error(`Missing required packaged binary: ${packagedTerminalHostBin}`)
     }
+    const packagedScanner = join(resourcesDir, 'bin', 'orca-session-scanner')
+    if (context.electronPlatformName !== 'win32' && !existsSync(packagedScanner)) {
+      throw new Error(`Missing required packaged binary: ${packagedScanner}`)
+    }
     if (context.electronPlatformName === 'darwin') {
+      await signMacStandaloneHelper(packagedScanner, 'Orca session scanner', context.packager)
       await signMacStandaloneHelper(
         join(resourcesDir, 'bin', 'journal-file-lock'),
         'journal file lock',
