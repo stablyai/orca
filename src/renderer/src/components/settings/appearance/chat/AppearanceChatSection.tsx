@@ -158,7 +158,8 @@ export function AppearanceChatSection({
                   persistOrThrow,
                   { isReset: true }
                 )
-                if (!saved) {
+                // The button stays visible at the defaults, where Reset changes nothing.
+                if (!saved || sameNativeChatAppearance(previous, afterReset)) {
                   return undefined
                 }
                 // A change from outside this writer (e.g. another window) still wins over Undo.

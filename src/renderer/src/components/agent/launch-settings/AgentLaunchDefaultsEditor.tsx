@@ -205,6 +205,7 @@ export function AgentDefaultArgsInput({
             )
             const previous = argsDraft.trim()
             // A custom onResetArgs may change more than the text, so only a plain save can be undone.
+            // Agent saves report their own failures, so Undo returns no result.
             return (await reset) && !onResetArgs && onSaveArgs && previous !== defaultArgs
               ? () => void write(previous, () => latestSaveArgs.current?.(previous))
               : undefined
@@ -315,6 +316,7 @@ export function AgentDefaultEnvInput({
             const parsed = parseAgentDefaultEnvDraft(envDraft)
             const previous = parsed.invalidReason ? envOverride : parsed.env
             const previousText = stringifyAgentDefaultEnvDraft(previous)
+            // Agent saves report their own failures, so Undo returns no result.
             return (await reset) && previousText !== defaultEnvText
               ? () => void write(previousText, () => onSaveEnv(previous))
               : undefined

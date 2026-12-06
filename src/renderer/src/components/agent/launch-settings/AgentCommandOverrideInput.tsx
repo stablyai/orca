@@ -77,6 +77,7 @@ export function AgentCommandOverrideInput({
                 () => setCmdDraft(defaultCmd)
               )
               // The saved override re-keys this input, which reseeds the draft.
+              // Agent saves report their own failures, so Undo returns no result.
               return (await reset) && previous && previous !== defaultCmd
                 ? () => void write(previous, () => onSaveOverride(previous))
                 : undefined
