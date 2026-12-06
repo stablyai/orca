@@ -61,7 +61,7 @@ describe('readClaudeOwnTitle', () => {
     expect(await readClaudeOwnTitle(garbled)).toBeNull()
   })
 
-  it('resolves live cwd and >200-char hashed buckets and refuses unsafe session ids', async () => {
+  it('resolves live cwd buckets directly and refuses unsafe session ids', async () => {
     const configDir = await mkdtemp(join(tmpdir(), 'claude-own-title-live-'))
     dirs.push(configDir)
     const bucketDir = join(configDir, 'projects', '-workspace-my-repo')
@@ -70,30 +70,12 @@ describe('readClaudeOwnTitle', () => {
       join(bucketDir, 'sess-123.jsonl'),
       `${JSON.stringify({ type: 'ai-title', aiTitle: 'Live Session Title' })}\n`
     )
-    const longCwd = `/${'segment/'.repeat(30)}repo`
-    const hashedBucketDir = join(
-      configDir,
-      'projects',
-      `${longCwd.replace(/[^a-zA-Z0-9]/g, '-').slice(0, 200)}-abc123`
-    )
-    await mkdir(hashedBucketDir, { recursive: true })
-    await writeFile(
-      join(hashedBucketDir, 'long-sess.jsonl'),
-      `${JSON.stringify({ type: 'ai-title', aiTitle: 'Long Path Title' })}\n`
-    )
     const sessions = new Map([
       [
         's1',
         {
           providerSessionId: 'sess-123',
           initialization: { claudeConfigDir: configDir, cwd: '/workspace/my-repo' }
-        }
-      ],
-      [
-        'long',
-        {
-          providerSessionId: 'long-sess',
-          initialization: { claudeConfigDir: configDir, cwd: longCwd }
         }
       ],
       [
@@ -105,7 +87,6 @@ describe('readClaudeOwnTitle', () => {
       ]
     ])
     expect(await readLiveClaudeOwnTitle(sessions, 's1')).toBe('Live Session Title')
-    expect(await readLiveClaudeOwnTitle(sessions, 'long')).toBe('Long Path Title')
     expect(await readLiveClaudeOwnTitle(sessions, 'unsafe')).toBeNull()
     expect(await readLiveClaudeOwnTitle(sessions, 'missing')).toBeNull()
   })

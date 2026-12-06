@@ -1,11 +1,7 @@
-import { lstat, open, readdir, type FileHandle } from 'node:fs/promises'
+import { lstat, open, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
 import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
-import {
-  encodeClaudeProjectPaths,
-  isClaudeProjectOwnBucketName,
-  mayBeHashedClaudeProjectBucketName
-} from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
+import { encodeClaudeProjectPaths } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
 
 export const CLAUDE_OWN_TITLE_READ_BYTES = 64 * 1024
@@ -73,7 +69,7 @@ type LiveSessionRef = {
   initialization: Pick<ClaudeSession['initialization'], 'claudeConfigDir' | 'cwd'>
 }
 
-/** Probe the live session's cwd bucket(s) in O(1); only >200-char hashed buckets list projectsDir. */
+/** Probe only the live session's encoded cwd bucket(s) in O(1); never scan projectsDir. */
 export async function readLiveClaudeOwnTitle(
   sessions: ReadonlyMap<string, LiveSessionRef>,
   sessionId: string
@@ -87,8 +83,7 @@ export async function readLiveClaudeOwnTitle(
   }
   const projectsDir = join(claudeConfigDir, 'projects')
   const fileName = `${providerSessionId}.jsonl`
-  const encodedBuckets = encodeClaudeProjectPaths(cwd)
-  for (const bucket of encodedBuckets) {
+  for (const bucket of encodeClaudeProjectPaths(cwd)) {
     const bucketDir = join(projectsDir, bucket)
     const candidate = join(bucketDir, fileName)
     if (
@@ -96,21 +91,6 @@ export async function readLiveClaudeOwnTitle(
       (await lstat(candidate).catch(() => null))?.isFile()
     ) {
       return readClaudeOwnTitle(candidate)
-    }
-  }
-  if (!encodedBuckets.some(mayBeHashedClaudeProjectBucketName)) {
-    return null
-  }
-  const entries = await readdir(projectsDir, { withFileTypes: true }).catch(() => null)
-  for (const entry of entries ?? []) {
-    if (
-      entry.isDirectory() &&
-      encodedBuckets.some((encoded) => isClaudeProjectOwnBucketName(entry.name, encoded))
-    ) {
-      const candidate = join(projectsDir, entry.name, fileName)
-      if ((await lstat(candidate).catch(() => null))?.isFile()) {
-        return readClaudeOwnTitle(candidate)
-      }
     }
   }
   return null

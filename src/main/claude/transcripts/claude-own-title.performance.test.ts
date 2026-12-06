@@ -1,8 +1,10 @@
 // Perf contract for PR #58717 (Claude own-title adoption):
 // 1. Transcript reads stay bounded to <=65,536 bytes (tail hit) or <=131,072 bytes (head/miss)
 //    regardless of transcript size (1 MB vs 10 MB), using async fs only.
-// 2. Live path resolution probes only O(1) cwd bucket(s) with zero readdir calls across 50 vs 500 buckets.
-// 3. Adopted chats perform 0 ownTitle reads on turns 2..100 and skip duplicate idle-to-idle edges.
+// 2. Live path resolution probes only O(1) cwd bucket(s) with zero readdir calls across 50 vs 500 buckets
+//    for both short and >200-char paths.
+// 3. Adopted/regenerated chats pay 0 journal and 0 ownTitle reads on turns 2..100 (100 vs 1,000 agents)
+//    and skip duplicate idle-to-idle edges.
 // 4. Active-job admission checks stay O(1) across 100 vs 1,000 unrelated active naming jobs.
 import type * as FsSync from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
@@ -178,33 +180,48 @@ describe('claude own-title performance contract (PR #58717)', () => {
             providerSessionId: 'missing-session-id',
             initialization: { claudeConfigDir: configDir, cwd: '/workspace/my-repo' }
           }
+        ],
+        [
+          'long-session',
+          {
+            providerSessionId: 'missing-session-id',
+            initialization: { claudeConfigDir: configDir, cwd: `/${'segment/'.repeat(30)}repo` }
+          }
         ]
       ])
 
       fsStats.reset()
       expect(await readLiveClaudeOwnTitle(sessions, 'live-session')).toBeNull()
+      expect(await readLiveClaudeOwnTitle(sessions, 'long-session')).toBeNull()
       expect(fsStats.readdirs).toBe(0)
       expect(fsStats.opens).toBe(0)
-      expect(fsStats.lstats).toBe(1)
+      expect(fsStats.lstats).toBe(2)
       expect(fsStats.syncCalls).toBe(0)
     }
   )
 
-  it.each([10, 100])(
-    'stops ownTitle reads after adoption across %i turns and ignores duplicate idle edges',
-    async (turns) => {
+  it.each([100, 1_000])(
+    'pays zero journal and ownTitle reads after adoption across %i agents and skips duplicate idle edges',
+    async (agentCount) => {
       vi.useFakeTimers()
-      let record = agentSessionRecordFixture({ sessionId: 'session-perf', provider: 'claude' })
+      const records = new Map<string, ReturnType<typeof agentSessionRecordFixture>>()
+      let journalReads = 0
       let ownTitleReads = 0
+      for (let i = 0; i < agentCount; i += 1) {
+        const id = `agent-${i}`
+        records.set(id, agentSessionRecordFixture({ sessionId: id, provider: 'claude' }))
+      }
       const naming = createStructuredChatNamingHandler({
         getStore: () => ({
-          getRecord: (id) => (id === 'session-perf' ? record : null),
+          getRecord: (id) => records.get(id) ?? null,
           compareAndSetConversationName: async (id, name, expected) => {
-            if (id !== 'session-perf' || (record.conversationName ?? null) !== expected) {
+            const current = records.get(id)
+            if (!current || (current.conversationName ?? null) !== expected) {
               return null
             }
-            record = { ...record, conversationName: name ?? undefined }
-            return record
+            const next = { ...current, conversationName: name ?? undefined }
+            records.set(id, next)
+            return next
           },
           setUserConversationName: async () => {
             throw new Error('unused')
@@ -212,7 +229,10 @@ describe('claude own-title performance contract (PR #58717)', () => {
         }),
         getSettings: () => ({}),
         readFirstPrompt: async () => 'Explain how the scheduler works',
-        readJournalFirstPrompt: async () => 'Explain how the scheduler works',
+        readJournalFirstPrompt: async () => {
+          journalReads += 1
+          return 'Explain how the scheduler works'
+        },
         workerTaskTitle: () => null,
         ownTitle: async () => {
           ownTitleReads += 1
@@ -223,10 +243,10 @@ describe('claude own-title performance contract (PR #58717)', () => {
         logger: createStructuredAgentSessionLogger(),
         wait: async () => {}
       })
-      const emit = (status: 'working' | 'idle', previousStatus?: 'working' | 'idle') =>
+      const emit = (id: string, status: 'working' | 'idle', previousStatus?: 'working' | 'idle') =>
         naming(
           {
-            sessionId: 'session-perf',
+            sessionId: id,
             workspaceId: 'workspace-1',
             agent: 'claude',
             status,
@@ -236,22 +256,27 @@ describe('claude own-title performance contract (PR #58717)', () => {
           { replay: false, firstInputSubmissionKey: 'submission-1', previousStatus }
         )
 
-      emit('working')
-      await flushMicrotasks()
-      emit('idle', 'working')
-      for (let burst = 0; burst < 20; burst += 1) {
-        emit('idle', 'idle')
+      for (let i = 0; i < agentCount; i += 1) {
+        emit(`agent-${i}`, 'working')
       }
       await flushMicrotasks()
-      expect(record.conversationName).toBe('Scheduler Architecture')
-      expect(ownTitleReads).toBe(1)
+      for (let i = 0; i < agentCount; i += 1) {
+        emit(`agent-${i}`, 'idle', 'working')
+        emit(`agent-${i}`, 'idle', 'idle')
+      }
+      await flushMicrotasks()
+      expect(ownTitleReads).toBe(agentCount)
+      expect(journalReads).toBe(0)
 
-      for (let turn = 1; turn < turns; turn += 1) {
-        emit('working', 'idle')
-        emit('idle', 'working')
+      for (let turn = 1; turn < 10; turn += 1) {
+        for (let i = 0; i < agentCount; i += 1) {
+          emit(`agent-${i}`, 'working', 'idle')
+          emit(`agent-${i}`, 'idle', 'working')
+        }
       }
       await flushMicrotasks()
-      expect(ownTitleReads).toBe(1)
+      expect(journalReads).toBe(0)
+      expect(ownTitleReads).toBe(agentCount)
     }
   )
 

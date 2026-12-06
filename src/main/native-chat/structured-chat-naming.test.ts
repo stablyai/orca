@@ -621,4 +621,28 @@ describe('automatic Claude own-title adoption', () => {
     await rig.emit('idle')
     expect(rig.getRecord().conversationName).toBe('Fresh prompt after clear')
   })
+
+  it('coalesces overlapping turns into one serialized retry without concurrent ownTitle calls', async () => {
+    const firstLookup = Promise.withResolvers<string | null>()
+    let call = 0
+    const rig = setupOwnTitle({
+      firstPrompt: 'hi',
+      ownTitle: () => {
+        call += 1
+        return call === 1 ? firstLookup.promise : Promise.resolve('Second Turn Title')
+      }
+    })
+    await rig.emit('working')
+    await rig.emit('idle')
+    expect(rig.getOwnTitleCalls()).toBe(1)
+
+    await rig.emit('working')
+    await rig.emit('idle')
+    expect(rig.getOwnTitleCalls()).toBe(1)
+
+    firstLookup.resolve(null)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(rig.getOwnTitleCalls()).toBe(2)
+    expect(rig.getRecord().conversationName).toBe('Second Turn Title')
+  })
 })

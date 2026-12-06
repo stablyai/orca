@@ -200,6 +200,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     if (workerTask) {
       if (workerTask.title) {
         await setName(store, record, workerTask.title)
+        observe.noteSeed(record.sessionId, contextId(record), null)
       }
       return null
     }
@@ -220,6 +221,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     }
     request.record = seeded
     request.firstPrompt = firstPrompt
+    observe.noteSeed(seeded.sessionId, contextId(seeded), firstPrompt)
     refresh(seeded.location.workspaceId, seeded.sessionId)
     const nextRequest = desiredRequest()
     if (nextRequest && nextRequest !== request && !nextRequest.automatic) {
@@ -269,6 +271,9 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       refresh(record.location.workspaceId, sessionId)
       if (applied) {
         onApplied?.(record)
+      }
+      if (applied && write === 'release') {
+        observe.forgetSeed(sessionId)
       }
       if (applied && write === 'release' && deps.getSettings().nativeChatAutoName !== false) {
         if (keepsAutomaticGeneration(deps.getSettings(), record)) {
