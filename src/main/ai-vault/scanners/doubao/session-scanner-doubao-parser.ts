@@ -76,6 +76,34 @@ function consumeTurn(state: DoubaoSessionParseState, turn: Record<string, unknow
   }
 }
 
+function parseDoubaoExportArray(text: string): unknown[] | null {
+  if (!text.trimStart().startsWith('[')) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+/** Consumes each turn of a bare `--export` array, awaiting the sink between turns so a large
+ *  array cannot queue the whole transcript ahead of the indexing budget. */
+async function consumeDoubaoTurns(
+  state: DoubaoSessionParseState,
+  turns: unknown[],
+  messages?: TranscriptMessageSink
+): Promise<void> {
+  for (const turn of turns) {
+    const record = parseJsonObject(JSON.stringify(turn))
+    if (record) {
+      consumeTurn(state, record)
+    }
+    await (messages?.drain?.() ?? Promise.resolve())
+  }
+}
+
 export function consumeDoubaoSessionLine(state: DoubaoSessionParseState, line: string): void {
   const trimmed = line.trim()
   if (!trimmed) {
@@ -171,7 +199,13 @@ export async function parseDoubaoSessionFile(
       await (messages?.drain?.() ?? Promise.resolve())
     }
     if (arrayLines) {
-      consumeDoubaoSessionLine(state, arrayLines.join('\n'))
+      const text = arrayLines.join('\n')
+      const turns = parseDoubaoExportArray(text)
+      if (turns) {
+        await consumeDoubaoTurns(state, turns, messages)
+      } else {
+        consumeDoubaoSessionLine(state, text)
+      }
     }
   } finally {
     lines.close()
