@@ -175,9 +175,12 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'item', 'show'],
     hidden: true,
     summary: 'Show one item and its activity',
-    usage: 'orca bot item show <id> [--after <eventId>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'after'],
+    usage: 'orca bot item show <id> [--bot <name>] [--after <eventId>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'bot', 'after'],
     positionalArgs: ['id'],
-    notes: ['--after e41 prints only the events after e41; each update you get names its event.']
+    notes: [
+      '--bot <name> names the bot whose item this is, like `orca bot item list --bot`; without it the item is read as this host lists it.',
+      '--after e41 prints only the events after e41; each update you get names its event.'
+    ]
   }
 ]
