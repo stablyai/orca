@@ -5,6 +5,8 @@ mod database_read;
 #[cfg(unix)]
 mod domain_history;
 #[cfg(unix)]
+mod fork_prepare;
+#[cfg(unix)]
 mod ipc;
 #[cfg(unix)]
 mod journal_item;

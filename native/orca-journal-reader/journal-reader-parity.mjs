@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { build } from 'esbuild'
 import { setTimeout as delay } from 'node:timers/promises'
+import { runForkFixtures } from './journal-reader-fork-fixtures.mjs'
 import { OPERATIONS, seedFixtureDb } from './journal-reader-fixtures.mjs'
 
 const [electronArg, rustArg] = process.argv.slice(2)
@@ -127,8 +128,17 @@ async function runChild(binary, native, projectRecords) {
       assert.deepEqual(replies.get(id), { ...answers[index % answers.length], id })
     }
 
+    const sendRpc = async (operation) => {
+      const id = ++nextId
+      const replyPromise = nextMessage((msg) => msg.id === id)
+      child.send({ id, operation })
+      return { id, reply: normalize(await replyPromise, operation) }
+    }
+    const forkSteps = await runForkFixtures(sendRpc)
+    answers.push(...forkSteps)
+
     if (native) {
-      for (const unsupported of [{ kind: 'fork-prepare', request: { sessionId: 'sess-a' } }]) {
+      for (const unsupported of [{ kind: 'conversion-prepare', sessionId: 'sess-a' }]) {
         const id = ++nextId
         const replyPromise = nextMessage((msg) => msg.id === id)
         child.send({ id, operation: unsupported })

@@ -1,3 +1,4 @@
+use crate::fork_prepare::{ForkPreparation, ForkSession};
 use crate::{database_read, point_read};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
@@ -18,6 +19,17 @@ pub enum ReadError {
     Unsupported,
     Sqlite(rusqlite::Error),
     Message(String),
+    Refusal {
+        name: &'static str,
+        code: &'static str,
+        details: Value,
+        message: &'static str,
+    },
+}
+
+struct LaneState {
+    conn: Connection,
+    fork: Option<ForkSession>,
 }
 
 impl From<rusqlite::Error> for ReadError {
@@ -108,18 +120,19 @@ fn serve(
             senders.push(sender);
             let writer = &writer;
             scope.spawn(move || {
+                let mut state = LaneState { conn, fork: None };
                 let mut shrunk = false;
                 loop {
                     match receiver.recv_timeout(IDLE_SHRINK_TIMEOUT) {
                         Ok(message) => {
                             shrunk = false;
-                            if send_reply(&conn, &message, writer).is_err() {
+                            if send_reply(&mut state, &message, writer).is_err() {
                                 break;
                             }
                         }
                         Err(RecvTimeoutError::Timeout) => {
-                            if !shrunk {
-                                let _ = conn.execute_batch("PRAGMA shrink_memory;");
+                            if !shrunk && state.fork.is_none() {
+                                let _ = state.conn.execute_batch("PRAGMA shrink_memory;");
                                 shrunk = true;
                             }
                         }
@@ -149,18 +162,29 @@ fn serve(
     Ok(())
 }
 
-fn send_reply(conn: &Connection, message: &Value, writer: &Mutex<impl Write>) -> io::Result<()> {
+fn send_reply(
+    state: &mut LaneState,
+    message: &Value,
+    writer: &Mutex<impl Write>,
+) -> io::Result<()> {
     let Some(id) = message["id"].as_i64() else {
         return Ok(());
     };
     let operation = &message["operation"];
-    let reply = match handle_operation(conn, operation) {
+    let reply = match handle_operation(state, id, operation) {
         Ok(value) => value_with_id(id, value),
-        Err(err) => json!({
-            "type": "failed",
-            "id": id,
-            "error": failure_json(&err),
-        }),
+        Err(err) => {
+            if let Some(mut fork) = state.fork.take() {
+                if fork.preparation.close(&state.conn).is_ok() {
+                    state.fork = Some(fork);
+                }
+            }
+            json!({
+                "type": "failed",
+                "id": id,
+                "error": failure_json(&err),
+            })
+        }
     };
 
     let mut bytes = serde_json::to_vec(&reply)?;
@@ -186,16 +210,59 @@ fn send_reply(conn: &Connection, message: &Value, writer: &Mutex<impl Write>) ->
     writer.flush()
 }
 
-fn handle_operation(conn: &Connection, operation: &Value) -> Result<Value, ReadError> {
+fn handle_operation(state: &mut LaneState, id: i64, operation: &Value) -> Result<Value, ReadError> {
+    let kind = operation["kind"].as_str().unwrap_or("");
+    if state.fork.is_some() && !kind.starts_with("fork-") {
+        return Err(ReadError::Message(
+            "fork reader is exclusively reserved".to_owned(),
+        ));
+    }
     match operation["kind"].as_str() {
+        Some("fork-prepare") => {
+            if state.fork.is_some() {
+                return Err(ReadError::Message(
+                    "fork reader reservation is not exclusive".to_owned(),
+                ));
+            }
+            let preparation = ForkPreparation::new(&state.conn, &operation["input"])?;
+            state.fork = Some(ForkSession { id, preparation });
+            Ok(json!({ "type": "fork-prepared" }))
+        }
+        Some("fork-next") => {
+            let prep_id = operation["preparationId"].as_i64();
+            let Some(fork) = state.fork.as_mut() else {
+                return Err(ReadError::Message(
+                    "fork reader preparation is no longer available".to_owned(),
+                ));
+            };
+            if Some(fork.id) != prep_id {
+                return Err(ReadError::Message(
+                    "fork reader preparation is no longer available".to_owned(),
+                ));
+            }
+            let result = fork.preparation.next(&state.conn)?;
+            Ok(json!({ "type": "fork-next", "result": result }))
+        }
+        Some("fork-release") => {
+            let prep_id = operation["preparationId"].as_i64();
+            if state.fork.as_ref().map(|f| f.id) != prep_id {
+                return Err(ReadError::Message(
+                    "fork reader preparation is no longer available".to_owned(),
+                ));
+            }
+            if let Some(mut fork) = state.fork.take() {
+                fork.preparation.close(&state.conn)?;
+            }
+            Ok(json!({ "type": "released" }))
+        }
         Some("database") => {
-            let result = database_read::read_database(conn, &operation["operation"])?;
+            let result = database_read::read_database(&state.conn, &operation["operation"])?;
             Ok(json!({ "type": "database", "result": result }))
         }
-        Some("point") => point_read::read_point(conn, &operation["request"]),
+        Some("point") => point_read::read_point(&state.conn, &operation["request"]),
         Some("domain-history") => {
             let frame = crate::domain_history::read_domain_history_frame(
-                conn,
+                &state.conn,
                 &operation["request"],
                 operation.get("work"),
             )?;
@@ -208,7 +275,7 @@ fn handle_operation(conn: &Connection, operation: &Value) -> Result<Value, ReadE
             }
             Ok(Value::Object(map))
         }
-        Some("import-state") => point_read::import_state(conn, operation),
+        Some("import-state") => point_read::import_state(&state.conn, operation),
         _ => Err(ReadError::Unsupported),
     }
 }
@@ -236,6 +303,20 @@ fn failure_json(error: &ReadError) -> Value {
         ReadError::Message(message) => json!({
             "name": "Error",
             "message": message,
+        }),
+        ReadError::Refusal {
+            name,
+            code,
+            details,
+            message,
+        } => json!({
+            "name": name,
+            "message": code,
+            "refusal": {
+                "code": code,
+                "message": message,
+                "details": details,
+            },
         }),
         ReadError::Sqlite(sqlite_err) => {
             if let Some(ffi) = sqlite_err.sqlite_error() {
