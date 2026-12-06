@@ -268,7 +268,7 @@ describe('Claude turn-end classification invariants (STA-16018, STA-16014, STA-1
       () => phoneNews.dispose(),
       () => workerNews.dispose()
     )
-    const ws = { worktreeId: 'wt-1', source: 'live' as const }
+    const ws = { worktreeId: 'wt-1', sshHostId: null, source: 'live' as const }
     const setRow = (
       patch: Partial<AgentStatusIpcPayload> & Pick<AgentStatusIpcPayload, 'state'>
     ) => {
