@@ -9,6 +9,8 @@ import { insertAgentReferences } from './native-chat-agent-reference'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
 import { attachmentOrder } from './native-chat-prompt-text-position'
 import { imageReferenceInsertion } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
+import { removeEditorImageReferences } from './native-chat-composer-image-references'
+import { clearStashedImageAttachments } from './native-chat-removed-image-stash'
 import type { AttachmentInsertion, NativeChatComposerInput } from './native-chat-composer-input'
 import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-mounted-editor-view'
 import { nativeChatCaretOnVisualEdge } from './native-chat-prompt-caret-edge'
@@ -17,7 +19,6 @@ import {
   fileReferenceContent,
   insertPromptMention,
   NativeChatFileReference,
-  NativeChatImageReference,
   pastePromptContent,
   promptText,
   promptTextOffset,
@@ -135,6 +136,9 @@ export function createNativeChatPromptInput({
       pastePromptContent(editor.view, editor.schema.nodeFromJSON(promptTextContent(text)))
     ),
     clearValueAndResetUndoHistory: whenLive(() => {
+      if (scopeKey) {
+        clearStashedImageAttachments(scopeKey)
+      }
       input.value = ''
       const { doc, selection, plugins } = editor.state
       editor.view.updateState(EditorState.create({ doc, selection, plugins }))
@@ -159,6 +163,9 @@ export function createNativeChatPromptInput({
       adopted.current = readNativeChatDraftSnapshot(scopeKey, value)
       const stored = adopted.current?.document
       if (stored || !value) {
+        if (!value && scopeKey) {
+          clearStashedImageAttachments(scopeKey)
+        }
         editor.commands.setContent(openingPromptContent(stored, ''), { emitUpdate: false })
         syncSideChatPill(editor, sideChatEnabled(editor))
         applyPosition(previousRange)
@@ -240,24 +247,9 @@ export function createNativeChatPromptInput({
         editor.view.dispatch(closeHistory(tr))
       }
     }),
-    removeImageReferences: whenLive((attachmentId) => {
-      const { tr } = editor.state
-      editor.state.doc.descendants((node, position) => {
-        if (
-          node.type.name === NativeChatImageReference.name &&
-          node.attrs.attachmentId === attachmentId
-        ) {
-          // With the space inserted after it, so no gap is left where it sat.
-          const from = tr.mapping.map(position)
-          const to = from + node.nodeSize
-          tr.delete(from, tr.doc.textBetween(to, to + 1) === ' ' ? to + 1 : to)
-        }
-      })
-      // Undo must not bring back a chip whose image is gone.
-      if (tr.docChanged) {
-        editor.view.dispatch(tr.setMeta('addToHistory', false))
-      }
-    }),
+    removeImageReferences: whenLive((attachmentId) =>
+      removeEditorImageReferences(editor, attachmentId)
+    ),
     stagePastedText: whenLive((token) => {
       const pill = { type: NativeChatFileReference.name, attrs: { token } }
       editor.view.dispatch(closeHistory(editor.state.tr))

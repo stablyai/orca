@@ -25,6 +25,7 @@ import {
   nativeChatPendingAttachmentScope,
   pendingClipboardImages
 } from './native-chat-pending-attachment-scopes'
+import * as removedImageStash from '../../composer/editor/native-chat-removed-image-stash'
 
 const EMPTY: readonly NativeChatComposerImageAttachment[] = Object.freeze([])
 const pendingCache = new Map<string, readonly NativeChatComposerImageAttachment[]>()
@@ -94,10 +95,11 @@ export function useNativeChatPendingAttachments(
   return useSyncExternalStore(subscribe, () => nativeChatPendingAttachmentSnapshot(scopeKey))
 }
 
-/** Keep preview URLs with the composer that minted them. */
+/** Keep preview URLs with the composer that minted them; optional `afterIds` restores original row order. */
 export function addNativeChatPendingAttachment(
   scopeKey: string,
-  chip: NativeChatComposerImageAttachment
+  chip: NativeChatComposerImageAttachment,
+  afterIds?: readonly string[]
 ): void {
   // A pending chip is the setup's first input as much as typed text, so it moves with the setup.
   retainLaunchDraftSource(scopeKey)
@@ -107,7 +109,30 @@ export function addNativeChatPendingAttachment(
   if (owner) {
     pendingOwners.set(scopeKey, owner)
   }
-  writePending(scopeKey, [...nativeChatPendingAttachmentSnapshot(scopeKey), pending])
+  const current = nativeChatPendingAttachmentSnapshot(scopeKey)
+  writePending(
+    scopeKey,
+    removedImageStash.insertPendingAtOriginalPosition(
+      current,
+      afterIds?.length ? readNativeChatComposerDraft(scopeKey).images : EMPTY,
+      pending,
+      afterIds
+    )
+  )
+}
+
+export function anchorRestoredNativeChatImageInPending(
+  scopeKey: string,
+  entry: removedImageStash.StashedRemovedImage
+): void {
+  scopeKey = currentDraftScope(scopeKey)
+  const next = removedImageStash.anchorSettledInPendingQueue(
+    nativeChatPendingAttachmentSnapshot(scopeKey),
+    entry
+  )
+  if (next) {
+    writePending(scopeKey, next)
+  }
 }
 
 export function takeNativeChatPendingAttachment(
@@ -173,6 +198,7 @@ export function moveNativeChatPendingAttachments(from: string, to: string): void
     ...pending.filter(({ id }) => !held.has(id))
   ])
   writePending(from, [])
+  removedImageStash.moveStashedImageAttachments(from, to)
 }
 
 /** Only continuing setup views follow association; ordinary closing editors remain keyed. */
@@ -196,7 +222,7 @@ export function settleNativeChatPendingAttachment(
   const current = nativeChatPendingAttachmentSnapshot(scopeKey)
   const index = current.findIndex((chip) => chip.id === id && chip.pending)
   if (index === -1) {
-    return false
+    return removedImageStash.settleStashedPendingImage(scopeKey, id, path, connectionId)
   }
   const image = { id, path, ...(connectionId ? { connectionId } : {}) }
   const before = heldAfter(scopeKey, current, index)
@@ -255,6 +281,7 @@ export function clearNativeChatPendingAttachments(
   keepClipboardImages = false
 ): void {
   scopeKey = currentDraftScope(scopeKey)
+  removedImageStash.clearStashedImageAttachments(scopeKey)
   const pending = pendingCache.get(scopeKey)
   if (pending) {
     writePending(
@@ -271,9 +298,19 @@ export function clearNativeChatPendingAttachments(
 export function dropNativeChatPendingAttachmentsWhere(
   matches: (scopeKey: string, owner: NativeChatComposerDraftOwner | undefined) => boolean
 ): void {
-  for (const scopeKey of new Set([...pendingCache.keys(), ...listeners.keys()])) {
-    if (matches(scopeKey, pendingOwners.get(scopeKey))) {
+  for (const scopeKey of new Set([
+    ...pendingCache.keys(),
+    ...listeners.keys(),
+    ...removedImageStash.stashedImageScopes()
+  ])) {
+    if (
+      matches(
+        scopeKey,
+        pendingOwners.get(scopeKey) ?? resolveNativeChatComposerDraftOwner(scopeKey)
+      )
+    ) {
       writePending(scopeKey, [])
+      removedImageStash.clearStashedImageAttachments(scopeKey)
     }
   }
 }
