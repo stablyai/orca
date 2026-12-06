@@ -1,4 +1,5 @@
 import { createElement, type ReactNode } from 'react'
+import type * as ReactModule from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalModes } from '../../webview/terminal-webview-contract'
@@ -68,7 +69,7 @@ vi.mock('../../../ui/components/ListSection', () => ({
     createElement('ListSection', null, children)
 }))
 vi.mock('../../../ui/components/ListRow', async () => {
-  const { createContext } = await vi.importActual<typeof import('react')>('react')
+  const { createContext } = await vi.importActual<typeof ReactModule>('react')
   return {
     ListRow: (props: Record<string, unknown>) => createElement('ListRow', props),
     ListRowSeparatorContext: createContext(false)
