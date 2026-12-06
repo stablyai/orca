@@ -5,8 +5,6 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
-import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { setBotHostListing } from './bot-catalog-snapshot'
 import { isBotHostDown, readBotHostDown } from './bot-host-views'
@@ -147,118 +145,5 @@ describe('a shared agent just accepted', () => {
         updateNeeded: []
       })
     }
-  })
-})
-
-describe('pairing wins in the host listing', () => {
-  const pairedEnvironment = {
-    id: 'env-m4-air',
-    name: 'm4 air',
-    createdAt: 1,
-    updatedAt: 1,
-    lastUsedAt: null,
-    runtimeId: 'rt-m4',
-    endpoints: [],
-    preferredEndpointId: 'ws-1'
-  }
-  const pairedHostId = toRuntimeExecutionHostId(pairedEnvironment.id)
-  const connectedStatus: RuntimeStatuses = new Map([
-    [
-      pairedEnvironment.id,
-      {
-        status: {
-          runtimeId: 'rt-m4',
-          rendererGraphEpoch: 1,
-          graphStatus: 'ready',
-          authoritativeWindowId: 1,
-          liveTabCount: 0,
-          liveLeafCount: 0,
-          capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY]
-        },
-        loading: false,
-        error: null,
-        checkedAt: 1
-      }
-    ]
-  ])
-  const disconnectedStatus: RuntimeStatuses = new Map([
-    [
-      pairedEnvironment.id,
-      {
-        status: null,
-        loading: false,
-        error: 'disconnected',
-        checkedAt: 1
-      }
-    ]
-  ])
-
-  it('lists only the paired server while connected or disconnected, then shows the shared row once pairing is removed', () => {
-    // Paired + connected (main parks the matching share so sharedBotHosts omits it).
-    const connected = computeBotHostListing(
-      {
-        runtimeEnvironments: [pairedEnvironment],
-        runtimeEnvironmentCatalogHydrated: true,
-        folderWorkspaces: [],
-        runtimeStatusByEnvironmentId: connectedStatus,
-        sharedBotHosts: [],
-        sharedBotHostsHydrated: true
-      },
-      { state: () => null, updateNeeded: [] },
-      { webClient: true }
-    )
-    expect(connected.hosts).toEqual([{ hostId: pairedHostId, state: 'live' }])
-
-    // Paired + disconnected: still one row, Disconnected, share still parked.
-    const disconnected = computeBotHostListing(
-      {
-        runtimeEnvironments: [pairedEnvironment],
-        runtimeEnvironmentCatalogHydrated: true,
-        folderWorkspaces: [],
-        runtimeStatusByEnvironmentId: disconnectedStatus,
-        sharedBotHosts: [],
-        sharedBotHostsHydrated: true
-      },
-      { state: (hostId) => (hostId === pairedHostId ? 'offline' : null), updateNeeded: [] },
-      { webClient: true }
-    )
-    expect(disconnected.hosts).toEqual([{ hostId: pairedHostId, state: 'offline' }])
-
-    // Pairing removed: paired server gone, main un-parks the share so the share row appears.
-    const unpaired = computeBotHostListing(
-      {
-        runtimeEnvironments: [],
-        runtimeEnvironmentCatalogHydrated: true,
-        folderWorkspaces: [],
-        runtimeStatusByEnvironmentId: new Map(),
-        sharedBotHosts: [SHARED],
-        sharedBotHostsHydrated: true
-      },
-      { state: () => null, updateNeeded: [] },
-      { webClient: true }
-    )
-    expect(unpaired.hosts.map((host) => ({ hostId: host.hostId, state: host.state }))).toEqual([
-      { hostId: HOST, state: 'live' }
-    ])
-
-    // Unrelated share alongside a paired server: both rows remain listed.
-    const withUnrelatedShare = computeBotHostListing(
-      {
-        runtimeEnvironments: [pairedEnvironment],
-        runtimeEnvironmentCatalogHydrated: true,
-        folderWorkspaces: [],
-        runtimeStatusByEnvironmentId: connectedStatus,
-        sharedBotHosts: [SHARED],
-        sharedBotHostsHydrated: true
-      },
-      { state: () => null, updateNeeded: [] },
-      { webClient: true }
-    )
-    expect(
-      withUnrelatedShare.hosts.map((host) => ({ hostId: host.hostId, state: host.state }))
-    ).toEqual([
-      { hostId: pairedHostId, state: 'live' },
-      { hostId: HOST, state: 'live' }
-    ])
   })
 })

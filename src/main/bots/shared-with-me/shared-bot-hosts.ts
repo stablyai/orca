@@ -17,6 +17,7 @@ import {
   declineSharedBot,
   isSharedEntrySuppressedByPairing,
   isSharedRequestSuppressedByPairing,
+  listedSharedBots,
   reconcilePairedSharedBots,
   sharedBotCard,
   sharedBotRequests
@@ -62,6 +63,7 @@ export class SharedBotHosts {
   private readonly offerWaits = new SharedBotOfferWaits()
   private readonly now: () => number
   private loaded: Promise<void> | null = null
+  private lastPairedHostKeys: ReadonlySet<string> = new Set()
   private stopped = false
   private readonly sharing = new CloudSharesSupport(() => this.deps.account())
   /** This computer's phones' keys to the shared agents. */
@@ -117,7 +119,9 @@ export class SharedBotHosts {
     return (this.loaded ??= Promise.all([
       this.store.load(),
       this.deps.pairedHostKeysReady?.().catch(() => undefined)
-    ]).then(() => undefined))
+    ]).then(() => {
+      this.lastPairedHostKeys = new Set(this.deps.pairedHostKeys?.())
+    }))
   }
 
   /** Follows the cloud's list once `before` (work on the kept shares) settles, unless stopped by then. */
@@ -164,21 +168,16 @@ export class SharedBotHosts {
 
   /** The kept shares, excluding those dropped by the cloud or parked behind a paired server. */
   listed(): SharedBotHostEntry[] {
-    const paired = this.deps.pairedHostKeys?.()
-    return this.store
-      .list()
-      .filter(
-        (entry) =>
-          (this.shares?.has(entry.shareId) ?? true) &&
-          !isSharedEntrySuppressedByPairing(paired, entry, this.shares)
-      )
+    return listedSharedBots(this.store, this.shares, this.deps.pairedHostKeys?.())
   }
 
   /** Parks shares whose host is now paired here, un-parks ones whose pairing left, and publishes. */
-  async reconcilePairedHostKeys(): Promise<void> {
+  async reconcilePairedHostKeys(previousPairedHostKeys?: ReadonlySet<string>): Promise<void> {
     await this.ready()
+    const previous = previousPairedHostKeys ?? this.lastPairedHostKeys
+    this.lastPairedHostKeys = new Set(this.deps.pairedHostKeys?.())
     if (!this.stopped) {
-      await reconcilePairedSharedBots(this.hostDeps())
+      await reconcilePairedSharedBots(this.hostDeps(), previous)
     }
   }
 
@@ -313,7 +312,7 @@ export class SharedBotHosts {
     return {
       store: this.store,
       shares: this.shares,
-      pairedHostKeys: this.deps.pairedHostKeys?.(),
+      pairedHostKeys: () => this.deps.pairedHostKeys?.(),
       now: this.now,
       cloud: this.deps.cloud,
       offerWaits: this.offerWaits,
@@ -328,9 +327,16 @@ export class SharedBotHosts {
     }
   }
 
+  private linkFor(entry: SharedBotHostEntry) {
+    return this.links.forEntry(entry)
+  }
+
   /** The link once any dial this entry can make has settled. */
   private async reach(entry: SharedBotHostEntry) {
-    const link = this.links.forEntry(entry)
+    if (isSharedEntrySuppressedByPairing(this.deps.pairedHostKeys?.(), entry, this.shares)) {
+      return 'unpaired' as const
+    }
+    const link = this.linkFor(entry)
     const share = this.shares?.get(entry.shareId)
     const step = share ? nextPairingStep(entry, share, this.now()) : null
     return step?.kind === 'connect' ? link.connect() : link.settled()

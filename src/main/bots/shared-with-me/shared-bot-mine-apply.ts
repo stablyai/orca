@@ -125,11 +125,25 @@ export function isSharedRequestSuppressedByPairing(
   )
 }
 
+export function listedSharedBots(
+  store: SharedBotHostStore,
+  shares: ReadonlyMap<string, MineShare> | null,
+  pairedHostKeys: ReadonlySet<string> | undefined
+): SharedBotHostEntry[] {
+  return store
+    .list()
+    .filter(
+      (entry) =>
+        (shares?.has(entry.shareId) ?? true) &&
+        !isSharedEntrySuppressedByPairing(pairedHostKeys, entry, shares)
+    )
+}
+
 export async function advanceSharedBotEntry(
   deps: {
     store: SharedBotHostStore
     shares: ReadonlyMap<string, MineShare> | null
-    pairedHostKeys: ReadonlySet<string> | undefined
+    pairedHostKeys: () => ReadonlySet<string> | undefined
     now: () => number
     cloud: () => SharedBotsCloud | null
     offerWaits: SharedBotOfferWaits
@@ -139,7 +153,7 @@ export async function advanceSharedBotEntry(
   },
   entry: SharedBotHostEntry
 ): Promise<void> {
-  if (isSharedEntrySuppressedByPairing(deps.pairedHostKeys, entry, deps.shares)) {
+  if (isSharedEntrySuppressedByPairing(deps.pairedHostKeys(), entry, deps.shares)) {
     deps.links.close(entry.shareId, entry.environmentId)
     return
   }
@@ -160,27 +174,41 @@ export async function advanceSharedBotEntry(
     }
   } else if (step.kind === 'connect' && (step.credential.kind === 'invite' || share.hostOnline)) {
     const link = await deps.links.forEntry(entry).connect()
+    // Pairing may have landed while the dial was in flight; never report failure or recreate the link.
+    if (isSharedEntrySuppressedByPairing(deps.pairedHostKeys(), entry, deps.shares)) {
+      return
+    }
     deps.failures?.linked(entry.shareId, link, share.hostOnline)
     await deps.endRemovedPhones(entry.shareId)
   }
 }
 
-export async function reconcilePairedSharedBots(deps: {
-  store: SharedBotHostStore
-  shares: ReadonlyMap<string, MineShare> | null
-  pairedHostKeys: ReadonlySet<string> | undefined
-  links: SharedBotHostLinks
-  stopped: () => boolean
-  advance: (entry: SharedBotHostEntry) => Promise<void>
-  publish: () => void
-  refresh: () => Promise<void>
-  schedulePace: () => void
-}): Promise<void> {
+export async function reconcilePairedSharedBots(
+  deps: {
+    store: SharedBotHostStore
+    shares: ReadonlyMap<string, MineShare> | null
+    pairedHostKeys: () => ReadonlySet<string> | undefined
+    links: SharedBotHostLinks
+    stopped: () => boolean
+    advance: (entry: SharedBotHostEntry) => Promise<void>
+    publish: () => void
+    refresh: () => Promise<void>
+    schedulePace: () => void
+  },
+  previousPairedHostKeys: ReadonlySet<string> | undefined
+): Promise<void> {
+  const current = deps.pairedHostKeys()
   const unparked: SharedBotHostEntry[] = []
   for (const entry of deps.store.list()) {
-    if (isSharedEntrySuppressedByPairing(deps.pairedHostKeys, entry, deps.shares)) {
+    const suppressedNow = isSharedEntrySuppressedByPairing(current, entry, deps.shares)
+    const suppressedBefore = isSharedEntrySuppressedByPairing(
+      previousPairedHostKeys,
+      entry,
+      deps.shares
+    )
+    if (suppressedNow) {
       deps.links.close(entry.shareId, entry.environmentId)
-    } else if (!deps.links.has(entry.shareId) && (deps.shares?.has(entry.shareId) ?? true)) {
+    } else if (suppressedBefore && (deps.shares?.has(entry.shareId) ?? true)) {
       unparked.push(entry)
     }
   }
@@ -208,7 +236,7 @@ export async function acceptSharedBot(
   deps: {
     store: SharedBotHostStore
     shares: ReadonlyMap<string, MineShare> | null
-    pairedHostKeys: ReadonlySet<string> | undefined
+    pairedHostKeys: () => ReadonlySet<string> | undefined
     now: () => number
     refresh: () => Promise<void>
   },
@@ -219,7 +247,7 @@ export async function acceptSharedBot(
   // Another build's entry for it (or a file this build can't read) is that build's to answer.
   if (
     !share ||
-    isSharedRequestSuppressedByPairing(deps.pairedHostKeys, deps.store, share) ||
+    isSharedRequestSuppressedByPairing(deps.pairedHostKeys(), deps.store, share) ||
     !usableHere(deps.store, shareId) ||
     deps.store.hasUnread(shareId)
   ) {

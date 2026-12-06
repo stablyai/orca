@@ -25,8 +25,10 @@ export class SwitchedSharedBotHosts extends SharedBotHosts {
     return this.switchedOn() ? super.refresh() : Promise.resolve()
   }
 
-  override reconcilePairedHostKeys(): Promise<void> {
-    return this.switchedOn() ? super.reconcilePairedHostKeys() : Promise.resolve()
+  override reconcilePairedHostKeys(previousPairedHostKeys?: ReadonlySet<string>): Promise<void> {
+    return this.switchedOn()
+      ? super.reconcilePairedHostKeys(previousPairedHostKeys)
+      : Promise.resolve()
   }
 
   /** On, the account's cloud takes shares (its switch says so) until it answers otherwise, so

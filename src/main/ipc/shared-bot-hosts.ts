@@ -79,32 +79,31 @@ export function registerSharedBotHostsHandlers(args: {
 }): SharedBotHosts {
   stopPairedHostKeysWatch?.()
   let pairedHostKeys = new Set<string>()
+  let initialKeysLoad: Promise<void> | null = null
   let syncingKeys: Promise<void> | null = null
   let syncKeysAgain = false
-  let reconcilePending = false
-  const syncPairedHostKeys = (reconcile: boolean): Promise<void> => {
-    if (reconcile) {
-      reconcilePending = true
-    }
+  // Separate from `syncPairedHostKeys` so `hosts.ready()` never waits on a reconcile that waits on `ready()`.
+  const loadInitialPairedHostKeys = (): Promise<void> =>
+    (initialKeysLoad ??= readPairedHostKeys(args.userDataPath).then((keys) => {
+      if (keys) {
+        pairedHostKeys = keys
+      }
+    }))
+  const syncPairedHostKeys = (): Promise<void> => {
     if (syncingKeys) {
       syncKeysAgain = true
       return syncingKeys
     }
     const run = async (): Promise<void> => {
       try {
+        await loadInitialPairedHostKeys()
         while (true) {
           syncKeysAgain = false
           const next = await readPairedHostKeys(args.userDataPath)
-          const changed = next !== null && !sameKeySet(pairedHostKeys, next)
-          if (changed) {
+          if (next && !sameKeySet(pairedHostKeys, next)) {
+            const previous = pairedHostKeys
             pairedHostKeys = next
-          }
-          const shouldReconcile = reconcilePending && changed
-          if (!syncKeysAgain) {
-            reconcilePending = false
-          }
-          if (shouldReconcile) {
-            await hosts.reconcilePairedHostKeys()
+            await hosts.reconcilePairedHostKeys(previous)
           }
           if (!syncKeysAgain) {
             return
@@ -139,11 +138,11 @@ export function registerSharedBotHostsHandlers(args: {
       connectorOrigin: () => args.cloud()?.origin() ?? null,
       publish: send,
       pairedHostKeys: () => pairedHostKeys,
-      pairedHostKeysReady: () => syncPairedHostKeys(false)
+      pairedHostKeysReady: loadInitialPairedHostKeys
     },
     teamSharingOn
   )
-  stopPairedHostKeysWatch = onRuntimeEnvironmentCatalogChanged(() => void syncPairedHostKeys(true))
+  stopPairedHostKeysWatch = onRuntimeEnvironmentCatalogChanged(() => void syncPairedHostKeys())
   const channels = [
     'sharedBotHosts:list',
     'sharedBotHosts:sendAgain',

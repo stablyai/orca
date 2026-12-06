@@ -29,18 +29,7 @@ export function hasCanonicalHostKey(
     return false
   }
   const canonical = canonicalHostKeyB64(hostKey)
-  if (!canonical) {
-    return false
-  }
-  if (keys.has(canonical)) {
-    return true
-  }
-  for (const key of keys) {
-    if (canonicalHostKeyB64(key) === canonical) {
-      return true
-    }
-  }
-  return false
+  return canonical.length > 0 && keys.has(canonical)
 }
 
 /** Retain saved key spelling: the fingerprint hashes its text, so respelling would retire the server’s workspaces. */

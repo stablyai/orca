@@ -40,7 +40,19 @@ const relayEdge = vi.hoisted(() => {
   const closed: string[] = []
   const states = new Map<string, RemoteRuntimeSharedConnectionDiagnostics['state']>()
   const listeners = new Set<DiagnosticsListener>()
-  return { connected, closed, states, listeners }
+  let holdReconnect = false
+  return {
+    connected,
+    closed,
+    states,
+    listeners,
+    get holdReconnect() {
+      return holdReconnect
+    },
+    set holdReconnect(value: boolean) {
+      holdReconnect = value
+    }
+  }
 })
 
 const ipcHandlers = new Map<string, (...args: unknown[]) => unknown>()
@@ -94,7 +106,11 @@ vi.mock(
       relayEdge.connected.push(environmentId)
     },
     reconnectRemoteRuntimeSharedControlConnection: (environmentId: string) => {
-      emitDiagnostics(environmentId, 'ready')
+      if (relayEdge.holdReconnect) {
+        emitDiagnostics(environmentId, 'awaiting_ready')
+      } else {
+        emitDiagnostics(environmentId, 'ready')
+      }
     },
     closeRemoteRuntimeRequestConnection: (environmentId: string) => {
       relayEdge.closed.push(environmentId)
@@ -136,6 +152,10 @@ const PAIRED_HOST_KEY_URLSAFE = PAIRED_HOST_KEY.replace(/\+/g, '-')
 const OTHER_HOST = nacl.box.keyPair()
 const OTHER_HOST_KEY = Buffer.from(OTHER_HOST.publicKey).toString('base64')
 
+// Fixed timestamps so the test never reads the machine's wall clock.
+const FIXED_ACCEPTED_AT = 1_700_000_000_000
+const FIXED_INVITE_EXPIRES_AT = 4_102_444_800_000
+
 const dirs: string[] = []
 let savedTeamSharingEnv: string | undefined
 
@@ -146,6 +166,7 @@ beforeEach(() => {
   relayEdge.closed.length = 0
   relayEdge.states.clear()
   relayEdge.listeners.clear()
+  relayEdge.holdReconnect = false
   ipcHandlers.clear()
   publishedStates.length = 0
 })
@@ -196,7 +217,7 @@ async function seedAcceptedShare(
       relayHostId: 'AbCdEf0123_-xyZ9',
       inviteToken: 'i'.repeat(43),
       e2eeFraming: 2 as const,
-      inviteExpiresAt: Date.now() + 60_000
+      inviteExpiresAt: FIXED_INVITE_EXPIRES_AT
     },
     hostPublicKeyB64: args.hostKey,
     deviceId: `device-${args.shareId}`,
@@ -206,7 +227,7 @@ async function seedAcceptedShare(
     sealKey: base.sealKey.publicKeyB64,
     offer
   })
-  const entry = { ...base, hostKey: args.hostKey, offer, acceptedAt: Date.now() }
+  const entry = { ...base, hostKey: args.hostKey, offer, acceptedAt: FIXED_ACCEPTED_AT }
   store.put(entry)
   await store.flushed()
   const mine: MineShare = {
@@ -369,6 +390,87 @@ describe('pairing wins over email share for the same host', () => {
       notifyRuntimeEnvironmentCatalogChanged()
       await hosts.reconcilePairedHostKeys()
       expect(hosts.state().hosts).toEqual([])
+    } finally {
+      hosts.stop()
+      await hosts.flushed()
+    }
+  })
+
+  it('does not deadlock startup when a catalog change lands during the first paired-key read', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pairing-wins-startup-race-'))
+    dirs.push(dir)
+    await pairServer(dir, 'm4-air', PAIRED_HOST_KEY)
+    const accepted = await seedAcceptedShare(dir, {
+      shareId: 'share-paired',
+      botId: 'bot-release',
+      botName: 'Release Manager',
+      hostKey: PAIRED_HOST_KEY
+    })
+    const hosts = startSharedHosts(dir, () => [accepted.mine])
+    try {
+      // Interleave a catalog-change broadcast immediately while startup's first key read is in flight.
+      notifyRuntimeEnvironmentCatalogChanged()
+      const listed = await listViaIpc()
+      expect(listed).toMatchObject({ hosts: [], sharing: true })
+    } finally {
+      hosts.stop()
+      await hosts.flushed()
+    }
+  })
+
+  it('connects right away on un-park even if a link object already exists, and does not recreate a link when pairing lands mid-dial', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pairing-wins-unpark-race-'))
+    dirs.push(dir)
+    const accepted = await seedAcceptedShare(dir, {
+      shareId: 'share-mid-dial',
+      botId: 'bot-release',
+      botName: 'Release Manager',
+      hostKey: PAIRED_HOST_KEY
+    })
+    // Include a removed phone so `endRemovedPhones` would try to reach the host after `connect()`.
+    const store = new SharedBotHostStore(dir)
+    await store.load()
+    store.put({
+      ...accepted.entry,
+      phones: [{ phoneDeviceId: 'phone-1', hostDeviceId: 'host-dev-1', removed: true }]
+    })
+    await store.flushed()
+
+    // Hold the first Relay dial in flight, then pair the server while `advance()` is awaiting it.
+    relayEdge.holdReconnect = true
+    const hosts = startSharedHosts(dir, () => [accepted.mine])
+    try {
+      const refreshing = hosts.refresh()
+      await vi.waitFor(() => {
+        expect(relayEdge.connected).toEqual([accepted.entry.environmentId])
+      })
+
+      const paired = await pairServer(dir, 'm4-air', PAIRED_HOST_KEY)
+      notifyRuntimeEnvironmentCatalogChanged()
+      await refreshing
+      await vi.waitFor(() => {
+        expect(hosts.state().hosts).toEqual([])
+      })
+      // Mid-dial pairing closed the link and `advance()` did not recreate it in the link map.
+      expect(relayEdge.closed).toContain(accepted.entry.environmentId)
+      expect(hosts['links'].has('share-mid-dial')).toBe(false)
+
+      // Even if a link object already sits in the map before unpairing, removing the pairing still
+      // decides un-parking from the key-set change and dials Relay right away.
+      hosts['linkFor'](hosts.store.get('share-mid-dial')!)
+      expect(hosts['links'].has('share-mid-dial')).toBe(true)
+
+      relayEdge.holdReconnect = false
+      relayEdge.connected.length = 0
+      await removeEnvironment(dir, paired.id)
+      notifyRuntimeEnvironmentCatalogChanged()
+
+      await vi.waitFor(() => {
+        expect(relayEdge.connected).toContain(accepted.entry.environmentId)
+      })
+      expect(hosts.state().hosts.find((host) => host.shareId === 'share-mid-dial')?.link).toBe(
+        'live'
+      )
     } finally {
       hosts.stop()
       await hosts.flushed()
