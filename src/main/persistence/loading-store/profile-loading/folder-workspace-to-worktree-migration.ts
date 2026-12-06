@@ -4,16 +4,11 @@ import type { PersistedState } from '../../../../shared/orca-profiles/persisted-
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import {
-  folderWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getFolderWorkspaceInstanceId } from '../../../ipc/worktrees/folder-workspace-model'
-import { migrateWorkspaceSessionWorktreeIdentity } from '../../tracking-repos/worktree-identity-session-migration'
+import { migrateWorktreeIdentity } from '../../tracking-repos/worktree-identity-migration'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-type WorkspaceSessionPartition = NonNullable<PersistedState['workspaceSession']>
 
 export type FolderWorkspaceMigrationState = Pick<PersistedState, 'worktreeMeta'> &
   Partial<
@@ -23,49 +18,12 @@ export type FolderWorkspaceMigrationState = Pick<PersistedState, 'worktreeMeta'>
       | 'workspaceSessionsByHostId'
       | 'workspaceLineageByChildKey'
       | 'worktreeLineageById'
+      | 'crossStoreLineageByChildKey'
+      | 'mobileClientTabSelectionsByDeviceId'
     >
-  >
-
-function remapRecordKey<T>(
-  record: Record<string, T> | undefined,
-  oldKey: string,
-  newKey: string
-): void {
-  if (!record || !Object.hasOwn(record, oldKey) || Object.hasOwn(record, newKey)) {
-    return
+  > & {
+    ui?: Partial<PersistedState['ui']>
   }
-  record[newKey] = record[oldKey]
-  delete record[oldKey]
-}
-
-function remapSessionPartition(
-  session: WorkspaceSessionPartition | undefined,
-  oldKey: string,
-  worktreeId: string,
-  newWorkspaceKey: ReturnType<typeof worktreeWorkspaceKey>
-): WorkspaceSessionPartition | undefined {
-  if (!session) {
-    return session
-  }
-  const migrated = migrateWorkspaceSessionWorktreeIdentity(session, oldKey, worktreeId)
-  let next = migrated ?? session
-  if (next.activeWorkspaceKey === oldKey) {
-    next = next === session ? { ...session } : next
-    next.activeWorkspaceKey = newWorkspaceKey
-  }
-  if (
-    next.tabListChangedAtByWorktree &&
-    Object.hasOwn(next.tabListChangedAtByWorktree, oldKey) &&
-    !Object.hasOwn(next.tabListChangedAtByWorktree, worktreeId)
-  ) {
-    next = next === session ? { ...session } : next
-    const updated = { ...next.tabListChangedAtByWorktree }
-    updated[worktreeId] = updated[oldKey]
-    delete updated[oldKey]
-    next.tabListChangedAtByWorktree = updated
-  }
-  return next
-}
 
 /**
  * Converts a FolderWorkspace row into a native WorktreeMeta entry under `anchorRepo`
@@ -84,6 +42,7 @@ export function migrateFolderWorkspaceToWorktreeMeta(args: {
   const normalizedParent = normalizeRuntimePathForComparison(anchorRepo.path)
   const hasDistinctRoot =
     normalizeRuntimePathForComparison(workspace.folderPath) !== normalizedParent
+  const oldKey = folderWorkspaceKey(workspace.id)
   const worktreeMeta = state.worktreeMeta ?? {}
   worktreeMeta[worktreeId] = {
     instanceId: instanceUuid,
@@ -114,45 +73,13 @@ export function migrateFolderWorkspaceToWorktreeMeta(args: {
     ...(workspace.externalConversations
       ? { externalConversations: workspace.externalConversations }
       : {}),
-    priorWorktreeIds: [folderWorkspaceKey(workspace.id)],
+    priorWorktreeIds: [oldKey],
     ...(hasDistinctRoot ? { taskFolderRoot: workspace.folderPath } : {}),
     ...(workspace.taskFolderMembers ? { taskFolderMembers: workspace.taskFolderMembers } : {})
   }
   state.worktreeMeta = worktreeMeta
-
-  const oldKey = folderWorkspaceKey(workspace.id)
-  const newWorkspaceKey = worktreeWorkspaceKey(worktreeId)
-  if (state.workspaceSession) {
-    state.workspaceSession = remapSessionPartition(
-      state.workspaceSession,
-      oldKey,
-      worktreeId,
-      newWorkspaceKey
-    )
-  }
-  if (state.workspaceSessionsByHostId) {
-    for (const [hostId, partition] of Object.entries(state.workspaceSessionsByHostId)) {
-      const remapped = remapSessionPartition(partition, oldKey, worktreeId, newWorkspaceKey)
-      if (remapped && remapped !== partition) {
-        state.workspaceSessionsByHostId[hostId] = remapped
-      }
-    }
-  }
-  remapRecordKey(state.workspaceLineageByChildKey, oldKey, newWorkspaceKey)
-  if (state.workspaceLineageByChildKey) {
-    for (const entry of Object.values(state.workspaceLineageByChildKey)) {
-      if (entry.parentWorkspaceKey === oldKey) {
-        entry.parentWorkspaceKey = newWorkspaceKey
-      }
-    }
-  }
-  remapRecordKey(state.worktreeLineageById, oldKey, worktreeId)
-  if (state.worktreeLineageById) {
-    for (const entry of Object.values(state.worktreeLineageById)) {
-      if (entry.parentWorktreeId === oldKey) {
-        entry.parentWorktreeId = worktreeId
-      }
-    }
-  }
+  state.worktreeLineageById ??= {}
+  state.workspaceLineageByChildKey ??= {}
+  migrateWorktreeIdentity(state as PersistedState, oldKey, worktreeId)
   return worktreeId
 }

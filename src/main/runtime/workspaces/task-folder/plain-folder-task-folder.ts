@@ -13,9 +13,40 @@ import {
   runTaskFolderGit,
   taskFolderBranchExists
 } from './task-folder-git'
-import type { ProjectMultiMemberWorktreePlan } from './project-worktree-companion-members'
+import type {
+  ProjectMultiMemberWorktreePlan,
+  ResolvedWorktreeMember
+} from './project-worktree-companion-members'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
-import { resolvePlainFolderMemberRelativePath } from './plain-folder-task-folder-plan'
+
+function pathsOverlap(left: string, right: string): boolean {
+  const a = left.toLowerCase()
+  const b = right.toLowerCase()
+  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
+}
+
+export function resolvePlainFolderMemberRelativePath(
+  anchorPath: string,
+  member: ResolvedWorktreeMember,
+  usedPaths: Set<string>
+): string {
+  const rel = path.relative(path.resolve(anchorPath), path.resolve(member.sourcePath))
+  const isNestedInsideAnchor = Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel)
+  let baseRel = isNestedInsideAnchor
+    ? rel.split(path.sep).filter(Boolean).join('/')
+    : member.segment
+  if (!baseRel || baseRel === '.' || baseRel === '..') {
+    baseRel = member.segment
+  }
+  let candidate = baseRel
+  let suffix = 2
+  while ([...usedPaths].some((existing) => pathsOverlap(existing, candidate))) {
+    candidate = `${baseRel}-${suffix}`
+    suffix += 1
+  }
+  usedPaths.add(candidate)
+  return candidate
+}
 
 type MaterializedRollbackItem =
   | { kind: 'git'; sourcePath: string; checkoutPath: string; createdBranch?: string }

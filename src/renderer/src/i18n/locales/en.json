@@ -2774,6 +2774,7 @@
         "localOnlyRemote": "Local Git repository (no remote)",
         "defaultRemoteLabel": "Remote",
         "defaultRemoteAria": "Default git remote",
+        "defaultRemotePlaceholder": "origin",
         "defaultBaseBranchLabel": "Base branch",
         "defaultBaseBranchAria": "Default base branch",
         "defaultBasePlaceholder": "Default",

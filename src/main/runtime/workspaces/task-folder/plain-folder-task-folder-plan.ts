@@ -10,10 +10,7 @@ import {
   computeWorkspaceRoot,
   getWorktreePathSettings
 } from '../../../ipc/worktrees/paths/worktree-logic'
-import {
-  resolveProjectPrimaryMembersForWorktree,
-  type ResolvedWorktreeMember
-} from './project-worktree-companion-members'
+import { resolveProjectPrimaryMembersForWorktree } from './project-worktree-companion-members'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
 import { cleanupCompanionMembersForWorktree } from './project-worktree-companion-cleanup'
 
@@ -73,42 +70,6 @@ export async function resolvePlainFolderTaskRootPath(args: {
     suffix += 1
   }
   return { taskRootPath: candidate, branchName }
-}
-
-function pathsOverlap(left: string, right: string): boolean {
-  const a = left.toLowerCase()
-  const b = right.toLowerCase()
-  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
-}
-
-export function resolvePlainFolderMemberRelativePath(
-  anchorPath: string,
-  member: ResolvedWorktreeMember,
-  usedPaths: Set<string>
-): string {
-  const normalizedAnchor = path.resolve(anchorPath)
-  const normalizedMember = path.resolve(member.sourcePath)
-  const rel = path.relative(normalizedAnchor, normalizedMember)
-  const isInsideAnchor =
-    Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel) && rel !== '.'
-  const preferred = isInsideAnchor ? rel.replaceAll('\\', '/') : member.segment
-  const hasOverlap = (candidate: string): boolean => {
-    for (const existing of usedPaths) {
-      if (pathsOverlap(candidate, existing)) {
-        return true
-      }
-    }
-    return false
-  }
-  const base = hasOverlap(preferred) ? member.segment : preferred
-  let candidate = base
-  let suffix = 2
-  while (hasOverlap(candidate)) {
-    candidate = `${base}-${suffix}`
-    suffix += 1
-  }
-  usedPaths.add(candidate.toLowerCase())
-  return candidate
 }
 
 /** Materializes a plain-folder multi-repo TaskFolder when the folder repo belongs to a local multi-repo Project; returns null otherwise. */

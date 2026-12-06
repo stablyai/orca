@@ -75,13 +75,29 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
           }
         })
       }
-      const { resolveAuthorizedPath } = await import('../filesystem/access/filesystem-auth')
-      const authorizedRoot = await resolveAuthorizedPath(args.workspaceRoot, store)
+      const fsPromises = await import('node:fs/promises')
+      const pathMod = await import('node:path')
+      const { getAllowedRoots } = await import('../filesystem/access/filesystem-allowed-roots')
+      const allowedRoots = await getAllowedRoots(store)
+      const canonicalRoots = await Promise.all(
+        allowedRoots.map((root) => fsPromises.realpath(root).catch(() => pathMod.resolve(root)))
+      )
+      const authorizeAsync = async (candidate: string): Promise<string> => {
+        const real = await fsPromises.realpath(candidate).catch(() => pathMod.resolve(candidate))
+        const allowed = canonicalRoots.some(
+          (root) => real === root || real.startsWith(`${root}${pathMod.sep}`)
+        )
+        if (!allowed) {
+          throw new Error('Access denied: path is outside authorized workspace roots')
+        }
+        return real
+      }
+      const authorizedRoot = await authorizeAsync(args.workspaceRoot)
       const authorizedMembers = args.explicitMembers
         ? await Promise.all(
             args.explicitMembers.map(async (member) => ({
               ...member,
-              checkoutPath: await resolveAuthorizedPath(member.checkoutPath, store)
+              checkoutPath: await authorizeAsync(member.checkoutPath)
             }))
           )
         : undefined

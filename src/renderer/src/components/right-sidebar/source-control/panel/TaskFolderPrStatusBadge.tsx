@@ -88,7 +88,9 @@ export function TaskFolderPrStatusBadge({
   )
 
   const targetsRef = useRef(targets)
-  targetsRef.current = targets
+  useEffect(() => {
+    targetsRef.current = targets
+  }, [targets])
 
   const targetKey = useMemo(
     () => targets.map((entry) => `${entry.sourcePath}::${entry.branch}`).join('|'),

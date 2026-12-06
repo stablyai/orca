@@ -1,4 +1,5 @@
 import {
+  folderWorkspaceKey,
   type WorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
@@ -102,7 +103,9 @@ export function migrateWorktreeIdentity(
   if (oldWorktreeId === newWorktreeId) {
     return false
   }
-  const oldWorkspaceKey = worktreeWorkspaceKey(oldWorktreeId)
+  const oldWorkspaceKey: WorkspaceKey = oldWorktreeId.startsWith('folder:')
+    ? folderWorkspaceKey(oldWorktreeId.slice('folder:'.length))
+    : worktreeWorkspaceKey(oldWorktreeId)
   const newWorkspaceKey = worktreeWorkspaceKey(newWorktreeId)
   const moveKey = <T>(
     record: Record<string, T>,
