@@ -51,6 +51,20 @@ export function unmarkableLines(nodes: readonly Nodes[]): Set<number> {
   return lines
 }
 
+/** Code taken out of its span keeps showing its backslashes: one before punctuation would
+ *  escape it, so it gets a backslash of its own. Not before a pipe, which in a table cell is the
+ *  cell's own escape inside the span too. */
+export const keepBackslashes = (code: string): string =>
+  code.replace(/\\(?=[!-/:-@[-`{}~])/g, '\\\\')
+
+/** How many tables, rows and cells there are: a cut `\|` can break a row. */
+export const tableParts = (nodes: readonly Nodes[]): number =>
+  nodes.filter(({ type }) => type.startsWith('table')).length
+
+/** The numbers, from 0, of the lines headings start on. */
+export const headingStarts = (nodes: readonly Nodes[]): number[] =>
+  nodes.flatMap(({ type, position }) => (type === 'heading' ? [position!.start.line - 1] : []))
+
 export const RULES: readonly Nodes['type'][] = ['thematicBreak']
 // A definition, which a new item's lazy text can take in, too, and a table's rows, which a marker
 // on some of them can cut off or a line under the table can join.

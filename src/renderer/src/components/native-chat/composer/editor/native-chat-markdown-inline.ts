@@ -1,7 +1,13 @@
 import type { Nodes } from 'mdast'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { edit, type MarkdownFormatEdit } from './native-chat-markdown-line-prefix'
-import { linesOf, literalLines, literalValues } from './native-chat-markdown-literal-lines'
+import {
+  keepBackslashes,
+  linesOf,
+  literalLines,
+  literalValues,
+  tableParts
+} from './native-chat-markdown-literal-lines'
 import {
   caretPlace,
   cellText,
@@ -147,14 +153,16 @@ function inlineCode(
   )?.position
   if (around && start < end) {
     const from = around.start.offset!
-    return edit(from, around.end.offset!, selected, from, from + selected.length)
+    const plain = keepBackslashes(selected)
+    return edit(from, around.end.offset!, plain, from, from + plain.length)
   }
   if (!selected.includes('`')) {
     return toggleWrap(text, start, end, 'inlineCode', nodes, placeholder)
   }
   const span = /^(`+)( ?)((?:(?!\1)[\s\S])*?)\2\1$/.exec(selected)
   if (span && parsed(nodes, 'inlineCode', [start, start], [end, end])) {
-    return edit(start, end, span[3], start, start + span[3].length)
+    const plain = keepBackslashes(span[3])
+    return edit(start, end, plain, start, start + plain.length)
   }
   const longest = Math.max(...selected.match(/`+/g)!.map((run) => run.length))
   const pad = selected.startsWith('`') || selected.endsWith('`') ? ' ' : ''
@@ -295,16 +303,13 @@ export function wrapEdit(
       return pair
     }
     const open = pair.insert.slice(0, pair.selectionStart - pair.from)
-    const close = pair.insert.slice(open.length)
     // Left empty, the pair must not take the text in: `~~~~` at a line's start opens a fence, and
     // `**` above `---` makes the rule an underline. A `****` rule goes once its text is typed.
     const after = markdownNodes(applied(text, [pair]))
-    const rules = (list: readonly Nodes[]) => list.filter(({ type }) => type === 'thematicBreak')
-    const kept =
-      literalValues(after) === literalValues(nodes) && rules(after).length >= rules(nodes).length
-    return kept && pairTakesHold(text, pair.from, [open, close], STYLE_NODES[command])
-      ? pair
-      : unchanged
+    const rules = (list: readonly Nodes[]) => list.filter((n) => n.type === 'thematicBreak').length
+    const kept = literalValues(after) === literalValues(nodes) && rules(after) >= rules(nodes)
+    const pairs = [open, pair.insert.slice(open.length)] as const
+    return kept && pairTakesHold(text, pair.from, pairs, STYLE_NODES[command]) ? pair : unchanged
   }
   const unwrapped = command === 'inlineCode' ? null : unwrapStyled(text, start, end, command, nodes)
   if (unwrapped) {
@@ -314,9 +319,7 @@ export function wrapEdit(
   const toggles = styledRanges(text, start, end, command, nodes).map((range) =>
     wrapOne(text, range, command, nodes)
   )
-  const adds = (toggle: MarkdownFormatEdit): boolean =>
-    toggle.insert.length > toggle.to - toggle.from
-  const wraps = toggles.filter(adds)
+  const wraps = toggles.filter((toggle) => toggle.insert.length > toggle.to - toggle.from)
   // A selection styled throughout loses the style; otherwise the rest of it gains it.
   const changes = wraps.length === 0 ? toggles : takingHold(text, wraps, command)
   if (changes.length === 0) {
@@ -325,7 +328,10 @@ export function wrapEdit(
   const next = applied(text, changes)
   // A style never changes what is shown; a code span does, by showing its markers, but taking one
   // off must not: `---` out of its span is a rule.
-  if ((command !== 'inlineCode' || wraps.length === 0) && shownText(next) !== shownText(text)) {
+  // Nor may it cut a table cell's `\|` and break the row.
+  const shown = command !== 'inlineCode' || wraps.length === 0
+  const broken = tableParts(markdownNodes(next)) !== tableParts(nodes)
+  if (broken || (shown && shownText(next) !== shownText(text))) {
     return unchanged
   }
   if (toggles.length === 1) {

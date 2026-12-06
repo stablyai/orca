@@ -12,7 +12,13 @@ import {
   transformLines,
   type MarkdownFormatEdit
 } from './native-chat-markdown-line-prefix'
-import { literalValues, MARKS, RULES, unmarkableLines } from './native-chat-markdown-literal-lines'
+import {
+  headingStarts,
+  literalValues,
+  MARKS,
+  RULES,
+  unmarkableLines
+} from './native-chat-markdown-literal-lines'
 
 export type { MarkdownFormatEdit }
 
@@ -54,9 +60,9 @@ const TABLE_OPERATIONS: Record<TableCommand, TableOperation> = {
   tableDelete: 'deleteTable'
 }
 
-// The quote and list markers a heading's hashes go after, and the indent they allow.
-const HEADING_LEAD =
-  /^(?:[ \t]*(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?))*[ \t]{0,3}/
+// The quote and list markers a heading's hashes go after, and the indent after them, all of it: a
+// line under a nested item's text is indented to that text. Code lines never get here.
+const HEADING_LEAD = /^(?:[ \t]*(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?))*[ \t]*/
 const HEADING_MARKER = /^#{1,6}(?:[ \t]+|$)/
 const HEADING_CLOSER = /(?:^|[ \t]+)#+[ \t]*$/
 const TABLE_LABEL = 'Column'
@@ -86,9 +92,7 @@ function headingLines(text: string, start: number, end: number) {
   const first = text.slice(0, block.start).split('\n').length - 1
   const nodes = markdownNodes(text)
   const skip = unmarkableLines(nodes)
-  const headings = new Set(
-    nodes.flatMap(({ type, position }) => (type === 'heading' ? [position!.start.line - 1] : []))
-  )
+  const headings = new Set(headingStarts(nodes))
   // A blank line within a selection stays blank.
   const usable = new Set(
     block.lines.flatMap((line, index) =>
@@ -96,12 +100,12 @@ function headingLines(text: string, start: number, end: number) {
     )
   )
   const parts = (index: number) => headingParts(block.lines[index], headings.has(first + index))
-  return { lines: block.lines, usable, parts }
+  return { lines: block.lines, usable, parts, first, headings }
 }
 
 /** Sets the heading level of each selected line; level 0 is a paragraph. Repeating a level removes it. */
 function headingEdit(text: string, start: number, end: number, level: number): MarkdownFormatEdit {
-  const { lines, usable, parts } = headingLines(text, start, end)
+  const { lines, usable, parts, first, headings } = headingLines(text, start, end)
   const unchanged = edit(start, start, '', start, end)
   if (usable.size === 0) {
     return unchanged
@@ -121,7 +125,11 @@ function headingEdit(text: string, start: number, end: number, level: number): M
   const result = text.slice(0, change.from) + change.insert + text.slice(change.to)
   const literal =
     literalValues(markdownNodes(result), RULES) !== literalValues(markdownNodes(text), RULES)
-  if (literal || shownText(result) !== shownText(text)) {
+  // Only the selected lines change: `# a` over an empty `-` would turn into a's underline.
+  const wanted = [...headings].filter((line) => !usable.has(line - first))
+  wanted.push(...(remove ? [] : [...usable].map((index) => first + index)))
+  const headed = `${wanted.sort()}` === `${headingStarts(markdownNodes(result)).sort()}`
+  if (literal || !headed || shownText(result) !== shownText(text)) {
     return unchanged
   }
   const index = text.slice(change.from, start).split('\n').length - 1

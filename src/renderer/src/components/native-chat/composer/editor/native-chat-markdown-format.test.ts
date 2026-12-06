@@ -385,6 +385,31 @@ describe('markdown formatting round trips', () => {
     )
   })
 
+  it('keeps a heading in the nested item its line is indented to', () => {
+    const at = (marked: string, command: MarkdownFormatCommand) => {
+      const caret = marked.indexOf('^')
+      const text = marked.replace('^', '')
+      return applyEdit(text, markdownFormatEdit(text, caret, caret, command))
+    }
+    expect(at('- a\n  - b\n    c^', 'heading1')).toBe('- a\n  - b\n    # c')
+    expect(at('10. a\n    c^', 'heading1')).toBe('10. a\n    # c')
+    expect(at('- a\n  - b\n    # c^', 'heading1')).toBe('- a\n  - b\n    c')
+    expect(headingLevelAt('10. x\n    # b', 12, 12)).toBe(1)
+    // Without its hashes, the heading over an empty item would be underlined by its marker.
+    expect(at('# a^\n- ', 'paragraph')).toBe('# a\n- ')
+    expect(at('# a^\n-', 'heading1')).toBe('# a\n-')
+  })
+
+  it('takes code out of its span with its backslashes showing, and keeps table cells whole', () => {
+    const text = 'use `\\d+\\.d+` here'
+    expect(applyEdit(text, markdownFormatEdit(text, 5, 12, 'inlineCode'))).toBe(
+      'use \\d+\\\\.d+ here'
+    )
+    const table = '| a | b |\n|---|---|\n| \\| | x |'
+    const cut = table.indexOf('\\|') + 1
+    expect(applyEdit(table, markdownFormatEdit(table, cut - 1, cut, 'inlineCode'))).toBe(table)
+  })
+
   it('quotes or lists a table whole or not at all', () => {
     const table = '| a | b |\n|---|---|\n  b'
     // Quoted without it, the pipeless row under the table would fall out of it.
