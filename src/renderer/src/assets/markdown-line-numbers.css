@@ -1,0 +1,71 @@
+/* Line numbers shared by Markdown preview and the rich editor (Settings > Markdown). */
+
+/* Code blocks: one string drawn by CSS, so the numbers never reach copy, search or selection. */
+.code-block-line-numbers {
+  color: var(--muted-foreground);
+  font-family: var(--markdown-code-font-family, var(--font-mono, monospace));
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  /* Why: as a selectable flex item it adds a leading newline to selections that start at the block. */
+  user-select: none;
+}
+
+.code-block-line-numbers::before {
+  content: attr(data-line-numbers);
+  white-space: pre;
+}
+
+/* Source-line gutter: numbered blocks draw their first source line left of the text column. */
+.has-markdown-source-line-numbers [data-line-number]::before,
+.has-markdown-source-line-numbers
+  .markdown-body
+  table
+  > thead
+  > tr:first-child
+  > th:first-child::before {
+  /* Why: fixed resolves against the surface's transformed box and skips the relative wrappers of
+     notes, lists and code blocks, so nested blocks share one column; top stays on line one. */
+  position: fixed;
+  left: calc(var(--md-line-number-content-start, 0px) - 4em);
+  width: 3.2em;
+  /* Scaled from the block's own font so every number is 0.8em of body text, centered on line one. */
+  font-size: calc(0.8em / var(--md-line-number-scale, 1));
+  line-height: calc(var(--md-line-number-line-height, 1.7) * var(--md-line-number-scale, 1) / 0.8);
+  font-family: var(--markdown-code-font-family, var(--font-mono, monospace));
+  font-style: normal;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: right;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+.has-markdown-source-line-numbers [data-line-number]::before {
+  content: attr(data-line-number);
+}
+
+.has-markdown-source-line-numbers :is(h1, h2, h3, h4, h5, h6) {
+  --md-line-number-line-height: 1.3;
+}
+
+.has-markdown-source-line-numbers h1 {
+  --md-line-number-scale: 1.85;
+}
+
+.has-markdown-source-line-numbers h2 {
+  --md-line-number-scale: 1.4;
+}
+
+.has-markdown-source-line-numbers h3 {
+  --md-line-number-scale: 1.15;
+}
+
+.has-markdown-source-line-numbers h5 {
+  --md-line-number-scale: 0.92;
+}
+
+.has-markdown-source-line-numbers pre {
+  --md-line-number-line-height: 1.55;
+}

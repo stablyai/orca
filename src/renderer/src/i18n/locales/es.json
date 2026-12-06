@@ -1432,7 +1432,10 @@
           "indentation": "sangría",
           "long_lines": "líneas largas",
           "about": "acerca de",
-          "aboutTitle": "Acerca de"
+          "aboutTitle": "Acerca de",
+          "lineNumbers": "números de línea",
+          "gutter": "margen",
+          "codeBlock": "bloque de código"
         }
       },
       "cli": {
@@ -1504,7 +1507,15 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "markdownSourceLineNumbers": {
+        "title": "Números de línea del origen",
+        "description": "Muestra la línea del archivo de origen de cada bloque en la vista previa de Markdown y en el editor enriquecido."
+      },
+      "markdownCodeBlockLineNumbers": {
+        "title": "Números de línea en bloques de código",
+        "description": "Numera las líneas de los bloques de código en la vista previa de Markdown y en el editor enriquecido."
+      }
     },
     "openInApp": {
       "preset": {

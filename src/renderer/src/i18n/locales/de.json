@@ -1571,7 +1571,10 @@
           "indentation": "Einrückung",
           "long_lines": "lange Zeilen",
           "about": "über",
-          "aboutTitle": "Info"
+          "aboutTitle": "Info",
+          "lineNumbers": "Zeilennummern",
+          "gutter": "Randspalte",
+          "codeBlock": "Codeblock"
         }
       },
       "cli": {
@@ -1643,7 +1646,15 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "markdownSourceLineNumbers": {
+        "title": "Zeilennummern der Quelle",
+        "description": "Zeigt in der Markdown-Vorschau und im Rich-Editor die Quellzeile jedes Blocks an."
+      },
+      "markdownCodeBlockLineNumbers": {
+        "title": "Zeilennummern in Codeblöcken",
+        "description": "Nummeriert in der Markdown-Vorschau und im Rich-Editor die Zeilen von Codeblöcken."
+      }
     },
     "openInApp": {
       "preset": {

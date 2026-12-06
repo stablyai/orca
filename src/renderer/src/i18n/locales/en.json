@@ -1678,7 +1678,10 @@
           "indentation": "indentation",
           "long_lines": "long lines",
           "about": "about",
-          "aboutTitle": "About"
+          "aboutTitle": "About",
+          "lineNumbers": "line numbers",
+          "gutter": "gutter",
+          "codeBlock": "code block"
         }
       },
       "cli": {
@@ -1754,6 +1757,14 @@
         "keywordRunOn": "run on",
         "keywordSsh": "ssh",
         "keywordServer": "server"
+      },
+      "markdownSourceLineNumbers": {
+        "title": "Source line numbers",
+        "description": "Show the source file line of each block in Markdown preview and the rich editor."
+      },
+      "markdownCodeBlockLineNumbers": {
+        "title": "Code block line numbers",
+        "description": "Number the lines of code blocks in Markdown preview and the rich editor."
       }
     },
     "openInApp": {

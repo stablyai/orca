@@ -2,9 +2,11 @@ import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment
 import type React from 'react'
 import 'katex/dist/katex.min.css'
 import '@/assets/rich-markdown-editor.css'
+import '@/assets/markdown-line-numbers.css'
 import { EditorContent } from '@tiptap/react'
 import type { Editor } from '@tiptap/react'
 import { HorizontalCollapse } from '@/components/ui/collapse'
+import { cn } from '@/lib/class-names'
 import { RichMarkdownToolbar } from '../commands/RichMarkdownToolbar'
 import { RichMarkdownSearchBar } from '../search/RichMarkdownSearchBar'
 import { RichMarkdownSlashMenu } from '../commands/RichMarkdownSlashMenu'
@@ -53,6 +55,7 @@ type RichMarkdownEditorSurfaceProps = {
   scrollContainerCallbackRef: (node: HTMLDivElement | null) => void
   headerSlot?: React.ReactNode
   reviewRailExpanded: boolean
+  showSourceLineNumbers: boolean
   reviewRailVisible: boolean
   notePositions: RichMarkdownReviewNotePosition[]
   activeReviewCommentId: string | null
@@ -146,6 +149,7 @@ export function RichMarkdownEditorSurface({
   scrollContainerCallbackRef,
   headerSlot,
   reviewRailExpanded,
+  showSourceLineNumbers,
   reviewRailVisible,
   notePositions,
   activeReviewCommentId,
@@ -214,9 +218,11 @@ export function RichMarkdownEditorSurface({
       <div
         ref={rootRef}
         onBlur={onFocusLeave}
-        className={`rich-markdown-editor-shell ${
-          reviewRailExpanded ? 'has-rich-markdown-review-notes' : ''
-        }`.trim()}
+        className={cn(
+          'rich-markdown-editor-shell',
+          reviewRailExpanded && 'has-rich-markdown-review-notes',
+          showSourceLineNumbers && 'has-markdown-source-line-numbers'
+        )}
         style={{ '--editor-font-zoom-level': editorFontZoomLevel } as React.CSSProperties}
       >
         <RichMarkdownToolbar
