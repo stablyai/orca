@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNativeChatViewRef } from '../../pane/ownership/native-chat-view-memory'
-import { keptMatchIndex, keptMatchOf, type KeptMatch } from './native-chat-find-kept-match'
+import {
+  anchorOf,
+  keptMatchIndex,
+  keptMatchOf,
+  survivingMatchIndex,
+  type KeptMatch,
+  type MatchAnchor
+} from './native-chat-find-kept-match'
 import {
   createDomTextSearchHighlights,
   findDomTextSearchRanges,
@@ -8,7 +15,11 @@ import {
   type DomTextSearchScope
 } from '@/lib/text-search/dom-text-search-highlights'
 import { nativeChatFindGeometry } from './native-chat-find-visibility'
-import { NATIVE_CHAT_FIND_FOLD_ATTRIBUTE } from './native-chat-find-query'
+import {
+  NATIVE_CHAT_BOT_FIND_UNFOLDED_ATTRIBUTE,
+  NATIVE_CHAT_FIND_FOLD_ATTRIBUTE,
+  nativeChatFindQuery
+} from './native-chat-find-query'
 
 // Must match the ::highlight() selectors in native-chat-find.css.
 const chatFindHighlights = createDomTextSearchHighlights({
@@ -61,11 +72,6 @@ function visibleTextScope(reuse: Range[]): DomTextSearchScope {
   }
 }
 
-type MatchAnchor = { node: Node; offset: number }
-function anchorOf(range: Range | undefined): MatchAnchor | null {
-  return range ? { node: range.startContainer, offset: range.startOffset } : null
-}
-
 function firstVisibleMatch(
   matches: readonly Range[],
   scroller: Element | null,
@@ -95,21 +101,6 @@ function firstVisibleMatch(
   return { index: below === -1 ? matches.length - 1 : below, inView: false }
 }
 
-function survivingMatchIndex(matches: readonly Range[], anchor: MatchAnchor): number {
-  const exact = matches.findIndex(
-    (match) => match.startContainer === anchor.node && match.startOffset === anchor.offset
-  )
-  if (exact !== -1) {
-    return exact
-  }
-  const point = document.createRange()
-  point.setStart(anchor.node, Math.min(anchor.offset, anchor.node.textContent?.length ?? 0))
-  const after = matches.findIndex(
-    (match) => match.compareBoundaryPoints(Range.START_TO_START, point) >= 0
-  )
-  return after === -1 ? matches.length - 1 : after
-}
-
 export type NativeChatFindMatches = {
   matchCount: number
   /** -1 when there is no match. */
@@ -122,7 +113,7 @@ export type NativeChatFindMatches = {
 export function useNativeChatFindMatches({
   rootRef,
   barRef,
-  query,
+  query: inputQuery,
   isVisible,
   revealMatch,
   restoredQuery = null,
@@ -138,13 +129,16 @@ export function useNativeChatFindMatches({
   /** After each search, with its matches: a caller picks its own match among them. */
   onSearched?: (matches: readonly Range[], allMatches: readonly Range[]) => void
 }): NativeChatFindMatches {
+  const query = nativeChatFindQuery(inputQuery)
   const [instance] = useState<DomTextSearchInstance>(() => ({}))
   const [matchCount, setMatchCount] = useState(0)
   const [activeIndex, setActiveIndex] = useState(-1)
   const matchesRef = useRef<readonly Range[]>([])
   const activeIndexRef = useRef(-1)
   const anchorRef = useRef<MatchAnchor | null>(null)
-  const searchedQueryRef = useRef<string | null>(restoredQuery)
+  const searchedQueryRef = useRef(
+    restoredQuery === null ? null : nativeChatFindQuery(restoredQuery)
+  )
   // Text nodes holding a match: React rewrites a growing node whole, which collapses its ranges.
   const matchNodesRef = useRef<ReadonlySet<Node>>(new Set())
   // Kept with the chat tab, so a chat switched back to resumes Next/Previous from the match it left on.
@@ -279,7 +273,13 @@ export function useNativeChatFindMatches({
       characterData: true,
       attributes: true,
       // Disclosures; row positioning writes `style` on every scroll and is not a content change.
-      attributeFilter: ['hidden', 'open', 'data-state', NATIVE_CHAT_FIND_FOLD_ATTRIBUTE]
+      attributeFilter: [
+        'hidden',
+        'open',
+        'data-state',
+        NATIVE_CHAT_FIND_FOLD_ATTRIBUTE,
+        NATIVE_CHAT_BOT_FIND_UNFOLDED_ATTRIBUTE
+      ]
     })
     return () => {
       observer.disconnect()

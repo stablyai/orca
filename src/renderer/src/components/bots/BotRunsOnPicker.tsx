@@ -1,6 +1,7 @@
 // Where a new bot runs: Computer and Agent side by side, in New bot and Import from another app.
 import React, { useEffect, useId, useRef } from 'react'
 import { Label } from '@/components/ui/label'
+import { botCreateDefaultUnavailableHint } from './bot-create-default-host'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
@@ -14,10 +15,10 @@ import {
 } from './BotAgentLaunchPicker'
 import {
   botCreateHostBlockedHint,
-  useServerUpdatable,
   type BotCreateHostBlock,
   type BotCreateHostChoice
 } from './bot-create-hosts'
+import { useServerUpdatable } from './bot-create-server-accounts'
 import { BotComputerPicker } from './BotComputerPicker'
 import type { BotPermissionIntent } from './use-bot-agent-setup'
 import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
@@ -82,6 +83,9 @@ export function BotRunsOnPicker({
   const computerHint =
     computerError ??
     botCreateHostBlockedHint(host, canUpdate, t) ??
+    (hostChoice.defaultUnavailable
+      ? botCreateDefaultUnavailableHint(hostChoice.defaultUnavailable, t)
+      : null) ??
     (otherAccount
       ? t('bots.new.computerAccountHint', 'Where the bot runs, signed in to Orca as {{account}}.', {
           account: otherAccount
@@ -112,7 +116,7 @@ export function BotRunsOnPicker({
   const controls = (
     <>
       <div className="min-w-0 space-y-1">
-        <Label variant="settings">{t('bots.new.computer', 'Computer')}</Label>
+        <Label variant="settings">{t('bots.new.computer', 'Host')}</Label>
         <div ref={computerRef}>
           <BotComputerPicker
             hostChoice={hostChoice}

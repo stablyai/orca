@@ -1,8 +1,9 @@
-import { localAiVaultScanRoots } from '../discovery/ai-vault-scan-roots'
+import { localSessionSearchScanRoots } from '../discovery/ai-vault-scan-roots'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { totalmem } from 'node:os'
+import { dirname } from 'node:path'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
@@ -37,7 +38,7 @@ import {
   type LocalAiVaultScanProgressHandle
 } from '../scan-lifecycle/ai-vault-local-scan-progress'
 
-const AI_VAULT_SERVICE_HEAP_MB = 384
+const AI_VAULT_SERVICE_HEAP_MB = 256
 const AI_VAULT_SERVICE_HEAP_AFTER_OOM_MB = 1024
 
 // A history that exhausted the default heap would exhaust it again on every Refresh.
@@ -63,11 +64,15 @@ export function spawnAiVaultServiceProcess(
     throw new Error(`AI Vault service entry not found: ${entryPath}`)
   }
   const child = fork(entryPath, [], {
+    cwd: dirname(process.execPath),
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     execArgv:
       'bun' in process.versions
         ? []
-        : [`--max-old-space-size=${aiVaultServiceHeapMb(options.afterOutOfMemory)}`],
+        : [
+            '--max-semi-space-size=4',
+            `--max-old-space-size=${aiVaultServiceHeapMb(options.afterOutOfMemory)}`
+          ],
     env: buildAiVaultServiceEnv(),
     ...(process.platform === 'win32' ? { windowsHide: true } : {})
   })
@@ -87,7 +92,7 @@ export function setAiVaultServiceIdleTimeoutMs(timeoutMs: number): void {
 function getSharedClient(): AiVaultScannerServiceClient {
   sharedClient ??= new AiVaultScannerServiceClient({
     processFactory: spawnAiVaultServiceProcess,
-    resolveSessionSearchRoots: localAiVaultScanRoots,
+    resolveSessionSearchRoots: localSessionSearchScanRoots,
     init: () => ({
       sessionParseCache: getSessionParseCachePersistenceOptions(),
       sessionSearch: sessionSearchServiceInit()

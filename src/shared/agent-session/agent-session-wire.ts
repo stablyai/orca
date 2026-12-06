@@ -37,7 +37,12 @@ import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
 
-export type AgentSessionTurnActivity = { turnId: string; text: string }
+import type {
+  AgentSessionTurnActivity,
+  AgentSessionTurnRetryActivity,
+  AgentSessionTurnRetryKind
+} from './agent-session-turn-activity-wire'
+export type { AgentSessionTurnActivity, AgentSessionTurnRetryActivity, AgentSessionTurnRetryKind }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */
 export type AgentSessionPromptSuggestion = {
@@ -183,8 +188,6 @@ export type AgentSessionSubscribeEvent =
       promptSuggestion?: AgentSessionPromptSuggestion | null
       /** Additive ephemeral mid-turn context reading; null clears, absent keeps. */
       contextUsage?: AgentSessionContextUsage | null
-      /** Alone on its frame: the provider confirmed it holds this client message id. Local only. */
-      providerReceived?: string
       /** Rides every batch that carries rows, removals or submissions, so absent there means an
        *  older host; absent on one that carries none, which changes no turn. */
       latestTurn?: AgentSessionLatestTurn | null

@@ -222,7 +222,31 @@ class SyncDatabase {
         // Ignore when database is not in WAL mode or cannot checkpoint.
       }
     }
+    if ('bun' in process.versions) {
+      // Under Bun's node:sqlite, un-finalized StatementSync wrappers keep sqlite3_close() deferred
+      // until GC, causing macOS SQLITE_IOERR_VNODE (6922) if the file is immediately linked/removed.
+      runBunSyncGc()
+    }
     this.db.close()
+  }
+}
+
+type BunGcHost = {
+  gc: (sync?: boolean) => void
+}
+
+function hasBunGcHost(value: unknown): value is { Bun: BunGcHost } {
+  if (typeof value !== 'object' || value === null || !('Bun' in value)) {
+    return false
+  }
+  const bun: unknown = value.Bun
+  return typeof bun === 'object' && bun !== null && 'gc' in bun && typeof bun.gc === 'function'
+}
+
+function runBunSyncGc(): void {
+  const root: unknown = globalThis
+  if (hasBunGcHost(root)) {
+    root.Bun.gc(true)
   }
 }
 

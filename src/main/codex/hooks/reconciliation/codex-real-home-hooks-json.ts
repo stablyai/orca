@@ -4,7 +4,6 @@ import {
   readObservedFileSync as readFileSync
 } from '../../../filesystem/file-content-observation'
 import { join } from 'node:path'
-import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { resolveHooksJsonWritePath } from '../../../agent-hooks/installation/configuration/hook-config-write-path'
@@ -44,21 +43,15 @@ export class HooksJsonChangedError extends Error {
   }
 }
 
-export function readRealHomeHooksFileProblem(): Pick<
-  AgentHookInstallStatus,
-  'detail' | 'failureKind'
-> | null {
+export function readRealHomeHooksFileProblem(): string | null {
   const hooksJsonPath = getRealHomeHooksJsonPath()
-  const { raw, config, failureKind } = readHooksJsonWithRaw(hooksJsonPath)
-  if (raw === null && !failureKind) {
+  const { raw, config } = readHooksJsonWithRaw(hooksJsonPath)
+  if (raw === null) {
     return null
   }
   return isAddableHooksFile(config)
     ? null
-    : {
-        detail: `Orca cannot add its hook to ${hooksJsonPath}, so Orca shows no status for ~/.codex`,
-        failureKind
-      }
+    : `Orca cannot add its hook to ${hooksJsonPath}, so Orca shows no status for ~/.codex`
 }
 
 // Reject shapes Codex skips so adding Orca hooks cannot clobber unsupported user data.

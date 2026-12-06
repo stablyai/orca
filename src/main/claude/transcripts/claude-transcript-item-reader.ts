@@ -22,6 +22,7 @@ import {
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
 import { claudeTranscriptRowFrame } from './claude-local-command-reply'
 import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
+import { isAgentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 import { isWholeOfCutOutput } from '../../native-chat/agent-session-journal/journal-tool-output-cap'
 
 /** Prompt UUID candidates for a transcript row; non-user rows never match native user prompts. */
@@ -243,6 +244,11 @@ export function claudeRestoredItemBody(
   }
   if (body.kind === 'message' && body.role === 'reasoning' && existing.kind === 'message') {
     return { ...existing, ...body }
+  }
+  // The live boundary can carry sizes the saved transcript omits.
+  if (isAgentSessionCompactionRow(existing) && existing.compaction) {
+    const saved = isAgentSessionCompactionRow(body) ? body.compaction : undefined
+    return { ...existing, compaction: { ...saved, ...existing.compaction } }
   }
   return body
 }

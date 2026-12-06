@@ -1,13 +1,18 @@
 import { lstat } from 'node:fs/promises'
 import { gitEnvWithoutYesNoPrompt } from '../../command-runner/git-environment/git-no-prompt-env'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
+import {
+  assertWorktreeUnlockedForRemoval,
+  differentCheckoutAtPathError
+} from '../../../../shared/worktree/removal/removal'
 import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
+import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
 import { removeUnregisteredHostCheckout } from '../../../filesystem/host-tree-removal'
 import { withSpan } from '../../../observability/tracer'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
+import { withGitCatFileBatchPoolSuspended } from '../../source-control/diffs/git-cat-file-batch-pool'
 import { deleteBranchAfterWorktreeRemoval } from './worktree-branch-removal'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 
@@ -25,10 +30,18 @@ import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
 import { removeWindowsCheckout, usesNativeWindowsRemoval } from './windows-worktree-removal'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
+import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
+import {
+  combineRemovalSignals,
+  isGitFileWorktreePath,
+  removeMarkerlessWorktreeDirectly,
+  removePrunableWorktreeRegistration,
+  tryRecoverMissingGitLinkRemovalError
+} from './prunable-worktree-registration-removal'
 
-export { removeMissingWorktreeRegistration }
+export { removeMissingWorktreeRegistration, removePrunableWorktreeRegistration }
 
 const branchCleanupQueueByRepo = new Map<string, Promise<void>>()
 
@@ -52,10 +65,12 @@ export async function removeWorktree(
   })
   let result: RemoveWorktreeResult
   try {
-    // Wait out ref packing before deleting branches; concurrent pruning can finish safely.
-    result = await withRepoRefMaintenancePaused('worktree-remove', () =>
-      runWithGitReadCacheInvalidation(() =>
-        performRemoveWorktree(repoPath, worktreePath, force, options)
+    // Wait out ref packing before deleting branches; suspend batch workers so Windows hits no handle locks.
+    result = await withGitCatFileBatchPoolSuspended(() =>
+      withRepoRefMaintenancePaused('worktree-remove', () =>
+        runWithGitReadCacheInvalidation(() =>
+          performRemoveWorktree(repoPath, worktreePath, force, options)
+        )
       )
     )
   } finally {
@@ -65,7 +80,12 @@ export async function removeWorktree(
     bumpWorktreeScanGeneration(repoPath)
   }
   // The caller can purge path-keyed state on success, so check after branch cleanup.
-  if (usesNativeWindowsRemoval(worktreePath, options)) {
+  // Markerless admissions preserve non-empty folders, but still refuse if a live checkout appeared meanwhile.
+  if (options.forbidAnyMarker) {
+    if ((await readCheckoutMarkerState(worktreePath, options)).kind !== 'absent') {
+      throw differentCheckoutAtPathError(worktreePath)
+    }
+  } else if (usesNativeWindowsRemoval(worktreePath, options)) {
     await assertWindowsCheckoutMissing(worktreePath)
   }
   return result
@@ -105,9 +125,24 @@ async function performRemoveWorktree(
     args.push('--force')
   }
   args.push(worktreePath)
+  const listedPath =
+    removedWorktree && 'path' in removedWorktree && typeof removedWorktree.path === 'string'
+      ? removedWorktree.path
+      : undefined
+  const targetPath = listedPath ?? worktreePath
+  const combinedSignal = combineRemovalSignals(options.signal, options.checkoutDeleteSignal)
+  const cleanupOptions = combinedSignal
+    ? { ...options, signal: combinedSignal, force }
+    : { ...options, force }
+
   await runUnderWorktreeDeleteLimit(async () => {
     // Inside the slot: a checkout swapped in while this request queued must still be refused.
     await options.beforeCheckoutDelete?.()
+    // Markerless admissions never invoke Git or native recursive deletion so a restored checkout cannot be deleted.
+    if (options.forbidAnyMarker && !isGitFileWorktreePath(targetPath)) {
+      await removeMarkerlessWorktreeDirectly(repoPath, targetPath, cleanupOptions)
+      return
+    }
     if (usesNativeWindowsRemoval(worktreePath, options)) {
       await removeWindowsCheckout(repoPath, worktreePath, force, {
         ...options,
@@ -120,11 +155,26 @@ async function performRemoveWorktree(
         )
       ) {
         await assertWindowsCheckoutMissing(worktreePath)
-        await removeMissingWorktreeRegistration(repoPath, worktreePath, options)
+        await removeMissingWorktreeRegistration(repoPath, worktreePath, { ...options, force })
       }
     } else {
-      await gitExecFileAsync(args, execOptions)
-      await removeCheckoutLeftByGit(worktreePath, options)
+      try {
+        await gitExecFileAsync(args, execOptions)
+        await removeCheckoutLeftByGit(worktreePath, options)
+      } catch (error) {
+        if (
+          await tryRecoverMissingGitLinkRemovalError({
+            repoPath,
+            targetPath,
+            originalError: error,
+            options: cleanupOptions,
+            beforeCheckoutDelete: options.beforeCheckoutDelete
+          })
+        ) {
+          return
+        }
+        throw error
+      }
     }
   })
 
@@ -237,7 +287,11 @@ export async function localBranchExists(
       gitExecOptions(repoPath, options)
     )
     return true
-  } catch {
+  } catch (error) {
+    // Only show-ref exit 1 proves absence; other errors must fail removal, not skip branch cleanup.
+    if (!isShowRefNoMatchError(error)) {
+      throw error
+    }
     return false
   }
 }

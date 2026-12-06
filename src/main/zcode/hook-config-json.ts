@@ -1,10 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
-import { applyEdits, modify } from 'jsonc-parser'
+import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { getHookConfigReadFailureKind } from '../agent-hooks/installation/configuration/hook-config-failure'
-import type { HookConfigSnapshot } from '../agent-hooks/installation/configuration/hooks-json-read'
-import { decodeHooksJsonc } from '../agent-hooks/installation/configuration/hooks-jsonc-read'
+import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { isZCodeHooksEnabled, readZCodeEventMap, type ZCodeConfig } from './hook-settings'
 
 export type ZCodeConfigSource = {
@@ -13,7 +11,19 @@ export type ZCodeConfigSource = {
 }
 
 export function parseZCodeConfigText(text: string, diagnosticName: string): ZCodeConfig | null {
-  return decodeHooksJsonc(text, diagnosticName, {}).config
+  const errors: ParseError[] = []
+  const parsed = parseJsonc(text, errors)
+  if (errors.length > 0) {
+    console.warn(
+      `Could not parse ${diagnosticName}: ${errors.map((e) => `offset ${e.offset} length ${e.length}`).join(', ')}`
+    )
+    return null
+  }
+  if (parsed === undefined) {
+    return {}
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isPlainObject just proved this is a plain object; ZCodeConfig only adds optional keys over its index signature.
+  return isPlainObject(parsed) ? (parsed as ZCodeConfig) : null
 }
 
 /** Null text means the file is absent. */
@@ -28,17 +38,15 @@ export function toZCodeConfigSource(
   return config === null ? null : { text, config }
 }
 
-export function readZCodeConfigSnapshot(configPath: string): HookConfigSnapshot<ZCodeConfig> {
-  let raw: string
+export function readZCodeConfigSource(configPath: string): ZCodeConfigSource | null {
+  let text: string
   try {
-    raw = readFileSync(configPath, 'utf-8')
+    text = readFileSync(configPath, 'utf-8')
   } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return { raw: null, config: {} }
-    }
-    return { raw: null, config: null, failureKind: getHookConfigReadFailureKind(error) }
+    // Only definitive absence is a fresh install; unreadable files must never be replaced by stub configs.
+    return isDefinitiveAbsence(error) ? { text: null, config: {} } : null
   }
-  return { raw, ...decodeHooksJsonc(raw, `ZCode ${basename(configPath)}`, {}) }
+  return toZCodeConfigSource(text, `ZCode ${basename(configPath)}`)
 }
 
 const JSON_EDIT_FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2 } } as const

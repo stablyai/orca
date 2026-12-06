@@ -18,6 +18,7 @@ import {
 } from '../../worker-threads/worker-thread-entry-path'
 import type { JournalSqlDatabaseRead } from './journal-sql-database-read'
 import type { JournalSqlPointRead } from './journal-sql-point-read'
+import { requestJournalSqlPoint, type BackfillPromptEligibility } from './journal-sql-point-request'
 import type { AgentSessionHistoryResult } from '../../../shared/agent-session/agent-session-wire'
 import type {
   JournalDomainHistoryFrame,
@@ -76,7 +77,8 @@ export class JournalSqlReaderPool {
       'journal-sql-reader-entry.js'
     ),
     private readonly cacheOutline?: (cache: JournalOutlineCache) => void,
-    private readonly assertReadable?: () => void
+    private readonly assertReadable?: () => void,
+    private readonly backfillPromptEligibility?: BackfillPromptEligibility
   ) {
     trackJournalReaderRetention(this)
   }
@@ -264,17 +266,14 @@ export class JournalSqlReaderPool {
     return response.result
   }
 
-  async point(request: JournalSqlPointRead, options?: { signal?: AbortSignal }) {
-    const response = await this.slot().request({ kind: 'point', request }, options)
-    if (response.type !== 'point') {
-      throw new Error('journal reader returned no point result')
-    }
-    if (response.result.kind === 'conversation-outline' && response.result.cache) {
-      const { cache, ...result } = response.result
-      this.cacheOutline?.(cache)
-      return result
-    }
-    return response.result
+  point(request: JournalSqlPointRead, options?: { signal?: AbortSignal }) {
+    return requestJournalSqlPoint(
+      () => this.slot().request({ kind: 'point', request }, options),
+      request,
+      options?.signal,
+      this.cacheOutline,
+      this.backfillPromptEligibility
+    )
   }
 
   private slot(forFork = false, databaseRead?: JournalSqlDatabaseRead): ReaderSlot {

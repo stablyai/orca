@@ -1,7 +1,6 @@
 import type { SessionOptionSelectChoice } from '../native-chat-session-options'
 
-/** For rows whose name another row in `rows` also has, the text that tells them apart: the
- *  catalog's description (OMP puts the provider there), else the model id. Other rows get none. */
+/** Details distinguish catalog rows which share the same visible model name. */
 export function nativeChatModelDuplicateNameDetails(
   rows: readonly SessionOptionSelectChoice[],
   name: (choice: SessionOptionSelectChoice) => string

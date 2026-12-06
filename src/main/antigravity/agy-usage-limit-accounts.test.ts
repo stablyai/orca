@@ -56,6 +56,10 @@ function makeHost(
 }
 
 it('releases a subscription quota hold on an existing host-home chat when switching to Gemini API key', async () => {
+  AGY_HOST_SELECTION.note({
+    selectedAccountId: 'acct-google-1',
+    accounts: [{ id: 'acct-google-1', email: 'one@example.com' }]
+  })
   let auth: AntigravityChatAuthConfig = { method: 'oauth-personal' }
   const holds = new UsageLimitAccountHolds()
   const host = makeHost(

@@ -5,6 +5,7 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { SessionParseCacheDatabase } from './session-parse-cache-database'
 import { importLegacySessionParseCacheJson } from './session-parse-cache-legacy-json'
+import { withSessionParseCacheTrace } from './session-parse-cache-trace'
 import {
   pruneOtherSessionParseCacheVersions,
   sessionParseCacheDatabasePath
@@ -13,6 +14,7 @@ import {
   scopeCwdStampOf,
   sessionParseCacheTranscriptPath,
   setSessionParseCacheColdTier,
+  trimSessionParseCacheForIdle,
   type PersistedSessionParseCacheEntry,
   type SessionScopeCwdRead,
   type SessionScopeCwdStamp
@@ -79,22 +81,38 @@ export function resetSessionParseCachePersistenceForTests(): void {
   setSessionParseCacheColdTier(null)
 }
 
-/** Flush queued chunks before exit instead of waiting for debounce. */
-export async function flushSessionParseCachePersist(): Promise<void> {
+/** Flush queued chunks before exit or idle trim instead of waiting for debounce. */
+export async function flushSessionParseCachePersist(options?: {
+  canTrim?: () => boolean
+}): Promise<void> {
   clearWriteTimer()
-  while (pendingWrites.size > 0) {
-    const chunk = takeWriteChunk(pendingWrites)
-    openedDatabase()?.write(chunk, Date.now())
-    if (pendingWrites.size > 0) {
-      await yieldToEventLoop()
-    }
+  if (pendingWrites.size > 0 || pendingScopeCwds.size > 0) {
+    await withSessionParseCacheTrace('flush', async () => {
+      while (pendingWrites.size > 0) {
+        const chunk = takeWriteChunk(pendingWrites)
+        openedDatabase()?.write(chunk, Date.now())
+        if (pendingWrites.size > 0) {
+          await yieldToEventLoop()
+        }
+      }
+      while (pendingScopeCwds.size > 0) {
+        const chunk = takeWriteChunk(pendingScopeCwds)
+        openedDatabase()?.writeScopeCwds(chunk, Date.now())
+        if (pendingScopeCwds.size > 0) {
+          await yieldToEventLoop()
+        }
+      }
+    })
   }
-  while (pendingScopeCwds.size > 0) {
-    const chunk = takeWriteChunk(pendingScopeCwds)
-    openedDatabase()?.writeScopeCwds(chunk, Date.now())
-    if (pendingScopeCwds.size > 0) {
-      await yieldToEventLoop()
-    }
+  // Recheck idle and SQLite availability after yields so a new scan never loses scopeKnowledge or unbacked rows.
+  if (
+    options?.canTrim?.() &&
+    database?.isOpen === true &&
+    pendingWrites.size === 0 &&
+    pendingScopeCwds.size === 0
+  ) {
+    trimSessionParseCacheForIdle()
+    database.shrinkMemory()
   }
 }
 
@@ -120,7 +138,8 @@ function openedDatabase(): SessionParseCacheDatabase | null {
     database = new SessionParseCacheDatabase(path)
     importLegacySessionParseCacheJson(options.filePath, database, Date.now())
     pruneOtherSessionParseCacheVersions(directory, path)
-    void dropRowsForMissingTranscripts(database)
+    const opened = database
+    void withSessionParseCacheTrace('prune', () => dropRowsForMissingTranscripts(opened))
   } catch (error) {
     console.debug('[ai-vault] session parse cache database unavailable', error)
     database = null

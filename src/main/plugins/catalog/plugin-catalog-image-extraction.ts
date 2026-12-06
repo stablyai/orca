@@ -20,7 +20,11 @@ const CATALOG_IMAGES_MAX_BYTES = 64 * 1024 * 1024
 
 type CatalogImage = NonNullable<PluginCatalogImages['cover']>
 
-export type CatalogBlobReader = (path: string, maxBytes: number) => Promise<Buffer | null>
+export type CatalogBlobReader = (
+  path: string,
+  maxBytes: number,
+  expectedSha256?: string
+) => Promise<Buffer | null>
 
 /** What one fetch learned about buffers its reader hands out again, so repeated extraction passes
  *  hash, scan and parse each one once. */
@@ -64,7 +68,8 @@ export async function extractCatalogImages(
       return false
     }
     const maxBytes = Math.min(PLUGIN_IMAGE_RULES[kind].maxBytes, budget)
-    const bytes = maxBytes > 0 ? await read(image.path, maxBytes).catch(() => null) : null
+    const bytes =
+      maxBytes > 0 ? await read(image.path, maxBytes, image.sha256).catch(() => null) : null
     const info = bytes ? catalogImageHeader(bytes, memo) : 'missing'
     const ok =
       bytes !== null &&

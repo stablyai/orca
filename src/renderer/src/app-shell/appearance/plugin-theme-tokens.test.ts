@@ -42,7 +42,7 @@ describe('safePluginThemeTokens', () => {
 
     const nonThinHover = ruleBody(
       mainCss,
-      '.tab-group-split-resize-handle:not(.is-thin):hover::after'
+      '.tab-group-split-resize-handle:not(.is-gutter):hover::after'
     )
     const bandHover = ruleBody(mainCss, '.panel-drag-handle:hover > .panel-drag-handle-band,')
     const lineHover = ruleBody(

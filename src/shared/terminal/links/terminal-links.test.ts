@@ -101,7 +101,35 @@ describe('terminal path helpers', () => {
       expect(location('Makefile:12: *** missing separator.  Stop.')).toEqual([
         { pathText: 'Makefile', line: 12, column: null, displayText: 'Makefile:12' }
       ])
+      expect(location('pkg/mod.py:1:0: C0114: Missing module docstring')).toEqual([
+        { pathText: 'pkg/mod.py', line: 1, column: null, displayText: 'pkg/mod.py:1:0' }
+      ])
+      expect(location('src/a.ts:0:0: Parsing error')).toEqual([
+        { pathText: 'src/a.ts', line: null, column: null, displayText: 'src/a.ts:0:0' }
+      ])
     })
+  })
+
+  it('reads the line from Python traceback frames', () => {
+    expect(readingsAt('  File "/home/u/app/main.py", line 42, in <module>', 12)).toEqual([
+      { pathText: '/home/u/app/main.py', line: 42, column: null }
+    ])
+    expect(readingsAt('  File "main.py", line 7, in run', 9)).toEqual([
+      { pathText: 'main.py', line: 7, column: null }
+    ])
+    expect(
+      readingsAt('  File "/home/u/my project/main.py", line 42, in <module>', 20)
+    ).toContainEqual({ pathText: '/home/u/my project/main.py', line: 42, column: null })
+    expect(
+      readingsAt('  File "C:\\Program Files\\Python311\\Lib\\json\\decoder.py", line 337', 12)
+    ).toContainEqual({
+      pathText: 'C:\\Program Files\\Python311\\Lib\\json\\decoder.py',
+      line: 337,
+      column: null
+    })
+    expect(readingsAt('see "src/a.py" for details', 7)).toEqual([
+      { pathText: 'src/a.py', line: null, column: null }
+    ])
   })
 
   describe('extractTerminalFileLinks local path tokens', () => {
@@ -286,6 +314,20 @@ describe('terminal path helpers', () => {
       }
     ])
   })
+
+  it.each([
+    ['src/a.ts#L10C5', 'src/a.ts', 10, 5],
+    ['/tmp/a.ts#L10C5-L12', '/tmp/a.ts', 10, 5],
+    ['/tmp/a.ts#L10', '/tmp/a.ts', 10, null],
+    ['src/a.ts:10#L20C5', 'src/a.ts', 20, 5]
+  ])(
+    'reads the line and column of Markdown destination %s',
+    (destination, pathText, line, column) => {
+      expect(extractTerminalFileLinks(`[a.ts](${destination})`)).toMatchObject([
+        { pathText, line, column }
+      ])
+    }
+  )
 
   describe('plain-text file:// URIs', () => {
     it('does not also emit a bare-path link for the URI body', () => {
