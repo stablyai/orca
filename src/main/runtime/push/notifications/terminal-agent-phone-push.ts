@@ -12,7 +12,10 @@ import type { TerminalSideEffectBatch } from '../../../../shared/terminal/output
 import { agentMainAgentVerdict } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { buildAgentNotificationId } from '../../../../shared/agent-status/presentation/agent-notification-id'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type {
+  AgentStatusOrchestrationContext,
+  AgentStatusState
+} from '../../../../shared/agent-status/contracts/agent-status-types'
 import {
   isCoordinatorOnlyNews,
   withApprovalTitle
@@ -37,14 +40,19 @@ export type TerminalAgentWorkspaceLabels = { repoLabel?: string; worktreeLabel?:
 
 type PaneNews = {
   worktreeId: string
+  paneKey?: string
   toolName?: string
-  event: MobileNotificationDispatchEvent
+  source: 'agent-task-complete' | 'terminal-bell'
+  agentState?: AgentStatusState
+  workspaceExecutionHostId?: ExecutionHostId
 }
 
 type TurnNews = PaneNews & {
+  source: 'agent-task-complete'
+  agentState: AgentStatusState
   paneKey: string
   row: AgentStatusIpcPayload
-  labels: TerminalAgentWorkspaceLabels
+  labels?: TerminalAgentWorkspaceLabels
 }
 
 export type TerminalAgentPhonePushDeps = {
@@ -78,29 +86,32 @@ export class TerminalAgentPhonePush {
   constructor(private readonly deps: TerminalAgentPhonePushDeps) {
     this.turnNews = new TerminalAgentTurnNews({
       readHookRow: (paneKey) => deps.readHookRow(paneKey),
-      prepare: ({ paneKey, worktreeId, row }) => {
-        const labels = this.readLabels(worktreeId, paneKey)
-        return {
-          worktreeId,
-          ...(row.toolName !== undefined ? { toolName: row.toolName } : {}),
-          paneKey,
-          row,
-          labels,
-          event: this.buildEvent(worktreeId, paneKey, row, labels)
-        }
-      },
+      prepare: ({ paneKey, worktreeId, row }) => ({
+        worktreeId,
+        paneKey,
+        ...(row.toolName !== undefined ? { toolName: row.toolName } : {}),
+        source: 'agent-task-complete',
+        agentState: row.state,
+        ...(row.connectionId
+          ? { workspaceExecutionHostId: getConnectionExecutionHostId(row.connectionId) }
+          : {}),
+        row,
+        // Capture labels at decision time only for headless hosts; desktop windows drop before building.
+        ...(this.deps.hasWindow() ? {} : { labels: this.readLabels(worktreeId, paneKey) })
+      }),
       deliver: (news, row) => {
-        if (news.event.paneKey) {
-          this.hooklessNews.noteFinish(news.event.paneKey)
-        }
-        // The turn's reply can arrive after the finish was decided; rebuilt only for a phone that gets it.
+        this.hooklessNews.noteFinish(news.paneKey)
+        // The turn's reply can arrive after the finish was decided; built only for a phone that gets it.
         // A row without one (a /clear's new session) keeps the reply already captured.
         const replied =
           !!row.lastAssistantMessage && row.lastAssistantMessage !== news.row.lastAssistantMessage
         this.send(news, () =>
-          replied
-            ? { ...news, event: this.buildEvent(news.worktreeId, news.paneKey, row, news.labels) }
-            : news
+          this.buildEvent(
+            news.worktreeId,
+            news.paneKey,
+            replied ? row : news.row,
+            news.labels ?? this.readLabels(news.worktreeId, news.paneKey)
+          )
         )
       },
       setTimer: (run, delayMs) => deps.setTimer(run, delayMs)
@@ -113,8 +124,25 @@ export class TerminalAgentPhonePush {
         return !settings || isNotificationSourceEnabled(settings, 'agent-task-complete', undefined)
       },
       deliverTitleFinish: (news, title) =>
-        this.send(this.buildHooklessNews('agent-task-complete', news, title)),
-      deliverBell: (news) => this.send(this.buildHooklessNews('terminal-bell', news)),
+        this.send(
+          {
+            worktreeId: news.worktreeId,
+            paneKey: news.paneKey,
+            source: 'agent-task-complete',
+            ...(news.executionHostId ? { workspaceExecutionHostId: news.executionHostId } : {})
+          },
+          () => this.buildHooklessEvent('agent-task-complete', news, title)
+        ),
+      deliverBell: (news) =>
+        this.send(
+          {
+            worktreeId: news.worktreeId,
+            paneKey: news.paneKey,
+            source: 'terminal-bell',
+            ...(news.executionHostId ? { workspaceExecutionHostId: news.executionHostId } : {})
+          },
+          () => this.buildHooklessEvent('terminal-bell', news)
+        ),
       setTimer: (run, delayMs) => deps.setTimer(run, delayMs),
       now: () => deps.now()
     })
@@ -146,11 +174,11 @@ export class TerminalAgentPhonePush {
   }
 
   /** A bell or a title-only finish: no hook row, so no agent detail, as the window sends it. */
-  private buildHooklessNews(
+  private buildHooklessEvent(
     source: 'agent-task-complete' | 'terminal-bell',
     { paneKey, worktreeId, executionHostId }: TerminalHooklessNewsItem,
     terminalTitle?: string
-  ): PaneNews {
+  ): MobileNotificationDispatchEvent {
     const { title, body } = buildNotificationOptions(
       {
         source,
@@ -162,16 +190,13 @@ export class TerminalAgentPhonePush {
       this.deps.translate
     )
     return {
+      type: 'notification',
+      ...(executionHostId ? { workspaceExecutionHostId: executionHostId } : {}),
+      source,
+      title,
+      body,
       worktreeId,
-      event: {
-        type: 'notification',
-        ...(executionHostId ? { workspaceExecutionHostId: executionHostId } : {}),
-        source,
-        title,
-        body,
-        worktreeId,
-        paneKey
-      }
+      paneKey
     }
   }
 
@@ -216,17 +241,18 @@ export class TerminalAgentPhonePush {
     }
   }
 
-  private send(decided: PaneNews, current: () => PaneNews = () => decided): void {
+  private send(decided: PaneNews, buildEvent: () => MobileNotificationDispatchEvent): void {
     // Recheck window ownership at delivery to avoid duplicating a newly opened window's push.
-    const { agentState, paneKey, workspaceExecutionHostId } = decided.event
+    if (this.deps.hasWindow() || this.deps.isWorkspaceMuted(decided.worktreeId)) {
+      return
+    }
+    const { agentState, paneKey, workspaceExecutionHostId, source } = decided
     const turnState = withApprovalTitle(
       agentState,
       paneKey ? this.deps.readTerminalTitle(paneKey) : null
     )
     const readOrchestration = () => (paneKey ? this.deps.readOrchestration(paneKey) : undefined)
     if (
-      this.deps.hasWindow() ||
-      this.deps.isWorkspaceMuted(decided.worktreeId) ||
       (paneKey && isCoordinatorOnlyNews(turnState, readOrchestration)) ||
       isBotSpawnedNewsMuted(
         { agentState: turnState, toolName: decided.toolName },
@@ -241,7 +267,6 @@ export class TerminalAgentPhonePush {
       return
     }
     const settings = this.deps.readNotificationSettings()
-    const { source } = decided.event
     // The window's own fan-out gates the phone on these same preferences.
     const desktopAllowed = !settings || isNotificationSourceEnabled(settings, source, agentState)
     const now = this.deps.now()
@@ -249,11 +274,11 @@ export class TerminalAgentPhonePush {
     if (!reserveNotificationCooldown(this.recentDispatches, burstKey, now)) {
       return
     }
-    // Only the alert that goes out is rebuilt; a refresh keeps its source, state and workspace.
-    const news = current()
+    // Only the alert that goes out is built; a refresh keeps its source, state and workspace.
+    const event = buildEvent()
     // No attention key: later cooldowns then key on the workspace, as the window's request does.
     this.deps.dispatch({
-      ...news.event,
+      ...event,
       emittedAt: now,
       ...(!desktopAllowed ? { desktopAllowed: false } : {})
     })

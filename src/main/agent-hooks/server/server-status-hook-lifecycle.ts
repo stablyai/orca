@@ -37,17 +37,17 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
 
   /** Answers a hook post: a worker's PermissionRequest waits for its coordinator's or person's answer;
    *  plugins see only calls status accepted, so a fenced or reused pane's old agent is skipped. */
-  protected async respondToHook(
+  protected respondToHook(
     req: IncomingMessage,
     res: ServerResponse,
     source: AgentHookSource,
     body: unknown,
     accepted: AgentHookEventPayload | null
-  ): Promise<void> {
+  ): Promise<void> | void {
     if (accepted && source === 'claude' && this.claudePermissionHooks.hold(req, res, accepted)) {
       return
     }
-    await respondAfterAgentToolPluginHooks(res, source, body, req.headers, accepted)
+    return respondAfterAgentToolPluginHooks(res, source, body, req.headers, accepted)
   }
 
   /** Restored entries count only for panes whose hydrated status still shows a live Claude. The

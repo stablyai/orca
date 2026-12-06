@@ -62,7 +62,7 @@ export function worktreeIdentityKey(worktreeId: string): string {
 
 /** Preserve folder-workspace instance suffixes: several sessions share one directory and must not steal sibling PTYs. Normalize path spelling only. */
 export function worktreeIdsEqual(left: string, right: string): boolean {
-  return worktreeIdentityKey(left) === worktreeIdentityKey(right)
+  return left === right || worktreeIdentityKey(left) === worktreeIdentityKey(right)
 }
 
 /** Whether two local worktree IDs name the same checkout on `platform` (macOS NFC, Windows/WSL path syntax, Linux byte-exact). */

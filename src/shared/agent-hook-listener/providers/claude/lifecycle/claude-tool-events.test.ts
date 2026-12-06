@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createHookListenerState } from '../../../listener-state'
+import { admitLegacyAgentStatus, createHookListenerState } from '../../../listener-state'
+import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../../../agent-status/transport/agent-status-legacy-adapter'
+import { normalizeAgentStatusPayload } from '../../../../agent-status/contracts/agent-status-types'
 import { normalizeClaudeEvent } from '../claude-events'
+import { retainClaudeLeadModel } from './claude-roster-state'
 
 describe('Claude post-Stop plugin tool calls', () => {
   it('never invents working when a plugin tool call arrives with no cached lead state', () => {
@@ -50,5 +53,40 @@ describe('Claude post-Stop plugin tool calls', () => {
     })
     expect(afterAnswer?.state).toBe('done')
     expect(state.claudeLeadStateByPaneKey.get('pane-2')?.state).toBe('done')
+  })
+
+  it('normalizes hook strings and lead model identically to normalizeAgentStatusPayload while reusing frozen mainAgent', () => {
+    const state = createHookListenerState()
+    const first = normalizeClaudeEvent(state, 'UserPromptSubmit', 'hello\nworld', 'pane-3', {
+      model: '  claude-opus-4\nrogue  '
+    })
+    expect(first).not.toBeNull()
+    expect(first).toEqual(normalizeAgentStatusPayload(first))
+    expect(first?.model).toBe('claude-opus-4 rogue')
+
+    expect(
+      admitLegacyAgentStatus(
+        state,
+        'main-status-update',
+        {
+          paneKey: 'pane-3',
+          tabId: 'tab-3',
+          worktreeId: 'wt-3',
+          connectionId: null,
+          payload: first!
+        },
+        AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
+      )
+    ).toBe(true)
+    retainClaudeLeadModel(state, 'pane-3', '  claude-sonnet-4\nline2  ')
+
+    const second = normalizeClaudeEvent(state, 'PreToolUse', '', 'pane-3', {
+      tool_name: 'Bash\nTool',
+      tool_input: { command: 'ls\n-la' }
+    })
+    expect(second).not.toBeNull()
+    expect(second).toEqual(normalizeAgentStatusPayload(second))
+    expect(second?.model).toBe('claude-sonnet-4 line2')
+    expect(second?.mainAgent).toBe(state.lastStatusByPaneKey.get('pane-3')?.payload.mainAgent)
   })
 })

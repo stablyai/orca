@@ -21,3 +21,22 @@ export function agentProviderSessionsEqual(
     (!providerSessionLocatorIdentifies(agent) || left.transcriptPath === right.transcriptPath)
   )
 }
+
+/** Exact match across all metadata fields so unchanged frozen session objects can be reused. */
+export function providerSessionMetadataEqual(
+  continued: AgentProviderSessionMetadata | undefined,
+  base: AgentProviderSessionMetadata,
+  cwd: string | undefined,
+  effort: string | undefined,
+  permissionMode: string | undefined
+): continued is AgentProviderSessionMetadata {
+  return (
+    continued !== undefined &&
+    continued.key === base.key &&
+    continued.id === base.id &&
+    continued.transcriptPath === base.transcriptPath &&
+    continued.cwd === cwd &&
+    continued.effort === effort &&
+    continued.permissionMode === permissionMode
+  )
+}

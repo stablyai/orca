@@ -102,32 +102,28 @@ export type AgentStatusLegacyAdapterOptions = {
 
 const deeplyFrozenObjects = new WeakSet<object>()
 
-function freezeRecursively(value: unknown, seen: WeakSet<object>): void {
+function freezeRecursively(value: unknown): void {
   // Only skip subtrees this deep path has already frozen; shallow-frozen external objects are still walked.
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    deeplyFrozenObjects.has(value) ||
-    seen.has(value)
-  ) {
+  if (typeof value !== 'object' || value === null || deeplyFrozenObjects.has(value)) {
     return
   }
-  seen.add(value)
-  for (const key of Reflect.ownKeys(value)) {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key)
-    if (descriptor && 'value' in descriptor) {
-      freezeRecursively(descriptor.value, seen)
-    }
-  }
-  Object.freeze(value)
   deeplyFrozenObjects.add(value)
+  try {
+    for (const key of Reflect.ownKeys(value)) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key)
+      if (descriptor && 'value' in descriptor) {
+        freezeRecursively(descriptor.value)
+      }
+    }
+    Object.freeze(value)
+  } catch (error) {
+    deeplyFrozenObjects.delete(value)
+    throw error
+  }
 }
 
 function freezeStatusEntry(entry: AgentHookEventPayload): void {
-  if (deeplyFrozenObjects.has(entry)) {
-    return
-  }
-  freezeRecursively(entry, new WeakSet())
+  freezeRecursively(entry)
 }
 
 function createReadonlyView(

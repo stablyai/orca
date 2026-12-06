@@ -21,24 +21,22 @@ export class ServerHookTranscriptPrefetch {
   private readonly codex = new CodexHookRolloutPrefetcher()
   private readonly antigravity = new AntigravityHookTranscriptPrefetcher()
 
-  async prefetchLive(
+  prefetchLive(
     state: HookListenerState,
     source: AgentHookSource,
     body: unknown
-  ): Promise<PrefetchedHookScope | undefined> {
+  ): Promise<PrefetchedHookScope | undefined> | undefined {
     if (source === 'codex') {
-      const prefetch = await this.codex.prefetch(state, body)
-      return {
+      return this.codex.prefetch(state, body).then((prefetch) => ({
         run: (fn) => withPrefetchedRolloutReads(prefetch.reads, fn),
         release: prefetch.release
-      }
+      }))
     }
     if (source === 'antigravity') {
-      const prefetch = await this.antigravity.prefetch(state, body)
-      return {
+      return this.antigravity.prefetch(state, body).then((prefetch) => ({
         run: (fn) => withPrefetchedAntigravityTranscriptReads(prefetch.reads, fn),
         release: prefetch.release
-      }
+      }))
     }
     return undefined
   }

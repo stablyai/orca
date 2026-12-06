@@ -121,9 +121,10 @@ export function retainClaudeLeadModel(
   paneKey: string,
   model: string
 ): void {
+  const normalized = normalizeOptionalField(model, AGENT_MODEL_MAX_LENGTH)
   const lead = state.claudeLeadStateByPaneKey.get(paneKey)
-  if (lead && lead.model !== model) {
-    state.claudeLeadStateByPaneKey.set(paneKey, { ...lead, model })
+  if (lead && normalized && lead.model !== normalized) {
+    state.claudeLeadStateByPaneKey.set(paneKey, { ...lead, model: normalized })
   }
 }
 
@@ -137,7 +138,8 @@ export function setClaudeMainAgentTurnState(
   const previous = state.claudeLeadStateByPaneKey.get(paneKey)
   const { state: nextState, outcome, failure, stateStartedAt, model, ...rest } = next
   // Lead events that omit the model keep the last reported one.
-  const retainedModel = model || previous?.model
+  const normalizedModel = model ? normalizeOptionalField(model, AGENT_MODEL_MAX_LENGTH) : undefined
+  const retainedModel = normalizedModel || previous?.model
   const record: ClaudeLeadTurnState = {
     ...rest,
     ...continueMainAgentStatus(

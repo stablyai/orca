@@ -106,7 +106,10 @@ export function reduceHostTurnEnd(
       record = { ...record, owner }
     }
     if (event.nativeTurnKey) {
-      record = { ...record, currentTurnKey: `turn:${event.nativeTurnKey}` }
+      const nextTurnKey = `turn:${event.nativeTurnKey}`
+      if (record.currentTurnKey !== nextTurnKey) {
+        record = { ...record, currentTurnKey: nextTurnKey }
+      }
     } else if (
       isNewTurnEvent(source, event.hookEventName) &&
       event.payload.sessionBoundary !== true

@@ -66,5 +66,15 @@ describe('createAgentStatusLegacyAdapter', () => {
       true
     )
     expect(Object.isFrozen(mutableCommands)).toBe(true)
+
+    // Cyclic graphs still terminate and freeze without a per-admit seen WeakSet.
+    const cyclic: AgentHookEventPayload & { self?: unknown } = statusRow({
+      paneKey: 'tab-3:44444444-4444-4444-8444-444444444444'
+    })
+    cyclic.self = cyclic
+    expect(adapter.admit('main-status-update', AGENT_STATUS_2A_CURRENT_PRODUCER_MODE, cyclic)).toBe(
+      true
+    )
+    expect(Object.isFrozen(cyclic)).toBe(true)
   })
 })

@@ -106,7 +106,15 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     this.emitEnrichedStatus(tmuxCliWriterEvent(after))
   }
 
-  protected ingestTmuxHook(source: AgentHookSource, body: unknown): Promise<boolean> {
+  protected ingestTmuxHook(source: AgentHookSource, body: unknown): Promise<boolean> | false {
+    if (
+      (source !== 'opencode' && source !== 'opencode2') ||
+      typeof body !== 'object' ||
+      body === null ||
+      !('tmux' in body)
+    ) {
+      return false
+    }
     return this.owner.ingest(source, body, this.env)
   }
 

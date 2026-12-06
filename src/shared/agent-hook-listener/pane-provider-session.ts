@@ -1,5 +1,6 @@
 import type { AgentHookSource } from './transport/agent-hook-relay'
 import { readAgentEffortLevel } from '../agent-launch/choices/agent-effort-level'
+import { providerSessionMetadataEqual } from '../agent-session/lifecycle/resume/agent-provider-session-equality'
 import { readClaudePermissionMode } from '../agent-session/lifecycle/resume/provider-session-live-settings'
 import {
   extractAgentProviderSession,
@@ -151,12 +152,14 @@ function readPaneProviderSession(
   const effort = source === 'claude' ? readClaudeEffort(hookPayload, continued) : undefined
   const permissionMode =
     source === 'claude' ? readClaudeLivePermissionMode(hookPayload, continued) : undefined
-  return {
-    ...providerSession,
-    ...(cwd ? { cwd } : {}),
-    ...(effort ? { effort } : {}),
-    ...(permissionMode ? { permissionMode } : {})
-  }
+  return providerSessionMetadataEqual(continued, providerSession, cwd, effort, permissionMode)
+    ? continued
+    : {
+        ...providerSession,
+        ...(cwd ? { cwd } : {}),
+        ...(effort ? { effort } : {}),
+        ...(permissionMode ? { permissionMode } : {})
+      }
 }
 
 /** Droid marks a sub-session only in its transcript's first record. */

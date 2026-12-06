@@ -66,16 +66,16 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     if (this.endpointDir) {
       void this.restoreClaudeAgentViews(join(this.endpointDir, 'claude-agent-views.json'))
     }
+    const endStatus = (res: ServerResponse, status: number): void => {
+      res.writeHead(status)
+      res.end()
+    }
     const handleRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
       if (req.method !== 'POST') {
-        res.writeHead(404)
-        res.end()
-        return
+        return endStatus(res, 404)
       }
       if (!isMatchingAgentHookToken(req.headers['x-orca-agent-hook-token'], this.token)) {
-        res.writeHead(403)
-        res.end()
-        return
+        return endStatus(res, 403)
       }
       const statusHookGeneration = this.statusHookGeneration
       const isStatusCurrent = () =>
@@ -90,9 +90,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
       try {
         const body = await readRequestBody(req)
         if (!isCurrent()) {
-          res.writeHead(204)
-          res.end()
-          return
+          return endStatus(res, 204)
         }
         if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
           res.writeHead(200, { 'content-type': 'application/json' })
@@ -106,9 +104,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           return
         }
         if (!isStatusCurrent()) {
-          res.writeHead(404)
-          res.end()
-          return
+          return endStatus(res, 404)
         }
         if (pathname === CLAUDE_AGENT_VIEW_PATH) {
           const { durable, observed, ...reply } = this.claudeAgentViews.receive(body, {
@@ -121,11 +117,11 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           res.end(JSON.stringify(saved ? { ...reply, durable, observed } : reply))
           return
         }
-        await this.initializeStatusHookOwner()
-        if (!isStatusCurrent()) {
-          res.writeHead(404)
-          res.end()
-          return
+        if (!this.ownerStateInitialized) {
+          await this.initializeStatusHookOwner()
+          if (!isStatusCurrent()) {
+            return endStatus(res, 404)
+          }
         }
         if (pathname === CLAUDE_STATUSLINE_PATHNAME) {
           const form = readClaudeStatusLineForm(body)
@@ -139,39 +135,36 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
               this.applyClaudeStatusLineModel(modelReport)
             }
           }
-          res.writeHead(204)
-          res.end()
-          return
+          return endStatus(res, 204)
         }
         const source = resolveHookSource(pathname)
         if (!source) {
-          res.writeHead(404)
-          res.end()
-          return
+          return endStatus(res, 404)
         }
         const hookBody = readWindowsHookAgentProcess(
           mergeAgentHookRequestHeaders(body, req.headers)
         )
         trackEmptyPaneKeyHook(hookBody, this.attributionDiagnostics)
         const aliasedBody = this.normalizeHookBodyPaneKeyAlias(hookBody)
-        if (await this.ingestTmuxHook(source, aliasedBody)) {
-          res.writeHead(204)
-          res.end()
-          return
+        const tmuxPending = this.ingestTmuxHook(source, aliasedBody)
+        if (tmuxPending && (await tmuxPending)) {
+          return endStatus(res, 204)
         }
-        await this.checkHookOwner(source, aliasedBody)
+        const ownerCheck = this.checkHookOwner(source, aliasedBody)
+        if (ownerCheck) {
+          await ownerCheck
+        }
         // Why: rollout/transcript reads stay off the main thread; a slow AV open on Windows froze the window (#43539, #55044).
-        const prefetch = await this.hookTranscriptPrefetch.prefetchLive(
+        const prefetchPending = this.hookTranscriptPrefetch.prefetchLive(
           this.state,
           source,
           aliasedBody
         )
+        const prefetch = prefetchPending ? await prefetchPending : undefined
         let toolCallOwner: NormalizedLocalHook['event'] = null
         try {
           if (!isStatusCurrent()) {
-            res.writeHead(204)
-            res.end()
-            return
+            return endStatus(res, 204)
           }
           toolCallOwner = prefetch
             ? prefetch.run(() => this.ingestLocalHook(source, aliasedBody))
@@ -179,7 +172,10 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         } finally {
           prefetch?.release()
         }
-        await this.respondToHook(req, res, source, aliasedBody, toolCallOwner)
+        const replyPending = this.respondToHook(req, res, source, aliasedBody, toolCallOwner)
+        if (replyPending) {
+          await replyPending
+        }
       } catch (error) {
         if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
           if (isHookRequestTruncatedError(error) && !destroyedBySlowlorisCap) {

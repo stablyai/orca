@@ -34,10 +34,11 @@ export async function answerAgentToolPluginHooks(
   source: AgentHookSource,
   body: unknown,
   headers: IncomingHttpHeaders,
-  owner: AgentToolCallOwner
+  owner: AgentToolCallOwner,
+  wanted?: { before: boolean; after: boolean }
 ): Promise<string | null> {
-  const wantsBefore = pluginHookWanted('agent.tool.before')
-  if (!wantsBefore && !pluginHookWanted('agent.tool.after')) {
+  const wantsBefore = wanted ? wanted.before : pluginHookWanted('agent.tool.before')
+  if (!wantsBefore && !(wanted ? wanted.after : pluginHookWanted('agent.tool.after'))) {
     return null
   }
   const call = readAgentToolCall(source, body, owner)
@@ -91,16 +92,17 @@ const TOOL_HOOKS_ENABLED_HEADERS = { 'x-orca-tool-hooks': '1' } as const
  * Ends a hook post: 200 with the agent's decision when a plugin made one, else 204 as before.
  * `owner` is the event status ingestion accepted; null (rejected or fenced) skips plugins.
  */
-export async function respondAfterAgentToolPluginHooks(
+export function respondAfterAgentToolPluginHooks(
   res: ServerResponse,
   source: AgentHookSource,
   body: unknown,
   headers: IncomingHttpHeaders,
   owner: AgentToolCallOwner | null
-): Promise<void> {
+): Promise<void> | void {
   // The usual case: no plugin listens, so answer at once without reading the call.
-  const wantsToolHooks =
-    pluginHookWanted('agent.tool.before') || pluginHookWanted('agent.tool.after')
+  const wantsBefore = pluginHookWanted('agent.tool.before')
+  const wantsAfter = pluginHookWanted('agent.tool.after')
+  const wantsToolHooks = wantsBefore || wantsAfter
   if (!owner || !wantsToolHooks) {
     res.writeHead(204, wantsToolHooks ? TOOL_HOOKS_ENABLED_HEADERS : TOOL_HOOKS_DISABLED_HEADERS)
     res.end()
@@ -108,15 +110,19 @@ export async function respondAfterAgentToolPluginHooks(
   }
   // Why: the body is read, so the slowloris cap must not cut off a plugin still deciding.
   res.socket?.setTimeout(0)
-  const answer = await answerAgentToolPluginHooks(source, body, headers, owner)
-  if (answer) {
-    res.writeHead(200, {
-      'x-orca-tool-hooks': '1',
-      'content-type': 'application/json'
-    })
-    res.end(answer)
-    return
-  }
-  res.writeHead(204, TOOL_HOOKS_ENABLED_HEADERS)
-  res.end()
+  return answerAgentToolPluginHooks(source, body, headers, owner, {
+    before: wantsBefore,
+    after: wantsAfter
+  }).then((answer) => {
+    if (answer) {
+      res.writeHead(200, {
+        'x-orca-tool-hooks': '1',
+        'content-type': 'application/json'
+      })
+      res.end(answer)
+      return
+    }
+    res.writeHead(204, TOOL_HOOKS_ENABLED_HEADERS)
+    res.end()
+  })
 }

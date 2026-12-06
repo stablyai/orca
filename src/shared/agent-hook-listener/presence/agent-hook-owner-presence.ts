@@ -243,14 +243,8 @@ function checkHookOwner(
   acquisition?: HookRootAcquisition
 ): Promise<unknown> | undefined {
   const { envelope, sender } = hook
-  const acquire = (): Promise<unknown> | undefined => {
+  const acquire = (previous: AgentHookEventPayload | undefined): Promise<unknown> | undefined => {
     const process = sender.process
-    // The challenge may have retired the owner; read the row it left.
-    const previous = readLocalHookOwnerRow(
-      state.lastStatusByPaneKey,
-      envelope.paneKey,
-      envelope.worktreeId
-    )
     if (!acquisition || !needsHookRootEvidence(previous, process)) {
       return undefined
     }
@@ -275,9 +269,14 @@ function checkHookOwner(
   }
   // A suspended owner may have resumed without emitting another hook.
   if (hasOtherAgentProcessOwner(hook.owner && { ...hook.owner, suspended: undefined }, sender)) {
-    return check(envelope.paneKey).then(acquire)
+    // The challenge may have retired the owner; re-read the row it left.
+    return check(envelope.paneKey).then(() =>
+      acquire(
+        readLocalHookOwnerRow(state.lastStatusByPaneKey, envelope.paneKey, envelope.worktreeId)
+      )
+    )
   }
-  return acquire()
+  return acquire(hook.previous)
 }
 
 /** Another live process of the owner's provider posted this hook, e.g. a nested `claude -p`. */
