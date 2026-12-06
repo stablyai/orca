@@ -25242,7 +25242,8 @@
           "botWorkActive": "Bot work still active",
           "botWorkspaceShared": "Still needed by a bot",
           "botStorageUnverified": "Couldn't verify bot state",
-          "openPr": "Pull request still open"
+          "openPr": "Pull request still open",
+          "jujutsuWorkspace": "Jujutsu workspace"
         },
         "trigger": {
           "startup": "On startup",

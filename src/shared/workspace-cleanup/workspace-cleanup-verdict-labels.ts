@@ -28,6 +28,7 @@ export const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCau
   'bot-work-active': 'bot work still active',
   'bot-workspace-shared': 'still needed by a bot',
   'bot-storage-unverified': "couldn't verify bot state",
+  'jujutsu-workspace': 'Jujutsu workspace',
   'open-pr': 'pull request still open',
   'terminal-running': 'terminal running a process',
   'terminal-unknown': 'terminal state unknown',

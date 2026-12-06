@@ -12,6 +12,7 @@ import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/w
 import {
   deleteCheckedWorkspace,
   describeRemovalError,
+  mayBeJjWorkspace,
   type RemovalOutcome
 } from './workspace-cleanup-checked-deletion'
 import {
@@ -38,7 +39,8 @@ async function decideWorkspaceCleanup(
   runtime: OrcaRuntimeService,
   workspace: WorkspaceCleanupWorkspace,
   now: number,
-  usageLimitChecker: BotUsageLimitHoldChecker | null
+  usageLimitChecker: BotUsageLimitHoldChecker | null,
+  signal: AbortSignal | undefined
 ): Promise<WorkspaceCleanupEvaluation> {
   if (workspace.removing) {
     return { action: 'keep', cause: 'removing' }
@@ -48,6 +50,10 @@ async function decideWorkspaceCleanup(
     return evaluation
   }
   const { reason } = evaluation
+  // Decided here, not only at deletion, so a jj checkout also keeps the rest of its folder group.
+  if (await mayBeJjWorkspace(workspace.ref.path, signal)) {
+    return { action: 'keep', cause: 'jujutsu-workspace', reason }
+  }
   // An unattended run never runs repo scripts nobody approved, and never skips the teardown they do.
   // The checkout's own orca.yaml can add one the repo root lacks.
   if (
@@ -114,7 +120,13 @@ export async function decideWorkspaceCleanups(
       verdicts.push({
         identity: workspace.identity,
         folderSiblings: workspace.folderSiblings,
-        evaluation: await decideWorkspaceCleanup(runtime, workspace, now, usageLimitChecker)
+        evaluation: await decideWorkspaceCleanup(
+          runtime,
+          workspace,
+          now,
+          usageLimitChecker,
+          options?.signal
+        )
       })
     }
     const evaluations = keepFolderWorkspaceSiblings(verdicts)
@@ -154,7 +166,10 @@ type FolderRecheckResult =
   | { kind: 'failed'; error: string }
   | {
       kind: 'checked'
+      /** Cleared when a member turns out to be kept, so its folder siblings are kept too. */
       allGoing: boolean
+      /** Members kept because they may be jj workspaces, found just before the first deletion. */
+      jjHeld: Set<string>
       byId: Map<
         string,
         { workspace: WorkspaceCleanupWorkspace; evaluation: WorkspaceCleanupEvaluation }
@@ -240,7 +255,18 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
               const entry = byId.get(id)?.evaluation
               return entry !== undefined && entry.action !== 'keep'
             })
-          check = { kind: 'checked', allGoing, byId }
+          // Checked again for the whole group just before its first deletion, so a jj member found
+          // after the decision still keeps every sibling, whichever one would be removed first.
+          const jjHeld = new Set<string>()
+          if (folderKey && allGoing) {
+            for (const id of expectedIds) {
+              const member = byId.get(id)?.workspace
+              if (member && (await mayBeJjWorkspace(member.ref.path, signal))) {
+                jjHeld.add(id)
+              }
+            }
+          }
+          check = { kind: 'checked', allGoing: allGoing && jjHeld.size === 0, byId, jjHeld }
         } catch (error) {
           check = { kind: 'failed', error: describeRemovalError(error) }
         }
@@ -258,7 +284,9 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
           ? { outcome: 'kept', keepCause: 'git-unknown', keptOnRecheck: true }
           : entry.evaluation.action === 'keep'
             ? { ...keptRunOutcome(entry.evaluation), keptOnRecheck: true }
-            : { outcome: 'kept', keepCause: 'folder-workspace-sibling', keptOnRecheck: true }
+            : check.jjHeld.has(workspace.ref.worktreeId)
+              ? { outcome: 'kept', keepCause: 'jujutsu-workspace', keptOnRecheck: true }
+              : { outcome: 'kept', keepCause: 'folder-workspace-sibling', keptOnRecheck: true }
         results.push({ ref, reason, outcome })
         continue
       }
@@ -270,6 +298,10 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         readAutomationIndex,
         signal
       })
+      // A member kept at its own final check keeps the group's remaining members too.
+      if (folderKey && outcome.outcome === 'kept') {
+        check.allGoing = false
+      }
       results.push({ ref, reason, outcome })
     }
     return results

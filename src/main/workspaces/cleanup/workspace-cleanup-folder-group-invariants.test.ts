@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -233,6 +233,33 @@ describe('workspace cleanup folder-group and paired-host invariants', () => {
 
       expect(verdicts[0]).toEqual({ action: 'keep', cause: 'archive-script', reason: 'merged' })
       expect(verdicts[1].action).not.toBe('keep')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps a whole folder group when one member may be a jj workspace', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-cleanup-jj-'))
+    try {
+      mkdirSync(join(dir, '.jj'))
+      const store = createStubStore()
+      const jj = summary('wt-jj', 'f-1')
+      const git = summary('wt-git', 'f-1')
+      const membership = buildFolderMembership(store, [jj, git])
+      const workspace = makeWorkspace(jj, membership)
+
+      const verdicts = await decideWorkspaceCleanups(
+        createStubRuntime(),
+        [{ ...workspace, ref: { ...workspace.ref, path: dir } }, makeWorkspace(git, membership)],
+        10_000_000
+      )
+
+      expect(verdicts[0]).toEqual({ action: 'keep', cause: 'jujutsu-workspace', reason: 'merged' })
+      expect(verdicts[1]).toEqual({
+        action: 'keep',
+        cause: 'folder-workspace-sibling',
+        reason: 'merged'
+      })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

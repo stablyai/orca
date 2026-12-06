@@ -31,6 +31,7 @@ export type WorkspaceCleanupKeepCause =
   | 'bot-work-active'
   | 'bot-workspace-shared'
   | 'bot-storage-unverified'
+  | 'jujutsu-workspace'
   | 'open-pr'
   | 'terminal-running'
   | 'terminal-unknown'

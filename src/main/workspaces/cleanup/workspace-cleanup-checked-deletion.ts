@@ -7,7 +7,9 @@ import {
   runWorkspaceLifecycleCommand,
   workspaceLifecycleKey
 } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { jjDirectoryPresence } from '../../jj/jj-checkout-classifier'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { keptCheckoutCertainty } from '../../../shared/worktree/create-types'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
@@ -45,6 +47,19 @@ function assertCleanupRunning(signal: AbortSignal | undefined): void {
   }
 }
 
+/**
+ * Whether cleanup must keep this checkout because jj may manage it. Cleanup's removal is Git's; it
+ * would delete a jj workspace's files and leave jj still tracking it. A `.jj` directory that cannot
+ * be inspected in time counts as present, so an uncertain answer keeps the checkout.
+ */
+export async function mayBeJjWorkspace(path: string, signal?: AbortSignal): Promise<boolean> {
+  const presence = await waitForPromiseWithSignal(
+    jjDirectoryPresence(path),
+    AbortSignal.any([AbortSignal.timeout(5_000), ...(signal ? [signal] : [])])
+  ).catch(() => 'unknown' as const)
+  return presence !== 'absent'
+}
+
 export async function deleteCheckedWorkspace(args: {
   runtime: OrcaRuntimeService
   store: RuntimeStore
@@ -60,6 +75,12 @@ export async function deleteCheckedWorkspace(args: {
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
   const run = async (): Promise<RemovalOutcome> => {
     assertCleanupRunning(signal)
+    // Checked first so no await separates the bot and automation rechecks below from the removal.
+    const keepForJj = await mayBeJjWorkspace(path, signal)
+    assertCleanupRunning(signal)
+    if (keepForJj) {
+      throw new WorkspaceCleanupHold('jujutsu-workspace')
+    }
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),

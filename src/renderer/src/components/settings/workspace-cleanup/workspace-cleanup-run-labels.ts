@@ -108,6 +108,8 @@ export function formatCleanupKeepCause(
       )
     case 'waiting':
       return t('components.settings.workspaceCleanup.keep.waiting', 'Waiting')
+    case 'jujutsu-workspace':
+      return t('components.settings.workspaceCleanup.keep.jujutsuWorkspace', 'Jujutsu workspace')
     case 'not-removable':
       return t(
         'components.settings.workspaceCleanup.keep.notRemovable',
