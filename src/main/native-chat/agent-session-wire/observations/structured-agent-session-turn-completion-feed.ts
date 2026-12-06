@@ -71,6 +71,9 @@ type SessionBaseline = CompletionFeedCursor & {
   prompts: ReadonlySet<string>
 }
 
+// Why 1 s: Claude withdraws a request the user's own PermissionRequest hook allowed 2-350 ms after asking.
+const PROMPT_ATTENTION_HOLD_MS = 1_000
+
 const sameMark = (a: RequestMark | null, b: RequestMark) => a?.kind === b.kind && a.id === b.id
 
 function settledMark(request: StructuredAgentSessionLatestRequest | null): RequestMark | null {
@@ -173,7 +176,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       return
     }
     baseline.sequence = cursor.sequence
-    const raised = state.pendingPromptIds.find((id) => !baseline.prompts.has(id))
+    const raised = state.pendingPromptIds.filter((id) => !baseline.prompts.has(id))
     baseline.prompts = prompts
     const settled = this.settledCompletion(sessionId, session, state, baseline)
     if (settled) {
@@ -187,23 +190,26 @@ export class StructuredAgentSessionTurnCompletionFeed {
         return
       }
     }
-    if (raised === undefined) {
+    if (raised.length === 0) {
       return
     }
-    this.broadcast(
-      {
-        type: 'prompt',
-        prompt: {
-          scope: session.params.location,
-          sessionId,
-          promptId: raised,
-          journalCursor: cursor,
-          raisedAt: this.deps.now(),
-          ...(state.summary.attentionAsksOnlyQuestions ? { asksOnlyQuestions: true as const } : {})
-        }
-      },
-      'prompt-aware'
-    )
+    const prompt = {
+      scope: session.params.location,
+      sessionId,
+      journalCursor: cursor,
+      raisedAt: this.deps.now(),
+      ...(state.summary.attentionAsksOnlyQuestions ? { asksOnlyQuestions: true as const } : {})
+    }
+    // Only a prompt still pending after the hold is news; one withdrawn or answered by then never alerts.
+    setTimeout(() => {
+      const promptId =
+        this.baselines.get(sessionId) === baseline && baseline.epoch === cursor.epoch
+          ? raised.find((id) => baseline.prompts.has(id))
+          : undefined
+      if (promptId !== undefined) {
+        this.broadcast({ type: 'prompt', prompt: { ...prompt, promptId } }, 'prompt-aware')
+      }
+    }, PROMPT_ATTENTION_HOLD_MS).unref?.()
   }
 
   private publishState(
