@@ -101,8 +101,15 @@ const SHOW = defineMethod({
   handler: async (params, context) => {
     const { runtime } = context
     runtime.bots.assertEnabled()
+    const bot = params.botId ? itemsReader({ botId: params.botId }, context) : null
     const store = runtime.botItems.store()
     const record = await resolveItem(store, params.item)
+    if (bot && record.ownerBotId !== bot.id) {
+      throw new BotItemError(
+        'not_found',
+        `Item ${record.number} is not ${bot.name}'s. Run \`orca bot item list --bot "${bot.name}" --all\` to list its items.`
+      )
+    }
     const after = params.after !== undefined ? parseBotItemEventId(params.after) : 0
     if (after === null) {
       throw new BotItemError('invalid_argument', '--after takes an event id such as e41.')
