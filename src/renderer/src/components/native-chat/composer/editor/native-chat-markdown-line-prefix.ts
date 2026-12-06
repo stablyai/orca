@@ -36,8 +36,8 @@ export type LinePrefixCommand = 'bulletList' | 'numberedList' | 'taskList' | 'qu
 const TASK_PREFIX = /^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\](?:[ \t]+(?=[^ \t])|[ \t]*$)/
 const EMPTY_ROW = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\][ \t]*$/
 // A task whose text is on its own line: one whose text is below, `- [ ]\nnext`, keeps its box.
-// A list item's marker with text after it and no box.
-const ITEM_TEXT = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+(?=[^ \t])(?!\[[ xX]\](?:[ \t]|$))/
+// A list item's marker with no box: before its text, or alone, for an empty item.
+const ITEM_TEXT = /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+(?=[^ \t])(?!\[[ xX]\](?:[ \t]|$))|[ \t]*$)/
 const TEXT_AFTER_BOX = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\][ \t]+[^ \t]/
 const LINE_PREFIX: Record<LinePrefixCommand, RegExp> = {
   bulletList: /^([ \t]*)[-*+](?:[ \t]+|$)/,
@@ -149,7 +149,9 @@ function addLinePrefix(
     // A quoted item of the kind asked for loses only its quote: `> - a` makes `- a`, not `- - a`.
     // A quoted item made a task keeps its marker and gains a box: `> - a` makes `- [ ] a`.
     const item =
-      quoted && command === 'taskList' ? rest.replace(ITEM_TEXT, (head) => `${head}[ ] `) : rest
+      quoted && command === 'taskList'
+        ? rest.replace(ITEM_TEXT, (head) => `${head.trimEnd()} [ ] `)
+        : rest
     const unquoted = quoted && LINE_PREFIX[command].test(item)
     const marker = unquoted
       ? ''
