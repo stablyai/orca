@@ -242,6 +242,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('../speech/speech.js')).SPEECH_HANDLERS
   },
   {
+    name: 'api-keys',
+    keys: ['keys list', 'keys run', 'http'],
+    load: async () => (await import('../api-keys/api-keys-handlers.js')).API_KEY_HANDLERS
+  },
+  {
     name: 'introspection',
     keys: ['agent-context'],
     load: async () =>
