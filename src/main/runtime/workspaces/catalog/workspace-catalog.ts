@@ -141,6 +141,11 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
     return (await this.listResolvedWorktreeSnapshot()).worktrees
   }
 
+  /** The cached rows a host-side reconciler reads; no scan beyond the shared TTL. */
+  async readResolvedWorktrees(): Promise<ResolvedWorktree[]> {
+    return this.listResolvedWorktrees()
+  }
+
   protected async listResolvedWorktreeSnapshot(): Promise<ResolvedWorktreeSnapshot> {
     if (!this.store) {
       return { worktrees: [], platformByRepoId: new Map() }

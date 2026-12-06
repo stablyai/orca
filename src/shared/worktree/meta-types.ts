@@ -14,6 +14,7 @@ import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import type { OrcaWorkspaceLayout } from './paths/orca-workspace-layout'
 import type { DiffComment, MobileDiffReviewState } from '../file-review/diff-comment-types'
 import type { SmartTier } from '../sidebar-list/sorting/sort-stamps'
+import type { PRGroupKey } from '../workspace-view/workspace-pr-groups'
 import type { ExternalConversationLink } from '../connectors/external-conversation-link'
 import type { TaskFolderMemberCheckout } from '../project/task-folder/task-folder-types'
 
@@ -110,6 +111,8 @@ export type WorktreeMeta = {
   orcaCreationWorkspaceLayout?: OrcaWorkspaceLayout
   /** User-assigned workspace board status for manual sidebar organization. */
   workspaceStatus?: WorkspaceStatus
+  /** The PR lane the PR status sync last acted on; a card moves only when the lane changes. */
+  prStatusSyncLane?: PRGroupKey
   diffComments?: DiffComment[]
   /** Prior path-derived IDs let session GC/hydration retain sessions across folder renames. Removed with the worktree. */
   priorWorktreeIds?: string[]

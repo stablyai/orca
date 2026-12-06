@@ -2,6 +2,11 @@ import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import {
+  getSyncWorkspaceStatusFromPRDescription,
+  getSyncWorkspaceStatusFromPRKeywords,
+  getSyncWorkspaceStatusFromPRTitle
+} from './sync-workspace-status-from-pr-setting'
 
 export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
   {
@@ -56,6 +61,11 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.git.search.0c75583ca9', 'safely'),
       ...translateSearchKeyword('auto.components.settings.git.search.035134fcd9', 'worktree')
     ]
+  },
+  {
+    title: getSyncWorkspaceStatusFromPRTitle(),
+    description: getSyncWorkspaceStatusFromPRDescription(),
+    keywords: getSyncWorkspaceStatusFromPRKeywords()
   },
   {
     title: translate(
