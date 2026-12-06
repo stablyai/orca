@@ -74,7 +74,7 @@ function orderClaudeTurn(
     }
     // Before live delivery, replays restate the recorded session changes in order.
     if (isReplay && known.live) {
-      return passThrough
+      return { eventName: isPrompt ? CLAUDE_LATE_PROMPT_SUBMIT_EVENT : eventName, opensTurn: false }
     }
     turns = {
       sessionId,

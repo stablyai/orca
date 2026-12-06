@@ -47,6 +47,8 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
           this.applyRestatedStatus(row)
         }
       })
+    } else if (before) {
+      this.claudeOwedNotificationExpiry.clear(before.paneKey)
     }
     return super.commitStatusRowMutation(before, after, emit)
   }

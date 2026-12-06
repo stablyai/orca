@@ -55,13 +55,11 @@ export type AgentHookResultRetryHost = {
 export class AgentHookResultRetryScheduler {
   private assistantMessageRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private transcriptPollScheduler: AgentTranscriptPollScheduler<TranscriptPoll>
-  private host: AgentHookResultRetryHost
   private readonly claudeHelperKills: ClaudeHelperKillPoller
   private claudeOwedNotificationExpiry: ClaudeOwedNotificationExpiryTimers
   readonly stopTranscriptReads: AgentHookStopTranscriptReads
 
-  constructor(host: AgentHookResultRetryHost) {
-    this.host = host
+  constructor(private host: AgentHookResultRetryHost) {
     this.stopTranscriptReads = new AgentHookStopTranscriptReads(
       host,
       this.assistantMessageRetryTimers
@@ -113,6 +111,7 @@ export class AgentHookResultRetryScheduler {
   clearTranscriptPoll(paneKey: string): void {
     this.transcriptPollScheduler.clear(paneKey)
     this.claudeHelperKills.clear(paneKey)
+    this.claudeOwedNotificationExpiry.clear(paneKey)
   }
 
   observeClaudeHook(row: AgentHookEventPayload, receivedAt?: number): void {

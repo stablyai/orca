@@ -143,6 +143,10 @@ export function createAgentCompletionHookObserver({
     if (payload.state === 'done' && payload.sessionBoundary === true) {
       return
     }
+    if (payload.state === 'done' && payload.claudeUnannouncedTurnEnd === true) {
+      options.dispatchHookLifecycle?.(payload)
+      return
+    }
     if (payload.state !== 'done') {
       return
     }
@@ -160,12 +164,29 @@ export function createAgentCompletionHookObserver({
       options.dispatchHookLifecycle?.(payload)
       return
     }
+    const canAdvanceHookTurn =
+      !state.workingStatusObserved &&
+      state.lastCompletionSource === 'hook' &&
+      state.lastCompletedTurn === state.currentTurn &&
+      // Why: a new host turn-end stamp is a real end even right after a banner; replays restate it.
+      (Date.now() - state.lastCompletionAt >= 1_000 ||
+        payload.turnEndedAt !== undefined ||
+        (turnCompletedAt !== undefined &&
+          state.lastCompletionIdentity?.lastTurnCompletedAtNotified !== undefined &&
+          state.lastCompletionIdentity.lastTurnCompletedAtNotified !== turnCompletedAt))
     if (
       turnCompletedAt !== undefined &&
       (turnCompletedAtAlreadyHandled(turnCompletedAt) ||
         state.lastCompletionIdentity?.lastTurnCompletedAtNotified === turnCompletedAt ||
-        state.lastCompletedTurn === state.currentTurn)
+        (state.lastCompletedTurn === state.currentTurn && !canAdvanceHookTurn))
     ) {
+      if (
+        state.pendingHookDoneTimer !== null &&
+        state.lastCompletionIdentity?.lastTurnCompletedAtNotified === turnCompletedAt
+      ) {
+        scheduleHookDoneCompletion(payload.agentType ?? options.paneKey, payload)
+        return
+      }
       if (
         state.lastCompletionSource === 'hook' &&
         identity !== state.lastCompletionIdentity?.identity &&
@@ -191,17 +212,16 @@ export function createAgentCompletionHookObserver({
       }
       return
     }
-    if (
-      !state.workingStatusObserved &&
-      state.lastCompletionSource === 'hook' &&
-      state.lastCompletedTurn === state.currentTurn &&
-      // Why: a new host turn-end stamp is a real end even right after a banner; replays restate it.
-      (Date.now() - state.lastCompletionAt >= 1_000 || payload.turnEndedAt !== undefined)
-    ) {
+    if (canAdvanceHookTurn) {
       state.currentTurn += 1
     }
     state.lastCompletionIdentity = identity
-      ? { source: 'hook', identity, agentIdentity: hookCompletionAgentIdentity(payload) }
+      ? {
+          source: 'hook',
+          identity,
+          agentIdentity: hookCompletionAgentIdentity(payload),
+          ...(turnCompletedAt !== undefined ? { lastTurnCompletedAtNotified: turnCompletedAt } : {})
+        }
       : null
     if (doneShouldUseQuietWindow(payload)) {
       scheduleHookDoneCompletion(payload.agentType ?? options.paneKey, payload)

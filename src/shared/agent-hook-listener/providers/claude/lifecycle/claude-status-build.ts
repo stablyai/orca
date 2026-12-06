@@ -55,6 +55,12 @@ export function buildClaudeStatusPayload(
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     interrupted: mainAgentTurnInterrupted(mainAgentRecord),
     sessionBoundary: options.sessionBoundary,
+    claudeUnannouncedTurnEnd:
+      options.stateName === 'done' &&
+      options.sessionBoundary !== true &&
+      mainAgentRecord?.unannouncedTurnEnd === true
+        ? true
+        : undefined,
     turnCompletedAt: mainAgentRecord?.turnCompletedAt,
     subagents: claudeRosterToSnapshots(state.claudeSubagentRosterByPaneKey.get(paneKey)),
     // Only a row its background shells hold open names them; a turn in progress does not.

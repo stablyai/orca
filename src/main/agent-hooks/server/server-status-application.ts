@@ -6,6 +6,8 @@ import { getCohortAtEmit } from '../../telemetry/cohort-classifier'
 import { track } from '../../telemetry/client'
 import { isCommandCodeNewTurnWhileWorking } from '../../../shared/agent-status/output/command-code-turn-boundary'
 import { isNewTurnEvent } from '../../../shared/agent-hook-listener/provider-event-routing'
+import { CLAUDE_LATE_PROMPT_SUBMIT_EVENT } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-prompt-turn-order'
+import { isKnownHarnessInjectedUserTurnText } from '../../../shared/agent-session/journal/harness-injected-user-turns'
 import { reduceHostTurnEnd } from '../../../shared/agent-hook-listener/state/agent-hook-turn-end-timing'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type {
@@ -234,7 +236,11 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
     payload: AgentHookEventPayload,
     previousStatus: EnrichedAgentHookEventPayload | undefined
   ): void {
-    if (payload.isReplay === true || payload.hasExplicitPrompt !== true) {
+    const isLateClaudePrompt =
+      payload.source === 'claude' &&
+      payload.hookEventName === CLAUDE_LATE_PROMPT_SUBMIT_EVENT &&
+      !isKnownHarnessInjectedUserTurnText(payload.payload.prompt ?? '')
+    if (payload.isReplay === true || (payload.hasExplicitPrompt !== true && !isLateClaudePrompt)) {
       return
     }
     const prompt = payload.payload.prompt?.trim() ?? ''
@@ -243,11 +249,7 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
     }
     const agentKind = agentTypeToPromptSentAgentKind(payload.payload.agentType)
     const promptHash = this.hashPromptForTelemetryDedupe(prompt)
-    const promptInteractionKey =
-      typeof payload.promptInteractionKey === 'string' &&
-      payload.promptInteractionKey.trim().length > 0
-        ? payload.promptInteractionKey.trim()
-        : undefined
+    const promptInteractionKey = payload.promptInteractionKey?.trim() || undefined
     const previousDedupe = this.promptSentDedupeByPaneKey.get(payload.paneKey)
     const isCompletedTurnBoundary =
       previousStatus?.payload.state === 'done' && payload.payload.state === 'working'
@@ -259,15 +261,17 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
     ) {
       return
     }
+    const hasDistinctPromptInteraction =
+      previousDedupe?.promptInteractionKey !== undefined &&
+      promptInteractionKey !== undefined &&
+      previousDedupe.promptInteractionKey !== promptInteractionKey
     if (
       previousDedupe?.agentKind === agentKind &&
       previousDedupe.promptHash === promptHash &&
       !(
-        previousStatus?.payload.state === 'done' &&
-        payload.payload.state === 'done' &&
-        previousDedupe.promptInteractionKey !== undefined &&
-        promptInteractionKey !== undefined &&
-        previousDedupe.promptInteractionKey !== promptInteractionKey
+        hasDistinctPromptInteraction &&
+        (isLateClaudePrompt ||
+          (previousStatus?.payload.state === 'done' && payload.payload.state === 'done'))
       ) &&
       !isCompletedTurnBoundary
     ) {

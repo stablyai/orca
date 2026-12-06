@@ -2,6 +2,10 @@ import type { AgentHookEventPayload } from '../../../listener-event'
 import type { HookListenerState } from '../../../listener-state'
 import { mainAgentIdleSince } from '../../../main-agent-turn-state'
 import { claudeRowHasUnlistedLiveWork } from '../lifecycle/claude-pane-hold-evidence'
+import {
+  settleExpiredUnclassifiedClaudeTurnEnd,
+  unclassifiedClaudeTurnEndDeadline
+} from '../lifecycle/claude-held-turn-end'
 import { buildClaudeCachedLeadStatusPayload } from '../lifecycle/claude-lifecycle-events'
 import {
   CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS,
@@ -34,6 +38,10 @@ export class ClaudeOwedNotificationExpiryTimers {
     this.wakeups.schedule(paneKey, publish, delay)
   }
 
+  clear(paneKey: string): void {
+    this.wakeups.clear(paneKey)
+  }
+
   clearAll(): void {
     this.wakeups.clearAll()
   }
@@ -41,12 +49,17 @@ export class ClaudeOwedNotificationExpiryTimers {
   /** Only an idle main agent has one: the lease does not run while it is in a turn. */
   private deadline(paneKey: string): number | undefined {
     const idleSince = mainAgentIdleSince(this.state.claudeLeadStateByPaneKey.get(paneKey))
-    return idleSince === undefined
-      ? undefined
-      : claudeOwedTaskNotificationDeadline(
-          this.state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey),
-          idleSince
-        )
+    const owed =
+      idleSince === undefined
+        ? undefined
+        : claudeOwedTaskNotificationDeadline(
+            this.state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey),
+            idleSince
+          )
+    const unclassified = unclassifiedClaudeTurnEndDeadline(this.state, paneKey)
+    return owed !== undefined && unclassified !== undefined
+      ? Math.min(owed, unclassified)
+      : (owed ?? unclassified)
   }
 
   private restate(paneKey: string, publish: PublishRow): void {
@@ -54,11 +67,13 @@ export class ClaudeOwedNotificationExpiryTimers {
     if (deadline === undefined) {
       return
     }
+    const now = Date.now()
     // Why: a timer can fire before the wall clock reaches the deadline the lease is judged by.
-    if (deadline > Date.now()) {
+    if (deadline > now) {
       this.arm(paneKey, publish)
       return
     }
+    settleExpiredUnclassifiedClaudeTurnEnd(this.state, paneKey, now)
     const row = this.state.lastStatusByPaneKey.get(paneKey)
     // Use the child-end fold so expired debt produces the same row as other Claude events.
     const payload = buildClaudeCachedLeadStatusPayload(this.state, undefined, paneKey, {})
@@ -73,5 +88,8 @@ export class ClaudeOwedNotificationExpiryTimers {
       claudeRunningNonAgentTask: claudeRowHasUnlistedLiveWork(this.state, paneKey),
       payload
     })
+    if (!this.wakeups.has(paneKey) && this.deadline(paneKey) !== undefined) {
+      this.arm(paneKey, publish)
+    }
   }
 }

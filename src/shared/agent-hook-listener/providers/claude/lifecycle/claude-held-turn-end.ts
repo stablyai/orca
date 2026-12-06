@@ -4,45 +4,116 @@ import {
 } from '../../../../agent-status/lifecycle/agent-lead-status-fold'
 import type { HookListenerState } from '../../../listener-state'
 import type { ClaudeLeadTurnState } from '../../../main-agent-turn-state'
+import { CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS } from '../background-tasks/claude-owed-task-notifications'
 import {
   claudePaneHasRunningChildWork,
   type ClaudePaneStatusResolution
 } from './claude-pane-hold-evidence'
 import { isClaudeTurnStartUnclassified } from './claude-prompt-turn-order'
 
+type ClaudeTurnEndStamp = Pick<
+  ClaudeLeadTurnState,
+  'turnCompletedAt' | 'unclassifiedTurnCompletedAt' | 'heldTurnAnnounced' | 'unannouncedTurnEnd'
+>
+
 /**
- * Stamp (announce now, pair the later all-clear) only a held lead turn end that already counts as finished; cancelled
- * turns earn none. Until its late prompt event arrives, a turn may be a task wakeup, whose end is never announced.
+ * Classify every lead turn end once: person turns earn `turnCompletedAt` (immediately, on late prompt, or at lease
+ * expiry); cancelled turns and wakeups after an already-announced held turn never do.
  */
 export function claudeHeldTurnEnd(
   state: HookListenerState,
   paneKey: string,
   end: {
+    eventName: unknown
+    isManualCompactCompletion: boolean
+    isTaskWakeup: boolean
     resolvedStatus: ClaudePaneStatusResolution
     outcome: ClaudeLeadTurnState['outcome']
-    /** The ending turn was a task wakeup, by its prompt event. */
-    selfStarted: boolean
+    previousLead: ClaudeLeadTurnState | undefined
   }
-): Pick<ClaudeLeadTurnState, 'turnCompletedAt' | 'unclassifiedTurnCompletedAt'> {
+): ClaudeTurnEndStamp {
   const { resolvedStatus, outcome } = end
+  const ownPrevious = end.previousLead?.stateBeforeWait ?? end.previousLead
+  const heldTurnAnnounced =
+    ownPrevious?.heldTurnAnnounced === true &&
+    (end.eventName === 'UserPromptSubmit' ? end.isTaskWakeup : !end.isManualCompactCompletion)
+  if (end.eventName !== 'Stop' && end.eventName !== 'StopFailure') {
+    return heldTurnAnnounced ? { heldTurnAnnounced: true } : {}
+  }
+  if (outcome === 'cancellation') {
+    return heldTurnAnnounced
+      ? { unannouncedTurnEnd: true, heldTurnAnnounced: true }
+      : { unannouncedTurnEnd: true }
+  }
+  const selfStarted = ownPrevious?.taskWakeupTurn === true
+  const unclassified = outcome !== 'failure' && isClaudeTurnStartUnclassified(state, paneKey)
   if (
-    outcome === 'cancellation' ||
-    !isAgentStatusHeldOpenByChildWork({
+    isAgentStatusHeldOpenByChildWork({
       state: resolvedStatus.stateName,
       mainAgent: { state: 'done' }
     })
   ) {
-    return {}
+    if (
+      !heldTurnCountsAsFinished(
+        resolvedStatus,
+        outcome,
+        !unclassified && selfStarted && heldTurnAnnounced
+      ) ||
+      // Owed notifications wake the lead within ~100ms; announcing first would duplicate completion.
+      !claudePaneHasRunningChildWork(state, paneKey)
+    ) {
+      return heldTurnAnnounced ? { heldTurnAnnounced: true } : {}
+    }
+    return unclassified
+      ? {
+          unclassifiedTurnCompletedAt: Date.now(),
+          ...(heldTurnAnnounced ? { heldTurnAnnounced: true } : {})
+        }
+      : { turnCompletedAt: Date.now(), heldTurnAnnounced: true }
   }
-  const unclassified = outcome !== 'failure' && isClaudeTurnStartUnclassified(state, paneKey)
+  if (outcome !== 'failure' && !unclassified && selfStarted && heldTurnAnnounced) {
+    return { unannouncedTurnEnd: true }
+  }
+  if (unclassified && heldTurnAnnounced) {
+    return {
+      unclassifiedTurnCompletedAt: Date.now(),
+      unannouncedTurnEnd: true,
+      heldTurnAnnounced: true
+    }
+  }
+  return { turnCompletedAt: Date.now() }
+}
+
+/** Wall-clock deadline when a pending unclassified turn end defaults to a person turn. */
+export function unclassifiedClaudeTurnEndDeadline(
+  state: HookListenerState,
+  paneKey: string
+): number | undefined {
+  const lead = state.claudeLeadStateByPaneKey.get(paneKey)
+  const own = lead?.stateBeforeWait ?? lead
+  return own?.state === 'done' && own.unclassifiedTurnCompletedAt !== undefined
+    ? own.unclassifiedTurnCompletedAt + CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS
+    : undefined
+}
+
+/** Promote an unclassified turn end once its lease expires without a late prompt. */
+export function settleExpiredUnclassifiedClaudeTurnEnd(
+  state: HookListenerState,
+  paneKey: string,
+  now = Date.now()
+): boolean {
+  const lead = state.claudeLeadStateByPaneKey.get(paneKey)
+  const own = lead?.stateBeforeWait ?? lead
   if (
-    !heldTurnCountsAsFinished(resolvedStatus, outcome, !unclassified && end.selfStarted) ||
-    // Owed notifications wake the lead within ~100ms; announcing first would duplicate completion.
-    !claudePaneHasRunningChildWork(state, paneKey)
+    own?.state !== 'done' ||
+    own.unclassifiedTurnCompletedAt === undefined ||
+    own.unclassifiedTurnCompletedAt + CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS > now
   ) {
-    return {}
+    return false
   }
-  return unclassified
-    ? { unclassifiedTurnCompletedAt: Date.now() }
-    : { turnCompletedAt: Date.now() }
+  own.turnCompletedAt = own.unclassifiedTurnCompletedAt
+  own.unclassifiedTurnCompletedAt = undefined
+  own.unannouncedTurnEnd = undefined
+  own.heldTurnAnnounced = claudePaneHasRunningChildWork(state, paneKey) ? true : undefined
+  return true
 }

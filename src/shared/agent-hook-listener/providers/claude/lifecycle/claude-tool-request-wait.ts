@@ -94,6 +94,11 @@ export function claudeStateBeforeWait(
     ...(previousLead.taskWakeupTurn ? { taskWakeupTurn: true as const } : {}),
     ...(previousLead.turnCompletedAt !== undefined
       ? { turnCompletedAt: previousLead.turnCompletedAt }
-      : {})
+      : {}),
+    ...(previousLead.unclassifiedTurnCompletedAt !== undefined
+      ? { unclassifiedTurnCompletedAt: previousLead.unclassifiedTurnCompletedAt }
+      : {}),
+    ...(previousLead.heldTurnAnnounced ? { heldTurnAnnounced: true as const } : {}),
+    ...(previousLead.unannouncedTurnEnd ? { unannouncedTurnEnd: true as const } : {})
   }
 }
