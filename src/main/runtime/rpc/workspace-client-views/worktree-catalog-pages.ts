@@ -1,56 +1,53 @@
 import { randomBytes } from 'node:crypto'
 import type { WorktreePsPageReader } from '../../../../shared/worktree/catalog/worktree-catalog-pages'
 import {
-  fitsWorktreePage,
-  freezeWorktreePageEnvelope,
-  packWorktreePageRows,
-  serializeWorktreePageRow,
-  worktreePageReply,
-  worktreePageReserve,
+  prepareWorktreePageStart,
+  serveWorktreePageCursor,
+  WORKTREE_PAGE_MAX_INTERVALS,
   WorktreePageError,
+  type WorktreePageCursor,
   type WorktreePageEnvelope,
-  type WorktreePageReply
+  type WorktreePageReply,
+  type WorktreePageTerminalReply
 } from './worktree-catalog-page-wire'
 
 const CURSOR_IDLE_MS = 30_000
 const CURSOR_LIFETIME_MS = 120_000
-const MAX_INTERVALS = 1024
 const MAX_BUILDS = 2
 const MAX_OWNERS = 64
 const CATALOG_CHARGE_LIMIT = 64 * 1024 * 1024
 const GLOBAL_CHARGE_LIMIT = 128 * 1024 * 1024
-const CURSOR_FIXED_CHARGE = 1024 + MAX_INTERVALS * 16
+const CURSOR_FIXED_CHARGE = 1024 + WORKTREE_PAGE_MAX_INTERVALS * 16
 export type WorktreePageOwner = Readonly<{
   deviceId: string
   connectionId: string
   reader: WorktreePsPageReader
 }>
 
-type Cursor = {
-  readonly id: string
+type Cursor = WorktreePageCursor & {
   readonly ownerKey: string
   readonly connectionId: string
   readonly deviceId: string
-  readonly maxBytes: number
-  readonly rowCap: number
-  readonly firstPageRowCap: number
   readonly runtimeId: string
-  readonly snapshotId: string
-  readonly envelope: WorktreePageEnvelope
-  readonly rows: readonly string[]
-  readonly rowBytes: Uint32Array
-  readonly intervals: Map<number, number>
-  nextOffset: number
   readonly charge: number
   readonly expiresAt: number
   expiryTimer: ReturnType<typeof setTimeout> | null
 }
 
 type Build = {
+  readonly owner: WorktreePageOwner
   readonly ownerKey: string
   readonly connectionId: string
   fenced: boolean
   charge: number
+}
+
+type PageBase = {
+  snapshotId: string
+  hashes: readonly string[]
+  connectionId: string
+  charge: number
+  expiryTimer?: ReturnType<typeof setTimeout>
 }
 
 function ownerKeyOf(owner: WorktreePageOwner): string {
@@ -64,6 +61,7 @@ function ownerKeyOf(owner: WorktreePageOwner): string {
 export class WorktreeCatalogPageStore {
   private readonly cursors = new Map<string, Cursor>()
   private readonly cursorByOwner = new Map<string, string>()
+  private readonly baseByOwner = new Map<string, PageBase>()
   private readonly buildByOwner = new Map<string, Build>()
   private readonly builds = new Set<Build>()
   private charged = 0
@@ -91,15 +89,22 @@ export class WorktreeCatalogPageStore {
     const ownerKey = ownerKeyOf(owner)
     const previous = this.buildByOwner.get(ownerKey)
     if (!previous && !this.cursorByOwner.has(ownerKey)) {
-      const owners = new Set([...this.cursorByOwner.keys(), ...this.buildByOwner.keys()])
-      if (owners.size >= MAX_OWNERS) {
+      const owners = new Set([...this.baseByOwner.keys(), ...this.buildByOwner.keys()])
+      owners.add(ownerKey)
+      if (owners.size > MAX_OWNERS) {
         throw new WorktreePageError('page_busy')
       }
     }
     if (previous) {
       previous.fenced = true
     }
-    const build: Build = { ownerKey, connectionId: owner.connectionId, fenced: false, charge: 0 }
+    const build: Build = {
+      owner,
+      ownerKey,
+      connectionId: owner.connectionId,
+      fenced: false,
+      charge: 0
+    }
     this.builds.add(build)
     this.buildByOwner.set(ownerKey, build)
     return build
@@ -114,12 +119,19 @@ export class WorktreeCatalogPageStore {
     }
   }
 
-  completeBuild(build: Build, signal?: AbortSignal): void {
+  private completeBuild(build: Build, base: PageBase, cursor: boolean, signal?: AbortSignal): void {
     this.assertBuildCurrent(build, signal)
     const previous = this.cursorByOwner.get(build.ownerKey)
     if (previous) {
       this.drop(previous)
     }
+    this.dropBase(build.ownerKey)
+    if (!cursor) {
+      base.expiryTimer = setTimeout(() => this.dropBase(build.ownerKey), CURSOR_IDLE_MS)
+      base.expiryTimer.unref?.()
+    }
+    this.baseByOwner.set(build.ownerKey, base)
+    build.charge -= base.charge
   }
 
   /**
@@ -128,45 +140,31 @@ export class WorktreeCatalogPageStore {
    */
   publish(args: {
     build: Build
-    owner: WorktreePageOwner
     requestId: string
     runtimeId: string
     maxBytes: number
-    snapshotId: string
+    afterSnapshotId: string | null
     envelope: WorktreePageEnvelope
     rows: readonly unknown[]
     signal?: AbortSignal
-  }): WorktreePageReply {
-    const { build, owner, maxBytes, snapshotId, envelope } = args
-    const ownerKey = ownerKeyOf(owner)
+  }): WorktreePageReply | WorktreePageTerminalReply {
+    const { build, maxBytes } = args
+    const { owner, ownerKey } = build
     this.assertBuildCurrent(build, args.signal)
-    const total = args.rows.length
+    this.chargeBuild(build, CURSOR_FIXED_CHARGE)
     const id = `pc_${randomBytes(32).toString('base64url')}`
-    const pageHead = worktreePageReply({ id, snapshotId, maxBytes }, total, total, [])
-    // Reserve the extra byte for `done: false` on non-final pages.
-    const rowCap = maxBytes - worktreePageReserve(args.runtimeId, pageHead) - 1
-    const frozen = freezeWorktreePageEnvelope(envelope, maxBytes, rowCap)
-    const firstPageRowCap =
-      maxBytes - worktreePageReserve(args.runtimeId, { ...frozen.value, ...pageHead }) - 1
-    if (firstPageRowCap < 0) {
-      throw new WorktreePageError('page_envelope_too_large', { maxBytes })
+    const prepared = prepareWorktreePageStart({
+      ...args,
+      id,
+      previous: this.baseByOwner.get(ownerKey),
+      charge: (bytes) => this.chargeBuild(build, bytes),
+      assertCurrent: () => this.assertBuildCurrent(build, args.signal)
+    })
+    const base: PageBase = { ...prepared.base, connectionId: owner.connectionId }
+    if (prepared.kind === 'terminal') {
+      this.completeBuild(build, base, false, args.signal)
+      return prepared.terminal
     }
-    this.chargeBuild(build, CURSOR_FIXED_CHARGE + frozen.charge + total * 12)
-    const rows: string[] = []
-    const rowBytes = new Uint32Array(total)
-    for (let index = 0; index < total; index += 1) {
-      this.assertBuildCurrent(build, args.signal)
-      const { serialized, byteLength } = serializeWorktreePageRow(
-        args.rows[index],
-        index,
-        rowCap,
-        maxBytes
-      )
-      this.chargeBuild(build, serialized.length * 2)
-      rows.push(serialized)
-      rowBytes[index] = byteLength
-    }
-    this.assertBuildCurrent(build, args.signal)
     const now = this.now()
     const cursor: Cursor = {
       id,
@@ -174,24 +172,24 @@ export class WorktreeCatalogPageStore {
       connectionId: owner.connectionId,
       deviceId: owner.deviceId,
       maxBytes,
-      rowCap,
-      firstPageRowCap,
+      rowCap: prepared.rowCap,
+      firstPageRowCap: prepared.firstPageRowCap,
       runtimeId: args.runtimeId,
-      snapshotId,
-      envelope: frozen.value,
-      rows,
-      rowBytes,
+      snapshotId: base.snapshotId,
+      envelope: prepared.envelope,
+      rows: prepared.rows,
+      rowBytes: prepared.rowBytes,
       intervals: new Map(),
       nextOffset: 0,
-      charge: build.charge,
+      charge: CURSOR_FIXED_CHARGE + prepared.retainedCharge,
       expiresAt: now + CURSOR_LIFETIME_MS,
       expiryTimer: null
     }
-    const first = this.serve(cursor, 0, args.requestId, args.runtimeId)
-    this.completeBuild(build, args.signal)
+    const first = serveWorktreePageCursor(cursor, 0, args.requestId, args.runtimeId)
+    this.completeBuild(build, base, true, args.signal)
     this.cursors.set(id, cursor)
     this.cursorByOwner.set(ownerKey, id)
-    build.charge = 0
+    build.charge -= cursor.charge
     this.touch(cursor)
     return first
   }
@@ -207,12 +205,15 @@ export class WorktreeCatalogPageStore {
     holdReply: (release: () => void) => void
   }): WorktreePageReply {
     const cursor = this.cursors.get(args.cursor)
+    if (cursor && this.now() >= cursor.expiresAt) {
+      this.drop(cursor.id)
+      throw new WorktreePageError('page_cursor_expired')
+    }
     if (
       !cursor ||
       cursor.deviceId !== args.deviceId ||
       cursor.connectionId !== args.connectionId ||
-      cursor.runtimeId !== args.runtimeId ||
-      this.now() >= cursor.expiresAt
+      cursor.runtimeId !== args.runtimeId
     ) {
       throw new WorktreePageError('page_cursor_expired')
     }
@@ -221,7 +222,7 @@ export class WorktreeCatalogPageStore {
       throw new WorktreePageError('page_cursor_mismatch', { offset: args.offset })
     }
     args.holdReply(this.reserveReply(cursor.maxBytes))
-    const reply = this.serve(cursor, args.offset, args.requestId, args.runtimeId)
+    const reply = serveWorktreePageCursor(cursor, args.offset, args.requestId, args.runtimeId)
     this.touch(cursor)
     return reply
   }
@@ -231,6 +232,11 @@ export class WorktreeCatalogPageStore {
     for (const cursor of this.cursors.values()) {
       if (cursor.connectionId === connectionId) {
         this.drop(cursor.id)
+      }
+    }
+    for (const [owner, base] of this.baseByOwner) {
+      if (base.connectionId === connectionId) {
+        this.dropBase(owner)
       }
     }
     for (const build of this.builds) {
@@ -248,38 +254,10 @@ export class WorktreeCatalogPageStore {
     for (const id of this.cursors.keys()) {
       this.drop(id)
     }
+    for (const owner of this.baseByOwner.keys()) {
+      this.dropBase(owner)
+    }
     this.buildByOwner.clear()
-  }
-
-  private serve(
-    cursor: Cursor,
-    start: number,
-    requestId: string,
-    runtimeId: string
-  ): WorktreePageReply {
-    const total = cursor.rows.length
-    const known = cursor.intervals.get(start)
-    if (known === undefined && cursor.intervals.size >= MAX_INTERVALS) {
-      throw new WorktreePageError('page_limit_capacity', { total })
-    }
-    const rowCap = start === 0 ? cursor.firstPageRowCap : cursor.rowCap
-    const end = known ?? packWorktreePageRows(cursor.rowBytes, start, rowCap, cursor.maxBytes)
-    const reply = worktreePageReply(
-      cursor,
-      total,
-      end,
-      cursor.rows.slice(start, end).map((row) => JSON.parse(row)),
-      start === 0 ? cursor.envelope : undefined
-    )
-    // The packing reserve covers the widest id; this checks the bytes actually sent.
-    if (!fitsWorktreePage(requestId, runtimeId, reply, cursor.maxBytes)) {
-      throw new WorktreePageError('page_bound_internal')
-    }
-    if (known === undefined) {
-      cursor.intervals.set(start, end)
-      cursor.nextOffset = end
-    }
-    return reply
   }
 
   assertBuildCurrent(build: Build, signal?: AbortSignal): void {
@@ -324,7 +302,17 @@ export class WorktreeCatalogPageStore {
     this.cursors.delete(id)
     if (this.cursorByOwner.get(cursor.ownerKey) === id) {
       this.cursorByOwner.delete(cursor.ownerKey)
+      this.dropBase(cursor.ownerKey)
     }
     this.charged -= cursor.charge
+  }
+
+  private dropBase(ownerKey: string): void {
+    const base = this.baseByOwner.get(ownerKey)
+    if (base) {
+      clearTimeout(base.expiryTimer)
+      this.baseByOwner.delete(ownerKey)
+      this.charged -= base.charge
+    }
   }
 }

@@ -98,7 +98,8 @@ export const BridgeInitStorageSchema = z
 export const BridgeSendRequestOptionsSchema = z.object({
   timeoutMs: z.number().int().positive().optional(),
   budgetSpansConnect: z.boolean().optional(),
-  failWhenDisconnected: z.boolean().optional()
+  failWhenDisconnected: z.boolean().optional(),
+  returnWorktreeCatalogStage: z.literal(true).optional()
 })
 
 // Reuse native isRpcResponse and preserve failures as data, including _meta/error.data and new fields; a narrower bridge reader would reject replies native clients and golden recorders accept.

@@ -39,7 +39,6 @@ export function createFencedHostQueryPersistence(backend: OrcaQueryStoreBackend,
           : null
       records.change(key, decision.identity, record)
     },
-    retire: (key: string) => records.change(key, 'retired', null),
     async restore(args: {
       key: string
       hash: string

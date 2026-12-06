@@ -33,7 +33,7 @@ export type HostQuery<TInput extends HostQueryParams, TData> = {
   staleTime?: StaleTimeFunction<TData, Error, TData, HostQueryKey>
   gcTime?: number
   // Reads a stale answer on foreground: one with no change signal, or one an event marked while hidden.
-  refetchOnWindowFocus?: boolean
+  refetchOnWindowFocus?: UseQueryOptions<TData, Error, TData, HostQueryKey>['refetchOnWindowFocus']
   // For a screen that offers its own Retry, so a lost read is reported instead of sent again.
   retry?: false
   structuralSharing?: false
@@ -52,6 +52,7 @@ export type HostSignalEvent = Exclude<RuntimeClientEventStreamMessage, { type: '
 export type HostQuerySignal = {
   events: readonly HostSignalEvent['type'][]
   floorMs?: number
+  canRefetch?: (error: unknown) => boolean
   // Narrows a listed event to the queries it names; without it every query in the family is stale.
   matches?: (event: HostSignalEvent, target: HostQueryTarget) => boolean
 }

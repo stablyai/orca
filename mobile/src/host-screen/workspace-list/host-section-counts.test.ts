@@ -129,8 +129,17 @@ describe('hosted section count proof', () => {
       'Folder workspace',
       'SSH twin'
     ])
-    expect([...counts(display, undefined).values()]).toEqual([1, 1, 2, 1, 2])
+    expect([...counts(display, undefined).values()]).toEqual([null, null, null, null, null])
     expect([...counts(display, []).values()]).toEqual([null, null, null, null, null])
+  })
+
+  it('keeps a view-hidden registration known while distinguishing its SSH twin', () => {
+    const display = listing()
+    const repos = [{ ...git, hiddenAt: 2 }, folder, ssh]
+    expect(hostCatalogDependencies(display, repos).mismatched.size).toBe(0)
+    expect([...hostCatalogDependencies(display, [repos[0]!, folder]).mismatched.keys()]).toEqual([
+      sshKey
+    ])
   })
 
   it('masks only affected repo counts and respects the host filter, including in a collapsed group', () => {

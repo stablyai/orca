@@ -9,6 +9,10 @@ export type SendRequestOptions = {
   signal?: AbortSignal
   /** Local assertion, after the connect wait and immediately before frame admission. */
   beforeSend?: () => void
+  /** The hosted catalog counts physical staged replies rather than the assembled copy. */
+  onWorktreeCatalogHop?: (reply: RpcResponse) => void
+  /** Let the hosted catalog read a legacy worktree.ps staging handle itself. */
+  returnWorktreeCatalogStage?: true
   timeoutMs?: number
   /** Include the connect wait in the caller's timeout budget. */
   budgetSpansConnect?: boolean

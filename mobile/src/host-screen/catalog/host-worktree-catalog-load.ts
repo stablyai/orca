@@ -2,13 +2,14 @@ import { useSyncExternalStore } from 'react'
 import { readViewBase } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import { isTerminalWorktreePageBound } from '../../worktree/catalog/worktree-catalog-read-error'
 
 type Intent = 'background' | 'retry' | 'pull'
 type Load = {
   phase: 'idle' | 'loading'
   intent: Intent
-  transient?: Worktree[]
-  failure?: { error: unknown; intent: Intent }
+  transient?: { rows: Worktree[]; connection: string }
+  failure?: { error: unknown; intent: Intent; connection: string }
 }
 const IDLE: Load = { phase: 'idle', intent: 'background' }
 const emptySubscribe = () => () => {}
@@ -18,6 +19,7 @@ class CatalogLoad {
   private state = IDLE
   private pending?: { intent: Intent }
   private active?: symbol
+  private terminal?: { error: unknown; connection: string }
   private readonly listeners = new Set<() => void>()
 
   snapshot = () => this.state
@@ -36,25 +38,43 @@ class CatalogLoad {
     }
   }
 
-  start(signal: AbortSignal | undefined) {
+  start(connection: string, signal: AbortSignal | undefined) {
+    if (this.terminal?.connection === connection && this.pending === undefined) {
+      throw this.terminal.error
+    }
     const token = Symbol()
     const intent = this.pending?.intent ?? 'background'
     this.pending = undefined
+    this.terminal = undefined
     this.active = token
-    this.publish({ ...this.state, phase: 'loading', intent })
+    let currentConnection = connection
+    this.publish({ phase: 'loading', intent, failure: this.state.failure })
     return {
+      beginAttempt: (owner: string) => {
+        currentConnection = owner
+        if (this.active === token && this.state.transient) {
+          this.publish({ ...this.state, transient: undefined })
+        }
+      },
       paint: (rows: Worktree[]) => {
         if (this.active === token && !signal?.aborted && rows.length > 0) {
-          this.publish({ ...this.state, transient: rows })
+          this.publish({ ...this.state, transient: { rows, connection: currentConnection } })
         }
       },
       finish: (admitted: boolean, error: unknown) => {
         if (this.active === token) {
           this.active = undefined
+          if (!signal?.aborted && isTerminalWorktreePageBound(error)) {
+            this.terminal = { error, connection: currentConnection }
+          }
           this.publish({
             phase: 'idle',
             intent,
-            failure: signal?.aborted ? this.state.failure : error ? { error, intent } : undefined,
+            failure: signal?.aborted
+              ? this.state.failure
+              : error
+                ? { error, intent, connection: currentConnection }
+                : undefined,
             transient: admitted ? undefined : this.state.transient
           })
         }

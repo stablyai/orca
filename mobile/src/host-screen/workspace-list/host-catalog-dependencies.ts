@@ -11,30 +11,26 @@ export function hostCatalogDependencies(
   const registrations = new Map(coverage?.registrations.map((entry) => [entry[0], entry]))
   const names = new Map<string, string>()
   const mismatched = new Map<string, string>()
-  const visible = new Set<string>()
+  const known = new Set<string>()
   for (const [key, , , name] of registrations.values()) {
     names.set(key, name)
   }
-  if (coverage && repos) {
+  if (coverage && !coverage.overflow && repos) {
     for (const repo of repos) {
-      if (repo.hiddenAt) {
-        continue
-      }
       const key = getRepoHostIdentity(repo)
       const stored = registrations.get(key)
       names.set(key, repo.displayName)
       if (
-        visible.has(key) ||
-        !stored ||
-        stored[1] !== repo.path ||
-        stored[2] !== (repo.projectGroupId ?? null)
+        known.has(key) ||
+        (!stored && !repo.hiddenAt) ||
+        (stored && (stored[1] !== repo.path || stored[2] !== (repo.projectGroupId ?? null)))
       ) {
         mismatched.set(key, repo.displayName)
       }
-      visible.add(key)
+      known.add(key)
     }
     for (const [key, , , name] of registrations.values()) {
-      if (!visible.has(key)) {
+      if (!known.has(key)) {
         mismatched.set(key, name)
       }
     }
@@ -42,5 +38,6 @@ export function hostCatalogDependencies(
       membership.delete(key)
     }
   }
-  return { coverage, membership, mismatched, registrations, names }
+  const repoProofReady = repos !== undefined || registrations.size === 0
+  return { coverage, membership, mismatched, registrations, names, repoProofReady }
 }

@@ -106,14 +106,26 @@ export function useHostRepoMetadata(args: {
   })
   useEffect(() => {
     if (hostId && desktopRepos) {
-      const answered = !holdsRestoredHostQueryData(queryClient, hashKey(hostRepoCatalogKey(hostId)))
+      const authority =
+        repos.isSuccess &&
+        !repos.isStale &&
+        !holdsRestoredHostQueryData(queryClient, hashKey(hostRepoCatalogKey(hostId)))
+          ? repoCatalog?.authority
+          : undefined
       setDesktopRepoCatalog((held) =>
-        held.rows === desktopRepos && held.answered === answered
+        held.rows === desktopRepos && held.authority === authority
           ? held
-          : { rows: desktopRepos, answered }
+          : { rows: desktopRepos, authority }
       )
     }
-  }, [desktopRepos, repos.dataUpdatedAt, hostId])
+  }, [
+    desktopRepos,
+    repoCatalog?.authority,
+    repos.dataUpdatedAt,
+    repos.isSuccess,
+    repos.isStale,
+    hostId
+  ])
   useEffect(() => {
     if (repoCatalog) {
       setRepoHostIdByRepoId(buildRepoHostIdByRepoId(repoCatalog.catalog))

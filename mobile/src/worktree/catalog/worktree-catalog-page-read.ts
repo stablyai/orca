@@ -1,14 +1,12 @@
 import { waitForPromiseWithSignal } from '../../../../src/shared/concurrency/abort-signal-reason'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
+import { isRpcRequestDeadline } from '../../transport/rpc/rpc-request-budget'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import { worktreeCatalogPageRead } from './worktree-catalog-operations'
-import {
-  rebuildFromBase,
-  WorktreeCatalogReadError,
-  type WorktreeCatalogSnapshot
-} from './worktree-catalog-snapshot-client'
+import { rebuildFromBase, type WorktreeCatalogSnapshot } from './worktree-catalog-snapshot-client'
+import { WorktreeCatalogReadError } from './worktree-catalog-read-error'
 import {
   readWorktreePageCapability,
   pageConnectionStamp,
@@ -36,7 +34,11 @@ const PAGE_TIMEOUT_MS = 15_000
 
 type LegacyRead = { kind: 'legacy'; uncertain: boolean }
 type PagedRead = { kind: 'paged'; value: WorktreeCatalogSnapshot }
-type HostedCatalogReadOptions = { scope?: string; onFirstPage?: (rows: Worktree[]) => void }
+type HostedCatalogReadOptions = {
+  scope?: string
+  onAttempt?: (connection: string) => void
+  onFirstPage?: (rows: Worktree[]) => void
+}
 
 class CatalogRefresh {
   readonly budget: WorktreeCatalogPageBudget
@@ -74,7 +76,7 @@ class CatalogRefresh {
             error.code === 'too-many-pending' ? 'page_busy' : 'page_undeliverable'
           )
         }
-        this.budget.assertCurrent(connection)
+        this.budget.assertCurrent(connection, params)
         if (
           !replay ||
           attempt > 0 ||
@@ -82,7 +84,9 @@ class CatalogRefresh {
           isLogicalClientCutoverError(error) ||
           !isRpcDeliveryUnknown(error)
         ) {
-          throw error
+          throw isRpcRequestDeadline(error)
+            ? new WorktreeCatalogReadError('page_limit_time', true)
+            : error
         }
       }
     }
@@ -237,21 +241,10 @@ export async function readHostedWorktreeCatalogSnapshot(
   try {
     for (let attempt = 0; ; attempt += 1) {
       const connection = pageConnectionStamp(client)
+      options.onAttempt?.(connection)
+      let result: PagedRead | LegacyRead
       try {
-        const result = await refresh.read(connection, held)
-        if (result.kind === 'paged') {
-          return result.value
-        }
-        return await readHostedLegacyWorktreeCatalog({
-          client,
-          connection,
-          held,
-          budget: refresh.budget,
-          signal: controller.signal,
-          uncertain: result.uncertain,
-          scope: options.scope ?? 'host-list',
-          onFirstPage: options.onFirstPage
-        })
+        result = await refresh.read(connection, held)
       } catch (error) {
         const restart =
           error instanceof WorktreePageConnectionChanged ||
@@ -269,7 +262,21 @@ export async function readHostedWorktreeCatalogSnapshot(
           throw error
         }
         held = undefined
+        continue
       }
+      if (result.kind === 'paged') {
+        return result.value
+      }
+      return await readHostedLegacyWorktreeCatalog({
+        client,
+        connection,
+        held,
+        budget: refresh.budget,
+        signal: controller.signal,
+        uncertain: result.uncertain,
+        scope: options.scope ?? 'host-list',
+        onFirstPage: options.onFirstPage
+      })
     }
   } finally {
     clearTimeout(timeout)

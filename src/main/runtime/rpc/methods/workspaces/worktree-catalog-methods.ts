@@ -1,11 +1,6 @@
 import type * as z from 'zod'
 import { defineMethod, type RpcContext } from '../../core'
-import {
-  fitsWorktreePage,
-  serializeWorktreePageRow,
-  WorktreePageError
-} from '../../workspace-client-views/worktree-catalog-page-wire'
-import { contentSnapshotId } from '../../workspace-client-views/content-snapshot-id'
+import { WorktreePageError } from '../../workspace-client-views/worktree-catalog-page-wire'
 import { WORKTREE_PS_PAGED_LIMIT } from '../../../../../shared/worktree/catalog/worktree-catalog-pages'
 import { readCallerStoreInstallationId } from '../../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../../persistence/loading-store/user-data-path'
@@ -30,7 +25,6 @@ import { teammateWorkspaceLists } from '../../../../bots/team-share/teammate-wor
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
 
 const worktreePsRowHashes = new WorktreeCatalogRowHashes()
-const pagedWorktreePsRowHashes = new WorktreeCatalogRowHashes()
 
 type WorktreePsParamsValue = z.output<typeof WorktreePsParams>
 
@@ -99,33 +93,12 @@ async function pagedWorktreePs(
         overflow: true
       }
       const header = { ...envelope, enumerated, coverage: coverageHeader }
-      const snapshot = resolveWorktreeCatalogSnapshot(
-        result,
-        { afterSnapshotId: params.afterSnapshotId ?? null, acceptRowDelta: true },
-        pagedWorktreePsRowHashes,
-        {
-          snapshotId: (id) => contentSnapshotId(`${id}\n${JSON.stringify(header)}`),
-          serializeRow: (row, index) =>
-            serializeWorktreePageRow(row, index, page.maxBytes, page.maxBytes).serialized
-        }
-      )
-      const terminal = {
-        ...snapshot,
-        ...('unchanged' in snapshot ? {} : { enumerated, coverage: coverageHeader }),
-        page: { done: true, maxBytes: page.maxBytes }
-      }
-      if (fitsWorktreePage(requestId, runtimeId, terminal, page.maxBytes)) {
-        pages.completeBuild(build, context.signal)
-        return terminal
-      }
-      // Too large for one reply (a large delta included): page the full catalog instead.
       return pages.publish({
         build,
-        owner,
         requestId,
         runtimeId,
         maxBytes: page.maxBytes,
-        snapshotId: snapshot.snapshotId,
+        afterSnapshotId: params.afterSnapshotId ?? null,
         envelope: header,
         rows: worktrees,
         signal: context.signal

@@ -11,10 +11,11 @@ import { isLegacyOversize, isPageBridgeRefusal } from './worktree-catalog-page-r
 import {
   readWorktreeCatalogSnapshot,
   WORKTREE_PS_FULL_LIMIT,
-  WorktreeCatalogReadError,
   type WorktreeCatalogSnapshot
 } from './worktree-catalog-snapshot-client'
+import { WorktreeCatalogReadError } from './worktree-catalog-read-error'
 import { pageConnectionStamp } from './worktree-page-capability'
+import { isRpcRequestDeadline } from '../../transport/rpc/rpc-request-budget'
 
 export async function readHostedLegacyWorktreeCatalog(args: {
   client: RpcClient
@@ -41,22 +42,37 @@ export async function readHostedLegacyWorktreeCatalog(args: {
       throw new WorktreePageConnectionChanged()
     }
   }
-  const onReply = (reply: RpcResponse, sent: unknown) => {
-    budget.hop()
-    budget.charge(reply)
+  const request = (sent: unknown, timeoutMs?: number) => {
     assertLegacy(sent)
+    let receivedHop = false
+    const chargeHop = (reply: RpcResponse) => {
+      receivedHop = true
+      budget.hop()
+      budget.charge(reply, false)
+      assertLegacy(sent)
+    }
+    return {
+      options: {
+        ...budget.options(connection, timeoutMs),
+        beforeSend: () => assertLegacy(sent),
+        onWorktreeCatalogHop: chargeHop
+      },
+      onReply: (reply: RpcResponse) => {
+        // Non-bridge readers return a directly delivered reply. The bridge has charged each hop.
+        if (!receivedHop) {
+          chargeHop(reply)
+        }
+        budget.chargeRows(reply)
+        assertLegacy(sent)
+      }
+    }
   }
   const firstParams = { limit: WORKTREE_FIRST_PAGE_LIMIT }
   if (!held && onFirstPage && pageConnectionStamp(client, firstParams) === authority) {
-    void readWorktreeFirstPage(
-      client,
-      {
-        ...budget.options(connection, 15_000),
-        beforeSend: () => assertLegacy(firstParams)
-      },
-      (reply) => onReply(reply, firstParams)
-    )
+    const first = request(firstParams, 15_000)
+    void readWorktreeFirstPage(client, first.options, first.onReply)
       .then((rows) => {
+        assertLegacy(firstParams)
         if (rows) {
           onFirstPage(rows)
         }
@@ -65,15 +81,15 @@ export async function readHostedLegacyWorktreeCatalog(args: {
   }
   try {
     const result = await waitForPromiseWithSignal(
-      readWorktreeCatalogSnapshot(client, base, budget.options(connection), {
-        onReply,
-        beforeSend: assertLegacy
-      }),
+      readWorktreeCatalogSnapshot(client, base, undefined, { request }),
       signal
     )
     assertLegacy(params)
     return result === base ? result : { ...result, legacy: { connection, authority, scope } }
   } catch (error) {
+    if (isRpcRequestDeadline(error)) {
+      throw new WorktreeCatalogReadError('page_limit_time', true)
+    }
     if (isLegacyOversize(error)) {
       throw new WorktreeCatalogReadError('legacy_reply_too_large', uncertain)
     }
