@@ -63,7 +63,9 @@ function rig(count: number) {
         return result
       }
     },
-    newChats: async () => [{ title: null, lines: [{ by: 'owner', text: 'remember this' }] }],
+    newChats: async () => [
+      { sessionId: 's1', title: null, lines: [{ by: 'owner', text: 'remember this' }] }
+    ],
     busy: () => false,
     memory: { change: unused, history: async () => [] },
     fs: files(async () => ''),
@@ -140,7 +142,7 @@ it('moves a waiting run to the front when its bot is told to tidy now, with its 
   deps.sessions.startConversation = (bot, input) => (prompts.push(input.text), start(bot, input))
   const said = ['remember this']
   deps.newChats = async () => [
-    { title: null, lines: said.map((text) => ({ by: 'owner' as const, text })) }
+    { sessionId: 's1', title: null, lines: said.map((text) => ({ by: 'owner' as const, text })) }
   ]
   const runner = new BotTidyUpRunner(deps)
   await runner.tick()
@@ -206,7 +208,7 @@ it('does not start a waited Tidy now when an owner chat began while it read its 
     if (bot.id === 'bot-2' && ++reads === 2) {
       ownerTurn = true
     }
-    return [{ title: null, lines: [{ by: 'owner', text: 'remember this' }] }]
+    return [{ sessionId: 's1', title: null, lines: [{ by: 'owner', text: 'remember this' }] }]
   }
   const runner = new BotTidyUpRunner(deps)
   await runner.tick()
@@ -251,7 +253,8 @@ it('starts no queued run once a headless host begins shutting down (#52673)', as
   }
 })
 
-const VALID_DRAFT_REPLY = 'BEGIN MEMORY.md\n- 2026-11-29 remember this\nEND MEMORY.md'
+const VALID_DRAFT_REPLY =
+  'BEGIN MEMORY.md\n- 2026-11-29 remember this\nEND MEMORY.md\nBEGIN CHAT COVERAGE\nCOMPLETE\nEND CHAT COVERAGE'
 
 it('bounds wedged stopUntilIdle runs on refused/unknown Stop so other bots progress while keeping same-bot ownership', async () => {
   vi.useFakeTimers()

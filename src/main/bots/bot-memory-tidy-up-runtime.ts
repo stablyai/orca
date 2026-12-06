@@ -6,7 +6,10 @@ import { StringDecoder } from 'node:string_decoder'
 import type { Bot } from '../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  conversationRecordReader,
+  readAgentSessionRecordStore
+} from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { botTurns, runtimeBotAutomationSessions } from './bot-automation-sessions'
 import { systemBackgroundRunPower } from './bot-background-run-power'
 import { requireStructuredHost } from './bot-chat-session'
@@ -35,8 +38,8 @@ import { watchBotTurnEnds } from './bot-run-turn-watch'
 
 const runners = new WeakMap<object, BotTidyUpRunner>()
 
-function botSessions(bot: Bot) {
-  return (readAgentSessionRecordStore()?.listRecords() ?? []).filter(
+function botSessions(bot: Bot, records = readAgentSessionRecordStore()) {
+  return (records?.listRecords() ?? []).filter(
     (record) => botOfHomeWorkspace([bot], record.location.workspaceId) !== null
   )
 }
@@ -110,11 +113,20 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     bots: () => (runtime.bots.enabled() ? runtime.bots.list() : []),
     unsettled: runtime.unsettledBotSessions,
     store,
-    newChats: async (bot, since) => {
+    newChats: async (bot, since, until, sessionIds) => {
+      const host = await requireStructuredHost(runtime)
+      const recordStore = conversationRecordReader(host.deps.store)
+      if (sessionIds?.some((id) => recordStore.isSessionUnreadable?.(id))) {
+        throw new Error('Cannot read a pending tidy-up session')
+      }
       const reads = botChatReads(runtime)
-      const chats: TidyUpChat[] = []
-      // Newest first, and no more than the prompt reads.
-      for (const record of chatsSpokenInSince(botSessions(bot), since)) {
+      const chats: (TidyUpChat & { sessionId: string })[] = []
+      const records = botSessions(bot, recordStore)
+      const bySession = new Map(records.map((record) => [record.sessionId, record]))
+      const selected = sessionIds
+        ? sessionIds.flatMap((id) => bySession.get(id) ?? [])
+        : chatsSpokenInSince(records, since)
+      for (const record of selected) {
         if (chats.length === TIDY_UP_CHATS.max) {
           break
         }
@@ -122,9 +134,9 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
         if (isBotBackgroundRun(store, record)) {
           continue
         }
-        const lines = ownerChatLines(await reads.messagesSince(sessionId, since), since)
+        const lines = ownerChatLines(await reads.messagesSince(sessionId, since), since, until)
         if (lines.some(({ by }) => by === 'owner')) {
-          chats.push({ title: record.conversationName ?? null, lines })
+          chats.push({ sessionId, title: record.conversationName ?? null, lines })
         }
       }
       return chats
