@@ -31378,6 +31378,25 @@
     }
   },
   "usage": {
+    "allHosts": {
+      "selectionUpdating": "Seçim güncelleniyor",
+      "selectionUnavailable": "Seçim kullanılamıyor",
+      "creditsAwaitingRefresh": "Sıfırlama kredileri güncellenmeyi bekliyor",
+      "awaitingRefresh": "{{windows}} güncellenmeyi bekliyor",
+      "stale": "Güncel değil",
+      "notSelected": "seçili değil",
+      "offline": "Çevrimdışı",
+      "connecting": "Bağlanıyor…",
+      "thisComputer": "Bu bilgisayar",
+      "unknownAccount": "Bilinmeyen hesap"
+    },
+    "hostView": {
+      "aria": "Gösterilen ana makineler",
+      "all": "Tüm ana makineler",
+      "allTooltip": "Bu bilgisayar ve eşleştirilmiş tüm ana makineler",
+      "focused": "Odaklanan ana makine",
+      "focusedTooltip": "Odaklanan çalışma alanının çalıştığı ana makine"
+    },
     "failure": {
       "unavailable": "Kullanım bilgileri kullanılamıyor. Yeniden bağlanmak için Yenile'yi deneyin.",
       "setting": "Takip değişikliği doğrulanamadı. Ayarı değiştirmeyi yeniden deneyin.",

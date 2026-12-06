@@ -31489,6 +31489,25 @@
     }
   },
   "usage": {
+    "allHosts": {
+      "selectionUpdating": "Actualizando selección",
+      "selectionUnavailable": "Selección no disponible",
+      "creditsAwaitingRefresh": "Créditos de reinicio pendientes de actualización",
+      "awaitingRefresh": "{{windows}} espera una actualización",
+      "stale": "Desactualizado",
+      "notSelected": "no seleccionada",
+      "offline": "Sin conexión",
+      "connecting": "Conectando…",
+      "thisComputer": "Este equipo",
+      "unknownAccount": "Cuenta desconocida"
+    },
+    "hostView": {
+      "aria": "Hosts mostrados",
+      "all": "Todos los hosts",
+      "allTooltip": "Este equipo y todos los hosts vinculados",
+      "focused": "Host enfocado",
+      "focusedTooltip": "El host del espacio de trabajo enfocado"
+    },
     "failure": {
       "unavailable": "El uso no está disponible. Pulsa Actualizar para reconectar.",
       "setting": "No se pudo confirmar el cambio de seguimiento. Intenta cambiarlo de nuevo.",
