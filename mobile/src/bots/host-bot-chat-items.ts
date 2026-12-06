@@ -14,12 +14,12 @@ import type { MobileBotChatLineFacts } from './host-bot-row-facts'
 import type { HostBotWorkerBranch } from './host-bot-worker-lines'
 import type { HostBotChatTree } from './bot-chat-tree-reads'
 
-/** A chat the list shows under its bot: one that needs a look now, or Home Chat holding workers,
- *  which fold under it as any chat's do. A chat with workspaces lists even when quiet and without
- *  an open tab, so its worktree stays reachable. Home alone is the bot's own row. */
+/** A chat the list shows under its bot: Home Chat always (a bot with no chat row reads as a
+ *  bot with no chats at all), one that needs a look now, and any with workspaces — so its
+ *  worktree stays reachable. Home alone is the bot's own row. */
 function listsUnderBot(chat: BotChatTreeChat, hasLines: boolean): boolean {
   if (chat.origin === 'home') {
-    return hasLines && !chat.closed
+    return !chat.closed
   }
   return chatIsGoing(chat) || chat.unread || chat.unseen === true || hasLines
 }
