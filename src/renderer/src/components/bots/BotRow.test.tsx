@@ -17,6 +17,7 @@ import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
 import { BotRow } from './BotRow'
+import { BotSidebarRow } from './BotSidebarRow'
 
 vi.mock('./team-share/BotTeamShareDialogHost', () => ({
   BotTeamShareDialogHost: ({ bot }: { bot: Bot }) => <div role="dialog">{bot.id}</div>
@@ -173,5 +174,33 @@ describe('BotRow context menu', () => {
       })
     })
     expect(container.querySelector('svg.lucide-moon')).not.toBeNull()
+  })
+
+  it('keeps a popped-out bot avatar status badge inside the greyed avatar wrapper', () => {
+    const { container } = render(
+      <TooltipProvider>
+        <BotSidebarRow
+          avatar={<span data-test-avatar="" />}
+          name="Ada"
+          windowMarkerKey="win-3"
+          workspaceId={folderWorkspaceKey('fw-ada')}
+          hostId={LOCAL_EXECUTION_HOST_ID}
+          status="permission"
+          isUnread={false}
+          isActive={false}
+          age={null}
+          line={null}
+          onOpen={() => {}}
+          onRename={async () => {}}
+          hoverDetails={() => null}
+          menuItems={null}
+          menuFooter={null}
+        />
+      </TooltipProvider>
+    )
+    const avatarWrapper = container.querySelector('[data-window-marker-avatar]')
+    expect(avatarWrapper).not.toBeNull()
+    expect(avatarWrapper?.querySelector('[data-test-avatar]')).not.toBeNull()
+    expect(avatarWrapper?.querySelector('[data-worktree-card-status-slot]')).not.toBeNull()
   })
 })

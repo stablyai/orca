@@ -299,7 +299,7 @@ export const ProjectWindowMarkerRowView = React.memo(function ProjectWindowMarke
               )}
             </div>
             <div className="flex min-w-0 flex-1 items-center gap-1">
-              <span className="truncate text-[13px] font-semibold leading-4">{row.label}</span>
+              <span className="truncate text-[13px] font-normal leading-4">{row.label}</span>
               {row.hostContextLabel ? (
                 <span className="shrink-0 truncate text-3xs font-normal text-muted-foreground">
                   · {row.hostContextLabel}

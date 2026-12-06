@@ -196,18 +196,17 @@ function BotResultPicture({
   }
   return (
     <span
+      data-window-marker-avatar={windowMarker ? '' : undefined}
       className={cn(
         'relative mr-2 shrink-0',
         !windowMarker && (bot.paused || offline) && 'opacity-60'
       )}
     >
-      <span data-window-marker-avatar={windowMarker ? '' : undefined} className="flex">
-        <BotAvatar
-          bot={bot}
-          className="size-8 rounded-md text-sm"
-          style={botAvatarBadgeCutout(badge)}
-        />
-      </span>
+      <BotAvatar
+        bot={bot}
+        className="size-8 rounded-md text-sm"
+        style={botAvatarBadgeCutout(badge)}
+      />
       <BotAvatarStatusBadge {...badge} />
     </span>
   )

@@ -186,6 +186,11 @@ describe('window marker row contrast and surface contract', () => {
     expect(surface?.className).toContain('window-marker-row')
     expect(surface?.className).not.toContain('border-dashed')
     expect(surface?.querySelector('[data-window-marker-avatar]')).not.toBeNull()
+    const label = Array.from(surface?.querySelectorAll('span') ?? []).find(
+      (node) => node.textContent === 'orca'
+    )
+    expect(label?.className).toContain('font-normal')
+    expect(label?.className).not.toContain('font-semibold')
     const badge = surface?.querySelector('[data-window-marker-badge="win-4"]')
     expect(badge?.getAttribute('aria-label')).toBe('Popped out, click to show')
     expect(badge?.querySelector('svg.lucide-app-window')).not.toBeNull()

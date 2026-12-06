@@ -94,12 +94,11 @@ export function BotSidebarRowPicture({
   windowMarker?: boolean
 }): React.JSX.Element {
   return (
-    <span className="relative mr-2 shrink-0">
-      <span
-        data-window-marker-avatar={windowMarker ? '' : undefined}
-        className={cn('flex', pictureClassName)}
-        style={pictureStyle}
-      >
+    <span
+      data-window-marker-avatar={windowMarker ? '' : undefined}
+      className="relative mr-2 shrink-0"
+    >
+      <span className={cn('flex', pictureClassName)} style={pictureStyle}>
         {picture}
       </span>
       {mark}
