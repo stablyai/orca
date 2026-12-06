@@ -4,6 +4,7 @@ import { resetAgentCompletionIdentityStoreForTest } from './agent-completion-ide
 import { normalizeAgentStatusEvent } from '@/hooks/ipc-events/agent-status/normalize-agent-status-event'
 import { getTerminalTabActivityFlags } from '@/components/tab-bar/terminal-tabs/terminal-tab-activity-status'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import { KeyedChangeJournal } from '../../../../../shared/collections/keyed-change-journal'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 
@@ -122,11 +123,11 @@ describe('AgentCompletionCoordinator Claude unannounced turn-end handling', () =
     const commitRows = next.prepare()
     commitRows()
     // Simulate projection journal recording the single updated key (as AgentStatusProjection.prepare does).
-    ;(
-      next.projection as unknown as {
-        changes: { publish: (keys: ReadonlySet<string> | null) => void }
-      }
-    ).changes.publish(new Set([targetKey]))
+    const journal: unknown = Reflect.get(next.projection, 'changes')
+    expect(journal).toBeInstanceOf(KeyedChangeJournal)
+    if (journal instanceof KeyedChangeJournal) {
+      journal.publish(new Set([targetKey]))
+    }
 
     const afterFlags = getTerminalTabActivityFlags(next, 1)
     expect(afterFlags.get('tab-0')?.hasLiveDone).toBe(true)
