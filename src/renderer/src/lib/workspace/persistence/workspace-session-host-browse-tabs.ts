@@ -1,6 +1,7 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { ownWorkspaceEntries } from '../ownership/own-workspace-entries'
 
 /**
  * Why: Host-mode files are not persisted, and hydration keeps editor chrome with no
@@ -19,7 +20,8 @@ export function withoutHostBrowseEditorTabs(
     return tabsByWorktree
   }
   const result = { ...tabsByWorktree }
-  for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
+  // Why: Host tabs only open in this window's own workspaces; a teammate's viewed tabs are theirs.
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(tabsByWorktree)) {
     const kept = tabs.filter(
       (tab) => !(isEditorTabContentType(tab.contentType) && sessionOnlyEditorIds.has(tab.entityId))
     )
