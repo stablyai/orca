@@ -93,6 +93,7 @@ export type BridgeHostOptions = {
   bypassesVerdictSettled?: Promise<void>
   // Inherit handshake state on client-driven rebuild: the session id/page do not change, so no new ready or BridgeShellReplaced arrives.
   sessionEstablished: boolean
+  readJiraRouteAuthority?: () => string | null
   // Inherit the live Back claim alongside handshake state; the page is never told to re-claim after client replacement.
   sessionBack?: BridgeSessionBack
   host: BridgeInitHost
@@ -165,6 +166,7 @@ export type BridgeHost = {
   publishStorage: () => void
   /** Re-sends `init` when the verdict opens or closes, so the page reads `connected` and the proven status. */
   publishHostStatus: () => void
+  publishJiraSetupAuthority: () => void
   receive: (json: string) => void
   // Hold same-screen param updates even when posting fails; repair from the next ready without delivery tracking. Different pathnames require remount; the page clears consumed params (rulings 33.1/34).
   publishRoute: (next: BridgeInitRoute) => void

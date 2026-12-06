@@ -53,6 +53,17 @@ export class RemoteRuntimeSubscriptionOutbound {
     return this.ensureRequestQueue(socket)?.enqueue(frame) ?? false
   }
 
+  sendImmediateRequest(
+    socket: WebSocket,
+    encodedBytes: number,
+    build: () => string | null
+  ): 'sent' | 'refused' | 'unknown' {
+    if (this.binaryQueue?.queuedBytes()) {
+      return 'refused'
+    }
+    return this.ensureRequestQueue(socket)?.sendImmediately(encodedBytes, build) ?? 'refused'
+  }
+
   releaseQueues(): void {
     this.binaryQueue?.dispose()
     this.binaryQueue = null

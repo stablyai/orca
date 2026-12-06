@@ -274,8 +274,9 @@ export class RpcDispatcher {
         return runWithActiveRpcCaller(
           context.caller,
           () =>
-            answer(() =>
-              method.handler(effectiveParams, {
+            answer(() => {
+              options?.beforeHandler?.()
+              return method.handler(effectiveParams, {
                 ...context,
                 authenticatedCallerFingerprint:
                   mutation?.identity.callerFingerprint ?? callerFingerprint,
@@ -293,7 +294,7 @@ export class RpcDispatcher {
                   compatibility.orchestrationCompatibilityCallerAuthority,
                 orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
               })
-            ),
+            }),
           request.orchestrationCompatibilityEvidence?.agentSessionId,
           context.deviceSelf?.clientInstanceId()
         )

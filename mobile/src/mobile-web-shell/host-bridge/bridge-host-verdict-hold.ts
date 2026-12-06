@@ -22,6 +22,7 @@ export type BridgeVerdictHold = {
   snapshot: (client: RpcClient, state?: ConnectionState) => BridgeConnectionSnapshot
   // False when the frame waits for the verdict (or is refused over the cap), or cancels one that waits.
   admit: (message: BridgeClientMessage) => boolean
+  canDispatchImmediately: () => boolean
   // True when a reconnect's re-send of an open page stream waits for the verdict.
   holdReplay: (id: string, resend: () => void) => boolean
   // On the verdict opening: re-send init if what the page last heard changed, then send what waited.
@@ -55,6 +56,7 @@ export function createBridgeVerdictHold(
     return taken
   }
   return {
+    canDispatchImmediately: passes,
     snapshot: (client, state) => {
       const read = readBridgeConnectionSnapshot(client, state)
       return read.state === 'connected' && !open() ? { ...read, state: 'handshaking' } : read

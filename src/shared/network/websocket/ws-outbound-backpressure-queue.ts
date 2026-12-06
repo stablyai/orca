@@ -46,6 +46,7 @@ export type WsOutboundBackpressureQueue<TFrame> = {
   enqueue: (frame: TFrame) => boolean
   /** Queue-or-send a frame and allow its owner to cancel it before wire delivery. */
   enqueueCancelable: (frame: TFrame) => WsOutboundEnqueueResult
+  sendImmediately: (bytes: number, build: () => TFrame | null) => 'sent' | 'refused' | 'unknown'
   /** True when nothing is parked and the wire has room, so enqueue would send this size directly. */
   isIdle: (frameBytes: number) => boolean
   /** Bytes currently held (not yet handed to the wire). */
@@ -293,6 +294,28 @@ export function createWsOutboundBackpressureQueue<TFrame>(
       return enqueueCancelable(frame).accepted
     },
     enqueueCancelable,
+    sendImmediately(bytes, build) {
+      if (
+        disposed ||
+        overflowed ||
+        !Number.isSafeInteger(bytes) ||
+        bytes < 0 ||
+        bytes > maxFrameBytes ||
+        !isIdle(bytes)
+      ) {
+        return 'refused'
+      }
+      try {
+        const frame = build()
+        if (frame === null) {
+          return 'refused'
+        }
+        options.send(frame)
+        return 'sent'
+      } catch {
+        return 'unknown'
+      }
+    },
     isIdle,
     queuedBytes: () => queued,
     evidence: () => ({

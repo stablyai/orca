@@ -174,7 +174,8 @@ export function createBridgeClientShellSession(args: {
               terminalKeyRail,
               colorScheme,
               uiLocale,
-              hostStatus: message.hostStatus ?? null
+              hostStatus: message.hostStatus ?? null,
+              jiraSetupStamp: message.jiraSetupStamp
             }
       // Re-primed either way, because a second `init` is also how the page recovers a cache it has
       // refused a `state` frame into: the shell rebuilt under it publishes a generation the page's

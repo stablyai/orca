@@ -5,6 +5,7 @@ import { BridgeCapExceededError } from './bridge-host-errors'
 import { createNativeVerbServer } from '../native-capabilities/bridge-host-native-verbs'
 import { BridgeHostRequests } from './bridge-host-requests'
 import { BridgeHostSubscriptions } from '../host-streams/bridge-host-subscriptions'
+import { BRIDGE_JIRA_SETUP_GRANT, BridgeJiraSetupAuthority } from './bridge-jira-setup-authority'
 import { createBridgeHostStreamFrames } from '../host-streams/bridge-host-stream-frames'
 import {
   BRIDGE_PROTOCOL_VERSION,
@@ -15,7 +16,7 @@ import {
   type BridgeClientMessage
 } from '../bridge/protocol/bridge-envelope'
 import { BridgePageRouteGrantsSchema } from '../bridge/protocol/bridge-page-route-grants'
-import { createBridgeInitFrame } from '../bridge/protocol/bridge-init-frame'
+import { createBridgeHostInit } from './bridge-host-init'
 import { createBridgeHostReplySender } from './bridge-host-reply-sender'
 import { createBridgeHostFrames } from './bridge-host-frames'
 import { createBridgeHostBack } from './bridge-host-back'
@@ -23,14 +24,17 @@ import { createBridgeHostConnectorReturn } from './bridge-host-connector-return'
 import { createBridgeHostTerminalKeyRail } from './bridge-host-terminal-key-rail'
 import { createBridgeNotifyForwarder } from '../host-streams/bridge-host-notify'
 import { createBridgeHostRoute } from './bridge-host-route'
-import { pageStorageForReader } from '../page-storage/page-storage-keys'
 import { createBridgeVerdictHold, isDesktopBound } from './bridge-host-verdict-hold'
 import type { BridgeHost, BridgeHostOptions } from './bridge-host-contract'
 
 // Bind the host structurally to one RPC client; the protocol lets pages name no other host. Native origin checks reject expired sessions, and init caps are enforced here.
 export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
-  const { client, buildId, sessionId, pageRoutes, host, readHostStatus, bypassesVerdict } = options
-  const granted: readonly string[] = [...BRIDGE_SHELL_GRANTS, ...options.routeGrants]
+  const { client, readHostStatus, bypassesVerdict } = options
+  const granted: readonly string[] = [
+    ...BRIDGE_SHELL_GRANTS,
+    ...options.routeGrants,
+    ...(options.readJiraRouteAuthority ? [BRIDGE_JIRA_SETUP_GRANT] : [])
+  ]
   // Validate manifest pairs like the route: a pair refused by the page would invalidate the entire init.
   const parsedRouteGrants =
     options.pageRouteGrants === undefined
@@ -68,6 +72,13 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     options.onRouteRefused
   )
 
+  const jiraAuthority = new BridgeJiraSetupAuthority(
+    () =>
+      deliverable() && client.getState() === 'connected'
+        ? (options.readJiraRouteAuthority?.() ?? null)
+        : null,
+    client.getState() === 'connected'
+  )
   const frames = createBridgeHostFrames({
     post: options.post,
     isOpen: () => !closed && serving,
@@ -94,59 +105,26 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   // Use the event’s state; listeners can run before the mirrored getter updates.
   const snapshot = (state?: ConnectionState) => verdict.snapshot(client, state)
 
-  /**
-   * Posts `init`, and answers nothing (ruling 34).
-   *
-   * Sent every time it is asked for, with the keys read every time it is sent. A page that saw a
-   * `state` older than the one it holds recovers by asking again rather than by living with a
-   * cache it knows is wrong, and the same is true of its storage: a document that reloads inside
-   * one mount — which the fault path produces — would otherwise be primed from before its own
-   * writes, and `publishPageStorage` clears the page's cache to match.
-   *
-   * The frame is built synchronously, because the page refuses every member until `init` lands and
-   * the golden recorder mounts its screen in the same turn it drains one; a frame whose contents
-   * waited on a promise would change what the first render of every replay sees.
-   *
-   * A refused route sends nothing at all, and a post the view would not take is one diagnostic and
-   * no further attempt: nothing here holds a frame, and nothing retries one.
-   */
-  function sendInit(refreshTerminalShortcuts = false): void {
-    const route = routes.current()
-    if (route === null || (refreshTerminalShortcuts && !deliverable())) {
-      return
+  const sendInit = createBridgeHostInit({
+    options,
+    routes,
+    readers: pageReaders,
+    snapshot,
+    postJson,
+    deliverable: () => deliverable(),
+    startInit: () => {
+      initSent = true
+      verdict.noteInit()
+      return jiraAuthority.stampForInit()
+    },
+    granted,
+    routeGrants: parsedRouteGrants?.success ? parsedRouteGrants.data : undefined
+  })
+
+  const publishJiraSetupAuthority = () => {
+    if (options.readJiraRouteAuthority && deliverable()) {
+      jiraAuthority.publishIfChanged(sendInit)
     }
-    if (!pageReaders.accepts(route)) {
-      return
-    }
-    initSent = true
-    verdict.noteInit()
-    void postJson(
-      JSON.stringify(
-        createBridgeInitFrame({
-          sessionId,
-          buildId,
-          connection: snapshot(),
-          route,
-          safeAreaInsets: routes.safeAreaInsets(),
-          keyboardInset: routes.keyboardInset(),
-          pageGeometry: routes.pageGeometry(),
-          foldDivision: routes.foldDivision(),
-          terminalKeyRail: routes.terminalKeyRail(),
-          colorScheme: routes.colorScheme(),
-          uiLocale: routes.uiLocale(),
-          pageRoutes,
-          ...(parsedRouteGrants?.success === true
-            ? { pageRouteGrants: parsedRouteGrants.data }
-            : {}),
-          granted,
-          host,
-          ownsHostArea: options.ownsHostArea === true,
-          hostStatus: options.readHostStatus?.() ?? null,
-          ...pageStorageForReader(options.readStorage(), pageReaders.storageKeys),
-          refreshTerminalShortcuts
-        })
-      )
-    )
   }
 
   const sendReply = createBridgeHostReplySender(sendJson, sendError)
@@ -158,6 +136,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     sendError,
     capExceeded: (message) => new BridgeCapExceededError(message),
     readClientIdentity: () => options.readClientIdentity(),
+    admitsJiraSetup: (stamp) => jiraAuthority.admits(stamp),
     serveNative: createNativeVerbServer({
       granted,
       serveVerb: (verb, params) => options.serveNativeVerb(verb, params)
@@ -216,6 +195,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     if (closed) {
       return
     }
+    jiraAuthority.revoke()
     settleAll(true)
     closed = true
     unsubscribeState()
@@ -248,7 +228,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
       sendError(message.id, new BridgeCapExceededError('before-ready'))
       return
     }
-    if (!verdict.admit(message)) {
+    if (!jiraAuthority.admitFrame(message, verdict, sendReply)) {
       return
     }
     switch (message.type) {
@@ -274,6 +254,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
         return
       case 'close':
         // Close is not host disposal; the next document sends ready over this same view.
+        jiraAuthority.revoke()
         settleAll(false)
         serving = false
         back.drop()
@@ -284,7 +265,9 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   }
 
   const unsubscribeState = client.onStateChange((state) => {
+    jiraAuthority.setConnected(state === 'connected')
     send({ v: BRIDGE_PROTOCOL_VERSION, type: 'state', connection: snapshot(state) })
+    publishJiraSetupAuthority()
   })
   // A relay dial can start or fail without a state change; the page labels the dial from these.
   const unsubscribeConnectionPath =
@@ -322,7 +305,11 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     publishSafeAreaInsets: (next) => routes.publishSafeAreaInsets(next, deliverable()),
     publishKeyboardInset: (next) => routes.publishKeyboardInset(next, deliverable()),
     publishStorage: () => sendInit(true),
-    publishHostStatus: () => verdict.publish(() => deliverable() && sendInit(), dispatch),
+    publishHostStatus: () => {
+      verdict.publish(() => deliverable() && sendInit(), dispatch)
+      publishJiraSetupAuthority()
+    },
+    publishJiraSetupAuthority,
     publishPageGeometry: (next) => routes.publishPageGeometry(next, deliverable()),
     publishFoldDivision: (next) => routes.publishFoldDivision(next, deliverable()),
     publishTerminalKeyRail: (next) => routes.publishTerminalKeyRail(next, deliverable()),

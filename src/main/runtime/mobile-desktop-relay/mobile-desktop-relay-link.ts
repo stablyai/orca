@@ -29,6 +29,7 @@ export type RelayedPhone = {
   deviceId: string
   deviceToken: string
   clientCapabilities: () => readonly RuntimeCapability[]
+  isProtectedReplyId?: (id: string) => boolean
   reply: (frame: string) => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean | void
 }
@@ -50,7 +51,7 @@ export class RelayLink {
     allocateStreamId: () => number,
     open: (link: RelayLink) => Promise<OpenedRelayLink>
   ) {
-    this.replies = new RelayedPhoneReplies(allocateStreamId)
+    this.replies = new RelayedPhoneReplies(allocateStreamId, phone.isProtectedReplyId)
     this.opened = open(this)
     this.opened.then(
       ({ socket }) => {

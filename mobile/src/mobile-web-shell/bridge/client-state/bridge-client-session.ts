@@ -42,6 +42,7 @@ export type BridgeShellSession = {
   ownsHostArea: boolean
   /** The shell's proven host status at this init, unvalidated; null from shells that send none. */
   hostStatus: unknown
+  jiraSetupStamp?: string
 }
 
 // Normalize the wire’s absent route to one client-side shape; undefined and missing serialize identically.
@@ -66,6 +67,7 @@ export function readShellSession(
     storage: message.storage ?? {},
     storageOversize: message.storageOversize ?? [],
     ownsHostArea: message.ownsHostArea === true,
-    hostStatus: message.hostStatus ?? null
+    hostStatus: message.hostStatus ?? null,
+    ...(message.jiraSetupStamp ? { jiraSetupStamp: message.jiraSetupStamp } : {})
   }
 }

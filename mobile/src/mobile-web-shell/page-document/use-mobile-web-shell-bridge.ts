@@ -26,6 +26,8 @@ import type { BridgeFoldDivision } from '../bridge/page-geometry/bridge-fold-div
 import type { BridgeHapticsKind } from '../bridge/native-capabilities/bridge-haptics-notify'
 import { sharedAgentBridgeRoutes } from '../../bots/shared-agents/shared-agent-call-routing'
 import { phoneSharedAgents } from '../../bots/shared-agents/phone-shared-agents'
+import { shellScreenRouteKey } from '../routing/shell-screen-route'
+import { readConnectionStatusProbe } from '../../transport/connection/runtime-status-probe'
 import { createBridgeHost } from '../host-bridge/bridge-host'
 import { latestBridgeCallbacks } from './bridge-latest-callbacks'
 import { usePageAppPresence } from './use-page-app-presence'
@@ -173,7 +175,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
     }
     const latest = argsRef.current
     // Read callbacks from the current committed ref; captured render closures would outlive their screen state.
-    const host = createBridgeHost({
+    const host: BridgeHost = createBridgeHost({
       ...sharedAgentBridgeRoutes(client, latest.hostId),
       buildId,
       sessionId,
@@ -190,6 +192,28 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       routeGrants: latest.routeGrants,
       ownsHostArea: latest.ownsHostArea === true,
       readHostStatus: () => argsRef.current.hostStatus ?? null,
+      readJiraRouteAuthority: () => {
+        const current = argsRef.current
+        const generation = client.getGeneration?.()
+        const installationId = current.hostStatus?.hostDescriptor?.installationId
+        if (
+          hostRef.current?.host !== host ||
+          current.hostId !== latest.hostId ||
+          clientRef.current !== client ||
+          generation === undefined ||
+          !installationId ||
+          readConnectionStatusProbe(client)?.hostDescriptor?.installationId !== installationId
+        ) {
+          return null
+        }
+        return JSON.stringify([
+          sessionId,
+          current.hostId,
+          shellScreenRouteKey(current.route),
+          generation,
+          installationId
+        ])
+      },
       sessionEstablished: latest.sessionEstablished,
       ...(establishedBackRef.current?.sessionId === sessionId
         ? { sessionBack: establishedBackRef.current.back }
@@ -198,7 +222,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       readClientIdentity: () => clientIdRef.current,
       post: (json) => {
         const mounted = viewRef.current
-        return mounted === null || mounted.sessionId !== sessionId
+        return mounted === null || mounted.sessionId !== sessionId || hostRef.current?.host !== host
           ? Promise.reject(new BridgeViewGoneError())
           : mounted.handle.postBridgeMessage(json)
       },
@@ -214,6 +238,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
     // Reset host-owned drop totals on rebuild so a new lower count cannot look like frames being recovered.
     latest.onBinaryFramesDropped(0)
     framesWithoutHost.replayReady(sessionId, host)
+    host.publishJiraSetupAuthority()
     return () => {
       // Capture Back before disposal so the next host for this document inherits it.
       establishedBackRef.current = { sessionId, back: host.readSessionBack() }
@@ -239,7 +264,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       mounted.host.publishUiLocale(uiLocale)
       mounted.host.publishHostStatus()
     }
-  }, [colorScheme, uiLocale, verdictOpen, sessionId])
+  }, [colorScheme, uiLocale, verdictOpen, sessionId, args.hostStatus])
 
   // Fenced on the session like Back, so a host left from a past session hears nothing.
   usePageAppPresence(args.hostId, (frame) => {

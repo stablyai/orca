@@ -39,7 +39,12 @@ import { onRuntimeEnvironmentStatusPublished } from '../status/runtime-environme
 import { watchRuntimeEnvironmentRegistry } from '../catalog/runtime-environment-preference'
 import { watchRuntimeEnvironmentChanges } from './watch-runtime-environment-changes'
 import { getRuntimeEnvironmentRegistryRoot } from '../catalog/runtime-environment-registry-root'
-import { recipeVmServerState } from '../managed-orcad/runtime-environment-recipe-vm-wake'
+import { JIRA_MOBILE_SETUP } from '../../../../shared/work-items/jira-mobile-setup'
+import {
+  recipeVmServerState,
+  requireJiraEnvironmentAvailable,
+  requireJiraRecipeVmAvailable
+} from '../managed-orcad/runtime-environment-recipe-vm-wake'
 import { RECIPE_VM_PHONE_OPEN_HOLD_MS } from '../../../../shared/remote-runtime/recipe-vm-wake'
 import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
@@ -168,6 +173,15 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         signal
       )
       const { environment } = prepared
+      if (openingMethod === JIRA_MOBILE_SETUP) {
+        if (
+          environment.id !== environmentId ||
+          pairingRevision(environment) !== pairingRevision(prepared.before)
+        ) {
+          throw new Error('The selected server pairing changed.')
+        }
+        requireJiraRecipeVmAvailable(userDataPath, environment)
+      }
       return {
         environmentId,
         fence: relayHostFence(environment),
@@ -224,6 +238,8 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       getActiveTeamCapabilities()?.teamPolicy !== undefined && rewriteUpdaterStatusResultFn !== null
         ? rewriteUpdaterStatusResultFn(result)
         : false,
+    requireJiraAvailability: (environmentId, revision) =>
+      requireJiraEnvironmentAvailable(userDataPath, environmentId, revision),
     serverStateForOpening: async (environmentId) =>
       await recipeVmServerState(userDataPath, environmentId),
     userDisconnects: runtimeEnvironmentManualDisconnectCount,

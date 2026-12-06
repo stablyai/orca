@@ -178,8 +178,8 @@ describe('RelayedPhoneReplies', () => {
       controller.abort()
       await expect(pending).rejects.toThrow('The relayed request was cancelled.')
     }
-    const oldestReply = '{"id":"probe-0","ok":true,"result":{}}'
-    const newestReply = `{"id":"probe-${total - 1}","ok":true,"result":{}}`
+    const oldestReply = '{"id":"probe-0","event":"notice"}'
+    const newestReply = `{"id":"probe-${total - 1}","event":"notice"}`
     // Oldest tombstones beyond the 256 FIFO cap must be evicted; newest tombstones stay swallowed.
     expect(relay.text(oldestReply)).toBe(oldestReply)
     expect(relay.text(newestReply)).toBeNull()
@@ -206,11 +206,11 @@ describe('RelayedPhoneReplies', () => {
 
       // Within the 60s TTL, late replies are still swallowed.
       await vi.advanceTimersByTimeAsync(59_000)
-      expect(relay.text('{"id":"probe-ttl-1","ok":true,"result":{}}')).toBeNull()
+      expect(relay.text('{"id":"probe-ttl-1","event":"notice"}')).toBeNull()
 
       // Past the 60s TTL, tombstones expire cleanly without timers.
       await vi.advanceTimersByTimeAsync(2_000)
-      const lateExpired = '{"id":"probe-ttl-2","ok":true,"result":{}}'
+      const lateExpired = '{"id":"probe-ttl-2","event":"notice"}'
       expect(relay.text(lateExpired)).toBe(lateExpired)
     } finally {
       vi.useRealTimers()

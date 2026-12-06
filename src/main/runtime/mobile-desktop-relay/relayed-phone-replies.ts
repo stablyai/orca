@@ -1,3 +1,4 @@
+import { JIRA_RELAY_REQUEST_PREFIX } from '../../../shared/work-items/jira-mobile-setup'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
 import {
   readTerminalStreamFrameId,
@@ -24,6 +25,7 @@ export class RelayedPhoneReplies {
       browserScreencast?: () => boolean
       rewriteStatusResult?: (result: Record<string, unknown>) => boolean
       settle?: (reply: unknown) => void
+      acceptsReply?: () => boolean
       cancel?: () => void
     }
   >()
@@ -33,7 +35,10 @@ export class RelayedPhoneReplies {
   // Run once when a forwarded request's stream ends (its relayed binary channel closes).
   private readonly finishHooks = new Map<string, () => void>()
 
-  constructor(private readonly allocateStreamId: () => number) {}
+  constructor(
+    private readonly allocateStreamId: () => number,
+    private readonly isProtectedReplyId?: (id: string) => boolean
+  ) {}
 
   noteForwarded(
     requestId: string,
@@ -62,7 +67,8 @@ export class RelayedPhoneReplies {
     id: string,
     send: () => boolean,
     timeoutMs: number,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    acceptsReply?: () => boolean
   ): Promise<unknown> {
     if (signal?.aborted) {
       return Promise.reject(new Error('The relayed request was cancelled.'))
@@ -101,6 +107,7 @@ export class RelayedPhoneReplies {
       this.openRequests.set(id, {
         hostStreamIds: [],
         swallow: true,
+        acceptsReply,
         settle: (reply) => {
           finishPending(() => resolve(reply), false)
         },
@@ -158,6 +165,9 @@ export class RelayedPhoneReplies {
     if (!isRecord(parsed) || typeof parsed.id !== 'string') {
       return plaintext
     }
+    if (this.isProtectedReplyId?.(parsed.id)) {
+      return null
+    }
     const open = this.openRequests.get(parsed.id)
     if (!open) {
       if (this.swallowTombstones.has(parsed.id)) {
@@ -169,7 +179,19 @@ export class RelayedPhoneReplies {
         }
         return null
       }
-      return plaintext
+      return parsed.id.startsWith(JIRA_RELAY_REQUEST_PREFIX) || typeof parsed.ok === 'boolean'
+        ? null
+        : plaintext
+    }
+    if (
+      open.acceptsReply &&
+      (!open.acceptsReply() || typeof parsed.ok !== 'boolean' || parsed.streaming === true)
+    ) {
+      return null
+    }
+    if (isRecord(parsed.error) && isRecord(parsed.error.data) && 'jiraSetup' in parsed.error.data) {
+      delete parsed.error.data.jiraSetup
+      plaintext = JSON.stringify(parsed)
     }
     open.settle?.(parsed)
     const result = parsed.result

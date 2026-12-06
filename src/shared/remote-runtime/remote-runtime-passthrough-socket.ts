@@ -15,11 +15,15 @@ import {
 import { RemoteRuntimeSubscriptionOutbound } from './requests/remote-runtime-subscription-outbound'
 import { pairedRuntimeTokenCredential } from './pairing/paired-runtime-connection'
 import { openSealedFrame, SEALED_FRAME_FAILURE_MESSAGES } from './remote-runtime-sealed-frame'
-import { isRemoteRuntimeBinaryFrameWithinLimit } from './remote-runtime-memory-limits'
+import {
+  isRemoteRuntimeBinaryFrameWithinLimit,
+  REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES
+} from './remote-runtime-memory-limits'
 
 export type RemoteRuntimePassthroughSocket = {
   /** Queues one plaintext RPC frame; false when the socket can no longer carry it. */
   send: (plaintext: string) => boolean
+  sendImmediate?: (plaintext: string, admit: () => boolean) => 'sent' | 'refused' | 'unknown'
   /** Queues one binary frame (a relayed client's channel frame); false when it cannot be carried. */
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean
   close: () => void
@@ -182,6 +186,17 @@ export function openRemoteRuntimePassthroughSocket(
           state === 'ready' && ws.readyState === WebSocket.OPEN
             ? outbound.enqueueRequest(ws, handshake.channel.sealText(plaintext))
             : false,
+        sendImmediate: (plaintext, admit) => {
+          // Legacy and v2 both base64-encode nonce, MAC and UTF-8 payload. V2 adds an authenticated header.
+          const overhead = handshake.framing === 'v2' ? 24 + 16 + 42 : 24 + 16
+          const encodedBytes = 4 * Math.ceil((Buffer.byteLength(plaintext) + overhead) / 3)
+          if (state !== 'ready' || encodedBytes > REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES) {
+            return 'refused'
+          }
+          return outbound.sendImmediateRequest(ws, encodedBytes, () =>
+            state === 'ready' && admit() ? handshake.channel.sealText(plaintext) : null
+          )
+        },
         sendBinary: (bytes) => {
           if (
             state !== 'ready' ||

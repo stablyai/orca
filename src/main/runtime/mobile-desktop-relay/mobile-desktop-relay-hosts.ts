@@ -59,6 +59,7 @@ export type MobileDesktopRelayHosts = {
     openingMethod?: string,
     signal?: AbortSignal
   ) => Promise<MobileDesktopRelayHost | null>
+  requireJiraAvailability?: (environmentId: string, pairingRevision: number) => Promise<void>
   /** Where a recipe VM behind this server stands, for a request that opens a workspace. */
   serverStateForOpening?: (
     environmentId: string

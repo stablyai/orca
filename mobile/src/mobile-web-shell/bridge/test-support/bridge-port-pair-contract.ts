@@ -61,6 +61,8 @@ export type BridgePortPairOptions<TRpc extends RpcClient> = {
   routeGrants?: readonly string[]
   pageRouteGrants?: readonly { pathname: string; grants: readonly string[] }[]
   sessionEstablished?: boolean
+  readJiraRouteAuthority?: () => string | null
+  readHostStatus?: import('../../host-bridge/bridge-host-contract').BridgeHostOptions['readHostStatus']
   clientIdentity?: string | null
   serveNativeVerb?: (verb: BridgeNativeVerb, params: unknown) => Promise<unknown>
   safeAreaInsets?: BridgeSafeAreaInsets

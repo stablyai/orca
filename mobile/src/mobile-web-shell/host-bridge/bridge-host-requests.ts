@@ -1,3 +1,5 @@
+import { isJiraMobileSetup } from '../../../../src/shared/work-items/jira-mobile-setup'
+import { BridgeJiraSetupRefusal, bridgeJiraSetupRefusal } from './bridge-jira-setup-authority'
 import { classifyExactGitHubOperation } from '../../../../src/shared/github/work-items/exact-work-item-operation'
 import {
   captureGitHubInvocation,
@@ -28,6 +30,7 @@ export type BridgeHostRequestDeps = {
   capExceeded: (message: string) => Error
   serveNative: (id: string, method: string, params: unknown) => Promise<RpcResponse>
   readClientIdentity: () => string | null
+  admitsJiraSetup?: (stamp: unknown) => boolean
 }
 
 // pending tracks what the page still awaits; inFlight retains uncancellable desktop calls through close/cancel so a replacement document cannot regain their occupied slots.
@@ -74,6 +77,33 @@ export class BridgeHostRequests {
       message.envelope === undefined
         ? message.options
         : { ...message.options, envelope: message.envelope }
+    if (isJiraMobileSetup(message.method)) {
+      const { id, method } = message
+      const { jiraSetupStamp, ...envelope } = message.envelope ?? {}
+      const beforeSend = () => {
+        if (
+          !record.live ||
+          this.pending.get(id) !== record ||
+          !this.deps.admitsJiraSetup?.(jiraSetupStamp)
+        ) {
+          throw new BridgeJiraSetupRefusal()
+        }
+      }
+      beforeSend()
+      return client
+        .sendRequest(method, params, {
+          ...options,
+          envelope,
+          failWhenDisconnected: true,
+          beforeSend
+        })
+        .catch((error: unknown) => {
+          if (error instanceof BridgeJiraSetupRefusal) {
+            return bridgeJiraSetupRefusal(id)
+          }
+          throw error
+        })
+    }
     const bound = classifyExactGitHubOperation(message.method, params, message.envelope)
     if (bound) {
       return this.forwardExact(message, params, record)

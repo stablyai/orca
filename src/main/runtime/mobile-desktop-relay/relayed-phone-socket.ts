@@ -1,9 +1,15 @@
+import { randomUUID } from 'node:crypto'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import { openRemoteRuntimePassthroughSocket } from '../../../shared/remote-runtime/remote-runtime-passthrough-socket'
 import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { relayedPhoneCapabilities } from './relayed-phone-frames'
+import {
+  declareRelayedPhoneCapabilities,
+  relayedPhoneCapabilities,
+  rewriteRelayedPhoneRequest
+} from './relayed-phone-frames'
 import { relayedHostBinary } from './relayed-binary-lanes'
 import {
+  failure,
   relayedPhoneKey,
   unavailable,
   type RelayLink,
@@ -59,5 +65,49 @@ export async function openRelayedPhoneSocket(
       throw unavailable('The server revoked this link.phone.')
     }
     throw error
+  }
+}
+
+/** The phone already has the desktop reply for its original capability update. */
+export function forwardRelayedClientCapabilities(
+  link: RelayLink,
+  frame: string,
+  isCurrent: () => boolean,
+  endLink: (error: RemoteRuntimeClientError) => void
+): void {
+  const id = `relay-capabilities:${randomUUID()}`
+  link.replies.noteForwarded(id, { swallowReplies: true })
+  link.opened.then(
+    ({ socket, hostToken }) => {
+      if (
+        isCurrent() &&
+        !socket.send(
+          declareRelayedPhoneCapabilities(
+            rewriteRelayedPhoneRequest(frame, link.phone.deviceToken, hostToken, id)
+          )
+        )
+      ) {
+        endLink(unavailable('The server connection could not take the request.'))
+      }
+    },
+    () => {}
+  )
+}
+
+export function closeRelayedPhoneLink(
+  link: RelayLink,
+  error: RemoteRuntimeClientError | null
+): void {
+  link.pendingGenerations.abortAll()
+  link.abortController.abort()
+  link.opened.then(
+    ({ socket }) => socket.close(),
+    () => {}
+  )
+  const openRequestIds = link.replies.takeOpenRequestIds()
+  if (error) {
+    for (const id of openRequestIds) {
+      link.phone.reply(failure(id, error.code, error.message))
+    }
   }
 }

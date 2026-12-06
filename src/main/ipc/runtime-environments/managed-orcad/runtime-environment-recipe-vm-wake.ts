@@ -3,7 +3,12 @@ import {
   isEphemeralVmSuspended
 } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  getOrcadSshDeployment,
+  isEphemeralVmRuntimeEnvironment,
+  type KnownRuntimeEnvironment
+} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isRuntimeOwnedSshTargetId } from '../../../../shared/execution-host/execution-host'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import {
   RECIPE_VM_OPEN_HOLD_MS,
@@ -62,6 +67,53 @@ export async function recipeVmServerState(
     waker.noteOpened(vm.workspaceId)
   }
   return state
+}
+
+export async function requireJiraEnvironmentAvailable(
+  userDataPath: string,
+  environmentId: string,
+  revision: number
+): Promise<void> {
+  const environment = await resolveEnvironment(userDataPath, environmentId)
+  if (
+    environment.id !== environmentId ||
+    (environment.pairingRevision ?? environment.createdAt) !== revision
+  ) {
+    throw new RemoteRuntimeClientError('remote_runtime_unavailable', 'The server pairing changed.')
+  }
+  if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
+    throw new RemoteRuntimeClientError(
+      'runtime_manually_disconnected',
+      'The selected server was disconnected on this computer.'
+    )
+  }
+  requireJiraRecipeVmAvailable(userDataPath, environment)
+}
+
+export function requireJiraRecipeVmAvailable(
+  userDataPath: string,
+  environment: RecipeVmEnvironment
+): void {
+  if (
+    !isEphemeralVmRuntimeEnvironment(environment) &&
+    !isRuntimeOwnedSshTargetId(getOrcadSshDeployment(environment)?.sshTargetId)
+  ) {
+    return
+  }
+  const vm = recipeVmOf(userDataPath, environment)
+  const waker = getRecipeVmWaker()
+  const state =
+    vm &&
+    (waker?.state(vm.workspaceId, vm.recordSuspended) ?? (vm.recordSuspended ? 'asleep' : null))
+  if (!state) {
+    throw new RemoteRuntimeClientError(
+      'remote_runtime_unavailable',
+      'Could not verify whether the selected server is available.'
+    )
+  }
+  if (state !== 'up') {
+    throw refusal(state)
+  }
 }
 
 /**

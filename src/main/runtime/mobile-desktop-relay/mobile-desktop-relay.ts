@@ -1,7 +1,17 @@
-import { openRelayedPhoneSocket } from './relayed-phone-socket'
+import { JIRA_MOBILE_SETUP } from '../../../shared/work-items/jira-mobile-setup'
+import type { JiraSetupOwner } from '../rpc/server/jira-setup-owner'
+import {
+  confirmJiraRelayTarget,
+  commitJiraRelayTarget,
+  type JiraRelayTarget
+} from './relay-jira-setup'
+import {
+  closeRelayedPhoneLink,
+  forwardRelayedClientCapabilities,
+  openRelayedPhoneSocket
+} from './relayed-phone-socket'
 import { PHONE_RELAY_CONNECT_BUDGET_MS } from '../../../shared/remote-runtime/recipe-vm-wake'
 import { runRelayedRequestPreflight } from './relayed-request-preflight'
-import { randomUUID } from 'node:crypto'
 import type { RpcRequest } from '../rpc/core'
 import type { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import {
@@ -26,7 +36,6 @@ import {
 } from './mobile-desktop-relay-hosts'
 import { RelayedBinaryLanes } from './relayed-binary-lanes'
 import {
-  declareRelayedPhoneCapabilities,
   rewriteRelayedPhoneRequest,
   withRelayedDesktopDefaults,
   type RelayedDesktopDefaults
@@ -74,6 +83,32 @@ export class MobileDesktopRelay {
       this.endLink(link, unavailable('The paired desktop stopped relaying.'))
     }
     this.grants.dispose()
+  }
+
+  confirmJiraTarget(
+    phone: RelayedPhone,
+    environmentId: string,
+    owner: JiraSetupOwner,
+    expected?: JiraRelayTarget
+  ): Promise<JiraRelayTarget> {
+    return confirmJiraRelayTarget(
+      this.options.hosts,
+      environmentId,
+      owner,
+      (revision) =>
+        this.linkFor(phone, environmentId, JIRA_MOBILE_SETUP, () => owner.remaining(), revision),
+      (link) => this.isCurrent(link),
+      expected
+    )
+  }
+
+  commitJiraTarget(target: JiraRelayTarget, request: RpcRequest, admit: () => boolean) {
+    return commitJiraRelayTarget(
+      target,
+      request,
+      () => this.isCurrent(target.link) && admit(),
+      () => this.endLink(target.link, unavailable('The server connection was reset.'))
+    )
   }
 
   localRequestFor(request: RpcRequest, environmentId: string): RpcRequest | null {
@@ -173,23 +208,11 @@ export class MobileDesktopRelay {
       if (link.phone.connectionId !== connectionId) {
         continue
       }
-      // The phone already has the desktop reply for its original id.
-      const id = `relay-capabilities:${randomUUID()}`
-      link.replies.noteForwarded(id, { swallowReplies: true })
-      link.opened.then(
-        ({ socket, hostToken }) => {
-          if (
-            this.isCurrent(link) &&
-            !socket.send(
-              declareRelayedPhoneCapabilities(
-                rewriteRelayedPhoneRequest(frame, link.phone.deviceToken, hostToken, id)
-              )
-            )
-          ) {
-            this.endLink(link, unavailable('The server connection could not take the request.'))
-          }
-        },
-        () => {}
+      forwardRelayedClientCapabilities(
+        link,
+        frame,
+        () => this.isCurrent(link),
+        (error) => this.endLink(link, error)
       )
     }
   }
@@ -221,10 +244,13 @@ export class MobileDesktopRelay {
   private async linkFor(
     phone: RelayedPhone,
     environmentId: string,
-    method: string
+    method: string,
+    assertOwner?: () => void,
+    jiraPairingRevision?: number
   ): Promise<RelayLink> {
     const key = linkKey(phone.connectionId, environmentId)
     for (;;) {
+      assertOwner?.()
       const existing = this.links.get(key)
       if (!existing) {
         break
@@ -236,6 +262,7 @@ export class MobileDesktopRelay {
           this.endLink(existing, refusal)
         }
       })
+      assertOwner?.()
       const current = this.links.get(key)
       if (current !== existing && !(endedHere && !current)) {
         if (!current) {
@@ -249,16 +276,23 @@ export class MobileDesktopRelay {
       break
     }
     const link = new RelayLink(environmentId, phone, this.options.allocateStreamId, (opening) =>
-      this.open(opening, method)
+      this.open(opening, method, jiraPairingRevision)
     )
     link.opened.catch((error: unknown) => this.endLink(link, relayError(error, String(error))))
     this.links.set(linkKey(phone.connectionId, environmentId), link)
     return link
   }
 
-  private async open(link: RelayLink, openingMethod: string): Promise<OpenedRelayLink> {
+  private async open(
+    link: RelayLink,
+    openingMethod: string,
+    jiraPairingRevision?: number
+  ): Promise<OpenedRelayLink> {
     const host = await link.setup.within(link.prepare(this.options.hosts, openingMethod))
-    if (!host) {
+    if (
+      !host ||
+      (jiraPairingRevision !== undefined && host.pairingRevision !== jiraPairingRevision)
+    ) {
       throw unavailable('The server is not configured on this computer.')
     }
     const { grant, refused } = await this.runtimeHosts.grantForOpen(link, host, () =>
@@ -283,17 +317,6 @@ export class MobileDesktopRelay {
       return
     }
     this.links.delete(linkKey(link.phone.connectionId, link.environmentId))
-    link.pendingGenerations.abortAll()
-    link.abortController.abort()
-    link.opened.then(
-      ({ socket }) => socket.close(),
-      () => {}
-    )
-    const openRequestIds = link.replies.takeOpenRequestIds()
-    if (error) {
-      for (const id of openRequestIds) {
-        link.phone.reply(failure(id, error.code, error.message))
-      }
-    }
+    closeRelayedPhoneLink(link, error)
   }
 }

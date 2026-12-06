@@ -146,6 +146,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
       view?: PersonWorkspaceKey
       /** Caller-read stager when admitted via `stagedReplies.admit(...)`. */
       stager?: AdmittedRpcRequest['stager']
+      beforeHandler?: () => void
       /** Stamped on this connection's status.get, beside the runtime's own capabilities. */
       connectionCapabilities?: readonly string[]
     },
@@ -221,6 +222,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
         : (channel?.signal ?? abortRegistration?.signal)
     try {
       await this.dispatcher.dispatchStreamingObjects(request, sendReply, {
+        beforeHandler: device.beforeHandler,
         // Validated credentials preserve federation ownership without trusting request fields.
         authenticatedCallerFingerprint: principal.callerFingerprint,
         connectionId,

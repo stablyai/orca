@@ -56,6 +56,7 @@ export function createBridgeInitFrame(args: {
   storageOversize?: readonly string[]
   ownsHostArea?: boolean
   hostStatus?: HostStatusReply | null
+  jiraSetupStamp?: string
 }): Extract<BridgeHostMessage, { type: 'init' }> {
   return {
     v: BRIDGE_PROTOCOL_VERSION,
@@ -116,6 +117,7 @@ export function createBridgeInitFrame(args: {
       ? {}
       : { storageOversize: [...args.storageOversize] }),
     ...(args.ownsHostArea === true ? { ownsHostArea: true } : {}),
-    ...(args.hostStatus ? { hostStatus: { ...args.hostStatus } } : {})
+    ...(args.hostStatus ? { hostStatus: { ...args.hostStatus } } : {}),
+    ...(args.jiraSetupStamp ? { jiraSetupStamp: args.jiraSetupStamp } : {})
   }
 }

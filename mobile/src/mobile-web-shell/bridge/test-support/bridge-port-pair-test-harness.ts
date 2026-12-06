@@ -77,6 +77,8 @@ export function createBridgePortPair<TRpc extends RpcClient>(
     ...(options.pageRouteGrants === undefined ? {} : { pageRouteGrants: options.pageRouteGrants }),
     ...(options.ownsHostArea === undefined ? {} : { ownsHostArea: options.ownsHostArea }),
     sessionEstablished: options.sessionEstablished ?? false,
+    readJiraRouteAuthority: options.readJiraRouteAuthority,
+    readHostStatus: options.readHostStatus,
     onNavigate: (href) => navigations.push(href),
     onExternalLink: (url) => externalLinks.push(url),
     onHaptic: (kind) => haptics.push(kind),
