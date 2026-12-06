@@ -36,6 +36,8 @@ type Props = {
   interactive?: boolean
   zIndex?: number
   scrollResetKey?: string | null
+  /** False drops the 16 pt side inset, for content that keeps Paper's own 16 margins. */
+  inset?: boolean
 }
 
 const SHOWN = 'shown'

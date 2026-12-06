@@ -57,6 +57,8 @@ export type MountedBottomDrawerProps = {
   scrollResetKey?: string | null
   /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
   dimsBackground?: boolean
+  /** False drops the 16 pt side inset, for content that keeps Paper's own 16 margins. */
+  inset?: boolean
 }
 
 export function MountedBottomDrawer({
@@ -71,7 +73,9 @@ export function MountedBottomDrawer({
   dismissible = true,
   zIndex = 1000,
   scrollResetKey = null,
-  dimsBackground = true
+  dimsBackground = true,
+  // Named apart from the keyboard inset below.
+  inset: sideInset = true
 }: MountedBottomDrawerProps) {
   const t = useMobileTranslation()
   const progress = useSharedValue(0)
@@ -239,7 +243,9 @@ export function MountedBottomDrawer({
   )
 
   const content = !contentScrollable ? (
-    <View className={fillAvailable ? 'flex-1 px-4' : 'min-h-0 shrink px-4'}>{children}</View>
+    <View className={cn(fillAvailable ? 'flex-1' : 'min-h-0 shrink', sideInset && 'px-4')}>
+      {children}
+    </View>
   ) : dragContentToDismiss ? (
     <GestureDetector gesture={contentPanGesture}>
       <Animated.View collapsable={false} style={styles.scrollFrame}>
@@ -251,7 +257,7 @@ export function MountedBottomDrawer({
             onScroll={scrollHandler}
             scrollEventThrottle={16}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.content}
+            contentContainerStyle={sideInset ? styles.content : undefined}
           >
             {children}
           </Animated.ScrollView>
@@ -264,7 +270,7 @@ export function MountedBottomDrawer({
       bounces={false}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={sideInset ? styles.content : undefined}
     >
       {children}
     </ScrollView>
