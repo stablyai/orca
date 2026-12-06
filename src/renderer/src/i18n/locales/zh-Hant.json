@@ -17891,7 +17891,8 @@
           "d9d2944855": "無法載入檔案預覽",
           "fitToView": "符合視窗大小",
           "actualSize": "實際大小",
-          "expand": "放大圖片"
+          "expand": "放大圖片",
+          "copyImage": "複製圖片"
         },
         "IpynbViewer": {
           "859bf9fc21": "執行儲存格",

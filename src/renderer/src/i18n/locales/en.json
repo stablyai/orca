@@ -18957,7 +18957,8 @@
           "d9d2944855": "Failed to load file preview",
           "fitToView": "Fit to view",
           "actualSize": "Actual size",
-          "expand": "Expand image"
+          "expand": "Expand image",
+          "copyImage": "Copy image"
         },
         "IpynbViewer": {
           "859bf9fc21": "Run cell",

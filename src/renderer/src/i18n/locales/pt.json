@@ -15310,7 +15310,8 @@
           "d9d2944855": "Falha ao carregar a pré-visualização do arquivo",
           "fitToView": "Ajustar à visualização",
           "actualSize": "Tamanho real",
-          "expand": "Expandir imagem"
+          "expand": "Expandir imagem",
+          "copyImage": "Copiar imagem"
         },
         "MarkdownTemplatePicker": {
           "22cd94426f": "sem-titulo.md",

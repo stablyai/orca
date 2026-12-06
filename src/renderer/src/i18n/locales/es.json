@@ -17557,7 +17557,8 @@
           "d9d2944855": "No se pudo cargar la vista previa del archivo",
           "fitToView": "Ajustar a la vista",
           "actualSize": "Tamaño real",
-          "expand": "Ampliar imagen"
+          "expand": "Ampliar imagen",
+          "copyImage": "Copiar imagen"
         },
         "IpynbViewer": {
           "859bf9fc21": "Ejecutar celda",

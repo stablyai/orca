@@ -17271,7 +17271,8 @@
           "d9d2944855": "无法加载文件预览",
           "fitToView": "适应视图",
           "actualSize": "实际大小",
-          "expand": "放大图片"
+          "expand": "放大图片",
+          "copyImage": "复制图片"
         },
         "IpynbViewer": {
           "859bf9fc21": "运行单元格",

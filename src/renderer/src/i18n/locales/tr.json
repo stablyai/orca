@@ -18103,7 +18103,8 @@
           "d9d2944855": "Dosya önizlemesi yüklenemedi",
           "fitToView": "Görünüme sığdır",
           "actualSize": "Gerçek boyut",
-          "expand": "Görseli büyüt"
+          "expand": "Görseli büyüt",
+          "copyImage": "Görseli kopyala"
         },
         "IpynbViewer": {
           "859bf9fc21": "Hücreyi çalıştır",
