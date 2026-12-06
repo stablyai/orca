@@ -19,6 +19,7 @@ import {
 } from './external-conversation-returned-carry'
 import { callerFor, type ConversationChat } from './external-conversation-chat'
 import { refused, type ConnectorMessage, type Delivery } from './external-conversation-types'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 
 /** Accepted with no turn to come (paused before it reached the agent): its outbox row tells the
  *  thread, so the chat keeps no delivery mark that a later local turn would answer under. */
@@ -39,7 +40,8 @@ export async function deliverToChat(
   // returns takes that back when the writer then refused the attempt.
   delivery: ConnectorMessage & {
     signal: AbortSignal
-    admitted?: () => (() => void) | void
+    /** Given the admitted send's journal key, the item a turn it opens names as its opener. */
+    admitted?: (sendKey: string) => (() => void) | void
     deliveryId?: string
     images?: readonly string[]
   }
@@ -54,10 +56,10 @@ export async function deliverToChat(
   let admitted = false
   // What takes back an admission the writer then refused.
   const taken: { back?: (() => void) | void } = {}
-  const admit = () => {
+  const admit = (sendKey: string) => {
     if (!admitted) {
       admitted = true
-      taken.back = delivery.admitted?.()
+      taken.back = delivery.admitted?.(sendKey)
     }
   }
   try {
@@ -131,7 +133,7 @@ function sendConnectorTurn(
   link: ExternalConversationLink,
   delivery: Parameters<typeof deliverToChat>[2],
   carried: CarriedMessages,
-  admit: () => void
+  admit: (sendKey: string) => void
 ) {
   const { asker, note, signal } = delivery
   const text = asker
@@ -141,6 +143,7 @@ function sendConnectorTurn(
   const stored = asker ? storedConnectorAsker(link.source, asker) : undefined
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
+  const operationId = createStructuredAgentSessionOperationId(randomUUID)
   return sendAgentTurn({
     kind: 'structured-session',
     host: chat,
@@ -184,7 +187,7 @@ function sendConnectorTurn(
           : {}),
         ...(delivery.memorySource ? { memorySource: delivery.memorySource } : {})
       },
-      operationId: createStructuredAgentSessionOperationId(randomUUID),
+      operationId,
       expectedRuntimeFence: fence,
       delivery: 'now',
       personsMessage: true,
@@ -193,7 +196,8 @@ function sendConnectorTurn(
         if (signal.aborted) {
           throw new Error(refusalOf(signal))
         }
-        admit()
+        // The send's journal row is keyed by this operation id (agentJournalSubmissionKey).
+        admit(agentJournalSubmissionKey(operationId))
       }
     }
   })

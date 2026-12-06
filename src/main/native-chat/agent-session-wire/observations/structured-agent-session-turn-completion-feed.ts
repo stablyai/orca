@@ -68,8 +68,18 @@ type SessionBaseline = CompletionFeedCursor & {
   settled: RequestMark | null
   // The end running workers hold, and the subscribers already told it.
   held: (RequestMark & { heard: Set<string> }) | null
+  // The end a send not yet run held back (owesWork): told before that send's paused refusal.
+  deferred: AgentSessionTurnCompletion | null
   prompts: ReadonlySet<string>
 }
+
+/** A send the pause refused before it reached the agent: it ran no turn of its own. */
+const pausedRefusal = (
+  request: StructuredAgentSessionLatestRequest,
+  state: StructuredAgentSessionStatusState
+) =>
+  request.kind === 'refused-send' &&
+  state.turnFailure?.kind === 'selectionUnavailableAfterSignInChange'
 
 const sameMark = (a: RequestMark | null, b: RequestMark) => a?.kind === b.kind && a.id === b.id
 
@@ -159,6 +169,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
         ...cursor,
         settled: settledMark(request),
         held: null,
+        deferred: null,
         prompts
       })
       return
@@ -169,6 +180,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       baseline.sequence = cursor.sequence
       baseline.settled = settledMark(request)
       baseline.held = null
+      baseline.deferred = null
       baseline.prompts = prompts
       return
     }
@@ -177,7 +189,11 @@ export class StructuredAgentSessionTurnCompletionFeed {
     baseline.prompts = prompts
     const settled = this.settledCompletion(sessionId, session, state, baseline)
     if (settled) {
-      const { completion, held, heard } = settled
+      const { completion, held, heard, before } = settled
+      if (before) {
+        before.journalCursor = cursor
+        this.broadcast({ type: 'completion', completion: before }, 'all')
+      }
       completion.journalCursor = cursor
       const restatesPrompt = completion.awaitingUser === true && completion.outcome === 'success'
       const audience = held ? 'held-aware' : restatesPrompt ? 'legacy' : 'all'
@@ -223,15 +239,40 @@ export class StructuredAgentSessionTurnCompletionFeed {
     completion: AgentSessionTurnCompletion
     held?: Set<string>
     heard?: Set<string>
+    before?: AgentSessionTurnCompletion
   } | null {
     const request = state.latestRequest
     if (request?.turnState === 'running') {
       // Clear on running so each running-to-settled transition can fire, even for a reused ID.
       baseline.settled = null
       baseline.held = null
+      baseline.deferred = null
       return null
     }
+    const hold = (settled: StructuredAgentSessionLatestRequest) =>
+      structuredAgentSessionTurnHold(
+        state,
+        settled,
+        () => this.deps.readChildWork(sessionId),
+        () => this.deps.readAsyncQuestionsSkippedThrough?.(sessionId)
+      )
     if (state.owesWork) {
+      // Kept: if the pause refuses the send that holds it back, that send never ran, so this end
+      // is still news (the paused send's own completion names only the send).
+      if (
+        request?.outcome &&
+        !pausedRefusal(request, state) &&
+        !sameMark(baseline.settled, request) &&
+        !hold(request)
+      ) {
+        baseline.deferred = this.completionOf(
+          sessionId,
+          session,
+          state,
+          request.id,
+          request.outcome
+        )
+      }
       return null
     }
     if (
@@ -242,14 +283,9 @@ export class StructuredAgentSessionTurnCompletionFeed {
     }
     // Live work defers this end. One running workers hold is news now to those who hear held ends:
     // its words are sent with it. A continuing goal's is not, as its later turns finish the answer.
-    const hold = structuredAgentSessionTurnHold(
-      state,
-      request,
-      () => this.deps.readChildWork(sessionId),
-      () => this.deps.readAsyncQuestionsSkippedThrough?.(sessionId)
-    )
-    if (hold) {
-      if (hold === 'goal' || sameMark(baseline.held, request)) {
+    const held = hold(request)
+    if (held) {
+      if (held === 'goal' || sameMark(baseline.held, request)) {
         return null
       }
       baseline.held = { kind: request.kind, id: request.id, heard: new Set() }
@@ -259,12 +295,15 @@ export class StructuredAgentSessionTurnCompletionFeed {
       }
     }
     baseline.settled = settledMark(request)
+    const before = pausedRefusal(request, state) ? baseline.deferred : null
+    baseline.deferred = null
     // No outcome means unknown; inferring success would alert on failures.
     if (!request.outcome) {
       return null
     }
     return {
       completion: this.completionOf(sessionId, session, state, request.id, request.outcome),
+      ...(before ? { before } : {}),
       ...(baseline.held && sameMark(baseline.held, request) ? { heard: baseline.held.heard } : {})
     }
   }

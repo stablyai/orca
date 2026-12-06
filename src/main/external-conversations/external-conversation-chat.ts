@@ -79,6 +79,8 @@ export type ChatNews =
       kind: 'turn-ended'
       sessionId: string
       outcome: AgentJournalTurnOutcome
+      /** The completion's request: its provider turn's id, or a refused send's journal key. */
+      requestId?: string
       /** Read in full from the journal, only for linked chats; the status row keeps a short preview. */
       readTurn: () => Promise<EndedChatTurn>
       /** Only whom the turn acts for (its opener, the deliveries it answered and who typed what it
@@ -132,6 +134,7 @@ export function watchChatNews(
             kind: 'turn-ended',
             sessionId,
             outcome,
+            requestId: event.completion.turnId,
             ...(failure ? { failure } : {}),
             ...(paused ? { pausedBeforeAgent: true as const } : {}),
             readTurn: () =>

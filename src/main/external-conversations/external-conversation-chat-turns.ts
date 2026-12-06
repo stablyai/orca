@@ -24,7 +24,7 @@ export { conversationWorking } from './external-conversation-turn-state'
  */
 export class ChatTurns {
   private generation = 0
-  private readonly deferred: DeferredStarts
+  readonly deferred: DeferredStarts
   // A chat turn's id is the start this told; the host's feed names none.
   private readonly startedAt = new Map<string, number>()
   private readonly leadState = new Map<string, AgentStatusState>()
@@ -40,10 +40,10 @@ export class ChatTurns {
     this.workers = new ConversationWorkers(deps)
     // A held start is told only for the link it was held for, and while its turn is the pane's.
     this.deferred = new DeferredStarts(
-      deps.turnStartedAt,
+      deps,
       (pane, linked, at) =>
         turnState.sameLink(deps.linkedFor(pane)?.link, linked.link) &&
-        this.tell(pane, linked, at, true),
+        this.tell(pane, linked, at, 'held'),
       (pane) => ({
         at: this.startedAt.get(pane),
         working: this.leadState.get(pane) === 'working'
@@ -116,7 +116,8 @@ export class ChatTurns {
     paneKey: string,
     linked: { link: ExternalConversationLink; workspace: { worktreeId: string } },
     at: number,
-    held = false
+    // held: told from a held start; keyed: a start the delivery's own send may open.
+    mode?: 'held' | 'keyed'
   ): boolean {
     if (!this.owns(linked.link)) {
       return false
@@ -124,7 +125,7 @@ export class ChatTurns {
     if (this.prompts.adopted.has(paneKey)) {
       return true
     }
-    if (!held && this.deferred.hold(paneKey, linked, at)) {
+    if (mode !== 'held' && this.deferred.hold(paneKey, linked, at, mode === 'keyed')) {
       return false
     }
     this.told.add(paneKey)
@@ -173,7 +174,7 @@ export class ChatTurns {
       // turn (from the send to its handover), not a new turn.
       (open !== undefined &&
         previous === 'working' &&
-        !this.deps.chatTurnWaiting(linked.link.sessionId))
+        this.deps.chatTurnSends(linked.link.sessionId).length === 0)
     ) {
       if (open !== undefined) {
         this.dates.showed(paneKey, lead.stateStartedAt, this.openerOf(paneKey) ?? null)
@@ -188,7 +189,7 @@ export class ChatTurns {
     this.dates.started(paneKey, lead.stateStartedAt, this.openerOf(paneKey))
     this.told.delete(paneKey)
     this.prompts.adopted.delete(paneKey)
-    this.tell(paneKey, linked, lead.stateStartedAt)
+    this.tell(paneKey, linked, lead.stateStartedAt, 'keyed')
   }
 
   /** A chat linked mid-turn (a bot's shared Chat) joins that turn and its open prompt. */

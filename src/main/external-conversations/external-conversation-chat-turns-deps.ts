@@ -11,7 +11,15 @@ import type { ConversationWorkersDeps } from './external-conversation-workers'
 import type { LeaveLines } from './external-conversation-leave-lines'
 import type { ChatTurnReplies, SlackMirrorTurn } from './external-conversation-turn-ends'
 
+/** The chat's provider turns as its published work reads them; absent where nothing reads them. */
+export type ProviderTurnReads = {
+  turnStartedAt?: (sessionId: string) => number | null
+  /** The provider id of the chat's newest turn, running or ended; null with none read. */
+  latestTurnId?: (sessionId: string) => string | null
+}
+
 export type ChatTurnsDeps = ConversationWorkersDeps &
+  ProviderTurnReads &
   ChatTurnReplies & {
     readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
     pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
@@ -21,8 +29,8 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     chatTurnDelivered: (sessionId: string) => boolean
     /** The delivery a chat turn that began at `turnAt` answers; taken once. */
     chatTurnDelivery: (sessionId: string, turnAt: number) => string | undefined
-    /** Whether a delivery the chat took waits for a turn to name it. */
-    chatTurnWaiting: (sessionId: string) => boolean
+    /** The journal keys of the delivery sends the chat took that wait for a turn to name them. */
+    chatTurnSends: (sessionId: string) => readonly string[]
     /** Whether reports from workers its conversation's turns started opened the chat's running turn. */
     runningTurnReported: (sessionId: string) => boolean
     /** Read once per ended turn of a bot conversation. */
@@ -38,7 +46,6 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
      *  prompt, and per watch for a link that kept an adopted turn. */
     turnOpener: (sessionId: string) => AgentJournalRenderItem | null
     /** Keeps (or, with undefined, clears) the adopted turn's opener on the link. */
-    turnStartedAt?: (sessionId: string) => number | null
     keepAdoptedTurn: (
       linked: LinkedConversation,
       opener: ExternalConversationLink['adoptedTurn']

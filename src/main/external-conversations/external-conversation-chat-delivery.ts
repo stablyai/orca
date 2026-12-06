@@ -44,6 +44,8 @@ export function linkedChat(worktreeId: string, link: ExternalConversationLink): 
   return { worktreeId, sessionId, agent, ...(bot ? { bot } : {}) }
 }
 
+type Unstarted = { deliveryId: string; sentAt: number; sendKey: string }
+
 export class ChatDeliveries {
   // Chats sent a delivery since their last turn ended; that turn is the delivery's, not Orca-typed.
   private readonly delivered = new Set<string>()
@@ -52,8 +54,9 @@ export class ChatDeliveries {
   // Chats a delivery is being sent to; their turn may start before the send returns.
   private readonly sending = new Map<string, Set<object>>()
   private readonly generations = new Map<string, object>()
-  // Deliveries sent to each chat since its last turn ended that no turn has named, with when each was sent.
-  private readonly unstarted = new Map<string, { deliveryId: string; sentAt: number }[]>()
+  // Deliveries sent to each chat since its last turn ended that no turn has named, with when each was
+  // sent and its send's journal key.
+  private readonly unstarted = new Map<string, Unstarted[]>()
   // Each chat's told turn starts (by their start) that no turn end has followed yet, oldest first.
   private readonly openTurns = new Map<string, number[]>()
   private releaseUnwatched: (() => void) | null = null
@@ -132,14 +135,14 @@ export class ChatDeliveries {
   }
 
   /** A delivery the chat just took, waiting for the turn it starts. */
-  admit(sessionId: string, deliveryId: string): { deliveryId: string; sentAt: number } {
-    const sent = { deliveryId, sentAt: HOST_CLOCK.now() }
+  admit(sessionId: string, deliveryId: string, sendKey: string): Unstarted {
+    const sent = { deliveryId, sentAt: HOST_CLOCK.now(), sendKey }
     this.unstarted.set(sessionId, [...(this.unstarted.get(sessionId) ?? []), sent])
     return sent
   }
 
   /** A delivery the chat didn't take after all: no turn is its. */
-  private unadmit(sessionId: string, sent: { deliveryId: string; sentAt: number }): void {
+  private unadmit(sessionId: string, sent: Unstarted): void {
     const left = this.unstarted.get(sessionId)?.filter((entry) => entry !== sent)
     if (left?.length) {
       this.unstarted.set(sessionId, left)
@@ -151,6 +154,11 @@ export class ChatDeliveries {
   /** Whether a delivery the chat took waits for a turn to name it. */
   waiting(sessionId: string): boolean {
     return this.unstarted.has(sessionId)
+  }
+
+  /** The journal keys of the sends waiting for a turn to name them. */
+  waitingSends(sessionId: string): string[] {
+    return (this.unstarted.get(sessionId) ?? []).map((entry) => entry.sendKey)
   }
 
   /** Whether the chat's current or next turn is a delivery's; read without consuming it. */
@@ -235,10 +243,10 @@ export class ChatDeliveries {
     this.sending.set(chat.sessionId, sending)
     const current = () => this.generations.get(chat.sessionId) === generation
     // Listed at admission: the turn it starts may begin before the send returns, and none before.
-    let sent: { deliveryId: string; sentAt: number } | undefined
-    const admitted = () => {
+    let sent: Unstarted | undefined
+    const admitted = (sendKey: string) => {
       if (current()) {
-        sent = this.admit(chat.sessionId, delivery.deliveryId)
+        sent = this.admit(chat.sessionId, delivery.deliveryId, sendKey)
       }
       return () => {
         if (sent && current()) {

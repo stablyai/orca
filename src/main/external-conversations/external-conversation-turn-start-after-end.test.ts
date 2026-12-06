@@ -81,7 +81,7 @@ function endedTurn(
     // Published turn state lags the host's feed: the delivery still reads as the chat's.
     chatTurnDelivered: () => true,
     chatTurnDelivery: () => 'delivery-1',
-    chatTurnWaiting: () => waiting,
+    chatTurnSends: () => (waiting ? ['send-1'] : []),
     runningTurnReported: () => false,
     workLinks: async () => [],
     promptsAudience: () => true,
