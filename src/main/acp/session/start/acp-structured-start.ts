@@ -27,6 +27,67 @@ import { acpRefusedStart } from './acp-startup-outcome'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
+import { matchesSharedServerRetireIdentity } from '../../shared-server/acp-shared-server-key'
+import type { AcpSharedServerRetireScope } from '../../launch/acp-launch-contract'
+import type { AcpStructuredChild } from '../children/acp-structured-child'
+
+type TrackedUnpooledLogin = {
+  connection: AcpStructuredConnection
+  accountKey: string | undefined
+  hasDirectLogin: boolean
+  retired: boolean
+}
+
+export class AcpUnpooledLoginTracker {
+  private readonly tracked = new Map<string, TrackedUnpooledLogin>()
+  private readonly unsubscribe: () => void
+
+  constructor(
+    private readonly children: AcpStructuredChildren,
+    subscribe: (listener: (scope: AcpSharedServerRetireScope) => void) => () => void
+  ) {
+    this.unsubscribe = subscribe((scope) => {
+      for (const [sessionId, entry] of this.tracked) {
+        if (!matchesSharedServerRetireIdentity(entry.accountKey, entry.hasDirectLogin, scope)) {
+          continue
+        }
+        entry.retired = true
+        const live = this.children.sessions.get(sessionId)
+        if (live?.connection === entry.connection) {
+          live.loginInvalidated = true
+        }
+      }
+    })
+  }
+
+  track(
+    sessionId: string,
+    connection: AcpStructuredConnection,
+    accountKey: string | undefined,
+    hasDirectLogin: boolean,
+    retired = false
+  ): void {
+    const entry: TrackedUnpooledLogin = { connection, accountKey, hasDirectLogin, retired }
+    this.tracked.set(sessionId, entry)
+    connection.onExit(() => {
+      if (this.tracked.get(sessionId) === entry) {
+        this.tracked.delete(sessionId)
+      }
+    })
+  }
+
+  applyPublished(sessionId: string, session: AcpStructuredChild): void {
+    const entry = this.tracked.get(sessionId)
+    if (entry?.connection === session.connection && entry.retired) {
+      session.loginInvalidated = true
+    }
+  }
+
+  dispose(): void {
+    this.unsubscribe()
+    this.tracked.clear()
+  }
+}
 
 export async function startAcpStructuredSession(
   deps: AcpStructuredSessionAdapterDeps,
@@ -35,7 +96,8 @@ export async function startAcpStructuredSession(
   attempt: ProviderStartAttempt<AcpStructuredConnection>,
   now: () => number,
   graceMs: () => number,
-  sharedServers?: AcpSharedServerPool
+  sharedServers?: AcpSharedServerPool,
+  unpooledLogins?: AcpUnpooledLoginTracker
 ): Promise<AgentSessionAcquisition> {
   const sessionId = input.identity.sessionId
   const generation = deps.mintGeneration?.() ?? randomUUID()
@@ -78,6 +140,21 @@ export async function startAcpStructuredSession(
           ...(accountKey === undefined ? {} : { key: accountKey }),
           ...(login ? { prepared: login } : {})
         })
+        if (!connection.shared && unpooledLogins) {
+          const directRev = account?.directLoginRevision?.()
+          const hasDirectLogin = accountKey === '' && directRev !== undefined
+          const retiredBeforeTrack =
+            hasDirectLogin &&
+            launch.preparedDirectLoginRevision !== undefined &&
+            directRev !== launch.preparedDirectLoginRevision
+          unpooledLogins.track(
+            sessionId,
+            connection,
+            accountKey,
+            hasDirectLogin,
+            retiredBeforeTrack
+          )
+        }
       },
       onExit: (session) => {
         if (session && children.sessions.get(sessionId) === session) {
@@ -96,6 +173,7 @@ export async function startAcpStructuredSession(
       throw new Error('closed while starting')
     }
     children.sessions.set(sessionId, session)
+    unpooledLogins?.applyPublished(sessionId, session)
     // Snapshot: a kept agent that exits later did take what this app sent it.
     if (session.connection.kept?.agentExited) {
       session.endedBeforeAcquire = true

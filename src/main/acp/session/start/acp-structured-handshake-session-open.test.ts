@@ -508,6 +508,7 @@ describe('pre-session authenticate failure on reopen', () => {
     antigravityChatAuth?: AntigravityChatAuthConfig
     kept?: boolean
     cursor?: string
+    commitSessionMigration?: () => Promise<void>
     request: (method: string, params: unknown) => Promise<unknown>
   }) {
     const initialized: InitializeResponse = {
@@ -550,6 +551,9 @@ describe('pre-session authenticate failure on reopen', () => {
       cwd: tmpdir(),
       env: {},
       antigravityChatAuth: options.antigravityChatAuth ?? { method: 'gemini-api-key' as const },
+      ...(options.commitSessionMigration
+        ? { commitSessionMigration: options.commitSessionMigration }
+        : {}),
       resume: {
         sessionId: 'saved-conv-1',
         key: 'k',
@@ -695,5 +699,28 @@ describe('pre-session authenticate failure on reopen', () => {
       noteAgyLoginChanged()
       antigravityChatSignIn.set({ auth: 'unknown', flow: null })
     }
+  })
+
+  it('commits staged session migration only after session/resume succeeds, never on replacement takeover', async () => {
+    const commitFailed = vi.fn(async () => undefined)
+    const failed = await reopenAntigravityWithApiKey({
+      commitSessionMigration: commitFailed,
+      request: async (method) => {
+        if (method === 'session/resume') {
+          throw new AcpAgentError(-32002, 'Conversation not found')
+        }
+        return method === 'session/new' ? { sessionId: 'replacement-conv' } : {}
+      }
+    })
+    await failed.result
+    expect(commitFailed).not.toHaveBeenCalled()
+
+    const commitOk = vi.fn(async () => undefined)
+    const ok = await reopenAntigravityWithApiKey({
+      commitSessionMigration: commitOk,
+      request: async () => ({})
+    })
+    await ok.result
+    expect(commitOk).toHaveBeenCalledOnce()
   })
 })

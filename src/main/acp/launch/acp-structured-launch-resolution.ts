@@ -89,6 +89,15 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     kept?: AcpKeptLaunch
     /** Set by the account's preparation (`prepareAcpLaunch`). */
     preparedAccount?: AcpPreparedAccount
+    /** Chat session ID and data directory for per-chat store preparation. */
+    sessionId?: string
+    dataDirectory?: string
+    /** Direct-login revision captured during launch preparation. */
+    preparedDirectLoginRevision?: number
+    /** Per-chat session store CLI args appended by `prepareSessionStore` (replaced on refresh). */
+    sessionStoreArgs?: readonly string[]
+    /** Finalizes a staged per-chat store migration after `session/resume` succeeds. */
+    commitSessionMigration?: () => Promise<void>
     /** The launched program's version, when its check or managed release names it. */
     version?: string
     /** The home this launch runs on (moved home before first turn, else the record's home). */
@@ -301,6 +310,8 @@ export function acpStructuredLaunchPart(
     return {
       launch: {
         spec: effectiveSpec,
+        sessionId: identity.sessionId,
+        dataDirectory: deps.dataDirectory,
         ...(antigravityChatAuth ? { antigravityChatAuth } : {}),
         command,
         prefixArgs,

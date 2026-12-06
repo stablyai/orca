@@ -89,8 +89,14 @@ export async function acquireAcpStructuredSession(input: {
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
   )
   const whenLane = (deliver: () => void): void => slot.whenReady(deliver)
-  const { connection, relayed, sharedTools, launchPermission, releaseSpawnWindow } =
-    await spawnAcpStructuredConnection({
+  const {
+    connection,
+    launch: spawnedLaunch,
+    relayed,
+    sharedTools,
+    launchPermission,
+    releaseSpawnWindow
+  } = await spawnAcpStructuredConnection({
       deps,
       acquire,
       run,
@@ -173,7 +179,7 @@ export async function acquireAcpStructuredSession(input: {
         )
     })
     slot.open({
-      launch,
+      launch: spawnedLaunch,
       lane,
       providerSessionId,
       attaching,
@@ -221,7 +227,7 @@ export async function acquireAcpStructuredSession(input: {
         signal,
         deps,
         generation,
-        launch,
+        launch: spawnedLaunch,
         connection,
         options,
         prompts,
@@ -260,7 +266,9 @@ export async function acquireAcpStructuredSession(input: {
       process,
       acquisitionGeneration: generation,
       // The chat keeps the home this launch moved it to.
-      ...(launch.launchedAccountHome ? { movedAccountHome: launch.launchedAccountHome } : {})
+      ...(spawnedLaunch.launchedAccountHome
+        ? { movedAccountHome: spawnedLaunch.launchedAccountHome }
+        : {})
     },
     session: child
   }
