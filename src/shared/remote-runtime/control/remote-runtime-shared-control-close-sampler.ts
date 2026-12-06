@@ -5,6 +5,14 @@ export const SHARED_CONTROL_CLOSE_SAMPLE_WINDOW_MS = 5 * 60_000
 /** Closes of one key reported in full per window; the rest are only counted. */
 export const SHARED_CONTROL_CLOSE_SAMPLE_BURST = 3
 const MAX_SAMPLED_KEYS = 256
+/** Counts the closes of keys past the cap; it never reports one in full. */
+const OVERFLOW_KEY: SharedControlCloseSampleKey = {
+  environmentId: '*',
+  cause: '*',
+  closeCode: null,
+  state: '*'
+}
+const OVERFLOW_ID = '*'
 
 export type SharedControlCloseSampleKey = {
   environmentId: string
@@ -41,16 +49,7 @@ export class SharedControlCloseSampler {
   /** Whether this close is reported in full; one that isn't is counted into its key's summary. */
   admit(key: SharedControlCloseSampleKey, now = monotonicNow()): boolean {
     const id = `${key.environmentId}|${key.cause}|${key.closeCode ?? 'none'}|${key.state}`
-    let window = this.windows.get(id)
-    if (window && now - window.startedAt >= SHARED_CONTROL_CLOSE_SAMPLE_WINDOW_MS) {
-      this.end(id, window)
-      window = undefined
-    }
-    if (!window) {
-      window = { key, startedAt: now, reported: 0, suppressed: 0 }
-      this.windows.set(id, window)
-      this.evictOverflow()
-    }
+    const window = this.liveWindow(id, now) ?? this.startWindow(id, key, now)
     if (window.reported < SHARED_CONTROL_CLOSE_SAMPLE_BURST) {
       window.reported += 1
       return true
@@ -85,10 +84,42 @@ export class SharedControlCloseSampler {
     }
   }
 
-  // Why: environments come and go; the oldest window is summarized early rather than its count lost.
-  private evictOverflow(): void {
+  /**
+   * A new window for the key, once ended windows are cleared. Ending a live window early would hand
+   * its key a fresh budget, so past the cap a new key is only counted, in the overflow window.
+   */
+  private startWindow(id: string, key: SharedControlCloseSampleKey, now: number): SampleWindow {
+    this.endExpired(now)
+    const live = this.windows.size - (this.windows.has(OVERFLOW_ID) ? 1 : 0)
+    if (live >= MAX_SAMPLED_KEYS) {
+      const overflow = this.liveWindow(OVERFLOW_ID, now) ?? {
+        key: OVERFLOW_KEY,
+        startedAt: now,
+        reported: SHARED_CONTROL_CLOSE_SAMPLE_BURST,
+        suppressed: 0
+      }
+      this.windows.set(OVERFLOW_ID, overflow)
+      return overflow
+    }
+    const window = { key, startedAt: now, reported: 0, suppressed: 0 }
+    this.windows.set(id, window)
+    return window
+  }
+
+  /** The key's window unless it ended, in which case its summary goes out now. */
+  private liveWindow(id: string, now: number): SampleWindow | undefined {
+    const window = this.windows.get(id)
+    if (window && now - window.startedAt >= SHARED_CONTROL_CLOSE_SAMPLE_WINDOW_MS) {
+      this.end(id, window)
+      return undefined
+    }
+    return window
+  }
+
+  /** Windows are kept in the order they started, so the ended ones lead. */
+  private endExpired(now: number): void {
     for (const [id, window] of this.windows) {
-      if (this.windows.size <= MAX_SAMPLED_KEYS) {
+      if (now - window.startedAt < SHARED_CONTROL_CLOSE_SAMPLE_WINDOW_MS) {
         return
       }
       this.end(id, window)

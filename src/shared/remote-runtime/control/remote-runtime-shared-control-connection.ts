@@ -115,7 +115,8 @@ export class RemoteRuntimeSharedControlConnection {
   }
   readonly retryNow = (): boolean => this.reconnect.retryNow()
   pauseStandingRetry(): void {
-    if (this.subscriptions.size === 0) {
+    // Callers waiting for ready wait on the armed retry rather than dialing themselves (#58440).
+    if (this.subscriptions.size === 0 && this.readyWaiters.length === 0) {
       this.retryEpoch += 1
       this.reconnect.clear()
       this.publishDiagnostics()

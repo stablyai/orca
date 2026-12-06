@@ -184,3 +184,59 @@ it('a wall clock stepped back during the hold check still redials on the ladder'
   expect(host.dials.slice(1).map((at) => at - droppedAt)).toEqual([250, 754, 1758])
   connection.close()
 })
+
+it('a dial a subscriber starts from inside its socket’s close owns recovery: no stale retry replaces it', async () => {
+  const { host, opener } = refusingHost()
+  let askAgain = (): void => {}
+  const connection = new RemoteRuntimeSharedControlConnection(pairing, {
+    environmentId: 'env-reentrant',
+    binaryChannels: false,
+    openChannel: () => opener,
+    // Preparing a dial awaits, as the sleep check reading the VM store does.
+    prepareSleepCheck: () => {
+      // ast-grep-ignore: test-no-real-time-wait -- the fake clock runs this 5 ms preparation
+      return new Promise((resolve) => setTimeout(() => resolve(() => false), 5))
+    }
+  })
+  const subscribed = connection.subscribe('session.watch', {}, 1_000, {
+    onResponse: () => {},
+    onError: () => askAgain()
+  })
+  await vi.advanceTimersByTimeAsync(20)
+  await subscribed
+  // The owner asks again from its onError, before the connection schedules its own retry.
+  askAgain = () => {
+    askAgain = () => {}
+    void connection.request('session.ping', {}, 1_000).catch(() => {})
+  }
+  const droppedAt = host.drop()
+  // Another caller asks while that dial still prepares.
+  void connection.request('session.ping', {}, 1_000).catch(() => {})
+  await vi.advanceTimersByTimeAsync(60_000)
+
+  expect(host.dials.slice(1).map((at) => at - droppedAt)).toEqual([5])
+  expect(connection.getDiagnostics().state).toBe('ready')
+  connection.close()
+})
+
+it('a caller waiting on the armed retry still dials after the host verifies without shared control', async () => {
+  const { host, opener } = refusingHost()
+  host.refuse = true
+  const connection = new RemoteRuntimeSharedControlConnection(pairing, {
+    environmentId: 'env-paused',
+    binaryChannels: false,
+    openChannel: () => opener
+  })
+  void connection.request('session.ping', {}, 1_000).catch(() => {})
+  await vi.advanceTimersByTimeAsync(10)
+  host.refuse = false
+  const waiting = connection.request('session.ping', {}, 1_000).catch(() => {})
+  // The status check finds the host without the capability and stands the retry down.
+  connection.pauseStandingRetry()
+  await vi.advanceTimersByTimeAsync(1_000)
+  await waiting
+
+  expect(host.dials.map((at) => at - host.dials[0])).toEqual([0, 254])
+  expect(connection.getDiagnostics().state).toBe('ready')
+  connection.close()
+})

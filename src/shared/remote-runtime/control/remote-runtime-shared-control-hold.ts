@@ -64,6 +64,10 @@ export function schedulePreparedControlRetry(
     publish: () => void
   }
 ): void {
+  // A subscriber's synchronous recovery dial owns this close's recovery.
+  if (!args.current()) {
+    return
+  }
   args.reconnect.prepare()
   if (args.reconnect.noteFailure(args.subscriptionCount())) {
     logSharedControlReconnectCircuitOpen(options.environmentId)
