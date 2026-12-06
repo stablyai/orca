@@ -98,7 +98,7 @@ fn open_wal_readonly(db_path: &str) -> Result<Connection, ReadError> {
     )?;
     conn.busy_timeout(Duration::from_millis(5_000))?;
     conn.set_prepared_statement_cache_capacity(256);
-    conn.execute_batch("PRAGMA cache_size = -2048;")?;
+    conn.execute_batch("PRAGMA cache_size = -1536;")?;
     let mode: String = conn.pragma_query_value(None, "journal_mode", |row| row.get(0))?;
     if !mode.eq_ignore_ascii_case("wal") {
         return Err(ReadError::Message(
@@ -249,7 +249,9 @@ fn send_reply(
             Ok(reply) => {
                 bytes.clear();
                 serde_json::to_writer(&mut *bytes, &reply)?;
-                return write_reply(bytes, writer, id, || "database");
+                limit_reply(bytes, id, || "database")?;
+                drop(reply);
+                return write_reply(bytes, writer);
             }
             Err(error) => Err(error.into()),
         }
@@ -286,14 +288,13 @@ fn send_reply(
 
     bytes.clear();
     serde_json::to_writer(&mut *bytes, &reply)?;
-    write_reply(bytes, writer, id, || {
-        reply["type"].as_str().unwrap_or("unknown")
-    })
+    limit_reply(bytes, id, || reply["type"].as_str().unwrap_or("unknown"))?;
+    drop(reply);
+    write_reply(bytes, writer)
 }
 
-fn write_reply<'a>(
+fn limit_reply<'a>(
     bytes: &mut Vec<u8>,
-    writer: &Mutex<impl Write>,
     id: i64,
     reply_type: impl FnOnce() -> &'a str,
 ) -> io::Result<()> {
@@ -309,6 +310,10 @@ fn write_reply<'a>(
         });
         *bytes = serde_json::to_vec(&oversized)?;
     }
+    Ok(())
+}
+
+fn write_reply(bytes: &mut Vec<u8>, writer: &Mutex<impl Write>) -> io::Result<()> {
     bytes.push(b'\n');
     let mut writer = writer
         .lock()
