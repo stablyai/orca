@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -10,9 +12,16 @@ vi.mock('../worktrees/removal/worktree-removal-filesystem', () => ({
   isAlreadyRemovedWorktreePath: isPathMissing
 }))
 
-const repo: Repo = { id: 'repo', path: '/repo', displayName: 'Repo', badgeColor: '', addedAt: 0 }
+const fixtureRoot = join(tmpdir(), 'orca-cleanup-missing-probe')
+const repo: Repo = {
+  id: 'repo',
+  path: join(fixtureRoot, 'repo'),
+  displayName: 'Repo',
+  badgeColor: '',
+  addedAt: 0
+}
 const worktree = {
-  path: '/repo-feature',
+  path: join(fixtureRoot, 'repo-feature'),
   branch: 'refs/heads/feature',
   prunable: true,
   isMainWorktree: false
@@ -50,8 +59,8 @@ describe('isWorkspaceCleanupCheckoutMissing', () => {
       memberId: 'other',
       displayName: 'Other',
       kind: 'git',
-      sourcePath: '/other',
-      checkoutPath: '/task/other',
+      sourcePath: join(fixtureRoot, 'other'),
+      checkoutPath: join(fixtureRoot, 'task', 'other'),
       relativePath: 'other'
     }
     await expect(probe({ ...worktree, taskFolderMembers: [member] }).result).resolves.toBe(false)

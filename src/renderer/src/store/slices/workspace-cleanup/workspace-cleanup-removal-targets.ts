@@ -59,11 +59,6 @@ export type WorkspaceCleanupPreflightResult =
     }
   | { ok: false; failure: WorkspaceCleanupFailure }
 
-type WorkspaceCleanupRemovalTargetState = Pick<
-  AppState,
-  'worktreesByRepo' | 'detectedWorktreesByRepo'
->
-
 function ambiguousHostFailure(
   worktreeId: string,
   displayName: string
@@ -83,7 +78,7 @@ function ambiguousHostFailure(
 
 export function resolveWorkspaceCleanupRemovalTargets(
   worktreeIds: readonly string[],
-  state: WorkspaceCleanupRemovalTargetState,
+  state: Pick<AppState, 'worktreesByRepo' | 'detectedWorktreesByRepo'>,
   options: { approvedCandidates?: readonly WorkspaceCleanupCandidate[] } = {}
 ): WorkspaceCleanupRemovalTargetResolution[] {
   const requestedCountByWorktreeId = new Map<string, number>()
@@ -241,6 +236,7 @@ export function evaluateWorkspaceCleanupPreflight(
     getConsentAttemptId?: (identity: string) => string | undefined
   } = {}
 ): WorkspaceCleanupPreflightResult {
+  const { approvedCandidate } = target
   const resolved = resolvePreflightCandidate(target, candidatesByIdentity, identitiesByWorktreeId)
   if (!resolved.ok) {
     return {
@@ -249,7 +245,7 @@ export function evaluateWorkspaceCleanupPreflight(
     }
   }
   const repoScanFailure = getWorkspaceCleanupRepoScanFailure(target, scanErrors)
-  const consentReference = resolved.candidate ?? target.approvedCandidate
+  const consentReference = resolved.candidate ?? approvedCandidate
   const hasUnverifiedRemovalConsent = hasValidWorkspaceCleanupUnverifiedConsent(
     consentReference ? getWorkspaceCleanupCandidateIdentity(consentReference) : '',
     options.unverifiedRemovalConsent,
@@ -260,7 +256,7 @@ export function evaluateWorkspaceCleanupPreflight(
   }
   const candidate =
     resolved.candidate ??
-    (repoScanFailure && hasUnverifiedRemovalConsent ? target.approvedCandidate : undefined)
+    (repoScanFailure && hasUnverifiedRemovalConsent ? approvedCandidate : undefined)
   if (!candidate) {
     return { ok: false, failure: getWorkspaceCleanupMissingFailure(target) }
   }
@@ -282,10 +278,15 @@ export function evaluateWorkspaceCleanupPreflight(
   }
   const candidateIdentity = getWorkspaceCleanupCandidateIdentity(candidate)
   if (
-    target.approvedCandidate &&
-    candidateIdentity !== getWorkspaceCleanupCandidateIdentity(target.approvedCandidate)
+    approvedCandidate &&
+    candidateIdentity !== getWorkspaceCleanupCandidateIdentity(approvedCandidate)
   ) {
     return { ok: false, failure: getWorkspaceCleanupMissingFailure(target) }
+  }
+  const escalation =
+    approvedCandidate && getWorkspaceCleanupRiskEscalationMessage(candidate, approvedCandidate)
+  if (approvedCandidate?.git.checkoutMissing && !candidate.git.checkoutMissing && escalation) {
+    return failure(escalation)
   }
   if (candidate.blockers.includes('git-status-error') && !hasUnverifiedRemovalConsent) {
     return {
@@ -293,7 +294,7 @@ export function evaluateWorkspaceCleanupPreflight(
       failure: getWorkspaceCleanupGitUnavailableFailure(target, candidate)
     }
   }
-  if (!target.approvedCandidate && needsWorkspaceCleanupRemovalApproval(candidate)) {
+  if (!approvedCandidate && needsWorkspaceCleanupRemovalApproval(candidate)) {
     return failure(
       translate(
         'auto.store.slices.workspace.cleanup.forceNeedsApproval',
@@ -301,9 +302,6 @@ export function evaluateWorkspaceCleanupPreflight(
       )
     )
   }
-  const escalation =
-    target.approvedCandidate &&
-    getWorkspaceCleanupRiskEscalationMessage(candidate, target.approvedCandidate)
   if (escalation) {
     return failure(escalation)
   }

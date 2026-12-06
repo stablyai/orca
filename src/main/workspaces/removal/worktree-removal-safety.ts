@@ -205,19 +205,15 @@ export function stripOrcaProvenanceMetaUpdates(
 }
 
 function isMissingPathError(error: unknown): boolean {
-  const code =
-    error && typeof error === 'object' && 'code' in error
-      ? String((error as NodeJS.ErrnoException).code)
-      : undefined
-  if (code === 'ENOENT' || code === 'ENOTDIR') {
-    return true
+  if (error && typeof error === 'object' && 'code' in error) {
+    return error.code === 'ENOENT' || error.code === 'ENOTDIR'
   }
 
   let message = ''
   if (error instanceof Error) {
     message = error.message
   } else if (error && typeof error === 'object' && 'message' in error) {
-    message = String((error as { message: unknown }).message)
+    message = String(error.message)
   } else if (typeof error === 'string') {
     message = error
   }

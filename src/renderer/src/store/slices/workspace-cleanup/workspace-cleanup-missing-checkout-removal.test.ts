@@ -1,28 +1,10 @@
-// A checkout deleted outside Orca leaves only its Git registration; cleanup must unregister it, never delete files.
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
+import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { evaluateWorkspaceCleanupPreflight } from './workspace-cleanup-removal-targets'
 
 const NOW = 1_700_000_000_000
 const WORKTREE_ID = 'repo1::/workspaces/gone'
-
-const mockApi = {
-  worktrees: { remove: vi.fn().mockResolvedValue({}) },
-  runtime: { call: vi.fn() },
-  hooks: {
-    check: vi.fn().mockResolvedValue({ hasHooks: false, hooks: null, mayNeedUpdate: false })
-  },
-  workspaceCleanup: {
-    dismiss: vi.fn().mockResolvedValue(undefined),
-    recordRemovalSnapshotPrune: vi.fn().mockResolvedValue(undefined)
-  },
-  pty: { kill: vi.fn().mockResolvedValue(undefined) },
-  ephemeralVm: { listRuntimes: vi.fn().mockResolvedValue([]), cleanup: vi.fn() }
-}
-
-// @ts-expect-error -- minimal window.api stub for the store under test
-globalThis.window = { api: mockApi }
-
-import { createTestStore, seedStore } from '../../testing/app-store-test-fixture'
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 
 function candidate(checkoutMissing: boolean): WorkspaceCleanupCandidate {
   return {
@@ -57,42 +39,50 @@ function candidate(checkoutMissing: boolean): WorkspaceCleanupCandidate {
   }
 }
 
-// The renderer catalog hides prunable rows, so only the project row routes the removal.
-function storeWithFreshScan(fresh: WorkspaceCleanupCandidate) {
-  mockApi.runtime.call.mockResolvedValue({
-    id: 'workspaceCleanup.scan',
-    ok: true,
-    result: { scannedAt: NOW, candidates: [fresh], errors: [] },
-    _meta: { runtimeId: 'cleanup-fixture' }
-  })
-  const store = createTestStore()
-  seedStore(store, {
-    repos: [{ id: 'repo1', path: '/repo1', displayName: 'Repo 1', badgeColor: '', addedAt: 0 }]
-  })
-  return store
-}
-
-afterEach(() => {
-  vi.clearAllMocks()
-})
-
-describe('workspace cleanup of a missing checkout', () => {
-  it('needs the confirmation step', async () => {
-    const store = storeWithFreshScan(candidate(true))
-
-    const result = await store.getState().removeWorkspaceCleanupCandidates([WORKTREE_ID])
-
-    expect(result.removedIds).toEqual([])
-  })
-
-  it('refuses when the checkout came back after confirmation', async () => {
-    const store = storeWithFreshScan(candidate(false))
-
-    const result = await store
-      .getState()
-      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [candidate(true)] })
-
-    expect(result.removedIds).toEqual([])
-    expect(result.failures.map((failure) => failure.worktreeId)).toEqual([WORKTREE_ID])
-  })
+it('never turns approval for a missing registration into permission to remove checkout files', () => {
+  const approved = candidate(true)
+  const identity = getWorkspaceCleanupCandidateIdentity(approved)
+  const target = {
+    kind: 'target' as const,
+    worktreeId: WORKTREE_ID,
+    executionHostId: 'local' as const,
+    displayName: approved.displayName,
+    approvedCandidate: approved
+  }
+  const owners = new Map([[WORKTREE_ID, new Set([identity])]])
+  for (const gitUnknown of [false, true]) {
+    const fresh = candidate(false)
+    if (gitUnknown) {
+      fresh.git.clean = null
+      fresh.git.checkedAt = null
+      fresh.blockers = ['git-status-error']
+    }
+    const rows = new Map([[identity, fresh]])
+    for (const consent of [undefined, { identity, attemptId: 'attempt' }]) {
+      const result = evaluateWorkspaceCleanupPreflight(target, rows, owners, [], {
+        unverifiedRemovalConsent: consent,
+        getConsentAttemptId: () => 'attempt'
+      })
+      expect(result.ok).toBe(false)
+      if (result.ok) {
+        throw new Error('A restored checkout was admitted')
+      }
+      expect(result.failure.canDeleteAnyway).toBeUndefined()
+    }
+    if (gitUnknown) {
+      const ordinary = { ...target, approvedCandidate: fresh }
+      const result = evaluateWorkspaceCleanupPreflight(ordinary, rows, owners)
+      expect(result.ok).toBe(false)
+      if (result.ok) {
+        throw new Error('An unverified ordinary checkout was admitted')
+      }
+      expect(result.failure.canDeleteAnyway).toBe(true)
+      expect(
+        evaluateWorkspaceCleanupPreflight(ordinary, rows, owners, [], {
+          unverifiedRemovalConsent: { identity, attemptId: 'attempt' },
+          getConsentAttemptId: () => 'attempt'
+        }).ok
+      ).toBe(true)
+    }
+  }
 })

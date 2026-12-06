@@ -1,6 +1,6 @@
 // Real Git: Workspace Cleanup for a linked checkout whose directory was deleted outside Orca.
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -25,6 +25,7 @@ import { loadWorktreeRemovalRecords } from '../../workspaces/removal/worktree-ba
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 import { executeWorktreeRemoval } from '../worktrees/removal/execute-worktree-removal'
 import { scanWorkspaceCleanup } from './workspace-cleanup-scan'
+import { isWorktreePathMissing } from '../../workspaces/removal/worktree-removal-safety'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -221,6 +222,44 @@ describe.skipIf(process.platform === 'win32')('workspace cleanup missing checkou
     expect(await readFile(join(path, 'work.txt'), 'utf8')).toBe('keep\n')
     expect((await listWorktreesStrict(repo.path)).map((row) => row.path)).toContain(path)
   })
+
+  it.skipIf(process.getuid?.() === 0)(
+    'keeps an inaccessible checkout whose path mentions ENOENT registered until it is really gone',
+    async () => {
+      const repo = await createRepo()
+      const parent = join(scratchDir, 'ENOENT')
+      const path = join(parent, 'denied')
+      const file = join(path, 'work.txt')
+      await mkdir(parent)
+      await git(['worktree', 'add', '-q', '-b', 'feature/denied', path], repo.path)
+      await writeFile(file, 'keep\n')
+      const runtime = createRuntime([repo])
+      await chmod(parent, 0o000)
+      try {
+        await expect(lstat(path)).rejects.toMatchObject({ code: 'EACCES' })
+        await expect(isWorktreePathMissing(path)).resolves.toBe(false)
+        await expect(removeRegistration(repo, path)).rejects.toThrow(
+          /is still missing, so it removed nothing/
+        )
+        await expect(removeRegistrationOnRuntime(runtime, repo, path)).rejects.toThrow(
+          /is still missing, so it removed nothing/
+        )
+      } finally {
+        await chmod(parent, 0o700)
+      }
+      expect(stopTerminalsForWorktree).not.toHaveBeenCalled()
+      expect(runtime.stoppedWorktreeIds).toEqual([])
+      expect(await readFile(file, 'utf8')).toBe('keep\n')
+      expect((await listWorktreesStrict(repo.path)).map((row) => row.path)).toContain(path)
+      await removeTree(path)
+      await expect(isWorktreePathMissing(path)).resolves.toBe(true)
+      await removeRegistration(repo, path)
+      expect((await listWorktreesStrict(repo.path)).map((row) => row.path)).not.toContain(path)
+      expect(await git(['branch', '--list', 'feature/denied'], repo.path)).toContain(
+        'feature/denied'
+      )
+    }
+  )
 
   it('lists a recently used deleted checkout as missing in the full list', async () => {
     const repo = await createRepo()
