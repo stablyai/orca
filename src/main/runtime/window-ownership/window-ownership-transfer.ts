@@ -4,6 +4,7 @@ import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   claimItemIdentity,
   encodeWindowOwnershipPayload,
+  isFloatingTerminalWindowClaim,
   type WindowClaim,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
@@ -42,7 +43,9 @@ export async function executeWindowClaim(params: {
     return params.groups.claimGroup(item, target, opts)
   }
   if (
-    (item.kind === 'project' || item.kind === 'bot') &&
+    (item.kind === 'project' ||
+      item.kind === 'bot' ||
+      (item.kind === 'workspace' && !isFloatingTerminalWindowClaim(item))) &&
     params.initialRowsWaitTimeoutMs !== undefined
   ) {
     await waitForInitialRowsBounded(ports, params.initialRowsWaitTimeoutMs)
@@ -189,8 +192,6 @@ export async function executeClaimMutationReconcile(params: {
   readonly quiesceTimeoutMs: number
   readonly skipQuiesceForWindows?: ReadonlySet<string>
   readonly skipCloseWindows?: boolean
-  readonly closedItem?: WindowClaim
-  readonly closingFromWindowKey?: string
 }): Promise<boolean> {
   const { state, ports, mutate, quiesceTimeoutMs } = params
   const previewMutation = mutate(state.currentWindowClaims())
@@ -214,8 +215,6 @@ export async function executeClaimMutationReconcile(params: {
           deliveredHeldPtys,
           reason: params.reason,
           skipCloseWindows: params.skipCloseWindows,
-          closedItem: params.closedItem,
-          closingFromWindowKey: params.closingFromWindowKey,
           quiescedWorkspacesBySource,
           skipQuiesceForWindows: params.skipQuiesceForWindows,
           allowReQuiesce

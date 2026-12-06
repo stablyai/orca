@@ -137,7 +137,7 @@ export async function waitForTabWindowPage(
   const page = await findPageByWindowKey(app, windowKey, timeout)
   await page.waitForLoadState('domcontentloaded')
   await waitForSessionReady(page)
-  await expect(page.getByTestId('tab-window-move-back')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByTestId('titlebar-move-back')).toBeVisible({ timeout: 20_000 })
   return page
 }
 

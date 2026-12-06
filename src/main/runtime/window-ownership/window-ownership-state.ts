@@ -1,14 +1,13 @@
 import { WorkspaceTransferLocks } from './workspace-transfer-locks'
 import {
   EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
-  resolveWorkspaceMembershipRoots
+  resolveWindowClaimMembershipRoots
 } from '../../../shared/window-ownership/project-membership-roots'
 import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   claimItemIdentity,
-  claimedBotHomesOf,
   cloneWindowClaim,
   encodeWindowOwnershipPayload,
   hasMembershipClaim,
@@ -29,14 +28,9 @@ import {
   type OwnershipWorkspaceRow,
   type WorkspaceOwnerDiff
 } from '../../../shared/window-ownership/window-owner-resolution'
-import type {
-  ClosedWindowRecord,
-  WindowBoundsRect
-} from '../../../shared/window-ownership/window-ownership-contracts'
 import type { ProjectRootLookup, WindowOwnershipPorts } from './window-ownership-ports'
 import { normalizeMembershipInput } from './window-ownership-validation'
 import {
-  closedWindowRecordOf,
   persistedParentOf,
   splitByWorkspaceOf,
   type WorkspaceLayoutReader
@@ -70,7 +64,6 @@ export class WindowOwnershipState {
   /** Main's layout of a workspace, for resolving tabs of split workspaces; set by the service. */
   readWorkspace: WorkspaceLayoutReader = () => undefined
 
-  lastClosedWindow: ClosedWindowRecord | null = null
   frozenForQuit = false
   quiesceTimeoutLogged = false
 
@@ -123,7 +116,12 @@ export class WindowOwnershipState {
   hasProjectClaims = (): boolean => this.hasClaimKind((claim) => claim.kind === 'project')
   hasBotClaims = (): boolean => this.hasClaimKind((claim) => claim.kind === 'bot')
   hasMembershipClaims = (): boolean =>
-    this.hasClaimKind((claim) => claim.kind === 'project' || claim.kind === 'bot')
+    this.hasClaimKind(
+      (claim) =>
+        claim.kind === 'project' ||
+        claim.kind === 'bot' ||
+        (claim.kind === 'workspace' && !isFloatingTerminalWindowClaim(claim))
+    )
 
   isTransferring(ws: WorkspaceIdentity): boolean {
     return this.transferLocks.isLocked(ws)
@@ -239,7 +237,7 @@ export class WindowOwnershipState {
   } {
     const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
     const roots = hasMembershipClaim(windows)
-      ? resolveWorkspaceMembershipRoots(membershipInput, claimedBotHomesOf(windows))
+      ? resolveWindowClaimMembershipRoots(membershipInput, windows)
       : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
     const desired = desiredOwners(windows, rows, roots)
     const diff = diffWorkspaceOwners(this.applied, desired)
@@ -254,7 +252,7 @@ export class WindowOwnershipState {
       return EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
     }
     const { membershipInput } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-    return resolveWorkspaceMembershipRoots(membershipInput, claimedBotHomesOf(windows))
+    return resolveWindowClaimMembershipRoots(membershipInput, windows)
   }
 
   persistWindowPayload(
@@ -275,32 +273,6 @@ export class WindowOwnershipState {
     })
     const parentWindowKey = persistedParentOf(this, claims[0], roots, windowKey)
     ports.persistence.setWindowPayload(windowKey, payload, { parentWindowKey })
-  }
-
-  rememberClosedWindow(
-    claims: readonly WindowClaim[],
-    bounds: WindowBoundsRect | null,
-    windowKey?: string,
-    tabIds?: readonly string[]
-  ): void {
-    const record = closedWindowRecordOf(claims, bounds, windowKey, tabIds)
-    if (record) {
-      this.lastClosedWindow = record
-      this.notifyStateChanged()
-    }
-  }
-
-  takeLastClosedWindow(expectedWindowKey?: string): ClosedWindowRecord | null {
-    const record = this.lastClosedWindow
-    if (!record) {
-      return null
-    }
-    if (expectedWindowKey !== undefined && record.windowKey !== expectedWindowKey) {
-      return null
-    }
-    this.lastClosedWindow = null
-    this.notifyStateChanged()
-    return record
   }
 
   updateWindowView(

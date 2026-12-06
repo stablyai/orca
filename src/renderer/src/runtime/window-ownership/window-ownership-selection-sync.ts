@@ -4,8 +4,8 @@ import {
   isWorkspaceOwnedByThisWindow,
   currentWindowWorkspaceRef,
   isSetWindow,
-  isSingleWorkspaceWindow,
   isTabWindow,
+  isWorkspaceWindow,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
@@ -98,7 +98,7 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
     }
     syncing = true
     try {
-      if (isSingleWorkspaceWindow()) {
+      if (isTabWindow()) {
         if (state.activeView !== 'terminal') {
           state.setActiveView('terminal')
         }
@@ -112,14 +112,14 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
               executionHostId: claim.hostId,
               revealInSidebar: false,
               fromOwnerRouting: true,
-              ...(isTabWindow() ? { providesInitialSurface: true } : {})
+              providesInitialSurface: true
             })
           }
         }
         return
       }
-      if (isSetWindow()) {
-        // Project and bot windows reconcile selection through set-window-selection-sync.
+      if (isSetWindow() || isWorkspaceWindow()) {
+        // Project, bot, and lineage-rooted workspace windows reconcile selection through set-window-selection-sync.
         return
       }
       const activeId = state.activeWorktreeId
@@ -148,7 +148,7 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
     if (
       next.workspaceSessionReady &&
       (!prev.workspaceSessionReady ||
-        (isSingleWorkspaceWindow() &&
+        (isTabWindow() &&
           (next.activeWorktreeId !== prev.activeWorktreeId ||
             next.activeView !== prev.activeView ||
             selectWorktreesByRepo(next) !== selectWorktreesByRepo(prev) ||

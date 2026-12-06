@@ -15,7 +15,6 @@ import type {
   ClaimOptions,
   ClaimResult,
   ClaimTarget,
-  ClosedWindowRecord,
   OtherWindowTabOverview,
   TabClaimItem,
   TabsMoveRequest,
@@ -184,25 +183,6 @@ export class WindowGroupOwnership {
       .layout.readWorkspace?.(ws)
       ?.groups.find((g) => g.id === item.groupId)
     return this.moveTabs({ ...item, tabIds: group?.tabOrder ?? [], target }, opts)
-  }
-
-  /** Reopen Closed Window: the closed tab window's tabs that still exist pop out again as one group. */
-  reopen(record: ClosedWindowRecord): Promise<ClaimResult> {
-    const primary = record.claims[0]
-    if (record.kind !== 'tab' || primary?.kind !== 'group' || !record.tabIds?.length) {
-      return Promise.resolve({ ok: false, code: 'item_not_found' })
-    }
-    const layout = this.ports().layout.readWorkspace?.(
-      workspaceIdentityOf(primary.hostId, primary.workspaceKey)
-    )
-    const tabIds = record.tabIds.filter((id) => layout?.tabs.some((tab) => tab.id === id))
-    return this.moveTabs(
-      { ...primary, tabIds, target: 'new-window' },
-      {
-        cause: 'user',
-        bounds: record.bounds
-      }
-    )
   }
 
   /** §6.2: release one group or every claim of a tab window; runs inside the service's mutation queue. */

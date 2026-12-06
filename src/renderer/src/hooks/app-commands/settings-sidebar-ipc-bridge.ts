@@ -8,10 +8,7 @@ import { subscribeToDesktopPairingNotifications } from '../../components/mobile/
 import { showDesktopPairingNotificationToast } from '../../components/mobile/pairing/DesktopPairingNotificationToast'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
-import {
-  isMainWindow,
-  isSingleWorkspaceWindow
-} from '@/lib/workspace/ownership/window-ownership-client'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { openPluginInstallLink } from '../../store/plugins/navigation/plugin-preview-request'
@@ -185,9 +182,6 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
 
   unsubs.push(
     window.api.ui.onToggleLeftSidebar(() => {
-      if (isSingleWorkspaceWindow()) {
-        return
-      }
       runBuiltInOrReplacement('sidebar.left.toggle', () => {
         if (!showWorkspaceListThen(useAppStore)) {
           useAppStore.getState().toggleSidebar()

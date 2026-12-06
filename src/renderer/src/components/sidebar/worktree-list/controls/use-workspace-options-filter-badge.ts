@@ -1,5 +1,8 @@
 import { useMemo } from 'react'
-import { isProjectWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isProjectWindow,
+  isSingleWorkspaceWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { summarizeActiveWorkspaceFilters } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { isRepoHidden } from '../../../../../../shared/project/catalog/hidden-projects'
@@ -10,7 +13,7 @@ export function useWorkspaceOptionsFilterBadge(): {
   activeFilterCount: number
   showClearProjectFilter: boolean
 } {
-  const projectScoped = isProjectWindow()
+  const projectScoped = isProjectWindow() || isSingleWorkspaceWindow()
   const filterState = useAppStore(selectSidebarFilterState)
   const repos = useAppStore((s) => s.repos)
   const hasProjectSelection = !projectScoped && filterState.filterRepoIds.length > 0

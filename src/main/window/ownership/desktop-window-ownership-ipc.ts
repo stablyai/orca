@@ -10,7 +10,6 @@ import {
   OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL,
   parseOwnershipAgentLaunchAck,
   parseOwnershipAgentLaunchRequest,
-  type ClaimResult,
   type OwnershipAgentLaunchResult,
   type OwnershipReleaseRequest,
   type OwnershipReleaseResponse
@@ -234,20 +233,6 @@ export function installDesktopWindowOwnershipIpc(deps: {
         ...(tabId ? { tabId } : {})
       })
       return { ok }
-    }
-  )
-
-  bindHandler(
-    'ownership:reopenLastClosed',
-    async (event, expectedWindowKey?: unknown): Promise<ClaimResult | null> => {
-      assertFullTrust('ownership:reopenLastClosed', event.sender)
-      const key =
-        typeof expectedWindowKey === 'string' && expectedWindowKey.length > 0
-          ? expectedWindowKey
-          : undefined
-      return runtime.windowOwnership.reopenLastClosedWindow(
-        key ? { expectedWindowKey: key } : undefined
-      )
     }
   )
 

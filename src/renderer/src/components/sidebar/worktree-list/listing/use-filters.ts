@@ -1,5 +1,8 @@
 import { useCallback } from 'react'
-import { isProjectWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isProjectWindow,
+  isSingleWorkspaceWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import {
   selectSidebarFilterState,
@@ -121,7 +124,7 @@ function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo |
 }
 
 export function useSidebarWorktreeFilters() {
-  const projectScoped = isProjectWindow()
+  const projectScoped = isProjectWindow() || isSingleWorkspaceWindow()
   const filterState = useAppStore(selectSidebarFilterState)
 
   const revealWorkspaceFilters = useCallback(

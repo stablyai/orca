@@ -1,6 +1,6 @@
 import {
   EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
-  resolveWorkspaceMembershipRoots
+  resolveWindowClaimMembershipRoots
 } from '../../../shared/window-ownership/project-membership-roots'
 import {
   dropAllBotClaims,
@@ -13,7 +13,6 @@ import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
-  claimedBotHomesOf,
   cloneWindowClaim,
   hasMembershipClaim,
   type WindowClaims,
@@ -59,7 +58,7 @@ export function applyRestoreReserveToState(
   }
   const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
   const roots = hasMembershipClaim(windowClaims)
-    ? resolveWorkspaceMembershipRoots(membershipInput, claimedBotHomesOf(windowClaims))
+    ? resolveWindowClaimMembershipRoots(membershipInput, windowClaims)
     : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
   state.syncParentWindowKeys(roots)
   state.applied = desiredOwners(windowClaims, rows, roots)
@@ -117,7 +116,7 @@ export function reconcileNewProjectWorkspacesSync(
   const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
   const pruned = pruneStaleClaimsForRows(state.currentWindowClaims(), rows)
   const roots = hasMembershipClaim(pruned.windows)
-    ? resolveWorkspaceMembershipRoots(membershipInput, claimedBotHomesOf(pruned.windows))
+    ? resolveWindowClaimMembershipRoots(membershipInput, pruned.windows)
     : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
   const diff = diffWorkspaceOwners(state.applied, desiredOwners(pruned.windows, rows, roots))
   const committedCount = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
@@ -247,7 +246,7 @@ export async function runMembershipReconcile(params: {
   const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
   const pruned = pruneStaleClaimsForRows(state.currentWindowClaims(), rows)
   const roots = hasMembershipClaim(pruned.windows)
-    ? resolveWorkspaceMembershipRoots(membershipInput, claimedBotHomesOf(pruned.windows))
+    ? resolveWindowClaimMembershipRoots(membershipInput, pruned.windows)
     : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
   const parentChanged = state.syncParentWindowKeys(roots)
   const diff = diffWorkspaceOwners(state.applied, desiredOwners(pruned.windows, rows, roots))

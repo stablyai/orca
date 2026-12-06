@@ -367,7 +367,7 @@ describe('O1 renderer follow-ups: guard bypass and created-elsewhere (REVIEW-557
       const rows = computeUnmountedSidebarRows()
       expect(rows.filter((r) => r.type === 'item').map((r) => r.worktree.id)).toEqual([wtA1.id])
       expect(rows.some((r) => r.type === 'folder-workspace')).toBe(false)
-      expect(rows.some((r) => r.type === 'header' && r.repo !== undefined)).toBe(false)
+      expect(rows.some((r) => r.type === 'header' && r.repo?.id === 'repo-a')).toBe(true)
     } finally {
       useAppStore.setState({
         repos: prevState.repos,

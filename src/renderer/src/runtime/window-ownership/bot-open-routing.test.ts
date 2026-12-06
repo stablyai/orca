@@ -6,8 +6,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import type { Bot } from '../../../../shared/bot-types'
 import {
   MAIN_WINDOW_KEY,
-  workspaceIdentityOf,
-  type BotWindowClaim
+  workspaceIdentityOf
 } from '../../../../shared/window-ownership/window-claims'
 import type { OwnershipMovedNotice } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -115,7 +114,6 @@ function installOwnershipBridge(options: {
     launchAgent: async () => ({ ok: true }),
     onLaunchAgent: () => () => {},
     replyLaunchAgentResult: () => {},
-    reopenLastClosed: async () => null,
     onRelease: () => () => {},
     onReleaseAborted: () => () => {},
     replyReleased: () => {}
@@ -321,7 +319,7 @@ describe('B4 cross-window bot open routing and silent bot return', () => {
     }
   })
 
-  it('suppresses the moved-back toast and Reopen action when a bot returns to main', () => {
+  it('shows no return-to-main toast on release or window close for any window kind', () => {
     const movedListeners: ((notice: OwnershipMovedNotice) => void)[] = []
     installOwnershipBridge({
       windowKey: MAIN_WINDOW_KEY,
@@ -331,12 +329,6 @@ describe('B4 cross-window bot open routing and silent bot return', () => {
     const unsubs: (() => void)[] = []
     registerWindowOwnershipMovedToast(unsubs)
 
-    const botClaim: BotWindowClaim = {
-      kind: 'bot',
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      homeWorkspaceKey: BOT_HOME_KEY,
-      botId: bot.id
-    }
     try {
       for (const reason of ['release', 'window-closed'] as const) {
         for (const listener of movedListeners) {
@@ -344,28 +336,17 @@ describe('B4 cross-window bot open routing and silent bot return', () => {
             fromWindowKey: 'win-bot-2',
             toWindowKey: MAIN_WINDOW_KEY,
             workspaces: [BOT_HOME_IDENTITY],
-            reason,
-            closedItem: botClaim
+            reason
+          })
+          listener({
+            fromWindowKey: 'win-ws-3',
+            toWindowKey: MAIN_WINDOW_KEY,
+            workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/ws-1')],
+            reason
           })
         }
       }
       expect(mocks.toast).not.toHaveBeenCalled()
-
-      // Non-bot workspace return still triggers the moved-back toast, proving the listener is active.
-      for (const listener of movedListeners) {
-        listener({
-          fromWindowKey: 'win-ws-3',
-          toWindowKey: MAIN_WINDOW_KEY,
-          workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/ws-1')],
-          reason: 'window-closed',
-          closedItem: {
-            kind: 'workspace',
-            hostId: LOCAL_EXECUTION_HOST_ID,
-            workspaceKey: 'repo::/ws-1'
-          }
-        })
-      }
-      expect(mocks.toast).toHaveBeenCalledTimes(1)
     } finally {
       unsubs.forEach((u) => u())
     }

@@ -2,7 +2,6 @@
 
 import { releaseWindowClaims } from '../../../shared/window-ownership/window-claim-mutations'
 import {
-  cloneWindowClaim,
   workspaceIdentityOf,
   type GroupWindowClaim,
   type WorkspaceIdentity
@@ -227,12 +226,8 @@ export async function executeGroupRelease(
       ? { byPty: new Map<string, string>(), delivered: new Set<string>(), transfers: [] }
       : await quiesceTabs(ctx, ws, tabsOf(), new Set())
     // Read after quiesce: tabs closed or opened in the window meanwhile go with it.
-    const all = state.claimsByWindow.get(params.windowKey) ?? []
     const claims = claimsOf()
     const tabIds = tabsOf()
-    const closesWindow = claims.length > 0 && claims.length === all.length
-    const closedItem = closesWindow ? cloneWindowClaim(all[0]!) : undefined
-    const bounds = closesWindow ? ports.windows.getBounds(params.windowKey) : null
     let committed: Committed = { ok: false, code: 'commit_failed' }
     try {
       // Unknown layout (a paired host offline) or empty groups: the claims drop and nothing moves.
@@ -251,22 +246,6 @@ export async function executeGroupRelease(
               )
     } finally {
       finishHeld(ctx, held, held.transfers, committed.ok)
-    }
-    if (committed.ok && claims.length > 0) {
-      const receiver = ownerOfWorkspace(state, ws)
-      if (ports.windows.isLive(receiver)) {
-        ports.windows.sendMoved(receiver, {
-          workspaces: [ws],
-          fromWindowKey: params.windowKey,
-          toWindowKey: receiver,
-          reason: params.reason,
-          ...(closedItem ? { closedItem } : {}),
-          ...(tabIds.length > 0 ? { tabIds } : {})
-        })
-      }
-      if (closesWindow && !state.frozenForQuit) {
-        state.rememberClosedWindow(all, bounds, params.windowKey, tabIds)
-      }
     }
     return committed.ok
   } finally {

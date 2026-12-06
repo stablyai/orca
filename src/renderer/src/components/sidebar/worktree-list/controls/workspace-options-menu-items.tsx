@@ -1,5 +1,8 @@
 import { Fragment, type ComponentType, type JSX } from 'react'
-import { isProjectWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isProjectWindow,
+  isSingleWorkspaceWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStore } from '@/store'
 import {
@@ -226,7 +229,7 @@ export function WorkspaceOptionsMenuItems({
   const runtimeEnvironmentCount = useAppStore((s) => s.runtimeEnvironments.length)
   const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
   const { hostOptions } = useSidebarHostScopeOptions()
-  const projectScoped = isProjectWindow()
+  const projectScoped = isProjectWindow() || isSingleWorkspaceWindow()
   const sections = getShownWorkspaceViewSections({
     groupBy,
     hideSleepingWorkspaces: !showSleepingWorkspaces,

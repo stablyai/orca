@@ -18,10 +18,17 @@ import {
 import { ownerWindow, sendToAllFullWindows } from '../app-window-routing'
 import { setWorkspaceOwnerWindowResolver } from '../workspace-window-owner'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
+import { minimumSizeForAppWindowKind } from '../window-list/window-list-types'
 import { installDesktopWindowOwnershipIpc } from './desktop-window-ownership-ipc'
 import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
 import { registerDesktopWindowOwnershipRestore } from './desktop-window-ownership-restore'
 import { createSecondaryFullWindowOpener, safeWindowBoundsOf } from './secondary-full-window-opener'
+import {
+  DEFAULT_SECONDARY_WINDOW_SIZE,
+  resolveDisplayWorkAreaForBounds,
+  resolveInitialSecondaryWindowBounds,
+  resolveInitialSecondaryWindowChromeUI
+} from './secondary-window-initial-bounds'
 import { openMainWindowIfAvailable } from './workspace-selection'
 import { installWindowTitleStatusSync } from '../window-title-status'
 
@@ -106,18 +113,30 @@ export function installDesktopWindowOwnershipAdapter(
       openWindow: (request) => {
         try {
           const baseUI = nativeSettings ? pickWindowChromeUIState(nativeSettings.getUI()) : {}
-          const sourceWindow = focusedFullWindow()
+          const sourceWindow = focusedFullWindow() ?? appWindowByKey(MAIN_WINDOW_KEY)
           const sourceUI =
             sourceWindow && sourceWindow.windowKey !== MAIN_WINDOW_KEY
               ? appWindowList.ui.get(sourceWindow.windowKey)
               : undefined
-          appWindowList.ui.seed(request.windowKey, { ...baseUI, ...sourceUI })
+          const sourceBounds = sourceWindow ? safeWindowBoundsOf(sourceWindow.window) : null
+          const resolvedBounds = resolveInitialSecondaryWindowBounds({
+            requestedBounds: request.bounds,
+            sourceBounds,
+            minimum: minimumSizeForAppWindowKind(request.kind),
+            workArea: resolveDisplayWorkAreaForBounds(sourceBounds)
+          })
+          const initialWidth =
+            resolvedBounds?.width ?? DEFAULT_SECONDARY_WINDOW_SIZE[request.kind].width
+          appWindowList.ui.seed(
+            request.windowKey,
+            resolveInitialSecondaryWindowChromeUI({ ...baseUI, ...sourceUI }, initialWidth)
+          )
           const label = runtime.windowOwnership.describeClaimTitle(request.primaryClaim)
           openSecondaryFullWindow({
             kind: request.kind,
             windowKey: request.windowKey,
             title: label,
-            bounds: request.bounds,
+            bounds: resolvedBounds,
             showOnReady: false
           })
           return true

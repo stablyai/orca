@@ -3,6 +3,7 @@ export {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   claimItemIdentity,
   claimedBotHomesOf,
+  claimedWorkspaceClaimsOf,
   cloneWindowClaim,
   hasMembershipClaim,
   hasProjectClaim,

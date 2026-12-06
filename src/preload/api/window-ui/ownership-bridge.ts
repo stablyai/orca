@@ -78,8 +78,6 @@ export const ownershipApi: WindowOwnershipApi = {
   replyLaunchAgentResult: (ack) => {
     ipcRenderer.send(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL, ack)
   },
-  reopenLastClosed: (expectedWindowKey) =>
-    ipcRenderer.invoke('ownership:reopenLastClosed', expectedWindowKey),
   onRelease: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, request: OwnershipReleaseRequest): void =>
       callback(request)

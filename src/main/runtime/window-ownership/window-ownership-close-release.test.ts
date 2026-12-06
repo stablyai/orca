@@ -17,8 +17,6 @@ import type { WorkspaceSessionState } from '../../../shared/workspace-session/wo
 import type { Worktree } from '../../../shared/worktree/types'
 import { WorkspaceLayoutStream } from '../terminal/surface/workspace-layout-stream'
 import { runWithDraftWriteWindow } from '../terminal/surface/window-layout-editor-drafts'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { closedWindowRecordOf } from './window-group-ownership'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 
@@ -28,7 +26,6 @@ const REPO_B = 'repo-b'
 const WS_1 = `${REPO_A}::/ws1`
 const WS_2 = `${REPO_B}::/ws2`
 const ID_1 = workspaceIdentityOf(HOST, WS_1)
-const ID_2 = workspaceIdentityOf(HOST, WS_2)
 
 function makeRow(id: string, repoId = REPO_A): Worktree {
   return {
@@ -100,8 +97,7 @@ function createHarness() {
           windowKey,
           from: notice.fromWindowKey,
           to: notice.toWindowKey,
-          reason: notice.reason,
-          ...(notice.closedItem ? { closedItem: notice.closedItem } : {})
+          reason: notice.reason
         })
       },
       sendMoveFailed: () => {},
@@ -147,8 +143,8 @@ function createHarness() {
   return { service, ports, liveWindows, readyWindows, closedWindows, openRequests, movedNotices }
 }
 
-describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
-  it('release notifies the receiving window with closedItem and reopenLastClosedWindow restores saved bounds', async () => {
+describe('WindowOwnershipService close/release invariants (U2)', () => {
+  it('release returns ownership silently without sending a return-to-main notice', async () => {
     const h = createHarness()
     const claim: WindowClaim = { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 }
     const opened = await h.service.claim(claim, 'new-window', { cause: 'user' })
@@ -162,33 +158,12 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
     await h.service.release(wsWin)
     expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
     expect(h.closedWindows).toContain(wsWin)
-    const receivingNotice = h.movedNotices.find(
-      (n) => n.windowKey === MAIN_WINDOW_KEY && n.from === wsWin && n.to === MAIN_WINDOW_KEY
-    )
-    expect(receivingNotice).toEqual({
-      windowKey: MAIN_WINDOW_KEY,
-      from: wsWin,
-      to: MAIN_WINDOW_KEY,
-      reason: 'release',
-      closedItem: claim
-    })
-
-    const reopened = await h.service.reopenLastClosedWindow()
-    expect(reopened?.ok).toBe(true)
-    if (!reopened?.ok) {
-      return
-    }
-    expect(h.service.ownerOf(ID_1)).toBe(reopened.windowKey)
-    expect(h.openRequests.at(-1)).toEqual({
-      kind: 'workspace',
-      windowKey: reopened.windowKey,
-      bounds: { x: 100, y: 120, width: 900, height: 700 }
-    })
-
-    expect(await h.service.reopenLastClosedWindow()).toBeNull()
+    expect(
+      h.movedNotices.filter((n) => n.windowKey === MAIN_WINDOW_KEY && n.reason === 'release')
+    ).toEqual([])
   })
 
-  it('release reopens and awaits closed main before committing (F1/F8) and skips lastClosedWindow on commit failure (F6)', async () => {
+  it('release reopens and awaits closed main before committing (F1/F8) and rolls back on commit failure (F6)', async () => {
     const h = createHarness()
     const events: string[] = []
     let resolveMainReady!: (ready: boolean) => void
@@ -214,10 +189,6 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
             return ready
           }
           return h.readyWindows.has(key)
-        },
-        sendMoved: (windowKey, notice) => {
-          events.push(`sendMoved:${windowKey}:${notice.reason}`)
-          h.ports.windows.sendMoved(windowKey, notice)
         }
       }
     })
@@ -244,12 +215,11 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
     expect(events).toEqual([
       'openMainWindow',
       'waitUntilReady:main:start',
-      'waitUntilReady:main:done',
-      `sendMoved:${MAIN_WINDOW_KEY}:release`
+      'waitUntilReady:main:done'
     ])
     expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
 
-    // F6: when release fails to commit (PTY holder move fails), lastClosedWindow must not be overwritten.
+    // F6: when release fails to commit (PTY holder move fails), ownership stays intact.
     const hFail = createHarness()
     const openedFail = await hFail.service.claim(claim, 'new-window', { cause: 'user' })
     expect(openedFail.ok).toBe(true)
@@ -265,56 +235,6 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
     })
     await hFail.service.release(openedFail.windowKey)
     expect(hFail.service.ownerOf(ID_1)).toBe(openedFail.windowKey)
-    expect(hFail.service.takeLastClosedWindow()).toBeNull()
-  })
-
-  it('F3: toast Reopen guarded by expectedWindowKey never reopens a newer closed window from another receiving window', async () => {
-    const h = createHarness()
-    const projectClaim: WindowClaim = { kind: 'project', hostId: HOST, repoId: REPO_A }
-    const projWin = await h.service.claim(projectClaim, 'new-window', { cause: 'user' })
-    expect(projWin.ok).toBe(true)
-    if (!projWin.ok) {
-      return
-    }
-
-    // Pop out WS_2 (parent = main) and WS_1 (parent = project window P).
-    const winA = await h.service.claim(
-      { kind: 'workspace', hostId: HOST, workspaceKey: WS_2 },
-      'new-window',
-      { cause: 'user' }
-    )
-    const winB = await h.service.claim(
-      { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
-      'new-window',
-      { cause: 'user' }
-    )
-    expect(winA.ok && winB.ok).toBe(true)
-    if (!winA.ok || !winB.ok) {
-      return
-    }
-
-    // Close A (toast lands in main), then close B (toast lands in project window P).
-    await h.service.handleWindowClosing(winA.windowKey, null)
-    await h.service.handleWindowClosing(winB.windowKey, null)
-    expect(h.service.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
-    expect(h.service.ownerOf(ID_1)).toBe(projWin.windowKey)
-
-    // Clicking Reopen on main's stale toast for A must NOT reopen B or consume B's slot.
-    const staleReopen = await h.service.reopenLastClosedWindow({
-      expectedWindowKey: winA.windowKey
-    })
-    expect(staleReopen).toBeNull()
-    expect(h.service.ownerOf(ID_1)).toBe(projWin.windowKey)
-
-    // Clicking Reopen on P's toast for B still reopens B.
-    const validReopen = await h.service.reopenLastClosedWindow({
-      expectedWindowKey: winB.windowKey
-    })
-    expect(validReopen?.ok).toBe(true)
-    if (!validReopen?.ok) {
-      return
-    }
-    expect(h.service.ownerOf(ID_1)).toBe(validReopen.windowKey)
   })
 
   it('H4/H2/H3/H6: WorkspaceLayoutStream sends per-file editorDrafts records to desktop windows only, omits drafts on tab-group changes and non-window streams, and suppresses self-echoes', () => {
@@ -542,22 +462,5 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
 
     mainSub.unsubscribe()
     nonWindowSub.unsubscribe()
-  })
-
-  it('never records a bot window for Reopen Closed Window', () => {
-    expect(
-      closedWindowRecordOf(
-        [
-          {
-            kind: 'bot',
-            hostId: HOST,
-            homeWorkspaceKey: folderWorkspaceKey('bot-home-1'),
-            botId: 'layout-owner'
-          }
-        ],
-        { x: 10, y: 20, width: 900, height: 700 },
-        'win-bot-2'
-      )
-    ).toBeNull()
   })
 })

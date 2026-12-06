@@ -193,7 +193,7 @@ test.beforeAll(
                 }
                 const kind = window.api?.ownership?.windowKind;
                 if (kind === 'bot') {
-                  const hasHeader = Boolean(document.querySelector('[data-bot-window-header]'));
+                  const hasHeader = Boolean(document.querySelector('[data-bot-window-sidebar]'));
                   if (hasHeader && !marks.headerMounted) marks.headerMounted = performance.timeOrigin + performance.now();
                   const hasChat = Boolean(
                     document.querySelector('[data-native-chat-root="true"] [data-native-chat-prompt-editor="true"], [data-native-chat-root="true"] [role="textbox"]')

@@ -112,7 +112,8 @@ export function BotSidebarEntry({
   onOpen,
   drag,
   beginRename = false,
-  onBeginRenameConsumed
+  onBeginRenameConsumed,
+  alwaysExpanded = false
 }: {
   bot: Bot
   home: FolderWorkspace
@@ -121,6 +122,7 @@ export function BotSidebarEntry({
   drag?: BotSidebarEntryDrag
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
+  alwaysExpanded?: boolean
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
@@ -129,7 +131,8 @@ export function BotSidebarEntry({
   const windowMarkerKey = getWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)
   const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(homeKey)
-  const folded = useAppStore((s) => s.collapsedGroups.has(groupKey))
+  const foldedInStore = useAppStore((s) => s.collapsedGroups.has(groupKey))
+  const folded = alwaysExpanded ? false : foldedInStore
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
@@ -179,7 +182,7 @@ export function BotSidebarEntry({
         onBeginRenameConsumed={onBeginRenameConsumed}
         // A popped-out bot or down host's bot is its row alone, so it has nothing to fold.
         fold={
-          offline || windowMarkerKey
+          alwaysExpanded || offline || windowMarkerKey
             ? null
             : {
                 folded,
@@ -209,7 +212,8 @@ export function BotSidebarEntry({
             allWorkspaces={ordered}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
             activeLine={activeLine}
-            onFoldBot={() => toggleCollapsedGroup(groupKey)}
+            allowFold={!alwaysExpanded}
+            onFoldBot={alwaysExpanded ? undefined : () => toggleCollapsedGroup(groupKey)}
             onOpen={onOpen}
           />
         </div>

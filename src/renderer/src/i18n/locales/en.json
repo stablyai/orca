@@ -376,11 +376,6 @@
       "summary": "{{agents}} · {{status}}"
     },
     "projectWindow": {
-      "newWorkspace": "New workspace in {{project}}",
-      "actions": "Project window actions",
-      "showMainWindow": "Show Main Window",
-      "manageWorktrees": "Manage Visible Worktrees",
-      "projectSettings": "Project Settings",
       "searchProject": "Search {{project}}",
       "settingsOpensInMain": "Settings (opens in main window)",
       "emptyWorkspaces": "No workspaces in {{project}}",
@@ -388,11 +383,6 @@
       "markerOtherWindow": "Other window"
     },
     "botWindow": {
-      "actions": "Bot window actions",
-      "loading": "Loading…",
-      "loadingBot": "Bot",
-      "moveBackFailed": "Could not move bot back to main window.",
-      "newChat": "New chat",
       "offlineNotice": "Host is offline. Actions are unavailable until it reconnects."
     }
   },
@@ -2765,7 +2755,6 @@
     "moveWorkspaceToNewWindow": "Move Workspace to New Window",
     "moveTabToNewWindow": "Move Tab to New Window",
     "moveBackToMainWindow": "Move Back to Main Window",
-    "reopenClosedWindow": "Reopen Closed Window",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -32804,12 +32793,9 @@
       "moveBack": "Move back",
       "moveBackToMain": "Move back to main window",
       "moveBackToProject": "Move back to project window",
-      "moveBackToBot": "Move back to bot window",
-      "moreActions": "Window actions",
-      "showMainWindow": "Show Main Window"
+      "moveBackToBot": "Move back to bot window"
     },
     "tabHeader": {
-      "from": "from {{name}}",
       "moveBackTo": "Move back to {{window}}",
       "showWindow": "Show {{window}}"
     },
@@ -32817,12 +32803,6 @@
       "allTabsElsewhere": "All tabs are in other windows"
     },
     "ownership": {
-      "workspaceFallback": "Workspace",
-      "tabCount_one": "{{count}} tab",
-      "tabCount_other": "{{count}} tabs",
-      "movedBackTitle": "{{name}} moved back",
-      "movedBackDescription": "Its agents and terminals kept running.",
-      "reopenAction": "Reopen",
       "showAction": "Show",
       "moveFailedTitle": "Could not move workspace to window",
       "reparentedTitle": "{{name}} moved to {{window}} with its parent",

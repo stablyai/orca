@@ -11,16 +11,6 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { setGroupRatioThroughLayoutOwner } from '../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import '../browser-pane/host-guest/drag/webview-drag-passthrough'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-
-import {
-  isBotWindow,
-  isSingleWorkspaceWindow,
-  isTabWindow
-} from '@/lib/workspace/ownership/window-ownership-client'
-import {
-  TabWindowStripLeading,
-  TabWindowStripTrailing
-} from '@/app-shell/chrome/TabWindowStripChrome'
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 
 function SplitNode({
@@ -50,11 +40,8 @@ function SplitNode({
 }): React.JSX.Element {
   const setTabGroupSplitRatio = useAppStore((state) => state.setTabGroupSplitRatio)
   const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
-  const botSlimHeader = useAppStore((state) => isBotWindow() && !state.sidebarOpen)
 
   if (node.type === 'leaf') {
-    const tabWindow = isTabWindow()
-    const hasTopWorkspaceHeader = (isSingleWorkspaceWindow() && !tabWindow) || botSlimHeader
     const edges = edgesByGroupId.get(node.groupId) ?? ALL_OUTER_EDGES
     return (
       <TabGroupPanel
@@ -68,22 +55,10 @@ function SplitNode({
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         // A teammate's workspace keeps that space in its viewing row above the strips.
         reserveClosedExplorerToggleSpace={
-          !hasTopWorkspaceHeader &&
-          !tabWindow &&
-          edges.top &&
-          edges.right &&
-          !isPersonWorkspaceKey(worktreeId)
+          edges.top && edges.right && !isPersonWorkspaceKey(worktreeId)
         }
         reserveCollapsedSidebarHeaderSpace={
-          !hasTopWorkspaceHeader &&
-          !tabWindow &&
-          edges.top &&
-          edges.left &&
-          !isPersonWorkspaceKey(worktreeId)
-        }
-        stripLeading={tabWindow && edges.top && edges.left ? <TabWindowStripLeading /> : undefined}
-        stripTrailing={
-          tabWindow && edges.top && edges.right ? <TabWindowStripTrailing /> : undefined
+          edges.top && edges.left && !isPersonWorkspaceKey(worktreeId)
         }
         isTabDragActive={isTabDragActive}
         hoveredTabInsertion={

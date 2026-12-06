@@ -1970,12 +1970,6 @@ html.native-shell .app-layout {
   -webkit-app-region: no-drag;
 }
 
-/* Popped-out workspace header sits over the borderless tab strip, sharing the app canvas with no extra seam. */
-.titlebar.workspace-window-header {
-  background: var(--app-canvas);
-  border-bottom: none;
-}
-
 /* Reserve the same 36px header height for macOS traffic lights and sidebar chrome. */
 .titlebar-left {
   height: var(--app-header-height);
@@ -2125,16 +2119,6 @@ html.native-shell .app-layout {
 /* The 40px side strip already offsets the panel; reserve only the remaining control width, clamped at zero. */
 .right-sidebar-header-side-inset {
   padding-right: max(0px, calc(var(--window-controls-width, 0px) - 40px));
-}
-
-/* Workspace windows place their slim header above the workbench and right sidebar, clearing fixed window controls there. */
-[data-workspace-window] .right-sidebar-header-inset,
-[data-workspace-window] .right-sidebar-header-side-inset {
-  padding-right: 0;
-}
-
-[data-workspace-window] .side-activity-bar-windows-inset {
-  padding-top: 0;
 }
 
 .sidebar-toggle {

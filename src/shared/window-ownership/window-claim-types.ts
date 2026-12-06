@@ -164,11 +164,15 @@ export function hasProjectClaim(windows: readonly WindowClaims[]): boolean {
   return false
 }
 
-/** True when any window holds a set claim (project or bot) whose membership uses the lineage pass. */
+/** True when any window holds a lineage-rooted claim (project, bot, or workspace) that uses the lineage pass. */
 export function hasMembershipClaim(windows: readonly WindowClaims[]): boolean {
   for (const entry of windows) {
     for (const claim of entry.claims) {
-      if (claim.kind === 'project' || claim.kind === 'bot') {
+      if (
+        claim.kind === 'project' ||
+        claim.kind === 'bot' ||
+        (claim.kind === 'workspace' && !isFloatingTerminalWindowClaim(claim))
+      ) {
         return true
       }
     }
@@ -177,6 +181,7 @@ export function hasMembershipClaim(windows: readonly WindowClaims[]): boolean {
 }
 
 const EMPTY_CLAIMED_BOT_HOMES: ReadonlySet<WorkspaceIdentity> = new Set()
+const EMPTY_CLAIMED_WORKSPACES: ReadonlyMap<WorkspaceIdentity, WorkspaceWindowClaim> = new Map()
 
 /** Home workspace identities claimed by bot windows; empty set when none exist. */
 export function claimedBotHomesOf(
@@ -195,6 +200,28 @@ export function claimedBotHomesOf(
     }
   }
   return homes ?? EMPTY_CLAIMED_BOT_HOMES
+}
+
+/** Non-floating workspace claims keyed by identity for lineage-rooted workspace window membership. */
+export function claimedWorkspaceClaimsOf(
+  windows: readonly WindowClaims[]
+): ReadonlyMap<WorkspaceIdentity, WorkspaceWindowClaim> {
+  let workspaces: Map<WorkspaceIdentity, WorkspaceWindowClaim> | null = null
+  for (const entry of windows) {
+    if (!entry.windowKey || entry.windowKey === MAIN_WINDOW_KEY) {
+      continue
+    }
+    for (const claim of entry.claims) {
+      if (claim.kind === 'workspace' && !isFloatingTerminalWindowClaim(claim)) {
+        workspaces ??= new Map()
+        const id = workspaceIdentityOf(claim.hostId, claim.workspaceKey)
+        if (!workspaces.has(id)) {
+          workspaces.set(id, claim)
+        }
+      }
+    }
+  }
+  return workspaces ?? EMPTY_CLAIMED_WORKSPACES
 }
 
 export function cloneWindowClaim(claim: WindowClaim): WindowClaim {

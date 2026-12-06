@@ -11,7 +11,18 @@ import type { CrossStoreLineageView } from '../worktree/lineage/cross-store-line
 import type { FolderLineageRecordOf } from '../worktree/lineage/folder-lineage-parents'
 import { resolveWorkspaceLineageParents } from '../worktree/lineage/workspace-lineage-graph'
 import type { Worktree } from '../worktree/types'
-import { workspaceIdentityOf, type WorkspaceIdentity } from './window-claims'
+import {
+  assignCycleBotHomes,
+  assignCycleEnclosingAnchors,
+  rowWorkspaceIdentity
+} from './lineage-cycle-anchors'
+import {
+  claimedBotHomesOf,
+  claimedWorkspaceClaimsOf,
+  type WindowClaims,
+  type WorkspaceIdentity,
+  type WorkspaceWindowClaim
+} from './window-claims'
 
 export type ProjectRef = {
   readonly hostId: ExecutionHostId
@@ -52,70 +63,55 @@ export type WorkspaceMembershipRoots = {
   readonly projectByIdentity: ReadonlyMap<WorkspaceIdentity, ProjectRef | null>
   /** Nearest claimed bot home on a workspace's ancestor path (including the home itself); sparse. */
   readonly botHomeByIdentity: ReadonlyMap<WorkspaceIdentity, WorkspaceIdentity>
+  /** Nearest strict claimed ancestor (bot home or active workspace root) strictly above a workspace; sparse. */
+  readonly enclosingClaimAnchorByIdentity?: ReadonlyMap<WorkspaceIdentity, WorkspaceIdentity>
 }
 
-const EMPTY_CLAIMED_BOT_HOMES: ReadonlySet<WorkspaceIdentity> = new Set()
+const EMPTY_CLAIMED_IDENTITIES: ReadonlySet<WorkspaceIdentity> = new Set()
 
 export const EMPTY_WORKSPACE_MEMBERSHIP_ROOTS: WorkspaceMembershipRoots = {
   projectByIdentity: new Map(),
-  botHomeByIdentity: new Map()
+  botHomeByIdentity: new Map(),
+  enclosingClaimAnchorByIdentity: new Map()
 }
 
-function rowWorkspaceIdentity(row: Pick<Worktree, 'id' | 'hostId'>): WorkspaceIdentity | null {
-  const host = parseRoutableExecutionHostId(row.hostId)
-  return host ? workspaceIdentityOf(host.id, row.id) : null
-}
-
-function assignCycleBotHomes<Row extends Worktree>(
-  path: readonly [string, Row][],
-  cycleStart: number,
+function combineClaimedAnchors(
   claimedBotHomes: ReadonlySet<WorkspaceIdentity>,
-  botHomeByKey: Map<string, WorkspaceIdentity | null>
-): WorkspaceIdentity | null {
-  const cycleLen = path.length - cycleStart
-  let claimedOffset = -1
-  for (let offset = cycleLen - 1; offset >= 0; offset -= 1) {
-    const wsId = rowWorkspaceIdentity(path[cycleStart + offset][1])
-    if (wsId !== null && claimedBotHomes.has(wsId)) {
-      claimedOffset = offset
-      break
-    }
+  claimedWorkspaceAnchors: ReadonlySet<WorkspaceIdentity>
+): ReadonlySet<WorkspaceIdentity> {
+  if (claimedWorkspaceAnchors.size === 0) {
+    return claimedBotHomes
   }
-  if (claimedOffset === -1) {
-    for (let index = cycleStart; index < path.length; index += 1) {
-      botHomeByKey.set(path[index][0], null)
-    }
-    return null
+  if (claimedBotHomes.size === 0) {
+    return claimedWorkspaceAnchors
   }
-  let currentBotHome: WorkspaceIdentity | null = rowWorkspaceIdentity(
-    path[cycleStart + claimedOffset][1]
-  )
-  for (let step = 0; step < cycleLen; step += 1) {
-    const offset = (claimedOffset - step + cycleLen) % cycleLen
-    const [nodeIdentity, nodeRow] = path[cycleStart + offset]
-    const wsId = rowWorkspaceIdentity(nodeRow)
-    if (wsId !== null && claimedBotHomes.has(wsId)) {
-      currentBotHome = wsId
-    }
-    botHomeByKey.set(nodeIdentity, currentBotHome)
+  const combined = new Set<WorkspaceIdentity>(claimedBotHomes)
+  for (const wsId of claimedWorkspaceAnchors) {
+    combined.add(wsId)
   }
-  return botHomeByKey.get(path[cycleStart][0]) ?? null
+  return combined
 }
 
-/** Walk the unfiltered lineage parent map in O(rows), resolving each row's topmost ancestor and nearest claimed bot home. */
+/** Walk the unfiltered lineage parent map in O(rows), resolving each row's topmost ancestor and nearest claimed anchors. */
 export function resolveLineageMembershipFromParents<Row extends Worktree>(
   rowsByIdentity: ReadonlyMap<string, Row>,
   parentByIdentity: ReadonlyMap<string, Row>,
-  claimedBotHomes: ReadonlySet<WorkspaceIdentity> = EMPTY_CLAIMED_BOT_HOMES
+  claimedBotHomes: ReadonlySet<WorkspaceIdentity> = EMPTY_CLAIMED_IDENTITIES,
+  claimedWorkspaceAnchors: ReadonlySet<WorkspaceIdentity> = EMPTY_CLAIMED_IDENTITIES
 ): {
   readonly roots: Map<WorkspaceIdentity, Row>
   readonly botHomeByIdentity: Map<WorkspaceIdentity, WorkspaceIdentity>
+  readonly enclosingClaimAnchorByIdentity: Map<WorkspaceIdentity, WorkspaceIdentity>
 } {
   const trackBotHomes = claimedBotHomes.size > 0
+  const claimedAnchors = combineClaimedAnchors(claimedBotHomes, claimedWorkspaceAnchors)
+  const trackAnchors = claimedAnchors.size > 0
   const rootByKey = new Map<string, Row>()
   const botHomeByKey = new Map<string, WorkspaceIdentity | null>()
+  const enclosingAnchorByKey = new Map<string, WorkspaceIdentity | null>()
   const roots = new Map<WorkspaceIdentity, Row>()
   const botHomeByIdentity = new Map<WorkspaceIdentity, WorkspaceIdentity>()
+  const enclosingClaimAnchorByIdentity = new Map<WorkspaceIdentity, WorkspaceIdentity>()
 
   for (const [identity, row] of rowsByIdentity) {
     const cached = rootByKey.get(identity)
@@ -129,6 +125,12 @@ export function resolveLineageMembershipFromParents<Row extends Worktree>(
             botHomeByIdentity.set(wsId, botHome)
           }
         }
+        if (trackAnchors) {
+          const anchor = enclosingAnchorByKey.get(identity) ?? null
+          if (anchor !== null) {
+            enclosingClaimAnchorByIdentity.set(wsId, anchor)
+          }
+        }
       }
       continue
     }
@@ -139,6 +141,7 @@ export function resolveLineageMembershipFromParents<Row extends Worktree>(
     let currentRow = row
     let resolvedRoot: Row | undefined
     let resolvedBotHome: WorkspaceIdentity | null = null
+    let resolvedAnchorForChild: WorkspaceIdentity | null = null
 
     while (true) {
       const existingRoot = rootByKey.get(currentIdentity)
@@ -146,6 +149,13 @@ export function resolveLineageMembershipFromParents<Row extends Worktree>(
         resolvedRoot = existingRoot
         if (trackBotHomes) {
           resolvedBotHome = botHomeByKey.get(currentIdentity) ?? null
+        }
+        if (trackAnchors) {
+          const curWsId = rowWorkspaceIdentity(currentRow)
+          resolvedAnchorForChild =
+            curWsId !== null && claimedAnchors.has(curWsId)
+              ? curWsId
+              : (enclosingAnchorByKey.get(currentIdentity) ?? null)
         }
         break
       }
@@ -157,6 +167,14 @@ export function resolveLineageMembershipFromParents<Row extends Worktree>(
         }
         if (trackBotHomes) {
           resolvedBotHome = assignCycleBotHomes(path, cycleStart, claimedBotHomes, botHomeByKey)
+        }
+        if (trackAnchors) {
+          resolvedAnchorForChild = assignCycleEnclosingAnchors(
+            path,
+            cycleStart,
+            claimedAnchors,
+            enclosingAnchorByKey
+          )
         }
         resolvedRoot = path[cycleStart][1]
         path.length = cycleStart
@@ -183,12 +201,18 @@ export function resolveLineageMembershipFromParents<Row extends Worktree>(
     for (let index = path.length - 1; index >= 0; index -= 1) {
       const [visitedIdentity, visitedRow] = path[index]
       rootByKey.set(visitedIdentity, resolvedRoot)
+      const wsId = trackBotHomes || trackAnchors ? rowWorkspaceIdentity(visitedRow) : null
       if (trackBotHomes) {
-        const wsId = rowWorkspaceIdentity(visitedRow)
         if (wsId !== null && claimedBotHomes.has(wsId)) {
           resolvedBotHome = wsId
         }
         botHomeByKey.set(visitedIdentity, resolvedBotHome)
+      }
+      if (trackAnchors) {
+        enclosingAnchorByKey.set(visitedIdentity, resolvedAnchorForChild)
+        if (wsId !== null && claimedAnchors.has(wsId)) {
+          resolvedAnchorForChild = wsId
+        }
       }
     }
 
@@ -201,10 +225,16 @@ export function resolveLineageMembershipFromParents<Row extends Worktree>(
           botHomeByIdentity.set(wsId, botHome)
         }
       }
+      if (trackAnchors) {
+        const anchor = enclosingAnchorByKey.get(identity) ?? null
+        if (anchor !== null) {
+          enclosingClaimAnchorByIdentity.set(wsId, anchor)
+        }
+      }
     }
   }
 
-  return { roots, botHomeByIdentity }
+  return { roots, botHomeByIdentity, enclosingClaimAnchorByIdentity }
 }
 
 /** Walk the unfiltered lineage parent map to each row's topmost ancestor in O(rows). */
@@ -215,14 +245,44 @@ export function resolveLineageRootsFromParents<Row extends Worktree>(
   return resolveLineageMembershipFromParents(
     rowsByIdentity,
     parentByIdentity,
-    EMPTY_CLAIMED_BOT_HOMES
+    EMPTY_CLAIMED_IDENTITIES
   ).roots
 }
 
-/** Single O(rows) pass resolving both topmost root project and nearest claimed bot home along ancestor paths. */
+function activeWorkspaceAnchorsForRows(
+  rowsByIdentity: ReadonlyMap<string, Worktree>,
+  claimedWorkspaceClaims?: ReadonlyMap<WorkspaceIdentity, WorkspaceWindowClaim>
+): ReadonlySet<WorkspaceIdentity> {
+  if (!claimedWorkspaceClaims || claimedWorkspaceClaims.size === 0) {
+    return EMPTY_CLAIMED_IDENTITIES
+  }
+  const active = new Set<WorkspaceIdentity>()
+  for (const row of rowsByIdentity.values()) {
+    if (row.isArchived) {
+      continue
+    }
+    const wsId = rowWorkspaceIdentity(row)
+    if (wsId === null) {
+      continue
+    }
+    const claim = claimedWorkspaceClaims.get(wsId)
+    if (
+      claim &&
+      (claim.instanceId === undefined ||
+        row.instanceId === undefined ||
+        claim.instanceId === row.instanceId)
+    ) {
+      active.add(wsId)
+    }
+  }
+  return active
+}
+
+/** Single O(rows) pass resolving topmost root project, claimed bot home, and strict enclosing claim anchors. */
 export function resolveWorkspaceMembershipRoots(
   input: ProjectMembershipInput,
-  claimedBotHomes: ReadonlySet<WorkspaceIdentity> = EMPTY_CLAIMED_BOT_HOMES
+  claimedBotHomes: ReadonlySet<WorkspaceIdentity> = EMPTY_CLAIMED_IDENTITIES,
+  claimedWorkspaceClaims?: ReadonlyMap<WorkspaceIdentity, WorkspaceWindowClaim>
 ): WorkspaceMembershipRoots {
   const rowsByIdentity = new Map<string, Worktree>()
   for (const row of input.rows) {
@@ -237,14 +297,32 @@ export function resolveWorkspaceMembershipRoots(
     input.crossStoreLineage,
     input.folderRecordOf
   )
-  const { roots, botHomeByIdentity } = resolveLineageMembershipFromParents(
+  const activeWorkspaceAnchors = activeWorkspaceAnchorsForRows(
     rowsByIdentity,
-    parentByIdentity,
-    claimedBotHomes
+    claimedWorkspaceClaims
   )
+  const { roots, botHomeByIdentity, enclosingClaimAnchorByIdentity } =
+    resolveLineageMembershipFromParents(
+      rowsByIdentity,
+      parentByIdentity,
+      claimedBotHomes,
+      activeWorkspaceAnchors
+    )
   const projectByIdentity = new Map<WorkspaceIdentity, ProjectRef | null>()
   for (const [identity, rootRow] of roots) {
     projectByIdentity.set(identity, projectOfWorkspaceRow(rootRow))
   }
-  return { projectByIdentity, botHomeByIdentity }
+  return { projectByIdentity, botHomeByIdentity, enclosingClaimAnchorByIdentity }
+}
+
+/** Resolve lineage membership roots for all bot, workspace, and project claims in `windows`. */
+export function resolveWindowClaimMembershipRoots(
+  input: ProjectMembershipInput,
+  windows: readonly WindowClaims[]
+): WorkspaceMembershipRoots {
+  return resolveWorkspaceMembershipRoots(
+    input,
+    claimedBotHomesOf(windows),
+    claimedWorkspaceClaimsOf(windows)
+  )
 }

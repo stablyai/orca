@@ -106,7 +106,6 @@ export type OwnershipMovedNotice = {
   readonly fromWindowKey: string
   readonly toWindowKey: string
   readonly reason: TransferReason
-  readonly closedItem?: WindowClaim
   /** Set for a group transfer: the moved tabs, in strip order. */
   readonly tabIds?: readonly string[]
 }
@@ -129,15 +128,6 @@ export type WindowBoundsRect = {
   readonly y: number
   readonly width: number
   readonly height: number
-}
-
-export type ClosedWindowRecord = {
-  readonly windowKey?: string
-  readonly kind: 'project' | 'workspace' | 'tab'
-  readonly claims: readonly WindowClaim[]
-  readonly bounds: WindowBoundsRect | null
-  /** A tab window's tabs in order; its groups may be merged away by then, so Reopen pops these out. */
-  readonly tabIds?: readonly string[]
 }
 
 export type WindowListEntry = {

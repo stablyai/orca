@@ -16,7 +16,6 @@ import type {
   ClaimOptions,
   ClaimResult,
   ClaimTarget,
-  ClosedWindowRecord,
   WindowBoundsRect,
   WindowMoveDestinationsResult,
   WindowOwnershipListResult
@@ -47,7 +46,7 @@ import {
   unbindWindowPty
 } from './window-ownership-pty-binding'
 import { WindowMembershipReconciler } from './window-ownership-created-worktree'
-import { runFocusWindowOrReopenMain, runReopenLastClosedWindow } from './window-ownership-reopen'
+import { runFocusWindowOrReopenMain } from './window-ownership-reopen'
 import { runBeginRestore } from './window-ownership-restore'
 import { WindowOwnershipState } from './window-ownership-state'
 import { executeWindowClaim } from './window-ownership-transfer'
@@ -181,26 +180,6 @@ export class WindowOwnershipService {
 
   updateWindowView(windowKey: string, patch: Partial<WindowOwnershipView>): void {
     this.state.updateWindowView(this.ports, windowKey, patch)
-  }
-
-  hasLastClosedWindow(): boolean {
-    return this.state.lastClosedWindow !== null
-  }
-
-  takeLastClosedWindow(): ClosedWindowRecord | null {
-    return this.state.takeLastClosedWindow()
-  }
-
-  reopenLastClosedWindow(options?: {
-    readonly expectedWindowKey?: string
-  }): Promise<ClaimResult | null> {
-    return runReopenLastClosedWindow({
-      state: this.state,
-      expectedWindowKey: options?.expectedWindowKey,
-      claim: (item, target, bounds) =>
-        this.claim(item, target, { cause: 'user', select: true, bounds }),
-      groups: this.groups
-    })
   }
 
   bindPty(ptyId: string, ws: WorkspaceIdentity, tabId?: string): void {

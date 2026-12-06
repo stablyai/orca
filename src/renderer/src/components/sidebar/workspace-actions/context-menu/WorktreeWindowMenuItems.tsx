@@ -1,5 +1,5 @@
 import React from 'react'
-import { AppWindow, ArrowUpRight, ExternalLink } from 'lucide-react'
+import { AppWindow, ArrowUpRight, SquareArrowOutUpRight } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   DropdownMenuItem,
@@ -121,7 +121,7 @@ export function WorktreeWindowMenuItems({
       ) : null}
       {canOpenInNewWindow ? (
         <DropdownMenuItem onSelect={handleOpenInNewWindow} disabled={disabled}>
-          <ExternalLink className="size-3.5" />
+          <SquareArrowOutUpRight className="size-3.5" />
           {t('sidebar.windowMenu.openInNewWindow', 'Open in New Window')}
         </DropdownMenuItem>
       ) : null}

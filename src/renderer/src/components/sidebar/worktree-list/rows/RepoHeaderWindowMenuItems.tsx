@@ -1,5 +1,5 @@
 import React from 'react'
-import { AppWindow, ArrowLeft, ArrowUpRight, ExternalLink } from 'lucide-react'
+import { ArrowUpRight, LogIn, SquareArrowOutUpRight } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   DropdownMenuItem,
@@ -155,13 +155,13 @@ export function RepoHeaderWindowMenuItems({
         ) : null}
         {resolved.canOpenInNewWindow ? (
           <DropdownMenuItem onSelect={() => openProjectWindow(claim)}>
-            <ExternalLink className="size-3.5" />
+            <SquareArrowOutUpRight className="size-3.5" />
             {t('sidebar.windowMenu.openProjectInNewWindow', 'Open Project in New Window')}
           </DropdownMenuItem>
         ) : null}
         {releaseDestination ? (
           <DropdownMenuItem onSelect={() => moveProjectBack(releaseDestination.releaseWindowKey)}>
-            <ArrowLeft className="size-3.5" />
+            <LogIn className="size-3.5 rotate-180" />
             {t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')}
           </DropdownMenuItem>
         ) : null}
@@ -174,7 +174,7 @@ export function RepoHeaderWindowMenuItems({
       <DropdownMenuSeparator />
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
-          <AppWindow className="size-3.5" />
+          <SquareArrowOutUpRight className="size-3.5" />
           {t('sidebar.windowMenu.openProjectInNewWindow', 'Open Project in New Window')}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
@@ -202,7 +202,7 @@ export function RepoHeaderWindowMenuItems({
                     <DropdownMenuItem
                       onSelect={() => moveProjectBack(releaseDestination.releaseWindowKey)}
                     >
-                      <ArrowLeft className="size-3.5" />
+                      <LogIn className="size-3.5 rotate-180" />
                       <span className="max-w-48 truncate">
                         {t(
                           'sidebar.windowMenu.moveHostBackToMain',
@@ -222,7 +222,7 @@ export function RepoHeaderWindowMenuItems({
             }
             return (
               <DropdownMenuItem key={keyBase} onSelect={() => openProjectWindow(claim)}>
-                <ExternalLink className="size-3.5" />
+                <SquareArrowOutUpRight className="size-3.5" />
                 <span className="max-w-48 truncate">{hostLabel}</span>
               </DropdownMenuItem>
             )

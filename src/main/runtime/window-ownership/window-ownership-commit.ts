@@ -108,8 +108,6 @@ export function commitOwnershipTransferSync(params: {
     diff: WorkspaceOwnerDiff
   ) => { readonly windowKey: string; readonly view: WindowOwnershipView } | undefined
   readonly skipCloseWindows?: boolean
-  readonly closedItem?: WindowClaim
-  readonly closingFromWindowKey?: string
   readonly quiescedWorkspacesBySource?: ReadonlyMap<string, ReadonlySet<WorkspaceIdentity>>
   readonly skipQuiesceForWindows?: ReadonlySet<string>
   readonly allowReQuiesce?: boolean
@@ -296,9 +294,7 @@ export function commitOwnershipTransferSync(params: {
   sendOwnershipMovedNotices({
     ports,
     batches: applicableBatches,
-    reason: params.reason,
-    closedItem: params.closedItem,
-    closingFromWindowKey: params.closingFromWindowKey
+    reason: params.reason
   })
 
   return { ok: true, appliedChanges: applicableChanges }

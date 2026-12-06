@@ -238,10 +238,6 @@ describe('W11 floating-terminal ownership transfers', () => {
 
     await service.handleWindowClosing(win1.windowKey, null)
     expect(service.ownerOf(FLOATING_ID)).toBe(MAIN_WINDOW_KEY)
-    const reopened = await service.reopenLastClosedWindow()
-    expect(reopened?.ok).toBe(true)
-    // Reopening win1 must restore WS_1 without stealing the floating terminal back from main.
-    expect(service.ownerOf(FLOATING_ID)).toBe(MAIN_WINDOW_KEY)
   })
 
   it('assigns monotonic stable window numbers that never shift when an earlier window closes', async () => {
