@@ -146,6 +146,8 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSou
   claude: { kind: 'bucket', layout: CLAUDE_CWD_BUCKET_LAYOUT },
   pi: { kind: 'bucket', layout: PI_CWD_BUCKET_LAYOUT },
   codebuddy: { kind: 'bucket', layout: CODEBUDDY_CWD_BUCKET_LAYOUT },
+  // An export carries no working folder; only its header names one, when Doubao recorded it.
+  doubao: { kind: 'none' },
   // Codex base instructions can enlarge the first record beyond the default read chunk.
   codex: head(
     (record) => (record.type === 'session_meta' ? asRecord(record.payload)?.cwd : undefined),

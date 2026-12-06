@@ -240,6 +240,9 @@ function buildAgentResumeInvocation(
       return `${baseCommand} --id ${sessionArg}`
     case 'qoder':
     case 'codebuddy':
+    // Doubao takes an optional session id after --resume.
+    // falls through
+    case 'doubao':
     case 'claude':
     case 'zcode':
     case 'cursor':
