@@ -231,7 +231,8 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     ],
     identityFlagRoles: { from: 'caller' },
     notes: [
-      'From a worker, a new question goes to its coordinator and ask returns at once: end your turn, and Orca wakes you with the answer as mail. A worker that already finished waits for the answer instead. --wait and --resume block until the answer instead; --timeout-ms accepts 1 to 1800000 ms per wait (default 600000 = 10 minutes, max 30 minutes), and a timeout leaves the question pending.'
+      'From a worker, a new question goes to its coordinator and ask returns at once: end your turn, and Orca wakes you with the answer as mail. A worker that already finished waits for the answer instead. --wait and --resume block until the answer instead; --timeout-ms accepts 1 to 1800000 ms per wait (default 600000 = 10 minutes, max 30 minutes).',
+      'In --json and --full --json, result.outcome identifies pending, answered, timed_out_pending, timed_out, connection_lost, cancelled, resume_required, unanswered, dropped, or unknown. Use the original messageId to continue a timed_out_pending wait or the Windows resume_required handoff (exit 75). If connection_lost includes a messageId, reuse it to check whether an answer arrived. A missing pending field means the receipt could not confirm the question state.'
     ]
   },
   {

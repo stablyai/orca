@@ -12,7 +12,11 @@ import {
   ORCHESTRATION_ASK_MAX_TIMEOUT_MS,
   resolveOrchestrationAskClientTimeoutMs
 } from '../../../shared/orchestration/mailbox/orchestration-ask-timeout'
-import type { LegacyCompatibilityResult } from '../../../shared/orchestration/mailbox/orchestration-check-output'
+import {
+  describeUnresumableAskTimeout,
+  orchestrationAskOutcome,
+  resumableAskTimeoutId
+} from '../../../shared/orchestration/mailbox/orchestration-ask-outcome'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { withReceiptNext } from '../receipt-next-text'
 import { askView, type AskResult } from './ask-agent-view'
@@ -37,7 +41,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
     if (parsedTimeoutMs !== undefined && parsedTimeoutMs > ORCHESTRATION_ASK_MAX_TIMEOUT_MS) {
       throw new RuntimeClientError(
         'invalid_argument',
-        `--timeout-ms must be at most ${ORCHESTRATION_ASK_MAX_TIMEOUT_MS} (30 minutes) per wait. For longer waits, resume the same question after a timeout.`
+        `--timeout-ms must be at most ${ORCHESTRATION_ASK_MAX_TIMEOUT_MS} (30 minutes) per wait. For longer waits, resume the same question when the timeout result confirms it is pending.`
       )
     }
     const timeoutMs = clampOrchestrationAskTimeoutMs(parsedTimeoutMs)
@@ -63,19 +67,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       (await runtimeLacksAskAtOnce(client).catch(() => true))
     const toFlag = getOptionalStringFlag(flags, 'to')
     const to = toFlag ? await resolveRecipientReference(client, toFlag) : toFlag
-    const result = await callOrchestrationMutation<{
-      answer: string | null
-      messageId: string | null
-      threadId: string
-      timedOut: boolean
-      timeoutMs?: number
-      cancelled?: boolean
-      connectionLost?: boolean
-      answerMessageId?: string | null
-      pending?: boolean
-      next?: string
-      legacyCompatibility?: LegacyCompatibilityResult
-    }>(
+    const result = await callOrchestrationMutation<AskResult>(
       client,
       flags,
       'orchestration.ask',
@@ -111,8 +103,9 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       return
     }
     if (json) {
-      printResult(result, true, () => '')
-    } else if (result.result.pending) {
+      const prepared = { ...result.result, ...orchestrationAskOutcome(result.result) }
+      printResult({ ...result, result: prepared }, true, () => '')
+    } else if (orchestrationAskOutcome(result.result).outcome === 'pending') {
       console.log(withReceiptNext(`Question ${result.result.messageId} sent.`, result.result))
     } else if (result.result.legacyCompatibility?.resumeRequired) {
       console.log(`Question ${result.result.messageId} committed.`)
@@ -137,10 +130,10 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       if (!json) {
         // Report the server's effective budget, which may be clamped below the requested timeout.
         const waitedMs = result.result.timeoutMs ?? timeoutMs
-        const messageId = result.result.messageId
+        const messageId = resumableAskTimeoutId(result.result)
         const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')
         const resumeCommand =
-          messageId === null
+          messageId === undefined
             ? undefined
             : renderCommand([
                 resolveOrchestrationCliExecutable(),
@@ -157,7 +150,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
         console.error(
           resumeCommand
             ? `ask timeout after ${waitedMs}ms; question is still pending (messageId: ${messageId}). Resume waiting; do not ask again:\n${resumeCommand}`
-            : `ask timeout after ${waitedMs}ms; question identity was not returned, so it cannot be resumed safely.`
+            : describeUnresumableAskTimeout(result.result, waitedMs)
         )
       }
       process.exitCode = 1
