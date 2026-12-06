@@ -10,6 +10,7 @@ import { normalizeRuntimePathForComparison } from '../../shared/file-access/cros
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import { getDiskBaselineSignature } from '../../shared/file-write/disk-baseline-signature'
+import { publishIfUnchanged, withKeptOrcaBlock } from '../acp/launch/acp-folder-context-file'
 import { writeLocalTextFileWithDiskPrecondition } from '../filesystem/local-file-io/local-disk-write-precondition'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
@@ -31,6 +32,9 @@ export type BotHomeFilesystem = {
   writeText(path: string, text: string, options?: { exclusive?: boolean }): Promise<boolean>
   /** Writes `text` only if the file still holds `expected`; false when it changed meanwhile. */
   replaceText(path: string, expected: string, text: string): Promise<boolean>
+  /** Replaces the file whole, so a reader never sees a part-written one, and only while it still
+   *  holds `expected` (null: it is still missing); false, changing nothing, when it changed. */
+  replaceTextIfUnchanged(path: string, expected: string | null, text: string): Promise<boolean>
   /** Creates missing parents; false when `path` itself already existed, so two creators never share it. */
   reserveDirectory(path: string): Promise<boolean>
   makeDirectory(path: string): Promise<void>
@@ -65,6 +69,7 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
         expectedSignature: getDiskBaselineSignature(expected)
       })
     ).ok,
+  replaceTextIfUnchanged: (path, expected, text) => publishIfUnchanged(path, expected, text),
   reserveDirectory: async (path) => {
     await mkdir(dirname(path), { recursive: true })
     try {
@@ -225,8 +230,36 @@ export async function writeBotHome(
   }
   for (const file of generatedBotHomeFiles(bot)) {
     const path = join(folder, file.path)
-    if ((await fs.readText(path)) !== file.text) {
+    if (file.path === 'AGENTS.md') {
+      await writeBotAgentsFile(fs, path, file.text, bot.agent === 'doubao')
+      continue
+    }
+    const existing = await fs.readText(path)
+    if (existing !== file.text) {
       await fs.writeText(path, file.text)
+    }
+  }
+}
+
+// A Doubao start that keeps rewriting the file wins every pass it lands in; the next save retries.
+const AGENTS_SAVE_PASSES = 3
+
+/** Rewrites `AGENTS.md` from the text it holds. A Doubao chat keeps its standing instructions in
+ *  that file's Orca block and rereads it on every turn, so while the bot runs on Doubao the block
+ *  stays; a bot that moved to another agent drops it, since nothing in its home reads it any more.
+ *  The save goes in whole and only over the text it was built from, so a Doubao start landing
+ *  meanwhile keeps its block and the next pass builds on it. */
+async function writeBotAgentsFile(
+  fs: BotHomeFilesystem,
+  path: string,
+  text: string,
+  keepOrcaBlock: boolean
+): Promise<void> {
+  for (let pass = 0; pass < AGENTS_SAVE_PASSES; pass++) {
+    const existing = await fs.readText(path)
+    const next = keepOrcaBlock ? withKeptOrcaBlock(existing, text) : text
+    if (existing === next || (await fs.replaceTextIfUnchanged(path, existing, next))) {
+      return
     }
   }
 }
