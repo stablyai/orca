@@ -152,6 +152,12 @@ import {
   AiVaultSessionTitlesParams
 } from './ai-vault/ai-vault-params'
 import {
+  ApiKeysHttp,
+  ApiKeysList,
+  ApiKeysRunLease,
+  ApiKeysRunStart
+} from './api-keys/api-keys-params'
+import {
   ArtifactsDeleteParams,
   ListOptions,
   SourceRequest,
@@ -375,6 +381,10 @@ import {
   StorageKeyValue,
   Viewport
 } from './browser/browser-params'
+import {
+  BrowserPasswordLogin,
+  BrowserPasswordLogins
+} from './browser/browser-password-login-params'
 import {
   DownloadCopyStream,
   FileChooserAnswer,
@@ -1368,6 +1378,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'aiVault.searchSessions': AiVaultSearchRequestSchema,
   'aiVault.searchStatus': AiVaultSearchStatusRequestSchema,
   'aiVault.setSearchEnabled': AiVaultSetSearchEnabledParamsSchema,
+  'apiKeys.http': ApiKeysHttp,
+  'apiKeys.list': ApiKeysList,
+  'apiKeys.runEnd': ApiKeysRunLease,
+  'apiKeys.runRenew': ApiKeysRunLease,
+  'apiKeys.runStart': ApiKeysRunStart,
   'artifacts.delete': ArtifactsDeleteParams,
   'artifacts.getPublishedLink': SourceRequest,
   'artifacts.list': ListOptions,
@@ -1620,6 +1635,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.network': LimitParam,
   'browser.openUrl': BrowserOpenUrlParams,
   'browser.pagePromptAnswer': PagePromptAnswer,
+  'browser.passwordLogin': BrowserPasswordLogin,
+  'browser.passwordLogins': BrowserPasswordLogins,
   'browser.pdf': BrowserTarget,
   'browser.profileClearCookies': ProfileClearCookies,
   'browser.profileClearDefaultCookies': null,
