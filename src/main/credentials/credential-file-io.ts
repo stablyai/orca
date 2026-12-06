@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto'
-import { chmod, mkdir, open, rename, rm, stat } from 'node:fs/promises'
+import { chmod, mkdir, open, rm, stat } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import {
   DEFAULT_HARDENING_CACHE_BOUNDS,
   SecurePathHardeningCache
 } from '../../shared/secure-storage/secure-path-hardening-cache'
 import { fileStatSignature } from '../filesystem/file-stat-signature'
+import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 import { bestEffortFsyncDirectory } from '../../shared/secure-storage/secure-file-async-write'
 import {
   createWindowsCredentialStage,
@@ -122,14 +123,14 @@ export async function stageCredentialFile(
         await handle.close()
       }
     }
-    const shouldPublish = options.shouldPublish?.()
-    if (
-      shouldPublish !== undefined &&
-      !(typeof shouldPublish === 'boolean' ? shouldPublish : await shouldPublish)
-    ) {
+    const { shouldPublish } = options
+    if (shouldPublish && !(await shouldPublish())) {
       return false
     }
-    await rename(temp, path)
+    // Rechecked before each rename attempt, async or not, as writeSecureFile does.
+    if (!(await renameFileWithWindowsRetryAsync(temp, path, shouldPublish))) {
+      return false
+    }
     if (options.durable) {
       await bestEffortFsyncDirectory(dir)
     }
