@@ -288,7 +288,11 @@ export function NativeChatUsageLimitActionsProvider({
   return (
     <UsageLimitActionsContext.Provider value={actions}>
       <NativeChatOrcaStopContext.Provider value={stopView}>
-        <NativeChatDock shown={dock.shown} keepFloatingTerminalTriggerClear={pane.isVisible}>
+        <NativeChatDock
+          shown={dock.shown}
+          active={pane.isVisible}
+          keepFloatingTerminalTriggerClear={pane.isVisible}
+        >
           <NativeChatUsageLimitDock
             messages={messages}
             agentName={structuredAgentLabel(pane.agent)}
