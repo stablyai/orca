@@ -21,7 +21,8 @@ import { useBotComputerLabel } from '../use-bot-host-label'
 
 export const SLACK_APPS_URL = 'https://api.slack.com/apps'
 
-const loadWorkspaceBrowser = () => import('@/lib/browser/workspace/workspace-browser-tab-open')
+const loadWorkspaceBrowser = () =>
+  import('@/lib/browser/workspace/workspace-browser-tab-open-for-link')
 
 export function SlackConfigTokenBrowser({
   bot,
