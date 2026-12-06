@@ -136,6 +136,20 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.italic', 'italic'),
       ...translateSearchKeyword('auto.components.settings.general.search.browsing', 'browsing')
     ]
+  },
+  {
+    title: translate('settings.general.emptyWorkspaceTab.title', 'Open a tab in empty workspaces'),
+    description: translate(
+      'settings.general.emptyWorkspaceTab.description',
+      'Start a terminal or your default agent when you open a workspace with no tabs. When off, the workspace opens empty.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.general.search.88d3df9ce9', 'terminal'),
+      ...translateSearchKeyword('auto.components.settings.general.search.2a254b725e', 'tab'),
+      ...translateSearchKeyword('auto.components.settings.general.search.agent', 'agent'),
+      ...translateSearchKeyword('auto.components.settings.general.search.empty', 'empty'),
+      ...translateSearchKeyword('auto.components.settings.general.search.blank', 'blank')
+    ]
   }
 ])
 

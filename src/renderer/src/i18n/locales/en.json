@@ -1669,6 +1669,10 @@
         "title": "Preview tabs",
         "description": "Single-clicking a file reuses one preview tab until you edit or pin it."
       },
+      "emptyWorkspaceTab": {
+        "title": "Open a tab in empty workspaces",
+        "description": "Start a terminal or your default agent when you open a workspace with no tabs. When off, the workspace opens empty."
+      },
       "autoSave": {
         "title": "Auto save",
         "description": "Save edits after a short pause."
@@ -12625,6 +12629,8 @@
             "explorer": "explorer",
             "italic": "italic",
             "browsing": "browsing",
+            "empty": "empty",
+            "blank": "blank",
             "22572e99c1": "annotations",
             "1ff67ba40c": "notes",
             "4dd5684836": "review",

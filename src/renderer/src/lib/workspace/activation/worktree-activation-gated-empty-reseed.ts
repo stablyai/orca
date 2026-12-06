@@ -15,6 +15,7 @@ import {
   isEmptyWorkspaceDefaultSurfacePending,
   releaseEmptyWorkspaceDefaultSurface
 } from './initial-surface/empty-workspace-default-surface-claims'
+import { emptyWorkspaceAutoOpensTab } from './initial-surface/automatic-default-surface'
 
 const latestReseedIntentByGate = new WeakMap<
   Promise<WorktreeAgentActivationOutcome>,
@@ -36,7 +37,9 @@ export function gateAndReseedEmptyWorkspace(
       return
     }
     const awaitsDetection =
-      intent.seedUserDefaultSurface && emptyWorkspaceDefaultChatAwaitsDetection(workspaceKey)
+      intent.seedUserDefaultSurface &&
+      emptyWorkspaceAutoOpensTab() &&
+      emptyWorkspaceDefaultChatAwaitsDetection(workspaceKey)
     if (!awaitsDetection && !isEmptyWorkspaceDefaultSurfacePending(workspaceKey)) {
       reseedGatedEmptyWorkspace(workspaceKey, intent)
       return
