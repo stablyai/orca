@@ -6,11 +6,10 @@ import {
   literalLines,
   type MarkdownFormatEdit
 } from './native-chat-markdown-line-prefix'
+import { caretPlace, cellText, insideLine, type Range } from './native-chat-markdown-places'
 import { unwrapStyled } from './native-chat-markdown-unwrap'
 
 export type WrapCommand = 'bold' | 'italic' | 'strike' | 'inlineCode'
-
-type Range = [from: number, to: number]
 
 const WRAP_MARKERS: Record<WrapCommand, string> = {
   bold: '**',
@@ -25,11 +24,6 @@ const NODE_TYPES: Record<WrapCommand, Nodes['type']> = {
   strike: 'delete',
   inlineCode: 'inlineCode'
 }
-
-// The list and quote markers, then the heading hashes, a line's inline style has to go after.
-// What follows the hashes is the heading's text, even where it looks like a marker.
-const LINE_LEAD =
-  /^[ \t]*(?:(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?|>)[ \t]*)*(?:#{1,6}[ \t]+)?/
 
 /** Whether a node of the command's style starts within `opens` and ends within `closes`. */
 function parsed(
@@ -184,26 +178,6 @@ function outsideSpans(spans: readonly Nodes[], [from, to]: Range): Range {
   return [around(from)?.end.offset ?? from, around(to)?.start.offset ?? to]
 }
 
-/** The part of a one-line range that emphasis may go around: past the line's block markers. */
-export function insideLine(text: string, from: number, to: number): Range {
-  const lineStart = from === 0 ? 0 : text.lastIndexOf('\n', from - 1) + 1
-  const newline = text.indexOf('\n', lineStart)
-  const line = text.slice(lineStart, newline === -1 ? text.length : newline)
-  const lead = LINE_LEAD.exec(line)![0]
-  // A heading's closing hashes are markers too.
-  const closer = /#{1,6}[ \t]+$/.test(lead) ? (/[ \t]+#+[ \t]*$/.exec(line)?.[0].length ?? 0) : 0
-  return [Math.max(from, lineStart + lead.length), Math.min(to, lineStart + line.length - closer)]
-}
-
-/** A table cell's text, inside its pipes and padding. Its children may carry no position. */
-function cellText(text: string, { position }: Nodes): Range {
-  const from = position!.start.offset!
-  const source = text.slice(from, position!.end.offset!)
-  const lead = /^\|?[ \t]*/.exec(source)![0].length
-  const tail = /[ \t]*(?:(?<!\\)\|[ \t]*)?$/.exec(source.slice(lead))![0].length
-  return [from + lead, from + source.length - tail]
-}
-
 /**
  * The runs of the selection to style, each on its own since emphasis cannot cross a block: a
  * line's text past its markers, or a table row's cells.
@@ -237,7 +211,7 @@ function styledRanges(
             const [from, to] = cellText(text, cell)
             return [Math.max(open, from), Math.min(close, to)]
           })
-      : [insideLine(text, open, close)]
+      : [insideLine(text, open, close, nodes)]
     return ranges.flatMap((range): Range[] => {
       // The code button has to reach into a span to remove it; the other styles must not.
       const [from, to] =
@@ -298,8 +272,8 @@ export function wrapEdit(
             position!.start.offset! < start &&
             position!.end.offset! > start
         ))
-    const [at] = insideLine(text, start, start)
-    return inCode ? unchanged : wrapOne(text, [at, at], command, nodes, placeholder)
+    const at = inCode ? null : caretPlace(text, start, nodes)
+    return at === null ? unchanged : wrapOne(text, [at, at], command, nodes, placeholder)
   }
   const unwrapped = command === 'inlineCode' ? null : unwrapStyled(text, start, end, command, nodes)
   if (unwrapped) {

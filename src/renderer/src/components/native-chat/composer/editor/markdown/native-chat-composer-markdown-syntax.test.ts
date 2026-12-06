@@ -102,6 +102,10 @@ describe('composer Markdown syntax', () => {
   it('reads the text after a fence that HTML held as Markdown, and HTML after a list marker', () => {
     expect(styled('<!--\n```\n-->\nafter').code).toEqual([])
     expect(styled('- <!--\n\n  | a |\n  | --- |\n  | x |\n  -->').lines).toEqual([])
+    // HTML in a list item ends with the item, so a fence after it is code.
+    expect(styled('- <!--\n\n```js\nconst x=1\n```').code).toEqual([
+      { lines: [2, 4], language: 'js', body: 'const x=1' }
+    ])
     // `2.` under a paragraph opens no item, so the rows below are indented code.
     expect(styled('intro\n2. release\n\n    | a |\n    | --- |\n    | x |').lines).toEqual([])
   })

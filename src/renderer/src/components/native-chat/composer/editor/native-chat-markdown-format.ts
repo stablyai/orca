@@ -2,7 +2,8 @@ import { renderTableRow } from '../../../../../../shared/native-chat/input/compo
 import type { TextRange } from './native-chat-composer-input'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { clearInlineEdit } from './native-chat-markdown-clear'
-import { insideLine, wrapEdit } from './native-chat-markdown-inline'
+import { wrapEdit } from './native-chat-markdown-inline'
+import { insideLine } from './native-chat-markdown-places'
 import { tableEdit, type TableOperation } from './native-chat-markdown-table-edits'
 import {
   edit,
@@ -188,7 +189,7 @@ function linkEdit(text: string, start: number, end: number): MarkdownFormatEdit 
   // On one line the link goes after the heading, list or quote markers.
   const [from, to] = text.slice(start, end).includes('\n')
     ? [start, end]
-    : insideLine(text, start, end)
+    : insideLine(text, start, end, markdownNodes(text))
   const label = linkLabel(text.slice(from, Math.max(from, to)))
   const link = `[${label}](${LINK_TARGET})`
   const next = text.slice(0, from) + link + text.slice(to)

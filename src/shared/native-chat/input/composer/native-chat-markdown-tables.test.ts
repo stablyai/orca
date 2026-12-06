@@ -32,8 +32,17 @@ describe('Shift+Enter on a markdown table', () => {
       '| a | b |\n| --- | --- |\n| 1 | 2 |\n\n^'
     )
     expect(lineBreak('- x\n\n  | a |\n  | --- |\n  |  |^')).toBe('- x\n\n  | a |\n  | --- |\n\n  ^')
+    // A lone tag cannot break into a paragraph, but it ends a table.
+    expect(lineBreak('| a |\n| --- |\n|  |^\n<custom>')).toBe('| a |\n| --- |\n\n^\n<custom>')
     // With rows below it, an empty row is still inside the table.
     expect(lineBreak('| a |\n| --- |\n|  |^\n| 2 |')).toBe('| a |\n| --- |\n|  |\n| ^ |\n| 2 |')
+  })
+
+  it('adds no table syntax to quoted code: a tab-indented line, or a span a lazy line holds', () => {
+    expect(lineBreak('>\t  | a |^')).toBe('>\t  | a |\n> ^')
+    expect(lineBreak('> `alpha\nlazy\n> | x |^\n> omega`')).toBe(
+      '> `alpha\nlazy\n> | x |\n> ^\n> omega`'
+    )
   })
 
   it('continues a quoted table, and bounds HTML blocks as CommonMark does', () => {

@@ -1,5 +1,8 @@
 import type { Nodes, Root } from 'mdast'
-import { htmlOpening } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-html'
+import {
+  htmlOpening,
+  LONE_TAG
+} from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-html'
 import {
   closesFence,
   columns,
@@ -35,9 +38,6 @@ export type MarkdownChunk = {
 }
 
 const LIST_MARKERS = /^(?:[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)+/
-// Any other tag alone on its line, which opens HTML that runs to the next blank line.
-const LONE_TAG =
-  /^ {0,3}<\/?[a-z][a-z0-9-]*(?:\s+[a-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>[ \t]*$/i
 
 /** What ends the HTML block a line opens, when the block runs on through blank lines past that
  *  line: comments, processing instructions, declarations, CDATA, and script, pre, style and
@@ -55,11 +55,18 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
   let html: RegExp | null = null
   // An HTML block that the next blank line ends, such as one opened by `<div>`.
   let htmlToBlank = false
+  // The column the text of the list item holding the open HTML starts at; HTML ends with the item.
+  let htmlColumn = 0
   // Fences opened inside HTML, which the line reader still counts as open after the HTML ends.
   const ignored = new Set<FencedBlock>()
   for (const { line, index, block: fenced, closes } of fencedLines(text)) {
     const blank = line.text.trim() === ''
     htmlToBlank = htmlToBlank && !blank
+    if (!blank && columns(leadingSpace(line.text)) < htmlColumn) {
+      html = null
+      htmlToBlank = false
+    }
+    htmlColumn = html || htmlToBlank ? htmlColumn : 0
     // Inside an open HTML block a fence is HTML text too.
     if (fenced && (html || htmlToBlank) && !code) {
       ignored.add(fenced)
@@ -101,9 +108,13 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
       }
       // HTML may open a list item's text, after its marker.
       const content = line.text.replace(LIST_MARKERS, '')
+      const wasOpen = html || htmlToBlank
       htmlToBlank ||=
         !html && (htmlOpening(content)?.[1] === null || (starts && LONE_TAG.test(content)))
       html = html ? (html.test(line.text) ? null : html) : htmlBlockEnd(content)
+      if (!wasOpen && (html || htmlToBlank)) {
+        htmlColumn = columns(line.text.slice(0, line.text.length - content.length))
+      }
     }
   }
   if (open) {

@@ -195,6 +195,16 @@ function addLinePrefix(
   const moved: string[] = []
   let changed = 0
   for (const line of below) {
+    if (command === 'quote') {
+      // The rest of the item a quote replaces goes into the quote with it.
+      const quoted = heldLine(line)
+      if (quoted === null) {
+        break
+      }
+      moved.push(quoted)
+      changed = line.trim() === '' ? changed : moved.length
+      continue
+    }
     const space = leadingSpace(line)
     const indent = columns(space)
     const root = nest.top()

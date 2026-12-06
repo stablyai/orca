@@ -11,6 +11,11 @@ const HTML_BLOCKS: readonly (readonly [RegExp, RegExp | null])[] = [
   ]
 ]
 
+/** Any other tag alone on its line, which opens HTML that runs to the next blank line, but only
+ *  where no paragraph runs on. */
+export const LONE_TAG =
+  /^ {0,3}<\/?[a-z][a-z0-9-]*(?:\s+[a-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>[ \t]*$/i
+
 /** The HTML block a line opens, as its opening and closing patterns; undefined for none. */
 export function htmlOpening(line: string): readonly [RegExp, RegExp | null] | undefined {
   return HTML_BLOCKS.find(([opens]) => opens.test(line))

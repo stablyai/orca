@@ -1,4 +1,4 @@
-import { htmlOpening } from './native-chat-markdown-html'
+import { htmlOpening, LONE_TAG } from './native-chat-markdown-html'
 import type { MarkdownStructure } from './native-chat-markdown-structure'
 import {
   columns,
@@ -56,6 +56,8 @@ function canBeRow(line: string): boolean {
     columns(leadingSpace(line)) < 4 &&
     !OTHER_BLOCK.test(line) &&
     !htmlOpening(line) &&
+    // A lone tag cannot break into a paragraph, but it does end a table.
+    !LONE_TAG.test(line) &&
     !parseListItem(line) &&
     !openingFence(line)
   )

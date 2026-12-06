@@ -267,6 +267,29 @@ describe('markdown formatting round trips', () => {
     expect(applyEdit(text, markdownFormatEdit(text, 0, text.length, 'quote'))).toBe(
       '> item\n> \n> continuation'
     )
+    // The item's lines go with it when only its first line is selected.
+    expect(applyEdit(text, markdownFormatEdit(text, 2, 2, 'quote'))).toBe(
+      '> item\n> \n> continuation'
+    )
+  })
+
+  it('styles a whole line whose number the parser reads as paragraph text', () => {
+    const text = 'intro\n2. release'
+    expect(applyEdit(text, markdownFormatEdit(text, 6, text.length, 'bold'))).toBe(
+      'intro\n**2. release**'
+    )
+  })
+
+  it('keeps a table cell pipe after an even backslash run, and a delimiter row, as table', () => {
+    const escaped = '| a\\\\|\n| --- |'
+    expect(applyEdit(escaped, markdownFormatEdit(escaped, 0, escaped.length, 'inlineCode'))).toBe(
+      '| `a\\\\`|\n| --- |'
+    )
+    const delimiter = '| a |\n| --- |'
+    expect(applyEdit(delimiter, markdownFormatEdit(delimiter, 9, 9, 'bold'))).toBe(delimiter)
+    expect(applyEdit(delimiter, markdownFormatEdit(delimiter, 3, 3, 'bold'))).toBe(
+      '| a**** |\n| --- |'
+    )
   })
 
   it('removes an empty pair at a bare caret only when the last click added it', () => {

@@ -1,6 +1,7 @@
 import { lineStructure, type MarkdownStructure } from './native-chat-markdown-structure'
 import { indentListItem, listLineBreak } from './native-chat-markdown-list-items'
 import {
+  columns,
   fencedLines,
   type FencedBlock,
   leadingSpace,
@@ -91,9 +92,33 @@ function indentCode(
   }
 }
 
-// Spaces only: a tab reaches the fourth column, which makes the line indented code. One space or
-// tab belongs to each marker; what follows it indents the quote's content.
-const QUOTE_PREFIX = /^ {0,3}>(?:[ \t]? {0,3}>)*[ \t]?/
+/** The quote markers a line starts with, each with the space or tab after it. Markdown counts
+ *  columns: a tab after a marker gives that marker one column and indents what follows by the
+ *  rest, and four columns of indent make the rest code, not another marker. */
+function quotePrefix(line: string): string | null {
+  let end = -1
+  let at = 0
+  let column = 0
+  // The columns a tab after the last marker has left over.
+  let extra = 0
+  for (;;) {
+    const space = leadingSpace(line.slice(at))
+    const width = columns(space, column)
+    if (extra + width > 3 || line[at + space.length] !== '>') {
+      return end === -1 ? null : line.slice(0, end)
+    }
+    column += width + 1
+    at += space.length + 1
+    extra = 0
+    if (line[at] === ' ' || line[at] === '\t') {
+      const step = columns(line[at], column)
+      extra = step - 1
+      column += step
+      at++
+    }
+    end = at
+  }
+}
 
 /** Shift+Enter on code or a table, inside any quotes and list items; null anywhere else. */
 function blockLineBreak(
@@ -148,7 +173,7 @@ function listedQuoteBreak(
 /** Shift+Enter on a quoted line keeps the quote; on an empty quoted line it ends it. */
 function quoteLineBreak(text: string, caret: number): MarkdownTextChange[] | null {
   const line = lineAt(text, caret)
-  const prefix = QUOTE_PREFIX.exec(line.text)?.[0]
+  const prefix = quotePrefix(line.text)
   if (!prefix || caret < line.start + prefix.length) {
     return null
   }

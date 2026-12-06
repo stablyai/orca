@@ -160,6 +160,8 @@ describe('markdown line edits', () => {
     expect(lineBreak('> ```\n> >|\n> ```')).toBe('> ```\n> >\n> |\n> ```')
     expect(lineBreak('> > ~~~\n> > x|')).toBe('> > ~~~\n> > x\n> > |')
     expect(lineBreak('>\t\t>|')).toBe('>\t\t>\n> |')
+    // The tab's two spare columns and two spaces make four: the `>` is code, not a marker.
+    expect(lineBreak('>\t  >|')).toBe('>\t  >\n> |')
   })
 
   it('indents the code lines a selection covers', () => {

@@ -105,13 +105,35 @@ function quoteAround(text: string, caret: number): Container | null {
   while (first.start > 0 && QUOTE_MARKER.test(lineAt(text, first.start - 1).text)) {
     first = lineAt(text, first.start - 1)
   }
+  if (lazyAbove(text, first)) {
+    return null
+  }
   let last = line
   while (last.end < text.length && QUOTE_MARKER.test(lineAt(text, last.end + 1).text)) {
     last = lineAt(text, last.end + 1)
   }
   const lines = text.slice(first.start, last.end).split('\n')
-  const cut = lines.map((quoted) => QUOTE_MARKER.exec(quoted)![0].length)
-  return { first, lines, cut, prefix: `${marker.trimEnd()} ` }
+  const markers = lines.map((quoted) => QUOTE_MARKER.exec(quoted)![0])
+  // A tab after a marker reaches columns past the one it gives up, which the inner text would lose.
+  if (markers.some((held) => columns(held) > held.length)) {
+    return null
+  }
+  return { first, lines, cut: markers.map((held) => held.length), prefix: `${marker.trimEnd()} ` }
+}
+
+/** Whether unmarked lines above the quote's first marked line go on with a quote further up: a
+ *  lazy line holds the quote together, so its marked lines alone are not its text. */
+function lazyAbove(text: string, first: Line): boolean {
+  for (let at = first; at.start > 0;) {
+    at = lineAt(text, at.start - 1)
+    if (at.text.trim() === '') {
+      return false
+    }
+    if (QUOTE_MARKER.test(at.text)) {
+      return true
+    }
+  }
+  return false
 }
 
 /** The innermost list item the caret's line is in: the nearest item above whose text starts at or
