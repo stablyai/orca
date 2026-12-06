@@ -23,6 +23,7 @@ import {
 } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { listVisibleWorktreeGraphSharedStrict } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { annotateSparseCheckoutStatus } from '../../git/worktrees/catalog/worktree-listing'
+import { isStrictBareRepositoryRefusal } from '../../../shared/git/commands/strict-bare-repository'
 
 // An unmounted volume can expose an empty mount directory without Git metadata.
 export function isUnavailableWorktreeCatalogRoot(error: unknown): boolean {
@@ -38,7 +39,18 @@ export async function listRegisteredWorktreeCatalog(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
-  const rows = await listVisibleWorktreeGraphSharedStrict(repoPath, options)
+  let rows: GitWorktreeInfo[]
+  try {
+    rows = await listVisibleWorktreeGraphSharedStrict(repoPath, options)
+  } catch (error) {
+    if (!isStrictBareRepositoryRefusal(error)) {
+      throw error
+    }
+    throw new WorktreeCatalogUnavailableError(
+      `Git refused to inspect the registered bare repository at ${repoPath} because safe.bareRepository is explicit. Adjust safe.bareRepository to permit this scan, then retry.`,
+      { cause: error }
+    )
+  }
   if (
     rows.length > 0 &&
     !rows.some((row) => rowProvesRegisteredRoot(row, repoPath)) &&
