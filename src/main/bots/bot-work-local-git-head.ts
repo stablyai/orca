@@ -49,7 +49,7 @@ async function readRefFile(refPath: string): Promise<RefFileRead> {
     try {
       const info = await lstat(refPath)
       if (info.isSymbolicLink()) {
-        return readSymlinkRef(refPath)
+        return await readSymlinkRef(refPath)
       }
       if (info.isDirectory()) {
         return { kind: 'missing' }
@@ -67,7 +67,7 @@ async function readRefFile(refPath: string): Promise<RefFileRead> {
   } catch (error) {
     const code = errorCode(error)
     if (code === 'ELOOP' || code === 'EMLINK') {
-      return readSymlinkRef(refPath)
+      return await readSymlinkRef(refPath)
     }
     if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR') {
       return { kind: 'missing' }
