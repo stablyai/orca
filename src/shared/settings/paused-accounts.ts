@@ -12,8 +12,6 @@ export const PausedAccountsSchema = lazyZodSchema(() =>
   } satisfies Record<AutomaticAccountSwitchProvider, z.ZodType>)
 )
 
-export const PausedAccountsUpdateSchema = lazyZodSchema(() => PausedAccountsSchema.strict())
-
 export function readPausedAccountIds(
   settings: { pausedAccounts?: PausedAccounts },
   provider: AutomaticAccountSwitchProvider
@@ -24,15 +22,30 @@ export function readPausedAccountIds(
   )
 }
 
-export function normalizePausedAccounts(raw: unknown): PausedAccounts {
+export function normalizePausedAccounts(
+  raw: unknown,
+  rosters?: {
+    claude?: readonly { id: string }[]
+    codex?: readonly { id: string }[]
+  }
+): PausedAccounts {
   if (!raw || typeof raw !== 'object') {
     return {}
   }
   const result: PausedAccounts = {}
   for (const [key, value] of Object.entries(raw)) {
     if ((key === 'claude' || key === 'codex' || key === 'antigravity') && Array.isArray(value)) {
+      const allowed =
+        key !== 'antigravity' && rosters?.[key]
+          ? new Set(rosters[key].map((account) => account.id))
+          : null
       const ids = [
-        ...new Set(value.filter((v): v is string => typeof v === 'string' && v.length > 0))
+        ...new Set(
+          value.filter(
+            (v): v is string =>
+              typeof v === 'string' && v.length > 0 && (!allowed || allowed.has(v))
+          )
+        )
       ]
       if (ids.length > 0) {
         result[key] = ids
@@ -52,4 +65,22 @@ export function samePausedAccountIds(
   const a = left ?? []
   const b = right ?? []
   return a.length === b.length && a.every((id, index) => id === b[index])
+}
+
+export function prunePausedAccountOnStore(
+  store:
+    | {
+        getSettings: () => { pausedAccounts?: PausedAccounts }
+        updateSettings?: (updates: { pausedAccounts?: PausedAccounts }) => unknown
+      }
+    | undefined,
+  provider: AutomaticAccountSwitchProvider,
+  removedId: string
+): void {
+  const list = store?.getSettings().pausedAccounts?.[provider]
+  if (list?.includes(removedId)) {
+    store?.updateSettings?.({
+      pausedAccounts: { [provider]: list.filter((id) => id !== removedId) }
+    })
+  }
 }

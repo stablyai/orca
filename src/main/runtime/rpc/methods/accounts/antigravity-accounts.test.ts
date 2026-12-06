@@ -143,6 +143,32 @@ it('a person switching the host login dismisses the quota stops up to that switc
   expect(automaticAccountSwitchAfter(settings, 'claude')).toBe(0)
 })
 
+it('removing a paused host Antigravity account prunes its paused ID while keeping other paused accounts', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  let settings: { pausedAccounts?: { antigravity?: string[]; claude?: string[] } } = {
+    pausedAccounts: { antigravity: [host.b, 'other'], claude: ['c1'] }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: remove only reads and updates pausedAccounts on the runtime store.
+  const runtime = {
+    requireStore: () => ({
+      getSettings: () => settings,
+      updateSettings: (patch: typeof settings) => {
+        settings = {
+          ...settings,
+          pausedAccounts: { ...settings.pausedAccounts, ...patch.pausedAccounts }
+        }
+      }
+    }),
+    onAntigravityAccountSwitched: async () => ({})
+  } as unknown as RpcContext['runtime']
+  if ('stream' in remove) {
+    throw new Error('remove streams')
+  }
+  await remove.handler({ target: { runtime: 'host' }, accountId: host.b }, { ...context, runtime })
+  expect(settings.pausedAccounts).toEqual({ antigravity: ['other'], claude: ['c1'] })
+})
+
 it('a switch lists again a catalog under a launch HOME sharing the login, not one with its own file', async () => {
   const host = await accounts()
   agy.set('host', host.service)

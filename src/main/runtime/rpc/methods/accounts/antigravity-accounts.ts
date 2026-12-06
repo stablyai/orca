@@ -23,6 +23,7 @@ import { agentModelCatalogStore } from '../../../../native-chat/agent-model-cata
 import * as chatSignIn from '../../../../antigravity/antigravity-chat-sign-in'
 import * as loginChange from './agy-login-change'
 import { selectAntigravityAccount } from './antigravity-account-select'
+import { prunePausedAccountOnStore } from '../../../../../shared/settings/paused-accounts'
 import { antigravityAccountRenameMethod } from './antigravity-account-rename'
 import { antigravityAccountReorderMethod } from './antigravity-account-reorder'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
@@ -198,9 +199,11 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     handler: ({ target, accountId }, ctx) =>
       accountsAnswer(
         (service) =>
-          service
-            .removeAccount(accountId)
-            .then((state) => chatBackend.evictRemovedAgyAccount(target, accountId, state)),
+          service.removeAccount(accountId).then((state) => {
+            const store = target.runtime === 'host' ? ctx.runtime.requireStore?.() : undefined
+            prunePausedAccountOnStore(store, 'antigravity', accountId)
+            return chatBackend.evictRemovedAgyAccount(target, accountId, state)
+          }),
         true
       )(target, ctx)
   }),

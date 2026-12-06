@@ -235,10 +235,12 @@ describe('provider account order', () => {
   it('persists pausedAccounts per provider across reopen, preserves them on manual select, and rejects unknown providers', async () => {
     const personal = claude('personal')
     const work = claude('work')
+    const first = codex('first')
     writeDataFile({
       schemaVersion: 1,
       settings: {
         claudeManagedAccounts: [personal, work],
+        codexManagedAccounts: [first],
         activeClaudeManagedAccountId: 'personal'
       }
     })
@@ -280,5 +282,14 @@ describe('provider account order', () => {
     // Resuming claude clears only claude and keeps codex.
     reopened.updateSettings({ pausedAccounts: { claude: [] } })
     expect(reopened.getSettings().pausedAccounts).toEqual({ codex: ['first'] })
+
+    // Repeated pause-and-delete cycles prune deleted IDs while preserving live paused accounts.
+    for (let i = 0; i < 100; i += 1) {
+      const temp = claude(`temp-${i}`)
+      reopened.updateSettings({ claudeManagedAccounts: [personal, work, temp] })
+      reopened.updateSettings({ pausedAccounts: { claude: ['work', temp.id] } })
+      reopened.updateSettings({ claudeManagedAccounts: [personal, work] })
+    }
+    expect(reopened.getSettings().pausedAccounts).toEqual({ claude: ['work'], codex: ['first'] })
   })
 })

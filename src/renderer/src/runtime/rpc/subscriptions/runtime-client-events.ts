@@ -16,8 +16,6 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
 
 const automaticAccountSwitchChanged = hostWindowEvent('orca:automatic-account-switch-changed')
 export const onAutomaticAccountSwitchChanged = automaticAccountSwitchChanged.on
-const pausedAccountsChanged = hostWindowEvent('orca:paused-accounts-changed')
-export const onPausedAccountsChanged = pausedAccountsChanged.on
 export type RuntimeClientEventSubscription = {
   unsubscribe: () => void
 }
@@ -103,11 +101,12 @@ function handleRuntimeClientEventResponse(
     ) {
       emitProviderAccountOrderChanged(toRuntimeExecutionHostId(environmentId))
     }
-    if (Array.isArray(message.keys) && message.keys.includes('automaticAccountSwitching')) {
+    if (
+      Array.isArray(message.keys) &&
+      (message.keys.includes('automaticAccountSwitching') ||
+        message.keys.includes('pausedAccounts'))
+    ) {
       automaticAccountSwitchChanged.emit(toRuntimeExecutionHostId(environmentId))
-    }
-    if (Array.isArray(message.keys) && message.keys.includes('pausedAccounts')) {
-      pausedAccountsChanged.emit(toRuntimeExecutionHostId(environmentId))
     }
     return
   }

@@ -9,39 +9,57 @@ import {
   type PausedAccounts
 } from '../../../shared/settings/paused-accounts'
 
+const MANAGED_ROSTER_KEYS = {
+  claude: 'claudeManagedAccounts',
+  codex: 'codexManagedAccounts'
+} as const
+
 export function applyAutomaticAccountSwitchSettingsUpdate(
   current: GlobalSettings,
   requested: Partial<GlobalSettings> & { experimentalAccountSwitching?: boolean },
   updates: Partial<GlobalSettings>
 ): void {
   delete updates.automaticAccountSwitchHistory
-  if ('pausedAccounts' in updates) {
-    const requestedPaused = updates.pausedAccounts
-    if (requestedPaused && typeof requestedPaused === 'object') {
-      const next: PausedAccounts = { ...current.pausedAccounts }
-      let changed = false
-      for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
-        if (!(provider in requestedPaused)) {
-          continue
-        }
-        const normalized = normalizePausedAccounts({ [provider]: requestedPaused[provider] })[
-          provider
-        ]
-        if (!samePausedAccountIds(current.pausedAccounts?.[provider], normalized)) {
-          if (normalized) {
-            next[provider] = normalized
-          } else {
-            delete next[provider]
+  const hasPausedWrite = 'pausedAccounts' in updates
+  const hasRosterWrite =
+    updates.claudeManagedAccounts !== undefined || updates.codexManagedAccounts !== undefined
+  if (hasPausedWrite || hasRosterWrite) {
+    const requestedPaused =
+      hasPausedWrite && updates.pausedAccounts && typeof updates.pausedAccounts === 'object'
+        ? updates.pausedAccounts
+        : undefined
+    const next: PausedAccounts = { ...current.pausedAccounts }
+    let changed = false
+    for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+      let ids: string[] | undefined = next[provider]
+      let touched = false
+      if (requestedPaused && provider in requestedPaused) {
+        ids = normalizePausedAccounts({ [provider]: requestedPaused[provider] })[provider]
+        touched = true
+      }
+      if (provider !== 'antigravity') {
+        const nextAccounts = updates[MANAGED_ROSTER_KEYS[provider]]
+        if (nextAccounts && ids?.length) {
+          const liveIds = new Set(nextAccounts.map((account) => account.id))
+          const filtered = ids.filter((id) => liveIds.has(id))
+          if (filtered.length !== ids.length) {
+            ids = filtered.length > 0 ? filtered : undefined
+            touched = true
           }
-          changed = true
         }
       }
-      if (changed) {
-        updates.pausedAccounts = next
-      } else {
-        delete updates.pausedAccounts
+      if (touched && !samePausedAccountIds(current.pausedAccounts?.[provider], ids)) {
+        if (ids) {
+          next[provider] = ids
+        } else {
+          delete next[provider]
+        }
+        changed = true
       }
-    } else {
+    }
+    if (changed) {
+      updates.pausedAccounts = next
+    } else if (hasPausedWrite) {
       delete updates.pausedAccounts
     }
   }
