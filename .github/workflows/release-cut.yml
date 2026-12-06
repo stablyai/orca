@@ -2269,6 +2269,12 @@ jobs:
             @{ Arch = 'x64'; Unpacked = 'dist/win-unpacked'; Installer = 'orca-windows-setup.exe'; Arm64Env = ''; BuilderArgs = @() },
             @{ Arch = 'arm64'; Unpacked = 'dist/win-arm64-unpacked'; Installer = 'orca-windows-setup-arm64.exe'; Arm64Env = '1'; BuilderArgs = @('--arm64') }
           )
+          # The cut's own check, so it reads the fuse policy the build applied; tags cut before that policy ship stock fuses.
+          $fuseCheck = 'config/scripts/desktop-distribution/electron-fuses/verify-electron-fuses.mjs'
+          $checkFuses = Test-Path -LiteralPath $fuseCheck -PathType Leaf
+          if (-not $checkFuses) {
+            Write-Host "Skipping the Electron fuse check: the cut has no $fuseCheck."
+          }
 
           foreach ($t in $targets) {
             $arch = $t.Arch
@@ -2377,6 +2383,12 @@ jobs:
                 try { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "**Windows $arch elevate.exe cache swap:** FAILED — $message" -ErrorAction Stop } catch {}
               }
               throw $message
+            }
+
+            # The SignPath-signed Orca.exe that --prepackaged packs into the installer.
+            if ($checkFuses) {
+              node $fuseCheck "$($t.Unpacked)/Orca.exe"
+              if ($LASTEXITCODE -ne 0) { throw "The signed $arch Orca.exe does not carry Orca's Electron fuses." }
             }
 
             $env:ORCA_WINDOWS_ARM64_BUILD = $t.Arm64Env

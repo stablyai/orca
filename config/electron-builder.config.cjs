@@ -16,6 +16,9 @@ const {
 const {
   giveMacExecutableUniqueUuid
 } = require('./scripts/desktop-distribution/macos/macos-executable-uuid.cjs')
+const {
+  applyElectronFuses
+} = require('./scripts/desktop-distribution/electron-fuses/electron-fuse-policy.cjs')
 const electronBuilderNativeRebuild = require('./scripts/desktop-distribution/runtime-verification/electron-builder-native-rebuild.cjs')
 const {
   assertPackagedDaemonEntryExists,
@@ -797,6 +800,8 @@ module.exports = {
       // Strip group/world write bits so deb/rpm/AppImage never unpack 0777/0666 runtime binaries or chrome-sandbox.
       stripGroupWorldWritePermissions(context.appOutDir)
     }
+    // Last, so no later afterPack step re-signs or replaces the binary it flips.
+    await applyElectronFuses(context)
   },
   win: {
     executableName: 'Orca',
