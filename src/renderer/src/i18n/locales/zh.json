@@ -7455,6 +7455,7 @@
               "lockedReason": "此工作区被 Git 锁定，Git 报告：{{value0}}，请在其仓库中运行 git worktree unlock <worktree-path>，然后重试删除",
               "unstoppedPty": "Orca 无法确认此工作区中的每个终端都已退出，因此在删除任何文件前已停止，可使用强制删除仍然移除",
               "unstoppedPtyLive": "此工作区仍有正在运行的终端，因此 Orca 在删除任何文件前已停止，强制删除会终止这些终端并丢弃其中未提交的工作，",
+              "runningAgentSessionLive": "此工作区仍有正在运行且 Orca 无法关闭的代理会话。“强制删除”会丢弃这些会话持有的所有工作。",
               "submodules": "此工作区包含子模块，Git 只能通过强制删除来移除它，强制删除还会永久删除这些子模块中从未推送的内容：提交、本地分支和贮藏"
             },
             "failure": {
@@ -25920,6 +25921,7 @@
       "keepChildren": "保留子工作区",
       "forceReason": {
         "runningAgentSession": "仍有代理会话在运行，无法删除。",
+        "runningAgentSessionUnconfirmed": "无法确认所有代理会话都已关闭。",
         "unstoppedPty": "仍有终端进程在运行，无法删除。",
         "submodules": "包含子模块。强制删除将永久移除其中未推送的提交、本地分支和贮藏。",
         "orphanDirectory": "工作区文件夹仍留在磁盘上，但未在 Git 中注册。",

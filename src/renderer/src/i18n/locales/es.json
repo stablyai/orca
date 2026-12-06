@@ -7751,6 +7751,8 @@
               "lockedReason": "Este espacio de trabajo está bloqueado por Git. Git reportó: {{value0}}. Ejecute git worktree unlock <worktree-path> desde su repositorio, luego intente la eliminación de nuevo.",
               "unstoppedPty": "Orca no pudo confirmar que todos los terminales de este espacio de trabajo hayan salido, por lo que se detuvo antes de eliminar cualquier archivo. Utilice Forzar eliminación para eliminarlo de todos modos.",
               "unstoppedPtyLive": "Este espacio de trabajo todavía tiene terminales en ejecución, por lo que Orca se detuvo antes de eliminar cualquier archivo. Forzar eliminación los matará y descartará cualquier trabajo no comprometido que tengan.",
+              "runningAgentSession": "Orca no pudo confirmar que todas las sesiones de agente de este espacio de trabajo se hayan cerrado. Usa Forzar eliminación para eliminarlo de todos modos.",
+              "runningAgentSessionLive": "Este espacio de trabajo todavía tiene sesiones de agente en ejecución que Orca no pudo cerrar. Forzar eliminación descartará cualquier trabajo que mantengan.",
               "submodules": "Este espacio de trabajo contiene submódulos, por lo que Git solo lo elimina con Forzar eliminación. Esta opción también elimina de forma permanente todo lo que nunca se haya subido en esos submódulos: commits, ramas locales y stashes."
             },
             "failure": {
@@ -26707,6 +26709,7 @@
       "keepChildren": "Conservar secundarios",
       "forceReason": {
         "runningAgentSession": "No se pudo eliminar porque aún hay una sesión de agente en ejecución.",
+        "runningAgentSessionUnconfirmed": "No se pudo confirmar que todas las sesiones de agente se hayan cerrado.",
         "unstoppedPty": "No se pudo eliminar porque aún hay un proceso de terminal en ejecución.",
         "submodules": "Contiene submódulos. La eliminación forzada borra permanentemente sus commits sin enviar, ramas locales y stashes.",
         "orphanDirectory": "La carpeta del espacio de trabajo permanece en disco sin registro de Git.",
