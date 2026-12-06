@@ -41,6 +41,8 @@ export function useTerminalAttentionDeprecationNotice(persistedUIReady: boolean)
         id: TOAST_ID,
         duration: Infinity,
         closeButton: false,
+        // Swiping would close it unread; the flag is already spent, so only Got it may close it.
+        dismissible: false,
         unstyled: true
       }
     )

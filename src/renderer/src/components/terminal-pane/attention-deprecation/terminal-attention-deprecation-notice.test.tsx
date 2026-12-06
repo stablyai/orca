@@ -66,7 +66,8 @@ it('shows the notice once to an opted-in profile and marks it seen when shown', 
   expect(mocks.custom).toHaveBeenCalledTimes(1)
   expect(mocks.custom.mock.calls[0]?.[1]).toMatchObject({
     id: 'terminal-attention-deprecated',
-    duration: Infinity
+    duration: Infinity,
+    dismissible: false
   })
   expect(updateSettings).toHaveBeenCalledWith({ terminalAttentionDeprecationNotice: 'done' })
   expect(useFake.getState().settings?.terminalAttentionDeprecationNotice).toBe('done')
