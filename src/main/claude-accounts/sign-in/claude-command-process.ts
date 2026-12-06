@@ -1,4 +1,5 @@
 import { spawnProcess } from '@orca/process-host'
+import { buildWindowsCmdShimCommandLine } from '@orca/process-host/windows-command-line'
 import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
   buildWindowsHostInteractiveLoginSpawn,
@@ -16,7 +17,6 @@ import {
   windowsOnlyCliMessage
 } from '../../codex-cli/windows-only-agent-cli'
 import { resolveWslExecutablePath } from '../../wsl/execution/wsl-executable-path'
-import { buildWindowsCommandInvocation } from './windows-command-invocation'
 import { terminateClaudeProcess } from './claude-login-process-termination'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 import {
@@ -296,11 +296,13 @@ function resolveClaudeInvocation(
         }
       : process.platform === 'win32'
         ? {
-            ...buildWindowsCommandInvocation(hostClaudeCommand(), args),
+            command: process.env.ComSpec ?? 'cmd.exe',
+            args: [buildWindowsCmdShimCommandLine(hostClaudeCommand(), args)],
             env: withCliRuntimeOnPath(hostClaudeCommand(), {
               ...inheritedEnv,
               ...claudeLoginEnv(configDir.windowsPath, browser, networkProxySettings)
-            })
+            }),
+            windowsVerbatimArguments: true
           }
         : {
             command: hostClaudeCommand(),

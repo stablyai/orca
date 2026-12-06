@@ -25,7 +25,12 @@ import {
 } from '../../db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { remoteForwardKey, type RemoteForwardKey } from './remote-forward-caller'
-import { answeredWorktreeId, inServerTerms, serverNeverAnswered } from './remote-owned-answers'
+import {
+  answeredWorktreeId,
+  inServerTerms,
+  paramsForServer,
+  serverNeverAnswered
+} from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
 import { refuseRemoteItemMail } from './remote-owned-item-mail'
 import { OrchestrationError } from '../../orchestration-error'
@@ -34,6 +39,10 @@ import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request
 import { latestRunLink, repairedListError } from './re-paired-run-list'
 import { explainRemoteServerFailure } from './remote-server-unreachable'
 import { serverOwnsPlacedWorkers, startRemoteOwnedWorker } from './remote-owned-start'
+import {
+  unlinkedOnPairedComputer,
+  withQuestionLink
+} from '../../../rpc/methods/orchestration/worker/start/worker-question-link'
 import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
 
 type Routed = { handled: false } | { handled: true; result: unknown }
@@ -120,7 +129,12 @@ export async function routeRemoteOwnedCall(
     // The answer never runs this Orca's reply, so its question's ending is recorded here.
     recordRemoteAskAnswered(db, subject.questionId)
   }
-  return { handled: true, result }
+  const forQuestion =
+    request.method === 'orchestration.send' ? stringField(values, 'forQuestion') : undefined
+  return {
+    handled: true,
+    result: forQuestion ? withQuestionLink(unlinkedOnPairedComputer(forQuestion), result) : result
+  }
 }
 
 /** `--on <server>`: a start, a list, or a receipt lookup there; send and reply --on to anything else stay peer mail. */
@@ -247,21 +261,6 @@ function remoteSubject(
     }
   }
   return undefined
-}
-
-/** This Orca's caller, Run and server fields mean nothing there: the server names the caller itself. */
-function paramsForServer(access: OrchestrationMethodAccessDeclaration, values: Values): Values {
-  const local = new Set<string>(
-    [
-      access.caller,
-      access.callerPane,
-      access.server,
-      ...Object.entries(access.targets)
-        .filter(([, kind]) => kind === 'run')
-        .map(([field]) => field)
-    ].filter((field): field is string => field !== undefined)
-  )
-  return Object.fromEntries(Object.entries(values).filter(([field]) => !local.has(field)))
 }
 
 async function forwardToLink(

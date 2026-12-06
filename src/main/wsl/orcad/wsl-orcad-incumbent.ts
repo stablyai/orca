@@ -13,7 +13,11 @@ import { orcadBoundPort } from '../../managed-server/lifecycle/orcad-managed-bou
 import { managedOrcadInstallDir } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
 import { wakeStoppedManagedOrcad } from '../../managed-server/lifecycle/orcad-managed-wake'
 import type { OrcadRemoteContext } from '../../managed-server/install/orcad-remote-context'
-import type { OrcadSlotOptions } from '../../managed-server/activation/orcad-recovery-slot'
+import {
+  slotProvenStopped,
+  type OrcadSlotOptions
+} from '../../managed-server/activation/orcad-recovery-slot'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { readRemoteOrcadBuildHash } from '../../managed-server/install/orcad-remote-build-hash'
 import {
   requestOrcadTerminalCensus,
@@ -41,6 +45,8 @@ type IncumbentArgs = {
   slot: OrcadSlotOptions
   /** This desktop's enrolled pairing; null before its first pairing. */
   paired?: PairingOffer | null
+  /** The staged candidate, whose runtime can read owner records if the incumbent's broke (#52171). */
+  candidateVersion?: string
 }
 
 const UNREADABLE: WslOrcadIncumbent = {
@@ -85,6 +91,7 @@ export type WslOrcadIncumbentDependencies = {
     target: WslOrcadHostTarget
   ) => Promise<StartedPortForward>
   census: typeof requestOrcadTerminalCensus
+  provenStopped: typeof slotProvenStopped
 }
 
 const DEFAULT_DEPENDENCIES: WslOrcadIncumbentDependencies = {
@@ -99,7 +106,8 @@ const DEFAULT_DEPENDENCIES: WslOrcadIncumbentDependencies = {
       localPort: 0,
       label: `Orca server in WSL: ${target.label} (update check)`
     }),
-  census: requestOrcadTerminalCensus
+  census: requestOrcadTerminalCensus,
+  provenStopped: slotProvenStopped
 }
 
 /** Wake reboot/idle-stopped incumbent, census its daemon, then close the temporary bridge before returning. */
@@ -130,8 +138,8 @@ export async function readWslOrcadIncumbent(
       const because = wakeBlockedReason(wake, record.active)
       return because ? unreadableBecause(because) : UNREADABLE
     }
-  } catch {
-    return UNREADABLE
+  } catch (error) {
+    return await stoppedIncumbent(args, record.active, error, dependencies)
   }
   const counts = updateTerminalCounts((options) =>
     countIncumbentTerminals(args, readiness, activatedAt, dependencies, options)
@@ -142,6 +150,53 @@ export async function readWslOrcadIncumbent(
     recount: counts.recountCensus,
     releaseAdmission: counts.releaseIncumbentAdmission
   }
+}
+
+/** A failed wake may leave the incumbent proven dead (#52171); then only daemons, which the candidate probes, can hold terminals. */
+async function stoppedIncumbent(
+  args: IncumbentArgs,
+  version: string,
+  error: unknown,
+  dependencies: WslOrcadIncumbentDependencies
+): Promise<WslOrcadIncumbent> {
+  const remoteDir = managedOrcadInstallDir(args.context, version)
+  // A live data-root owner (e.g. orcad_instance_lock_held) means the incumbent survived its PID record.
+  const fallback = args.candidateVersion
+    ? [managedOrcadInstallDir(args.context, args.candidateVersion)]
+    : []
+  const provenStopped = (): Promise<boolean> =>
+    dependencies.provenStopped(args.slot, remoteDir, fallback)
+  try {
+    if (!(await provenStopped())) {
+      return UNREADABLE
+    }
+  } catch {
+    return UNREADABLE
+  }
+  const census: OrcadTerminalCensus = {
+    ...UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+    inProcessSessions: 0,
+    incumbentStopped: true,
+    unansweredBecause: `orcad ${version} is not running and could not be started: ${launchFailureSummary(error)}`
+  }
+  return {
+    census,
+    readiness: null,
+    // The activation recounts under its fence; another client may have started the slot since.
+    recount: async () =>
+      (await provenStopped().catch(() => false)) ? census : UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+    releaseAdmission: async () => {}
+  }
+}
+
+const LAUNCH_FAILURE_SUMMARY_MAX_CHARS = 240
+
+/** The deferral reason reaches the UI; keep the first line, never the appended orcad.log tail. */
+export function launchFailureSummary(error: unknown): string {
+  const first = errorMessage(error).split(/\r?\n/u)[0]?.trim() ?? ''
+  return first.length > LAUNCH_FAILURE_SUMMARY_MAX_CHARS
+    ? `${first.slice(0, LAUNCH_FAILURE_SUMMARY_MAX_CHARS - 1)}…`
+    : first
 }
 
 async function countIncumbentTerminals(

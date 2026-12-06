@@ -1,0 +1,71 @@
+# Ripgrep must come from the bundled binary, never a PATH/cwd lookup.
+# The TSX document below mirrors the TypeScript one; keep them in sync.
+id: no-bare-ripgrep-spawn
+language: typescript
+severity: error
+message: A bare 'rg' is resolved from the spawn cwd before PATH on Windows, and the user may have no rg at all. Use spawnBundledRipgrep, or bundledRipgrepCommand() for the bundled binary path.
+files:
+  - src/**
+ignores:
+  - '**/*.test.*'
+  - '**/__tests__/**'
+utils:
+  bare-rg:
+    any:
+      - kind: string
+      - kind: template_string
+    regex: '^.(?i:rg(\.exe)?).$'
+rule:
+  matches: bare-rg
+  any:
+    # spawn('rg', args), execFile(`rg`, args)
+    - nthChild: 1
+      inside:
+        kind: arguments
+        inside:
+          kind: call_expression
+          has:
+            field: function
+            regex: '(^|\.)(spawn|spawnSync|execFile\w*|execa\w*)$'
+    # runProcess({ program: 'rg' }), quoted keys, and specs built ahead of the call
+    - inside:
+        kind: pair
+        field: value
+        has:
+          field: key
+          regex: '^[''"]?(program|command)[''"]?$'
+---
+id: no-bare-ripgrep-spawn-tsx
+language: tsx
+severity: error
+message: A bare 'rg' is resolved from the spawn cwd before PATH on Windows, and the user may have no rg at all. Use spawnBundledRipgrep, or bundledRipgrepCommand() for the bundled binary path.
+files:
+  - src/**
+ignores:
+  - '**/*.test.*'
+  - '**/__tests__/**'
+utils:
+  bare-rg:
+    any:
+      - kind: string
+      - kind: template_string
+    regex: '^.(?i:rg(\.exe)?).$'
+rule:
+  matches: bare-rg
+  any:
+    # spawn('rg', args), execFile(`rg`, args)
+    - nthChild: 1
+      inside:
+        kind: arguments
+        inside:
+          kind: call_expression
+          has:
+            field: function
+            regex: '(^|\.)(spawn|spawnSync|execFile\w*|execa\w*)$'
+    # runProcess({ program: 'rg' }), quoted keys, and specs built ahead of the call
+    - inside:
+        kind: pair
+        field: value
+        has:
+          field: key
+          regex: '^[''"]?(program|command)[''"]?$'

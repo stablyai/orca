@@ -62,7 +62,8 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
   args.push(...ripgrepPatternModeArgs(query, opts.useRegex))
   if (opts.includePattern) {
     for (const pat of splitSearchGlobPatterns(opts.includePattern, 'rg')) {
-      args.push('--glob', pat)
+      // Why: rg reads --glob as a gitignore line, where a leading # makes a comment and drops the filter.
+      args.push('--glob', pat.startsWith('#') ? `\\${pat}` : pat)
     }
   }
   if (opts.excludePattern) {

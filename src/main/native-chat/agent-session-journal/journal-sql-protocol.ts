@@ -20,6 +20,8 @@ export type JournalSqlRequest = {
     | { type: 'stored-output-writes'; enabled: boolean }
     /** Appended streamed-text writes, applied on receipt so no later write runs before it; no reply. */
     | { type: 'text-tail-writes'; enabled: boolean }
+    /** Admit deferred index builds once the host reaches its serving milestone; no reply. */
+    | { type: 'start-deferred-indexes' }
 }
 
 /** Where one request's time went inside the writer; `op` is a closed operation-kind word. */

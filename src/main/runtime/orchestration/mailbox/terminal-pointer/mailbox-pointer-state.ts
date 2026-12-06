@@ -1,7 +1,7 @@
 export type OrchestrationMailboxDeliveryFlight = {
   enterTimer: ReturnType<typeof setTimeout> | null
   stagedMessageIds: string[]
-  submitEnter: (() => void) | null
+  submitEnter: ((options?: { deferred?: boolean }) => void) | null
   deferredUntilIdle: boolean
   idleObservedWhileDeferred: boolean
   /** The incarnation that staged this flight, so retirement can name the rows it owns. */
@@ -122,14 +122,14 @@ export class OrchestrationMailboxPointerState {
     return this.coldParkedPtys.has(ptyId) && this.deferFlightUntilIdle(ptyId)
   }
 
-  takeResumableDeferredEnter(ptyId: string, lastAgentStatus: string | null): (() => void) | null {
+  takeResumableDeferredEnter(ptyId: string, lastAgentStatus: string | null) {
     // As in observeAgentWorking: a cold-parked terminal's deferred Enter waits for rest.
     return this.coldParkedPtys.has(ptyId) && lastAgentStatus !== 'idle'
       ? null
       : this.takeDeferredEnter(ptyId)
   }
 
-  takeDeferredEnter(ptyId: string): (() => void) | null {
+  takeDeferredEnter(ptyId: string) {
     const flight = this.flightsByPtyId.get(ptyId)
     if (!flight?.deferredUntilIdle) {
       return null

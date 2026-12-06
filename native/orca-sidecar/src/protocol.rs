@@ -307,8 +307,13 @@ impl OutboundQueues {
                         subscription_id: Some(*id),
                     });
                 }
-                if self.overflow_queued.remove(id) {
-                    self.pending_overflows.retain(|queued_id| queued_id != id);
+                // Promoted Overflow stays in overflow_queued until pop_next/purge drains it.
+                if let Some(pos) = self
+                    .pending_overflows
+                    .iter()
+                    .position(|queued_id| queued_id == id)
+                {
+                    self.pending_overflows.remove(pos);
                     if let Ok(ov_line) =
                         serialize_ndjson_line(&WatcherToHostMessage::Overflow { id: *id })
                     {
@@ -317,6 +322,8 @@ impl OutboundQueues {
                             overflow_id: Some(*id),
                             subscription_id: Some(*id),
                         });
+                    } else {
+                        self.overflow_queued.remove(id);
                     }
                 }
                 self.control.push_back(ControlLine {
@@ -521,17 +528,26 @@ mod tests {
     use super::*;
     use serde_json::Value;
 
-    fn drain_health_states(queues: &mut OutboundQueues) -> Vec<String> {
-        let mut states = Vec::new();
+    /// Drains all frames as `op` labels, with delivery-health frames labeled `delivery-health:<state>`.
+    fn drain_frame_labels(queues: &mut OutboundQueues) -> Vec<String> {
+        let mut labels = Vec::new();
         while let Some(line) = queues.pop_next() {
             let parsed: Value = serde_json::from_str(&line).expect("valid json");
-            if parsed.get("op").and_then(Value::as_str) == Some("delivery-health") {
-                if let Some(state) = parsed.get("state").and_then(Value::as_str) {
-                    states.push(state.to_string());
-                }
-            }
+            let op = parsed.get("op").and_then(Value::as_str).unwrap_or_default();
+            labels.push(match parsed.get("state").and_then(Value::as_str) {
+                Some(state) if op == "delivery-health" => format!("{op}:{state}"),
+                _ => op.to_string(),
+            });
         }
-        states
+        labels
+    }
+
+    fn drain_health_states(queues: &mut OutboundQueues) -> Vec<String> {
+        drain_frame_labels(queues)
+            .iter()
+            .filter_map(|label| label.strip_prefix("delivery-health:"))
+            .map(str::to_string)
+            .collect()
     }
 
     fn saturate_queue(queues: &mut OutboundQueues, primary_id: u64, overflow_id: u64) {
@@ -597,6 +613,38 @@ mod tests {
     }
 
     #[test]
+    fn watch_error_keeps_promoted_overflow_tracked_and_preserves_stalled_health() {
+        let mut queues = OutboundQueues::new();
+        saturate_queue(&mut queues, 1, 1);
+
+        queues.enqueue(&WatcherToHostMessage::WatchError {
+            id: 1,
+            message: "watcher failed".into(),
+        });
+
+        // A late Overflow or Events before the promoted Overflow drains must be suppressed.
+        queues.enqueue(&WatcherToHostMessage::Overflow { id: 1 });
+        queues.enqueue(&WatcherToHostMessage::Events {
+            id: 1,
+            events: vec![WatcherEvent {
+                kind: "update",
+                path: "/tmp/late".into(),
+                is_directory: None,
+            }],
+        });
+
+        assert_eq!(
+            drain_frame_labels(&mut queues),
+            vec![
+                "delivery-health:stalled",
+                "overflow",
+                "delivery-health:unknown",
+                "watch-error"
+            ]
+        );
+    }
+
+    #[test]
     fn fuzz_outbound_queues_state_machine_invariants() {
         let mut queues = OutboundQueues::new();
         let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
@@ -612,7 +660,7 @@ mod tests {
 
         for step in 0..5_000 {
             let id = (next() % 6) + 1;
-            match next() % 10 {
+            match next() % 11 {
                 0..=4 => {
                     queues.enqueue(&WatcherToHostMessage::Events {
                         id,
@@ -644,6 +692,12 @@ mod tests {
                         _ => DeliveryHealthState::Unknown,
                     };
                     queues.set_canary_health(state);
+                }
+                9 => {
+                    queues.enqueue(&WatcherToHostMessage::WatchError {
+                        id,
+                        message: format!("err-{step}"),
+                    });
                 }
                 _ => {
                     if let Some(line) = queues.pop_next() {

@@ -103,3 +103,22 @@ it('reads one comment page for a later page of the doc, and says the count is a 
     more: true
   })
 })
+
+it('does not cut a comment inside an emoji', async () => {
+  const emoji: GoogleApi = {
+    ...drive,
+    get: async (_service, _href, read) => {
+      const answer = read({
+        comments: [
+          { content: `${'a'.repeat(499)}😀 and more after it`, author: { displayName: 'Reviewer' } }
+        ]
+      })
+      if (answer === null) {
+        throw new Error('Unreadable comment page')
+      }
+      return answer
+    }
+  }
+  const { comments } = await openComments(emoji, 'document-1234567890')
+  expect(comments[0]?.text).toBe(`${'a'.repeat(499)}…`)
+})

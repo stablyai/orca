@@ -74,7 +74,7 @@ function approvalAnswerHandler(decision: 'allow' | 'deny'): CommandHandler {
         approvalId: value.approvalId,
         [decision === 'allow' ? 'allowed' : 'denied']: value.option,
         reason: value.reasonMessageId
-          ? `sent to the worker as message ${value.reasonMessageId}`
+          ? `${decision === 'allow' ? 'queued for' : 'sent to'} the worker as message ${value.reasonMessageId}`
           : decision === 'allow'
             ? 'not sent to the worker'
             : undefined
