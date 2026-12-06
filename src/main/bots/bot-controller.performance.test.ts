@@ -48,6 +48,7 @@ describe('unchanged bot edits', () => {
         replaceBytes: io,
         writeText: io,
         replaceText: io,
+        replaceTextIfUnchanged: io,
         reserveDirectory: io,
         makeDirectory: io,
         removeTree: io

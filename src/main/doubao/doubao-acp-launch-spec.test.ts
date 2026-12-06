@@ -82,7 +82,7 @@ describe('Doubao ACP launch spec', () => {
     expect(deliverDoubaoInstructions.eachStart).toBe(true)
   })
 
-  it('leaves a folder no bot owns alone, which Doubao rereads every turn', async () => {
+  it('refuses a folder no bot owns, which Doubao would reread every turn', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'orca-doubao-open-'))
     const launch = await deliverDoubaoInstructions.launch({
       text: 'Always answer in one line.',
@@ -94,19 +94,35 @@ describe('Doubao ACP launch spec', () => {
       version: null
     })
 
-    await withAcpSessionOpen(launch ?? {}, cwd, async () => undefined)
-
+    expect(launch).toBeNull()
     expect(existsSync(join(cwd, 'AGENTS.md'))).toBe(false)
   })
 
-  it("leaves another agent's home alone", async () => {
+  it("writes into a tool-free run's own folder, which nothing else reads", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'orca-doubao-run-'))
+    const launch = await deliverDoubaoInstructions.launch({
+      text: 'Always answer in one line.',
+      file: async () => join(cwd, 'instructions.md'),
+      folder: async () => cwd,
+      emptyFolder: async () => cwd,
+      env: {},
+      cwd,
+      ownRunFolder: true,
+      version: null
+    })
+
+    expect(launch).not.toBeNull()
+    expect(readFileSync(join(cwd, 'AGENTS.md'), 'utf8')).toContain('Always answer in one line.')
+  })
+
+  it("refuses another agent's home", async () => {
     const home = mkdtempSync(join(tmpdir(), 'orca-doubao-other-'))
     writeFileSync(
       join(home, 'bot.json'),
       JSON.stringify({ id: 'bot-2', name: 'Reviewer', agent: 'claude', members: [] })
     )
 
-    await deliverDoubaoInstructions.launch({
+    const launch = await deliverDoubaoInstructions.launch({
       text: 'Always answer in one line.',
       file: async () => join(home, 'instructions.md'),
       folder: async () => home,
@@ -116,6 +132,7 @@ describe('Doubao ACP launch spec', () => {
       version: null
     })
 
+    expect(launch).toBeNull()
     expect(existsSync(join(home, 'AGENTS.md'))).toBe(false)
   })
 
