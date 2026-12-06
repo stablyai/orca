@@ -14182,6 +14182,9 @@
           "fffab5890b": "Bilder mit den Grafikprotokollen SIXEL, iTerm2 (IIP) und Kitty direkt im Terminal anzeigen.",
           "08db7947d8": "Eingebettete Bilder"
         },
+        "CopilotAccountsSection": {
+          "statusLoadFailed": "Der Anmeldestatus der Copilot CLI konnte nicht gelesen werden"
+        },
         "CursorAccountsSection": {
           "source": {
             "keychain": "macOS-Schlüsselbund (cursor-agent)",
