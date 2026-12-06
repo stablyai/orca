@@ -238,11 +238,23 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     print(result, json, (value) => formatBotItemList(value, Date.now()))
   },
   'bot item show': async ({ flags, client, json }) => {
+    const id = itemId(flags)
+    const selector = getOptionalStringFlag(flags, 'bot')
+    const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots<BotItemShowView>(client, 'bots.items.show', {
       ...callerChat(),
-      item: itemId(flags),
+      ...(botId ? { botId } : {}),
+      item: id,
       ...optional('after', getOptionalStringFlag(flags, 'after'))
     })
+    // Older hosts may omit the owner; only refuse when the host says a different bot owns it.
+    const owner = result.result.item.owner
+    if (botId && owner && owner.botId !== botId) {
+      throw new RuntimeClientError(
+        'not_found',
+        `Item ${id} belongs to ${owner.name ?? 'another bot'}, not ${selector}. Check \`orca bot item list --bot ${selector}\`.`
+      )
+    }
     print(result, json, formatBotItemShow)
   }
 }
