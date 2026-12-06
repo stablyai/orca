@@ -2,7 +2,10 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeHeadIdentity } from '../../../shared/worktree/types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
-import { onWorktreeScanGenerationBump } from '../../git/worktrees/catalog/worktree-scan-cache'
+import {
+  clearNonRepoWorktreeScanMemo,
+  onWorktreeScanGenerationBump
+} from '../../git/worktrees/catalog/worktree-scan-cache'
 import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
 import {
   onWorktreeCatalogHeadsPatched,
@@ -294,6 +297,7 @@ export function invalidateWorktreeCatalogForRepo(repoId: string): void {
   for (const entry of entries.values()) {
     if (entry.repoId === repoId) {
       entry.revision += 1
+      clearNonRepoWorktreeScanMemo(entry.repoPath)
     }
   }
 }

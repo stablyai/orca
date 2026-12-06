@@ -1,3 +1,5 @@
+import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import { readTranslatedWorktreeGraph } from './worktree-list-reader'
 import {
   abortSignalReason,
@@ -9,13 +11,66 @@ import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { annotateSparseCheckoutStatus, isTrueEmptyWorktreeListing } from './worktree-listing'
 import { canonicalWorktreePath } from './worktree-path-comparison'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
-import { WORKTREE_LIST_TIMEOUT_MS } from '../worktree-operation-options'
+import { WORKTREE_LIST_TIMEOUT_MS, isNotGitRepositoryError } from '../worktree-operation-options'
 import { resolveGitAdmissionTier } from '../../command-runner/admission/git-operation-executor'
 import { withRepositoryGitCause } from '../../repository-git-cause'
 
 // Coalesce raw `git worktree list --porcelain` across all scan kinds and per-caller AbortSignals.
 const inFlightRawWorktreeGraphs = new Map<string, Promise<GitWorktreeInfo[]>>()
 const worktreeScanGenerations = new Map<string, number>()
+
+// Why: a registered plain folder is re-probed by every catalog poll, and each probe spawns a Git
+// process that is guaranteed to fail (#58441). Only Git's definitive "not a git repository" answer is
+// remembered; timeouts, spawn errors and other failures are never cached.
+export const NON_REPO_WORKTREE_SCAN_TTL_MS = 10 * 60 * 1000
+type NonRepoEntry = { error: unknown; expiresAt: number; repoPath: string }
+const nonRepoWorktreeScans = new Map<string, NonRepoEntry>()
+
+function nonRepoKey(
+  canonicalRepo: string,
+  repoPath: string,
+  options: GitWorktreeExecOptions
+): string {
+  return `${canonicalRepo}\0${repoPath}\0${options.wslDistro ?? ''}`
+}
+
+/** Forget remembered non-repo answers for a path (repo registered, folder converted, scan bumped). */
+export function clearNonRepoWorktreeScanMemo(repoPath: string): void {
+  const canonicalRepo = canonicalWorktreePath(repoPath)
+  const keyPrefix = `${canonicalRepo}\0`
+  for (const key of nonRepoWorktreeScans.keys()) {
+    if (key.startsWith(keyPrefix)) {
+      nonRepoWorktreeScans.delete(key)
+    }
+  }
+}
+
+/** The remembered error while it is fresh and no `.git` entry has appeared since; otherwise null. */
+async function readFreshNonRepoError(key: string): Promise<{ error: unknown } | null> {
+  const entry = nonRepoWorktreeScans.get(key)
+  if (!entry) {
+    return null
+  }
+  if (entry.expiresAt <= Date.now()) {
+    nonRepoWorktreeScans.delete(key)
+    return null
+  }
+  try {
+    // A later `git init` (outside Orca) creates `.git` here; re-probe instead of waiting out the TTL.
+    await stat(join(entry.repoPath, '.git'))
+  } catch (err) {
+    if (
+      (err as NodeJS.ErrnoException)?.code === 'ENOENT' &&
+      nonRepoWorktreeScans.get(key) === entry
+    ) {
+      return { error: entry.error }
+    }
+  }
+  if (nonRepoWorktreeScans.get(key) === entry) {
+    nonRepoWorktreeScans.delete(key)
+  }
+  return null
+}
 
 function hasInFlightWorktreeScanForRepo(canonicalRepoPath: string): boolean {
   const keyPrefix = `${canonicalRepoPath}\0`
@@ -44,6 +99,7 @@ function advanceInFlightWorktreeScanGeneration(repoPath: string): void {
 }
 
 export function bumpWorktreeScanGeneration(repoPath: string): void {
+  clearNonRepoWorktreeScanMemo(repoPath)
   for (const listener of scanGenerationBumpListeners) {
     listener(repoPath)
   }
@@ -68,6 +124,7 @@ function pruneWorktreeScanGeneration(canonicalRepo: string): void {
 export function _resetWorktreeScanCacheForTests(): void {
   inFlightRawWorktreeGraphs.clear()
   worktreeScanGenerations.clear()
+  nonRepoWorktreeScans.clear()
 }
 
 /**
@@ -76,14 +133,33 @@ export function _resetWorktreeScanCacheForTests(): void {
  * Callers with different timeout budgets or admission tiers stay in separate flights so a shorter
  * timeout never fails a longer-budget caller and interactive calls never wait behind background ones.
  */
-function readSharedRawWorktreeGraph(
+async function readSharedRawWorktreeGraph(
   repoPath: string,
   options: GitWorktreeExecOptions
 ): Promise<GitWorktreeInfo[]> {
   if (options.signal?.aborted) {
-    return Promise.reject(abortSignalReason(options.signal))
+    throw abortSignalReason(options.signal)
   }
   const canonicalRepo = canonicalWorktreePath(repoPath)
+  const negativeKey = nonRepoKey(canonicalRepo, repoPath, options)
+  if (nonRepoWorktreeScans.has(negativeKey)) {
+    const cached = await readFreshNonRepoError(negativeKey)
+    if (options.signal?.aborted) {
+      throw abortSignalReason(options.signal)
+    }
+    if (cached) {
+      throw cached.error
+    }
+  }
+  return readSharedRawWorktreeGraphUncached(repoPath, options, canonicalRepo, negativeKey)
+}
+
+function readSharedRawWorktreeGraphUncached(
+  repoPath: string,
+  options: GitWorktreeExecOptions,
+  canonicalRepo: string,
+  negativeKey: string
+): Promise<GitWorktreeInfo[]> {
   const generation = worktreeScanGenerations.get(canonicalRepo) ?? 0
   const admissionTier = resolveGitAdmissionTier(options.admissionTier)
   const effectiveTimeout = options.timeout ?? WORKTREE_LIST_TIMEOUT_MS
@@ -105,12 +181,27 @@ function readSharedRawWorktreeGraph(
       sharedOptions,
       { family: 'catalog', reason: 'worktree-scan', cache: 'miss' },
       () => readTranslatedWorktreeGraph(repoPath, sharedOptions)
-    ).finally(() => {
-      if (inFlightRawWorktreeGraphs.get(key) === created) {
-        inFlightRawWorktreeGraphs.delete(key)
-      }
-      pruneWorktreeScanGeneration(canonicalRepo)
-    })
+    )
+      .catch((error: unknown) => {
+        // A mutation that bumped the generation mid-scan may have changed the answer; skip memoizing.
+        if (
+          isNotGitRepositoryError(error) &&
+          (worktreeScanGenerations.get(canonicalRepo) ?? 0) === generation
+        ) {
+          nonRepoWorktreeScans.set(negativeKey, {
+            error,
+            repoPath,
+            expiresAt: Date.now() + NON_REPO_WORKTREE_SCAN_TTL_MS
+          })
+        }
+        throw error
+      })
+      .finally(() => {
+        if (inFlightRawWorktreeGraphs.get(key) === created) {
+          inFlightRawWorktreeGraphs.delete(key)
+        }
+        pruneWorktreeScanGeneration(canonicalRepo)
+      })
     inFlightRawWorktreeGraphs.set(key, created)
     scan = created
   }
