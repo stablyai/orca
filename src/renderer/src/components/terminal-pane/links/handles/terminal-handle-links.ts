@@ -197,7 +197,8 @@ export function createTerminalHandleLinkProvider(
             range,
             text: parsed.text,
             activate: (event) => {
-              if (!isTerminalOwnedLinkGesture(event)) {
+              // A release an earlier handler (the file click fallback) took is not a second open.
+              if (event?.defaultPrevented || !isTerminalOwnedLinkGesture(event)) {
                 return
               }
               let handled = false

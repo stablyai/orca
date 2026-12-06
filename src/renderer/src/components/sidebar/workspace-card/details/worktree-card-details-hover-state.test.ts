@@ -33,10 +33,37 @@ describe('hover trigger focus fallback', () => {
     expect(focusFallback(invoker)).toBe(invoker.querySelector('button'))
   })
 
-  it('focuses the nearest focusable container when the trigger has no tab stop', () => {
+  it('skips a hidden tab stop inside the trigger', () => {
     const invoker = mount(
-      '<div role="listbox" tabindex="0"><div role="option"><span data-invoker>meta</span></div></div>'
+      '<div data-invoker><span hidden><button>Hidden</button></span><button>Shown</button></div>'
     )
+    expect(focusFallback(invoker)).toBe(invoker.querySelectorAll('button')[1])
+  })
+
+  it('focuses the nearest focusable container when the trigger has no tab stop', () => {
+    const invoker = mount('<div tabindex="0" data-panel><span data-invoker>meta</span></div>')
+    expect(focusFallback(invoker)).toBe(document.querySelector('[data-panel]'))
+  })
+
+  // A pinned workspace also listed in its group renders two options for one worktree.
+  const listbox = (activeRow: string, invokingRow: string) =>
+    mount(
+      `<div role="listbox" tabindex="0" aria-activedescendant="${activeRow}">` +
+        `<div role="option" id="pinned"><span ${invokingRow === 'pinned' ? 'data-invoker' : ''}>meta</span></div>` +
+        `<div role="option" id="grouped"><span ${invokingRow === 'grouped' ? 'data-invoker' : ''}>meta</span></div>` +
+        '</div>'
+    )
+
+  it('returns to the listbox when its active row is the invoking row', () => {
+    const invoker = listbox('grouped', 'grouped')
     expect(focusFallback(invoker)).toBe(document.querySelector('[role="listbox"]'))
+    expect(document.activeElement?.getAttribute('aria-activedescendant')).toBe(
+      invoker.closest('[role="option"]')!.id
+    )
+  })
+
+  it("does not return to the listbox on another row, even the same worktree's other copy", () => {
+    const invoker = listbox('pinned', 'grouped')
+    expect(focusFallback(invoker)).toBe(document.body)
   })
 })

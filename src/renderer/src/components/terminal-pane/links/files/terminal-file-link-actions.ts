@@ -61,6 +61,10 @@ export function handleTerminalFileLink(
   actionContext?: TerminalLinkActionContext | null,
   actionDestination?: string
 ): boolean {
+  // An earlier handler (the file click fallback) already took this release.
+  if (event?.defaultPrevented) {
+    return false
+  }
   if (isTerminalLinkDirectActivation(event)) {
     event?.preventDefault?.()
     // The open wins the gesture, so the mouse reports held back for the TUI are dropped.

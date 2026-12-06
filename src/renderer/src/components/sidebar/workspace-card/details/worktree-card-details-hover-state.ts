@@ -7,19 +7,36 @@ const TABBABLE_SELECTOR =
 
 function isTabbable(element: Element): boolean {
   return (
-    element instanceof HTMLElement && element.matches(TABBABLE_SELECTOR) && element.tabIndex >= 0
+    element instanceof HTMLElement &&
+    element.matches(TABBABLE_SELECTOR) &&
+    element.tabIndex >= 0 &&
+    !element.closest('[hidden], [inert], [aria-hidden="true"]')
   )
 }
 
 // Why: hover triggers are often plain rows that ignore focus(); fall back to the row's own
-// tab stop (an Activity row's activation button), then to the nearest focusable container
-// (the sidebar listbox), so keyboard users keep their place.
+// tab stop (an Activity row's activation button), then to the nearest focusable container.
 function focusTargetFor(invoker: HTMLElement): HTMLElement | null {
-  const target = isTabbable(invoker)
-    ? invoker
-    : (Array.from(invoker.querySelectorAll(TABBABLE_SELECTOR)).find(isTabbable) ??
-      invoker.parentElement?.closest(TABBABLE_SELECTOR))
-  return target instanceof HTMLElement ? target : null
+  if (isTabbable(invoker)) {
+    return invoker
+  }
+  const inner = Array.from(invoker.querySelectorAll(TABBABLE_SELECTOR)).find(isTabbable)
+  if (inner instanceof HTMLElement) {
+    return inner
+  }
+  const row = invoker.closest('[role="option"]')
+  for (let parent = invoker.parentElement; parent; parent = parent.parentElement) {
+    if (!isTabbable(parent)) {
+      continue
+    }
+    // A listbox keeps focus and announces its active row, which only selection moves. Return to
+    // it only when that row is this one; each pinned or grouped copy has its own option id.
+    if (row && parent.getAttribute('role') === 'listbox') {
+      return parent.getAttribute('aria-activedescendant') === row.id ? parent : null
+    }
+    return parent
+  }
+  return null
 }
 
 export function useWorktreeCardDetailsHoverControl() {

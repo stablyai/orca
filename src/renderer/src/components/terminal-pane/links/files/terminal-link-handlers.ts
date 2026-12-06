@@ -254,8 +254,9 @@ export function installFilePathLinkClickFallback(
     )
     if (opened) {
       deps.claimPaneMouseGesture?.(paneId)
+      // Why: marked, not stopped. Xterm drops its document mouse listeners on this release, so a
+      // swallowed release would leave a TUI's drag/release reports armed; later link handlers skip it.
       event.preventDefault()
-      event.stopPropagation()
       terminal.clearSelection()
     }
   }
