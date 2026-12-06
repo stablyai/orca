@@ -142,7 +142,7 @@ export function settleWorkerTerminalRelease(
   resourceId: string,
   owner?: string
 ): WorkerTerminalResourceRow {
-  this.db
+  const { changes } = this.db
     .prepare(
       `UPDATE worker_terminal_resources
        SET release_state = 'released', ownership_state = 'released',
@@ -152,6 +152,9 @@ export function settleWorkerTerminalRelease(
          AND (? IS NULL OR owner_dispatch_id = ?)`
     )
     .run(resourceId, owner ?? null, owner ?? null)
+  if (changes > 0) {
+    this.autoReleaseSuspendedAtMs.delete(resourceId)
+  }
   return this.getWorkerTerminalResource(resourceId) as WorkerTerminalResourceRow
 }
 

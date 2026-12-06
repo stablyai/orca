@@ -203,9 +203,9 @@ export function claimDueWorkerTerminalAutoReleases(
         )
         .run(resource.id, toSqliteUtcTimestamp(nowMs)).changes
     )
-    if (changes > 0) {
-      this.autoReleaseSuspendedAtMs.delete(resource.id)
-    }
+    // Keep the deferral anchor through claim and release recovery: the
+    // working-yield checks at close time still need it (see #58454 review).
+    // It is cleared on a fresh arm and when the release completes.
     claimed += changes
   }
   return claimed

@@ -83,4 +83,33 @@ describe('worker terminal auto-release deferral bound', () => {
       db.close()
     }
   })
+
+  it('keeps the deferral anchor from claim through the working yield at close', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const resource = seedSettledWorker(db, 'ctx-claim-yield')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the yield reads only isWorkerAgentInTurn and getOrchestrationDb.
+      const runtime = {
+        isWorkerAgentInTurn: () => true,
+        getOrchestrationDb: () => db
+      } as unknown as WorkerTerminalReleaseRuntime
+      db.armWorkerTerminalAutoReleaseStatement('ctx-claim-yield', T0)
+      db.suspendWorkerTerminalAutoRelease(PANE, T0 + MIN)
+      db.restartWorkerTerminalAutoRelease(PANE, T0 + 2 * MIN)
+
+      // Past the bound the claim goes through despite the working agent...
+      expect(db.claimDueWorkerTerminalAutoReleases(T0 + 7 * MIN, () => true)).toBe(1)
+      db.db
+        .prepare("UPDATE worker_terminal_resources SET release_state = 'releasing' WHERE id = ?")
+        .run(resource.id)
+
+      // ...and the close-time yield must still see the expired anchor instead
+      // of deferring the release back to suspended.
+      const current = db.getWorkerTerminalResource(resource.id)!
+      const proceeded = yieldAutoReleaseToWorkingAgent(runtime, current, T0 + 7 * MIN)
+      expect(proceeded.release_state).toBe('releasing')
+    } finally {
+      db.close()
+    }
+  })
 })
