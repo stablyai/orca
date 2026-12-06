@@ -19,6 +19,7 @@ import {
 } from './terminal-option-shortcut-policy'
 import type { OptionKeyLocationState } from '../../../../lib/keyboard-layout/option-key-location-state'
 import type { TerminalOptionKittyRelease } from './terminal-option-kitty-release'
+import type { PaneResizeDirection } from '../../../../lib/pane-manager/pane-layout/pane-split-nudge'
 
 export type TerminalShortcutEvent = {
   key: string
@@ -54,6 +55,7 @@ export type TerminalShortcutAction =
   | { type: 'clearActivePane' }
   | { type: 'focusPane'; direction: 'next' | 'previous' }
   | { type: 'equalizePaneSizes' }
+  | { type: 'resizeActivePane'; direction: PaneResizeDirection }
   | { type: 'toggleExpandActivePane' }
   | { type: 'setTitle' }
   | { type: 'clearPaneTitle' }
@@ -69,6 +71,16 @@ export type TerminalShortcutAction =
     }
   | { type: 'trackNativeOptionDeadKey' }
   | { type: 'switchInputSource' }
+
+const TERMINAL_RESIZE_PANE_ACTIONS: readonly (readonly [
+  KeybindingActionId,
+  PaneResizeDirection
+])[] = [
+  ['terminal.resizePaneLeft', 'left'],
+  ['terminal.resizePaneRight', 'right'],
+  ['terminal.resizePaneUp', 'up'],
+  ['terminal.resizePaneDown', 'down']
+]
 
 /** Resolve platform-aware Orca shortcuts and byte fallbacks before xterm encoding. */
 export function resolveTerminalShortcutAction(
@@ -118,6 +130,13 @@ export function resolveTerminalShortcutAction(
 
   if (matches('terminal.copySessionId')) {
     return { type: 'copySessionId' }
+  }
+
+  // Why: held keys keep nudging the divider, so resize matches on repeat too.
+  for (const [action, direction] of TERMINAL_RESIZE_PANE_ACTIONS) {
+    if (matches(action)) {
+      return { type: 'resizeActivePane', direction }
+    }
   }
 
   if (!event.repeat) {

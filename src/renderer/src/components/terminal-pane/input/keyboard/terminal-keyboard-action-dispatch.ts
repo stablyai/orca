@@ -108,6 +108,20 @@ export function dispatchTerminalShortcutAction(
     }
     return
   }
+  // Why: before the repeat gate so a held chord keeps resizing.
+  if (action.type === 'resizeActivePane') {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    // Claim the release too, so a kitty REPORT_EVENT_TYPES agent never gets half of a user-chosen chord.
+    if (!event.repeat) {
+      armNativeOnlyShortcut(event)
+    }
+    // An expanded pane hides its siblings, so there is no visible divider to move.
+    if (expandedPaneIdRef.current === null) {
+      manager.resizeActivePane(action.direction)
+    }
+    return
+  }
   if (event.repeat) {
     return
   }
