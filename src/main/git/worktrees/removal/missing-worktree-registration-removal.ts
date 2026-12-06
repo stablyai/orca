@@ -212,3 +212,27 @@ export async function removeMissingWorktreeRegistration(
   }
   await verifyRegistrationRemovedFromGit(repoPath, worktreePath, options)
 }
+
+/** Git refuses to add over a registration whose folder was deleted outside Orca; drop only that one. */
+export async function clearMissingWorktreeRegistrationAtPath(
+  repoPath: string,
+  worktreePath: string,
+  options: GitWorktreeExecOptions
+): Promise<void> {
+  try {
+    const access = getLocalWorktreePathAccess(options, worktreePath)
+    if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
+      return
+    }
+    const { adminDir } = await resolveLinkedWorktreeAdminDir(repoPath, worktreePath, options)
+    if (adminDir) {
+      await removeMissingWorktreeRegistration(repoPath, worktreePath, options)
+    }
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw error
+    }
+    // Locked or submodule-backed registrations stay; `worktree add` then reports Git's own refusal.
+    console.warn(`addWorktree: kept the registration at ${worktreePath}`, error)
+  }
+}

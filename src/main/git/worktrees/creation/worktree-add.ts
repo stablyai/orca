@@ -28,6 +28,7 @@ import {
 import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import { assertNoPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import { createWorktreeCheckoutProgressReader } from './worktree-checkout-progress'
+import { clearMissingWorktreeRegistrationAtPath } from '../removal/missing-worktree-registration-removal'
 
 export type WorktreeAddBaseContext = Pick<AddWorktreeResult, 'localBaseRefUpdateSuggestion'> & {
   effectiveBase: string
@@ -237,6 +238,7 @@ async function performAddWorktree(
 ): Promise<AddWorktreeOutcome> {
   // Wait for background removal ownership to end before reusing its path or branch.
   assertNoPendingWorktreeRemovalConflict(repoPath, { worktreePath, branch })
+  await clearMissingWorktreeRegistrationAtPath(repoPath, worktreePath, options)
   let baseContext: WorktreeAddBaseContext | undefined
   const args = [...windowsLongPathGitArgs(repoPath), 'worktree', 'add']
   let effectiveBase: string | undefined
