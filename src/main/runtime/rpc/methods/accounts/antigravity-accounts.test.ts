@@ -174,9 +174,16 @@ it('reconciles paused Antigravity IDs against live host accounts on remove and l
   await remove.handler({ target: { runtime: 'host' }, accountId: host.b }, { ...context, runtime })
   expect(settings.pausedAccounts).toEqual({ antigravity: [host.a], claude: ['c1'] })
 
-  // An empty list (e.g. inaccessible vault) does not erase paused Antigravity IDs.
+  // Empty read-only replies (e.g. inaccessible vault) do not erase paused Antigravity IDs.
+  const readCurrent = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityReadCurrent'
+  )!
+  if ('stream' in readCurrent) {
+    throw new Error('readCurrent streams')
+  }
   agy.set('host', harness(credential('empty')).service)
   await list.handler({ runtime: 'host' }, { ...context, runtime })
+  await readCurrent.handler({ runtime: 'host' }, { ...context, runtime })
   expect(settings.pausedAccounts).toEqual({ antigravity: [host.a], claude: ['c1'] })
 })
 

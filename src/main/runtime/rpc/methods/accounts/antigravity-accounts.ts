@@ -137,14 +137,14 @@ type AccountService = Awaited<ReturnType<typeof getAntigravityAccountService>>
 const accountsAnswer =
   (
     operation: (service: AccountService) => ReturnType<AccountService['listAccounts']>,
-    syncUsage = false
+    mode: 'read' | 'sync' | 'remove' = 'read'
   ) =>
   async (target: Parameters<typeof getAntigravityAccountService>[0], ctx: RpcContext) => {
     const state = await operation(await getAntigravityAccountService(target))
-    if (target.runtime === 'host' && (syncUsage || state.accounts.length > 0)) {
+    if (target.runtime === 'host' && (mode === 'remove' || state.accounts.length > 0)) {
       prunePausedAccountsOnStore(ctx.runtime.requireStore?.(), 'antigravity', state.accounts)
     }
-    if (syncUsage) {
+    if (mode !== 'read') {
       void loginChange.syncAntigravityUsageAfterAccountMutation(ctx.runtime, target)
     }
     return chatBackend.withAntigravityChatBackend(ctx.runtime, target, state)
@@ -174,13 +174,13 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     name: 'accounts.antigravityReadCurrent',
     ...notShared('accounts-admin'),
     params: AntigravityAccountTargetParams,
-    handler: accountsAnswer((service) => service.readCurrentAccount(), true)
+    handler: accountsAnswer((service) => service.readCurrentAccount(), 'sync')
   }),
   defineMethod({
     name: 'accounts.antigravityAddCurrent',
     ...notShared('accounts-admin'),
     params: AntigravityAccountTargetParams,
-    handler: accountsAnswer((service) => service.addCurrentAccount(), true)
+    handler: accountsAnswer((service) => service.addCurrentAccount(), 'sync')
   }),
   defineMethod({
     name: 'accounts.antigravitySelect',
@@ -205,7 +205,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
           service
             .removeAccount(accountId)
             .then((state) => chatBackend.evictRemovedAgyAccount(target, accountId, state)),
-        true
+        'remove'
       )(target, ctx)
   }),
   antigravityAccountRenameMethod,
