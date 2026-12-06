@@ -59,6 +59,17 @@ export async function jiraStatus(settings: RuntimeJiraSettings): Promise<JiraCon
   return jiraStatusForTarget(rowLessSourceTarget(settings))
 }
 
+function isCurrentTargetPairing(
+  target: RuntimeClientTarget,
+  pin?: IntegrationHostWritePin
+): boolean {
+  return (
+    target.kind !== 'environment' ||
+    pin?.expectedEnvironmentPairingRevision === undefined ||
+    getRuntimeEnvironmentRevision(target.environmentId) === pin.expectedEnvironmentPairingRevision
+  )
+}
+
 export async function jiraConnectForTarget(
   target: RuntimeClientTarget,
   args: JiraConnectArgs,
@@ -71,7 +82,7 @@ export async function jiraConnectForTarget(
           ...pin
         })
       : await window.api.jira.connect(args)
-  if (result.ok) {
+  if (result.ok && isCurrentTargetPairing(target, pin)) {
     invalidateInFlightJiraStatus(target)
   }
   return result
@@ -89,23 +100,14 @@ export async function jiraDisconnectForTarget(
   siteId?: string | null,
   pin?: IntegrationHostWritePin
 ): Promise<void> {
-  if (target.kind === 'environment') {
-    await callRuntimeRpc<{ ok: true }>(target, 'jira.disconnect', siteId ? { siteId } : undefined, {
-      timeoutMs: 15_000,
-      ...pin
-    })
+  const params = siteId ? { siteId } : undefined
+  await (target.kind === 'environment'
+    ? callRuntimeRpc<{ ok: true }>(target, 'jira.disconnect', params, { timeoutMs: 15_000, ...pin })
+    : window.api.jira.disconnect(params))
+  if (isCurrentTargetPairing(target, pin)) {
     invalidateInFlightJiraStatus(target)
-    if (
-      pin?.expectedEnvironmentPairingRevision === undefined ||
-      getRuntimeEnvironmentRevision(target.environmentId) === pin.expectedEnvironmentPairingRevision
-    ) {
-      clearJiraImageCache(target.environmentId)
-    }
-    return
+    clearJiraImageCache(target.kind === 'environment' ? target.environmentId : 'local')
   }
-  await window.api.jira.disconnect(siteId ? { siteId } : undefined)
-  invalidateInFlightJiraStatus(target)
-  clearJiraImageCache('local')
 }
 
 export async function jiraDisconnect(

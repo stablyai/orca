@@ -483,47 +483,68 @@ it('scopes Jira image cache eviction to the disconnected host after the RPC succ
   expect(card.result.current.status.credentialProtection).toBeUndefined()
 })
 
-it('invalidates pre-disconnect shared status reads and skips cache clear when a disconnect reply arrives after re-pair', async () => {
+it('invalidates same-revision pre-disconnect status reads and ignores late replies from a retired pairing', async () => {
   let resolvePreDisconnectStatus: (value: unknown) => void = () => {}
-  let resolveDisconnect: (value: unknown) => void = () => {}
+  let resolveRev8Status: (value: unknown) => void = () => {}
+  let resolveLateDisconnect: (value: unknown) => void = () => {}
   let statusCalls = 0
+  let disconnectCalls = 0
   hostCall.mockImplementation(({ method }: HostCall) => {
     if (method === 'jira.status') {
       statusCalls += 1
-      return statusCalls === 1
-        ? new Promise((resolve) => {
-            resolvePreDisconnectStatus = resolve
-          })
-        : Promise.resolve({ ok: true, result: { connected: false, viewer: null } })
+      if (statusCalls === 1) {
+        return new Promise((resolve) => {
+          resolvePreDisconnectStatus = resolve
+        })
+      }
+      if (statusCalls === 2) {
+        return Promise.resolve({ ok: true, result: { connected: false, viewer: null } })
+      }
+      return new Promise((resolve) => {
+        resolveRev8Status = resolve
+      })
+    }
+    disconnectCalls += 1
+    if (disconnectCalls === 1) {
+      return Promise.resolve({ ok: true, result: { ok: true } })
     }
     return new Promise((resolve) => {
-      resolveDisconnect = resolve
+      resolveLateDisconnect = resolve
     })
   })
 
   const target = { kind: 'environment', environmentId: 'host-a' } as const
+  // Same-revision invalidation: rev-7 disconnect invalidates the in-flight rev-7 status read.
   const oldRead = jiraStatusForTarget(target)
-  const pendingDisconnect = jiraDisconnectForTarget(target, 'site-1', {
+  await jiraDisconnectForTarget(target, 'site-1', { expectedEnvironmentPairingRevision: 7 })
+  const postDisconnectRead = await jiraStatusForTarget(target)
+  expect(postDisconnectRead.connected).toBe(false)
+  expect(statusCalls).toBe(2)
+  expect(clearImageCache).toHaveBeenCalledTimes(1)
+  clearImageCache.mockClear()
+
+  // Late rev-7 disconnect reply after re-pair to rev 8 must neither clear rev-8 cache nor drop rev-8 in-flight status.
+  const pendingLateDisconnect = jiraDisconnectForTarget(target, 'site-1', {
     expectedEnvironmentPairingRevision: 7
   })
   await flush()
-  // Re-pair to rev 8 before the rev-7 disconnect reply arrives.
   replaceRuntimeEnvironmentRevisions([{ id: 'host-a', createdAt: 1, pairingRevision: 8 }], {
     retired: ['host-a'],
     sameHost: []
   })
-  resolveDisconnect({ ok: true, result: { ok: true } })
-  await pendingDisconnect
-  // Late rev-7 disconnect reply must not evict rev-8's image cache.
+  const rev8Read1 = jiraStatusForTarget(target)
+  await flush()
+  expect(statusCalls).toBe(3)
+  resolveLateDisconnect({ ok: true, result: { ok: true } })
+  await pendingLateDisconnect
   expect(clearImageCache).not.toHaveBeenCalled()
-
-  // Post-disconnect status read starts fresh instead of joining the pre-disconnect read.
-  const freshRead = await jiraStatusForTarget(target)
-  expect(freshRead.connected).toBe(false)
-  expect(statusCalls).toBe(2)
+  // A second rev-8 status call still joins rev8Read1 (not invalidated by the retired rev-7 reply).
+  const rev8Read2 = jiraStatusForTarget(target)
+  expect(statusCalls).toBe(3)
 
   resolvePreDisconnectStatus({ ok: true, result: connected })
-  await oldRead
+  resolveRev8Status({ ok: true, result: connected })
+  await Promise.all([oldRead, rev8Read1, rev8Read2])
 })
 
 it('prevents an older post-connect snapshot from resurrecting a concurrently disconnected site and refreshes plaintext protection on multi-site disconnect', async () => {
