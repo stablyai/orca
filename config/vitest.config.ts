@@ -102,6 +102,17 @@ const transforms = {
           const catalog = readFileSync(id.slice(0, -4)).toString('base64')
           return `export default ${JSON.stringify(`data:application/json;base64,${catalog}`)}`
         }
+        // Main reads `?asset` catalogs from disk; emit no absolute path so cached transforms stay relocatable.
+        const asset = /[\\/]i18n[\\/]locales[\\/]([A-Za-z-]+\.json)\?asset$/.exec(id)
+        if (asset) {
+          const file = JSON.stringify(asset[1])
+          return [
+            `import { join } from 'node:path'`,
+            `import { fileURLToPath } from 'node:url'`,
+            `const url = new URL(${JSON.stringify(`./${asset[1]}`)}, import.meta.url)`,
+            `export default url.protocol === 'file:' ? fileURLToPath(url) : join(process.cwd(), 'src/renderer/src/i18n/locales', ${file})`
+          ].join('\n')
+        }
         return null
       }
     }
