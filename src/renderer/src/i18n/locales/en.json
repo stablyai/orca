@@ -15681,7 +15681,9 @@
           "becomesDefaultEditor": "Becomes the default editor for {{value0}}",
           "needApproval": "Need your approval",
           "readyToUpdate": "Ready to update",
-          "movedRepository": "Comes from a different repository"
+          "movedRepository": "Comes from a different repository",
+          "readsRawBytes": "Reads and writes the raw bytes of files it opens, including binary files",
+          "changesContentKind": "Changes how it reads and writes files it opens"
         },
         "PluginAuthor": {
           "publisher": "Publisher",
