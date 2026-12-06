@@ -279,14 +279,32 @@ it('drops an Antigravity reading when the native login switches to another accou
   rateLimits.setAntigravityAccountUsageRecorder(recorderFor(accountService))
 
   try {
+    const publishedStatuses: (string | null)[] = []
+    const unsubscribe = rateLimits.onStateChange((state) => {
+      publishedStatuses.push(state.rateLimits.antigravity?.status ?? null)
+    })
+    const followUp = Promise.withResolvers<ProviderRateLimits>()
     vi.mocked(fetchAntigravityRateLimits)
       .mockImplementationOnce(async () => {
         // Simulate an external `agy` login change happening while `agy -p /usage` is running.
+        publishedStatuses.length = 0
         activeContents = bobCred
         return antigravityOk(95)
       })
-      .mockResolvedValueOnce(antigravityOk(33))
-    const state = await rateLimits.refreshAntigravity()
+      .mockImplementationOnce(() => followUp.promise)
+    const pendingRefresh = rateLimits.refreshAntigravity()
+    await vi.waitFor(() => {
+      expect(vi.mocked(fetchAntigravityRateLimits)).toHaveBeenCalledTimes(2)
+    })
+    // Between dropping the stale reading and the follow-up landing, Antigravity stays fetching rather than null.
+    const midSwitch = await rateLimits.getState()
+    expect(midSwitch.antigravity?.status).toBe('fetching')
+    expect(midSwitch.antigravity?.weekly).toBeNull()
+    expect(publishedStatuses).not.toContain(null)
+    followUp.resolve(antigravityOk(33))
+    const state = await pendingRefresh
+    unsubscribe()
+    expect(publishedStatuses).not.toContain(null)
     // The stale 95% reading is dropped, Alice stays uncached, and the queued follow-up reads Bob's 33%.
     expect(state.antigravity?.weekly?.usedPercent).toBe(33)
     expect(state.antigravity?.usageMetadata?.account).toEqual({

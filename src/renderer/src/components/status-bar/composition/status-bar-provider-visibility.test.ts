@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  getVisibleUsageProvider,
+  isAntigravityUsageConfigured,
+  isUsageEmptyState
+} from './status-bar-provider-visibility'
+
+const SIGNED_OUT_AGY: ProviderRateLimits = {
+  provider: 'antigravity',
+  session: null,
+  weekly: null,
+  updatedAt: 1,
+  error: 'Antigravity usage is not available. Sign in with `agy` to report this account’s quota.',
+  status: 'unavailable',
+  usageMetadata: { source: 'cli', attemptedSources: ['cli'], failureKind: 'missing-credentials' }
+}
+
+const FETCHING_AGY: ProviderRateLimits = {
+  provider: 'antigravity',
+  session: null,
+  weekly: null,
+  updatedAt: 0,
+  error: null,
+  status: 'fetching'
+}
+
+const UNAVAILABLE = (provider: ProviderRateLimits['provider']): ProviderRateLimits => ({
+  provider,
+  session: null,
+  weekly: null,
+  updatedAt: 1,
+  error: null,
+  status: 'unavailable'
+})
+
+describe('Antigravity status-bar visibility', () => {
+  it('detects configured Antigravity across local, disabled, WSL, and remote hosts', () => {
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: false,
+        isWslOwner: false,
+        detectedAgentIds: ['antigravity'],
+        disabledTuiAgents: [],
+        antigravity: SIGNED_OUT_AGY,
+        antigravityAccounts: []
+      })
+    ).toBe(true)
+
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: false,
+        isWslOwner: false,
+        detectedAgentIds: ['antigravity'],
+        disabledTuiAgents: ['antigravity'],
+        antigravity: SIGNED_OUT_AGY,
+        antigravityAccounts: []
+      })
+    ).toBe(false)
+
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: false,
+        isWslOwner: false,
+        detectedAgentIds: ['claude'],
+        disabledTuiAgents: [],
+        antigravity: SIGNED_OUT_AGY,
+        antigravityAccounts: []
+      })
+    ).toBe(false)
+
+    // WSL checks credentials before CLI presence, so missing-credentials alone must not show an uninstalled WSL agy.
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: true,
+        isWslOwner: true,
+        detectedAgentIds: null,
+        disabledTuiAgents: [],
+        antigravity: SIGNED_OUT_AGY,
+        antigravityAccounts: []
+      })
+    ).toBe(false)
+
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: true,
+        isWslOwner: false,
+        detectedAgentIds: null,
+        disabledTuiAgents: [],
+        antigravity: SIGNED_OUT_AGY,
+        antigravityAccounts: []
+      })
+    ).toBe(true)
+  })
+
+  it('keeps Antigravity visible on sign-out, unread, and switch without empty CTA', () => {
+    const settings = { antigravityConfigured: true }
+
+    expect(getVisibleUsageProvider('antigravity', SIGNED_OUT_AGY, settings)).toBe(SIGNED_OUT_AGY)
+    expect(getVisibleUsageProvider('antigravity', FETCHING_AGY, settings)).toBe(FETCHING_AGY)
+    expect(getVisibleUsageProvider('antigravity', null, settings)?.status).toBe('fetching')
+    expect(
+      getVisibleUsageProvider('antigravity', SIGNED_OUT_AGY, { antigravityConfigured: false })
+    ).toBeNull()
+
+    expect(
+      isUsageEmptyState(
+        {
+          claude: UNAVAILABLE('claude'),
+          codex: UNAVAILABLE('codex'),
+          gemini: UNAVAILABLE('gemini'),
+          opencodeGo: UNAVAILABLE('opencode-go'),
+          kimi: UNAVAILABLE('kimi'),
+          minimax: UNAVAILABLE('minimax'),
+          grok: UNAVAILABLE('grok'),
+          antigravity: SIGNED_OUT_AGY,
+          cursor: UNAVAILABLE('cursor'),
+          copilot: UNAVAILABLE('copilot'),
+          zcode: UNAVAILABLE('zcode'),
+          muse: UNAVAILABLE('muse'),
+          deepseek: UNAVAILABLE('deepseek')
+        },
+        settings
+      )
+    ).toBe(false)
+  })
+})

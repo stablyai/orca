@@ -50,3 +50,81 @@ it('keeps naming hidden providers in the overflow chip tooltip', () => {
   )
   expect(chipTitle(container)).toBe('Also: Claude Fable 96% used')
 })
+
+it('renders provider icon before 11px alert with hover title on refresh errors', () => {
+  const opencodeError: ProviderRateLimits = {
+    provider: 'opencode-go',
+    status: 'error',
+    session: null,
+    weekly: null,
+    updatedAt: 1,
+    error: 'HTTP 500'
+  }
+  const { container } = render(<ProviderSegment p={opencodeError} mode="compact" display="used" />)
+  const chip = container.firstElementChild
+  expect(chip?.getAttribute('title')).toBe('OpenCode Go: Refresh failed')
+  const svgs = [...(chip?.querySelectorAll('svg') ?? [])]
+  expect(svgs).toHaveLength(2)
+  // Provider icon precedes the alert icon, and the OpenCode icon uses currentColor without duplicate clip/mask IDs.
+  expect(svgs[0]?.getAttribute('role')).toBeNull()
+  expect(svgs[0]?.querySelector('#oc-clip')).toBeNull()
+  expect(svgs[1]?.getAttribute('role')).toBe('img')
+  expect(svgs[1]?.getAttribute('aria-label')).toBe('OpenCode Go: Refresh failed')
+  expect(svgs[1]?.getAttribute('width')).toBe('11')
+  expect(svgs[1]?.getAttribute('height')).toBe('11')
+})
+
+it('shows -- for Antigravity on switch/sign-out and keeps ··· for other providers', () => {
+  const agySwitching: ProviderRateLimits = {
+    provider: 'antigravity',
+    status: 'fetching',
+    session: null,
+    weekly: null,
+    updatedAt: 0,
+    error: null
+  }
+  const agySignedOut: ProviderRateLimits = {
+    provider: 'antigravity',
+    status: 'unavailable',
+    session: null,
+    weekly: null,
+    updatedAt: 1,
+    error: 'Sign in with agy',
+    usageMetadata: { failureKind: 'missing-credentials' }
+  }
+  const claudeSwitching: ProviderRateLimits = {
+    provider: 'claude',
+    status: 'fetching',
+    session: null,
+    weekly: null,
+    updatedAt: 0,
+    error: null
+  }
+
+  const switching = render(<ProviderSegment p={agySwitching} mode="compact" display="used" />)
+  expect(switching.container.textContent).toBe('--')
+  switching.unmount()
+
+  const signedOut = render(<ProviderSegment p={agySignedOut} mode="compact" display="used" />)
+  expect(signedOut.container.textContent).toBe('--')
+  expect(chipTitle(signedOut.container)).toBe('Antigravity: not signed in')
+  expect(signedOut.container.firstElementChild?.className).not.toContain('text-muted-foreground/50')
+  signedOut.unmount()
+
+  const claude = render(<ProviderSegment p={claudeSwitching} mode="compact" display="used" />)
+  expect(claude.container.textContent).toBe('···')
+})
+
+it('renders a theme-aware SVG icon for Grok instead of an opaque favicon img', () => {
+  const grok: ProviderRateLimits = {
+    provider: 'grok',
+    status: 'ok',
+    session: { usedPercent: 16, windowMinutes: 300, resetsAt: null, resetDescription: null },
+    weekly: null,
+    updatedAt: 1,
+    error: null
+  }
+  const { container } = render(<ProviderSegment p={grok} mode="compact" display="used" />)
+  expect(container.querySelector('img')).toBeNull()
+  expect(container.querySelector('svg')).not.toBeNull()
+})
