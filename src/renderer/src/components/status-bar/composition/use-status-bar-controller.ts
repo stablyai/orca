@@ -141,7 +141,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     isAntigravityStatusBarItemAvailable(
       detectedAgentIds,
       visibleAntigravity,
-      rateLimits.antigravityTarget
+      rateLimits.antigravityTarget,
+      usageSettings.antigravityConfigured
     )
   // MiniMax supports cookie/API-key usage without an installed CLI.
   const showMiniMax = visibleMiniMax !== null && statusBarItems.includes('minimax')

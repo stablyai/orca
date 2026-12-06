@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isAntigravityStatusBarItemAvailable } from './status-bar-agent-gating'
 import {
   getVisibleUsageProvider,
   isAntigravityUsageConfigured,
@@ -91,6 +92,51 @@ describe('Antigravity status-bar visibility', () => {
         antigravityAccounts: []
       })
     ).toBe(true)
+
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: true,
+        isWslOwner: false,
+        detectedAgentIds: null,
+        disabledTuiAgents: [],
+        antigravity: { ...UNAVAILABLE('antigravity'), updatedAt: 0 },
+        antigravityAccounts: [
+          {
+            accountId: 'acct-1',
+            email: 'a@example.com',
+            active: true,
+            rateLimits: SIGNED_OUT_AGY
+          }
+        ]
+      })
+    ).toBe(false)
+  })
+
+  it('keeps Antigravity item available during switch/sign-out when backed by saved accounts outside PATH', () => {
+    expect(
+      isAntigravityStatusBarItemAvailable(
+        ['claude'],
+        FETCHING_AGY,
+        { runtime: 'host', wslDistro: null },
+        true
+      )
+    ).toBe(true)
+    expect(
+      isAntigravityStatusBarItemAvailable(
+        ['claude'],
+        SIGNED_OUT_AGY,
+        { runtime: 'host', wslDistro: null },
+        true
+      )
+    ).toBe(true)
+    expect(
+      isAntigravityStatusBarItemAvailable(
+        ['claude'],
+        SIGNED_OUT_AGY,
+        { runtime: 'host', wslDistro: null },
+        false
+      )
+    ).toBe(false)
   })
 
   it('keeps Antigravity visible on sign-out, unread, and switch without empty CTA', () => {

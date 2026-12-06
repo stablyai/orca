@@ -158,6 +158,15 @@ export function isAntigravityUsageConfigured(options: {
 }): boolean {
   const hasAccounts = (options.antigravityAccounts?.length ?? 0) > 0
   if (options.remoteOwned && !options.isWslOwner) {
+    // Remote hosts publish providerDisabledUsageSnapshot (unavailable, updatedAt 0, no error/metadata) when disabled.
+    const remoteDisabled =
+      options.antigravity?.status === 'unavailable' &&
+      options.antigravity.updatedAt === 0 &&
+      options.antigravity.error === null &&
+      options.antigravity.usageMetadata === undefined
+    if (remoteDisabled) {
+      return false
+    }
     return hasAccounts || options.antigravity?.usageMetadata?.failureKind === 'missing-credentials'
   }
   if (!isTuiAgentEnabled('antigravity', options.disabledTuiAgents)) {

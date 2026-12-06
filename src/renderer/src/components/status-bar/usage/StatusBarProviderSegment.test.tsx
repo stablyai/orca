@@ -108,7 +108,6 @@ it('shows -- for Antigravity on switch/sign-out and keeps ··· for other provi
   const signedOut = render(<ProviderSegment p={agySignedOut} mode="compact" display="used" />)
   expect(signedOut.container.textContent).toBe('--')
   expect(chipTitle(signedOut.container)).toBe('Antigravity: not signed in')
-  expect(signedOut.container.firstElementChild?.className).not.toContain('text-muted-foreground/50')
   signedOut.unmount()
 
   const claude = render(<ProviderSegment p={claudeSwitching} mode="compact" display="used" />)

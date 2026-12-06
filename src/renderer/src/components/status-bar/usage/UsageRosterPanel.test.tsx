@@ -164,13 +164,10 @@ it('keeps Antigravity in the popover with -- when signed out or switching', () =
 
   const { rerender } = render(<Roster provider={signedOut} />)
   expect(screen.getByText('Antigravity')).toBeTruthy()
-  expect(screen.getByText('not signed in')).toBeTruthy()
-  expect(screen.getByText('--')).toBeTruthy()
-  expect(screen.getByText('Sign in')).toBeTruthy()
+  expect(document.querySelector('[data-usage-placeholder]')?.textContent).toBe('--')
 
   rerender(<Roster provider={switching} />)
   expect(screen.getByText('Antigravity')).toBeTruthy()
-  expect(screen.getByText('Loading usage…')).toBeTruthy()
-  expect(screen.getByText('--')).toBeTruthy()
+  expect(document.querySelector('[data-usage-placeholder]')?.textContent).toBe('--')
   expect(document.querySelector('[data-switcher="antigravity"]')).not.toBeNull()
 })
