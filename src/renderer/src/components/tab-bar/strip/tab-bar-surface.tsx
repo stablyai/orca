@@ -24,6 +24,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type { TabBarNewTabMenuContentProps } from '../create-menu/TabBarNewTabMenuContent'
 import { PinnedHomeTabSlot } from './PinnedHomeTabSlot'
+import { BotGroupRoomPicker } from '../../bots/BotGroupRoomPicker'
 import {
   newTabButtonHideClassName,
   type RenderedTabStrip,
@@ -216,6 +217,7 @@ export function renderTabBarSurface(
           </TooltipContent>
         </Tooltip>
       ) : null}
+      {botGroup ? <BotGroupRoomPicker group={botGroup} /> : null}
       <DropdownMenu
         open={newTabMenuOpen}
         onOpenChange={setNewTabMenuOpen}
