@@ -17,12 +17,11 @@ const openUrl = vi.fn<(url: string) => Promise<void>>()
 const initialState = useAppStore.getInitialState()
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
+// An existing forward: main's verified ensure returns it unchanged rather than the app trusting its list.
 function forwardPort(remotePort: number, localPort: number): void {
-  useAppStore.setState({
-    portForwardsByConnection: {
-      [ENV]: [{ id: 'f1', connectionId: ENV, localPort, remoteHost: 'localhost', remotePort }]
-    }
-  })
+  const entry = { id: 'f1', connectionId: ENV, localPort, remoteHost: 'localhost', remotePort }
+  const ensure = vi.fn(() => Promise.resolve({ created: false, entry }))
+  Object.assign(window.api, { runtimeEnvironments: { portForwards: { ensure } } })
 }
 
 // The chooser's System Browser row, as a Remember would consume its admission.
