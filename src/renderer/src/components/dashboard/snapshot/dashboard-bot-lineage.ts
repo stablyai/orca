@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { chatTreeRead } from '@/components/bots/use-bot-chat-tree'
 import { botRefKey } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
@@ -59,9 +59,26 @@ export function watchDashboardBotLineage(
     onChange(next)
   }
   const stop = bots.map((bot) => {
-    const unsubscribe = chatTreeRead.subscribe(bot, refresh)
     const key = botRefKey(bot)
-    if (!chatTreeRead.landed(key) && !chatTreeRead.reading(key)) {
+    let active = true
+    let retried = false
+    const retryIfFailed = (): void => {
+      if (!retried && chatTreeRead.state(key) === 'failed') {
+        retried = true
+        void chatTreeRead.requestSettled(
+          bot,
+          undefined,
+          () => active && chatTreeRead.state(key) === 'failed'
+        )
+      }
+    }
+    const unsubscribe = chatTreeRead.subscribe(bot, () => {
+      retryIfFailed()
+      refresh()
+    })
+    if (chatTreeRead.state(key) === 'failed') {
+      retryIfFailed()
+    } else if (!chatTreeRead.landed(key) && !chatTreeRead.reading(key)) {
       chatTreeRead.request(bot)
     }
     const stopNotices = onBotsChanged(() => chatTreeRead.request(bot), bot.hostId, {
@@ -69,6 +86,7 @@ export function watchDashboardBotLineage(
       kinds: chatTreeRead.kinds
     })
     return () => {
+      active = false
       unsubscribe()
       stopNotices()
     }
@@ -90,5 +108,11 @@ export function useDashboardBotLineage(bots: readonly Bot[]): DashboardBotLineag
     () => watchDashboardBotLineage(bots, (lineage) => setCurrent({ bots, lineage })),
     [bots]
   )
-  return current?.bots === bots ? current.lineage : undefined
+  return useMemo(() => {
+    if (current?.bots === bots) {
+      return current.lineage
+    }
+    // Kept chat trees preserve dispatch ownership before the new catalog's effect reattaches.
+    return bots.length ? readLineage(bots) : undefined
+  }, [bots, current])
 }

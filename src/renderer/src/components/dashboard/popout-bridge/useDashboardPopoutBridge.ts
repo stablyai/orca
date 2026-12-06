@@ -223,9 +223,15 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
       if (next) {
         if (!unsubscribeStore) {
           let stopLineage: (() => void) | undefined
+          let watchedBots: ReturnType<typeof readBots> | undefined
           const refreshBots = (): void => {
+            const bots = readBots()
+            if (bots === watchedBots) {
+              return
+            }
+            watchedBots = bots
             stopLineage?.()
-            stopLineage = watchDashboardBotLineage(readBots(), (lineage) => {
+            stopLineage = watchDashboardBotLineage(bots, (lineage) => {
               botLineage = lineage
               publishThrottled()
             })
