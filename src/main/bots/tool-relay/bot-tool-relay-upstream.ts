@@ -2,9 +2,16 @@
 // a deadline for the server's response headers, and the response streamed back at the agent's pace.
 import { once } from 'node:events'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import {
+  isAbortSignalReason,
+  waitForPromiseWithSignal
+} from '../../../shared/concurrency/abort-signal-reason'
 import { defaultProxySession } from '../../network/electron-default-proxy-session'
 import { getMainHttpClient } from '../../network/http-client'
-import { isProxySessionApplicationReady } from '../../network/proxy-settings'
+import {
+  isProxySessionApplicationReady,
+  proxySessionPolicyGeneration
+} from '../../network/proxy-settings'
 import type { BotToolCredentialAnswer } from '../tool-oauth/bot-tool-credential-source'
 import { fetchOverNodeHttp } from './bot-tool-relay-loopback-fetch'
 import { header, RelayRefusal } from './bot-tool-relay-requests'
@@ -49,23 +56,31 @@ const DROPPED_RESPONSE_HEADERS = new Set([
  * every call. Not isLoopbackHttpUrl, which also takes https and 0.0.0.0.
  */
 export async function fetchRelayUpstream(url: string, init: RequestInit): Promise<Response> {
-  return isPlainHttpLoopback(url) && (await chromiumSendsDirect(url))
+  return isPlainHttpLoopback(url) && (await chromiumSendsDirect(url, init.signal ?? undefined))
     ? fetchOverNodeHttp(url, init)
     : getMainHttpClient().fetch(url, init)
 }
 
 /** Without a Chromium session the main client is Node's fetch, which has no per-host cap. */
-async function chromiumSendsDirect(url: string): Promise<boolean> {
+async function chromiumSendsDirect(url: string, signal: AbortSignal | undefined): Promise<boolean> {
   const proxySession = defaultProxySession()
   // Until the newest proxy policy applies, the main client waits for it (or fails closed).
   if (!proxySession || !isProxySessionApplicationReady(proxySession)) {
     return false
   }
+  const generation = proxySessionPolicyGeneration(proxySession)
+  let route: string
   try {
-    return (await proxySession.resolveProxy(url)) === 'DIRECT'
-  } catch {
+    route = await waitForPromiseWithSignal(proxySession.resolveProxy(url), signal)
+  } catch (error) {
+    // A caller that gave up (the 504 deadline) must not start a second attempt through the client.
+    if (isAbortSignalReason(signal, error)) {
+      throw error
+    }
     return false
   }
+  // A policy that started or finished applying mid-check can answer for the rules it replaced.
+  return route === 'DIRECT' && generation === proxySessionPolicyGeneration(proxySession)
 }
 
 function isPlainHttpLoopback(url: string): boolean {

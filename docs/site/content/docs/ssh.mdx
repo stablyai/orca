@@ -1,8 +1,9 @@
 ---
 title: SSH worktrees
+description: Run coding agents and git worktrees on remote Linux, macOS, or Windows machines over SSH with managed Orca servers, port forwarding, and MFA support.
 ---
 
-import { Callout } from '@/components/docs/prose'
+import { Callout, ImagePlaceholder } from '@/components/docs/prose'
 
 Orca can drive agents on remote machines over SSH — useful for long-running builds, GPU boxes, or any environment where your laptop isn't the right place to run the work.
 
@@ -10,6 +11,11 @@ Orca can drive agents on remote machines over SSH — useful for long-running bu
   SSH is one way to put agents on remote compute. For local, self-hosted servers, and ephemeral VMs,
   see [Ways to run Orca](/docs/ways-to-run).
 </Callout>
+
+<ImagePlaceholder
+  src="/docs/videos/ssh-demo.mp4"
+  caption="SSH remote workspace — agents run on the remote host, the editor and diff stay local"
+/>
 
 ## Add an SSH target
 
@@ -41,7 +47,7 @@ When creating a worktree, choose an SSH target instead of Local. Orca will:
 - Run agents remotely through the SSH connection.
 - Sync file events so the editor, diff, and browser still feel local.
 
-On the first connect, Orca installs itself on the host over your own SSH connection; Settings lists these under **Orca on your SSH hosts**. Your code and files stay where they are. Only Orca's list of projects, tabs and terminals moves to the host.
+On the first connect, Orca installs its managed server on the host over your own SSH connection; Settings lists these under **Orca on your SSH hosts**. Your code and files stay where they are. Only Orca's list of projects, tabs, and terminals moves to the host.
 
 ## Advanced connection options
 
@@ -53,13 +59,31 @@ Open **Settings → SSH**, edit a target, and expand **Advanced Connection** whe
 
 Passphrases are held in memory for the life of the Orca session. Closing Orca clears them. You can opt into a longer TTL under SSH settings.
 
+## Multi-factor sign-in
+
+Hosts that ask for a verification code or another keyboard-interactive prompt (a one-time password, an MFA challenge, or a similar prompt) work over the built-in connection: Orca relays the prompt to you and forwards your answer. If the prompt is part of a scripted setup step, it is deferred to a step you can answer rather than failing the connect.
+
+If the built-in client and host have no compatible SSH algorithm, Orca retries through your system `ssh`, which can use the algorithms configured for that installation.
+
 ## Status
 
-Remote worktrees show a chip with live SSH status — green connected, yellow reconnecting, red disconnected. While an SSH host is still connecting, Orca can list workspaces from **persisted local metadata** so the sidebar is not empty until the live provider comes up; those rows refresh to authoritative remote state once the connection settles. Disconnects don't kill running agents; Orca reconnects and re-attaches, replaying scrolling output and restoring full-screen app panes from their rendered frame instead of returning them blank or fragmented. When a host drops, the affected workspace card can show an inline **Connect** / reconnect control so you can recover without opening a terminal overlay or hunting the status bar. If an SSH relay drops with a "Multiplexer disposed" style failure, Orca recovers automatically instead of leaving the pane stuck until you restart. Agent status (working / idle / blocked) propagates over SSH the same way it does locally, so the sidebar and [Agents feed](/docs/activity) reflect remote agents in real time.
+Remote worktrees show a chip with live SSH status — green connected, yellow reconnecting, red disconnected. While an SSH host is still connecting, Orca can list workspaces from **persisted local metadata** so the sidebar is not empty until the live provider comes up; those rows refresh to authoritative remote state once the connection settles. Disconnects don't kill running agents; Orca reconnects and re-attaches, replaying scrolling output and restoring full-screen app panes from their rendered frame instead of returning them blank or fragmented. Keystrokes you type while a restored SSH terminal reattaches are kept, not dropped. When a host drops, the affected workspace card can show an inline **Connect** / reconnect control so you can recover without opening a terminal overlay or hunting the status bar. If an SSH connection drops with a "Multiplexer disposed" style failure, Orca recovers automatically instead of leaving the pane stuck until you restart. Agent status (working / idle / blocked) propagates over SSH the same way it does locally, so the sidebar and [Agents feed](/docs/activity) reflect remote agents in real time.
 
 ## Sessions across app close
 
-Closing the desktop app no longer kills your remote PTY sessions. Remote terminal sessions are leased through the relay running on the remote host, so they survive Orca closing on your laptop. When you reopen the app and reconnect to the target, leased PTYs are restored to their tabs in the **attached** state, with their scrollback intact. By default there is no countdown at all: **Keep terminals alive until reset** is on for every target, so detached sessions keep running until you end them explicitly — **End Remote Terminals**, **Reset Relay**, removing the target, or closing the tab. Turn that switch off under **Advanced Connection** to set a bounded **Timeout after disconnect** for that target instead; the form starts at 24 hours and accepts 60 seconds to 7 days, after which the relay tears down detached sessions. Losing contact with a host is not evidence that its work stopped, so a remote session you cannot currently reach should not be assumed dead — check the host before starting a second agent on the same worktree.
+Closing the desktop app no longer kills your remote PTY sessions. They live on the host's managed Orca server, so they survive Orca closing on your laptop. When you reopen the app and reconnect to the target, the sessions are restored to their tabs in the **attached** state, with their scrollback intact. A structured chat on a managed server keeps its provider loaded while a reply is running or a question is waiting, so an approval is still there after the desktop disconnects. Losing contact with a host is not evidence that its work stopped, so check the host before starting a second agent on the same worktree.
+
+## Reconnect and restart
+
+Open files, live agent tabs, and paused Claude or Codex resume offers survive an SSH reconnect and an app restart, so the workspace comes back the way you left it. Keys you type while the connection is down are delivered exactly once and in order when it returns, and a pane's scrollback and size survive the reconnect. Open tabs reattach after a managed server update. Tabs you closed long ago no longer return as empty shells, and clicking an SSH worktree whose last tab you closed opens a fresh terminal.
+
+Shell startup files that print text, folders with tens of thousands of entries, and 64-bit ARM Linux servers no longer break or drop the connection. When two machines share a path, files, browser tabs, links, and drag-and-drop stay on the machine they belong to.
+
+## The orca CLI on an SSH host
+
+By default, `orca` commands run on an SSH host reach only that host's own terminals and orchestration messages. An agent there can still report back to a coordinator that dispatched it, but it can't reach your other hosts, desktop control, accounts, or settings. To let that host's agents create worktrees, open terminals, or dispatch work through `orca`, turn on **Allow this host's orca CLI to control Orca** for that host (Settings → SSH → edit the host → Advanced Connection). Terminals carried over from v1.4.224 do not have `orca`; run `orca` commands in a new terminal on the same host.
+
+When deleting an SSH workspace that Orca cannot delete on the host, **Remove from Orca** removes it from the app and leaves its files on the host.
 
 ## Downloading remote files and folders
 
@@ -94,18 +118,33 @@ You do not flip a separate “Kerberos mode” switch for config-imported hosts 
 
 Hardware-backed OpenSSH identities (`ed25519-sk`, `ecdsa-sk`, including agent-backed security keys) also use **system OpenSSH** rather than the built-in ssh2 client. Orca detects the key type from your identity files and hands the connection to the OS OpenSSH binary so the touch / PIN prompt works as usual. Regular Ed25519, ECDSA, and RSA keys stay on the built-in transport. If OpenSSH is not available on the machine, those FIDO2 targets cannot authenticate until it is installed and on `PATH` (or in the usual Windows/macOS/Linux locations).
 
-## Linux hosts without a C/C++ toolchain
+## Managed Orca server
 
-On first connect, Orca installs a small relay on the remote. Remote terminals need a native `node-pty` module. Linux packages often compile on the host; macOS/Windows relays use prebuilds.
+On first connect, Orca sets up its own server on the host — a pinned runtime it ships and keeps up to date — so a connection no longer fails because the host has the wrong Node version or no build tools. There is no setting to turn this on.
 
-If the remote is missing **make**, a **C++ compiler**, and **python3**, Orca still finishes connect for **files, git, and the editor**, but **remote terminals will not work** until build tools are installed. Example install hints Orca may surface:
+If neither your computer nor the host can download the Node.js runtime, the connection error offers **Use a Node.js mirror…**. Review or replace the prefilled mirror, then choose **Save and retry**; Orca verifies each download against its pinned checksum. If the configured mirror also fails, open **Settings → Advanced → Network** to correct the mirror before reconnecting.
+
+- An empty host is set up and connects to its managed server.
+- A host that already has Orca projects but no open terminals moves its projects, folders, project groups, and open editor tabs onto the managed server on its next connect.
+- Terminals left running by v1.4.224 keep working in their existing tabs through the upgrade and reconnect; new terminals on that host open on the managed server.
+- A host the managed server cannot run on no longer falls back to the old SSH runtime. The connect fails with the reason, and **Settings → SSH Hosts** shows it — use an older Orca version to keep connecting to that host.
+
+Manage each server under **Settings → Orca on your SSH hosts**: see its version and running terminals, **Update** or **Roll back**, **Recover** an interrupted update, or **Stop…** / **Forget…** it. If terminals are running, **Update anyway** updates the server without closing them. The CLI mirrors those actions — `orca environment status|update|rollback|recover|stop|forget` — see the [CLI reference](/docs/cli/reference#automations-environments-and-hooks).
+
+### Runtime choices
+
+The old per-host **Runtime** selector (Auto / Orca-managed Node / Host Node) and the relay-only lifecycle settings are gone: every SSH connection runs on the managed Orca server. If Orca cannot run the managed server on a host — an unsupported OS or CPU, a `noexec` home directory, or an SSH server that refuses port forwarding — the connect explains why in **Settings → SSH Hosts** instead of silently falling back.
+
+### Linux hosts needing native build tools
+
+When a Linux host does not match a prebuilt native `node-pty` binary, Orca compiles it on the host and requires **make**, a **C++ compiler**, and **python3**:
 
 - Debian/Ubuntu: `sudo apt-get install -y build-essential python3`
 - Fedora/RHEL: `sudo dnf install -y make gcc gcc-c++ python3`
 - Alpine: `sudo apk add build-base python3`
 - Arch: `sudo pacman -S --needed base-devel python`
 
-Install the tools, then reconnect so the relay can install native modules.
+Install the tools, then reconnect so Orca can build native modules.
 
 ## Windows hosts
 
@@ -176,7 +215,7 @@ Install Git and the agent CLIs you use on the PC, and sign in to them there. Orc
 
 ## Port forwarding
 
-For remote worktrees, the right sidebar shows a **Ports** tab (toggle with `Cmd+Shift+I`). Orca scans `/proc/net/tcp` on the remote and lists listening ports under **Detected** — one click forwards them to your laptop. You can also add forwards manually, edit them, or remove them. Forwards persist across app restarts and SSH reconnects, and privileged remote ports auto-remap locally (e.g. remote 80 → local 10080).
+For remote worktrees, the right sidebar shows a **Ports** tab (toggle with `Cmd+Shift+I`). Orca scans the workspace's own host — the managed SSH server or paired server the worktree runs on, not your laptop — and lists listening ports under **Detected**; one click forwards them to you, and you can stop a detected port from the same panel. You can also add forwards manually, edit them, or remove them. Saved forwards return on managed hosts after a reconnect, persist across app restarts, and privileged remote ports auto-remap locally (e.g. remote 80 → local 10080). If a saved forward cannot start, its row explains why and lets you remove it. On managed SSH hosts, select **Forward** on a detected port to open the forwarding dialog. On shared Linux hosts, the detected list excludes ports owned by other login users; root and system-service ports remain visible.
 
 ## macOS hosts: local network access
 

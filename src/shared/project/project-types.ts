@@ -6,6 +6,30 @@ import type { RepoHookSettings } from '../workspace-setup/orca-yaml-hook-types'
 import type { RepoSourceControlAiOverrides } from '../source-control/ai/settings/source-control-ai-settings-types'
 import type { Repo, RepoKind } from '../repository/repo-types'
 import type { ProjectHostSetupTarget } from './host-setup/project-host-setup-target'
+import type { ProjectConfig, ProjectMember } from './project-config-types'
+import type { ProjectCloudTarget } from './cloud/project-cloud-target-types'
+
+export type {
+  ProjectCloudExternalVaultConfig,
+  ProjectCloudMachineSize,
+  ProjectCloudSecretProviderMode,
+  ProjectCloudTarget
+} from './cloud/project-cloud-target-types'
+
+export type {
+  ProjectAgentDefaults,
+  ProjectAwsSecretsManagerConnector,
+  ProjectConfig,
+  ProjectConfigSource,
+  ProjectMcpServerEntry,
+  ProjectMcpServerOverride,
+  ProjectMember,
+  ProjectMemberKind,
+  ProjectOnePasswordConnector,
+  ProjectSecretConnectorsConfig,
+  ProjectSecretDeclaration,
+  ProjectSecretStage
+} from './project-config-types'
 
 export type ProjectProviderIdentity = {
   provider: 'github'
@@ -20,6 +44,18 @@ export type Project = {
   badgeColor: string
   repoIcon?: RepoIcon | null
   kind?: RepoKind
+  /** Short uppercase prefix for workspace/thread references (e.g. ORCA). */
+  shortCode?: string
+  /** True for user-created standalone (repoless or multi-member) projects that survive repo projection sync. */
+  isStandalone?: boolean
+  /** Ordered catalog of 0..N git repos or non-git folders belonging to this project. */
+  members?: ProjectMember[]
+  /** Portable project-level configuration overrides (never holds raw secret values). */
+  config?: ProjectConfig
+  /** Optional Orca Cloud execution target configuration (replaces standalone Cloud environments/projects). */
+  cloudTarget?: ProjectCloudTarget
+  /** Monotonic timestamp of the latest portable config/member edit for field-wise cross-host merge. */
+  configUpdatedAt?: number
   providerIdentity?: ProjectProviderIdentity
   gitRemoteIdentity?: GitRemoteIdentity
   /** Local Windows projects inherit the global runtime default unless this override is set. */
@@ -29,9 +65,30 @@ export type Project = {
   updatedAt: number
 }
 
+export type ProjectCreateArgs = {
+  id?: string
+  displayName: string
+  badgeColor?: string
+  repoIcon?: RepoIcon | null
+  shortCode?: string
+  members?: ProjectMember[]
+  config?: ProjectConfig
+}
+
 export type ProjectUpdateArgs = {
   projectId: string
-  updates: Partial<Pick<Project, 'localWindowsRuntimePreference'>>
+  updates: Partial<
+    Pick<
+      Project,
+      | 'displayName'
+      | 'badgeColor'
+      | 'repoIcon'
+      | 'shortCode'
+      | 'members'
+      | 'config'
+      | 'localWindowsRuntimePreference'
+    >
+  >
 }
 
 export type ProjectHostSetupState = 'ready' | 'not-set-up' | 'setting-up' | 'error' | 'unsupported'
@@ -48,6 +105,8 @@ export type RepoProjectHostSetupMethod = Extract<
 export type ProjectHostSetup = {
   id: string
   projectId: string
+  /** Optional ProjectMember.id when a multi-member project has multiple setups on the same host. */
+  memberId?: string
   hostId: ExecutionHostId
   repoId: string
   path: string
@@ -79,6 +138,7 @@ export type ProjectHostSetupExistingFolderArgs = {
 
 export type ProjectHostSetupCreateArgs = {
   projectId: string
+  memberId?: string
   hostId: ExecutionHostId
   setupId?: string
   path?: string
