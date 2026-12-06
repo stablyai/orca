@@ -1,8 +1,8 @@
-import { Easing } from 'react-native-reanimated'
+import { EASE_OUT, type MotionCurve } from '../components/motion/sheet-motion-values'
 
 // Motion tokens from the Paper Foundations "Motion" board (Apple HIG, WWDC23 springs, M3, Emil Kowalski).
 // 300 ms is the ceiling for any custom timing. Springs move translate and scale only; opacity and
-// colour use timing.
+// colour use timing. Curves are bezier tuples so this module never pulls Reanimated onto the page.
 
 export const duration = {
   instant: 0,
@@ -12,17 +12,11 @@ export const duration = {
   max: 300
 } as const
 
-export const ease = {
-  out: Easing.bezier(0.23, 1, 0.32, 1),
-  inOut: Easing.bezier(0.77, 0, 0.175, 1),
-  linear: Easing.linear
-} as const
+const EASE_IN_OUT: MotionCurve = [0.77, 0, 0.175, 1]
 
-// CSS forms of the same curves, for the web page and CSS transitions.
-export const cssEase = {
-  out: 'cubic-bezier(0.23, 1, 0.32, 1)',
-  inOut: 'cubic-bezier(0.77, 0, 0.175, 1)',
-  linear: 'linear'
+export const ease = {
+  out: EASE_OUT,
+  inOut: EASE_IN_OUT
 } as const
 
 // Apple duration/bounce converted with k = (2π/d)², c = (1 − b)·4π/d, mass 1.
@@ -35,4 +29,6 @@ export const spring = {
 } as const
 
 export const PRESS_SCALE = 0.97
+// The drawn pressed state of a filled button.
+export const PRESS_OPACITY = 0.85
 export const SPINNER_TURN_MS = 500
