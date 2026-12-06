@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { ShellIcon } from '@/components/terminal/shells/ShellIcon'
 import { FilledBellIcon } from '@/components/sidebar/workspace-card/identity/worktree-card-glyphs'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePaneHeaderTitle, type PaneHeaderTabSources } from './use-pane-header-title'
@@ -29,38 +30,46 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
   onStartRename
 }: PaneHeaderTitleProps): React.JSX.Element {
   const t = useTranslate()
-  const { title, subLabel, agentType, dotState, unread } = usePaneHeaderTitle({
-    tabId,
-    leafId,
-    paneId,
-    userTitle,
-    folderPath,
-    tabSources
-  })
-  const unreadLabel = agentType
-    ? t('auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea', 'Unread agent completion')
-    : t('sidebar.cardSlot.unread', 'Unread result')
+  const { title, subLabel, agentType, isProgramStatus, dotState, progress, unread } =
+    usePaneHeaderTitle({
+      tabId,
+      leafId,
+      paneId,
+      userTitle,
+      folderPath,
+      tabSources
+    })
+  const iconAgentType =
+    agentType && !(agentType === 'unknown' && isProgramStatus) ? agentType : null
+  const unreadLabel =
+    agentType && !isProgramStatus
+      ? t('auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea', 'Unread agent completion')
+      : t('sidebar.cardSlot.unread', 'Unread result')
   const detail = notice ?? subLabel
-  const showLead = unread || dotState !== null || agentType !== null
   return (
     <>
-      {showLead ? (
-        // The tooltip sits on the lead too: below 64px the title text is hidden when a lead is shown.
-        <span className="pane-title-lead" title={title} data-agent-icon={agentType ?? undefined}>
-          {unread ? (
-            <span role="img" aria-label={unreadLabel} className="inline-flex">
-              <FilledBellIcon className="size-3 text-unread-bell" />
-            </span>
-          ) : dotState ? (
-            <AgentStateDot state={dotState} size="md" title={null} />
-          ) : null}
-          {agentType ? (
-            <span className="inline-flex" aria-hidden>
-              <AgentTypeIcon agentType={agentType} size={12} />
-            </span>
-          ) : null}
+      {/* The tooltip sits on the lead too: below 64px the title text is hidden when a lead is shown. */}
+      <span
+        className="pane-title-lead"
+        title={title}
+        data-agent-icon={iconAgentType ?? undefined}
+        data-shell-icon={iconAgentType ? undefined : (tabSources.shell ?? 'generic')}
+      >
+        {unread ? (
+          <span role="img" aria-label={unreadLabel} className="inline-flex">
+            <FilledBellIcon className="size-3 text-unread-bell" />
+          </span>
+        ) : dotState ? (
+          <AgentStateDot state={dotState} size="md" title={null} progress={progress} />
+        ) : null}
+        <span className="inline-flex" aria-hidden>
+          {iconAgentType ? (
+            <AgentTypeIcon agentType={iconAgentType} size={12} />
+          ) : (
+            <ShellIcon shell={tabSources.shell} size={12} />
+          )}
         </span>
-      ) : null}
+      </span>
       <span className="pane-title-labels">
         <button
           type="button"
