@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useState, type RefObject } from 'react'
-import { Check, FolderKanban, Plus, Settings, X } from 'lucide-react'
+import { Check, Plus, Settings, X } from 'lucide-react'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { Project } from '../../../../shared/project/project-types'
@@ -7,6 +7,7 @@ import { getProjectHostIds } from '../../../../shared/project/catalog/project-co
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostHas } from '@/lib/bot-host-status'
+import { RepoMark, type RepoMarkRepo } from '@/components/repo/RepoMark'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Command,
@@ -139,6 +140,23 @@ type BotProjectPickerProps = {
   disabled?: boolean
 }
 
+function BotProjectMark({ project }: { project: Project }): React.JSX.Element {
+  const repos = useAppStore((state) => state.repos)
+  const primaryRepo =
+    repos.find((repo) => project.sourceRepoIds.includes(repo.id)) ??
+    (project.members
+      ? repos.find((repo) => project.members?.some((member) => member.repoId === repo.id))
+      : undefined)
+  const markRepo: RepoMarkRepo = primaryRepo ?? {
+    id: project.id,
+    displayName: project.displayName,
+    badgeColor: project.badgeColor,
+    repoIcon: project.repoIcon ?? null,
+    addedAt: project.createdAt
+  }
+  return <RepoMark repo={markRepo} size="sm" />
+}
+
 export function BotProjectPicker({
   hostId,
   field,
@@ -184,7 +202,7 @@ export function BotProjectPicker({
                 disabled={disabled}
                 className="inline-flex min-w-0 items-center gap-1.5 truncate outline-none hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
               >
-                <FolderKanban className="size-3.5 shrink-0 text-muted-foreground" />
+                <BotProjectMark project={selectedProject} />
                 <span className="truncate">{selectedProject.displayName}</span>
               </button>
             </PopoverTrigger>
@@ -238,7 +256,7 @@ export function BotProjectPicker({
                         value={`${project.displayName} ${project.id}`}
                         onSelect={() => handleSelect(project.id)}
                       >
-                        <FolderKanban className="size-3.5 shrink-0 text-muted-foreground" />
+                        <BotProjectMark project={project} />
                         <span className="flex-1 truncate">{project.displayName}</span>
                         {selectedProject?.id === project.id ? (
                           <Check className="size-3.5 shrink-0 text-foreground" />
