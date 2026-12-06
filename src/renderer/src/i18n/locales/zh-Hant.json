@@ -22378,8 +22378,8 @@
         "failingLead": "CI 失敗於",
         "greenLead": "CI 通過於",
         "at": "提交",
-        "hide": "不顯示 CI 結果行",
-        "hidden": "Orca 之後不會再顯示 CI 結果行"
+        "hide": "不顯示 PR 提示行",
+        "hidden": "Orca 之後不會再顯示 PR 提示行"
       },
       "openedPullRequests": {
         "one": "已建立 {{name}}",
@@ -23518,10 +23518,11 @@
         "openedPullRequestsCopy": "在回覆下方顯示每個回合建立的 PR、標題和行數。",
         "openedPullRequestsSearchPr": "PR",
         "openedPullRequestsSearchCard": "PR 卡片",
-        "ciResultLinesTitle": "CI 結果行",
-        "ciResultLinesCopy": "代理程式建立或推送過提交的 PR 完成 CI 時，在聊天中顯示一行結果。",
+        "ciResultLinesTitle": "PR 提示行",
+        "ciResultLinesCopy": "代理程式建立或推送過提交的 PR 完成 CI 或收到審查時，在聊天中顯示一行提示。",
         "ciResultLinesSearchChecks": "檢查",
         "ciResultLinesSearchPr": "PR",
+        "ciResultLinesSearchReview": "審查",
         "turnActivityTitle": "回合活動",
         "turnDiffsTitle": "回合差異",
         "turnDiffsCopy": "在回覆下方顯示每個回合變更的檔案及行數。",

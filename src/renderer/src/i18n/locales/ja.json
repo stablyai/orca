@@ -21695,8 +21695,8 @@
         "failingLead": "CI 失敗:",
         "greenLead": "CI 成功:",
         "at": "コミット",
-        "hide": "CI 結果の行を表示しない",
-        "hidden": "Orca は今後 CI 結果の行を表示しません"
+        "hide": "PR の行を表示しない",
+        "hidden": "Orca は今後 PR の行を表示しません"
       },
       "openedPullRequests": {
         "one": "{{name}} を開きました",
@@ -22777,10 +22777,11 @@
         "openedPullRequestsCopy": "各ターンで開いたプルリクエストを、タイトルと行数とともに応答の下に表示します。",
         "openedPullRequestsSearchPr": "PR",
         "openedPullRequestsSearchCard": "プルリクエストカード",
-        "ciResultLinesTitle": "CI 結果の行",
-        "ciResultLinesCopy": "Agent が作成またはプッシュした PR で CI が完了すると、チャットに 1 行表示します。",
+        "ciResultLinesTitle": "PR の行",
+        "ciResultLinesCopy": "Agent が作成またはプッシュした PR で CI が完了したとき、またはレビューが届いたときに、チャットに 1 行表示します。",
         "ciResultLinesSearchChecks": "チェック",
         "ciResultLinesSearchPr": "PR",
+        "ciResultLinesSearchReview": "レビュー",
         "turnActivityTitle": "ターンのアクティビティ",
         "turnDiffsTitle": "ターンの差分",
         "turnDiffsCopy": "各ターンで変更したファイルを行数とともに応答の下に表示します。",

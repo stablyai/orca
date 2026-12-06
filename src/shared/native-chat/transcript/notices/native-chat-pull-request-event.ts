@@ -8,6 +8,18 @@ import type { NativeChatMessage } from '../../native-chat-types'
 /** A host status line about a finished CI result on a pull request a chat opened or pushed to. */
 export const PULL_REQUEST_EVENT_PRESENTATION = 'pull-request-event'
 
+/** A host status line about a review submitted on a pull request a chat opened or pushed to. */
+export const PULL_REQUEST_REVIEW_PRESENTATION = 'pull-request-review'
+
+/** Host lines about a chat's pull request (CI results, reviews): notes between turns, not activity,
+ *  shown or hidden together by the chat's pull request lines setting. */
+export function isPullRequestHostLine(presentation: string | undefined): boolean {
+  return (
+    presentation === PULL_REQUEST_EVENT_PRESENTATION ||
+    presentation === PULL_REQUEST_REVIEW_PRESENTATION
+  )
+}
+
 export type PullRequestEventVerdict = 'failure' | 'success'
 
 export type PullRequestEventIdentity = {
@@ -77,17 +89,17 @@ export function pullRequestEventText(
   return `${lead} ${pr.repo}#${pr.number} at ${pullRequestEventShortSha(pr.headSha)}`
 }
 
-/** A CI result line: a client that doesn't show them drops the whole row. */
+/** A pull request line (CI result or review): a client that doesn't show them drops the whole row. */
 export function isPullRequestEventMessage(message: NativeChatMessage): boolean {
   return (
     message.role === 'system' &&
     message.blocks.some(
-      (block) => block.type === 'text' && block.presentation === PULL_REQUEST_EVENT_PRESENTATION
+      (block) => block.type === 'text' && isPullRequestHostLine(block.presentation)
     )
   )
 }
 
-/** Rows and their turn keys without CI lines, index-aligned as the transcript slots expect. */
+/** Rows and their turn keys without pull request lines, index-aligned as the transcript slots expect. */
 export function withoutPullRequestEventRows(rows: {
   messages: readonly NativeChatMessage[]
   turnKeys: readonly (string | undefined)[]
@@ -123,7 +135,7 @@ const filteredRows = new WeakMap<
   {
     turnKeys: readonly (string | undefined)[]
     filtered: { messages: readonly NativeChatMessage[]; turnKeys: readonly (string | undefined)[] }
-    /** Each row's index in the filtered rows, or -1 for a dropped CI line; null when none dropped. */
+    /** Each row's index in the filtered rows, or -1 for a dropped pull request line; null when none dropped. */
     kept: readonly number[] | null
   }
 >()
@@ -165,7 +177,7 @@ function withoutPullRequestEventRevision(rows: {
   return filtered
 }
 
-/** Messages without CI lines; the same array when there's nothing to drop, so identity checks hold. */
+/** Messages without pull request lines; the same array when there's nothing to drop, so identity checks hold. */
 export function withoutPullRequestEventMessages<Messages extends readonly NativeChatMessage[]>(
   messages: Messages
 ): Messages | NativeChatMessage[] {

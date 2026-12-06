@@ -53,6 +53,7 @@ type PrWatchSourcesRuntime = Parameters<typeof prWatchWorkspaceSources>[0]
 export type RuntimePullRequestWatchBootstrapContext = PrWatchSourcesRuntime & {
   legacySessionTabIds: readonly string[]
   teammateHomeBots: StructuredHostDeps['teammateHomeBots']
+  prBotAuthorOverrides: () => readonly string[] | undefined
 }
 
 export function startRuntimePullRequestWatches(
@@ -66,6 +67,7 @@ export function startRuntimePullRequestWatches(
       teammateHomeBots: context.teammateHomeBots,
       hostId: LOCAL_EXECUTION_HOST_ID,
       logger: neverThrowingStructuredAgentSessionLogger(createStructuredAgentSessionLogger()),
+      prBotAuthorOverrides: context.prBotAuthorOverrides,
       ...prWatchWorkspaceSources({
         resolveRuntimeFileTarget: context.resolveRuntimeFileTarget,
         store: context.store

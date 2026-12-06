@@ -23809,8 +23809,8 @@
         "failingLead": "CI failing on",
         "greenLead": "CI green on",
         "at": "at",
-        "hide": "Don't show CI result lines",
-        "hidden": "Orca won't show CI result lines anymore"
+        "hide": "Don't show pull request lines",
+        "hidden": "Orca won't show pull request lines anymore"
       },
       "openedPullRequests": {
         "one": "Opened {{name}}",
@@ -24892,10 +24892,11 @@
         "openedPullRequestsCopy": "Shows the pull requests each turn opened, with titles and line counts, below the reply.",
         "openedPullRequestsSearchPr": "PR",
         "openedPullRequestsSearchCard": "pull request card",
-        "ciResultLinesTitle": "CI result lines",
-        "ciResultLinesCopy": "A line in the chat when CI finishes on a pull request the agent opened or pushed to.",
+        "ciResultLinesTitle": "Pull request lines",
+        "ciResultLinesCopy": "A line in the chat when CI finishes or a review arrives on a pull request the agent opened or pushed to.",
         "ciResultLinesSearchChecks": "checks",
         "ciResultLinesSearchPr": "PR",
+        "ciResultLinesSearchReview": "review",
         "turnActivityTitle": "Turn activity",
         "turnDiffsTitle": "Turn diffs",
         "turnDiffsCopy": "Shows the files each turn changed, with line counts, below the reply.",

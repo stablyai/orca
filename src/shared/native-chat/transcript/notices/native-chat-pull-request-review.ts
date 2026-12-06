@@ -1,16 +1,5 @@
 import { parseAgentJournalItemKey } from '../../../agent-session/journal/agent-session-journal-item-key'
-import { PULL_REQUEST_EVENT_PRESENTATION, pullRequestKey } from './native-chat-pull-request-event'
-
-/** A host status line about a review submitted on a pull request a chat opened or pushed to. */
-export const PULL_REQUEST_REVIEW_PRESENTATION = 'pull-request-review'
-
-/** Host lines about a chat's pull request (CI results, reviews): notes between turns, not activity. */
-export function isPullRequestHostLine(presentation: string | undefined): boolean {
-  return (
-    presentation === PULL_REQUEST_EVENT_PRESENTATION ||
-    presentation === PULL_REQUEST_REVIEW_PRESENTATION
-  )
-}
+import { pullRequestKey } from './native-chat-pull-request-event'
 
 export type PullRequestReviewVerdict = 'approved' | 'changes_requested' | 'commented'
 
@@ -28,7 +17,7 @@ export type PullRequestReviewIdentity = {
 
 const ID_PREFIX = 'pr-review:'
 const ID_PATTERN =
-  /^pr-review:([^/]+)\/([^/]+)\/([^/#]+)#(\d+):(\d+):(approved|changes_requested|commented):(\d+):([A-Za-z0-9-]+(?:\[bot\])?)$/u
+  /^pr-review:([^/]+)\/([^/]+)\/([^/#]+)#(\d+):(\d+):(approved|changes_requested|commented):(\d+):([A-Za-z0-9-]+)$/u
 
 /** Everything a client needs to redraw the line, so it can translate it without the host. */
 export function pullRequestReviewClientMessageId(review: PullRequestReviewIdentity): string {

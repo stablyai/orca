@@ -22,6 +22,8 @@ export class PRReviewWatch {
       /** The checkout a watched PR is read through; null once nothing watches it. */
       watched: (prKey: string) => reads.GitHubPRRefreshCandidate | null
       owe: (chatId: string) => void
+      /** Logins the user marked as review bots, on top of the built-in bot detection. */
+      botAuthorOverrides: () => ReadonlySet<string>
       logger: Pick<StructuredAgentSessionLogger, 'warn'>
       now?: () => number
     }
@@ -57,7 +59,7 @@ export class PRReviewWatch {
     }
     this.reading.add(prKey)
     try {
-      const reviews = await readPRReviews(candidate, repository)
+      const reviews = await readPRReviews(candidate, repository, this.deps.botAuthorOverrides())
       if (!this.stopObserving || this.deps.database.isClosed) {
         return
       }

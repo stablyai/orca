@@ -43,10 +43,7 @@ export const reviewRounds = defineFixture({
         { ...PR, reviewId: 101, verdict: 'changes_requested', reviewer: 'octocat', comments: 6 },
         12
       )}
-      {line(
-        { ...PR, reviewId: 102, verdict: 'commented', reviewer: 'coderabbitai[bot]', comments: 1 },
-        14
-      )}
+      {line({ ...PR, reviewId: 102, verdict: 'commented', reviewer: 'mona-lisa', comments: 1 }, 14)}
       {line({ ...PR, reviewId: 103, verdict: 'approved', reviewer: 'octocat', comments: 0 }, 47)}
     </div>
   )

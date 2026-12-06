@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { GitHubPRRefreshCandidate } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { isBotPRComment } from '../../../shared/source-control/review-comments/pr-comment-audience'
 import { readGitHubGraphQLResponse } from '../client/check/pr-check-graphql-read'
 import { assertRateLimitBudget } from '../client/lookup/pr-lookup-rate-limit'
 import { withPRRepository, type PRRepository } from './pr-head-check-read'
@@ -11,7 +12,7 @@ const REVIEWS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
     pullRequest(number: $number) {
       author { login }
       reviews(last: 30, states: [APPROVED, CHANGES_REQUESTED, COMMENTED]) {
-        nodes { fullDatabaseId state submittedAt viewerDidAuthor author { login } comments { totalCount } }
+        nodes { fullDatabaseId state submittedAt viewerDidAuthor author { __typename login } comments { totalCount } }
       }
     }
   }
@@ -23,9 +24,9 @@ const VERDICTS = {
   COMMENTED: 'commented'
 } as const
 
-const LOGIN = /^[A-Za-z0-9-]+(?:\[bot\])?$/u
+const LOGIN = /^[A-Za-z0-9-]+$/u
 
-const login = () => z.object({ login: z.string() }).nullable()
+const login = () => z.object({ __typename: z.string().optional(), login: z.string() }).nullable()
 // One bad node drops itself, never the read.
 const reviewsPayload = lazyZodSchema(() =>
   z.object({
@@ -57,10 +58,12 @@ const reviewNode = lazyZodSchema(() =>
 /**
  * The latest submitted reviews of a PR, in one GraphQL read. Reviews by the PR's author or by the
  * account the watch reads as are left out: those are the chat's own agent answering threads.
+ * Review bots are left out too, as in the Checks panel's bot filter and the bots' PR watch.
  */
 export function readPRReviews(
   candidate: GitHubPRRefreshCandidate,
-  pr: PRRepository & { number: number }
+  pr: PRRepository & { number: number },
+  botAuthorOverrides: ReadonlySet<string>
 ): Promise<PRReviewRead[]> {
   return withPRRepository(candidate, pr, async (repository, options) => {
     await assertRateLimitBudget('graphql', repository, options)
@@ -75,11 +78,17 @@ export function readPRReviews(
       throw failure?.error ?? new Error('GitHub sent no reviews for the pull request')
     }
     const pullRequest = parsed.data.data.repository?.pullRequest
-    return pullRequest ? reviewsOf(pullRequest.reviews.nodes, pullRequest.author?.login) : []
+    return pullRequest
+      ? reviewsOf(pullRequest.reviews.nodes, pullRequest.author?.login, botAuthorOverrides)
+      : []
   })
 }
 
-function reviewsOf(nodes: readonly unknown[], prAuthor: string | undefined): PRReviewRead[] {
+function reviewsOf(
+  nodes: readonly unknown[],
+  prAuthor: string | undefined,
+  botAuthorOverrides: ReadonlySet<string>
+): PRReviewRead[] {
   return nodes.flatMap((value): PRReviewRead[] => {
     const node = reviewNode.safeParse(value)
     if (!node.success) {
@@ -94,6 +103,7 @@ function reviewsOf(nodes: readonly unknown[], prAuthor: string | undefined): PRR
       !LOGIN.test(reviewer) ||
       reviewer === prAuthor ||
       viewerDidAuthor ||
+      isReviewBot(reviewer, author?.__typename === 'Bot', botAuthorOverrides) ||
       !Number.isSafeInteger(reviewId) ||
       Number.isNaN(at)
     ) {
@@ -109,4 +119,17 @@ function reviewsOf(nodes: readonly unknown[], prAuthor: string | undefined): PRR
       }
     ]
   })
+}
+
+function isReviewBot(login: string, isBot: boolean, overrides: ReadonlySet<string>): boolean {
+  const comment = {
+    id: 0,
+    author: login,
+    authorAvatarUrl: '',
+    body: '',
+    createdAt: '',
+    url: '',
+    isBot
+  }
+  return isBotPRComment(comment, overrides)
 }

@@ -11,7 +11,7 @@ import {
   type NativeChatBotCardKind
 } from '../../bot-cards/native-chat-bot-card-kind'
 import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
-import { isPullRequestHostLine } from '../notices/native-chat-pull-request-review'
+import { isPullRequestHostLine } from '../notices/native-chat-pull-request-event'
 import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../agent-session/journal/codex-browser-completion'
 
 export type NativeChatActivityEdges = { top: boolean; bottom: boolean }

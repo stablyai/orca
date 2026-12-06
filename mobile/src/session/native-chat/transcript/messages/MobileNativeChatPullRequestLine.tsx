@@ -1,5 +1,5 @@
 import type { NativeChatTextBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { PULL_REQUEST_REVIEW_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-review'
+import { PULL_REQUEST_REVIEW_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { MobileNativeChatPullRequestEventLine } from './MobileNativeChatPullRequestEventLine'
 import { MobileNativeChatPullRequestReviewLine } from './MobileNativeChatPullRequestReviewLine'
 

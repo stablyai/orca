@@ -2,6 +2,7 @@ import type { StructuredAgentSessionLogger } from '../../native-chat/agent-sessi
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   PULL_REQUEST_EVENT_PRESENTATION,
+  PULL_REQUEST_REVIEW_PRESENTATION,
   pullRequestEventClientMessageId,
   pullRequestEventText
 } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
@@ -10,7 +11,6 @@ import type { AgentSessionJournal } from '../../native-chat/agent-session-journa
 import type { PRPendingDelivery } from './pr-check-event-tables'
 import type { PRPendingReviewDelivery } from './pr-review-event-tables'
 import {
-  PULL_REQUEST_REVIEW_PRESENTATION,
   pullRequestReviewClientMessageId,
   pullRequestReviewText,
   type PullRequestReviewIdentity

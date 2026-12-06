@@ -4,6 +4,7 @@ import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
 // PR is watched whether or not any chat was opened.
 
 import { PRReviewWatch } from '../../../github/pr-watch/pr-review-watch'
+import { createBotAuthorOverrideSet } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { PRWatchService } from '../../../github/pr-watch/pr-watch-service'
 import type { PRWatchWorkspace } from '../../../github/pr-watch/pr-watch-types'
 import type { JournalWriterCommit } from '../../../native-chat/agent-session-journal/journal-writer-changes'
@@ -24,6 +25,7 @@ export type PRWatchRuntimeDeps = {
   hostId: string
   logger: StructuredAgentSessionLogger
   resolveWorkspace: (workspaceId: string) => Promise<PRWatchWorkspace | 'not-git' | null>
+  prBotAuthorOverrides: () => readonly string[] | undefined
 }
 
 let generation = 0
@@ -112,6 +114,7 @@ export function startPRWatchRuntime(
         database: prWatchStorage(journalDatabase),
         watched: (prKey) => service.activeCandidate(prKey),
         owe: (chatId) => service.owe(chatId),
+        botAuthorOverrides: () => createBotAuthorOverrideSet(deps.prBotAuthorOverrides()),
         logger: deps.logger
       })
       reviews.start()
