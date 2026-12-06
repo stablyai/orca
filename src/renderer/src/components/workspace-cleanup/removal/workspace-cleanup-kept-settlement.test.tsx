@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, renderHook } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -13,6 +13,7 @@ import {
   getWorkspaceCleanupRunPhase,
   useWorkspaceCleanupRunStore
 } from './run/workspace-cleanup-run-store'
+import { WorkspaceCleanupRunCardContent } from './run/WorkspaceCleanupRunCardContent'
 import {
   WORKSPACE_CLEANUP_CHIP_FADE_MS,
   WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS,
@@ -42,7 +43,7 @@ afterEach(() => {
 })
 
 describe('workspace cleanup kept replacement folder settlement', () => {
-  it('settles a directly kept folder as terminal kept and lets the minimized chip auto-dismiss', async () => {
+  it('settles a directly kept folder with truthful counts, keeps its scan record, and lets the minimized chip auto-dismiss', async () => {
     const kept = makeCandidate({
       executionHostId: 'local',
       worktreeId: 'repo-1::/repo/kept-direct',
@@ -50,6 +51,7 @@ describe('workspace cleanup kept replacement folder settlement', () => {
       path: '/repo/kept-direct'
     })
     useAppStore.setState({
+      workspaceCleanupScan: { scannedAt: Date.now(), candidates: [kept], errors: [] },
       removeWorkspaceCleanupCandidates: () =>
         Promise.resolve({
           removedIds: [],
@@ -72,15 +74,22 @@ describe('workspace cleanup kept replacement folder settlement', () => {
     await act(() => vi.advanceTimersByTimeAsync(0))
 
     const run = useWorkspaceCleanupRunStore.getState().run!
+    expect(useAppStore.getState().workspaceCleanupScan?.candidates).toEqual([kept])
     expect(run.rows.map((row) => row.status)).toEqual(['kept'])
     expect(run.rows[0].failure).toBeNull()
     expect(getWorkspaceCleanupRunPhase(run)).toBe('finished')
     expect(getWorkspaceCleanupRunCounts(run)).toEqual({
       total: 1,
-      deleted: 1,
+      deleted: 0,
+      kept: 1,
       failed: 0,
       settled: 1
     })
+
+    const cardView = render(<WorkspaceCleanupRunCardContent run={run} onDismiss={() => {}} />)
+    expect(screen.getByRole('status').textContent).toBe('Deleted 0 of 1 workspace')
+    expect(screen.getByText('1 folder kept for new checkout')).toBeTruthy()
+    cardView.unmount()
 
     act(() => useWorkspaceCleanupRunStore.getState().setMinimized(true))
     render(
@@ -88,6 +97,8 @@ describe('workspace cleanup kept replacement folder settlement', () => {
         <WorkspaceCleanupStatusChip />
       </TooltipProvider>
     )
+    expect(screen.getByRole('status').textContent).toBe('Deleted 0 of 1 workspace')
+    expect(screen.getByText('0/1')).toBeTruthy()
     await act(() =>
       vi.advanceTimersByTimeAsync(
         WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS + WORKSPACE_CLEANUP_CHIP_FADE_MS
@@ -203,7 +214,8 @@ describe('workspace cleanup kept replacement folder settlement', () => {
     expect(getWorkspaceCleanupRunPhase(run)).toBe('finished')
     expect(getWorkspaceCleanupRunCounts(run)).toEqual({
       total: 2,
-      deleted: 2,
+      deleted: 1,
+      kept: 1,
       failed: 0,
       settled: 2
     })
@@ -312,5 +324,106 @@ describe('workspace cleanup kept replacement folder settlement', () => {
     expect(run.rows.find((row) => row.candidate.worktreeId === keptRow.worktreeId)?.status).toBe(
       'kept'
     )
+  })
+
+  it('orders failed before kept on mixed runs and keeps the minimized chip visible when failures exist', async () => {
+    const deletedRows = ['d1', 'd2'].map((name) =>
+      makeCandidate({
+        executionHostId: 'local',
+        worktreeId: `repo-1::/repo/${name}`,
+        displayName: `feat/${name}`,
+        path: `/repo/${name}`
+      })
+    )
+    const keptRow = makeCandidate({
+      executionHostId: 'local',
+      worktreeId: 'repo-1::/repo/k1',
+      displayName: 'feat/k1',
+      path: '/repo/k1'
+    })
+    const failedRow = makeCandidate({
+      executionHostId: 'local',
+      worktreeId: 'repo-1::/repo/f1',
+      displayName: 'feat/f1',
+      path: '/repo/f1'
+    })
+
+    useAppStore.setState({
+      removeWorkspaceCleanupCandidates: ([worktreeId]) => {
+        if (worktreeId === keptRow.worktreeId) {
+          return Promise.resolve({
+            removedIds: [],
+            removedIdentities: [],
+            failures: [],
+            keptReplacementFolders: [
+              {
+                worktreeId: keptRow.worktreeId,
+                executionHostId: keptRow.executionHostId,
+                displayName: keptRow.displayName
+              }
+            ]
+          })
+        }
+        if (worktreeId === failedRow.worktreeId) {
+          return Promise.resolve({
+            removedIds: [],
+            removedIdentities: [],
+            failures: [
+              {
+                worktreeId: failedRow.worktreeId,
+                executionHostId: failedRow.executionHostId,
+                displayName: failedRow.displayName,
+                message: 'Locked by Git'
+              }
+            ]
+          })
+        }
+        return Promise.resolve({
+          removedIds: [worktreeId],
+          removedIdentities: [`local\0${worktreeId}`],
+          failures: []
+        })
+      }
+    })
+
+    const { result } = renderHook(() =>
+      useWorkspaceCleanupRemoval({ onDeselect: () => {}, closeModal: () => {} })
+    )
+    act(() => result.current.confirmRemove([...deletedRows, keptRow, failedRow]))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+
+    const run = useWorkspaceCleanupRunStore.getState().run!
+    expect(getWorkspaceCleanupRunPhase(run)).toBe('finished')
+    expect(getWorkspaceCleanupRunCounts(run)).toEqual({
+      total: 4,
+      deleted: 2,
+      kept: 1,
+      failed: 1,
+      settled: 4
+    })
+
+    const cardView = render(<WorkspaceCleanupRunCardContent run={run} onDismiss={() => {}} />)
+    expect(screen.getByRole('status').textContent).toBe('Deleted 2 of 4 workspaces')
+    const failedLine = screen.getByText("1 couldn't be deleted.")
+    const keptLine = screen.getByText('1 folder kept for new checkout')
+    expect(
+      Boolean(failedLine.compareDocumentPosition(keptLine) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ).toBe(true)
+    cardView.unmount()
+
+    act(() => useWorkspaceCleanupRunStore.getState().setMinimized(true))
+    render(
+      <TooltipProvider>
+        <WorkspaceCleanupStatusChip />
+      </TooltipProvider>
+    )
+    expect(screen.getByRole('status').textContent).toBe('Deleted 2 of 4 workspaces')
+    expect(screen.getByText('2/4')).toBeTruthy()
+    await act(() =>
+      vi.advanceTimersByTimeAsync(
+        WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS + WORKSPACE_CLEANUP_CHIP_FADE_MS
+      )
+    )
+    expect(useWorkspaceCleanupRunStore.getState().run).not.toBeNull()
   })
 })
