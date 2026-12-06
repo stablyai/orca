@@ -7940,7 +7940,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "Loading shared links…",
-          "noMatches": "No links match this search."
+          "noMatches": "No links match this search.",
+          "refreshFailed": "Couldn't refresh links"
         },
         "managedInstall": {
           "versionLabel": "Version",
