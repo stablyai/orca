@@ -3,6 +3,8 @@ import { spacing } from '../../../theme/mobile-theme'
 import { TERMINAL_ACCESSORY_KEY_DEFINITIONS } from '../../key-input/terminal-key-definitions'
 import type { TerminalToolbarItem } from '../../key-input/terminal-toolbar-items'
 import type { AgentSmartKeySet } from '../../../../../src/shared/terminal/input/agent-smart-keys'
+import type { Translate } from '../../../i18n/mobile-i18n'
+import { smartKeyWord } from './MobileSessionSmartKeys'
 
 const TOOLBAR_KEY_LABELS = new Map(
   TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => [key.id, key.label])
@@ -41,13 +43,14 @@ export function toolbarItemsWidth(
 const AGENT_GROUP_LEAD = 13 + spacing.xxs + 1 + 2 * spacing.xs
 
 /** About how wide the agent's keys lay out: a 12 pt word over a 10 pt mono combo, 8 pt padding. */
-export function agentKeysWidth(keySet: AgentSmartKeySet): number {
+export function agentKeysWidth(keySet: AgentSmartKeySet, t: Translate): number {
   return keySet.keys.reduce(
     (sum, key) =>
       sum +
       Math.max(
         COMPOSER_CONTROL_SIZE,
-        Math.max((key.name?.length ?? 0) * 6.5, key.combo.length * 6) + 2 * spacing.sm
+        Math.max((key.name ? smartKeyWord(t, key.name).length : 0) * 6.5, key.combo.length * 6) +
+          2 * spacing.sm
       ) +
       spacing.xxs,
     AGENT_GROUP_LEAD

@@ -148,6 +148,13 @@ export function MobileTerminalToolbar({
   // Closing the pad unmounts its keys without onPressOut, so a held arrow or ⌫ stops here.
   const { cancelAccessoryRepeat } = controller
   useEffect(() => (padShown ? cancelAccessoryRepeat : undefined), [padShown, cancelAccessoryRepeat])
+  const agentKeysShown = smartKeys !== null && agentKeysWidth(smartKeys, t) <= room
+  const fillKeyIds = agentKeysShown
+    ? []
+    : toolbarFillKeyIds(room, new Set(items.map((item) => item.id)))
+  // Same for a held fill key that a narrower toolbar drops.
+  const fillKeysShown = fillKeyIds.join(',')
+  useEffect(() => cancelAccessoryRepeat, [fillKeysShown, cancelAccessoryRepeat])
 
   const itemStyle =
     (extra: StyleProp<ViewStyle> = null, off = !canSend) =>
@@ -350,7 +357,7 @@ export function MobileTerminalToolbar({
             scrollEventThrottle={16}
           >
             {items.map(render)}
-            {smartKeys && agentKeysWidth(smartKeys) <= room ? (
+            {smartKeys && agentKeysShown ? (
               <>
                 <View style={styles.itemsDivider} />
                 <MobileSessionSmartKeys
@@ -365,7 +372,7 @@ export function MobileTerminalToolbar({
                 />
               </>
             ) : (
-              toolbarFillKeyIds(room, new Set(items.map((item) => item.id))).map(builtInKey)
+              fillKeyIds.map(builtInKey)
             )}
           </ScrollView>
           {statusShown ? (

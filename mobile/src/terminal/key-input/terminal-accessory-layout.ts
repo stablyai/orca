@@ -30,6 +30,9 @@ export type TerminalAccessoryLayout = {
 
 export type TerminalAccessoryLayoutPreference = TerminalAccessoryLayout & {
   version: 2
+  // Saved `smartRail` was false by default when the keys were off by default, so it can't tell an
+  // opt-out from never choosing; this is read instead, and `smartRail` stays for older pages.
+  agentKeys?: boolean
 }
 
 // Kept only when saved, so a layout without one follows the default toolbar as it changes.
@@ -133,7 +136,7 @@ export function normalizeTerminalAccessoryLayoutPreference(
     visibleBuiltInIds: 'visibleBuiltInIds' in value ? value.visibleBuiltInIds : undefined,
     knownBuiltInIds: 'knownBuiltInIds' in value ? value.knownBuiltInIds : undefined,
     directionPadEnabled: 'directionPadEnabled' in value ? value.directionPadEnabled : undefined,
-    smartRail: 'smartRail' in value ? value.smartRail : undefined,
+    agentKeys: 'agentKeys' in value ? value.agentKeys : undefined,
     toolbarItemIds: 'toolbarItemIds' in value ? value.toolbarItemIds : undefined
   }
   const builtInSet = new Set(currentBuiltInIds)
@@ -155,7 +158,7 @@ export function normalizeTerminalAccessoryLayoutPreference(
     return {
       version: 2,
       directionPadEnabled: candidate.directionPadEnabled !== false,
-      smartRail: candidate.smartRail !== false,
+      smartRail: candidate.agentKeys !== false,
       orderedBuiltInIds: ordered,
       visibleBuiltInIds: ordered.filter((id) => visibleSet.has(id)),
       ...toolbarField(candidate.toolbarItemIds)
@@ -179,7 +182,7 @@ export function normalizeTerminalAccessoryLayoutPreference(
     return {
       version: 2,
       directionPadEnabled: candidate.directionPadEnabled !== false,
-      smartRail: candidate.smartRail !== false,
+      smartRail: candidate.agentKeys !== false,
       orderedBuiltInIds: [...currentBuiltInIds],
       visibleBuiltInIds: currentBuiltInIds.filter((id) => visibleSet.has(id))
     }
@@ -202,6 +205,7 @@ export function createTerminalAccessoryLayoutPreference(
     version: 2,
     directionPadEnabled: layout.directionPadEnabled !== false,
     smartRail: layout.smartRail !== false,
+    agentKeys: layout.smartRail !== false,
     orderedBuiltInIds: ordered,
     visibleBuiltInIds: ordered.filter((id) => visibleSet.has(id)),
     ...toolbarField(layout.toolbarItemIds)
