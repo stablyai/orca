@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { UsageProviderKey } from '../../shared/backend/backend-service-contract'
 
-const INTERVAL_MS = 5 * 60_000
+const INTERVAL_MS = 15 * 60_000
 const REPORTS: Record<UsageProviderKey, string> = {
   claudeUsage: 'orca-claude-usage.json',
   codexUsage: 'orca-codex-usage.json',
