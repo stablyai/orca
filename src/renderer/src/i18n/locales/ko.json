@@ -23151,6 +23151,7 @@
           "columnSize": "크기",
           "about": {
             "parakeetV3": "빠름. 유럽 {{languages}}개 언어.",
+            "parakeetUltra": "Moondream이 미세 조정했습니다. 유럽 {{languages}}개 언어를 지원합니다.",
             "parakeetV2": "빠름. 영어 전용이며 영어에서 가장 정확합니다.",
             "parakeetUnifiedEn": "영어 전용. 말하는 동안 단어가 표시됩니다.",
             "whisperTiny": "가장 작은 다운로드. 받아쓰기를 체험해 보기에 좋습니다.",

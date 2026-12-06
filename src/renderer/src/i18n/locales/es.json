@@ -23379,6 +23379,7 @@
           "columnSize": "Tamaño",
           "about": {
             "parakeetV3": "Rápido. {{languages}} idiomas europeos.",
+            "parakeetUltra": "Ajustado por Moondream. {{languages}} idiomas europeos.",
             "parakeetV2": "Rápido. Solo inglés, y el más preciso en él.",
             "parakeetUnifiedEn": "Solo inglés. Las palabras aparecen mientras hablas.",
             "whisperTiny": "La descarga más pequeña. Bueno para probar el dictado.",
