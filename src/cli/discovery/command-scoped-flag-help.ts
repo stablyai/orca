@@ -13,6 +13,13 @@ const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  'host mem hold': {
+    for: '--for <30m|2h>        Minutes by default, or with an m/h suffix',
+    until: '--until <HH:MM>       Wall-clock time; a time already past means tomorrow'
+  },
+  'host update': {
+    check: '--check                Refresh lists and count updates only, install nothing'
+  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'

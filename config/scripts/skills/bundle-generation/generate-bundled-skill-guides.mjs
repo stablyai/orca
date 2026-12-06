@@ -14,6 +14,7 @@ const SCRIPT_DIR = import.meta.dirname
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '../../..', '..')
 
 const CANONICAL_GUIDE_NAMES = [
+  'host-maintenance',
   'orca-computer-use',
   'jira-tickets',
   'linear-tickets',
@@ -29,6 +30,7 @@ const CANONICAL_GUIDE_NAMES = [
 
 // Aliases preserve renamed discovery stubs; append ledger entries, never remove them.
 const GUIDE_ALIASES = {
+  'host-maintenance': [],
   'orca-computer-use': skillRenames['orca-computer-use'],
   'jira-tickets': [],
   'linear-tickets': [],
@@ -45,6 +47,7 @@ const GUIDE_ALIASES = {
 // Stubbed topics install thin projections but skills get serves full version-matched guides.
 // Migration is one-way: old fat installs need new stubs to converge, so only add STUB_TOPICS; bodies live in skill-stubs/<topic>.md.
 const STUB_TOPICS = [
+  'host-maintenance',
   'orca-computer-use',
   'jira-tickets',
   'linear-tickets',

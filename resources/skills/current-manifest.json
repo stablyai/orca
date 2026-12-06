@@ -2,6 +2,22 @@
   "schemaVersion": 3,
   "skills": [
     {
+      "name": "host-maintenance",
+      "sourcePath": "skills/host-maintenance",
+      "packageDigest": "023f707e6716c497e81297664d6cd060bd254e7ed7a32bcaa7b76dd4632efc9a",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 2705,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "3a0e7a13ec69936fa4805a6b7ecad1aa43a8716b6cca803185cb177a7a9ba388",
+          "textNormalizedSha256": "3a0e7a13ec69936fa4805a6b7ecad1aa43a8716b6cca803185cb177a7a9ba388",
+          "identitySha256": "3a0e7a13ec69936fa4805a6b7ecad1aa43a8716b6cca803185cb177a7a9ba388"
+        }
+      ]
+    },
+    {
       "name": "jira-tickets",
       "sourcePath": "skills/jira-tickets",
       "packageDigest": "a29bad15c7a1ec6602748649220ddb3fbec3f488548bab0391c1d00e8d7f08b3",

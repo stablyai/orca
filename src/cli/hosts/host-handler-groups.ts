@@ -1,4 +1,5 @@
 import type { HandlerGroup } from '../dispatch/handler-group-manifest'
+import { HOST_MAINTENANCE_HANDLER_GROUPS } from './host-maintenance'
 
 // The machines Orca reaches: saved hosts and paired environments, the Orca servers it manages on
 // them, and recipe VMs.
@@ -38,5 +39,6 @@ export const HOST_HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'vm-env',
     keys: ['vm env doctor'],
     load: async () => (await import('./vm-env.js')).VM_ENV_HANDLERS
-  }
+  },
+  ...HOST_MAINTENANCE_HANDLER_GROUPS
 ]
