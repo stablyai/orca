@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { ShieldCheck, ShieldMinus, ShieldQuestion, ShieldX } from 'lucide-react-native'
 import {
   nativeChatReceiptAnswerHeading,
@@ -26,16 +26,17 @@ import { nativeChatReceiptCopy } from './native-chat-receipt-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { ICON_STROKE } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import {
   AskQuestions,
   MobileNativeChatAskMark,
   MobileNativeChatAwaitingInputRow
 } from './MobileNativeChatAwaitingInputRow'
 import { MobileNativeChatQuestionText } from '../message-content/MobileNativeChatQuestionText'
-import { MONO_SIZE, scaledType } from './mobile-native-chat-message-styles'
+import { paperText, zoomedText } from './mobile-native-chat-message-styles'
 import { MobileNativeChatMessageTime } from './MobileNativeChatMessageTime'
 import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
 import { RECORD_SENTENCE_KEEP, recordSentenceParts } from './native-chat-record-sentence'
@@ -100,8 +101,7 @@ function ApprovalRecord({
   disclosureKey?: string
   fontScale: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const record = ownApprovalRecord(body)
   const Icon = TONE_ICON[record.tone]
@@ -119,7 +119,7 @@ function ApprovalRecord({
   const sentence = parts.map((part) => part.text).join('')
   const row = (
     <MobileNativeChatEventRow
-      icon={<Icon size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<Icon size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />}
       label={preview ? `${sentence} · ${preview}` : sentence}
       timestamp={body.resolution.resolvedAt}
       disclosureKey={disclosureKey}
@@ -128,12 +128,9 @@ function ApprovalRecord({
         detail ? (
           <Text
             selectable
-            style={[
-              styles.detail,
-              shell
-                ? [styles.code, scaledType(MONO_SIZE, fontScale)]
-                : scaledType(typography.metaSize, fontScale)
-            ]}
+            variant={shell ? 'mono' : 'caption'}
+            tone="muted"
+            style={zoomedText(shell ? 'mono' : 'caption', fontScale)}
           >
             {detail}
           </Text>
@@ -155,7 +152,9 @@ function ApprovalRecord({
       {row}
       <Text
         selectable
-        style={[styles.receipt, styles.answer, scaledType(typography.metaSize, fontScale)]}
+        variant="caption"
+        className={RECEIPT}
+        style={[RULE_LEFT, zoomedText('caption', fontScale)]}
       >
         {body.resolution.feedback}
       </Text>
@@ -175,7 +174,6 @@ function QuestionRecord({
   disclosureKey?: string
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const copy = nativeChatReceiptCopy(t)
   const subject = nativeChatReceiptSubject(body)
@@ -211,7 +209,7 @@ function QuestionRecord({
           { answer: answerText(answers[0]!) }
         )
       : recordSentenceParts(copy.answeredCount(answers.length), {})
-  const type = scaledType(typography.metaSize, fontScale)
+  const type = zoomedText('caption', fontScale)
   const subjectText = subject?.kind === 'question' ? subject.text : null
   return (
     <MobileNativeChatEventRow
@@ -236,16 +234,16 @@ function QuestionRecord({
                 {question ? (
                   <MobileNativeChatQuestionText
                     content={question}
-                    fontSize={type.fontSize}
+                    fontSize={paperText('caption', fontScale).fontSize}
                     tone="muted"
                     rangeSelectable
                   />
                 ) : null}
-                <Text selectable={INLINE_TEXT_SELECTION} style={[styles.answer, type]}>
+                <Text selectable={INLINE_TEXT_SELECTION} variant="caption" style={type}>
                   {answerText(answer)}
                 </Text>
                 {answer.attachments && answer.answer !== '' ? (
-                  <Text selectable={INLINE_TEXT_SELECTION} style={[styles.answer, type]}>
+                  <Text selectable={INLINE_TEXT_SELECTION} variant="caption" style={type}>
                     {t('chat.receipt.attachedFiles', 'Attached: {{names}}', {
                       names: fileNames(answer)
                     })}
@@ -276,7 +274,6 @@ function PlanReceipt({
   body: AgentJournalApprovalItem
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { resolution } = body
   const device = nativeChatReceiptDevice(resolution, {
@@ -290,24 +287,45 @@ function PlanReceipt({
     cancelled ? copy.cancelled : copy.resolved,
     resolution.resolvedBy ? (cancelled ? copy.cancelledBy : copy.resolver) : null
   ]
-  const text = [styles.muted, scaledType(typography.metaSize, fontScale, 5)]
+  const zoom = zoomedText('caption', fontScale)
   return (
-    <View style={styles.receipt}>
-      <Text selectable={INLINE_TEXT_SELECTION} style={[text, styles.title]}>
+    <View className={RECEIPT} style={RULE_LEFT}>
+      <Text
+        selectable={INLINE_TEXT_SELECTION}
+        variant="caption"
+        weight="semibold"
+        tone="muted"
+        style={zoom}
+      >
         {body.displayName ?? body.title}
       </Text>
       {body.detail ? (
-        <Text selectable={INLINE_TEXT_SELECTION} style={text} numberOfLines={3}>
+        <Text
+          selectable={INLINE_TEXT_SELECTION}
+          variant="caption"
+          tone="muted"
+          style={zoom}
+          numberOfLines={3}
+        >
           {body.detail}
         </Text>
       ) : null}
       {nativeChatReceiptAnswers(body).map((answer) => (
-        <Text key={answer.key} selectable={INLINE_TEXT_SELECTION} style={text} numberOfLines={3}>
+        <Text
+          key={answer.key}
+          selectable={INLINE_TEXT_SELECTION}
+          variant="caption"
+          tone="muted"
+          style={zoom}
+          numberOfLines={3}
+        >
           {answer.answer ?? copy.unavailable}
         </Text>
       ))}
-      <View style={styles.outcome}>
-        <Text style={text}>{outcome.filter(Boolean).join(' · ')}</Text>
+      <View className="flex-row flex-wrap items-center gap-2">
+        <Text variant="caption" tone="muted" style={zoom}>
+          {outcome.filter(Boolean).join(' · ')}
+        </Text>
         <MobileNativeChatMessageTime timestamp={resolution.resolvedAt} fontScale={fontScale} />
       </View>
     </View>
@@ -373,17 +391,6 @@ function approvalSentence(t: Translate, sentence: OwnApprovalRecordSentence): st
   }
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  detail: { color: colors.textSecondary },
-  code: { fontFamily: typography.monoFamily },
-  answer: { color: colors.textPrimary },
-  receipt: {
-    gap: spacing.xs,
-    paddingLeft: spacing.md,
-    borderLeftWidth: StyleSheet.hairlineWidth,
-    borderLeftColor: colors.borderSubtle
-  },
-  muted: { color: colors.textMuted },
-  title: { fontWeight: '600' },
-  outcome: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }
-}))
+// A receipt hangs off a hairline rule on its left.
+const RECEIPT = 'gap-1 border-separator pl-3'
+const RULE_LEFT = { borderLeftWidth: StyleSheet.hairlineWidth } as const

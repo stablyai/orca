@@ -4,7 +4,8 @@ import {
   MobileConnectorSourceIcon,
   MobileGoogleMark
 } from '../../../bots/MobileConnectorSourceIcon'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Icon as UiGlyph } from '../../../ui/icon'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 
 // Connectors draw their own logo; the rest a plain mark.
 const PLAIN: Record<AutomationRowMark, LucideIcon | null> = {
@@ -25,10 +26,10 @@ export function MobileAutomationMark({
 }: {
   mark: AutomationRowMark
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const Icon = PLAIN[mark]
   return Icon ? (
-    <Icon size={14} color={colors.textMuted} strokeWidth={2} />
+    <UiGlyph icon={Icon} size={16} color={colors.mutedForeground} />
   ) : mark === 'google' ? (
     <MobileGoogleMark />
   ) : mark === 'github' || mark === 'slack' || mark === 'linear' ? (

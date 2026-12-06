@@ -1,7 +1,10 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
-import { ActivityIndicator, Animated, Easing, Platform, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, Animated, Easing, Platform, View } from 'react-native'
 import type { stylesSheet } from '../../mobile-native-chat-view-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { View as ClassView } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { Button } from '../../../../ui/components/Button'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import type { OlderPagePhase } from '../ingestion/use-mobile-older-page-loader'
 
 const LOAD_EARLIER_FAILED = "Couldn't load earlier messages"
@@ -29,12 +32,17 @@ function FadeIn({ delay, children }: { delay: number; children: ReactNode }): Re
 }
 
 function LoadingEarlierSpinner(): ReactElement {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   return (
-    <ActivityIndicator size="small" color={colors.textMuted} accessibilityLabel={LOADING_EARLIER} />
+    <ActivityIndicator
+      size="small"
+      color={colors.mutedForeground}
+      accessibilityLabel={LOADING_EARLIER}
+    />
   )
 }
 
+// `styles` is the chat view's sheet: its loadEarlier box holds the list's measured header height.
 // Delay fast-page spinners and require explicit retry after failure; near-top scrolling must not loop retries.
 export function mobileNativeChatListHeader(
   hasMore: boolean | undefined,
@@ -46,7 +54,9 @@ export function mobileNativeChatListHeader(
     return (
       <View style={styles.loadEarlier}>
         <FadeIn delay={0}>
-          <Text style={styles.loadEarlierFailedText}>{EARLIER_UNAVAILABLE}</Text>
+          <Text variant="footnote" tone="muted" className="shrink text-center">
+            {EARLIER_UNAVAILABLE}
+          </Text>
         </FadeIn>
       </View>
     )
@@ -58,18 +68,17 @@ export function mobileNativeChatListHeader(
     return (
       <View style={styles.loadEarlier}>
         <FadeIn delay={0}>
-          <View style={styles.loadEarlierFailed}>
-            <Text style={styles.loadEarlierFailedText} numberOfLines={1}>
+          <ClassView className="flex-row items-center gap-2 px-3">
+            <Text variant="footnote" tone="muted" className="shrink text-center" numberOfLines={1}>
               {LOAD_EARLIER_FAILED}
             </Text>
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              size="sm"
+              variant="secondary"
+              label={LOAD_EARLIER_RETRY}
               onPress={loadEarlier}
-              style={({ pressed }) => [styles.retryPill, pressed && styles.retryPillPressed]}
-            >
-              <Text style={styles.retryPillLabel}>{LOAD_EARLIER_RETRY}</Text>
-            </Pressable>
-          </View>
+            />
+          </ClassView>
         </FadeIn>
       </View>
     )

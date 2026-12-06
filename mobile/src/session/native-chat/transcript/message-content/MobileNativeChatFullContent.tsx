@@ -1,5 +1,4 @@
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { Pressable, Text, View, type TextStyle } from 'react-native'
 import { truncateToolDetail } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-summary'
 import {
   isNativeChatToolOutputClipped,
@@ -12,16 +11,22 @@ import type {
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { AgentJournalBoundedPayload } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
-import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
+import { zoomedText } from '../messages/mobile-native-chat-message-styles'
+import {
+  TOOL_CODE_BOX_CLASS,
+  TOOL_CODE_BOX_EDGE,
+  TOOL_CODE_SCROLL,
+  TOOL_CODE_SCROLL_CONTENT
+} from '../tool-results/mobile-native-chat-tool-styles'
+import { View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { Button } from '../../../../ui/components/Button'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import {
   MobileNativeChatItemSourceContext,
   readMobileNativeChatItem
 } from '../projection/mobile-native-chat-item-read'
-import { pressedStyle } from '../../../../theme/mobile-theme'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 
 // Keep full-content state per row so live transcript revisions cannot overwrite the reader’s requested expansion.
 
@@ -38,33 +43,29 @@ function ShowFull({
   load: Load
   onPress: () => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <Pressable
-      style={({ pressed }) => [styles.showFull, pressed && pressedStyle]}
+    <Button
+      size="sm"
+      variant="tertiary"
+      label={load === 'failed' ? failedLabel : label}
+      loading={load === 'loading'}
       onPress={onPress}
-      disabled={load === 'loading'}
-      hitSlop={8}
-      accessibilityRole="button"
-    >
-      <Text style={styles.showFullText}>{load === 'failed' ? failedLabel : label}</Text>
-    </Pressable>
+      className="self-start"
+    />
   )
 }
 
 export function MobileNativeChatToolOutput({
   body,
-  type,
+  fontScale,
   rootIdentity,
   positionKey
 }: {
   body: NativeChatToolResultBlock
-  type: TextStyle
+  fontScale: number
   rootIdentity: string
   positionKey: string
 }): React.JSX.Element {
-  const toolStyles = useThemedStyles(toolStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const source = useContext(MobileNativeChatItemSourceContext)
   const { output, isError, fullOutputItemId } = body
@@ -117,22 +118,27 @@ export function MobileNativeChatToolOutput({
   }
   return (
     <View>
-      <MobileNativeChatOwnedScrollView
-        rootIdentity={rootIdentity}
-        positionKey={positionKey}
-        style={[toolStyles.codeBox, toolStyles.codeScroll]}
-        nestedScrollEnabled
-        keyboardShouldPersistTaps="handled"
-      >
-        <Text
-          selectable={INLINE_TEXT_SELECTION}
-          style={[toolStyles.codeText, type, isError && toolStyles.errorText]}
+      <View className={TOOL_CODE_BOX_CLASS} style={TOOL_CODE_BOX_EDGE}>
+        <MobileNativeChatOwnedScrollView
+          rootIdentity={rootIdentity}
+          positionKey={positionKey}
+          style={TOOL_CODE_SCROLL}
+          contentContainerStyle={TOOL_CODE_SCROLL_CONTENT}
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
         >
-          {full ? full.head : expanded ? output : truncateToolDetail(output)}
-        </Text>
-      </MobileNativeChatOwnedScrollView>
+          <Text
+            selectable={INLINE_TEXT_SELECTION}
+            variant="mono"
+            tone={isError ? 'danger' : 'foreground'}
+            style={zoomedText('mono', fontScale)}
+          >
+            {full ? full.head : expanded ? output : truncateToolDetail(output)}
+          </Text>
+        </MobileNativeChatOwnedScrollView>
+      </View>
       {partial ? (
-        <Text style={styles.showFullText}>
+        <Text variant="caption" weight="semibold" tone="muted" className="pt-1">
           {t('session.nativeChatFullContent.partialOutput', 'Showing {{shown}} of {{total}}.', {
             shown: partial.shown,
             total: partial.total
@@ -156,7 +162,6 @@ export function useMobileNativeChatFullMessage(message: NativeChatMessage): {
   showFull: React.JSX.Element | null
   recovery: { load: Load; onPress: () => void } | null
 } {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const source = useContext(MobileNativeChatItemSourceContext)
   const detail = source?.messageDetail
@@ -192,7 +197,7 @@ export function useMobileNativeChatFullMessage(message: NativeChatMessage): {
     recovery: state === 'available' ? { load, onPress: showFull } : null,
     showFull:
       state === 'partial' ? (
-        <Text style={styles.showFullText}>
+        <Text variant="caption" weight="semibold" tone="muted" className="pt-1">
           {t('session.nativeChatFullContent.partialMessage', 'Showing part of this message.')}
         </Text>
       ) : state === 'available' ? (

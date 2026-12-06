@@ -1,6 +1,38 @@
-import { StyleSheet } from 'react-native'
-import { feedback, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
+import type { TextVariant } from '../../../../ui/components/Text'
+import { PRESS_OPACITY } from '../../../../ui/motion'
+import { radii, textStyles } from '../../../../ui/theme/tokens'
+import { uiColorsForScheme } from '../../../../ui/theme/use-ui-colors'
+
+const PAPER_TEXT: Record<TextVariant, { fontSize: number; lineHeight: number }> = {
+  ...textStyles,
+  headline: textStyles.body,
+  mono: textStyles.footnote
+}
+
+/** A Paper text style under the chat's text size; null at 1x, where the variant's class holds. */
+export function zoomedText(
+  variant: TextVariant,
+  fontScale: number
+): { fontSize: number; lineHeight: number } | null {
+  if (fontScale === 1) {
+    return null
+  }
+  const { fontSize, lineHeight } = PAPER_TEXT[variant]
+  return { fontSize: fontSize * fontScale, lineHeight: lineHeight * fontScale }
+}
+
+/** A Paper text style's size and leading at any text size, for text a className can't style. */
+export function paperText(
+  variant: TextVariant,
+  fontScale = 1
+): { fontSize: number; lineHeight: number } {
+  const { fontSize, lineHeight } = PAPER_TEXT[variant]
+  return { fontSize: fontSize * fontScale, lineHeight: lineHeight * fontScale }
+}
+
+/** The pressed look of a transcript line or disclosure (Paper's press opacity). */
+export const transcriptPressed = { opacity: PRESS_OPACITY } as const
 
 export const TEXT_SIZE = 17
 export const CHAT_PROSE_SCALE = 1.25
@@ -9,139 +41,45 @@ export const CHAT_PROSE_SCALE = 1.25
 export function scaledType(size: number, fontScale: number, leading = 6) {
   return { fontSize: size * fontScale, lineHeight: (size + leading) * fontScale }
 }
-export const MONO_SIZE = 12
+export const MONO_SIZE = textStyles.footnote.fontSize
 
 /** A turn line (status, tool run, thinking, live line): 32 pt tall. */
-export const TURN_LINE_HEIGHT = spacing.xxl
+export const TURN_LINE_HEIGHT = 32
 /** A turn line's 44 pt target that still lays out at 32: 6 pt of padding pulled back by the margin. */
 export const turnLineHit = {
-  minHeight: TURN_LINE_HEIGHT + spacing.xsm * 2,
-  marginVertical: -spacing.xsm,
-  paddingVertical: spacing.xsm
+  minHeight: TURN_LINE_HEIGHT + 6 * 2,
+  marginVertical: -6,
+  paddingVertical: 6
 } as const
 /** Every glyph line's glyph centres in this slot at the prose edge (a room's 24 pt face fills it)... */
-export const TRANSCRIPT_GLYPH_SLOT = spacing.xl
+export const TRANSCRIPT_GLYPH_SLOT = 24
 /** ...and its words start this far past the edge, so every line shares one text column. */
-export const TRANSCRIPT_TEXT_INDENT = TRANSCRIPT_GLYPH_SLOT + spacing.sm
+export const TRANSCRIPT_TEXT_INDENT = TRANSCRIPT_GLYPH_SLOT + 8
 
-export const stylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm
-  },
-  rowUser: {
-    alignItems: 'flex-end'
-  },
-  content: {
-    maxWidth: '100%',
-    gap: spacing.sm
-  },
-  userBubble: {
-    maxWidth: '88%',
-    backgroundColor: colors.chatUserSurface,
-    borderWidth: 1,
-    borderColor: colors.chatUserBorder,
-    borderRadius: radii.surface,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm
-  },
-  hostNotice: {
-    color: colors.textMuted
-  },
-  reasoning: {
-    opacity: 0.7,
-    // Starts under the headline, on the glyph lines' text column.
-    paddingLeft: TRANSCRIPT_TEXT_INDENT
-  },
-  // Exactly 32 pt: inside a tool run it sits flush against other lines, so a padded target would
-  // take their taps.
-  reasoningToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: TURN_LINE_HEIGHT
-  },
-  glyphSlot: {
-    width: TRANSCRIPT_GLYPH_SLOT,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  reasoningPressed: {
-    opacity: feedback.pressedOpacity
-  },
-  reasoningHeadline: {
-    ...type.footnote,
-    color: colors.textMuted,
-    flexShrink: 1
-  },
-  reasoningCaretOpen: {
-    transform: [{ rotate: '90deg' }]
-  },
-  reasoningBody: {
-    maxHeight: 240
-  },
-  agentMessage: {
-    paddingLeft: spacing.md,
-    borderLeftWidth: 2,
-    borderLeftColor: colors.borderSubtle
-  },
-  agentAttribution: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize
-  },
-  // Same gap as the tool rows' icon and sentence, between the time and its actions.
-  meta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6
-  },
-  // 24 pt from a reply's last line to its copy and ⋯ glyphs, which sit 8 pt into their 32 pt boxes.
-  metaReply: {
-    marginTop: spacing.lg
-  },
-  // Copy's box starts 8 pt left of the prose edge, so its glyph sits on it.
-  metaReplyActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginLeft: -spacing.sm
-  },
-  // 32 pt boxes 12 apart so their 44 pt targets meet without overlapping; -8 pt ends Copy's 16 pt glyph on the bubble's edge.
-  metaActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    marginRight: -spacing.sm
-  },
-  unsentNotice: {
-    maxWidth: '88%',
-    marginTop: spacing.xs,
-    color: colors.statusRed,
-    fontSize: typography.metaSize
-  },
-  automationResultsCarried: {
-    marginTop: spacing.xs,
-    color: colors.textMuted,
-    fontSize: typography.metaSize
-  },
-  showFull: {
-    alignSelf: 'flex-start',
-    paddingTop: spacing.xs
-  },
-  showFullText: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    fontWeight: '600'
-  },
-  imageRef: {
-    color: colors.textSecondary,
-    fontSize: TEXT_SIZE
-  },
-  imageThumb: {
-    width: 200,
-    height: 150,
-    borderRadius: radii.surface,
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
+// Kept for screens outside the transcript that still draw a message's row, bubble and meta line.
+export const stylesSheet = themedStyleSheet((_colors, scheme) => {
+  const colors = uiColorsForScheme(scheme)
+  return {
+    row: {
+      paddingHorizontal: 16,
+      paddingVertical: 8
+    },
+    rowUser: {
+      alignItems: 'flex-end'
+    },
+    userBubble: {
+      maxWidth: '88%',
+      backgroundColor: colors.fill,
+      borderWidth: 1,
+      borderColor: colors.separator,
+      borderRadius: radii.lg,
+      paddingHorizontal: 12,
+      paddingVertical: 8
+    },
+    meta: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8
+    }
   }
-}))
+})

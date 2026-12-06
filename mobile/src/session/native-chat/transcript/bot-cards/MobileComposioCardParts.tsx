@@ -1,14 +1,13 @@
 // The pieces the phone's Composio setup cards share: what they act on, their heading and step, the
 // host call with its busy state, and a line with its own leading mark.
 import { useState, type ReactNode } from 'react'
-import { Text, View } from 'react-native'
+import { View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
 import type { ComposioSetupCardRef } from '../../../../../../src/shared/composio/composio-setup-card'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { zoomedText } from '../messages/mobile-native-chat-message-styles'
 import type { MobileComposio } from './mobile-composio-store'
 
 /** What a Composio card acts on: the chat's host, the bot, and its Composio as last read. */
@@ -69,16 +68,17 @@ export function MobileComposioLine({
   text: string
   fontScale: number
 }): React.JSX.Element {
-  const lineStyles = useThemedStyles(lineStylesSheet)
   return (
-    <View style={lineStyles.line}>
+    <View className="flex-row items-center gap-2">
       {leading}
-      <Text style={[lineStyles.text, scaledType(typography.metaSize, fontScale)]}>{text}</Text>
+      <Text
+        variant="caption"
+        tone="muted"
+        className="flex-1"
+        style={zoomedText('caption', fontScale)}
+      >
+        {text}
+      </Text>
     </View>
   )
 }
-
-const lineStylesSheet = themedStyleSheet((colors) => ({
-  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  text: { flex: 1, color: colors.textSecondary }
-}))

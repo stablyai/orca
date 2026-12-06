@@ -1,5 +1,4 @@
 import { useContext, useMemo } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { ChevronRight } from 'lucide-react-native'
 import {
@@ -21,18 +20,30 @@ import type {
 import { MobileSyntaxSegments } from '../../../../components/code-presentation/MobileSyntaxSegments'
 import { MarkdownLinkHandlerContext } from '../../../../components/markdown/links/markdown-link-handler'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { highlightMobileCode } from '../../../../files/session-documents/mobile-file-syntax'
 import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
 import { MobileNativeChatToolOutput } from '../message-content/MobileNativeChatFullContent'
 import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
-import { TOOL_GLYPH_SIZE, toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
+import {
+  TOOL_CODE_BOX_CLASS,
+  TOOL_CODE_BOX_EDGE,
+  TOOL_CODE_SCROLL,
+  TOOL_CODE_SCROLL_CONTENT,
+  TOOL_GLYPH_SIZE
+} from './mobile-native-chat-tool-styles'
+import { transcriptPressed, zoomedText } from '../messages/mobile-native-chat-message-styles'
+import { cn, Pressable, Text as Span, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { ICON_STROKE } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
-import { useThemedStyles } from '../../../../theme/themed-styles'
+
+const TABULAR = { fontVariant: ['tabular-nums'] } as const
+const CARET_OPEN = { transform: [{ rotate: '90deg' }] } as const
 
 function toolDuration(durationMs: unknown, t: Translate): string | null {
   if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs < 0) {
@@ -68,21 +79,23 @@ function SearchResults({
   results: NativeChatWebSearchResult[]
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(toolStylesSheet)
-  const type = toolType(fontScale).meta
   const openLink = useContext(MarkdownLinkHandlerContext)
   return (
-    <View style={[styles.codeBox, styles.searchResults]}>
+    <View className={cn(TOOL_CODE_BOX_CLASS, 'gap-0.5 p-2')} style={TOOL_CODE_BOX_EDGE}>
       {results.map((hit) => (
         <Text
           key={hit.url}
-          style={[styles.codeText, styles.searchHit, type]}
+          variant="mono"
+          className="underline"
+          style={zoomedText('mono', fontScale)}
           numberOfLines={1}
           onPress={() => openLink(hit.url)}
           accessibilityRole="link"
         >
           {hit.title}
-          {hit.title !== hit.url ? <Text style={styles.searchUrl}>{`  ${hit.url}`}</Text> : null}
+          {hit.title !== hit.url ? (
+            <Span className="text-muted-foreground no-underline">{`  ${hit.url}`}</Span>
+          ) : null}
         </Text>
       ))}
     </View>
@@ -90,19 +103,25 @@ function SearchResults({
 }
 
 function DiffView({ lines, fontScale }: { lines: NativeChatDiffLine[]; fontScale: number }) {
-  const styles = useThemedStyles(toolStylesSheet)
-  const type = toolType(fontScale).code
+  const colors = useMobileColors()
+  const zoom = zoomedText('mono', fontScale)
   return (
-    <View style={styles.codeBox}>
+    <View className={cn(TOOL_CODE_BOX_CLASS, 'p-2')} style={TOOL_CODE_BOX_EDGE}>
       {lines.map((line, index) => (
         <Text
           key={index}
+          variant="mono"
+          tone={line.kind === 'meta' ? 'muted' : 'foreground'}
           style={[
-            styles.codeText,
-            type,
-            line.kind === 'add' && styles.diffAdd,
-            line.kind === 'del' && styles.diffDel,
-            line.kind === 'meta' && styles.diffMeta
+            line.kind === 'add' && {
+              color: colors.chatDiffAdded,
+              backgroundColor: colors.diffAddedBg
+            },
+            line.kind === 'del' && {
+              color: colors.chatDiffRemoved,
+              backgroundColor: colors.diffDeletedBg
+            },
+            zoom
           ]}
         >
           {line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' '}
@@ -133,7 +152,6 @@ function ToolLineDetail({
   disclosureKey?: string
   memberId?: string
 }): React.JSX.Element {
-  const styles = useThemedStyles(toolStylesSheet)
   const diff = call
     ? diffFromToolCall(call.name, call.input)
     : body
@@ -146,29 +164,35 @@ function ToolLineDetail({
         : null,
     [diff, fullCommand, commandLanguage]
   )
-  const type = toolType(fontScale).code
   const onLayout = useMobileNativeChatOpenedDetail()
   return (
-    <View style={styles.detail} onLayout={onLayout}>
+    <View className="ml-8 gap-2 py-1" onLayout={onLayout}>
       {results.length > 0 ? <SearchResults results={results} fontScale={fontScale} /> : null}
       {diff ? <DiffView lines={diff} fontScale={fontScale} /> : null}
       {!diff && fullCommand ? (
-        <MobileNativeChatOwnedScrollView
-          rootIdentity={`${memberId ?? call?.callId ?? 'detail'}:command`}
-          positionKey={`${disclosureKey ?? call?.callId ?? 'detail'}:command`}
-          style={[styles.codeBox, styles.codeScroll]}
-          nestedScrollEnabled
-          keyboardShouldPersistTaps="handled"
-        >
-          <Text selectable={INLINE_TEXT_SELECTION} style={[styles.codeText, type]}>
-            {command ? <MobileSyntaxSegments segments={command} /> : fullCommand}
-          </Text>
-        </MobileNativeChatOwnedScrollView>
+        <View className={TOOL_CODE_BOX_CLASS} style={TOOL_CODE_BOX_EDGE}>
+          <MobileNativeChatOwnedScrollView
+            rootIdentity={`${memberId ?? call?.callId ?? 'detail'}:command`}
+            positionKey={`${disclosureKey ?? call?.callId ?? 'detail'}:command`}
+            style={TOOL_CODE_SCROLL}
+            contentContainerStyle={TOOL_CODE_SCROLL_CONTENT}
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+          >
+            <Text
+              selectable={INLINE_TEXT_SELECTION}
+              variant="mono"
+              style={zoomedText('mono', fontScale)}
+            >
+              {command ? <MobileSyntaxSegments segments={command} /> : fullCommand}
+            </Text>
+          </MobileNativeChatOwnedScrollView>
+        </View>
       ) : null}
       {body ? (
         <MobileNativeChatToolOutput
           body={body}
-          type={type}
+          fontScale={fontScale}
           rootIdentity={`${memberId ?? body.callId ?? 'detail'}:output`}
           positionKey={`${disclosureKey ?? body.callId ?? 'detail'}:output`}
         />
@@ -190,8 +214,7 @@ export function MobileNativeChatToolLine({
   disclosureKey?: string
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(toolStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const onOpenFile = useMobileNativeChatOpenFile()
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useMobileNativeChatDisclosure(disclosureKey, false)
@@ -210,7 +233,7 @@ export function MobileNativeChatToolLine({
     : t('chat.nativeChatToolLine.result', 'Result')
   const target = label ? label.target : resultPreview
   const filePath = label?.filePath ?? null
-  const type = toolType(fontScale)
+  const zoom = zoomedText('footnote', fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
   // Success is the norm, so only a failing exit code is shown.
   const exitCode =
@@ -219,31 +242,40 @@ export function MobileNativeChatToolLine({
 
   return (
     <View testID={memberId}>
-      <View style={styles.line}>
+      <View className="min-h-8 flex-row items-center gap-2">
         <Pressable
-          style={({ pressed }) => [styles.line, styles.cardToggle, pressed && pressedStyle]}
+          className="min-h-8 min-w-0 flex-1 flex-row items-center gap-2"
+          style={({ pressed }) => pressed && transcriptPressed}
           onPress={() => hasDetail && setExpanded(!expanded)}
           disabled={!hasDetail}
           accessibilityRole="button"
           accessibilityState={hasDetail ? { expanded } : undefined}
         >
-          <View style={styles.iconSlot}>
+          <View className="w-6 items-center justify-center">
             {call ? (
               <MobileNativeChatToolGlyph
                 name={nativeChatToolIconName(call.name, call.mcpIdentity, call.input)}
                 size={iconSize}
-                color={failed ? colors.statusRed : colors.textMuted}
+                color={failed ? colors.dangerText : colors.mutedForeground}
               />
             ) : null}
           </View>
           {commandAlone ? null : (
-            <Text style={[styles.lineWord, type.row, !verb && styles.lineName]} numberOfLines={1}>
+            <Text
+              variant="footnote"
+              tone="muted"
+              className={verb ? 'shrink-0' : 'max-w-[60%] shrink-0'}
+              style={zoom}
+              numberOfLines={1}
+            >
               {verb ?? name}
             </Text>
           )}
           {target ? (
             <Text
-              style={[styles.lineTarget, type.row, filePath && onOpenFile && styles.lineLink]}
+              variant="footnote"
+              className={filePath && onOpenFile ? 'shrink underline' : 'shrink'}
+              style={zoom}
               numberOfLines={1}
               onPress={filePath && onOpenFile ? () => onOpenFile(filePath) : undefined}
               suppressHighlighting={!(filePath && onOpenFile)}
@@ -253,16 +285,24 @@ export function MobileNativeChatToolLine({
             </Text>
           ) : null}
           {/* Held at the row's right edge, so the carets of a run line up in one column. */}
-          <View style={styles.lineTrailing}>
+          <View className="ml-auto flex-row items-center gap-2 pl-2">
             {exitCode !== undefined ? (
-              <Text style={[styles.lineMeta, type.meta, styles.errorText]}>
+              <Text variant="footnote" tone="danger" style={[TABULAR, zoom]}>
                 {t('chat.nativeChatToolLine.exitCode', 'exit {{exitCode}}', { exitCode })}
               </Text>
             ) : null}
-            {duration ? <Text style={[styles.lineMeta, type.meta]}>{duration}</Text> : null}
+            {duration ? (
+              <Text variant="footnote" tone="muted" style={[TABULAR, zoom]}>
+                {duration}
+              </Text>
+            ) : null}
             {hasDetail ? (
-              <View style={expanded ? styles.caretOpen : undefined}>
-                <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+              <View style={expanded ? CARET_OPEN : undefined}>
+                <ChevronRight
+                  size={16 * fontScale}
+                  color={colors.mutedForeground}
+                  strokeWidth={ICON_STROKE}
+                />
               </View>
             ) : null}
           </View>

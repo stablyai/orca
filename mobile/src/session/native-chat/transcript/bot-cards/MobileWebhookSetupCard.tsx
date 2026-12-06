@@ -1,7 +1,9 @@
 // A webhook automation's setup card in its chat, as on the computer: Copy URL up front, the key and a
 // sample call one tap away. Drawn in place of the saved row, so the URL is never folded away.
 import { useContext, useEffect, useRef, useState } from 'react'
-import { AppState, Text, View } from 'react-native'
+import { AppState } from 'react-native'
+import { View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
 import { Check, ChevronDown, ChevronRight, Webhook } from 'lucide-react-native'
 import {
   webhookAdapterName,
@@ -21,17 +23,16 @@ import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
 import { useNow } from '../../../../hooks/use-now'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
-import { spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { zoomedText } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { webhookCardRead } from './mobile-bot-card-operations'
 import { MobileBotCardActions, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
 import { mobileWebhookStatus } from './MobileBotWebhookCard'
 import { MobileGoogleSetupReceipt } from './MobileGoogleSetupCardParts'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { ICON_STROKE } from '../../../../ui/icon'
 
 const MASK = '••••••••'
 
@@ -54,8 +55,7 @@ export function MobileWebhookSetupCard({
   name: string
   fontScale: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const client = useMobileBotCardHost()?.client ?? null
   const botName = useContext(MobileNativeChatBotIdentityContext)?.name ?? ''
@@ -187,15 +187,17 @@ export function MobileWebhookSetupCard({
     : hook && hook.state !== 'live'
       ? { label: mobileWebhookStatus(webhookStatusFact(hook), now, t), on: false }
       : null
-  const meta = scaledType(typography.metaSize, fontScale, 4)
+  const meta = zoomedText('caption', fontScale)
   return (
-    <View style={styles.wrap}>
+    <View className="gap-1">
       <MobileBotCardFrame
-        avatar={<Webhook size={14} color={colors.textMuted} />}
+        avatar={<Webhook size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />}
         heading={t('chat.botCards.webhookSetup.heading', 'Set up a webhook')}
         trailing={
           status ? (
-            <Text style={[status.on ? styles.on : styles.muted, meta]}>{`· ${status.label}`}</Text>
+            <Text variant="caption" tone={status.on ? 'success' : 'muted'} style={meta}>
+              {`· ${status.label}`}
+            </Text>
           ) : null
         }
         title={name}
@@ -259,7 +261,7 @@ export function MobileWebhookSetupCard({
           </View>
         ) : null}
         {note ? (
-          <Text style={[note.failed ? styles.error : styles.muted, meta]}>
+          <Text variant="caption" tone={note.failed ? 'danger' : 'muted'} style={meta}>
             {note.hostUpdate ? <WebhookHostUpdateLine /> : note.text}
           </Text>
         ) : null}
@@ -287,19 +289,25 @@ function Field({
   onPress?: () => void
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const meta = scaledType(typography.metaSize, fontScale, 4)
+  const meta = zoomedText('caption', fontScale)
   return (
-    <View style={styles.field}>
-      <Text style={[styles.fieldLabel, meta]}>{label}</Text>
-      <Text style={[styles.fieldValue, meta]}>{value}</Text>
+    <View className="min-h-11 flex-row items-center gap-2 border-t border-separator">
+      <Text variant="caption" tone="muted" className="w-[100px]" style={meta}>
+        {label}
+      </Text>
+      <Text variant="caption" className="flex-1" style={meta}>
+        {value}
+      </Text>
       {action ? (
         <Text
           accessibilityRole="button"
           accessibilityState={onPress ? undefined : { disabled: true }}
           suppressHighlighting
           onPress={onPress}
-          style={[styles.fieldAction, !onPress && styles.disabled, meta]}
+          variant="caption"
+          weight="semibold"
+          tone={onPress ? 'foreground' : 'faint'}
+          style={meta}
         >
           {action}
         </Text>
@@ -307,25 +315,6 @@ function Field({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  wrap: { gap: spacing.xs },
-  on: { color: colors.statusGreen },
-  muted: { color: colors.textMuted },
-  error: { color: colors.statusRed },
-  field: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: 36,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSubtle
-  },
-  fieldLabel: { width: 100, color: colors.textMuted },
-  fieldValue: { flex: 1, color: colors.textPrimary },
-  fieldAction: { color: colors.textPrimary, fontWeight: '600' },
-  disabled: { opacity: 0.4 }
-}))
 
 function WebhookHostUpdateLine() {
   return useHostUpdateToast().message

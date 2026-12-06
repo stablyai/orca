@@ -1,35 +1,31 @@
 import type { ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { ChevronRight, MessageCircleQuestion, X } from 'lucide-react-native'
 import { WorkingRing } from '../../../../agents/presentation/AgentStateDot'
 import {
   workerActivityBadgeLabel,
   type WorkerActivityBadge
 } from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { Pressable, Text as Span, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { ICON_STROKE } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
-import {
-  scaledType,
-  TRANSCRIPT_GLYPH_SLOT,
-  TRANSCRIPT_TEXT_INDENT
-} from './mobile-native-chat-message-styles'
+import { paperText, zoomedText } from './mobile-native-chat-message-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 
-const ROW_SIZE = 13
-const ROW_LEADING = 7
-const ICON = 14
+const ICON = 16
+const TABULAR = { fontVariant: ['tabular-nums'] } as const
+const CHEVRON_OPEN = { transform: [{ rotate: '90deg' }] } as const
 
 /** The row words' type, for a part drawn beside them such as an action that reads as words. */
 export function mobileNativeChatEventRowType(fontScale: number) {
-  return scaledType(ROW_SIZE, fontScale, ROW_LEADING)
+  return paperText('footnote', fontScale)
 }
 
 export type MobileNativeChatEventBadge = WorkerActivityBadge | 'running' | 'failed'
 
-/** The row's 14pt mark with its state in a badge at the bottom right: a spinner while it runs, a red ✕ when it failed. */
+/** The row's 16pt mark with its state in a badge at the bottom right: a spinner while it runs, a red ✕ when it failed. */
 export function MobileNativeChatEventIcon({
   children,
   badge,
@@ -39,22 +35,30 @@ export function MobileNativeChatEventIcon({
   badge?: MobileNativeChatEventBadge | null
   wide?: boolean
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   return (
-    <View style={wide ? styles.markWide : styles.mark}>
+    <View
+      className={
+        wide ? 'h-4 min-w-4 items-center justify-center' : 'size-4 items-center justify-center'
+      }
+    >
       {children}
       {badge ? (
-        <View style={styles.badge} testID={`event-badge-${badge}`} aria-hidden>
+        // A mark's state badge, cut out of the canvas; below Paper's badge sizes, as the mark is.
+        <View
+          className="absolute -right-1 -bottom-1 size-2.5 items-center justify-center rounded-full bg-background"
+          testID={`event-badge-${badge}`}
+          aria-hidden
+        >
           {badge === 'running' || badge === 'working' ? (
-            <WorkingRing color={colors.agentWorking} style={styles.spinner} />
+            <WorkingRing color={colors.warning} style={SPINNER} />
           ) : badge === 'idle' ? (
-            <View style={[styles.spinner, styles.idle]} />
+            <View className="rounded-full border-muted-foreground" style={SPINNER} />
           ) : badge === 'coordinator' ? (
-            <MessageCircleQuestion size={8} color={colors.textMuted} strokeWidth={2} />
+            <MessageCircleQuestion size={8} color={colors.mutedForeground} strokeWidth={2} />
           ) : (
-            <View style={styles.failed}>
-              <X size={6} color={colors.bgBase} strokeWidth={4} />
+            <View className="size-2 items-center justify-center rounded-full bg-danger">
+              <X size={6} color={colors.brandForeground} strokeWidth={4} />
             </View>
           )}
         </View>
@@ -85,7 +89,7 @@ export function MobileNativeChatEventRow({
   testID
 }: {
   icon: ReactNode
-  /** True when `icon` is a multi-icon stack wider than a single 14pt mark. */
+  /** True when `icon` is a multi-icon stack wider than a single 16pt mark. */
   wideIcon?: boolean
   /** Its state on the mark; VoiceOver hears it with the row's words. */
   badge?: MobileNativeChatEventBadge | null
@@ -107,8 +111,7 @@ export function MobileNativeChatEventRow({
   subtitle?: ReactNode
   testID?: string
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const state =
     badge === 'running'
@@ -121,11 +124,10 @@ export function MobileNativeChatEventRow({
   const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false)
   const time = useMobileNativeChatMessageTimeLabel(timestamp)
   const toggles = details !== undefined && details !== null && details !== false
-  const type = mobileNativeChatEventRowType(fontScale)
-  const line = { height: type.lineHeight }
+  const line = { height: mobileNativeChatEventRowType(fontScale).lineHeight }
   return (
     <View testID={testID}>
-      <View style={styles.row}>
+      <View className="relative flex-row items-start gap-2">
         {toggles ? (
           <Pressable
             accessibilityRole="button"
@@ -133,130 +135,80 @@ export function MobileNativeChatEventRow({
             accessibilityState={{ expanded: open }}
             onPress={() => setOpen(!open)}
             onLongPress={onLongPress}
-            style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}
+            className="absolute -inset-1 rounded-sm"
+            style={({ pressed }) => pressed && { backgroundColor: colors.fillPressed }}
           />
         ) : null}
-        {/* A row with no button says its state on its mark, read just before its words. */}
+        {/* A row with no button says its state on its mark, read just before its words. The
+            transcript's 24 pt glyph slot; with the row's 8 pt gap its words start 8 past it. */}
         <View
           pointerEvents="none"
           accessible={!toggles && state !== null}
           accessibilityLabel={!toggles && state ? state : undefined}
-          style={[styles.icon, styles.glyphSlot, line]}
+          className="w-6 shrink-0 items-center justify-center"
+          style={line}
         >
           <MobileNativeChatEventIcon badge={badge} wide={wideIcon}>
             {icon}
           </MobileNativeChatEventIcon>
         </View>
         {/* box-none keeps a subtitle's own buttons tappable over the row's button. */}
-        <View pointerEvents="box-none" style={subtitle ? styles.stack : styles.wordsBox}>
+        <View pointerEvents="box-none" className={subtitle ? 'min-w-0 flex-1' : 'min-w-0 shrink'}>
           <Text
             pointerEvents={toggles ? 'none' : 'auto'}
             numberOfLines={wordsLines}
-            style={[styles.words, type]}
+            variant="footnote"
+            tone="muted"
+            style={zoomedText('footnote', fontScale)}
           >
             {typeof children === 'function' ? children(toggles && open) : children}
           </Text>
           {subtitle}
         </View>
         {action ? (
-          <View style={subtitle ? styles.trailing : [styles.action, line]}>{action}</View>
+          // Centred on the words and their subtitle, past the stack's minimum gap.
+          <View
+            className={subtitle ? 'ml-0.5 shrink-0 self-center' : 'shrink-0 justify-center'}
+            style={subtitle ? undefined : line}
+          >
+            {action}
+          </View>
         ) : null}
-        {subtitle ? null : <View pointerEvents="none" style={styles.spacer} />}
+        {subtitle ? null : <View pointerEvents="none" className="min-w-2 flex-1" />}
         {toggles ? (
           <View
             pointerEvents="none"
-            style={[styles.icon, subtitle ? styles.trailing : line, open && styles.chevronOpen]}
+            className={
+              subtitle ? 'ml-0.5 shrink-0 justify-center self-center' : 'shrink-0 justify-center'
+            }
+            style={[subtitle ? undefined : line, open && CHEVRON_OPEN]}
           >
-            <ChevronRight size={ICON} color={colors.textMuted} strokeWidth={2} />
+            <ChevronRight size={ICON} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />
           </View>
         ) : null}
         {time ? (
           <Text
             pointerEvents="none"
-            style={[styles.time, scaledType(typography.metaSize, fontScale, ROW_LEADING + 1)]}
+            variant="caption"
+            tone="muted"
+            className="shrink-0"
+            style={[TABULAR, zoomedText('caption', fontScale)]}
           >
             {time.short}
           </Text>
         ) : null}
       </View>
-      {toggles && open ? <View style={styles.details}>{details}</View> : null}
+      {toggles && open ? (
+        // Indented under the words, on the transcript's text column, in the quietest fill.
+        <View className="mt-0.5 mb-1 ml-8 gap-1 rounded-md bg-fill px-2 pt-2 pb-2">{details}</View>
+      ) : null}
     </View>
   )
 }
 
 /** The name in a row's words. */
 export function MobileNativeChatEventName({ children }: { children: ReactNode }) {
-  const styles = useThemedStyles(stylesSheet)
-  return <Text style={styles.name}>{children}</Text>
+  return <Span className="text-foreground">{children}</Span>
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    position: 'relative',
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.xsm
-  },
-  toggle: {
-    position: 'absolute',
-    top: -spacing.xs,
-    bottom: -spacing.xs,
-    left: -spacing.xs,
-    right: -spacing.xs,
-    borderRadius: radii.mark
-  },
-  pressed: { backgroundColor: colors.translucentFill },
-  icon: { flexShrink: 0, justifyContent: 'center' },
-  // The transcript's 24 pt glyph slot; with the row's 6 pt gap its words start 8 past it.
-  glyphSlot: {
-    width: TRANSCRIPT_GLYPH_SLOT,
-    alignItems: 'center',
-    marginRight: spacing.sm - spacing.xsm
-  },
-  chevronOpen: { transform: [{ rotate: '90deg' }] },
-  wordsBox: { flexShrink: 1, minWidth: 0 },
-  stack: { flex: 1, minWidth: 0 },
-  words: { color: colors.textMuted },
-  // Centred on the words and their subtitle, past the stack's minimum gap.
-  trailing: { flexShrink: 0, alignSelf: 'center', marginLeft: spacing.xxs },
-  name: { color: colors.textPrimary },
-  action: { flexShrink: 0, justifyContent: 'center' },
-  spacer: { flex: 1, minWidth: spacing.sm },
-  time: { flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  // Indented under the words, on the transcript's text column.
-  details: {
-    marginLeft: TRANSCRIPT_TEXT_INDENT,
-    marginTop: spacing.xxs,
-    marginBottom: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    paddingTop: 6,
-    paddingBottom: spacing.sm,
-    gap: spacing.xs,
-    borderRadius: radii.tile,
-    // The quietest fill that still reads on the chat canvas, as the desktop's comment fill.
-    backgroundColor: colors.bgRaised
-  },
-  mark: { width: ICON, height: ICON, alignItems: 'center', justifyContent: 'center' },
-  markWide: { minWidth: ICON, height: ICON, alignItems: 'center', justifyContent: 'center' },
-  badge: {
-    position: 'absolute',
-    right: -4,
-    bottom: -4,
-    width: 10,
-    height: 10,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.chatCanvas
-  },
-  spinner: { width: 7, height: 7, borderRadius: radii.pill, borderWidth: 1.5 },
-  idle: { borderColor: colors.textMuted },
-  failed: {
-    width: 8,
-    height: 8,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.statusRed
-  }
-}))
+const SPINNER = { width: 7, height: 7, borderRadius: 999, borderWidth: 1.5 } as const

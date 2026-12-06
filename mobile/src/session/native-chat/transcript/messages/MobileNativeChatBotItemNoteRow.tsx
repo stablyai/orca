@@ -2,7 +2,6 @@
 // phone's wrap: several items list one chip per line, a long lead on its own line above them. Chips open
 // the item where the screen can open one; the owner's comment is their own message under the item's chip.
 import { useContext, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { ListTodo, MessageSquare } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
@@ -25,23 +24,22 @@ import { MobileBotItemCommentImages } from '../../../../bots/items/MobileBotItem
 import { MobileBotItemStatusIcon } from '../../../../bots/items/MobileBotItemStatusIcon'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { Pressable, Text as Span, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { ICON_STROKE } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { Prose } from '../message-content/MobileNativeChatProse'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
 import { MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } from './mobile-native-chat-activity-join'
-import { scaledType, stylesSheet } from './mobile-native-chat-message-styles'
+import { transcriptPressed, zoomedText } from './mobile-native-chat-message-styles'
 
 /** Chips a bulk line shows before "+N more", as on the desktop. */
 const CHIPS_SHOWN = 3
 /** Longer leads ("You moved 3 items to Planned:") take their own line so the chips keep their width. */
 const LEAD_BESIDE_CHIPS_MAX = 16
-const LINE_SIZE = 13
-const LINE_HEIGHT = 27
-const CHIP_SIZE = 12.5
-const CHIP_HEIGHT = 22
+const CHIP_HEIGHT = 24
+type Zoom = ReturnType<typeof zoomedText>
 
 function ItemChip({
   item,
@@ -52,17 +50,22 @@ function ItemChip({
   fontScale: number
   open: ((itemUid: string) => void) | null
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
   const body = (
     <>
       <MobileBotItemStatusIcon status={item.status} />
-      <Text numberOfLines={1} style={[styles.chipText, scaledType(CHIP_SIZE, fontScale, 4)]}>
+      <Text
+        variant="caption"
+        tone="muted"
+        className="shrink"
+        style={zoomedText('caption', fontScale)}
+        numberOfLines={1}
+      >
         {item.title}
       </Text>
     </>
   )
-  const chip = [styles.chip, { minHeight: CHIP_HEIGHT * fontScale }]
+  const chip = { minHeight: CHIP_HEIGHT * fontScale }
   // The glyph alone shows the status, so the chip says it.
   const label = t('bots.items.chat.chipLabel', '{{title}}, {{status}}', {
     title: item.title,
@@ -74,12 +77,13 @@ function ItemChip({
       accessibilityLabel={label}
       accessibilityHint={t('bots.items.chat.opensInItems', 'Opens in Items')}
       onPress={() => open(item.uid)}
-      style={({ pressed }) => [chip, pressed && pressedStyle]}
+      className={CHIP}
+      style={({ pressed }) => [chip, pressed && transcriptPressed]}
     >
       {body}
     </Pressable>
   ) : (
-    <View accessible accessibilityLabel={label} style={chip}>
+    <View accessible accessibilityLabel={label} className={CHIP} style={chip}>
       {body}
     </View>
   )
@@ -93,30 +97,40 @@ function ChatChip({
   chat: BotItemNoteLineChat
   fontScale: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesThemedSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const open = useContext(BotChatOpenContext)
   const body = (
     <>
-      <MessageSquare size={12 * fontScale} strokeWidth={2} color={colors.textSecondary} />
-      <Text numberOfLines={1} style={[styles.chipText, scaledType(CHIP_SIZE, fontScale, 4)]}>
+      <MessageSquare
+        size={16 * fontScale}
+        strokeWidth={ICON_STROKE}
+        color={colors.mutedForeground}
+      />
+      <Text
+        variant="caption"
+        tone="muted"
+        className="shrink"
+        style={zoomedText('caption', fontScale)}
+        numberOfLines={1}
+      >
         {chat.name}
       </Text>
     </>
   )
-  const chip = [styles.chip, { minHeight: CHIP_HEIGHT * fontScale }]
+  const chip = { minHeight: CHIP_HEIGHT * fontScale }
   return open ? (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t('bots.items.chat.openChat', 'Open {{chat}}', { chat: chat.name })}
       onPress={() => open(chat)}
-      style={({ pressed }) => [chip, pressed && pressedStyle]}
+      className={CHIP}
+      style={({ pressed }) => [chip, pressed && transcriptPressed]}
     >
       {body}
     </Pressable>
   ) : (
-    <View accessible accessibilityLabel={chat.name} style={chip}>
+    <View accessible accessibilityLabel={chat.name} className={CHIP} style={chip}>
       {body}
     </View>
   )
@@ -129,19 +143,34 @@ function Lead({
   fontScale
 }: {
   line: BotItemNoteLine & { kind: 'line' }
-  type: ReturnType<typeof scaledType>
+  type: Zoom
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesThemedSheet)
   const { chat } = line
   const before = chat ? chat.after : line.lead
   const words = [before, line.link?.name, line.link?.after].filter(Boolean).join(' ')
   return (
     <>
-      {chat && line.lead ? <Text style={[styles.text, type]}>{line.lead}</Text> : null}
+      {chat && line.lead ? <LineText type={type}>{line.lead}</LineText> : null}
       {chat ? <ChatChip chat={chat} fontScale={fontScale} /> : null}
-      {words ? <Text style={[styles.text, type]}>{words}</Text> : null}
+      {words ? <LineText type={type}>{words}</LineText> : null}
     </>
+  )
+}
+
+function LineText({
+  type,
+  fixed = false,
+  children
+}: {
+  type: Zoom
+  fixed?: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <Text variant="footnote" tone="muted" className={fixed ? 'shrink-0' : 'shrink'} style={type}>
+      {children}
+    </Text>
   )
 }
 
@@ -167,12 +196,13 @@ function QuietLine({
   fontScale: number
   ownerName?: string | null
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesThemedSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const open = useContext(BotItemOpenContext)
   const [allChips, setAllChips] = useState(false)
-  const type = scaledType(LINE_SIZE, fontScale, LINE_HEIGHT - LINE_SIZE)
+  const type = zoomedText('footnote', fontScale)
+  // A chip's height: the glyph and a lead beside the chips centre on the first chip.
+  const chipLine = { minHeight: CHIP_HEIGHT * fontScale }
   const chips = allChips ? line.items : line.items.slice(0, CHIPS_SHOWN)
   const hiddenChips = line.items.length - chips.length
   const end = lineEnd(line)
@@ -180,54 +210,68 @@ function QuietLine({
   // A detail's colon stays on the chip's line when the rest wraps.
   const glued = !line.tail && line.detail ? ':' : null
   const icon = (
-    <View style={[styles.icon, { height: LINE_HEIGHT * fontScale }]}>
-      <ListTodo size={14 * fontScale} strokeWidth={2} color={colors.textMuted} />
+    <View className="justify-center" style={{ height: CHIP_HEIGHT * fontScale }}>
+      <ListTodo size={16 * fontScale} strokeWidth={ICON_STROKE} color={colors.mutedForeground} />
     </View>
   )
   if (line.items.length === 1) {
     return (
-      <View style={styles.line}>
+      <View className="flex-row items-start gap-2">
         {icon}
-        <View style={styles.flow}>
+        <View className={FLOW}>
           <Lead line={line} type={type} fontScale={fontScale} />
-          <View style={styles.flowChip}>
+          <View className="max-w-full shrink flex-row items-center">
             <ItemChip item={line.items[0]!} fontScale={fontScale} open={open} />
-            {glued ? <Text style={[styles.text, styles.lead, type]}>{glued}</Text> : null}
+            {glued ? (
+              <LineText type={type} fixed>
+                {glued}
+              </LineText>
+            ) : null}
           </View>
-          {end ? <Text style={[styles.text, type]}>{end}</Text> : null}
+          {end ? <LineText type={type}>{end}</LineText> : null}
           {ownerBadge}
         </View>
       </View>
     )
   }
   return (
-    <View style={styles.line}>
+    <View className="flex-row items-start gap-2">
       {icon}
-      <View style={leadLength(line) > LEAD_BESIDE_CHIPS_MAX ? styles.stacked : styles.beside}>
+      <View
+        className={
+          leadLength(line) > LEAD_BESIDE_CHIPS_MAX
+            ? 'min-w-0 flex-1'
+            : 'min-w-0 flex-1 flex-row items-start gap-1'
+        }
+      >
         {line.chat || line.link ? (
-          <View style={styles.flow}>
+          <View className={FLOW}>
             <Lead line={line} type={type} fontScale={fontScale} />
           </View>
         ) : line.lead ? (
-          <Text style={[styles.text, styles.lead, type]}>{line.lead}</Text>
+          <View className="justify-center" style={chipLine}>
+            <LineText type={type} fixed>
+              {line.lead}
+            </LineText>
+          </View>
         ) : null}
-        <View style={styles.chips}>
+        <View className="min-w-0 flex-1 items-start gap-1">
           {chips.map((item) => (
             <ItemChip key={item.uid} item={item} fontScale={fontScale} open={open} />
           ))}
           {hiddenChips > 0 ? (
             <Pressable
               accessibilityRole="button"
-              hitSlop={spacing.sm}
+              hitSlop={8}
               onPress={() => setAllChips(true)}
-              style={({ pressed }) => pressed && pressedStyle}
+              style={({ pressed }) => pressed && transcriptPressed}
             >
-              <Text style={[styles.more, type]}>
+              <Text variant="footnote" tone="muted" style={type}>
                 {t('bots.items.chat.moreItems', '+{{count}} more', { count: hiddenChips })}
               </Text>
             </Pressable>
           ) : null}
-          {end ? <Text style={[styles.text, type]}>{end}</Text> : null}
+          {end ? <LineText type={type}>{end}</LineText> : null}
           {ownerBadge}
         </View>
       </View>
@@ -246,9 +290,7 @@ function CommentLine({
   belowAnother: boolean
   ownerName?: string | null
 }): React.JSX.Element {
-  const messageStyles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesThemedSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const open = useContext(BotItemOpenContext)
   const { imageSource } = useContext(MobileNativeChatRowOverlaysContext)
@@ -256,21 +298,33 @@ function CommentLine({
   const text = stripSentImagePromptMarkers(line.text, line.images?.length ?? 0)
   return (
     // A message, so a row gap below what the note drew above it, not the lines' 3 pt.
-    <View style={[styles.commentColumn, belowAnother && styles.belowAnother]}>
+    // With the lines' gap, the 12 pt a note row (4) and a message row (8) leave between them.
+    <View
+      className="items-end gap-1"
+      style={belowAnother ? { marginTop: 12 - MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } : undefined}
+    >
       {line.images && line.images.length > 0 ? (
-        <View style={styles.commentImages}>
+        <View className="w-[88%]">
           <MobileBotItemCommentImages images={line.images} source={imageSource ?? null} inChat />
         </View>
       ) : null}
-      <View style={[messageStyles.userBubble, styles.comment]}>
-        <View style={styles.commentOn}>
-          <ListTodo size={12 * fontScale} strokeWidth={2} color={colors.textMuted} />
-          <Text style={[styles.text, scaledType(typography.metaSize, fontScale)]}>
+      <View className="max-w-[88%] gap-1 rounded-lg border border-separator bg-fill px-3 py-2">
+        <View className="flex-row flex-wrap items-center gap-2">
+          <ListTodo
+            size={16 * fontScale}
+            strokeWidth={ICON_STROKE}
+            color={colors.mutedForeground}
+          />
+          <Text variant="caption" tone="muted" style={zoomedText('caption', fontScale)}>
             {t('bots.items.chat.commentOn', 'On')}
           </Text>
           <ItemChip item={line.item} fontScale={fontScale} open={open} />
           {ownerName ? (
-            <OwnerBadge name={ownerName} type={scaledType(typography.metaSize, fontScale)} />
+            <OwnerBadge
+              name={ownerName}
+              variant="caption"
+              type={zoomedText('caption', fontScale)}
+            />
           ) : null}
         </View>
         {text.trim() ? (
@@ -281,13 +335,20 @@ function CommentLine({
   )
 }
 
-function OwnerBadge({ name, type }: { name: string; type: ReturnType<typeof scaledType> }) {
-  const styles = useThemedStyles(stylesThemedSheet)
+function OwnerBadge({
+  name,
+  variant = 'footnote',
+  type
+}: {
+  name: string
+  variant?: 'footnote' | 'caption'
+  type: Zoom
+}) {
   const t = useMobileTranslation()
   return (
-    <Text style={[styles.text, type]}>
+    <Text variant={variant} tone="muted" className="shrink" style={type}>
       {`· ${t('bots.items.chat.forBotLead', 'For')} `}
-      <Text style={styles.ownerName}>{name}</Text>
+      <Span className="font-medium text-foreground">{name}</Span>
     </Text>
   )
 }
@@ -305,13 +366,12 @@ export function MobileNativeChatBotItemNoteRow({
   rowId: string
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
   const lines = noteLines(note, t)
   const ownerName = resolveBotItemOwnerName(note.owner)
   const firstActivityIndex = lines.findIndex((line) => line.kind === 'line')
   return (
-    <View style={styles.row} testID={mobileNativeChatRowId(rowId)}>
+    <View className="px-4 py-1" style={ROW_GAP} testID={mobileNativeChatRowId(rowId)}>
       {lines.map((line, index) =>
         line.kind === 'comment' ? (
           <CommentLine
@@ -355,65 +415,7 @@ export function mobileNativeChatBotItemRow(
   return isBotItemMail(message) || folded ? <View testID={mobileNativeChatRowId(rowId)} /> : null
 }
 
-const stylesThemedSheet = themedStyleSheet((colors) => ({
-  row: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.xs,
-    gap: MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP
-  },
-  line: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm
-  },
-  icon: { justifyContent: 'center' },
-  // One item: the lead, its chip and the rest flow as one sentence.
-  flow: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: spacing.xs
-  },
-  flowChip: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%', flexShrink: 1 },
-  beside: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
-  stacked: { flex: 1, minWidth: 0 },
-  lead: { flexShrink: 0 },
-  chips: { flex: 1, minWidth: 0, alignItems: 'flex-start', paddingVertical: 2.5, gap: 5 },
-  text: { color: colors.textMuted, flexShrink: 1 },
-  ownerName: { color: colors.textPrimary, fontWeight: '500' },
-  more: { color: colors.textSecondary },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    maxWidth: '100%',
-    flexShrink: 1,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgRaised
-  },
-  chipText: {
-    flexShrink: 1,
-    color: colors.textSecondary
-  },
-  commentColumn: {
-    alignItems: 'flex-end',
-    gap: spacing.xs
-  },
-  commentImages: {
-    width: '88%'
-  },
-  comment: {
-    gap: spacing.xs
-  },
-  // With the lines' gap, the 12 pt a note row (4) and a message row (8) leave between them.
-  belowAnother: { marginTop: spacing.md - MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP },
-  commentOn: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 6
-  }
-}))
+// One item: the lead, its chip and the rest flow as one sentence.
+const FLOW = 'min-w-0 flex-1 flex-row flex-wrap items-center gap-x-1'
+const ROW_GAP = { gap: MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } as const
+const CHIP = 'max-w-full shrink flex-row items-center gap-1 rounded-full bg-fill px-2'

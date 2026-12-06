@@ -1,4 +1,3 @@
-import { Text, View } from 'react-native'
 import { Info } from 'lucide-react-native'
 import { agentPermissionSettingsSourceName } from '../../../../../../src/shared/agent-launch/permissions/agent-permission-settings-source'
 import {
@@ -9,10 +8,16 @@ import {
 import { mobilePermissionModeLabel } from '../../../../bots/mobile-permission-mode-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { TEXT_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
-import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-styles'
+import { View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { ICON_STROKE } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { zoomedText } from '../messages/mobile-native-chat-message-styles'
+import {
+  HAIRLINE_BORDER,
+  NOTICE_TONE_CARD_CLASS,
+  NOTICE_TONE_ICON
+} from './mobile-native-chat-notice-styles'
 
 export function MobileNativeChatPermissionNextMessageRow({
   notice,
@@ -21,8 +26,7 @@ export function MobileNativeChatPermissionNextMessageRow({
   notice: AgentPermissionNextMessageNotice
   fontScale: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const text =
     notice.mode === 'own'
@@ -33,17 +37,19 @@ export function MobileNativeChatPermissionNextMessageRow({
           mode: mobilePermissionModeLabel(notice.mode, t)
         })
   return (
-    <View style={[styles.card, styles.toneCard]}>
+    <View className={NOTICE_TONE_CARD_CLASS} style={HAIRLINE_BORDER}>
       <Info
         size={16 * fontScale}
-        color={colors.textMuted}
-        strokeWidth={2}
-        style={styles.toneIcon}
+        color={colors.mutedForeground}
+        strokeWidth={ICON_STROKE}
+        style={NOTICE_TONE_ICON}
       />
-      <View style={styles.toneText}>
+      <View className="flex-1">
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.line, scaledType(TEXT_SIZE, fontScale), { color: colors.textMuted }]}
+          variant="body"
+          tone="muted"
+          style={zoomedText('body', fontScale)}
         >
           {text}
         </Text>

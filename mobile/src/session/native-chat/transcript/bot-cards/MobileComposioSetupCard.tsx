@@ -2,7 +2,7 @@
 // Composio state (the key and the bot's sign-ins), so it moves on as things change on any device.
 // Composio's own pages are ordinary web pages, so the phone opens them in the browser.
 import { useState } from 'react'
-import { Text } from 'react-native'
+import { Text } from '../../../../ui/components/Text'
 import { Check, ExternalLink, KeyRound } from 'lucide-react-native'
 import { COMPOSIO_PAGES } from '../../../../../../src/shared/composio/composio-apps'
 import type { ComposioSetupCardRef } from '../../../../../../src/shared/composio/composio-setup-card'
@@ -11,9 +11,7 @@ import { useBotPanelOpener } from '../../../../bots/bot-item-open'
 import { TextField } from '../../../../components/composer-input/TextField'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
-import { typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { zoomedText } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
 import { MobileBotCardActions } from './MobileBotCardFrame'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
@@ -35,7 +33,9 @@ import {
   MobileGoogleSetupReceipt
 } from './MobileGoogleSetupCardParts'
 import { composerInputStylesSheet } from '../../../../components/composer-input/composer-input-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../../../../theme/themed-styles'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { ICON_STROKE } from '../../../../ui/icon'
 
 function KeyCard({
   scope,
@@ -45,7 +45,7 @@ function KeyCard({
   hostLabel: string
 }): React.JSX.Element {
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { client, hostKey, card, view, fontScale } = scope
   const [changing, setChanging] = useState(false)
@@ -88,7 +88,7 @@ function KeyCard({
   return (
     <MobileGoogleSetupFrame
       titleLines={2}
-      avatar={<KeyRound size={14} color={colors.textMuted} />}
+      avatar={<KeyRound size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />}
       heading={composioHeading(t)}
       trailing={composioStep(t, card)}
       title={
@@ -180,7 +180,7 @@ function KeyCard({
 }
 
 function ReadyCard({ scope }: { scope: MobileComposioScope }): React.JSX.Element | null {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { card, view, botName, fontScale } = scope
   const panel = useBotPanelOpener(card.botId)
@@ -197,7 +197,7 @@ function ReadyCard({ scope }: { scope: MobileComposioScope }): React.JSX.Element
   return (
     <MobileGoogleSetupFrame
       titleLines={2}
-      avatar={<Check size={14} color={colors.textMuted} />}
+      avatar={<Check size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />}
       heading={
         gone
           ? t('chat.botCards.composio.goneHeading', 'Needs setup')
@@ -257,13 +257,14 @@ export function MobileComposioSetupCard({
   fallback: string
   fontScale: number
 }): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
   const host = useMobileBotCardHost()
   const bot = useHostBotById(card.botId)
   const view = useMobileComposio(host?.client ?? null, host?.hostKey ?? null, card.botId)
   if (!host?.client || !bot) {
     return (
-      <Text style={[styles.fallback, scaledType(typography.bodySize, fontScale)]}>{fallback}</Text>
+      <Text variant="subhead" tone="muted" style={zoomedText('subhead', fontScale)}>
+        {fallback}
+      </Text>
     )
   }
   const scope: MobileComposioScope = {
@@ -285,7 +286,3 @@ export function MobileComposioSetupCard({
       return <MobileComposioEventsCard scope={scope} />
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  fallback: { color: colors.textMuted }
-}))

@@ -2,7 +2,6 @@
 // asked, in the desktop's words (NativeChatWorkerApprovalReceipt): shield, sentence, time; the
 // command, any coordinator reason and Open worker open under it.
 import { createContext, memo, useContext, useMemo } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { ShieldCheck, ShieldMinus, ShieldQuestion, ShieldX } from 'lucide-react-native'
 import { anchorNativeChatTimedRows } from '../../../../../../src/shared/native-chat/transcript/native-chat-timed-row-anchors'
 import {
@@ -14,19 +13,15 @@ import { readShellApprovalDetail } from '../../../../../../src/shared/agent-sess
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { Pressable, Text as Span, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { ICON_STROKE } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { MobileAgentMessageOpenContext } from '../agent-messages/mobile-agent-message-context'
 import { workerOpener } from '../../input/prompts/MobileNativeChatWorkerApproval'
 import type { MobileWorkerApproval } from '../../input/prompts/use-mobile-worker-approvals'
 import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
-import {
-  MONO_SIZE,
-  scaledType,
-  stylesSheet as rowStylesSheet
-} from './mobile-native-chat-message-styles'
-import { stylesSheet as runStylesSheet } from '../mobile-automation-run-row-styles'
+import { zoomedText } from './mobile-native-chat-message-styles'
 import { RECORD_SENTENCE_KEEP as KEEP, recordSentenceParts } from './native-chat-record-sentence'
 
 type Placed = ReadonlyMap<string, readonly MobileWorkerApproval[]>
@@ -84,11 +79,9 @@ export const MobileNativeChatWorkerApprovalReceipts = memo(
     messageId: string
     fontScale: number
   }): React.JSX.Element | null {
-    const styles = useThemedStyles(stylesSheet)
-    const rowStyles = useThemedStyles(rowStylesSheet)
     const entries = useContext(MobileWorkerApprovalReceiptsContext)?.get(messageId)
     return entries ? (
-      <View style={[rowStyles.row, styles.lines]}>
+      <View className="gap-2 px-4 py-2">
         {entries.map((entry) => (
           <WorkerApprovalReceipt
             key={entry.approval.approvalId}
@@ -115,9 +108,7 @@ function WorkerApprovalReceipt({
   entry: MobileWorkerApproval
   fontScale: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const runStyles = useThemedStyles(runStylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const openWorker = workerOpener(useContext(MobileAgentMessageOpenContext), entry)
   const { approval } = entry
@@ -129,29 +120,33 @@ function WorkerApprovalReceipt({
   const command = detail
     ? (readShellApprovalDetail(detail, tool, undefined)?.command ?? detail)
     : null
-  const text = scaledType(typography.metaSize, fontScale)
+  const text = zoomedText('caption', fontScale)
   const details =
     command || record.reason || openWorker ? (
       <>
         {record.reason ? (
-          <Text selectable style={[styles.detail, text]}>
-            <Text style={styles.label}>
+          <Text selectable variant="caption" tone="muted" style={text}>
+            <Span className="font-semibold">
               {record.reason.sentAsMessage
                 ? t('chat.workerApproval.record.reasonSentAsMessage', 'Reason, sent as a message')
                 : t('chat.workerApproval.record.coordinatorReason', "Coordinator's reason")}
               {': '}
-            </Text>
+            </Span>
             {record.reason.text}
           </Text>
         ) : null}
         {command ? (
-          <Text selectable style={[styles.detail, styles.code, scaledType(MONO_SIZE, fontScale)]}>
+          <Text selectable variant="mono" tone="muted" style={zoomedText('mono', fontScale)}>
             {command}
           </Text>
         ) : null}
         {openWorker ? (
-          <Pressable accessibilityRole="link" onPress={openWorker} style={runStyles.linkRow}>
-            <Text style={[runStyles.link, scaledType(typography.metaSize, fontScale, 4)]}>
+          <Pressable
+            accessibilityRole="link"
+            onPress={openWorker}
+            className="min-h-8 flex-row items-center gap-1"
+          >
+            <Text variant="caption" tone="muted" className="underline" style={text}>
               {t('chat.workerApproval.openWorker', 'Open worker')}
             </Text>
           </Pressable>
@@ -161,7 +156,7 @@ function WorkerApprovalReceipt({
   return (
     <MobileNativeChatEventRow
       testID={`worker-approval-receipt:${approval.approvalId}`}
-      icon={<Icon size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<Icon size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />}
       label={parts.map((part) => part.text).join('')}
       timestamp={Date.parse(entry.at)}
       details={details}
@@ -256,10 +251,3 @@ function recordSentence(t: Translate, sentence: WorkerApprovalRecordSentence): s
       )
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  lines: { gap: spacing.sm },
-  detail: { color: colors.textSecondary },
-  label: { fontWeight: '600' },
-  code: { fontFamily: typography.monoFamily }
-}))

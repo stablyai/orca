@@ -1,43 +1,10 @@
 import { StyleSheet } from 'react-native'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
 
-export const mobileNativeChatNoticeStylesSheet = themedStyleSheet((colors) => ({
-  dividerLink: { textDecorationLine: 'underline' },
-  faint: { color: colors.textMuted },
-  commandOutput: {
-    color: colors.textPrimary,
-    fontFamily: typography.monoFamily
-  },
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    backgroundColor: colors.chatPanel,
-    padding: spacing.md,
-    gap: spacing.sm
-  },
-  planTitle: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
-  },
-  toneCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm
-  },
-  toneIcon: {
-    marginTop: 2
-  },
-  line: {
-    color: colors.textPrimary
-  },
-  toneText: {
-    flex: 1
-  },
-  action: {
-    alignSelf: 'flex-start',
-    marginTop: spacing.sm
-  }
-}))
+/** A notice card on the transcript: card fill, hairline edge, radius lg, 12 padding. */
+export const NOTICE_CARD_CLASS = 'gap-2 rounded-lg border-separator bg-card p-3'
+/** A card with a tone glyph leading its text. */
+export const NOTICE_TONE_CARD_CLASS =
+  'flex-row items-start gap-2 rounded-lg border-separator bg-card p-3'
+export const HAIRLINE_BORDER = { borderWidth: StyleSheet.hairlineWidth } as const
+/** Centres a 16 glyph on the first 22 pt body line. */
+export const NOTICE_TONE_ICON = { marginTop: 3 } as const

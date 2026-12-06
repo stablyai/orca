@@ -1,6 +1,5 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { Fragment, memo, useContext, useMemo } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { ArrowUpRight, ListTodo } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
@@ -30,8 +29,11 @@ import { MobileNativeChatMessageTime } from '../messages/MobileNativeChatMessage
 import { MobileAgentMessageSenderMark } from './MobileAgentMessageSenderMark'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { Pressable, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { ICON_STROKE, Icon } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { transcriptPressed } from '../messages/mobile-native-chat-message-styles'
 import {
   MobileAgentMessageOpenContext,
   useMobileAgentMessageBadge,
@@ -48,7 +50,6 @@ import {
   mobileAgentMessageLead,
   mobileAgentMessageUnnamed
 } from './mobile-agent-message-row-labels'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 type Sender = AgentMessageSource['senders'][number]
 
@@ -98,8 +99,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   onLongPress,
   status
 }: AgentMessageCardProps) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const prose = useNativeChatProseText(fontScale)
   // A sender's status change redraws the row; the body's text and first line are read once per body.
@@ -159,7 +159,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
       wordsLines={2}
       icon={
         isItemMail ? (
-          <ListTodo size={14} color={colors.textMuted} strokeWidth={2} />
+          <Icon icon={ListTodo} size={16} color={colors.mutedForeground} />
         ) : (
           <MobileAgentMessageSenderMark agentType={view.agentType} sender={sender} />
         )
@@ -183,7 +183,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
         expandable ? (
           <>
             {several ? (
-              <View style={styles.senders}>
+              <View className="flex-row flex-wrap gap-2">
                 {shown.map((each) => (
                   <OpenSender
                     key={each.party.address}
@@ -208,15 +208,15 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
               const earlierHeading = earlier.from && agentMessageHeading(earlier.from, earlier)
               const earlierText = mobileNativeChatDisplayCopyText(earlier)
               return (
-                <View key={earlier.id} style={styles.mergedEntry}>
-                  <View style={styles.mergedMeta}>
+                <View key={earlier.id} className="gap-1">
+                  <View className="flex-row items-center gap-1">
                     {earlierHeading && mobileAgentMessageLead(earlierHeading, t) !== words ? (
-                      <Text style={styles.mergedWords}>
+                      <Text variant="caption" tone="muted" className="shrink">
                         {mobileAgentMessageLead(earlierHeading, t, true)}
                       </Text>
                     ) : null}
                     {earlier.agentStartItems?.length ? (
-                      <Text style={styles.mergedWords}>
+                      <Text variant="caption" tone="muted" className="shrink">
                         {`${t('chat.agentMessage.row.forItems', 'for')} ${earlier.agentStartItems
                           .map((item) => item.title)
                           .join(', ')}`}
@@ -239,7 +239,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
               )
             })}
             {canCopy ? (
-              <View style={styles.copy}>
+              <View className="self-start">
                 <MobileSourceCopyButton
                   text={text}
                   accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
@@ -295,7 +295,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
       }
     </MobileNativeChatEventRow>
   )
-  return waiting ? <View style={styles.waiting}>{row}</View> : row
+  return waiting ? <View className="opacity-70">{row}</View> : row
 })
 
 type SenderNameProps = { sender: Sender; unnamed: string; dispatchId?: string }
@@ -325,8 +325,7 @@ function OpenSender({
   /** The name stands alone for who received it; German says "an Eule". */
   recipient?: boolean
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const open = useContext(MobileAgentMessageOpenContext)
   const name = useMobileAgentMessageName(sender, dispatchId)
@@ -341,27 +340,21 @@ function OpenSender({
       })}
       hitSlop={named ? 8 : 12}
       onPress={() => open(from, sender)}
-      style={({ pressed }) => [named && styles.named, pressed && pressedStyle]}
+      className={named ? 'max-w-full flex-row items-center gap-0.5' : undefined}
+      style={({ pressed }) => pressed && transcriptPressed}
     >
       {named ? (
-        <Text numberOfLines={1} style={styles.namedText}>
+        <Text variant="caption" className="shrink" numberOfLines={1}>
           {recipient
             ? t('chat.agentMessage.recipientName', '{{name}}', { name: name ?? unnamed })
             : (name ?? unnamed)}
         </Text>
       ) : null}
-      <ArrowUpRight size={14} color={named ? colors.textPrimary : colors.textMuted} />
+      <ArrowUpRight
+        size={16}
+        color={named ? colors.foreground : colors.mutedForeground}
+        strokeWidth={ICON_STROKE}
+      />
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  copy: { alignSelf: 'flex-start' },
-  waiting: { opacity: 0.7 },
-  mergedEntry: { gap: spacing.xs },
-  mergedMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  mergedWords: { color: colors.textMuted, fontSize: typography.metaSize, flexShrink: 1 },
-  senders: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  named: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs, maxWidth: '100%' },
-  namedText: { flexShrink: 1, color: colors.textPrimary, fontSize: typography.metaSize }
-}))

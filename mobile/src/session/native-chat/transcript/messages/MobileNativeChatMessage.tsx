@@ -1,6 +1,7 @@
 import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { MobileNativeChatUnsentNoticeUpdate } from './MobileNativeChatUnsentNoticeUpdate'
-import { Text, View } from 'react-native'
+import { cn, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { MobileNativeChatLongPressContent as Content } from '../message-content/MobileNativeChatLongPressContent'
 import { splitNativeChatBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
@@ -43,7 +44,6 @@ import { MobileNativeChatBackgroundTaskRun } from './MobileNativeChatBackgroundT
 import { withoutBackgroundTaskRows } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { ToolRun } from '../tool-results/MobileNativeChatToolRun'
 import type { MobileNativeChatMessageProps } from './mobile-native-chat-message-props'
-import { stylesSheet } from './mobile-native-chat-message-styles'
 import { MobileNativeChatAgentMessageCard } from '../agent-messages/MobileNativeChatAgentMessageCard'
 import { mobileAutomationRow } from '../MobileAutomationSavedRow'
 import { MobileNativeChatVisualContext } from '../../visual/mobile-native-chat-visual-context'
@@ -52,7 +52,9 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatAnswerProse } from '../message-content/MobileNativeChatAnswerProse'
 import { Prose, userProseText } from '../message-content/MobileNativeChatProse'
 import * as Marks from './MobileNativeChatUserMessageMarks'
-import { useThemedStyles } from '../../../../theme/themed-styles'
+
+// Your own message: a fill bubble with a hairline edge.
+const USER_BUBBLE = 'max-w-[88%] gap-2 rounded-lg border border-separator bg-fill px-3 py-2'
 
 function MobileNativeChatMessageImpl({
   message: rowMessage,
@@ -86,7 +88,6 @@ function MobileNativeChatMessageImpl({
   onToggleUserMessage,
   withoutMeta
 }: MobileNativeChatMessageProps): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { shown: message, showFull, recovery } = useMobileNativeChatFullMessage(rowMessage)
   const agentFrom = message.role === 'user' || message.agentStart ? message.from : undefined
@@ -176,7 +177,7 @@ function MobileNativeChatMessageImpl({
       {turnStatusAbove ? null : statusRow}
     </>
   )
-  const botRow = mobileNativeChatBotCardRow(message, rowId, fontScale, foldedIntoRequest, styles)
+  const botRow = mobileNativeChatBotCardRow(message, rowId, fontScale, foldedIntoRequest)
   if (botRow) {
     return botRow
   }
@@ -205,7 +206,7 @@ function MobileNativeChatMessageImpl({
   }
   if (receipt) {
     return withStatus(
-      <View style={styles.row} testID={mobileNativeChatRowId(rowId)}>
+      <View className="px-4 py-2" testID={mobileNativeChatRowId(rowId)}>
         <MobileNativeChatResolutionReceipt
           body={receipt}
           awaiting={awaiting}
@@ -220,7 +221,7 @@ function MobileNativeChatMessageImpl({
     const draws = markdown.trim().length > 0 && !reasoningIsLive
     return withStatus(
       draws && (
-        <View style={styles.row} testID={mobileNativeChatRowId(rowId)}>
+        <View className="px-4 py-2" testID={mobileNativeChatRowId(rowId)}>
           <MobileNativeChatReasoningRow
             message={message}
             markdown={markdown}
@@ -280,9 +281,12 @@ function MobileNativeChatMessageImpl({
     <>
       {tookOver ? <MobileNativeChatTookOverRow workspace={tookOver.workspace} /> : null}
       {turnStatusAbove ? statusRow : null}
-      <View style={[styles.row, isUser && styles.rowUser]} testID={mobileNativeChatRowId(rowId)}>
+      <View
+        className={cn('px-4 py-2', isUser && 'items-end')}
+        testID={mobileNativeChatRowId(rowId)}
+      >
         <Marks.MobileNativeChatConnectorMarks message={message} tagged={!agentFrom} end={isUser} />
-        <Content onLongPress={onLongPress} style={[styles.content, isUser && styles.userBubble]}>
+        <Content onLongPress={onLongPress} className={isUser ? USER_BUBBLE : 'max-w-full gap-2'}>
           {agentFrom ? (
             <MobileNativeChatAgentMessageCard
               message={message}
@@ -383,7 +387,11 @@ function MobileNativeChatMessageImpl({
           ) : null}
         </Content>
         {isUser ? <Marks.MobileNativeChatUserMessageNotes message={message} /> : null}
-        {unsentNotice ? <Text style={styles.unsentNotice}>{unsentNotice}</Text> : null}
+        {unsentNotice ? (
+          <Text variant="caption" tone="danger" className="mt-1 max-w-[88%]">
+            {unsentNotice}
+          </Text>
+        ) : null}
         {unsentNotice && unsentHostUpdate ? <MobileNativeChatUnsentNoticeUpdate /> : null}
         {isChatTurn && !agentFrom && !withoutMeta ? (
           <MobileNativeChatMessageMeta message={message} rewindable={rewindable} />

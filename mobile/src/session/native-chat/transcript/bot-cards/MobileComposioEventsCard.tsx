@@ -31,7 +31,8 @@ import {
   MobileGoogleSetupNotes,
   MobileGoogleSetupReceipt
 } from './MobileGoogleSetupCardParts'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { ICON_STROKE } from '../../../../ui/icon'
 
 type EventsView =
   | { status: 'loading' }
@@ -118,7 +119,7 @@ export function MobileComposioEventsCard({
 }: {
   scope: MobileComposioScope
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { client, card, botName, fontScale } = scope
   const { busy, error, setError, run } = useComposioCall()
@@ -206,7 +207,7 @@ export function MobileComposioEventsCard({
   return (
     <MobileGoogleSetupFrame
       titleLines={2}
-      avatar={<Webhook size={14} color={colors.textMuted} />}
+      avatar={<Webhook size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />}
       heading={composioHeading(t)}
       title={t('chat.botCards.composio.eventsTitle', 'Have Composio call {{bot}} on {{trigger}}', {
         bot: botName,

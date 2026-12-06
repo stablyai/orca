@@ -11,32 +11,39 @@ import type { GitHubCalloutKind } from '../../../../../src/shared/github/markdow
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { MarkdownStyles } from '../mobile-markdown-styles'
-import type { MobilePalette } from '../../../theme/mobile-theme'
+import { ICON_STROKE } from '../../../ui/icon'
+import type { UiColors } from '../../../ui/theme/tokens'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import type { MobilePalette } from '../../../theme/mobile-theme'
 
 // Desktop's markdown-github-callout.tsx in the phone's tokens.
 const CALLOUTS: Record<
   GitHubCalloutKind,
-  { color: (colors: MobilePalette) => string; label: (t: Translate) => string }
+  {
+    color: (colors: UiColors, domain: MobilePalette) => string
+    label: (t: Translate) => string
+  }
 > = {
   note: {
-    color: (colors) => colors.accentBlue,
+    color: (colors) => colors.infoText,
     label: (t) => t('components.markdownCallout.note', 'Note')
   },
   tip: {
-    color: (colors) => colors.statusGreen,
+    color: (colors) => colors.successText,
     label: (t) => t('components.markdownCallout.tip', 'Tip')
   },
   important: {
-    color: (colors) => colors.statusPurple,
+    // Paper has no purple role; GitHub's Important keeps its domain purple.
+    color: (_colors, domain) => domain.statusPurple,
     label: (t) => t('components.markdownCallout.important', 'Important')
   },
   warning: {
-    color: (colors) => colors.statusAmber,
+    color: (colors) => colors.warningText,
     label: (t) => t('components.markdownCallout.warning', 'Warning')
   },
   caution: {
-    color: (colors) => colors.statusRed,
+    color: (colors) => colors.dangerText,
     label: (t) => t('components.markdownCallout.caution', 'Caution')
   }
 }
@@ -50,7 +57,7 @@ function CalloutIcon({
   color: string
   size: number
 }) {
-  const icon = { size, color, strokeWidth: 2.2 }
+  const icon = { size, color, strokeWidth: ICON_STROKE }
   switch (kind) {
     case 'note':
       return <Info {...icon} />
@@ -78,10 +85,11 @@ export function MobileMarkdownCallout({
   textScale: number
   children: ReactNode
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
+  const domain = useMobileColors()
   const t = useMobileTranslation()
   const callout = CALLOUTS[kind]
-  const color = callout.color(colors)
+  const color = callout.color(colors, domain)
   return (
     <View style={[styles.callout, { borderLeftColor: color }]}>
       <View style={styles.calloutTitle}>

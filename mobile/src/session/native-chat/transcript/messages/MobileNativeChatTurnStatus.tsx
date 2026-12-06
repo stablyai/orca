@@ -1,7 +1,7 @@
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { useContext, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { nativeChatElapsedSeconds } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
@@ -10,11 +10,12 @@ import {
 } from './native-chat-turn-status-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { AgentTurnOutcome } from '../../../../../../src/shared/agent-status/lifecycle/agent-turn-outcome'
-import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { Pressable, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { ICON_STROKE } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { useNow } from '../../../../hooks/use-now'
-import { scaledType, turnLineHit } from './mobile-native-chat-message-styles'
+import { transcriptPressed, zoomedText } from './mobile-native-chat-message-styles'
 
 // Stop ticking settled turns so old transcripts retain no timers.
 function useElapsedSeconds(startedAt: number | null, counting: boolean): number {
@@ -44,8 +45,7 @@ export function MobileNativeChatTurnStatus({
   /** At the row's end, inside its hairline, while the turn is unsettled: a group turn's Stop. */
   trailing?: React.ReactNode
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const bot = useContext(MobileNativeChatBotIdentityContext)
   const settled = workedSeconds != null || Boolean(pendingLabel)
@@ -53,39 +53,44 @@ export function MobileNativeChatTurnStatus({
   const label =
     pendingLabel ??
     formatMobileNativeChatTurnStatusLabel({ workedSeconds, elapsedSeconds, verdict }, t)
-  const nameScale =
-    fontScale !== 1
-      ? scaledType(
-          type.chatAuthor.fontSize,
-          fontScale,
-          type.chatAuthor.lineHeight - type.chatAuthor.fontSize
-        )
-      : null
-  const labelScale =
-    fontScale !== 1
-      ? bot?.showName
-        ? scaledType(
-            type.chatMeta.fontSize,
-            fontScale,
-            type.chatMeta.lineHeight - type.chatMeta.fontSize
-          )
-        : scaledType(
-            type.footnote.fontSize,
-            fontScale,
-            type.footnote.lineHeight - type.footnote.fontSize
-          )
-      : null
+  const labelVariant = bot?.showName ? 'caption' : 'footnote'
 
   const identity = bot ? (
-    <View style={styles.identity} accessibilityRole="image" accessibilityLabel={bot.name}>
+    <View accessibilityRole="image" accessibilityLabel={bot.name}>
       <MobileBotAvatar avatar={bot.avatar} size={24} />
     </View>
   ) : null
+  // A room names who spoke, as a chat's header names its agent.
+  const name = bot?.showName ? (
+    <Text
+      variant="footnote"
+      weight="semibold"
+      className="shrink"
+      style={zoomedText('footnote', fontScale)}
+      numberOfLines={1}
+    >
+      {bot.name}
+    </Text>
+  ) : null
+  // A long name truncates first, so the status stays whole on its one line.
+  const status = (
+    <Text
+      variant={labelVariant}
+      tone="muted"
+      className={bot?.showName ? 'max-w-[60%] shrink-0' : 'shrink'}
+      style={[TABULAR, zoomedText(labelVariant, fontScale)]}
+      numberOfLines={1}
+    >
+      {label}
+    </Text>
+  )
 
   if (settled && onToggleExpanded) {
     return (
       <Pressable
-        style={({ pressed }) => [styles.row, styles.hit, pressed && styles.pressed]}
+        // The hairline stays on the 32 pt line inside the 44 pt target.
+        className="-my-1.5 min-h-11 flex-row items-center gap-2 px-4 py-1.5"
+        style={({ pressed }) => pressed && transcriptPressed}
         onPress={onToggleExpanded}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
@@ -96,96 +101,36 @@ export function MobileNativeChatTurnStatus({
         }
       >
         {identity}
-        {bot?.showName ? (
-          <Text style={[styles.name, nameScale]} numberOfLines={1}>
-            {bot.name}
-          </Text>
-        ) : null}
-        <Text
-          style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
-          numberOfLines={1}
-        >
-          {label}
-        </Text>
-        <View style={expanded ? styles.caretOpen : undefined}>
-          <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+        {name}
+        {status}
+        <View style={expanded ? CARET_OPEN : undefined}>
+          <ChevronRight
+            size={16 * fontScale}
+            color={colors.mutedForeground}
+            strokeWidth={ICON_STROKE}
+          />
         </View>
-        <View style={styles.hitRule} />
+        <View className="absolute right-0 bottom-1.5 left-0 bg-separator" style={HAIRLINE_HEIGHT} />
       </Pressable>
     )
   }
 
   return (
-    <View style={[styles.row, styles.bar]}>
+    <View
+      className="min-h-8 flex-row items-center gap-2 border-separator px-4"
+      style={HAIRLINE_BOTTOM}
+    >
       {identity}
-      {bot?.showName ? (
-        <Text style={[styles.name, nameScale]} numberOfLines={1}>
-          {bot.name}
-        </Text>
-      ) : null}
-      <Text
-        style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
-      {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
+      {name}
+      {status}
+      {trailing ? <View className="ml-auto">{trailing}</View> : null}
     </View>
   )
 }
 
 // One 32 pt turn line on the prose edge. In a room the 24 pt face fills the glyph slot, so the name sits
 // on the same text column as the event lines under it.
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xsm,
-    minHeight: spacing.xxl,
-    paddingHorizontal: layout.screenInset
-  },
-  bar: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
-  // The hairline stays on the 32 pt line inside the 44 pt target.
-  hit: turnLineHit,
-  hitRule: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: spacing.xsm,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle
-  },
-  identity: {
-    marginRight: spacing.sm - spacing.xsm
-  },
-  pressed: {
-    opacity: feedback.pressedOpacity
-  },
-  // A room names who spoke, as a chat's header names its agent.
-  name: {
-    ...type.chatAuthor,
-    color: colors.textPrimary,
-    flexShrink: 1
-  },
-  label: {
-    ...type.footnote,
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums'],
-    flexShrink: 1
-  },
-  // A long name truncates first, so the status stays whole on its one line.
-  labelBesideName: {
-    ...type.chatMeta,
-    flexShrink: 0,
-    maxWidth: '60%'
-  },
-  trailing: {
-    marginLeft: 'auto'
-  },
-  caretOpen: {
-    transform: [{ rotate: '90deg' }]
-  }
-}))
+const TABULAR = { fontVariant: ['tabular-nums'] } as const
+const CARET_OPEN = { transform: [{ rotate: '90deg' }] } as const
+const HAIRLINE_HEIGHT = { height: StyleSheet.hairlineWidth } as const
+const HAIRLINE_BOTTOM = { borderBottomWidth: StyleSheet.hairlineWidth } as const

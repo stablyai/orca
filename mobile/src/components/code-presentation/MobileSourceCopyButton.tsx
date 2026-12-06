@@ -1,21 +1,23 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Alert, Platform, Pressable, Text } from 'react-native'
+import { Alert, Platform } from 'react-native'
 import { Check, Copy } from 'lucide-react-native'
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
-import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { cn, Pressable } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { ICON_STROKE } from '../../ui/icon'
+import { PRESS_OPACITY } from '../../ui/motion'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
 type CopyFeedback = { status: 'copied'; text: string } | { status: 'failed' }
 
 /** A 32 pt icon box padded out to a 44 pt target: it lays out at 32, so neighbours space from the box.
  *  The page ignores hitSlop, so the padding is the target. */
 export const paddedIconButton = {
-  width: spacing.xxl + spacing.xsm * 2,
-  height: spacing.xxl + spacing.xsm * 2,
-  margin: -spacing.xsm,
+  width: 32 + 6 * 2,
+  height: 32 + 6 * 2,
+  margin: -6,
   alignItems: 'center',
   justifyContent: 'center'
 } as const
@@ -32,8 +34,7 @@ export function MobileSourceCopyButton({
   /** A 16 pt glyph in a 32 pt box with a 44 pt target, for the chat's reply and code actions. */
   padded?: boolean
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const [feedback, setFeedback] = useState<CopyFeedback | null>(null)
@@ -122,13 +123,25 @@ export function MobileSourceCopyButton({
         : t('common.copy', 'Copy')
   const failureLabel = t('components.sourceCopyButton.couldNotCopy', "Couldn't copy")
   const Icon = copied ? Check : Copy
-  const iconColor = failed ? colors.statusRed : copied ? colors.statusGreen : colors.textMuted
+  const iconColor = failed
+    ? colors.dangerText
+    : copied
+      ? colors.successText
+      : colors.mutedForeground
   return (
     <Pressable
+      className={
+        padded
+          ? undefined
+          : cn(
+              'flex-row items-center justify-center gap-1 rounded-md',
+              partial ? 'h-8 w-32 px-2' : 'size-6'
+            )
+      }
       style={({ pressed }) =>
         padded
-          ? [paddedIconButton, pressed && pressedStyle]
-          : [styles.button, partial && styles.partial, pressed && styles.pressed]
+          ? [paddedIconButton, pressed && PRESSED]
+          : pressed && { backgroundColor: colors.fillPressed }
       }
       hitSlop={padded ? undefined : 10}
       accessibilityRole="button"
@@ -140,23 +153,14 @@ export function MobileSourceCopyButton({
       disabled={text.length === 0}
       onPress={() => void copy()}
     >
-      <Icon size={padded ? 16 : 14} color={iconColor} />
-      {partial ? <Text style={styles.label}>{label}</Text> : null}
+      <Icon size={16} color={iconColor} strokeWidth={ICON_STROKE} />
+      {partial ? (
+        <Text variant="caption" tone="muted">
+          {label}
+        </Text>
+      ) : null}
     </Pressable>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  button: {
-    width: 24,
-    height: 24,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    borderRadius: radii.control
-  },
-  partial: { width: 128, height: 32, paddingHorizontal: spacing.sm },
-  pressed: { backgroundColor: colors.bgRaised },
-  label: { color: colors.textMuted, fontSize: typography.metaSize }
-}))
+const PRESSED = { opacity: PRESS_OPACITY } as const

@@ -1,267 +1,266 @@
 import { StyleSheet, type TextStyle } from 'react-native'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { codeFontFamily } from '../../theme/mobile-code-font'
 import { themedStyleSheet, themedStyles } from '../../theme/themed-styles'
+import { radii, textStyles as paperTextStyles, type UiTextStyle } from '../../ui/theme/tokens'
+import { uiColorsForScheme } from '../../ui/theme/use-ui-colors'
+import { PRESS_OPACITY } from '../../ui/motion'
 
-/** Lifts the 13pt base to 14pt body text for documents (file preview, PR bodies); headings scale with it. */
-export const MOBILE_MARKDOWN_DOCUMENT_SCALE = 14 / 13
+/** Lifts the subhead base to body text for documents (file preview, PR bodies); headings scale with it. */
+export const MOBILE_MARKDOWN_DOCUMENT_SCALE =
+  paperTextStyles.body.fontSize / paperTextStyles.subhead.fontSize
+
+// Typed as numbers so the chat ramp can set its own sizes.
+const textStyles: Record<UiTextStyle, { fontSize: number; lineHeight: number }> = paperTextStyles
 
 // Typed as number so the chat ramp can set its own gaps.
-const BLOCK_GAP: number = spacing.lg
-const LIST_GAP: number = spacing.sm
+const BLOCK_GAP: number = 16
+const LIST_GAP: number = 8
 
-export const stylesSheet = themedStyleSheet((colors) => ({
-  root: { gap: BLOCK_GAP },
-  paragraph: {
-    fontSize: 13,
-    lineHeight: 21,
-    color: colors.textPrimary
-  },
-  heading: {
-    fontSize: 14,
-    lineHeight: 21,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
-  headingLarge: {
-    fontSize: 16,
-    lineHeight: 23
-  },
-  headingTitle: {
-    fontSize: 18,
-    lineHeight: 25
-  },
-  bold: {
-    fontWeight: '700',
-    color: colors.textPrimary
-  },
-  italic: {
-    fontStyle: 'italic'
-  },
-  strike: {
-    textDecorationLine: 'line-through'
-  },
-  // In the text's own colour, told apart by a muted underline rather than the accent.
-  link: {
-    textDecorationLine: 'underline',
-    textDecorationColor: colors.textMuted
-  },
-  // A soft fill without an edge, a step smaller than the text around it; translucent so it reads in
-  // your bubble, quotes and tables too.
-  inlineCode: {
-    fontFamily: typography.monoFamily,
-    fontSize: 11,
-    color: colors.textPrimary,
-    backgroundColor: colors.translucentFill,
-    borderRadius: radii.mark,
-    paddingHorizontal: 4
-  },
-  // GitHub's inline tags: raised and lowered small text, a key cap, an insertion.
-  sup: { fontSize: 10, position: 'relative', top: -5 },
-  sub: { fontSize: 10, position: 'relative', top: 3 },
-  kbd: { borderWidth: 1, borderColor: colors.borderSubtle },
-  ins: { textDecorationLine: 'underline' },
-  // Desktop's mention chip: medium weight on a fill that reads on any surface, the user bubble too.
-  mention: {
-    fontWeight: '500',
-    color: colors.textPrimary,
-    backgroundColor: colors.translucentFill,
-    borderRadius: radii.mark
-  },
-  inlineCodeLink: {
-    textDecorationLine: 'underline',
-    textDecorationColor: colors.textMuted
-  },
-  callout: {
-    borderLeftWidth: 2,
-    borderTopRightRadius: radii.surface,
-    borderBottomRightRadius: radii.surface,
-    backgroundColor: colors.chatPanel,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    gap: spacing.sm
-  },
-  calloutTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  calloutTitleText: { fontSize: 13, fontWeight: '600' },
-  quote: {
-    borderLeftWidth: 2,
-    borderLeftColor: colors.borderSubtle,
-    borderTopRightRadius: radii.surface,
-    borderBottomRightRadius: radii.surface,
-    backgroundColor: colors.chatPanel,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    gap: spacing.sm
-  },
-  quoteText: {
-    fontSize: 13,
-    lineHeight: 21,
-    color: colors.textSecondary
-  },
-  // Unclipped, so the header's 44 pt targets reach past its 32 pt line; the code scrolls in its own view.
-  codeBlock: {
-    backgroundColor: colors.chatPanel,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface
-  },
-  codeHeader: {
-    zIndex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    minHeight: 32,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.xs
-  },
-  codeLanguage: {
-    flexShrink: 1,
-    fontSize: typography.metaSize,
-    color: colors.textMuted
-  },
-  codeBody: {
-    flexDirection: 'row',
-    paddingTop: spacing.xxs,
-    paddingBottom: spacing.md
-  },
-  codeLineNumbers: {
-    paddingHorizontal: spacing.sm,
-    color: colors.textMuted,
-    textAlign: 'right'
-  },
-  codeLines: {
-    paddingRight: spacing.md
-  },
-  codeLinesWrapped: {
-    flex: 1,
-    paddingLeft: spacing.md
-  },
-  // 32 pt boxes 12 apart, so their 44 pt targets meet without overlapping.
-  codeActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md
-  },
-  codeWrapButton: {
-    width: spacing.xxl,
-    height: spacing.xxl,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.control
-  },
-  codeWrapButtonOn: {
-    backgroundColor: colors.translucentFill
-  },
+// The compact ramp (Tasks, PR bodies, files): prose on Paper's subhead, headings on headline and title.
+export const stylesSheet = themedStyleSheet((_palette, scheme) => {
+  const colors = uiColorsForScheme(scheme)
+  return {
+    root: { gap: BLOCK_GAP },
+    paragraph: {
+      ...textStyles.subhead,
+      color: colors.foreground
+    },
+    heading: {
+      ...textStyles.subhead,
+      fontWeight: '600',
+      color: colors.foreground
+    },
+    headingLarge: { ...textStyles.body },
+    headingTitle: { ...textStyles.title },
+    bold: {
+      fontWeight: '700',
+      color: colors.foreground
+    },
+    italic: {
+      fontStyle: 'italic'
+    },
+    strike: {
+      textDecorationLine: 'line-through'
+    },
+    // In the text's own colour, told apart by a muted underline rather than the accent.
+    link: {
+      textDecorationLine: 'underline',
+      textDecorationColor: colors.mutedForeground
+    },
+    // A soft fill without an edge; translucent so it reads in your bubble, quotes and tables too.
+    inlineCode: {
+      fontFamily: codeFontFamily,
+      fontSize: textStyles.footnote.fontSize,
+      color: colors.foreground,
+      backgroundColor: colors.fill,
+      borderRadius: radii.sm,
+      paddingHorizontal: 4
+    },
+    // GitHub's inline tags: raised and lowered small text, a key cap, an insertion.
+    sup: { fontSize: textStyles.caption.fontSize, position: 'relative', top: -5 },
+    sub: { fontSize: textStyles.caption.fontSize, position: 'relative', top: 3 },
+    kbd: { borderWidth: 1, borderColor: colors.separator },
+    ins: { textDecorationLine: 'underline' },
+    // Desktop's mention chip: medium weight on a fill that reads on any surface, the user bubble too.
+    mention: {
+      fontWeight: '500',
+      color: colors.foreground,
+      backgroundColor: colors.fill,
+      borderRadius: radii.sm
+    },
+    inlineCodeLink: {
+      textDecorationLine: 'underline',
+      textDecorationColor: colors.mutedForeground
+    },
+    callout: {
+      borderLeftWidth: 2,
+      borderTopRightRadius: radii.lg,
+      borderBottomRightRadius: radii.lg,
+      backgroundColor: colors.card,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      gap: 8
+    },
+    calloutTitle: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    calloutTitleText: { fontSize: textStyles.subhead.fontSize, fontWeight: '600' },
+    quote: {
+      borderLeftWidth: 2,
+      borderLeftColor: colors.separator,
+      borderTopRightRadius: radii.lg,
+      borderBottomRightRadius: radii.lg,
+      backgroundColor: colors.card,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      gap: 8
+    },
+    quoteText: {
+      ...textStyles.subhead,
+      color: colors.mutedForeground
+    },
+    // Unclipped, so the header's 44 pt targets reach past its 32 pt line; the code scrolls in its own view.
+    codeBlock: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.separator,
+      borderRadius: radii.lg
+    },
+    codeHeader: {
+      zIndex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+      minHeight: 32,
+      paddingLeft: 12,
+      paddingRight: 4
+    },
+    codeLanguage: {
+      flexShrink: 1,
+      ...textStyles.caption,
+      color: colors.mutedForeground
+    },
+    codeBody: {
+      flexDirection: 'row',
+      paddingTop: 2,
+      paddingBottom: 12
+    },
+    codeLineNumbers: {
+      paddingHorizontal: 8,
+      color: colors.mutedForeground,
+      textAlign: 'right'
+    },
+    codeLines: {
+      paddingRight: 12
+    },
+    codeLinesWrapped: {
+      flex: 1,
+      paddingLeft: 12
+    },
+    // 32 pt boxes 12 apart, so their 44 pt targets meet without overlapping.
+    codeActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12
+    },
+    codeWrapButton: {
+      width: 32,
+      height: 32,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radii.md
+    },
+    codeWrapButtonOn: {
+      backgroundColor: colors.fill
+    },
 
-  codeText: {
-    fontFamily: typography.monoFamily,
-    fontSize: 11,
-    lineHeight: 16,
-    color: colors.textPrimary
-  },
-  imageParagraph: {
-    gap: spacing.sm
-  },
-  details: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    overflow: 'hidden'
-  },
-  detailsSummary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    backgroundColor: colors.bgRaised
-  },
-  detailsSummaryText: { fontWeight: '600', flexShrink: 1 },
-  detailsBody: { padding: spacing.sm, gap: spacing.md },
-  imageFrame: {
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    backgroundColor: colors.bgRaised,
-    overflow: 'hidden',
-    padding: spacing.sm
-  },
-  imageCaption: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    fontSize: 11,
-    color: colors.textSecondary
-  },
-  tableScroll: {
-    minWidth: '100%'
-  },
-  table: {
-    flexGrow: 1,
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    overflow: 'hidden',
-    backgroundColor: colors.chatPanel
-  },
-  tableRow: {
-    flexDirection: 'row'
-  },
-  tableCell: {
-    borderRightWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: colors.borderSubtle,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    fontSize: 12,
-    lineHeight: 17,
-    color: colors.textPrimary,
-    // Every row grows its cells from the same widths, so a short table fills the message aligned.
-    flexGrow: 1,
-    flexShrink: 0
-  },
-  tableHeader: {
-    fontWeight: '700',
-    backgroundColor: colors.bgRaised
-  },
-  list: { gap: LIST_GAP },
-  listItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm
-  },
-  listMarker: {
-    // A floor, not a width: "10." would wrap inside a fixed 16.
-    minWidth: 16,
-    fontSize: 13,
-    lineHeight: 21,
-    color: colors.textMuted,
-    textAlign: 'center'
-  },
-  listItemBody: {
-    flex: 1,
-    minWidth: 0,
-    gap: spacing.xs
-  },
-  taskMarker: { minWidth: 22, justifyContent: 'center' },
-  listText: {
-    fontSize: 13,
-    lineHeight: 21,
-    color: colors.textPrimary
-  },
-  footnoteReference: {
-    color: colors.accentBlue
-  },
-  rule: {
-    marginVertical: spacing.sm,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle
-  },
-  // A callout's mark and a task's box: the width is the glyph size.
-  markerIcon: { width: 14 },
-  // Room around a heading after other blocks: none in the compact ramp.
-  headingSpacing: {}
-}))
+    codeText: {
+      fontFamily: codeFontFamily,
+      ...textStyles.footnote,
+      color: colors.foreground
+    },
+    imageParagraph: {
+      gap: 8
+    },
+    details: {
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.separator,
+      borderRadius: radii.lg,
+      overflow: 'hidden'
+    },
+    detailsSummary: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      backgroundColor: colors.fill
+    },
+    detailsSummaryText: { fontWeight: '600', flexShrink: 1 },
+    detailsBody: { padding: 8, gap: 12 },
+    imageFrame: {
+      borderWidth: 1,
+      borderColor: colors.separator,
+      borderRadius: radii.lg,
+      backgroundColor: colors.fill,
+      overflow: 'hidden',
+      padding: 8
+    },
+    imageCaption: {
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      ...textStyles.caption,
+      color: colors.mutedForeground
+    },
+    tableScroll: {
+      minWidth: '100%'
+    },
+    table: {
+      flexGrow: 1,
+      borderTopWidth: 1,
+      borderLeftWidth: 1,
+      borderColor: colors.separator,
+      borderRadius: radii.lg,
+      overflow: 'hidden',
+      backgroundColor: colors.card
+    },
+    tableRow: {
+      flexDirection: 'row'
+    },
+    tableCell: {
+      borderRightWidth: 1,
+      borderBottomWidth: 1,
+      borderColor: colors.separator,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      ...textStyles.footnote,
+      color: colors.foreground,
+      // Every row grows its cells from the same widths, so a short table fills the message aligned.
+      flexGrow: 1,
+      flexShrink: 0
+    },
+    tableHeader: {
+      fontWeight: '600',
+      backgroundColor: colors.fill
+    },
+    list: { gap: LIST_GAP },
+    listItem: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 8
+    },
+    listMarker: {
+      // A floor, not a width: "10." would wrap inside a fixed 16.
+      minWidth: 16,
+      ...textStyles.subhead,
+      color: colors.mutedForeground,
+      textAlign: 'center'
+    },
+    listItemBody: {
+      flex: 1,
+      minWidth: 0,
+      gap: 4
+    },
+    taskMarker: { minWidth: 24, justifyContent: 'center' },
+    listText: {
+      ...textStyles.subhead,
+      color: colors.foreground
+    },
+    footnoteReference: {
+      color: colors.brandText
+    },
+    rule: {
+      marginVertical: 8,
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: colors.separator
+    },
+    // A callout's mark and a task's box: the width is the glyph size.
+    markerIcon: { width: 16 },
+    // Room around a heading after other blocks: none in the compact ramp.
+    headingSpacing: {},
+    // A control's pressed look inside Markdown (Paper's press opacity).
+    pressed: { opacity: PRESS_OPACITY }
+  }
+})
 
 /** A style's size and line height under the reader's zoom and line spacing; null at 1x, where the sheet holds. */
 export function scaledMarkdownText(
@@ -306,25 +305,31 @@ export const DEFAULT_MARKDOWN_TONE: MarkdownTone = {
 
 /** Colours and weight over the styles above, for one surface. The default tone overrides nothing. */
 export const markdownTonesSheet = themedStyles(
-  (colors): Record<MarkdownToneName, MarkdownTone> => ({
-    default: DEFAULT_MARKDOWN_TONE,
-    // A card's title: the question an agent asks.
-    strong: { text: { fontWeight: '600' }, secondary: null, link: null, inlineCode: null },
-    // The answer card's question: body size, lighter than its options' bold labels.
-    medium: { text: { fontWeight: '500' }, secondary: null, link: null, inlineCode: null },
-    // Settled text beside a receipt's muted answer.
-    muted: { ...DEFAULT_MARKDOWN_TONE, text: { color: colors.textMuted } },
-    // Text under the heading it follows, such as an item's description under its title.
-    quiet: { ...DEFAULT_MARKDOWN_TONE, text: { color: colors.textSecondary } },
-    // An agent's reply in the chat: desktop's softer strong chat foreground, headings at full strength.
-    reply: {
-      text: { color: colors.chatForegroundStrong },
-      secondary: null,
-      link: null,
-      inlineCode: null,
-      heading: { color: colors.textPrimary }
-    },
-    // Desktop's user bubble only strengthens the text; links and code keep their chat colors.
-    userMessage: { ...DEFAULT_MARKDOWN_TONE, text: { color: colors.chatForegroundStrong } }
-  })
+  (_palette, scheme): Record<MarkdownToneName, MarkdownTone> => {
+    const colors = uiColorsForScheme(scheme)
+    return {
+      default: DEFAULT_MARKDOWN_TONE,
+      // A card's title: the question an agent asks.
+      strong: { text: { fontWeight: '600' }, secondary: null, link: null, inlineCode: null },
+      // The answer card's question: body size, lighter than its options' bold labels.
+      medium: { text: { fontWeight: '500' }, secondary: null, link: null, inlineCode: null },
+      // Settled text beside a receipt's muted answer.
+      muted: { ...DEFAULT_MARKDOWN_TONE, text: { color: colors.mutedForeground } },
+      // Text under the heading it follows, such as an item's description under its title.
+      quiet: { ...DEFAULT_MARKDOWN_TONE, text: { color: colors.mutedForeground } },
+      // An agent's reply in the chat: foreground, headings too.
+      reply: {
+        text: { color: colors.foreground },
+        secondary: null,
+        link: null,
+        inlineCode: null,
+        heading: { color: colors.foreground }
+      },
+      // Your own message's bubble: foreground; links and code keep their chat colors.
+      userMessage: { ...DEFAULT_MARKDOWN_TONE, text: { color: colors.foreground } }
+    }
+  }
 )
+
+/** The pressed look of a control inside Markdown (Paper's press opacity). */
+export const markdownPressed = { opacity: PRESS_OPACITY } as const

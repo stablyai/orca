@@ -1,11 +1,9 @@
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Animated,
-  Pressable,
   Platform,
-  Text,
+  StyleSheet,
   useWindowDimensions,
-  View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type ScrollViewInstance
@@ -30,8 +28,17 @@ import type {
   NativeChatToolCallBlock
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { buildNativeChatTaskListRows } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
-import { pressedStyle } from '../../../../theme/mobile-theme'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { Pressable, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { ICON_STROKE } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import {
+  paperText,
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT,
+  transcriptPressed,
+  zoomedText
+} from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
 import { MobileNativeChatToolLine } from './MobileNativeChatToolLine'
 import { MobileNativeChatDiffCard } from './MobileNativeChatDiffCard'
@@ -42,18 +49,26 @@ import {
   MobileNativeChatDisclosureContext,
   useMobileNativeChatDisclosure
 } from '../viewport/mobile-native-chat-disclosure-store'
-import { TOOL_GLYPH_SIZE, toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
+import { TOOL_GLYPH_SIZE } from './mobile-native-chat-tool-styles'
 import { mobileNativeChatMemberId } from '../viewport/mobile-native-chat-reading-place'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import type {
   MobileNativeChatToolRunAsides,
   MobileNativeChatToolRunProps
 } from './mobile-native-chat-tool-run-props'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 
 /** Desktop's 18rem: an opened run lists this much before it scrolls in place. */
 const MEMBERS_MIN_HEIGHT = 288
 const FOLLOW_REARM_PX = 24
+const TABULAR = { fontVariant: ['tabular-nums'] } as const
+const CARET_OPEN = { transform: [{ rotate: '90deg' }] } as const
+// The rule runs down the middle of the header's glyph slot; member glyphs start on the words' column.
+const MEMBERS = {
+  marginLeft: TRANSCRIPT_GLYPH_SLOT / 2,
+  marginTop: 2,
+  paddingLeft: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT / 2 - StyleSheet.hairlineWidth,
+  borderLeftWidth: StyleSheet.hairlineWidth
+} as const
 
 // Keep one header element so live-to-settled changes cannot remount it.
 function PulsingText({
@@ -89,7 +104,7 @@ function ToolRunMembers({
   owner?: string
   children: React.ReactNode
 }): React.JSX.Element {
-  const styles = useThemedStyles(toolStylesSheet)
+  const colors = useUiColors()
   const { height } = useWindowDimensions()
   const store = useContext(MobileNativeChatDisclosureContext)
   const runScroll = store?.runScroll
@@ -152,7 +167,8 @@ function ToolRunMembers({
         followKey={followKey}
         ref={scroller}
         style={[
-          styles.members,
+          MEMBERS,
+          { borderLeftColor: colors.separator },
           { maxHeight: Math.min(height / 2, MEMBERS_MIN_HEIGHT + openedHeight) }
         ]}
         nestedScrollEnabled
@@ -179,8 +195,7 @@ export function ToolRun({
   fontScale = 1,
   viewedImages
 }: MobileNativeChatToolRunProps): React.JSX.Element {
-  const styles = useThemedStyles(toolStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
   const runKey = disclosureId === undefined ? undefined : `run:${disclosureId}`
@@ -216,46 +231,67 @@ export function ToolRun({
       ? nativeChatToolActivityCopy(t, { value0: header.interruptedCallCount }).interruptedCount
       : null
   ].filter((mark) => mark !== null)
-  const type = toolType(fontScale)
+  const zoom = zoomedText('footnote', fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
 
   return (
-    <View style={styles.run} testID={mobileNativeChatMemberId('run')}>
-      {/* Keep one button through live/settled states so accessibility focus survives. */}
+    <View className="mt-1" testID={mobileNativeChatMemberId('run')}>
+      {/* Keep one button through live/settled states so accessibility focus survives. 32 pt like the
+          reasoning toggle and live line: dense, with the whole width as the target. */}
       <Pressable
-        style={({ pressed }) => [styles.header, pressed && pressedStyle]}
+        className="-my-1.5 min-h-11 flex-row items-center gap-2 py-1.5"
+        style={({ pressed }) => pressed && transcriptPressed}
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLiveRegion="polite"
       >
         {headerIcon ? (
-          <View style={styles.glyphSlot}>
-            <MobileNativeChatToolGlyph name={headerIcon} size={iconSize} color={colors.textMuted} />
+          <View className="w-6 items-center justify-center">
+            <MobileNativeChatToolGlyph
+              name={headerIcon}
+              size={iconSize}
+              color={colors.mutedForeground}
+            />
           </View>
         ) : null}
         <PulsingText
           pulsing={live}
-          style={[styles.headerSentence, type.row, live && styles.headerSentenceLive]}
+          style={[
+            paperText('footnote', fontScale),
+            live
+              ? { color: colors.foreground, flexShrink: 0, maxWidth: '72%' }
+              : { color: colors.mutedForeground, flexShrink: 1 }
+          ]}
         >
           {sentence ?? fallbackLabel}
         </PulsingText>
         {marks.length > 0 ? (
-          <Text style={[styles.lineMeta, styles.headerMarks, type.meta]} numberOfLines={1}>
+          <Text
+            variant="footnote"
+            tone="muted"
+            className="shrink-0"
+            style={[TABULAR, zoom]}
+            numberOfLines={1}
+          >
             {` · ${marks.join(', ')}`}
           </Text>
         ) : null}
         {latestCallLabel ? (
-          <Text style={[styles.headerLatest, type.meta]} numberOfLines={1}>
+          <Text variant="footnote" tone="muted" className="shrink" style={zoom} numberOfLines={1}>
             {latestCallLabel}
           </Text>
         ) : null}
-        <View style={open ? styles.caretOpen : undefined}>
-          <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+        <View style={open ? CARET_OPEN : undefined}>
+          <ChevronRight
+            size={16 * fontScale}
+            color={colors.mutedForeground}
+            strokeWidth={ICON_STROKE}
+          />
         </View>
       </Pressable>
       {/* A read's result is the image the agent saw, so it shows without opening the run. */}
-      {viewedImages ? <View style={styles.viewedImages}>{viewedImages}</View> : null}
+      {viewedImages ? <View className="mt-1 flex-row flex-wrap gap-2">{viewedImages}</View> : null}
       {open ? (
         <ToolRunMembers
           followKey={blocks.length + asideCount}

@@ -1,16 +1,16 @@
 import { useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react'
-import { Text, View } from 'react-native'
 import { ArrowLeftRight, Gauge, Play } from 'lucide-react-native'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import type { NativeChatTextBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { feedback, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { Text as Span, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { MobileNativeChatNoticePill } from './MobileNativeChatNoticePill'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { zoomedText } from '../messages/mobile-native-chat-message-styles'
 import { nativeChatUsageLimitStatusText } from './native-chat-usage-limit-copy'
 import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
 import { MobileNativeChatEventRow } from '../messages/MobileNativeChatEventRow'
@@ -29,10 +29,10 @@ export function MobileNativeChatUsageLimitRow({
   onLongPress?: () => void
   details: ReactNode
 }): React.JSX.Element {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   return (
     <MobileNativeChatEventRow
-      icon={<Gauge size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<Icon icon={Gauge} size={16} color={colors.mutedForeground} />}
       label={text}
       fontScale={fontScale}
       onLongPress={onLongPress}
@@ -70,7 +70,6 @@ export function MobileNativeChatUsageLimitStatus({
   notice: NativeChatTextBlock
   fontScale: number
 }): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
   const { usageLimit, openAccounts, openAntigravityAccounts } = useContext(
@@ -119,29 +118,33 @@ export function MobileNativeChatUsageLimitStatus({
   if (!status && !switchAccount && !continueNow) {
     return null
   }
-  const meta = [styles.meta, scaledType(typography.metaSize, fontScale)]
+  const meta = zoomedText('caption', fontScale)
   return (
-    <View style={styles.block}>
+    <View className="mt-1 gap-2">
       {status ? (
-        <Text selectable={INLINE_TEXT_SELECTION} style={meta}>
+        <Text selectable={INLINE_TEXT_SELECTION} variant="caption" tone="muted" style={meta}>
           {status}
           {actions?.cancel ? (
             <>
               {' · '}
-              <Text
+              <Span
                 accessibilityRole="button"
                 accessibilityState={{ disabled: actions.cancelling }}
                 onPress={actions.cancelling ? undefined : actions.cancel}
-                style={[styles.link, actions.cancelling && styles.disabled]}
+                className={
+                  actions.cancelling
+                    ? 'text-faint-foreground underline'
+                    : 'text-muted-foreground underline'
+                }
               >
                 {t('chat.usageLimit.autoContinueCancel', "Don't continue")}
-              </Text>
+              </Span>
             </>
           ) : null}
         </Text>
       ) : null}
       {actions?.cancelFailed ? (
-        <Text style={meta}>
+        <Text variant="caption" tone="muted" style={meta}>
           {t(
             'chat.usageLimit.autoContinueCancelFailed',
             "Couldn't cancel automatic continuation. Try again."
@@ -149,7 +152,7 @@ export function MobileNativeChatUsageLimitStatus({
         </Text>
       ) : null}
       {continueNow || switchAccount ? (
-        <View style={styles.pills}>
+        <View className="flex-row flex-wrap gap-2">
           {continueNow ? (
             <MobileNativeChatNoticePill
               label={t('common.continue', 'Continue')}
@@ -169,25 +172,3 @@ export function MobileNativeChatUsageLimitStatus({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  block: {
-    marginTop: spacing.xs,
-    gap: spacing.sm
-  },
-  meta: {
-    color: colors.textMuted
-  },
-  link: {
-    color: colors.textSecondary,
-    textDecorationLine: 'underline'
-  },
-  disabled: {
-    opacity: feedback.disabledOpacity
-  },
-  pills: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm
-  }
-}))

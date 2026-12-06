@@ -3,12 +3,11 @@
 // person typed on their paired computer, "Sam Lee · Sam's MacBook Pro"; "Sent as goal".
 import { MobileNativeChatMessageDelivery } from '../notices/MobileNativeChatDeliveryNotice'
 import { createContext, useContext, useState } from 'react'
-import { Pressable, Text, View, type StyleProp, type TextStyle } from 'react-native'
+import type { StyleProp, TextStyle } from 'react-native'
 import { ChevronRight, Goal } from 'lucide-react-native'
 import type { ConnectorMessageAsker } from '../../../../../../src/shared/connector-message-asker'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
-  connectorAskerInitials,
   connectorAskerTagView,
   connectorNoAccessView
 } from '../../../../../../src/shared/connectors/connector-message-asker-view'
@@ -16,10 +15,13 @@ import { MobileConnectorSourceIcon } from '../../../../bots/MobileConnectorSourc
 import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
-import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileNativeChatAutomationResultsCarried } from '../MobileNativeChatBotRowNotes'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { cn, Pressable, Text as Span, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { Avatar } from '../../../../ui/components/Avatar'
+import { Icon } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { transcriptPressed } from './mobile-native-chat-message-styles'
 import { MobileSlackMirrorPostLine } from '../../slack-mirror/MobileSlackMirrorPost'
 import { useMobileSlackMirrorContext } from '../../slack-mirror/use-mobile-slack-mirror'
 import { slackMirrorPostedAsker } from '../../../../../../src/shared/connectors/slack-mirror-state'
@@ -29,7 +31,9 @@ import {
   type PersonTypist
 } from '../../../../../../src/shared/agent-session/journal/agent-journal-typed-by'
 
-const ICON_SIZE = 12
+const ICON_SIZE = 16
+/** A tag: a 24 pt pill with a hairline edge, caption words. */
+const TAG = 'h-6 max-w-full flex-row items-center gap-1 rounded-full border border-separator px-2'
 
 /** Whose this chat's view is: a shared agent's chat names the account it is shared with. Null for the
  *  phone's own computers (it has no Orca sign-in of its own), where the host's comparison decides. */
@@ -43,13 +47,9 @@ export function usePhoneOtherPersonTypist(
 }
 
 // The phone has no avatar cache, so a person shows by initials, as the desktop does when it can't load one.
+// The 24 pt avatar fills the tag's height at its leading end.
 function Initials({ name }: { name: string }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  return (
-    <View style={styles.initials}>
-      <Text style={styles.initialsText}>{connectorAskerInitials(name)}</Text>
-    </View>
-  )
+  return <Avatar size={24} name={name} className="-ml-2" />
 }
 
 export function MobileNativeChatConnectorAskerTag({
@@ -60,7 +60,6 @@ export function MobileNativeChatConnectorAskerTag({
   /** Only the place: a sender tag beside it already names who typed it. */
   nameless?: boolean
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const view = connectorAskerTagView(asker, t)
   const { own, name, place, open } = view
@@ -71,28 +70,31 @@ export function MobileNativeChatConnectorAskerTag({
       {own || nameless ? null : <Initials name={name} />}
       {nameless ? null : (
         <>
-          <Text numberOfLines={1} style={[styles.tagText, styles.name]}>
+          <Text variant="caption" weight="medium" tone="muted" className="shrink" numberOfLines={1}>
             {name}
           </Text>
-          <Text style={styles.tagText}>·</Text>
+          <Text variant="caption" tone="muted">
+            ·
+          </Text>
         </>
       )}
       <MobileConnectorSourceIcon source={asker.source} size={ICON_SIZE} />
-      <Text numberOfLines={1} style={[styles.tagText, styles.shrink]}>
+      <Text variant="caption" tone="muted" className="shrink" numberOfLines={1}>
         {place}
       </Text>
     </>
   )
   if (!open) {
     return (
-      <View style={styles.tag} accessible accessibilityLabel={label}>
+      <View className={TAG} accessible accessibilityLabel={label}>
         {content}
       </View>
     )
   }
   return (
     <Pressable
-      style={({ pressed }) => [styles.tag, pressed && pressedStyle]}
+      className={TAG}
+      style={({ pressed }) => pressed && transcriptPressed}
       accessibilityRole="link"
       accessibilityLabel={`${label}. ${open.label}`}
       hitSlop={{ top: 8, bottom: 8 }}
@@ -105,16 +107,17 @@ export function MobileNativeChatConnectorAskerTag({
 
 /** "Sam Lee · Sam's MacBook Pro"; the phone has no tooltip, so it speaks the full line. */
 function MobileNativeChatTypedByTag({ typist }: { typist: PersonTypist }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { name, computer, label } = otherPersonTypistWords(typist, t)
   return (
-    <View style={[styles.tag, styles.typistTag]} accessible accessibilityLabel={label}>
-      <Text numberOfLines={1} style={[styles.tagText, styles.name]}>
+    <View className={cn(TAG, 'min-w-0 shrink')} accessible accessibilityLabel={label}>
+      <Text variant="caption" weight="medium" tone="muted" className="shrink" numberOfLines={1}>
         {name}
       </Text>
-      <Text style={styles.tagText}>·</Text>
-      <Text numberOfLines={1} style={[styles.tagText, styles.shrink]}>
+      <Text variant="caption" tone="muted">
+        ·
+      </Text>
+      <Text variant="caption" tone="muted" className="shrink" numberOfLines={1}>
         {computer}
       </Text>
     </View>
@@ -128,7 +131,6 @@ function MobileTypedMessageTags({
 }: {
   message: NativeChatMessage
 }): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const mirror = useMobileSlackMirrorContext()
   const posted = mirror?.link.mirrorPosts?.[message.id]?.state === 'posted'
@@ -138,18 +140,26 @@ function MobileTypedMessageTags({
     return null
   }
   return (
-    <View style={[styles.marks, styles.marksEnd, styles.marksFull]}>
-      <View style={styles.tagRow}>
+    <View className="mb-1 items-end gap-1 self-stretch">
+      <View className="max-w-full flex-row justify-end gap-1">
         {itemOwnerName ? (
           <View
-            style={[styles.tag, styles.typistTag]}
+            className={cn(TAG, 'min-w-0 shrink')}
             accessible
             accessibilityLabel={t('bots.items.chat.forBot', 'For {{name}}', {
               name: itemOwnerName
             })}
           >
-            <Text style={styles.tagText}>{t('bots.items.chat.forBotLead', 'For')}</Text>
-            <Text numberOfLines={1} style={[styles.tagText, styles.name, styles.shrink]}>
+            <Text variant="caption" tone="muted">
+              {t('bots.items.chat.forBotLead', 'For')}
+            </Text>
+            <Text
+              variant="caption"
+              weight="medium"
+              tone="muted"
+              className="shrink"
+              numberOfLines={1}
+            >
               {itemOwnerName}
             </Text>
           </View>
@@ -174,21 +184,28 @@ export function MobileQueuedTypedByLine({
   typist: PersonTypist
   textStyle: StyleProp<TextStyle>
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { name, computer, label } = otherPersonTypistWords(typist, t)
+  // Takes only the room the row's "Queued" lead leaves; the computer gives way before the name.
+  // `textStyle` is the queued card's own meta type.
   return (
-    <View style={styles.queuedTypist} accessible accessibilityLabel={label}>
-      <Text style={[textStyle, styles.fixed]}>
+    <View
+      className="min-w-0 shrink grow basis-0 flex-row items-center gap-1"
+      accessible
+      accessibilityLabel={label}
+    >
+      <Span className="shrink-0" style={textStyle}>
         {t('session.agentMessageAttribution.fromSender', 'From')}
-      </Text>
-      <Text numberOfLines={1} style={[textStyle, styles.queuedTypistName]}>
+      </Span>
+      <Span numberOfLines={1} className="shrink text-foreground" style={textStyle}>
         {name}
-      </Text>
-      <Text style={[textStyle, styles.fixed]}>·</Text>
-      <Text numberOfLines={1} style={[textStyle, styles.queuedTypistComputer]}>
+      </Span>
+      <Span className="shrink-0" style={textStyle}>
+        ·
+      </Span>
+      <Span numberOfLines={1} className="shrink grow basis-0" style={textStyle}>
         {computer}
-      </Text>
+      </Span>
     </View>
   )
 }
@@ -204,13 +221,12 @@ export function MobileNativeChatConnectorMarks({
   /** Aligned to the person's bubble. */
   end: boolean
 }): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
   const { asker } = message
   if (!asker) {
     return tagged && end ? <MobileTypedMessageTags message={message} /> : null
   }
   return (
-    <View style={[styles.marks, end && styles.marksEnd]}>
+    <View className={end ? 'mb-1 items-end gap-1' : 'mb-1 items-start gap-1'}>
       {tagged ? <MobileNativeChatConnectorAskerTag asker={asker} /> : null}
       {asker.noAccess ? <MobileNativeChatConnectorNoAccessNote asker={asker} /> : null}
     </View>
@@ -237,13 +253,12 @@ export function MobileNativeChatUserMessageNotes({
 }
 
 export function MobileNativeChatSentAsGoal(): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   return (
-    <View style={styles.sentAsGoal}>
-      <Goal size={ICON_SIZE} color={colors.textMuted} strokeWidth={2} />
-      <Text style={styles.toggleText}>
+    <View className="mt-1 flex-row items-center gap-1">
+      <Icon icon={Goal} size={16} color={colors.mutedForeground} />
+      <Text variant="caption" tone="muted">
         {t('components.native-chat.goal.sentAsGoal', 'Sent as goal')}
       </Text>
     </View>
@@ -256,8 +271,7 @@ export function MobileNativeChatConnectorNoAccessNote({
 }: {
   asker: ConnectorMessageAsker
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
   const view = connectorNoAccessView(asker, t)
@@ -265,41 +279,50 @@ export function MobileNativeChatConnectorNoAccessNote({
     return null
   }
   return (
-    <View style={styles.noAccess}>
+    <View className="max-w-[88%] items-end gap-2">
       <Pressable
-        style={({ pressed }) => [styles.toggle, pressed && pressedStyle]}
+        className="flex-row items-center gap-1"
+        style={({ pressed }) => pressed && transcriptPressed}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         hitSlop={{ top: 8, bottom: 8 }}
         onPress={() => setOpen(!open)}
       >
-        <Text style={styles.toggleText}>{view.toggle}</Text>
-        <ChevronRight
-          size={ICON_SIZE}
-          color={colors.textMuted}
-          strokeWidth={2}
-          style={open ? styles.chevronOpen : undefined}
-        />
+        <Text variant="caption" tone="muted">
+          {view.toggle}
+        </Text>
+        <View style={open ? CHEVRON_OPEN : undefined}>
+          <Icon icon={ChevronRight} size={16} color={colors.mutedForeground} />
+        </View>
       </Pressable>
       {open
         ? view.lines.map((line) => (
-            <View key={line.key} style={styles.noAccessLine}>
-              <View
-                style={[styles.tag, styles.contextTag]}
-                accessible
-                accessibilityLabel={line.title}
-              >
+            <View key={line.key} className="max-w-full items-end gap-0.5">
+              <View className={cn(TAG, 'border-dashed')} accessible accessibilityLabel={line.title}>
                 <Initials name={line.name} />
-                <Text numberOfLines={1} style={[styles.tagText, styles.shrink]}>
+                <Text variant="caption" tone="muted" className="shrink" numberOfLines={1}>
                   {line.name}
                 </Text>
-                <Text style={styles.tagText}>·</Text>
+                <Text variant="caption" tone="muted">
+                  ·
+                </Text>
                 <MobileConnectorSourceIcon source={asker.source} size={ICON_SIZE} />
-                <Text style={styles.tagText}>{view.sourceName}</Text>
-                <Text style={styles.tagText}>·</Text>
-                <Text style={styles.tagText}>{view.noAccessLabel}</Text>
+                <Text variant="caption" tone="muted">
+                  {view.sourceName}
+                </Text>
+                <Text variant="caption" tone="muted">
+                  ·
+                </Text>
+                <Text variant="caption" tone="muted">
+                  {view.noAccessLabel}
+                </Text>
               </View>
-              <Text selectable style={styles.noAccessText}>
+              <Text
+                selectable
+                variant="subhead"
+                tone="muted"
+                className="border-r-2 border-separator pr-2"
+              >
                 {line.text}
               </Text>
             </View>
@@ -309,123 +332,4 @@ export function MobileNativeChatConnectorNoAccessNote({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  marks: {
-    alignItems: 'flex-start',
-    gap: spacing.xs,
-    marginBottom: spacing.xs
-  },
-  marksEnd: {
-    alignItems: 'flex-end'
-  },
-  sentAsGoal: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginTop: spacing.xs
-  },
-  tag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    maxWidth: '100%',
-    height: 22,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.chatUserBorder
-  },
-  contextTag: {
-    borderStyle: 'dashed'
-  },
-  tagText: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize
-  },
-  name: {
-    flexShrink: 1,
-    fontWeight: '500',
-    color: colors.textSecondary
-  },
-  shrink: {
-    flexShrink: 1
-  },
-  fixed: {
-    flexShrink: 0
-  },
-  marksFull: {
-    alignSelf: 'stretch'
-  },
-  typistTag: {
-    flexShrink: 1,
-    minWidth: 0
-  },
-  tagRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: spacing.xs,
-    maxWidth: '100%'
-  },
-  // Takes only the room the row's "Queued" lead leaves; the computer gives way before the name.
-  queuedTypist: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: 0
-  },
-  queuedTypistName: {
-    color: colors.textPrimary,
-    flexShrink: 1
-  },
-  queuedTypistComputer: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0
-  },
-  initials: {
-    width: 16,
-    height: 16,
-    marginLeft: -spacing.xs,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised
-  },
-  initialsText: {
-    color: colors.textMuted,
-    fontSize: 9,
-    fontWeight: '500'
-  },
-  noAccess: {
-    maxWidth: '88%',
-    alignItems: 'flex-end',
-    gap: spacing.sm
-  },
-  toggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs
-  },
-  toggleText: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize
-  },
-  chevronOpen: {
-    transform: [{ rotate: '90deg' }]
-  },
-  noAccessLine: {
-    maxWidth: '100%',
-    alignItems: 'flex-end',
-    gap: spacing.xxs
-  },
-  noAccessText: {
-    color: colors.textMuted,
-    fontSize: typography.bodySize,
-    borderRightWidth: 2,
-    borderRightColor: colors.borderSubtle,
-    paddingRight: spacing.sm
-  }
-}))
+const CHEVRON_OPEN = { transform: [{ rotate: '90deg' }] } as const

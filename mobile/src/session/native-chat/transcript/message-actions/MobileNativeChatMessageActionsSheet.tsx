@@ -1,5 +1,5 @@
 import { useContext, useRef, useState, useSyncExternalStore } from 'react'
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Alert, Modal, StyleSheet } from 'react-native'
 import { Copy, GitFork, TextSelect, Trash2, X } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { ActionSheetContent } from '../../../../components/sheets/ActionSheetModal'
@@ -7,9 +7,9 @@ import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { triggerError } from '../../../../platform/haptics/haptics'
 import { useWindowSafeAreaInsets } from '../../../../layout/side-safe-area'
-import { spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { ScrollView, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { IconButton } from '../../../../ui/components/IconButton'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
@@ -136,60 +136,32 @@ function SelectTextScreen({
   text: string
   onClose: () => void
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <View
-        style={[
-          styles.screen,
-          {
-            paddingTop: insets.top,
-            paddingRight: insets.right,
-            paddingBottom: insets.bottom,
-            paddingLeft: insets.left
-          }
-        ]}
+        className="flex-1 bg-background"
+        style={{
+          paddingTop: insets.top,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom,
+          paddingLeft: insets.left
+        }}
       >
-        <View style={styles.header}>
-          <Text style={styles.title}>
-            {t('chat.messageActionsSheet.selectText', 'Select text')}
-          </Text>
-          <Pressable
-            onPress={onClose}
-            hitSlop={12}
-            accessibilityLabel={t('common.close', 'Close')}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.close, pressed && pressedStyle]}
-          >
-            <X size={20} color={colors.textSecondary} />
-          </Pressable>
+        <View
+          className="flex-row items-center justify-between border-separator py-0 pr-1 pl-4"
+          style={HAIRLINE_BOTTOM}
+        >
+          <Text variant="title">{t('chat.messageActionsSheet.selectText', 'Select text')}</Text>
+          <IconButton icon={X} accessibilityLabel={t('common.close', 'Close')} onPress={onClose} />
         </View>
-        <ScrollView contentContainerStyle={styles.body}>
-          <Text selectable style={styles.text}>
-            {text}
-          </Text>
+        <ScrollView contentContainerClassName="p-4">
+          <Text selectable>{text}</Text>
         </ScrollView>
       </View>
     </Modal>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  screen: { flex: 1, backgroundColor: colors.bgBase },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
-  title: { color: colors.textPrimary, fontSize: typography.titleSize, fontWeight: '600' },
-  close: { padding: spacing.xs },
-  body: { padding: spacing.lg },
-  text: { color: colors.textPrimary, fontSize: typography.bodySize, lineHeight: 22 }
-}))
+const HAIRLINE_BOTTOM = { borderBottomWidth: StyleSheet.hairlineWidth } as const

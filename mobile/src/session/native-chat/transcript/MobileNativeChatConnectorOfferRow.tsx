@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native'
+import { View } from '../../../ui/primitives'
+import { Text } from '../../../ui/components/Text'
 import { Check } from 'lucide-react-native'
 import {
   CONNECTOR_OFFER_NAMES,
@@ -23,10 +24,9 @@ import { usePhoneGitHubAccount } from '../../../bots/connectors/use-phone-connec
 import { ghSignedOut } from '../../../../../src/shared/connector-bot-github-contract'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import { scaledType } from './messages/mobile-native-chat-message-styles'
+import { Icon } from '../../../ui/icon'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
+import { zoomedText } from './messages/mobile-native-chat-message-styles'
 
 type ConnectorCardOffer = ConnectorOffer & { source: ConnectorOfferSource }
 
@@ -112,8 +112,7 @@ export function MobileNativeChatConnectorOfferRow({
   cardId: string
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const bot = useHostBotById(offer.botId)
   const answer = useMobileBotOfferAnswer(offer.botId, cardId)
@@ -164,9 +163,9 @@ export function MobileNativeChatConnectorOfferRow({
         )
       ) : connected ? (
         <>
-          <View style={styles.connected}>
-            <Check size={12} color={colors.textMuted} />
-            <Text style={[styles.detail, scaledType(typography.metaSize, fontScale)]}>
+          <View className="flex-row items-center gap-1">
+            <Icon icon={Check} size={16} color={colors.mutedForeground} />
+            <Text variant="caption" tone="muted" style={zoomedText('caption', fontScale)}>
               {t('bots.connectorOffer.connected', 'Connected')}
             </Text>
           </View>
@@ -212,7 +211,7 @@ export function MobileNativeChatConnectorOfferRow({
                 )
               )}
           {answer.error ? (
-            <Text style={[styles.error, scaledType(typography.metaSize, fontScale)]}>
+            <Text variant="caption" tone="danger" style={zoomedText('caption', fontScale)}>
               {answer.error}
             </Text>
           ) : null}
@@ -233,9 +232,3 @@ export function MobileNativeChatConnectorOfferRow({
     </MobileBotCardFrame>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  connected: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  detail: { color: colors.textMuted },
-  error: { color: colors.statusRed }
-}))

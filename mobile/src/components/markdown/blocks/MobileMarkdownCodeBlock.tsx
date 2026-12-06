@@ -7,14 +7,14 @@ import {
   MobileNativeChatMarkdownRowKeyContext,
   useMobileNativeChatDisclosure
 } from '../../../session/native-chat/transcript/viewport/mobile-native-chat-disclosure-store'
-import { pressedStyle } from '../../../theme/mobile-theme'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { ICON_STROKE } from '../../../ui/icon'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import { MobileSyntaxSegments } from '../../code-presentation/MobileSyntaxSegments'
 import {
   MobileSourceCopyButton,
   paddedIconButton
 } from '../../code-presentation/MobileSourceCopyButton'
-import { scaledMarkdownText, stylesSheet } from '../mobile-markdown-styles'
+import { markdownPressed, scaledMarkdownText, stylesSheet } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -44,7 +44,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   /** Defer full lowlight highlighting while an open code fence is actively streaming tokens. */
   streaming?: boolean
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   // In chat the transcript keeps the wrap choice, never persisted; elsewhere it is local.
@@ -83,7 +83,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
         <View style={styles.codeActions}>
           {code ? (
             <Pressable
-              style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
+              style={({ pressed }) => [paddedIconButton, pressed && markdownPressed]}
               accessibilityRole="button"
               accessibilityLabel={wrapLabel}
               accessibilityState={{ selected: wrapped }}
@@ -91,7 +91,11 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
               onPress={() => setWrapped(!wrapped)}
             >
               <View style={[styles.codeWrapButton, wrapped && styles.codeWrapButtonOn]}>
-                <TextWrap size={16} color={wrapped ? colors.textPrimary : colors.textMuted} />
+                <TextWrap
+                  size={16}
+                  color={wrapped ? colors.foreground : colors.mutedForeground}
+                  strokeWidth={ICON_STROKE}
+                />
               </View>
             </Pressable>
           ) : null}

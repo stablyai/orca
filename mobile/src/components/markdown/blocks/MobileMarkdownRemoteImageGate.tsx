@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { Check, Copy, ExternalLink, Image as ImageIcon } from 'lucide-react-native'
 import {
   approveRemoteChatImageUrl,
@@ -8,9 +8,11 @@ import {
 } from '../../../../../src/shared/native-chat/media/remote-chat-image-url'
 import { MarkdownLinkHandlerContext } from '../links/markdown-link-handler'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
-import { pressedStyle, radii } from '../../../theme/mobile-theme'
-import { themedStyles, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Pressable, View } from '../../../ui/primitives'
+import { Text } from '../../../ui/components/Text'
+import { Icon } from '../../../ui/icon'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
+import { markdownPressed } from '../mobile-markdown-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 
 export function MobileMarkdownRemoteImageGate({
@@ -22,8 +24,7 @@ export function MobileMarkdownRemoteImageGate({
   alt?: string
   renderLoaded: () => ReactNode
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(gateStylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const onOpenLink = useContext(MarkdownLinkHandlerContext)
   const clipboard = useClipboardWriter()
@@ -77,11 +78,15 @@ export function MobileMarkdownRemoteImageGate({
   }
 
   return (
-    <View style={styles.chip}>
+    <View
+      className="my-1 max-w-full flex-row items-center gap-1 self-start rounded-md border-separator bg-card py-1 pr-2 pl-3"
+      style={HAIRLINE_BORDER}
+    >
       <Pressable
         accessibilityRole={remote.kind === 'https' ? 'button' : 'link'}
         accessibilityLabel={accessibilityLabel}
-        style={({ pressed }) => [styles.primary, pressed && pressedStyle]}
+        className="min-w-0 shrink flex-row items-center gap-2 py-0.5"
+        style={({ pressed }) => pressed && markdownPressed}
         onPress={() => {
           if (remote.kind === 'https') {
             approveRemoteChatImageUrl(remote.url)
@@ -91,101 +96,44 @@ export function MobileMarkdownRemoteImageGate({
           }
         }}
       >
-        <ImageIcon size={15} color={colors.textSecondary} strokeWidth={2} />
-        <View style={styles.meta}>
+        <Icon icon={ImageIcon} size={16} color={colors.mutedForeground} />
+        <View className="min-w-0 shrink">
           {trimmedAlt ? (
-            <Text style={styles.alt} numberOfLines={1}>
+            <Text variant="caption" numberOfLines={1}>
               {trimmedAlt}
             </Text>
           ) : null}
-          <Text style={styles.host} numberOfLines={1}>
+          <Text variant="caption" tone="muted" numberOfLines={1}>
             {remote.displayHost}
           </Text>
         </View>
-        <View style={styles.action}>
+        <View
+          className="flex-row items-center gap-1 rounded-sm border-separator px-2 py-1"
+          style={HAIRLINE_BORDER}
+        >
           {remote.kind === 'http' ? (
-            <ExternalLink size={12} color={colors.textPrimary} strokeWidth={2} />
+            <Icon icon={ExternalLink} size={16} color={colors.foreground} />
           ) : null}
-          <Text style={styles.actionText}>{actionLabel}</Text>
+          <Text variant="caption" weight="medium">
+            {actionLabel}
+          </Text>
         </View>
       </Pressable>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={copyLabel}
-        style={({ pressed }) => [styles.copyButton, pressed && pressedStyle]}
+        className="size-8 items-center justify-center rounded-sm"
+        style={({ pressed }) => pressed && markdownPressed}
         onPress={handleCopy}
       >
         {copied ? (
-          <Check size={14} color={colors.textPrimary} strokeWidth={2} />
+          <Icon icon={Check} size={16} color={colors.foreground} />
         ) : (
-          <Copy size={14} color={colors.textSecondary} strokeWidth={2} />
+          <Icon icon={Copy} size={16} color={colors.mutedForeground} />
         )}
       </Pressable>
     </View>
   )
 }
 
-const gateStylesSheet = themedStyles((colors) =>
-  StyleSheet.create({
-    chip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      alignSelf: 'flex-start',
-      maxWidth: '100%',
-      marginVertical: 4,
-      paddingLeft: 10,
-      paddingRight: 6,
-      paddingVertical: 5,
-      borderRadius: radii.tile,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.borderSubtle,
-      backgroundColor: colors.chatPanel
-    },
-    primary: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      flexShrink: 1,
-      minWidth: 0,
-      paddingVertical: 2
-    },
-    meta: {
-      flexShrink: 1,
-      minWidth: 0
-    },
-    alt: {
-      fontSize: 12,
-      lineHeight: 16,
-      color: colors.textPrimary
-    },
-    host: {
-      fontSize: 11,
-      lineHeight: 15,
-      color: colors.textSecondary
-    },
-    action: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: radii.mark,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.borderSubtle
-    },
-    actionText: {
-      fontSize: 12,
-      lineHeight: 16,
-      fontWeight: '500',
-      color: colors.textPrimary
-    },
-    copyButton: {
-      width: 28,
-      height: 28,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: radii.mark
-    }
-  })
-)
+const HAIRLINE_BORDER = { borderWidth: StyleSheet.hairlineWidth } as const

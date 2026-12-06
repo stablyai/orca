@@ -1,16 +1,22 @@
 import { useId, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
 import { AlertTriangle, CircleCheck } from 'lucide-react-native'
 import type { AgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
-import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
 import { useHostAgentCliUpdates } from '../../../../host-screen/identity/updates/host-agent-cli-updates'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { radii, spacing } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { MONO_SIZE, TEXT_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
-import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
+import { View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { Button } from '../../../../ui/components/Button'
+import { ICON_STROKE } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { zoomedText } from '../messages/mobile-native-chat-message-styles'
+import {
+  TOOL_CODE_BOX_CLASS,
+  TOOL_CODE_BOX_EDGE,
+  TOOL_CODE_SCROLL,
+  TOOL_CODE_SCROLL_CONTENT
+} from '../tool-results/mobile-native-chat-tool-styles'
+import { HAIRLINE_BORDER, NOTICE_TONE_ICON } from './mobile-native-chat-notice-styles'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
 import { nativeChatHostStatusCopy } from './native-chat-notice-copy'
@@ -29,7 +35,6 @@ export function MobileNativeChatHostStatusRow({
   names: MobileNativeChatNoticeView
   onLongPress?: () => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   if (tone === 'warning') {
     return (
@@ -44,7 +49,9 @@ export function MobileNativeChatHostStatusRow({
   return (
     <Text
       selectable={INLINE_TEXT_SELECTION}
-      style={[styles.faint, scaledType(TEXT_SIZE, fontScale)]}
+      variant="body"
+      tone="muted"
+      style={zoomedText('body', fontScale)}
     >
       {nativeChatHostStatusCopy(t)[presentation]}
     </Text>
@@ -102,7 +109,6 @@ function MobileNativeChatAntigravityUpdateCard({
   fontScale: number
   onLongPress?: () => void
 }): React.JSX.Element {
-  const toolStyles = useThemedStyles(toolStylesSheet)
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
   const detailId = useId()
@@ -153,19 +159,23 @@ function MobileNativeChatAntigravityUpdateCard({
               onLongPress={onLongPress}
             />
             {expanded ? (
-              <MobileNativeChatOwnedScrollView
-                positionKey={detailId}
-                style={[toolStyles.codeBox, toolStyles.codeScroll]}
-                nestedScrollEnabled
-                keyboardShouldPersistTaps="handled"
-              >
-                <Text
-                  selectable={INLINE_TEXT_SELECTION}
-                  style={[toolStyles.codeText, scaledType(MONO_SIZE, fontScale)]}
+              <View className={TOOL_CODE_BOX_CLASS} style={TOOL_CODE_BOX_EDGE}>
+                <MobileNativeChatOwnedScrollView
+                  positionKey={detailId}
+                  style={TOOL_CODE_SCROLL}
+                  contentContainerStyle={TOOL_CODE_SCROLL_CONTENT}
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="handled"
                 >
-                  {failureOutput}
-                </Text>
-              </MobileNativeChatOwnedScrollView>
+                  <Text
+                    selectable={INLINE_TEXT_SELECTION}
+                    variant="mono"
+                    style={zoomedText('mono', fontScale)}
+                  >
+                    {failureOutput}
+                  </Text>
+                </MobileNativeChatOwnedScrollView>
+              </View>
             ) : null}
           </View>
         ) : null
@@ -189,83 +199,55 @@ function WarningCardFrame({
   action: { label: string; busy: boolean; disabled: boolean; onPress: () => void } | null
   details?: React.JSX.Element | null
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const Icon = muted ? CircleCheck : AlertTriangle
-  const toneColor = muted ? colors.textMuted : colors.statusAmber
   return (
-    <View style={muted ? styles.toneCard : [styles.card, styles.toneCard]}>
+    <View
+      className={
+        muted
+          ? 'flex-row items-start gap-2'
+          : 'flex-row items-start gap-2 rounded-lg border-separator bg-card p-3'
+      }
+      style={muted ? undefined : HAIRLINE_BORDER}
+    >
       <Icon
         size={16 * fontScale}
-        color={muted ? colors.statusGreen : toneColor}
-        strokeWidth={2}
-        style={styles.toneIcon}
+        color={muted ? colors.successText : colors.warningText}
+        strokeWidth={ICON_STROKE}
+        style={NOTICE_TONE_ICON}
       />
-      <View style={styles.toneText}>
+      <View className="flex-1">
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.line, scaledType(TEXT_SIZE, fontScale), { color: toneColor }]}
+          variant="body"
+          tone={muted ? 'muted' : 'warning'}
+          style={zoomedText('body', fontScale)}
         >
           {text}
         </Text>
         {statusLine ? (
           <Text
             selectable={INLINE_TEXT_SELECTION}
-            style={[
-              styles.statusLine,
-              scaledType(TEXT_SIZE, fontScale),
-              { color: colors.statusRed }
-            ]}
+            variant="body"
+            tone="danger"
+            className="mt-1"
+            style={zoomedText('body', fontScale)}
           >
             {statusLine}
           </Text>
         ) : null}
         {action ? (
-          <View style={styles.action}>
-            <SheetPrimaryButton
-              label={action.label}
-              size="compact"
-              busy={action.busy}
-              disabled={action.disabled}
-              onPress={action.onPress}
-            />
-          </View>
+          <Button
+            size="sm"
+            label={action.label}
+            loading={action.busy}
+            disabled={action.disabled}
+            onPress={action.onPress}
+            className="mt-2 self-start"
+          />
         ) : null}
         {details}
       </View>
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  faint: { color: colors.textMuted },
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    backgroundColor: colors.chatPanel,
-    padding: spacing.md,
-    gap: spacing.sm
-  },
-  toneCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm
-  },
-  toneIcon: {
-    marginTop: 2
-  },
-  toneText: {
-    flex: 1
-  },
-  line: {
-    color: colors.textPrimary
-  },
-  statusLine: {
-    marginTop: spacing.xs
-  },
-  action: {
-    alignSelf: 'flex-start',
-    marginTop: spacing.sm
-  }
-}))

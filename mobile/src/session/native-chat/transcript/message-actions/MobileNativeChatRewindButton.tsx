@@ -1,18 +1,17 @@
 import { useContext } from 'react'
-import { Pressable, View } from 'react-native'
 import { Undo2 } from 'lucide-react-native'
 import { paddedIconButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { MobileNativeChatRewindContext } from './mobile-native-chat-rewind-context'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { Pressable, View } from '../../../../ui/primitives'
+import { Icon } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { transcriptPressed } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 
 /** Desktop's "Rewind to here" beside a user row's Copy; renders nothing where the chat can't rewind to it. */
 export function MobileNativeChatRewindButton({ itemId }: { itemId: string }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const rewind = useContext(MobileNativeChatRewindContext)
   const { openRewind } = useContext(MobileNativeChatRowOverlaysContext)
@@ -21,25 +20,18 @@ export function MobileNativeChatRewindButton({ itemId }: { itemId: string }) {
   }
   // Offered only while the chat can rewind now; its slot stays so the row never jumps at turn start or end.
   if (rewind.disabledReason !== null) {
-    return <View style={styles.placeholder} />
+    // Matches paddedIconButton's 32 pt layout box without its negative-margin touch bleed.
+    return <View className="size-8" />
   }
   const label = t('chat.messageActionsSheet.rewind', 'Rewind to here')
   return (
     <Pressable
-      style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
+      style={({ pressed }) => [paddedIconButton, pressed && transcriptPressed]}
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={() => openRewind(itemId)}
     >
-      <Undo2 size={16} color={colors.textMuted} />
+      <Icon icon={Undo2} size={16} color={colors.mutedForeground} />
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  // Matches paddedIconButton's 32 pt layout box without its negative-margin touch bleed.
-  placeholder: {
-    width: spacing.xxl,
-    height: spacing.xxl
-  }
-}))

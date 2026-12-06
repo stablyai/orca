@@ -5,6 +5,35 @@ import { createFakeRpcClient } from '../../../../mobile-web-shell/test-support/b
 import { MobileWebhookSetupCard } from './MobileWebhookSetupCard'
 import { MobileBotCardHostContext, type MobileBotCardHost } from './mobile-bot-card-host'
 
+vi.mock('../../../../components/motion/css-transition', () => ({
+  MotionView: 'MotionView',
+  cssTransition: () => ({})
+}))
+// react-native-css can't load under Node; the className primitives draw as plain host elements.
+vi.mock('../../../../ui/primitives', async () => {
+  const { createElement } = await import('react')
+  const host =
+    (name: string) =>
+    ({ children, ...props }: { children?: unknown }) =>
+      createElement(
+        name,
+        props,
+        typeof children === 'function' ? children({ pressed: false }) : children
+      )
+  return {
+    View: host('View'),
+    Text: host('Text'),
+    Pressable: host('Pressable'),
+    ScrollView: host('ScrollView'),
+    Image: host('Image'),
+    TextInput: host('TextInput'),
+    ActivityIndicator: host('ActivityIndicator'),
+    MotionSurface: host('View'),
+    styled: (component: unknown) => component,
+    cn: (...parts: unknown[]) => parts.filter(Boolean).join(' ')
+  }
+})
+
 const { written, foreground } = vi.hoisted(() => {
   const copied: string[] = []
   const listeners: ((state: string) => void)[] = []
@@ -30,7 +59,11 @@ vi.mock('react-native', () => ({
       return { remove: () => {} }
     }
   },
-  Appearance: { getColorScheme: () => 'dark', addChangeListener: () => ({ remove: () => {} }) }
+  Appearance: { getColorScheme: () => 'dark', addChangeListener: () => ({ remove: () => {} }) },
+  AccessibilityInfo: {
+    isReduceMotionEnabled: () => Promise.resolve(false),
+    addEventListener: () => ({ remove: () => {} })
+  }
 }))
 // The update line reads routes and the host catalog; the card only shows its text.
 vi.mock('../../../../host-update-notice/HostUpdateNotice', () => ({

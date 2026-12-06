@@ -1,5 +1,4 @@
 import { useLayoutEffect } from 'react'
-import { spacing } from '../../../../theme/mobile-theme'
 import {
   mobileNativeChatRowId,
   type MobileNativeChatScrollNode
@@ -38,9 +37,9 @@ export function useMobileNativeChatPageItemJump({
       return
     }
     forgetPlace()
-    if (box.top < view.top + spacing.lg || box.bottom > view.bottom) {
+    if (box.top < view.top + 16 || box.bottom > view.bottom) {
       itemJump.beforeScroll()
-      write(s, s.scrollTop + box.top - view.top - spacing.lg)
+      write(s, s.scrollTop + box.top - view.top - 16)
     }
     keepDrawn(first)
     itemJump.complete()

@@ -1,7 +1,6 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { mobileNativeChatMemberId } from '../viewport/mobile-native-chat-reading-place'
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { Brain, ChevronRight } from 'lucide-react-native'
 import {
@@ -13,10 +12,16 @@ import type { NativeChatMessage } from '../../../../../../src/shared/native-chat
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatLongPressContent } from './MobileNativeChatLongPressContent'
-import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
-import { useThemedStyles } from '../../../../theme/themed-styles'
+import { transcriptPressed } from '../messages/mobile-native-chat-message-styles'
+import { Pressable, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+
+const CARET_OPEN = { transform: [{ rotate: '90deg' }] } as const
+// Reasoning scrolls in place past this height.
+const BODY_MAX = { maxHeight: 240 } as const
 
 /** A grouped thought keeps its own source recovery when its original transcript row is hidden. */
 export function MobileNativeChatGroupedThought({
@@ -56,8 +61,7 @@ export function MobileNativeChatReasoningRow({
   onToggle?: (key: string) => void
   onLongPress?: () => void
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const [localExpanded, setLocalExpanded] = useState(false)
   const expanded = onToggle ? transcriptExpanded : localExpanded
   const toggle = () =>
@@ -67,21 +71,24 @@ export function MobileNativeChatReasoningRow({
   return (
     <View testID={mobileNativeChatMemberId(`thought:${message.id}`)}>
       <Pressable
-        style={({ pressed }) => [styles.reasoningToggle, pressed && styles.reasoningPressed]}
+        // Exactly 32 pt: inside a tool run it sits flush against other lines, so a padded target would
+        // take their taps.
+        className="min-h-8 flex-row items-center gap-2"
+        style={({ pressed }) => pressed && transcriptPressed}
         onPress={toggle}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         // Desktop's screen-reader prefix: the headline alone does not say what was thought.
         accessibilityLabel={headline === label ? label : `${label}: ${headline}`}
       >
-        <View style={styles.glyphSlot}>
-          <Brain size={14} color={colors.textMuted} strokeWidth={2} />
+        <View className="w-6 items-center justify-center">
+          <Icon icon={Brain} size={16} color={colors.mutedForeground} />
         </View>
-        <Text style={styles.reasoningHeadline} numberOfLines={1}>
+        <Text variant="footnote" tone="muted" className="shrink" numberOfLines={1}>
           {headline}
         </Text>
-        <View style={expanded ? styles.reasoningCaretOpen : undefined}>
-          <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
+        <View style={expanded ? CARET_OPEN : undefined}>
+          <Icon icon={ChevronRight} size={16} color={colors.mutedForeground} />
         </View>
       </Pressable>
       {expanded ? (
@@ -112,17 +119,14 @@ export function MobileNativeChatReasoningBody({
   fontScale: number
   onLongPress?: () => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const prose = useNativeChatProseText(fontScale)
   return (
-    <MobileNativeChatOwnedScrollView
-      positionKey={positionKey}
-      style={styles.reasoningBody}
-      nestedScrollEnabled
-    >
-      <MobileNativeChatLongPressContent onLongPress={onLongPress} style={styles.reasoning}>
+    <MobileNativeChatOwnedScrollView positionKey={positionKey} style={BODY_MAX} nestedScrollEnabled>
+      {/* Starts under the headline, on the glyph lines' text column. */}
+      <MobileNativeChatLongPressContent onLongPress={onLongPress} className="pl-8">
         <MobileNativeChatMarkdown
           content={markdown}
+          tone="muted"
           streaming={streaming}
           rangeSelectable
           {...prose}

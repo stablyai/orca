@@ -1,5 +1,7 @@
 import { useContext } from 'react'
-import { Text } from 'react-native'
+import { Text as Span } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
 import { GitPullRequest } from 'lucide-react-native'
 import type { NativeChatTextBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
@@ -9,14 +11,10 @@ import {
   pullRequestEventShortSha
 } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { MarkdownLinkHandlerContext } from '../../../../components/markdown/links/markdown-link-handler'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { zoomedText } from './mobile-native-chat-message-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import {
-  MobileNativeChatEventName,
-  MobileNativeChatEventRow,
-  mobileNativeChatEventRowType
-} from './MobileNativeChatEventRow'
+import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
 
 /** "CI failing on orca#3 at 8d5f74b": a status row per finished CI result, without the desktop's Hide
  *  button; the phone follows that setting. */
@@ -33,8 +31,7 @@ export function MobileNativeChatPullRequestEventLine({
   fontScale: number
   onLongPress?: () => void
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const openLink = useContext(MarkdownLinkHandlerContext)
   const event = parsePullRequestEventItemId(messageId)
@@ -45,7 +42,7 @@ export function MobileNativeChatPullRequestEventLine({
   const pullRequestName = event ? `${event.repo}#${event.number}` : ''
   return (
     <MobileNativeChatEventRow
-      icon={<GitPullRequest size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<Icon icon={GitPullRequest} size={16} color={colors.mutedForeground} />}
       badge={failing ? 'failed' : null}
       label={event ? `${lead} ${pullRequestName}` : block.text}
       timestamp={timestamp}
@@ -53,36 +50,31 @@ export function MobileNativeChatPullRequestEventLine({
       // Only the lead and PR name cut short, so the commit link always stays reachable.
       action={
         event ? (
-          <Text style={[styles.at, mobileNativeChatEventRowType(fontScale)]}>
+          <Text variant="footnote" tone="muted" style={zoomedText('footnote', fontScale)}>
             {t('chat.ciResultLine.at', 'at')}{' '}
-            <Text
+            <Span
               accessibilityRole="link"
-              style={styles.link}
+              className="underline"
               onPress={() => openLink(pullRequestEventCommitUrl(event))}
               onLongPress={onLongPress}
             >
               {pullRequestEventShortSha(event.headSha)}
-            </Text>
+            </Span>
           </Text>
         ) : null
       }
     >
       {event ? (
-        <Text
+        <Span
           accessibilityRole="link"
           onPress={() => openLink(pullRequestEventPullRequestUrl(event))}
           onLongPress={onLongPress}
         >
           {lead} <MobileNativeChatEventName>{pullRequestName}</MobileNativeChatEventName>
-        </Text>
+        </Span>
       ) : (
         block.text
       )}
     </MobileNativeChatEventRow>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  at: { color: colors.textMuted },
-  link: { textDecorationLine: 'underline' }
-}))

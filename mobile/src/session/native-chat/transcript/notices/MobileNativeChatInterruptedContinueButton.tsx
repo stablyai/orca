@@ -1,6 +1,4 @@
 import { Play } from 'lucide-react-native'
-import { spacing } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatNoticePill } from './MobileNativeChatNoticePill'
 
@@ -9,7 +7,6 @@ export function MobileNativeChatInterruptedContinueButton({
 }: {
   onPress: () => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
     <MobileNativeChatNoticePill
@@ -20,14 +17,7 @@ export function MobileNativeChatInterruptedContinueButton({
         'Continue, and the agent first checks whether its last step finished.'
       )}
       onPress={onPress}
-      style={styles.button}
+      className="mt-2 self-start"
     />
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  button: {
-    alignSelf: 'flex-start',
-    marginTop: spacing.sm
-  }
-}))

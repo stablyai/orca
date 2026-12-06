@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, Text as Span, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import {
   BOT_MEMORY_UPDATED_COPY as COPY,
@@ -9,10 +10,9 @@ import {
 } from '../../../../../../src/shared/bots/bot-memory-updated-note'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { ICON_STROKE } from '../../../../ui/icon'
+import { zoomedText } from '../messages/mobile-native-chat-message-styles'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { useBotPanelOpener } from '../../../../bots/bot-item-open'
 
@@ -38,13 +38,13 @@ export function MobileBotMemoryUpdatedRow({
   cardId: string
   fontScale: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [open, setOpen] = useMobileNativeChatDisclosure(`bot-memory:${cardId}`, false)
   const panel = useBotPanelOpener(note.botId)
   const Chevron = open ? ChevronDown : ChevronRight
-  const meta = scaledType(typography.metaSize, fontScale)
+  const meta = zoomedText('caption', fontScale)
+  const body = zoomedText('subhead', fontScale)
   return (
     <View>
       <Pressable
@@ -52,33 +52,33 @@ export function MobileBotMemoryUpdatedRow({
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(!open)}
         hitSlop={8}
-        style={styles.line}
+        className="flex-row items-center gap-1 self-start"
       >
-        <Text style={[styles.summary, scaledType(typography.bodySize, fontScale)]}>
+        <Text variant="subhead" tone="muted" className="shrink" style={body}>
           {botMemoryUpdatedSummary(note)}
         </Text>
-        <Chevron size={14} color={colors.textMuted} />
+        <Chevron size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />
       </Pressable>
       {open ? (
-        <View style={styles.changes}>
+        <View className="mt-1 gap-1 border-l-2 border-separator pl-3">
           {botMemoryUpdatedRows(note).map((row) => (
-            <Text
-              key={`${row.change}:${row.key}`}
-              style={[styles.value, scaledType(typography.bodySize, fontScale)]}
-            >
-              <Text style={[styles.label, meta]}>{`${changeLabel(row.change, t)}  `}</Text>
-              <Text
-                style={[
-                  row.change === 'removed' && styles.removed,
-                  row.change === 'noteChanged' && styles.mono
-                ]}
-              >
-                {row.text}
+            <Text key={`${row.change}:${row.key}`} variant="subhead" style={body}>
+              <Text variant="caption" tone="muted" style={meta}>
+                {`${changeLabel(row.change, t)}  `}
               </Text>
+              {row.change === 'noteChanged' ? (
+                <Text variant="mono" style={zoomedText('mono', fontScale)}>
+                  {row.text}
+                </Text>
+              ) : (
+                <Span className={row.change === 'removed' ? 'line-through' : undefined}>
+                  {row.text}
+                </Span>
+              )}
             </Text>
           ))}
           {note.otherChanges > 0 ? (
-            <Text style={[styles.value, scaledType(typography.bodySize, fontScale)]}>
+            <Text variant="subhead" style={body}>
               {t('chat.botCards.memory.indexChanged', COPY.indexChanged)}
             </Text>
           ) : null}
@@ -87,9 +87,9 @@ export function MobileBotMemoryUpdatedRow({
               accessibilityRole="link"
               onPress={() => panel.open({ settings: 'memory' })}
               hitSlop={8}
-              style={styles.openMemory}
+              className="self-start"
             >
-              <Text style={[styles.openMemoryText, meta]}>
+              <Text variant="caption" tone="muted" className="underline" style={meta}>
                 {t('chat.botCards.memory.openMemory', COPY.openMemory)}
               </Text>
             </Pressable>
@@ -99,21 +99,3 @@ export function MobileBotMemoryUpdatedRow({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start' },
-  summary: { color: colors.textMuted, flexShrink: 1 },
-  changes: {
-    marginTop: spacing.xs,
-    paddingLeft: spacing.md,
-    borderLeftWidth: 2,
-    borderLeftColor: colors.borderSubtle,
-    gap: spacing.xs
-  },
-  value: { color: colors.textPrimary },
-  label: { color: colors.textMuted },
-  removed: { textDecorationLine: 'line-through' },
-  mono: { fontFamily: typography.monoFamily, fontSize: typography.metaSize },
-  openMemory: { alignSelf: 'flex-start' },
-  openMemoryText: { color: colors.textMuted, textDecorationLine: 'underline' }
-}))

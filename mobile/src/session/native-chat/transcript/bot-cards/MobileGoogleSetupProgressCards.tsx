@@ -1,7 +1,8 @@
 // The live step list, the card for a step the person does, and where the setup is stuck. The work
 // itself happens in Google Cloud on the computer; from the phone the owner answers what they can.
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { cn, Pressable, View } from '../../../../ui/primitives'
+import { Text, type TextTone } from '../../../../ui/components/Text'
 import { Check } from 'lucide-react-native'
 import {
   googleSetupFoldedSteps,
@@ -12,9 +13,7 @@ import {
 import type { GoogleSetupStep } from '../../../../../../src/shared/google/google-setup-run'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { transcriptPressed, zoomedText } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
 import { MobileBotCardActions } from './MobileBotCardFrame'
 import { googleSetupStepNotes, googleSetupStepTitle } from './mobile-google-setup-copy'
@@ -28,31 +27,28 @@ import {
   useMobileGoogleSetupAnswer,
   type MobileGoogleSetupScope
 } from './MobileGoogleSetupCardParts'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { ICON_STROKE } from '../../../../ui/icon'
 import { MobileGoogleSetupBlockerPanel } from './MobileGoogleSetupBlockerPanel'
 
 function StepMark({ index, status }: { index: number; status: string }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  const ring =
+    status === 'done'
+      ? MARK_RING.done
+      : status === 'active'
+        ? MARK_RING.active
+        : status === 'needs-user'
+          ? MARK_RING.you
+          : MARK_RING.pending
+  const tone: TextTone =
+    status === 'active' ? 'foreground' : status === 'needs-user' ? 'warning' : 'muted'
   return (
-    <View
-      style={[
-        styles.mark,
-        status === 'active' && styles.markActive,
-        status === 'needs-user' && styles.markYou,
-        status === 'done' && styles.markDone
-      ]}
-    >
+    <View className={cn('size-5 items-center justify-center rounded-full border-2', ring)}>
       {status === 'done' ? (
-        <Check size={11} color={colors.bgPanel} strokeWidth={3} />
+        <Check size={16} color={colors.card} strokeWidth={ICON_STROKE} />
       ) : (
-        <Text
-          style={[
-            styles.markText,
-            status === 'active' && styles.markTextActive,
-            status === 'needs-user' && styles.markTextYou
-          ]}
-        >
+        <Text variant="caption" weight="bold" tone={tone}>
           {index + 1}
         </Text>
       )}
@@ -67,7 +63,6 @@ export function MobileGoogleSetupProgressCard({
   scope: MobileGoogleSetupScope
   newest: boolean
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
   const { run, blocker, fontScale } = scope
@@ -86,10 +81,13 @@ export function MobileGoogleSetupProgressCard({
       accessibilityRole="button"
       hitSlop={6}
       onPress={() => setExpanded(true)}
-      style={({ pressed }) => [styles.step, pressed && pressedStyle]}
+      className={STEP}
+      style={({ pressed }) => pressed && transcriptPressed}
     >
       {mark}
-      <Text style={[styles.stepPending, scaledType(typography.bodySize, fontScale)]}>{label}</Text>
+      <Text variant="subhead" tone="muted" style={zoomedText('subhead', fontScale)}>
+        {label}
+      </Text>
     </Pressable>
   )
   const state =
@@ -109,7 +107,7 @@ export function MobileGoogleSetupProgressCard({
       trailingTone={view.state === 'waiting' ? 'ask' : undefined}
       fontScale={fontScale}
     >
-      <View style={styles.steps}>
+      <View className="gap-2">
         {before > 0
           ? fold(
               <StepMark index={0} status="done" />,
@@ -124,23 +122,21 @@ export function MobileGoogleSetupProgressCard({
           // A stopped run's open step drops what it asked of the person.
           const note = status === (entry?.status ?? 'pending') ? entry?.note : null
           return (
-            <View key={step} style={styles.step}>
+            <View key={step} className={STEP}>
               <StepMark index={before + offset} status={status} />
-              <View style={styles.stepBody}>
+              <View className="min-w-0 flex-1">
                 <Text
-                  style={[
-                    status === 'pending' ? styles.stepPending : styles.stepTitle,
-                    scaledType(typography.bodySize, fontScale)
-                  ]}
+                  variant="subhead"
+                  tone={status === 'pending' ? 'muted' : 'foreground'}
+                  style={zoomedText('subhead', fontScale)}
                 >
                   {googleSetupStepTitle(t, locale, step, services)}
                 </Text>
                 {note ? (
                   <Text
-                    style={[
-                      status === 'needs-user' ? styles.stepNoteYou : styles.stepNote,
-                      scaledType(typography.metaSize, fontScale)
-                    ]}
+                    variant="caption"
+                    tone={status === 'needs-user' ? 'warning' : 'muted'}
+                    style={zoomedText('caption', fontScale)}
                   >
                     {note}
                   </Text>
@@ -159,7 +155,7 @@ export function MobileGoogleSetupProgressCard({
         })}
         {after > 0
           ? fold(
-              <View style={styles.foldMark} />,
+              <View className="w-5" />,
               t('chat.botCards.google.progress.more', '+ {{count}} more steps', { count: after })
             )
           : null}
@@ -198,16 +194,18 @@ function StepLink({
   onPress: () => void
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
       accessibilityRole="button"
       disabled={disabled}
       hitSlop={12}
       onPress={onPress}
-      style={({ pressed }) => [styles.stepLink, pressed && pressedStyle]}
+      className="self-start pt-0.5"
+      style={({ pressed }) => pressed && transcriptPressed}
     >
-      <Text style={[styles.stepLinkText, scaledType(typography.metaSize, fontScale)]}>{label}</Text>
+      <Text variant="caption" weight="semibold" style={zoomedText('caption', fontScale)}>
+        {label}
+      </Text>
     </Pressable>
   )
 }
@@ -292,32 +290,11 @@ export function MobileGoogleSetupStepCard({
   )
 }
 
-const MARK = 20
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  steps: { gap: spacing.sm },
-  step: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  stepBody: { flex: 1, minWidth: 0, gap: 1 },
-  stepTitle: { color: colors.textPrimary },
-  stepPending: { color: colors.textMuted },
-  stepNote: { color: colors.textMuted },
-  stepNoteYou: { color: colors.agentQuestion },
-  stepLink: { alignSelf: 'flex-start', paddingTop: 2 },
-  stepLinkText: { color: colors.textPrimary, fontWeight: '600' },
-  mark: {
-    width: MARK,
-    height: MARK,
-    borderRadius: radii.pill,
-    borderWidth: 1.5,
-    borderColor: colors.textMuted,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  markActive: { borderColor: colors.textPrimary },
-  markYou: { borderColor: colors.agentQuestion },
-  markDone: { backgroundColor: colors.textSecondary, borderColor: colors.textSecondary },
-  markText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
-  markTextActive: { color: colors.textPrimary },
-  markTextYou: { color: colors.agentQuestion },
-  foldMark: { width: MARK }
-}))
+// A step's 20 pt numbered ring: Paper has no stepper, so a radius-full mark in the step's tone.
+const MARK_RING = {
+  pending: 'border-muted-foreground',
+  active: 'border-foreground',
+  you: 'border-warning-text',
+  done: 'border-muted-foreground bg-muted-foreground'
+} as const
+const STEP = 'flex-row items-start gap-3'

@@ -9,12 +9,13 @@ import {
   useSyncExternalStore,
   type ReactNode
 } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View, type HostInstance } from 'react-native'
+import { View as HostView, StyleSheet, type HostInstance } from 'react-native'
 import { Maximize2 } from 'lucide-react-native'
-import { radii, spacing, typography, pressedStyle } from '../../theme/mobile-theme'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { hexToRgb, mix, rgbaToHex } from '../../../../src/shared/color/rgba-contrast'
+import { Pressable, ScrollView, Text as Span, View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
+import { markdownPressed } from '../markdown/mobile-markdown-styles'
 import {
   readableMermaidLabels,
   standaloneMermaidSvg
@@ -34,8 +35,7 @@ export type MermaidDiagramProps = {
 
 // Source is a JS string argument, never inline-script interpolation; labels are escaped by pele and the SVG is sanitized.
 export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: MermaidDiagramProps) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const hostRef = useRef<HostInstance>(null)
   // Pele IDs may only hold letters, digits, - and _.
   const idPrefix = `orca-mermaid-${useId().replace(/[^\w-]/g, '')}`
@@ -84,16 +84,15 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: Mer
     }
     // The drawing reads these, so a scheme switch recolours it without pele drawing it again.
     const theme: Record<string, string> = {
-      '--pele-bg': colors.bgRaised,
-      '--pele-fg': colors.textPrimary,
-      '--pele-muted': colors.textMuted,
-      '--pele-line': colors.textSecondary,
-      '--pele-surface': colors.bgBase,
-      '--pele-surface-alt': colors.bgPanel,
-      // A plain colour: color-mix() is missing from the older Android WebViews the page supports.
-      '--pele-border': rgbaToHex(mix(hexToRgb(colors.textPrimary), hexToRgb(colors.bgRaised), 28)),
-      '--pele-accent': colors.accentBlue,
-      '--pele-critical': colors.statusRed
+      '--pele-bg': colors.popover,
+      '--pele-fg': colors.foreground,
+      '--pele-muted': colors.mutedForeground,
+      '--pele-line': colors.mutedForeground,
+      '--pele-surface': colors.background,
+      '--pele-surface-alt': colors.card,
+      '--pele-border': colors.input,
+      '--pele-accent': colors.brand,
+      '--pele-critical': colors.danger
     }
     for (const [name, value] of Object.entries(theme)) {
       host.style.setProperty(name, value)
@@ -113,10 +112,12 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: Mer
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          style={styles.fallbackScroll}
+          className="p-2"
           testID="mermaid-diagram-source"
         >
-          <Text style={[styles.fallbackText, { fontSize: base - 1 }]}>{source}</Text>
+          <Span className="font-mono text-foreground" style={{ fontSize: base - 1 }}>
+            {source}
+          </Span>
         </ScrollView>
       </MermaidFrame>
     )
@@ -126,12 +127,13 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: Mer
     <MermaidFrame onExpand={drawnSvg ? () => setExpanded(true) : undefined}>
       {/* The header button is the accessible control; the drawing is a tap shortcut. */}
       <Pressable
-        style={({ pressed }) => pressed && pressedStyle}
+        style={({ pressed }) => pressed && markdownPressed}
         accessible={false}
         disabled={!drawnSvg}
         onPress={() => setExpanded(true)}
       >
-        <View ref={hostRef} style={styles.host} />
+        {/* A plain host view: the effect above writes the SVG into the element its ref reaches. */}
+        <HostView ref={hostRef} style={HOST_PADDING} />
       </Pressable>
       {expandedSvg ? (
         <ExpandedDiagram svg={expandedSvg} onClose={() => setExpanded(false)} />
@@ -158,23 +160,31 @@ function ExpandedDiagram({ svg, onClose }: { svg: string; onClose: () => void })
 
 /** The frame and label, so a diagram and its fallback sit in the same box. */
 function MermaidFrame({ children, onExpand }: { children: ReactNode; onExpand?: () => void }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const expandLabel = t('components.mermaidDiagram.expand', 'Expand diagram')
   return (
-    <View style={styles.frame} testID="mermaid-diagram">
-      <View style={styles.label}>
-        <Text style={styles.labelText}>mermaid</Text>
+    <View
+      className="mb-2 overflow-hidden rounded-lg border-separator bg-card"
+      style={HAIRLINE_BORDER}
+      testID="mermaid-diagram"
+    >
+      <View
+        className="flex-row items-center justify-between border-separator px-2 py-0.5"
+        style={HAIRLINE_BOTTOM}
+      >
+        <Text variant="mono" tone="muted">
+          mermaid
+        </Text>
         {onExpand ? (
           <Pressable
-            style={({ pressed }) => pressed && pressedStyle}
+            style={({ pressed }) => pressed && markdownPressed}
             onPress={onExpand}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={expandLabel}
           >
-            <Maximize2 size={13} color={colors.textSecondary} strokeWidth={2} />
+            <Icon icon={Maximize2} size={16} color={colors.mutedForeground} />
           </Pressable>
         ) : null}
       </View>
@@ -184,31 +194,6 @@ function MermaidFrame({ children, onExpand }: { children: ReactNode; onExpand?: 
 }
 
 // No rule reaches the SVG: pele emits it at its natural width with `max-width: 100%`.
-const stylesSheet = themedStyleSheet((colors) => ({
-  frame: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    marginBottom: spacing.sm,
-    overflow: 'hidden',
-    backgroundColor: colors.bgRaised
-  },
-  label: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel
-  },
-  labelText: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontFamily: typography.monoFamily
-  },
-  host: { padding: spacing.sm },
-  fallbackScroll: { padding: spacing.sm },
-  fallbackText: { color: colors.textPrimary, fontFamily: typography.monoFamily }
-}))
+const HOST_PADDING = { padding: 8 } as const
+const HAIRLINE_BORDER = { borderWidth: StyleSheet.hairlineWidth } as const
+const HAIRLINE_BOTTOM = { borderBottomWidth: StyleSheet.hairlineWidth } as const

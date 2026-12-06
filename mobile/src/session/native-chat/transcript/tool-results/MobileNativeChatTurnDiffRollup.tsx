@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import {
   NATIVE_CHAT_TURN_DIFF_FILE_LIMIT,
@@ -10,10 +10,11 @@ import { MobileNativeChatDiffCard } from './MobileNativeChatDiffCard'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { TOOL_ROW_HEIGHT, toolType } from './mobile-native-chat-tool-styles'
-import { turnLineHit } from '../messages/mobile-native-chat-message-styles'
+import { Pressable, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { ICON_STROKE } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { transcriptPressed, zoomedText } from '../messages/mobile-native-chat-message-styles'
 import { nativeChatEditFileBaseName } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-model'
 import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
 
@@ -24,35 +25,41 @@ function FileRow({
   file: NativeChatTurnDiffFile
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
+  const domain = useMobileColors()
   const [open, setOpen] = useMobileNativeChatDisclosure(
     `turn-diff:${file.edits[0]?.target.messageId}:${file.path}`,
     false
   )
-  const type = toolType(fontScale)
+  const zoom = zoomedText('footnote', fontScale)
   const name = nativeChatEditFileBaseName(file.path)
   return (
     <View>
       <Pressable
-        style={({ pressed }) => [styles.file, pressed && pressedStyle]}
+        className="min-h-8 flex-row items-center gap-2"
+        style={({ pressed }) => pressed && transcriptPressed}
         accessibilityRole="button"
         accessibilityLabel={file.path}
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(!open)}
       >
-        <Text style={[styles.path, type.meta]} numberOfLines={1}>
+        <Text variant="footnote" className="max-w-[65%] shrink" style={zoom} numberOfLines={1}>
           {name}
         </Text>
-        <Text style={[styles.directory, type.meta]} numberOfLines={1}>
+        <Text variant="footnote" tone="muted" className="flex-1" style={zoom} numberOfLines={1}>
           {file.path.slice(0, -name.length)}
         </Text>
-        <Text style={[styles.added, type.meta]}>+{file.added}</Text>
-        <Text style={[styles.removed, type.meta]}>-{file.removed}</Text>
+        <Text variant="footnote" style={[TABULAR, { color: domain.gitDecorationAdded }, zoom]}>
+          +{file.added}
+        </Text>
+        <Text variant="footnote" style={[TABULAR, { color: domain.gitDecorationDeleted }, zoom]}>
+          -{file.removed}
+        </Text>
         <ChevronRight
-          size={14 * fontScale}
-          color={colors.textMuted}
-          style={open ? styles.open : undefined}
+          size={16 * fontScale}
+          color={colors.mutedForeground}
+          strokeWidth={ICON_STROKE}
+          style={open ? CARET_OPEN : undefined}
         />
       </Pressable>
       {open
@@ -83,8 +90,8 @@ export function MobileNativeChatTurnDiffRollup({
   diff: NativeChatTurnDiff
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
+  const domain = useMobileColors()
   const t = useMobileTranslation()
   const turnKey = diff.files[0]?.edits[0]?.target.messageId
   const [open, setOpen] = useMobileNativeChatDisclosure(`turn-diff-open:${turnKey}`, false)
@@ -93,30 +100,40 @@ export function MobileNativeChatTurnDiffRollup({
     diff.files,
     showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
   )
-  const type = toolType(fontScale)
+  const zoom = zoomedText('footnote', fontScale)
   return (
-    <View style={styles.rollup}>
+    <View className="mx-4 mb-3 border-separator" style={HAIRLINE_ROWS}>
+      {/* The 44 pt target reaches down only: a turn's status line can sit right above it. */}
       <Pressable
-        style={({ pressed }) => [styles.summary, pressed && pressedStyle]}
+        className="-mb-1.5 min-h-[38px] flex-row items-center gap-2 pb-1.5"
+        style={({ pressed }) => pressed && transcriptPressed}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(!open)}
       >
-        <Text style={[styles.label, type.row]} numberOfLines={1}>
+        <Text variant="footnote" tone="muted" className="shrink" style={zoom} numberOfLines={1}>
           {t('components.native-chat.turnDiff.changed', 'Changed {{count}} files', {
             count: diff.files.length,
             defaultValue_one: 'Changed {{count}} file'
           })}
         </Text>
-        <Text style={[styles.added, type.meta]}>+{diff.added}</Text>
-        <Text style={[styles.removed, type.meta]}>−{diff.removed}</Text>
+        <Text variant="footnote" style={[TABULAR, { color: domain.gitDecorationAdded }, zoom]}>
+          +{diff.added}
+        </Text>
+        <Text variant="footnote" style={[TABULAR, { color: domain.gitDecorationDeleted }, zoom]}>
+          −{diff.removed}
+        </Text>
         {diff.truncated ? (
-          <Text style={[styles.label, type.meta]} numberOfLines={1}>
+          <Text variant="footnote" tone="muted" className="shrink" style={zoom} numberOfLines={1}>
             {t('components.native-chat.turnDiff.partial', 'Partial diff')}
           </Text>
         ) : null}
-        <View style={[styles.caret, open && styles.open]}>
-          <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+        <View className="ml-auto" style={open ? CARET_OPEN : undefined}>
+          <ChevronRight
+            size={16 * fontScale}
+            color={colors.mutedForeground}
+            strokeWidth={ICON_STROKE}
+          />
         </View>
       </Pressable>
       {open ? (
@@ -127,10 +144,11 @@ export function MobileNativeChatTurnDiffRollup({
           {remaining > 0 ? (
             <Pressable
               accessibilityRole="button"
-              style={({ pressed }) => [styles.file, pressed && pressedStyle]}
+              className="min-h-8 flex-row items-center gap-2"
+              style={({ pressed }) => pressed && transcriptPressed}
               onPress={() => setShowAll(true)}
             >
-              <Text style={[styles.label, type.meta]}>
+              <Text variant="footnote" tone="muted" className="shrink" style={zoom}>
                 {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
                   count: remaining
                 })}
@@ -143,34 +161,9 @@ export function MobileNativeChatTurnDiffRollup({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  rollup: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    marginBottom: spacing.md,
-    marginHorizontal: spacing.lg
-  },
-  // The 44 pt target reaches down only: a turn's status line can sit right above it.
-  summary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xsm,
-    minHeight: turnLineHit.minHeight - spacing.xsm,
-    marginBottom: turnLineHit.marginVertical,
-    paddingBottom: turnLineHit.paddingVertical
-  },
-  caret: { marginLeft: 'auto' },
-  file: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: TOOL_ROW_HEIGHT
-  },
-  path: { maxWidth: '65%', flexShrink: 1, color: colors.textPrimary },
-  directory: { flex: 1, color: colors.textMuted },
-  label: { flexShrink: 1, color: colors.textMuted },
-  added: { color: colors.gitDecorationAdded, fontVariant: ['tabular-nums'] },
-  removed: { color: colors.gitDecorationDeleted, fontVariant: ['tabular-nums'] },
-  open: { transform: [{ rotate: '90deg' }] }
-}))
+const TABULAR = { fontVariant: ['tabular-nums'] } as const
+const CARET_OPEN = { transform: [{ rotate: '90deg' }] } as const
+const HAIRLINE_ROWS = {
+  borderTopWidth: StyleSheet.hairlineWidth,
+  borderBottomWidth: StyleSheet.hairlineWidth
+} as const

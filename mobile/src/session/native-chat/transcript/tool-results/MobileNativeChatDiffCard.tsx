@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { ChevronRight, FileMinus2, FilePen, FilePlus2 } from 'lucide-react-native'
 import { nativeChatEditFilePatchText } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
@@ -14,18 +14,25 @@ import { nativeChatToolRowVerbCopy } from './native-chat-tool-row-verb-copy'
 import { nativeChatDiffCardCopy } from '../../../../source-control/review/review-notes/native-chat-diff-card-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
-import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import {
   diffGutterWidth,
-  TOOL_GLYPH_SIZE,
-  toolStylesSheet,
-  toolType
+  TOOL_CODE_BOX_CLASS,
+  TOOL_CODE_BOX_EDGE,
+  TOOL_GLYPH_SIZE
 } from './mobile-native-chat-tool-styles'
+import {
+  paperText,
+  transcriptPressed,
+  zoomedText
+} from '../messages/mobile-native-chat-message-styles'
+import { cn, Pressable, Text as Span, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { ICON_STROKE } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileSyntaxSegments } from '../../../../components/code-presentation/MobileSyntaxSegments'
 import {
   highlightMobileDiffLines,
@@ -37,72 +44,98 @@ import {
   type MobileDiffSegment
 } from './mobile-native-chat-diff-words'
 
+const TABULAR = { fontVariant: ['tabular-nums'] } as const
+const CARET_OPEN = { transform: [{ rotate: '90deg' }] } as const
+const HAIRLINE_ROWS = {
+  borderTopWidth: StyleSheet.hairlineWidth,
+  borderBottomWidth: StyleSheet.hairlineWidth
+} as const
+const DIFF_BODY = { maxHeight: 288, flexGrow: 0 } as const
+const DIFF_BODY_CONTENT = { paddingVertical: 8 } as const
+
 function VerbIcon({ kind, size }: { kind: NativeChatEditFile['changeKind']; size: number }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const Icon = kind === 'added' ? FilePlus2 : kind === 'deleted' ? FileMinus2 : FilePen
-  return <Icon size={size} color={colors.textMuted} strokeWidth={2} />
+  return <Icon size={size} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />
 }
 
 function DiffRow({
   line,
   segments,
   gutterChars,
-  type
+  fontScale
 }: {
   line: NativeChatEditLine
   segments: MobileDiffSegment[]
   gutterChars: number
-  type: ReturnType<typeof toolType>['code']
+  fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(toolStylesSheet)
+  // Diff grounds and signs are domain colours.
+  const colors = useMobileColors()
   const t = useMobileTranslation()
+  const zoom = zoomedText('mono', fontScale)
   if (line.kind === 'gap') {
     return (
-      <Text style={[styles.diffGap, type]} accessibilityLabel={nativeChatDiffCardCopy(t).diffGap}>
+      <Text
+        variant="mono"
+        tone="muted"
+        className="border-separator text-center"
+        style={[HAIRLINE_ROWS, zoom]}
+        accessibilityLabel={nativeChatDiffCardCopy(t).diffGap}
+      >
         ⋯
       </Text>
     )
   }
+  const add = line.kind === 'add'
+  const del = line.kind === 'del'
   return (
     <View
-      style={[
-        styles.diffRow,
-        line.kind === 'add' && styles.diffAddGround,
-        line.kind === 'del' && styles.diffDelGround
-      ]}
+      className="flex-row items-start"
+      style={
+        add
+          ? { backgroundColor: colors.diffAddedBg }
+          : del
+            ? { backgroundColor: colors.diffDeletedBg }
+            : undefined
+      }
     >
       {gutterChars > 0 ? (
         <Text
+          variant="mono"
+          tone="muted"
+          className="shrink-0 pr-1.5 text-right"
           style={[
-            styles.codeText,
-            styles.diffGutter,
-            type,
-            { width: diffGutterWidth(gutterChars, type.fontSize) },
-            line.kind === 'add' && styles.diffAddGutter,
-            line.kind === 'del' && styles.diffDelGutter
+            TABULAR,
+            zoom,
+            { width: diffGutterWidth(gutterChars, paperText('mono', fontScale).fontSize) },
+            add && { backgroundColor: colors.diffAddedGutter },
+            del && { backgroundColor: colors.diffDeletedGutter }
           ]}
         >
           {unifiedLineNumber(line) ?? ''}
         </Text>
       ) : null}
       <Text
+        variant="mono"
+        className="w-4 shrink-0 text-center"
         style={[
-          styles.codeText,
-          styles.diffSign,
-          type,
-          line.kind === 'add' && styles.diffAddText,
-          line.kind === 'del' && styles.diffDelText
+          zoom,
+          add && { color: colors.chatDiffAdded },
+          del && { color: colors.chatDiffRemoved }
         ]}
       >
-        {line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' '}
+        {add ? '+' : del ? '-' : ' '}
       </Text>
-      <Text style={[styles.codeText, styles.diffText, type]}>
+      <Text variant="mono" className="min-w-0 flex-1 pr-2" style={zoom}>
         {segments.length === 1 && segments[0]!.kind === 'plain' && !segments[0]!.changed ? (
           line.text
         ) : (
           <MobileSyntaxSegments
             segments={segments}
-            changedStyle={line.kind === 'add' ? styles.diffAddWord : styles.diffDelWord}
+            changedStyle={{
+              backgroundColor: add ? colors.diffAddedGutter : colors.diffDeletedGutter
+            }}
           />
         )}
       </Text>
@@ -143,36 +176,37 @@ function DiffCardRows({
   disclosureKey?: string
   rootIdentity?: string
 }) {
-  const styles = useThemedStyles(toolStylesSheet)
   const onLayout = useMobileNativeChatOpenedDetail()
-  const type = toolType(fontScale).code
   const gutterChars = nativeChatEditGutterChars(file)
   const rowSegments = useMemo(() => diffRowSegments(file), [file])
   const seen = new Map<string, number>()
   return (
-    <MobileNativeChatOwnedScrollView
-      rootIdentity={rootIdentity ?? `diff:${file.path}`}
-      positionKey={disclosureKey ?? `diff:${file.path}`}
-      style={[styles.codeBox, styles.diffBody]}
-      nestedScrollEnabled
-      keyboardShouldPersistTaps="handled"
-      onLayout={onLayout}
-    >
-      {file.lines.map((line, index) => {
-        const signature = `${line.kind}:${line.oldLineNumber}:${line.newLineNumber}:${line.text}`
-        const occurrence = seen.get(signature) ?? 0
-        seen.set(signature, occurrence + 1)
-        return (
-          <DiffRow
-            key={`${signature}:${occurrence}`}
-            line={line}
-            segments={rowSegments[index]!}
-            gutterChars={gutterChars}
-            type={type}
-          />
-        )
-      })}
-    </MobileNativeChatOwnedScrollView>
+    <View className={cn(TOOL_CODE_BOX_CLASS, 'my-1 ml-8')} style={TOOL_CODE_BOX_EDGE}>
+      <MobileNativeChatOwnedScrollView
+        rootIdentity={rootIdentity ?? `diff:${file.path}`}
+        positionKey={disclosureKey ?? `diff:${file.path}`}
+        style={DIFF_BODY}
+        contentContainerStyle={DIFF_BODY_CONTENT}
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
+        onLayout={onLayout}
+      >
+        {file.lines.map((line, index) => {
+          const signature = `${line.kind}:${line.oldLineNumber}:${line.newLineNumber}:${line.text}`
+          const occurrence = seen.get(signature) ?? 0
+          seen.set(signature, occurrence + 1)
+          return (
+            <DiffRow
+              key={`${signature}:${occurrence}`}
+              line={line}
+              segments={rowSegments[index]!}
+              gutterChars={gutterChars}
+              fontScale={fontScale}
+            />
+          )
+        })}
+      </MobileNativeChatOwnedScrollView>
+    </View>
   )
 }
 
@@ -189,46 +223,57 @@ export function MobileNativeChatDiffCard({
   rootIdentity?: string
   initialOpen?: boolean
 }): React.JSX.Element {
-  const styles = useThemedStyles(toolStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
+  const domain = useMobileColors()
   const t = useMobileTranslation()
   const copy = nativeChatDiffCardCopy(t)
   const verbs = nativeChatToolRowVerbCopy(t)
   const [expanded, setExpanded] = useMobileNativeChatDisclosure(disclosureKey, initialOpen)
   const hasBody = file.lines.length > 0
   const copyText = useMemo(() => nativeChatEditFilePatchText(file.lines), [file.lines])
-  const type = toolType(fontScale)
+  const zoom = zoomedText('footnote', fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
   const chatOpenFile = useMobileNativeChatOpenFile()
   const openFile = file.changeKind === 'deleted' ? undefined : chatOpenFile
   return (
     <View>
-      <View style={styles.cardHeader}>
+      {/* An edit's line keeps the run's 32 pt rhythm. */}
+      <View className="flex-row items-center gap-2">
         <Pressable
-          style={({ pressed }) => [styles.line, styles.cardToggle, pressed && pressedStyle]}
+          className="min-h-8 min-w-0 flex-1 flex-row items-center gap-2"
+          style={({ pressed }) => pressed && transcriptPressed}
           onPress={() => hasBody && setExpanded(!expanded)}
           disabled={!hasBody}
           accessibilityRole="button"
           accessibilityState={hasBody ? { expanded } : undefined}
         >
-          <View style={styles.iconSlot}>
+          <View className="w-6 items-center justify-center">
             <VerbIcon kind={file.changeKind} size={iconSize} />
           </View>
-          <Text style={[styles.lineWord, type.row]}>{verbs[file.changeKind]}</Text>
+          <Text variant="footnote" tone="muted" className="shrink-0" style={zoom}>
+            {verbs[file.changeKind]}
+          </Text>
           {file.oldPath ? (
             <>
               <Text
-                style={[styles.lineWord, styles.shrinkable, styles.struck, type.row]}
+                variant="footnote"
+                tone="muted"
+                className="shrink line-through"
+                style={zoom}
                 numberOfLines={1}
                 accessibilityLabel={file.oldPath}
               >
                 {nativeChatEditFileBaseName(file.oldPath)}
               </Text>
-              <Text style={[styles.lineWord, type.row]}>→</Text>
+              <Text variant="footnote" tone="muted" className="shrink-0" style={zoom}>
+                →
+              </Text>
             </>
           ) : null}
           <Text
-            style={[styles.lineTarget, type.row, openFile && styles.lineLink]}
+            variant="footnote"
+            className={openFile ? 'shrink underline' : 'shrink'}
+            style={zoom}
             numberOfLines={1}
             onPress={openFile ? () => openFile(file.path) : undefined}
             suppressHighlighting={!openFile}
@@ -236,19 +281,27 @@ export function MobileNativeChatDiffCard({
           >
             {nativeChatEditFileBaseName(file.path)}
           </Text>
-          <Text style={[styles.lineMeta, type.meta]}>
-            {file.added > 0 ? <Text style={styles.countAdded}>{`+${file.added}`}</Text> : null}
+          <Text variant="footnote" tone="muted" style={[TABULAR, zoom]}>
+            {file.added > 0 ? (
+              <Span style={{ color: domain.gitDecorationAdded }}>{`+${file.added}`}</Span>
+            ) : null}
             {file.added > 0 && file.removed > 0 ? ' ' : null}
             {file.removed > 0 ? (
-              <Text style={styles.countRemoved}>{`-${file.removed}`}</Text>
+              <Span style={{ color: domain.gitDecorationDeleted }}>{`-${file.removed}`}</Span>
             ) : null}
           </Text>
           {file.truncated ? (
-            <Text style={[styles.lineMeta, type.meta]}>{copy.diffTruncated}</Text>
+            <Text variant="footnote" tone="muted" style={[TABULAR, zoom]}>
+              {copy.diffTruncated}
+            </Text>
           ) : null}
           {hasBody ? (
-            <View style={expanded ? styles.caretOpen : undefined}>
-              <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+            <View style={expanded ? CARET_OPEN : undefined}>
+              <ChevronRight
+                size={16 * fontScale}
+                color={colors.mutedForeground}
+                strokeWidth={ICON_STROKE}
+              />
             </View>
           ) : null}
         </Pressable>

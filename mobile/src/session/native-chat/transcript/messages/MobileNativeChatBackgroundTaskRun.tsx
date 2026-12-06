@@ -1,17 +1,16 @@
-import { Text, View } from 'react-native'
 import type { NativeChatBackgroundTaskBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBackgroundTaskRun } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-background-task-run'
 import { AGENT_STATE_DOT_SIZE, AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { mobileBackgroundTaskSay } from '../../input/tasks/mobile-background-task-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { BackgroundTaskKindIcon } from '../../input/tasks/MobileNativeChatBackgroundTasks'
-import { scaledType } from './mobile-native-chat-message-styles'
+import { zoomedText } from './mobile-native-chat-message-styles'
 
-const ICON_SIZE = 14
+const ICON_SIZE = 16
 
 export function MobileNativeChatBackgroundTaskRun({
   block,
@@ -20,38 +19,48 @@ export function MobileNativeChatBackgroundTaskRun({
   block: NativeChatBackgroundTaskBlock
   fontScale: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const row = nativeChatBackgroundTaskRun(block, mobileBackgroundTaskSay(t))
-  const meta = scaledType(typography.metaSize, fontScale)
+  const meta = zoomedText('caption', fontScale)
+  const failed = row.dotState === 'failed'
   // Lines up under the label, past the icon and the dot.
-  const indent = { paddingLeft: ICON_SIZE * fontScale + AGENT_STATE_DOT_SIZE + 2 * spacing.sm }
+  const indent = { paddingLeft: ICON_SIZE * fontScale + AGENT_STATE_DOT_SIZE + 2 * 8 }
   return (
-    <View testID="background-task-run" style={styles.run}>
-      <View style={styles.header}>
+    <View testID="background-task-run" className="py-1">
+      <View className="min-h-8 flex-row items-center gap-2">
         {/* Faint for every kind, as on desktop: a settled monitor must not look live. */}
         <BackgroundTaskKindIcon
           kind={row.kind}
           size={ICON_SIZE * fontScale}
-          color={colors.textMuted}
+          color={colors.mutedForeground}
         />
         <AgentStateDot state={row.dotState} />
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.label, scaledType(typography.bodySize, fontScale)]}
+          variant="subhead"
+          className="shrink"
+          style={zoomedText('subhead', fontScale)}
           numberOfLines={1}
         >
           {row.label}
         </Text>
-        <Text selectable={INLINE_TEXT_SELECTION} style={[styles.status, meta]}>
+        <Text
+          selectable={INLINE_TEXT_SELECTION}
+          variant="caption"
+          tone="muted"
+          className="ml-auto shrink-0"
+          style={meta}
+        >
           {row.status}
         </Text>
       </View>
       {row.sentence === null ? null : (
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.detail, meta, indent, row.dotState === 'failed' && styles.failed]}
+          variant="caption"
+          tone={failed ? 'danger' : 'muted'}
+          style={[meta, indent]}
         >
           {row.sentence}
         </Text>
@@ -60,13 +69,9 @@ export function MobileNativeChatBackgroundTaskRun({
         // Captured stdout: its last line, where the result or error is; desktop holds the rest.
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[
-            styles.detail,
-            styles.output,
-            meta,
-            indent,
-            row.dotState === 'failed' && styles.failed
-          ]}
+          variant="mono"
+          tone={failed ? 'danger' : 'muted'}
+          style={[zoomedText('mono', fontScale), indent]}
           numberOfLines={1}
         >
           {row.commandOutputLastLine}
@@ -75,7 +80,9 @@ export function MobileNativeChatBackgroundTaskRun({
       {row.output === null ? null : (
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.detail, styles.output, meta, indent]}
+          variant="mono"
+          tone="muted"
+          style={[zoomedText('mono', fontScale), indent]}
           numberOfLines={1}
         >
           {row.output}
@@ -84,33 +91,3 @@ export function MobileNativeChatBackgroundTaskRun({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  run: {
-    paddingVertical: spacing.xs
-  },
-  header: {
-    minHeight: 28,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  label: {
-    flexShrink: 1,
-    color: colors.textPrimary
-  },
-  status: {
-    marginLeft: 'auto',
-    flexShrink: 0,
-    color: colors.textMuted
-  },
-  detail: {
-    color: colors.textMuted
-  },
-  failed: {
-    color: colors.statusRed
-  },
-  output: {
-    fontFamily: typography.monoFamily
-  }
-}))

@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindConfirmAnswer } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
-import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { radii, spacing, type } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { Button } from '../../../../ui/components/Button'
+import { Dialog } from '../../../../ui/components/Dialog'
+import { ListRow } from '../../../../ui/components/ListRow'
+import { ListSection } from '../../../../ui/components/ListSection'
 import { sayMobileNativeChatRewindCheckpointUnavailable } from '../../history/mobile-native-chat-rewind-copy'
 import type { MobileNativeChatRewindDialogState } from './use-mobile-native-chat-rewind-dialog'
 
@@ -35,7 +37,7 @@ export function MobileNativeChatRewindDialog({
   }
   if (dialog.kind === 'confirm') {
     return (
-      <ConfirmModal
+      <Dialog
         visible
         destructive
         title={t('chat.rewind.title', 'Rewind to here?')}
@@ -43,9 +45,11 @@ export function MobileNativeChatRewindDialog({
           'chat.rewind.confirmation',
           'Discard this message and everything after it? The message returns to the composer so you can edit and resend it. File changes on disk are kept.'
         )}
+        cancelLabel={t('common.cancel', 'Cancel')}
         confirmLabel={t('chat.rewind.confirm', 'Rewind')}
         onConfirm={() => onClose({ confirmed: true })}
-        onCancel={() => onClose({ confirmed: false })}
+        // Runs after Confirm too; the dialog's answer is already settled by then.
+        onClose={() => onClose({ confirmed: false })}
       />
     )
   }
@@ -60,7 +64,6 @@ function MobileNativeChatFileRewindSheet({
   onClose: (answer: AgentSessionRewindConfirmAnswer) => void
 }): React.JSX.Element {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   const [restoreFiles, setRestoreFiles] = useState(true)
   const isChecking = availability === 'checking'
   const canRestoreFiles = !isChecking && availability.canRestoreFiles
@@ -77,129 +80,48 @@ function MobileNativeChatFileRewindSheet({
 
   return (
     <BottomDrawer visible onClose={() => onClose({ confirmed: false })}>
-      <View style={styles.content}>
-        <Text style={styles.title}>{t('chat.rewind.title', 'Rewind to here?')}</Text>
-        <Text style={styles.message}>
+      <View className="gap-1 px-4 pb-4">
+        <Text variant="headline">{t('chat.rewind.title', 'Rewind to here?')}</Text>
+        <Text variant="footnote" tone="muted">
           {t(
             'chat.rewind.confirmationBase',
             'Discard this message and everything after it. The message returns to the composer so you can edit and resend it.'
           )}
         </Text>
-        <View style={[styles.toggleRow, !canRestoreFiles && styles.toggleRowDisabled]}>
-          <View style={styles.toggleCopy}>
-            <Text style={styles.toggleTitle}>{toggleLabel}</Text>
-            <Text style={styles.toggleNote}>{toggleNote}</Text>
-          </View>
-          <MobileSwitch
-            value={willRestoreFiles}
-            onValueChange={setRestoreFiles}
-            disabled={!canRestoreFiles}
-            accessibilityLabel={toggleLabel}
-          />
-        </View>
       </View>
-      <View style={styles.actions}>
-        <Pressable
+      <ListSection className="px-4 pb-4">
+        <ListRow
+          title={toggleLabel}
+          subtitle={toggleNote}
+          subtitleLines={2}
+          disabled={!canRestoreFiles}
+          toggle={{
+            value: willRestoreFiles,
+            onValueChange: setRestoreFiles,
+            disabled: !canRestoreFiles,
+            accessibilityLabel: toggleLabel
+          }}
+        />
+      </ListSection>
+      <View className="gap-2">
+        <Button
+          size="lg"
+          variant={willRestoreFiles ? 'destructive' : 'primary'}
           disabled={isChecking}
-          style={({ pressed }) => [
-            styles.button,
-            willRestoreFiles ? styles.destructiveButton : styles.primaryButton,
-            isChecking && styles.disabled,
-            pressed && !isChecking && styles.pressed
-          ]}
-          onPress={() => onClose({ confirmed: true, restoreFiles: willRestoreFiles })}
-        >
-          <Text style={willRestoreFiles ? styles.destructiveText : styles.primaryText}>
-            {willRestoreFiles
+          label={
+            willRestoreFiles
               ? t('chat.rewind.confirmWithFiles', 'Rewind chat & files')
-              : t('chat.rewind.confirm', 'Rewind')}
-          </Text>
-        </Pressable>
-        <Pressable
-          style={({ pressed }) => [styles.button, styles.cancelButton, pressed && styles.pressed]}
+              : t('chat.rewind.confirm', 'Rewind')
+          }
+          onPress={() => onClose({ confirmed: true, restoreFiles: willRestoreFiles })}
+        />
+        <Button
+          size="lg"
+          variant="secondary"
+          label={t('common.cancel', 'Cancel')}
           onPress={() => onClose({ confirmed: false })}
-        >
-          <Text style={styles.cancelText}>{t('common.cancel', 'Cancel')}</Text>
-        </Pressable>
+        />
       </View>
     </BottomDrawer>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  content: {
-    paddingBottom: spacing.lg,
-    paddingHorizontal: spacing.lg
-  },
-  title: {
-    ...type.navTitle,
-    color: colors.textPrimary
-  },
-  message: {
-    ...type.footnote,
-    color: colors.textSecondary,
-    marginTop: spacing.xs
-  },
-  toggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.control,
-    backgroundColor: colors.sheetGroup,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
-  },
-  toggleRowDisabled: {
-    opacity: 0.6
-  },
-  toggleCopy: {
-    flex: 1
-  },
-  toggleTitle: {
-    ...type.button,
-    color: colors.textPrimary
-  },
-  toggleNote: {
-    ...type.footnote,
-    color: colors.textSecondary,
-    marginTop: 2
-  },
-  actions: {
-    gap: spacing.sm
-  },
-  button: {
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.control,
-    alignItems: 'center'
-  },
-  primaryButton: {
-    backgroundColor: colors.textPrimary
-  },
-  destructiveButton: {
-    backgroundColor: colors.statusRed
-  },
-  cancelButton: {
-    backgroundColor: colors.sheetGroup
-  },
-  disabled: {
-    opacity: 0.45
-  },
-  pressed: {
-    opacity: 0.7
-  },
-  primaryText: {
-    ...type.button,
-    color: colors.bgBase
-  },
-  destructiveText: {
-    ...type.button,
-    color: colors.onStatusRed
-  },
-  cancelText: {
-    ...type.button,
-    color: colors.textSecondary
-  }
-}))

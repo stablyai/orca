@@ -1,15 +1,13 @@
 // A Google setup card in a bot's chat on the phone, drawn from the bot's setup run as the computer's
 // is (GoogleSetupChatCard), so both show the same and follow the run as the bot moves it.
-import { Text } from 'react-native'
+import { Text } from '../../../../ui/components/Text'
 import {
   isNewestGoogleSetupCard,
   type GoogleSetupCardRef
 } from '../../../../../../src/shared/google/google-setup-card'
 import { useHostBotById } from '../../../../bots/host-bot-store'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { zoomedText } from '../messages/mobile-native-chat-message-styles'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { useMobileGoogleSetup } from './mobile-google-setup-store'
 import type { MobileGoogleSetupScope } from './MobileGoogleSetupCardParts'
@@ -37,7 +35,6 @@ export function MobileGoogleSetupCard({
   fallback: string
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
   const bot = useHostBotById(card.botId)
@@ -50,7 +47,9 @@ export function MobileGoogleSetupCard({
   )
   const run = setup?.run
   const line = (text: string) => (
-    <Text style={[styles.line, scaledType(typography.bodySize, fontScale)]}>{text}</Text>
+    <Text variant="subhead" tone="muted" style={zoomedText('subhead', fontScale)}>
+      {text}
+    </Text>
   )
   if (!host || !bot || !run) {
     return line(fallback)
@@ -90,7 +89,3 @@ export function MobileGoogleSetupCard({
       return <MobileGoogleSetupConnectedCard scope={scope} />
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  line: { color: colors.textMuted }
-}))
