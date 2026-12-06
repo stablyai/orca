@@ -126,6 +126,12 @@ describe('markdown formatting round trips', () => {
     // Alone, the empty item gets the heading after its marker.
     // An empty pair after a lone `*` would make a rule of both.
     expect(applyEdit('text\n*', markdownFormatEdit('text\n*', 6, 6, 'bold'))).toBe('text\n*')
+    // Nor may it make or undo an underlined heading, or trade one rule for another.
+    const pair = (text: string, at: number, command: 'italic' | 'bold') =>
+      applyEdit(text, markdownFormatEdit(text, at, at, command))
+    expect(pair('\n-', 0, 'italic')).toBe('\n-')
+    expect(pair('> \na\n- ', 1, 'italic')).toBe('> \na\n- ')
+    expect(pair('- **\n__\n---', 2, 'bold')).toBe('- **\n__\n---')
     const alone = markdownFormatEdit('- a\n\n-', 6, 6, 'heading1')
     expect(applyEdit('- a\n\n-', alone)).toBe('- a\n\n- # ')
     expect(alone.selectionStart).toBe(9)
@@ -245,6 +251,14 @@ describe('markdown formatting round trips', () => {
     expect(run('1. a\n2.\n3. b', 'bulletList')).toBe('- a\n- \n- b')
     expect(run('-', 'bulletList')).toBe('')
     expect(run('-\n-\na', 'quote')).toBe('> \n> \n> a')
+  })
+
+  it('keeps a task that only the text below makes one', () => {
+    const at = (text: string, caret: number, command: 'bulletList' | 'taskList') =>
+      applyEdit(text, markdownFormatEdit(text, caret, caret, command))
+    expect(at('- [ ]\nnext', 5, 'bulletList')).toBe('- [ ]\nnext')
+    expect(at('- [x]\na b', 7, 'taskList')).toBe('- [x]\na b')
+    expect(at('- [x]\n  x', 7, 'taskList')).toBe('- [x]\n  x')
   })
 
   it('switches between bullets and a task list, and toggles each off', () => {

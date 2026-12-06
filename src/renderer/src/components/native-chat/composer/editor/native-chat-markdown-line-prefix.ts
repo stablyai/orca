@@ -1,3 +1,4 @@
+import type { Nodes } from 'mdast'
 import type { MarkdownTextChange } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import {
   caretInLines,
@@ -117,7 +118,9 @@ function addLinePrefix(
     // Only a marker the parser reads is replaced; one that is text stays in the line. A task
     // keeps its checkbox when it stays a task.
     const kind = parsedMarker(index)
-    const strip = kind === 'task' && command !== 'taskList' ? TASK_PREFIX : ANY_LINE_PREFIX
+    // A box alone at the line's end, a task only by the text below it, stays as the item's text.
+    const boxed = kind === 'task' && command !== 'taskList' && TASK_PREFIX.test(line)
+    const strip = boxed ? TASK_PREFIX : ANY_LINE_PREFIX
     const prefix = kind ? strip.exec(line) : null
     // Markdown indents with spaces and tabs only; a no-break space is text.
     const indent = prefix ? prefix[1] : leadingSpace(line)
@@ -244,11 +247,7 @@ export function linePrefixEdit(
   const itemNodes = nodes.filter((node) => node.type === 'listItem')
   const items = new Set(itemNodes.map(({ position }) => position!.start.line - 1))
   // `- [x] ` with nothing after it is an item holding the text `[x]`, not a task.
-  const tasks = new Set(
-    itemNodes.flatMap((node) =>
-      node.type === 'listItem' && node.checked != null ? [node.position!.start.line - 1] : []
-    )
-  )
+  const tasks = taskLines(nodes)
   const parsedMarker = (index: number): ParsedMarker =>
     tasks.has(first + index)
       ? 'task'
@@ -290,14 +289,26 @@ export function linePrefixEdit(
   // A new empty task shows its box as text until its text is typed, so that box is left out here.
   const made = command === 'taskList' && !removing ? next.replace(EMPTY_TASK, '$1') : next
   // Nor does it change code, whose every space and tab counts, HTML, rules or headings.
-  const same = literalValues(markdownNodes(next), MARKS) === literalValues(nodes, MARKS)
-  if (!same || shownText(made) !== shownText(text)) {
+  const after = markdownNodes(next)
+  const same = literalValues(after, MARKS) === literalValues(nodes, MARKS)
+  // A task outside the selection stays one: `- [x]` loses its task with the text line below it.
+  const tasksAfter = taskLines(after)
+  const kept = [...tasks].every((line) => (line >= first && line <= last) || tasksAfter.has(line))
+  if (!same || !kept || shownText(made) !== shownText(text)) {
     return edit(start, start, '', start, end)
   }
   const caret = start === end ? caretInLines(text, start, block.start, selected) : null
   const selectionEnd = caret ?? block.start + selected.join('\n').length
   return edit(block.start, block.end + replaced, insert, caret ?? block.start, selectionEnd)
 }
+
+/** The lines the parser starts a task on. */
+const taskLines = (nodes: readonly Nodes[]): Set<number> =>
+  new Set(
+    nodes.flatMap((node) =>
+      node.type === 'listItem' && node.checked != null ? [node.position!.start.line - 1] : []
+    )
+  )
 
 // A task with nothing after its box, inside any quotes.
 const EMPTY_TASK = /^([ \t]*(?:>[ \t]?)*[ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\][ \t]*$/gm

@@ -74,13 +74,27 @@ export const keepBackslashes = (code: string, table: boolean): string =>
 export const codeText = (text: string, table: boolean): string =>
   text.replace(new RegExp(`\\\\(${escapable(table)})`, 'g'), '$1')
 
-/** How many rules there are besides one of exactly the `length` characters at `from`. */
-export const rulesBesides = (nodes: readonly Nodes[], from: number, length: number): number =>
-  nodes.filter(
-    ({ type, position }) =>
-      type === 'thematicBreak' &&
-      !(position!.start.offset === from && position!.end.offset === from + length)
-  ).length
+/** Whether `length` characters put in at `from`, with no line break, leave the blocks as they
+ *  were: every list, item, quote and heading on its lines, and every rule in its place. A rule of
+ *  exactly those characters is theirs, an empty pair that goes once its text is typed. */
+export function sameBlocks(
+  before: readonly Nodes[],
+  after: readonly Nodes[],
+  from: number,
+  length: number
+): boolean {
+  const lines = (nodes: readonly Nodes[]) =>
+    `${blockLines(nodes)};${nodes.flatMap(({ type, position }) => (type === 'heading' ? [`${position!.start.line}-${position!.end.line}`] : []))}`
+  const rules = (nodes: readonly Nodes[], shift: number) =>
+    nodes.flatMap(({ type, position }) => {
+      const [start, end] = [position!.start.offset!, position!.end.offset!]
+      if (type !== 'thematicBreak' || (shift === 0 && start === from && end === from + length)) {
+        return []
+      }
+      return [start >= from ? start + shift : start]
+    })
+  return lines(before) === lines(after) && `${rules(before, length)}` === `${rules(after, 0)}`
+}
 
 /** How many tables, rows and cells there are, which a cut `\|` can break, and with `html` how many
  *  pieces of HTML, which code taken out of its span can turn into. */
