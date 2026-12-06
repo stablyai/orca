@@ -1,7 +1,10 @@
 // Gathers each tui-idle evaluation's evidence from runtime state; tui-idle-evidence.ts ranks it.
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { isAntigravityEmptyIdleComposer } from '../../../../shared/terminal/input/antigravity-composer'
+import {
+  antigravityComposerHoldsDraft,
+  isAntigravityEmptyIdleComposer
+} from '../../../../shared/terminal/input/antigravity-composer'
 import type { TerminalCursorContext } from '../../../../shared/terminal/input/terminal-composer-draft'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
@@ -220,6 +223,19 @@ export function ptyTuiIdleEvidence(
     )
   // A ready screen speaks only for a command now running that painted it.
   const readScreenPainted = () => !isShellInFront(pty) && readCommandPainted()
+  let antigravityDraftRead = false
+  let antigravityDraft = false
+  const readAntigravityComposerDraft = (): boolean => {
+    if (agent !== 'antigravity') {
+      return false
+    }
+    if (!antigravityDraftRead) {
+      const cursor = source.readCursorLineContext?.(pty.ptyId) ?? null
+      antigravityDraft = cursor !== null && antigravityComposerHoldsDraft(cursor)
+      antigravityDraftRead = true
+    }
+    return antigravityDraft
+  }
   return {
     record,
     readTailBlockedReason: () => {
@@ -263,6 +279,7 @@ export function ptyTuiIdleEvidence(
       isQuietReadyScreenBody(waitText(), agent, readScreen) && readScreenPainted(),
     readAgentRuleVerdict: () => readAgentRuleVerdict(agent, record, readScreen, waitText),
     readScreenInputVeto: screenInputVetoReader(source, agent, pty.ptyId),
+    readComposerHoldsDraft: agent === 'antigravity' ? readAntigravityComposerDraft : undefined,
     readReusableComposer:
       acceptsMidTurnInput && agent === 'claude'
         ? () => readScreenPainted() && source.hasEmptyInputComposer?.(pty.ptyId) === true

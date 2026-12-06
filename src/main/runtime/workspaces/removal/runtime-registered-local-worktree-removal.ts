@@ -30,6 +30,8 @@ import { normalizeLocalBranchRef } from '../../../git/worktrees/worktree-operati
 import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/already-removed-local-worktree'
 import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { assertStoredWorktreeCompanionsClean } from '../task-folder/project-worktree-companion-cleanup'
 
 /** Runs after the previous same-repo removal was accepted; see runSerializedWorktreeRemovalAcceptance. */
 export function removeRuntimeRegisteredLocalWorktree(
@@ -37,13 +39,16 @@ export function removeRuntimeRegisteredLocalWorktree(
 ): Promise<RemoveWorktreeResult & { warning?: string }> {
   return runSerializedWorktreeRemovalAcceptance(
     args.repo.path,
-    async (): Promise<RemoveWorktreeResult & { warning?: string }> => {
+    async ({ waited }): Promise<RemoveWorktreeResult & { warning?: string }> => {
       // Recheck after queue wait: another client may already have accepted this deletion.
       if (waitForPendingWorktreeRemoval(args.target.id, undefined, args.requestedDeleteBranch)) {
         await waitForWorktreeRemovalAcceptance(args.target.id)
         return { removing: true }
       }
-      return acceptRuntimeRegisteredLocalWorktreeRemoval(args)
+      // Drop prelisted rows whenever this request waited behind another removal in the same repo.
+      return acceptRuntimeRegisteredLocalWorktreeRemoval(
+        waited ? { ...args, prelistedWorktrees: undefined } : args
+      )
     }
   )
 }
@@ -52,6 +57,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   repo: Repo
   target: RuntimeWorktreeRemovalTarget
   registeredWorktree: GitWorktreeInfo
+  prelistedWorktrees?: readonly GitWorktreeInfo[]
   removedPushTarget: GitPushTarget | undefined
   store: RuntimeStore
   localOptions: LocalProjectWorktreeGitOptions
@@ -87,6 +93,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   const hooks = getEffectiveHooks(repo)
   let warning: string | undefined
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
+  const willCheckOrRunArchiveHook = Boolean(hooks?.scripts.archive && args.runHooks)
   let archiveHookOverride: ArchiveHookOverride | undefined
   let archiveHookRan = false
   let archiveHookSkipped: ArchiveHookSkipped | undefined
@@ -120,14 +127,24 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     }
   }
 
+  await assertStoredWorktreeCompanionsClean(
+    args.store,
+    args.target.id,
+    canonicalPath,
+    args.force,
+    getRepoExecutionHostId(repo)
+  )
   const linkedPaths = getWorktreeSharedLinkPaths(repo)
+  // Always refresh the graph for archives or whenever an archive check/hook ran.
+  const canReusePrelisted = !willCheckOrRunArchiveHook && !args.isArchive
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
     registeredWorktree,
     force: args.force,
     localOptions,
     hasLocalOptions: args.hasLocalOptions,
-    linkedPaths
+    linkedPaths,
+    prelistedWorktrees: canReusePrelisted ? args.prelistedWorktrees : undefined
   })
   const acceptedFields = {
     ...(archiveHookOverride ? { archiveHookOverride } : {}),

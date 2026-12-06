@@ -189,7 +189,13 @@ function mcpJsonFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDi
       : null
   }
   if (entry.httpUrl !== undefined) {
-    return type === undefined ? remoteFields(entry.httpUrl, entry.headers) : null
+    // Untyped httpUrl keeps Gemini's precedence over url (pasted Gemini configs). Outside Gemini, a
+    // typed entry that also has url is left in its agent, which would connect to that url.
+    const readsHttpUrl =
+      type === undefined ||
+      (isStreamableHttp(type) &&
+        (dialect === 'gemini' || (entry.url ?? entry.serverUrl) === undefined))
+    return readsHttpUrl ? remoteFields(entry.httpUrl, entry.headers) : null
   }
   // Gemini reads a bare `url` as SSE; Orca's servers speak streamable HTTP only.
   if (dialect === 'gemini' && type !== 'http') {

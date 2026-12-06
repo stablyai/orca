@@ -2,8 +2,13 @@ import type { TerminalCursorContext } from './terminal-composer-draft'
 
 // Why: Antigravity draws ASCII `>` between full-width `─` rules, which the shared `❯`/`›`/`»`
 // composer reader skips. Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
-const OFFICIAL_MODE_PLACEHOLDER_RE =
-  /^>\s+(?:auto mode: edits & safe commands auto-\s?approved|accept-edits mode: file edits auto-\s?approved|plan mode: research & plan only|best-of-n mode: parallel arms, \/model to pick models)\s+\(shift\+tab to cycle\)$/i
+const OFFICIAL_MODE_PLACEHOLDERS = [
+  '> auto mode: edits & safe commands auto-approved (shift+tab to cycle)',
+  '> accept-edits mode: file edits auto-approved (shift+tab to cycle)',
+  '> plan mode: research & plan only (shift+tab to cycle)',
+  '> request-review mode: file edits need approval (shift+tab to cycle)',
+  '> best-of-n mode: parallel arms, /model to pick models (shift+tab to cycle)'
+] as const
 const SHORTCUTS_HINT_RE = /^\? for shortcuts/i
 const NON_IDLE_FOOTER_RE = new RegExp(
   String.raw`esc to cancel|\u2191\/\u2193|enter\s+(?:select|confirm)|tab\s+complete`,
@@ -27,7 +32,7 @@ type AntigravityComposerFrame = {
   bottom: number
 }
 
-function isAntigravityComposerRule(row: string | undefined): boolean {
+export function isAntigravityComposerRule(row: string | undefined): boolean {
   const trimmed = row?.trim() ?? ''
   if (trimmed.length < 8) {
     return false
@@ -80,29 +85,69 @@ function hasAntigravityTypedContent(
   return afterCaret.length > 0
 }
 
-function joinAntigravityComposerTypedText(
-  context: TerminalCursorContext,
-  frame: AntigravityComposerFrame
-): string | null {
-  const first = (context.typedRows[frame.top + 1] ?? '').trimStart()
-  if (!hasAntigravityCaret(first)) {
-    return null
+function matchesWrappedPlaceholder(normalizedRows: readonly string[], canonical: string): boolean {
+  const first = normalizedRows[0]
+  if (!canonical.startsWith(first)) {
+    return false
   }
-  if (frame.bottom === 0) {
-    return first.replace(/\s+/g, ' ').trim()
-  }
-  let joined = context.rowsBelowWrapped?.[0] ? first : first.trimEnd()
-  for (let index = 0; index < frame.bottom; index += 1) {
-    const row = context.typedRowsBelow[index] ?? ''
-    const trimmed = row.trim()
-    if (trimmed.length === 0 || hasAntigravityCaret(trimmed)) {
-      return null
+  let pos = first.length
+  for (let index = 1; index < normalizedRows.length; index += 1) {
+    if (canonical[pos] === ' ') {
+      pos += 1
     }
-    joined = context.rowsBelowWrapped?.[index]
-      ? `${joined}${row}`
-      : `${joined.trimEnd()} ${trimmed}`
+    const segment = normalizedRows[index]
+    if (!canonical.startsWith(segment, pos)) {
+      return false
+    }
+    pos += segment.length
   }
-  return joined.replace(/\s+/g, ' ').trim()
+  return pos === canonical.length
+}
+
+/** Whether 1..5 composer rows match an official Antigravity mode placeholder (single-row or wrapped). */
+export function isOfficialAntigravityModePlaceholder(rows: readonly string[]): boolean {
+  if (rows.length === 0 || rows.length > MAX_MODE_HINT_ROWS) {
+    return false
+  }
+  const normalized: string[] = []
+  for (let index = 0; index < rows.length; index += 1) {
+    const line = rows[index].trim().replace(/\s+/g, ' ')
+    if (line.length === 0 || (index > 0 && hasAntigravityCaret(line))) {
+      return false
+    }
+    normalized.push(line.toLowerCase())
+  }
+  if (!normalized[0].startsWith('> ')) {
+    return false
+  }
+  return OFFICIAL_MODE_PLACEHOLDERS.some((canonical) =>
+    matchesWrappedPlaceholder(normalized, canonical)
+  )
+}
+
+/** Whether composer body rows are empty (`>`) or an official Antigravity mode placeholder. */
+export function isAntigravityIdleComposerBody(rows: readonly string[]): boolean {
+  return (rows.length === 1 && rows[0].trim() === '>') || isOfficialAntigravityModePlaceholder(rows)
+}
+
+/** Whether the bottom-most framed `>` composer on screen holds only empty `>` or an official mode placeholder. */
+export function hasAntigravityIdleComposerBody(lines: readonly string[]): boolean {
+  const trimmed = lines.map((line) => line.trim())
+  const rules: number[] = []
+  for (let index = 0; index < trimmed.length; index += 1) {
+    if (isAntigravityComposerRule(trimmed[index])) {
+      rules.push(index)
+    }
+  }
+  for (let pair = rules.length - 1; pair >= 1; pair -= 1) {
+    const top = rules[pair - 1]
+    const bottom = rules[pair]
+    if (bottom - top - 1 < 1 || !hasAntigravityCaret(trimmed[top + 1])) {
+      continue
+    }
+    return isAntigravityIdleComposerBody(trimmed.slice(top + 1, bottom))
+  }
+  return false
 }
 
 /** Whether Antigravity's `>` composer shows a typed draft, so mail must wait. False when the cursor
@@ -121,8 +166,11 @@ export function antigravityComposerHoldsDraft(context: TerminalCursorContext): b
   ) {
     return true
   }
-  const joined = joinAntigravityComposerTypedText(context, frame)
-  return joined === null || !OFFICIAL_MODE_PLACEHOLDER_RE.test(joined)
+  const bodyRows = [
+    context.typedRows[frame.top + 1] ?? '',
+    ...context.typedRowsBelow.slice(0, frame.bottom)
+  ]
+  return !isOfficialAntigravityModePlaceholder(bodyRows)
 }
 
 function nonBlankTrimmed(rows: readonly string[]): string[] {

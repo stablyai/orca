@@ -28,6 +28,7 @@ import {
 import { isWorkerStartTimeoutWithinTimerLimit } from '../../../../shared/orchestration/orchestration-timing-budgets'
 import {
   federatedFailedReceipt,
+  federatedFailedStartReason,
   federatedUnknownReceipt,
   isKnownRemoteStartFailure
 } from './federated-worker-start-receipts'
@@ -178,6 +179,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     const called = await callRemoteStartWithRetryLaunchFallback({
       ...launchPlan,
       inherited: params.inheritedLaunchPreferences,
+      retryWorktree: { ...params, effectsApplied: true },
       onFallback: (dropped) => {
         launch = dropped.requestedLaunch
         warning = joinWorkerStartWarnings(dropped.warning, childWarning)
@@ -274,7 +276,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       const worker = db.failWorkerStart(
         started.dispatch.id,
         remote.failedStage ?? 'remote_attach',
-        remote.lastError ?? `The worker server returned ${remote.state}.`
+        federatedFailedStartReason(params, remote)
       )
       reportFailedWorkerStart(db, worker, notifyArrival)
       return federatedFailedReceipt(worker, { runId, taskId: taskForRemote.id }, server, {

@@ -1,5 +1,7 @@
 import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
+import { invalidateSparseCheckoutState } from '../../../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
 import { tryRemoveEmptyHostDirectory } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
+import { cleanupStoredWorktreeCompanions } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -96,6 +98,7 @@ export async function removeUnregisteredWorktree(
     } finally {
       await removalGate.finish(removalCompleted)
     }
+    invalidateSparseCheckoutState(repo.path, worktreePath)
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       args.worktreeId,
@@ -129,6 +132,13 @@ export async function removeUnregisteredWorktree(
       throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
     }
     // Persisted metadata proves an already-missing path was Orca-owned; cleanup needs no force.
+    await cleanupStoredWorktreeCompanions(store, args.worktreeId, worktreePath, {
+      force: args.force,
+      deleteBranch: removedMeta?.preserveBranchOnDelete !== true,
+      hostId: removalHostId,
+      isRetry: true
+    })
+    invalidateSparseCheckoutState(repo.path, worktreePath)
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       args.worktreeId,
@@ -178,6 +188,7 @@ export async function removeUnregisteredWorktree(
     } finally {
       await removalGate.finish(removalCompleted)
     }
+    invalidateSparseCheckoutState(repo.path, worktreePath)
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       args.worktreeId,

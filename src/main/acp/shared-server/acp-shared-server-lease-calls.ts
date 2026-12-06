@@ -23,6 +23,7 @@ export type InFlightSessionCreate = {
 
 export function createInFlightSessionCreate(input: {
   host: AcpSharedServerHost
+  isClosed: () => boolean
   isClosing: () => boolean
   sessions: AcpLeaseSessionTracker
   closeOrphanSession: (id: string) => Promise<boolean>
@@ -43,6 +44,12 @@ export function createInFlightSessionCreate(input: {
       settle()
     }
   }
+  const notifyClean = (): void => {
+    const busy = input.isClosing() || input.unresolvedCreates.size > 0 || input.sessions.size > 0
+    if (input.isClosed() && !busy && (!input.host.closed || input.host.exited)) {
+      input.onOrphanSettled()
+    }
+  }
   return {
     clear: finish,
     onLateReply: (result, hasResult) => {
@@ -58,18 +65,18 @@ export function createInFlightSessionCreate(input: {
         if (owned && !input.isClosing() && !input.host.closed) {
           void input.closeOrphanSession(sid).then((closed) => {
             if (closed) {
-              input.onOrphanSettled()
+              notifyClean()
             } else if (!input.host.exited) {
               input.host.drain()
             }
           })
         } else if (!owned) {
-          input.onOrphanSettled()
+          notifyClean()
         }
         return
       }
       finish()
-      input.onOrphanSettled()
+      notifyClean()
     }
   }
 }
@@ -91,9 +98,19 @@ export function invokeOrderedLeaseCall<T>(input: {
   received?: (response: T) => void
   timeoutMs: number | null
   options?: AcpSessionCallOptions
+  startedSessionId?: string
 }): Promise<T> {
   if (input.isClosed()) {
     return Promise.reject(new AcpConnectionClosedError())
+  }
+  const turns =
+    input.method === 'session/prompt' && input.startedSessionId && !input.options?.onId
+      ? input.host.turnsFor?.(input.startedSessionId)
+      : undefined
+  if (turns) {
+    return turns.track((onId) =>
+      invokeOrderedLeaseCall({ ...input, options: { ...input.options, onId } })
+    )
   }
   let untrack: (() => void) | undefined
   let settled = false
@@ -206,24 +223,24 @@ export function invokeOrderedLeaseCall<T>(input: {
   return input.pending.track(ordered)
 }
 
-export function sendTrackedRawLeaseRequest(input: {
-  host: AcpSharedServerHost
-  pending: AcpLeasePendingCalls
-  isClosed: () => boolean
-  method: string
-  params: unknown
+export function sendTrackedRawLeaseRequest(
+  host: AcpSharedServerHost,
+  pending: AcpLeasePendingCalls,
+  isClosed: () => boolean,
+  method: string,
+  params: unknown,
   timeoutMs: number | null
-}): Promise<unknown> {
-  if (input.isClosed()) {
+): Promise<unknown> {
+  if (isClosed()) {
     return Promise.reject(new AcpConnectionClosedError())
   }
   let untrack: (() => void) | undefined
-  const req = input.host
-    .requestRaw(input.method, input.params, input.timeoutMs, (id) => {
-      untrack = input.pending.trackId(id)
+  const req = host
+    .requestRaw(method, params, timeoutMs, (id) => {
+      untrack = pending.trackId(id)
     })
     .finally(() => untrack?.())
-  return input.pending.track(req)
+  return pending.track(req)
 }
 
 async function proveViaRetiredRoot(host: AcpSharedServerHost): Promise<boolean> {
@@ -242,8 +259,14 @@ export async function closeSharedLease(input: {
   closeTimeoutMs: number
   unresolvedCreates: Set<InFlightSessionCreate>
   sessions: AcpLeaseSessionTracker
+  handedOff?: boolean
   onProven: () => void
 }): Promise<boolean> {
+  if (input.handedOff) {
+    input.sessions.clear()
+    input.onProven()
+    return true
+  }
   let createsSettled = true
   for (const create of Array.from(input.unresolvedCreates)) {
     if (input.host.exited) {

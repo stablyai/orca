@@ -4,7 +4,6 @@ import { runtimeTargetForOwnerEnvironment } from '../../../../runtime/rpc/target
 import { forgetHugeRepoWarningDismissalsForWorktrees } from '@/lib/source-control/warnings/source-control-huge-repo-warning-dismissals'
 import { forgetWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { isArchiveHookRemovalError } from '../../../../../../shared/worktree/removal/archive-hook-removal-gate'
 import {
   resolveWorktreeOperationRouteResult,
   resolveWorktreeOperationRouteResultForHost
@@ -20,10 +19,10 @@ import {
   prepareHostScopedRemovalCompletion
 } from './host-qualified-worktree-row-removal'
 import {
-  classifyWorktreeForceDeleteReason,
-  getLockedWorktreeRemovalReason,
-  isLockedWorktreeRemovalError
+  classifyWorktreeRemovalFailure,
+  getLockedWorktreeRemovalReason
 } from '../../../../../../shared/worktree/removal/removal'
+import { StructuredSessionTeardownRefusedError } from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import { getWorktreeDeleteStateKey, keepReplaced } from './worktree-delete-state'
 import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-review-link-mutation'
@@ -168,7 +167,7 @@ export function createRemoveWorktree(
       }
 
       if (removalResult?.replacementCheckoutAtPath) {
-        return keepReplaced(set, deleteStateKey)
+        return keepReplaced(set, deleteStateKey, removalResult)
       }
 
       const targetHostId = requiredExecutionHostId ?? hostId
@@ -292,14 +291,16 @@ export function createRemoveWorktree(
       console.warn('Failed to remove worktree:', err)
       // Strip IPC/channel wrappers so the user-facing refusal leads the toast.
       const error = readIpcErrorDetail(err) ?? (err instanceof Error ? err.message : String(err))
-      const forceDeleteReason = classifyWorktreeForceDeleteReason(
-        error,
-        policy.force,
-        policy.options?.allowUnverifiedPtyStop === true
-      )
-      const locked = isLockedWorktreeRemovalError(error)
+      const sessionRefusal = err instanceof StructuredSessionTeardownRefusedError ? err.data : null
       // Only archive-hook refusal can be retried via waiver rather than state repair; expose that toast choice (#19334).
-      const canWaiveArchiveHook = isArchiveHookRemovalError(error)
+      const { forceDeleteReason, canWaiveArchiveHook, locked } = classifyWorktreeRemovalFailure(
+        error,
+        {
+          force: policy.force === true,
+          allowUnverifiedPtyStop: policy.options?.allowUnverifiedPtyStop === true
+        },
+        sessionRefusal
+      )
       set((s) => ({
         deleteStateByWorktreeId: {
           ...s.deleteStateByWorktreeId,

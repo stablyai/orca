@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
-import { formatShortTimeAgo } from '../../../../shared/time-format/short-time-ago'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
@@ -267,13 +267,17 @@ function chatTitle(t: ReturnType<typeof useTranslate>, chat: BotChatTreeChat): s
   return chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
 }
 
-function trailingText(t: Translate, trailing: BotSidebarChatTrailing | null): string | null {
+function trailingText(
+  t: Translate,
+  trailing: BotSidebarChatTrailing | null,
+  intlLocale: string
+): string | null {
   if (!trailing) {
     return null
   }
   return trailing.kind === 'summary'
     ? chatFoldSummary(t, trailing.counts)
-    : formatShortTimeAgo(trailing.at)
+    : formatUiShortTimeAgo(trailing.at, intlLocale)
 }
 
 function BotSidebarChat({
@@ -297,12 +301,13 @@ function BotSidebarChat({
   onStep: (steps: number) => void
   onOpen: () => void
 }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
   const t = useTranslate()
   const { chat, foldable, open, lines, paging, steps } = view
   const { active, toggle, highlight } = useBotChatPress(bot, chat.chatId)
   const title = chatTitle(t, chat)
   const label = useBotChatLabel(chat, title)
-  const trailing = trailingText(t, view.trailing)
+  const trailing = trailingText(t, view.trailing, intlLocale)
   // A press only switches to the chat; only the chevron shows or hides its workers. Pressed while
   // its chat is already in front, it flashes that chat's pane so the press visibly lands.
   const pressRow = (event: { detail: number; repeat?: boolean }): void => {

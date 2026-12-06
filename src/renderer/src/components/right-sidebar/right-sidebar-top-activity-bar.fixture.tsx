@@ -9,7 +9,10 @@ import { getTopActivityBarLayout } from './activity-bar/activity-bar-overflow'
 import { getPluginPanelActivityItems } from './plugin-panels/plugin-panel-activity-items'
 import { getVisibleRightSidebarActivityItems } from './activity-bar/right-sidebar-activity-visibility'
 import { useMeasuredWidth } from './layout/right-sidebar-measured-width'
-import { RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING } from './layout/right-sidebar-titlebar-drag-regions'
+import {
+  RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING,
+  RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_PADDING
+} from './layout/right-sidebar-titlebar-drag-regions'
 import { RightSidebarTopActivityBar } from './activity-bar/right-sidebar-top-activity-bar'
 
 const BOT_PAGE_ITEMS: ActivityBarItem[] = [
@@ -37,40 +40,48 @@ function BotPageBar({
   width,
   activeTab: initialTab,
   items = BOT_PAGE_ITEMS,
-  checksStatus = null
+  checksStatus = null,
+  windowChrome = false
 }: {
   width: number
   activeTab: ActiveRightSidebarTab
   items?: ActivityBarItem[]
   checksStatus?: CheckStatus | null
+  /** Windows/Linux custom titlebar: the tabs open the panel card instead of sharing the titlebar. */
+  windowChrome?: boolean
 }): React.JSX.Element {
   const [activeTab, setActiveTab] = useState(initialTab)
   const [stripWidth, setStripWidth] = useState<number | null>(null)
   const stripRef = useMeasuredWidth(setStripWidth)
+  const barProps = {
+    hasDesktopWindowChrome: windowChrome,
+    topActivityStripRef: stripRef,
+    topActivityLayout: getTopActivityBarLayout(
+      items,
+      stripWidth,
+      activeTab,
+      windowChrome
+        ? RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_PADDING
+        : RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING
+    ),
+    effectiveTab: activeTab,
+    onSelectTab: setActiveTab,
+    checksStatus,
+    closeButton: (
+      <button type="button" className="sidebar-toggle mr-1" aria-label="Toggle right sidebar">
+        <SidebarToggleIcon side="right" size={16} />
+      </button>
+    ),
+    activityBarPosition: 'top' as const,
+    onChangeActivityBarPosition: () => {},
+    arrangementItems: items
+  }
   return (
-    <div className="bg-sidebar text-foreground" style={{ width }}>
-      <RightSidebarTopActivityBar
-        hasDesktopWindowChrome={false}
-        topActivityStripRef={stripRef}
-        topActivityLayout={getTopActivityBarLayout(
-          items,
-          stripWidth,
-          activeTab,
-          RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING
-        )}
-        effectiveTab={activeTab}
-        onSelectTab={setActiveTab}
-        checksStatus={checksStatus}
-        closeButton={
-          <button type="button" className="sidebar-toggle mr-1" aria-label="Toggle right sidebar">
-            <SidebarToggleIcon side="right" size={16} />
-          </button>
-        }
-        activityBarPosition="top"
-        onChangeActivityBarPosition={() => {}}
-        arrangementItems={items}
-      />
-      <div className="h-6" />
+    <div className="bg-app-canvas text-foreground" style={{ width }}>
+      <RightSidebarTopActivityBar {...barProps} />
+      <div className="ml-pane-card-gap h-24 rounded-l-md border-y border-l border-[color-mix(in_srgb,var(--sidebar-border)_50%,var(--app-canvas))] dark:border-transparent bg-sidebar">
+        {windowChrome ? <RightSidebarTopActivityBar {...barProps} placement="card" /> : null}
+      </div>
     </div>
   )
 }
@@ -91,6 +102,11 @@ export const activityOpenWithCount = defineFixture({
       )}
     />
   )
+})
+
+export const desktopWindowChrome = defineFixture({
+  width: 440,
+  render: () => <BotPageBar width={400} activeTab="bot-connectors" windowChrome />
 })
 
 export const narrowest = defineFixture({
@@ -280,4 +296,24 @@ export const checksOverflowFailingMenuOpen = defineFixture({
     />
   ),
   interact: openMore
+})
+
+// A repo's icon tabs with failing checks: the status dot rings the selected pill, then the strip.
+export const repoTabsChecksFailingSelected = defineFixture({
+  width: 440,
+  render: () => (
+    <BotPageBar width={400} activeTab="checks" items={REPO_OVERFLOW_ITEMS} checksStatus="failure" />
+  )
+})
+
+export const repoTabsChecksFailing = defineFixture({
+  width: 440,
+  render: () => (
+    <BotPageBar
+      width={400}
+      activeTab="explorer"
+      items={REPO_OVERFLOW_ITEMS}
+      checksStatus="failure"
+    />
+  )
 })

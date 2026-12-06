@@ -6,6 +6,7 @@ import { type BotItem, isBotItemSnoozed, isLiveBotItemWorker } from '../../share
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { BOT_ORCA_CLI } from './bot-preamble'
 import { cleanBotWorkText } from './bot-work-turn-note'
 
@@ -116,7 +117,7 @@ function nothingRuns(item: ItemRead): boolean {
 }
 
 const title = (text: string | null): string =>
-  JSON.stringify(cleanBotWorkText(text ?? '').slice(0, BOT_ACTIVE_WORK.titleChars))
+  JSON.stringify(sliceAtCodeUnitLimit(cleanBotWorkText(text ?? ''), BOT_ACTIVE_WORK.titleChars))
 
 function itemPrs(item: Pick<BotItem, 'links'>): string {
   const prs = item.links.flatMap((link) =>
@@ -252,7 +253,7 @@ export function botActiveWorkSection(
     } else if (shown.length === 0) {
       let line = row.line
       while (line.length > 0 && !fits(render([{ ...row, line }], hiddenAfter(1)))) {
-        line = line.slice(0, -1)
+        line = sliceAtCodeUnitLimit(line, line.length - 1)
       }
       shown.push({ ...row, line })
     } else {

@@ -21,7 +21,7 @@ import {
   getOrcadMigrationCatalogState,
   stageOrcadMigrationCatalogDurably
 } from './orcad-migration-catalog-import'
-import { OrcaRuntimeWithResolveExitWaiters } from '../../terminal/wait/terminal-wait-settlements'
+import { OrcaRuntimeWithTerminalTurnStops } from '../../terminal/stop/terminal-turn-stop-request'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 type MigrationStoreKey =
@@ -34,7 +34,7 @@ type MigrationStoreKey =
   | 'getOrcadMigrationCatalogState'
   | 'flushPendingOrThrowAsync'
 
-export abstract class OrcaRuntimeWithMigrationCatalog extends OrcaRuntimeWithResolveExitWaiters {
+export abstract class OrcaRuntimeWithMigrationCatalog extends OrcaRuntimeWithTerminalTurnStops {
   async stageOrcadMigrationCatalog(
     manifest: OrcadMigrationManifest,
     options: { signal?: AbortSignal } = {}
@@ -148,8 +148,8 @@ export abstract class OrcaRuntimeWithMigrationCatalog extends OrcaRuntimeWithRes
   }
 
   override onPtyExit(
-    ...args: Parameters<OrcaRuntimeWithResolveExitWaiters['onPtyExit']>
-  ): ReturnType<OrcaRuntimeWithResolveExitWaiters['onPtyExit']> {
+    ...args: Parameters<OrcaRuntimeWithTerminalTurnStops['onPtyExit']>
+  ): ReturnType<OrcaRuntimeWithTerminalTurnStops['onPtyExit']> {
     const worktreeId = this.ptysById.get(args[0])?.worktreeId
     const result = super.onPtyExit(...args)
     if (worktreeId) {

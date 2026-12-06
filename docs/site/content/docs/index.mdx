@@ -3,9 +3,14 @@ title: What is Orca?
 description: 'A 60-second pitch: who Orca is for and when to reach for it.'
 ---
 
-import { Callout } from '@/components/docs/prose'
+import { Callout, ImagePlaceholder } from '@/components/docs/prose'
 
 Orca is a desktop IDE for running multiple AI coding agents side by side. Every task gets its own git worktree, its own agent terminal, and its own browser tab — so you can fan out work across Claude Code, Codex, Cursor CLI, and friends without stashing, branch-juggling, or losing flow.
+
+<ImagePlaceholder
+  src="/docs/videos/orca-split-screen.mp4"
+  caption="Orca main window: sidebar of worktrees, split panes with agent terminals and a diff view"
+/>
 
 ## When to use Orca
 
@@ -13,6 +18,7 @@ Orca is a desktop IDE for running multiple AI coding agents side by side. Every 
 - You want to review AI-generated diffs seriously before you ship them.
 - You already pay for Claude Code, Codex, or Cursor CLI and want one place to orchestrate them.
 - You want agents to run remotely — over SSH, on a self-hosted Orca server, or in an on-demand VM — without giving up your IDE.
+- You want an AI teammate with its own name, memory, and automations that people can reach from Slack, GitHub, or Linear. See [Bots](/docs/bots).
 
 ## Who it's for
 

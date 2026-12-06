@@ -83,7 +83,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     workerTurnStopReportDeps: this.workerTurnStopReportDeps,
     terminalWorkerResolution: this.terminalWorkerResolution,
     getPtyRecordForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
-    readCaughtUpRuledScreen: (ptyId) => this.readCaughtUpRuledScreen(ptyId),
+    readCaughtUpRuledScreen: (ptyId) => this.readCurrentTrustedScreen(ptyId),
     readAgentType: (paneKey) => this.agentTransitions.latestRow(paneKey)?.agentType,
     isPaneWorking: (paneKey) => this.agentTransitions.phaseOf(paneKey) === 'working',
     sendTerminal: (handle, action, options) => this.sendTerminal(handle, action, options),
@@ -107,6 +107,10 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   private readonly worktreeRowsChanges = ORCA_SIDEBAR_INPUTS_IS_MAIN
     ? null
     : new WorktreeRowsChanges((event) => this.emitClientEvent(event))
+
+  protected override hasOpenApproval(paneKey?: string): boolean {
+    return this.terminalWorkerApprovals.hasOpenApproval(paneKey)
+  }
 
   protected onTitleAgentStatusChanged(): void {
     this.worktreeRowsChanges?.changed()
