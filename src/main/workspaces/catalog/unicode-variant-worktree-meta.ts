@@ -142,7 +142,12 @@ function adoptOneTargetWindowsSeparators(
   repo: Repo,
   gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
 ): boolean {
-  if (!gitWorktrees.some((row) => /^[A-Za-z]:[\\/]/.test(row.path))) {
+  const isDrive = (p: string): boolean => /^[A-Za-z]:[\\/]/.test(p)
+  if (
+    getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
+    isFolderRepo(repo) ||
+    !gitWorktrees.some((row) => isDrive(row.path))
+  ) {
     return false
   }
   let pending = progress.pendingSepByRepo.get(repo.id)
@@ -152,26 +157,18 @@ function adoptOneTargetWindowsSeparators(
       Object.keys(readAllWorktreeMetaForRepo(store, repo))
         .filter((id) => {
           const p = splitWorktreeId(id)?.worktreePath ?? ''
-          return id !== kept && /^[A-Za-z]:[\\/]/.test(p) && p.includes('\\')
+          return id !== kept && isDrive(p) && p.includes('\\')
         })
         .map(windowsDriveSeparatorKey)
     )
     progress.pendingSepByRepo.set(repo.id, pending)
   }
-  if (pending.size === 0) {
-    return false
-  }
-  const hitKeys = new Set(
-    gitWorktrees
-      .map((row) => windowsDriveSeparatorKey(composeWorktreeId(repo.id, row.path)))
-      .filter((key) => pending.has(key))
-  )
+  const keyOf = (p: string): string => windowsDriveSeparatorKey(composeWorktreeId(repo.id, p))
+  const hitKeys = new Set(gitWorktrees.map((r) => keyOf(r.path)).filter((k) => pending.has(k)))
   if (hitKeys.size === 0) {
     return false
   }
-  const matched = gitWorktrees.filter((row) =>
-    hitKeys.has(windowsDriveSeparatorKey(composeWorktreeId(repo.id, row.path)))
-  )
+  const matched = gitWorktrees.filter((r) => hitKeys.has(keyOf(r.path)))
   hitKeys.forEach((key) => pending.delete(key))
   return adoptWindowsSeparatorWorktreeMeta(store, repo, matched, false)
 }
@@ -188,7 +185,7 @@ export function adoptUnicodeVariantWorktreeMeta(
   const separators = options.oneTarget
     ? adoptOneTargetWindowsSeparators(progress, store, repo, gitWorktrees)
     : adoptWindowsSeparatorWorktreeMeta(store, repo, gitWorktrees)
-  if (!options.oneTarget) {
+  if (!options.oneTarget && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID) {
     progress.pendingSepByRepo.set(repo.id, new Set())
   }
   return adoptUnicodeSpellings(store, repo, gitWorktrees, options) || separators
