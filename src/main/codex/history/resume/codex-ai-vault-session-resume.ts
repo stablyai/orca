@@ -25,22 +25,25 @@ type CodexAiVaultResumeOptions = {
   systemCodexHomePath: string | undefined
   /** Readies a home a pane will pin as CODEX_HOME instead of the selected account's. */
   preparePinnedLaunchHome: (home: string) => Promise<void>
+  beforeCopy?: () => Promise<void>
 }
 
 export type NativeCodexResumePreparation = (
   args: AiVaultPrepareSessionResumeArgs,
-  nativeSystemHomePath?: string
+  nativeSystemHomePath?: string,
+  beforeCopy?: () => Promise<void>
 ) => Promise<AiVaultPrepareSessionResumeResult>
 
 /** Native adoption supplies its execution target; History keeps its configured storage target. */
 export function codexAiVaultSessionResumePreparation(
   getOptions: () => CodexAiVaultResumeOptions
 ): NativeCodexResumePreparation {
-  return (args, nativeSystemHomePath) => {
+  return (args, nativeSystemHomePath, beforeCopy) => {
     const options = getOptions()
     return prepareCodexAiVaultSessionResume(args, {
       ...options,
-      systemCodexHomePath: nativeSystemHomePath ?? options.systemCodexHomePath
+      systemCodexHomePath: nativeSystemHomePath ?? options.systemCodexHomePath,
+      beforeCopy
     })
   }
 }
@@ -55,7 +58,8 @@ export async function prepareCodexAiVaultSessionResume(
       options.runtimeHome?.isHostSystemDefaultRealHomeSelected() === true,
     getSelectedHostAccountCodexHomePath: () =>
       options.runtimeHome?.resolveSelectedHostAccountCodexHomePathForResume() ?? null,
-    systemCodexHomePath: options.systemCodexHomePath
+    systemCodexHomePath: options.systemCodexHomePath,
+    beforeCopy: options.beforeCopy
   })
   // Forks have no provider session to trigger spawn-time setup; ready retained row homes here.
   if (args.fork && !result.useRealCodexHome && !result.substituteCodexHome) {

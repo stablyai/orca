@@ -8,6 +8,7 @@ import {
   type AiVaultPrepareSessionResumeResult,
   isPerAccountManagedCodexHome
 } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -64,6 +65,8 @@ export async function prepareLegacySharedCodexSessionResume(
     systemCodexHomePath?: string
     /** An account restart follows, which swaps only when the account doesn't hold the rollout. */
     leaveSwapToAccountRestart?: boolean
+    /** Runs only when a hard link fails and a copy is needed; its refusal reaches the caller as is. */
+    beforeCopy?: () => Promise<void>
   }
 ): Promise<AiVaultPrepareSessionResumeResult> {
   const substituteCodexHome = await resolveSelectedAccountCodexHomeForResume(args, options)
@@ -95,10 +98,12 @@ export async function prepareLegacySharedCodexSessionResume(
     throw new Error(RETRYABLE_RESUME_ERROR)
   }
   const targetPath = join(paths.systemSessionsRoot, relativePath)
-  const key = `${normalizeRuntimePathForComparison(sourcePath)}\0${normalizeRuntimePathForComparison(targetPath)}`
+  const { beforeCopy } = options
+  // Shared across the two kinds, a chat could skip its check or a terminal could fail on it.
+  const key = `${beforeCopy ? 'checked' : 'unchecked'}\0${normalizeRuntimePathForComparison(sourcePath)}\0${normalizeRuntimePathForComparison(targetPath)}`
   let task = materializations.get(key)
   if (!task) {
-    task = materializeLegacyRollout(sourcePath, targetPath, paths.auditLogPath)
+    task = materializeLegacyRollout(sourcePath, targetPath, paths.auditLogPath, beforeCopy)
     materializations.set(key, task)
     void task.then(
       () => {
@@ -117,6 +122,9 @@ export async function prepareLegacySharedCodexSessionResume(
   try {
     await task
   } catch (error) {
+    if (isAgentSessionRefusalError(error)) {
+      throw error
+    }
     console.warn('[codex-legacy-session-resume] Targeted session migration failed:', error)
     throw new Error(RETRYABLE_RESUME_ERROR, { cause: error })
   }
@@ -215,7 +223,8 @@ async function resolveSelectedAccountCodexHomeForResume(
 async function materializeLegacyRollout(
   sourcePath: string,
   targetPath: string,
-  auditLogPath: string
+  auditLogPath: string,
+  beforeCopy?: () => Promise<void>
 ): Promise<void> {
   const sourceStat = await lstat(sourcePath)
   if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) {
@@ -223,8 +232,9 @@ async function materializeLegacyRollout(
   }
   // A cleanup deleting every name of this rollout would miss one installed meanwhile.
   if (
-    (await linkCodexRolloutUnlessHeld(sourcePath, () => installRollout(sourcePath, targetPath))) ===
-    'held'
+    (await linkCodexRolloutUnlessHeld(sourcePath, () =>
+      installRollout(sourcePath, targetPath, beforeCopy)
+    )) === 'held'
   ) {
     throw new Error('This rollout is being deleted with its workspace.')
   }
@@ -249,7 +259,11 @@ async function materializeLegacyRollout(
   )
 }
 
-async function installRollout(sourcePath: string, targetPath: string): Promise<void> {
+async function installRollout(
+  sourcePath: string,
+  targetPath: string,
+  beforeCopy?: () => Promise<void>
+): Promise<void> {
   await mkdir(dirname(targetPath), { recursive: true })
   try {
     await link(sourcePath, targetPath)
@@ -257,6 +271,7 @@ async function installRollout(sourcePath: string, targetPath: string): Promise<v
     if (isExistsError(linkError)) {
       await assertMatchingExistingTarget(sourcePath, targetPath)
     } else {
+      await beforeCopy?.()
       try {
         const outcome = await copyCodexRolloutWithoutOverwrite(sourcePath, targetPath)
         if (outcome === 'existing') {
