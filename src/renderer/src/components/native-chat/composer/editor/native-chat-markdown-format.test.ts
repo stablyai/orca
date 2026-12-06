@@ -307,6 +307,8 @@ describe('markdown formatting round trips', () => {
       applyEdit(text, markdownFormatEdit(text, text.length, text.length, command))
     expect(run('> - [ ] a', 'taskList')).toBe('- [ ] a')
     expect(run('> - a', 'bulletList')).toBe('- a')
+    expect(run('> - a', 'taskList')).toBe('- [ ] a')
+    expect(run('> 1. a', 'taskList')).toBe('1. [ ] a')
   })
 
   it('switches between bullets and a task list, and toggles each off', () => {

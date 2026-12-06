@@ -119,8 +119,10 @@ export const EMPTY_TASK = /^([ \t]*(?:>[ \t]?)*[ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]
 
 /** The text with the empty task rows from `from` to `to` without their markers and boxes. */
 export const withoutEmptyTasks = (text: string, from = 0, to = text.length): string => {
-  const [start, end] = [text.lastIndexOf('\n', from - 1) + 1, text.indexOf('\n', to)]
-  const stop = end < 0 ? text.length : end
+  // `lastIndexOf` reads a negative position as 0, which would find a newline at the very start.
+  const start = from > 0 ? text.lastIndexOf('\n', from - 1) + 1 : 0
+  const end = text.indexOf('\n', to)
+  const stop = end === -1 ? text.length : end
   return text.slice(0, start) + text.slice(start, stop).replace(EMPTY_TASK, '$1') + text.slice(stop)
 }
 
