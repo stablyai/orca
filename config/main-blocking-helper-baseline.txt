@@ -505,9 +505,7 @@
 2 src/main/git/worktrees/catalog/worktree-git-path.ts
 1 src/main/git/worktrees/catalog/wsl-worktree-git-path.ts
 3 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
-17 src/main/github/pr-watch/pr-head-evaluation.ts
 3 src/main/github/pr-watch/pr-pending-actions.ts
-18 src/main/github/pr-watch/pr-watch-storage.ts
 3 src/main/github/pr-watch/pr-watch-tables.ts
 1 src/main/github/repositories/github-ssh-host-alias-resolution.ts
 2 src/main/google/google-drive-read.ts
