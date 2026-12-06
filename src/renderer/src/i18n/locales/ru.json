@@ -22739,7 +22739,9 @@
         "nextQuestion": "Следующий вопрос",
         "back": "Назад",
         "skipAndSubmit": "Пропустить и отправить",
-        "questionStepLabel": "{{value0}}, {{value1}} из {{value2}}"
+        "questionStepLabel": "{{value0}}, {{value1}} из {{value2}}",
+        "waiting": "Ждёт вашего ответа",
+        "asked": "Агент спросил"
       },
       "ask": {
         "awaiting": "Ждёт вашего ответа:",

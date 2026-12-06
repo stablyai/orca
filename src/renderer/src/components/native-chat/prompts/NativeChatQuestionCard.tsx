@@ -302,19 +302,15 @@ export function NativeChatQuestionCard({
     >
       <div className={cn(column, 'flex min-h-0 flex-col')}>
         <div
-          className={cn(
-            'flex min-h-0 flex-col',
-            joinedAbove !== null &&
-              'rounded-xl shadow-sm [&_[data-native-chat-joined-card]]:border-primary/28'
-          )}
+          className={cn('flex min-h-0 flex-col', joinedAbove !== null && 'rounded-xl shadow-xs')}
         >
           {joinedAbove}
           <div
             ref={surfaceRef}
             data-native-chat-dock-clip
             className={cn(
-              'native-chat-question-card-surface scrollbar-sleek relative z-[1] flex min-h-0 flex-col overflow-y-auto rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--color-chat-composer-surface),var(--color-chat-composer-surface))]',
-              joinedAbove !== null ? 'rounded-t-none' : 'shadow-sm',
+              'native-chat-question-card-surface scrollbar-sleek relative z-[1] flex min-h-0 flex-col overflow-y-auto rounded-xl border border-chat-composer-border bg-chat-canvas bg-[linear-gradient(var(--color-chat-composer-surface),var(--color-chat-composer-surface))]',
+              joinedAbove !== null ? 'rounded-t-none' : 'shadow-xs',
               look?.surfaceClassName
             )}
           >
@@ -333,6 +329,7 @@ export function NativeChatQuestionCard({
                   />
                 )
               }
+              waiting={!prompt.replyAsMessage}
               disabled={isSubmitting}
               cancelDisabled={isCancelling}
               onGoTo={goTo}
@@ -350,13 +347,14 @@ export function NativeChatQuestionCard({
                 <div
                   // The fit keeps option 1 whole before it lets the options shrink further.
                   data-native-chat-dock-floor-first-item
-                  className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-3.5 pt-2.5 pb-1"
+                  className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-1.5 pt-1.5 pb-1"
                 >
-                  <div data-native-chat-dock-content className="flex flex-col gap-1.5">
+                  <div data-native-chat-dock-content className="flex flex-col gap-0.5">
                     {q.options.map((opt, i) => (
                       <NativeChatQuestionOption
                         key={`${i}:${opt.label}`}
                         badge={String(i + 1)}
+                        multi={q.multiSelect === true}
                         label={opt.label}
                         description={opt.description}
                         preview={opt.preview}
@@ -372,6 +370,7 @@ export function NativeChatQuestionCard({
               {questionAllowsOther ? (
                 <NativeChatQuestionAnswerField
                   step={index}
+                  asChoice={q.options.length > 0 ? { multi: q.multiSelect === true } : undefined}
                   multiline={freeTextInput?.multiline === true}
                   value={otherText[index] ?? ''}
                   chosen={currentTypedAnswerChosen}
@@ -393,7 +392,7 @@ export function NativeChatQuestionCard({
               ) : null}
               {attachments && takesFiles ? (
                 <NativeChatQuestionAttachmentChips
-                  className="mx-3.5 mt-2.5"
+                  className="mx-3.5 mt-2"
                   files={attachments.list(index)}
                   hostEnvironmentId={attachments.hostEnvironmentId}
                   onRemove={isSubmitting ? undefined : attachments.remove}
@@ -402,14 +401,14 @@ export function NativeChatQuestionCard({
             </div>
             <div
               data-native-chat-dock-pinned
-              className="native-chat-question-card-footer relative flex shrink-0 items-center gap-2 px-3.5 pt-3 pb-3.5"
+              className="native-chat-question-card-footer relative flex shrink-0 items-center gap-1.5 px-1.5 pt-2 pb-1.5"
             >
               {index > 0 ? (
                 <button
                   type="button"
                   disabled={isSubmitting}
                   onClick={() => goTo(index - 1)}
-                  className="inline-flex h-8 shrink-0 items-center rounded-lg px-3 text-[length:calc(var(--chat-ui-size,var(--text-sm))*13/14)] font-semibold text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/45 disabled:opacity-50"
+                  className="inline-flex h-7 shrink-0 items-center rounded-lg px-2.5 text-[length:calc(var(--chat-ui-size,var(--text-sm))*13/14)] font-semibold text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/45 disabled:opacity-50"
                 >
                   {t('components.native-chat.question.back', 'Back')}
                 </button>

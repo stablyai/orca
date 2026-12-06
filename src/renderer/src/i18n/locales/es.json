@@ -21310,7 +21310,9 @@
         "nextQuestion": "Siguiente pregunta",
         "back": "Atrás",
         "skipAndSubmit": "Omitir y enviar",
-        "questionStepLabel": "{{value0}}, {{value1}} de {{value2}}"
+        "questionStepLabel": "{{value0}}, {{value1}} de {{value2}}",
+        "waiting": "Esperando tu respuesta",
+        "asked": "El agente preguntó"
       },
       "approval": {
         "needsNewerOrca": "Esta solicitud necesita una versión más reciente de Orca.",

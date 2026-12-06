@@ -22893,7 +22893,9 @@
         "nextQuestion": "Próxima pergunta",
         "back": "Voltar",
         "skipAndSubmit": "Pular e enviar",
-        "questionStepLabel": "{{value0}}, {{value1}} de {{value2}}"
+        "questionStepLabel": "{{value0}}, {{value1}} de {{value2}}",
+        "waiting": "Aguardando sua resposta",
+        "asked": "O agente perguntou"
       },
       "ask": {
         "awaiting": "Aguardando entrada do usuário:",

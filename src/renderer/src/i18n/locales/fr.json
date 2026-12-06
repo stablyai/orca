@@ -21712,7 +21712,9 @@
         "nextQuestion": "Question suivante",
         "back": "Retour",
         "skipAndSubmit": "Passer et envoyer",
-        "questionStepLabel": "{{value0}}, {{value1}} sur {{value2}}"
+        "questionStepLabel": "{{value0}}, {{value1}} sur {{value2}}",
+        "waiting": "En attente de votre réponse",
+        "asked": "L’agent a demandé"
       },
       "approval": {
         "needsNewerOrca": "Cette demande nécessite une version plus récente d'Orca.",

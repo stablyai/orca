@@ -1,6 +1,6 @@
-import { Check } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { NativeChatQuestionKeyHint, NativeChatQuestionMark } from './NativeChatQuestionMark'
 import { nativeChatQuestionOptionLabel } from '../../../../../shared/native-chat/input/questions/native-chat-question-option-label'
 
 // Stable, so it runs when the preview opens rather than on every render; the option list is height-capped.
@@ -10,6 +10,7 @@ function revealPreview(element: HTMLPreElement | null): void {
 
 export function NativeChatQuestionOption({
   badge,
+  multi,
   label,
   description,
   preview,
@@ -19,6 +20,8 @@ export function NativeChatQuestionOption({
   onEnter
 }: {
   badge: string
+  /** Multi-select draws a checkbox; single-select a radio. */
+  multi: boolean
   label: string
   description?: string
   /** Shown under the row while it is selected, as the agent wrote it. */
@@ -34,13 +37,13 @@ export function NativeChatQuestionOption({
   return (
     // The tile wraps the row and its preview, so the preview reads as part of the picked option.
     // One root whether or not the preview shows, so selecting never remounts the focused row.
-    // Focus is an outline outside the tile and picked is a ring inside it, so a focused row never reads as picked.
+    // Focus is an outline outside the row and picked is a tint with a filled mark, so a focused row never reads as picked.
     <div
       className={cn(
-        'rounded-[10px] outline-offset-2 outline-foreground/45 transition-colors has-[>button:focus-visible]:outline-2 has-[>button:focus-visible]:outline-solid',
+        'rounded-lg outline-offset-1 outline-foreground/45 transition-colors has-[>button:focus-visible]:outline-2 has-[>button:focus-visible]:outline-solid',
         selected
-          ? 'bg-accent text-accent-foreground ring-[1.5px] ring-inset ring-foreground/45'
-          : 'bg-foreground/5 text-foreground has-[>button:hover]:bg-foreground/8'
+          ? 'bg-accent text-accent-foreground'
+          : 'text-foreground has-[>button:hover]:bg-foreground/5'
       )}
     >
       <button
@@ -65,19 +68,15 @@ export function NativeChatQuestionOption({
           }
         }}
         aria-pressed={selected}
-        className="flex w-full items-start gap-2.5 rounded-[10px] px-3 py-2.5 text-left focus-visible:outline-none disabled:pointer-events-none"
+        // The key hint is hidden from the name, so the digit is announced as a shortcut instead.
+        aria-keyshortcuts={badge}
+        className="flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left focus-visible:outline-none disabled:pointer-events-none"
       >
-        <span
-          className={cn(
-            'flex size-5.5 shrink-0 items-center justify-center rounded-md text-xs font-semibold',
-            selected
-              ? 'bg-primary text-primary-foreground'
-              : 'bg-chat-composer-surface ring-1 ring-inset ring-question-option-border'
-          )}
-        >
-          {selected ? <Check className="size-3.5" strokeWidth={3} /> : badge}
+        {/* h-5 matches the label's line box, so the mark and key stay on its first line. */}
+        <span className="flex h-5 shrink-0 items-center">
+          <NativeChatQuestionMark multi={multi} checked={selected} />
         </span>
-        <span className="min-w-0">
+        <span className="min-w-0 flex-1">
           <span className="block break-words text-sm font-medium">
             {recommended ? <span className="sr-only">{label}</span> : null}
             <span aria-hidden={recommended || undefined}>{shown}</span>
@@ -97,12 +96,15 @@ export function NativeChatQuestionOption({
             </span>
           ) : null}
         </span>
+        <span className="flex h-5 shrink-0 items-center">
+          <NativeChatQuestionKeyHint keyLabel={badge} />
+        </span>
       </button>
-      {/* Indented to the label column (padding + badge + gap) and pulled up against the description. */}
+      {/* Indented to the label column (padding + mark + gap) and pulled up against the description. */}
       {preview && selected ? (
         <pre
           ref={revealPreview}
-          className="-mt-2 mr-3 mb-2.5 ml-[calc(var(--spacing)*11)] max-h-56 overflow-auto whitespace-pre rounded-md bg-chat-code-surface px-2.5 py-2 font-mono text-chat-code leading-snug text-chat-foreground scrollbar-sleek"
+          className="mt-0.5 mr-2 mb-2 ml-[calc(var(--spacing)*8.5)] max-h-56 overflow-auto whitespace-pre rounded-md bg-chat-code-surface px-2.5 py-2 font-mono text-chat-code leading-snug text-chat-foreground scrollbar-sleek"
         >
           {preview}
         </pre>

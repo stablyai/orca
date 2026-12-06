@@ -20860,7 +20860,9 @@
         "nextQuestion": "次の質問",
         "back": "戻る",
         "skipAndSubmit": "スキップして送信",
-        "questionStepLabel": "{{value0}}、{{value1}} / {{value2}}"
+        "questionStepLabel": "{{value0}}、{{value1}} / {{value2}}",
+        "waiting": "あなたの回答を待っています",
+        "asked": "エージェントからの質問"
       },
       "approval": {
         "needsNewerOrca": "このリクエストには新しいバージョンの Orca が必要です。",

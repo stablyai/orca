@@ -21734,7 +21734,9 @@
         "nextQuestion": "下一個問題",
         "back": "返回",
         "skipAndSubmit": "略過並提交",
-        "questionStepLabel": "{{value0}}，第 {{value1}} 個，共 {{value2}} 個"
+        "questionStepLabel": "{{value0}}，第 {{value1}} 個，共 {{value2}} 個",
+        "waiting": "等待你的回答",
+        "asked": "代理提問"
       },
       "ask": {
         "awaiting": "等待使用者輸入：",

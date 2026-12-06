@@ -1,8 +1,8 @@
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { useId, type RefObject } from 'react'
-import { Check, Pencil } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { NativeChatQuestionAttachButton } from './NativeChatQuestionAttachments'
+import { NativeChatQuestionMark } from './NativeChatQuestionMark'
 import type { NativeChatQuestionAttachments } from './use-native-chat-question-attachments'
 import { stripHiddenCharactersFromEdit } from '../../../../../shared/text/prompt-hidden-characters'
 import { reportNativeChatHiddenCharacters } from '../composer/controls/native-chat-hidden-characters'
@@ -11,7 +11,7 @@ import { NativeChatComposerNotices } from '../composer/controls/NativeChatCompos
 
 const LINE_BREAKS = /[\r\n\u2028\u2029]/g
 
-/** The typed answer, filled like the option tiles; one line at rest, two while focused. */
+/** The typed answer: the card's composer when there are no options, else the last choice row. */
 // The field grows a line on focus; keep it in view when a short pane makes the dock scroll.
 function revealGrownField(event: React.FocusEvent<HTMLTextAreaElement>): void {
   const field = event.currentTarget
@@ -20,6 +20,7 @@ function revealGrownField(event: React.FocusEvent<HTMLTextAreaElement>): void {
 
 export function NativeChatQuestionAnswerField({
   step,
+  asChoice,
   multiline,
   value,
   chosen,
@@ -35,9 +36,11 @@ export function NativeChatQuestionAnswerField({
 }: {
   /** The card's question index: each question's answer has its own hidden-character notice. */
   step: number
+  /** Set when the question has options: the field is a choice row with their mark. */
+  asChoice?: { multi: boolean }
   multiline: boolean
   value: string
-  /** The typed text is the chosen answer: the marker turns into the picked check. */
+  /** The typed text is the chosen answer: a choice row shows picked. */
   chosen: boolean
   disabled: boolean
   /** The card has no options, so opening it focuses this field. */
@@ -71,23 +74,23 @@ export function NativeChatQuestionAnswerField({
     <>
       <div
         className={cn(
-          'mx-3.5 mt-2 flex shrink-0 gap-2.5 rounded-[10px] bg-foreground/5 px-3 py-2 outline-offset-2 outline-foreground/45 has-[textarea:focus-visible]:outline-[1.5px] has-[textarea:focus-visible]:outline-solid',
-          multiline ? 'items-start' : 'items-center'
+          'flex shrink-0 gap-2.5',
+          asChoice
+            ? cn(
+                'mx-1.5 mt-0.5 rounded-lg px-2 py-1.5 outline-offset-1 outline-foreground/45 transition-colors has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-solid',
+                chosen ? 'bg-accent' : 'hover:bg-foreground/5'
+              )
+            : // The composer's own field: a rule under the question, then plain text.
+              'mx-1.5 mt-2.5 border-t border-chat-composer-border px-2 pt-2.5',
+          multiline || !asChoice ? 'items-start' : 'items-center'
         )}
       >
-        <span
-          aria-hidden
-          className={cn(
-            'flex size-5.5 shrink-0 items-center justify-center rounded-md',
-            chosen ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
-          )}
-        >
-          {chosen ? (
-            <Check className="size-3.5" strokeWidth={3} />
-          ) : (
-            <Pencil className="size-3.5" />
-          )}
-        </span>
+        {asChoice ? (
+          // h-5 matches one text line, so the mark stays on the first line as the field grows.
+          <span className="flex h-5 shrink-0 items-center">
+            <NativeChatQuestionMark multi={asChoice.multi} checked={chosen} />
+          </span>
+        ) : null}
         {/* Deliver free text verbatim as a tool result; composer slash commands and autocomplete do not apply. */}
         {multiline ? (
           <ImeTextarea
@@ -102,7 +105,7 @@ export function NativeChatQuestionAnswerField({
             onClick={onPointerChoose}
             onPaste={attach?.paste}
             placeholder={placeholder}
-            className="scrollbar-sleek max-h-[12lh] min-h-16 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent [field-sizing:content] text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-default disabled:opacity-50"
+            className="scrollbar-sleek max-h-[12lh] min-h-16 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent [field-sizing:content] text-sm text-chat-foreground-strong outline-none placeholder:text-chat-foreground-faint disabled:cursor-default disabled:opacity-50"
           />
         ) : (
           <ImeTextarea
@@ -130,8 +133,10 @@ export function NativeChatQuestionAnswerField({
             }}
             placeholder={placeholder}
             className={cn(
-              'scrollbar-sleek max-h-[6lh] min-h-[1lh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground focus:min-h-[2lh] disabled:cursor-default disabled:opacity-50',
-              chosen || !value ? 'text-foreground' : 'text-muted-foreground'
+              'scrollbar-sleek max-h-[6lh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-sm outline-none [field-sizing:content] placeholder:text-chat-foreground-faint disabled:cursor-default disabled:opacity-50',
+              // As the composer it keeps the composer's two-line floor; a choice row grows a line on focus.
+              asChoice ? 'min-h-[1lh] focus:min-h-[2lh]' : 'min-h-[2lh]',
+              chosen || !value ? 'text-chat-foreground-strong' : 'text-muted-foreground'
             )}
           />
         )}

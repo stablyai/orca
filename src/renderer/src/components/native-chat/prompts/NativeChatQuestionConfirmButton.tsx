@@ -7,7 +7,7 @@ export const CONFIRM_LABEL = {
   skip: () => translate('components.native-chat.question.skip', 'Skip')
 } as const
 
-/** Outlined Skip (or Skip and submit) until there is an answer, then a filled Submit/Next. */
+/** A quiet Skip (or Skip and submit) until there is an answer, then a filled Submit/Next. */
 export function NativeChatQuestionConfirmButton({
   label,
   answered,
@@ -28,11 +28,11 @@ export function NativeChatQuestionConfirmButton({
       disabled={disabled}
       onClick={onConfirm}
       className={cn(
-        // min-w fits 'Submit ↵', so the answer field keeps its width when Skip turns into Submit.
-        'inline-flex h-8 min-w-23 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border px-3.5 text-[length:calc(var(--chat-ui-size,var(--text-sm))*13/14)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/45 disabled:cursor-default disabled:opacity-50',
+        // min-w fits 'Submit ↵', so the footer holds still when Skip turns into Submit.
+        'inline-flex h-7 min-w-20 shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-3 text-[length:calc(var(--chat-ui-size,var(--text-sm))*13/14)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/45 disabled:cursor-default disabled:opacity-50',
         answered
-          ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90'
-          : 'border-question-option-border text-foreground hover:bg-foreground/5'
+          ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+          : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground'
       )}
     >
       {label}

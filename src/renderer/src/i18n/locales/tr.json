@@ -22036,7 +22036,9 @@
         "nextQuestion": "Sonraki soru",
         "back": "Geri",
         "skipAndSubmit": "Atla ve gönder",
-        "questionStepLabel": "{{value0}}, {{value1}} / {{value2}}"
+        "questionStepLabel": "{{value0}}, {{value1}} / {{value2}}",
+        "waiting": "Yanıtınız bekleniyor",
+        "asked": "Ajan sordu"
       },
       "ask": {
         "awaiting": "Kullanıcı girdisi bekleniyor:",

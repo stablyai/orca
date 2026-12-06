@@ -337,9 +337,11 @@ describe('NativeChatQuestionCard', () => {
       }
     })
     const recommended = getByRole(container, 'button', { name: /Spaces \(Recommended\)/ })
-    expect(recommended.querySelector('[aria-hidden="true"]')?.textContent).toBe('Spaces')
+    expect(recommended.querySelector('.font-medium > [aria-hidden="true"]')?.textContent).toBe(
+      'Spaces'
+    )
     expect(recommended.textContent).toContain('Recommended')
-    expect(optionRows()[1]!.textContent).toBe('2Tabs')
+    expect(optionRows()[1]!.textContent).toBe('Tabs2')
   })
 
   it('sends once per press before the caller answers, retries after a refusal, and holds while pending', () => {
