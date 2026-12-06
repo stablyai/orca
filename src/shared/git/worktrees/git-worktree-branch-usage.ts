@@ -9,6 +9,7 @@ import {
 import {
   type AdminRefReadResult,
   COMMIT_ID_PATTERN,
+  decodeStrictUtf8,
   isAbortedError,
   isBranchReservedInGitDirEntries,
   isSafeRelativeRefPath,
@@ -74,19 +75,26 @@ async function listGitAdminDirs(
   signal?: AbortSignal
 ): Promise<{ gitDir: string; isMain: boolean }[] | null> {
   try {
+    // Enumerate raw bytes so non-UTF-8 admin directory names fall back instead of producing U+FFFD paths.
     const entries = await waitForPromiseWithSignal(
-      readdir(path.join(commonDir, 'worktrees'), { withFileTypes: true }),
+      readdir(path.join(commonDir, 'worktrees'), { withFileTypes: true, encoding: 'buffer' }),
       signal
     )
-    if (entries.some((entry) => entry.isSymbolicLink())) {
-      return null
+    const dirs: { gitDir: string; isMain: boolean }[] = [{ gitDir: commonDir, isMain: true }]
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) {
+        return null
+      }
+      if (!entry.isDirectory()) {
+        continue
+      }
+      const name = decodeStrictUtf8(entry.name)
+      if (name === null) {
+        return null
+      }
+      dirs.push({ gitDir: path.join(commonDir, 'worktrees', name), isMain: false })
     }
-    return [
-      { gitDir: commonDir, isMain: true },
-      ...entries
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => ({ gitDir: path.join(commonDir, 'worktrees', entry.name), isMain: false }))
-    ]
+    return dirs
   } catch (error) {
     if (isMissingGitAdminEntry(error)) {
       return [{ gitDir: commonDir, isMain: true }]
@@ -174,23 +182,36 @@ export async function probeBranchUsageFromWorktreeAdmin(
   const otherHeadRefs: [gitDir: string, ref: string][] = []
 
   await runBoundedWhile(gitDirs, ADMIN_SCAN_CONCURRENCY, shouldStop, async ({ gitDir, isMain }) => {
-    const names = await tryReadOrFallback(
-      async (): Promise<string[] | 'skip' | null> => {
-        try {
-          return await waitForPromiseWithSignal(readdir(gitDir), signal)
-        } catch (error) {
-          if (!isMain && isMissingGitAdminEntry(error)) {
-            return 'skip'
-          }
-          throw error
-        }
-      },
+    // Read HEAD before listing reservation markers so a concurrent detach-after-marker-write cannot slip past both.
+    const headRead = await tryReadOrFallback(
+      () => readAdminRefFile(path.join(gitDir, 'HEAD'), signal),
       signal,
       null
     )
-    if (names === 'skip') {
+    if (!headRead || headRead.kind === 'unresolved') {
+      needsFallback = true
       return
     }
+    let symrefHead: string | null = null
+    if (headRead.kind === 'missing') {
+      if (isMain) {
+        needsFallback = true
+        return
+      }
+    } else if (!COMMIT_ID_PATTERN.test(headRead.value)) {
+      const ref = parseSymrefTarget(headRead.value)
+      if (!ref || watchedTargetRefs.has(foldRef(ref))) {
+        needsFallback = true
+        return
+      }
+      symrefHead = ref
+    }
+
+    const names = await tryReadOrFallback(
+      () => waitForPromiseWithSignal(readdir(gitDir), signal),
+      signal,
+      null
+    )
     if (!names || (isMain && names.some((name) => name.toLowerCase() === 'reftable'))) {
       needsFallback = true
       return
@@ -204,36 +225,9 @@ export async function probeBranchUsageFromWorktreeAdmin(
       needsFallback = true
       return
     }
-    if (!names.some((name) => name.toLowerCase() === 'head')) {
-      if (isMain) {
-        needsFallback = true
-      }
-      return
+    if (symrefHead) {
+      otherHeadRefs.push([gitDir, symrefHead])
     }
-    const headRead = await tryReadOrFallback(
-      () => readAdminRefFile(path.join(gitDir, 'HEAD'), signal),
-      signal,
-      null
-    )
-    if (!headRead || headRead.kind === 'unresolved') {
-      needsFallback = true
-      return
-    }
-    if (headRead.kind === 'missing') {
-      if (isMain) {
-        needsFallback = true
-      }
-      return
-    }
-    if (COMMIT_ID_PATTERN.test(headRead.value)) {
-      return
-    }
-    const ref = parseSymrefTarget(headRead.value)
-    if (!ref || watchedTargetRefs.has(foldRef(ref))) {
-      needsFallback = true
-      return
-    }
-    otherHeadRefs.push([gitDir, ref])
   })
 
   signal?.throwIfAborted()

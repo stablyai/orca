@@ -95,10 +95,14 @@ describe('probeBranchUsageFromWorktreeAdmin against real Git', () => {
     })
     await unlink(join(adminDir, 'rebase-merge', 'head-name'))
 
+    await git(['branch', 'unrelated'])
     await writeFile(
       join(adminDir, 'rebase-merge', 'update-refs'),
       `refs/heads/reserved\n${head}\n${head}\n`
     )
+    await expect(probeBranchUsageFromWorktreeAdmin(repoPath, 'unrelated')).resolves.toEqual({
+      status: 'free'
+    })
     await expect(probeBranchUsageFromWorktreeAdmin(repoPath, 'reserved')).resolves.toMatchObject({
       status: 'fallback'
     })
@@ -167,6 +171,48 @@ describe('probeBranchUsageFromWorktreeAdmin against real Git', () => {
       await expect(
         probeBranchUsageFromWorktreeAdmin(repoPath, 'sym-branch')
       ).resolves.toMatchObject({
+        status: 'fallback'
+      })
+    }
+  )
+
+  it('falls back when a worktree HEAD contains invalid UTF-8 bytes', async () => {
+    await git(['branch', 'target'])
+    const wtDir = join(scratchDir, 'wt-bad-utf8')
+    await git(['worktree', 'add', '-q', '--detach', wtDir])
+    await expect(probeBranchUsageFromWorktreeAdmin(repoPath, 'target')).resolves.toEqual({
+      status: 'free'
+    })
+
+    await writeFile(
+      join(repoPath, '.git', 'worktrees', 'wt-bad-utf8', 'HEAD'),
+      Buffer.concat([Buffer.from('ref: refs/heads/bad'), Buffer.from([0xff, 0x0a])])
+    )
+    await expect(probeBranchUsageFromWorktreeAdmin(repoPath, 'target')).resolves.toMatchObject({
+      status: 'fallback'
+    })
+  })
+
+  it.runIf(process.platform === 'linux')(
+    'falls back when a linked worktree admin directory has a non-UTF-8 name',
+    async () => {
+      await git(['branch', 'target'])
+      const wtDir = join(scratchDir, 'wt-raw-name')
+      await git(['worktree', 'add', '-q', '--detach', wtDir])
+      await expect(probeBranchUsageFromWorktreeAdmin(repoPath, 'target')).resolves.toEqual({
+        status: 'free'
+      })
+
+      const rawAdminDir = Buffer.concat([
+        Buffer.from(join(repoPath, '.git', 'worktrees', 'bad-')),
+        Buffer.from([0xff])
+      ])
+      await mkdir(rawAdminDir)
+      await writeFile(
+        Buffer.concat([rawAdminDir, Buffer.from('/HEAD')]),
+        'ref: refs/heads/target\n'
+      )
+      await expect(probeBranchUsageFromWorktreeAdmin(repoPath, 'target')).resolves.toMatchObject({
         status: 'fallback'
       })
     }

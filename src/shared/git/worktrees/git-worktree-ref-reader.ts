@@ -1,12 +1,12 @@
 import { constants } from 'node:fs'
 import { lstat, open, readlink, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
-import { StringDecoder } from 'node:string_decoder'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
 import { isMissingGitAdminEntry, readGitAdminFile } from '../metadata/git-common-directory'
 
 const MAX_REF_FILE_BYTES = 4096
 const NO_FOLLOW_FLAG = constants.O_NOFOLLOW
+const STRICT_UTF8_DECODER = new TextDecoder('utf-8', { fatal: true })
 
 export const COMMIT_ID_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i
 export const UNRESOLVED_HEAD_REF = 'ref: refs/heads/.invalid'
@@ -15,6 +15,14 @@ export type AdminRefReadResult =
   | { kind: 'missing' }
   | { kind: 'value'; value: string }
   | { kind: 'unresolved' }
+
+export function decodeStrictUtf8(bytes: Uint8Array): string | null {
+  try {
+    return STRICT_UTF8_DECODER.decode(bytes)
+  } catch {
+    return null
+  }
+}
 
 export function parseSymrefTarget(value: string): string | null {
   if (!value.startsWith('ref: ') || value === UNRESOLVED_HEAD_REF) {
@@ -39,20 +47,8 @@ export async function tryReadOrFallback<T>(
   }
 }
 
-function isGitSpace(code: number): boolean {
-  return code === 32 || code === 9 || code === 10 || code === 13
-}
-
 export function trimGitSpace(text: string): string {
-  let start = 0
-  let end = text.length
-  while (start < end && isGitSpace(text.charCodeAt(start))) {
-    start += 1
-  }
-  while (end > start && isGitSpace(text.charCodeAt(end - 1))) {
-    end -= 1
-  }
-  return text.slice(start, end)
+  return text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '')
 }
 
 function normalizeGitHeadText(text: string): string {
@@ -135,8 +131,7 @@ async function readBoundedRefContent(
     if (!info.isFile() || info.size > MAX_REF_FILE_BYTES) {
       return { kind: 'unresolved' }
     }
-    const decoder = new StringDecoder('utf8')
-    let text = ''
+    const chunks: Buffer[] = []
     let total = 0
     for (;;) {
       const remaining = MAX_REF_FILE_BYTES + 1 - total
@@ -147,18 +142,22 @@ async function readBoundedRefContent(
         signal
       )
       if (bytesRead === 0) {
-        return { kind: 'value', value: normalizeGitHeadText(text + decoder.end()) }
+        break
       }
       total += bytesRead
       if (total > MAX_REF_FILE_BYTES) {
         return { kind: 'unresolved' }
       }
-      text += decoder.write(chunk.subarray(0, bytesRead))
+      chunks.push(chunk.subarray(0, bytesRead))
       // A short read of a regular file is EOF; avoids an extra pread per ref file.
       if (bytesRead < chunkSize) {
-        return { kind: 'value', value: normalizeGitHeadText(text + decoder.end()) }
+        break
       }
     }
+    const text = decodeStrictUtf8(chunks.length === 1 ? chunks[0] : Buffer.concat(chunks))
+    return text === null
+      ? { kind: 'unresolved' }
+      : { kind: 'value', value: normalizeGitHeadText(text) }
   } finally {
     await handle.close()
   }
@@ -168,9 +167,9 @@ async function readAdminRefLink(
   filePath: string,
   signal?: AbortSignal
 ): Promise<AdminRefReadResult> {
-  let target: string
+  let rawTarget: Buffer
   try {
-    target = await waitForPromiseWithSignal(readlink(filePath), signal)
+    rawTarget = await waitForPromiseWithSignal(readlink(filePath, { encoding: 'buffer' }), signal)
   } catch (error) {
     if (isMissingGitAdminEntry(error)) {
       return { kind: 'missing' }
@@ -178,6 +177,10 @@ async function readAdminRefLink(
     if (isAbortedError(error, signal)) {
       throw error
     }
+    return { kind: 'unresolved' }
+  }
+  const target = decodeStrictUtf8(rawTarget)
+  if (target === null) {
     return { kind: 'unresolved' }
   }
   const normalized = process.platform === 'win32' ? target.replaceAll('\\', '/') : target
@@ -196,7 +199,7 @@ export async function readAdminRefFile(
     try {
       const entry = await waitForPromiseWithSignal(lstat(filePath), signal)
       if (entry.isSymbolicLink()) {
-        return readAdminRefLink(filePath, signal)
+        return await readAdminRefLink(filePath, signal)
       }
       if (entry.isDirectory()) {
         return { kind: 'missing' }

@@ -1,6 +1,7 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
 import { refreshBranchCleanupTargetRefs } from './git-branch-cleanup-fetch'
 import { branchLandsInTarget, readOptionalGitStdout } from './git-branch-target-proof'
+import { isProofAnswerExit } from './git-branch-unlanded-memo'
 
 export type GitBranchCleanupExecOptions = {
   stdin?: string
@@ -81,11 +82,27 @@ async function branchHasNoUnmergedChangesWithSeenTargets(
     if (!targetOid || seenTargetOids.has(targetOid)) {
       continue
     }
-    seenTargetOids.add(targetOid)
+    let conclusive = true
     const prove = (git: GitBranchCleanupExec): Promise<boolean> =>
-      branchLandsInTarget(git, branchOid, targetOid, capabilities)
+      branchLandsInTarget(
+        async (argv, options) => {
+          try {
+            return await git(argv, options)
+          } catch (error) {
+            conclusive &&= isProofAnswerExit(argv, error)
+            throw error
+          }
+        },
+        branchOid,
+        targetOid,
+        capabilities
+      )
     if (await (memo ? memo(branchOid, targetOid, prove) : prove(runGit))) {
       return true
+    }
+    // Only deduplicate conclusive negative proofs so transient failures can succeed after refresh.
+    if (conclusive) {
+      seenTargetOids.add(targetOid)
     }
   }
   return false

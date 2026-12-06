@@ -43,7 +43,7 @@ function exitedWithCode1(error: unknown): boolean {
 }
 
 /** Exit 1 is the answer for these two; every other failure, timeout or abort leaves the proof inconclusive. */
-function isAnswerExit(argv: string[], error: unknown): boolean {
+export function isProofAnswerExit(argv: string[], error: unknown): boolean {
   if (!exitedWithCode1(error)) {
     return false
   }
@@ -72,7 +72,7 @@ export function createUnlandedProofMemo(args: {
       try {
         return await runGit(argv, options)
       } catch (error) {
-        conclusive &&= isAnswerExit(argv, error)
+        conclusive &&= isProofAnswerExit(argv, error)
         throw error
       }
     })
