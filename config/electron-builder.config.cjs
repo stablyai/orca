@@ -906,6 +906,11 @@ module.exports = {
         from: 'native/computer-use-macos/.build/release/Orca Computer Use.app',
         to: 'Orca Computer Use.app'
       },
+      // The app profile variant of the notification helper. It does not run from here.
+      {
+        from: 'native/notification-status-macos/.build/release/profile-template/orca-notification-status',
+        to: 'profile-template/orca-notification-status'
+      },
       {
         from: 'native/menu-bar-macos/.build/release/Orca Menu Bar.app',
         to: 'Orca Menu Bar.app'
