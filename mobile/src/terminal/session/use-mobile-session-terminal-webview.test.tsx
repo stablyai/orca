@@ -1,4 +1,4 @@
-import { createElement, useRef } from 'react'
+import { createElement, useEffect, useRef } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -14,12 +14,12 @@ vi.mock('../../worktree/execution-hosts/use-workspace-client', () => ({
 }))
 
 function createMockRpcClient() {
-  const subscribers: Array<{
+  const subscribers: {
     method: string
     params: unknown
     onData: (result: unknown) => void
     unsubscribed: boolean
-  }> = []
+  }[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcClient surface for terminal subscription lifecycle test
   const client = {
     getState: () => 'connected',
@@ -176,10 +176,12 @@ function Harness(props: {
     } as never
   )
 
-  onSnapshot({
-    lockReason: lease.lockReason,
-    ready: lease.ready,
-    subscribedHandles: [...refs.terminalUnsubsRef.current.keys()]
+  useEffect(() => {
+    onSnapshot({
+      lockReason: lease.lockReason,
+      ready: lease.ready,
+      subscribedHandles: [...refs.terminalUnsubsRef.current.keys()]
+    })
   })
   return null
 }
