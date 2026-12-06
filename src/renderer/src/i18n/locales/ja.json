@@ -1382,6 +1382,9 @@
     "browserUse": {
       "teamDisabled": "Browser Use はチームによってオフにされています。"
     },
+    "keepAwake": {
+      "teamDisabled": "「コンピュータをスリープさせない」はチームによってオフにされています。"
+    },
     "artifacts": {
       "teamDisabled": "アーティファクトの共有はチームによってオフにされています。"
     },
@@ -1609,6 +1612,12 @@
         "title": "チャンネル",
         "switch": "切り替え",
         "unvetted": "未検証のバージョンは正常に動作しない場合があります。ダウングレードも可能です。"
+      }
+    },
+    "integrations": {
+      "gitea": {
+        "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> は設定済みです。Orca がトークンを送信する先をお使いの Gitea ホストに限定するには、下に Gitea サーバーの URL を入力してください（または <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定してください）。",
+        "configureServerUrlMessage": "公開リポジトリは Git のリモートから検出されます。非公開リポジトリの場合は、<tokenEnv>{{tokenEnv}}</tokenEnv> を設定し、下に Gitea サーバーの URL を入力してください（または <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定してください）。"
       }
     }
   },
@@ -2118,6 +2127,9 @@
             "creation": {
               "f3785eddc2": "新規ブラウザタブ"
             }
+          },
+          "availability": {
+            "desktopOnly": "デスクトップアプリでのみ利用できます。"
           }
         }
       },
@@ -3595,8 +3607,26 @@
           "participant": "参加者",
           "teamMember": "チームメンバー"
         },
+        "statusMergedInto": "{{base}} にマージ済み",
+        "statusChecksFailing_other": "{{count}} 件のチェックが失敗",
+        "statusNeedsLocalRepo": "ローカルリポジトリが必要",
+        "readyForReview": "レビュー可能にする",
+        "mergeOptions": "マージオプション",
+        "moreActions": "その他の操作",
+        "markedReady": "PR をレビュー可能にしました",
+        "markReadyFailed": "レビュー可能にできませんでした",
+        "filesTab": "ファイル",
+        "hideWhitespace": "空白を非表示",
+        "diffUnified": "インライン",
+        "diffSplit": "サイドバイサイド",
+        "filesViewedShort": "{{viewed}}/{{count}} 件を閲覧済み",
+        "diffOptions": "差分オプション",
+        "wrapLines": "行を折り返す",
         "eb722a5a8c": "すべて展開",
-        "dd94111c18": "すべて折りたたむ"
+        "dd94111c18": "すべて折りたたむ",
+        "openFileOnGitHub": "GitHub でファイルを開く",
+        "review": "レビュー",
+        "reviewOnGitHub": "GitHub でレビュー"
       },
       "QuickOpen": {
         "1dbd3f59ff": "移動",
@@ -5344,6 +5374,10 @@
             "active": "アクティブ",
             "inactive": "非アクティブ",
             "ariaLabel": "{{title}}、{{status}}",
+            "tooltipOn": "コンピュータをスリープさせない: オン",
+            "tooltipAutoActive": "コンピュータをスリープさせない: アクティブ",
+            "tooltipAutoIdle": "コンピュータをスリープさせない: アイドル",
+            "tooltipOff": "コンピュータをスリープさせない: オフ",
             "onDescription": "このコンピュータを常にスリープさせない",
             "autoDescription": "Agent の作業中はスリープさせない",
             "offDescription": "通常のシステムスリープを許可する"
@@ -7427,6 +7461,8 @@
               "lockedReason": "このワークスペースは Git によってロックされています。Git の報告: {{value0}}。リポジトリで git worktree unlock <worktree-path> を実行してから、削除を再試行してください。",
               "unstoppedPty": "Orca は、このワークスペース内のすべてのターミナルが終了したことを確認できなかったため、ファイルを削除する前に停止しました。いずれにせよ、強制削除を使用して削除してください。",
               "unstoppedPtyLive": "このワークスペースにはまだ実行中のターミナルがあるため、ファイルを削除する前に Orca が停止しました。強制削除はそれらを強制終了し、保持されているコミットされていない作業をすべて破棄します。",
+              "runningAgentSession": "Orca は、このワークスペース内のすべての Agent セッションが終了したことを確認できませんでした。このまま削除するには「強制削除」を使用してください。",
+              "runningAgentSessionLive": "このワークスペースには、Orca が閉じられなかった実行中の Agent セッションがまだあります。「強制削除」を実行すると、それらのセッションが保持している作業はすべて破棄されます。",
               "submodules": "このワークスペースにはサブモジュールが含まれているため、Git で削除するには「強制削除」が必要です。強制削除では、サブモジュール内のプッシュされていないコミット、ローカルブランチ、スタッシュもすべて完全に削除されます。"
             },
             "failure": {
@@ -8469,7 +8505,8 @@
           "c5a273a809": "{{value0}} から",
           "80bffd32bf": "Cookie のインポート",
           "bd7d68f138": "ファイルから…",
-          "removeProfile": "プロファイルを削除"
+          "removeProfile": "プロファイルを削除",
+          "removeFailed": "プロファイル「{{value0}}」を削除できませんでした。"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Cookie のインポートが適切でない場合、コンピュータ操作はローカルアプリを制御し、該当する場合は既存のログインブラウザセッションを使用することがあります。Orca Computer Use スキルをインストールします。 macOS ではプライバシー許可も必要です。",
@@ -8720,6 +8757,16 @@
             "description": "同じ設定の Codex チャットは、チャットごとにバックグラウンドプロセスを起動する代わりに、1 つのバックグラウンドプロセスを共有します。",
             "copy": "メモリ使用量が減り、新規チャットの起動も速くなります。共有プロセスがクラッシュすると、そのプロセスのすべてのチャットが再接続されます。変更後に開始した、このコンピュータ上のチャットに適用されます。リモートホストと WSL ホストでは、チャットごとに 1 つのプロセスが維持されます。",
             "toggleLabel": "共有 Codex サーバーを切り替える"
+          },
+          "activityCenter": {
+            "title": "アクティビティセンター",
+            "description": "対応が必要な Agent とボットをまとめて確認できる、アプリレールの統合受信トレイです。",
+            "copy": "ユーザーの対応を待つ Agent、まだ読んでいない作業結果、ボットからのリクエストを確認できるアクティビティの受信トレイをアプリレールに追加します。アプリレールが必要です。",
+            "toggleLabel": "アクティビティセンターを切り替え",
+            "confirmAppRailTitle": "アクティビティセンターに必要なアプリレールをオンにしますか？",
+            "confirmAppRailDescription": "アクティビティセンターはアプリレールに表示されます。オンにすると、実験的機能のアプリレールもオンになります。",
+            "confirmAppRailCancel": "キャンセル",
+            "confirmAppRailConfirm": "両方をオンにする"
           },
           "appRail": {
             "title": "アプリレール",
@@ -10889,6 +10936,16 @@
               "description": "同じ設定の Codex チャットは、チャットごとにバックグラウンドプロセスを起動する代わりに、1 つのバックグラウンドプロセスを共有します。",
               "codex": "codex",
               "memory": "メモリ"
+            },
+            "activityCenter": {
+              "title": "アクティビティセンター",
+              "description": "対応が必要な Agent とボットをまとめて確認できる、アプリレールの統合受信トレイです。",
+              "activity": "アクティビティ",
+              "activityCenter": "アクティビティセンター",
+              "inbox": "受信トレイ",
+              "notifications": "通知",
+              "agents": "Agent",
+              "bots": "ボット"
             },
             "worktreeCardStyle": {
               "title": "カードのスタイル",
@@ -13331,6 +13388,9 @@
         "TerminalRenderingSection": {
           "fffab5890b": "SIXEL、iTerm2 (IIP)、および Kitty グラフィックスプロトコルを使用して、ターミナルに画像を直接表示します。",
           "08db7947d8": "インライン画像"
+        },
+        "CopilotAccountsSection": {
+          "statusLoadFailed": "Copilot CLI のサインイン情報を読み取れませんでした"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor ダッシュボード",
@@ -19505,7 +19565,8 @@
           "openAccountSettings": "アカウント設定を開く",
           "deleteManyDescription_other": "{{count}} 件のアーティファクトは、公開リンクで利用できなくなります。",
           "deleteNamedFailed": "「{{name}}」を削除できませんでした。",
-          "deleteBatchStopped_other": "「{{name}}」を削除できませんでした。残りの {{count}} 件は削除されていません。"
+          "deleteBatchStopped_other": "「{{name}}」を削除できませんでした。残りの {{count}} 件は削除されていません。",
+          "deleted_other": "{{count}} 件のアーティファクトを削除しました"
         },
         "ArtifactPublishButton": {
           "a4a49da6af": "成果物として共有",
@@ -20489,6 +20550,7 @@
         "shortenMessage": "短くするか分割してから、もう一度送信してください。",
         "optionRejected": "Agent はこの設定を受け入れませんでした。",
         "goalsUnsupported": "この Agent は目標に対応していません。",
+        "goalsDisabled": "この Agent の設定で目標が無効になっているため、目標は変更されませんでした。",
         "agentRefused": "Agent がこれを拒否しました。",
         "ownerUnproven": "このチャットの以前の Agent がまだ実行中の可能性があります。",
         "reopenChat": "もう一度確認するには、チャットを開き直してください。",
@@ -21492,7 +21554,8 @@
         "unavailable": "このページのプレビューはありません。"
       },
       "workers": {
-        "stopUnconfirmed": "Orca はワーカーの停止を確認できませんでした。"
+        "stopUnconfirmed": "Orca はワーカーの停止を確認できませんでした。",
+        "stopHelperUnconfirmed": "Orca は {{agent}} のヘルパーの停止を確認できませんでした。"
       },
       "connectorAsker": {
         "anApp": "アプリ",
@@ -25474,6 +25537,16 @@
       "save": "保存",
       "unsupportedHost": "この設定を変更するには、{{host}} の Orca を更新してください。"
     },
+    "lastSignedInTooltip": "最終サインイン: {{value0}}",
+    "search": {
+      "placeholder": "アカウントを検索…",
+      "ariaLabel": "アカウントを検索",
+      "noMatches": "「{{value0}}」に一致するアカウントはありません",
+      "resultsStatus": "{{value1}} 件中 {{value0}} 件のアカウント",
+      "matchCount": "{{value1}} 件中 {{value0}} 件",
+      "clear": "検索をクリア",
+      "clearButton": "クリア"
+    },
     "order": {
       "handle": "{{account}} の順序を変更",
       "moveDown": "下へ移動",
@@ -25755,6 +25828,7 @@
       "keepChildren": "子を保持",
       "forceReason": {
         "runningAgentSession": "Agent セッションが実行中のため削除できませんでした。",
+        "runningAgentSessionUnconfirmed": "すべての Agent セッションが終了したことを確認できませんでした。",
         "unstoppedPty": "ターミナルプロセスが実行中のため削除できませんでした。",
         "submodules": "サブモジュールが含まれています。強制削除すると未プッシュのコミット、ローカルブランチ、スタッシュが完全に削除されます。",
         "orphanDirectory": "Git 登録のないフォルダがディスク上に残っています。",
@@ -27295,7 +27369,10 @@
         "linearTeam": "{{count}} 件の Linear チーム",
         "people": "{{count}} 人",
         "linearProject_one": "Linear プロジェクト",
-        "linearProject_other": "{{count}} 件の Linear プロジェクト"
+        "linearProject_other": "{{count}} 件の Linear プロジェクト",
+        "githubAccount_other": "{{count}} 個の GitHub アカウント",
+        "slackWorkspace_other": "{{count}} 件の Slack ワークスペース",
+        "linearWorkspace_other": "{{count}} 件の Linear ワークスペース"
       },
       "newDraft": "次の場合に実行されるオートメーションを設定してください: ",
       "addDraft": "オートメーション「{{name}}」が次の場合にも実行されるよう変更してください: ",
@@ -28946,7 +29023,15 @@
         "heldImagesLimit": "回答は1件のコメントとして送信され、画像は{{max}}枚までです。保留中の回答を先に送信するか、いくつか削除してください。",
         "heldSkillsLimit": "回答は1件のコメントとして送信され、スキルは{{max}}個までです。保留中の回答を先に送信するか、いくつか削除してください。",
         "heldTextLimit": "回答は1件のコメントとして送信され、{{max}}文字までです。回答を短くして、もう一度お試しください。",
-        "suggested": "おすすめ"
+        "suggested": "おすすめ",
+        "other": "その他…",
+        "yourAnswer": "あなたの回答…",
+        "otherLabel": "その他の回答",
+        "otherToBox": "Shift+Enter を押すと、ファイルを添付できるコメント欄で回答できます",
+        "sendOther": "回答を送信",
+        "answered": "回答済み",
+        "answeredCount": "{{total}} 件中 {{count}} 件に回答済み",
+        "change": "変更"
       },
       "readMoreClosedFailed": "クローズ済みの項目をさらに読み込めませんでした",
       "wait": {

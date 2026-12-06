@@ -1276,6 +1276,9 @@
     "browserUse": {
       "teamDisabled": "Tu equipo desactivó Browser Use."
     },
+    "keepAwake": {
+      "teamDisabled": "Tu equipo desactivó «Mantener la computadora activa»."
+    },
     "artifacts": {
       "teamDisabled": "Tu equipo desactivó el uso compartido de artefactos."
     },
@@ -1657,6 +1660,12 @@
         "title": "Canal",
         "switch": "Cambiar",
         "unvetted": "Las versiones sin verificar pueden fallar; puedes volver a una versión anterior."
+      }
+    },
+    "integrations": {
+      "gitea": {
+        "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> está configurado. Introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) para que Orca solo envíe tu token a tu host de Gitea.",
+        "configureServerUrlMessage": "Los repositorios públicos se detectan a partir de su repositorio remoto de Git. Para los repositorios privados, configura <tokenEnv>{{tokenEnv}}</tokenEnv> e introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
       }
     }
   },
@@ -2168,6 +2177,9 @@
             "creation": {
               "f3785eddc2": "Nueva pestaña del navegador"
             }
+          },
+          "availability": {
+            "desktopOnly": "Solo en la app de escritorio."
           }
         }
       },
@@ -3666,8 +3678,28 @@
           "participant": "Participante",
           "teamMember": "Miembro del equipo"
         },
+        "statusMergedInto": "Mergeado en {{base}}",
+        "statusChecksFailing_one": "{{count}} check fallido",
+        "statusChecksFailing_other": "{{count}} checks fallidos",
+        "statusNeedsLocalRepo": "Requiere un repositorio local",
+        "statusChecksFailing_many": "{{count}} checks fallidos",
+        "readyForReview": "Pasar a revisión",
+        "mergeOptions": "Opciones de merge",
+        "moreActions": "Más acciones",
+        "markedReady": "Pull request marcado como listo",
+        "markReadyFailed": "No se pudo marcar como listo",
+        "filesTab": "Archivos",
+        "hideWhitespace": "Ocultar espacios en blanco",
+        "diffUnified": "En línea",
+        "diffSplit": "Lado a lado",
+        "filesViewedShort": "{{viewed}}/{{count}} vistos",
+        "diffOptions": "Opciones de diff",
+        "wrapLines": "Ajustar líneas",
         "eb722a5a8c": "Expandir todo",
-        "dd94111c18": "Contraer todo"
+        "dd94111c18": "Contraer todo",
+        "openFileOnGitHub": "Abrir archivo en GitHub",
+        "review": "Revisar",
+        "reviewOnGitHub": "Revisar en GitHub"
       },
       "QuickOpen": {
         "1dbd3f59ff": "Mover",
@@ -5457,6 +5489,10 @@
             "active": "Activo",
             "inactive": "Inactivo",
             "ariaLabel": "{{title}}, {{status}}",
+            "tooltipOn": "Mantener la computadora activa: Activado",
+            "tooltipAutoActive": "Mantener la computadora activa: Activo",
+            "tooltipAutoIdle": "Mantener la computadora activa: Inactivo",
+            "tooltipOff": "Mantener la computadora activa: Desactivado",
             "onDescription": "Mantener esta computadora activa en todo momento",
             "autoDescription": "Mantener la computadora activa mientras un agente está trabajando",
             "offDescription": "Permitir que el sistema entre en suspensión normalmente"
@@ -7715,6 +7751,8 @@
               "lockedReason": "Este espacio de trabajo está bloqueado por Git. Git reportó: {{value0}}. Ejecute git worktree unlock <worktree-path> desde su repositorio, luego intente la eliminación de nuevo.",
               "unstoppedPty": "Orca no pudo confirmar que todos los terminales de este espacio de trabajo hayan salido, por lo que se detuvo antes de eliminar cualquier archivo. Utilice Forzar eliminación para eliminarlo de todos modos.",
               "unstoppedPtyLive": "Este espacio de trabajo todavía tiene terminales en ejecución, por lo que Orca se detuvo antes de eliminar cualquier archivo. Forzar eliminación los matará y descartará cualquier trabajo no comprometido que tengan.",
+              "runningAgentSession": "Orca no pudo confirmar que todas las sesiones de agente de este espacio de trabajo se hayan cerrado. Usa Forzar eliminación para eliminarlo de todos modos.",
+              "runningAgentSessionLive": "Este espacio de trabajo todavía tiene sesiones de agente en ejecución que Orca no pudo cerrar. Forzar eliminación descartará cualquier trabajo que mantengan.",
               "submodules": "Este espacio de trabajo contiene submódulos, por lo que Git solo lo elimina con Forzar eliminación. Esta opción también elimina de forma permanente todo lo que nunca se haya subido en esos submódulos: commits, ramas locales y stashes."
             },
             "failure": {
@@ -8778,7 +8816,8 @@
           "c5a273a809": "Desde {{value0}}",
           "80bffd32bf": "Importar cookies",
           "bd7d68f138": "Desde archivo…",
-          "removeProfile": "Eliminar perfil"
+          "removeProfile": "Eliminar perfil",
+          "removeFailed": "No se pudo eliminar el perfil \"{{value0}}\"."
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Si importar cookies no encaja, Computer Use puede controlar apps locales y usar sesiones de navegador existentes donde aplique. Instala el skill Orca Computer Use; macOS también requiere permisos de privacidad.",
@@ -9029,6 +9068,16 @@
             "description": "Los chats de Codex con la misma configuración comparten un proceso en segundo plano en lugar de iniciar uno por chat.",
             "copy": "Usa menos memoria e inicia los chats nuevos más rápido. Si un proceso compartido falla, todos sus chats se vuelven a conectar. Se aplica a los chats de este equipo iniciados después de cambiarlo; los hosts remotos y WSL mantienen un proceso por chat.",
             "toggleLabel": "Alternar servidores de Codex compartidos"
+          },
+          "activityCenter": {
+            "title": "Centro de actividad",
+            "description": "Bandeja de entrada unificada en la barra de apps para los agentes y bots que requieren tu atención.",
+            "copy": "Agrega a la barra de apps una bandeja de entrada «Actividad» para los agentes que te esperan, los resultados sin leer y las solicitudes de bots. Requiere la barra de apps.",
+            "toggleLabel": "Alternar Centro de actividad",
+            "confirmAppRailTitle": "¿Activar la barra de apps para el Centro de actividad?",
+            "confirmAppRailDescription": "El Centro de actividad está en la barra de apps. Al activarlo, también se activará la función experimental «Barra de apps».",
+            "confirmAppRailCancel": "Cancelar",
+            "confirmAppRailConfirm": "Activar ambos"
           },
           "appRail": {
             "title": "Barra de apps",
@@ -11161,6 +11210,16 @@
               "description": "Los chats de Codex con la misma configuración comparten un proceso en segundo plano en lugar de iniciar uno por chat.",
               "codex": "codex",
               "memory": "memoria"
+            },
+            "activityCenter": {
+              "title": "Centro de actividad",
+              "description": "Bandeja de entrada unificada en la barra de apps para los agentes y bots que requieren tu atención.",
+              "activity": "actividad",
+              "activityCenter": "centro de actividad",
+              "inbox": "bandeja de entrada",
+              "notifications": "notificaciones",
+              "agents": "agentes",
+              "bots": "bots"
             },
             "worktreeCardStyle": {
               "title": "Estilo de tarjeta",
@@ -13371,6 +13430,9 @@
           "saveFailed": "No se pudieron guardar los valores predeterminados de visibilidad.",
           "updateServer": "Actualiza este servidor para configurar los valores predeterminados de las fuentes.",
           "updateServerDefaults": "Actualiza este servidor para configurar los valores predeterminados de visibilidad."
+        },
+        "CopilotAccountsSection": {
+          "statusLoadFailed": "No se pudo leer la información de inicio de sesión de Copilot CLI"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Panel de Cursor",
@@ -19998,6 +20060,9 @@
           "deleteNamedFailed": "No se pudo eliminar «{{name}}».",
           "deleteBatchStopped_one": "No se pudo eliminar «{{name}}». {{count}} más no se eliminó.",
           "deleteBatchStopped_other": "No se pudo eliminar «{{name}}». {{count}} más no se eliminaron.",
+          "deleted_one": "{{count}} artefacto eliminado",
+          "deleted_other": "{{count}} artefactos eliminados",
+          "deleted_many": "{{count}} artefactos eliminados",
           "deleteBatchStopped_many": "No se pudo eliminar «{{name}}». {{count}} más no se eliminaron."
         },
         "ArtifactPublishButton": {
@@ -20891,6 +20956,7 @@
         "shortenMessage": "Acórtalo o divídelo y vuelve a enviarlo.",
         "optionRejected": "El agente no aceptó este ajuste.",
         "goalsUnsupported": "Este agente no admite objetivos.",
+        "goalsDisabled": "Los objetivos están desactivados en la configuración de este agente, así que el objetivo no se cambió.",
         "agentRefused": "El agente lo rechazó.",
         "ownerUnproven": "Es posible que el agente anterior de este chat siga en ejecución.",
         "reopenChat": "Vuelva a abrir el chat para comprobarlo de nuevo.",
@@ -21980,7 +22046,8 @@
         "unavailable": "No hay vista previa de esta página."
       },
       "workers": {
-        "stopUnconfirmed": "Orca no pudo confirmar que el trabajador se detuviera."
+        "stopUnconfirmed": "Orca no pudo confirmar que el trabajador se detuviera.",
+        "stopHelperUnconfirmed": "Orca no pudo confirmar que se detuviera un ayudante iniciado por {{agent}}."
       },
       "connectorAsker": {
         "anApp": "Una app",
@@ -25531,6 +25598,16 @@
       "save": "Guardar",
       "unsupportedHost": "Actualiza Orca en {{host}} para cambiar este ajuste allí."
     },
+    "lastSignedInTooltip": "Último inicio de sesión: {{value0}}",
+    "search": {
+      "placeholder": "Buscar cuentas…",
+      "ariaLabel": "Buscar cuentas",
+      "noMatches": "Ninguna cuenta coincide con «{{value0}}»",
+      "resultsStatus": "{{value0}} de {{value1}} cuentas",
+      "matchCount": "{{value0}} de {{value1}}",
+      "clear": "Borrar búsqueda",
+      "clearButton": "Borrar"
+    },
     "order": {
       "handle": "Reordenar {{account}}",
       "moveDown": "Bajar",
@@ -26632,6 +26709,7 @@
       "keepChildren": "Conservar secundarios",
       "forceReason": {
         "runningAgentSession": "No se pudo eliminar porque aún hay una sesión de agente en ejecución.",
+        "runningAgentSessionUnconfirmed": "No se pudo confirmar que todas las sesiones de agente se hayan cerrado.",
         "unstoppedPty": "No se pudo eliminar porque aún hay un proceso de terminal en ejecución.",
         "submodules": "Contiene submódulos. La eliminación forzada borra permanentemente sus commits sin enviar, ramas locales y stashes.",
         "orphanDirectory": "La carpeta del espacio de trabajo permanece en disco sin registro de Git.",
@@ -28144,7 +28222,16 @@
         "people": "{{count}} personas",
         "linearProject_one": "un proyecto de Linear",
         "linearProject_other": "{{count}} proyectos de Linear",
-        "linearProject_many": "{{count}} proyectos de Linear"
+        "linearProject_many": "{{count}} proyectos de Linear",
+        "githubAccount_one": "una cuenta de GitHub",
+        "githubAccount_many": "{{count}} cuentas de GitHub",
+        "githubAccount_other": "{{count}} cuentas de GitHub",
+        "slackWorkspace_one": "un espacio de trabajo de Slack",
+        "slackWorkspace_many": "{{count}} espacios de trabajo de Slack",
+        "slackWorkspace_other": "{{count}} espacios de trabajo de Slack",
+        "linearWorkspace_one": "un espacio de trabajo de Linear",
+        "linearWorkspace_many": "{{count}} espacios de trabajo de Linear",
+        "linearWorkspace_other": "{{count}} espacios de trabajo de Linear"
       },
       "newDraft": "Configura una automatización que se ejecute cuando ",
       "addDraft": "Cambia la automatización «{{name}}» para que también se ejecute cuando ",
@@ -29777,7 +29864,15 @@
         "heldImagesLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} imágenes. Envía primero las respuestas guardadas hasta ahora o quita algunas.",
         "heldSkillsLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} habilidades. Envía primero las respuestas guardadas hasta ahora o quita algunas.",
         "heldTextLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} caracteres. Acorta una respuesta e inténtalo de nuevo.",
-        "suggested": "Sugerida"
+        "suggested": "Sugerida",
+        "other": "Otra opción…",
+        "yourAnswer": "Tu respuesta…",
+        "otherLabel": "Otra respuesta",
+        "otherToBox": "Pulsa Shift+Enter para llevar tu respuesta al cuadro de comentarios, donde puedes adjuntar archivos",
+        "sendOther": "Enviar respuesta",
+        "answered": "Respondida",
+        "answeredCount": "Respondidas: {{count}} de {{total}}",
+        "change": "Cambiar"
       },
       "readMoreClosedFailed": "No se pudieron leer más elementos cerrados",
       "wait": {
