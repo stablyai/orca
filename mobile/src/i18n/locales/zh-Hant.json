@@ -585,7 +585,8 @@
       "pausedState": "已暫停",
       "queuedState": "已排隊",
       "resume": "繼續",
-      "resumeSending": "繼續傳送排隊的訊息"
+      "resumeSending": "繼續傳送排隊的訊息",
+      "sendAll": "全部傳送"
     },
     "offlineQueue": {
       "failed": "無法傳送 — 點按「傳送」重試",
@@ -805,7 +806,15 @@
       "workedFor": "工作時間 {{value0}}",
       "working": "處理中…",
       "workingFor": "已執行 {{value0}}",
-      "compacting": "正在壓縮上下文…"
+      "compacting": "正在壓縮上下文…",
+      "rateLimitedRetryingInAttempts": "已達速率限制 · {{duration}}後重試 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "已達速率限制 · {{duration}}後重試",
+      "rateLimitedRetryingAttempts": "已達速率限制 · 正在重試 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "已達速率限制 · 正在重試",
+      "serverBusyRetryingInAttempts": "伺服器忙碌 · {{duration}}後重試 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "伺服器忙碌 · {{duration}}後重試",
+      "serverBusyRetryingAttempts": "伺服器忙碌 · 正在重試 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "伺服器忙碌 · 正在重試"
     },
     "usageLimit": {
       "reached": "{{agent}} 已達用量上限。",
@@ -2409,7 +2418,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "返回檔案",
-      "chooseWorkspaceFile": "請選擇此工作區內的檔案。",
       "discard": "放棄",
       "discardMessage": "未儲存的編輯內容將會遺失。",
       "discardMessageSaving": "正在進行的儲存可能無法完成。未儲存的編輯將會遺失。",
@@ -8496,5 +8504,19 @@
     "hostUnavailable": "無法連線到那台電腦",
     "cloneAccessFailed": "找不到此儲存庫，或它是私人的。請在 {{host}} 上登入 {{service}} 後重試。",
     "cloneFailedLine": "無法複製 {{name}}。"
+  },
+  "queueBatch": {
+    "changed": "佇列已變更。請查看最新訊息後再試一次。",
+    "command": "佇列中的斜線指令必須單獨傳送。",
+    "editing": "請先完成佇列中訊息的編輯，再傳送訊息。",
+    "held": "佇列中有一則暫停傳送的訊息，必須單獨傳送。",
+    "incomplete": "必須載入整個佇列，才能傳送所有訊息。",
+    "limits": "佇列中的訊息超出單則訊息的限制。",
+    "prompt": "請先回覆待處理的請求，再傳送佇列中的訊息。",
+    "separate": "佇列中有一則訊息必須分開傳送。",
+    "settings": "佇列中的訊息使用不同的設定。",
+    "stopping": "請等代理程式停止後，再傳送佇列中的訊息。",
+    "unavailable": "請等對話準備就緒後，再傳送佇列中的訊息。",
+    "working": "請等代理程式完成後，再傳送佇列中的訊息。"
   }
 }
