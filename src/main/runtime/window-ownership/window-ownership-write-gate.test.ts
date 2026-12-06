@@ -48,7 +48,8 @@ import {
   WS
 } from '../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
 import { applyLayoutCommand } from '../../../shared/workspace-layout/workspace-layout-commands'
-import { fenceWindowSessionEntriesPatch, fenceWindowSessionPatch } from './window-view-save-fence'
+import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
+import { fenceWindowSessionPatch } from './window-view-save-fence'
 import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import { WindowOwnershipService } from './window-ownership'
 import { createNoopWindowOwnershipPorts } from './window-ownership-validation'

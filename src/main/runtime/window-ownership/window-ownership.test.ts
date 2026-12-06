@@ -21,8 +21,8 @@ import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspa
 import { WorkspaceLayoutStream } from '../terminal/surface/workspace-layout-stream'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
+import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
 import {
-  fenceWindowSessionEntriesPatch,
   fenceWindowSessionPatch,
   fenceWindowSessionStateSave,
   fenceWindowViewRecord

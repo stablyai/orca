@@ -26,7 +26,6 @@ import {
 
 export { type WorkspaceOwnerLookup } from './window-view-record-fence'
 export { fenceWindowViewRecord } from './window-view-split-fence'
-export { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
 
 export const WORKSPACE_KEYED_FIELD_SET: ReadonlySet<string> = new Set([
   'activeFileIdByWorktree',

@@ -90,11 +90,12 @@ export function registerSessionCloseTerminalSurfaceHandler(runtime: OrcaRuntimeS
         })
         return
       }
-      if (runtime.windowOwnership && typeof runtime.resolveWorkspaceIdentity === 'function') {
+      if (
+        runtime.windowOwnership?.groups &&
+        typeof runtime.resolveWorkspaceIdentity === 'function'
+      ) {
         const ws = runtime.resolveWorkspaceIdentity(args.worktreeId)
-        const tabOwner = runtime.windowOwnership.groups
-          ? runtime.windowOwnership.groups.ownerOfTab(ws, target.tabId)
-          : runtime.windowOwnership.ownerOf(ws)
+        const tabOwner = runtime.windowOwnership.groups.ownerOfTab(ws, target.tabId)
         if (tabOwner !== sender.windowKey) {
           recordSessionWriteTrace({
             op: 'close-terminal-surface',

@@ -10,8 +10,8 @@ import type {
 import { CloseIntentProvenanceTracker } from './window-view-close-intent-provenance'
 import type { WorkspaceOwnerLookup } from './window-view-record-fence'
 import { fenceWindowViewRecord, type WorkspaceShareLookup } from './window-view-split-fence'
+import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
 import {
-  fenceWindowSessionEntriesPatch,
   fenceWindowSessionPatch,
   fenceWindowSessionStateSave,
   type FencedWindowViewUpdate

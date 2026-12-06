@@ -6,10 +6,8 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import type { PersistedBrowserPage } from '../../../shared/workspace-session/workspace-session-state-types'
 import { projectWindowSessionForRead } from './window-view-session-read-projection'
-import {
-  fenceWindowSessionEntriesPatch,
-  fenceWindowSessionStateSave
-} from './window-view-save-fence'
+import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
+import { fenceWindowSessionStateSave } from './window-view-save-fence'
 
 describe('projectWindowSessionForRead', () => {
   it('projects session:get reads to only the requesting window’s owned workspaces and tabs', () => {
