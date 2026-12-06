@@ -16391,8 +16391,8 @@
             "5acbcedc1a": "Create {{value0}}",
             "aaf1451654": "Create draft {{value0}}",
             "26511c22b4": "Creating...",
-            "d7ae61269b": "Committed on Branch",
-            "48a003c1b1": "Staged Changes",
+            "d7ae61269b": "Committed",
+            "48a003c1b1": "Staged",
             "d4ef4bafc5": "Changes",
             "9339382454": "Unstage all",
             "24d2598eff": "Stage all",
@@ -18774,7 +18774,7 @@
           "21783df79f": "Collapse file tree",
           "481e63ca52": "Files",
           "resizeFileTree": "Resize file tree",
-          "39b6b9e4e4": "Committed on Branch"
+          "39b6b9e4e4": "Committed"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "Clear Notes",
@@ -23593,10 +23593,13 @@
       },
       "textAttachmentPreview": {
         "copiedContents": "Copied contents",
-        "textAttachment": "Text attachment",
-        "byteSize": "{{size}} bytes",
         "copyContents": "Copy contents",
         "saveFile": "Save file",
+        "tooLargeToCopy": "Too large to copy",
+        "moreActions": "More actions",
+        "openInOrcaBrowser": "Open in Orca browser",
+        "openInSystemBrowser": "Open in system browser",
+        "openInEditor": "Open in editor",
         "copyTooLarge": "This file is too large to copy. Save it instead.",
         "exportError": "Unable to export attachment. Try again.",
         "unreadableReply": "Unreadable attachment reply. Try again.",
