@@ -69,7 +69,32 @@ export type PluginAgentStatusRow = {
 
 export type PluginWorkspaceContext = z.output<typeof pluginWorkspaceContextSchema>
 
-type Context = { worktreeId: string; identityKey?: string; branch: string; displayName: string }
+type Context = {
+  worktreeId: string
+  identityKey?: string
+  branch: string
+  displayName: string
+  activeTerminal?: { tabId: string; leafId?: string }
+}
+
+/**
+ * The listed terminal the active tab shows: its focused pane, else its only pane. A split tab
+ * whose focused pane is unknown names none rather than guess.
+ */
+export function activeTerminalOf(
+  terminals: readonly PluginWorkspaceTerminal[],
+  active: Context['activeTerminal']
+): PluginWorkspaceTerminal | undefined {
+  if (!active) {
+    return undefined
+  }
+  const inTab = terminals.filter((terminal) => terminal.paneKey?.startsWith(`${active.tabId}:`))
+  return active.leafId
+    ? inTab.find((terminal) => terminal.paneKey === `${active.tabId}:${active.leafId}`)
+    : inTab.length === 1
+      ? inTab[0]
+      : undefined
+}
 
 /** The session id a plugin may see: what `agent.resume` accepts, else none. */
 export function pluginAgentSessionId(
@@ -132,14 +157,16 @@ export function projectPluginWorkspaceContext(
     id: context.worktreeId,
     identityKey: context.identityKey
   })
+  const listed = terminals
+    .filter(({ id }) => id.length > 0 && id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH)
+    .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
+  const activeTerminalId = activeTerminalOf(listed, context.activeTerminal)?.id
   return {
     ...(workspaceId ? { workspaceId } : {}),
     branch: shortPluginBranchName(context.branch).slice(0, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
     displayName: context.displayName.slice(0, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
-    terminals: terminals
-      .filter(({ id }) => id.length > 0 && id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH)
-      .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
-      .map(({ id, title }) => (title ? { id, title } : { id }))
+    terminals: listed.map(({ id, title }) => (title ? { id, title } : { id })),
+    ...(activeTerminalId ? { activeTerminalId } : {})
   }
 }
 
