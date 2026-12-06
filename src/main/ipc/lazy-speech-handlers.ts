@@ -68,10 +68,10 @@ export function registerLazySpeechHandlers(
       await resumeSystemMedia()
     }
     ipc.handle('speech:pauseMedia', (event) => {
-      clearActiveHoldCleanup()
       if (event.sender.isDestroyed()) {
         return false
       }
+      clearActiveHoldCleanup()
       const lifetime = abortWhenRendererGone(event.sender)
       const onRendererGone = (): void => {
         void releaseHold()
