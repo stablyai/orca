@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import type { PluginStatusBarOverrides } from '../../../../../shared/plugins/contributions/plugin-status-bar-state'
+import type { PluginStatusBarItemMeter } from '../../../../../shared/plugins/contributions/plugin-status-bar-item-contribution'
 import type { PluginDeclarativeTone } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
 import {
   fromPlugin,
@@ -21,6 +22,7 @@ export type ActivePluginStatusBarItem = {
   icon?: string
   tone: PluginDeclarativeTone
   tooltip: string
+  meters?: PluginStatusBarItemMeter[]
   command: ActivePluginCommand | null
 }
 
@@ -53,7 +55,7 @@ export function collectPluginStatusBarItems(
   return plugins.filter(isLivePlugin).flatMap((plugin) =>
     (plugin.statusBarItems ?? []).flatMap((declared) => {
       const item = { ...declared, ...overrides[plugin.pluginKey]?.[declared.id] }
-      if (item.visible === false || (!item.text && !item.icon)) {
+      if (item.visible === false || (!item.text && !item.icon && !item.meters?.length)) {
         return []
       }
       const command = plugin.commands.find((candidate) => candidate.id === declared.command)
@@ -67,6 +69,7 @@ export function collectPluginStatusBarItems(
           ...(item.icon ? { icon: item.icon } : {}),
           tone: item.tone ?? 'neutral',
           tooltip: item.tooltip || pluginName,
+          ...(item.meters?.length ? { meters: item.meters } : {}),
           command: command ? fromPlugin(plugin, command, names) : null
         }
       ]
