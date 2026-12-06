@@ -11,6 +11,7 @@ import {
 import {
   buildDaemonScopeTasksMaxRelaxCommand,
   readCappedDurableDaemonScopeUnit,
+  recheckHealthAfterTasksMaxRelax,
   relaxAdoptedDaemonScopeTasksMax,
   type AsyncScopeCommandRunner
 } from './daemon-scope-tasks-max'
@@ -251,4 +252,22 @@ describe('Linux durable daemon scope TasksMax invariants', () => {
       expect(runRelax).toHaveBeenCalledTimes(1)
     }
   )
+
+  it('preserves pty-spawn-unhealthy unless post-relaxation health recheck returns healthy', async () => {
+    const recheck = vi.fn<() => Promise<'healthy' | 'unhealthy' | 'pty-spawn-unhealthy'>>()
+    recheck.mockResolvedValueOnce('unhealthy')
+    await expect(
+      recheckHealthAfterTasksMaxRelax('pty-spawn-unhealthy', async () => true, recheck)
+    ).resolves.toBe('pty-spawn-unhealthy')
+
+    recheck.mockResolvedValueOnce('healthy')
+    await expect(
+      recheckHealthAfterTasksMaxRelax('pty-spawn-unhealthy', async () => true, recheck)
+    ).resolves.toBe('healthy')
+
+    await expect(
+      recheckHealthAfterTasksMaxRelax('pty-spawn-unhealthy', async () => false, recheck)
+    ).resolves.toBe('pty-spawn-unhealthy')
+    expect(recheck).toHaveBeenCalledTimes(2)
+  })
 })

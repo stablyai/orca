@@ -1,7 +1,10 @@
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { migrateLegacyDaemonScope } from '../process-scopes/daemon-cgroup-scope'
-import { relaxAdoptedDaemonScopeTasksMax } from '../process-scopes/daemon-scope-tasks-max'
+import {
+  recheckHealthAfterTasksMaxRelax,
+  relaxAdoptedDaemonScopeTasksMax
+} from '../process-scopes/daemon-scope-tasks-max'
 import { isDaemonStaleForCurrentBundle } from './daemon-bundle-staleness'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { checkDaemonHealth, getMacDaemonSystemResolverHealth } from '../health/daemon-health'
@@ -77,15 +80,16 @@ export async function prepareDaemonReplacement(
       ? readDaemonPidRecord(getDaemonPidPath(runtimeDir))
       : null
   // A daemon whose scope already hit DefaultTasksMax fails the PTY spawn health check; lift its cap and recheck.
-  if (
-    health === 'pty-spawn-unhealthy' &&
-    pidRecord &&
-    (await relaxAdoptedDaemonScopeTasksMax(pidRecord.pid, { deadlineMs: recoveryDeadlineMs }))
-  ) {
-    console.warn(
-      `[daemon] Lifted DefaultTasksMax on saturated daemon PID ${pidRecord.pid}'s durable scope; rechecking health`
+  if (pidRecord) {
+    health = await recheckHealthAfterTasksMaxRelax(
+      health,
+      () => relaxAdoptedDaemonScopeTasksMax(pidRecord.pid, { deadlineMs: recoveryDeadlineMs }),
+      probeHealth,
+      () =>
+        console.warn(
+          `[daemon] Lifted DefaultTasksMax on saturated daemon PID ${pidRecord.pid}'s durable scope; rechecking health`
+        )
     )
-    health = await probeHealth()
   }
   if (health === 'healthy') {
     if (pidRecord && migrateLegacyDaemonScope(pidRecord.pid, launchNonce)) {

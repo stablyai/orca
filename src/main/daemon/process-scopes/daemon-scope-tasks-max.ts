@@ -213,3 +213,18 @@ export async function relaxAdoptedDaemonScopeTasksMax(
     return false
   }
 }
+
+/** Keeps `pty-spawn-unhealthy` (and degraded PTY routing) unless the post-relax recheck succeeds. */
+export async function recheckHealthAfterTasksMaxRelax<Health extends string>(
+  initialHealth: Health,
+  relax: () => Promise<boolean>,
+  recheck: () => Promise<Health>,
+  onRelaxed?: () => void
+): Promise<Health> {
+  if (initialHealth !== 'pty-spawn-unhealthy' || !(await relax())) {
+    return initialHealth
+  }
+  onRelaxed?.()
+  const rechecked = await recheck()
+  return rechecked === 'healthy' ? rechecked : initialHealth
+}

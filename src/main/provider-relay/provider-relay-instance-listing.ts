@@ -9,7 +9,6 @@ import { keepListedProviderRelays } from './provider-relay-listing-cleanup'
 import {
   bumpProviderRelayListingEpoch,
   currentProviderRelayListingEpoch,
-  partitionRelaysSinceEpoch,
   providerRelayListingInvalidatedSince,
   touchBoundedEntry
 } from './provider-relay-listing-epochs'
@@ -69,8 +68,6 @@ export function invalidateProviderRelayInstanceListing(instance?: string, relayI
       instanceListings.delete(key)
     } else if (isExpiredListing(entry, now)) {
       instanceListings.delete(key)
-    } else {
-      entry.answer?.delete(relayId)
     }
   }
 }
@@ -248,8 +245,7 @@ export function startProviderRelayInstanceListing(
       entry.reportsOutputEnded = result.closesFinishedRelays === true
       noteReportsOutputEnded(instance, entry.reportsOutputEnded)
       replaceIdleStoppedRelays(instance, result.relays)
-      const { answer } = partitionRelaysSinceEpoch(result.relays, startedEpoch)
-      entry.answer = answer
+      entry.answer = new Map(result.relays.map((info) => [info.relayId, info]))
       return entry.answer
     })
     .finally(() => {
@@ -272,7 +268,7 @@ export function adoptProviderRelayFullListing(
   const startedAtEpoch = epochBefore ?? currentProviderRelayListingEpoch()
   const invalidated =
     epochBefore !== undefined && providerRelayListingInvalidatedSince(epochBefore, instance)
-  const { answer } = partitionRelaysSinceEpoch(result.relays, epochBefore)
+  const answer = new Map(result.relays.map((info) => [info.relayId, info]))
   const entry: InstanceListing = {
     settledAt: Date.now(),
     answered: true,

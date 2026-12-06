@@ -670,6 +670,51 @@ describe('shared Codex relay reconnect and ownership invariants', () => {
     expect(refreshedA?.info?.relayId).toBe(relayA)
     expect(relayListCalls()).toBe(2)
 
+    // A relay handed back while a full listing is in flight must stay in the returned full map
+    // (for launch grant discovery), while targeted ownership lookups still bypass the stale entry.
+    const fullInstance = 'full-listing-invalidation-57881'
+    let fullRelayA = ''
+    const fullHarness = await createSharedRelayHarness(
+      'orca-relay-full-listing-handback-',
+      undefined,
+      {
+        instance: fullInstance,
+        onRelayList: (count) => {
+          if (count === 1 && fullRelayA) {
+            invalidateProviderRelayLookup(fullInstance, fullRelayA)
+          }
+        }
+      }
+    )
+    const spawnedFull = await fullHarness.host.spawn(
+      {
+        command: '/usr/bin/codex',
+        args: ['app-server'],
+        cwd: fullHarness.dir,
+        env: {},
+        ownerExecutable: '/usr/local/bin/orca-provider-exec'
+      },
+      'chat-full-grant-57881',
+      undefined,
+      CODEX_RELAY_AGENT
+    )
+    if (!('relayId' in spawnedFull)) {
+      throw new Error('expected relayId')
+    }
+    fullRelayA = spawnedFull.relayId
+    const fullMap = await listProviderRelayInstance(fullHarness.client, fullInstance, true, true)
+    expect(fullMap?.has(fullRelayA)).toBe(true)
+    expect(fullHarness.relayListCalls()).toBe(1)
+
+    // Targeted ownership lookup for the invalidated relay still bypasses the stale full listing.
+    const freshLookup = await lookupProviderRelayInstance(
+      fullHarness.client,
+      fullInstance,
+      fullRelayA
+    )
+    expect(freshLookup?.info?.relayId).toBe(fullRelayA)
+    expect(fullHarness.relayListCalls()).toBe(2)
+
     // Evicting >2,048 distinct relay epochs preserves a monotonic watermark so in-flight lookups stay protected.
     const startedAt = currentProviderRelayListingEpoch()
     bumpProviderRelayListingEpoch(legacyInstance, 'r-evicted-target')

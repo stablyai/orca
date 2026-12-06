@@ -1,5 +1,3 @@
-import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
-
 /** Scoped invalidation epochs so one relay's hand-back/exit never churns unrelated relays or instances. */
 const MAX_TRACKED_INSTANCES = 64
 const MAX_TRACKED_RELAY_EPOCHS = 2_048
@@ -36,31 +34,15 @@ export function currentProviderRelayListingEpoch(): number {
   return epochCounter
 }
 
-function relayEpochOf(relayId: string): number {
-  return relayListingEpochs.get(relayId) ?? evictedRelayEpoch
-}
-
 export function providerRelayListingInvalidatedSince(
   startedAtEpoch: number,
   instance: string,
   relayId?: string
 ): boolean {
   const instanceEpoch = instanceListingEpochs.get(instance) ?? evictedInstanceEpoch
-  const relayEpoch = relayId !== undefined ? relayEpochOf(relayId) : 0
+  const relayEpoch =
+    relayId !== undefined ? (relayListingEpochs.get(relayId) ?? evictedRelayEpoch) : 0
   return Math.max(globalListingEpoch, instanceEpoch, relayEpoch) > startedAtEpoch
-}
-
-export function partitionRelaysSinceEpoch(
-  relays: readonly ProviderRelayInfo[],
-  startedAtEpoch: number | undefined
-): { answer: Map<string, ProviderRelayInfo> } {
-  const answer = new Map<string, ProviderRelayInfo>()
-  for (const info of relays) {
-    if (startedAtEpoch === undefined || relayEpochOf(info.relayId) <= startedAtEpoch) {
-      answer.set(info.relayId, info)
-    }
-  }
-  return { answer }
 }
 
 export function bumpProviderRelayListingEpoch(instance?: string, relayId?: string): void {
