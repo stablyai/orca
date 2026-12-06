@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { lstat, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   installPluginFromLocalPath,
@@ -326,7 +326,7 @@ describe('removeInstalledPlugin', () => {
       }
       consents[pluginKey] = development.consentFingerprint
       expect(service.findApprovedPlugin(pluginKey)?.isDev).toBe(true)
-      expect(watchedDevRoots).toContain(source)
+      expect(watchedDevRoots).toContain(resolve(source))
 
       applyTeamPolicy(false, [])
       expect(service.findApprovedPlugin(pluginKey)).toBeNull()
