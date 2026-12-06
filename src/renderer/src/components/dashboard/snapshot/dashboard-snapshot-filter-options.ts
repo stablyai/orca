@@ -1,13 +1,23 @@
-import type { AppState } from '@/store/types'
-import type { DashboardFilterOptions } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+import type { Translate } from '@/i18n/use-translate'
+import {
+  DASHBOARD_MAX_FILTER_OPTIONS,
+  type DashboardFilterOptions
+} from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { DEFAULT_WORKSPACE_STATUSES } from '../../../../../shared/workspace/status/workspace-status-defaults'
+import type { DashboardSnapshotInput } from './build-dashboard-snapshot'
 import { boundedLabel } from './dashboard-card-labels'
-import type { ActiveDashboardWorkspace } from './dashboard-snapshot-workspaces'
+import { dashboardBotMetadata } from './dashboard-snapshot-bot'
+import type {
+  ActiveDashboardWorkspace,
+  buildDashboardHostLabelLookup
+} from './dashboard-snapshot-workspaces'
 import { translateWorkspaceBoardStatusLabel } from '@/components/sidebar/workspace-status/presentation/workspace-board-status-label'
 
 export function buildDashboardSnapshotFilterOptions(
-  state: Partial<Pick<AppState, 'workspaceStatuses'>>,
-  activeWorkspaces: ActiveDashboardWorkspace[]
+  state: Pick<DashboardSnapshotInput, 'workspaceStatuses' | 'botCatalog'>,
+  activeWorkspaces: ActiveDashboardWorkspace[],
+  botHostLabels: ReturnType<typeof buildDashboardHostLabelLookup> | null,
+  t?: Translate
 ): DashboardFilterOptions {
   const projects = [
     ...new Map(activeWorkspaces.map((workspace) => [workspace.projectId, workspace])).values()
@@ -24,5 +34,10 @@ export function buildDashboardSnapshotFilterOptions(
     label: translateWorkspaceBoardStatusLabel(status),
     color: status.color
   }))
-  return { projects, workspaceStatuses }
+  const bots = botHostLabels
+    ? state.botCatalog
+        ?.slice(0, DASHBOARD_MAX_FILTER_OPTIONS)
+        .map((bot) => dashboardBotMetadata(bot, botHostLabels, t))
+    : undefined
+  return { projects, workspaceStatuses, ...(bots ? { bots } : {}) }
 }

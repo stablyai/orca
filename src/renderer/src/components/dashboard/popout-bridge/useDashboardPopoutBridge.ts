@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
+import { readBots, subscribeToBotCatalog, useBotsEnabled } from '@/lib/bot-catalog'
+import { selectFolderAncestorsByIdentity } from '@/store/slices/worktrees/metadata/folder-ancestors-by-identity'
 import {
   liveTabTitleStoreFor,
   readLiveRuntimePaneTitlesRecord
@@ -20,6 +22,10 @@ import {
   type DashboardSnapshotState
 } from '../snapshot/build-dashboard-snapshot'
 import { createDashboardSnapshotReuse } from '../snapshot/dashboard-snapshot-reuse'
+import {
+  watchDashboardBotLineage,
+  type DashboardBotLineage
+} from '../snapshot/dashboard-bot-lineage'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
 // Throttle cross-worktree snapshot rebuilds to 4Hz during agent-status bursts.
@@ -41,7 +47,16 @@ export function repoIconsUnchanged(
 }
 
 type DashboardSnapshotWatchState = Omit<DashboardSnapshotState, 'runtimeStatusByEnvironmentId'> &
-  Pick<AppState, 'agentStatusEpoch'>
+  Pick<AppState, 'agentStatusEpoch'> &
+  Partial<
+    Pick<
+      AppState,
+      | 'worktreeLineageById'
+      | 'crossStoreLineageByStoreKey'
+      | 'ownLineageInstallationId'
+      | 'workspaceLineageByChildKey'
+    >
+  >
 
 export function dashboardSnapshotInputsChanged(
   state: DashboardSnapshotWatchState,
@@ -74,6 +89,10 @@ export function dashboardSnapshotInputsChanged(
     // Folder workspace ownership uses folderWorkspaces/projectGroups rather than git-worktree rows.
     state.folderWorkspaces !== previousState.folderWorkspaces ||
     state.projectGroups !== previousState.projectGroups ||
+    state.worktreeLineageById !== previousState.worktreeLineageById ||
+    state.crossStoreLineageByStoreKey !== previousState.crossStoreLineageByStoreKey ||
+    state.ownLineageInstallationId !== previousState.ownLineageInstallationId ||
+    state.workspaceLineageByChildKey !== previousState.workspaceLineageByChildKey ||
     state.sshTargetLabels !== previousState.sshTargetLabels ||
     state.restoredRuntimeHostIdByWorkspaceSessionKey !==
       previousState.restoredRuntimeHostIdByWorkspaceSessionKey ||
@@ -108,6 +127,7 @@ export function watchSnapshotInputs(onChanged: () => void): () => void {
 
 /** Mount once in main to publish snapshots only while pop-out is open and handle relayed pane-reveal requests. */
 export function useDashboardPopoutBridge(enabled: boolean): void {
+  const botsEnabled = useBotsEnabled()
   useEffect(() => {
     if (!enabled) {
       return
@@ -138,16 +158,24 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
     const reuse = createDashboardSnapshotReuse()
     let lastPublishAt = 0
     let lastPublishedRepoIcons: Record<string, RepoIcon | null> | null = null
+    let botLineage: DashboardBotLineage | undefined
 
     // Force icons for new/requesting windows; throttle-time omissions retain their map. Cache worktree rows per bridge lifecycle.
     const publishNow = (withIcons: boolean): void => {
       lastPublishAt = Date.now()
       const state = useAppStore.getState()
+      const statuses = readRuntimeStatuses()
+      const botCatalog = botsEnabled ? readBots() : undefined
       const snapshot = buildDashboardSnapshot(
         {
           ...state,
+          botCatalog,
+          botLineage,
+          botFolderAncestors: botCatalog?.length
+            ? selectFolderAncestorsByIdentity(state, statuses)
+            : undefined,
           runtimePaneTitlesByTabId: readLiveRuntimePaneTitlesRecord(state.runtimePaneTitlesByTabId),
-          runtimeStatusByEnvironmentId: readRuntimeStatuses(),
+          runtimeStatusByEnvironmentId: statuses,
           chatNames: getStructuredChatTabNames()
         },
         lastPublishAt,
@@ -192,9 +220,20 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
       if (next === open || disposed) {
         return
       }
-      open = next
-      if (open) {
+      if (next) {
         if (!unsubscribeStore) {
+          let stopLineage: (() => void) | undefined
+          const refreshBots = (): void => {
+            stopLineage?.()
+            stopLineage = watchDashboardBotLineage(readBots(), (lineage) => {
+              botLineage = lineage
+              publishThrottled()
+            })
+          }
+          const stopBots = botsEnabled ? subscribeToBotCatalog(refreshBots) : undefined
+          if (botsEnabled) {
+            refreshBots()
+          }
           const stopInputs = watchSnapshotInputs(publishThrottled)
           const stopStatuses = useAppStore.getState().subscribeAgentStatusChanges((changes) => {
             if (
@@ -208,12 +247,16 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
             }
           })
           unsubscribeStore = () => {
+            stopBots?.()
+            stopLineage?.()
             stopInputs()
             stopStatuses()
           }
         }
+        open = true
         publishNow(true)
       } else {
+        open = false
         unsubscribeStore?.()
         unsubscribeStore = null
         if (trailingTimer) {
@@ -246,5 +289,5 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
         clearTimeout(trailingTimer)
       }
     }
-  }, [enabled])
+  }, [enabled, botsEnabled])
 }

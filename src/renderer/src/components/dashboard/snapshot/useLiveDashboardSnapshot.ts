@@ -1,5 +1,10 @@
 import { useMemo, useRef } from 'react'
-import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import {
+  useAppStoreWithHostStatuses,
+  useRuntimeStatusByEnvironmentId
+} from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { selectFolderAncestorsByIdentity } from '@/store/slices/worktrees/metadata/folder-ancestors-by-identity'
+import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store/index'
 import { recomputeOn } from '@/lib/recompute-on'
 import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
@@ -8,6 +13,7 @@ import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structur
 import type { DashboardSnapshot } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { buildDashboardSnapshot } from './build-dashboard-snapshot'
 import { createDashboardSnapshotReuse } from './dashboard-snapshot-reuse'
+import { useDashboardBotLineage } from './dashboard-bot-lineage'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -16,6 +22,11 @@ import {
 
 /** Build in-window snapshots from the store; pop-out windows instead receive the bridge’s serialized version of the same builder. */
 export function useLiveDashboardSnapshot(): DashboardSnapshot {
+  const botCatalog = useBots(useBotsEnabled())
+  const botLineage = useDashboardBotLineage(botCatalog)
+  const botFolderAncestors = useAppStoreWithHostStatuses((state, statuses) =>
+    botCatalog.length ? selectFolderAncestorsByIdentity(state, statuses) : undefined
+  )
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const tabsByWorktree = useAppStore((s) => s.tabsByWorktree)
@@ -75,6 +86,9 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
       buildDashboardSnapshot(
         {
           chatNames,
+          botCatalog,
+          botFolderAncestors,
+          botLineage,
           activeWorktreeId,
           activeWorkspaceExecutionHostId,
           repos,
@@ -113,6 +127,9 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
+      botCatalog,
+      botFolderAncestors,
+      botLineage,
       repos,
       worktreesByRepo,
       tabsByWorktree,

@@ -7,6 +7,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
@@ -16,10 +18,12 @@ import { cn } from '@/lib/class-names'
 import { getWorkspaceStatusVisualMeta } from '../../sidebar/workspace-status/presentation/workspace-status'
 import type {
   DashboardCard,
+  DashboardCardBot,
   DashboardFilterOptions
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import {
   activeDashboardFilterCount,
+  EMPTY_DASHBOARD_FILTERS,
   type DashboardFilters,
   type DashboardReviewFilter,
   toggleDashboardFilter
@@ -34,6 +38,10 @@ import {
 import { AgentDashboardFilterChips } from './AgentDashboardFilterChips'
 import { FilterOptionCount } from './FilterOptionCount'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
+
+function dashboardBotLabel(bot: DashboardCardBot, duplicateNames: ReadonlySet<string>): string {
+  return duplicateNames.has(bot.name) ? `${bot.name} · ${bot.hostLabel}` : bot.name
+}
 
 type AgentDashboardToolbarProps = {
   cards: DashboardCard[]
@@ -70,6 +78,40 @@ export function AgentDashboardToolbar({
     [cards, filterOptions?.workspaceStatuses, t]
   )
   const reviewCounts = useMemo(() => reviewCountsByState(cards), [cards])
+  const { bots, duplicateNames } = useMemo(() => {
+    const options = new Map<string, DashboardCardBot>()
+    for (const { bot } of cards) {
+      if (bot) {
+        options.set(bot.key, bot)
+      }
+    }
+    for (const bot of filterOptions?.bots ?? []) {
+      options.set(bot.key, bot)
+    }
+    const names = new Set<string>()
+    const duplicates = new Set<string>()
+    for (const { name } of options.values()) {
+      if (names.has(name)) {
+        duplicates.add(name)
+      }
+      names.add(name)
+    }
+    return { bots: options, duplicateNames: duplicates }
+  }, [cards, filterOptions?.bots])
+  const allBotsLabel = t('dashboardPopout.filters.allBots', 'All bots')
+  const selectedBot = filters.bot
+  const botLabel =
+    typeof selectedBot === 'object'
+      ? dashboardBotLabel(bots.get(selectedBot.key) ?? selectedBot, duplicateNames)
+      : selectedBot === 'bots'
+        ? allBotsLabel
+        : undefined
+  const selectBot = (value: string): void => {
+    const bot = value === 'all' || value === 'bots' ? value : bots.get(value)
+    if (bot) {
+      onFiltersChange({ ...filters, bot })
+    }
+  }
   const activeCount = activeDashboardFilterCount(filters)
   const toggleProject = (id: string): void =>
     onFiltersChange({ ...filters, projects: toggleDashboardFilter(filters.projects, id) })
@@ -83,9 +125,7 @@ export function AgentDashboardToolbar({
       ...filters,
       reviewStates: toggleDashboardFilter(filters.reviewStates, id)
     })
-  const clearFilters = (): void => {
-    onFiltersChange({ projects: [], workspaceStatuses: [], reviewStates: [] })
-  }
+  const clearFilters = (): void => onFiltersChange(EMPTY_DASHBOARD_FILTERS)
   const reviewLabel = (id: DashboardReviewFilter): string =>
     t('dashboardPopout.filters.reviewChip', 'Review: {{state}}', {
       state: reviewStateLabel(id)
@@ -156,6 +196,26 @@ export function AgentDashboardToolbar({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64" sideOffset={6}>
+              <DropdownMenuLabel>
+                {t('dashboardPopout.filters.botActivity', 'Bot activity')}
+              </DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={typeof selectedBot === 'string' ? selectedBot : selectedBot.key}
+                onValueChange={selectBot}
+              >
+                <DropdownMenuRadioItem value="all">
+                  {t('dashboardPopout.filters.allActivity', 'All activity')}
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="bots">{allBotsLabel}</DropdownMenuRadioItem>
+                {[...bots.values()].map((bot) => (
+                  <DropdownMenuRadioItem key={bot.key} value={bot.key}>
+                    <span className="min-w-0 wrap-anywhere whitespace-normal">
+                      {dashboardBotLabel(bot, duplicateNames)}
+                    </span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
               <DropdownMenuLabel>
                 {t('dashboardPopout.filters.project', 'Project')}
               </DropdownMenuLabel>
@@ -233,6 +293,8 @@ export function AgentDashboardToolbar({
           onProjectToggle={toggleProject}
           onStatusToggle={toggleStatus}
           onReviewToggle={toggleReview}
+          botLabel={botLabel}
+          onClearBot={() => selectBot('all')}
           onClear={clearFilters}
         />
       ) : null}
