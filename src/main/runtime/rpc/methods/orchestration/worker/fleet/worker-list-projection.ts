@@ -9,6 +9,11 @@ import {
   type WorkerTerminalListState
 } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import {
+  projectWorkerAttentionInputs,
+  type WorkerAttentionInput
+} from '../../../../../orchestration/db/worker-terminal/worker-terminal-attention-query'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import {
   createSessionWorkerLivenessReader,
@@ -125,12 +130,16 @@ export async function projectWorkerListFleet(
   const now = Date.now()
   const statuses = runtime.getOrchestrationFleetAgentStatusSnapshot()
   await ensureSessionWorkerRecords(runtime, rows)
+  // Off the runtime's thread: observation rows for every listed worker.
+  const attention =
+    rows.length > 0
+      ? await orchestrationReader().read(db, 'workerAttentionInputs', {
+          dispatchIds: rows.map((row) => row.dispatchId)
+        })
+      : new Map<string, WorkerAttentionInput>()
   const fleet = projectWorkerFleet({
     rows,
-    attentionFacts: db.getWorkerAttentionFactsForDispatches(
-      rows.map((row) => row.dispatchId),
-      now
-    ),
+    attentionFacts: projectWorkerAttentionInputs(attention, now),
     statuses,
     limit: options.limit,
     now,
