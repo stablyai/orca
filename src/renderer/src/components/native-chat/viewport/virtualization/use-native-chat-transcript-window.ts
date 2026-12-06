@@ -27,6 +27,7 @@ import {
 } from './use-native-chat-kept-row-sizes'
 import { useNativeChatFallbackAnchor } from './use-native-chat-fallback-anchor'
 import { nextKeyedTranscriptState } from '../keyed-transcript-state'
+import { useNativeChatTranscriptScrollResync } from '../scroll/native-chat-scroll-resync'
 
 /** Overscan by row because chat rows vary widely in height and rendering cost. */
 export const NATIVE_CHAT_WINDOW_OVERSCAN = 6
@@ -86,7 +87,6 @@ export function useNativeChatTranscriptWindow({
     [pinned]
   )
 
-  const scaledGapPx = NATIVE_CHAT_ROW_GAP_PX * typography.spacingScale
   const [jumpDrawnAboveState, setJumpDrawnAboveState] = useState<{
     key: string | undefined
     value: number
@@ -111,7 +111,7 @@ export function useNativeChatTranscriptWindow({
     measureElement: measureNativeChatRowElement,
     rangeExtractor,
     overscan: NATIVE_CHAT_WINDOW_OVERSCAN,
-    gap: scaledGapPx,
+    gap: NATIVE_CHAT_ROW_GAP_PX * typography.spacingScale,
     scrollMargin,
     scrollPaddingStart: jumpDrawnAbovePx, // A jump's row drawn above its top lands by its first line.
     // A hidden pane has no boxes to measure; retain its last visible row sizes.
@@ -287,6 +287,15 @@ export function useNativeChatTranscriptWindow({
     },
     [endAlign, scrollRef, virtualizer]
   )
+
+  useNativeChatTranscriptScrollResync({
+    scrollRef,
+    isVisible,
+    isAlignPending,
+    virtualizer,
+    programmaticScrollMarks,
+    restoreScrollOffset
+  })
 
   // Release the virtualizer’s held jump target so later measurements cannot undo reader movement.
   const cancelAlign = useCallback(() => {
