@@ -5,6 +5,7 @@ import {
   type PanZoomPoint,
   type PanZoomSize,
   type PanZoomView,
+  canPanPanZoomView,
   getFittedPanZoomView,
   getMaxPanZoom,
   getMinPanZoom,
@@ -309,7 +310,14 @@ export function usePanZoomViewport({
   let cursor: PanZoomCursor | null = null
   if (dragging) {
     cursor = 'grabbing'
-  } else if (altHeld || (zoomedDragPans && !atFit)) {
+  } else if (
+    altHeld ||
+    (zoomedDragPans &&
+      !atFit &&
+      !!geometry &&
+      !!view &&
+      canPanPanZoomView(view, geometry.content, geometry.viewport, geometry.fitScale, geometry.contain))
+  ) {
     cursor = 'grab'
   } else if (geometry && view && (!atFit || clickZoom)) {
     // Zoom is relative to the fit, so a click's target is clickZoom from the fit and 1 otherwise.
