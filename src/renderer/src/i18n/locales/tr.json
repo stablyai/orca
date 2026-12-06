@@ -11020,6 +11020,7 @@
           "5e0c24b5c8": "Açık modda bölmeler arasındaki ayırıcı çizgiyi kontrol eder.",
           "cbe56a0f79": "Koyu modda bölmeler arasındaki ayırıcı çizgiyi kontrol eder.",
           "match_dark_mode_description": "Koyu terminal temasını ve ayırıcı rengini açık modda da paylaşın.",
+          "match_dark_mode_theme_description": "Koyu terminal temasını açık modda da paylaşın.",
           "43afde3df7": "Açık Ayırıcı Rengi",
           "3a05b51211": "Koyu Ayırıcı Rengi"
         },

@@ -8760,6 +8760,7 @@
           "5e0c24b5c8": "Controla a linha divisória entre painéis no modo claro.",
           "cbe56a0f79": "Controla a linha divisória entre painéis no modo escuro.",
           "match_dark_mode_description": "Compartilha o tema de terminal escuro e a cor do divisor no modo claro.",
+          "match_dark_mode_theme_description": "Compartilha o tema de terminal escuro no modo claro.",
           "43afde3df7": "Cor do Divisor no Modo Claro",
           "3a05b51211": "Cor do Divisor no Modo Escuro"
         },

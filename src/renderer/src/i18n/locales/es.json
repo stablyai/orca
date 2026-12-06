@@ -10352,6 +10352,7 @@
           "5e0c24b5c8": "Controla la línea divisoria entre paneles en modo claro.",
           "cbe56a0f79": "Controla la línea divisoria entre paneles en modo oscuro.",
           "match_dark_mode_description": "Comparte el tema de terminal oscuro y el color del divisor en modo claro.",
+          "match_dark_mode_theme_description": "Comparte el tema de terminal oscuro en modo claro.",
           "43afde3df7": "Color del divisor claro",
           "3a05b51211": "Color del divisor oscuro"
         },

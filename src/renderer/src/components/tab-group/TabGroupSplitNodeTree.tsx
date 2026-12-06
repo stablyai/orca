@@ -95,8 +95,11 @@ function SplitNode({
       </div>
       <ResizeHandle
         direction={node.direction}
-        // Groups resize from the whole 6px seam between their cards.
+        // Groups resize from a 1px seam whose grab area reaches past the line.
         gutter
+        // Hidden attached strips unmount; re-arm tab-row measurement when the workspace reveals.
+        avoidTabRows={isHorizontal && tabStrip === 'attached' && isWorktreeActive}
+        layoutKey={node.second}
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
         onRatioChange={(nextRatio) =>
           ORCA_LAYOUT_OWNER_IS_MAIN

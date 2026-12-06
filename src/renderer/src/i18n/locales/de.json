@@ -11008,6 +11008,7 @@
           "5e0c24b5c8": "Legt die Trennlinie zwischen Bereichen im hellen Modus fest.",
           "cbe56a0f79": "Legt die Trennlinie zwischen Bereichen im dunklen Modus fest.",
           "match_dark_mode_description": "Terminal-Design und Trennlinienfarbe des dunklen Modus auch im hellen Modus verwenden.",
+          "match_dark_mode_theme_description": "Terminal-Design des dunklen Modus auch im hellen Modus verwenden.",
           "43afde3df7": "Trennlinienfarbe im hellen Modus",
           "3a05b51211": "Trennlinienfarbe im dunklen Modus"
         },

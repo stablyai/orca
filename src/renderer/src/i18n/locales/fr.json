@@ -10806,6 +10806,7 @@
           "5e0c24b5c8": "Contrôle la ligne de séparation entre volets en mode clair.",
           "cbe56a0f79": "Contrôle la ligne de séparation entre volets en mode sombre.",
           "match_dark_mode_description": "Partage le thème de terminal sombre et la couleur de séparateur en mode clair.",
+          "match_dark_mode_theme_description": "Partage le thème de terminal sombre en mode clair.",
           "43afde3df7": "Couleur du séparateur en mode clair",
           "3a05b51211": "Couleur du séparateur en mode sombre"
         },

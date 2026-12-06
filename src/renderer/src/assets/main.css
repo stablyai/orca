@@ -454,7 +454,7 @@
   --split-divider-hover-band-mix: 6%;
   /* `--tab-bar` and `--tab-inactive` are set only by themes; keep in sync with PLUGIN_APP_THEME_CSS_FALLBACKS. */
   /* Active tab pills mix `--foreground` into `--tab-bar`, else the frame the strip sits on (not --card); app themes lower the mix when needed (tab-contrast-mix.ts). */
-  --tab-contrast-mix: 12%;
+  --tab-contrast-mix: 10%;
   --tab-active: color-mix(
     in srgb,
     var(--foreground) var(--tab-contrast-mix),
@@ -462,7 +462,7 @@
   );
   /* One app canvas behind the tab strips, the seams between groups and the pane cards. */
   --app-canvas: var(--tab-bar, var(--sidebar));
-  /* Split-group strips and pane toolbars: the pane content color (bg-background), so the header reads as part of the pane. */
+  /* Pane toolbars (browser address row, emulator bar): the pane content color (bg-background), so they read as part of the pane. */
   --pane-header: var(--tab-bar, var(--background));
   /* A filled field on a strip-colored pane toolbar (address bar); one step off the canvas. */
   --toolbar-field: color-mix(in srgb, black 6%, var(--app-canvas));
@@ -625,7 +625,7 @@
   --split-divider-hover: #a1a1aa;
   --split-divider-hover-line-mix: 100%;
   --split-divider-hover-band-mix: 14%;
-  --tab-contrast-mix: 18%;
+  --tab-contrast-mix: 15%;
   --tab-active: color-mix(
     in srgb,
     var(--foreground) var(--tab-contrast-mix),
@@ -2057,6 +2057,14 @@ html.native-shell .app-layout {
 .panel-drag-handle.is-gutter > .panel-drag-handle-band::before {
   background-color: var(--split-divider-setting, var(--split-divider));
   opacity: 1;
+}
+
+/* Forced colors reset the seam's themed fill to Canvas, which matches the groups; keep the line visible. */
+@media (forced-colors: active) {
+  .panel-drag-handle.is-gutter > .panel-drag-handle-band::before {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
 }
 
 .panel-drag-handle.is-edge-left > .panel-drag-handle-band::before {

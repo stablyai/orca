@@ -11678,6 +11678,7 @@
           "5e0c24b5c8": "Controls the split divider line between panes in light mode.",
           "cbe56a0f79": "Controls the split divider line between panes in dark mode.",
           "match_dark_mode_description": "Share the dark terminal theme and divider color in light mode.",
+          "match_dark_mode_theme_description": "Share the dark terminal theme in light mode.",
           "43afde3df7": "Light divider color",
           "3a05b51211": "Dark divider color"
         },
