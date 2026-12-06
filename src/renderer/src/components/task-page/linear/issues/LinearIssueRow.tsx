@@ -86,7 +86,11 @@ export function LinearIssueRow({
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-2">
           {groupBy === 'status' || displayProperties.has('state') ? (
-            <LinearInlineStatusPicker issue={issue} sourceContext={sourceContext} />
+            <LinearInlineStatusPicker
+              issue={issue}
+              sourceContext={sourceContext}
+              className={displayProperties.has('state') ? 'lg:hidden' : undefined}
+            />
           ) : null}
           <span className="shrink-0 font-mono text-2xs text-muted-foreground lg:hidden">
             {issue.identifier}
@@ -116,8 +120,11 @@ export function LinearIssueRow({
           ) : null}
         </div>
         <div className="mt-1 flex min-w-0 items-center gap-2 pl-7 lg:!hidden">
-          {displayProperties.has('priority') && issue.priority > 0 ? (
+          {displayProperties.has('priority') ? (
             <LinearInlinePriorityPicker issue={issue} sourceContext={sourceContext} />
+          ) : null}
+          {displayProperties.has('assignee') ? (
+            <LinearInlineAssigneePicker issue={issue} sourceContext={sourceContext} />
           ) : null}
           {displayProperties.has('team') ? (
             <span className="min-w-0 truncate text-2xs text-muted-foreground">{teamLabel}</span>

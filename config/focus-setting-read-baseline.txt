@@ -18,6 +18,9 @@
 1 src/renderer/src/components/automations/authoring/use-automations-page-destination-form.ts
 1 src/renderer/src/components/automations/hosts/automation-host-client.ts
 1 src/renderer/src/components/automations/use-automations-page-controller.ts
+1 src/renderer/src/components/bots/BotSidebarOptionsMenu.tsx # Hosts reuses the projects' host list, which names the default host
+1 src/renderer/src/components/bots/bot-create-default-host.ts # New bot is a creation flow with no source row: it opens on the default host, read through defaultCreationHost
+1 src/renderer/src/components/bots/bot-create-hosts.ts # New bot opens on the default host (bot-create-default-host.ts)
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-page-stream.ts
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-stream-activation.ts
 2 src/renderer/src/components/cmd-j/quick-action-context.ts
@@ -60,7 +63,6 @@
 1 src/renderer/src/components/right-sidebar/source-control/sync/git-history-commit-context-menu.tsx
 2 src/renderer/src/components/settings/Settings.tsx
 2 src/renderer/src/components/settings/browser/BrowserPane.tsx
-1 src/renderer/src/components/settings/general/GeneralPane.tsx
 1 src/renderer/src/components/settings/general/WorkspaceDirectorySetting.tsx
 1 src/renderer/src/components/settings/integrations/IntegrationsPane.tsx
 1 src/renderer/src/components/settings/navigation/SettingsSidebar.tsx
@@ -152,7 +154,7 @@
 2 src/renderer/src/components/task-page/linear/issue-workspace/linear-issue-sub-issues.tsx
 4 src/renderer/src/components/task-page/linear/issue-workspace/linear-issue-workspace-detail-state.ts
 4 src/renderer/src/components/task-page/linear/issues/task-page-linear-state-cell.tsx
-5 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-board.ts
+4 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-board.ts
 5 src/renderer/src/components/task-page/linear/item-drawer/LinearItemDrawer.tsx
 2 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-comment-footer.tsx
 14 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-edit-controller.tsx

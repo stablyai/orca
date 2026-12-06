@@ -6,7 +6,6 @@ import {
   journalItemRetainedBytes,
   type JournalItemReplaceableBytes
 } from './journal-item-record-bytes'
-import { capJournalToolOutput } from './journal-tool-output-cap'
 import {
   hasJournalStoredOutput,
   hydrateJournalItemOutputBounded,
@@ -20,10 +19,8 @@ import {
   JOURNAL_STORED_OUTPUT_CURSOR,
   saveStoredOutputCursor,
   STORED_OUTPUT_WRITER_MAX_BYTES,
-  storedOutputMayExceedCap,
   storeVerifiedOutput,
   stripVerifiedStoredOutputPreview,
-  writeCappedStoredOutputRow,
   type StoredOutputStatementCache
 } from './journal-stored-output-rewrite'
 
@@ -91,10 +88,6 @@ function compactInlineRow(
   if (hasJournalStoredOutput(item)) {
     return false
   }
-  const capped = capJournalToolOutput(item, undefined)
-  if (capped !== item) {
-    return writeCappedStoredOutputRow(db, cache, rowid, wireVersion, capped, sizes)
-  }
   const stored = storeVerifiedOutput(item)
   if (!stored) {
     return false
@@ -133,7 +126,6 @@ function compactStoredRow(
   db: Database.Database,
   cache: StoredOutputStatementCache,
   rowid: number,
-  wireVersion: number | null,
   sizes: JournalItemReplaceableBytes,
   budget: SliceBudget
 ): StoredRowOutcome {
@@ -143,8 +135,7 @@ function compactStoredRow(
   }
   const item: AgentJournalRenderItem = JSON.parse(String(row.payload_json))
   const info = journalStoredOutputMarker(item)
-  const mayExceedCap = info ? storedOutputMayExceedCap(item) : false
-  if (!info || (!mayExceedCap && info.payload.head === '')) {
+  if (!info || info.payload.head === '') {
     return { status: 'unchanged', workBytes: sizes.payloadBytes, rewriteBytes: 0 }
   }
   const expandedJsonBytes = info.marker.jsonBytes ?? info.payload.byteLength * 6 + 2
@@ -171,35 +162,23 @@ function compactStoredRow(
   if (hydrated.status === 'unreadable') {
     return { status: 'unchanged', workBytes, rewriteBytes: 0 }
   }
-  const capped = mayExceedCap ? capJournalToolOutput(hydrated.item, undefined) : hydrated.item
-  if (capped === hydrated.item) {
-    const stripped = stripVerifiedStoredOutputPreview(item, hydrated.item)
-    if (stripped === item) {
-      return { status: 'unchanged', workBytes, rewriteBytes: 0 }
-    }
-    const strippedJson = JSON.stringify(stripped)
-    const retained = journalItemRetainedBytes(sizes, {
-      wireColumns: false,
-      outputBlob: false,
-      detail: false
-    })
-    if (retained + Buffer.byteLength(strippedJson, 'utf8') > STORED_OUTPUT_WRITER_MAX_BYTES) {
-      return { status: 'unchanged', workBytes, rewriteBytes: 0 }
-    }
-    cachedStoredOutputStmt(db, cache, UPDATE_PAYLOAD_SQL).run(strippedJson, rowid)
-    return { status: 'changed', workBytes, rewriteBytes }
+  const stripped = stripVerifiedStoredOutputPreview(item, hydrated.item)
+  const strippedJson = JSON.stringify(stripped)
+  const retained = journalItemRetainedBytes(sizes, {
+    wireColumns: false,
+    outputBlob: false,
+    detail: false
+  })
+  if (retained + Buffer.byteLength(strippedJson, 'utf8') > STORED_OUTPUT_WRITER_MAX_BYTES) {
+    return { status: 'unchanged', workBytes, rewriteBytes: 0 }
   }
-  const changed = writeCappedStoredOutputRow(db, cache, rowid, wireVersion, capped, sizes)
-  return {
-    status: changed ? 'changed' : 'unchanged',
-    workBytes,
-    rewriteBytes: changed ? rewriteBytes : 0
-  }
+  cachedStoredOutputStmt(db, cache, UPDATE_PAYLOAD_SQL).run(strippedJson, rowid)
+  return { status: 'changed', workBytes, rewriteBytes }
 }
 
 /**
  * Compacts inline tool outputs and diffs into compressed row blobs, strips duplicate inline
- * previews from verified stored-output rows, and retroactively enforces the 64 KiB tool-output cap.
+ * previews from verified stored-output rows, and preserves the saved output text.
  * Slices yield by wall time or byte budget; rows exceeding `STORED_OUTPUT_WRITER_MAX_BYTES`
  * (including full SQLite record bytes or expanded blob JSON) hand off to a reader.
  */
@@ -287,7 +266,7 @@ export function compactJournalStoredOutputPage(
     }
     let outcome: StoredRowOutcome
     try {
-      outcome = compactStoredRow(db, cache, rowid, wireVersion, sizes, budget)
+      outcome = compactStoredRow(db, cache, rowid, sizes, budget)
     } catch (error) {
       console.warn('[agent-session-journal] kept a saved tool output as-is', error)
       outcome = { status: 'unchanged', workBytes: sizes.payloadBytes, rewriteBytes: 0 }

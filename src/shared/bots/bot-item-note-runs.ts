@@ -46,7 +46,8 @@ function hidden(message: NativeChatMessage): NativeChatMessage {
 /** Same length and order as `messages`, so per-row facts (`turnKeys`) still line up. */
 export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
   messages: T,
-  turnKeys: readonly (string | undefined)[] = []
+  turnKeys: readonly (string | undefined)[] = [],
+  groupBotNotes = true
 ): T | NativeChatMessage[] {
   if (!messages.some((message) => message.botItemNote || isBotItemMail(message))) {
     return messages
@@ -54,7 +55,9 @@ export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
   const out = messages.map((message) => (isBotItemMail(message) ? hidden(message) : message))
   joinWorkerLinksToStarts(out, turnKeys)
   foldOwnerMoves(messages, out)
-  foldBotTurnNotes(out, turnKeys)
+  if (groupBotNotes) {
+    foldBotTurnNotes(out, turnKeys)
+  }
   for (const [index, row] of out.entries()) {
     if (row !== messages[index]) {
       out[index] = lastFolded(messages[index]!, row)

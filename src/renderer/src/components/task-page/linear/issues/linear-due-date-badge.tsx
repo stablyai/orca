@@ -2,9 +2,17 @@ import React from 'react'
 import { Calendar } from 'lucide-react'
 
 import { cn } from '@/lib/class-names'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 type DueDateUrgency = 'overdue' | 'soon' | 'normal'
+
+const DAY_TICK_INTERVAL_MS = 60_000
+
+function selectLocalDayStartMs(nowMs: number): number {
+  const d = new Date(nowMs)
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+}
 
 function parseLocalDueDate(value: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim())
@@ -18,13 +26,15 @@ function parseLocalDueDate(value: string): Date | null {
   return new Date(year, month, day)
 }
 
-function getDueDateUrgency(due: Date, completedOrCanceled: boolean): DueDateUrgency {
+function getDueDateUrgency(
+  due: Date,
+  todayStartMs: number,
+  completedOrCanceled: boolean
+): DueDateUrgency {
   if (completedOrCanceled) {
     return 'normal'
   }
-  const now = new Date()
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const diffDays = Math.round((due.getTime() - today.getTime()) / (24 * 60 * 60 * 1000))
+  const diffDays = Math.round((due.getTime() - todayStartMs) / (24 * 60 * 60 * 1000))
   if (diffDays < 0) {
     return 'overdue'
   }
@@ -48,8 +58,8 @@ const SOON_STYLE: React.CSSProperties = {
     'color-mix(in srgb, var(--status-warning, var(--git-decoration-modified)) 35%, var(--border))'
 }
 
-function formatParsedDueDate(parsed: Date, locale: string): string {
-  const sameYear = parsed.getFullYear() === new Date().getFullYear()
+function formatParsedDueDate(parsed: Date, locale: string, currentYear: number): string {
+  const sameYear = parsed.getFullYear() === currentYear
   return new Intl.DateTimeFormat(locale, {
     month: 'short',
     day: 'numeric',
@@ -68,6 +78,7 @@ export function LinearDueDateBadge({
 }): React.JSX.Element | null {
   const locale = useIntlLocale()
   const t = useTranslate()
+  const todayStartMs = useNowSnapshot(DAY_TICK_INTERVAL_MS, selectLocalDayStartMs, Boolean(dueDate))
   if (!dueDate) {
     return null
   }
@@ -75,13 +86,13 @@ export function LinearDueDateBadge({
   if (!parsed) {
     return null
   }
-  const formatted = formatParsedDueDate(parsed, locale)
+  const formatted = formatParsedDueDate(parsed, locale, new Date(todayStartMs).getFullYear())
   const normalizedType = (stateType ?? '').toLowerCase()
   const done =
     normalizedType === 'completed' ||
     normalizedType === 'canceled' ||
     normalizedType === 'cancelled'
-  const urgency = getDueDateUrgency(parsed, done)
+  const urgency = getDueDateUrgency(parsed, todayStartMs, done)
 
   const style = urgency === 'overdue' ? OVERDUE_STYLE : urgency === 'soon' ? SOON_STYLE : undefined
   const ariaLabel =

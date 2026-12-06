@@ -91,6 +91,7 @@ export function TaskPageLinearIssueToolbar({
                 <button
                   key={preset.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => {
                     setSelectedLinearCustomView(null)
                     onStagePresetChange?.(preset.id)
@@ -115,6 +116,7 @@ export function TaskPageLinearIssueToolbar({
                 <button
                   key={view.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => openLinearCustomViewContext(view)}
                   className={cn(
                     'max-w-[180px] h-7 shrink-0 cursor-pointer truncate rounded-md px-2.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',

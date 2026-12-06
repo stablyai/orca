@@ -18,9 +18,13 @@ import { botTemplateText } from '../../../../../../src/shared/bots/bot-template-
 import {
   botCreateOfferState,
   proposalCreateParams,
-  type BotCreateOffer
+  type BotCreateOfferRecord,
+  type BotOfferDestination
 } from '../../../../../../src/shared/bots/bot-proposal'
-import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
+import {
+  BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY,
+  BOTS_TEMPLATES_RUNTIME_CAPABILITY
+} from '../../../../../../src/shared/bot-runtime-capabilities'
 import { botCreate } from '../../../../bots/bot-sheet-operations'
 import { publishHostBot, useHostBotById, useHostBotsEntry } from '../../../../bots/host-bot-store'
 import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
@@ -36,6 +40,7 @@ import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePil
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { mobileBotCreateOfferSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
+import { useMobileBotOfferAnswer } from './use-mobile-bot-offer-answer'
 import {
   BOT_CARD_AVATAR_SIZE,
   MobileBotCardActions,
@@ -89,7 +94,7 @@ function offerAgentCheck(
 function useTakenOver(
   client: RpcClient | null,
   createdFolderId: string | undefined,
-  worktrees: BotCreateOffer['proposal']['worktrees']
+  worktrees: BotCreateOfferRecord['proposal']['worktrees']
 ): number {
   const [taken, setTaken] = useState(0)
   useEffect(() => {
@@ -121,13 +126,63 @@ function useTakenOver(
   return taken
 }
 
-export function MobileBotCreateOfferCard({
+type OfferCardProps = Parameters<typeof MobileSameHostBotOfferCard>[0]
+
+export function MobileBotCreateOfferCard(props: OfferCardProps): React.JSX.Element {
+  const proposer = useHostBotById(props.offer.botId)
+  const destination = props.offer.proposal.destination
+  return destination && proposer?.shareViewer === undefined ? (
+    <MobileRemoteBotOfferCard {...props} destination={destination} />
+  ) : (
+    <MobileSameHostBotOfferCard {...props} />
+  )
+}
+
+function MobileRemoteBotOfferCard({
+  offer: { proposal },
+  destination,
+  fontScale
+}: OfferCardProps & { destination: BotOfferDestination }): React.JSX.Element {
+  const t = useMobileTranslation()
+  const canAccept = useRouteCapability(BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY)
+  const host = destination.label
+  return (
+    <MobileBotCardFrame
+      avatar={
+        <MobileBotAvatar
+          avatar={{ kind: 'text', text: botInitial(proposal.name) }}
+          size={BOT_CARD_AVATAR_SIZE}
+        />
+      }
+      heading={t('chat.botCards.offer.heading', 'New bot')}
+      title={proposal.name}
+      meta={
+        <MobileBotCardMeta fontScale={fontScale} lines={3}>
+          {canAccept
+            ? t(
+                'chat.botCards.offer.remoteDesktop',
+                'Runs on {{host}}. Open this chat on desktop to respond.',
+                { host }
+              )
+            : t(
+                'chat.botCards.offer.remoteUpdate',
+                'Runs on {{host}}. Update the proposing server and open this chat on desktop.',
+                { host }
+              )}
+        </MobileBotCardMeta>
+      }
+      fontScale={fontScale}
+    />
+  )
+}
+
+function MobileSameHostBotOfferCard({
   offer,
   cardId,
   fallback,
   fontScale
 }: {
-  offer: BotCreateOffer
+  offer: BotCreateOfferRecord
   cardId: string
   fallback: string
   fontScale: number
@@ -139,13 +194,16 @@ export function MobileBotCreateOfferCard({
   const host = useMobileBotCardHost()
   const client = host?.client ?? null
   const proposer = useHostBotById(offer.botId)
+  const teammate = proposer?.shareViewer !== undefined
   const bots = useHostBotsEntry(host?.hostKey ?? null)?.bots ?? NO_BOTS
   const takesTemplates = useRouteCapability(BOTS_TEMPLATES_RUNTIME_CAPABILITY)
   const [open, setOpen] = useMobileNativeChatDisclosure(`bot-create-card:${cardId}`, false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const state = proposer ? botCreateOfferState(offer, proposer, bots) : null
-  const created = state?.kind === 'created' ? bots.find((bot) => bot.id === state.botId) : undefined
+  const answer = useMobileBotOfferAnswer(offer.botId, cardId)
+  const state = proposer ? botCreateOfferState(offer, proposer, teammate ? [] : bots) : null
+  const created =
+    !teammate && state?.kind === 'created' ? bots.find((bot) => bot.id === state.botId) : undefined
   const taken = useTakenOver(client, created?.folderWorkspaceId, offer.proposal.worktrees)
   // Only an open card that asks for an agent asks the computer whether it can run it.
   const asked = offer.proposal.agent
@@ -156,7 +214,7 @@ export function MobileBotCreateOfferCard({
     [askedAgain]
   )
   const choices = useNewBotAgentChoices(
-    asked && (state?.kind === 'open' || state?.kind === 'nameTaken') ? client : null,
+    !teammate && asked && (state?.kind === 'open' || state?.kind === 'nameTaken') ? client : null,
     read
   )
   if (!proposer || !state || !host) {
@@ -175,7 +233,7 @@ export function MobileBotCreateOfferCard({
     ? botCreateOfferAgent(
         proposal,
         proposer,
-        offerAgentCheck(asked, choices, t, host.hostLabel),
+        teammate ? { kind: 'ready' } : offerAgentCheck(asked, choices, t, host.hostLabel),
         botAgentLabel,
         say
       )
@@ -292,7 +350,7 @@ export function MobileBotCreateOfferCard({
           </View>
         </View>
       ) : null}
-      {view.open && view.open.actions !== 'rename' && !runs ? (
+      {!teammate && view.open && view.open.actions !== 'rename' && !runs ? (
         <MobileBotCardMeta fontScale={fontScale} lines={2}>
           {t(
             'chat.botCards.offer.unknownAgent',
@@ -301,10 +359,21 @@ export function MobileBotCreateOfferCard({
           )}
         </MobileBotCardMeta>
       ) : null}
-      {error ? (
-        <Text style={[styles.error, scaledType(typography.metaSize, fontScale)]}>{error}</Text>
+      {(error ?? answer.error) ? (
+        <Text style={[styles.error, scaledType(typography.metaSize, fontScale)]}>
+          {error ?? answer.error}
+        </Text>
       ) : null}
-      {view.open ? (
+      {teammate ? (
+        view.open && !answer.dismissed ? (
+          <MobileBotCardActions>
+            <MobileNativeChatNoticePill
+              label={t('chat.botCards.offer.notNow', 'Not now')}
+              onPress={answer.dismiss}
+            />
+          </MobileBotCardActions>
+        ) : null
+      ) : view.open ? (
         <MobileBotCardActions>
           {view.open.actions === 'rename' ? (
             <MobileNativeChatNoticePill label={say('rename')} onPress={edit} />

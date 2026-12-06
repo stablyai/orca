@@ -123,13 +123,13 @@ export default function LinearIssueAttributeFilterDropdowns({
     }
     const viewerEmail = viewer.email?.trim().toLowerCase()
     const viewerName = viewer.displayName.trim().toLowerCase()
-    return (
-      members.data.find(
-        (m) =>
-          (viewerEmail && m.email?.trim().toLowerCase() === viewerEmail) ||
-          m.displayName.trim().toLowerCase() === viewerName
-      ) ?? null
-    )
+    if (viewerEmail) {
+      const byEmail = members.data.find((m) => m.email?.trim().toLowerCase() === viewerEmail)
+      if (byEmail) {
+        return byEmail
+      }
+    }
+    return members.data.find((m) => m.displayName.trim().toLowerCase() === viewerName) ?? null
   }, [members.data, viewer])
 
   const pruneTeamKeyRef = useRef<string | null>(null)
@@ -138,7 +138,7 @@ export default function LinearIssueAttributeFilterDropdowns({
       return
     }
     const statesReady = statesNeeded && !states.loading && !states.error && states.data.length > 0
-    const labelsReady = labelsNeeded && !labels.loading && !labels.error && labels.data.length > 0
+    const labelsReady = labelsNeeded && !labels.loading && !labels.error
     const membersReady =
       membersNeeded && !members.loading && !members.error && members.data.length > 0
     if (!statesReady && !labelsReady && !membersReady) {

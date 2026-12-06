@@ -62,7 +62,8 @@ export function TaskPageLinearIssueTable({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<string>>(() => new Set())
-  const [quickAddSectionKey, setQuickAddSectionKey] = useState<string | null>(null)
+  const [quickAdd, setQuickAdd] = useState<{ key: string; instanceId: number } | null>(null)
+  const quickAddInstanceRef = useRef(0)
   const [focusedIssueId, setFocusedIssueId] = useState<string | null>(null)
   const listContainerRef = useRef<HTMLDivElement>(null)
   const {
@@ -134,17 +135,18 @@ export function TaskPageLinearIssueTable({
   }, [collapsedSections, visibleRows])
 
   useEffect(() => {
-    if (navigableIssues.length === 0) {
-      return
-    }
-    const scrollIssueIntoView = (issueId: string | null): void => {
+    const focusIssueRow = (issueId: string | null): void => {
       if (!issueId || !listContainerRef.current) {
         return
       }
-      const el = listContainerRef.current.querySelector(
+      const el = listContainerRef.current.querySelector<HTMLElement>(
         `[data-linear-issue-id="${CSS.escape(issueId)}"]`
       )
-      el?.scrollIntoView({ block: 'nearest' })
+      if (!el) {
+        return
+      }
+      el.scrollIntoView({ block: 'nearest' })
+      el.focus({ preventScroll: true })
     }
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) {
@@ -166,13 +168,21 @@ export function TaskPageLinearIssueTable({
       if (document.querySelector('[role="dialog"]')) {
         return
       }
+      if (event.key === 'c' && availableTeams.length > 0) {
+        event.preventDefault()
+        openFullCreateModal()
+        return
+      }
+      if (navigableIssues.length === 0) {
+        return
+      }
       if (event.key === 'j' || event.key === 'ArrowDown') {
         event.preventDefault()
         setFocusedIssueId((current) => {
           const idx = navigableIssues.findIndex((item) => item.id === current)
           const nextIdx = idx === -1 ? 0 : Math.min(idx + 1, navigableIssues.length - 1)
           const nextId = navigableIssues[nextIdx]?.id ?? null
-          scrollIssueIntoView(nextId)
+          focusIssueRow(nextId)
           return nextId
         })
       } else if (event.key === 'k' || event.key === 'ArrowUp') {
@@ -181,7 +191,7 @@ export function TaskPageLinearIssueTable({
           const idx = navigableIssues.findIndex((item) => item.id === current)
           const nextIdx = idx <= 0 ? 0 : idx - 1
           const nextId = navigableIssues[nextIdx]?.id ?? null
-          scrollIssueIntoView(nextId)
+          focusIssueRow(nextId)
           return nextId
         })
       } else if (event.key === 'Enter' && focusedIssueId) {
@@ -193,9 +203,6 @@ export function TaskPageLinearIssueTable({
           event.preventDefault()
           openLinearDetailPage(active)
         }
-      } else if (event.key === 'c' && availableTeams.length > 0) {
-        event.preventDefault()
-        openFullCreateModal()
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -223,7 +230,8 @@ export function TaskPageLinearIssueTable({
         if (row.type === 'section') {
           const collapsed = collapsedSections.has(row.key)
           sectionCollapsed = collapsed
-          const isQuickAddOpen = quickAddSectionKey === row.key && defaultTeam !== null
+          const activeQuickAdd = quickAdd?.key === row.key ? quickAdd : null
+          const isQuickAddOpen = activeQuickAdd !== null && defaultTeam !== null
           const rowTeam = availableTeams.find((team) => team.id === row.teamId) ?? defaultTeam
           return (
             <React.Fragment key={row.key}>
@@ -279,7 +287,11 @@ export function TaskPageLinearIssueTable({
                                 return next
                               })
                             }
-                            setQuickAddSectionKey(row.key)
+                            quickAddInstanceRef.current += 1
+                            setQuickAdd({
+                              key: row.key,
+                              instanceId: quickAddInstanceRef.current
+                            })
                           }}
                           aria-label={t(
                             'auto.components.TaskPage.linearAddIssueToSection',
@@ -300,9 +312,10 @@ export function TaskPageLinearIssueTable({
                   </div>
                 ) : null}
               </div>
-              {isQuickAddOpen && rowTeam ? (
+              {isQuickAddOpen && rowTeam && activeQuickAdd ? (
                 <div className="rail-page-row-gutter py-2">
                   <LinearColumnQuickAdd
+                    key={activeQuickAdd.instanceId}
                     teamId={rowTeam.id}
                     workspaceId={rowTeam.workspaceId}
                     stateId={row.stateId}
@@ -312,10 +325,18 @@ export function TaskPageLinearIssueTable({
                     projectId={selectedLinearProject?.id ?? null}
                     sourceContext={linearTaskSourceContext}
                     onCreated={() => {
-                      setQuickAddSectionKey(null)
+                      const submittedId = activeQuickAdd.instanceId
+                      setQuickAdd((current) =>
+                        current?.instanceId === submittedId ? null : current
+                      )
                       setLinearRefreshNonce((n) => n + 1)
                     }}
-                    onCancel={() => setQuickAddSectionKey(null)}
+                    onCancel={() => {
+                      const canceledId = activeQuickAdd.instanceId
+                      setQuickAdd((current) =>
+                        current?.instanceId === canceledId ? null : current
+                      )
+                    }}
                   />
                 </div>
               ) : null}

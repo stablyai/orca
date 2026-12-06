@@ -1,6 +1,10 @@
 // Gathers each tui-idle evaluation's evidence from runtime state; tui-idle-evidence.ts ranks it.
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import {
+  antigravityComposerHoldsDraft,
+  isAntigravityEmptyIdleComposer
+} from '../../../../shared/terminal/input/antigravity-composer'
 import type { TerminalCursorContext } from '../../../../shared/terminal/input/terminal-composer-draft'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
@@ -11,8 +15,7 @@ import {
 import { readScreenInputVeto, type RuledScreen } from './screen-input-veto'
 import { screenClearsBlockedTail } from './blocked-tail-screen-clear'
 import {
-  findAntigravityAnnouncementBannerIndex,
-  hasAntigravityAnnouncementBanner,
+  detectPaneAntigravityAnnouncement,
   isAntigravitySigningInScreen,
   isAntigravitySigningInTail
 } from './antigravity-readiness-screen'
@@ -62,7 +65,7 @@ export type TuiIdleEvidenceSource = {
   /** Whether the caught-up screen's cursor rests in a composer with no typed text and no prompt is up. */
   hasEmptyInputComposer?(ptyId: string): boolean
   /** The rows around the cursor of a screen model caught up on every PTY chunk; null when unknown. */
-  readCursorLineContext?(ptyId: string, rowsAroundCursor: number): TerminalCursorContext | null
+  readCursorLineContext?(ptyId: string, rowsAroundCursor?: number): TerminalCursorContext | null
   hasUnexpectedLaunchComposerText?(
     ptyId: string,
     readScreen?: () => readonly string[] | null
@@ -220,35 +223,41 @@ export function ptyTuiIdleEvidence(
     )
   // A ready screen speaks only for a command now running that painted it.
   const readScreenPainted = () => !isShellInFront(pty) && readCommandPainted()
+  let antigravityDraftRead = false
+  let antigravityDraft = false
+  const readAntigravityComposerDraft = (): boolean => {
+    if (agent !== 'antigravity') {
+      return false
+    }
+    if (!antigravityDraftRead) {
+      const cursor = source.readCursorLineContext?.(pty.ptyId) ?? null
+      antigravityDraft = cursor !== null && antigravityComposerHoldsDraft(cursor)
+      antigravityDraftRead = true
+    }
+    return antigravityDraft
+  }
   return {
     record,
     readTailBlockedReason: () => {
       const tail = tailText()
       const reason = detectTerminalWaitBlockedReason(tail)
-      if (reason === null) {
-        // Cursor-addressed banner updates can keep agy's dismiss card on screen without rewriting the tail.
-        const isAntigravity =
-          agent === 'antigravity' ||
-          (agent === null &&
-            record.lastOscTitle != null &&
-            resolveTerminalTitlePolicyAgentType(record.lastOscTitle) === 'antigravity')
-        const screen = isAntigravity ? readScreen() : null
-        return screen && hasAntigravityAnnouncementBanner(screen)
-          ? 'agent-startup-menu-prompt'
-          : null
-      }
-      const bannerOnly =
-        reason === 'agent-startup-menu-prompt' &&
-        findAntigravityAnnouncementBannerIndex(tail.toLowerCase()) !== null
-      if (bannerOnly) {
-        const caughtUp = source.readCaughtUpRuledScreen?.(pty.ptyId)
-        if (caughtUp && screenClearsBlockedTail(agent, caughtUp.lines)) {
-          clearingScreenText = caughtUp.lines.join('\n')
-          return null
+      if (reason !== null) {
+        clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId) ?? null
+        if (clearingScreenText === null && !source.readScreenClearingBlockedTail) {
+          const caughtUp = source.readCaughtUpRuledScreen?.(pty.ptyId)
+          if (caughtUp && screenClearsBlockedTail(agent, caughtUp.lines)) {
+            clearingScreenText = caughtUp.lines.join('\n')
+          }
+        }
+        if (clearingScreenText === null) {
+          return reason
         }
       }
-      clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId) ?? null
-      return clearingScreenText === null ? reason : null
+      // Dismissible agy announcement cards block tui-idle readiness only, never permission/submit guards (#51191).
+      if ((agent !== null && agent !== 'antigravity') || isShellInFront(pty)) {
+        return null
+      }
+      return detectPaneAntigravityAnnouncement(agent, record.lastOscTitle, readScreen, tail)
     },
     // Why the paint fence on screens: a reused pane still shows the previous agent's ready screen
     // until the command now running paints its own.
@@ -270,10 +279,19 @@ export function ptyTuiIdleEvidence(
       isQuietReadyScreenBody(waitText(), agent, readScreen) && readScreenPainted(),
     readAgentRuleVerdict: () => readAgentRuleVerdict(agent, record, readScreen, waitText),
     readScreenInputVeto: screenInputVetoReader(source, agent, pty.ptyId),
+    readComposerHoldsDraft: agent === 'antigravity' ? readAntigravityComposerDraft : undefined,
     readReusableComposer:
       acceptsMidTurnInput && agent === 'claude'
         ? () => readScreenPainted() && source.hasEmptyInputComposer?.(pty.ptyId) === true
-        : undefined,
+        : acceptsMidTurnInput && agent === 'antigravity'
+          ? () => {
+              if (!readScreenPainted() || source.readCaughtUpRuledScreen?.(pty.ptyId) == null) {
+                return false
+              }
+              const cursor = source.readCursorLineContext?.(pty.ptyId) ?? null
+              return cursor !== null && isAntigravityEmptyIdleComposer(cursor)
+            }
+          : undefined,
     readLaunchUnexpectedComposerText: source.hasUnexpectedLaunchComposerText
       ? () =>
           !isShellInFront(pty) &&

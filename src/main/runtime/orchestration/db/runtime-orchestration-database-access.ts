@@ -15,9 +15,15 @@ import { structuredMailboxCustody } from '../mailbox/routing/structured-session-
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
+import { ChatWorkerModelWait } from '../workers/turn-stops/chat-worker-model-wait'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
+  protected readonly chatWorkerModelWait = new ChatWorkerModelWait({
+    ...this.workerTurnStopReportDeps,
+    getDb: () => this.getExistingOrchestrationDb(),
+    isWaitingForQuestion: (dispatchId) => this.messageWaiters.hasQuestionAnswerWait(dispatchId)
+  })
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
   private orchestrationDbConversionAllowed = false
   private orchestrationDbClosedForQuit = false
@@ -140,6 +146,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
    */
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
     this.restoredMailRedrive.stop()
+    this.mailPointerRepointScheduler.clear()
     const db = this._orchestrationDb
     if (!db || db.db.isTransaction) {
       return { kind: 'none' }
@@ -163,6 +170,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       // Never reopened: a write through a kept reference now fails instead of waiting on the VACUUM.
       this.orchestrationDbClosedForQuit = true
       this.restoredMailRedrive.stop()
+      this.disposeChatWorkerModelWaits()
       this.workerTurnStopReportDeps.usageLimitStall?.dispose()
       this._orchestrationDb = null
       const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
@@ -180,7 +188,12 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.workerTurnStopReportDeps.usageLimitStall?.dispose()
   }
 
+  disposeChatWorkerModelWaits(): void {
+    this.chatWorkerModelWait.dispose()
+  }
+
   setOrchestrationDb(db: OrchestrationDb): void {
+    this.disposeChatWorkerModelWaits()
     this.releaseUsageLimitStalls()
     void this.orchestrationDbMaintenance?.stop()
     this.orchestrationDbMaintenance = undefined

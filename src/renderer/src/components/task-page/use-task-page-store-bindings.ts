@@ -45,6 +45,7 @@ export function useTaskPageStoreBindings() {
   const preflightStatus = useAppStore((s) => s.preflightStatus)
   const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
   const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
+  const preflightStatusLoading = useAppStore((s) => s.preflightStatusLoading)
   const selectLinearWorkspace = useAppStore((s) => s.selectLinearWorkspace)
   const searchLinearIssues = useAppStore((s) => s.searchLinearIssues)
   const listLinearIssues = useAppStore((s) => s.listLinearIssues)
@@ -122,6 +123,7 @@ export function useTaskPageStoreBindings() {
     preflightStatus,
     preflightStatusChecked,
     preflightStatusContextKey,
+    preflightStatusLoading,
     selectLinearWorkspace,
     searchLinearIssues,
     listLinearIssues,

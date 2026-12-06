@@ -31,6 +31,7 @@ export type LinearGroupSection = {
   issues: LinearIssue[]
   state?: LinearIssue['state']
   stateId?: string
+  stateTeamIds?: string[]
   priority?: number
   teamId?: string
   assigneeId?: string
@@ -46,7 +47,15 @@ const WORKFLOW_STAGE_ORDER: Record<string, number> = {
   cancelled: 5
 }
 
-const SEED_EMPTY_STAGE_TYPES = new Set(['backlog', 'unstarted', 'started', 'completed'])
+const SEED_EMPTY_STAGE_TYPES = new Set([
+  'triage',
+  'backlog',
+  'unstarted',
+  'started',
+  'completed',
+  'canceled',
+  'cancelled'
+])
 
 export function getLinearWorkflowStageRank(type?: string | null): number {
   const normalized = (type ?? '').toLowerCase()
@@ -180,6 +189,12 @@ export function groupLinearIssues(
       if (!section.state && group.state) {
         section.state = group.state
       }
+      if (groupBy === 'status' && issue.team?.id) {
+        section.stateTeamIds ??= []
+        if (!section.stateTeamIds.includes(issue.team.id)) {
+          section.stateTeamIds.push(issue.team.id)
+        }
+      }
     } else {
       sections.set(group.key, {
         key: group.key,
@@ -187,6 +202,7 @@ export function groupLinearIssues(
         issues: [issue],
         state: group.state,
         stateId: group.state ? stateIdByName.get(group.state.name) : undefined,
+        stateTeamIds: groupBy === 'status' && issue.team?.id ? [issue.team.id] : undefined,
         priority: group.priority,
         teamId: group.teamId,
         assigneeId: group.assigneeId

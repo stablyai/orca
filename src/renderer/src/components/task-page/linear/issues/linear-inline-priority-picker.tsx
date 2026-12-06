@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
-import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { linearScopeSource } from '@/runtime/linear/linear-host-scope'
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { useAppStore } from '@/store/index'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
@@ -31,7 +31,7 @@ export function LinearInlinePriorityPicker({
 }): React.JSX.Element {
   const t = useTranslate()
   const settings = useAppStore((s) => s.settings)
-  const providerSettings = sourceContext ?? defaultScopeSource(settings)
+  const providerSettings = sourceContext ?? linearScopeSource(settings)
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const reqRef = useRef(0)

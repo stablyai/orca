@@ -44,16 +44,34 @@ it('finds drawn text in settled prose only, in transcript order, by occurrence',
   })
 })
 
-it('counts texts that do not all fit in one cache chunk on consecutive queries', async () => {
+// This exercises real SQLite writes and Markdown projection across 69 MiB on shared runners.
+it('finds old matches past 64 MiB of prose with the reader reply limit enforced', async () => {
   journal = findJournal()
-  const text = `needle other ${'x'.repeat(256 * 1024)}`
-  for (let sequence = 1; sequence <= 128; sequence++) {
+  journal.say(1, 'user', 'old needle and old needle')
+  journal.say(2, 'assistant', `${'x'.repeat(33 * 2 ** 20)} large needle`)
+  const text = `recent needle ${'x'.repeat(2 ** 20)}`
+  for (let sequence = 3; sequence < 38; sequence++) {
     journal.say(sequence, 'user', text)
   }
-  const find = (query: string) => findInStructuredAgentSession(journal.reads, 'eviction', { query })
-  expect((await find('needle')).totalMatches).toBe(128)
-  expect((await find('other')).totalMatches).toBe(128)
-})
+  journal.say(38, 'user', `newest ${'x'.repeat(2 ** 20)}`)
+  const find = (input: Parameters<typeof findInStructuredAgentSession>[2]) =>
+    findInStructuredAgentSession(journal.reads, 'over-reader-cap', input)
+  expect(await find({ query: 'needle', anchor: 38, firstOnly: true })).toMatchObject({
+    match: { itemId: 'm1', occurrence: 0 }
+  })
+  const [full, otherQuery] = await Promise.all([
+    find({ query: 'needle', index: 1, range: { from: 36, to: 38 } }),
+    find({ query: 'xyz' })
+  ])
+  expect(full).toMatchObject({
+    complete: true,
+    totalMatches: 38,
+    before: 36,
+    match: { itemId: 'm1', occurrence: 1, index: 1 }
+  })
+  expect(otherQuery).toMatchObject({ complete: true, totalMatches: 0 })
+  expect(journal.countReads).toEqual(['m2', 'm2'])
+}, 120_000)
 
 it('uses the same per-character sigma folding as DOM Find', async () => {
   journal = findJournal()

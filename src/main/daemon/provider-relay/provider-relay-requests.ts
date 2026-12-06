@@ -9,6 +9,7 @@ import {
 } from '../protocol/daemon-provider-relay-protocol'
 import { jsonObject } from '../../../shared/json-stream/json-value-property'
 import type { ProviderRelayHost } from './provider-relay-host'
+import { relayAttachmentTag } from './provider-relay-attachment'
 import { answerToolRelayFrontRequest } from '../tool-relay-front/daemon-tool-relay-front-requests'
 
 function isRelayRequest(request: DaemonRequest): request is ProviderRelayRequest {
@@ -59,18 +60,23 @@ export function answerProviderRelayRequest(
             ? { ...spawned, ...instance, releaseUsersRecorded: true as const }
             : spawned
         )
-    case 'relayAttach':
+    case 'relayAttach': {
       if (!client.streamSocket) {
         return Promise.reject(new Error('Daemon client connection is incomplete; reconnect'))
       }
+      const tag = relayAttachmentTag(payload.attachmentId)
+      if (!tag) {
+        return Promise.reject(new Error('Invalid relay attachment id'))
+      }
       return relays.attach(
         clientId,
-        { socket: client.streamSocket, framing: client.streamFraming },
+        { socket: client.streamSocket, framing: client.streamFraming, ...tag },
         relayId,
         payload.fromSeq,
         payload.policy,
         payload.kept
       )
+    }
     case 'relayWrite':
       // A notification can't hear a refusal, so a refused write would vanish; only requests may write.
       if (request.id.startsWith(NOTIFY_PREFIX)) {
@@ -83,12 +89,26 @@ export function answerProviderRelayRequest(
     case 'relayAcks':
       return Promise.resolve(ackEach(relays, clientId, payload.acks))
     case 'relayClose':
+      if (payload.finishedOn !== undefined) {
+        if (!relays.daemonInstance || payload.finishedOn !== relays.daemonInstance) {
+          return Promise.resolve({ closed: false })
+        }
+        return relays
+          .close(relayId, payload.grace, true)
+          .then((closed) => ({ closed, relayId, ...instance }))
+      }
       return relays.close(relayId, payload.grace).then((closed) => ({ closed }))
     case 'relayList':
       return Promise.resolve({
-        ...relays.list(namedRelays(payload.relayIds), payload.chatKeys),
+        ...relays.list(
+          namedRelays(payload.relayIds),
+          payload.chatKeys,
+          payload.spawnFenceProof === true,
+          clientId
+        ),
         ...instance,
-        listsChats: true
+        listsChats: true,
+        closesFinishedRelays: true
       })
     case 'relayDetach':
       return relays.detach(clientId, relayId, payload.policy).then(() => ({}))

@@ -7,6 +7,50 @@ import {
   headlessMobileSnapshotContentUnchanged,
   mobileSnapshotInventoryOnlyChanged
 } from '../publication/mobile-session-snapshot-equality'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+
+export function filterAcceptedMobileSessionSnapshots(args: {
+  snapshots: readonly RuntimeMobileSessionTabsPublication[]
+  removedFences: Map<string, { removedPublicationEpoch?: string; rejectedPublication?: boolean }>
+  getWorktreeMeta: (worktreeId: string) => { instanceId?: string } | undefined
+  rendererGeneration?: string | null
+}): {
+  acceptedSnapshots: RuntimeMobileSessionTabsPublication[]
+  blockedRecreatedWorktreeIds: Set<string>
+} {
+  const blockedRecreatedWorktreeIds = new Set<string>()
+  const acceptedSnapshots = args.snapshots.filter((snapshot) => {
+    const fence = args.removedFences.get(snapshot.worktree)
+    if (!fence) {
+      return true
+    }
+    const reject = (): false => {
+      blockedRecreatedWorktreeIds.add(snapshot.worktree)
+      fence.rejectedPublication = true
+      return false
+    }
+    const currentMeta = args.getWorktreeMeta(snapshot.worktree)
+    if (!currentMeta) {
+      return reject()
+    }
+    if (snapshot.worktreeInstanceId !== undefined) {
+      if (snapshot.worktreeInstanceId !== currentMeta.instanceId) {
+        return reject()
+      }
+      args.removedFences.delete(snapshot.worktree)
+      return true
+    }
+    if (
+      (typeof args.rendererGeneration === 'string' &&
+        snapshot.publicationEpoch !== args.rendererGeneration) ||
+      snapshot.publicationEpoch === fence.removedPublicationEpoch
+    ) {
+      return reject()
+    }
+    return true
+  })
+  return { acceptedSnapshots, blockedRecreatedWorktreeIds }
+}
 
 export function buildRendererTitlePublisher(
   authoritativeWindowId: number | null,
@@ -41,6 +85,25 @@ export function isPreservedMobileSnapshotNoOp(
     preserved.tabs.length === existing.tabs.length &&
     preserved.tabs.every((tab, index) => tab === existing.tabs[index]) &&
     headlessMobileSnapshotContentUnchanged(existing, preserved)
+  )
+}
+
+type AcceptedRendererRevision = { publicationEpoch: string; rendererTabCount: number }
+
+/** A stored snapshot still holds the renderer revision main accepted (or main's headless merge of it). */
+export function acceptedSnapshotStillCurrent<Accepted extends AcceptedRendererRevision>(
+  existing: RuntimeMobileSessionTabsSnapshot | undefined,
+  accepted: Accepted | undefined,
+  hasStalePreservedTab: (existing: RuntimeMobileSessionTabsSnapshot, accepted: Accepted) => boolean
+): boolean {
+  return (
+    !!existing &&
+    !!accepted &&
+    (existing.publicationEpoch === accepted.publicationEpoch ||
+      existing.publicationEpoch.startsWith(`${accepted.publicationEpoch}:headless-merge:`)) &&
+    existing.tabs.length >= accepted.rendererTabCount &&
+    (existing.tabs.length === accepted.rendererTabCount ||
+      !hasStalePreservedTab(existing, accepted))
   )
 }
 
@@ -84,6 +147,18 @@ export class MobileSessionSyncTracker {
       this.nextWorktrees.add(worktreeId)
       if (existsInStore) {
         this.retainedExistingCount++
+      }
+    }
+  }
+
+  /** Main writes the rows of the workspaces it owns; no window frame lists or drops them. */
+  markMainWritten(mainWrites: (worktreeId: string) => boolean): void {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return
+    }
+    for (const worktreeId of this.snapshots.keys()) {
+      if (mainWrites(worktreeId)) {
+        this.markNext(worktreeId, true)
       }
     }
   }

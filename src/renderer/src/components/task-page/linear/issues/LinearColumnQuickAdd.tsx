@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 
 import { cn } from '@/lib/class-names'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
-import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { linearScopeSource } from '@/runtime/linear/linear-host-scope'
 import { linearCreateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { linearTeamStates } from '@/runtime/linear/runtime-linear-project-client'
 import { useAppStore } from '@/store/index'
@@ -16,6 +16,7 @@ export function LinearColumnQuickAdd({
   teamId,
   workspaceId,
   stateId,
+  stateBelongsToTeam = false,
   targetStateName,
   priority,
   assigneeId,
@@ -28,6 +29,7 @@ export function LinearColumnQuickAdd({
   teamId: string
   workspaceId?: string
   stateId?: string
+  stateBelongsToTeam?: boolean
   targetStateName?: string
   priority?: number
   assigneeId?: string | null
@@ -39,7 +41,7 @@ export function LinearColumnQuickAdd({
 }): React.JSX.Element {
   const t = useTranslate()
   const settings = useAppStore((s) => s.settings)
-  const providerSettings = sourceContext ?? defaultScopeSource(settings)
+  const providerSettings = sourceContext ?? linearScopeSource(settings)
   const [title, setTitle] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -56,15 +58,33 @@ export function LinearColumnQuickAdd({
     }
     setSubmitting(true)
     try {
-      // Resolve stateId against the actual target team so multi-team and List quick-add always land in the right status.
-      let resolvedStateId = stateId
-      if (targetStateName) {
+      // Resolve stateId against the actual target team; refuse to create without the requested status.
+      let resolvedStateId = stateBelongsToTeam ? stateId : undefined
+      if (targetStateName && !resolvedStateId) {
         try {
           const teamStates = await linearTeamStates(providerSettings, teamId, workspaceId)
           const match = teamStates.find((s) => s.name === targetStateName)
           resolvedStateId = match?.id
         } catch {
-          resolvedStateId = undefined
+          toast.error(
+            t(
+              'auto.components.TaskPage.linearQuickAddStateLookupFailed',
+              'Could not load workflow states for this team. Try again.'
+            )
+          )
+          setSubmitting(false)
+          return
+        }
+        if (!resolvedStateId) {
+          toast.error(
+            t(
+              'auto.components.TaskPage.linearQuickAddStateMissing',
+              '"{{value0}}" is not available for the selected team.',
+              { value0: targetStateName }
+            )
+          )
+          setSubmitting(false)
+          return
         }
       }
       const result = await linearCreateIssue(providerSettings, {

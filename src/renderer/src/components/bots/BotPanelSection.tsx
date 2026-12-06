@@ -29,7 +29,7 @@ export function BotPanelSectionHeader({
   const titleId = useId()
   const summaryId = useId()
   return (
-    <div className="group/section relative flex h-7 min-w-0 items-center gap-1 pr-1 pl-1">
+    <div className="group/section relative flex h-7 min-w-0 items-center gap-1 pr-2 pl-2">
       {fold ? (
         <button
           type="button"

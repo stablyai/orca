@@ -1,16 +1,25 @@
+import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
+import { isAntigravityIdleComposerBody } from '../../../../shared/terminal/input/antigravity-composer'
+import { hasAntigravityPermissionDialog } from './antigravity-permission-prompt'
 import type { RuledScreen } from './screen-input-veto'
 
 // Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
 const COMPOSER_RULE_RE = new RegExp(String.raw`^\u2500{8,}$`)
-const IDLE_CARET_RE = /^>$|^>\s+[a-z][a-z-]*\s+mode:\s/i
+const COMPOSER_CARET_RE = /^>(?:$|\s)/
 const BRAILLE_SPINNER_RE = new RegExp(String.raw`^[\u2800-\u28ff]`)
 const SIGNING_IN_LINE_RE = new RegExp(String.raw`^(?:[\u2800-\u28ff]\s*)?signing in\.\.\.$`, 'i')
-// agy 1.4.x-1.5.x renders announcement cards with a left bar (`┃ esc to dismiss`); also match light/boxed variants.
+// agy 1.4.x-1.5.x renders announcement cards with a left bar (`┃ esc to dismiss`); also match light/double/ASCII variants.
 const ANNOUNCEMENT_DISMISS_LINE_RE = new RegExp(
-  String.raw`^(?:[\u2503\u2502]\s*)?(?:press\s+)?(?:enter\/)?esc to dismiss(?:\s*[\u2503\u2502])?$`,
+  String.raw`^(?:[\u2503\u2502\u2551|]\s*)?(?:press\s+)?(?:enter\/)?esc to dismiss(?:\s*[\u2503\u2502\u2551|])?$`,
   'i'
 )
-const BOX_BOTTOM_BORDER_RE = new RegExp(String.raw`^[\u2570\u2514\u2500\u256f\u2518]+$`)
+const BOX_BOTTOM_BORDER_RE = new RegExp(
+  String.raw`^[\u2570\u2514\u2500\u256f\u2518\u255a\u2550\u255d]+$`
+)
+const PICKER_FOOTER_RE = new RegExp(
+  String.raw`\u2191\/\u2193|enter\s+(?:select|confirm)|tab\s+complete`,
+  'i'
+)
 const NON_IDLE_FOOTER_RE = new RegExp(
   String.raw`esc to cancel|\u2191\/\u2193|enter\s+(?:select|confirm)|tab\s+complete`,
   'i'
@@ -20,7 +29,13 @@ const SIGN_IN_SUPERSEDED_RE = new RegExp(
   'i'
 )
 const MAX_FOOTER_ROWS = 8
+const MAX_WRAPPED_MODE_HINT_ROWS = 5
+const MAX_COMPOSER_DRAFT_ROWS = 20
 const SIGNING_IN_TAIL_LINES = 3
+// agy swaps its composer for this survey after a turn, and the next keys typed answer it (#46285).
+const FEEDBACK_SURVEY_TEXT = "how'sthecliexperiencesofar?helpusimprove:[1]good[2]fine[3]bad[0]skip"
+// The survey wrapped at 20 columns plus agy's footer and stacked statusLine rows.
+const FEEDBACK_SURVEY_SCAN_ROWS = 16
 
 function nonBlankTrimmed(lines: readonly string[]): string[] {
   const result: string[] = []
@@ -72,7 +87,7 @@ export function isAntigravitySigningInTail(tail: string): boolean {
 
 /** Row index of the announcement dismiss line immediately above an idle agy composer, or -1 if none. */
 function findAnnouncementLineInRows(rows: readonly string[]): number {
-  const start = Math.max(0, rows.length - (MAX_FOOTER_ROWS + 6))
+  const start = Math.max(0, rows.length - (MAX_FOOTER_ROWS + MAX_WRAPPED_MODE_HINT_ROWS + 5))
   const rules: number[] = []
   for (let i = start; i < rows.length; i += 1) {
     if (COMPOSER_RULE_RE.test(rows[i])) {
@@ -82,12 +97,17 @@ function findAnnouncementLineInRows(rows: readonly string[]): number {
   for (let pair = rules.length - 1; pair >= 1; pair -= 1) {
     const top = rules[pair - 1]
     const bottom = rules[pair]
-    // Idle composer has exactly one caret row (`>` or `> <mode> mode: ...`) between its rules.
-    if (bottom - top !== 2 || rows.length - 1 - bottom > MAX_FOOTER_ROWS) {
+    const innerRows = bottom - top - 1
+    // Idle composer has `>` or `> <mode> mode: ... (shift+tab to cycle)` (up to 5 wrapped rows at 20 cols).
+    if (innerRows < 1 || !COMPOSER_CARET_RE.test(rows[top + 1])) {
       continue
     }
-    if (!IDLE_CARET_RE.test(rows[top + 1])) {
-      continue
+    if (
+      innerRows > MAX_WRAPPED_MODE_HINT_ROWS ||
+      rows.length - 1 - bottom > MAX_FOOTER_ROWS ||
+      !isAntigravityIdleComposerBody(rows.slice(top + 1, bottom))
+    ) {
+      return -1
     }
     if (
       rows
@@ -139,9 +159,94 @@ export function findAntigravityAnnouncementBannerIndex(normalizedTail: string): 
   return rowIndex === -1 ? null : offsets[rowIndex]
 }
 
-/** Screen-level input veto for Antigravity: blocks settling during sign-in or over an announcement banner. */
+/** Readiness-only block for agy's dismissible announcement card; never a permission/approval prompt. */
+export function detectAntigravityAnnouncementBlockedReason(
+  screenLines: readonly string[] | null,
+  tail: string
+): 'agent-startup-menu-prompt' | null {
+  const shown =
+    screenLines !== null
+      ? hasAntigravityAnnouncementBanner(screenLines)
+      : findAntigravityAnnouncementBannerIndex(tail.toLowerCase()) !== null
+  return shown ? 'agent-startup-menu-prompt' : null
+}
+
+/** tui-idle announcement block for a pane that is agy's or unidentified. Why lazy: an unidentified
+ *  pane pays the screen read only once its title or tail points at agy, never per streamed chunk. */
+export function detectPaneAntigravityAnnouncement(
+  agent: 'antigravity' | null,
+  title: string | null | undefined,
+  readScreen: () => readonly string[] | null,
+  tail: string
+): 'agent-startup-menu-prompt' | null {
+  const identified =
+    agent !== null || (!!title && resolveTerminalTitlePolicyAgentType(title) === 'antigravity')
+  if (!identified && findAntigravityAnnouncementBannerIndex(tail.toLowerCase()) === null) {
+    return null
+  }
+  return detectAntigravityAnnouncementBlockedReason(readScreen(), tail)
+}
+
+/** True when Antigravity's bordered composer box (`─` / `> ...` / `─`) owns the screen without a picker. */
+export function hasAntigravityComposerBox(lines: readonly string[]): boolean {
+  const rows = nonBlankTrimmed(lines)
+  if (rows.length < 3 || isAntigravitySigningInScreen(rows)) {
+    return false
+  }
+  const start = Math.max(0, rows.length - (MAX_FOOTER_ROWS + MAX_COMPOSER_DRAFT_ROWS + 10))
+  const rules: number[] = []
+  for (let i = start; i < rows.length; i += 1) {
+    if (COMPOSER_RULE_RE.test(rows[i])) {
+      rules.push(i)
+    }
+  }
+  for (let pair = rules.length - 1; pair >= 1; pair -= 1) {
+    const top = rules[pair - 1]
+    const bottom = rules[pair]
+    const innerRows = bottom - top - 1
+    if (innerRows < 1 || innerRows > MAX_COMPOSER_DRAFT_ROWS) {
+      continue
+    }
+    if (rows.length - 1 - bottom > MAX_FOOTER_ROWS + 8) {
+      break
+    }
+    if (!COMPOSER_CARET_RE.test(rows[top + 1])) {
+      continue
+    }
+    if (rows.slice(bottom + 1).some((line) => PICKER_FOOTER_RE.test(line))) {
+      return false
+    }
+    return true
+  }
+  return false
+}
+
+/** True while agy's feedback survey owns the bottom rows; a composer below it means quoted text.
+ *  Whitespace is dropped so any wrap width matches. */
+export function hasAntigravityFeedbackSurvey(lines: readonly string[]): boolean {
+  const rows: string[] = []
+  for (let i = lines.length - 1; i >= 0 && rows.length < FEEDBACK_SURVEY_SCAN_ROWS; i -= 1) {
+    const row = lines[i].trim()
+    if (COMPOSER_RULE_RE.test(row)) {
+      break
+    }
+    if (row.length > 0) {
+      rows.push(row)
+    }
+  }
+  // Why: word wrap never splits `[0]`, so screens without it skip the join over wide rows.
+  if (!rows.some((row) => row.includes('[0]'))) {
+    return false
+  }
+  return rows.toReversed().join('').replace(/\s+/g, '').toLowerCase().includes(FEEDBACK_SURVEY_TEXT)
+}
+
+/** Screen-level input veto for Antigravity: blocks settling during sign-in, banners, surveys, or permission prompts. */
 export function isAntigravityScreenInputVeto(screen: RuledScreen): boolean {
   return (
-    isAntigravitySigningInScreen(screen.lines) || hasAntigravityAnnouncementBanner(screen.lines)
+    isAntigravitySigningInScreen(screen.lines) ||
+    hasAntigravityAnnouncementBanner(screen.lines) ||
+    hasAntigravityFeedbackSurvey(screen.lines) ||
+    hasAntigravityPermissionDialog(screen.lines)
   )
 }

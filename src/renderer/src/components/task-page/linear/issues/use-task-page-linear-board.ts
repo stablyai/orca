@@ -17,7 +17,7 @@ import type { LinearDisplayProperty } from '../../../../../../shared/linear/issu
 import { groupLinearIssues } from './task-page-linear-issue-grouping'
 import type { LinearGroupSection } from './task-page-linear-issue-grouping'
 
-import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { linearScopeSource } from '@/runtime/linear/linear-host-scope'
 import { useTeamsStates } from '@/lib/work-items/linear/useIssueMetadata'
 import type { LinearWorkflowState } from '../../../../../../shared/linear/workspace-types'
 
@@ -67,7 +67,7 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
     linearViewMode,
     scopedWorkspaceId
   ])
-  const providerSettings = linearTaskSourceContext ?? defaultScopeSource(settings)
+  const providerSettings = linearTaskSourceContext ?? linearScopeSource(settings)
   const boardStates = useTeamsStates(boardTeamIds, providerSettings, scopedWorkspaceId)
   const linearBoardSections = useMemo(
     () =>

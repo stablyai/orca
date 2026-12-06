@@ -207,7 +207,8 @@ export function TaskPageLinearIssueBoard({
       {!activeLinearIssueLoading &&
       filteredLinearIssues.length > 0 &&
       stagePreset !== 'all' &&
-      stageFilteredCount === 0 ? (
+      stageFilteredCount === 0 &&
+      !(linearViewMode === 'board' && showEmptyColumns) ? (
         <div className="px-4 py-12 text-center">
           <p className="text-sm font-medium text-foreground">
             {t('auto.components.TaskPage.linearEmptyStagePresetTitle', 'No issues in this view')}
@@ -231,11 +232,53 @@ export function TaskPageLinearIssueBoard({
           ) : null}
         </div>
       ) : linearViewMode === 'board' ? (
-        <TaskPageLinearIssueBoardColumns
-          model={model}
-          stagePreset={stagePreset}
-          showEmptyColumns={showEmptyColumns}
-        />
+        <div className="flex min-h-0 flex-1 flex-col">
+          {!activeLinearIssueLoading &&
+          filteredLinearIssues.length > 0 &&
+          stagePreset !== 'all' &&
+          stageFilteredCount === 0 ? (
+            <div className="flex flex-none items-center justify-between gap-2 border-b border-border/60 px-3 py-1.5 text-xs text-muted-foreground">
+              <span>
+                {t(
+                  'auto.components.TaskPage.linearEmptyStagePresetBody',
+                  'None of the loaded issues match this stage filter.'
+                )}
+              </span>
+              {onResetStagePreset ? (
+                <Button type="button" variant="outline" size="xs" onClick={onResetStagePreset}>
+                  {t('auto.components.TaskPage.linearShowAllIssues', 'Show all issues')}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          <TaskPageLinearIssueBoardColumns
+            model={model}
+            stagePreset={stagePreset}
+            showEmptyColumns={showEmptyColumns}
+          />
+          {!activeLinearIssueLoading &&
+          linearMode !== 'in-orca' &&
+          linearIssuesHasMore &&
+          model.linearIssueLimit < LINEAR_ISSUE_LIST_MAX ? (
+            <div className="flex flex-none items-center justify-center border-t border-border/60 px-3 py-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => {
+                  setLinearIssueLimit((limit) =>
+                    Math.min(
+                      clampLinearIssueListLimit(limit + LINEAR_ITEM_LIMIT),
+                      LINEAR_ISSUE_LIST_MAX
+                    )
+                  )
+                }}
+              >
+                {t('auto.components.TaskPage.linearLoadMoreIssues', 'Load more issues')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
       ) : (
         <TaskPageLinearIssueTable model={model} stagePreset={stagePreset} />
       )}

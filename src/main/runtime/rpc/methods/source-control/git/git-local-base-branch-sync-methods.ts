@@ -21,6 +21,7 @@ export const GIT_LOCAL_BASE_BRANCH_SYNC_METHODS = [
   defineMethod({
     name: 'git.syncLocalBaseBranch',
     permission: 'workspace',
+    share: 'not-shared',
     params: GitLocalBaseBranchSync,
     handler: async ({ localBranch, localOid, remoteOid, ...operation }, context) =>
       context.runtime.syncRuntimeLocalBaseBranch(localBaseBranchSyncCall(operation, context), {
@@ -32,6 +33,7 @@ export const GIT_LOCAL_BASE_BRANCH_SYNC_METHODS = [
   defineMethod({
     name: 'git.localBaseBranchSyncStatus',
     permission: 'workspace',
+    share: 'not-shared',
     params: GitLocalBaseBranchSyncOperation,
     handler: async (operation, context) =>
       context.runtime.readRuntimeLocalBaseBranchSyncStatus(
@@ -41,6 +43,7 @@ export const GIT_LOCAL_BASE_BRANCH_SYNC_METHODS = [
   defineMethod({
     name: 'git.undoLocalBaseBranchSync',
     permission: 'workspace',
+    share: 'not-shared',
     params: GitLocalBaseBranchSyncOperation,
     handler: async (operation, context) =>
       context.runtime.undoRuntimeLocalBaseBranchSync(localBaseBranchSyncCall(operation, context))

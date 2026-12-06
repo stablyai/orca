@@ -66,12 +66,15 @@ export type JournalContinuedPayload = {
 
 export type JournalContinuedField = 'output' | 'patch'
 
+export const MAX_CONTINUATION_EXCERPTS = 32
+
 export type JournalContinuationContext = {
   cursor: AgentJournalCursor
   items: readonly AgentJournalRenderItem[]
   submissions: readonly AgentJournalSubmission[]
   continued: readonly JournalContinuedPayload[]
   truncated: boolean
+  promptEligibilityPending?: true
   /** Populated when `boundary.checkHistoryOnly` is true; O(1) indexed check independent of reply budgets. */
   hasConversationHistory?: boolean
   /** Populated when `boundary.checkConsumedAfterSequence` is set; true if an ordinary prompt was already accepted after that sequence. */
@@ -93,7 +96,12 @@ export type JournalContinuationBoundary = {
   maxScanRows?: number
 }
 
-export type JournalContinuationSpill = Omit<JournalContinuedPayload, 'index' | 'bytes'> & {
+export type JournalContinuationExcerpt = Pick<
+  JournalContinuedPayload,
+  'itemId' | 'revision' | 'field'
+>
+
+export type JournalContinuationSpill = JournalContinuationExcerpt & {
   /** A new private file the reader writes the whole stored UTF-8 text to. */
   path: string
 }
@@ -146,7 +154,10 @@ export type AgentSessionJournalReads = {
   receiptFor(clientMessageId: string): Promise<AgentJournalAcceptanceReceipt | null>
   pendingSubmissions(): Promise<AgentJournalSubmission[]>
   lastProviderActivityAt(fence: number): Promise<number | undefined>
-  runningTurn(): Promise<{ item: AgentJournalRenderItem; turnId: string } | null>
+  runningTurn(options?: {
+    signal?: AbortSignal
+    root?: true
+  }): Promise<{ item: AgentJournalRenderItem; turnId: string } | null>
   newestTurn(): Promise<AgentJournalTurnLifecycle | null>
   namedTurn(turnId: string): Promise<JournalNamedTurn>
   messageOptions(clientMessageId: string): Promise<JournalMessageOptions>
@@ -154,6 +165,12 @@ export type AgentSessionJournalReads = {
     boundary?: JournalContinuationBoundary,
     signal?: AbortSignal
   ): Promise<JournalContinuationContext>
+  /** Reads the newest candidates first and returns null slots for skipped outputs. */
+  continuationExcerpts(
+    epoch: string,
+    parts: readonly JournalContinuationExcerpt[],
+    signal?: AbortSignal
+  ): Promise<readonly (string | null)[]>
   /** Bytes written, or null once the item is gone or revised (nothing written). */
   continuationSpill(spill: JournalContinuationSpill): Promise<number | null>
   /** The newest turn and its rows a restart settled, for the offer a crash leaves. */

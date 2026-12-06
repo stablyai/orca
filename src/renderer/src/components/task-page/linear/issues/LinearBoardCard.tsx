@@ -49,7 +49,7 @@ export function LinearBoardCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const labels = issue.labels.slice(0, 3)
-  const showPriority = displayProperties.has('priority') && issue.priority > 0
+  const showPriority = displayProperties.has('priority')
   const showDueDate = Boolean(issue.dueDate)
   const showProject = Boolean(issue.project?.name)
   const showEstimate = issue.estimate != null
@@ -71,7 +71,7 @@ export function LinearBoardCard({
       draggable={draggable}
       aria-current={selected ? 'true' : undefined}
       data-current={selected ? 'true' : undefined}
-      aria-disabled={updating ? 'true' : undefined}
+      aria-busy={updating ? 'true' : undefined}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onClick={onOpenDetail}

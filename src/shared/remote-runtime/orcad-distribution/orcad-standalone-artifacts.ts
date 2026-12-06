@@ -1,6 +1,13 @@
 /** Standalone Bun slot manifest helpers (zero Node.js, node-pty, or @parcel/watcher).
  * Keep erasable-only TypeScript with zero relative imports so Node build scripts can load via type stripping. */
 
+/** Native executable binaries across POSIX and Windows (`.exe`) for format/arch verification. */
+export function isOrcadNativeBinaryArtifact(filename: string): boolean {
+  return /(?:^|\/)(?:(?:orcad|rg|spawn-helper|orca-provider-exec|journal-file-lock|orca-terminal-host|orca-sidecar)|(?:orcad|rg|orca|orca-terminal-host|orca-sidecar|journal-file-lock)\.exe)$/.test(
+    filename
+  )
+}
+
 const STANDALONE_COMMON_FILES: readonly string[] = [
   'out/cli/index.js',
   'out/package.json',
@@ -16,6 +23,9 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'agent-identity-worker-entry.js',
   'bots-db-worker-entry.js',
   'codex-project-trust-worker-entry.js',
+  'codex-history-disk-usage-worker-entry.js',
+  'codex-account-copies-worker-entry.js',
+  'codex-rollout-history-references-worker-entry.js',
   'orchestration-reader-entry.js',
   'port-scan-command-worker-entry.js',
   'session-scanner-service-entry.js',
@@ -26,15 +36,22 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'usage-scan-worker-entry.js',
   'stt-worker.js',
   'google-pdf-text-worker-entry.js',
-  'computer-use-sidecar-entry.js',
+  'computer-sidecar.js',
   'computer-use-linux/runtime.py',
   'computer-use-windows/runtime.ps1',
   'node_modules/emojibase-data/en/shortcodes/emojibase.json',
-  'ripgrep/licenses/COPYING',
+  'node_modules/@linear/sdk/index.js',
+  'ripgrep/licenses/JEMALLOC-COPYING',
   'ripgrep/licenses/LICENSE-MIT',
+  'ripgrep/licenses/LLVM-LIBUNWIND-LICENSE.TXT',
+  'ripgrep/licenses/MUSL-COPYRIGHT',
+  'ripgrep/licenses/PCRE2-LICENCE.md',
+  'ripgrep/licenses/README.md',
+  'ripgrep/licenses/RUST-CRATE-NOTICES.txt',
+  'ripgrep/licenses/SLJIT-LICENSE',
   'ripgrep/licenses/UNLICENSE',
-  'native-chat-visuals/orca-dark.png',
-  'native-chat-visuals/orca-light.png',
+  'native-chat-visuals/.claude-plugin/plugin.json',
+  'native-chat-visuals/skills/orca-chat-visuals/SKILL.md',
   'out/mobile-web/manifest.json'
 ]
 
@@ -55,10 +72,19 @@ export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
     `orcad${exe}`,
     `bin/orca-terminal-host${exe}`,
     `bin/orca-sidecar${exe}`,
+    `bin/journal-file-lock${exe}`,
     ripgrepArtifactForTarget(target)
   ]
   if (isWindowsTarget(target)) {
-    files.push('windows-process-tree.node', 'windows-security.node', 'bin/orca.exe')
+    files.push(
+      'windows-process-tree.node',
+      'windows-security.node',
+      'bin/orca.exe',
+      'bin/conpty/conpty.dll',
+      'bin/conpty/OpenConsole.exe'
+    )
+  } else {
+    files.push('bin/orca-provider-exec')
   }
   return files
 }
@@ -71,6 +97,7 @@ export function orcadStandaloneArtifactFilenames(
   return [
     ...STANDALONE_COMMON_FILES,
     '.server-target',
+    '.build-hash',
     ...orcadStandaloneTargetNativeArtifacts(target),
     ...mobileWebAssets
   ]
@@ -85,5 +112,5 @@ export function orcadStandaloneTemplateCommonFilenames(
 
 /** Files stored under a standalone Bun template's `targets/<target>/`. */
 export function orcadStandaloneTemplateTargetFilenames(target: string): string[] {
-  return ['.server-target', ...orcadStandaloneTargetNativeArtifacts(target)]
+  return ['.server-target', '.build-hash', ...orcadStandaloneTargetNativeArtifacts(target)]
 }

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -24,6 +24,8 @@ export function LinearIssueDisplayPopover({
   onToggleShowEmptyColumns: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const groupLabelId = useId()
+  const orderLabelId = useId()
   const {
     linearViewOptions,
     linearGroupOptions,
@@ -51,7 +53,7 @@ export function LinearIssueDisplayPopover({
         <div className="space-y-3 p-3 text-xs">
           {/* Linear-style side-by-side List / Board segmented cards */}
           <div
-            role="tablist"
+            role="radiogroup"
             aria-label={t('auto.components.TaskPage.d47248df4d', 'Linear view mode')}
             className="grid grid-cols-2 gap-1.5"
           >
@@ -61,8 +63,8 @@ export function LinearIssueDisplayPopover({
                 <button
                   key={id}
                   type="button"
-                  role="tab"
-                  aria-selected={active}
+                  role="radio"
+                  aria-checked={active}
                   onClick={() => setLinearViewMode(id)}
                   className={cn(
                     'flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md border px-3 py-2 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
@@ -80,7 +82,7 @@ export function LinearIssueDisplayPopover({
 
           <div className="space-y-2 border-t border-border/60 pt-3">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-muted-foreground">
+              <span id={groupLabelId} className="text-muted-foreground">
                 {linearViewMode === 'board'
                   ? t('auto.components.TaskPage.linearColumnsLabel', 'Columns')
                   : t('auto.components.TaskPage.5659da12fc', 'Grouping')}
@@ -94,7 +96,7 @@ export function LinearIssueDisplayPopover({
                   }
                 }}
               >
-                <SelectTrigger className="h-7 w-36">
+                <SelectTrigger aria-labelledby={groupLabelId} className="h-7 w-36">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -108,7 +110,7 @@ export function LinearIssueDisplayPopover({
             </div>
 
             <div className="flex items-center justify-between gap-3">
-              <span className="text-muted-foreground">
+              <span id={orderLabelId} className="text-muted-foreground">
                 {t('auto.components.TaskPage.5d2d835467', 'Ordering')}
               </span>
               <Select
@@ -120,7 +122,7 @@ export function LinearIssueDisplayPopover({
                   }
                 }}
               >
-                <SelectTrigger className="h-7 w-36">
+                <SelectTrigger aria-labelledby={orderLabelId} className="h-7 w-36">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -156,14 +158,28 @@ export function LinearIssueDisplayPopover({
             <div className="flex flex-wrap gap-1.5">
               {linearDisplayPropertyOptions.map((property) => {
                 const active = effectiveLinearDisplayProperties.has(property.id)
+                const controlledByGrouping =
+                  (linearGroupBy === 'status' && property.id === 'state') ||
+                  (linearGroupBy === 'priority' && property.id === 'priority') ||
+                  (linearGroupBy === 'assignee' && property.id === 'assignee') ||
+                  (linearGroupBy === 'team' && property.id === 'team')
                 return (
                   <button
                     key={property.id}
                     type="button"
+                    disabled={controlledByGrouping}
                     aria-pressed={active}
+                    title={
+                      controlledByGrouping
+                        ? t(
+                            'auto.components.TaskPage.linearPropertyControlledByGrouping',
+                            'Controlled by the current grouping'
+                          )
+                        : undefined
+                    }
                     onClick={() => toggleLinearDisplayProperty(property.id)}
                     className={cn(
-                      'cursor-pointer rounded-md border px-2 py-1 text-2xs font-medium transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                      'cursor-pointer rounded-md border px-2 py-1 text-2xs font-medium transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-45',
                       active
                         ? 'border-ring/50 bg-accent text-accent-foreground'
                         : 'border-border/60 bg-transparent text-muted-foreground hover:bg-accent/40 hover:text-foreground'

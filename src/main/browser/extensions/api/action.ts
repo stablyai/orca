@@ -163,7 +163,9 @@ function createActionNamespace(): BrowserExtensionNamespace {
         z.tuple([tabDetailsSchema.optional()]),
         (caller, details) => {
           const popup = getDetails(caller, details?.tabId).popup
-          return popup === '' ? '' : `${getChromeExtensionOrigin(caller.extension.id)}/${popup}`
+          return popup === ''
+            ? ''
+            : `${getChromeExtensionOrigin(caller.extension.id)}/${popup.replace(/^\/+/, '')}`
         }
       ),
       setBadgeText: defineBrowserExtensionMethod(

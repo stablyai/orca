@@ -59,7 +59,10 @@ export function TaskPageLinearIssueBoardColumns({
     setNewLinearIssueProjectId
   } = model
 
-  const [quickAddSectionKey, setQuickAddSectionKey] = useState<string | null>(null)
+  const [quickAdd, setQuickAdd] = useState<{ key: string; instanceId: number } | null>(null)
+  const quickAddInstanceRef = useRef(0)
+  const quickAddOpenerRef = useRef<HTMLButtonElement | null>(null)
+  const headerAddButtonRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map())
   const [panning, setPanning] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const panStateRef = useRef<{ startX: number; scrollLeft: number } | null>(null)
@@ -99,6 +102,18 @@ export function TaskPageLinearIssueBoardColumns({
     setNewLinearIssueTitle
   ])
 
+  const restoreQuickAddFocus = useCallback((sectionKey: string) => {
+    const opener = quickAddOpenerRef.current
+    quickAddOpenerRef.current = null
+    requestAnimationFrame(() => {
+      if (opener?.isConnected) {
+        opener.focus({ preventScroll: true })
+        return
+      }
+      headerAddButtonRefs.current.get(sectionKey)?.focus({ preventScroll: true })
+    })
+  }, [])
+
   const handleQuickAddTrigger = useCallback(
     (section: LinearGroupSection, event: React.MouseEvent<HTMLButtonElement>) => {
       event.stopPropagation()
@@ -106,7 +121,9 @@ export function TaskPageLinearIssueBoardColumns({
         openFullCreateModal()
         return
       }
-      setQuickAddSectionKey(section.key)
+      quickAddOpenerRef.current = event.currentTarget
+      quickAddInstanceRef.current += 1
+      setQuickAdd({ key: section.key, instanceId: quickAddInstanceRef.current })
     },
     [defaultTeam, openFullCreateModal]
   )
@@ -171,7 +188,11 @@ export function TaskPageLinearIssueBoardColumns({
           }
     )
     .filter((section) => {
-      if (section.state && !matchesLinearStagePreset(section.state.type, stagePreset)) {
+      if (
+        section.issues.length === 0 &&
+        section.state &&
+        !matchesLinearStagePreset(section.state.type, stagePreset)
+      ) {
         return false
       }
       if (section.issues.length > 0) {
@@ -192,9 +213,19 @@ export function TaskPageLinearIssueBoardColumns({
     >
       {visibleSections.map((section) => {
         const isDragTarget = linearBoardDragOverKey === section.key
-        const isQuickAddOpen = quickAddSectionKey === section.key && defaultTeam !== null
+        const activeQuickAdd = quickAdd?.key === section.key ? quickAdd : null
+        const isQuickAddOpen = activeQuickAdd !== null && defaultTeam !== null
         const quickAddPriority =
           section.priority !== undefined ? section.priority : inheritedPriority
+        const quickAddTeam =
+          availableTeams.find((team) => team.id === section.teamId) ??
+          (section.stateTeamIds &&
+          section.stateTeamIds.length > 0 &&
+          defaultTeam &&
+          !section.stateTeamIds.includes(defaultTeam.id)
+            ? availableTeams.find((team) => section.stateTeamIds?.includes(team.id))
+            : undefined) ??
+          defaultTeam
 
         return (
           <section
@@ -230,6 +261,9 @@ export function TaskPageLinearIssueBoardColumns({
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
+                      ref={(node) => {
+                        headerAddButtonRefs.current.set(section.key, node)
+                      }}
                       type="button"
                       variant="ghost-muted"
                       size="icon-xs"
@@ -291,15 +325,11 @@ export function TaskPageLinearIssueBoardColumns({
                 )
               })}
 
-              {isQuickAddOpen && defaultTeam ? (
+              {isQuickAddOpen && quickAddTeam && activeQuickAdd ? (
                 <LinearColumnQuickAdd
-                  teamId={
-                    availableTeams.find((team) => team.id === section.teamId)?.id ?? defaultTeam.id
-                  }
-                  workspaceId={
-                    availableTeams.find((team) => team.id === section.teamId)?.workspaceId ??
-                    defaultTeam.workspaceId
-                  }
+                  key={activeQuickAdd.instanceId}
+                  teamId={quickAddTeam.id}
+                  workspaceId={quickAddTeam.workspaceId}
                   stateId={section.stateId}
                   targetStateName={section.state?.name}
                   priority={quickAddPriority}
@@ -307,10 +337,15 @@ export function TaskPageLinearIssueBoardColumns({
                   projectId={selectedLinearProject?.id ?? null}
                   sourceContext={linearTaskSourceContext}
                   onCreated={() => {
-                    setQuickAddSectionKey(null)
+                    const submittedId = activeQuickAdd.instanceId
+                    setQuickAdd((current) => (current?.instanceId === submittedId ? null : current))
                     setLinearRefreshNonce((n) => n + 1)
                   }}
-                  onCancel={() => setQuickAddSectionKey(null)}
+                  onCancel={() => {
+                    const canceledId = activeQuickAdd.instanceId
+                    setQuickAdd((current) => (current?.instanceId === canceledId ? null : current))
+                    restoreQuickAddFocus(section.key)
+                  }}
                 />
               ) : null}
 

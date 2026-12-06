@@ -1,14 +1,20 @@
 import { decodeClaudeTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-claude'
 import { decodeCodexTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-codex'
+import { decodeCopilotTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-copilot'
 import { decodeGrokTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-grok'
 import { decodeOmpTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-omp'
 import { createReadStream } from 'node:fs'
 import { decodeTranscriptStream } from '../../transcript-streaming/transcript-stream-lines'
 import {
+  isZstdTranscriptPath,
+  zstdTranscriptStream
+} from '../../transcript-streaming/transcript-zstd-decompression'
+import {
   readCodexLocalHistory,
   type CodexHistoryRecord
 } from '../../transcript-history/codex/codex-local-history'
-import { MAX_LEGACY_IMPORT_RECORD_BYTES } from './journal-transcript-import-limits'
+
+export const MAX_LEGACY_IMPORT_RECORD_BYTES = 16 * 1024 * 1024
 
 export async function readLegacyImportTranscript(
   input: { filePath: string; codex: boolean; roots?: readonly string[] },
@@ -25,7 +31,9 @@ export async function readLegacyImportTranscript(
         })
       }
     : decodeTranscriptStream(
-        createReadStream(input.filePath),
+        isZstdTranscriptPath(input.filePath)
+          ? zstdTranscriptStream(createReadStream(input.filePath))
+          : createReadStream(input.filePath),
         input.filePath,
         0,
         visit,
@@ -38,6 +46,7 @@ export const TRANSCRIPT_DECODERS = {
   claude: decodeClaudeTranscriptLine,
   codex: (line: string, fallbackId: string) =>
     decodeCodexTranscriptLine(line, fallbackId, { historyImport: true }),
+  copilot: decodeCopilotTranscriptLine,
   grok: decodeGrokTranscriptLine,
   omp: decodeOmpTranscriptLine
 } as const

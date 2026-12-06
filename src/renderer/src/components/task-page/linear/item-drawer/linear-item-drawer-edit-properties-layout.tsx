@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
 import { Calendar, Gauge, LoaderCircle, UserRound, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -36,6 +36,7 @@ function LinearIssuePropertiesPanel({
   const [priorityOpen, setPriorityOpen] = useState(false)
   const [assigneeOpen, setAssigneeOpen] = useState(false)
   const [dueDateOpen, setDueDateOpen] = useState(false)
+  const dueDateInputId = useId()
   const {
     statePending,
     states,
@@ -270,10 +271,14 @@ function LinearIssuePropertiesPanel({
             </PopoverTrigger>
             <PopoverContent className="w-56" align="start">
               <div className="space-y-2 p-3">
-                <label className="block text-2xs font-medium text-muted-foreground">
+                <label
+                  htmlFor={dueDateInputId}
+                  className="block text-2xs font-medium text-muted-foreground"
+                >
                   {t('auto.components.LinearItemDrawer.dueDateLabel', 'Due date')}
                 </label>
                 <Input
+                  id={dueDateInputId}
                   type="date"
                   density="compact"
                   value={localDueDate ?? ''}

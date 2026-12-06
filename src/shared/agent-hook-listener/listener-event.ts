@@ -107,6 +107,8 @@ export type ToolSnapshot = {
 /** Work agy runs beside the parent turn; see HookListenerState.antigravityChildWorkByPaneKey. */
 export type AntigravityChildWork = {
   subagentParent?: string
+  /** True when subagentParent came only from a child's parentConversationId without a known root. */
+  subagentParentProvisional?: boolean
   commands?: Set<string>
   /** Subagent conversations whose latest hook was not a fully idle Stop. */
   openSubagents?: Set<string>

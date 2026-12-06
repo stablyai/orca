@@ -35,6 +35,17 @@ export function useIntegrationProviderStatusRefresh(): void {
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey
 
   useEffect(() => {
+    // Reopening re-asks only while a CLI is not signed in, so an outside sign-in shows up and a ready card never re-probes.
+    const status = useAppStore.getState().preflightStatus
+    if (
+      status &&
+      (!status.gh.authenticated || (status.glab?.installed && !status.glab.authenticated))
+    ) {
+      void refreshPreflightStatus()
+    }
+  }, [expectedPreflightContextKey, refreshPreflightStatus])
+
+  useEffect(() => {
     if (!linearStatusCurrent || !linearStatusChecked) {
       void checkLinearConnection()
     }

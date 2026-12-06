@@ -202,6 +202,10 @@ export function updatePersistedUI(
       sanitizedUpdates.agentsVisibleHostIds !== undefined
         ? normalizeVisibleExecutionHostIds(sanitizedUpdates.agentsVisibleHostIds)
         : normalizeVisibleExecutionHostIds(operations.state.ui?.agentsVisibleHostIds),
+    botsVisibleHostIds:
+      sanitizedUpdates.botsVisibleHostIds !== undefined
+        ? normalizeVisibleExecutionHostIds(sanitizedUpdates.botsVisibleHostIds)
+        : normalizeVisibleExecutionHostIds(operations.state.ui?.botsVisibleHostIds),
     workspaceHostOrder:
       sanitizedUpdates.workspaceHostOrder !== undefined
         ? normalizeExecutionHostOrder(sanitizedUpdates.workspaceHostOrder)

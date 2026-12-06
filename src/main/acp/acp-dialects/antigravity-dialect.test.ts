@@ -124,6 +124,64 @@ it('preserves colon and hyphen separators in concrete, launch, and seed model re
   )
   expect(acpConcreteModelId('gemini-4-argon', 'high', state)).toBe('gemini-4-argon-high')
   expect(acpConcreteModelId('gemini-3.5-flash', 'low', state)).toBe('gemini-3.5-flash')
+  const configOnly: SessionConfigOption[] = [
+    {
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      currentValue: 'magpie/copilot/claude-opus-4-6:high',
+      options: [
+        { value: 'magpie/copilot/claude-opus-4-6:low', name: 'magpie/copilot/claude-opus-4-6:low' },
+        {
+          value: 'magpie/copilot/claude-opus-4-6:high',
+          name: 'magpie/copilot/claude-opus-4-6:high'
+        }
+      ]
+    }
+  ]
+  expect(
+    acpConcreteModelId(
+      'magpie/copilot/claude-opus-4-6',
+      'high',
+      null,
+      ANTIGRAVITY_ACP_DIALECT,
+      configOnly
+    )
+  ).toBe('magpie/copilot/claude-opus-4-6:high')
+  expect(
+    acpConcreteModelId('magpie/copilot/claude-opus-4-6', 'high', null, undefined, configOnly)
+  ).toBe('magpie/copilot/claude-opus-4-6')
+  // When both models and configOptions coexist, colon config variants resolve while hyphen models keep legacy availableModels.
+  const mixedConfig: SessionConfigOption[] = [
+    {
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      currentValue: 'gemini-4-argon',
+      options: [
+        { value: 'gemini-4-argon', name: 'Gemini 4 Argon' },
+        { value: 'magpie/copilot/claude-opus-4-6:low', name: 'magpie/copilot/claude-opus-4-6:low' },
+        {
+          value: 'magpie/copilot/claude-opus-4-6:high',
+          name: 'magpie/copilot/claude-opus-4-6:high'
+        }
+      ]
+    }
+  ]
+  expect(
+    acpConcreteModelId('gemini-4-argon', 'high', state, ANTIGRAVITY_ACP_DIALECT, mixedConfig)
+  ).toBe('gemini-4-argon-high')
+  expect(
+    acpConcreteModelId(
+      'magpie/copilot/claude-opus-4-6',
+      'high',
+      state,
+      ANTIGRAVITY_ACP_DIALECT,
+      mixedConfig
+    )
+  ).toBe('magpie/copilot/claude-opus-4-6:high')
   expect(composeAntigravityLaunchModel('magpie/copilot/claude-opus-4-6:high', 'low')).toBe(
     'magpie/copilot/claude-opus-4-6:high'
   )

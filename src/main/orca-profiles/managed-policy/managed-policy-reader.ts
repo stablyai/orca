@@ -6,6 +6,7 @@ import {
   type OrcaManagedPolicyLoadState
 } from '../../../shared/orca-profiles/orca-managed-policy'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import {
   getMacOsManagedPreferencesPaths,
   hasWindowsSubkey,
@@ -164,7 +165,7 @@ function readWindowsManagedPolicyFromNativeRegistry(
     )
   }
   if (values === null || values === undefined) {
-    // Key absent, or unopenable — denying HKLM read needs the same admin rights as deleting the policy.
+    // Key absent. Denied, errored, or malformed reads throw in the addon and fail closed above.
     return { status: 'none' }
   }
   const parsed = windowsNativeRegistryValuesToPolicyRecord(values)
@@ -270,7 +271,7 @@ export async function readLinuxManagedPolicyFromPath(
   }
   try {
     const contents = await readFile(policyPath, 'utf-8')
-    return parseRawManagedPolicy(JSON.parse(contents), 'linux-etc')
+    return parseRawManagedPolicy(parseJsonWithoutByteOrderMark(contents), 'linux-etc')
   } catch {
     return {
       status: 'invalid',

@@ -20,17 +20,27 @@ export type JournalFindRowsResult = {
   rows: JournalFindRow[]
   done: boolean
 }
-export type JournalFindTextsRead = { kind: 'find-texts'; itemIds: readonly string[] }
+export type JournalFindTextsRead = {
+  kind: 'find-texts'
+  itemIds: readonly string[]
+  foldedQuery: string
+}
 export type JournalFindTextsResult = {
   kind: 'find-texts'
   epoch: string
-  /** Each row's drawn text, case-folded. */
-  texts: { itemId: string; revision: number; text: string }[]
+  /** How many requested IDs this page covered, including IDs that no longer exist. */
+  consumed: number
+  /** Large projections return their count. Null means the row could not be searched. */
+  texts: ({ itemId: string; revision: number } & ({ text: string } | { count: number | null }))[]
 }
 
 export type JournalSqlFindReads = {
   findRows(after?: JournalFindRow | null, signal?: AbortSignal): Promise<JournalFindRowsResult>
-  findTexts(itemIds: readonly string[], signal?: AbortSignal): Promise<JournalFindTextsResult>
+  findTexts(
+    itemIds: readonly string[],
+    foldedQuery: string,
+    signal?: AbortSignal
+  ): Promise<JournalFindTextsResult>
 }
 
 /** The journal's reads plus Find's two procedures, each run on a reader worker, never on main. */
@@ -51,9 +61,9 @@ export function withJournalSqlFindReads(
       }
       return result
     },
-    findTexts: async (itemIds, signal) => {
+    findTexts: async (itemIds, foldedQuery, signal) => {
       const result = await readers.point(
-        { sessionId, operation: { kind: 'find-texts', itemIds } },
+        { sessionId, operation: { kind: 'find-texts', itemIds, foldedQuery } },
         { signal }
       )
       if (result.kind !== 'find-texts') {

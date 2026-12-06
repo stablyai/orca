@@ -19,7 +19,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     reportGuestVisibility: () => {},
     refuseGuestIdleDiscard: () => {},
     onGuestIdleDiscardDue: () => () => {},
-    reserveGuestDiscard: () => false,
+    reserveGuestDiscard: async () => false,
     acknowledgeGuestRemoval: async () => false,
     wakeClientPage: async () => false,
     registerGuest: () => Promise.resolve(false),
@@ -89,6 +89,11 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
           'auto.web.web.preload.api.275a776357',
           'Hover extraction is unavailable in the web client.'
         )
+      }),
+    navigateGrabSelection: () =>
+      Promise.resolve({
+        ok: false,
+        reason: 'DOM navigation is unavailable in the web client.'
       }),
     captureCleanPage: () => Promise.resolve(null),
     onGrabModeToggle: () => noopUnsubscribe,

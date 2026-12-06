@@ -1,3 +1,5 @@
+import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
+import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type {
@@ -22,6 +24,14 @@ import type { PtyShellOwnershipMirror } from '../query/pty-shell-ownership-mirro
 import type { LaunchEvidence } from '../launch/launch-evidence'
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import {
+  teammateTabListKey,
+  type TeammateTabListKey
+} from '../../../bots/team-share/teammate-rules'
+import {
+  parsePersonWorkspaceKey,
+  physicalWorkspaceOf
+} from '../../../../shared/workspace/identity/person-workspace-key'
 import type { HostTerminalUsage } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
 
 type RuntimeTerminalTailState = {
@@ -69,6 +79,44 @@ export type RuntimeLeafRecord = Readonly<RuntimeSyncedLeaf> &
   }
 
 export type AdoptedRootProcess = { incarnationId: string | null; pid: number }
+
+/** Whose tab list a terminal is in: the host's, or the teammate's own list that opened it. */
+export type PtyList = 'host' | TeammateTabListKey
+
+/** The one test of whose a PTY is, for every reader that lists or acts on a workspace's terminals
+ *  for someone. `every` is only for work on the workspace itself (removal, moves, its census). A
+ *  record not yet made (a pane's id alone) is the host's: a held PTY never binds a host pane. */
+export function ptyInList(
+  pty: Pick<RuntimePtyWorktreeRecord, 'worktreeId'> | undefined,
+  list: PtyList | 'every'
+): boolean {
+  return list === 'every' || (pty ? listOfPty(pty) : 'host') === list
+}
+
+/** Whether a terminal filed under `filedIn` is one of `worktreeId`'s in `list`: the host list's are
+ *  filed under the workspace itself, a teammate's under their own workspace, and `every` takes all
+ *  that run in its folder (removal, moves, migration). */
+export function ptyFiledIn(filedIn: string, worktreeId: string, list: PtyList | 'every'): boolean {
+  if (list === 'every') {
+    return worktreeIdsEqual(physicalWorkspaceOf(filedIn), worktreeId)
+  }
+  return list === 'host'
+    ? worktreeIdsEqual(filedIn, worktreeId)
+    : filedIn === tabListOfPty({ worktreeId, holder: list })
+}
+
+/** The list a PTY is in, from the workspace it is filed under: a teammate's own (`person:`) is theirs. */
+export function listOfPty(pty: { worktreeId?: string }): PtyList {
+  return teammateOfPty(pty) ?? 'host'
+}
+
+/** The teammate whose own workspace a PTY is filed under, if any. */
+export function teammateOfPty(
+  pty: { worktreeId?: string } | undefined
+): TeammateTabListKey | undefined {
+  const person = pty?.worktreeId ? parsePersonWorkspaceKey(pty.worktreeId) : null
+  return person ? teammateTabListKey(person) : undefined
+}
 
 export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   readonly ptyId: string

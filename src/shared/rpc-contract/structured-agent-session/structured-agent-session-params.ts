@@ -209,9 +209,16 @@ export const HistoryParams = lazyZodSchema(() =>
       sessionId: SessionId,
       direction: z.enum(AGENT_SESSION_HISTORY_DIRECTIONS),
       cursor: JournalCursor.optional(),
-      limit: z.number().int().positive().max(AGENT_SESSION_HISTORY_MAX_LIMIT).optional()
+      limit: z.number().int().positive().max(AGENT_SESSION_HISTORY_MAX_LIMIT).optional(),
+      fromSequence: z.number().int().positive().optional()
     })
     .strict()
+    .refine(
+      ({ direction, cursor, fromSequence }) =>
+        fromSequence === undefined ||
+        (direction === 'before' && cursor !== undefined && fromSequence < cursor.sequence),
+      { path: ['fromSequence'], message: 'Lower sequence must precede the before cursor' }
+    )
 )
 
 /** Finds text in a chat's settled stored messages on the host that keeps its journal. */
@@ -256,7 +263,18 @@ export const RewindParams = lazyZodSchema(() =>
     .object({
       envelope: MutationEnvelope,
       itemId: Identifier('Invalid item id', 4096),
-      expectedEpoch: Identifier('Invalid journal epoch')
+      expectedEpoch: Identifier('Invalid journal epoch'),
+      /** Only sent when the host advertises agent-session.rewind-files.v1; older strict hosts reject it. */
+      restoreFiles: z.boolean().optional()
+    })
+    .strict()
+)
+
+export const RewindCheckpointParams = lazyZodSchema(() =>
+  z
+    .object({
+      sessionId: SessionId,
+      itemId: Identifier('Invalid item id', 4096)
     })
     .strict()
 )

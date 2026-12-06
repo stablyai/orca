@@ -10,13 +10,14 @@ import {
 } from '../provider-process/provider-process-launch'
 import { AntigravityChatAuthConfigSchema } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { assertAntigravityChatAuthPublished } from './antigravity-chat-auth-publication'
-import {
-  checkAntigravityHostAcp,
-  checkAntigravityHostAcpCompatible,
-  forgetAntigravityHostAcpChecks
-} from './antigravity-host-acp'
+import { checkAntigravityHostAcp, forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
+import { antigravityUserHome } from './antigravity-chat-user-skills'
 import { agyCredentialPresence } from './agy-credential-presence'
-import { envValue } from './antigravity-chat-credential'
+import {
+  agyAuthEnvironmentFingerprint,
+  agyAuthProbeConfigFingerprint,
+  agyHomeCanAuthWithoutGoogleLogin
+} from './agy-non-google-auth'
 import { antigravityChatSignIn } from './antigravity-chat-account'
 import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
 
@@ -63,11 +64,13 @@ const LIVE_SIGN_IN_PROOF_MS = 5 * 60_000
 
 type AntigravityAgyAuthContext = {
   method: 'oauth-personal' | 'oauth-business'
-  usesGateway: boolean
+  envFingerprint: string
+  configFingerprint: Promise<string> | null
 }
 
 type AntigravityAgyObservedLaunch = {
   antigravityChatAuth?: unknown
+  authSnapshot?: Promise<string>
 } & Partial<Pick<ProviderProcessLaunch, 'env' | 'envToDelete'>>
 
 let lastAgySignIn: AntigravityAgySignIn | null = null
@@ -75,44 +78,65 @@ let agyLoginGeneration = 0
 let provenSignedInUntil = 0
 let provenSignedInContext: AntigravityAgyAuthContext | null = null
 
+export function captureAntigravityAgyAuthSnapshot(
+  launch?: AntigravityAgyObservedLaunch
+): Promise<string> | undefined {
+  if (!savedChatAuthIsPersonal(launch?.antigravityChatAuth)) {
+    return undefined
+  }
+  const childEnv = resolveProviderChildEnv(launch ?? {}, process.env)
+  return agyAuthProbeConfigFingerprint(antigravityUserHome(childEnv), childEnv)
+}
+
 function agyAuthContext(
   savedAuth: unknown,
-  launch?: Partial<Pick<ProviderProcessLaunch, 'env' | 'envToDelete'>>
+  launch?: AntigravityAgyObservedLaunch
 ): AntigravityAgyAuthContext | null {
   const method = savedChatAuthMethod(savedAuth)
   if (method !== 'oauth-personal' && method !== 'oauth-business') {
     return null
   }
-  const usesGateway =
-    method === 'oauth-personal' &&
-    Boolean(
-      envValue(resolveProviderChildEnv(launch ?? {}, process.env), 'AGY_LLM_GATEWAY_URL')?.trim()
-    )
-  return { method, usesGateway }
+  const childEnv = resolveProviderChildEnv(launch ?? {}, process.env)
+  const personal = method === 'oauth-personal'
+  return {
+    method,
+    envFingerprint: personal ? agyAuthEnvironmentFingerprint(childEnv) : '',
+    configFingerprint: personal
+      ? (launch?.authSnapshot ??
+        agyAuthProbeConfigFingerprint(antigravityUserHome(childEnv), childEnv))
+      : null
+  }
 }
 
-function sameAgyAuthContext(
-  left: AntigravityAgyAuthContext | null,
-  right: AntigravityAgyAuthContext | null
-): boolean {
-  return (
-    left !== null &&
-    right !== null &&
-    left.method === right.method &&
-    left.usesGateway === right.usesGateway
-  )
-}
-
-function hasLiveSignInProof(
+async function hasLiveSignInProof(
   command: string,
   context: AntigravityAgyAuthContext | null,
   now: () => number
-): boolean {
+): Promise<boolean> {
+  const proven = provenSignedInContext
+  if (
+    !isAbsolute(command) ||
+    lastAgySignIn !== 'signedIn' ||
+    now() >= provenSignedInUntil ||
+    proven === null ||
+    context === null ||
+    proven.method !== context.method ||
+    proven.envFingerprint !== context.envFingerprint
+  ) {
+    return false
+  }
+  if (!proven.configFingerprint || !context.configFingerprint) {
+    return proven.configFingerprint === context.configFingerprint
+  }
+  const [provenConfig, currentConfig] = await Promise.all([
+    proven.configFingerprint,
+    context.configFingerprint
+  ])
   return (
-    isAbsolute(command) &&
+    provenSignedInContext === proven &&
     lastAgySignIn === 'signedIn' &&
     now() < provenSignedInUntil &&
-    sameAgyAuthContext(provenSignedInContext, context)
+    provenConfig === currentConfig
   )
 }
 
@@ -226,13 +250,13 @@ export async function antigravityAgySignIn(
 ): Promise<AntigravityAgySignIn> {
   const generation = agyLoginGeneration
   const context = agyAuthContext(input.settings.antigravityChatAuth, input)
-  if (hasLiveSignInProof(input.command, context, now)) {
+  if (await hasLiveSignInProof(input.command, context, now)) {
     return 'signedIn'
   }
   const answer = await readAgySignIn(input)
   // A login or live-session proof since this check began supersedes this answer.
   if (generation !== agyLoginGeneration) {
-    return hasLiveSignInProof(input.command, context, now) ? 'signedIn' : 'unknown'
+    return (await hasLiveSignInProof(input.command, context, now)) ? 'signedIn' : 'unknown'
   }
   lastAgySignIn = answer
   // Every surface showing agy's sign-in reads it from here, and re-reads when it changes.
@@ -245,27 +269,26 @@ export async function antigravityAgySignIn(
 }
 
 async function readAgySignIn(input: AcpHostBackendInput): Promise<AntigravityAgySignIn> {
-  const { command, env, envToDelete, homePath } = input
-  if (!isAbsolute(command)) {
+  if (!isAbsolute(input.command)) {
     return 'notInstalled'
   }
   const childEnv = resolveProviderChildEnv(input, process.env)
+  const homePath = antigravityUserHome(childEnv)
+  const probe = { ...input, homePath }
   const presence = await agyCredentialPresence(homePath, { env: childEnv })
-  if (presence === 'locked' || (presence === 'absent' && !agyHomeUsesGateway(input, childEnv))) {
-    const compatible = await checkAntigravityHostAcpCompatible(command, env, envToDelete, {
+  const personal = savedChatAuthIsPersonal(input.settings.antigravityChatAuth)
+  const canAuthWithoutGoogle =
+    personal && (await agyHomeCanAuthWithoutGoogleLogin(homePath, childEnv))
+  if (presence === 'locked' || (presence === 'absent' && !canAuthWithoutGoogle)) {
+    const compatible = await checkAntigravityHostAcp(probe, {
+      sessions: false,
       start: input.startsProgram
     })
     return compatible === 'ready' && presence === 'absent' ? 'signedOut' : 'unknown'
   }
-  const answer = await checkAntigravityHostAcp(command, env, envToDelete)
+  const answer = await checkAntigravityHostAcp(probe, {
+    sessions: true,
+    includeUserGatewayConfig: personal
+  })
   return answer === 'ready' ? 'signedIn' : answer === 'signedOut' ? 'signedOut' : 'unknown'
-}
-
-/** Whether chats on agy's own home reach models through an LLM gateway, which needs no Google
- *  login. Orca's home drops agy's gateway variables. */
-function agyHomeUsesGateway(input: AcpHostBackendInput, childEnv: NodeJS.ProcessEnv): boolean {
-  if (!savedChatAuthIsPersonal(input.settings.antigravityChatAuth)) {
-    return false
-  }
-  return Boolean(envValue(childEnv, 'AGY_LLM_GATEWAY_URL')?.trim())
 }

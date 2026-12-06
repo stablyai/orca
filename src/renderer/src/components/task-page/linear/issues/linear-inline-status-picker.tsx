@@ -8,7 +8,7 @@ import { cn } from '@/lib/class-names'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import { useTeamStates } from '@/lib/work-items/linear/useIssueMetadata'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
-import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { linearScopeSource } from '@/runtime/linear/linear-host-scope'
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { useAppStore } from '@/store/index'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
@@ -31,7 +31,7 @@ function LinearInlineStatusMenu({
 }): React.JSX.Element {
   const t = useTranslate()
   const settings = useAppStore((s) => s.settings)
-  const providerSettings = sourceContext ?? defaultScopeSource(settings)
+  const providerSettings = sourceContext ?? linearScopeSource(settings)
   const states = useTeamStates(issue.team.id, providerSettings, issue.workspaceId)
   const [query, setQuery] = useState('')
 
@@ -119,7 +119,7 @@ export function LinearInlineStatusPicker({
 }): React.JSX.Element {
   const t = useTranslate()
   const settings = useAppStore((s) => s.settings)
-  const providerSettings = sourceContext ?? defaultScopeSource(settings)
+  const providerSettings = sourceContext ?? linearScopeSource(settings)
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const reqRef = useRef(0)
@@ -145,10 +145,10 @@ export function LinearInlineStatusPicker({
         linearUpdateIssue(providerSettings, issue.id, { stateId }, issue.workspaceId)
       )
         .then((result) => {
-          if (reqId !== reqRef.current) {
-            return
-          }
           if (result.ok === false) {
+            if (reqId !== reqRef.current) {
+              return
+            }
             toast.error(
               taskProviderErrorMessage(result) ||
                 translate('auto.components.TaskPage.6775c05483', 'Failed to update Linear state')
