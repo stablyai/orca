@@ -5,6 +5,9 @@ import type { TaskPageComposerActionsModel } from '../use-task-page-composer-act
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+
+const GITLAB_TODO_GRID_CLASS = 'grid-cols-[110px_minmax(220px,3fr)_minmax(120px,1.2fr)_110px_50px]'
+
 export function TaskPageGitLabTodoList({
   model
 }: {
@@ -14,15 +17,23 @@ export function TaskPageGitLabTodoList({
   const intlLocale = useIntlLocale()
   const { primaryRepo, gitlabTodos, gitlabTodosLoading } = model
   return (
-    <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
-      <div className="flex-none grid grid-cols-[110px_minmax(0,3fr)_minmax(120px,1.2fr)_110px_50px] gap-3 border-b border-border/50 rail-page-row-gutter py-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-        <span>{t('auto.components.TaskPage.8396825a14', 'Action')}</span>
-        <span>{t('auto.components.TaskPage.16cba35bee', 'Title')}</span>
-        <span>{t('auto.components.TaskPage.00022ec0ba', 'Project')}</span>
-        <span>{t('auto.components.TaskPage.f362667d55', 'Updated')}</span>
-        <span />
-      </div>
-      <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scrollbar-sleek">
+    <div className="flex min-h-0 min-w-0 max-h-full flex-col overflow-hidden bg-background">
+      <RailPageScroll className="min-h-0 flex-initial overflow-auto scrollbar-sleek">
+        <div
+          className={cn(
+            'sticky top-0 z-10 grid gap-3 border-b border-border/50 bg-background rail-page-row-gutter py-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground',
+            GITLAB_TODO_GRID_CLASS,
+            LIST_TABLE_SPAN_TRACKS_CLASS
+          )}
+        >
+          <span>{t('auto.components.TaskPage.8396825a14', 'Action')}</span>
+          <span className="min-w-0 truncate">
+            {t('auto.components.TaskPage.16cba35bee', 'Title')}
+          </span>
+          <span>{t('auto.components.TaskPage.00022ec0ba', 'Project')}</span>
+          <span>{t('auto.components.TaskPage.f362667d55', 'Updated')}</span>
+          <span />
+        </div>
         {gitlabTodosLoading && gitlabTodos.length === 0 ? (
           <div className="divide-y divide-border/50">
             {Array.from({
@@ -31,7 +42,8 @@ export function TaskPageGitLabTodoList({
               <div
                 key={i}
                 className={cn(
-                  'grid gap-3 rail-page-row-gutter py-2 grid-cols-[110px_minmax(0,3fr)_minmax(120px,1.2fr)_110px_50px]',
+                  'grid gap-3 rail-page-row-gutter py-2',
+                  GITLAB_TODO_GRID_CLASS,
                   LIST_TABLE_SPAN_TRACKS_CLASS
                 )}
               >
@@ -70,7 +82,8 @@ export function TaskPageGitLabTodoList({
                 }
               }}
               className={cn(
-                'grid cursor-pointer gap-3 rail-page-row-gutter py-2 text-left grid-cols-[110px_minmax(0,3fr)_minmax(120px,1.2fr)_110px_50px] hover:bg-muted/50',
+                'grid cursor-pointer gap-3 rail-page-row-gutter py-2 text-left hover:bg-muted/50',
+                GITLAB_TODO_GRID_CLASS,
                 LIST_TABLE_SPAN_TRACKS_CLASS
               )}
               title={

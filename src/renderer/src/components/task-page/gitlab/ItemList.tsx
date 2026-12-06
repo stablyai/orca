@@ -8,6 +8,9 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import { Button } from '@/components/ui/button'
 import { ArrowRight, ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+
+const GITLAB_ITEM_GRID_CLASS = 'grid-cols-[80px_minmax(220px,3fr)_120px_110px_50px]'
+
 export function TaskPageGitLabItemList({
   model
 }: {
@@ -25,15 +28,23 @@ export function TaskPageGitLabItemList({
     handleUseGitLabItem
   } = model
   return (
-    <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
-      <div className="flex-none grid grid-cols-[80px_minmax(0,3fr)_120px_110px_50px] gap-3 border-b border-border/50 rail-page-row-gutter py-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-        <span>{t('auto.components.TaskPage.eb10c32872', 'ID')}</span>
-        <span>{t('auto.components.TaskPage.16cba35bee', 'Title')}</span>
-        <span>{t('auto.components.TaskPage.00b7ffb952', 'Type / State')}</span>
-        <span>{t('auto.components.TaskPage.f362667d55', 'Updated')}</span>
-        <span />
-      </div>
-      <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scrollbar-sleek">
+    <div className="flex min-h-0 min-w-0 max-h-full flex-col overflow-hidden bg-background">
+      <RailPageScroll className="min-h-0 flex-initial overflow-auto scrollbar-sleek">
+        <div
+          className={cn(
+            'sticky top-0 z-10 grid gap-3 border-b border-border/50 bg-background rail-page-row-gutter py-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground',
+            GITLAB_ITEM_GRID_CLASS,
+            LIST_TABLE_SPAN_TRACKS_CLASS
+          )}
+        >
+          <span>{t('auto.components.TaskPage.eb10c32872', 'ID')}</span>
+          <span className="min-w-0 truncate">
+            {t('auto.components.TaskPage.16cba35bee', 'Title')}
+          </span>
+          <span>{t('auto.components.TaskPage.00b7ffb952', 'Type / State')}</span>
+          <span>{t('auto.components.TaskPage.f362667d55', 'Updated')}</span>
+          <span />
+        </div>
         {gitlabError ? (
           <div className="border-b border-border px-4 py-4 text-sm text-destructive">
             {gitlabError}
@@ -48,7 +59,8 @@ export function TaskPageGitLabItemList({
               <div
                 key={i}
                 className={cn(
-                  'grid gap-3 rail-page-row-gutter py-2 grid-cols-[80px_minmax(0,3fr)_120px_110px_50px]',
+                  'grid gap-3 rail-page-row-gutter py-2',
+                  GITLAB_ITEM_GRID_CLASS,
                   LIST_TABLE_SPAN_TRACKS_CLASS
                 )}
               >
@@ -91,7 +103,8 @@ export function TaskPageGitLabItemList({
                 }
               }}
               className={cn(
-                'grid cursor-pointer gap-3 rail-page-row-gutter py-2 text-left grid-cols-[80px_minmax(0,3fr)_120px_110px_50px] hover:bg-muted/50',
+                'grid cursor-pointer gap-3 rail-page-row-gutter py-2 text-left hover:bg-muted/50',
+                GITLAB_ITEM_GRID_CLASS,
                 LIST_TABLE_SPAN_TRACKS_CLASS
               )}
             >
