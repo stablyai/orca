@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { isSharedPackageDir } from '../node-addons/native-build-entry.cjs'
 import { canReusePreparedAddon } from './windows-process-tree-prepared-addon.mjs'
+import { withPinnedNodeDir } from '../../orcad-distribution/prebuilds/pinned-node-downloads.mjs'
 import { ORCAD_WINDOWS_PROCESS_TREE_FILENAME } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import {
   ensureWindowsProcessTreeCommandLinePatch,
@@ -385,7 +386,7 @@ function applyWindowsProcessTreeBuildFixes() {
   return repaired
 }
 
-function main() {
+async function main() {
   const { arch, outDir } = parseArgs(process.argv.slice(2))
   if (process.platform !== 'win32') {
     throw new Error(
@@ -412,7 +413,12 @@ function main() {
   } else {
     const gyp = nodeGypRebuildInvocation(arch, PACKAGE_DIR)
     console.log(`[windows-process-tree] building ${arch} from ${gyp.cwd}`)
-    execFileSync(process.execPath, gyp.args, { cwd: gyp.cwd, stdio: 'inherit' })
+    await withPinnedNodeDir(`win32-${arch}`, (nodeDir) =>
+      execFileSync(process.execPath, [...gyp.args, `--nodedir=${nodeDir}`], {
+        cwd: gyp.cwd,
+        stdio: 'inherit'
+      })
+    )
   }
   // Why check the artifact and not only the source: the source checks above run
   // before node-gyp, and a stale build directory can outlive them.
@@ -428,7 +434,7 @@ function main() {
 }
 
 try {
-  main()
+  await main()
 } catch (error) {
   console.error(`[windows-process-tree] ${error instanceof Error ? error.message : String(error)}`)
   process.exitCode = 1
