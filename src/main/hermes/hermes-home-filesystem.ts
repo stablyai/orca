@@ -22,8 +22,8 @@ export function getPluginDir(home = getHermesHome()): string {
 }
 
 /** Named profiles (`hermes -p <name>`) that carry an Orca-managed copy of the plugin, plus the
- *  `active` one while it carries no copy of its own. */
-export function listManagedProfileHomes(active: string | null): string[] {
+ *  `wanted` ones while they carry no copy of their own. */
+export function listManagedProfileHomes(wanted: ReadonlySet<string>): string[] {
   const profilesDir = join(getHermesHome(), 'profiles')
   let names: string[]
   try {
@@ -35,7 +35,7 @@ export function listManagedProfileHomes(active: string | null): string[] {
     .map((name) => join(profilesDir, name))
     .filter((home) => {
       const files = getPluginFilesState(getPluginDir(home))
-      return files.managed || (home === active && !files.present)
+      return files.managed || (wanted.has(home) && !files.present)
     })
 }
 
