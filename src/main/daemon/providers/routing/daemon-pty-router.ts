@@ -180,15 +180,12 @@ export class DaemonPtyRouter implements IPtyProvider {
   resumeProducer = (id: string): void => this.adapterFor(id).resumeProducer(id)
   setPtyBackgrounded = (id: string, background: boolean): void =>
     this.adapterFor(id).setPtyBackgrounded(id, background)
-  shutdown = (id: string, opts: Parameters<IPtyProvider['shutdown']>[1]) =>
-    shutdownRoutedDaemonSession(
-      id,
-      opts,
-      this.adapterFor(id),
-      this.current,
-      this.sessionAdapters,
-      this.ownerResolver
-    )
+  shutdown = async (id: string, opts: Parameters<IPtyProvider['shutdown']>[1]) => {
+    const adapter = this.adapterFor(id)
+    const { current, sessionAdapters, ownerResolver } = this
+    await shutdownRoutedDaemonSession(id, opts, adapter, current, sessionAdapters, ownerResolver)
+    this.drainedLegacy.noteSessionClosed(id, adapter)
+  }
   sendSignal = async (id: string, signal: string): Promise<void> =>
     this.adapterFor(id).sendSignal(id, signal)
   getCwd = (id: string): Promise<string> => this.adapterFor(id).getCwd(id)
@@ -252,7 +249,9 @@ export class DaemonPtyRouter implements IPtyProvider {
     if (opts?.targetOwnerOnly && opts.ptyIds?.every((id) => this.sessionAdapters.has(id))) {
       return this.targetInspection.listProcesses(opts.ptyIds, opts)
     }
-    const processes = await this.ownerResolver.listProcesses(opts)
+    const processes = await this.ownerResolver.listProcesses(opts, (isListed, forget) =>
+      this.drainedLegacy.noteUnlistedSessions(isListed, forget)
+    )
     this.legacyExitProof.record(this.legacy)
     return processes
   }
