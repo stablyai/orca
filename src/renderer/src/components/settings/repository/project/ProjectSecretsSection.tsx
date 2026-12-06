@@ -80,13 +80,34 @@ export function ProjectSecretsSection({
     }
     try {
       const existing = project.config?.secretDeclarations ?? []
-      await updateProject(project.id, {
+      const updated = await updateProject(project.id, {
         config: {
           ...project.config,
           secretDeclarations: existing.filter((d) => d.name !== name)
         }
       })
-      await state.clearValueOnAllHosts(name)
+      if (updated === false) {
+        toast.error(
+          t(
+            'settings.project.secrets.removeFailed',
+            'Could not remove secret {{name}}. Try again.',
+            {
+              name
+            }
+          )
+        )
+        return
+      }
+      const failedHosts = await state.clearValueOnAllHosts(name)
+      if (failedHosts.length > 0) {
+        toast.warning(
+          t(
+            'settings.project.secrets.removePartialHosts',
+            'Removed {{name}}, but could not clear stored values on: {{hosts}}',
+            { name, hosts: failedHosts.join(', ') }
+          )
+        )
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
     }
@@ -102,12 +123,19 @@ export function ProjectSecretsSection({
     if (dialogState?.mode === 'create') {
       const existing = project.config?.secretDeclarations ?? []
       if (!existing.some((d) => d.name === name)) {
-        await updateProject(project.id, {
+        const updated = await updateProject(project.id, {
           config: {
             ...project.config,
             secretDeclarations: [...existing, { name, required: true }]
           }
         })
+        if (updated === false) {
+          throw new Error(
+            t('settings.project.secrets.saveFailed', 'Could not save secret {{name}}. Try again.', {
+              name
+            })
+          )
+        }
       }
       // Keep the same sessionId so if saveBinding fails, retrying doesn't trip duplicate-name validation.
       setDialogState({ sessionId: dialogState.sessionId, mode: 'edit', name })
@@ -222,6 +250,7 @@ export function ProjectSecretsSection({
                   isYamlDeclared={state.yamlSecretNames.has(decl.name)}
                   isRemoteHost={Boolean(state.activeTarget?.isRemote)}
                   activeHostLabel={state.activeHostLabel}
+                  connectors={project.config?.secretConnectors}
                   onEdit={() => openEditDialog(decl.name)}
                   onClearValue={() => void state.clearValueOnActiveHost(decl.name)}
                   onRemoveSecret={() => void handleRemoveSecret(decl.name)}

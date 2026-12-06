@@ -1455,7 +1455,8 @@
         "modified": "Değiştirilenler",
         "conflicts": "Çakışmalar"
       },
-      "conflict": "{{binding}} kısayolu {{titles}} ile çakışıyor."
+      "conflict": "{{binding}} kısayolu {{titles}} ile çakışıyor.",
+      "dashboardOff": "Pano kapalı"
     },
     "ssh": {
       "status": {
@@ -9603,9 +9604,6 @@
           "515baa0f5c": "Ekran Kaydı"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Terminal zili veya ajan tamamlama olaylarından sonra siz o bölmeyle etkileşime geçene kadar bölme düzeyinde bir vurguyu görünür tutar. Sinyali ayarlarken deneysel.",
-          "ec897e8d89": "Terminal dikkati",
-          "88b7613afb": "Terminal zili ve ajan tamamlama olayları için kalıcı bölme vurgusu.",
           "agentHibernation": {
             "copy": "Yapılandırılmış boşta kalma süresinden sonra boşta olan arka plan ajan terminallerini durdurur ve siz onları tekrar açtığınızda desteklenen oturumları devam ettirir. Ajan uykusu, Orca tarafından başlatılan ajanlar için başlatma seçeneklerini korur. Manuel olarak başlatılan ajanlar mevcut Orca varsayılanlarınızla devam edebilir. Güvenlik modelini ayarlarken deneysel.",
             "description": "Yapılandırılmış boşta kalma süresinden sonra boşta olan arka plan ajan terminallerini durdurur ve siz onları tekrar açtığınızda desteklenen oturumları devam ettirir.",
@@ -11781,17 +11779,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "deneysel",
-            "7b79081695": "okunmamış",
-            "f10d307468": "tamamlanma",
-            "5f067ba0f9": "ajan",
-            "7695fd30e9": "bildirim",
-            "8facf10138": "zil",
-            "edc49480a1": "bölme",
-            "268e99d957": "vurgulama",
-            "01567f19ca": "dikkat",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Terminal zili ve ajan tamamlanma olayları için kalıcı bölme vurgusu.",
-            "9e4ddf776d": "Terminal uyarıları",
             "agentHibernation": {
               "agent": "ajan",
               "agents": "ajanlar",
@@ -22364,7 +22351,8 @@
         "loading": "Görsel yükleniyor…",
         "loadFailed": "{{name}} yüklenemedi",
         "closedImageChanged": "Bir görsel değiştiği için önizleme kapatıldı. Güncel görselleri görmek için bir küçük resim açın.",
-        "closedChatChanged": "Sohbet değiştiği için önizleme kapatıldı. Güncel görselleri görmek için bir küçük resim açın."
+        "closedChatChanged": "Sohbet değiştiği için önizleme kapatıldı. Güncel görselleri görmek için bir küçük resim açın.",
+        "annotateUnavailable": "Bu görsel artık ekranda değil. Not eklemek için önizlemeyi kapatıp yeniden aç."
       },
       "goalControl": {
         "settingsRejected": "Seçilen model ve akıl yürütme düzeyi Codex tarafından uygulanamadı. Bu hedef değişikliği gönderilmedi. Seçimi kontrol edin ve yeniden deneyin.",
@@ -22587,10 +22575,13 @@
       "settings": "Sohbet ayarları",
       "textAttachmentPreview": {
         "copiedContents": "İçerik kopyalandı",
-        "textAttachment": "Metin eki",
-        "byteSize": "{{size}} bayt",
         "copyContents": "İçeriği kopyala",
         "saveFile": "Dosyayı kaydet",
+        "tooLargeToCopy": "Kopyalamak için çok büyük",
+        "moreActions": "Diğer işlemler",
+        "openInOrcaBrowser": "Orca Tarayıcıda aç",
+        "openInSystemBrowser": "Sistem tarayıcısında aç",
+        "openInEditor": "Düzenleyicide aç",
         "copyTooLarge": "Bu dosya kopyalanamayacak kadar büyük. Bunun yerine kaydedin.",
         "exportError": "Ek dışa aktarılamıyor. Tekrar deneyin.",
         "unreadableReply": "Ek yanıtı okunamıyor. Tekrar deneyin.",
@@ -22983,7 +22974,10 @@
         "gcloudProject": "Proje: {{project}}",
         "otherWaysMenu": "Diğer oturum açma yolları…",
         "useGcloudLogin": "gcloud oturumunuzu kullanın",
-        "otherWaysLabel": "Diğer oturum açma yolları"
+        "otherWaysLabel": "Diğer oturum açma yolları",
+        "useGateway": "Yapılandırılmış ağ geçidini kullan",
+        "gatewayFound": "Bu ana bilgisayarda Antigravity için yapılandırıldı",
+        "askGateway": "Bunun yerine yapılandırılmış Antigravity ağ geçidi kullanılsın mı?"
       },
       "pairedServerAsk": {
         "always": "{{server}} için her zaman izin ver",
@@ -23241,6 +23235,64 @@
         "cancelled": "Yanıt iptal edildi",
         "replyingToYouLabel": "Kendi mesajınıza yanıt veriliyor",
         "replyingToYouName": "<name>Kendi mesajınıza</name> yanıt veriliyor"
+      },
+      "notes": {
+        "add": "Ekle",
+        "addNote": "Notu ekle",
+        "annotate": "Not al",
+        "annotateUnavailable": "Bu görsele not çizilemez.",
+        "atTime": "{{time}} anında",
+        "clear": "Temizle",
+        "close": "Kapat",
+        "closeEditor": "Düzenleyiciyi kapat",
+        "copied": "PNG olarak kopyalandı",
+        "copy": "Görseli kopyala",
+        "discard": "Sil",
+        "discardNew": "{{number}} numaralı notu sil",
+        "done": "Bitti",
+        "download": "İndir",
+        "editNote": "{{number}} numaralı notu düzenle: {{text}}",
+        "emptyBox": "Bir alanı çerçevelemek için sürükleyin",
+        "emptyPin": "Bir noktayı işaretlemek için tıklayın",
+        "fit": "Sığdır",
+        "frameLimit": "Mesaj başına en fazla 8 video karesi. Önce kapatarak bu notları ekleyin ya da bu notu zaten not bulunan bir ana ekleyin.",
+        "hide": "Notları gizle",
+        "hint": "İşaret için tıklayın, çerçeve için sürükleyin",
+        "imageIndex": "{{index}} / {{total}}",
+        "keepEditing": "Düzenlemeye devam et",
+        "markLabel": "Not {{number}}: {{text}}",
+        "markUnadded": "Not {{number}}, henüz eklenmedi",
+        "mediaLabel": "Medya. Bir noktayı işaretlemek için tıklayın ya da bir alanı çerçevelemek için sürükleyin; Enter ortaya işaret koyar.",
+        "newNote": "Yeni not",
+        "notAdded": "{{number}} numaralı not henüz eklenmedi.",
+        "notSaved": "{{number}} numaralı nottaki değişikliğiniz kaydedilmedi.",
+        "noteNumber": "Not {{number}}",
+        "placeholder": "Bir not ekleyin",
+        "remove": "Kaldır",
+        "removeNote": "{{number}} numaralı notu kaldır",
+        "removed_one": "{{count}} kaldırıldı",
+        "removed_other": "{{count}} kaldırıldı",
+        "save": "Kaydet",
+        "showNotes_one": "Notları göster ({{count}})",
+        "showNotes_other": "Notları göster ({{count}})",
+        "stepBlocked": "Görseller arasında geçmek için notları kapatın ya da temizleyin",
+        "title": "Notlar",
+        "undo": "Geri al",
+        "zoom": "Yakınlaştırma",
+        "zoomIn": "Yakınlaştır",
+        "zoomOut": "Uzaklaştır",
+        "annotateTooLarge": "Bu görsel not çizmek için çok büyük (33 megapikselden fazla).",
+        "imageNotReady": "Görsel henüz hazır değil.",
+        "closeNoMessageBox": "Not eklenecek mesaj kutusu yok.",
+        "closeNoImages": "Bu sohbet görsel kabul etmez.",
+        "closeEditingQueued": "Önce sıradaki düzenlemeyi bitirin.",
+        "closeGoal": "Hedef görsel kabul etmez.",
+        "closeCommand": "Mesaj kutusunda bir komut var.",
+        "closeFailed": "İşaretli görsel eklenemedi.",
+        "closeTooLarge": "Not çizmek için çok büyük.",
+        "goneNotAdded": "{{name}} için notlar eklenmedi.",
+        "closeAdds": "Kapattığınızda mesajınıza eklenir",
+        "closeAndAdd": "Kapat ve notları mesaja ekle"
       }
     },
     "tab": {
@@ -25829,7 +25881,9 @@
       "openSwitcherAria": "Antigravity ayrıntılarını ve hesap değiştiriciyi aç",
       "lastReadAgo": "Son okuma {{time}}",
       "notReadYet": "Henüz okunmadı",
-      "notReadYetHint": "Bu hesap etkinken güncellenir"
+      "notReadYetHint": "Bu hesap etkinken güncellenir",
+      "gateway": "Yapılandırılmış ağ geçidi",
+      "gatewayOption": "Yapılandırılmış Antigravity ağ geçidiniz"
     },
     "claude": {
       "added": "Hesap eklendi. Başlatacağınız bir sonraki Claude'da kullanmak için bu hesabı seçin.",

@@ -47,8 +47,6 @@ export function ProjectEnvVarsSection({
     updateProjectRef.current = updateProject
   }, [project, updateProject])
 
-  const entriesCount = Object.keys(project?.config?.envVars ?? {}).length
-
   const saveEnvVarsWithTransform = async (
     transform: (currentEnvVars: Record<string, string>) => Record<string, string>
   ): Promise<void> => {
@@ -122,34 +120,6 @@ export function ProjectEnvVarsSection({
       toast.error(error instanceof Error ? error.message : String(error))
     }
   }
-
-  const importDotenvTextRef = useRef(importDotenvText)
-  useEffect(() => {
-    importDotenvTextRef.current = importDotenvText
-  })
-
-  // Allow pasting a .env block directly onto the empty state when no other input is focused.
-  useEffect(() => {
-    if (entriesCount > 0 || adding || !project || !updateProject) {
-      return
-    }
-    const handleDocumentPaste = (event: ClipboardEvent): void => {
-      const target = event.target instanceof HTMLElement ? event.target : null
-      if (
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
-      ) {
-        return
-      }
-      const pasted = event.clipboardData?.getData('text') ?? ''
-      if (pasted.includes('=')) {
-        event.preventDefault()
-        void importDotenvTextRef.current(pasted)
-      }
-    }
-    document.addEventListener('paste', handleDocumentPaste)
-    return () => document.removeEventListener('paste', handleDocumentPaste)
-  }, [entriesCount, adding, project, updateProject])
 
   if (!project || !updateProject) {
     return null
@@ -315,9 +285,6 @@ export function ProjectEnvVarsSection({
               <Plus className="size-3.5" />
               {t('settings.project.env.addVariable', 'Add variable')}
             </Button>
-            <p className="text-2xs text-muted-foreground">
-              {t('settings.project.env.pasteHint', 'or paste a .env block')}
-            </p>
           </div>
         ) : (
           <>

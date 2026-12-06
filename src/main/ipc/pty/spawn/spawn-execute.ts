@@ -242,7 +242,8 @@ export async function executePtySpawn(
         ctx.deps.runtime?.getPtyOutputSequence?.(ctx.result.id) ?? 0
       const continuedSnapshotSeq = ctx.deps.runtime?.resolveProviderSnapshotSequence?.(
         ctx.result.id,
-        ctx.result.providerSequence
+        ctx.result.providerSequence,
+        sequenceBeforeProviderSpawn
       )
       // Keyboard flags require the snapshot boundary translated into the renderer sequence domain.
       const translatedSnapshotSeq =

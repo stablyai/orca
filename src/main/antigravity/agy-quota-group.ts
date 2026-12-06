@@ -4,6 +4,7 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/managed-account-display-names'
 import { cutCooldownResetAt } from '../../shared/settings/host-owned-settings'
 import { readAgyConversationBackend } from './agy-conversation-backend'
 import type { StoredAntigravityAccount } from './native-account-store'
@@ -112,7 +113,10 @@ export function pickAgySwitchCandidate(
     if (agyReadingVetoesGroup(storedAntigravityReading(account, target), group, now, staleMs)) {
       continue
     }
-    return { accountId: account.id, label: account.email ?? 'Google account' }
+    return {
+      accountId: account.id,
+      label: getOptionalEmailAccountInlineLabel(account, 'Google account')
+    }
   }
   return undefined
 }

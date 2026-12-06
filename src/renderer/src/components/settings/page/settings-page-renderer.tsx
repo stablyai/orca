@@ -110,7 +110,7 @@ export function renderSettingsPage(
         onOpenSearchResult={(result) => void actions.openSettingsSearchResult(result)}
       />
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div data-settings-card="" className="flex min-h-0 min-w-0 flex-1 flex-col">
         <SettingsHeader
           groupTitle={
             model.activeSectionId.startsWith('repo-') || model.activeSectionId.startsWith('group-')

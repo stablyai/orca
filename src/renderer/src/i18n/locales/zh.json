@@ -713,6 +713,7 @@
         "conflicts": "冲突"
       },
       "conflict": "{{binding}} 与 {{titles}} 冲突",
+      "dashboardOff": "仪表盘未启用",
       "groups": {
         "agents": "智能体",
         "browser": "浏览器",
@@ -8706,9 +8707,6 @@
           "515baa0f5c": "屏幕录制"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "在终端响铃或代理完成事件后保持窗格级突出显示可见，直到你与该窗格交互，我们在调整信号时进行实验",
-          "ec897e8d89": "终端关注",
-          "88b7613afb": "终端响铃和代理完成事件的持久窗格突出显示",
           "ca2219fe5e": "右下角显示小动画宠物，可在状态栏菜单选择角色或上传图片，也可随时隐藏",
           "dd6f0a1d45": "宠物",
           "0e89a574ae": "右下角漂浮的动画宠物",
@@ -10868,17 +10866,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "实验性",
-            "7b79081695": "未读",
-            "f10d307468": "完成",
-            "5f067ba0f9": "代理",
-            "7695fd30e9": "通知",
-            "8facf10138": "钟",
-            "edc49480a1": "窗格",
-            "268e99d957": "强调",
-            "01567f19ca": "注意力",
-            "9bb3bd5098": "终端",
-            "11877246fc": "终端响铃和代理完成事件的持久窗格突出显示",
-            "9e4ddf776d": "终端关注",
             "9af7a518db": "特点",
             "791fefc0b0": "角落",
             "65df471ab2": "动画",
@@ -20912,7 +20899,8 @@
         "loading": "正在加载图片…",
         "loadFailed": "无法加载 {{name}}",
         "closedImageChanged": "由于图片已更改，预览已关闭。请打开缩略图以获取当前图片集",
-        "closedChatChanged": "由于聊天已切换，预览已关闭。请打开缩略图以获取当前图片集"
+        "closedChatChanged": "由于聊天已切换，预览已关闭。请打开缩略图以获取当前图片集",
+        "annotateUnavailable": "这张图片已不在屏幕上。请关闭预览后重新打开再添加标注。"
       },
       "launchPromptNotDelivered": "未送达 — 请检查终端",
       "taskList": {
@@ -21532,10 +21520,13 @@
       "settings": "聊天设置",
       "textAttachmentPreview": {
         "copiedContents": "已复制内容",
-        "textAttachment": "文本附件",
-        "byteSize": "{{size}} 字节",
         "copyContents": "复制内容",
         "saveFile": "保存文件",
+        "tooLargeToCopy": "文件过大，无法复制",
+        "moreActions": "更多操作",
+        "openInOrcaBrowser": "在 Orca 浏览器中打开",
+        "openInSystemBrowser": "在系统浏览器中打开",
+        "openInEditor": "在编辑器中打开",
         "copyTooLarge": "此文件过大，无法复制。请改为保存文件",
         "exportError": "无法导出附件。请重试",
         "unreadableReply": "无法读取附件响应。请重试",
@@ -22108,7 +22099,10 @@
         "gcloudProject": "项目 {{project}}",
         "otherWaysMenu": "其他登录方式…",
         "useGcloudLogin": "使用你的 gcloud 登录",
-        "otherWaysLabel": "其他登录方式"
+        "otherWaysLabel": "其他登录方式",
+        "useGateway": "使用已配置的网关",
+        "gatewayFound": "已为此主机上的 Antigravity 配置",
+        "askGateway": "改用已配置的 Antigravity 网关？"
       },
       "pairedServerAsk": {
         "always": "始终允许 {{server}}",
@@ -22190,7 +22184,63 @@
       "htmlView": "HTML 视图",
       "htmlViewCode": "代码",
       "htmlViewPreview": "预览",
-      "htmlViewPreviewWaiting": "此代码块完成后即可预览"
+      "htmlViewPreviewWaiting": "此代码块完成后即可预览",
+      "notes": {
+        "add": "添加",
+        "addNote": "添加备注",
+        "annotate": "标注",
+        "annotateUnavailable": "无法在这张图片上绘制备注。",
+        "atTime": "{{time}} 处",
+        "clear": "清除",
+        "close": "关闭",
+        "closeEditor": "关闭编辑器",
+        "copied": "已复制为 PNG",
+        "copy": "复制图片",
+        "discard": "丢弃",
+        "discardNew": "丢弃备注 {{number}}",
+        "done": "完成",
+        "download": "下载",
+        "editNote": "编辑备注 {{number}}：{{text}}",
+        "emptyBox": "拖动以框选区域",
+        "emptyPin": "点击以标记位置",
+        "fit": "适应窗口",
+        "frameLimit": "每条消息最多包含 8 个视频帧。请先关闭以添加这些备注，或在已有备注的时间点添加此备注。",
+        "hide": "隐藏备注",
+        "hint": "点击添加标记，拖动框选区域",
+        "imageIndex": "{{index}} / {{total}}",
+        "keepEditing": "继续编辑",
+        "markLabel": "备注 {{number}}：{{text}}",
+        "markUnadded": "备注 {{number}}，尚未添加",
+        "mediaLabel": "媒体。点击标记位置，或拖动框选区域；按 Enter 在中心添加标记。",
+        "newNote": "新备注",
+        "notAdded": "备注 {{number}} 尚未添加。",
+        "notSaved": "你对备注 {{number}} 的修改尚未保存。",
+        "noteNumber": "备注 {{number}}",
+        "placeholder": "添加备注",
+        "remove": "移除",
+        "removeNote": "移除备注 {{number}}",
+        "removed_other": "已移除 {{count}} 条",
+        "save": "保存",
+        "showNotes_other": "显示备注（{{count}}）",
+        "stepBlocked": "关闭或清除备注后才能切换图片",
+        "title": "备注",
+        "undo": "撤销",
+        "zoom": "缩放",
+        "zoomIn": "放大",
+        "zoomOut": "缩小",
+        "annotateTooLarge": "这张图片太大，无法绘制备注（超过 3300 万像素）。",
+        "imageNotReady": "图片尚未准备好。",
+        "closeNoMessageBox": "没有可添加备注的消息框。",
+        "closeNoImages": "此聊天不接受图片。",
+        "closeEditingQueued": "请先完成队列中的编辑。",
+        "closeGoal": "设置目标时不能添加图片。",
+        "closeCommand": "消息框中有一条命令。",
+        "closeFailed": "无法添加标注后的图片。",
+        "closeTooLarge": "图片太大，无法绘制备注。",
+        "goneNotAdded": "{{name}} 的备注未添加。",
+        "closeAdds": "关闭时会添加到你的消息",
+        "closeAndAdd": "关闭并将备注添加到消息"
+      }
     },
     "tab": {
       "bar": {
@@ -25451,7 +25501,9 @@
       "openSwitcherAria": "打开 Antigravity 详情和账号切换器",
       "lastReadAgo": "上次读取 {{time}}",
       "notReadYet": "尚未读取",
-      "notReadYetHint": "此账号处于活跃状态时更新"
+      "notReadYetHint": "此账号处于活跃状态时更新",
+      "gateway": "已配置的网关",
+      "gatewayOption": "已配置的 Antigravity 网关"
     },
     "claude": {
       "added": "已添加账户，选择它即可将其用于你下次启动的 Claude",

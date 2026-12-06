@@ -1131,6 +1131,7 @@
         "conflicts": "Conflits"
       },
       "conflict": "{{binding}} est en conflit avec {{titles}}.",
+      "dashboardOff": "Tableau de bord désactivé",
       "groups": {
         "agents": "Agents",
         "browser": "Navigateur",
@@ -9388,9 +9389,6 @@
           "515baa0f5c": "Enregistrement de l'écran"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Maintient un surlignage au niveau du volet après une sonnerie de terminal ou la fin d'un agent, jusqu'à ce que vous interagissiez avec ce volet. Expérimental pendant que nous ajustons le signal.",
-          "ec897e8d89": "Attention du terminal",
-          "88b7613afb": "Surlignage persistant du volet pour les sonneries de terminal et les fins d'agents.",
           "agentHibernation": {
             "copy": "Arrête les terminaux d'agents en arrière-plan inactifs après la fenêtre d'inactivité configurée et reprend les sessions prises en charge quand vous les rouvrez. La mise en veille des agents conserve les options de lancement pour les agents démarrés par Orca. Les agents démarrés manuellement peuvent reprendre avec vos valeurs par défaut Orca actuelles. Expérimental pendant que nous ajustons le modèle de sécurité.",
             "description": "Arrête les terminaux d'agents en arrière-plan inactifs après la fenêtre d'inactivité configurée et reprend les sessions prises en charge quand vous les rouvrez.",
@@ -11567,17 +11565,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "expérimental",
-            "7b79081695": "non lu",
-            "f10d307468": "achèvement",
-            "5f067ba0f9": "agent",
-            "7695fd30e9": "notification",
-            "8facf10138": "cloche",
-            "edc49480a1": "volet",
-            "268e99d957": "surlignage",
-            "01567f19ca": "attention",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Surlignage persistant du volet pour les sonneries de terminal et les fins d'agents.",
-            "9e4ddf776d": "Attention du terminal",
             "agentHibernation": {
               "agent": "agent",
               "agents": "agents",
@@ -21081,7 +21068,8 @@
         "loading": "Chargement de l’image…",
         "loadFailed": "Impossible de charger {{name}}",
         "closedImageChanged": "Aperçu fermé, car une image a changé. Ouvrez une miniature pour capturer l’ensemble actuel.",
-        "closedChatChanged": "Aperçu fermé, car le chat a changé. Ouvrez une miniature pour capturer l’ensemble actuel."
+        "closedChatChanged": "Aperçu fermé, car le chat a changé. Ouvrez une miniature pour capturer l’ensemble actuel.",
+        "annotateUnavailable": "Cette image n’est plus à l’écran. Fermez l’aperçu et rouvrez-le pour l’annoter."
       },
       "install": {
         "checking": "Vérification que {{agent}} est prêt sur cet hôte…",
@@ -22454,10 +22442,13 @@
       "settings": "Paramètres du chat",
       "textAttachmentPreview": {
         "copiedContents": "Contenu copié",
-        "textAttachment": "Pièce jointe texte",
-        "byteSize": "{{size}} octets",
         "copyContents": "Copier le contenu",
         "saveFile": "Enregistrer le fichier",
+        "tooLargeToCopy": "Trop volumineux pour être copié",
+        "moreActions": "Plus d’actions",
+        "openInOrcaBrowser": "Ouvrir dans le navigateur Orca",
+        "openInSystemBrowser": "Ouvrir dans le navigateur système",
+        "openInEditor": "Ouvrir dans l’éditeur",
         "copyTooLarge": "Ce fichier est trop volumineux pour être copié. Enregistrez-le plutôt.",
         "exportError": "Impossible d’exporter la pièce jointe. Réessayez.",
         "unreadableReply": "Réponse de la pièce jointe illisible. Réessayez.",
@@ -22854,7 +22845,10 @@
         "gcloudProject": "Projet {{project}}",
         "otherWaysMenu": "Autres modes de connexion…",
         "useGcloudLogin": "Utiliser votre connexion gcloud",
-        "otherWaysLabel": "Autres modes de connexion"
+        "otherWaysLabel": "Autres modes de connexion",
+        "useGateway": "Utiliser la passerelle configurée",
+        "gatewayFound": "Configurée pour Antigravity sur cet hôte",
+        "askGateway": "Utiliser la passerelle Antigravity configurée à la place ?"
       },
       "pairedServerAsk": {
         "always": "Toujours autoriser {{server}}",
@@ -23092,6 +23086,66 @@
         "cancelled": "Réponse annulée",
         "replyingToYouLabel": "Réponse à votre message",
         "replyingToYouName": "Réponse à <name>votre message</name>"
+      },
+      "notes": {
+        "add": "Ajouter",
+        "addNote": "Ajouter la note",
+        "annotate": "Annoter",
+        "annotateUnavailable": "Impossible de dessiner des notes sur cette image.",
+        "atTime": "à {{time}}",
+        "clear": "Effacer",
+        "close": "Fermer",
+        "closeEditor": "Fermer l’éditeur",
+        "copied": "Copiée en PNG",
+        "copy": "Copier l’image",
+        "discard": "Supprimer",
+        "discardNew": "Supprimer la note {{number}}",
+        "done": "Terminé",
+        "download": "Télécharger",
+        "editNote": "Modifier la note {{number}} : {{text}}",
+        "emptyBox": "Faites glisser pour encadrer une zone",
+        "emptyPin": "Cliquez pour marquer un point",
+        "fit": "Ajuster",
+        "frameLimit": "Jusqu’à 8 images vidéo par message. Fermez d’abord pour ajouter ces notes, ou ajoutez cette note à un moment qui en a déjà.",
+        "hide": "Masquer les notes",
+        "hint": "Cliquez pour marquer, faites glisser pour encadrer",
+        "imageIndex": "{{index}} / {{total}}",
+        "keepEditing": "Continuer à modifier",
+        "markLabel": "Note {{number}} : {{text}}",
+        "markUnadded": "Note {{number}}, pas encore ajoutée",
+        "mediaLabel": "Média. Cliquez pour marquer un point ou faites glisser pour encadrer une zone ; Entrée marque le centre.",
+        "newNote": "Nouvelle note",
+        "notAdded": "La note {{number}} n’est pas encore ajoutée.",
+        "notSaved": "Votre modification de la note {{number}} n’est pas enregistrée.",
+        "noteNumber": "Note {{number}}",
+        "placeholder": "Ajouter une note",
+        "remove": "Retirer",
+        "removeNote": "Retirer la note {{number}}",
+        "removed_many": "{{count}} retirées",
+        "removed_one": "{{count}} retirée",
+        "removed_other": "{{count}} retirées",
+        "save": "Enregistrer",
+        "showNotes_many": "Afficher les notes ({{count}})",
+        "showNotes_one": "Afficher les notes ({{count}})",
+        "showNotes_other": "Afficher les notes ({{count}})",
+        "stepBlocked": "Fermez ou effacez les notes pour changer d’image",
+        "title": "Notes",
+        "undo": "Annuler",
+        "zoom": "Zoom",
+        "zoomIn": "Zoom avant",
+        "zoomOut": "Zoom arrière",
+        "annotateTooLarge": "Cette image est trop grande pour y dessiner des notes (plus de 33 mégapixels).",
+        "imageNotReady": "L’image n’est pas encore prête.",
+        "closeNoMessageBox": "Aucune zone de message.",
+        "closeNoImages": "Ce chat refuse les images.",
+        "closeEditingQueued": "Terminez l’édition en attente.",
+        "closeGoal": "Un objectif refuse les images.",
+        "closeCommand": "Commande dans le message.",
+        "closeFailed": "Impossible d’ajouter l’image.",
+        "closeTooLarge": "Trop grande pour des notes.",
+        "goneNotAdded": "Les notes sur {{name}} n’ont pas été ajoutées.",
+        "closeAdds": "Ajoutées à votre message à la fermeture",
+        "closeAndAdd": "Fermer et ajouter les notes au message"
       }
     },
     "tab": {
@@ -26063,7 +26117,9 @@
       "openSwitcherAria": "Ouvrir les détails Antigravity et le sélecteur de compte",
       "lastReadAgo": "Dernière lecture {{time}}",
       "notReadYet": "Pas encore lu",
-      "notReadYetHint": "Se met à jour lorsque ce compte est actif"
+      "notReadYetHint": "Se met à jour lorsque ce compte est actif",
+      "gateway": "Passerelle configurée",
+      "gatewayOption": "Votre passerelle Antigravity configurée"
     },
     "claude": {
       "added": "Compte ajouté. Sélectionnez-le pour l'utiliser pour le prochain Claude que vous démarrez.",

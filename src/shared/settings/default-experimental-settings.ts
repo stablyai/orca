@@ -5,7 +5,6 @@ export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   experimentalPet: false,
   experimentalActivity: false,
   experimentalActivityDefaultedOffForAllUsers: true,
-  experimentalTerminalAttention: false,
   experimentalAgentHibernation: false,
   experimentalSharedCodexServers: false,
   agentHibernationIdleMs: 30 * 60 * 1000,

@@ -4,6 +4,7 @@ import type { MessageRow } from '../runtime/orchestration/db/orchestration-recor
 import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { isRemoteAskInFlight } from './bot-group-remote'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 
 // How remote members' answers, which come back by mail, reach their posts and the room's readers.
 
@@ -103,7 +104,7 @@ export function collectRemoteAnswers(
             state: 'sent' as const,
             reply: {
               kind: 'answer' as const,
-              text: answer.body.slice(0, SAVED_ANSWER_MAX),
+              text: sliceAtCodeUnitLimit(answer.body, SAVED_ANSWER_MAX),
               ...(answer.body.length > SAVED_ANSWER_MAX ? { truncated: true as const } : {})
             }
           }
