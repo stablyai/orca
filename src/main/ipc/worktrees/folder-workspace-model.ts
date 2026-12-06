@@ -7,6 +7,7 @@ import {
 } from '../../../shared/worktree/id'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { Worktree } from '../../../shared/worktree/types'
+import { normalizeWorkspaceCreatorProvenance } from '../../../shared/workspace/identity/workspace-creator-provenance'
 
 export function getFolderWorkspaceRootId(repo: Repo): string {
   return getRepoMainWorktreeId(repo)
@@ -32,6 +33,7 @@ export function isFolderWorkspaceIdForRepo(repo: Repo, worktreeId: string): bool
 }
 
 export function mergeFolderWorkspace(repo: Repo, worktreeId: string, meta: WorktreeMeta): Worktree {
+  const creatorProvenance = normalizeWorkspaceCreatorProvenance(meta.creatorProvenance)
   const taskFolderBranch =
     meta.taskFolderMembers?.find((member) => member.kind === 'git' && member.branch)?.branch ?? ''
   return {
@@ -81,6 +83,7 @@ export function mergeFolderWorkspace(repo: Repo, worktreeId: string, meta: Workt
     ...(meta.priorWorktreeIds !== undefined ? { priorWorktreeIds: meta.priorWorktreeIds } : {}),
     workspaceStatus: meta.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
     diffComments: meta.diffComments,
-    mobileDiffReview: meta.mobileDiffReview
+    mobileDiffReview: meta.mobileDiffReview,
+    ...(creatorProvenance ? { creatorProvenance } : {})
   }
 }
