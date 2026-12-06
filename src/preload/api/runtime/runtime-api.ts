@@ -3,6 +3,7 @@ import type {
   RendererStatusPublication,
   RendererStatusAck
 } from '../../../shared/agent-status/renderer-status-publication'
+import type { RuntimeEnvironmentSubscriptionCallbacks } from '../../runtime/runtime-environment-subscriptions'
 import type { ManagedOrcadPreloadApi } from './managed-orcad-api'
 import type { RuntimePortForwardsPreloadApi } from './runtime-port-forwards-api'
 import type { WslHostsPreloadApi } from '../wsl/wsl-hosts-api'
@@ -192,12 +193,7 @@ export type RuntimeApi = {
         background?: boolean
         wake?: boolean
       },
-      callbacks: {
-        onResponse: (response: RuntimeRpcResponse<unknown>) => void
-        onBinary?: (bytes: Uint8Array<ArrayBufferLike>) => void
-        onError?: (error: { code: string; message: string }) => void
-        onClose?: () => void
-      }
+      callbacks: RuntimeEnvironmentSubscriptionCallbacks
     ) => Promise<RuntimeEnvironmentSubscriptionHandle>
     // Only desktop clients deploy servers over SSH.
     managedOrcad?: ManagedOrcadPreloadApi

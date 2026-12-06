@@ -6,7 +6,11 @@ import {
   type RuntimeEnvironmentSubscriptionHandlerDependencies,
   assertSubscriptionPairingCurrent
 } from './runtime-environment-subscription-setup'
-import type { RemoteRuntimeTransportSubscription } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
+import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+import type {
+  RemoteRuntimeTransportSubscription,
+  RuntimeEnvironmentSubscriptionStartResult
+} from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import type { DocumentDeliveryEndpoint } from '../../../../shared/backend/document-delivery-endpoint'
 import { getRuntimeEnvironmentTransportGeneration } from '../connections/runtime-environment-transport-generation'
 import { subscribeRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
@@ -21,7 +25,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
   deps: RuntimeEnvironmentSubscriptionHandlerDependencies,
   document: DocumentDeliveryEndpoint,
   args: RuntimeEnvironmentSubscribeArgs
-): Promise<{ subscriptionId: string; requestId: string }> {
+): Promise<RuntimeEnvironmentSubscriptionStartResult> {
   const {
     getUserDataPath,
     remoteRuntimeSubscriptions,
@@ -239,6 +243,9 @@ export async function subscribeRuntimeEnvironmentForDocument(
     return { subscriptionId, requestId: subscription.requestId }
   } catch (error) {
     pending.close()
+    if (error instanceof RemoteRuntimeClientError) {
+      return { error: { code: error.code, message: error.message } }
+    }
     throw error
   } finally {
     if (pendingSubscriptions.get(subscriptionId) === pending) {
