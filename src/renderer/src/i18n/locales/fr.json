@@ -21293,6 +21293,7 @@
         "shortenMessage": "Raccourcissez-le ou divisez-le, puis renvoyez-le.",
         "optionRejected": "L'agent n'a pas accepté ce réglage.",
         "goalsUnsupported": "Cet agent ne prend pas en charge les objectifs.",
+        "goalsDisabled": "Les objectifs sont désactivés dans la configuration de cet agent. L’objectif n’a pas été modifié.",
         "agentRefused": "L'agent l'a refusé.",
         "ownerUnproven": "L'agent précédent de ce chat est peut-être encore en cours d'exécution.",
         "reopenChat": "Rouvrez le chat pour vérifier à nouveau.",

@@ -21223,6 +21223,7 @@
         "shortenMessage": "請縮短或分割內容後再重新傳送。",
         "optionRejected": "代理程式未接受此設定。",
         "goalsUnsupported": "此代理程式不支援目標。",
+        "goalsDisabled": "此代理程式的設定已停用目標功能，因此未變更目標。",
         "agentRefused": "代理程式拒絕了此請求。",
         "ownerUnproven": "此聊天之前的代理程式可能仍在執行。",
         "reopenChat": "請重新開啟聊天以再次檢查。",

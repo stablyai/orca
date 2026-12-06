@@ -21485,6 +21485,7 @@
         "shortenMessage": "Kısaltın veya bölün, ardından yeniden gönderin.",
         "optionRejected": "Ajan bu ayarı kabul etmedi.",
         "goalsUnsupported": "Bu ajan hedefleri desteklemiyor.",
+        "goalsDisabled": "Bu ajanın yapılandırmasında hedefler devre dışı olduğu için hedef değiştirilmedi.",
         "agentRefused": "Ajan bunu reddetti.",
         "ownerUnproven": "Bu sohbetteki önceki ajan hâlâ çalışıyor olabilir.",
         "reopenChat": "Yeniden kontrol etmek için sohbeti tekrar açın.",
