@@ -48,6 +48,14 @@ describe('wakatime-config-file', () => {
     expect(parsed.internal.cli_version).toBe('v1.100.0')
   })
 
+  it('unquotes scalar INI values while preserving separate quoted command tokens', () => {
+    const parsed = parseIniConfig(
+      '[settings]\napi_url = "https://wakapi.example/api/v1"\napi_key_vault_cmd = "/opt/My Vault/cli" "read secret"\n'
+    )
+    expect(parsed.settings.api_url).toBe('https://wakapi.example/api/v1')
+    expect(parsed.settings.api_key_vault_cmd).toBe('"/opt/My Vault/cli" "read secret"')
+  })
+
   it('applies import_cfg overrides before main-file values without looping on cycles', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-waka-cfg-'))
     try {

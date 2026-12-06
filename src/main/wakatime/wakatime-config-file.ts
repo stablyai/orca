@@ -120,10 +120,11 @@ export function parseIniConfig(content: string): Record<string, Record<string, s
     }
     const key = line.slice(0, eqIndex).trim().toLowerCase()
     const rawValue = line.slice(eqIndex + 1).trim()
+    const quote = rawValue[0]
     const value =
       rawValue.length >= 2 &&
-      ((rawValue.startsWith('"') && rawValue.endsWith('"')) ||
-        (rawValue.startsWith("'") && rawValue.endsWith("'")))
+      (quote === '"' || quote === "'") &&
+      rawValue.indexOf(quote, 1) === rawValue.length - 1
         ? rawValue.slice(1, -1)
         : rawValue
     if (key) {

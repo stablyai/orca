@@ -3,6 +3,7 @@ import { findRepoForHost } from '@/store/repos/repo-host-identity'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import {
+  selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -10,8 +11,27 @@ import {
   isRemoteExecutionHostId,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity,
+  isWorktreeHostIdentity
+} from '../../../../shared/worktree/host-qualified-identity'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import type { RoutedWakaTimeOpenProject } from './wakatime-host-routing'
+
+function pathBasename(folderPath: string | undefined): string | undefined {
+  if (!folderPath) {
+    return undefined
+  }
+  const trimmed = folderPath.trim().replace(/[\\/]+$/g, '')
+  if (!trimmed) {
+    return undefined
+  }
+  const leaf = trimmed.split(/[\\/]/).findLast(Boolean)?.trim()
+  return leaf || undefined
+}
 
 export type ResolvedWorkspaceContext = {
   project?: string
@@ -32,12 +52,20 @@ export function resolveWorkspaceContext(
   state: AppState,
   worktreeId: string | null | undefined
 ): ResolvedWorkspaceContext {
-  const targetId = worktreeId ?? state.activeWorktreeId
-  if (!targetId) {
+  const rawTargetId = worktreeId ?? state.activeWorktreeId ?? state.activeWorkspaceKey
+  if (!rawTargetId) {
     return { isRemote: false }
   }
 
-  const executionHostId = getResolvedExecutionHostIdForWorktree(state, targetId)
+  const physicalId = physicalWorkspaceOf(rawTargetId)
+  const hostFromIdentity = isWorktreeHostIdentity(physicalId)
+    ? getExecutionHostIdFromWorktreeHostIdentity(physicalId)
+    : undefined
+  const targetId = isWorktreeHostIdentity(physicalId)
+    ? getWorktreeIdFromHostIdentity(physicalId)
+    : physicalId
+
+  const executionHostId = getResolvedExecutionHostIdForWorktree(state, targetId) ?? hostFromIdentity
   const parsedExecutionHost = executionHostId ? parseExecutionHostId(executionHostId) : null
   const environmentId =
     parsedExecutionHost?.kind === 'runtime' ? parsedExecutionHost.environmentId : undefined
@@ -45,27 +73,43 @@ export function resolveWorkspaceContext(
   const resolvedWorktreeId = parsedScope?.type === 'worktree' ? parsedScope.worktreeId : targetId
   const resolvedFolderId = parsedScope?.type === 'folder' ? parsedScope.folderWorkspaceId : targetId
 
+  const resolveRepoWorktree = (worktree: {
+    repoId: string
+    displayName: string
+    path: string
+    branch?: string
+    hostId?: AppState['repos'][number]['executionHostId']
+  }): ResolvedWorkspaceContext => {
+    const targetHostId = executionHostId ?? worktree.hostId
+    const repo =
+      findRepoForHost(state.repos, worktree.repoId, { hostId: targetHostId }) ??
+      state.repos.find((item) => item.id === worktree.repoId)
+    const effectiveHostId = targetHostId ?? repo?.executionHostId
+    const parsedEffectiveHost = effectiveHostId ? parseExecutionHostId(effectiveHostId) : null
+    const resolvedEnvId =
+      parsedEffectiveHost?.kind === 'runtime' ? parsedEffectiveHost.environmentId : environmentId
+    const isRemote =
+      (effectiveHostId ? isRemoteExecutionHostId(effectiveHostId) : false) || Boolean(resolvedEnvId)
+    return {
+      project: repo?.displayName || worktree.displayName || pathBasename(worktree.path),
+      projectFolder: worktree.path,
+      branch: worktree.branch || undefined,
+      isRemote,
+      environmentId: resolvedEnvId
+    }
+  }
+
   for (const worktrees of Object.values(selectWorktreesByRepo(state))) {
     const worktree = worktrees.find((item) => item.id === resolvedWorktreeId)
     if (worktree) {
-      const targetHostId = executionHostId ?? worktree.hostId
-      const repo =
-        findRepoForHost(state.repos, worktree.repoId, { hostId: targetHostId }) ??
-        state.repos.find((item) => item.id === worktree.repoId)
-      const effectiveHostId = targetHostId ?? repo?.executionHostId
-      const parsedEffectiveHost = effectiveHostId ? parseExecutionHostId(effectiveHostId) : null
-      const resolvedEnvId =
-        parsedEffectiveHost?.kind === 'runtime' ? parsedEffectiveHost.environmentId : environmentId
-      const isRemote =
-        (effectiveHostId ? isRemoteExecutionHostId(effectiveHostId) : false) ||
-        Boolean(resolvedEnvId)
-      return {
-        project: repo?.displayName || worktree.displayName,
-        projectFolder: worktree.path,
-        branch: worktree.branch || undefined,
-        isRemote,
-        environmentId: resolvedEnvId
-      }
+      return resolveRepoWorktree(worktree)
+    }
+  }
+
+  for (const result of Object.values(selectDetectedWorktreesByRepo(state) ?? {})) {
+    const detected = result.worktrees.find((item) => item.id === resolvedWorktreeId)
+    if (detected) {
+      return resolveRepoWorktree(detected)
     }
   }
 
@@ -73,15 +117,47 @@ export function resolveWorkspaceContext(
     (item) => item.id === resolvedFolderId || item.id === targetId
   )
   if (folderWorkspace) {
+    const owningProject = folderWorkspace.projectId
+      ? state.projects?.find((item) => item.id === folderWorkspace.projectId)
+      : undefined
+    const owningGroup = folderWorkspace.projectGroupId
+      ? state.projectGroups?.find((item) => item.id === folderWorkspace.projectGroupId)
+      : undefined
+    const effectiveHostId = executionHostId ?? folderWorkspace.executionHostId
+    const parsedEffectiveHost = effectiveHostId ? parseExecutionHostId(effectiveHostId) : null
+    const resolvedEnvId =
+      parsedEffectiveHost?.kind === 'runtime' ? parsedEffectiveHost.environmentId : environmentId
     const isRemote =
-      (executionHostId ? isRemoteExecutionHostId(executionHostId) : false) ||
-      Boolean(environmentId) ||
-      (folderWorkspace.executionHostId !== undefined && folderWorkspace.executionHostId !== 'local')
+      (effectiveHostId ? isRemoteExecutionHostId(effectiveHostId) : false) || Boolean(resolvedEnvId)
     return {
-      project: folderWorkspace.name,
+      project:
+        owningProject?.displayName ||
+        folderWorkspace.name ||
+        owningGroup?.name ||
+        pathBasename(folderWorkspace.folderPath),
       projectFolder: folderWorkspace.folderPath,
       isRemote,
-      environmentId
+      environmentId: resolvedEnvId
+    }
+  }
+
+  const parsedWorktree = splitWorktreeIdForFilesystem(resolvedWorktreeId)
+  if (parsedWorktree) {
+    const repo =
+      findRepoForHost(state.repos, parsedWorktree.repoId, { hostId: executionHostId }) ??
+      state.repos.find((item) => item.id === parsedWorktree.repoId)
+    const effectiveHostId = executionHostId ?? repo?.executionHostId
+    const parsedEffectiveHost = effectiveHostId ? parseExecutionHostId(effectiveHostId) : null
+    const resolvedEnvId =
+      parsedEffectiveHost?.kind === 'runtime' ? parsedEffectiveHost.environmentId : environmentId
+    const projectFolder = parsedWorktree.worktreePath || repo?.path
+    return {
+      project: repo?.displayName || pathBasename(projectFolder),
+      projectFolder,
+      isRemote:
+        (effectiveHostId ? isRemoteExecutionHostId(effectiveHostId) : false) ||
+        Boolean(resolvedEnvId),
+      environmentId: resolvedEnvId
     }
   }
 
@@ -107,6 +183,9 @@ export function resolveOpenProjects(state: AppState): RoutedWakaTimeOpenProject[
   }
   if (state.activeWorktreeId) {
     worktreeIds.add(state.activeWorktreeId)
+  }
+  if (state.activeWorkspaceKey) {
+    worktreeIds.add(state.activeWorkspaceKey)
   }
 
   const byFolder = new Map<string, RoutedWakaTimeOpenProject>()

@@ -23,9 +23,9 @@ import {
   WakaTimeHeartbeatBuffer
 } from './wakatime-heartbeat-buffer'
 import {
-  readPendingWakaTimeHeartbeats,
+  persistPendingWakaTimeOnDispose,
   reconcileWakaTimeBatchOutcome,
-  writePendingWakaTimeHeartbeats
+  restorePendingWakaTimeIntoBuffer
 } from './wakatime-pending-queue'
 import { WakaTimeRuntimeEnvironment } from './wakatime-runtime-environment'
 import { WakaTimeTodayTracker } from './wakatime-today-tracker'
@@ -46,6 +46,8 @@ export class WakaTimeHeartbeatEngine {
   private lastError: string | null = null
   private currentActivity: WakaTimeCurrentActivity | null = null
   private activeFlushPromise: Promise<void> | null = null
+  private pendingRestorePromise: Promise<void> | null = null
+  private pendingRestored = false
   private consecutiveLaunchFailures = 0
   private sentCountSession = 0
   private lastSentAt: number | null = null
@@ -61,14 +63,13 @@ export class WakaTimeHeartbeatEngine {
   }
 
   public async initialize(): Promise<void> {
-    await this.refreshCredentials()
-    const restored = await readPendingWakaTimeHeartbeats()
-    if (restored.length > 0) {
-      this.buffer.requeueFront(restored)
-      if (this.settings.enabled && !this.paused && this.env.apiKey) {
-        this.flushTimer.schedule(this.settings.flushIntervalSeconds * 1000, () => void this.flush())
-      }
-    }
+    this.pendingRestorePromise = restorePendingWakaTimeIntoBuffer(this.buffer)
+      .catch(() => {})
+      .finally(() => {
+        this.pendingRestored = true
+      })
+    await Promise.all([this.refreshCredentials(), this.pendingRestorePromise])
+    this.scheduleFlushIfPending()
     if (this.settings.enabled && (this.env.apiKey || this.env.oauthToken)) {
       void this.ensureCliReady().then(() => void this.refreshToday(false))
     }
@@ -87,14 +88,21 @@ export class WakaTimeHeartbeatEngine {
     }
     if (needsRefresh) {
       void this.refreshCredentials().then(() => {
-        if (next.enabled && this.env.apiKey) {
+        if (this.settings.enabled && this.env.apiKey) {
           void this.ensureCliReady()
+          this.scheduleFlushIfPending()
         }
         this.onStatusChanged()
       })
       return
     }
     this.onStatusChanged()
+  }
+
+  private scheduleFlushIfPending(): void {
+    if (this.settings.enabled && !this.paused && this.env.apiKey && this.buffer.queuedCount > 0) {
+      this.flushTimer.schedule(this.settings.flushIntervalSeconds * 1000, () => void this.flush())
+    }
   }
 
   public async refreshCredentials(): Promise<void> {
@@ -298,12 +306,12 @@ export class WakaTimeHeartbeatEngine {
   public async dispose(): Promise<void> {
     this.aiSyncDebouncer.clear()
     this.flushTimer.clear()
-    // Checkpoint unsent queue before waiting on CLI so a tight quit deadline cannot drop it.
-    if (this.buffer.queuedCount > 0) {
-      await writePendingWakaTimeHeartbeats(this.buffer.peekAll())
-    }
-    await this.activeFlushPromise?.catch(() => {})
-    await this.flush()
-    await writePendingWakaTimeHeartbeats(this.buffer.peekAll())
+    await persistPendingWakaTimeOnDispose({
+      buffer: this.buffer,
+      pendingRestorePromise: this.pendingRestorePromise,
+      isPendingRestored: () => this.pendingRestored,
+      getActiveFlushPromise: () => this.activeFlushPromise,
+      flush: () => this.flush()
+    })
   }
 }

@@ -42,6 +42,36 @@ export async function readPendingWakaTimeHeartbeats(): Promise<WakaTimeActivityE
   }
 }
 
+export async function restorePendingWakaTimeIntoBuffer(
+  buffer: WakaTimeHeartbeatBuffer
+): Promise<void> {
+  const restored = await readPendingWakaTimeHeartbeats()
+  if (restored.length > 0) {
+    buffer.requeueFront(restored)
+  }
+}
+
+export async function persistPendingWakaTimeOnDispose(options: {
+  buffer: WakaTimeHeartbeatBuffer
+  pendingRestorePromise: Promise<void> | null
+  isPendingRestored: () => boolean
+  getActiveFlushPromise: () => Promise<void> | null
+  flush: () => Promise<void>
+}): Promise<void> {
+  await options.pendingRestorePromise?.catch(() => {})
+  const checkpoint = async (): Promise<void> => {
+    await writePendingWakaTimeHeartbeats(options.buffer.peekAll()).catch(() => {})
+  }
+  if (options.buffer.queuedCount > 0) {
+    await checkpoint()
+  }
+  await options.getActiveFlushPromise()?.catch(() => {})
+  await options.flush()
+  if (options.isPendingRestored() || options.buffer.queuedCount > 0) {
+    await checkpoint()
+  }
+}
+
 /** Atomically replaces the pending queue file, or removes it when empty. */
 export async function writePendingWakaTimeHeartbeats(
   events: readonly WakaTimeActivityEvent[]

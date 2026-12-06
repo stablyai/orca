@@ -81,6 +81,7 @@ class WakaTimeService {
 
   public setRemoteOwnedHosts(environmentIds: readonly string[]): void {
     this.remoteOwnedHosts = new Set(environmentIds)
+    this.agentTracker?.reconcileRemoteOwnership()
   }
 
   public recordActivity(event: WakaTimeActivityEvent): void {

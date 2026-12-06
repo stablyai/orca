@@ -10,9 +10,17 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
+import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity,
+  isWorktreeHostIdentity
+} from '../../shared/worktree/host-qualified-identity'
+import { splitWorktreeIdForFilesystem } from '../../shared/worktree/id'
 
-export type WakaTimeAgentWorkStore = Pick<Store, 'getRepos' | 'getFolderWorkspaces'>
+export type WakaTimeAgentWorkStore = Pick<Store, 'getRepos' | 'getFolderWorkspaces'> &
+  Partial<Pick<Store, 'getProjects' | 'getProjectGroups'>>
 
 const MAX_AGENT_KEEPALIVE_MS = 90_000
 const MIN_AGENT_KEEPALIVE_MS = 30_000
@@ -35,7 +43,19 @@ function resolveEnvironmentIdFromHost(
   return parsed?.kind === 'runtime' ? parsed.environmentId : undefined
 }
 
-function resolveAgentWorktreeContext(
+function pathBasename(folderPath: string | undefined): string | undefined {
+  if (!folderPath) {
+    return undefined
+  }
+  const trimmed = folderPath.trim().replace(/[\\/]+$/g, '')
+  if (!trimmed) {
+    return undefined
+  }
+  const leaf = trimmed.split(/[\\/]/).findLast(Boolean)?.trim()
+  return leaf || undefined
+}
+
+export function resolveAgentWorktreeContext(
   store: WakaTimeAgentWorkStore,
   worktreeId: string | undefined
 ): Omit<ActiveAgentSession, 'paneKey'> {
@@ -43,34 +63,55 @@ function resolveAgentWorktreeContext(
     return { isRemote: false }
   }
 
-  const parsedScope = parseWorkspaceKey(worktreeId)
-  const folderId = parsedScope?.type === 'folder' ? parsedScope.folderWorkspaceId : worktreeId
+  const physicalId = physicalWorkspaceOf(worktreeId)
+  const hostFromIdentity = isWorktreeHostIdentity(physicalId)
+    ? getExecutionHostIdFromWorktreeHostIdentity(physicalId)
+    : undefined
+  const bareId = isWorktreeHostIdentity(physicalId)
+    ? getWorktreeIdFromHostIdentity(physicalId)
+    : physicalId
+
+  const parsedScope = parseWorkspaceKey(bareId)
+  const folderId = parsedScope?.type === 'folder' ? parsedScope.folderWorkspaceId : bareId
   const folderWorkspace = store.getFolderWorkspaces().find((ws) => ws.id === folderId)
   if (folderWorkspace) {
+    const owningProject = folderWorkspace.projectId
+      ? store.getProjects?.().find((item) => item.id === folderWorkspace.projectId)
+      : undefined
+    const owningGroup = folderWorkspace.projectGroupId
+      ? store.getProjectGroups?.().find((item) => item.id === folderWorkspace.projectGroupId)
+      : undefined
+    const effectiveHostId = folderWorkspace.executionHostId ?? hostFromIdentity
     return {
-      project: folderWorkspace.name,
+      project:
+        owningProject?.displayName ||
+        folderWorkspace.name ||
+        owningGroup?.name ||
+        pathBasename(folderWorkspace.folderPath),
       projectFolder: folderWorkspace.folderPath,
-      isRemote: Boolean(
-        folderWorkspace.executionHostId && isRemoteExecutionHostId(folderWorkspace.executionHostId)
-      ),
-      environmentId: resolveEnvironmentIdFromHost(folderWorkspace.executionHostId)
+      isRemote: Boolean(effectiveHostId && isRemoteExecutionHostId(effectiveHostId)),
+      environmentId: resolveEnvironmentIdFromHost(effectiveHostId)
     }
   }
 
-  const separatorIndex = worktreeId.indexOf('::')
-  if (separatorIndex !== -1) {
-    const repoId = worktreeId.slice(0, separatorIndex)
-    const worktreePath = worktreeId.slice(separatorIndex + 2)
-    const repo = store.getRepos().find((item) => item.id === repoId)
+  const resolvedWorktreeId = parsedScope?.type === 'worktree' ? parsedScope.worktreeId : bareId
+  const parsedWorktree = splitWorktreeIdForFilesystem(resolvedWorktreeId)
+  if (parsedWorktree) {
+    const repo = store.getRepos().find((item) => item.id === parsedWorktree.repoId)
+    const effectiveHostId = repo?.executionHostId ?? hostFromIdentity
+    const projectFolder = parsedWorktree.worktreePath || repo?.path
     return {
-      project: repo?.displayName,
-      projectFolder: worktreePath || repo?.path,
-      isRemote: Boolean(repo?.executionHostId && isRemoteExecutionHostId(repo.executionHostId)),
-      environmentId: resolveEnvironmentIdFromHost(repo?.executionHostId)
+      project: repo?.displayName || pathBasename(projectFolder),
+      projectFolder,
+      isRemote: Boolean(effectiveHostId && isRemoteExecutionHostId(effectiveHostId)),
+      environmentId: resolveEnvironmentIdFromHost(effectiveHostId)
     }
   }
 
-  return { isRemote: false }
+  return {
+    isRemote: Boolean(hostFromIdentity && isRemoteExecutionHostId(hostFromIdentity)),
+    environmentId: resolveEnvironmentIdFromHost(hostFromIdentity)
+  }
 }
 
 export class WakaTimeAgentWorkTracker {
@@ -133,6 +174,23 @@ export class WakaTimeAgentWorkTracker {
 
   public get activeCount(): number {
     return this.activeSessions.size
+  }
+
+  public reconcileRemoteOwnership(): void {
+    let removed = false
+    for (const [paneKey, session] of this.activeSessions.entries()) {
+      if (session.environmentId && this.options.isRemoteHostOwned(session.environmentId)) {
+        this.activeSessions.delete(paneKey)
+        removed = true
+      }
+    }
+    if (!removed) {
+      return
+    }
+    if (this.activeSessions.size === 0) {
+      this.clearKeepaliveTimer()
+    }
+    this.options.onActiveCountChanged()
   }
 
   public dispose(): void {
