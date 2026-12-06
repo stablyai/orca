@@ -11,7 +11,9 @@ import { Stack, useGlobalSearchParams, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import * as Notifications from 'expo-notifications'
+import '../global.css'
 import { startMobileAppearance } from '../src/theme/mobile-appearance'
+import { startUiSchemeSync } from '../src/ui/theme/ui-scheme'
 import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileColorScheme, useMobileColors } from '../src/theme/use-mobile-color-scheme'
 import { OrcaLogo } from '../src/components/icons/OrcaLogo'
@@ -47,6 +49,7 @@ export { NativeScreenRecovery as ErrorBoundary } from '../src/components/feedbac
 SplashScreen.preventAutoHideAsync()
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
 const appearanceReady = startMobileAppearance()
+startUiSchemeSync()
 // Likewise the UI language: the saved choice and its catalog load under the splash.
 const languageReady = startMobileUiLanguage()
 

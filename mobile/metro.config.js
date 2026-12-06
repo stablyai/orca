@@ -1,6 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { getDefaultConfig } = require('expo/metro-config')
+const { withNativewind } = require('nativewind/metro')
 
 const projectRoot = __dirname
 const sharedRoot = path.resolve(projectRoot, '..', 'src', 'shared')
@@ -17,7 +18,10 @@ const {
   ensureCompressedLocaleCatalogsSync
 } = require('./scripts/sync-compressed-locale-catalogs.cjs')
 
+const { ensureUiThemeCss } = require('./scripts/build-ui-theme-css.mjs')
+
 ensureCompressedLocaleCatalogsSync()
+ensureUiThemeCss()
 
 const UNUSED_REANIMATED_ANIMATION_MODULES = new Set([
   './Bounce',
@@ -95,4 +99,10 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return context.resolveRequest(context, moduleName, platform)
 }
 
-module.exports = config
+// No global className polyfill: only the design system's own primitives (src/ui) take className,
+// so third-party components keep the real react-native. rem 16 matches the web page.
+module.exports = withNativewind(config, {
+  globalClassNamePolyfill: false,
+  inlineRem: 16,
+  disableTypeScriptGeneration: true
+})
