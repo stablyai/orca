@@ -946,7 +946,8 @@
       "filterPausedLabel": "Show paused bots",
       "clearSearchAndFilters": "Clear search and filters",
       "newGroupOn": "New group on",
-      "new": "New bot or group"
+      "new": "New bot or group",
+      "pinned": "Pinned"
     },
     "computers": {
       "pairComputer": "Pair a computer"

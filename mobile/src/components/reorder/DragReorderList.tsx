@@ -45,12 +45,12 @@ export type DragReorderListProps<ItemT> = {
   isMoveDisabled?: (item: ItemT) => boolean
   rowHeight?: number
   scopeKey?: string
-  rowPresentation?: 'settings' | 'plain'
+  rowPresentation?: 'settings' | 'grouped' | 'plain'
   /** A long press anywhere on the row lifts it, not only on its grip. */
   liftFromRow?: boolean
-  /** Where a settings row's hairline starts: at its text. */
+  /** Where a settings or grouped row's hairline starts: at its text. */
   separatorInset?: number
-  renderRow: (item: ItemT, handle: ReactNode) => ReactNode
+  renderRow: (item: ItemT, handle: ReactNode, moveBy?: (delta: -1 | 1) => void) => ReactNode
   /** Called with every item key in the new order after a drop changes it. */
   onReorder?: (orderedKeys: string[]) => void
   /** False refuses this proposal synchronously, before local positions are committed. */
@@ -364,7 +364,7 @@ export function DragReorderList<ItemT>({
           onDragActiveChange={handleDragActiveChange}
           onCommit={commitReorder}
           onAccessibilityMove={moveRowByAccessibilityAction}
-          renderContent={(handle) => renderRow(item, handle)}
+          renderContent={(handle, moveBy) => renderRow(item, handle, moveBy)}
         />
       ))}
     </View>
