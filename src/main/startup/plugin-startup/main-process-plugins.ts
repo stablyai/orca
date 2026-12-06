@@ -6,22 +6,21 @@ import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-h
 import { app, BrowserWindow, net, protocol } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { PluginService } from '../../plugins/plugin-service'
+import { pluginServiceStoreOptions } from '../../plugins/plugin-service-store-options'
 import { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
 import { PluginInstallStatsService } from '../../plugins/catalog/plugin-install-stats-service'
-import { getCatalogManagingTeams } from '../../plugins/catalog/plugin-marketplace-team-policy'
-import { createLazyPluginMarketplaceServicesLoader } from './lazy-plugin-marketplace-services'
+import {
+  createLazyPluginMarketplaceServicesLoader,
+  createPluginCatalogSeedRequester
+} from './lazy-plugin-marketplace-services'
 import { LazyPluginAutoUpdater } from './lazy-plugin-auto-updater'
 import { isPluginAutoUpdateOn } from '../../../shared/plugins/catalog/plugin-update-policy'
 import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
 import { bundledPluginRootForApp } from '../../plugins/bootstrap/plugin-bundled-bootstrap'
 import { resolvePluginHostEntryPath } from '../../plugins/workers/parent-process/plugin-host-process'
 import { createLazyBundledPluginBootstrapRequester } from './lazy-bundled-plugin-bootstrap'
-import { bindPluginRpcServices } from './main-process-plugin-rpc'
+import { bindPluginRpcServices, type PluginRpcFrameServices } from './main-process-plugin-rpc'
 import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
-import {
-  normalizePluginConsents,
-  normalizePluginIdList
-} from '../../../shared/plugins/approval/plugin-consent-state'
 import { projectPluginAgentStatusChangedPayload } from '../../plugins/events/plugin-agent-status-event'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
@@ -39,13 +38,22 @@ import { PluginStatusBarState } from '../../plugins/status-bar/plugin-status-bar
 import { createDesktopPluginAppearance } from '../../plugins/appearance/desktop-plugin-appearance'
 import { bindPluginEditorTypography } from '../../plugins/appearance/plugin-editor-typography'
 import { bindDesktopPluginNotices } from './desktop-plugin-notices'
-import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import { watchTeamPluginPolicy } from './team-plugin-policy-reconciliation'
-import {
-  findTeamPluginBlock,
-  getRequiredTeamPlugins
-} from '../../plugins/installation/plugin-team-install-policy'
+import { findTeamPluginBlock } from '../../plugins/installation/plugin-team-install-policy'
+
+/** Desktop frames, loaded on first use kept out of orcad's bundle. */
+const desktopPluginRpcFrameServices: PluginRpcFrameServices = {
+  openDevTools: async (pluginKey) => {
+    const { openPluginFrameGuestDevTools } =
+      await import('../../plugins/panels/guest-isolation/plugin-frame-guest-diagnostics')
+    return openPluginFrameGuestDevTools(pluginKey)
+  },
+  clearStorage: async (pluginKey) => {
+    const { clearPluginFrameStorage } =
+      await import('../../plugins/panels/guest-isolation/plugin-frame-guest-sessions')
+    return clearPluginFrameStorage(pluginKey)
+  }
+}
 
 const PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS = 60_000
 // Why: the official catalog fetch must not compete with first paint; opening the marketplace seeds sooner.
@@ -87,48 +95,16 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     getPluginBlock
   })
   core.ensurePluginMarketplaceServices = ensureMarketplaceServices
-  const requestOfficialMarketplaceSeed = (): void => {
-    if (
-      store.getSettings().pluginSystemEnabled !== true ||
-      core.ensurePluginMarketplaceServices !== ensureMarketplaceServices
-    ) {
-      return
-    }
-    void ensureMarketplaceServices()
-      .then(({ marketplace }) => {
-        if (core.ensurePluginMarketplaceServices !== ensureMarketplaceServices) {
-          return
-        }
-        void marketplace
-          .seedOfficialSource()
-          .catch((error) =>
-            console.warn('[plugins] failed to configure the official marketplace:', error)
-          )
-        void marketplace
-          .seedCommunitySource()
-          .catch((error) =>
-            console.warn('[plugins] failed to add the community marketplace:', error)
-          )
-      })
-      .catch((error) =>
-        console.warn('[plugins] failed to load plugin marketplace services:', error)
-      )
-  }
+  const requestOfficialMarketplaceSeed = createPluginCatalogSeedRequester(
+    store,
+    ensureMarketplaceServices,
+    () => core.ensurePluginMarketplaceServices === ensureMarketplaceServices
+  )
   const bundledPluginRoot = bundledPluginRootForApp(app)
   core.pluginService = new PluginService({
     userDataPath: app.getPath('userData'),
     hostVersion: pluginHostVersion(app.getVersion()),
-    // Feature flag: with the setting off, discovery returns nothing and no
-    // plugin code path runs at all.
-    isPluginSystemEnabled: () =>
-      store.getSettings().pluginSystemEnabled === true &&
-      getActiveTeamCapabilities()?.flags[ORCA_CLOUD_TEAM_POLICY_FLAGS.plugins] !== false,
-    getDisabledPlugins: () => normalizePluginIdList(store.getSettings().disabledPlugins),
-    getRequiredPlugins: getRequiredTeamPlugins,
-    getCatalogManagingTeams: (source) =>
-      getCatalogManagingTeams(source, getActiveTeamCapabilities()),
-    getPluginConsents: () => normalizePluginConsents(store.getSettings().pluginConsents),
-    getDevPluginPaths: () => normalizePluginIdList(store.getSettings().devPluginPaths),
+    ...pluginServiceStoreOptions(store),
     getKeybindings: () => core.keybindings?.getOverrides() ?? {},
     getFloatingWorkspaceShortcutsActive: () =>
       core.keybindings?.committedFloatingWorkspaceShortcutsActive() === true,
@@ -147,7 +123,17 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     pluginService,
     ensureMarketplaceServices,
     PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS,
-    store
+    store,
+    () => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed()) {
+          window.webContents.send('plugins:changed', {
+            contentPacksChanged: false,
+            requiredPluginFailuresChanged: true
+          })
+        }
+      }
+    }
   )
   const pluginAutoUpdater = new LazyPluginAutoUpdater({
     core,
@@ -222,7 +208,12 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   })
   // Bound here, not in the IPC handlers: a headless serve never opens a window to register them.
   const pluginDelegate = bindPluginRuntime(pluginService, runtime, agentHookServer)
-  bindPluginRpcServices(store, pluginService, ensureMarketplaceServices)
+  bindPluginRpcServices(
+    store,
+    pluginService,
+    ensureMarketplaceServices,
+    desktopPluginRpcFrameServices
+  )
   bindPluginDesktopViews(state.isServeMode, pluginService, () => state.mainWindow)
   // Initialization discovers manifests only; workers/panel reads wait for explicit triggers.
   void core.pluginService
