@@ -237,6 +237,16 @@ describe('markdown formatting round trips', () => {
     expect(below('5. a\ntext\nb')).toBe('5. a\ntext\n1. b')
   })
 
+  it('reads a marker alone on its line as an empty item for list and quote commands', () => {
+    const run = (text: string, command: 'bulletList' | 'numberedList' | 'quote') =>
+      applyEdit(text, markdownFormatEdit(text, 0, text.length, command))
+    expect(run('- a\n-\n- b', 'bulletList')).toBe('a\n\nb')
+    expect(run('1. a\n2.\n3. b', 'numberedList')).toBe('a\n\nb')
+    expect(run('1. a\n2.\n3. b', 'bulletList')).toBe('- a\n- \n- b')
+    expect(run('-', 'bulletList')).toBe('')
+    expect(run('-\n-\na', 'quote')).toBe('> \n> \n> a')
+  })
+
   it('switches between bullets and a task list, and toggles each off', () => {
     const run = (text: string, command: 'bulletList' | 'taskList') =>
       applyEdit(text, markdownFormatEdit(text, 0, text.length, command))

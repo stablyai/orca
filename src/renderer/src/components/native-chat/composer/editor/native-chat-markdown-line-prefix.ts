@@ -28,17 +28,18 @@ export type MarkdownFormatEdit = {
 export type LinePrefixCommand = 'bulletList' | 'numberedList' | 'taskList' | 'quote'
 
 // A space or a tab ends a list marker; a quote's `>` needs neither. Whether a `[x]` is a task's
-// checkbox or text is the parser's call, made before these are tried.
+// checkbox or text is the parser's call, made before these are tried. A list marker alone at the
+// line's end opens an empty item.
 const TASK_PREFIX = /^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\][ \t]+/
 const LINE_PREFIX: Record<LinePrefixCommand, RegExp> = {
-  bulletList: /^([ \t]*)[-*+][ \t]+/,
-  numberedList: /^([ \t]*)\d{1,9}[.)][ \t]+/,
+  bulletList: /^([ \t]*)[-*+](?:[ \t]+|$)/,
+  numberedList: /^([ \t]*)\d{1,9}[.)](?:[ \t]+|$)/,
   taskList: TASK_PREFIX,
   quote: /^([ \t]*)>[ \t]?/
 }
 
 // A tenth digit makes a number text, not a list marker.
-const ANY_LINE_PREFIX = /^([ \t]*)(?:(?:[-*+]|\d{1,9}[.)])[ \t]+|>[ \t]?)/
+const ANY_LINE_PREFIX = /^([ \t]*)(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)|>[ \t]?)/
 
 /** What the parser reads at a line's start: a task's marker and checkbox, another list or quote
  *  marker, or none, when what looks like one is text. */

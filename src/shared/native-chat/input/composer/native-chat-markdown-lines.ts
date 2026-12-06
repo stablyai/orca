@@ -138,7 +138,8 @@ export function parseListItem(line: string): ListItem | null {
     return null
   }
   const [head, indent, bullet, digits, delimiter, space] = match
-  const task = /^\[[ xX]\](?:[ \t]+|$)/.exec(line.slice(head.length))
+  // A box makes a task only with a space after it; alone at the line's end it is the item's text.
+  const task = /^\[[ xX]\][ \t]+/.exec(line.slice(head.length))
   const width = columns(indent)
   const markerEnd = width + (bullet ? 1 : digits.length + 1)
   const padding = columns(space, markerEnd)
