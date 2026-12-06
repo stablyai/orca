@@ -303,6 +303,9 @@ address, and a Dispatch handed to the chat (a bot Home chat or a person's chat).
   - `!childWorkOpen`;
   - `!providerHoldsDispatch`;
   - the selected policy's window still elapsed under the live setting (§2.2(5); Never vetoes).
+  - the Dispatch hold read now (`openDispatchHold`, a synchronous read) still selects the same policy: `lapsable` stays
+    `lapsable`, and `none` stays `none`. A worker moving to `stopping` or a new Dispatch since the read keeps the agent
+    (PR 2 C1-1).
 
   The lifetime's own `hasPendingIngress` check precedes it.
 
