@@ -14,13 +14,13 @@ export type WslHostChatFacts = { settingOn: boolean; hostAdded: boolean }
 export type WslHostChatRecovery = { wslDistro: string; nextSteps: string[] }
 
 /** Read only to word a WSL refusal's next steps. */
-export type WslHostChatSettingsSource = {
-  requireStore?: () => { getSettings(): WslHostsSetting | null }
-}
+// Why: callers pass narrower settings slices; isWslHostsSettingOn reads the one field it needs.
+export type WslHostChatSettingsSource = { requireStore?: () => { getSettings(): object | null } }
 
 function readWslHostsSettingOn(source: WslHostChatSettingsSource): boolean {
   try {
-    return isWslHostsSettingOn(source.requireStore?.().getSettings())
+    const settings: WslHostsSetting | null | undefined = source.requireStore?.().getSettings()
+    return isWslHostsSettingOn(settings)
   } catch {
     return false
   }
