@@ -211,6 +211,7 @@ export function MobileHeroPairingStep({
           compact
           relayMintFailed={relayMintFailure != null}
           relayMintRetrying={relayMintFailure != null && pairLoading}
+          relayMintFailure={connectionMode === 'automatic' ? relayMintFailure : null}
         />
         <MobileRelayBetaNotice className="mt-1.5" />
       </div>

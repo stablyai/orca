@@ -9,6 +9,7 @@ import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import type { MobileRelayStatus } from '../../../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { MobileRelayMintFailure } from '../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import { MobilePairingPathOption } from './MobilePairingPathOption'
 import { MobileRelaySignInPanel } from './MobileRelaySignInPanel'
 import { relayClockSkewMessage } from '../relay-clock-skew-message'
@@ -44,7 +45,8 @@ export function MobilePairingConnectionOptions({
   onChange,
   compact = false,
   relayMintFailed = false,
-  relayMintRetrying = false
+  relayMintRetrying = false,
+  relayMintFailure = null
 }: {
   value: MobilePairingConnectionMode
   onChange: (value: MobilePairingConnectionMode) => void
@@ -52,18 +54,24 @@ export function MobilePairingConnectionOptions({
   /** When true, show Unavailable on the Relay row (mint failed; no QR). */
   relayMintFailed?: boolean
   relayMintRetrying?: boolean
+  /** The mint failure itself, so a signed-out account reads as such even while a cached sign-in state says connected. */
+  relayMintFailure?: MobileRelayMintFailure | null
 }): React.JSX.Element {
   const t = useTranslate()
   const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
   const relayBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.mobileRelay)
   const relayStatus = useMobileRelayStatus()
-  const signedIn = authStatus?.state === 'connected'
   const reconnectRequired = authStatus?.state === 'reconnect-required'
   // Unconfigured builds have no Relay sign-in endpoint; mark unavailable instead of offering a dead CTA.
   const configured = authStatus?.configured !== false
-  const needsSignIn = value === 'automatic' && !signedIn && configured
+  // Why (#57642): Relay itself says the account is signed out, so a stale "connected" must not win —
+  // otherwise reopening Settings offers a Generate that can only fail.
+  const relaySignedOut =
+    authStatus?.state !== 'connected' || relayMintFailure?.code === 'relay_signed_out'
+  const relaySignedIn = !relaySignedOut
+  const needsSignIn = value === 'automatic' && relaySignedOut && configured
   // Availability is a property of the build, not of the current selection.
-  const relayUnavailable = relayBlocked || (!signedIn && !configured)
+  const relayUnavailable = relayBlocked || (relaySignedOut && !configured)
   const relayDisabled = relayMintRetrying || relayUnavailable
   const optionRefs = useRef<Record<MobilePairingConnectionMode, HTMLDivElement | null>>({
     automatic: null,
@@ -138,7 +146,7 @@ export function MobilePairingConnectionOptions({
                   'Unavailable'
                 )}
               </Badge>
-            ) : signedIn && value === 'automatic' ? (
+            ) : relaySignedIn && value === 'automatic' ? (
               <Badge variant="outline" className="text-[11px]">
                 {relayMintRetrying
                   ? t(
@@ -156,7 +164,7 @@ export function MobilePairingConnectionOptions({
           }
         />
         {needsSignIn ? <MobileRelaySignInPanel reconnectRequired={reconnectRequired} /> : null}
-        {signedIn &&
+        {relaySignedIn &&
         value === 'automatic' &&
         !relayMintFailed &&
         relayStatus.clockOffsetMs !== undefined ? (
