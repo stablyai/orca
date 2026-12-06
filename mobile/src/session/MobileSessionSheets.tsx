@@ -39,6 +39,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
     setPendingDiffNotesDelivery,
     showCreateTabDrawer,
     setShowCreateTabDrawer,
+    hostId,
     showQuickCommands,
     setShowQuickCommands,
     showTerminalLayout,
@@ -95,6 +96,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         visible={showQuickCommands && quickCommandsSupported === true}
         onClose={() => setShowQuickCommands(false)}
         client={client}
+        hostId={hostId}
         repoId={
           isFolderWorkspaceRoute || isFloatingWorkspaceRoute
             ? null

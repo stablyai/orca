@@ -26,6 +26,7 @@ type Props = {
   visible: boolean
   onClose: () => void
   client: RpcClient | null
+  hostId: string
   repoId: string | null
   repoName: string | null
   executionHostId: string | null
@@ -39,6 +40,7 @@ export function QuickCommandsSheet({
   visible,
   onClose,
   client,
+  hostId,
   repoId,
   repoName,
   executionHostId,
@@ -48,6 +50,7 @@ export function QuickCommandsSheet({
   const t = useMobileTranslation()
   const { commands, projectSetups, loading, ready, error, persist } = useQuickCommands({
     client,
+    hostId,
     enabled: visible,
     readProjectSetups: repoId !== null
   })

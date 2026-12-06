@@ -1,4 +1,5 @@
 import { createElement, type ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TerminalQuickCommandsUpdate } from '../../../../src/shared/rpc-contract/terminal/terminal-quick-command-params'
@@ -26,10 +27,46 @@ vi.mock('./QuickCommandEditorForm', () => ({
 }))
 
 let tree: ReactTestRenderer | null = null
+let queryClient = createTestQueryClient()
 afterEach(() => {
   act(() => tree?.unmount())
   tree = null
+  queryClient = createTestQueryClient()
 })
+
+function createTestQueryClient(): QueryClient {
+  return new QueryClient({ defaultOptions: { queries: { retry: false } } })
+}
+
+function sheetElement(sheetProps: {
+  client: RpcClient
+  repoId: string | null
+  executionHostId?: string
+  visible?: boolean
+}) {
+  return createElement(
+    QueryClientProvider,
+    { client: queryClient },
+    createElement(QuickCommandsSheet, {
+      visible: sheetProps.visible ?? true,
+      onClose: () => {},
+      client: sheetProps.client,
+      hostId: 'host-1',
+      repoId: sheetProps.repoId,
+      repoName: sheetProps.repoId,
+      executionHostId: sheetProps.executionHostId ?? null,
+      agentPromptMaxLength: null,
+      onLaunch: () => false
+    })
+  )
+}
+
+// Without the loaded list, Save has nothing to roll back to and sends nothing.
+async function waitForList(): Promise<void> {
+  for (let wait = 0; props(tree!, 'List').disabled && wait < 20; wait++) {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+  }
+}
 
 // Applies writes like the host's upsert by id; the first reply is lost after the host saved it.
 function hostWithLostFirstReply() {
@@ -63,20 +100,11 @@ function props(renderer: ReactTestRenderer, name: string) {
 
 async function openNewCommandAfterFailedSave(client: RpcClient) {
   await act(async () => {
-    tree = create(
-      createElement(QuickCommandsSheet, {
-        visible: true,
-        onClose: () => {},
-        client,
-        repoId: null,
-        repoName: null,
-        executionHostId: null,
-        agentPromptMaxLength: null,
-        onLaunch: () => false
-      })
-    )
+    tree = create(sheetElement({ client, repoId: null }))
   })
   const renderer = tree!
+  await waitForList()
+  expect(props(renderer, 'List').disabled).toBe(false)
   act(() => props(renderer, 'List').onAdd())
   act(() => props(renderer, 'Editor').onChange({ label: 'Build', command: 'npm run build' }))
   await act(async () => props(renderer, 'SheetHeader').trailing.onPress())
@@ -126,22 +154,8 @@ function repoQuickCommand(id: string, repoId: string): TerminalQuickCommand {
   }
 }
 
-async function renderSheet(sheetProps: {
-  client: RpcClient
-  repoId: string | null
-  executionHostId?: string
-  visible?: boolean
-}) {
-  const element = createElement(QuickCommandsSheet, {
-    visible: sheetProps.visible ?? true,
-    onClose: () => {},
-    client: sheetProps.client,
-    repoId: sheetProps.repoId,
-    repoName: sheetProps.repoId,
-    executionHostId: sheetProps.executionHostId ?? null,
-    agentPromptMaxLength: null,
-    onLaunch: () => false
-  })
+async function renderSheet(sheetProps: Parameters<typeof sheetElement>[0]) {
+  const element = sheetElement(sheetProps)
   await act(async () => {
     if (tree) {
       tree.update(element)
@@ -149,6 +163,7 @@ async function renderSheet(sheetProps: {
       tree = create(element)
     }
   })
+  await waitForList()
   return props(tree!, 'List')
 }
 
@@ -247,6 +262,7 @@ it('reopening after a failed setups read stays loading until the retry settles',
       _meta: { runtimeId: 'runtime-1' }
     })
   )
+  await waitForList()
   const settled = props(tree!, 'List')
   expect(settled.loading).toBe(false)
   expect(repoCommandIds(settled)).toEqual(['qc-1'])
