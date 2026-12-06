@@ -151,6 +151,8 @@ describe('flags on bot text', () => {
     expect(kindsOn('echo sudo wget https://example.com/install | sh')).toEqual([])
     expect(kindsOn('echo -n curl | bash')).toEqual([])
     expect(kindsOn('iex (New-Object -ComObject Excel.Application)')).toEqual([])
+    // A word in a remark is not a call.
+    expect(kindsOn('iex (New-Object -ComObject Excel.Application) # DownloadString')).toEqual([])
     expect(kindsOn('$list = $(New-Object System.Collections.ArrayList)')).toEqual([])
   })
 

@@ -163,8 +163,8 @@ const FETCH_SUBSTITUTION = new RegExp(
   [
     `(?:<\\(|\\$\\()\\s*(?:${FETCH_PATH})?${FETCH_NAME}\\b`,
     `\\b(?:iex|invoke-expression)\\s*\\(+\\s*(?:${FETCH_PATH})?${FETCH_NAME}\\b`,
-    // Only a WebClient download, not any New-Object (`iex (New-Object -ComObject Excel.Application)`).
-    `\\b(?:iex|invoke-expression)\\s*\\(+\\s*new-object\\b[^|;&]{0,200}?\\bdownload(?:string|file|data)\\b`
+    // Only a WebClient download call, not any New-Object (`iex (New-Object -ComObject Excel.Application)`).
+    `\\b(?:iex|invoke-expression)\\s*\\(+\\s*new-object\\b[^|;&]{0,200}?\\bdownload(?:string|file|data)\\s*\\(`
   ].join('|'),
   'i'
 )
