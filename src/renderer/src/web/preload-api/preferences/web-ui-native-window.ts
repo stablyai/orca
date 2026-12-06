@@ -38,6 +38,7 @@ export function createWebUiNativeWindowApi() {
     onWindowActiveChanged: onWebWindowActiveChanged,
     requestClose: () => {},
     popupMenu: () => {},
+    showTitlebarMenu: () => {},
     onWindowCloseRequested: () => noopUnsubscribe,
     confirmWindowClose: () => {},
     cancelWindowClose: () => {},
