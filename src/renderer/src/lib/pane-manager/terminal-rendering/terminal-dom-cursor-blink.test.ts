@@ -156,4 +156,49 @@ describe('xterm DOM cursor blink state machine', () => {
     vi.advanceTimersByTime(2000)
     expect(rows.classList.contains('xterm-cursor-blink-off')).toBe(false)
   })
+
+  it('stops blink timer mutations when the cursor is hidden or scrolled out of view and resumes on recovery', () => {
+    const { terminal, rows } = openFocusedTerminal({ cursorBlink: true })
+    disposables.push(() => terminal.dispose())
+
+    // Populate scrollback so the viewport can scroll away from the cursor row.
+    terminal.write(`${'line\r\n'.repeat(25)}prompt`)
+    vi.advanceTimersByTime(50)
+
+    // Baseline: visible focused cursor toggles off at 500ms.
+    vi.advanceTimersByTime(500)
+    expect(rows.classList.contains('xterm-cursor-blink-off')).toBe(true)
+
+    const toggleSpy = vi.spyOn(rows.classList, 'toggle')
+
+    // 1. DECTCEM hide (CSI ?25l): stops toggling for 60s (even after mousedown); show (CSI ?25h) resumes.
+    terminal.write('\x1b[?25l')
+    vi.advanceTimersByTime(50)
+    expect(rows.classList.contains('xterm-cursor-blink-off')).toBe(false)
+    toggleSpy.mockClear()
+    document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    vi.advanceTimersByTime(60_000)
+    expect(toggleSpy).not.toHaveBeenCalled()
+    expect(rows.classList.contains('xterm-cursor-blink-off')).toBe(false)
+
+    terminal.write('\x1b[?25h')
+    vi.advanceTimersByTime(50)
+    vi.advanceTimersByTime(500)
+    expect(rows.classList.contains('xterm-cursor-blink-off')).toBe(true)
+
+    // 2. Scrolled into scrollback (cursor outside viewport): stops toggling for 60s; scrollToBottom resumes.
+    terminal.scrollToTop()
+    vi.advanceTimersByTime(50)
+    expect(rows.classList.contains('xterm-cursor-blink-off')).toBe(false)
+    toggleSpy.mockClear()
+    document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    vi.advanceTimersByTime(60_000)
+    expect(toggleSpy).not.toHaveBeenCalled()
+    expect(rows.classList.contains('xterm-cursor-blink-off')).toBe(false)
+
+    terminal.scrollToBottom()
+    vi.advanceTimersByTime(50)
+    vi.advanceTimersByTime(500)
+    expect(rows.classList.contains('xterm-cursor-blink-off')).toBe(true)
+  })
 })

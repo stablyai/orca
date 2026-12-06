@@ -1845,7 +1845,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
 +  return node.nodeType === Node.TEXT_NODE;
  }
 diff --git a/src/browser/renderer/dom/DomRenderer.ts b/src/browser/renderer/dom/DomRenderer.ts
-index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..a4eda116eee7f8a11ae841e9a3336c8d330900ff 100644
+index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..b23ceb371dee4b0339387dcc6663b6499e4245f5 100644
 --- a/src/browser/renderer/dom/DomRenderer.ts
 +++ b/src/browser/renderer/dom/DomRenderer.ts
 @@ -26,9 +26,12 @@ const enum Constants {
@@ -1862,7 +1862,15 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..a4eda116eee7f8a11ae841e9a3336c8d
  let nextTerminalId = 1;
  
  /**
-@@ -104,7 +107,11 @@ export class DomRenderer extends Disposable implements IRenderer {
+@@ -54,6 +57,7 @@ export class DomRenderer extends Disposable implements IRenderer {
+   private _textBlinkStateManager: TextBlinkStateManager;
+   private _rowHasBlinkingCells: boolean[] = [];
+   private _rowHasBlinkingCellsCount: number = 0;
++  private _isViewportVisible: boolean = true;
+ 
+   public dimensions: IRenderDimensions;
+ 
+@@ -104,7 +108,11 @@ export class DomRenderer extends Disposable implements IRenderer {
      this._register(this._linkifier2.onShowLinkUnderline(e => this._handleLinkHover(e)));
      this._register(this._linkifier2.onHideLinkUnderline(e => this._handleLinkLeave(e)));
  
@@ -1870,12 +1878,12 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..a4eda116eee7f8a11ae841e9a3336c8d
 +    this._cursorBlinkStateManager = new CursorBlinkStateManager(
 +      this._rowContainer,
 +      this._coreBrowserService,
-+      () => this._isCursorBlinkEnabled()
++      () => this._shouldBlinkCursor()
 +    );
      this._register(addDisposableListener(this._document, 'mousedown', () => this._cursorBlinkStateManager.restartBlinkAnimation()));
      this._register(toDisposable(() => this._cursorBlinkStateManager.dispose()));
      this._textBlinkStateManager = this._register(new TextBlinkStateManager(
-@@ -218,56 +225,15 @@ export class DomRenderer extends Disposable implements IRenderer {
+@@ -218,56 +226,15 @@ export class DomRenderer extends Disposable implements IRenderer {
        `${this._terminalSelector} span.${RowCss.BLINK_HIDDEN_CLASS} {` +
        ` visibility: hidden;` +
        `}`;
@@ -1889,8 +1897,7 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..a4eda116eee7f8a11ae841e9a3336c8d
 -      `  border-bottom-style: hidden;` +
 -      ` }` +
 -      `}`;
-+    // Cursor (Orca: JS-timed class toggle avoids Chromium non-composited CSS keyframe frames per vsync)
-     styles +=
+-    styles +=
 -      `@keyframes ${blinkAnimationBarId} {` +
 -      ` 50% {` +
 -      `  box-shadow: none;` +
@@ -1908,7 +1915,8 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..a4eda116eee7f8a11ae841e9a3336c8d
 -      ` }` +
 -      `}`;
 -    // Cursor
--    styles +=
++    // Cursor (Orca: JS-timed class toggle avoids Chromium non-composited CSS keyframe frames per vsync)
+     styles +=
 -      `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS}.${Constants.FOCUS_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_BLINK_CLASS}.${RowCss.CURSOR_STYLE_UNDERLINE_CLASS} {` +
 -      ` animation: ${blinkAnimationUnderlineId} 1s step-end infinite;` +
 -      `}` +
@@ -1940,7 +1948,7 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..a4eda116eee7f8a11ae841e9a3336c8d
        ` background-color: ${colors.cursor.css} !important;` +
        ` color: ${colors.cursorAccent.css} !important;` +
        `}` +
-@@ -278,10 +244,16 @@ export class DomRenderer extends Disposable implements IRenderer {
+@@ -278,10 +245,16 @@ export class DomRenderer extends Disposable implements IRenderer {
        `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_STYLE_BAR_CLASS} {` +
        ` box-shadow: ${this._optionsService.rawOptions.cursorWidth}px 0 0 ${colors.cursor.css} inset;` +
        `}` +
@@ -1957,7 +1965,17 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..a4eda116eee7f8a11ae841e9a3336c8d
        `}`;
      // Selection
      styles +=
-@@ -504,6 +476,11 @@ export class DomRenderer extends Disposable implements IRenderer {
+@@ -378,7 +351,9 @@ export class DomRenderer extends Disposable implements IRenderer {
+   }
+ 
+   public handleViewportVisibilityChange(isVisible: boolean): void {
++    this._isViewportVisible = isVisible;
+     this._textBlinkStateManager.setViewportVisible(isVisible);
++    this._cursorBlinkStateManager.syncBlinkState();
+   }
+ 
+   public handleSelectionChanged(start: [number, number] | undefined, end: [number, number] | undefined, columnSelectMode: boolean): void {
+@@ -504,6 +479,24 @@ export class DomRenderer extends Disposable implements IRenderer {
        this._optionsService.rawOptions.fontWeightBold
      );
      this._setDefaultSpacing();
@@ -1966,10 +1984,23 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..a4eda116eee7f8a11ae841e9a3336c8d
 +
 +  private _isCursorBlinkEnabled(): boolean {
 +    return this._coreService.decPrivateModes.cursorBlink ?? this._optionsService.rawOptions.cursorBlink;
++  }
++
++  private _shouldBlinkCursor(): boolean {
++    const buffer = this._bufferService.buffer;
++    const cursorAbsoluteY = buffer.ybase + buffer.y;
++    const isCursorInViewport = cursorAbsoluteY >= buffer.ydisp && cursorAbsoluteY < buffer.ydisp + this._bufferService.rows;
++    return (
++      this._isViewportVisible &&
++      !this._coreService.isCursorHidden &&
++      this._coreService.isCursorInitialized &&
++      isCursorInViewport &&
++      this._isCursorBlinkEnabled()
++    );
    }
  
    public clear(): void {
-@@ -529,10 +506,11 @@ export class DomRenderer extends Disposable implements IRenderer {
+@@ -529,10 +522,11 @@ export class DomRenderer extends Disposable implements IRenderer {
      const buffer = this._bufferService.buffer;
      const cursorAbsoluteY = buffer.ybase + buffer.y;
      const cursorX = Math.min(buffer.x, this._bufferService.cols - 1);
@@ -1982,7 +2013,7 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..a4eda116eee7f8a11ae841e9a3336c8d
  
      for (let y = start; y <= end; y++) {
        const row = y + buffer.ydisp;
-@@ -546,11 +524,15 @@ export class DomRenderer extends Disposable implements IRenderer {
+@@ -546,11 +540,15 @@ export class DomRenderer extends Disposable implements IRenderer {
          this._setRowBlinkState(y, false);
          continue;
        }
@@ -1999,19 +2030,19 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..a4eda116eee7f8a11ae841e9a3336c8d
            cursorStyle,
            cursorInactiveStyle,
            cursorX,
-@@ -565,6 +547,11 @@ export class DomRenderer extends Disposable implements IRenderer {
+@@ -565,6 +563,11 @@ export class DomRenderer extends Disposable implements IRenderer {
        );
        this._setRowBlinkState(y, rowInfo.hasBlinkingCells);
      }
 +    if (renderedCursorRow) {
 +      this._cursorBlinkStateManager.resetBlinkPhase();
-+    } else if (!cursorBlink) {
++    } else {
 +      this._cursorBlinkStateManager.syncBlinkState();
 +    }
      this._updateTextBlinkState();
    }
  
-@@ -663,37 +650,92 @@ export class DomRenderer extends Disposable implements IRenderer {
+@@ -663,37 +666,92 @@ export class DomRenderer extends Disposable implements IRenderer {
  
  class CursorBlinkStateManager {
    private _idleTimeout: number | undefined;
@@ -2106,7 +2137,7 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..a4eda116eee7f8a11ae841e9a3336c8d
    }
  
    private _resetIdleTimer(): void {
-@@ -715,5 +757,6 @@ class CursorBlinkStateManager {
+@@ -715,5 +773,6 @@ class CursorBlinkStateManager {
      this._rowContainer.classList.add(Constants.CURSOR_BLINK_IDLE_CLASS);
      this._isIdlePaused = true;
      this._idleTimeout = undefined;
