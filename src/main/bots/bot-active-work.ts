@@ -73,29 +73,46 @@ export function withNoteGiven<A extends unknown[]>(
   }
 }
 
-/** The note on idle items this chat hasn't heard of in their current state; null when none. `memo`
- *  holds, per chat, each idle item's state last said, recorded only once the note is delivered. */
+export type BotIdleItemMemo = Map<string, Map<number, { key: string; saidAt: number }>>
+
+const IDLE_REMINDER_INTERVAL_MS = 15 * 60_000
+
+/** Remind on a change or after the interval, recording only delivered notes. */
 export function botIdleItemsNote(
-  memo: Map<string, Map<number, string>>,
+  memo: BotIdleItemMemo,
   sessionId: string,
   idle: readonly BotItemInChat[],
   sessionForChat: (chatId: string) => string | null
 ): BotTurnNote | null {
   const own = idle.filter((item) => sessionForChat(item.chatId) === sessionId)
-  const said = memo.get(sessionId) ?? new Map<number, string>()
-  const fresh = own.filter((item) => said.get(item.number) !== item.key).map((item) => item.number)
+  const said = memo.get(sessionId) ?? new Map<number, { key: string; saidAt: number }>()
+  const now = Date.now()
+  const fresh = own.filter((item) => {
+    const last = said.get(item.number)
+    return !last || last.key !== item.key || now - last.saidAt >= IDLE_REMINDER_INTERVAL_MS
+  })
   if (fresh.length === 0) {
     return null
   }
-  const itemArg = fresh.length === 1 ? String(fresh[0]) : '<n>'
-  const fix = `start the work, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, hand it over with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\` so it counts.`
+  const itemArg = fresh.length === 1 ? String(fresh[0].number) : '<n>'
+  const fix = `For each item, check for work Orca cannot track, including terminal agents. If its work is still running, keep it In progress; otherwise start it, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, hand it over with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\` so it counts.`
+  const numbers = fresh.map((item) => item.number)
   const text =
     fresh.length === 1
-      ? `[Orca: Item ${fresh[0]} is In progress but nothing is running for it: ${fix}]`
-      : `[Orca: Items ${fresh.join(', ')} are In progress but nothing is running for them: ${fix}]`
+      ? `[Orca: Item ${numbers[0]} is In progress with no linked live worker or active automation. ${fix}]`
+      : `[Orca: Items ${numbers.join(', ')} are In progress with no linked live worker or active automation. ${fix}]`
   const given = (): void => {
+    const recorded = new Map(
+      own.flatMap((item) => {
+        const previous = said.get(item.number)
+        return previous ? [[item.number, previous] as const] : []
+      })
+    )
+    for (const item of fresh) {
+      recorded.set(item.number, { key: item.key, saidAt: Date.now() })
+    }
     memo.delete(sessionId)
-    memo.set(sessionId, new Map(own.map((item) => [item.number, item.key])))
+    memo.set(sessionId, recorded)
     if (memo.size > IDLE_MEMO_MAX) {
       memo.delete(memo.keys().next().value ?? '')
     }
