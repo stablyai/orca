@@ -2,6 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Code,
+  Columns2,
   Eye,
   FileText,
   GitCompareArrows,
@@ -30,6 +31,12 @@ const DEFAULT_VIEW_MODE_METADATA: Record<BuiltInEditorToggleValue, ViewModeMetad
       return translate('auto.components.editor.EditorViewToggle.4d6ccb7ba6', 'Source')
     },
     icon: Code
+  },
+  split: {
+    get label() {
+      return translate('auto.components.editor.EditorViewToggle.splitView', 'Source and Preview')
+    },
+    icon: Columns2
   },
   rich: {
     get label() {

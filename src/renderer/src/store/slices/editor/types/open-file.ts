@@ -94,7 +94,7 @@ export type OpenFile = {
   mode: 'edit' | 'diff' | 'conflict-review' | 'markdown-preview' | 'check-details' | 'git-graph'
 }
 
-export type MarkdownViewMode = 'source' | 'rich' | 'preview'
+export type MarkdownViewMode = 'source' | 'rich' | 'preview' | 'split'
 
 // Why: orthogonal to MarkdownViewMode; 'changes' renders diff-vs-HEAD in place of the editor without a separate tab. See reviews/changes-view-mode-plan.md.
 export type EditorViewMode = 'edit' | 'changes'

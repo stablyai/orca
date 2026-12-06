@@ -220,7 +220,8 @@ export function getEditorPanelRenderModel({
         !isChangesMode &&
         inlineMarkdownRenderState !== null &&
         inlineMarkdownRenderState.renderMode !== 'source' &&
-        (inlineMarkdownRenderState.renderMode !== 'preview' ||
+        ((inlineMarkdownRenderState.renderMode !== 'preview' &&
+          inlineMarkdownRenderState.renderMode !== 'split') ||
           !exceedsMarkdownRichModeSizeLimit(
             editorDrafts[activeFile.id] ?? fileContents[activeFile.id].content
           )) &&

@@ -13,6 +13,7 @@ import {
 } from '../markdown/source-scanning/markdown-frontmatter'
 import { exceedsMarkdownRenderOverrideSizeLimit } from '../markdown/render-mode/markdown-rich-size-limit'
 import type { MarkdownRenderState } from '../markdown/render-mode/markdown-render-mode'
+import { EditorMarkdownSplitSurface } from './EditorMarkdownSplitSurface'
 import { RichMarkdownErrorBoundary } from '../rich-markdown/instance/RichMarkdownErrorBoundary'
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
 
@@ -147,6 +148,29 @@ export function EditorMarkdownFileSurface({
           </RichMarkdownErrorBoundary>
         </div>
       </div>
+    )
+  }
+  if (renderMode === 'split') {
+    return (
+      <EditorMarkdownSplitSurface
+        monacoEditor={monacoEditor}
+        preview={
+          <MarkdownPreview
+            key={`${viewStateScopeId}:${editorViewStateKey}:split`}
+            content={currentContent}
+            filePath={activeFile.filePath}
+            sourceFileId={activeFile.id}
+            sourceWorktreeId={activeFile.worktreeId}
+            sourceRelativePath={activeFile.relativePath}
+            sourceRuntimeEnvironmentId={activeFile.runtimeEnvironmentId}
+            scrollCacheKey={`${editorViewStateKey}:split-preview`}
+            showTableOfContents={showMarkdownTableOfContents}
+            onCloseTableOfContents={onCloseMarkdownTableOfContents}
+            markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+            {...markdownDocuments.previewProps}
+          />
+        }
+      />
     )
   }
   if (renderMode === 'preview') {
