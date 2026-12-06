@@ -191,7 +191,11 @@ function joinView(
     return want
   }
   if (source !== undefined && isMovedEditorBufferId(source)) {
-    if (!isDirtyEditorBufferSide(target)) {
+    // Equal drafts are one buffer whose views move one workspace at a time.
+    if (
+      !isDirtyEditorBufferSide(target) ||
+      (joining.draft !== undefined && target.draft === joining.draft)
+    ) {
       return adopt()
     }
     // Why: the renamed file replaced the target on disk; its unsaved edits stay on their own record.

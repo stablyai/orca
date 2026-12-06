@@ -38,6 +38,7 @@ import { dropOrcadTerminalRestoreHintsForWorktrees } from '../../migrating-orcad
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { keepsWslMovedFolderSessions } from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { removeWslMovedRows } from '../../moving-wsl-projects/cutover-recovery/wsl-move-moved-row-purge'
+import { relocateFolderProjectRecord } from './relocate-folder-project-record'
 import {
   applyWslMoveRetainedMarks,
   type WslMoveRetainedMark
@@ -52,6 +53,7 @@ type ProjectCollectionOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'folderWorkspaceOperations'
   | 'gitUsernameCache'
+  | 'heldLayouts'
   | 'projectGroupOperations'
   | 'projectHostOperations'
   | 'state'
@@ -135,6 +137,10 @@ export class ProjectCollectionOperations {
 
   deleteProjectHostSetup(args: ProjectHostSetupDeleteArgs): ProjectHostSetupDeleteResult | null {
     return getProjectHostOperations(this).deleteProjectHostSetup(args)
+  }
+
+  relocateFolderProject(repo: Repo, path: string): { oldId: string; newId: string }[] {
+    return relocateFolderProjectRecord(this[projectCollectionOperationsContext], repo, path)
   }
 
   getRepoCount(): number {

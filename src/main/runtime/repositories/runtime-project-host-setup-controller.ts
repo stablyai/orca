@@ -21,6 +21,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { getProjectHostSetupForRepo } from '../../../shared/project/host-setup/project-host-setup-lookup'
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
+import type { FolderProjectRelocationRuntime } from '../../workspaces/catalog/relocate-folder-project'
 import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/worktree-change-invalidators'
@@ -46,6 +47,7 @@ import {
 import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
 
 type RuntimeProjectHostSetupDependencies = RepositoryMetadataOwner & {
+  folderProjectRelocation: FolderProjectRelocationRuntime
   getStore: () => RuntimeStore | null
   listRepos: () => Repo[]
   addRepo: (
@@ -199,15 +201,15 @@ export class RuntimeProjectHostSetupController {
     updateProjectHostSetup: NonNullable<RuntimeStore['updateProjectHostSetup']>,
     args: ProjectHostSetupUpdateArgs
   ): Promise<ProjectHostSetupUpdateResult> {
-    const { updateProjectHostSetupWithProvenKind } =
-      await import('../../workspaces/catalog/folder-repo-git-conversion')
-    const result = await updateProjectHostSetupWithProvenKind(
+    const conversion = await import('../../workspaces/catalog/folder-repo-git-conversion')
+    const result = await conversion.updateProjectHostSetup(
       store,
       (setupArgs) => {
         assertWslMoveHostSetupIdWritable(store, setupArgs)
         return updateProjectHostSetup(setupArgs)
       },
       args,
+      this.deps.folderProjectRelocation,
       true
     )
     if (!result) {

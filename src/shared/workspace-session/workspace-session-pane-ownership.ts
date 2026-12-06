@@ -67,6 +67,30 @@ export function parseOwnedEditorFileId(
   }
 }
 
+export function moveEditorFileId(
+  fileId: string,
+  oldWorktreeId: string,
+  newWorktreeId: string,
+  movePath: (filePath: string, runtimeKey: string) => string
+): string {
+  const owned = parseOwnedEditorFileId(fileId)
+  if (!owned) {
+    return movePath(fileId, 'local')
+  }
+  return owned.worktreeId === oldWorktreeId
+    ? ownedEditorFileId(movePath(owned.filePath, owned.runtimeKey), newWorktreeId, owned.runtimeKey)
+    : fileId
+}
+
+/** An open tab's moved ID; a bare path becomes owned, as another workspace may hold the bare new path. */
+export function moveOpenEditorFileId(...args: Parameters<typeof moveEditorFileId>): string {
+  const [fileId, , newWorktreeId] = args
+  const moved = moveEditorFileId(...args)
+  return moved === fileId || parseOwnedEditorFileId(moved)
+    ? moved
+    : ownedEditorFileId(moved, newWorktreeId, null)
+}
+
 /** A diff tab's ID; a window and main mint the same one so either open reuses the tab. */
 export function diffEditorFileId(
   worktreeId: string,

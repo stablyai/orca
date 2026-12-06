@@ -26,6 +26,7 @@ import { useEditorConflictNavigation } from './conflict-review/useEditorConflict
 import { useMarkdownDocuments } from './markdown/documents/useMarkdownDocuments'
 import type { MarkdownRenderState } from './markdown/render-mode/markdown-render-mode'
 import { appStoreActions } from '@/store/actions'
+import { monacoViewStateKey } from './monaco/monaco-view-state-persistence'
 
 // Retry is a user act: it may start a stopped WSL distro.
 
@@ -113,10 +114,7 @@ export function EditorContent({
   reloadContent: (file: OpenFile, options?: ReloadContentOptions) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const editorViewStateKey =
-    viewStateScopeId === activeFile.id
-      ? activeFile.id
-      : `${activeFile.filePath}::${viewStateScopeId}`
+  const editorViewStateKey = monacoViewStateKey(activeFile, viewStateScopeId)
   const diffViewStateKey = getDiffViewerModelKey(activeFile.id, viewStateScopeId)
   const markdownPreviewViewStateKey =
     viewStateScopeId === activeFile.id

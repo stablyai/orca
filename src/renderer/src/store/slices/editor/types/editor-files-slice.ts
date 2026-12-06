@@ -180,6 +180,8 @@ export type EditorFilesSlice = {
     rekeys: readonly OpenFilePathRekey[]
     /** When set, dirty autosave-capable destinations get move-echo provenance + a synchronous autosave gate so the watcher can content-verify the echo. */
     moveOperationId?: string
+    /** Main already renamed the tabs in every workspace: the files rekey at once, without asking it. */
+    renamedByMain?: boolean
   }) => RekeyOpenFilesResult
   setRestoredEditorOwnerMigrationPending: (fileId: string, pending: boolean) => boolean
   reparentRestoredEditorFileOwner: (args: RestoredEditorOwnerMigration) => RestoredEditorOwnerResult

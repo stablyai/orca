@@ -11,7 +11,7 @@ import { DeletedChats, type DeletedChat } from '../../../native-chat/chat-deleti
 import type { AgentSessionChatForget, AgentSessionIdleForget } from './agent-session-record-forget'
 import {
   collectWorkspaceRekeySessionIds,
-  hasLocalFolderWorkspaceRecords,
+  hasLocalWorkspaceRecords,
   type AgentSessionWorkspaceRekey
 } from './agent-session-workspace-rekey'
 import type { AgentSessionStoreTransactions } from './agent-session-store-transactions'
@@ -53,10 +53,10 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
     })
   }
 
-  hasLoadedLocalFolderWorkspaces = (): boolean => this.loadedLocalFolderWorkspaceIds.size > 0
-
-  hasLoadedLocalFolderWorkspace = (workspaceId: string): boolean =>
-    this.loadedLocalFolderWorkspaceIds.has(workspaceId)
+  holdsLocalWorkspaceChats = (workspaceId: string): boolean =>
+    workspaceId.startsWith('folder:')
+      ? this.loadedLocalFolderWorkspaceIds.has(workspaceId)
+      : hasLocalWorkspaceRecords(this.transactions.state, this.transactions.keyIndexes, workspaceId)
 
   /** The chats that hold a message by this id: a send Orca lost track of, found again by its id. */
   chatsHoldingMessage = async (messageId: string): Promise<string[]> => {
@@ -183,7 +183,7 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
       if (
         localFromIds.has(entry.fromWorkspaceId) &&
         this.loadedLocalFolderWorkspaceIds.has(entry.fromWorkspaceId) &&
-        !hasLocalFolderWorkspaceRecords(
+        !hasLocalWorkspaceRecords(
           this.transactions.state,
           this.transactions.keyIndexes,
           entry.fromWorkspaceId

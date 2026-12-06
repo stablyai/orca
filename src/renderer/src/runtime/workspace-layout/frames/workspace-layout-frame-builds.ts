@@ -14,6 +14,7 @@ import {
   buildLayoutFrameStorePatch,
   terminalLayoutsPatch
 } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
+import { placedFilesRekeyPatch } from '@/store/slices/editor/file-ids/placed-file-ids'
 import { droppedTerminalTabRecordsPatch } from '@/store/workspace-layout/frames/frame-dropped-terminal-tab-records'
 import { terminalLayoutsWithFrameBindings } from './workspace-layout-frame-bindings'
 import {
@@ -104,15 +105,20 @@ function patchFromSlices(
   viewAndFacts: { view: DesktopLayoutView; facts: LayoutContentFacts },
   holds: LayoutFrameBuildHolds
 ): LayoutFrameBuildPatch {
-  const built = buildLayoutFrameSlices(sliceInput(cache, keys, viewAndFacts, holds))
-  return buildLayoutFrameStorePatch(
-    state,
+  const built = buildLayoutFrameSlices({
+    ...sliceInput(cache, keys, viewAndFacts, holds),
+    shownTabs: state.unifiedTabsByWorktree
+  })
+  const rekeyed = placedFilesRekeyPatch(state, built.unifiedTabsByWorktree)
+  const patch = buildLayoutFrameStorePatch(
+    hasPatchKeys(rekeyed) ? { ...state, ...rekeyed } : state,
     built,
     keys,
     holds.keepsTerminalLayout,
     holds.newRowFields,
     heldWithLocalEmptyGroups(state, keys, holds.held)
   )
+  return { ...rekeyed, ...patch }
 }
 
 /** Full build repairs restored legacy shapes on startup, reopened streams and newly seen workspaces. */

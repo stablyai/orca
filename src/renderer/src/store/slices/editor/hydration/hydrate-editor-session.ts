@@ -6,6 +6,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspac
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { buildValidWorktreeIdsForSessionHydration } from '../../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
 import { migrateHydratedEditorTabsAndGroups } from '../file-ids/hydrated-editor-file-ids'
+import { placedFilesRekeyPatch } from '../file-ids/placed-file-ids'
 import { buildHydratedEditorSessionState } from './hydrated-editor-session-state'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
 
@@ -24,7 +25,11 @@ export function createHydrateEditorSession(
         return next === s.strandedEditorDrafts ? s : { strandedEditorDrafts: next }
       }),
     hydrateEditorSession: (session, options) => {
-      set((s) => {
+      set((current) => {
+        const rekeyed = options?.replaceWorkspaceKeys
+          ? placedFilesRekeyPatch(current, current.unifiedTabsByWorktree)
+          : {}
+        const s = { ...current, ...rekeyed }
         const validWorktreeIds = buildValidWorktreeIdsForSessionHydration(
           s,
           Object.keys(session.openFilesByWorktree ?? {})
@@ -55,9 +60,11 @@ export function createHydrateEditorSession(
                 replaceWorkspaceKeys: replaceKeys,
                 preserveActiveSelection: options?.preserveActiveSelection
               }
-            : undefined
+            : undefined,
+          replaceKeys ? s.unifiedTabsByWorktree : undefined
         )
         return {
+          ...rekeyed,
           ...state,
           ...migrateHydratedEditorTabsAndGroups(s, editorFileIdMigrationsByWorktree)
         }

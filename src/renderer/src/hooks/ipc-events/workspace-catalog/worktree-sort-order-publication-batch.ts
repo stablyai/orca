@@ -1,4 +1,10 @@
 import type { WorktreeSortOrderPatch } from '../../../store/slices/worktrees/listing/worktree-sort-order-patch'
+import { buildRuntimeClientEventEnvironmentKey } from '../runtime-events/runtime-environment-subscription-selection'
+
+// Why the subscription key: it changes on reconnect, re-pair and event-stream replay invalidation.
+export function runtimeSortOrderFence(environmentId: string): string {
+  return buildRuntimeClientEventEnvironmentKey([environmentId])
+}
 
 // Hosts publish one order event per repo; one window turns a burst into one store commit.
 export const WORKTREE_SORT_ORDER_BATCH_WINDOW_MS = 32

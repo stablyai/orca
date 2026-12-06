@@ -1,4 +1,8 @@
 import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
+import {
+  movedAiVaultSessionCwd,
+  type AiVaultMovedProjectFolder
+} from './ai-vault-moved-project-folders'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 
 export type AiVaultConversationCopy = {
@@ -38,6 +42,8 @@ export type AiVaultPrepareSessionResumeResult = {
   cliForkSource?: AiVaultChatForkSource
   // Cross-account hardlinks share rollouts: the host repins to the selected home. Absent/older-host replies retain the session's home.
   substituteCodexHome?: string
+  /** Sent in the reply, so the request stays one that older hosts accept. */
+  movedProjectFolders?: AiVaultMovedProjectFolder[]
   /** Chat-made fork identity and actual launch agent (opencode2 chats run opencode); older hosts omit it and make no copy. */
   forkedSession?: AiVaultConversationCopy & { agent: AiVaultAgent }
 }
@@ -112,20 +118,26 @@ export function aiVaultTerminalResumeResult(
     throw new Error('Invalid aiVault.prepareSessionResume response')
   }
   // Why: old desktop resumes kept the recorded home for sessions that need no readying.
-  return aiVaultSessionNeedsResumePreparation(args) ? result : { useRealCodexHome: false }
+  if (aiVaultSessionNeedsResumePreparation(args)) {
+    return result
+  }
+  const { movedProjectFolders } = result
+  return { useRealCodexHome: false, ...(movedProjectFolders ? { movedProjectFolders } : {}) }
 }
 
-/** The Codex home a prepared session resumes in: null for the system home (`useRealCodexHome`),
- *  the selected account's when the host repinned it, else the recorded one. */
-export function aiVaultSessionAfterResumePreparation<S extends Pick<AiVaultSession, 'codexHome'>>(
-  session: S,
-  result: AiVaultPrepareSessionResumeResult
-): S {
+/** The prepared session: its folder follows a moved project, and its Codex home is null for the
+ *  system home (`useRealCodexHome`), the selected account's when the host repinned it, else recorded. */
+export function aiVaultSessionAfterResumePreparation<
+  S extends Pick<AiVaultSession, 'codexHome'> &
+    Partial<Pick<AiVaultSession, 'agent' | 'cwd' | 'executionHostId'>>
+>(session: S, result: AiVaultPrepareSessionResumeResult): S {
+  const cwd = movedAiVaultSessionCwd(session, result.movedProjectFolders)
+  const moved = cwd ? { ...session, cwd } : session
   if (result.useRealCodexHome) {
-    return { ...session, codexHome: null }
+    return { ...moved, codexHome: null }
   }
   if (result.substituteCodexHome) {
-    return { ...session, codexHome: result.substituteCodexHome }
+    return { ...moved, codexHome: result.substituteCodexHome }
   }
-  return session
+  return moved
 }

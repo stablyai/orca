@@ -302,7 +302,7 @@ function agentSessionRefusalErrorResponse(
     id,
     meta,
     RUNTIME_PASSTHROUGH_CODES.has(code) ? code : 'runtime_error',
-    code,
+    error.message,
     { refusal: agentSessionRefusalReference(error.refusal) }
   )
 }

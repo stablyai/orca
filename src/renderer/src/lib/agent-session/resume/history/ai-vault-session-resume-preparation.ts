@@ -1,3 +1,5 @@
+import { movedAiVaultSessionCwd } from '../../../../../../shared/ai-vault/resume/ai-vault-moved-project-folders'
+import type { AiVaultSessionDragPayload } from './ai-vault-session-drag'
 import { AiVaultChatForkSourceSchema } from '../../../../../../shared/ai-vault/contracts/ai-vault-chat-fork-contract'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
@@ -130,8 +132,9 @@ export async function prepareAiVaultSessionForFork(
   }
   const { structuredSession: _owner, ...copy } = session
   const { sessionId, agent, filePath } = result.forkedSession
+  const cwd = movedAiVaultSessionCwd(session, result.movedProjectFolders) ?? session.cwd
   return {
-    session: { ...copy, agent, sessionId, filePath: filePath ?? '', resumeCommand: '' },
+    session: { ...copy, agent, sessionId, filePath: filePath ?? '', cwd, resumeCommand: '' },
     copied: true
   }
 }
@@ -144,13 +147,24 @@ export function aiVaultCliForkHostTooOldMessage(): string {
   )
 }
 
+export function aiVaultDropCwd(
+  payload: Pick<AiVaultSessionDragPayload, 'agent' | 'sessionCwd' | 'sessionExecutionHostId'>,
+  result: AiVaultPrepareSessionResumeResult
+): string | undefined {
+  const { agent, sessionCwd: cwd, sessionExecutionHostId: executionHostId } = payload
+  const session = { agent, cwd, executionHostId }
+  return movedAiVaultSessionCwd(session, result.movedProjectFolders) ?? cwd ?? undefined
+}
+
 async function prepareAiVaultSessionHome(
   session: AiVaultSession,
   fork: boolean,
   terminalResume = false,
   request: ForkPreparationRequest = (args) => window.api.aiVault.prepareSessionResume(args)
 ): Promise<AiVaultSession> {
-  if (fork && !aiVaultSessionNeedsResumePreparation(session)) {
+  const forkKeepsHome = fork && !aiVaultSessionNeedsResumePreparation(session)
+  // Only this computer is asked for moved folders: an older paired host might refuse the request.
+  if (forkKeepsHome && (session.executionHostId ?? 'local') !== LOCAL_EXECUTION_HOST_ID) {
     return session
   }
   const args: AiVaultPrepareSessionResumeArgs = {
@@ -162,7 +176,11 @@ async function prepareAiVaultSessionHome(
     ...(fork ? { fork: true } : {})
   }
   const result = await (terminalResume ? prepareAiVaultTerminalResumeRequest(args) : request(args))
-  return aiVaultSessionAfterResumePreparation(session, result)
+  if (!forkKeepsHome) {
+    return aiVaultSessionAfterResumePreparation(session, result)
+  }
+  const cwd = movedAiVaultSessionCwd(session, result.movedProjectFolders)
+  return cwd ? { ...session, cwd } : session
 }
 
 // Kimi is folder-keyed: wrong cwd rejects resume or silently opens an empty same-ID session (1.52+).

@@ -21,6 +21,46 @@ it('resumes Codex with its startup update screen off, from a recorded command to
   }
 })
 
+it('resumes a session recorded under the workspace’s earlier folder from the same place under its new folder', () => {
+  const resume = (cwd: string, agent: 'claude' | 'codex' = 'claude') =>
+    buildAgentResumeStartupPlan({
+      agent,
+      providerSession: { key: 'session_id', id: 'thread-1', cwd },
+      cmdOverrides: {},
+      platform: 'linux',
+      shell: 'posix',
+      launchCwd: '/a/proj-moved',
+      priorWorktreeIds: ['r1::/a/proj::workspace:f8196a82-82b6-4f68-867e-f98dd634a238']
+    })!.launchCommand
+  expect(resume('/a/proj')).toBe("cd '/a/proj-moved' && claude '--resume' 'thread-1'")
+  expect(resume('/a/proj/src')).toBe("cd '/a/proj-moved/src' && claude '--resume' 'thread-1'")
+  expect(resume('/a/project')).toBe("cd '/a/project' && claude '--resume' 'thread-1'")
+  expect(resume('/a/proj', 'codex')).toMatch(/^cd '\/a\/proj-moved' && .*'tui\.resume_cwd=current'/)
+  expect(resume('/a/proj-moved/src', 'codex')).not.toContain('tui.resume_cwd')
+})
+
+it.each([
+  // Flattened /a/parent/sub into /a/parent, then made a new sub folder there.
+  [['/a/parent/sub'], '/a/parent', "cd '/a/parent/sub/src' && claude '--resume' 's-1'"],
+  // The session predates the move that made /a/parent/sub a project root.
+  [
+    ['/a/parent', '/b', '/a/parent/sub'],
+    '/a/final',
+    "cd '/a/final/sub/src' && claude '--resume' 's-1'"
+  ]
+])('keeps a real subfolder when moved roots nest %j -> %s', (old, root, command) => {
+  const startup = buildAgentResumeStartupPlan({
+    agent: 'claude',
+    providerSession: { key: 'session_id', id: 's-1', cwd: '/a/parent/sub/src' },
+    cmdOverrides: {},
+    platform: 'linux',
+    shell: 'posix',
+    launchCwd: root,
+    priorWorktreeIds: old.map((path) => `r1::${path}`)
+  })
+  expect(startup!.launchCommand).toBe(command)
+})
+
 it("puts a Claude resume's own folder on the claude invocation, after a cd to its recorded folder", () => {
   const resumed = buildAgentResumeStartupPlan({
     agent: 'claude',
