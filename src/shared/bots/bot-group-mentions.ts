@@ -21,8 +21,11 @@ export type BotGroupMention = {
 const EVERYONE = '@everyone'
 const MENTION_START = /(^|[^\p{L}\p{N}_.@])@/gu
 const MENTION_END = /^(?:$|[\s,:;!?)]|\.(?:\s|$))/u
-const LEADING_GAP = /^[\s,:!?]*$/u
-// A member's reply addresses `@Name` wherever the name is not run into more word characters.
+const LEADING_GAP = /^[\s,:!?\uFF0C\u3001\uFF1A\uFF01\uFF1F]*$/u
+// Full-width punctuation or glued prose: ends a name in CJK text, but member names may hold it too.
+const CJK_END =
+  /^[\uFF0C\u3001\u3002\uFF1A\uFF1B\uFF01\uFF1F\uFF09\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u
+// A reply addresses `@Name` unless the name runs into more word characters, CJK prose aside.
 const REPLY_MENTION_END = /^(?![\p{L}\p{N}_])/u
 const QUOTED_ROOM_HISTORY = /<quoted_room_history>[\s\S]*?(?:<\/quoted_room_history>|(?![\s\S]))/gu
 // A parsed reply's code and block quotes come blanked already; its quoted strings stay data.
@@ -35,6 +38,12 @@ const FILE_REFERENCE = new RegExp(
   `${NATIVE_CHAT_QUOTED_FILE_REFERENCE.source}|@(?:[\\\\/~]|[a-z]:[\\\\/])\\S*`,
   'giu'
 )
+
+// A CJK ending ends a name only when no longer member name is spelled at this `@`.
+function endsName(rest: string, length: number, nameEnd: RegExp, longestSpelled: number) {
+  const after = rest.slice(1 + length)
+  return nameEnd.test(after) || (CJK_END.test(after) && length >= longestSpelled)
+}
 
 /** Every `@` in `text` that could address someone: the longest member name it spells, `@everyone`,
  *  or `none` with the unmatched `@word`. Send, draft and display all read mentions through this. */
@@ -54,14 +63,16 @@ export function botGroupMentions(
     }
     const rest = text.slice(start)
     const leading: boolean = leadingEnd !== null && LEADING_GAP.test(text.slice(leadingEnd, start))
-    const named = members.filter(
+    const spelled = members.filter(
       (bot) =>
-        rest.slice(1, 1 + bot.name.length).toLocaleLowerCase() === bot.name.toLocaleLowerCase() &&
-        nameEnd.test(rest.slice(1 + bot.name.length))
+        rest.slice(1, 1 + bot.name.length).toLocaleLowerCase() === bot.name.toLocaleLowerCase()
     )
+    const longestSpelled = Math.max(0, ...spelled.map((bot) => bot.name.length))
+    const named = spelled.filter((bot) => endsName(rest, bot.name.length, nameEnd, longestSpelled))
     const longest = Math.max(0, ...named.map((bot) => bot.name.length))
     const best = named.filter((bot) => bot.name.length === longest)
-    const broadcast = /^@everyone/iu.test(rest) && nameEnd.test(rest.slice(EVERYONE.length))
+    const broadcast =
+      /^@everyone/iu.test(rest) && endsName(rest, EVERYONE.length - 1, nameEnd, longestSpelled)
     // A member name spelled here (`Everyone Helper`) wins; one named exactly `Everyone` is ambiguous.
     const clash = broadcast && longest === EVERYONE.length - 1
     const mention: BotGroupMention =
