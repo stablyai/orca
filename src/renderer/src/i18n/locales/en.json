@@ -29281,7 +29281,7 @@
       "sdkHelp": "Use the credentials from your Feishu app’s developer console. Orca stores the secret on the bot’s host.",
       "credentialsRequired": "The host could not open the stored app secret. Disconnect and enter the credentials again.",
       "uploadPermission": "Enable IM file upload under App identity (tenant), then publish the permission. A user-only grant cannot authorize bot uploads.",
-      "disconnectFailed": "Disconnect did not finish. Try again to stop the listener and release this app.",
+      "disconnectFailed": "Disconnect did not finish. Try again to clean up reactions and release this app.",
       "qrMethod": "Scan with Feishu",
       "qrStorageUnavailable": "Protected credential storage is unavailable on this host, so QR setup is unavailable. Use App credentials instead.",
       "qrShow": "Show QR code",
