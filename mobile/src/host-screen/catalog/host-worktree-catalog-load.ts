@@ -66,14 +66,22 @@ class CatalogLoad {
     }
     const token = Symbol()
     const intent = recovery?.intent ?? 'background'
+    const fresh = recovery?.fresh === true
     this.active = token
     let currentConnection = connection
-    this.publish({ phase: 'loading', intent, failure: this.state.failure })
+    const held = this.state.transient
+    this.publish({
+      phase: 'loading',
+      intent,
+      failure: this.state.failure,
+      transient: fresh && held?.connection === connection ? held : undefined
+    })
     return {
-      fresh: recovery?.fresh === true,
+      fresh,
       beginAttempt: (owner: string) => {
         currentConnection = owner
-        if (this.active === token && this.state.transient) {
+        const prefix = this.state.transient
+        if (this.active === token && prefix && (!fresh || prefix.connection !== owner)) {
           this.publish({ ...this.state, transient: undefined })
         }
       },

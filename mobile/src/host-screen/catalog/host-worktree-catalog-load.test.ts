@@ -31,3 +31,55 @@ it('holds a terminal catalog cost across automatic reads until explicit recovery
   reconnect.finish(true, undefined)
   expect(load.snapshot().failure).toBeUndefined()
 })
+
+it('keeps a failed prefix through a same-connection fresh read until admission', () => {
+  const client = createFakeRpcClient()
+  const hostId = 'seeded'
+  const load = hostWorktreeCatalogLoad(client, hostId)
+  const initial = load.start('epoch-1', undefined)
+  const prefix = [
+    {
+      worktreeId: 'first::/first',
+      repoId: 'first',
+      repo: 'Seeded repo',
+      branch: 'main',
+      displayName: 'First page',
+      path: '/first',
+      liveTerminalCount: 0,
+      hasAttachedPty: false,
+      unread: false,
+      isPinned: false,
+      linkedPR: null
+    }
+  ]
+  initial.paint(prefix)
+  const terminal = new WorktreeCatalogReadError('page_undeliverable')
+  initial.finish(false, terminal)
+  const arm = (connection: string) =>
+    armHostCatalogRecovery(client, hostId, connection, 'retry', true, () => true)
+
+  const first = arm('epoch-1')
+  const retry = load.start('epoch-1', undefined, first.meta)
+  expect(load.snapshot().transient?.rows).toBe(prefix)
+  retry.beginAttempt('epoch-1')
+  expect(load.snapshot().transient?.rows).toBe(prefix)
+  retry.finish(false, terminal)
+  expect(load.snapshot().transient?.rows).toBe(prefix)
+  first.clear()
+
+  const replacement = arm('epoch-2')
+  const next = load.start('epoch-2', undefined, replacement.meta)
+  expect(load.snapshot().transient).toBeUndefined()
+  next.beginAttempt('epoch-2')
+  next.paint(prefix)
+  next.finish(false, terminal)
+  replacement.clear()
+
+  const success = arm('epoch-2')
+  const healing = load.start('epoch-2', undefined, success.meta)
+  healing.beginAttempt('epoch-2')
+  expect(load.snapshot().transient?.rows).toBe(prefix)
+  healing.finish(true, undefined)
+  expect(load.snapshot().transient).toBeUndefined()
+  success.clear()
+})

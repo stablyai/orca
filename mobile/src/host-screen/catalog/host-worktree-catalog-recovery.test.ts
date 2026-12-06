@@ -18,7 +18,12 @@ import {
   hostedHostWorktreeCatalogQuery,
   NO_HOST_LIST_INPUT
 } from './host-worktree-catalog-query'
-import { canRetryHostCatalogFailure } from './host-worktree-display'
+import { readHostedWorktreeCatalogSnapshot } from '../../worktree/catalog/worktree-catalog-page-read'
+import {
+  WorktreeCatalogReadError,
+  isTerminalWorktreeCatalogError
+} from '../../worktree/catalog/worktree-catalog-read-error'
+import { canRetryHostCatalogFailure, hostCatalogFailure } from './host-worktree-display'
 import { recoverHostWorktreeCatalog } from './host-worktree-catalog-recovery'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }))
@@ -149,7 +154,9 @@ it('keeps manual notice eligibility distinct from the automatic terminal decisio
     'page_bound_internal',
     'page_undeliverable'
   ]) {
-    expect(canRetryHostCatalogFailure({ code, retryable: false })).toBe(true)
+    const error = new WorktreeCatalogReadError(code)
+    expect(isTerminalWorktreeCatalogError(error)).toBe(true)
+    expect(canRetryHostCatalogFailure(hostCatalogFailure(error, code))).toBe(true)
   }
   for (const code of [
     'page_owner_required',
@@ -159,21 +166,42 @@ it('keeps manual notice eligibility distinct from the automatic terminal decisio
     'page_reply_over_budget',
     'page_catalog_too_large',
     'invalid_argument',
-    'unknown_wire_code'
-  ]) {
-    expect(canRetryHostCatalogFailure({ code, retryable: true })).toBe(false)
-  }
-  expect(canRetryHostCatalogFailure({ code: 'legacy_reply_too_large', retryable: false })).toBe(
-    false
-  )
-  for (const code of [
-    'page_busy',
-    'page_limit_time',
-    'network_error',
-    'page_cursor_expired',
-    'page_cursor_mismatch',
     'legacy_reply_too_large'
   ]) {
-    expect(canRetryHostCatalogFailure({ code, retryable: true })).toBe(true)
+    const error = new WorktreeCatalogReadError(code)
+    expect(isTerminalWorktreeCatalogError(error)).toBe(true)
+    expect(canRetryHostCatalogFailure(hostCatalogFailure(error, code))).toBe(false)
   }
+  const unknown = new WorktreeCatalogReadError('unknown_wire_code', false)
+  const uncertainLegacy = new WorktreeCatalogReadError('legacy_reply_too_large', true)
+  expect(canRetryHostCatalogFailure(hostCatalogFailure(unknown, unknown.code))).toBe(false)
+  expect(
+    canRetryHostCatalogFailure(hostCatalogFailure(uncertainLegacy, uncertainLegacy.code))
+  ).toBe(true)
 })
+
+it.each([
+  ['runtime_timeout', 'runtime_timeout'],
+  ['remote_runtime_unavailable', 'remote_runtime_unavailable'],
+  ['', 'request_failed']
+])(
+  'preserves Retry for a nonterminal catalog refusal with wire code %j',
+  async (wireCode, code) => {
+    const client: RpcClient = {
+      ...createFakeRpcClient(),
+      getShellHostStatus: () => null,
+      sendRequest: async (method) =>
+        method === 'status.get'
+          ? rpcSuccess('status', {
+              capabilities: wireCode ? [WORKTREE_PS_PAGES_RUNTIME_CAPABILITY] : []
+            })
+          : { id: 'catalog', ok: false, error: { code: wireCode, message: 'Seeded refusal' } }
+    }
+    const failure = await readHostedWorktreeCatalogSnapshot(client, undefined).catch(
+      (error: unknown) => error
+    )
+    expect(failure).toMatchObject({ code })
+    expect(isTerminalWorktreeCatalogError(failure)).toBe(false)
+    expect(canRetryHostCatalogFailure(hostCatalogFailure(failure, code))).toBe(true)
+  }
+)

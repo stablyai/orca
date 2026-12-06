@@ -19,20 +19,9 @@ const MANUAL_RECOVERY_CODES = new Set([
   'page_bound_internal',
   'page_undeliverable'
 ])
-const TRANSIENT_RECOVERY_CODES = new Set([
-  'page_busy',
-  'page_limit_time',
-  'network_error',
-  'page_cursor_expired',
-  'page_cursor_mismatch',
-  'legacy_reply_too_large'
-])
 
 export function canRetryHostCatalogFailure(failure: HostCatalogFailure): boolean {
-  return (
-    MANUAL_RECOVERY_CODES.has(failure.code) ||
-    (failure.retryable && TRANSIENT_RECOVERY_CODES.has(failure.code))
-  )
+  return MANUAL_RECOVERY_CODES.has(failure.code) || failure.retryable
 }
 
 export type WorktreeCatalogModalAnswer = {
