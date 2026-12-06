@@ -21,6 +21,7 @@ export function deriveGitHubTaskPreset(
   }
   return query.authors.length > 0 ||
     query.assignee !== null ||
+    query.issueType !== null ||
     query.reviewRequested !== null ||
     query.reviewedBy !== null
     ? null

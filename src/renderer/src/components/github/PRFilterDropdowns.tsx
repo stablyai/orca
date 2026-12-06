@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { X } from 'lucide-react'
 import { RailPageFilterButton } from '@/components/rail-page/RailPageToolbar'
 import {
   DropdownMenu,
@@ -9,13 +8,12 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   useRepoLabelsBySlug,
+  useRepoIssueTypesBySlug,
   useRepoAssigneesBySlug
 } from '@/lib/work-items/github/useGitHubSlugMetadata'
 import type { PickerOption } from '@/components/github/PRFilterPickers'
-import { filterAuthorsValue, filterLabelsValue } from '@/components/github/pr-filter-value-summary'
+import { getReviewer } from '@/components/github/pr-filter-pills'
 import {
-  filterDraftLabel,
-  filterStateLabel,
   SectionDetail,
   SectionMenu,
   type PRFilterChange,
@@ -28,7 +26,7 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import type { TaskViewPresetId } from '../../../../shared/ui-chrome/ui-chrome-types'
 import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
 import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { Translate } from '@/i18n/use-translate'
 
 type Props = {
   parsed: ParsedTaskQuery
@@ -53,36 +51,6 @@ function currentUserLabel(t: Translate = translate): string {
 
 function userOptions(users: GitHubAssignableUser[]): PickerOption[] {
   return users.map((u) => ({ key: u.login, primary: u.login, secondary: u.name ?? undefined }))
-}
-
-function ActivePill({
-  label,
-  value,
-  onClear
-}: {
-  label: string
-  value: string
-  onClear: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <span className="inline-flex h-6 items-center gap-1 rounded-full border border-border/60 bg-muted/50 pl-2 pr-1 text-[11px] text-foreground">
-      <span className="text-muted-foreground">{label}:</span>
-      <span className="max-w-[160px] truncate font-medium">{value}</span>
-      <button
-        type="button"
-        aria-label={t(
-          'auto.components.github.PRFilterDropdowns.8a2ffbf9b3',
-          'Remove {{value0}} filter',
-          { value0: label }
-        )}
-        onClick={onClear}
-        className="rounded-full p-0.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
-      >
-        <X className="size-3" />
-      </button>
-    </span>
-  )
 }
 
 const DRILL_IN_FOCUSABLE_SELECTOR =
@@ -148,6 +116,12 @@ export default function PRFilterDropdowns({
     ownerTarget,
     primarySlug?.host
   )
+  const typesState = useRepoIssueTypesBySlug(
+    popoverOpen && kind === 'issues' ? owner : null,
+    popoverOpen && kind === 'issues' ? repo : null,
+    ownerTarget,
+    primarySlug?.host
+  )
   const assigneesState = useRepoAssigneesBySlug(
     popoverOpen ? owner : null,
     popoverOpen ? repo : null,
@@ -188,6 +162,18 @@ export default function PRFilterDropdowns({
     [hasPrimarySlug, labelsState.data]
   )
 
+  const typeOpts = useMemo<PickerOption[]>(() => {
+    if (!hasPrimarySlug) {
+      return []
+    }
+    // Key by the query's casing so a hand-typed `type:bug` shows its option as selected.
+    const active = parsed.issueType
+    return typesState.data.map((name) => ({
+      key: active && name.toLowerCase() === active.toLowerCase() ? active : name,
+      primary: name
+    }))
+  }, [hasPrimarySlug, typesState.data, parsed.issueType])
+
   const reviewerActive = parsed.reviewRequested ?? parsed.reviewedBy ?? null
   const reviewerKind: 'requested' | 'reviewed-by' = parsed.reviewedBy ? 'reviewed-by' : 'requested'
   const [reviewerModeOverride, setReviewerModeOverride] = useState<
@@ -223,6 +209,7 @@ export default function PRFilterDropdowns({
           onChange({
             authors: defaultFilters.authors,
             assignee: defaultFilters.assignee,
+            issueType: defaultFilters.issueType,
             reviewer: getReviewer(defaultFilters),
             labels: defaultFilters.labels,
             state: defaultFilters.state ?? 'all',
@@ -243,6 +230,9 @@ export default function PRFilterDropdowns({
         labelOpts={labelOpts}
         labelsLoading={hasPrimarySlug && labelsState.loading}
         labelsError={hasPrimarySlug ? labelsState.error : null}
+        typeOpts={typeOpts}
+        typesLoading={hasPrimarySlug && typesState.loading}
+        typesError={hasPrimarySlug ? typesState.error : null}
         usersLoading={hasPrimarySlug && assigneesState.loading}
         usersError={hasPrimarySlug ? assigneesState.error : null}
         reviewerMode={reviewerMode}
@@ -323,105 +313,5 @@ export default function PRFilterDropdowns({
         )}
       </PopoverContent>
     </Popover>
-  )
-}
-
-type FilterPill = {
-  key: string
-  label: string
-  value: string | null
-  reset: PRFilterChange
-}
-
-function getReviewer(query: ParsedTaskQuery): PRFilterChange['reviewer'] {
-  if (query.reviewedBy) {
-    return { kind: 'reviewed-by', login: query.reviewedBy }
-  }
-  return query.reviewRequested ? { kind: 'requested', login: query.reviewRequested } : null
-}
-
-function sameValues(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((value) => right.includes(value))
-}
-
-export function getPRFilterPills(
-  parsed: ParsedTaskQuery,
-  base: ParsedTaskQuery,
-  t: Translate
-): FilterPill[] {
-  const pills: FilterPill[] = []
-  const state = parsed.state ?? 'all'
-  const baseState = base.state ?? 'all'
-  const reviewer = getReviewer(parsed)
-  const baseReviewer = getReviewer(base)
-  const stateLabel =
-    state === 'all'
-      ? t('auto.components.github.PRFilterDropdowns.anyState', 'Any')
-      : filterStateLabel(state, t)
-  if (state !== baseState || parsed.draft !== base.draft) {
-    pills.push({
-      key: 'status',
-      label: t('auto.components.github.PRFilterDropdowns.13b3ac0a84', 'Status'),
-      value: parsed.draft ? `${stateLabel} · ${filterDraftLabel(t)}` : stateLabel,
-      reset: { state: baseState, draft: base.draft }
-    })
-  }
-  if (!sameValues(parsed.authors, base.authors)) {
-    pills.push({
-      key: 'author',
-      label: t('auto.components.github.PRFilterDropdowns.01f3f3d161', 'Author'),
-      value: filterAuthorsValue(parsed.authors, t),
-      reset: { authors: base.authors }
-    })
-  }
-  if (!sameValues(parsed.labels, base.labels)) {
-    pills.push({
-      key: 'label',
-      label: t('auto.components.github.PRFilterDropdowns.9d0f2eda6d', 'Label'),
-      value: filterLabelsValue(parsed.labels, t),
-      reset: { labels: base.labels }
-    })
-  }
-  if (reviewer?.kind !== baseReviewer?.kind || reviewer?.login !== baseReviewer?.login) {
-    pills.push({
-      key: 'reviewer',
-      label:
-        (reviewer ?? baseReviewer)?.kind === 'reviewed-by'
-          ? t('auto.components.github.PRFilterDropdowns.7f1ba66c3e', 'Reviewed by')
-          : t('auto.components.github.PRFilterDropdowns.b27b7e526c', 'Review from'),
-      value: reviewer?.login ?? null,
-      reset: { reviewer: baseReviewer }
-    })
-  }
-  if (parsed.assignee !== base.assignee) {
-    pills.push({
-      key: 'assignee',
-      label: t('auto.components.github.PRFilterDropdowns.979be3cf6b', 'Assignee'),
-      value: parsed.assignee,
-      reset: { assignee: base.assignee }
-    })
-  }
-  return pills
-}
-
-export function PRFilterPills({
-  pills,
-  onChange
-}: {
-  pills: readonly FilterPill[]
-  onChange: Props['onChange']
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {pills.map(({ key, label, value, reset }) => (
-        <ActivePill
-          key={key}
-          label={label}
-          value={value ?? t('auto.components.github.PRFilterDropdowns.anyState', 'Any')}
-          onClear={() => onChange(reset)}
-        />
-      ))}
-    </div>
   )
 }

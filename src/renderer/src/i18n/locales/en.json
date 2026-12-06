@@ -5727,7 +5727,10 @@
           "filterPullRequests": "Filter pull requests",
           "filterIssues": "Filter issues",
           "filterOrTypeLogin": "Filter or type a login...",
-          "filterLabels": "Filter labels..."
+          "filterLabels": "Filter labels...",
+          "issueType": "Type",
+          "filterTypes": "Filter types...",
+          "noTypes": "No issue types"
         },
         "github": {
           "rate": {

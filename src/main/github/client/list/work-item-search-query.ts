@@ -2,6 +2,11 @@ import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
 // Creation order aligns rich PR rows with numbered Search API issue pages.
 export const WORK_ITEM_NUMBER_SORT_QUALIFIER = 'sort:created-desc'
 
+// Why: `type:` matches no pull request, so an unscoped type filter must not fetch PRs.
+export function isIssueOnlyScopeQuery(query: ParsedTaskQuery): boolean {
+  return query.scope === 'all' && query.issueType !== null
+}
+
 export function buildSearchQueryString(
   ownerRepo: { owner: string; repo: string },
   query: ParsedTaskQuery
@@ -28,6 +33,10 @@ export function buildSearchQueryString(
   }
   if (query.assignee) {
     parts.push(`assignee:${quoteGitHubSearchValue(query.assignee)}`)
+  }
+  // Why: `type:` is issue-only; on a PR search it empties the results.
+  if (query.issueType && query.scope !== 'pr') {
+    parts.push(`type:${quoteGitHubSearchValue(query.issueType)}`)
   }
   for (const author of query.authors) {
     parts.push(`author:${quoteGitHubSearchValue(author)}`)
@@ -57,6 +66,7 @@ export function defaultOpenWorkItemQuery(): ParsedTaskQuery {
     state: 'open',
     draft: false,
     assignee: null,
+    issueType: null,
     authors: [],
     reviewRequested: null,
     reviewedBy: null,
