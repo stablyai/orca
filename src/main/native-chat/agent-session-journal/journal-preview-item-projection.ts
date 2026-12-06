@@ -34,8 +34,8 @@ type JournalPreviewBody = Extract<AgentJournalItemBody, { kind: JournalPreviewKi
 /**
  * NON-CANONICAL. A row within `JOURNAL_PREVIEW_ITEM_MAX_BYTES` comes whole but for stored-output
  * markers (read as their inline previews) and any unjoined text tail, without `shortened`. Every
- * larger row is a `shortened: true` skeleton keeping ids, kinds, linkage, position and turn facts;
- * optional ids it does not need may be dropped. A skeleton whose required identifiers alone pass
+ * larger row is a `shortened: true` skeleton keeping ids, kinds, linkage, position, turn facts and a
+ * status row's presentation and context clear; optional ids it does not need may be dropped. A skeleton whose required identifiers alone pass
  * the ceiling keeps them all and stays past it. Never use a preview's revision or body as a commit
  * dependency, an expected item, or a copied or saved body: read the item whole for those.
  */
@@ -168,6 +168,10 @@ function skeletonBody(body: JournalPreviewBody): JournalPreviewBody {
       return {
         kind: body.kind,
         text: '',
+        ...(body.presentation === undefined
+          ? {}
+          : { presentation: clampUtf8TextPrefix(body.presentation, 64) }),
+        ...(body.contextClear === undefined ? {} : { contextClear: body.contextClear }),
         ...(body.turnLifecycle ? { turnLifecycle: skeletonTurn(body.turnLifecycle) } : {})
       }
     case 'turn':

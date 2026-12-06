@@ -141,6 +141,8 @@ const adversarial: Record<string, AgentJournalRenderItem> = {
   status: item({
     kind: 'status',
     text: 't'.repeat(5 * MiB),
+    presentation: 'history-catch-up',
+    contextClear: { operationId: 'clear-1', afterFence: 3, clearedAt: 4 },
     turnLifecycle: {
       turnId: 'turn-9',
       state: 'interrupted',
@@ -220,6 +222,13 @@ function expectStructuralFacts(original: AgentJournalRenderItem, preview: AgentJ
     expect([preview.body.state, preview.body.endedAs]).toEqual([
       original.body.state,
       original.body.endedAs
+    ])
+  }
+  // Transcript reconcile protects rows by these, so a skeleton must keep them.
+  if (original.body.kind === 'status' && preview.body.kind === 'status') {
+    expect([preview.body.presentation, preview.body.contextClear]).toEqual([
+      original.body.presentation,
+      original.body.contextClear
     ])
   }
   if (
