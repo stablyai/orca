@@ -74,6 +74,8 @@ describe('orchestration send --from automation:<id>', () => {
     ['a terminal', { to: 'term_abc' }, /only mail a bot/],
     ['an interrupt', { interrupt: true }, /cannot be combined/],
     ['a paired server', { on: 'server-1' }, /too old|cannot be combined/],
+    ['an empty --on', { on: '' }, /too old|cannot be combined/],
+    ['an empty --on-client', { 'on-client': '' }, /too old|cannot be combined/],
     ['a paired computer', { 'on-client': 'laptop' }, /too old|cannot be combined/],
     ['a bad name', { from: 'automation:a b' }, /not a valid automation sender/]
   ])('refuses %s before anything is sent', async (_label, flags, message) => {

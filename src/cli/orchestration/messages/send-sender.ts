@@ -20,8 +20,9 @@ export async function resolveSendSender(
       from: declared,
       ...mail,
       interrupt: flags.has('interrupt'),
-      on: getOptionalStringFlag(flags, 'on'),
-      onClient: getOptionalStringFlag(flags, 'on-client')
+      // Present at all, even empty, so an empty value cannot slip through as a local send.
+      on: flags.has('on') ? '' : undefined,
+      onClient: flags.has('on-client') ? '' : undefined
     })
     if (refusal) {
       throw new RuntimeClientError('invalid_argument', refusal)
