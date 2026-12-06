@@ -3,7 +3,12 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-type SlotProps = { terminalTabId: string; isVisible: boolean; isActive: boolean; dimmed?: boolean }
+type SlotProps = {
+  terminalTabId: string
+  isVisible: boolean
+  isActive: boolean
+  unfocusedSplitGroup?: boolean
+}
 
 // The workspace has two splits; group-1 is its focused split.
 const { WORKTREE_ID, FOCUSED_SPLIT_TAB_ID, OTHER_SPLIT_TAB_ID, mocks } = vi.hoisted(() => ({
@@ -61,7 +66,7 @@ vi.mock('./TerminalOverlaySlot', () => ({
     mocks.slots.set(props.terminalTabId, {
       isVisible: props.isVisible,
       isActive: props.isActive,
-      dimmed: props.dimmed === true
+      dimmed: props.unfocusedSplitGroup === true
     })
     return null
   }
