@@ -238,7 +238,9 @@ export async function topology() {
     desktop,
     host,
     saves,
-    phone: (on = desktop) => connectPhone(on.server, 'Fake phone', cleanups)
+    // Setup can open and authenticate two downstream sockets before the phone receives its reply.
+    phone: (on = desktop) =>
+      connectPhone(on.server, 'Fake phone', cleanups, { replyTimeoutMs: 7_500 })
   }
 }
 
