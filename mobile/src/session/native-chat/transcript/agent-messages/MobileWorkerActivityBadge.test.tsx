@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
+import type * as ReactNative from 'react-native'
 import { create, type ReactTestRenderer } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import { workerMailFixture } from '../../../../../../src/shared/agent-session/orchestration-mail.test-fixture'
@@ -11,10 +12,11 @@ import {
 } from './mobile-agent-message-context'
 
 vi.mock('react-native', () => vi.importActual('react-native-web'))
-// The page's motion, as react-native-web runs it.
-vi.mock('../../../../components/motion/css-transition', () =>
-  vi.importActual('../../../../components/motion/css-transition.web')
-)
+// The page's motion: a plain react-native-web View, no transitions.
+vi.mock('../../../../components/motion/css-transition', async () => {
+  const { View } = await vi.importActual<typeof ReactNative>('react-native-web')
+  return { MotionView: View, cssTransition: () => ({}) }
+})
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null }
 }))
