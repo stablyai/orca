@@ -19,7 +19,7 @@ import type { WorktreeRemovalRecord } from './worktree-removal-records'
 import type { CheckoutRegistrationAfterTrash } from './worktree-registration-after-trash'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
-import { listVisibleWorktreeGraphStrict } from '../../git/worktrees/catalog/worktree-listing'
+import { listWorktreesStrict as listUncachedWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import {
   failedWorktreeRemovals,
   persistWorktreeRemovalRecords,
@@ -189,7 +189,7 @@ export async function isLeftoverStillRemovable(
   signal: AbortSignal
 ): Promise<boolean> {
   // Worktrees still being created count too: they hold files deletion must not touch.
-  const current = await listVisibleWorktreeGraphStrict(repoPath, {
+  const current = await listUncachedWorktreesStrict(repoPath, {
     ...localOptions,
     includeCreatePreparations: true,
     signal

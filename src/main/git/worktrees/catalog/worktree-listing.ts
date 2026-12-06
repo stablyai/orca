@@ -88,7 +88,7 @@ export async function isTrueEmptyWorktreeListing(repoPath: string, err: unknown)
 }
 
 /** Fresh, uncoalesced strict listing of the visible worktree graph without sparse-checkout probes. */
-export async function listVisibleWorktreeGraphStrict(
+export async function listWorktreesStrict(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
@@ -96,14 +96,6 @@ export async function listVisibleWorktreeGraphStrict(
   return options.includeCreatePreparations
     ? worktrees
     : worktrees.filter((worktree) => !isWorktreeCreatePreparation(worktree))
-}
-
-export async function listWorktreesStrict(
-  repoPath: string,
-  options: GitWorktreeExecOptions = {}
-): Promise<GitWorktreeInfo[]> {
-  const visibleWorktrees = await listVisibleWorktreeGraphStrict(repoPath, options)
-  return annotateSparseCheckoutStatus(repoPath, visibleWorktrees, options)
 }
 
 export async function annotateSparseCheckoutStatus(

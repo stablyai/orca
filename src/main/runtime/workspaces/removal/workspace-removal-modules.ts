@@ -11,7 +11,6 @@ export {
   resolveWorktreeRemovalHome,
   resolveWorktreeRemovalRoute
 } from '../../../workspaces/removal/worktree-removal-execution-host-route'
-export { captureWorktreeGraphMutationFence } from '../../../workspaces/removal/worktree-graph-mutation-fence'
 export { listWorktreesOnRemovalRoute } from './worktree-removal-route-listing'
 export { authorizeUnregisteredWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 export { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/removal/died-worktree-add-lock'

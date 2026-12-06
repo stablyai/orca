@@ -6,7 +6,7 @@ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { listVisibleWorktreeGraphStrict } from '../../../git/worktrees/catalog/worktree-listing'
+import { listWorktreesStrict as listGitWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import {
   SshHostNotServedError,
   SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE
@@ -20,7 +20,6 @@ import {
 import { isPrunableGitFileWorktree } from '../../../workspaces/removal/worktree-prunable-git-file'
 import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
-import { captureWorktreeGraphMutationFence } from '../../../workspaces/removal/worktree-graph-mutation-fence'
 import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/removal/died-worktree-add-lock'
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
@@ -62,24 +61,18 @@ export async function executeWorktreeRemoval(
   }
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
-  const prelistedMutationFence = await captureWorktreeGraphMutationFence(
-    repo.path,
-    worktreePath,
-    localWorktreeGitOptions
-  )
   const registeredWorktrees = hasLocalWorktreeGitOptions
-    ? await listVisibleWorktreeGraphStrict(repo.path, localWorktreeGitOptions)
-    : await listVisibleWorktreeGraphStrict(repo.path)
+    ? await listGitWorktreesStrict(repo.path, localWorktreeGitOptions)
+    : await listGitWorktreesStrict(repo.path)
   const removedMeta = resolveWorktreeRemovalMetadata(store, repoId, args.worktreeId, removalHostId)
   const removedPushTarget = removedMeta?.pushTarget
-  const { worktree: registeredWorktree, unlocked: releasedDiedAddLock } =
-    await findRegisteredWorktreeReleasingDiedAddLock(
-      repo.path,
-      worktreePath,
-      registeredWorktrees,
-      resolveWorktreeRemovalHomeForHost(removalHostId),
-      localWorktreeGitOptions
-    )
+  const registeredWorktree = await findRegisteredWorktreeReleasingDiedAddLock(
+    repo.path,
+    worktreePath,
+    registeredWorktrees,
+    resolveWorktreeRemovalHomeForHost(removalHostId),
+    localWorktreeGitOptions
+  )
   if (args.expectedCheckout) {
     assertNestedWorktreeRemovalApproval(registeredWorktree ? [registeredWorktree] : [], [
       args.expectedCheckout
@@ -183,15 +176,13 @@ export async function executeWorktreeRemoval(
   const archiveScript = hooks?.scripts.archive
 
   // Archive failure must refuse before PTY teardown or checkout deletion (#19334).
-  let archiveHookRan = false
+  const willCheckOrRunArchiveHook = Boolean(archiveScript && !args.skipArchive)
   let archiveHookOverride: ArchiveHookOverride | undefined
   if (
-    archiveScript &&
-    !args.skipArchive &&
+    willCheckOrRunArchiveHook &&
     !(await nativeWindowsMarkerMissing(canonicalWorktreePath, localWorktreeGitOptions)) &&
     !(await isCheckoutMarkerAbsentForArchiveHook(canonicalWorktreePath, localWorktreeGitOptions))
   ) {
-    archiveHookRan = true
     await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
       const result = await runHook(
         'archive',
@@ -209,8 +200,16 @@ export async function executeWorktreeRemoval(
     })
   }
 
-  // Reuse the pre-hook listing only when neither an archive hook nor a died-add unlock touched Git.
-  const canReusePrelisted = !archiveHookRan && !releasedDiedAddLock
+  // Reuse the initial listing only when zero async I/O or Git mutations ran since it returned.
+  const staleCheckMayDoIo =
+    registeredWorktree.prunable === true || (args.force === true && process.platform === 'win32')
+  const companionCheckMayDoIo = !args.force && Boolean(removedMeta?.taskFolderMembers)
+  const canReusePrelisted =
+    registeredWorktrees.includes(registeredWorktree) &&
+    !staleCheckMayDoIo &&
+    !willCheckOrRunArchiveHook &&
+    !companionCheckMayDoIo &&
+    !args.expectedCheckout
   const result = await removeRegisteredLocalWorktree(
     context,
     args,
@@ -222,8 +221,7 @@ export async function executeWorktreeRemoval(
     localWorktreeGitOptions,
     hasLocalWorktreeGitOptions,
     deleteBranch,
-    canReusePrelisted ? registeredWorktrees : undefined,
-    canReusePrelisted ? prelistedMutationFence : undefined
+    canReusePrelisted ? registeredWorktrees : undefined
   )
   return archiveHookOverride ? { ...result, archiveHookOverride } : result
 }

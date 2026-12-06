@@ -140,13 +140,8 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
         }
         // Use one host for list/prune/delete; executionHostId-only SSH rows must never fall back to this client. Missing/folder repos returned earlier.
         const route = mods.resolveWorktreeRemovalRoute(removalHostId!)
-        const localRepo = repo!
-        const prelistedMutationFence = await mods.captureWorktreeGraphMutationFence(
-          localRepo.path,
-          removalTarget.path
-        )
-        const { localWorktreeGitOptions: localOptions, registeredWorktrees } =
-          await mods.listWorktreesOnRemovalRoute(route, localRepo, store)
+        const { localWorktreeGitOptions, registeredWorktrees } =
+          await mods.listWorktreesOnRemovalRoute(route, repo!, this.requireStore())
         const removedMeta = mods.resolveWorktreeRemovalMetadata(
           store,
           removalTarget.repoId,
@@ -154,36 +149,35 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           removalHostId!
         )
         const removedPushTarget = removedMeta?.pushTarget ?? removalTarget.pushTarget
-        const { worktree: registeredWorktree, unlocked: releasedDiedAddLock } =
-          await mods.findRegisteredWorktreeReleasingDiedAddLock(
-            localRepo.path,
-            removalTarget.path,
-            registeredWorktrees,
-            mods.resolveWorktreeRemovalHome(route),
-            localOptions
-          )
+        const registeredWorktree = await mods.findRegisteredWorktreeReleasingDiedAddLock(
+          repo!.path,
+          removalTarget.path,
+          registeredWorktrees,
+          mods.resolveWorktreeRemovalHome(route),
+          localWorktreeGitOptions
+        )
         if (
           await this.retryFailedRemoval(
             route,
             removalTarget,
             registeredWorktrees,
             options,
-            localOptions
+            localWorktreeGitOptions
           )
         ) {
           return { removing: true }
         }
         await mods.authorizeUnregisteredWindowsRemoval(
           !!registeredWorktree,
-          localRepo.path,
+          repo!.path,
           removalTarget.path,
           force,
-          localOptions,
+          localWorktreeGitOptions,
           Boolean(removedMeta)
         )
         if (!registeredWorktree) {
           return mods.removeRuntimeUnregisteredWorktree({
-            repo: localRepo,
+            repo: repo!,
             target: removalTarget,
             registeredWorktrees,
             removedMeta,
@@ -191,40 +185,43 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             force,
             allowUnverifiedPtyStop,
             route,
-            localOptions,
+            localOptions: localWorktreeGitOptions,
             store,
             acquireWatcherRemoval: this.acquireFileWatcherRemoval,
-            stopPtys: (worktreeId, allowUnverifiedStop) =>
-              this.stopPtysForDestructiveWorktreeRemoval(worktreeId, { allowUnverifiedStop }),
+            stopPtys: (worktreeId, allowUnverifiedPtyStop) =>
+              this.stopPtysForDestructiveWorktreeRemoval(worktreeId, {
+                allowUnverifiedStop: allowUnverifiedPtyStop
+              }),
             finishRemoval: async () => {
               this.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
               await purgeRemovedWorktree()
-              this.notifyWorktreesChanged(localRepo.id)
+              this.notifyWorktreesChanged(repo!.id)
             }
           })
         }
+        const canonicalWorktreePath = registeredWorktree.path
         const deleteBranch = options.deleteBranch ?? removedMeta?.preserveBranchOnDelete !== true
         if (
           await mods.isStaleLocalWorktreeRegistration(
             registeredWorktree,
             force,
             removedMeta,
-            localOptions
+            localWorktreeGitOptions
           )
         ) {
           const removalResult = await mods.removeStaleLocalWorktreeRegistration({
-            canonicalWorktreePath: registeredWorktree.path,
-            repoPath: localRepo.path,
-            localWorktreeGitOptions: localOptions,
+            canonicalWorktreePath,
+            repoPath: repo!.path,
+            localWorktreeGitOptions,
             registeredWorktree,
             deleteBranch
           })
           await mods.cleanupUnusedWorktreePushTargetRemote(
-            localRepo.path,
+            repo!.path,
             removalTarget.id,
             removedPushTarget,
             store,
-            localOptions
+            localWorktreeGitOptions
           )
           this.preservedBranchCleanup.remember(
             removalTarget.id,
@@ -235,20 +232,24 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           )
           mods.clearFailedWorktreeRemovalRecord(removalTarget.id)
           await purgeRemovedWorktree()
-          this.notifyWorktreesChanged(localRepo.id)
+          this.notifyWorktreesChanged(repo!.id)
           return removalResult ?? {}
         }
-        const canReusePrelisted = !releasedDiedAddLock && !localOptions.wslDistro
+        // Reuse the initial listing only when zero async I/O or Git mutations ran before acceptance.
+        const canReusePrelisted =
+          registeredWorktrees.includes(registeredWorktree) &&
+          registeredWorktree.prunable !== true &&
+          !(force && process.platform === 'win32') &&
+          !(!force && removedMeta?.taskFolderMembers)
         return removeRuntimeRegisteredLocalWorktree({
-          repo: localRepo,
+          repo: repo!,
           target: removalTarget,
           registeredWorktree,
           prelistedWorktrees: canReusePrelisted ? registeredWorktrees : undefined,
-          prelistedMutationFence: canReusePrelisted ? prelistedMutationFence : undefined,
           removedPushTarget,
           store,
-          localOptions,
-          hasLocalOptions: Object.keys(localOptions).length > 0,
+          localOptions: localWorktreeGitOptions,
+          hasLocalOptions: Object.keys(localWorktreeGitOptions).length > 0,
           force,
           runHooks,
           allowFailedArchiveHook,
@@ -285,7 +286,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             await purgeRemovedWorktree()
           },
           onRemoved: emitRemoved,
-          publish: () => this.publishWorktreeRemovalChange(localRepo.id)
+          publish: () => this.publishWorktreeRemovalChange(repo!.id)
         })
       })
     })()

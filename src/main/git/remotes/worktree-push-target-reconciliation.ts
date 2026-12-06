@@ -2,7 +2,7 @@
 
 // Sweep all fork remotes with cleanup's shared predicates to reclaim leaks from legacy metadata or external worktree removal.
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
-import { listVisibleWorktreeGraphSharedStrictAllowingTrueEmpty } from '../worktrees/catalog/worktree-scan-cache'
+import { listWorktreesSharedStrictAllowingTrueEmpty } from '../worktrees/catalog/worktree-scan-cache'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 import { WORKTREE_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { getRepoIdFromWorktreeId, worktreeIdentityKey } from '../../../shared/worktree/id'
@@ -133,10 +133,7 @@ export async function reconcileOrphanedPrRemotes(
       return
     }
     lastReconciledAtByRepoId.set(repoId, Date.now())
-    const liveWorktrees = await listVisibleWorktreeGraphSharedStrictAllowingTrueEmpty(
-      repoPath,
-      gitOptions
-    )
+    const liveWorktrees = await listWorktreesSharedStrictAllowingTrueEmpty(repoPath, gitOptions)
     logReclaimed(
       repoPath,
       await reconcileOrphanedPrRemotesWithExec(

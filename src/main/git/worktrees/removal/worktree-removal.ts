@@ -28,7 +28,7 @@ import { bumpWorktreeScanGeneration, listWorktreeGraph } from '../catalog/worktr
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
 import { removeWindowsCheckout, usesNativeWindowsRemoval } from './windows-worktree-removal'
-import { listVisibleWorktreeGraphStrict } from '../catalog/worktree-listing'
+import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
@@ -150,7 +150,7 @@ async function performRemoveWorktree(
       })
       // Release only this administrative entry, and never override a newly acquired Git lock.
       if (
-        (await listVisibleWorktreeGraphStrict(repoPath, options)).some((row) =>
+        (await listWorktreesStrict(repoPath, options)).some((row) =>
           areWorktreePathsEqual(row.path, worktreePath)
         )
       ) {

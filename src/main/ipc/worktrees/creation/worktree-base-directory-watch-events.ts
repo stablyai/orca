@@ -2,7 +2,7 @@ import {
   collectLocalWorktreeBaseChanges,
   hasCollectedWorktreeBaseChanges
 } from './worktree-base-directory-change-collector'
-import { hasGitCommonSparseConfigEvent } from './worktree-base-directory-event-filter'
+import { pathRelativeToWorktreeWatchRoot } from './worktree-base-directory-event-filter'
 import {
   scheduleWorktreeBaseNotification,
   type WorktreeBaseNotificationWatch
@@ -81,4 +81,71 @@ export function handleWatchOverflow(
     runWorktreeChangeInvalidators(repoId)
   }
   scheduleWorktreeBaseNotification(watch, { structureRepoIds: [...watch.repos.keys()] })
+}
+
+/**
+ * True when a git-common event batch can change sparse-checkout configuration or replace a
+ * previously cached worktree path. Suppresses deletion echoes of `config.worktree` and
+ * `info/sparse-checkout` only when the same batch confirms `<name>`'s admin directory is being
+ * removed, keeping unrelated sibling cache entries warm across single-worktree deletions.
+ */
+function hasGitCommonSparseConfigEvent(
+  watch: Pick<ActiveWatch, 'kind' | 'path'>,
+  events: readonly { type: 'create' | 'update' | 'delete'; path: string }[]
+): boolean {
+  if (watch.kind !== 'git-common') {
+    return false
+  }
+  const deletedWorktreeAdminNames = new Set<string>()
+  const parsedEvents: {
+    event: { type: 'create' | 'update' | 'delete'; path: string }
+    parts: string[]
+  }[] = []
+  for (const event of events) {
+    const parts = pathRelativeToWorktreeWatchRoot(watch.path, event.path)
+    if (!parts) {
+      continue
+    }
+    parsedEvents.push({ event, parts })
+    if (
+      event.type === 'delete' &&
+      parts[0] === 'worktrees' &&
+      (parts.length === 2 || (parts.length === 3 && (parts[2] === 'gitdir' || parts[2] === 'HEAD')))
+    ) {
+      deletedWorktreeAdminNames.add(parts[1])
+    }
+  }
+  return parsedEvents.some(({ event, parts }) => {
+    if (parts.length === 1) {
+      return (
+        parts[0] === 'config.worktree' ||
+        parts[0] === 'config' ||
+        (parts[0] === 'worktrees' && event.type !== 'update')
+      )
+    }
+    if (parts.length === 2) {
+      return (
+        (parts[0] === 'info' && parts[1] === 'sparse-checkout') ||
+        (parts[0] === 'worktrees' && event.type === 'create')
+      )
+    }
+    if (parts[0] !== 'worktrees') {
+      return false
+    }
+    if (parts.length === 3) {
+      if (parts[2] === 'config.worktree') {
+        return event.type !== 'delete' || !deletedWorktreeAdminNames.has(parts[1])
+      }
+      return (
+        (parts[2] === 'gitdir' && event.type !== 'delete') ||
+        (parts[2] === 'HEAD' && event.type === 'create')
+      )
+    }
+    return (
+      parts.length === 4 &&
+      parts[2] === 'info' &&
+      parts[3] === 'sparse-checkout' &&
+      (event.type !== 'delete' || !deletedWorktreeAdminNames.has(parts[1]))
+    )
+  })
 }

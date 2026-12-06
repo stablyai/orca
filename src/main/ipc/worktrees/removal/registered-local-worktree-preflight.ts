@@ -5,7 +5,7 @@ import {
   SUBMODULE_REMOVAL_REFUSAL
 } from '../../../../shared/worktree/removal/removal'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { listVisibleWorktreeGraphStrict } from '../../../git/worktrees/catalog/worktree-listing'
+import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { findExistingWorktreeSymlinkPaths } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import {
@@ -27,7 +27,6 @@ import {
   formatWorktreeRemovalError,
   isOrphanCompatiblePreflightError
 } from '../paths/worktree-logic'
-import { captureWorktreeGraphMutationFence } from '../../../workspaces/removal/worktree-graph-mutation-fence'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 
 /** Null when the checkout and its Git row are already gone, e.g. the archive hook removed them. */
@@ -39,10 +38,11 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   hasLocalOptions: boolean
   linkedPaths: readonly string[]
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
-  /** Pre-listed rows from this removal when no archive hook or Git mutation ran since. */
+  /**
+   * Rows just listed by this removal when zero async I/O, Git mutations, or queue waits occurred
+   * since listing; omit whenever any hook, unlock, stat, companion check, or wait ran in between.
+   */
   prelistedWorktrees?: readonly GitWorktreeInfo[]
-  /** Mutation fence captured before `prelistedWorktrees`; re-verified here to catch external Git writes. */
-  prelistedMutationFence?: string | null
 }): Promise<{
   refreshed: GitWorktreeInfo
   guard: AcceptedCheckoutGuard
@@ -51,16 +51,11 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
 } | null> {
   const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
   const canonicalWorktreePath = registeredWorktree.path
-  const canReusePrelisted =
-    args.prelistedWorktrees !== undefined &&
-    typeof args.prelistedMutationFence === 'string' &&
-    (await captureWorktreeGraphMutationFence(repo.path, canonicalWorktreePath, localOptions)) ===
-      args.prelistedMutationFence
-  const refreshedWorktrees = canReusePrelisted
-    ? args.prelistedWorktrees!
-    : hasLocalOptions
-      ? await listVisibleWorktreeGraphStrict(repo.path, localOptions)
-      : await listVisibleWorktreeGraphStrict(repo.path)
+  const refreshedWorktrees =
+    args.prelistedWorktrees ??
+    (hasLocalOptions
+      ? await listWorktreesStrict(repo.path, localOptions)
+      : await listWorktreesStrict(repo.path))
   const refreshed = findRegisteredDeletableWorktree(
     repo.path,
     canonicalWorktreePath,

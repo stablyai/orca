@@ -5,6 +5,7 @@
 // both the publish notification and the git-common watcher's deletion echo while still invalidating
 // on `config.worktree` changes.
 import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -39,6 +40,8 @@ import {
 import { registerSparseCheckoutCacheInvalidation } from '../listing/register-sparse-checkout-cache-invalidation'
 import { notifyWorktreesChanged } from '../worktree-remote'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
+import { deleteBranchAfterWorktreeRemoval } from '../../../git/worktrees/removal/worktree-branch-removal'
+import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
 
 const execFileAsync = promisify(execFile)
@@ -294,6 +297,31 @@ describe.skipIf(process.platform === 'win32')('worktree removal listing bounds',
     )
     await detectSparseCheckoutCached(repoPath, siblingWorktree)
     expect(counts.sparseProbe).toBe(4)
+
+    // External admin-entry creation (e.g. replacing a removed sparse checkout at the same path) must invalidate.
+    handleLocalWatchEvents(
+      watch,
+      null,
+      [{ type: 'create', path: join(repoPath, '.git', 'worktrees', 'replaced') }],
+      () => [watch]
+    )
+    await detectSparseCheckoutCached(repoPath, siblingWorktree)
+    expect(counts.sparseProbe).toBe(5)
+
+    // Updating a linked worktree's `info/sparse-checkout` must also invalidate.
+    handleLocalWatchEvents(
+      watch,
+      null,
+      [
+        {
+          type: 'update',
+          path: join(repoPath, '.git', 'worktrees', 'sibling', 'info', 'sparse-checkout')
+        }
+      ],
+      () => [watch]
+    )
+    await detectSparseCheckoutCached(repoPath, siblingWorktree)
+    expect(counts.sparseProbe).toBe(6)
   })
 
   it('re-lists after an archive hook runs without probing sparse-checkout state', async () => {
@@ -317,5 +345,75 @@ describe.skipIf(process.platform === 'win32')('worktree removal listing bounds',
 
     expect(counts.worktreeList).toBe(2)
     expect(counts.sparseProbe).toBe(0)
+  })
+
+  it('refuses forced removal when an archive hook moves a sibling worktree inside the target', async () => {
+    const repo: Repo = {
+      id: 'repo-1',
+      path: repoPath,
+      displayName: 'repo',
+      badgeColor: '',
+      addedAt: 0
+    }
+    const context = createContext(repo, createMainWindow())
+    const nestedChild = join(targetWorktree, 'child')
+    const uncommittedFile = join(nestedChild, 'uncommitted.txt')
+    hookState.archiveScript = 'echo archive'
+    hookState.onRun = async () => {
+      await git(['worktree', 'move', siblingWorktree, nestedChild], repoPath)
+      await writeFile(uncommittedFile, 'unsaved data\n')
+    }
+
+    const worktreeId = `${repo.id}::${targetWorktree}`
+    await expect(
+      executeWorktreeRemoval(
+        context,
+        { worktreeId, force: true },
+        repo,
+        repo.id,
+        targetWorktree,
+        'local'
+      )
+    ).rejects.toThrow(/contains another registered worktree/i)
+
+    expect(counts.worktreeList).toBe(2)
+    expect(counts.sparseProbe).toBe(0)
+    expect(existsSync(uncommittedFile)).toBe(true)
+  })
+
+  it('records the live branch tip when preserving an unmerged branch that advanced after listing', async () => {
+    const staleHead = (await git(['rev-parse', 'refs/heads/target'], repoPath)).trim()
+    await writeFile(join(targetWorktree, 'unmerged.txt'), 'new commit\n')
+    await git(['add', '-A'], targetWorktree)
+    await git(['commit', '-qm', 'unmerged'], targetWorktree)
+    const liveHead = (await git(['rev-parse', 'refs/heads/target'], repoPath)).trim()
+    expect(liveHead).not.toBe(staleHead)
+
+    await git(['worktree', 'remove', '--force', targetWorktree], repoPath)
+    const result = await deleteBranchAfterWorktreeRemoval(repoPath, 'target', staleHead, {})
+
+    expect(result).toEqual({
+      preservedBranch: { branchName: 'target', head: liveHead }
+    })
+  })
+
+  it('reports whether a same-repo removal waited in the acceptance queue', async () => {
+    let releaseFirst!: () => void
+    const firstEntered = new Promise<void>((resolve) => {
+      void runSerializedWorktreeRemovalAcceptance(repoPath, async ({ waited }) => {
+        expect(waited).toBe(false)
+        resolve()
+        await new Promise<void>((done) => {
+          releaseFirst = done
+        })
+      })
+    })
+    await firstEntered
+
+    const secondPromise = runSerializedWorktreeRemovalAcceptance(repoPath, async ({ waited }) => {
+      return waited
+    })
+    releaseFirst()
+    expect(await secondPromise).toBe(true)
   })
 })

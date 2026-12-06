@@ -9,7 +9,7 @@ import {
   formatWorktreeRemovalError,
   isOrphanedWorktreeError
 } from '../../ipc/worktrees/paths/worktree-logic'
-import { listVisibleWorktreeGraphStrict } from '../../git/worktrees/catalog/worktree-listing'
+import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import {
   normalizeLocalBranchRef,
   type GitWorktreeExecOptions
@@ -92,10 +92,7 @@ async function verifyGitWorktreeRegistrationRemoved(
   canonicalWorktreePath: string
 ): Promise<void> {
   try {
-    const remainingWorktrees = await listVisibleWorktreeGraphStrict(
-      repoPath,
-      localWorktreeGitOptions
-    )
+    const remainingWorktrees = await listWorktreesStrict(repoPath, localWorktreeGitOptions)
     if (
       remainingWorktrees.some((worktree) =>
         areWorktreePathsEqual(worktree.path, canonicalWorktreePath)
@@ -247,7 +244,7 @@ async function isRecoverablePartialRemovalFailure(
 
   let worktrees: GitWorktreeInfo[]
   try {
-    worktrees = await listVisibleWorktreeGraphStrict(args.repoPath, args.localWorktreeGitOptions)
+    worktrees = await listWorktreesStrict(args.repoPath, args.localWorktreeGitOptions)
   } catch {
     return false
   }

@@ -177,7 +177,7 @@ export async function listWorktreesSharedStrict(
 }
 
 /** Isolate graph-only scans that reject failures but return [] for confirmed missing/non-repos. */
-export async function listVisibleWorktreeGraphSharedStrictAllowingTrueEmpty(
+export async function listWorktreesSharedStrictAllowingTrueEmpty(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {

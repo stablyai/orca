@@ -19,7 +19,7 @@ import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
-import { listVisibleWorktreeGraphStrict } from '../catalog/worktree-listing'
+import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
@@ -53,7 +53,7 @@ export async function resolveLinkedWorktreeAdminDir(
   // A direct cold-start call on a Windows-drive WSL repo may run before the distro's automount root is settled;
   // listing settles it via Git routing without importing a blocking helper here.
   if (!adminDir && !wslRepo && options.wslDistro && process.platform === 'win32') {
-    const listed = await listVisibleWorktreeGraphStrict(repoPath, options)
+    const listed = await listWorktreesStrict(repoPath, options)
     if (!listed.some((row) => areWorktreePathsEqual(row.path, worktreePath))) {
       return { adminDir: null, adminOptions }
     }
@@ -172,7 +172,7 @@ export async function verifyRegistrationRemovedFromGit(
   options: GitWorktreeExecOptions
 ): Promise<void> {
   if (
-    (await listVisibleWorktreeGraphStrict(repoPath, options)).some((row) =>
+    (await listWorktreesStrict(repoPath, options)).some((row) =>
       areWorktreePathsEqual(row.path, worktreePath)
     )
   ) {
