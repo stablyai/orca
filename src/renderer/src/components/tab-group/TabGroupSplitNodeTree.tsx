@@ -51,6 +51,7 @@ function SplitNode({
         // Retain hidden PTYs/layouts, but grant global terminal shortcuts only to the visible focused group.
         isFocused={isWorktreeActive && node.groupId === focusedGroupId}
         hasSplitGroups={hasSplitGroups}
+        isTopEdge={edges.top}
         tabStrip={tabStrip}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         // A teammate's workspace keeps that space in its viewing row above the strips.
@@ -93,8 +94,11 @@ function SplitNode({
       </div>
       <ResizeHandle
         direction={node.direction}
-        // Groups resize from the whole 6px seam between their cards.
+        // Groups resize from a 1px seam whose grab area reaches past the line.
         gutter
+        // Hidden attached strips unmount; re-arm tab-row measurement when the workspace reveals.
+        avoidTabRows={isHorizontal && tabStrip === 'attached' && isWorktreeActive}
+        layoutKey={node.second}
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
         onRatioChange={(nextRatio) =>
           ORCA_LAYOUT_OWNER_IS_MAIN

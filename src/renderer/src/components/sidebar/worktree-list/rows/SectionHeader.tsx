@@ -27,6 +27,7 @@ import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { ProjectHeaderActions } from './ProjectHeaderActions'
 import {
   getProjectGroupHeaderPaddingLeft,
+  PINNED_SECTION_HEADER_PADDING_LEFT,
   WORKTREE_SECTION_HEADER_PADDING_LEFT
 } from './indentation'
 import {
@@ -129,6 +130,11 @@ export function renderWorktreeSectionHeaderRow(
       ? getWorkspaceStatusFromGroupKey(row.key, ctx.workspaceStatuses)
       : null
   const isPinnedHeader = row.key === PINNED_GROUP_KEY
+  // Why: Pinned drops its glyph, so it gets its own inset and a muted, lighter title.
+  const sectionPaddingLeft = isPinnedHeader
+    ? PINNED_SECTION_HEADER_PADDING_LEFT
+    : WORKTREE_SECTION_HEADER_PADDING_LEFT
+  const headerTitleTone = isPinnedHeader ? 'font-medium text-muted-foreground' : 'font-semibold'
   const headerVisual = getSidebarHeaderVisual(row.icon, ctx.workspaceStatuses, t)
   const label = translateWorkspaceStatusHeaderLabel(
     headerWorkspaceStatus,
@@ -261,7 +267,7 @@ export function renderWorktreeSectionHeaderRow(
               paddingLeft:
                 isRepoHeader || isProjectGroupHeader
                   ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
-                  : WORKTREE_SECTION_HEADER_PADDING_LEFT
+                  : sectionPaddingLeft
             }}
             onDragOver={
               isPinnedHeader
@@ -319,29 +325,31 @@ export function renderWorktreeSectionHeaderRow(
                   'cursor-grab active:cursor-grabbing'
               )}
             >
-              <div
-                className={cn(
-                  'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
-                  repoHeaderColor ? 'text-muted-foreground' : headerVisual.tone
-                )}
-              >
-                {row.repo && repoHeaderColor ? (
-                  // Same resolved mark as the workspace cards, so auto colors and clash boxes match.
-                  <RepoMark repo={row.repo} size="md" />
-                ) : row.repo ? (
-                  <RepoIconGlyph
-                    repoIcon={row.repo.repoIcon}
-                    className="size-4"
-                    iconClassName="size-3.5"
-                  />
-                ) : (
-                  <headerVisual.icon className="size-3" />
-                )}
-              </div>
+              {isPinnedHeader ? null : (
+                <div
+                  className={cn(
+                    'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
+                    repoHeaderColor ? 'text-muted-foreground' : headerVisual.tone
+                  )}
+                >
+                  {row.repo && repoHeaderColor ? (
+                    // Same resolved mark as the workspace cards, so auto colors and clash boxes match.
+                    <RepoMark repo={row.repo} size="md" />
+                  ) : row.repo ? (
+                    <RepoIconGlyph
+                      repoIcon={row.repo.repoIcon}
+                      className="size-4"
+                      iconClassName="size-3.5"
+                    />
+                  ) : (
+                    <headerVisual.icon className="size-3" />
+                  )}
+                </div>
+              )}
 
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <div className="min-w-0 truncate text-[13px] font-semibold leading-4">
+                  <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
                     {label}
                   </div>
                   {isPinnedHeader ? collapseAffordance : null}

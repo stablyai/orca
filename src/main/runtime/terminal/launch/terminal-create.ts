@@ -285,7 +285,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           tabId,
           leafId
         })
-        return {
+        const terminal: RuntimeTerminalCreate = {
           ...terminalLaunchPublicFacts(result, launch.adoptedStablePane, pty),
           handle,
           savedStartupCwd,
@@ -299,6 +299,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           ...(result.startupCwdFallback ? { startupCwdFallback: result.startupCwdFallback } : {}),
           ...(warning ? { warning } : {})
         }
+        return this.deliverTerminalStartupFollowup(terminal, launchOpts, launch.adoptedStablePane)
       } finally {
         teamAllocation.release()
         releaseStablePaneCreate()

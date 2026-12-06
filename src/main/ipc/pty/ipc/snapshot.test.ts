@@ -59,7 +59,7 @@ describe('pty:getMainBufferSnapshot pendingDeliveryStartSeq', () => {
     const { handler } = installHandler({
       getPtyOutputSequence: () => 500,
       serializeHiddenOutputRecoveryBuffer: async () => ({
-        data: 'mw-t3-cls-011-ok\r\n',
+        data: 'recovered-output\r\n',
         cols: 80,
         rows: 24,
         seq: 518
@@ -78,7 +78,7 @@ describe('pty:getMainBufferSnapshot pendingDeliveryStartSeq', () => {
       serializeHiddenOutputRecoveryBuffer: async () => {
         runtimeSeq = 518
         return {
-          data: 'mw-t3-cls-011-ok\r\n',
+          data: 'recovered-output\r\n',
           cols: 80,
           rows: 24,
           seq: 518

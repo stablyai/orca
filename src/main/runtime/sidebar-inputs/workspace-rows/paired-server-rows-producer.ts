@@ -265,6 +265,11 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     return entry && entry.fence === fence ? entry.rows : null
   }
 
+  sentAt(environmentId: string, fence: string): number | null {
+    const entry = this.servers.get(environmentId)
+    return entry && entry.fence === fence ? entry.rowsSentAt : null
+  }
+
   private snapshotFromListing(listing: MobileDesktopRelayListing | null): PairedServerRowsSnapshot {
     return listing
       ? pairedServerRowsSnapshot(

@@ -45,6 +45,7 @@ export function buildManagedWorktreeCreateArgs(
     // Absent means the user typed the name, which must never be retired.
     ...(params.nameWasGenerated === true ? { nameWasGenerated: true } : {}),
     baseBranch: params.baseBranch,
+    ...(params.memberBaseBranches ? { memberBaseBranches: params.memberBaseBranches } : {}),
     compareBaseRef: params.compareBaseRef,
     branchNameOverride: params.branchNameOverride,
     ...(params.branchIntent ? { branchIntent: params.branchIntent } : {}),

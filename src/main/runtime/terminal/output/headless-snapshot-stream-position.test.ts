@@ -84,10 +84,9 @@ it.each([false, true])(
     }
   }
 )
-
 it('resolves exact continued provider snapshotSeq even while live output advances during reattach', async () => {
   const runtime = createRuntime()
-  const ptyId = 'pty-move-stream'
+  const ptyId = 'pty-reattach-stream'
   try {
     // Before initialization, a continued attach cannot translate providerSequence without an established offset.
     expect(
@@ -101,7 +100,7 @@ it('resolves exact continued provider snapshotSeq even while live output advance
       runtime.resolveProviderSnapshotSequence(ptyId, { value: 0, generation: 'reset' })
     ).toBeUndefined()
 
-    // Live output advances during a window move (20 chars before snapshot, 10 more after snapshot).
+    // Live output advances during reattach (20 chars before snapshot, 10 more after snapshot).
     runtime.onPtyData(ptyId, 'a'.repeat(30), 2)
     expect(runtime.getPtyOutputSequence(ptyId)).toBe(40)
     expect(

@@ -46,15 +46,23 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     sourceDefaultsSupported = true,
     includeAgentWait = false,
     worktreeId?: string,
-    /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
-    viewer: TabPerson = 'owner'
+    {
+      viewer = 'owner',
+      includeSidebarHidden = false
+    }: {
+      /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
+      viewer?: TabPerson
+      /** Agent inventories keep worktrees the sidebar hides: hiding one never stops its agents. */
+      includeSidebarHidden?: boolean
+    } = {}
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
     }
     const { worktrees: resolvedWorktrees, platformByRepoId } = this.visibleResolvedWorktreeSnapshot(
       await this.listResolvedWorktreeSnapshot(),
-      sourceDefaultsSupported
+      sourceDefaultsSupported,
+      includeSidebarHidden
     )
     const freshPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(resolvedWorktrees)
     const [
@@ -147,17 +155,23 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     return includeAgentWait ? attachRuntimeWorktreeAgentRowWaits(page, rowSources, this) : page
   }
 
-  /** Match desktop visibility, including imported worktrees, through the worktree.list gate. */
+  /**
+   * Match desktop visibility, including imported worktrees, through the worktree.list gate.
+   * `includeSidebarHidden` skips only the sidebar filter; hidden repos and ambiguous owners stay out.
+   */
   protected visibleResolvedWorktreeSnapshot(
     snapshot: ResolvedWorktreeSnapshot,
-    sourceDefaultsSupported = true
+    sourceDefaultsSupported = true,
+    includeSidebarHidden = false
   ): ResolvedWorktreeSnapshot {
     const visibilitySettings = this.store?.getSettings()
-    const sourceMatchersByRepoId = this.buildRuntimeVisibilitySourceMatchersByRepoId(
-      snapshot.worktrees,
-      sourceDefaultsSupported,
-      visibilitySettings
-    )
+    const sourceMatchersByRepoId = includeSidebarHidden
+      ? undefined
+      : this.buildRuntimeVisibilitySourceMatchersByRepoId(
+          snapshot.worktrees,
+          sourceDefaultsSupported,
+          visibilitySettings
+        )
     const hiddenRepos = runtimeHiddenRepos(this.store)
     const repos = this.store?.getRepos() ?? []
     const repoOwners = createRepoRowExecutionHostLookup(repos)
@@ -168,10 +182,15 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         if (owner.kind === 'ambiguous' || hiddenRepos.hasWorktree(worktree)) {
           return false
         }
+        if (includeSidebarHidden) {
+          return true
+        }
         return this.isRuntimeWorktreeVisible(
           worktree,
           owner.kind === 'resolved'
-            ? sourceMatchersByRepoId.get(getRepoHostIdentityForParts(worktree.repoId, owner.hostId))
+            ? sourceMatchersByRepoId?.get(
+                getRepoHostIdentityForParts(worktree.repoId, owner.hostId)
+              )
             : undefined,
           sourceDefaultsSupported,
           visibilitySettings,
