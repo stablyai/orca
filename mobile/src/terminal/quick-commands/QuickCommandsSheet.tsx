@@ -4,9 +4,9 @@ import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
-import { terminalQuickCommandMatchesRepo as quickCommandMatchesRepo } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
 import { searchTerminalQuickCommands } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-search'
 import { useQuickCommands } from './use-quick-commands'
+import { quickCommandsForRepo } from './quick-commands'
 import { QuickCommandEditorForm } from './QuickCommandEditorForm'
 import { QuickCommandAgentPicker, QuickCommandsList } from './QuickCommandsList'
 import {
@@ -17,23 +17,53 @@ import {
   type QuickCommandDraft
 } from './quick-command-draft'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
+
+export type QuickCommandsSheetOpening =
+  | { kind: 'list' }
+  | { kind: 'new-agent-prompt'; agent: TuiAgent | null }
+  | { kind: 'edit'; command: TerminalQuickCommand }
+
+const OPEN_LIST: QuickCommandsSheetOpening = { kind: 'list' }
 
 type Props = {
   visible: boolean
+  opening?: QuickCommandsSheetOpening
   onClose: () => void
   client: RpcClient | null
+  hostId: string
   repoId: string | null
   repoName: string | null
   agentPromptMaxLength: number | null
   onLaunch: (command: TerminalQuickCommand) => boolean
 }
 
+function newCommandDraft(repoId: string | null): QuickCommandDraft {
+  return createEmptyQuickCommandDraft(repoId ? { type: 'repo', repoId } : { type: 'global' })
+}
+
+function openingDraft(
+  opening: QuickCommandsSheetOpening,
+  repoId: string | null
+): QuickCommandDraft | null {
+  switch (opening.kind) {
+    case 'list':
+      return null
+    case 'new-agent-prompt':
+      return { ...newCommandDraft(repoId), action: 'agent-prompt', agent: opening.agent }
+    case 'edit':
+      return quickCommandToDraft(opening.command)
+  }
+}
+
 type SheetView = 'list' | 'editor' | 'agent'
 
 export function QuickCommandsSheet({
   visible,
+  opening = OPEN_LIST,
   onClose,
   client,
+  hostId,
   repoId,
   repoName,
   agentPromptMaxLength,
@@ -42,6 +72,7 @@ export function QuickCommandsSheet({
   const t = useMobileTranslation()
   const { commands, loading, ready, error, persist } = useQuickCommands({
     client,
+    hostId,
     enabled: visible
   })
   const [view, setView] = useState<SheetView>('list')
@@ -53,10 +84,12 @@ export function QuickCommandsSheet({
   const editorGenerationRef = useRef(0)
   const sentCommandIdRef = useRef<string | null>(null)
 
-  const previousSurface = useRef({ visible, client, repoId })
+  // Starts hidden so a sheet mounted open still applies its opening.
+  const previousSurface = useRef({ visible: false, client, repoId })
   useLayoutEffect(() => {
     const contextChanged =
       previousSurface.current.client !== client || previousSurface.current.repoId !== repoId
+    const opens = visible && !previousSurface.current.visible
     if (visible !== previousSurface.current.visible || contextChanged) {
       draftRevisionRef.current += 1
       editorGenerationRef.current += 1
@@ -66,20 +99,18 @@ export function QuickCommandsSheet({
         setSaving(false)
       }
       if (visible || contextChanged) {
-        setView('list')
+        const opened = opens ? openingDraft(opening, repoId) : null
+        sentCommandIdRef.current = null
+        setView(opened ? 'editor' : 'list')
         setQuery('')
-        setDraft(null)
+        setDraft(opened)
       }
     }
-  }, [visible, client, repoId])
+  }, [visible, client, repoId, opening])
 
   const scoped = useMemo(() => {
-    const matching = commands.filter((command) => quickCommandMatchesRepo(command, repoId))
-    return {
-      count: matching.length,
-      repo: matching.filter((command) => command.scope?.type === 'repo'),
-      global: matching.filter((command) => command.scope?.type !== 'repo')
-    }
+    const { repo, global } = quickCommandsForRepo(commands, repoId)
+    return { count: repo.length + global.length, repo, global }
   }, [commands, repoId])
   // Desktop's ranked search, run per section like its tab-bar menu.
   const repoCommands = useMemo(
@@ -95,11 +126,7 @@ export function QuickCommandsSheet({
     draftRevisionRef.current += 1
     editorGenerationRef.current += 1
     sentCommandIdRef.current = null
-    setDraft(
-      command
-        ? quickCommandToDraft(command)
-        : createEmptyQuickCommandDraft(repoId ? { type: 'repo', repoId } : { type: 'global' })
-    )
+    setDraft(command ? quickCommandToDraft(command) : newCommandDraft(repoId))
     setView('editor')
   }
 

@@ -38,14 +38,17 @@ function afterReadsOf(queryClient: QueryClient): Map<string, AfterRead> {
       if (after === 'refetch') {
         refetchHostQueryAfterInFlight(queryClient, query)
       } else {
-        void markStale(queryClient, query)
+        void markHostQueryStale(queryClient, query)
       }
     }
   })
   return pending
 }
 
-function markStale(queryClient: QueryClient, query: Query): Promise<void> {
+export function markHostQueryStale(
+  queryClient: QueryClient,
+  query: Pick<Query, 'queryKey'>
+): Promise<void> {
   return queryClient.invalidateQueries({
     queryKey: query.queryKey,
     exact: true,
@@ -55,7 +58,7 @@ function markStale(queryClient: QueryClient, query: Query): Promise<void> {
 
 // A read already out may predate the change, and its answer would clear the mark; mark again once it lands.
 function markStaleAfterInFlight(queryClient: QueryClient, query: Query): void {
-  void markStale(queryClient, query)
+  void markHostQueryStale(queryClient, query)
   const pending = afterReadsOf(queryClient)
   if (query.state.fetchStatus === 'fetching' && !pending.has(query.queryHash)) {
     pending.set(query.queryHash, 'stale')
@@ -154,7 +157,7 @@ function startHostEventRouter(
       if (readsNow(query)) {
         void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true })
       } else {
-        void markStale(queryClient, query)
+        void markHostQueryStale(queryClient, query)
       }
     }
   }

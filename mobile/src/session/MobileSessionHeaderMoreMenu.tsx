@@ -48,8 +48,6 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
   const {
     hostId,
     worktreeId,
-    isFolderWorkspaceRoute,
-    isFloatingWorkspaceRoute,
     headerMoreActionsTarget,
     setHeaderMoreActionsTarget,
     showAgentSessionHistoryAction,
@@ -108,19 +106,15 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
           }
         ]
       : []),
-    // Desktop hides quick commands where there is no repo to run them in.
-    ...(!isFolderWorkspaceRoute && !isFloatingWorkspaceRoute
-      ? [
-          {
-            id: 'quickCommands',
-            label: t('session.header.quickCommands', 'Quick commands'),
-            icon: SquareChevronRight,
-            disabled: tabActionsDisabled,
-            closeBeforePress: true,
-            onPress: handleOpenQuickCommands
-          }
-        ]
-      : []),
+    // Unlike desktop, folder and floating workspaces keep it: their global prompts still insert into chats.
+    {
+      id: 'quickCommands',
+      label: t('session.header.quickCommands', 'Quick commands'),
+      icon: SquareChevronRight,
+      disabled: tabActionsDisabled,
+      closeBeforePress: true,
+      onPress: () => handleOpenQuickCommands()
+    },
     ...(canSplitTerminals || terminalSplitActive
       ? [
           {

@@ -8,6 +8,7 @@ import {
   type TerminalQuickCommandMutation
 } from '../../src/shared/terminal/quick-commands/terminal-quick-commands'
 import type { TerminalQuickCommand } from '../../src/shared/terminal/quick-commands/terminal-quick-command-types'
+import { TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES } from '../../src/shared/terminal/quick-commands/terminal-quick-command-capabilities'
 import { handleMockFilePreviewRequest } from './mock-server-file-preview-data'
 import { handleMockForkedChatsRequest } from './mock-server-forked-chats-scenario'
 import { handleMockGitRequest } from './mock-server-git-state'
@@ -41,6 +42,22 @@ let fakeQuickCommands: TerminalQuickCommand[] = [
     command: 'pnpm dev',
     appendEnter: true,
     scope: { type: 'global' }
+  },
+  {
+    id: 'qc-release-notes',
+    label: 'release notes',
+    action: 'agent-prompt',
+    agent: 'claude',
+    prompt: 'Draft release notes for this branch:\n- user-facing changes first\n- one line each',
+    scope: { type: 'global' }
+  },
+  {
+    id: 'qc-explain-test',
+    label: 'explain failing test',
+    action: 'agent-prompt',
+    agent: 'claude',
+    prompt: 'explain why the failing test fails and propose the smallest fix.',
+    scope: { type: 'repo', repoId: 'repo-1' }
   }
 ]
 
@@ -143,7 +160,10 @@ export function handleRequest(
           runtimeId: 'mock-runtime',
           protocolVersion: DESKTOP_PROTOCOL_VERSION,
           minCompatibleMobileVersion: MIN_COMPATIBLE_MOBILE_VERSION,
-          capabilities: ['accounts.codex-reset-credit.v1'],
+          capabilities: [
+            'accounts.codex-reset-credit.v1',
+            ...TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES
+          ],
           graphStatus: 'ready',
           windowCount: 1,
           tabCount: 2,

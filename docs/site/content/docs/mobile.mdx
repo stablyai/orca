@@ -32,7 +32,7 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 - Select, copy, and paste text from the mobile terminal view — long-press to select, share-sheet to paste back into a reply.
 - Use the terminal accessory row for keys that are awkward on a phone keyboard, including `Tab`, `Shift+Tab`, and Shift, Ctrl, and Alt latches. You can enable the Smart rail for agent actions, or switch to **Live** when each typed character should go straight to the active terminal.
 - Send a short reply (`continue`, `yes`, free-text) when an agent is waiting on input, attach a photo or file, or tap the microphone to dictate a response. In **Live** mode, dictated text is inserted into the active terminal without pressing Return for you. In Chat UI, attached images show as thumbnails on your message and can be sent with or without text.
-- Run **Quick Commands** in a workspace — saved terminal commands or agent prompts that sync with the desktop list.
+- Run **Quick Commands** in a workspace — saved terminal commands or agent prompts that sync with the desktop list — and insert saved prompts into a chat from the strip above its composer.
 - Open the session sidebar to switch tabs, close finished tabs, or reach Source Control and Files; long-press a session tab for bulk close actions (**Close Other Tabs**, **Close Tabs to the Left**, **Close Tabs to the Right**). Unsaved markdown tabs and pinned tabs are skipped.
 - Open a browser session in **Web** or **Mobile** view when you need to check a responsive page from your phone. A browser tab you open on the phone keeps loading while the desktop is minimized or in its screen saver.
 - Open Source Control for a worktree or folder workspace to review changed files, stage or unstage, and commit from your phone.
@@ -88,6 +88,7 @@ For supported agents, mobile can open the session in **Chat UI** instead of the 
 - **Per-session** — long-press a session tab and choose **Switch to chat view** or **Switch to terminal view**. That override sticks for that tab without changing the device default.
 - **Composer** — type a reply, `@` mention workspace files or folders, use agent-aware `/` slash commands from the shared catalog (Claude vs Codex sets, with descriptions), attach a photo, or dictate. Attached images appear as removable thumbnails and ride along on send (including image-only sends and multi-image attachments).
 - **Model and session options** — the composer shows a pill row for the current model and session options. Tap it to pick a model or option (including direct Codex model selection and provider-aware **Fast mode** when the active model supports it) without dropping into the raw terminal.
+- **Saved prompts** — a row of chips above a session chat's composer lists your [Agent Prompt](#quick-commands) quick commands: the current project's first, then global ones. Tap a chip to insert its prompt at the cursor without sending, so you can edit before you send. Long-press a chip to read the whole prompt, then insert or edit it. The last chip, **+**, opens the Quick Commands list; when you have no Agent Prompts it reads **Save prompt** and opens a new one. The row hides while the agent's question takes over the composer.
 - **Desktop still owns the agent** — Chat UI is a view over the paired desktop session, not a separate cloud agent.
 
 With a matching mobile build, you can edit an agent's automations, manage its connectors, share it by link, or import an agent from another app. You can also read its soul, edit its memory, manage its skills and who can ask, and hand a history session to another agent. See [Bots quickstart](/docs/bots) and [Agent session history](/docs/agents/session-history).
@@ -100,10 +101,10 @@ Phone dictation can run on the device on Android and on iPhone with iOS 26 or la
 
 ## Quick Commands
 
-Quick Commands use the same saved list as desktop and sync both ways.
+Quick Commands use the same saved list as desktop and sync both ways. Open them from a session header's **⋯** menu. A folder project shows its own commands plus global ones; folder workspaces and the Floating Workspace show global commands only.
 
 - **Terminal Command** — paste or run a shell command in a new tab (optionally without pressing Enter so you can edit first).
-- **Agent Prompt** — open a chosen agent with a saved prompt body.
+- **Agent Prompt** — open a chosen agent with a saved prompt body. In a session chat, the same prompts are also chips above the composer (see [Chat UI](#chat-ui)).
 - Copy a command body to the clipboard from the row's copy control (disabled when the body is empty).
 - Scope commands globally or to the current project. Add, edit, and delete from the sheet; the desktop host enforces the shared list cap.
 

@@ -46,6 +46,8 @@ type Props = {
   subtitleAccessibilityLabel?: string
   /** Puts destructive actions in their own group below the rest. */
   groupDestructive?: boolean
+  /** Drawn between the header and the actions. */
+  children?: ReactNode
   actions: ActionSheetAction[]
   /** A centred Cancel row in its own group, for a question that must offer a way out. */
   cancelLabel?: string
@@ -239,6 +241,7 @@ export function ActionSheetModal({
   centeredTitle,
   subtitle,
   groupDestructive,
+  children,
   actions,
   cancelLabel,
   onClose,
@@ -280,7 +283,9 @@ export function ActionSheetModal({
         actions={sequencedActions}
         cancelLabel={cancelLabel}
         onClose={onClose}
-      />
+      >
+        {children}
+      </ActionSheetContent>
     </BottomDrawer>
   )
 }

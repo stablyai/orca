@@ -1,4 +1,5 @@
 import { createElement, type ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TerminalQuickCommandsUpdate } from '../../../../src/shared/rpc-contract/terminal/terminal-quick-command-params'
@@ -64,18 +65,28 @@ function props(renderer: ReactTestRenderer, name: string) {
 async function openNewCommandAfterFailedSave(client: RpcClient) {
   await act(async () => {
     tree = create(
-      createElement(QuickCommandsSheet, {
-        visible: true,
-        onClose: () => {},
-        client,
-        repoId: null,
-        repoName: null,
-        agentPromptMaxLength: null,
-        onLaunch: () => false
-      })
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+        createElement(QuickCommandsSheet, {
+          visible: true,
+          onClose: () => {},
+          client,
+          hostId: 'host-1',
+          repoId: null,
+          repoName: null,
+          agentPromptMaxLength: null,
+          onLaunch: () => false
+        })
+      )
     )
   })
   const renderer = tree!
+  // Without the loaded list, Save has nothing to roll back to and sends nothing.
+  for (let wait = 0; props(renderer, 'List').disabled && wait < 20; wait++) {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+  }
+  expect(props(renderer, 'List').disabled).toBe(false)
   act(() => props(renderer, 'List').onAdd())
   act(() => props(renderer, 'Editor').onChange({ label: 'Build', command: 'npm run build' }))
   await act(async () => props(renderer, 'SheetHeader').trailing.onPress())
