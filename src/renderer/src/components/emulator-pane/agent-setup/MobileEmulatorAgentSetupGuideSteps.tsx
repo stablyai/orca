@@ -42,6 +42,7 @@ export function MobileEmulatorAgentSetupGuideSteps({
         loading={setup.cliSkillLoading || setup.setupRechecking}
         error={setup.cliSkillError}
         showInstallWhenInstalled={!setup.cliSkillInstalled}
+        showRemoveWhenInstalled={false}
         onBeforeInstall={() => {
           recordFeatureInteraction('mobile-emulator-agent-setup')
         }}

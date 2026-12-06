@@ -9887,7 +9887,15 @@
           "setupFailed": "Setup failed",
           "runCommandDescription": "Press Enter to run the command.",
           "4c05b9d7cb": "Preparing setup terminal.",
-          "setupCommandFailed": "The setup command exited with code {{value0}}. This error will clear after a successful retry."
+          "setupCommandFailed": "The setup command exited with code {{value0}}. This error will clear after a successful retry.",
+          "removeLabel": "Remove",
+          "removing": "Removing...",
+          "removeConfirmTitle": "Remove {{title}}?",
+          "removeReinstallHint": "You can install it again from here anytime.",
+          "removeOrcaCliSharedNotice": "Removing orca-cli also removes agent instructions for Orca workspaces, terminals, embedded browser, and mobile emulators.",
+          "removeAlreadyGone": "This skill is already removed.",
+          "removedToast": "Removed {{title}}.",
+          "removeFailed": "Could not remove skill."
         },
         "AgentsPane": {
           "d83834f5e6": "Detecting installed agents…",

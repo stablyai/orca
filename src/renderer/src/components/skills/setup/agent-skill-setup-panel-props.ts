@@ -28,6 +28,8 @@ export type AgentSkillSetupPanelProps = {
   onBeforeInstall?: () => void | Promise<void>
   showInstallWhenInstalled?: boolean
   showRecheckWhenInstalled?: boolean
+  showRemoveWhenInstalled?: boolean
+  removeDescription?: string
   installLabel?: string
   installedInstallLabel?: string
   // Modal footers can promote Install to the primary action.

@@ -5,13 +5,15 @@ import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActivePr
 import { buildAgentFeatureSkillInstallCommand } from '@/lib/skills/installation/agent-feature-install-commands'
 import { buildSkillCommandForRuntime } from '../../../lib/skills/runtime/skill-runtime-command'
 import { WslAgentSkillSetupPanel } from './WslAgentSkillSetupPanel'
-import { useCallback } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Download, Loader2, RefreshCw } from 'lucide-react'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { IntegrationStatusPill } from '../../integrations/presentation/integration-status-pill'
 import {
   SkillPlanStatusPill,
   SkillUnsupportedStatusPill
 } from '../freshness/SkillFreshnessStatusPill'
+import { AgentSkillRemoveButton, AgentSkillRemoveStatus } from './AgentSkillRemoveControls'
 import { BundledSkillInstallStatus } from './BundledSkillInstallStatus'
 import { BundledSkillReplaceHint } from './BundledSkillReplaceHint'
 import type { AgentSkillSetupPanelProps } from './agent-skill-setup-panel-props'
@@ -20,6 +22,7 @@ import {
   bundledSkillInstallNeedsAttention,
   useBundledSkillInstall
 } from '@/hooks/skills/installation/use-bundled-skill-install'
+import { useBundledSkillRemove } from '@/hooks/skills/installation/use-bundled-skill-remove'
 import {
   recheckSurfacesAfterAgentSkillInstall,
   syncSurfacesAfterAgentSkillRecheck
@@ -27,6 +30,21 @@ import {
 import { useBundledSkillInstallAction } from '@/hooks/skills/installation/use-bundled-skill-install-action'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+
+async function runPreparedInstall(
+  onBeforeInstall: (() => void | Promise<void>) | undefined,
+  runInstall: () => Promise<unknown>,
+  onSettled: () => void
+): Promise<void> {
+  try {
+    await onBeforeInstall?.()
+    await runInstall()
+  } catch {
+    // Ignore cancelled pre-install hooks.
+  } finally {
+    onSettled()
+  }
+}
 
 function BundledAgentSkillSetupPanel({
   title,
@@ -46,6 +64,8 @@ function BundledAgentSkillSetupPanel({
   onBeforeInstall,
   showInstallWhenInstalled = true,
   showRecheckWhenInstalled = true,
+  showRemoveWhenInstalled = true,
+  removeDescription,
   installLabel,
   installedInstallLabel,
   installVariant = 'outline',
@@ -64,13 +84,17 @@ function BundledAgentSkillSetupPanel({
     () => recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName),
     [freshnessSkillName, onRecheck]
   )
-  const skillInstall = useBundledSkillInstall({
-    onFinished: recheckAfterInstall,
-    target
-  })
-  const { state, ready, install } = skillInstall
-  const installing = state.kind === 'installing'
+  const skillInstall = useBundledSkillInstall({ onFinished: recheckAfterInstall, target })
+  const { state, ready, install, retry: retryLastInstall, reset: resetInstallState } = skillInstall
+  const mountedRef = useMountedRef()
+  const [preparingInstall, setPreparingInstall] = useState(false)
+  const preparingInstallRef = useRef(false)
+  const installing = preparingInstall || state.kind === 'installing'
   const activeSkillNames = installed ? (installedSkillNames ?? skillNames) : skillNames
+  const removableSkillNames = useMemo(
+    () => (installedSkillNames ? [...skillNames, ...installedSkillNames] : skillNames),
+    [installedSkillNames, skillNames]
+  )
   const action = useBundledSkillInstallAction(activeSkillNames, {
     enabled: true,
     refreshKey: state.kind,
@@ -78,6 +102,21 @@ function BundledAgentSkillSetupPanel({
   })
   const effectivelyInstalled = installed || action.kind === 'none'
   const unsupported = action.kind === 'unsupported' ? action.reason : undefined
+  const handleRemoved = useCallback(() => {
+    resetInstallState()
+    recheckAfterInstall()
+  }, [recheckAfterInstall, resetInstallState])
+  const skillRemove = useBundledSkillRemove({
+    title,
+    skillNames: removableSkillNames,
+    enabled: showRemoveWhenInstalled && effectivelyInstalled && !unsupported,
+    target,
+    removeDescription,
+    onRemoved: handleRemoved
+  })
+  const removing = skillRemove.removing
+  const showRemove =
+    showRemoveWhenInstalled && effectivelyInstalled && skillRemove.supported && !unsupported
   const failed =
     !unsupported && (bundledSkillInstallNeedsAttention(state) || action.kind === 'attention')
   const installedButton: 'update' | 'replace' | null =
@@ -101,19 +140,25 @@ function BundledAgentSkillSetupPanel({
     />
   )
 
-  const startInstall = (): void => {
-    if (installing) {
+  const installBlocked = installDisabled || installing || removing || !ready
+  const runGuardedInstall = (run: () => Promise<unknown>): void => {
+    if (installBlocked || preparingInstallRef.current) {
       return
     }
-    void (async () => {
-      try {
-        await onBeforeInstall?.()
-      } catch {
-        return
+    preparingInstallRef.current = true
+    setPreparingInstall(true)
+    skillRemove.dismissResult()
+    void runPreparedInstall(onBeforeInstall, run, () => {
+      preparingInstallRef.current = false
+      if (mountedRef.current) {
+        setPreparingInstall(false)
       }
-      await install(activeSkillNames, action.kind === 'replace' ? action.paths : undefined)
-    })()
+    })
   }
+  const startInstall = (): void =>
+    runGuardedInstall(() =>
+      install(activeSkillNames, action.kind === 'replace' ? action.paths : undefined)
+    )
 
   const actionRow = (
     <div
@@ -133,7 +178,7 @@ function BundledAgentSkillSetupPanel({
             variant={installVariant}
             size="sm"
             onClick={startInstall}
-            disabled={installDisabled || installing || !ready || action.kind === 'loading'}
+            disabled={installBlocked || action.kind === 'loading'}
           >
             {installing ? (
               <Loader2 className="size-3.5 animate-spin" />
@@ -166,11 +211,22 @@ function BundledAgentSkillSetupPanel({
               syncSurfacesAfterAgentSkillRecheck(freshnessSkillName)
             })
           }}
-          disabled={loading}
+          disabled={loading || removing}
         >
           <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
           {t('auto.components.settings.AgentSkillSetupPanel.c689392435', 'Re-check')}
         </Button>
+      ) : null}
+      {showRemove ? (
+        <AgentSkillRemoveButton
+          removing={removing}
+          disabled={installDisabled || installing || loading}
+          onClick={() => {
+            if (!preparingInstallRef.current && !installing) {
+              void skillRemove.remove()
+            }
+          }}
+        />
       ) : null}
       {ready ? null : (
         <p className="basis-full text-[12px] leading-snug text-muted-foreground">
@@ -186,6 +242,26 @@ function BundledAgentSkillSetupPanel({
   // A footer render prop can return nothing; skip the ruled block so it leaves no empty band.
   const footerContent =
     typeof footer === 'function' ? footer('plan' in action ? action.plan : undefined) : footer
+  const statusBlocks = (
+    <>
+      <BundledSkillInstallStatus
+        install={{ state, retry: () => runGuardedInstall(retryLastInstall) }}
+        retryDisabled={installBlocked}
+        unsupported={unsupported}
+        attention={
+          action.kind === 'attention'
+            ? { retry: startInstall, message: action.attentionMessage }
+            : undefined
+        }
+        className="mt-2"
+      />
+      <AgentSkillRemoveStatus
+        result={skillRemove.result}
+        onDismiss={skillRemove.dismissResult}
+        className="mt-2"
+      />
+    </>
+  )
 
   if (variant === 'row') {
     return (
@@ -202,16 +278,7 @@ function BundledAgentSkillSetupPanel({
         skillPlanHasDetails(plan ?? null, freshnessSkillName ?? activeSkillNames[0]) ? (
           <div className="mt-1">{freshnessPill}</div>
         ) : null}
-        <BundledSkillInstallStatus
-          install={skillInstall}
-          unsupported={unsupported}
-          attention={
-            action.kind === 'attention'
-              ? { retry: startInstall, message: action.attentionMessage }
-              : undefined
-          }
-          className="mt-2"
-        />
+        {statusBlocks}
         {actionHint}
         {footerContent}
       </SkillSetupRow>
@@ -284,16 +351,7 @@ function BundledAgentSkillSetupPanel({
               {t('auto.components.skills.skillPlanOpCopy.installed', 'Installed')}
             </p>
           ) : null}
-          <BundledSkillInstallStatus
-            install={skillInstall}
-            unsupported={unsupported}
-            attention={
-              action.kind === 'attention'
-                ? { retry: startInstall, message: action.attentionMessage }
-                : undefined
-            }
-            className="mt-2"
-          />
+          {statusBlocks}
           {actionHint ? <div className="mt-2">{actionHint}</div> : null}
         </div>
         {footerContent ? (
@@ -313,6 +371,11 @@ export function AgentSkillSetupPanel(props: AgentSkillSetupPanelProps): React.JS
     return (
       <WslAgentSkillSetupPanel
         {...props}
+        skillNames={
+          props.installedSkillNames
+            ? [...props.skillNames, ...props.installedSkillNames]
+            : props.skillNames
+        }
         leading={
           typeof props.leading === 'function' ? props.leading(props.installed) : props.leading
         }
