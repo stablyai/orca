@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react'
 import { Check, Copy, Settings } from 'lucide-react'
 import { toast } from 'sonner'
+import { useComposedRefs } from 'radix-ui/internal'
 import { LinkActionRow } from './LinkActionRow'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -32,13 +33,16 @@ type LinkActionPopoverProps<TRequest extends LinkActionRequest> = {
   onClose: (dismissed?: TRequest) => void
   onPointerDownOutside?: (event: Event) => void
   onOpenSettings?: (() => void) | null
+  /** The open chooser's element, so its owner can tell whether the chooser holds focus. */
+  contentRef?: React.Ref<HTMLDivElement>
 }
 
 export function LinkActionPopover<TRequest extends LinkActionRequest>({
   request,
   onClose,
   onPointerDownOutside,
-  onOpenSettings
+  onOpenSettings,
+  contentRef: ownerContentRef
 }: LinkActionPopoverProps<TRequest>): React.JSX.Element {
   const t = useTranslate()
   const discoveryTitleId = useId()
@@ -61,6 +65,8 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
   const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(copyableDestination)
   const copyInFlightRef = useRef(false)
   const contentRef = useRef<HTMLDivElement>(null)
+  const attachContent = useComposedRefs(contentRef, ownerContentRef)
+  const attachDiscoveryContent = useComposedRefs(attachDiscovery, ownerContentRef)
   // Keyed by request so every chooser starts unticked without resetting in an effect.
   const [rememberFor, setRememberFor] = useState<TRequest | null>(null)
   const remember = request?.rememberEligible === true && rememberFor === request
@@ -218,7 +224,7 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
       <Popover open key={discoveryKeyOf(request)}>
         <PopoverAnchor virtualRef={virtualRef} />
         <PopoverContent
-          ref={attachDiscovery}
+          ref={attachDiscoveryContent}
           align="start"
           side="top"
           sideOffset={6}
@@ -292,7 +298,7 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
       <PopoverAnchor virtualRef={virtualRef} />
       {request ? (
         <PopoverContent
-          ref={contentRef}
+          ref={attachContent}
           align="start"
           side="top"
           sideOffset={6}

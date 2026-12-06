@@ -24,13 +24,21 @@ export function useWorkspaceReferenceLinkActions(
     handleLinkActionsOpenChange,
     holdOpenUntilRefocus,
     focusInvoker,
+    focusListAfterChooserTeardown,
     getInvoker
   }: WorktreeCardDetailsHoverControl
 ) {
   const [linkActionRequest, setLinkActionRequest] = useState<LinkActionRequest | null>(null)
   const displayed = useRef<LinkActionRequest | null>(null)
+  const chooserRef = useRef<HTMLDivElement>(null)
   const discovery = linkActionRequest?.discovery
   useLayoutEffect(() => discovery?.dispose, [discovery])
+  // Why: the owning row can unmount (deleted, re-keyed, filtered out) with its chooser still
+  // focused. Layout cleanup runs before React removes the chooser, so focus is still inside it.
+  useLayoutEffect(
+    () => () => focusListAfterChooserTeardown(chooserRef.current),
+    [focusListAfterChooserTeardown]
+  )
   const closeLinkActions = (dismissed?: LinkActionRequest): void => {
     if (
       dismissed &&
@@ -137,6 +145,7 @@ export function useWorkspaceReferenceLinkActions(
   }
   const linkActionPopoverProps = {
     request: linkActionRequest,
+    contentRef: chooserRef,
     onClose: closeLinkActions,
     // Why: a click on the card itself only dismisses the chooser; anywhere else dismisses both.
     onPointerDownOutside: closeHoverUnlessInside,

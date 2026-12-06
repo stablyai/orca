@@ -78,6 +78,21 @@ export function useWorktreeCardDetailsHoverControl() {
         : null
     target?.focus({ preventScroll: true })
   }, [])
+  // Why: a chooser whose row unmounts never closes, so nothing else hands focus back. Return to
+  // that row's own list only while the chooser still holds focus in a focused window.
+  const focusListAfterChooserTeardown = useCallback((chooser: Element | null) => {
+    const listbox = listboxRef.current
+    const doc = chooser?.ownerDocument
+    if (
+      chooser &&
+      doc?.hasFocus() &&
+      chooser.contains(doc.activeElement) &&
+      listbox?.isConnected &&
+      isTabbable(listbox)
+    ) {
+      listbox.focus({ preventScroll: true })
+    }
+  }, [])
   const [open, setOpen] = useState(false)
   const [contextMenuOpen, setContextMenuOpenState] = useState(false)
   const contextMenuOpenRef = useRef(false)
@@ -180,6 +195,7 @@ export function useWorktreeCardDetailsHoverControl() {
     registerInvoker,
     getInvoker: () => invokerRef.current,
     focusInvoker,
+    focusListAfterChooserTeardown,
     hoverOpen: open || Boolean(openMenu),
     contextMenuOpen,
     setContextMenuOpen,
