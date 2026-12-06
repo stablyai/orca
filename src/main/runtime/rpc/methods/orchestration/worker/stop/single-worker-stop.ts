@@ -148,6 +148,17 @@ export async function stopSingleWorker(
       warning: contextOnlyStopWarning(begun)
     }
   }
+  if (db.getWorkerTerminalResourceByOwner(dispatchId)?.ownership_state === 'external') {
+    const worker = db.settleWorkerStop(dispatchId, false)
+    runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+    return {
+      dispatchId,
+      state: worker.state,
+      alreadySettled: false,
+      processAction: 'none',
+      warning: 'The assignment was cancelled, but its external terminal was not closed.'
+    }
+  }
   const handle = begun.worker.agent_terminal_handle
   if (!handle) {
     return unknownReceipt(
@@ -166,13 +177,13 @@ export async function stopSingleWorker(
     })
   }
   const observation = await inspectWorkerTerminal(runtime, db, dispatchId)
-  const liveHandle = observation.terminalHandle ?? handle
-  // The host exit can settle this stop while terminal inspection is awaiting inventory.
-  if (db.getWorkerDispatch(dispatchId)?.state === 'stopped') {
+  // The stop can settle while terminal inspection is awaiting inventory.
+  const state = db.getWorkerDispatch(dispatchId)?.state
+  if (state && ['stopped', 'abandoned', 'succeeded', 'failed'].includes(state)) {
     runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
     return {
       dispatchId,
-      state: 'stopped',
+      state,
       alreadySettled: false,
       processAction: 'none'
     }
@@ -193,9 +204,9 @@ export async function stopSingleWorker(
       'none'
     )
   }
-  const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
-  if (!resource || resource.ownership_state !== 'owned') {
-    const ownership = resource?.ownership_state ?? 'unproven'
+  const currentResource = db.getWorkerTerminalResourceByOwner(dispatchId)
+  if (!currentResource || currentResource.ownership_state !== 'owned') {
+    const ownership = currentResource?.ownership_state ?? 'unproven'
     return unknownReceipt(
       dispatchId,
       db.markWorkerStopUnknown(
@@ -209,7 +220,7 @@ export async function stopSingleWorker(
     runtime,
     db,
     dispatchId,
-    terminalHandle: liveHandle,
+    terminalHandle: observation.terminalHandle ?? handle,
     attachedAt: begun.worker.created_at
   })
   const structured = resolveStructuredWorkerForDispatch(db, dispatchId)
@@ -217,7 +228,7 @@ export async function stopSingleWorker(
     return stopStructuredDispatch(runtime, db, dispatchId, structured)
   }
   const closed = await runtime
-    .closeTerminal(liveHandle)
+    .closeTerminal(observation.terminalHandle ?? handle)
     .then((close) => ({ close }) as const)
     .catch(
       (error: unknown) =>
