@@ -23354,7 +23354,11 @@
         "markedName": "{{mark}} {{name}}",
         "accessibleName": "Форк: {{name}}",
         "sourceTooltip": "Ответвление от {{name}}",
-        "unknownSourceTooltip": "Ответвление от другого чата"
+        "unknownSourceTooltip": "Ответвление от другого чата",
+        "window": {
+          "chatNameLabel": "Название чата",
+          "chatNameDefault": "{{name}} (Форк)"
+        }
       },
       "importPlan": {
         "comes": "Будет перенесено",

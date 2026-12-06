@@ -936,7 +936,11 @@
       "failed": "{{agent}} no pudo crear una rama de este chat. {{detail}}",
       "mark": "Rama ·",
       "markedName": "{{mark}} {{name}}",
-      "accessibleName": "Rama: {{name}}"
+      "accessibleName": "Rama: {{name}}",
+      "sheet": {
+        "name": "Nombre del chat",
+        "nameDefault": "{{name}} (Rama)"
+      }
     },
     "selectionQuote": {
       "action": "Citar",

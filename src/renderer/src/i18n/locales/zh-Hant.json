@@ -22314,7 +22314,11 @@
         "markedName": "{{mark}} {{name}}",
         "accessibleName": "分支：{{name}}",
         "sourceTooltip": "{{name}} 的分支",
-        "unknownSourceTooltip": "另一個聊天的分支"
+        "unknownSourceTooltip": "另一個聊天的分支",
+        "window": {
+          "chatNameLabel": "聊天名稱",
+          "chatNameDefault": "{{name}}（分支）"
+        }
       },
       "importPlan": {
         "comes": "將匯入",

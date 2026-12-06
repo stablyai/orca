@@ -21631,7 +21631,11 @@
         "markedName": "{{mark}} {{name}}",
         "accessibleName": "分岐: {{name}}",
         "sourceTooltip": "{{name}} から分岐",
-        "unknownSourceTooltip": "別のチャットから分岐"
+        "unknownSourceTooltip": "別のチャットから分岐",
+        "window": {
+          "chatNameLabel": "チャット名",
+          "chatNameDefault": "{{name}}（分岐）"
+        }
       },
       "importPlan": {
         "comes": "インポートする項目",

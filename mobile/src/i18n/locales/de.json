@@ -953,7 +953,11 @@
       "failed": "{{agent}} konnte diesen Chat nicht abzweigen. {{detail}}",
       "mark": "Zweig ·",
       "markedName": "{{mark}} {{name}}",
-      "accessibleName": "Zweig: {{name}}"
+      "accessibleName": "Zweig: {{name}}",
+      "sheet": {
+        "name": "Chatname",
+        "nameDefault": "{{name}} (Zweig)"
+      }
     },
     "selectionQuote": {
       "action": "Zitieren",

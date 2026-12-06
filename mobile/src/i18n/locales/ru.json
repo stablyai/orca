@@ -977,7 +977,11 @@
       "failed": "{{agent}} не удалось создать ответвление этого чата. {{detail}}",
       "mark": "Форк ·",
       "markedName": "{{mark}} {{name}}",
-      "accessibleName": "Форк: {{name}}"
+      "accessibleName": "Форк: {{name}}",
+      "sheet": {
+        "name": "Название чата",
+        "nameDefault": "{{name}} (Форк)"
+      }
     },
     "selectionQuote": {
       "action": "Цитировать",

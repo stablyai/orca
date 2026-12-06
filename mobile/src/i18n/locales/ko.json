@@ -1288,7 +1288,11 @@
       "failed": "{{agent}}이(가) 이 채팅을 분기하지 못했습니다. {{detail}}",
       "mark": "분기 ·",
       "markedName": "{{mark}} {{name}}",
-      "accessibleName": "분기: {{name}}"
+      "accessibleName": "분기: {{name}}",
+      "sheet": {
+        "name": "채팅 이름",
+        "nameDefault": "{{name}} (분기)"
+      }
     },
     "selectionQuote": {
       "action": "인용",
