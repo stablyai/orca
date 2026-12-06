@@ -21,6 +21,7 @@ import type {
   NativeChatMentionChat,
   NativeChatMentionChatsView
 } from '../native-chat/native-chat-mention-chats'
+import type { NativeChatNamedChat } from '../native-chat/composer/pickers/native-chat-mention-chat-search'
 import { BotAvatar } from './BotAvatar'
 import { BotChatStatusSlot } from './BotChatOriginIcon'
 import { BotChatLine } from './BotChatTreeGroup'
@@ -59,6 +60,13 @@ export function useBotChatPicker(
   const t = useTranslate()
   const hostLabel = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)
   const [viewing, setViewing] = useState<string | null>(null)
+  // How many composers look for a chat by its name; while any does, every bot that offers chats is read.
+  const [searchers, setSearchers] = useState(0)
+  const searching = searchers > 0
+  const search = useCallback(
+    (on: boolean) => setSearchers((count) => Math.max(0, count + (on ? 1 : -1))),
+    []
+  )
   // Bots the draft's chat pills name: read and kept current for Send's check.
   const [pilled, setPilled] = useState<readonly string[]>([])
   const watch = useCallback((botIds: readonly string[]) => {
@@ -69,8 +77,12 @@ export function useBotChatPicker(
   const botOf = useCallback((botId: string) => bots.find((bot) => bot.id === botId), [bots])
   const viewed = (viewing && botOf(viewing)) || null
   const watched = useMemo(
-    () => bots.filter((bot) => bot.id === viewing || pilled.includes(bot.id)),
-    [bots, viewing, pilled]
+    () =>
+      bots.filter(
+        (bot) =>
+          bot.id === viewing || pilled.includes(bot.id) || (searching && capable && !bot.paused)
+      ),
+    [bots, viewing, pilled, searching, capable]
   )
   useBotMentionChatsWatch(watched, caller)
   const tree = useBotOwnChatTree(viewed)
@@ -134,6 +146,23 @@ export function useBotChatPicker(
     }
   }, [viewed, reads, tree.chats, self, hostLabel, t, intlLocale])
 
+  const named = useMemo(
+    (): NativeChatNamedChat<NativeChatMentionChat>[] =>
+      searching && capable
+        ? bots.flatMap((bot) => {
+            const read = reads(bot)
+            if (bot.paused || read?.status !== 'ready') {
+              return []
+            }
+            // Another bot's Home Chat is its bot row (`plain`), so only chats picked by id are named.
+            return mailableChats(read.rows, [], bot, false, t, intlLocale)
+              .filter((chat) => !chat.plain)
+              .map((chat) => ({ botId: bot.id, botName: bot.name, chat }))
+          })
+        : [],
+    [searching, capable, bots, reads, t, intlLocale]
+  )
+
   const pick = useCallback(
     (botId: string, chatId: string): NativeChatBotChatPick => {
       const bot = botOf(botId)
@@ -195,6 +224,8 @@ export function useBotChatPicker(
         }
       },
       view: setViewing,
+      search,
+      named,
       shown,
       retry: () => {
         if (viewed) {
@@ -205,7 +236,21 @@ export function useBotChatPicker(
       pick,
       title
     }
-  }, [capable, hostId, botOf, selfId, watch, reads, caller, shown, viewed, pick, title])
+  }, [
+    capable,
+    hostId,
+    botOf,
+    selfId,
+    watch,
+    reads,
+    caller,
+    shown,
+    named,
+    search,
+    viewed,
+    pick,
+    title
+  ])
 }
 
 function tokenOf(bot: Bot | undefined, chat: NativeChatMentionChat | null, self: boolean): string {

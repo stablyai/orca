@@ -22629,7 +22629,10 @@
         "codeLanguageSearch": "Language",
         "codeLanguageNone": "No language found",
         "codeLanguagePlain": "Plain text",
-        "codeLanguagePick": "Code block language"
+        "codeLanguagePick": "Code block language",
+        "chatCount_one": "{{count}} chat",
+        "chatCount_other": "{{count}} chats",
+        "chats": "Chats"
       },
       "tool": {
         "exitCode": "exit {{value0}}",
