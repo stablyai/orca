@@ -36,11 +36,14 @@ export async function sendRequest<TResult>(
   // Federation forwards envelopes; the runtime fence must stay local.
   expectedRuntimeSource?: ExpectedRuntimeSource,
   options: {
-    classifySocketError?: (error: Error) => RuntimeClientError | null
+    classifySocketError?: (error: Error, endpoint: string) => RuntimeClientError | null
     requestSelection?: RuntimeRequestSelection
   } = {}
 ): Promise<RuntimeRpcResponse<TResult>> {
-  const { classifySocketError = runtimeAccessDeniedError, requestSelection } = options
+  const {
+    classifySocketError = (error, endpoint) => runtimeAccessDeniedError(error, { endpoint }),
+    requestSelection
+  } = options
   if (!isSafeTimerDelayMs(timeoutMs)) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -117,7 +120,7 @@ export async function sendRequest<TResult>(
         ok: false,
         // Access denial does not establish that the app is dead.
         error:
-          classifySocketError(error) ??
+          classifySocketError(error, transport.endpoint) ??
           new RuntimeClientError(
             'runtime_unavailable',
             'This terminal could not connect to Orca.',
