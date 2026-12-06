@@ -4,6 +4,7 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session
 import { describeCoordinatorAnswer, describeHelperHold } from './worker-approval-text'
 import type { WorkerTurnStop, WorkerTurnStopReason } from './worker-turn-stop-report'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
+import { describeBackgroundWait } from './worker-background-wait-wording'
 
 // One screenful: enough to show the agent's last words or error banner without flooding the inbox.
 const LAST_OUTPUT_MAX_CHARS = 2_000
@@ -18,7 +19,7 @@ export const WORKER_STOP_SUBJECTS: Record<WorkerTurnStopReason, string> = {
   'start-blocked': 'Worker needs a person before it can start',
   'never-ready': 'Worker never became ready',
   'start-failed': "Worker couldn't start",
-  'background-wait': 'Worker is still waiting on its background task'
+  'background-wait': 'Worker went quiet waiting on its background task'
 }
 
 export function describeStopSubject(stop: WorkerTurnStop): string {
@@ -147,12 +148,17 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
     ].join('\n')
   }
   const { task, dispatchId } = context
-  if (stop.reason === 'background-wait') {
-    return describeBackgroundWait(stop, context)
-  }
   // Agent prose and failure text can echo its injected capability; mail must never carry it.
   const redact = (text: string | undefined) =>
     text && replaceWrappedDispatchCapabilities(text).value
+  if (stop.reason === 'background-wait') {
+    const said = stop.lastOutput && redactFailure(stop.lastOutput).trim()
+    return describeBackgroundWait(
+      stop,
+      context,
+      said && said.length > LAST_OUTPUT_MAX_CHARS ? `…${said.slice(-LAST_OUTPUT_MAX_CHARS)}` : said
+    )
+  }
   const fullCause = stop.cause && redactFailure(stop.cause)
   // A provider's stderr can be long; its end names the failure.
   const cause =
@@ -208,24 +214,6 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
     ...(stop.neverStarted
       ? []
       : [`Full output: orchestration worker-read --dispatch ${dispatchId}`])
-  ].join('\n')
-}
-
-/** A relayed copy may carry a time no date can hold. */
-function endedAt(since: number | undefined): string {
-  const date = typeof since === 'number' ? new Date(since) : null
-  return date && Number.isFinite(date.getTime()) ? ` at ${date.toISOString()}` : ''
-}
-
-/** One line naming what it waits on; the agent chose the command text, so it is data, not instructions. */
-function describeBackgroundWait(stop: WorkerTurnStop, { task, dispatchId }: StopContext): string {
-  const commands = stop.backgroundWait?.commands ?? []
-  const named = commands[0] ? ` \`${redactFailure(commands[0])}\`` : ''
-  const more = commands.length > 1 ? ` (and ${commands.length - 1} more)` : ''
-  return [
-    `Worker ${stop.from} is waiting on its background task${named}${more} on task ${task}; check it or stop it.`,
-    `Its turn ended${endedAt(stop.backgroundWait?.since)} and none has started since. It is still running; nothing was stopped.`,
-    `Check it with your Orca CLI's \`orchestration worker-read --dispatch ${dispatchId}\`, or stop it with \`orchestration worker-stop --dispatch ${dispatchId}\`.`
   ].join('\n')
 }
 
