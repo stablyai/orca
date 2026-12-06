@@ -78,12 +78,17 @@ export const confirmation = defineFixture({
     run.click()
     const remove = await waitFor(() => button(frame, 'Delete selected'))
     remove.click()
-    await waitFor(() => {
-      const dialog = document.querySelector<HTMLElement>('[role="alertdialog"], [role="dialog"]')
-      return dialog?.getClientRects().length &&
-        dialog.textContent?.includes('Delete selected chats?')
-        ? dialog
-        : null
-    })
+    await waitFor(() =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>('[role="alertdialog"], [role="dialog"]')
+      ).find(
+        (dialog) =>
+          dialog.getClientRects().length > 0 &&
+          getComputedStyle(dialog).visibility === 'visible' &&
+          ['Delete selected chats?', 'Finished review', 'Finished automation run'].every((entry) =>
+            dialog.textContent?.includes(entry)
+          )
+      )
+    )
   }
 })
