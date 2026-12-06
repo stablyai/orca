@@ -1,5 +1,6 @@
 // Publishing an edited agent config (or deleting one) without blocking the thread: only while the
-// file still holds the bytes the edit was made from, after copying those bytes to a rolling `.bak`.
+// file still holds the bytes the edit was made from, after keeping those bytes, unless blank, in a
+// rolling `.bak`.
 // The agent or an editor can save at any moment, so the file is taken aside before its last check and
 // the edit goes in only where no newer save took the name: a save that lands meanwhile is kept.
 // (atomic-file-publication's guarded write is synchronous and repairs folder ACLs, which suits
@@ -21,6 +22,7 @@ import { dirname, resolve } from 'node:path'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { isBlankFileContent } from '../../../shared/file-content/blank-file-content'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { isHardLinkUnsupported } from '../../filesystem/hard-link-unsupported-error'
 import { isReplaceableReadOnlyBackup } from '../../filesystem/rolling-file-backup'
@@ -137,6 +139,23 @@ export async function readAgentConfigText(
   })
 }
 
+/** The rolling `.bak` beside `path`'s published target; null when absent, symlinked or blank. */
+export async function readAgentConfigBackupText(path: string): Promise<string | null> {
+  const backup = `${await publishedPath(path)}.bak`
+  if ((await lstatIfPresent(backup))?.isSymbolicLink()) {
+    return null
+  }
+  try {
+    const text = await readFile(backup, 'utf8')
+    return isBlankFileContent(text) ? null : text
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
 /**
  * Runs `publish` with the config at `target` held aside, once its bytes are still `computedFrom`;
  * false when they aren't (put back) or when a newer file took the name meanwhile (it stays).
@@ -191,7 +210,7 @@ async function writeAgentConfigIfUnchangedUnlocked(
   const backupTemp = `${target}.bak.${randomUUID()}.tmp`
   try {
     // Agent configs can hold tokens: the new file keeps the old one's permissions.
-    await writeFile(temp, contents, { mode, flag: 'wx' })
+    await writeFile(temp, contents, { mode, flag: 'wx', flush: true })
     if (process.platform !== 'win32') {
       await chmod(temp, mode)
     }
@@ -213,7 +232,10 @@ async function writeAgentConfigIfUnchangedUnlocked(
     if (current !== computedFrom) {
       return false
     }
-    await replaceBackup(backupTemp, `${target}.bak`)
+    // A blank file (empty, whitespace or a crash's NULs, #18766) never replaces the last good backup.
+    if (!isBlankFileContent(computedFrom)) {
+      await replaceBackup(backupTemp, `${target}.bak`)
+    }
     return await withConfigHeldUnlocked(target, computedFrom, () =>
       linkWithoutReplacing(temp, target)
     )

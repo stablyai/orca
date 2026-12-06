@@ -20,4 +20,10 @@ describe('findMentionQuery', () => {
       filterGitHubMentionOptions(people, query?.query ?? '').map((person) => person.login)
     ).toEqual([login])
   })
+
+  it('reads an Enterprise Managed User login with an underscore', () => {
+    const value = 'cc @octocat_ac'
+
+    expect(findMentionQuery(value, value.length)).toEqual({ atIndex: 3, query: 'octocat_ac' })
+  })
 })

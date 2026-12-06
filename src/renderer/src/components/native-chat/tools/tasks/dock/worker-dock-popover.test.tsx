@@ -210,6 +210,44 @@ it('a click toggles the panel, and one it opened stays when the pointer leaves',
   expect(pill()).toHaveAttribute('aria-expanded', 'false')
 })
 
+it('a click on a hover-opened panel pins it, and a second click closes it', () => {
+  render(<Dock onOpen={() => {}} />)
+  hoverOpen()
+  fireEvent.click(pill(), { detail: 1 })
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  leave(pill())
+  wait(1000)
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.click(pill(), { detail: 1 })
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+})
+
+it('Escape closes a pinned panel only while focus is in its own pane', async () => {
+  render(
+    <>
+      <input aria-label="Settings field" />
+      <div data-native-chat-root="">
+        <textarea aria-label="Other message" />
+      </div>
+      <Dock onOpen={() => {}} />
+    </>
+  )
+  hoverOpen()
+  fireEvent.click(pill(), { detail: 1 })
+  leave(pill())
+  await act(async () => screen.getByLabelText('Other message').focus())
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  await act(async () => screen.getByLabelText('Settings field').focus())
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  const own = document.createElement('textarea')
+  pill().closest('[data-native-chat-root]')!.append(own)
+  await act(async () => own.focus())
+  fireEvent.keyDown(own, { key: 'Escape' })
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+})
+
 it('a hover-opened panel closes when the pointer leaves, even with a row focused from the keyboard', () => {
   render(<Dock onOpen={() => {}} />)
   hoverOpen()

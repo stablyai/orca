@@ -1,5 +1,5 @@
 import type { NativeChatMessage } from '../../native-chat-types'
-import { isQuietBotResult, quietBotResultText } from '../../../bot-quiet-result'
+import { isQuietBotResult } from '../../../bot-quiet-result'
 import { nativeChatBotMessageCardOf } from '../../bot-cards/native-chat-bot-card-kind'
 
 // The orca and gh invocations that post where someone else reads them.
@@ -19,7 +19,7 @@ function rowSays(message: NativeChatMessage): boolean {
     message.blocks.some(
       (block) =>
         block.type === 'image-ref' ||
-        (block.type === 'text' && quietBotResultText(block.text).trim())
+        (block.type === 'text' && block.text.trim() && !isQuietBotResult(block.text))
     )
   )
 }

@@ -26,6 +26,74 @@ export function rendersBrowserPagesIn(
   return (snapshot?.browserPageInventory?.length ?? 0) > 0
 }
 
+const EMPTY_TAB_BAR_ENTRIES: readonly BrowserTabBarEntry[] = []
+// Snapshots are immutable; cache per snapshot so repeated listings never rescan terminal-only snapshots.
+const tabBarEntriesBySnapshot = new WeakMap<
+  RuntimeMobileSessionTabsSnapshot,
+  { result: readonly BrowserTabBarEntry[]; remaining: readonly BrowserTabBarEntry[] }
+>()
+
+function extractSnapshotBrowserTabBarEntries(snapshot: RuntimeMobileSessionTabsSnapshot): {
+  result: readonly BrowserTabBarEntry[]
+  remaining: readonly BrowserTabBarEntry[]
+} {
+  const cached = tabBarEntriesBySnapshot.get(snapshot)
+  if (cached) {
+    return cached
+  }
+  const inventory = snapshot.browserPageInventory
+  if (inventory && inventory.length === 0) {
+    const empty = { result: EMPTY_TAB_BAR_ENTRIES, remaining: EMPTY_TAB_BAR_ENTRIES }
+    tabBarEntriesBySnapshot.set(snapshot, empty)
+    return empty
+  }
+  const savedById = inventory && new Map(inventory.map((page) => [page.browserPageId, page]))
+  const listed = new Set<string>()
+  const result: BrowserTabBarEntry[] = []
+  const remaining: BrowserTabBarEntry[] = []
+  for (const tab of snapshot.tabs) {
+    if (tab.type !== 'browser' || !tab.browserPageId || tab.placement) {
+      continue
+    }
+    const saved = savedById?.get(tab.browserPageId)
+    if (inventory && !saved) {
+      continue
+    }
+    listed.add(tab.browserPageId)
+    result.push({
+      browserPageId: tab.browserPageId,
+      unifiedTabId: tab.id,
+      browserWorkspaceId: tab.browserWorkspaceId,
+      active: tab.id === snapshot.activeTabId,
+      worktreeId: snapshot.worktree,
+      title: saved?.title ?? tab.title,
+      url: saved?.url ?? tab.url,
+      loadError: saved ? saved.loadError : (tab.loadError ?? null),
+      certificateFailure: saved ? saved.certificateFailure : (tab.certificateFailure ?? null),
+      profileId: saved?.profileId ?? null
+    })
+  }
+  for (const page of inventory ?? []) {
+    if (!listed.has(page.browserPageId)) {
+      remaining.push({
+        browserPageId: page.browserPageId,
+        worktreeId: snapshot.worktree,
+        title: page.title,
+        url: page.url,
+        loadError: page.loadError,
+        certificateFailure: page.certificateFailure,
+        profileId: page.profileId
+      })
+    }
+  }
+  const extracted = {
+    result: result.length > 0 ? result : EMPTY_TAB_BAR_ENTRIES,
+    remaining: remaining.length > 0 ? remaining : EMPTY_TAB_BAR_ENTRIES
+  }
+  tabBarEntriesBySnapshot.set(snapshot, extracted)
+  return extracted
+}
+
 /**
  * The browser tabs of one worktree, or of every worktree, in tab-bar order. Read from the session
  * snapshot the renderer publishes on every tab change, which keeps restored tabs that never loaded.
@@ -45,44 +113,9 @@ export function readBrowserTabBar(
     if (!ownsWorkspace(snapshot.worktree) && !rendersBrowserPagesIn(snapshot)) {
       continue
     }
-    const inventory = snapshot.browserPageInventory
-    const savedById = inventory && new Map(inventory.map((page) => [page.browserPageId, page]))
-    const listed = new Set<string>()
-    for (const tab of snapshot.tabs) {
-      if (tab.type !== 'browser' || !tab.browserPageId || tab.placement) {
-        continue
-      }
-      const saved = savedById?.get(tab.browserPageId)
-      if (inventory && !saved) {
-        continue
-      }
-      listed.add(tab.browserPageId)
-      result.push({
-        browserPageId: tab.browserPageId,
-        unifiedTabId: tab.id,
-        browserWorkspaceId: tab.browserWorkspaceId,
-        active: tab.id === snapshot.activeTabId,
-        worktreeId: snapshot.worktree,
-        title: saved?.title ?? tab.title,
-        url: saved?.url ?? tab.url,
-        loadError: saved ? saved.loadError : (tab.loadError ?? null),
-        certificateFailure: saved ? saved.certificateFailure : (tab.certificateFailure ?? null),
-        profileId: saved?.profileId ?? null
-      })
-    }
-    for (const page of inventory ?? []) {
-      if (!listed.has(page.browserPageId)) {
-        remaining.push({
-          browserPageId: page.browserPageId,
-          worktreeId: snapshot.worktree,
-          title: page.title,
-          url: page.url,
-          loadError: page.loadError,
-          certificateFailure: page.certificateFailure,
-          profileId: page.profileId
-        })
-      }
-    }
+    const extracted = extractSnapshotBrowserTabBarEntries(snapshot)
+    result.push(...extracted.result)
+    remaining.push(...extracted.remaining)
   }
   return [...result, ...remaining]
 }

@@ -26,7 +26,9 @@ export function createHostDeliveryAfterCommit(input: {
       .serialize(sessionId, async () => {
         wakesQueued.delete(sessionId)
         await input.deliveryOrder.reconcile(sessionId, journal)
-        await input.commitPendingProviderSwitch(sessionId)
+        if (await input.commitPendingProviderSwitch(sessionId)) {
+          return
+        }
         const work = await hostStructuredAgentSessionCurrentWork(
           { store: input.deps.store, sessions: input.sessions },
           sessionId

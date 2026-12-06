@@ -41,6 +41,39 @@ export function getGiteaAuthConfig(): GiteaAuthConfig {
   }
 }
 
+function sameHostname(configuredUrl: string, repoApiBaseUrl: string): boolean {
+  try {
+    return new URL(configuredUrl).hostname === new URL(repoApiBaseUrl).hostname
+  } catch {
+    return false
+  }
+}
+
+/**
+ * ORCA_GITEA_API_BASE_URL keeps its documented process-wide reach for uninferable
+ * remotes; the Settings server URL only reroutes same-host repos whose SSH/scp
+ * remote could not state scheme, port, or subpath, so neither a repo on another
+ * host (STA-21656) nor an explicit HTTP(S) remote of a colocated instance on the
+ * same hostname (STA-21868) is read from or written to through the configured
+ * server.
+ */
+export function giteaApiBaseUrlForRepo(repo: {
+  apiBaseUrl: string
+  explicitHttpRemote?: boolean
+}): string {
+  const env = giteaEnvValue('ORCA_GITEA_API_BASE_URL')
+  if (env) {
+    return isHttpOrHttpsUrl(env) ? normalizeGiteaApiBaseUrl(env) : repo.apiBaseUrl
+  }
+  if (repo.explicitHttpRemote) {
+    return repo.apiBaseUrl
+  }
+  const settings = giteaApiBaseUrlResolver?.()?.trim() || null
+  return settings && isHttpOrHttpsUrl(settings) && sameHostname(settings, repo.apiBaseUrl)
+    ? normalizeGiteaApiBaseUrl(settings)
+    : repo.apiBaseUrl
+}
+
 // Require a configured Gitea server URL (ORCA_GITEA_API_BASE_URL or Settings) matching the request origin so untrusted remotes cannot harvest ORCA_GITEA_TOKEN.
 export function giteaAuthHeadersForBaseUrl(
   baseUrl: string,

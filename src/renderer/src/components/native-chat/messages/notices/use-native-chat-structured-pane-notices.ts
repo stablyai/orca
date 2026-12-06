@@ -45,6 +45,7 @@ export function useNativeChatStructuredPaneNotices({
   readFailure,
   composerError,
   install,
+  sessionActive = false,
   hostSendGate,
   hostNotice,
   kickoffSignIn
@@ -62,6 +63,7 @@ export function useNativeChatStructuredPaneNotices({
   readFailure: StructuredAgentSessionReadFailureNotice | null
   composerError: Parameters<typeof structuredSessionNotices>[0]['composerError']
   install: ReturnType<typeof useNativeChatInstallSlot>
+  sessionActive?: boolean
   hostSendGate: ReturnType<typeof useNativeChatHostSendGate>
   /** The account a new bot's refused kickoff needs signed in, which its setup card offers. */
   kickoffSignIn?: { account?: AgentSessionAccountKind } | null
@@ -96,11 +98,16 @@ export function useNativeChatStructuredPaneNotices({
   const detection = useAntigravityChatAuthDetection(antigravityHost)
   const antigravitySignIn = useAntigravityChatSignIn(antigravityHost)
   const agySignedOut =
+    !sessionActive &&
     isAntigravityGoogleMethod(detection?.method) &&
     detection?.agySignedOut &&
     antigravitySignIn.auth !== 'signedIn'
-  const unavailable =
+  const rawUnavailable =
     controller.unavailable ?? nativeChatAgySignedOutBeforeSend(agySignedOut, controller.submissions)
+  const unavailable =
+    props.agent === 'antigravity' && sessionActive && rawUnavailable?.reason === 'notSignedIn'
+      ? null
+      : rawUnavailable
   // The host names which account is signed out; a managed-account sign-in can't fix the system one.
   // Failures are status and turn rows, so a streamed reply's text revision keeps the last walk.
   const structureRows = rowsBesideStreamedText(controller.journalItems)

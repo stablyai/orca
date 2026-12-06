@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { itemChatTarget } from './items/item-chat-target'
 import { ScrollView, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
@@ -34,8 +35,9 @@ import { MobileBotItemRow } from './items/MobileBotItemRow'
 import { MobileBotItemSheets, type BotItemSheet } from './items/MobileBotItemSheets'
 import { ItemGroup, ReadFailed } from './items/MobileBotItemsTab'
 import { MobileBotNeedsYouGroup } from './items/MobileBotNeedsYouGroup'
-import { useNeedsYouAnswersOwner } from './items/needs-you-held-answers'
-import { openPhoneAsk } from './items/phone-needs-you-asks'
+import { HeldWorkerApprovalStreams } from './items/MobileBotWorkerApprovalAnswers'
+import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './items/needs-you-held-answers'
+import { needsYouItemKey, openPhoneAsk } from './items/phone-needs-you-asks'
 import { useBotItemMoves } from './items/use-bot-item-moves'
 import { usePhoneBotItemWalk } from './items/use-phone-bot-item-walk'
 import { MobileBotGroupItemsFilter } from './MobileBotGroupItemsFilter'
@@ -51,6 +53,7 @@ export function MobileBotGroupItems({
   client,
   groupId,
   hostId,
+  executionHost,
   bots,
   reads,
   memberIds,
@@ -63,6 +66,7 @@ export function MobileBotGroupItems({
   client: RpcClient | null
   groupId: string
   hostId: string
+  executionHost?: ExecutionHostId
   /** The computer's bots, as the room read them. */
   bots: readonly PhoneBot[]
   reads: BotGroupItemReads
@@ -102,8 +106,10 @@ export function MobileBotGroupItems({
 
   const read = useMobileBotGroupItems({
     visible,
+    online,
     client,
-    hostKey: hostBotsKey(hostId),
+    hostKey: hostBotsKey(hostId, executionHost),
+    executionHost,
     groupId,
     bots,
     reads,
@@ -134,11 +140,20 @@ export function MobileBotGroupItems({
       visible ? members.map((bot) => ({ id: bot.id, avatar: mobileBotAvatarSource(bot) })) : [],
     [visible, members]
   )
-  const needsYouShown = groups.needs_you.length + asks.length
+  const unansweredNeedsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
+  const visibleGroups = useMemo(
+    () =>
+      unansweredNeedsYou === groups.needs_you
+        ? groups
+        : { ...groups, needs_you: [...unansweredNeedsYou] },
+    [groups, unansweredNeedsYou]
+  )
+  const needsYouShown = visibleGroups.needs_you.length + asks.length
 
   const open = useMobileBotGroupItemOpeners({
     client,
     hostId,
+    executionHost,
     group,
     onClose,
     onOpenRoom,
@@ -165,7 +180,7 @@ export function MobileBotGroupItems({
     )
   } else if (
     asks.length === 0 &&
-    BOT_ITEM_GROUP_IDS.every((id) => groups[id].length === 0) &&
+    BOT_ITEM_GROUP_IDS.every((id) => visibleGroups[id].length === 0) &&
     closedTotal === 0
   ) {
     body = !fresh ? null : filterOn ? (
@@ -198,7 +213,9 @@ export function MobileBotGroupItems({
           now={now}
           disabled={failed}
           owner={owner ? { name: owner.name, avatar: mobileBotAvatarSource(owner) } : undefined}
-          onPress={() => walk.open(item, botItemWalkOf(groups, groups.closed.length, item.uid))}
+          onPress={() =>
+            walk.open(item, botItemWalkOf(visibleGroups, visibleGroups.closed.length, item.uid))
+          }
           onLongPress={(anchor) => setSheet({ kind: 'row', item, anchor })}
           answers={answers}
         />
@@ -209,8 +226,8 @@ export function MobileBotGroupItems({
       fresh &&
       !filterOn &&
       asks.length === 0 &&
-      BOT_ITEM_GROUP_IDS.some((id) => groups[id].length > 0) &&
-      groups.needs_you.length + working === 0
+      BOT_ITEM_GROUP_IDS.some((id) => visibleGroups[id].length > 0) &&
+      visibleGroups.needs_you.length + working === 0
     body = (
       <>
         {allClear ? <MobileBotGroupItemsAllClear members={members} /> : null}
@@ -224,7 +241,7 @@ export function MobileBotGroupItems({
                 const bot = askBots.get(ask.key)
                 return bot ? { name: bot.name, avatar: mobileBotAvatarSource(bot) } : undefined
               }}
-              items={groups.needs_you}
+              items={visibleGroups.needs_you}
               now={now}
               disabled={failed}
               renderItem={(item, answers) => row(item, id, answers)}
@@ -327,11 +344,11 @@ export function MobileBotGroupItems({
         key={shownItem.uid}
         {...shownItem}
         client={client}
-        hostKey={hostBotsKey(hostId)}
+        hostKey={hostBotsKey(hostId, executionHost)}
         hostId={hostId}
         bot={itemBot}
         showToast={showToast}
-        reads={memberItemReads(reads, itemBot.id)}
+        reads={memberItemReads(read.reads, itemBot.id)}
         online={online}
         hostName={hostName}
         onBack={pager.close}
@@ -346,6 +363,7 @@ export function MobileBotGroupItems({
             path,
             router,
             hostId,
+            executionHost,
             worktreeId: botHomeWorktreeId(itemBot),
             t,
             toast: showToast,
@@ -360,6 +378,7 @@ export function MobileBotGroupItems({
     <>
       {/* Outside the drawer and its modal host, which remount their children: the last reads stay. */}
       {read.readers}
+      {visible ? <HeldWorkerApprovalStreams client={client} disabled={!online || failed} /> : null}
       <BottomDrawerModalHost>
         <BottomDrawer
           visible={visible}

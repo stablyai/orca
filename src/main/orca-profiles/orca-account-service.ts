@@ -1,4 +1,8 @@
 import type {
+  AccountDeletionPreviewResult,
+  AccountDeletionStartResult
+} from '../../shared/orca-profiles/account-deletion'
+import type {
   ConnectCurrentOrcaProfileResult,
   CreateCloudLinkedOrcaProfileArgs,
   CreateCloudLinkedOrcaProfileResult,
@@ -15,6 +19,10 @@ import {
   selectCurrentOrcaProfileOrg,
   signOutCurrentOrcaProfile
 } from './cloud-auth/profile-cloud-service'
+import {
+  previewCurrentOrcaAccountDeletion,
+  startCurrentOrcaAccountDeletion
+} from './cloud-auth/account-deletion-service'
 import { refreshCurrentOrcaProfileAuth } from './cloud-auth/profile-cloud-capability-refresh'
 import { openOrcaCloudConsole } from './cloud-console/cloud-console-link'
 import type {
@@ -151,6 +159,14 @@ export class OrcaAccountService {
 
   openConsole(section: OrcaCloudConsoleSection): Promise<OrcaCloudConsoleOpenResult> {
     return openOrcaCloudConsole(this.userDataPath(), section, this.openBrowser)
+  }
+
+  accountDeletionPreview(): Promise<AccountDeletionPreviewResult> {
+    return previewCurrentOrcaAccountDeletion(this.userDataPath())
+  }
+
+  accountDeletionStart(email: string, expectedUserId: string): Promise<AccountDeletionStartResult> {
+    return startCurrentOrcaAccountDeletion(this.userDataPath(), email, expectedUserId)
   }
 
   async refreshAuth(options?: {

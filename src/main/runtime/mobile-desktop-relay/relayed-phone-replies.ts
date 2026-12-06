@@ -22,6 +22,7 @@ export class RelayedPhoneReplies {
       hostStreamIds: number[]
       swallow: boolean
       browserScreencast?: () => boolean
+      rewriteStatusResult?: (result: Record<string, unknown>) => boolean
       settle?: (reply: unknown) => void
       cancel?: () => void
     }
@@ -29,12 +30,18 @@ export class RelayedPhoneReplies {
   // Bounded FIFO + TTL tombstones for timed-out, aborted, or fire-and-forget internal relay probes.
   private readonly swallowTombstones = new Map<string, number>()
   private readonly desktopStreamIds = new Map<number, number>()
+  // Run once when a forwarded request's stream ends (its relayed binary channel closes).
+  private readonly finishHooks = new Map<string, () => void>()
 
   constructor(private readonly allocateStreamId: () => number) {}
 
   noteForwarded(
     requestId: string,
-    options: { swallowReplies?: boolean; browserScreencast?: () => boolean } = {}
+    options: {
+      swallowReplies?: boolean
+      browserScreencast?: () => boolean
+      rewriteStatusResult?: (result: Record<string, unknown>) => boolean
+    } = {}
   ): void {
     if (options.swallowReplies === true) {
       this.openRequests.delete(requestId)
@@ -46,7 +53,8 @@ export class RelayedPhoneReplies {
     this.openRequests.set(requestId, {
       hostStreamIds: [],
       swallow: false,
-      browserScreencast: options.browserScreencast
+      browserScreencast: options.browserScreencast,
+      rewriteStatusResult: options.rewriteStatusResult
     })
   }
 
@@ -116,6 +124,16 @@ export class RelayedPhoneReplies {
     })
   }
 
+  /** A request the relay dropped before sending (its client closed the channel): forgotten now,
+   *  not at the link's end. The client closed it, so no reply is owed. */
+  cancel(requestId: string): void {
+    this.finish(requestId, [])
+  }
+
+  onFinish(requestId: string, hook: () => void): void {
+    this.finishHooks.set(requestId, hook)
+  }
+
   takeOpenRequestIds(): string[] {
     const ids = [...this.openRequests].filter(([, open]) => !open.swallow).map(([id]) => id)
     for (const open of this.openRequests.values()) {
@@ -124,6 +142,7 @@ export class RelayedPhoneReplies {
     this.openRequests.clear()
     this.swallowTombstones.clear()
     this.desktopStreamIds.clear()
+    this.finishHooks.clear()
     return ids
   }
 
@@ -163,6 +182,9 @@ export class RelayedPhoneReplies {
       !result.capabilities.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
     ) {
       result.capabilities = [...result.capabilities, BROWSER_SCREENCAST_RUNTIME_CAPABILITY]
+      rewritten = true
+    }
+    if (parsed.ok === true && isRecord(result) && open.rewriteStatusResult?.(result)) {
       rewritten = true
     }
     if (isRecord(result) && typeof result.streamId === 'number') {
@@ -206,6 +228,9 @@ export class RelayedPhoneReplies {
 
   private finish(requestId: string, hostStreamIds: number[]): void {
     this.openRequests.delete(requestId)
+    const hook = this.finishHooks.get(requestId)
+    this.finishHooks.delete(requestId)
+    hook?.()
     for (const hostStreamId of hostStreamIds) {
       this.desktopStreamIds.delete(hostStreamId)
     }

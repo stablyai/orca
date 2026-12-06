@@ -3,6 +3,8 @@ import {
   releaseBrowserAutomationVisibility
 } from '@/components/browser-pane/host-guest/retention/browser-automation-visibility-store'
 import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
 
@@ -40,19 +42,49 @@ function findBrowserPageWorktreeId(store: AppState, browserPageId: string): stri
   return null
 }
 
+function isBrowserPageInWorktree(
+  store: AppState,
+  worktreeId: string,
+  browserPageId: string
+): boolean {
+  for (const workspace of store.browserTabsByWorktree[worktreeId] ?? []) {
+    if (
+      workspace.id === browserPageId ||
+      workspace.activePageId === browserPageId ||
+      workspace.pageIds?.includes(browserPageId) ||
+      store.browserPagesByWorkspace[workspace.id]?.some((page) => page.id === browserPageId)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 export function acquireBrowserAutomationBootstrapLease(
   worktreeId: string | null | undefined,
-  browserPageId?: string | null
+  browserPageId?: string | null,
+  options?: { floatingOnly?: boolean }
 ): void {
   const store = useAppStore.getState()
-  const targetWorktreeId =
-    worktreeId ??
-    (browserPageId ? findBrowserPageWorktreeId(store, browserPageId) : null) ??
-    store.activeWorktreeId
+  const targetWorktreeId = options?.floatingOnly
+    ? worktreeId != null
+      ? isFloatingWorkspaceId(worktreeId)
+        ? worktreeId
+        : null
+      : browserPageId &&
+          isBrowserPageInWorktree(store, FLOATING_TERMINAL_WORKTREE_ID, browserPageId)
+        ? FLOATING_TERMINAL_WORKTREE_ID
+        : null
+    : (worktreeId ??
+      (browserPageId ? findBrowserPageWorktreeId(store, browserPageId) : null) ??
+      store.activeWorktreeId)
   if (!targetWorktreeId) {
     return
   }
-  requestBackgroundTerminalWorktreeMount({ worktreeId: targetWorktreeId })
+  // FloatingTerminalPanel mounts at app root; waking the regular terminal workbench only churns unrelated worktrees.
+  if (!isFloatingWorkspaceId(targetWorktreeId)) {
+    requestBackgroundTerminalWorktreeMount({ worktreeId: targetWorktreeId })
+  }
   let targetBrowserPageId = browserPageId ?? null
   if (!targetBrowserPageId) {
     const browserTabs = store.browserTabsByWorktree[targetWorktreeId] ?? []

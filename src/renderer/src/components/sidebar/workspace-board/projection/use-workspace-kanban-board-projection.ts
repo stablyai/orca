@@ -29,7 +29,6 @@ export function useWorkspaceKanbanBoardProjection(args: {
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
 }) {
   const visibleWorktreeIds = useVisibleWorkspaceKanbanWorktreeIds({
-    allWorktrees: args.allWorktrees,
     repoMap: args.repoMap
   })
   // Why worktree stamps only, outside Manual: the board shows no folders and Manual reads no activity.

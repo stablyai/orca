@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans } from 'react-i18next'
 import type { AppState } from '@/store/types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { LocalBaseRefUpdateSuggestion } from '../../../../../../shared/worktree/base-refs/base-ref-drift-types'
 import { Button } from '../../../ui/button'
+import { NoticeCloseButton } from '../../../ui/notice-close-button'
 import {
   KEEP_LOCAL_MAIN_UP_TO_DATE_SECTION_ID,
   getKeepLocalMainUpToDateTitle
@@ -34,29 +34,6 @@ function toastId(
   return `local-base-ref-update-suggestion:${suggestion.baseRef}:${suggestion.localBranch}${owner}`
 }
 
-function ToastDismissButton({
-  label,
-  disabled,
-  onClick
-}: {
-  label: string
-  disabled?: boolean
-  onClick: () => void
-}): React.JSX.Element {
-  return (
-    <button
-      type="button"
-      data-close-button
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="absolute -top-2.5 -start-2.5 grid size-6 cursor-pointer place-items-center rounded-full border border-[var(--notice-border)] bg-[var(--notice-surface)] text-[var(--notice-description)] transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
-    >
-      <X className="size-3" aria-hidden="true" />
-    </button>
-  )
-}
-
 function SuggestionToastConfirmedCard({
   suggestion,
   onOpenSettings,
@@ -80,7 +57,7 @@ function SuggestionToastConfirmedCard({
       data-toast-card
       className="relative flex w-full flex-col gap-3 rounded-xl border border-[var(--notice-border)] bg-[var(--notice-surface)] p-4 text-popover-foreground shadow-notice focus:outline-none"
     >
-      <ToastDismissButton
+      <NoticeCloseButton
         label={t('auto.components.sidebar.local.base.ref.suggestion.toast.dismiss', 'Dismiss')}
         onClick={onDismiss}
       />
@@ -182,7 +159,7 @@ function SuggestionToastPromptCard({
       data-toast-card
       className="relative flex w-full flex-col gap-3 rounded-xl border border-[var(--notice-border)] bg-[var(--notice-surface)] p-4 text-popover-foreground shadow-notice"
     >
-      <ToastDismissButton
+      <NoticeCloseButton
         label={t('auto.components.sidebar.local.base.ref.suggestion.toast.dismiss', 'Dismiss')}
         disabled={saving}
         onClick={onDismiss}

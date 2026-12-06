@@ -1,4 +1,4 @@
-import { Fragment, memo, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { MobileForkMarkedName } from '../fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../fork/mobile-fork-marked-name'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
@@ -142,13 +142,16 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
     }, CONTENT_RESIZE_MS)
   }
 
-  // Each row folds on its own, keyed apart from its entry so a split's panes fold with their tab.
+  // Only mount Presence/AutoHeight when a row is actually closing so opening the sidebar triggers zero per-row ResizeObservers.
   const present = (key: string, entryKey: string, row: React.JSX.Element) => {
     const state = leaving.get(entryKey) ?? leaving.get(key)
     if (state === 'gone') {
       return []
     }
-    return [<Presence key={key}>{state === 'folding' ? null : row}</Presence>]
+    if (state === 'folding') {
+      return [<FoldOutRow key={key}>{row}</FoldOutRow>]
+    }
+    return [<Fragment key={key}>{row}</Fragment>]
   }
   const closeLabel = (title: string) =>
     t('session.tabsSheet.closeTab', 'Close {{title}}', { title })
@@ -310,6 +313,34 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
     </>
   )
 })
+
+function FoldOutRow({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(true)
+  const frameRef = useRef<number | null>(null)
+  useEffect(
+    () => () => {
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current)
+      }
+    },
+    []
+  )
+  return (
+    <Presence>
+      {open ? (
+        <View
+          onLayout={() => {
+            if (frameRef.current === null) {
+              frameRef.current = requestAnimationFrame(() => setOpen(false))
+            }
+          }}
+        >
+          {children}
+        </View>
+      ) : null}
+    </Presence>
+  )
+}
 
 const stylesSheet = themedStyleSheet((colors) => ({
   loneGroup: { height: spacing.lg },

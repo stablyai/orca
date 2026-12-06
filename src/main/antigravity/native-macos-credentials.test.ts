@@ -10,8 +10,8 @@ import {
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
 
 // `security find-generic-password` without -w, as macOS 15 prints it (trimmed).
-const attributes = (mdat: string) =>
-  `keychain: "/Users/someone/Library/Keychains/login.keychain-db"\nclass: "genp"\nattributes:\n    "acct"<blob>="antigravity"\n    "mdat"<timedate>=0x00  "${mdat}Z\\000"\n    "svce"<blob>="gemini"\n`
+const attributes = (mdat: string, cdat = '20261127100000') =>
+  `keychain: "/Users/someone/Library/Keychains/login.keychain-db"\nclass: "genp"\nattributes:\n    "acct"<blob>="antigravity"\n    "cdat"<timedate>=0x00  "${cdat}Z\\000"\n    "mdat"<timedate>=0x00  "${mdat}Z\\000"\n    "svce"<blob>="gemini"\n`
 
 function answer(result: { code: number | null; stdout?: string; timedOut?: boolean }) {
   vi.mocked(runProcess).mockResolvedValueOnce({
@@ -38,9 +38,16 @@ it('fingerprints agy’s keychain item from its attributes alone, changing when 
   answer({ code: 44 })
   const first = await readAntigravityMacOSCredentialRevision()
   // mdat counts whole seconds: a write later in 23:54:48 would keep this fingerprint.
-  expect(first).toMatchObject({ stableFrom: Date.UTC(2026, 10, 27, 23, 54, 49), settled: true })
+  expect(first).toMatchObject({
+    createdAt: '20261127100000Z',
+    stableFrom: Date.UTC(2026, 10, 27, 23, 54, 49),
+    settled: true
+  })
   expect((await readAntigravityMacOSCredentialRevision())?.fingerprint).toBe(first?.fingerprint)
-  expect((await readAntigravityMacOSCredentialRevision())?.fingerprint).not.toBe(first?.fingerprint)
+  const refreshed = await readAntigravityMacOSCredentialRevision()
+  expect(refreshed?.fingerprint).not.toBe(first?.fingerprint)
+  // An in-place mdat update keeps cdat unchanged.
+  expect(refreshed?.createdAt).toBe('20261127100000Z')
   expect(await readAntigravityMacOSCredentialRevision()).toBeNull()
   // -w (or -g) would read the secret, which can raise the keychain's access dialog.
   for (const [spec] of vi.mocked(runProcess).mock.calls) {

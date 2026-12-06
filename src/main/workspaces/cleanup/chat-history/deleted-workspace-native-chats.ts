@@ -77,6 +77,7 @@ export async function forgetHostNativeChats(
         if (deleted === true) {
           // Status readers retain rows; a usage-limit stop would stay on the worker's parent chat.
           host.mutations.removeStatus([{ sessionId, agent: provider }])
+          await host.deleteSessionCheckpoints?.(sessionId)?.catch(() => {})
         }
         return deleted
       })

@@ -4,7 +4,8 @@ import { DEFAULT_SOURCE_CONTROL_GROUP_ORDER } from '../../../../src/shared/sourc
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
 import { hostQueryKey } from '../../query/host-query-key'
-import { settingsSignal, useHostSettingsChangeSignal } from '../../query/settings-change-signal'
+import { useHostSettingsChangeSignal } from '../../query/settings-change-signal'
+import { settingsSignal } from '../../query/settings-query-signal'
 import {
   SOURCE_CONTROL_SETTINGS_KEYS,
   sourceControlSettingsRead,

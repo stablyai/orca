@@ -75,6 +75,7 @@ export function refreshHostedReviewForClick(
     repoId: repo.id,
     repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
     branch,
+    currentHeadOid: model.activeWorktree?.head ?? null,
     admissionTier: 'interactive',
     userRefresh: true,
     linkedGitHubPR: model.linkedPR,
@@ -124,6 +125,7 @@ export async function refreshChecksPanelHostedReview(
     await fetchGitLabDetails({
       mrNumberOverride: refreshedGitLabReview.number,
       headShaOverride: refreshedGitLabReview.headSha,
+      projectRefOverride: refreshedGitLabReview.gitlabProject,
       commitAsCurrent: true,
       isRequestCurrent: isCurrentRequest
     })
