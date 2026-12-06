@@ -245,6 +245,7 @@ Ajanlarınızı telefonunuzdan izlemek ve yönlendirmek için masaüstü uygulam
 - **WeChat:** Orca topluluğunun bir WeChat grubuna katılmak için karekodu okutun.
 
   <img src="../assets/wechat-qr.jpg" alt="Orca topluluğunun WeChat grubu karekodu" width="160" />
+  <img src="../assets/wechat-qr-23.jpg" alt="WeChat Group 23 QR code" width="160" />
 
 - **Geri bildirim ve fikirler:** Hızlı sürüm çıkarıyoruz. Eksik bulduğunuz bir şey mi var? [Yeni bir özellik isteyin](https://github.com/stablyai/orca/issues).
 - **Gizlilik:** Orca'nın hangi anonim kullanım verisini topladığını ve bunu nasıl kapatacağınızı [gizlilik ve telemetri dokümanlarında](https://orca.dev/docs/telemetry) bulabilirsiniz.

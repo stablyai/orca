@@ -8,12 +8,14 @@ import { chatSplitAnchorId } from './chat-split-state'
 
 export function createChatSplitEntriesSelector(): (
   state: AppState,
-  split: ChatSplitSnapshot
+  split: ChatSplitSnapshot,
+  handoffs: readonly ShownNativeChatSurfaceEntry[]
 ) => readonly ShownNativeChatSurfaceEntry[] {
   let inputs: unknown[] = []
   let entries: readonly ShownNativeChatSurfaceEntry[] = []
-  return (state, split) => {
+  return (state, split, handoffs) => {
     const nextInputs: unknown[] = [
+      handoffs,
       split.panes,
       split.focusedPane,
       split.maximizedPane,
@@ -45,6 +47,9 @@ export function createChatSplitEntriesSelector(): (
       ) {
         continue
       }
+      const handoff = handoffs.find(
+        (entry) => entry.tab.id === tab.id && entry.owner === reference.executionHostId
+      )
       next.push({
         worktreeId: reference.worktreeId,
         tab,
@@ -55,11 +60,16 @@ export function createChatSplitEntriesSelector(): (
         isActive: !split.maximizedPane || id === split.maximizedPane,
         isFocusedGroup:
           id === split.focusedPane && (!split.maximizedPane || id === split.maximizedPane),
-        preparingHandoff: false,
+        preparingHandoff: Boolean(handoff),
         retainEffectsWhileHidden: Boolean(split.maximizedPane),
         hasSplitGroups: true,
-        handoffId: null
+        handoffId: handoff?.handoffId ?? null
       })
+    }
+    for (const handoff of handoffs) {
+      if (!next.some((entry) => entry.tab.id === handoff.tab.id && entry.owner === handoff.owner)) {
+        next.push(handoff)
+      }
     }
     entries = next
     return entries

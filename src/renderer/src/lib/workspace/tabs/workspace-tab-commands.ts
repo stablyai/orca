@@ -181,11 +181,7 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
       const splitTab = focusedChatSplitTab()
       if (splitTab === null) {
         const split = useChatSplitStore.getState()
-        if (split.snapshot.panes.length > 2) {
-          split.removePane(split.snapshot.focusedPane)
-        } else {
-          split.setPane(split.snapshot.focusedPane, null)
-        }
+        split.removePane(split.snapshot.focusedPane)
         return true
       }
       if (splitTab) {

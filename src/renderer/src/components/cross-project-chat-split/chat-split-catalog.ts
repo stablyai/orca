@@ -10,6 +10,7 @@ import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/worksp
 import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import type { ChatSplitReference } from './chat-split-reference'
+import { resolveChatSplitTab } from './chat-split-reference'
 
 export type ChatSplitChoice = {
   key: string
@@ -17,6 +18,7 @@ export type ChatSplitChoice = {
   project: string
   path: string
   title: string
+  contentType: 'terminal' | 'agent-session'
 }
 
 export function chatSplitReferenceKey(reference: ChatSplitReference): string {
@@ -31,12 +33,14 @@ export function chatSplitReferenceKey(reference: ChatSplitReference): string {
 export function createChatSplitCatalogSelector(): (state: AppState) => readonly ChatSplitChoice[] {
   let previousTabs: AppState['unifiedTabsByWorktree'] | undefined
   let previousGroups: AppState['groupsByWorktree'] | undefined
+  let previousTerminals: AppState['tabsByWorktree'] | undefined
   let previousOwner: ReturnType<typeof snapshotStructuredAgentSessionOwnerInputs> | undefined
   let choices: readonly ChatSplitChoice[] = []
   return (state) => {
     if (
       previousTabs === state.unifiedTabsByWorktree &&
       previousGroups === state.groupsByWorktree &&
+      previousTerminals === state.tabsByWorktree &&
       previousOwner &&
       sameStructuredAgentSessionOwnerInputs(previousOwner, state)
     ) {
@@ -44,10 +48,11 @@ export function createChatSplitCatalogSelector(): (state: AppState) => readonly 
     }
     previousTabs = state.unifiedTabsByWorktree
     previousGroups = state.groupsByWorktree
+    previousTerminals = state.tabsByWorktree
     previousOwner = snapshotStructuredAgentSessionOwnerInputs(state)
     const next = ownWorkspaceValues(state.unifiedTabsByWorktree).flatMap((tabs) =>
       tabs.flatMap((tab) => {
-        if (!isStructuredTab(tab)) {
+        if (!isStructuredTab(tab) && tab.contentType !== 'terminal') {
           return []
         }
         const executionHostId = structuredAgentSessionOwnerForTab(state, tab)
@@ -72,6 +77,10 @@ export function createChatSplitCatalogSelector(): (state: AppState) => readonly 
           sessionId: tab.entityId,
           executionHostId
         }
+        const resolved = resolveChatSplitTab(state, reference)
+        if (!resolved) {
+          return []
+        }
         return [
           {
             key: chatSplitReferenceKey(reference),
@@ -80,7 +89,8 @@ export function createChatSplitCatalogSelector(): (state: AppState) => readonly 
               state.repos.find((repo) => repo.id === workspace.repoId)?.displayName ??
               workspace.displayName,
             path: workspace.path,
-            title: tab.customLabel || tab.generatedLabel || tab.label
+            title: tab.customLabel || tab.generatedLabel || tab.label,
+            contentType: resolved.contentType
           }
         ]
       })
@@ -93,6 +103,7 @@ export function createChatSplitCatalogSelector(): (state: AppState) => readonly 
           choice.key !== previous?.key ||
           choice.project !== previous.project ||
           choice.path !== previous.path ||
+          choice.contentType !== previous.contentType ||
           choice.title !== previous.title
         )
       })

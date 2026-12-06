@@ -11,6 +11,7 @@ import {
 import { useChatSplitStore } from './chat-split-state'
 import { focusChatSplitPane } from './chat-split-activation'
 import { chatSplitReferenceKey, createChatSplitCatalogSelector } from './chat-split-catalog'
+import { sameChatSplitReference } from './chat-split-reference'
 
 export function ChatSplitPicker({ paneId }: { paneId: string }): React.JSX.Element {
   const t = useTranslate()
@@ -55,9 +56,7 @@ export function ChatSplitPicker({ paneId }: { paneId: string }): React.JSX.Eleme
             value={choice.key}
             disabled={split.panes.some(
               (pane) =>
-                pane.id !== paneId &&
-                pane.reference?.worktreeId === choice.reference.worktreeId &&
-                pane.reference.executionHostId === choice.reference.executionHostId
+                pane.id !== paneId && sameChatSplitReference(pane.reference, choice.reference)
             )}
           >
             <span className="flex min-w-0 flex-col items-start">

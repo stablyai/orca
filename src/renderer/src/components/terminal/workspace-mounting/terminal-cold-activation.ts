@@ -230,6 +230,11 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       (tabsByWorktree[startupHeldWorktreeId] ?? []).map((tab) => tab.id)
     )
   }
+  for (const target of activityTerminalPortals) {
+    if (target.anchor && workspaceSurfaceIdSet.has(target.worktreeId)) {
+      mountedWorktreeIdsRef.current.add(target.worktreeId)
+    }
+  }
   for (const id of mountedWorktreeIdsRef.current) {
     if (!workspaceSurfaceIdSet.has(id)) {
       mountedWorktreeIdsRef.current.delete(id)

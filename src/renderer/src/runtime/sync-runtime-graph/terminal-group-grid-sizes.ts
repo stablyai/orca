@@ -5,6 +5,7 @@ import {
 import { hasDeferredPaneMetricOptions } from '@/lib/pane-manager/terminal-fit/pane-metric-options-deferral'
 import { readTerminalStableCellSize } from '@/lib/pane-manager/terminal-fit/terminal-stable-cell-fit-addon'
 import { mountedTerminalTabEntries } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
+import { DEFAULT_TERMINAL_PADDING_Y } from '../../../../shared/terminal/appearance/terminal-padding'
 
 type GridSize = { cols: number; rows: number }
 
@@ -16,7 +17,8 @@ function cssPixels(value: string | undefined): number {
 function paneHeaderExtraHeight(host: HTMLElement): number {
   const style = getComputedStyle(host)
   const declaredPadding = Number.parseFloat(style.getPropertyValue('--pane-padding-y'))
-  const paddingY = Number.isFinite(declaredPadding) ? declaredPadding : 4
+  // Unset means the terminal.css fallback, which mirrors the default.
+  const paddingY = Number.isFinite(declaredPadding) ? declaredPadding : DEFAULT_TERMINAL_PADDING_Y
   return (Number.parseFloat(style.marginTop) || 0) - paddingY
 }
 

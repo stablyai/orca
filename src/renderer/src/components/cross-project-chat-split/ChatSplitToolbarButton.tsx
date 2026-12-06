@@ -2,12 +2,15 @@ import { LayoutGrid } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import { useChatSplitStore } from './chat-split-state'
-import { openChatSplitWorkbench } from './chat-split-activation'
+import { closeChatSplitWorkbench, openChatSplitWorkbench } from './chat-split-activation'
 
 export function ChatSplitToolbarButton(): React.JSX.Element {
   const t = useTranslate()
-  const enabled = useChatSplitStore((state) => state.snapshot.enabled)
+  const splitEnabled = useChatSplitStore((state) => state.snapshot.enabled)
+  const terminalView = useAppStore((state) => state.activeView === 'terminal')
+  const enabled = splitEnabled && terminalView
   const label = t('chatSplit.open', 'Multi-project workbench')
   return (
     <Tooltip>
@@ -18,7 +21,8 @@ export function ChatSplitToolbarButton(): React.JSX.Element {
           size="icon-xs"
           className="text-muted-foreground"
           aria-label={label}
-          onClick={openChatSplitWorkbench}
+          aria-pressed={enabled}
+          onClick={enabled ? closeChatSplitWorkbench : openChatSplitWorkbench}
         >
           <LayoutGrid className="size-3.5" />
         </Button>

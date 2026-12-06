@@ -49,6 +49,7 @@ export function TerminalSplitWorkspaceSurfaces({
             : ' hidden'
       }`}
     >
+      {splitVisible ? <ChatSplitWorkbench /> : null}
       {workspaceSurfaces
         .filter((workspace) => mountedWorktreeIdsRef.current.has(workspace.id))
         .map((workspace) => {
@@ -95,7 +96,6 @@ export function TerminalSplitWorkspaceSurfaces({
             />
           )
         })}
-      {splitVisible ? <ChatSplitWorkbench /> : null}
       <NativeChatSurfaceHost
         activeWorktreeId={activeChatWorktreeId}
         isTerminalViewActive={activeView === 'terminal'}

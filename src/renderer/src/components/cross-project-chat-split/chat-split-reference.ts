@@ -32,7 +32,23 @@ export type ChatSplitSnapshot = {
 export type ChatSplitTabState = WorktreeRuntimeOwnerState & {
   unifiedTabsByWorktree: Record<string, readonly Tab[]>
   groupsByWorktree: Record<string, readonly TabGroup[]>
+  tabsByWorktree?: Record<string, readonly { id: string }[]>
 }
+
+export function sameChatSplitReference(
+  left: ChatSplitReference | null | undefined,
+  right: ChatSplitReference
+): boolean {
+  return Boolean(
+    left &&
+    left.executionHostId === right.executionHostId &&
+    left.worktreeId === right.worktreeId &&
+    left.tabId === right.tabId &&
+    left.sessionId === right.sessionId
+  )
+}
+
+type ChatSplitTab = StructuredAgentSessionTab | (Tab & { contentType: 'terminal' })
 
 export const chatSplitReferenceSchema = z.object({
   worktreeId: z.string().min(1),
@@ -72,8 +88,7 @@ const snapshotSchema = z
     focusedPane: z.string().min(1),
     panes: z
       .array(z.object({ id: z.string().min(1), reference: chatSplitReferenceSchema.nullable() }))
-      .min(2)
-      .max(4),
+      .min(1),
     layout: layoutSchema,
     catalogOpen: z.boolean().optional(),
     maximizedPane: z.string().min(1).nullable().optional()
@@ -81,7 +96,16 @@ const snapshotSchema = z
   .refine(({ panes, layout, focusedPane, maximizedPane }) => {
     const ids = panes.map((pane) => pane.id)
     const owners = panes.flatMap(({ reference }) =>
-      reference ? [JSON.stringify([reference.executionHostId, reference.worktreeId])] : []
+      reference
+        ? [
+            JSON.stringify([
+              reference.executionHostId,
+              reference.worktreeId,
+              reference.tabId,
+              reference.sessionId
+            ])
+          ]
+        : []
     )
     const leaves: string[] = []
     const visit = (node: TabGroupLayoutNode): void => {
@@ -118,9 +142,6 @@ export function parseChatSplitState(raw: string | null): ChatSplitSnapshot | nul
     return null
   }
   try {
-    if (raw.length > 32_768) {
-      return null
-    }
     let value: unknown = JSON.parse(raw)
     const legacy = legacySnapshotSchema.safeParse(value)
     if (legacy.success) {
@@ -149,17 +170,22 @@ export function parseChatSplitState(raw: string | null): ChatSplitSnapshot | nul
 export function resolveChatSplitTab(
   state: ChatSplitTabState,
   reference: ChatSplitReference
-): StructuredAgentSessionTab | null {
+): ChatSplitTab | null {
   if (!structuredAgentSessionTargetForHost(reference.executionHostId)) {
     return null
   }
   const tab = state.unifiedTabsByWorktree[reference.worktreeId]?.find(
-    (candidate): candidate is StructuredAgentSessionTab =>
+    (candidate): candidate is ChatSplitTab =>
       candidate.id === reference.tabId &&
       candidate.entityId === reference.sessionId &&
       candidate.worktreeId === reference.worktreeId &&
-      isStructuredTab(candidate) &&
-      Boolean(candidate.agentSessionAgent) &&
+      ((isStructuredTab(candidate) && Boolean(candidate.agentSessionAgent)) ||
+        (candidate.contentType === 'terminal' &&
+          Boolean(
+            state.tabsByWorktree?.[reference.worktreeId]?.some(
+              (tab) => tab.id === candidate.entityId
+            )
+          ))) &&
       structuredAgentSessionOwnerForTab(state, candidate) === reference.executionHostId
   )
   return tab &&

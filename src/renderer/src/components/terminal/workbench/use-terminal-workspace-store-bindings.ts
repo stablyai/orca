@@ -2,6 +2,8 @@ import { useAppStore } from '../../../store/index'
 import { useActivityTerminalPortals } from '../../activity/terminal-portal/activity-terminal-portal'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import type { TerminalWorkspaceFoundation } from './use-terminal-workspace-foundation'
+import { useMemo } from 'react'
+import { useChatSplitTerminalTargets } from '@/components/cross-project-chat-split/chat-split-terminal-anchors'
 
 export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceFoundation) {
   const { activeView, renderedActiveWorktreeId } = controller
@@ -61,8 +63,17 @@ export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceF
   const tabBarOrder = renderedActiveWorktreeId
     ? tabBarOrderByWorktree[renderedActiveWorktreeId]
     : undefined
-  const activityTerminalPortals: ActivityTerminalPortalTarget[] = useActivityTerminalPortals(
-    activeView === 'activity'
+  const activityTargets = useActivityTerminalPortals(activeView === 'activity')
+  const workbenchTargets = useChatSplitTerminalTargets(
+    activeView === 'terminal' &&
+      workspaceSessionReady &&
+      hydrationSucceeded &&
+      terminalStartupRestorationReady
+  )
+  const activityTerminalPortals: ActivityTerminalPortalTarget[] = useMemo(
+    () =>
+      workbenchTargets.length > 0 ? [...activityTargets, ...workbenchTargets] : activityTargets,
+    [activityTargets, workbenchTargets]
   )
 
   return {

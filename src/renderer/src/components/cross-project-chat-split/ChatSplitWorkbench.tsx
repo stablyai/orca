@@ -18,6 +18,7 @@ import { chatSplitAnchorId, useChatSplitStore } from './chat-split-state'
 import { chatSplitGrid } from './chat-split-layout'
 import { resolveChatSplitTab } from './chat-split-reference'
 import { ChatSplitPaneMenu } from './ChatSplitPaneMenu'
+import { registerChatSplitTerminalAnchor } from './chat-split-terminal-anchors'
 
 function Action({
   label,
@@ -57,12 +58,24 @@ function ChatSplitPane({ id }: { id: string }): React.JSX.Element {
   const reference = split.panes.find((pane) => pane.id === id)?.reference
   const tab = useAppStore((state) => (reference ? resolveChatSplitTab(state, reference) : null))
   const sleptAt = useAppStore((state) =>
-    tab ? state.structuredChatSleptAtByPaneKey[chatPaneKey(tab.entityId)] : undefined
+    tab?.contentType === 'agent-session'
+      ? state.structuredChatSleptAtByPaneKey[chatPaneKey(tab.entityId)]
+      : undefined
   )
   const anchorId = chatSplitAnchorId(id)
   const registerBody = useCallback(
-    (body: HTMLDivElement | null) => (body ? registerTabGroupBody(anchorId, body) : undefined),
-    [anchorId]
+    (body: HTMLDivElement | null) => {
+      if (!body) {
+        return
+      }
+      const releaseBody = registerTabGroupBody(anchorId, body)
+      const releaseTerminal = registerChatSplitTerminalAnchor(id, body)
+      return () => {
+        releaseTerminal()
+        releaseBody()
+      }
+    },
+    [anchorId, id]
   )
   const { setNodeRef } = useDroppable({ id })
   const add = (side: 'right' | 'down'): void => {
@@ -104,29 +117,17 @@ function ChatSplitPane({ id }: { id: string }): React.JSX.Element {
               <Maximize2 className="size-3.5" />
             )}
           </Action>
-          <Action
-            label={t('chatSplit.splitRight', 'Split right')}
-            disabled={split.panes.length >= 4}
-            onClick={() => add('right')}
-          >
+          <Action label={t('chatSplit.splitRight', 'Split right')} onClick={() => add('right')}>
             <Columns2 className="size-3.5" />
           </Action>
-          <Action
-            label={t('chatSplit.splitDown', 'Split down')}
-            disabled={split.panes.length >= 4}
-            onClick={() => add('down')}
-          >
+          <Action label={t('chatSplit.splitDown', 'Split down')} onClick={() => add('down')}>
             <Rows2 className="size-3.5" />
           </Action>
           <Action
             label={t('chatSplit.remove', 'Remove from workbench')}
             onClick={() => {
               const store = useChatSplitStore.getState()
-              if (split.panes.length > 2) {
-                store.removePane(id)
-              } else {
-                store.setPane(id, null)
-              }
+              store.removePane(id)
               focusChatSplitPane(useChatSplitStore.getState().snapshot.focusedPane)
             }}
           >
@@ -176,20 +177,41 @@ export function ChatSplitWorkbench(): React.JSX.Element {
       ? selectActiveTabForWorktree(state, state.activeWorktreeId)?.id
       : undefined
   )
-  const previousNavigation = useRef<string | null>(null)
+  const previousNavigation = useRef<{
+    key: string
+    worktreeId: string | null
+    tabId: string | undefined
+  } | null>(null)
   useEffect(() => {
     if (!sessionReady) {
       return
     }
     const navigation = JSON.stringify([activeWorktreeId, activeHost, activeGroupId, activeTabId])
     const previous = previousNavigation.current
-    previousNavigation.current = navigation
-    if (!activeWorktreeId || previous === null || previous === navigation) {
+    previousNavigation.current = {
+      key: navigation,
+      worktreeId: activeWorktreeId,
+      tabId: activeTabId
+    }
+    if (!activeWorktreeId || previous === null || previous.key === navigation) {
+      return
+    }
+    const state = useAppStore.getState()
+    const previousTab = previous.tabId
+    if (
+      previousTab &&
+      previous.worktreeId &&
+      !state.unifiedTabsByWorktree[previous.worktreeId]?.some((tab) => tab.id === previousTab) &&
+      !split.panes.some((pane) => pane.reference?.tabId === previousTab)
+    ) {
+      focusChatSplitPane(split.focusedPane)
       return
     }
     const pane = split.panes.find(
       ({ reference }) =>
-        reference?.worktreeId === activeWorktreeId && reference.executionHostId === activeHost
+        reference?.worktreeId === activeWorktreeId &&
+        reference.executionHostId === activeHost &&
+        reference.tabId === activeTabId
     )
     const tab = pane?.reference && resolveChatSplitTab(useAppStore.getState(), pane.reference)
     if (
@@ -231,6 +253,11 @@ export function ChatSplitWorkbench(): React.JSX.Element {
           <span className="mr-auto min-w-0 truncate text-xs font-medium">
             {t('chatSplit.title', 'Multi-project workbench')}
           </span>
+          {split.panes.length > 4 ? (
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {t('chatSplit.panelCount', '{{count}} panels', { count: split.panes.length })}
+            </span>
+          ) : null}
           {[2, 3, 4].map((count) => (
             <Button
               key={count}

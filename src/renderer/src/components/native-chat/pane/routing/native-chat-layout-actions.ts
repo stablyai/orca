@@ -57,7 +57,7 @@ export function canRunNativeChatSplitTarget(
     target.kind === 'workspace-tab' &&
     split.panes.some((pane) => pane.reference?.tabId === target.unifiedTabId)
   ) {
-    return split.panes.length < 4
+    return true
   }
   return target.kind === 'terminal-pane' || findSplitSource(state, target) !== null
 }

@@ -2,11 +2,7 @@ import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store'
 import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import {
-  resolveChatSplitTab,
-  type ChatSplitReference,
-  type ChatSplitSnapshot
-} from './chat-split-reference'
+import { resolveChatSplitTab, type ChatSplitReference } from './chat-split-reference'
 import { focusChatSplitPane } from './chat-split-activation'
 import { useChatSplitStore } from './chat-split-state'
 
@@ -16,7 +12,7 @@ export function resolveChatSplitReference(
   tabId: string
 ): ChatSplitReference | null {
   const tab = state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)
-  if (!tab || !isStructuredTab(tab)) {
+  if (!tab || (!isStructuredTab(tab) && tab.contentType !== 'terminal')) {
     return null
   }
   const executionHostId = structuredAgentSessionOwnerForTab(state, tab)
@@ -25,21 +21,6 @@ export function resolveChatSplitReference(
   }
   const reference = { worktreeId, tabId, sessionId: tab.entityId, executionHostId }
   return resolveChatSplitTab(state, reference) ? reference : null
-}
-
-export function chatSplitNeedsReplacement(
-  split: ChatSplitSnapshot,
-  reference: ChatSplitReference
-): boolean {
-  return (
-    split.panes.length === 4 &&
-    split.panes.every(
-      (pane) =>
-        pane.reference &&
-        (pane.reference.worktreeId !== reference.worktreeId ||
-          pane.reference.executionHostId !== reference.executionHostId)
-    )
-  )
 }
 
 export function placeChatInWorkbench(reference: ChatSplitReference, paneId?: string): boolean {

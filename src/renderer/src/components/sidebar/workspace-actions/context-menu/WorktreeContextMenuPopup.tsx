@@ -31,6 +31,7 @@ import { WorktreeHandToBotMenuItem } from '@/components/bots/hand-to-bot/Worktre
 import { ChatSplitAgentMenuItems } from '@/components/cross-project-chat-split/ChatSplitAgentMenuItems'
 import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
 import { useAppStore } from '@/store'
+import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import {
   shouldShowWorktreeContextMenuDeleteShortcut,
   useWorktreeContextMenuDeleteShortcut
@@ -84,9 +85,13 @@ export function WorktreeContextMenuPopup({
   const t = useTranslate()
   const agentTab = useAppStore((state) =>
     menuOpen && openedFromAgentRow && agentPaneKey
-      ? getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree[worktree.id]).get(
+      ? (getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree[worktree.id]).get(
           agentPaneKey
-        )
+        ) ??
+        state.unifiedTabsByWorktree[worktree.id]?.find(
+          (tab) =>
+            tab.contentType === 'terminal' && tab.entityId === parsePaneKey(agentPaneKey)?.tabId
+        ))
       : undefined
   )
   useWorktreeContextMenuDeleteShortcut({

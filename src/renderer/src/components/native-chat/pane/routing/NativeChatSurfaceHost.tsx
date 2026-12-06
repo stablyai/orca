@@ -386,7 +386,7 @@ export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   const split = useChatSplitStore((state) => state.snapshot)
   const shownEntries = useAppStore((state) =>
     split.enabled && isTerminalViewActive
-      ? selectSplitEntries(state, split)
+      ? selectSplitEntries(state, split, selectEntries(state, null, true))
       : selectEntries(state, activeWorktreeId, isTerminalViewActive)
   )
 

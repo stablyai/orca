@@ -16,7 +16,7 @@ import { createChatSplitCatalogSelector } from './chat-split-catalog'
 import { useChatSplitStore } from './chat-split-state'
 import { focusChatSplitPane } from './chat-split-activation'
 import { openChatSplitPaneInProject, placeChatInWorkbench } from './chat-split-placement'
-import { resolveChatSplitTab } from './chat-split-reference'
+import { resolveChatSplitTab, sameChatSplitReference } from './chat-split-reference'
 
 export function ChatSplitPaneMenu({
   paneId,
@@ -65,9 +65,7 @@ export function ChatSplitPaneMenu({
                   key={choice.key}
                   disabled={split.panes.some(
                     (pane) =>
-                      pane.id !== paneId &&
-                      pane.reference?.worktreeId === choice.reference.worktreeId &&
-                      pane.reference.executionHostId === choice.reference.executionHostId
+                      pane.id !== paneId && sameChatSplitReference(pane.reference, choice.reference)
                   )}
                   onSelect={() => {
                     placeChatInWorkbench(choice.reference, paneId)

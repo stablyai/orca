@@ -11,6 +11,7 @@ import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-co
 import { admitStructuredAgentSession } from '@/lib/agent-session/structured-agent-session-busy'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import { isBotChatTab } from '@/components/bots/bot-workspace'
+import { captureChatSplitTabRemoval } from '@/components/cross-project-chat-split/chat-split-closed-tab'
 
 export function createWorkspaceTabCloseCommands({
   worktreeId,
@@ -50,6 +51,7 @@ export function createWorkspaceTabCloseCommands({
       return
     }
     const whenEmptied = opts?.whenEmptied ?? null
+    const removeFromWorkbench = captureChatSplitTabRemoval(item)
     if (item.contentType === 'agent-session') {
       const close = () => {
         const state = useAppStore.getState()
@@ -61,6 +63,7 @@ export function createWorkspaceTabCloseCommands({
         }
         if (state.closeUnifiedTab(item.id)) {
           whenEmptied?.()
+          removeFromWorkbench()
         }
       }
       if (
@@ -104,7 +107,10 @@ export function createWorkspaceTabCloseCommands({
       closeTerminalTab(item.entityId, {
         reason: 'user',
         ...(opts?.skipRunningProcessConfirm ? { skipRunningProcessConfirm: true } : {}),
-        ...(whenEmptied ? { onClosed: whenEmptied } : {})
+        onClosed: () => {
+          whenEmptied?.()
+          removeFromWorkbench()
+        }
       })
       return
     }

@@ -9,6 +9,7 @@ import {
 import { chatSplitGrid } from './chat-split-layout'
 import {
   parseChatSplitState,
+  sameChatSplitReference,
   type ChatSplitReference,
   type ChatSplitSnapshot
 } from './chat-split-reference'
@@ -61,7 +62,8 @@ export const useChatSplitStore = create<ChatSplitState>((set, get) => ({
     const snapshot = { ...get().snapshot, ...patch }
     if (
       snapshot.maximizedPane &&
-      !snapshot.panes.some((pane) => pane.id === snapshot.maximizedPane)
+      (snapshot.focusedPane !== snapshot.maximizedPane ||
+        !snapshot.panes.some((pane) => pane.id === snapshot.maximizedPane))
     ) {
       snapshot.maximizedPane = null
     }
@@ -81,12 +83,20 @@ export const useChatSplitStore = create<ChatSplitState>((set, get) => ({
       ...(!reference && get().snapshot.maximizedPane === id ? { maximizedPane: null } : {})
     }),
   setPaneCount: (count) => {
-    if (!Number.isInteger(count) || count < 2 || count > 4) {
+    if (!Number.isSafeInteger(count) || count < 1) {
       return
     }
     const snapshot = get().snapshot
-    const panes = snapshot.panes.slice(0, count)
-    while (panes.length < count) {
+    const occupiedCount = snapshot.panes.filter((pane) => pane.reference).length
+    const targetCount = Math.max(count, occupiedCount)
+    let emptySlots = targetCount - occupiedCount
+    const panes = snapshot.panes.filter((pane) => {
+      if (pane.reference) {
+        return true
+      }
+      return emptySlots-- > 0
+    })
+    while (panes.length < targetCount) {
       panes.push({ id: createNonSecureContextUuid(), reference: null })
     }
     get().update({
@@ -101,14 +111,9 @@ export const useChatSplitStore = create<ChatSplitState>((set, get) => ({
   addPane: (besideId, side, reference) => {
     const snapshot = get().snapshot
     if (
-      snapshot.panes.length >= 4 ||
       !snapshot.panes.some((pane) => pane.id === besideId) ||
       (reference &&
-        snapshot.panes.some(
-          (pane) =>
-            pane.reference?.worktreeId === reference.worktreeId &&
-            pane.reference.executionHostId === reference.executionHostId
-        ))
+        snapshot.panes.some((pane) => sameChatSplitReference(pane.reference, reference)))
     ) {
       return null
     }
@@ -134,7 +139,11 @@ export const useChatSplitStore = create<ChatSplitState>((set, get) => ({
     const snapshot = get().snapshot
     const panes = snapshot.panes.filter((pane) => pane.id !== id)
     const layout = removeGroupLayoutLeaf(snapshot.layout, id)
-    if (panes.length < 2 || !layout) {
+    if (panes.length === 0) {
+      get().setPane(id, null)
+      return
+    }
+    if (!layout) {
       return
     }
     get().update({
@@ -159,24 +168,18 @@ export const useChatSplitStore = create<ChatSplitState>((set, get) => ({
   },
   placeChat: (reference, paneId) => {
     const snapshot = get().snapshot
-    const existing = snapshot.panes.find(
-      (pane) =>
-        pane.reference?.worktreeId === reference.worktreeId &&
-        pane.reference.executionHostId === reference.executionHostId
+    const existing = snapshot.panes.find((pane) =>
+      sameChatSplitReference(pane.reference, reference)
     )
     if (paneId && existing && existing.id !== paneId) {
       return null
     }
-    let id = paneId ?? existing?.id ?? snapshot.panes.find((pane) => !pane.reference)?.id
+    const id = paneId ?? existing?.id ?? snapshot.panes.find((pane) => !pane.reference)?.id
     if (paneId && !snapshot.panes.some((pane) => pane.id === paneId)) {
       return null
     }
-    if (!id && snapshot.panes.length < 4) {
-      get().setPaneCount(snapshot.panes.length + 1)
-      id = get().snapshot.panes.at(-1)?.id
-    }
     if (!id) {
-      return null
+      return get().addPane(snapshot.focusedPane, 'right', reference)
     }
     get().setPane(id, reference)
     return get().snapshot.panes.find((pane) => pane.id === id)?.reference === reference ? id : null

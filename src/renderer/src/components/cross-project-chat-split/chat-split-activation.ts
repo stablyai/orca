@@ -3,6 +3,7 @@ import { tabActivationPatch } from '@/store/slices/tabs/tabs-focus-actions'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { activateStructuredAgentSessionTabOnOwner } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { resolveChatSplitTab, type ChatSplitReference } from './chat-split-reference'
 import { createChatSplitCatalogSelector } from './chat-split-catalog'
 import { useChatSplitStore } from './chat-split-state'
@@ -13,7 +14,7 @@ export function focusChatSplitPane(id: string): void {
     return
   }
   if (split.snapshot.focusedPane !== id) {
-    split.update({ focusedPane: id })
+    split.update({ focusedPane: id, maximizedPane: null })
   }
   const reference = split.snapshot.panes.find((pane) => pane.id === id)?.reference
   if (!reference) {
@@ -44,11 +45,17 @@ export function focusChatSplitPane(id: string): void {
     })
   })
   const target = structuredAgentSessionTargetForHost(reference.executionHostId)
-  if (target?.kind === 'environment') {
+  if (isStructuredTab(tab) && target?.kind === 'environment') {
     activateStructuredAgentSessionTabOnOwner(tab.worktreeId, tab.entityId, target, {
       callerOnly: true
     })
   }
+}
+
+export function closeChatSplitWorkbench(): void {
+  const store = useChatSplitStore.getState()
+  store.update({ enabled: false })
+  focusChatSplitPane(store.snapshot.focusedPane)
 }
 
 export function openChatSplitWorkbench(): void {

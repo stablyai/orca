@@ -51,7 +51,11 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
     const row =
       event.target instanceof Element ? event.target.closest('[data-workspace-agent-row]') : null
-    setAgentPaneKey(row?.getAttribute('data-workspace-agent-pane-key') ?? null)
+    setAgentPaneKey(
+      row?.getAttribute('data-workspace-agent-activation-pane-key') ??
+        row?.getAttribute('data-workspace-agent-pane-key') ??
+        null
+    )
     setContextWorktrees(
       fromPortal ? [worktree] : (onContextMenuSelect?.(event) ?? effectiveSelectedWorktrees)
     )

@@ -18,6 +18,37 @@ const reference: ChatSplitReference = {
 }
 
 describe('persisted cross-project chat identity', () => {
+  it('resolves a terminal only on its recorded host and with its original backing record', () => {
+    const tab: Tab = {
+      id: reference.tabId,
+      entityId: reference.sessionId,
+      worktreeId: reference.worktreeId,
+      groupId: 'terminal-group',
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      contentType: 'terminal',
+      label: 'CLI',
+      customLabel: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: 1
+    }
+    const state = {
+      unifiedTabsByWorktree: { [reference.worktreeId]: [tab] },
+      tabsByWorktree: { [reference.worktreeId]: [{ id: reference.sessionId }] },
+      groupsByWorktree: {
+        [reference.worktreeId]: [
+          { id: tab.groupId, worktreeId: tab.worktreeId, activeTabId: tab.id, tabOrder: [tab.id] }
+        ]
+      }
+    }
+    expect(resolveChatSplitTab(state, reference)).toBe(tab)
+    expect(resolveChatSplitTab({ ...state, tabsByWorktree: {} }, reference)).toBeNull()
+    expect(
+      resolveChatSplitTab(state, { ...reference, executionHostId: 'runtime:other-host' })
+    ).toBeNull()
+    expect(resolveChatSplitTab(state, { ...reference, sessionId: 'other-pty' })).toBeNull()
+  })
+
   it('round trips qualified references and rejects malformed or future storage', () => {
     const saved = {
       version: 1,
