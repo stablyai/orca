@@ -22928,6 +22928,17 @@
         },
         "stillFailing": "重新連線後仍然失敗。"
       },
+      "runInTerminal": "執行",
+      "runRunning": "執行中…",
+      "runExited": "結束代碼 {{code}}",
+      "runTimedOut": "5 分鐘後已停止",
+      "runClosed": "終端機在完成前關閉了",
+      "runFailed": "無法執行",
+      "runReplyLabel": "回覆指令",
+      "runReplyPlaceholder": "輸入回覆，按 Enter 傳送",
+      "runStop": "停止",
+      "runShowOutput": "顯示輸出",
+      "runHideOutput": "隱藏輸出",
       "reply": {
         "action": "回覆",
         "showOriginal": "顯示原始訊息",

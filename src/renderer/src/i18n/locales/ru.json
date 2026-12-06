@@ -24017,7 +24017,18 @@
         "reviewChanges_many": "Проверить {{count}} изменений",
         "reviewChanges_other": "Проверить {{count}} изменения"
       },
-      "tookOver": "Взял на себя {{workspace}}"
+      "tookOver": "Взял на себя {{workspace}}",
+      "runInTerminal": "Запустить",
+      "runRunning": "Выполняется…",
+      "runExited": "Код выхода {{code}}",
+      "runTimedOut": "Остановлено через 5 минут",
+      "runClosed": "Терминал закрылся до завершения",
+      "runFailed": "Не удалось запустить",
+      "runShowOutput": "Показать вывод",
+      "runHideOutput": "Скрыть вывод",
+      "runReplyLabel": "Ответить команде",
+      "runReplyPlaceholder": "Введите ответ, Enter — отправить",
+      "runStop": "Стоп"
     },
     "tab": {
       "bar": {
