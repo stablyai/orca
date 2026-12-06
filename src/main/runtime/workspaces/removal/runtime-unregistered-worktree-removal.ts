@@ -31,6 +31,7 @@ import {
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
+import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-removal-target'
 import { isLocalRuntimeWorktreePathMissing } from '../catalog/runtime-worktree-filesystem'
 
 type RemovalGate = { finish: (removed: boolean) => Promise<void> }
@@ -73,7 +74,8 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     }
     const deletionGuard: ProvenOrphanCheckoutGuard = orphanGuard ?? {
       markerLast: true,
-      ...(await captureAcceptedCheckoutGuard(target.path, args.localOptions)).markerOptions
+      ...(await captureAcceptedCheckoutGuard(target.path, args.localOptions, target.checkoutGuard))
+        .markerOptions
     }
 
     await deleteUnregisteredDirectory(args, deletionGuard)
@@ -133,6 +135,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     let completed = false
     try {
       await args.stopPtys(target.id, args.allowUnverifiedPtyStop)
+      await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, target)
       await tryRemoveEmptyHostDirectory(target.path, args.localOptions)
       if ((await readCheckoutMarkerState(target.path, args.localOptions)).kind !== 'absent') {
         throw new Error(`Worktree path appeared during deletion: ${target.path}. Retry deletion.`)
@@ -166,6 +169,7 @@ async function deleteUnregisteredDirectory(
   let completed = false
   try {
     await args.stopPtys(args.target.id, args.allowUnverifiedPtyStop)
+    await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.target)
     await (usesNativeWindowsRemoval(args.target.path, args.localOptions)
       ? removeWorktree(args.repo.path, args.target.path, args.force, {
           ...args.localOptions,

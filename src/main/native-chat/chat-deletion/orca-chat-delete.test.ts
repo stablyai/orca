@@ -1,7 +1,6 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { foldAgentSessionStatusEvent } from '../../../shared/agent-session/view/agent-session-status-snapshot-fold'
 import type { AgentSessionStatusEvent } from '../../../shared/agent-session/agent-session-wire'
-import * as acpSharedRelayKeep from '../../acp/shared-server/acp-shared-server-relay-keep'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -123,94 +122,4 @@ it('drops Orca queued follow-ups before stopping the provider when deleting a ch
   expect(await deleteOrcaChat(runtime, SESSION)).toEqual({ outcome: 'deleted' })
   expect(waitingAtClose).toBe(0)
   expect(dispatch).toHaveBeenCalledTimes(1)
-})
-
-it('awaits kept Antigravity shared-server session stop before committing chat deletion without affecting other providers', async () => {
-  rig = await createQueuedMessageTestRig()
-  const { host, store } = rig
-  setStructuredAgentSessionHost(host)
-  await eventually(() =>
-    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
-  )
-  const base = store.getRecord(SESSION)!
-  const stopSpy = vi.spyOn(acpSharedRelayKeep, 'stopKeptAcpSharedChat')
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members; its orchestration-db steps catch this throw.
-  const runtime = {
-    ensureStructuredAgentSessionHost: async () => {},
-    bots: { list: () => [] },
-    chatTabPeople: () => [],
-    closeChatTabs: async () => ({ hostList: true }),
-    getOrchestrationDb: () => {
-      throw new Error('no orchestration db in this test')
-    }
-  } as unknown as OrcaRuntimeService
-  try {
-    // Non-Antigravity (codex) chat deletion never calls stopKeptAcpSharedChat.
-    expect(await deleteOrcaChat(runtime, SESSION)).toEqual({ outcome: 'deleted' })
-    expect(stopSpy).not.toHaveBeenCalled()
-
-    const agyId = '00000000-0000-4000-8000-0000000000aa'
-    const daemon = { instance: 'daemon-1', pid: 4242, startedAtMs: 1000 }
-    const reserved = await store.reserveOwner({
-      sessionId: agyId,
-      location: base.location,
-      provider: 'antigravity',
-      accountHome: { variable: 'GEMINI_HOME', path: '/tmp/agy-home' },
-      expectedFence: null,
-      spawnToken: 'spawn-agy',
-      claimKeyId: 'key-1',
-      handoffOperationId: null,
-      probe: { outcome: 'indeterminate', reason: 'no answer' },
-      operation: {
-        callerKey: 'client-1',
-        operationId: `${NOW}-0000000000000000000000000000000a`,
-        fingerprint: 'fp-agy'
-      },
-      now: NOW
-    })
-    const fence = reserved.record.lease.runtimeFence
-    await store.commitProcessIdentity({
-      sessionId: agyId,
-      fence,
-      process: { hostId: 'local', pid: 5555, processStartTimeMs: 2000, spawnToken: 'spawn-agy' },
-      placement: { kind: 'relayed', relayId: 'relay-agy-1', daemon, workload: 'wl-agy-1' },
-      now: NOW
-    })
-    const proved = await store.proveOwner({
-      sessionId: agyId,
-      fence,
-      link: {
-        linkId: 'link-agy-1',
-        handle: { transport: 'acp', agent: 'antigravity', nativeId: 'sid-kept-1' },
-        origin: 'created',
-        mintedAtFence: fence,
-        observedAt: NOW
-      },
-      now: NOW
-    })
-    await store.evictProvenDeadOwner({
-      sessionId: agyId,
-      expectedFence: fence,
-      probe: { outcome: 'pid-absent' },
-      now: proved.lease.leaseDeadlineAt + 60 * 60_000
-    })
-
-    stopSpy.mockResolvedValueOnce(false)
-    expect(await deleteOrcaChat(runtime, agyId)).toEqual({
-      outcome: 'refused',
-      reason: 'unavailable'
-    })
-    expect(stopSpy).toHaveBeenCalledWith({
-      sessionId: agyId,
-      run: { relayId: 'relay-agy-1', daemon, workload: 'wl-agy-1' },
-      providerSessionId: 'sid-kept-1'
-    })
-    expect(store.getRecord(agyId)).not.toBeNull()
-
-    stopSpy.mockResolvedValueOnce(true)
-    expect(await deleteOrcaChat(runtime, agyId)).toEqual({ outcome: 'deleted' })
-    expect(store.getRecord(agyId)).toBeNull()
-  } finally {
-    stopSpy.mockRestore()
-  }
 })

@@ -524,6 +524,7 @@
       "autoReviewDenied": "La revue automatique de {{agent}} a refusé : {{action}}",
       "truncatedResponse": "Réponse du fournisseur tronquée (taille d’origine : {{bytes}} octets).",
       "accountSwitch": "Ce tour se termine sur {{from}}. Votre prochain message utilisera {{to}}.",
+      "antigravityNativeAccountChanged": "Le compte natif d’Antigravity a changé. Sélectionnez à nouveau le compte dans « Comptes » avant de lancer agy.",
       "accountNotMoved": "Impossible de passer ce chat sur {{to}} : {{reason}}",
       "modelFallback": "Claude a changé de modèle : {{from}} → {{to}}.",
       "signIn": "Se connecter",
