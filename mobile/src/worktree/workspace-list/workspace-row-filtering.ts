@@ -10,6 +10,7 @@ import {
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
+import { withFilteredOutAncestors } from './workspace-lineage-ancestors'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
 
 // Idle prompts have no recent output; live terminals or unread output still count as active.
@@ -90,7 +91,12 @@ export function filterWorktrees(
   )
   const q = search.trim().toLowerCase()
   if (!q) {
-    return result
+    return withFilteredOutAncestors(
+      result,
+      worktrees,
+      childrenByParentIdentity,
+      (w) => !isPhoneRowInHiddenProject(w, repoHostIdByRepoId, hiddenProjects)
+    )
   }
   return result.filter(
     (w) =>

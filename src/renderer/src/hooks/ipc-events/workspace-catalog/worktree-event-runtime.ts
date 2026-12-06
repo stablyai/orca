@@ -161,18 +161,7 @@ export function createWorktreeEventRuntime(
     const before =
       getAuthoritativeDetectedWorktreeIds(state, repoId) ??
       getVisibleWorktreeIdsForRepo(state, repoId)
-    await state.fetchWorktrees(
-      repoId,
-      options?.forceLocalOwner
-        ? { forceLocalOwner: true, forceFresh: true }
-        : options?.executionHostId
-          ? {
-              executionHostId: options.executionHostId,
-              suppressRemoteLineageRefresh: true,
-              forceFresh: true
-            }
-          : { forceFresh: true }
-    )
+    // Lineage first: a child created from a parent is listed under it from its first render.
     const lineageOwner = parseExecutionHostId(options?.executionHostId)
     if (
       options?.sortOrderOnly !== true ||
@@ -191,6 +180,18 @@ export function createWorktreeEventRuntime(
               : undefined
         )
     }
+    await state.fetchWorktrees(
+      repoId,
+      options?.forceLocalOwner
+        ? { forceLocalOwner: true, forceFresh: true }
+        : options?.executionHostId
+          ? {
+              executionHostId: options.executionHostId,
+              suppressRemoteLineageRefresh: true,
+              forceFresh: true
+            }
+          : { forceFresh: true }
+    )
     // ID changes unmount active panes; reactivate so tab reconciliation restores them immediately.
     if (renamedWasActive && renamed) {
       const renamedSelection = { ...selectionBeforeRename, worktreeId: renamed.newWorktreeId }
