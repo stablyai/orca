@@ -28,8 +28,7 @@ const closing = new Set<string>()
 async function settle(
   channel: ProviderRelayChannel | null,
   chatKey: string,
-  recordSpawn?: (relayId: string, pid: number) => Promise<void>,
-  reason?: 'unrouted'
+  recordSpawn?: (relayId: string, pid: number) => Promise<void>
 ): Promise<never> {
   const instance = channel?.daemonInstance
   const listed = channel ? await channel.listChats([chatKey]).catch(() => null) : null
@@ -56,21 +55,7 @@ async function settle(
       .catch(() => {})
       .finally(() => closing.delete(orphan.relayId))
   }
-  throw new KeptProviderRelayUnreachableError(chatKey, reason)
-}
-
-/**
- * Its daemon refused a start beside an agent of the chat that this app never placed. One no app
- * took is ended, as after an unanswered spawn, so a later send can start; one another app holds
- * is left alone, and the chat stays refused until that agent ends.
- */
-export function settleSpawnRefusedBesideRunning(
-  channel: ProviderRelayChannel,
-  chatKey: string
-): Promise<never> {
-  // Never recorded as this chat's own: an agent this app did not place is ended, not reattached.
-  // The daemon answered, so the copy names the agent still running, not a lost connection.
-  return settle(channel, chatKey, undefined, 'unrouted')
+  throw new KeptProviderRelayUnreachableError(chatKey)
 }
 
 function pruneExpired(now: number): void {

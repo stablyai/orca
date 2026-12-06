@@ -1,10 +1,6 @@
 import { connectedRelayClient } from './provider-relay-connected-client'
 import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
-import {
-  settleSpawnRefusedBesideRunning,
-  settleUnansweredSpawn,
-  spawnSettlingUnanswered
-} from './provider-relay-unanswered-spawn'
+import { settleUnansweredSpawn, spawnSettlingUnanswered } from './provider-relay-unanswered-spawn'
 export {
   dropListedProviderRelay,
   stopListedDedicatedProviderRelay
@@ -258,9 +254,10 @@ async function launchRelayed(
       )
       if (!('relayId' in spawned)) {
         // Its daemon holds an agent of this chat that this app never placed (a spawn whose reply
-        // was lost, or another app's): nothing starts beside it, in the daemon or in this app.
+        // was lost, or another app's). Nothing starts beside it, here or in the daemon, and it is
+        // not ended from here: a listing can't prove that no app is about to take it.
         if ('refused' in spawned && spawned.refused === 'chat-running') {
-          return settleSpawnRefusedBesideRunning(channel, chatKey)
+          throw new KeptProviderRelayUnreachableError(chatKey, 'unrouted')
         }
         const why = 'refused' in spawned ? spawned.refused : spawned.spawnError.code
         return traceProviderRelayLaunchFallback('relay spawn refused', why)
