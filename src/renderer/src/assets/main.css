@@ -2700,13 +2700,9 @@ html.native-shell .app-layout {
   transition: width 200ms ease;
 }
 
-/* Light sidebar-accent/40 disappears on the panel; lift nested hover without overpowering workspace cards. */
+/* Styleguide list-row hover is the surface accent, same as agent rows; the old 4%/40% washes lifted the card by 1-2/255, reading as no hover. */
 .worktree-sidebar-card-hover:hover {
-  background: color-mix(in srgb, var(--sidebar-foreground) 4%, transparent);
-}
-
-.dark .worktree-sidebar-card-hover:hover {
-  background: color-mix(in srgb, var(--sidebar-accent) 40%, transparent);
+  background: var(--worktree-sidebar-accent);
 }
 
 /* Why: one multi-selected look for every list on the card surface (workspaces and
