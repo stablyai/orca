@@ -41,6 +41,8 @@ export function AccountNameInlineEdit({
   t?: Translate
 }): React.JSX.Element {
   const [value, setValue] = useState(displayName ?? '')
+  // Snapshot the name at edit start so an untouched draft cannot overwrite another window's rename.
+  const [initialName] = useState(() => (displayName ?? '').trim())
   const focusedRef = useRef(false)
   // Enter and Escape unmount the input; the resulting blur must not commit again.
   const settledRef = useRef(false)
@@ -52,7 +54,7 @@ export function AccountNameInlineEdit({
     settledRef.current = true
     const next = value.trim()
     const current = (displayName ?? '').trim()
-    if (next === current) {
+    if (next === initialName || next === current) {
       onCancel()
       return
     }
@@ -67,7 +69,7 @@ export function AccountNameInlineEdit({
     }
     const next = value.trim()
     const current = (displayName ?? '').trim()
-    if (next === current) {
+    if (next === initialName || next === current) {
       return
     }
     settledRef.current = true

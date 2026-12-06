@@ -55,3 +55,30 @@ it('cancels on Escape without saving on unmount under StrictMode', () => {
   expect(onCancel).toHaveBeenCalledTimes(1)
   expect(onSave).not.toHaveBeenCalled()
 })
+
+it('does not overwrite an external rename when an untouched draft blurs or unmounts', () => {
+  const onSave = vi.fn()
+  const onCancel = vi.fn()
+  const { rerender, unmount } = render(
+    <AccountNameInlineEdit
+      displayName="Work"
+      fallbackLabel="alex@example.test"
+      onSave={onSave}
+      onCancel={onCancel}
+    />
+  )
+
+  rerender(
+    <AccountNameInlineEdit
+      displayName="Personal"
+      fallbackLabel="alex@example.test"
+      onSave={onSave}
+      onCancel={onCancel}
+    />
+  )
+
+  fireEvent.blur(screen.getByRole('textbox', { name: 'Account name' }))
+  unmount()
+  expect(onSave).not.toHaveBeenCalled()
+  expect(onCancel).toHaveBeenCalledTimes(1)
+})
