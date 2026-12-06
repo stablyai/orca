@@ -16,7 +16,10 @@ import {
   agentSessionStartFailure
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { withObservedProviderExit } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
-import { registerStructuredAgentSessionStart } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-attempts'
+import {
+  failedStructuredAgentSessionStart,
+  registerStructuredAgentSessionStart
+} from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-attempts'
 import { StructuredAgentSessionStartFlights } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-flight'
 import { StructuredAgentSessionStartupAttempts } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt'
 import { StructuredAgentSessionAcquireAborts } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-acquire-aborts'
@@ -161,6 +164,8 @@ function startFlight(options: {
   currentHome?: () => AgentSessionAccountHome | Promise<AgentSessionAccountHome>
   /** Runs as the replay is admitted, before its backoff. */
   onReplay?: () => void
+  /** The account chosen after the replay was confirmed: its launch resolves to another home. */
+  switchedBeforeLaunch?: boolean
 }) {
   const sessionId = 'chat'
   let clock = 0
@@ -206,8 +211,7 @@ function startFlight(options: {
     tasks: { trackAttach: () => {} },
     publishStatus: () => {}
   } as unknown as StructuredAgentSessionAttachContext
-  const run = vi.fn(async (_lock: unknown, attemptId: string) => {
-    const number = run.mock.calls.length
+  const publishAnswer = async (number: number, attemptId: string) => {
     const answer = options.answers[number - 1] ?? 'ready'
     const child = { generation: `generation-${number}`, fence: number }
     attempts.published(sessionId, attemptId, child)
@@ -224,7 +228,21 @@ function startFlight(options: {
     session.lastEndedChild = options.exitProven === false ? undefined : { ...child, rootGone: true }
     attempts.failed(sessionId, child, failure)
     return { ok: true as const }
-  })
+  }
+  const run = vi.fn(
+    async (_lock: unknown, attemptId: string, accountFence?: AgentSessionAccountHome) => {
+      const number = run.mock.calls.length
+      if (accountFence && options.switchedBeforeLaunch) {
+        // As Claude's acquisition refuses a launch resolved to another home, before spawning.
+        return {
+          ...failedStructuredAgentSessionStart(),
+          accountFenced: true as const,
+          retry: false
+        }
+      }
+      return publishAnswer(number, attemptId)
+    }
+  )
   const outcome = registerStructuredAgentSessionStart(
     context,
     sessionId,
@@ -281,6 +299,41 @@ describe('a send’s start after Claude’s no-login answer', () => {
     expect(flight.replayLogs().map((log) => log.decision)).toEqual(['lastAttempt'])
   })
 
+  it('ends on its spent allowance when the replay answers the same on the last attempt', async () => {
+    const flight = startFlight({ answers: ['exited', 'exited', 'exited', 'none', 'none', 'ready'] })
+    expect(await flight.outcome).toMatchObject({
+      ok: false,
+      failure: { kind: 'notSignedIn' },
+      retry: false
+    })
+    expect(flight.run).toHaveBeenCalledTimes(5)
+    await vi.waitFor(() => expect(rows(flight)).toEqual(['notSignedIn']))
+    expect(flight.replayLogs().map((log) => log.decision ?? log.outcome)).toEqual([
+      'replay',
+      'sameAnswer',
+      'spent'
+    ])
+  })
+
+  it('fences the replay’s launch to the account its answer came from', async () => {
+    const flight = startFlight({ answers: ['none', 'ready'] })
+    expect(await flight.outcome).toEqual({ ok: true })
+    expect(flight.run.mock.calls.map(([, , fence]) => fence)).toEqual([undefined, HOME_A])
+  })
+
+  it('does not launch another account chosen after the replay was confirmed', async () => {
+    const flight = startFlight({ answers: ['none', 'ready'], switchedBeforeLaunch: true })
+    const outcome = await flight.outcome
+    expect(outcome).toMatchObject({ ok: false, failure: { kind: 'notSignedIn' }, retry: false })
+    expect(outcome).not.toHaveProperty('accountFenced')
+    expect(flight.run).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(rows(flight)).toEqual(['notSignedIn']))
+    expect(flight.replayLogs().map((log) => log.decision ?? log.outcome)).toEqual([
+      'replay',
+      'accountChanged'
+    ])
+  })
+
   it.each([
     ['a start no send asked for', { send: false }, 'notSendStart'],
     ['an agent whose exit was not proven', { exitProven: false }, 'exitUnproven']
@@ -324,12 +377,18 @@ describe('a send’s start after Claude’s no-login answer', () => {
     expect(flight.replayLogs().map((log) => log.decision)).toEqual(['replay', 'pastCeiling'])
   })
 
-  it('stops waiting on an account read the ceiling outlasts, and ignores its late answer', async () => {
+  it('stops waiting on an account read the awake ceiling outlasts, and ignores its late answer', async () => {
     const held = Promise.withResolvers<AgentSessionAccountHome>()
-    const flight = startFlight({
+    let flight: ReturnType<typeof startFlight> | undefined
+    flight = startFlight({
       answers: ['none', 'ready'],
       ceilingMs: 300,
-      currentHome: () => held.promise
+      currentHome: () => {
+        // The read starts with awake budget left, and the start's clock runs out while it is held.
+        flight?.advance(299)
+        setImmediate(() => flight?.advance(1))
+        return held.promise
+      }
     })
     expect(await flight.outcome).toMatchObject({ ok: false, failure: { kind: 'notSignedIn' } })
     held.resolve(HOME_A)

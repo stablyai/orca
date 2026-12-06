@@ -9,6 +9,7 @@ import {
   CLAUDE_STRUCTURED_BASE_OPTIONS,
   type ClaudeStructuredLaunch
 } from '../../../../claude/structured/launch/claude-structured-launch-resolution'
+import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
 import { withObservedProviderExit } from '../../startup/structured-agent-session-failure-text'
 import {
@@ -29,11 +30,14 @@ import { eventually } from './structured-agent-session-queued-message-rig-provid
 /** How a scripted Claude CLI answers initialize: signed in, signed out, or gone before answering. */
 type Answer = 'ready' | 'none' | 'exited'
 
+const ACCOUNT_HOME = '/private-fixture/claude'
+const OTHER_ACCOUNT_HOME = '/private-fixture/claude-other'
+
 const LAUNCH: ClaudeStructuredLaunch = {
   pathToClaudeCodeExecutable: '/usr/local/bin/claude',
   options: { ...CLAUDE_STRUCTURED_BASE_OPTIONS, sessionId: THREAD },
   cwd: '/private-fixture/workspace',
-  claudeConfigDir: '/private-fixture/claude',
+  claudeConfigDir: ACCOUNT_HOME,
   providerSessionId: THREAD,
   resumeLeafUuid: null,
   resumesTranscript: false,
@@ -48,27 +52,69 @@ const INITIALIZED = {
   models: []
 }
 
-/** One scripted CLI process: its initialize answer, what it was sent and how it was ended. */
+/** One scripted CLI process: its initialize answer, what it was sent and how it ended. An
+ *  `exited` one holds initialize until `exit()`, which ends it once as a real CLI's exit does. */
 function scriptedConnection(answer: Answer, handlers: ClaudeStreamJsonConnectionHandlers) {
   const sent: Record<string, unknown>[] = []
   const exitVerdict: ClaudeStreamJsonConnection['exitVerdict'] = { root: 'live', tree: 'live' }
-  const exited = withObservedProviderExit(new Error('Claude Code process exited with code 1'))
-  const close = vi.fn(async () => {
+  const exited = Promise.withResolvers<Error>()
+  const initialized = Promise.withResolvers<Record<string, unknown>>()
+  let ended = false
+  /** Its one ending: every later close or exit finds it ended and reports nothing again. */
+  const end = (error: Error, exit?: { expected: boolean }): boolean => {
+    if (ended) {
+      return false
+    }
+    ended = true
     exitVerdict.root = 'exited'
     exitVerdict.tree = 'exited'
-    handlers.onExit?.(new Error('closed'), { expected: true })
+    handlers.onExit?.(error, exit)
+    exited.resolve(error)
+    return true
+  }
+  const close = vi.fn(async () => {
+    end(new Error('closed'), { expected: true })
     return true
   })
+  /** The CLI exits on its own before it answers initialize, as the SDK reports it. */
+  const exit = (): void => {
+    if (ended) {
+      return
+    }
+    const observed = withObservedProviderExit(new Error('Claude Code process exited with code 1'))
+    handlers.onFault?.(observed)
+    end(observed)
+    initialized.reject(
+      Object.assign(new Error('Claude Code process exited with code 1'), {
+        errorClass: 'process_exited_nonzero'
+      })
+    )
+  }
+  if (answer !== 'exited') {
+    initialized.resolve({
+      ...INITIALIZED,
+      account:
+        answer === 'none' ? { tokenSource: 'none', apiKeySource: 'none' } : { tokenSource: 'x' }
+    })
+  }
+  // Read before any exit, as the adapter's own startup reads it.
+  initialized.promise.catch(() => {})
   const renameSession = vi.fn(async (_name: string) => {})
   const connection: ClaudeStreamJsonConnection = {
     pid: 4242,
     spawned: Promise.resolve(),
-    closed: false,
+    get closed() {
+      return ended
+    },
     exitVerdict,
-    ...(answer === 'exited' ? { exited: Promise.resolve(exited) } : {}),
+    exited: exited.promise,
     send: async (message, beforeDispatch) => {
       await beforeDispatch?.()
       sent.push(message)
+      if (message.type === 'user') {
+        // Claude echoes a prompt it took, which settles its delivery.
+        queueMicrotask(() => handlers.onMessage?.({ ...message, isReplay: true }))
+      }
     },
     close,
     interrupt: () => Promise.resolve(undefined),
@@ -80,19 +126,7 @@ function scriptedConnection(answer: Answer, handlers: ClaudeStreamJsonConnection
     backgroundTask: async () => false,
     supportedModels: async () => [],
     mcpServerStatus: async () => [],
-    initializationResult: async () => {
-      if (answer === 'exited') {
-        // The SDK's report of a process that ended before it answered.
-        throw Object.assign(new Error('Claude Code process exited with code 1'), {
-          errorClass: 'process_exited_nonzero'
-        })
-      }
-      return {
-        ...INITIALIZED,
-        account:
-          answer === 'none' ? { tokenSource: 'none', apiKeySource: 'none' } : { tokenSource: 'x' }
-      }
-    },
+    initializationResult: () => initialized.promise,
     getSettings: async () => ({}),
     getContextUsage: async () => ({
       categories: [],
@@ -108,19 +142,27 @@ function scriptedConnection(answer: Answer, handlers: ClaudeStreamJsonConnection
     }),
     renameSession
   }
-  if (answer === 'exited') {
-    exitVerdict.root = 'exited'
-    exitVerdict.tree = 'exited'
-    queueMicrotask(() => handlers.onFault?.(exited))
-  }
-  return { answer, connection, sent, close, renameSession }
+  return { answer, connection, sent, close, exit, renameSession }
 }
 
-/** The real Claude adapter over scripted CLI processes; each start takes the next answer. */
-function scriptedClaude(answers: Answer[], record: () => QueuedMessageTestRig | undefined) {
+/** The real Claude adapter over scripted CLI processes; each start takes the next answer, and its
+ *  agent's generation names its place in the script. */
+function scriptedClaude(
+  answers: Answer[],
+  record: () => QueuedMessageTestRig | undefined,
+  accountHome: (launch: number) => string
+) {
   const processes: ReturnType<typeof scriptedConnection>[] = []
+  const launches: string[] = []
   const adapter = new ClaudeStructuredSessionAdapter({
-    resolveLaunch: async () => LAUNCH,
+    resolveLaunch: async ({ identity }) => {
+      const saved = record()?.store.getRecord(identity.sessionId)
+      const head = saved ? activeProviderContext(saved).head?.handle : undefined
+      const claudeConfigDir = accountHome(launches.length)
+      launches.push(claudeConfigDir)
+      // A start after the first continues the chat's own chain, as Claude's launch resolution does.
+      return { ...LAUNCH, claudeConfigDir, continuesChain: head?.nativeId === THREAD }
+    },
     // Naming runs, so every start takes the eager initialize path.
     namingInputs: async () => ({
       command: LAUNCH.pathToClaudeCodeExecutable,
@@ -130,13 +172,14 @@ function scriptedClaude(answers: Answer[], record: () => QueuedMessageTestRig | 
       extraArgs: {}
     }),
     namingRecord: (id) => record()?.store.getRecord(id),
+    mintAcquisitionGeneration: () => `start-${processes.length - 1}`,
     openConnection: async (_launch, handlers) => {
       const started = scriptedConnection(answers[processes.length] ?? 'ready', handlers ?? {})
       processes.push(started)
       return started.connection
     }
   })
-  return { adapter, processes }
+  return { adapter, processes, launches }
 }
 
 let rig: QueuedMessageTestRig | undefined
@@ -147,8 +190,12 @@ afterEach(async () => {
 })
 
 /** A Claude chat whose agent started signed in, then was let go as an account switch does. */
-async function chatAfterSwitch(answers: Answer[]) {
-  const claude = scriptedClaude(['ready', ...answers], () => rig)
+async function chatAfterSwitch(
+  answers: Answer[],
+  /** The account home each launch resolves to, by its place among the chat's launches. */
+  accountHome: (launch: number) => string = () => ACCOUNT_HOME
+) {
+  const claude = scriptedClaude(['ready', ...answers], () => rig, accountHome)
   rig = await createQueuedMessageTestRig({ agent: 'claude', hostDeps: { adapter: claude.adapter } })
   const current = rig
   const session = () => current.host.collaboratorsForTests().sessions.get(SESSION)
@@ -160,11 +207,27 @@ async function chatAfterSwitch(answers: Answer[]) {
   await eventually(() => expect(session()?.child).toBeFalsy())
   // The agent the chat started with is out of the script from here on.
   const starts = () => claude.processes.slice(1)
+  /** Each start scripted to exit does so once the host has published its agent, so the exit
+   *  lands while the start waits on its answer. */
+  const exitWhenPublished = async () => {
+    for (const [index, answer] of answers.entries()) {
+      if (answer === 'exited') {
+        await eventually(() => expect(session()?.child?.generation).toBe(`start-${index + 1}`))
+        starts()[index]!.exit()
+      }
+    }
+  }
   const failureRows = async () =>
     (await readTestJournalSnapshot(session()!.journal)).items.flatMap((item) =>
       item.body.kind === 'status' && item.body.failure ? [item.body.failure.kind] : []
     )
-  return { rig: current, claude, starts, session, failureRows }
+  const settled = async (id: string) => {
+    await eventually(async () =>
+      expect((await current.submission(id))?.dispatchState).not.toBe('pending')
+    )
+    return current.submission(id)
+  }
+  return { rig: current, claude, starts, session, exitWhenPublished, failureRows, settled }
 }
 
 describe('a send after an account switch, when Claude first answers that it is not signed in', () => {
@@ -174,48 +237,40 @@ describe('a send after an account switch, when Claude first answers that it is n
     expect(await sent.result).toMatchObject({ ok: true })
     await eventually(() => expect(chat.starts().at(-1)?.sent.length).toBe(1))
     expect(chat.starts().map((start) => start.answer)).toEqual(['none', 'ready'])
-    expect(JSON.stringify(chat.starts()[1].sent[0])).toContain('fix the build')
+    expect(JSON.stringify(chat.starts()[1]!.sent[0])).toContain('fix the build')
     // Sending ends: the send left the pending state, and nothing was refused.
-    await eventually(async () =>
-      expect((await chat.rig.submission(sent.id))?.dispatchState).not.toBe('pending')
-    )
-    expect((await chat.rig.submission(sent.id))?.rejection).toBeUndefined()
+    expect((await chat.settled(sent.id))?.rejection).toBeUndefined()
     expect(await chat.failureRows()).toEqual([])
-    // The answer that may be replayed is left to the host's stop, which closed it once.
-    expect(chat.starts()[0].close).toHaveBeenCalledTimes(1)
+    // The answer that may be replayed is left to the host's stop, which closed it.
+    expect(chat.starts()[0]!.close).toHaveBeenCalled()
+    expect(chat.starts()[0]!.connection.exitVerdict.root).toBe('exited')
   })
 
   it('names the conversation on the agent that started, not the one that answered first', async () => {
     const chat = await chatAfterSwitch(['none', 'ready'])
     const sent = chat.rig.send('fix the build')
     await eventually(() => expect(chat.starts().at(-1)?.sent.length).toBe(1))
-    await eventually(async () =>
-      expect((await chat.rig.submission(sent.id))?.dispatchState).not.toBe('pending')
-    )
+    await chat.settled(sent.id)
     const record = chat.rig.store.getRecord(SESSION)!
-    await chat.claude.adapter.nameProviderConversation({ record, name: 'Build fix', sequence: 1 })
-    expect(chat.starts()[1].renameSession).toHaveBeenCalledWith('Build fix', THREAD, undefined)
-    expect(chat.starts()[0].renameSession).not.toHaveBeenCalled()
+    await chat.claude.adapter.nameProviderConversation?.({ record, name: 'Build fix', sequence: 1 })
+    expect(chat.starts()[1]!.renameSession).toHaveBeenCalledWith('Build fix', THREAD, undefined)
+    expect(chat.starts()[0]!.renameSession).not.toHaveBeenCalled()
   })
 
   it('says it is not signed in once when the replay answers the same, with no loop', async () => {
     const chat = await chatAfterSwitch(['none', 'none', 'ready'])
     const sent = chat.rig.send('fix the build')
-    await eventually(async () =>
-      expect((await chat.rig.submission(sent.id))?.dispatchState).toBe('rejected')
-    )
-    expect((await chat.rig.submission(sent.id))?.rejection).toMatchObject({ kind: 'notSignedIn' })
+    expect((await chat.settled(sent.id))?.rejection).toMatchObject({ kind: 'notSignedIn' })
+    expect((await chat.rig.submission(sent.id))?.dispatchState).toBe('rejected')
     expect(chat.starts().map((start) => start.answer)).toEqual(['none', 'none'])
     await eventually(async () => expect(await chat.failureRows()).toEqual(['notSignedIn']))
   })
 
-  it('spends its one replay before the attempt cap ends the start', async () => {
+  it('says it is not signed in when that answer first comes on the last attempt', async () => {
     const chat = await chatAfterSwitch(['exited', 'exited', 'exited', 'exited', 'none', 'ready'])
     const sent = chat.rig.send('fix the build')
-    await eventually(async () =>
-      expect((await chat.rig.submission(sent.id))?.dispatchState).toBe('rejected')
-    )
-    expect((await chat.rig.submission(sent.id))?.rejection).toMatchObject({ kind: 'notSignedIn' })
+    await chat.exitWhenPublished()
+    expect((await chat.settled(sent.id))?.rejection).toMatchObject({ kind: 'notSignedIn' })
     expect(chat.starts().map((start) => start.answer)).toEqual([
       'exited',
       'exited',
@@ -223,6 +278,36 @@ describe('a send after an account switch, when Claude first answers that it is n
       'exited',
       'none'
     ])
+    await eventually(async () => expect(await chat.failureRows()).toEqual(['notSignedIn']))
+  })
+
+  it('ends on its spent replay when the same answer comes back on the last attempt', async () => {
+    const chat = await chatAfterSwitch(['none', 'exited', 'exited', 'exited', 'none', 'ready'])
+    const sent = chat.rig.send('fix the build')
+    await chat.exitWhenPublished()
+    expect((await chat.settled(sent.id))?.rejection).toMatchObject({ kind: 'notSignedIn' })
+    // Five attempts and no sixth: the one replay was spent on the first answer.
+    expect(chat.starts().map((start) => start.answer)).toEqual([
+      'none',
+      'exited',
+      'exited',
+      'exited',
+      'none'
+    ])
+    await eventually(async () => expect(await chat.failureRows()).toEqual(['notSignedIn']))
+  })
+
+  it('does not start another account chosen before the replay launches', async () => {
+    // The person picks another account after the first answer was read and its replay allowed,
+    // so only the replay's own launch resolves to it.
+    const chat = await chatAfterSwitch(['none', 'ready'], (launch) =>
+      launch < 2 ? ACCOUNT_HOME : OTHER_ACCOUNT_HOME
+    )
+    const sent = chat.rig.send('fix the build')
+    expect((await chat.settled(sent.id))?.rejection).toMatchObject({ kind: 'notSignedIn' })
+    // The replay resolved its launch to the other account and stopped before spawning it.
+    expect(chat.claude.launches.slice(1)).toEqual([ACCOUNT_HOME, OTHER_ACCOUNT_HOME])
+    expect(chat.starts().map((start) => start.answer)).toEqual(['none'])
     await eventually(async () => expect(await chat.failureRows()).toEqual(['notSignedIn']))
   })
 })

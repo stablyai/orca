@@ -21,8 +21,13 @@ type StructuredAgentSessionReplayRefusal =
   | 'lastAttempt'
   | 'exitUnproven'
 
-/** A replay admitted and not yet settled: its key, and the account home its answer came from. */
-type PendingReplay = { key: AgentSessionStartReplayKey; launched?: AgentSessionAccountHome }
+/** A replay admitted and not yet settled: its key, the answer it replays and the account home
+ *  that answer came from. */
+type PendingReplay = {
+  key: AgentSessionStartReplayKey
+  answer: FailedStart
+  launched?: AgentSessionAccountHome
+}
 
 /** One start's single-use replay allowances. Only a send's start spends one; any other start, a
  *  spent key, the ceiling, another account, the last attempt or an exit not proven ends with the
@@ -46,7 +51,8 @@ export function structuredAgentSessionStartReplay(
       replay,
       ...fields
     })
-  /** The start ends with the verdict it would have replayed, as a final answer. */
+  /** The start ends with the verdict it would have replayed, as a final answer: its key is spent,
+   *  so nothing after reads it as a replay still open. */
   const refuse = (
     result: FailedStart,
     key: AgentSessionStartReplayKey,
@@ -54,7 +60,8 @@ export function structuredAgentSessionStartReplay(
   ): FailedStart => {
     log(key, { decision: why })
     pending = undefined
-    return { ...result, retry: false }
+    const { replayOnce: _spent, ...answer } = result
+    return { ...answer, retry: false }
   }
   return {
     /** Logs how a replayed start ended, once, and a replay its unproven exit refused. */
@@ -78,6 +85,14 @@ export function structuredAgentSessionStartReplay(
         }
       }
       return result
+    },
+    /** The account home the pending replay's launch must resolve to, when its answer told one. */
+    accountFence: (): AgentSessionAccountHome | undefined => pending?.launched,
+    /** A replay whose launch resolved to another account ends with the answer it was replaying. */
+    fenced(result: StructuredAgentSessionResumeOutcome): StructuredAgentSessionResumeOutcome {
+      return pending !== undefined && !result.ok && result.accountFenced
+        ? refuse(pending.answer, pending.key, 'accountChanged')
+        : result
     },
     /** A replay the ceiling stopped ends with the answer it was replaying; nothing else does. */
     refuse: (result: FailedStart, why: 'pastCeiling'): FailedStart | undefined =>
@@ -107,14 +122,15 @@ export function structuredAgentSessionStartReplay(
       }
       spent.add(key)
       const launched = children.find((child) => child.generation === result.startKey)?.accountHome
-      pending = { key, ...(launched ? { launched } : {}) }
+      pending = { key, answer: result, ...(launched ? { launched } : {}) }
       log(key, { decision: 'replay' })
       return undefined
     },
     /** At the reacquisition boundary, after the backoff and before the next attempt is timed: the
      *  replay goes ahead only on the account the answer came from, read within the start's
-     *  remaining budget. A read still out when the budget runs out is ignored. Unreadable account
-     *  evidence is no answer, so it never refuses a replay on its own. */
+     *  remaining budget on its awake clock. A read still out when the budget runs out is ignored.
+     *  Unreadable account evidence is no answer, so it never refuses a replay on its own; the
+     *  launch itself is fenced to that account (`accountFence`). */
     async confirm(result: FailedStart): Promise<FailedStart | undefined> {
       if (pending === undefined) {
         return undefined
@@ -130,7 +146,7 @@ export function structuredAgentSessionStartReplay(
       }
       const current = await withinBudget(
         read(record, 'identity').catch(() => null),
-        start.remainingMs(),
+        start.remainingMs,
         start.signal
       )
       if (current === 'outOfBudget') {
@@ -143,14 +159,17 @@ export function structuredAgentSessionStartReplay(
   }
 }
 
-/** `work`'s value, unless the budget runs out first; Stop rejects with its reason. Either way the
- *  timer and the abort listener are gone once it settles, and a late value is dropped. */
-function withinBudget<T>(
+/** `work`'s value, unless the budget runs out first; Stop rejects with its reason. `remainingMs`
+ *  is reread whenever the timer fires, so a timer that fired early, or a process suspended
+ *  meanwhile, waits out what is truly left instead of ending the budget. Either way the timer and
+ *  the abort listener are gone once it settles, and a late value is dropped. */
+export function withinBudget<T>(
   work: Promise<T>,
-  budgetMs: number,
+  remainingMs: () => number,
   signal: AbortSignal
 ): Promise<{ value: T } | 'outOfBudget'> {
   return new Promise((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
     const done = (): void => {
       clearTimeout(timer)
       signal.removeEventListener('abort', stopped)
@@ -159,15 +178,17 @@ function withinBudget<T>(
       done()
       reject(signal.reason)
     }
-    const timer = setTimeout(
-      () => {
+    const arm = (): void => {
+      const left = remainingMs()
+      if (left <= 0) {
         done()
         resolve('outOfBudget')
-      },
-      Math.max(0, budgetMs)
-    )
+        return
+      }
+      timer = setTimeout(arm, left)
+    }
     if (signal.aborted) {
-      stopped()
+      reject(signal.reason)
       return
     }
     signal.addEventListener('abort', stopped, { once: true })
@@ -181,5 +202,6 @@ function withinBudget<T>(
         reject(error)
       }
     )
+    arm()
   })
 }

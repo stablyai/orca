@@ -26,6 +26,7 @@ import {
   isStructuredAgentSessionStartupExpired
 } from './structured-agent-session-startup-attempt-contract'
 import type { AgentSessionStartFailure } from './structured-agent-session-start-failure'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { refusedStructuredAgentSessionStart } from './structured-agent-session-start-eligibility'
 import {
   refusedStructuredAgentSessionStart as failedStart,
@@ -41,7 +42,8 @@ export function registerStructuredAgentSessionStart(
   startedFor: string | undefined,
   run: (
     lock: StructuredAgentSessionAttachLock,
-    attemptId: string
+    attemptId: string,
+    accountFence?: AgentSessionAccountHome
   ) => Promise<StructuredAgentSessionResumeOutcome>
 ): Promise<StructuredAgentSessionResumeOutcome> {
   const { startFlights: flights, startupAttempts: attempts, acquireAborts } = context.runtimeState
@@ -89,7 +91,8 @@ export function registerStructuredAgentSessionStart(
         if (!stillQueued) {
           return replay.settled({ ...failedStructuredAgentSessionStart(), aborted: true })
         }
-        result = await run(lock, attemptId)
+        // A replay launches only on the account it was allowed for; any other ends it as its answer.
+        result = replay.fenced(await run(lock, attemptId, replay.accountFence()))
         if (result.ok) {
           // The child's open owns its outcome; readiness ends once that open gave it.
           const ready = await lock.wait(handle.ended)
