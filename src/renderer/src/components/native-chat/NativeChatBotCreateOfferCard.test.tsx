@@ -21,6 +21,7 @@ import {
 } from '../../../../shared/bots/bot-offer-answers'
 import type { BotCreateOfferRecord } from '../../../../shared/bots/bot-proposal'
 import type { BotOfferSourceState } from '../../../../shared/rpc-contract/bot-remote-offer-params'
+import type { RemoteServerUpdateEntry } from '../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import {
   NativeChatBotKickoffContext,
   type NativeChatBotKickoffView
@@ -144,7 +145,8 @@ let calls: { host: string; method: string; params: unknown }[]
 let sourceState: BotOfferSourceState | null
 let beforeCreate: Promise<void>
 
-function setHost(mode: 'ready' | 'offline' | 'older' | 'replaced') {
+// `older` lacks offer acceptance with an update available; `unupdatable` lacks it with none.
+function setHost(mode: 'ready' | 'offline' | 'older' | 'unupdatable' | 'replaced') {
   const status = createCompatibleRuntimeStatusResponse(environment.runtimeId).result
   status.hostDescriptor = {
     installationId: mode === 'replaced' ? localInstallationId : installationId
@@ -155,9 +157,25 @@ function setHost(mode: 'ready' | 'offline' | 'older' | 'replaced') {
     BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
     BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
   ].filter(
-    (capability) => mode !== 'older' || capability !== BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
+    (capability) =>
+      (mode !== 'older' && mode !== 'unupdatable') ||
+      capability !== BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
   )
+  const update: RemoteServerUpdateEntry = {
+    environmentId: environment.id,
+    name: environment.name,
+    phase: 'available',
+    currentVersion: '1.4.270',
+    targetVersion: '1.4.281',
+    progress: null,
+    runtimeId: null,
+    liveTabCount: 0,
+    liveLeafCount: 0,
+    support: null,
+    error: null
+  }
   useAppStore.setState({
+    remoteServerUpdates: new Map(mode === 'older' ? [[environment.id, update]] : []),
     runtimeEnvironments: [environment],
     runtimeStatusByEnvironmentId: new Map([
       [environment.id, { status: mode === 'offline' ? null : status, checkedAt: 1 }]
@@ -367,7 +385,7 @@ it('keeps Edit and Create from racing, and reopens by the destination receipt ev
   ).toBe(true)
 })
 
-it.each(['offline', 'older', 'replaced'] as const)(
+it.each(['offline', 'older', 'unupdatable', 'replaced'] as const)(
   'refuses an %s target before any write',
   async (mode) => {
     setHost(mode)
@@ -384,7 +402,11 @@ it.each(['offline', 'older', 'replaced'] as const)(
     expect(host?.className).toContain('text-destructive')
     expect(host?.querySelector('.lucide-server-off')).not.toBeNull()
     expect(host?.textContent).toContain(
-      mode === 'older' ? 'Update Orca on Studio server' : 'Can’t reach Studio server'
+      mode === 'older'
+        ? 'Update Orca on Studio server'
+        : mode === 'unupdatable'
+          ? 'Orca on Studio server can’t run bots yet'
+          : 'Can’t reach Studio server'
     )
     fireEvent.click(create)
     expect(

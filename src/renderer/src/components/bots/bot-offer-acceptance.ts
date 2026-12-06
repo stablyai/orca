@@ -32,6 +32,8 @@ import {
 export type BotOfferRoute = {
   hostId: ExecutionHostId
   label: string
+  /** The paired server's environment; absent for this computer. */
+  environmentId?: string
   installationId?: string
   revision?: number
   runtimeId?: string
@@ -76,6 +78,7 @@ export function botOfferRoutes(
       return {
         hostId: toRuntimeExecutionHostId(environment.id),
         label: environment.name,
+        environmentId: environment.id,
         revision,
         installationId: status?.hostDescriptor?.installationId,
         runtimeId: status?.runtimeId,
