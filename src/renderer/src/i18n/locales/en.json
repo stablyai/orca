@@ -12145,6 +12145,15 @@
               "pr": "pr",
               "duplicate": "duplicate"
             },
+            "keepRightSidebarTabAcrossWorkspaces": {
+              "title": "Keep right sidebar tab when switching workspaces",
+              "description": "Stay on the current right sidebar tab when you switch workspaces or bots. A workspace without that tab shows its own.",
+              "right": "right sidebar",
+              "tab": "tab",
+              "bot": "bot",
+              "switch": "switch",
+              "panel": "panel"
+            },
             "e7d1b0f3a5": "Show Grok weekly credit usage from Grok CLI OAuth.",
             "d6c0a9e2f4": "grok",
             "c5b9f8d1e3": "xai",
