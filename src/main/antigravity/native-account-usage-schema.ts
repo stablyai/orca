@@ -211,6 +211,7 @@ export function buildAntigravityAccountUsageList(
   return vault.accounts.map((account) => ({
     accountId: account.id,
     email: account.email,
+    ...(account.displayName ? { displayName: account.displayName } : {}),
     active: activeAccountId === account.id,
     ...(vault.selectedAccountId === account.id ? { selected: true as const } : {}),
     rateLimits: storedAntigravityReading(account, target)

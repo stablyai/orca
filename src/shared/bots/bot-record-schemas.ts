@@ -48,7 +48,8 @@ export const BOT_AGENTS = [
   'devin',
   'codebuddy',
   'muse',
-  'dsh'
+  'dsh',
+  'qoder-cn'
 ] as const satisfies readonly Exclude<NativeChatAgent, (typeof BOT_HELD_BACK_AGENTS)[number]>[]
 
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
@@ -192,6 +193,11 @@ export const BotSchema = lazyZodSchema(() =>
     hostMcpServers: z.boolean().optional().catch(undefined),
     /** Projects (repo ids) whose skills the bot loads when a chat starts; absent is none. */
     skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
+    /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
+    projectId: z.string().min(1).max(256).optional().catch(undefined),
+    /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
+     *  Absent or malformed reads as none — never ambient inheritance. */
+    projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),
     /** Its place in the sidebar's Bots list, set by a drag; a bot without one follows the placed bots. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** The bot's Chat, its one ongoing conversation; null until first opened. */

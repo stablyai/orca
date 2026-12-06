@@ -21,6 +21,9 @@ import {
 import type { RewindCheckpointStorage } from './rewind-checkpoint-schema'
 import { captureIndexStoreRoot } from './git-checkpoint-capture-index'
 import { resolveLocalGitIndexPath } from './git-checkpoint-repo-probe'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+
+installRealWorkerThreadChildProcesses()
 
 const execFileAsync = promisify(execFile)
 

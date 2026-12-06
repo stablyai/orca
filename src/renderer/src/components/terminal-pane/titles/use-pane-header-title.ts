@@ -92,9 +92,7 @@ export function usePaneHeaderTitle({
   const legacyRow = useWorktreeAgentRow(`${tabId}:${paneId}`)
   const row = stableRow ?? legacyRow
   const unread = useAppStateValue(
-    (s) =>
-      readAgentAttentionUnreadReason(s.unreadAgentCompletionPanes[paneKey]) !== null ||
-      readAgentAttentionUnreadReason(s.unreadTerminalPanes[paneKey]) !== null
+    (s) => readAgentAttentionUnreadReason(s.unreadAgentCompletionPanes[paneKey]) !== null
   )
 
   const agentType = row?.agentType ?? tabSources.leafAgentTypes[leafId] ?? null
