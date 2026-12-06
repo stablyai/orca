@@ -5,7 +5,7 @@ import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
 import { closeBotsDbStores, handleBotsDbRequest } from '../bots/db-worker/bots-db-worker-entry'
 import { inProcessWorker } from '../worker-threads/in-process-worker.test-fixture'
 import { dmKey, groupKey, type Binding } from './feishu-binding'
-import type { FeishuGroupMessage } from './feishu-message'
+import type { FeishuGroupMessage, FeishuMessage } from './feishu-message'
 import { acknowledgeFeishuMessage } from './feishu-replies'
 import type { FeishuTransport } from './feishu-transport'
 import {
@@ -497,6 +497,46 @@ it('does not send a queued group reply after its sender is removed from the rule
   await inbox.updateRules(binding.account, [], { chatIds: ['oc_group'], senders: [] })
   const [cleared] = await inbox.bindings('scope')
   await drain(undefined, cleared)
+  expect(api.reply).not.toHaveBeenCalled()
+  expect(owed).toHaveLength(1)
+})
+
+it('does not send a queued DM reply after its sender is removed from the allowlist', async () => {
+  await inbox.updateRules(binding.account, ['ou_member'], binding.group)
+  const [allowed] = await inbox.bindings('scope')
+  const message: FeishuMessage = {
+    chat_type: 'p2p',
+    message_type: 'text',
+    sender_id: 'ou_member',
+    chat_id: 'oc_member',
+    message_id: 'om_queued_dm',
+    event_id: 'e_queued_dm',
+    create_time: '1800000000001',
+    content: 'queued'
+  }
+  await inbox.accept(allowed, message)
+  await inbox.admitted(binding.account, message.message_id)
+  const dm = { chatId: message.chat_id, sender: message.sender_id }
+  owed.push({
+    account: binding.account,
+    conversation: dmKey(allowed, dm),
+    deliveryId: message.message_id,
+    sessionId: 'dm-session',
+    epoch: 'one',
+    messageId: message.message_id,
+    queued: false,
+    fill: {
+      outcome: 'answered',
+      answerDeliveryId: message.message_id,
+      filledAt: 1,
+      prose: 'Answer'
+    }
+  })
+  await inbox.updateRules(binding.account, [], binding.group)
+  const [cleared] = await inbox.bindings('scope')
+
+  await drain(undefined, cleared)
+
   expect(api.reply).not.toHaveBeenCalled()
   expect(owed).toHaveLength(1)
 })

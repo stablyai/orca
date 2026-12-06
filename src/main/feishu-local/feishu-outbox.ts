@@ -142,10 +142,12 @@ export async function drainFeishuOutbox(
         const group = await inbox.groupRoute(b.account, deliveryId)
         const dm = group ? undefined : await inbox.dmRoute(b.account, deliveryId)
         const dmChat = dm?.chatId ?? b.chat
+        const dmSender = dm?.sender ?? b.owner
         if (
           !group &&
           row.conversation.source === 'feishu-local' &&
-          row.conversation.externalId === dmKey(b, dm).externalId
+          row.conversation.externalId === dmKey(b, dm).externalId &&
+          (dmSender === b.owner || Boolean(dm && b.dmAllowlist.includes(dm.sender)))
         ) {
           await settle(deliveryId, fill, dmChat)
         } else if (
