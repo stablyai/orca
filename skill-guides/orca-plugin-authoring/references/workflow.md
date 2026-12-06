@@ -183,7 +183,8 @@ export default defineCheck({
   order after the first draw. `requests` stubs a name; any other goes to the worker.
 - Add one per state worth seeing: empty, busy, an error answer (`hostError(code)` in `results`).
   A `scope: "workspace"` panel renders as if no workspace were open unless a scenario gives
-  `workspaceId` (for example `identity:wt1`).
+  `workspaceId` (for example `identity:wt1`); check refuses `workspaceId` on any other panel, since
+  Orca tells only a `"placement": "tab"`, `"scope": "workspace"` panel its workspace.
 - Orca itself never loads `*.check.ts`; it may import `orca/testing`.
 
 ### Panels with orca/testing

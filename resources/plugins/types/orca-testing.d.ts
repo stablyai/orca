@@ -315,7 +315,8 @@ declare module 'orca/testing' {
   export type CheckScenario = MockHostOptions & {
     persisted?: MountOptions['persisted']
     theme?: 'light' | 'dark'
-    /** As `mount`'s `workspaceId`: what a `scope: "workspace"` panel reads as `ctx.panel.workspaceId`. */
+    /** As `mount`'s `workspaceId`: what a `scope: "workspace"` tab panel reads as `ctx.panel.workspaceId`;
+     *  check refuses it for any other panel, which Orca never tells a workspace. */
     workspaceId?: MountOptions['workspaceId']
     events?: readonly {
       [E in keyof OrcaEvents]: { event: E; payload: OrcaEvents[E] }

@@ -18,7 +18,7 @@ const issueOf = (error, prefix = '') => ({
 })
 const refused = (refusals, prefix = '') =>
   refusals.map(({ method, code, message }) => prefix + 'host refused ' + method + ' (' + code + '): ' + message)
-for (const { panel, entry, url, fixture } of panels) {
+for (const { panel, entry, url, fixture, toldWorkspace } of panels) {
   let scenarios = { '': {} }
   const fixtureIssues = []
   if (fixture) {
@@ -56,6 +56,12 @@ for (const { panel, entry, url, fixture } of panels) {
     if (scenario) result.scenario = scenario
     stray = []
     const { persisted, theme, events, workspaceId, ...hostOptions } = options ?? {}
+    // Only a workspace-scoped tab panel is ever told a workspace; any other render would be one Orca never draws.
+    if (workspaceId !== undefined && !toldWorkspace) {
+      result.issues.push({ kind: 'plugin', message: 'scenario sets workspaceId, but Orca tells this panel no workspace: only a panel with "placement": "tab" and "scope": "workspace" gets one' })
+      results.push(result)
+      continue
+    }
     const host = mockHost(hostOptions)
     let worker = null
     if (main) {

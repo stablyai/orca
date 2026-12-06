@@ -119,6 +119,8 @@ type CheckTarget = {
   entry: string
   url: string
   fixture?: { path: string; url: string }
+  /** Orca tells the panel its workspace: a tab panel with `scope: "workspace"`. */
+  toldWorkspace: boolean
 }
 
 /** The plugin's components panels (and worker) as the check child takes them. */
@@ -141,6 +143,7 @@ async function checkTargets(
         panel: panel.id,
         entry: panel.entry,
         url: fileUrl(panel.entry),
+        toldWorkspace: panel.placement === 'tab' && panel.scope === 'workspace',
         ...(fixture ? { fixture: { path: fixture, url: fileUrl(fixture) } } : {})
       }
     })
@@ -199,7 +202,14 @@ export async function readPluginCheckScenarioNames(
   }
   const url = (path: string): string => pathToFileURL(join(dir, ...path.split('/'))).href
   const panels = [
-    { panel: entry, entry, url: url(entry), fixture: { path: fixture, url: url(fixture) } }
+    // Names only: nothing is mounted, so what the panel is told does not matter.
+    {
+      panel: entry,
+      entry,
+      url: url(entry),
+      fixture: { path: fixture, url: url(fixture) },
+      toldWorkspace: false
+    }
   ]
   const result = await runCheckChild(dir, { panels, main: null, listOnly: true }, appRoot)
   const marker = result.stdout.lastIndexOf('__ORCA_CHECK__')
