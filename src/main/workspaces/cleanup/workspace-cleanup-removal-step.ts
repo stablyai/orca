@@ -24,7 +24,6 @@ import {
 } from './workspace-cleanup-paired-folder-children'
 import { readWorkspaceCleanupTerminalActivity } from './workspace-cleanup-terminal-activity'
 import { keptRunOutcome } from './workspace-cleanup-run-summary'
-import { createCleanupRemovalMeasurements } from './workspace-cleanup-removal-measurements'
 import {
   createBotUsageLimitHoldChecker,
   type BotUsageLimitHoldChecker
@@ -184,29 +183,24 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
   const usageLimitChecker = createBotUsageLimitHoldChecker({ store, signal })
   try {
     const expectedIdsByFolder = new Map<string, string[]>()
-    const lastIndexByFolder = new Map<string, number>()
-    for (const [index, { workspace }] of removals.entries()) {
+    for (const { workspace } of removals) {
       const folderKey = workspace.localFolderKey
       if (folderKey) {
         const ids = expectedIdsByFolder.get(folderKey) ?? []
         ids.push(workspace.ref.worktreeId)
         expectedIdsByFolder.set(folderKey, ids)
-        lastIndexByFolder.set(folderKey, index)
       }
     }
     const folderRechecks = new Map<string, FolderRecheckResult>()
-    const measure = createCleanupRemovalMeasurements(removals, lastIndexByFolder, signal)
     const results: {
       ref: TRef
       reason: NonNullable<WorkspaceCleanupRunRow['reason']>
       outcome: RemovalOutcome
     }[] = []
-    for (let i = 0; i < removals.length; i++) {
+    for (const { workspace, ref, reason } of removals) {
       if (signal?.aborted) {
         break
       }
-      const { workspace, ref, reason } = removals[i]
-      const sizeBytes = await measure(i)
       const folderKey = workspace.localFolderKey
       let check = folderKey ? folderRechecks.get(folderKey) : undefined
       if (!check) {
@@ -273,7 +267,6 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         store,
         workspace: entry.workspace,
         recheck: entry.evaluation,
-        sizeBytes,
         readAutomationIndex,
         signal
       })

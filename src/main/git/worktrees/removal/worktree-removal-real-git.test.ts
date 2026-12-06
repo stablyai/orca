@@ -30,6 +30,8 @@ import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-pa
 import { settleWslAutomountRoot } from '../../../wsl/filesystem/wsl-automount-root'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import {
+  deleteBranchOfUnregisteredWorktree,
+  localBranchExists,
   removeMissingWorktreeRegistration,
   removePrunableWorktreeRegistration,
   removeWorktree
@@ -766,4 +768,38 @@ describe('worktree removal against the real Git binary', () => {
       expect(await readFile(join(worktreePath, 'replacement.txt'), 'utf8')).toBe('keep\n')
     }
   )
+})
+
+describe('localBranchExists against the real Git binary', () => {
+  async function createBrokenBranch(): Promise<string> {
+    const head = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
+    await git(['branch', 'broken'], repoPath)
+    // show-ref exits 128, not 1, for a ref whose object is missing.
+    await writeFile(
+      join(repoPath, '.git', 'refs', 'heads', 'broken'),
+      'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef\n'
+    )
+    return head
+  }
+
+  it('reports a missing branch as absent', async () => {
+    await expect(localBranchExists(repoPath, 'no-such-branch', {})).resolves.toBe(false)
+  })
+
+  it('rejects when Git cannot resolve the branch ref', async () => {
+    await createBrokenBranch()
+    await expect(localBranchExists(repoPath, 'broken', {})).rejects.toThrow(/bad ref/)
+  })
+
+  it('fails branch cleanup on a broken ref instead of skipping it', async () => {
+    const head = await createBrokenBranch()
+    await expect(
+      deleteBranchOfUnregisteredWorktree(
+        repoPath,
+        join(scratchDir, 'gone'),
+        { name: 'broken', head },
+        {}
+      )
+    ).rejects.toThrow(/bad ref/)
+  })
 })

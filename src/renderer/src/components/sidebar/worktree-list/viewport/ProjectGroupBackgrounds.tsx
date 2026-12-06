@@ -2,15 +2,11 @@ import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
 import { getProjectGroupBackgroundStyle, type ProjectGroupColor } from './project-group-colors'
 
-export function ProjectGroupHeaderBackground({
-  style,
-  isGroupHeader,
-  collapsed
-}: {
-  style: React.CSSProperties | undefined
-  isGroupHeader: boolean
+export function renderGroupHeaderTint(
+  style: React.CSSProperties | undefined,
+  isGroupHeader: boolean,
   collapsed: boolean
-}): React.JSX.Element | null {
+): React.JSX.Element | null {
   return style ? (
     <div
       aria-hidden="true"

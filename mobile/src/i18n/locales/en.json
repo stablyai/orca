@@ -1943,6 +1943,18 @@
     },
     "diffReviewScreen": {
       "backToDiff": "Back to diff"
+    },
+    "terminalToolbarSettings": {
+      "toolbar": "Toolbar",
+      "footer": "Swipe an item left to remove it. Mic and keyboard stay at the end.",
+      "footerEditing": "Mic and keyboard stay at the end.",
+      "addToToolbar": "Add to toolbar",
+      "ctrl": "Ctrl",
+      "alt": "Alt",
+      "dpad": "D-pad",
+      "shortcuts": "Shortcuts",
+      "paste": "Paste",
+      "history": "History"
     }
   },
   "pullRequest": {
@@ -2435,7 +2447,6 @@
       "saveArtifact": "Save terminal artifact",
       "fileTitle": "File",
       "openFailed": "Unable to open file",
-      "chooseWorkspaceFile": "Choose a file inside this workspace.",
       "discardTitle": "Discard changes?",
       "discardMessage": "Unsaved edits will be lost.",
       "discardMessageSaving": "The save in progress may not finish. Unsaved edits will be lost.",
@@ -2480,7 +2491,8 @@
       "open": "Open document",
       "needsNewerOrca": "Opening Office documents needs a newer version.",
       "noViewer": "No app on this phone can open this document",
-      "tooLarge": "Files larger than 256 MB can’t be opened on the phone"
+      "tooLarge": "Files larger than 256 MB can’t be opened on the phone",
+      "attachmentNeedsUpdate": "Update Orca Mobile to open chat attachments in another app."
     },
     "fileExplorerRow": {
       "loading": "Loading…",
@@ -2572,6 +2584,13 @@
       "discard": "Discard",
       "restore": "Restore",
       "copyMyEdits": "Copy my edits"
+    },
+    "markdownFileLink": {
+      "openFailed": "Couldn't open {{path}}",
+      "timedOut": "Timed out opening {{path}}",
+      "timedOutHost": "Timed out waiting for the host",
+      "notFound": "File not found on host: {{path}}",
+      "directory": "Cannot open directory: {{path}}"
     }
   },
   "session": {
@@ -3403,7 +3422,6 @@
       "deleteWord": "Delete word",
       "deleteLine": "Delete to line start",
       "shortcuts": "Shortcuts",
-      "functionKeys": "Function keys",
       "add": "Add"
     },
     "terminalLayoutSheet": {
@@ -3549,6 +3567,38 @@
       "chatTitle": "Chat text",
       "size": "Size",
       "moreChat": "More text settings"
+    },
+    "terminalToolbar": {
+      "directionPad": "D-pad",
+      "moveDirectionPad": "Move D-pad",
+      "unlockDirectionPad": "Unlock D-pad position",
+      "lockDirectionPad": "Lock D-pad position",
+      "shortcuts": "Shortcuts",
+      "history": "History",
+      "modifierHint": "Double tap to lock. Long press for shortcuts.",
+      "showKeyboard": "Show keyboard",
+      "interrupt": "Interrupt",
+      "clearScreen": "Clear screen",
+      "searchHistory": "Search history",
+      "endInput": "End input",
+      "suspend": "Suspend",
+      "deleteWord": "Delete word"
+    },
+    "terminalHistory": {
+      "title": "History",
+      "subtitle": "Tap an entry to send it directly to the terminal.",
+      "clear": "Clear history",
+      "emptyTitle": "No history yet",
+      "emptyMessage": "Dictation and sent chat messages will appear here.",
+      "dictation": "Dictation",
+      "chat": "Chat",
+      "delete": "Delete",
+      "deleteEntry": "Delete entry",
+      "multilineConfirmTitle": "Send multiline entry?",
+      "multilineConfirmMessage": "This terminal may treat each line break as Enter and run lines as separate commands.",
+      "multilineTrailingBreak": "Ends with a line break, which may press Enter.",
+      "multilineConfirmAction": "Send anyway",
+      "unbracketedBlocked": "Not sent — review multiline entry before sending"
     }
   },
   "chat": {
@@ -3616,7 +3666,12 @@
       "reason": "Reason: ",
       "needsAccessTo": "Needs access to: ",
       "planFile": "Plan file: {{filePath}}",
-      "newerVersionRequired": "This request needs a newer version of Orca."
+      "newerVersionRequired": "This request needs a newer version of Orca.",
+      "denyAndSend": "Deny and send",
+      "sendAndKeepPlanning": "Send and keep planning",
+      "declineWords": "Or tell {{agent}} what to do instead…",
+      "declineWordsPlan": "Or tell {{agent}} what to change…",
+      "declineWordsHint": "Your note goes with {{option}}"
     },
     "promptCard": {
       "terminalExplanation": "Answer this OMP question in the terminal.",
@@ -3748,7 +3803,16 @@
       "interruptedAfter": "Interrupted after {{value0}}",
       "failedAfter": "Failed after {{value0}}",
       "toggleDetails": "Toggle turn details",
-      "responding": "Agent is responding"
+      "responding": "Agent is responding",
+      "compacting": "Compacting context…",
+      "rateLimitedRetryingInAttempts": "Rate limited · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "Rate limited · retrying in {{duration}}",
+      "rateLimitedRetryingAttempts": "Rate limited · retrying ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "Rate limited · retrying",
+      "serverBusyRetryingInAttempts": "Server busy · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "Server busy · retrying in {{duration}}",
+      "serverBusyRetryingAttempts": "Server busy · retrying ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "Server busy · retrying"
     },
     "message": {
       "copyMessage": "Copy message",
@@ -3766,6 +3830,7 @@
     "notice": {
       "stoppedManually": "Stopped manually",
       "compaction": "Context compacted",
+      "idleCompaction": "Context compacted while idle",
       "contextCleared": "Context cleared",
       "plan": "Plan",
       "botCreated": "Bot created",
@@ -3784,7 +3849,10 @@
       "signInAccountHint": "Signs this account in again on the computer running this chat",
       "signedInSendAgain": "Signed in. Send again.",
       "verifyGoogleAccount": "Verify Google account",
-      "googleVerificationHelp": "Google verification help"
+      "googleVerificationHelp": "Google verification help",
+      "compactionTokens": "{{before}} → {{after}} tokens",
+      "compactionTokensBefore": "from {{before}} tokens",
+      "compactionTokensAfter": "now {{after}} tokens"
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -3980,6 +4048,10 @@
       "defaultTitle": "Visualization",
       "unavailable": "Visualization unavailable",
       "retryHint": "Tries to load it again",
+      "imageNotFound": "Image not found",
+      "imageNotAnImage": "Not an image file",
+      "imageTooLarge": "Image too large",
+      "imageUnavailable": "Image unavailable",
       "openFullscreen": "Open {{title}} full screen"
     },
     "diffCard": {
@@ -4611,6 +4683,12 @@
     "tidyUpOff": {
       "turnedOff_one": "Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}",
       "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}"
+    },
+    "attachmentPreview": {
+      "tooLarge": "This file is too large to preview.",
+      "openOnComputer": "This file type can't be previewed on the phone. Open {{name}} on your computer.",
+      "hostUpdateFeature": "Attachment previews need a newer version.",
+      "loading": "Loading attachment…"
     }
   },
   "sourceControl": {
@@ -5648,7 +5726,8 @@
       "disconnected": "Disconnected"
     },
     "worktreeCreateRetry": {
-      "createFailed": "Failed to create workspace"
+      "createFailed": "Failed to create workspace",
+      "hostBusy": "This host is busy — try again shortly."
     },
     "hostedMerge": {
       "confirmGitHubMerge": "Merge PR #{{number}}?",
@@ -6792,7 +6871,6 @@
         "replyTo": "Reply to {{name}}…",
         "replyingTo": "Replying to:",
         "showLess": "Show less",
-        "fileOnComputer": "Open {{name}} on your computer.",
         "hideReplyingTo": "Hide"
       },
       "link": {
@@ -7500,7 +7578,8 @@
       "errors": {
         "signedOut": "Sign {{host}} in to Orca Cloud to connect {{service}}.",
         "accountChanged": "{{host}}’s Orca sign-in changed. Start again.",
-        "notRouted": "{{service}}’s page has to open in Orca’s browser for {{host}}. Reconnect {{host}}, then start again."
+        "notRouted": "{{service}}’s page has to open in Orca’s browser for {{host}}. Reconnect {{host}}, then start again.",
+        "updateMobile": "Update Orca Mobile to connect {{service}} from this phone."
       }
     },
     "slack": {
@@ -8763,6 +8842,10 @@
           "grokBillingUsageMissing": "Grok billing response did not include credit usage",
           "grokUsageUnauthorizedHttp": "Grok usage request unauthorized (HTTP {{status}})",
           "grokUsageFailedHttp": "Grok usage request failed (HTTP {{status}})",
+          "geminiOauthDisabled": "Gemini CLI OAuth is disabled in settings",
+          "geminiCredentialsNotFound": "Gemini CLI credentials not found",
+          "geminiProjectIdNotFound": "Gemini project ID not found",
+          "tokenRefreshFailed": "Token refresh failed",
           "codexNotSignedIn": "Codex not signed in",
           "codexHomeUnavailable": "Codex home unavailable",
           "wslCodexHomeUnavailable": "WSL Codex home unavailable for {{distro}}",
@@ -8781,6 +8864,9 @@
           "ptyUsageTimeout": "PTY timeout — /usage panel did not render",
           "cliExitedBeforeUsage": "CLI exited before /usage rendered",
           "cliExitedBeforeStatus": "CLI exited before status was available",
+          "quotaFetchFailed": "Quota fetch failed ({{status}})",
+          "geminiProjectIdLoadFailed": "Failed to load Gemini project ID (HTTP {{status}})",
+          "geminiProjectIdMissingInResponse": "Gemini project ID not found in API response",
           "minimaxUsageFetchFailed": "MiniMax usage fetch failed ({{status}})",
           "minimaxReturnedError": "MiniMax returned an error",
           "minimaxInvalidUsageResponse": "Invalid MiniMax usage response",
@@ -9076,5 +9162,19 @@
     "hostUnavailable": "That computer isn’t reachable",
     "cloneAccessFailed": "Couldn’t find this repository, or it’s private. Sign in to {{service}} on {{host}} and retry.",
     "cloneFailedLine": "Couldn’t clone {{name}}."
+  },
+  "nativeChat": {
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "Unicode tags",
+        "zeroWidth": "zero-width characters",
+        "direction": "text direction controls",
+        "variationSelector": "stray variation selectors",
+        "control": "control characters",
+        "other": "other invisible characters"
+      },
+      "removedOne": "1 hidden character removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
+      "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see."
+    }
   }
 }

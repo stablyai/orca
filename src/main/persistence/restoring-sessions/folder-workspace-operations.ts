@@ -10,10 +10,7 @@ import { getNextProjectGroupOrder } from '../../../shared/project/groups/project
 import { normalizeStoredTaskSourceContext } from '../../../shared/work-items/task-source-context'
 import { normalizeWorkspaceLinkedItem } from '../../../shared/workspace-attachments/workspace-linked-item'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspace-attachments/workspace-linked-item-source-context'
-import {
-  folderWorkspaceKey,
-  type WorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { retireAtRestCommandContext } from '../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { removeWorkspaceSessionOwnerEverywhere } from './session-owner-removal'
 import { findRepoRowForHostScopedWrite } from '../tracking-repos/repo-update-operations'
@@ -29,7 +26,7 @@ import { applyDiffCommentWrite } from '../../../shared/file-review/diff-comment-
 export type FolderWorkspaceMutationOperations = {
   state: PersistedState
   scheduleSave: (domains: ProfileSaveDomains, options?: StateWriteOptions) => void
-  removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId: string) => WorkspaceKey[] | void
+  removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId: string) => void
   pruneMobileClientTabSelections: (matchesWorktreeId: (worktreeId: string) => boolean) => void
   hydrateRepo: (repo: Repo) => Repo
 }
@@ -269,7 +266,7 @@ export class FolderWorkspacePersistenceOperations {
     return workspace
   }
 
-  removeFolderWorkspace(id: string, reportDetached?: (children: WorkspaceKey[]) => void): boolean {
+  removeFolderWorkspace(id: string): boolean {
     const before = this.state.folderWorkspaces?.length ?? 0
     this.state.folderWorkspaces = (this.state.folderWorkspaces ?? []).filter(
       (workspace) => workspace.id !== id
@@ -278,8 +275,7 @@ export class FolderWorkspacePersistenceOperations {
       return false
     }
     removeWorkspaceSessionOwnerEverywhere(this.state, folderWorkspaceKey(id))
-    const detached = this.operations.removeWorkspaceLineageForRemovedFolder(id)
-    reportDetached?.(detached ?? [])
+    this.operations.removeWorkspaceLineageForRemovedFolder(id)
     this.operations.pruneMobileClientTabSelections(
       (worktreeId) => worktreeId === folderWorkspaceKey(id)
     )

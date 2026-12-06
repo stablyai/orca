@@ -106,8 +106,8 @@ const MOBILE_WEB_APP_PREFIXES = [
   'mobile/package.json',
   'mobile/pnpm-lock.yaml',
   'mobile/modules/orca-mobile-web-shell/',
-  // Chat visuals on both mobile surfaces are built from it; their in-page links check runs here.
-  'src/shared/native-chat/visuals/native-chat-visual-shell'
+  // Chat visuals on both mobile surfaces share these CSP, shell and image-loading modules.
+  'src/shared/native-chat/visuals/'
 ]
 
 function changesMobileWebApp(changedFiles) {

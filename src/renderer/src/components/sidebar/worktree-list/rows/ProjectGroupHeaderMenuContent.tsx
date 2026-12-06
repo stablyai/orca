@@ -1,9 +1,14 @@
 import React from 'react'
-import { RefreshCw } from 'lucide-react'
+import { Layers, RefreshCw } from 'lucide-react'
+import { toast } from 'sonner'
 import { DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { getFolderProjectGroupRefreshHandler } from './project-group-folder-refresh'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import { ProjectGroupColorMenu } from './ProjectGroupColorMenu'
@@ -27,6 +32,38 @@ export function ProjectGroupHeaderMenuContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const onRefresh = getFolderProjectGroupRefreshHandler(projectGroup, onRefreshProjectGroup)
+  const canUpgradeToMultiRepo = Boolean(
+    projectGroup &&
+    projectGroup.createdFrom === 'folder-scan' &&
+    projectGroup.parentPath &&
+    !projectGroup.parentGroupId &&
+    !projectGroup.connectionId &&
+    (!hostId || hostId === LOCAL_EXECUTION_HOST_ID)
+  )
+  const handleUpgrade = (): void => {
+    void window.api.projectGroups
+      .upgradeToMultiRepoProject({ groupId })
+      .then(async (result) => {
+        if (result.upgraded) {
+          const appState = useAppStore.getState()
+          await Promise.all([
+            appState.fetchReposForAllHosts(),
+            appState.fetchProjectGroupsForAllHosts(),
+            appState.fetchFolderWorkspacesForAllHosts()
+          ])
+          toast.success(
+            t(
+              'settings.projectGroup.upgradedToMultiRepo',
+              'Upgraded "{{name}}" to a Multi-Repo Project',
+              { name: label }
+            )
+          )
+        }
+      })
+      .catch((error: unknown) => {
+        toast.error(error instanceof Error ? error.message : String(error))
+      })
+  }
   return (
     <DropdownMenuContent
       align="end"
@@ -41,6 +78,12 @@ export function ProjectGroupHeaderMenuContent({
       onKeyDown={stopRepoHeaderMenuEvent}
     >
       {projectGroup ? <ProjectGroupColorMenu group={projectGroup} /> : null}
+      {canUpgradeToMultiRepo ? (
+        <DropdownMenuItem onSelect={handleUpgrade}>
+          <Layers className="size-3.5" />
+          {t('settings.projectGroup.upgradeButton', 'Upgrade to Multi-Repo Project')}
+        </DropdownMenuItem>
+      ) : null}
       {onRefresh ? (
         <DropdownMenuItem onSelect={onRefresh}>
           <RefreshCw className="size-3.5" />

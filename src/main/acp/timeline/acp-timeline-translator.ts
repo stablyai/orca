@@ -94,9 +94,9 @@ export class AcpTimelineTranslator {
   }
 
   /** The lane ends unprompted work on quiet, Stop or a send. */
-  endAgentTurn(at: number, stopReason = 'end_turn'): ProviderTimelineEvent[] {
+  endAgentTurn(at: number, stopReason = 'end_turn', cancel?: AcpPromptCancel) {
     const turn = this.agentTurns.take(this.activeTurn, at, stopReason)
-    return turn ? this.endTurn(turn, { stopReason, at }) : []
+    return turn ? this.endTurn(turn, { stopReason, at, ...(cancel ? { cancel } : {}) }) : []
   }
 
   isSyntheticBackgroundTask = (taskId: string): boolean => this.ownership.tools.backgrounds(taskId)

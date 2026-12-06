@@ -19,6 +19,7 @@ import type { AgentSessionTokenUsage } from '../agent-session/conversation-conte
 import type { AgentSessionOrcaStop } from '../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { AgentSessionFailureFact } from '../agent-session/failures/agent-session-failure'
 import type {
+  AgentJournalBoundedPayload,
   AgentJournalMessageSendMode,
   AgentJournalMessageState,
   AgentJournalPosition,
@@ -68,21 +69,19 @@ export type NativeChatTextBlock = {
   providerFrame?: {
     provider: string
     kind: string
-    payload: {
-      head: string
-      byteLength: number
-      digest: string
-      truncated: boolean
-    }
+    payload: AgentJournalBoundedPayload
   }
   /** On a status line that reports a failure: what failed, typed. */
   failure?: AgentSessionFailureFact
+  /** Host also published live retry activity for this root retry row; transcript hides it. */
+  liveRetryShown?: true
   /** On the line about a reply Orca's own stop cut off: why, and the turn it cut. */
   orcaStop?: AgentSessionOrcaStop & { turnItemId?: string }
   /** On the "Forked from" divider: the source chat it links to. */
   forkedFrom?: AgentSessionForkedFromMark
   /** On a harness-switched divider: which harnesses the chat switched between. */
   harnessSwitch?: AgentSessionHarnessSwitchRow
+  compaction?: { tokensBefore?: number; tokensAfter?: number; idle?: true }
   /** On a usage-limit line: the turn the limit ended, which its Continue picks up. */
   usageLimitTurnItemId?: string
   /** On an automation's result note: the run and its result. */

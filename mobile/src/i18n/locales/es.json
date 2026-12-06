@@ -506,6 +506,10 @@
       "defaultTitle": "Visualización",
       "openFullscreen": "Abrir {{title}} a pantalla completa",
       "retryHint": "Intenta cargarla de nuevo.",
+      "imageNotFound": "Imagen no encontrada",
+      "imageNotAnImage": "No es un archivo de imagen",
+      "imageTooLarge": "Imagen demasiado grande",
+      "imageUnavailable": "Imagen no disponible",
       "unavailable": "Visualización no disponible"
     },
     "notice": {
@@ -527,7 +531,11 @@
       "autoReviewDenied": "La revisión automática de {{agent}} denegó: {{action}}",
       "notSignedIn": "{{agent}} no ha iniciado sesión.",
       "signInAccountHint": "Vuelve a iniciar sesión en esta cuenta en el ordenador que ejecuta este chat",
-      "signedInSendAgain": "Sesión iniciada. Vuelve a enviarlo."
+      "signedInSendAgain": "Sesión iniciada. Vuelve a enviarlo.",
+      "compactionTokens": "{{before}} → {{after}} tokens",
+      "compactionTokensBefore": "desde {{before}} tokens",
+      "compactionTokensAfter": "ahora {{after}} tokens",
+      "idleCompaction": "Contexto compactado en inactividad"
     },
     "ciResultLine": {
       "failingLead": "CI fallando en",
@@ -823,7 +831,16 @@
       "toggleDetails": "Alternar detalles del turno",
       "workedFor": "Trabajó durante {{value0}}",
       "working": "Trabajando…",
-      "workingFor": "Trabajando durante {{value0}}"
+      "workingFor": "Trabajando durante {{value0}}",
+      "compacting": "Compactando el contexto…",
+      "rateLimitedRetryingInAttempts": "Límite de solicitudes · reintentando en {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "Límite de solicitudes · reintentando en {{duration}}",
+      "rateLimitedRetryingAttempts": "Límite de solicitudes · reintentando ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "Límite de solicitudes · reintentando",
+      "serverBusyRetryingInAttempts": "Servidor ocupado · reintentando en {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "Servidor ocupado · reintentando en {{duration}}",
+      "serverBusyRetryingAttempts": "Servidor ocupado · reintentando ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "Servidor ocupado · reintentando"
     },
     "usageLimit": {
       "reached": "{{agent}} alcanzó su límite de uso.",
@@ -2468,7 +2485,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "Volver a los archivos",
-      "chooseWorkspaceFile": "Elige un archivo dentro de este espacio de trabajo.",
       "discard": "Descartar",
       "discardMessage": "Se perderán los cambios sin guardar.",
       "discardMessageSaving": "Es posible que el guardado en curso no termine. Se perderán los cambios no guardados.",
@@ -4192,7 +4208,6 @@
       "deleteWord": "Eliminar palabra",
       "deleteLine": "Eliminar hasta el inicio de línea",
       "shortcuts": "Atajos",
-      "functionKeys": "Teclas de función",
       "add": "Añadir"
     },
     "terminalPaneView": {
@@ -5677,7 +5692,8 @@
       "trustFailed": "No se pudo marcar el script de configuración como de confianza."
     },
     "worktreeCreateRetry": {
-      "createFailed": "No se pudo crear el espacio de trabajo"
+      "createFailed": "No se pudo crear el espacio de trabajo",
+      "hostBusy": "Este host está ocupado. Vuelve a intentarlo en breve."
     },
     "jiraConnect": {
       "title": "Conectar Jira",
@@ -6858,7 +6874,6 @@
         "replyTo": "Responder a {{name}}…",
         "replyingTo": "En respuesta a:",
         "showLess": "Mostrar menos",
-        "fileOnComputer": "Abre {{name}} en tu ordenador.",
         "hideReplyingTo": "Ocultar"
       },
       "link": {

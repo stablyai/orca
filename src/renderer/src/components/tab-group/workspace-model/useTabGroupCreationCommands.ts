@@ -17,8 +17,6 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { browserWorkspaceHasRemoteOwner } from '@/runtime/browser/ownership/remote-browser-tab-ownership'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { useTranslate } from '@/i18n/use-translate'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { floatingWorkspaceTabCreationCommands } from '../../floating-terminal/workspace/floating-workspace-tab-creation'
 import type { TabGroupWorktreeSnapshot } from './useTabGroupItemProjections'
 
 export function useTabGroupCreationCommands({
@@ -45,16 +43,38 @@ export function useTabGroupCreationCommands({
     (state) => state.openNewTerminalTabInActiveWorkspace
   )
 
-  const isFloating = isFloatingWorkspaceId(worktreeId)
-  const duplicateBrowserTab = (browserTabId: string, sourceUnifiedTabId: string) => {
-    void (async () => {
-      const state = useAppStore.getState()
-      const source = state.browserTabsByWorktree[worktreeId]?.find((tab) => tab.id === browserTabId)
-      if (!source) {
-        return
-      }
-      const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
-      if (!isFloating) {
+  return {
+    newBrowserTab: () => {
+      void openNewBrowserTabInActiveWorkspace(groupId).catch((error) => {
+        toast.error(error instanceof Error ? error.message : String(error))
+      })
+    },
+    newSimulatorTab: worktreeState.mobileEmulatorEnabled
+      ? () => {
+          if (getSimulatorTabForWorktree(worktreeId)) {
+            void ensureSimulatorTab(worktreeId, { surfacePane: true })
+            return
+          }
+          void openMobileEmulatorTab(worktreeId, {
+            placement: 'rightSplit',
+            targetGroupId: groupId
+          }).catch((error) => {
+            toast.error(error instanceof Error ? error.message : String(error))
+          })
+        }
+      : undefined,
+    openEntry: async (args: TabCreateEntryArgs) => {
+      await openTabBarEntry(args)
+    },
+    duplicateBrowserTab: (browserTabId: string, sourceUnifiedTabId: string) => {
+      void (async () => {
+        const state = useAppStore.getState()
+        const tabs = state.browserTabsByWorktree[worktreeId] ?? []
+        const source = tabs.find((t) => t.id === browserTabId)
+        if (!source) {
+          return
+        }
+        const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
         const browserAvailability = getClientCreationActionPolicy(state, worktreeId)[
           'managed-browser'
         ]
@@ -83,51 +103,15 @@ export function useTabGroupCreationCommands({
             )
           )
         }
-      }
-      // Why no targetGroupId: a source-following duplicate joins the source's live group.
-      createBrowserTab(worktreeId, source.url, {
-        ...buildDuplicatedBrowserTabOptions(source),
-        ...(isFloating || runtimeEnvironmentId ? { browserRuntimeEnvironmentId: null } : {}),
-        afterTabId: sourceUnifiedTabId
-      })
-    })().catch((error) => {
-      toast.error(error instanceof Error ? error.message : String(error))
-    })
-  }
-
-  if (isFloating) {
-    return {
-      ...floatingWorkspaceTabCreationCommands(groupId),
-      duplicateBrowserTab,
-      newSimulatorTab: undefined,
-      openEntry: undefined
-    }
-  }
-
-  return {
-    duplicateBrowserTab,
-    openFileTab: undefined,
-    newBrowserTab: () => {
-      void openNewBrowserTabInActiveWorkspace(groupId).catch((error) => {
+        // Why no targetGroupId: a source-following duplicate joins the source's live group.
+        createBrowserTab(worktreeId, source.url, {
+          ...buildDuplicatedBrowserTabOptions(source),
+          ...(runtimeEnvironmentId ? { browserRuntimeEnvironmentId: null } : {}),
+          afterTabId: sourceUnifiedTabId
+        })
+      })().catch((error) => {
         toast.error(error instanceof Error ? error.message : String(error))
       })
-    },
-    newSimulatorTab: worktreeState.mobileEmulatorEnabled
-      ? () => {
-          if (getSimulatorTabForWorktree(worktreeId)) {
-            void ensureSimulatorTab(worktreeId, { surfacePane: true })
-            return
-          }
-          void openMobileEmulatorTab(worktreeId, {
-            placement: 'rightSplit',
-            targetGroupId: groupId
-          }).catch((error) => {
-            toast.error(error instanceof Error ? error.message : String(error))
-          })
-        }
-      : undefined,
-    openEntry: async (args: TabCreateEntryArgs) => {
-      await openTabBarEntry(args)
     },
     // Why: target the owning group explicitly; the "+" menu can fire from an unfocused panel without updating global group focus.
     newFileTab: async () => {

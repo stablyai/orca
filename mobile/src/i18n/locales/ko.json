@@ -837,6 +837,10 @@
       "defaultTitle": "시각화",
       "openFullscreen": "{{title}}을(를) 전체 화면으로 열기",
       "retryHint": "다시 불러오기를 시도합니다.",
+      "imageNotFound": "이미지를 찾을 수 없습니다",
+      "imageNotAnImage": "이미지 파일이 아닙니다",
+      "imageTooLarge": "이미지가 너무 큽니다",
+      "imageUnavailable": "이미지를 사용할 수 없습니다",
       "unavailable": "시각화를 사용할 수 없습니다"
     },
     "notice": {
@@ -858,7 +862,11 @@
       "forkedFrom": "분기 원본",
       "notSignedIn": "{{agent}}에 로그인하지 않았습니다.",
       "signInAccountHint": "이 채팅을 실행하는 컴퓨터에서 이 계정에 다시 로그인합니다",
-      "signedInSendAgain": "로그인했습니다. 다시 보내세요."
+      "signedInSendAgain": "로그인했습니다. 다시 보내세요.",
+      "compactionTokens": "{{before}} → {{after}} 토큰",
+      "compactionTokensBefore": "{{before}} 토큰에서",
+      "compactionTokensAfter": "현재 {{after}} 토큰",
+      "idleCompaction": "유휴 중 컨텍스트 압축됨"
     },
     "ciResultLine": {
       "failingLead": "CI 실패:",
@@ -1134,7 +1142,16 @@
       "toggleDetails": "턴 세부정보 전환",
       "workedFor": "{{value0}} 작업 완료",
       "working": "작업 중…",
-      "workingFor": "{{value0}} 작업 중"
+      "workingFor": "{{value0}} 작업 중",
+      "compacting": "컨텍스트 압축 중…",
+      "rateLimitedRetryingInAttempts": "요청 한도 초과 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "요청 한도 초과 · {{duration}} 후 재시도",
+      "rateLimitedRetryingAttempts": "요청 한도 초과 · 재시도 중 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "요청 한도 초과 · 재시도 중",
+      "serverBusyRetryingInAttempts": "서버 혼잡 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "서버 혼잡 · {{duration}} 후 재시도",
+      "serverBusyRetryingAttempts": "서버 혼잡 · 재시도 중 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "서버 혼잡 · 재시도 중"
     },
     "usageLimit": {
       "reached": "{{agent}}이(가) 사용 한도에 도달했습니다.",
@@ -2405,7 +2422,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "파일 목록으로 돌아가기",
-      "chooseWorkspaceFile": "이 워크스페이스 안의 파일을 선택하세요.",
       "discard": "버리기",
       "discardMessage": "저장하지 않은 편집 내용은 사라집니다.",
       "discardMessageSaving": "진행 중인 저장이 완료되지 않을 수 있습니다. 저장하지 않은 편집 내용은 사라집니다.",
@@ -4084,7 +4100,6 @@
       "deleteWord": "단어 삭제",
       "deleteLine": "줄 시작까지 삭제",
       "shortcuts": "단축키",
-      "functionKeys": "기능 키",
       "add": "추가"
     },
     "terminalPaneView": {
@@ -5532,7 +5547,8 @@
       "trustFailed": "설정 스크립트 신뢰 설정에 실패했습니다."
     },
     "worktreeCreateRetry": {
-      "createFailed": "워크스페이스를 생성하지 못했습니다."
+      "createFailed": "워크스페이스를 생성하지 못했습니다.",
+      "hostBusy": "이 호스트가 혼잡합니다. 잠시 후 다시 시도하세요."
     },
     "jiraConnect": {
       "title": "Jira 연결",
@@ -7557,7 +7573,6 @@
         "replyTo": "{{name}}에게 답장…",
         "replyingTo": "답장 대상:",
         "showLess": "접기",
-        "fileOnComputer": "컴퓨터에서 {{name}}을(를) 여세요.",
         "hideReplyingTo": "숨기기"
       },
       "link": {

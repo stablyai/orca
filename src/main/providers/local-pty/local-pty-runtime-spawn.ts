@@ -151,9 +151,11 @@ async function spawnWithRustHost(
   )
 }
 
-/** Degraded daemon routing uses the thin Rust PTY bridge when available, avoiding node-pty under Bun. */
-export async function loadLocalPtyRuntimeSpawn(): Promise<LocalPtySpawn> {
-  const rustHost = await getSharedRustPtyHostClient()
+/** Degraded daemon routing uses the thin Rust PTY bridge when enabled, avoiding node-pty under Bun. */
+export async function loadLocalPtyRuntimeSpawn(options?: {
+  useRustPtyHost?: boolean
+}): Promise<LocalPtySpawn> {
+  const rustHost = await getSharedRustPtyHostClient(options)
   if (rustHost) {
     return (params) => spawnWithRustHost(rustHost, params)
   }

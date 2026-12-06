@@ -13,6 +13,7 @@ import type {
   StructuredAgentTranscriptImport
 } from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
+import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type { AcpSignInWatch } from '../process/acp-agent-connection'
 import type { AcpLaunchGate } from './acp-launch-gate'
 import type { PublishSharedToolProcessSessionEnv } from '../../runtime/agent-session/environment/shared-tool-process-session-env'
@@ -26,18 +27,26 @@ import type {
   McpServer
 } from '../generated/acp-protocol.generated'
 
+export type AcpConversationBackendLaunch = Pick<
+  AcpStructuredLaunch,
+  'antigravityChatAuth' | 'mcpServers' | 'botScopedMcp'
+>
+
+export type AcpConversationBackendReplacementReason = 'backend-changed' | 'mcp-servers-changed'
+
 export type AcpConversationBackend = {
   record(
-    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>,
+    launch: AcpConversationBackendLaunch,
     response: AcpSessionStarted['response'],
     resumedCursor?: string,
     reattach?: { kept: boolean; effectiveModel?: string }
   ): string | undefined
   withModel?(cursor: string | undefined, model: string | undefined): string | undefined
-  movedBeforeResume?(
+  movedBeforeResume?(cursor: string | undefined, launch: AcpConversationBackendLaunch): boolean
+  replacementReasonBeforeResume?(
     cursor: string | undefined,
-    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>
-  ): boolean
+    launch: AcpConversationBackendLaunch
+  ): AcpConversationBackendReplacementReason | undefined
   movedAfterResume?(cursor: string | undefined, response: AcpSessionStarted['response']): boolean
   offeredResumeModel?(
     cursor: string | undefined,
@@ -189,6 +198,8 @@ export type AcpLaunchSpec = {
   /** How the agent names each turn its reopen replays, when a reopened chat catches up on the
    *  turns made outside it; absent, the replay is only dropped. */
   historyCatchUp?: AcpHistoryTurnIdentity
+  /** Reconciles an at-rest journal with external provider transcript changes on disk (no child). */
+  reconcileAtRestHistory?: (input: StructuredAgentSessionGoneRun) => Promise<void>
   modelDiscovery: AcpModelDiscovery
   /** Config files whose edits can change what a listing in `directory` returns; read only when
    *  the model catalog resolves. */
@@ -205,6 +216,9 @@ export type AcpLaunchSpec = {
   /** Why a bot's own tools never reach this agent (its ACP server ignores a session's MCP servers):
    *  its chats start without them and are told so, and its Tools rows show them off. */
   botToolsOff?: string
+  /** The agent rejects a session's stdio MCP server whose `command` is not an absolute path, so
+   *  Orca sends the path it finds and leaves out a server whose command it can't find. */
+  absoluteMcpCommands?: true
   /** How a session's standing instructions reach the agent's system prompt; absent, a session
    *  with any cannot start. */
   instructions?: AcpInstructionsDelivery

@@ -151,9 +151,11 @@ export function renderWorktreeVirtualRow(
         }),
         collapsibleHeaderKeys: getCollapsibleSectionHeaderKeys(ctx.renderRows),
         measureVirtualRowElement: ctx.measureVirtualRowElement,
-        projectGroupBackgroundStyle: getProjectGroupBackgroundStyle(
-          ctx.projectGroupColors?.[vItem.index]
-        )
+        // Only the pinned sticky header paints its own tint; scrolled rows use the viewport layer.
+        groupTint:
+          ctx.activeStickyHeaderIndexRef.current === vItem.index
+            ? getProjectGroupBackgroundStyle(ctx.projectGroupColors?.[vItem.index])
+            : undefined
       },
       t
     )

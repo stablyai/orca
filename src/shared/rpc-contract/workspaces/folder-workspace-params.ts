@@ -127,9 +127,7 @@ export const FolderWorkspaceDelete = lazyZodSchema(() =>
   FolderWorkspaceSelector.extend({
     requireUniqueId: RequireUniqueId,
     runHooks: z.boolean().optional(),
-    allowFailedArchiveHook: z.boolean().optional(),
-    reportDetachedChildren: z.literal(true).optional(),
-    guardChildWorkers: z.literal(true).optional()
+    allowFailedArchiveHook: z.boolean().optional()
   })
 )
 
