@@ -30,6 +30,11 @@ import {
 import { parseCdpKeyEvent } from '../../cdp/input/cdp-keyboard-us-layout'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import { AgentBrowserBridgeKeyCommands } from './agent-browser-bridge-key-commands'
+import {
+  assertBrowserPasswordAgentMayMatch,
+  assertBrowserPasswordAgentMayRead,
+  claimBrowserPasswordAgentScript
+} from '../../../browser-passwords/browser-password-agent-page-guard'
 
 export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowserBridgeKeyCommands {
   async hover(
@@ -155,10 +160,23 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
     return this.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
-      async (sessionName) => {
+      async (sessionName, target) => {
         const { args, conditionTimeoutMs, processTimeoutMs } = agentBrowserWaitArguments(
           options ?? {}
         )
+        if (options?.fn) {
+          claimBrowserPasswordAgentScript(target.webContentsId, 'wait-fn')
+        }
+        assertBrowserPasswordAgentMayMatch(target.webContentsId, '`wait`', options?.selector)
+        if (options?.url) {
+          // Why: the page URL can hold a filled password a page script copied into it, and a glob
+          // that matches or times out tests a guess at it.
+          assertBrowserPasswordAgentMayRead(target.webContentsId, '`wait --url`')
+        }
+        if (options?.text) {
+          // Why: the page's text can hold a filled password a page script copied out of its field.
+          assertBrowserPasswordAgentMayRead(target.webContentsId, '`wait --text`')
+        }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's wait --json answers the BrowserWaitResult shape.
         return (await this.execAgentBrowser(sessionName, args, {
           timeoutMs: processTimeoutMs,
