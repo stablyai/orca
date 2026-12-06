@@ -1,9 +1,12 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { ServeServiceRun } from '../../shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
-import type { OrcaUninstallPlan } from '../../shared/uninstall/orca-uninstall-types'
-import { runBackgroundService } from './orca-uninstall-background-processes'
+import type {
+  OrcaUninstallPlan,
+  OrcaUninstallSimpleEntry
+} from '../../shared/uninstall/orca-uninstall-types'
+import { runBackgroundService, serviceEntry } from './orca-uninstall-background-processes'
 import type { OrcaUninstallHost } from './orca-uninstall-cleanup'
 
 describe.skipIf(process.platform !== 'linux')('app uninstall background service', () => {
@@ -12,8 +15,11 @@ describe.skipIf(process.platform !== 'linux')('app uninstall background service'
     state: 'present',
     detail: null
   } as const
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runBackgroundService reads only backgroundService.
-  const plan = { backgroundService } as OrcaUninstallPlan
+  function planFor(entry: OrcaUninstallSimpleEntry | null): OrcaUninstallPlan {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runBackgroundService reads only backgroundService.
+    return { backgroundService: entry } as OrcaUninstallPlan
+  }
+  const plan = planFor(backgroundService)
 
   function setup() {
     const root = mkdtempSync(join('/var/tmp', 'orca-uninstall-bg-'))
@@ -72,6 +78,55 @@ describe.skipIf(process.platform !== 'linux')('app uninstall background service'
       expect(result?.state).toBe('removed')
       expect(existsSync(unit)).toBe(false)
       expect(busctlCalls).toBe(1)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses to remove a stale fallback unit when the manager directory changed after planning', async () => {
+    const { root, unit, reply, host } = setup()
+    try {
+      const fallback = join(root, 'home', '.config', 'systemd', 'user')
+      mkdirSync(fallback, { recursive: true })
+      const stale = join(fallback, 'orca-serve.service')
+      writeFileSync(stale, '[Unit]\n')
+      let busctlCalls = 0
+      const run: ServeServiceRun = async (program) => {
+        if (program !== 'busctl') {
+          return { code: 0, out: '' }
+        }
+        busctlCalls += 1
+        return busctlCalls === 1 ? { code: 0, out: reply } : { code: 1, out: 'bus gone' }
+      }
+      const planned = await serviceEntry(host(run))
+      expect(planned?.unitDirectory).toBe(dirname(unit))
+
+      const result = await runBackgroundService(planFor(planned), host(run))
+      expect(result?.state).toBe('error')
+      expect(existsSync(unit)).toBe(true)
+      expect(existsSync(stale)).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('cleans the fallback directory when planning and execution both use it', async () => {
+    const { root, host } = setup()
+    try {
+      const fallback = join(root, 'home', '.config', 'systemd', 'user')
+      mkdirSync(fallback, { recursive: true })
+      const unit = join(fallback, 'orca-serve.service')
+      writeFileSync(unit, '[Unit]\n')
+      const run: ServeServiceRun = async (program) => ({
+        code: program === 'busctl' ? 1 : 0,
+        out: ''
+      })
+      const planned = await serviceEntry(host(run))
+      expect(planned?.unitDirectory).toBe(fallback)
+
+      const result = await runBackgroundService(planFor(planned), host(run))
+      expect(result?.state).toBe('removed')
+      expect(existsSync(unit)).toBe(false)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
