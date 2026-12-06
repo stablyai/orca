@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   buildManagedCommandDefinition,
@@ -42,7 +43,10 @@ import {
 } from './hook-script'
 
 function getConfigPath(): string {
-  return join(homedir(), '.cursor', 'hooks.json')
+  return join(
+    resolveAbsoluteDirOverride(process.env.CURSOR_CONFIG_DIR, join(homedir(), '.cursor')),
+    'hooks.json'
+  )
 }
 
 function getManagedScriptFileName(): string {

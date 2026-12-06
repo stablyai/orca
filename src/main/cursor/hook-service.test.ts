@@ -79,16 +79,73 @@ describe('Cursor Windows hook command routing', () => {
   )
 })
 
+describe('CursorHookService CURSOR_CONFIG_DIR override', () => {
+  let homeDir: string
+
+  beforeEach(() => {
+    homeDir = mkdtempSync(join(tmpdir(), 'orca-cursor-dir-'))
+    homedirMock.mockReturnValue(homeDir)
+    vi.stubEnv('CURSOR_CONFIG_DIR', '')
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    rmSync(homeDir, { recursive: true, force: true })
+  })
+
+  it('installs and removes managed hooks under an absolute CURSOR_CONFIG_DIR', () => {
+    const overrideDir = join(homeDir, 'custom-cursor-config')
+    const overrideConfigPath = join(overrideDir, 'hooks.json')
+    const defaultConfigPath = join(homeDir, '.cursor', 'hooks.json')
+    mkdirSync(overrideDir, { recursive: true })
+    writeFileSync(
+      overrideConfigPath,
+      JSON.stringify({ version: 1, hooks: { stop: [{ command: 'user-stop' }] } })
+    )
+    vi.stubEnv('CURSOR_CONFIG_DIR', overrideDir)
+
+    const service = new CursorHookService()
+    expect(service.install()).toMatchObject({
+      state: 'installed',
+      configPath: overrideConfigPath
+    })
+    expect(existsSync(defaultConfigPath)).toBe(false)
+    expect(readHooksJson(overrideConfigPath)?.hooks?.stop?.[0]?.command).toBe('user-stop')
+
+    expect(service.remove()).toMatchObject({
+      state: 'not_installed',
+      configPath: overrideConfigPath
+    })
+    expect(readHooksJson(overrideConfigPath)?.hooks).toEqual({
+      stop: [{ command: 'user-stop' }]
+    })
+  })
+
+  it('falls back to ~/.cursor/hooks.json when CURSOR_CONFIG_DIR is relative', () => {
+    const defaultConfigPath = join(homeDir, '.cursor', 'hooks.json')
+    vi.stubEnv('CURSOR_CONFIG_DIR', 'relative/cursor')
+
+    const service = new CursorHookService()
+    expect(service.install()).toMatchObject({
+      state: 'installed',
+      configPath: defaultConfigPath
+    })
+    expect(existsSync(join(process.cwd(), 'relative', 'cursor', 'hooks.json'))).toBe(false)
+  })
+})
+
 describe('CursorHookService Windows upgrade, refresh, and cleanup', () => {
   let homeDir: string
 
   beforeEach(() => {
     homeDir = mkdtempSync(join(tmpdir(), 'orca-cursor-win-'))
     homedirMock.mockReturnValue(homeDir)
+    vi.stubEnv('CURSOR_CONFIG_DIR', '')
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   })
 
   afterEach(() => {
+    vi.unstubAllEnvs()
     vi.restoreAllMocks()
     rmSync(homeDir, { recursive: true, force: true })
   })
