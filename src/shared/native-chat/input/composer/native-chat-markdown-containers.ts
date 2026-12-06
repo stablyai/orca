@@ -27,32 +27,57 @@ export function containerPrefix(line: string, column: number): number {
 
 export const QUOTE_MARKER = /^ {0,3}>[ \t]?/
 /** The lines of a quote or list item around the caret, with the characters that hold each one
- *  in it, and what starts the lines a break adds. */
-export type Container = { first: Line; lines: string[]; cut: number[]; prefix: string }
+ *  in it, and what starts the lines a break adds. A list item's text starts at `column`, which a
+ *  tab in its indent may reach past; a quote's lines start where their markers end. */
+export type Container = {
+  first: Line
+  lines: string[]
+  cut: number[]
+  prefix: string
+  column?: number
+}
 
-/** A held line without what holds it. A tab left at its start reaches the next tab stop from the
- *  column the cut ends at; where that column is off a stop, the tab would reach further from the
- *  line's start, so the indent is written as the spaces it was. `grown` is what that adds. */
-function innerLine(held: string, cut: number): { text: string; space: number; grown: number } {
+type InnerLine = {
+  text: string
+  /** The whitespace the line starts with after the cut, as written. */
+  space: string
+  /** What writing that whitespace as spaces adds to its length. */
+  grown: number
+  /** Whether the spaces stand for that whitespace alone, with nothing of a tab the cut went through. */
+  whole: boolean
+}
+
+/** A held line without what holds it. Its inner text starts at column `boundary`; a tab at its
+ *  start, cut through or off a tab stop from there, would reach elsewhere from the inner line's
+ *  start, so that indent is written as the spaces it was. */
+function innerLine(held: string, cut: number, boundary?: number): InnerLine {
   const rest = held.slice(cut)
-  const space = leadingSpace(rest).length
-  const column = columns(held.slice(0, cut))
-  if (column % 4 === 0 || !rest.slice(0, space).includes('\t')) {
-    return { text: rest, space, grown: 0 }
+  const space = leadingSpace(rest)
+  const start = boundary ?? columns(held.slice(0, cut))
+  const over = columns(held.slice(0, cut)) - start
+  if (over <= 0 && (start % 4 === 0 || !space.includes('\t'))) {
+    return { text: rest, space, grown: 0, whole: true }
   }
-  const width = columns(rest.slice(0, space), column)
-  return { text: ' '.repeat(width) + rest.slice(space), space, grown: width - space }
+  const width = columns(held.slice(0, cut) + space) - start
+  return {
+    text: ' '.repeat(width) + rest.slice(space.length),
+    space,
+    grown: width - space.length,
+    whole: over <= 0
+  }
+}
+
+function innerLines({ lines, cut, column }: Container): InnerLine[] {
+  return lines.map((held, index) => innerLine(held, cut[index], index === 0 ? undefined : column))
 }
 
 /** A one-change edit of a container's inner text, as an edit of the whole text. */
-export function outerEdit(
-  { first, lines, cut, prefix }: Container,
-  edit: ContainerEdit
-): ContainerEdit {
-  const inner = lines.map((held, index) => innerLine(held, cut[index]))
-  /** An offset in the inner text, as one in the whole text. A line that a break replaces from its
-   *  start in a list item goes with its indent, so it leaves no trailing spaces. */
-  const outer = (offset: number, lineStart = false): number => {
+export function outerEdit(container: Container, edit: ContainerEdit): ContainerEdit {
+  const { first, lines, cut, prefix } = container
+  const inner = innerLines(container)
+  /** The line an offset in the inner text is on, that line's start in the whole text, and the
+   *  offset within it. */
+  const locate = (offset: number): { index: number; at: number; left: number } => {
     let at = first.start
     let left = offset
     let index = 0
@@ -61,22 +86,38 @@ export function outerEdit(
       at += lines[index].length + 1
       index++
     }
+    return { index, at, left }
+  }
+  /** An offset in the inner text, as one in the whole text. A line that a break replaces from its
+   *  start in a list item goes with its indent, so it leaves no trailing spaces. */
+  const outer = (offset: number, lineStart = false): number => {
+    const { index, at, left } = locate(offset)
     const { space, grown } = inner[index]
     // Inside spaces written for a tab, the offset goes to the tab's start.
-    const held = left >= space + grown ? left - grown : Math.min(left, space)
+    const held = left >= space.length + grown ? left - grown : Math.min(left, space.length)
     const indentOnly = lines[index].slice(0, cut[index]).trim() === ''
     return lineStart && left === 0 && indentOnly ? at : at + cut[index] + held
   }
-  // New lines stay inside the container.
-  const hold = (added: string): string => added.replaceAll('\n', `\n${prefix}`)
+  // New lines stay inside the container; an indent copied from a line written with a tab gets the
+  // tab back, as a code line's tab is code.
+  const hold = (added: string, from: number): string => {
+    const { text, space, grown, whole } = inner[locate(from).index]
+    const kept =
+      grown > 0 && whole
+        ? added.replaceAll(`\n${text.slice(0, space.length + grown)}`, `\n${space}`)
+        : added
+    return kept.replaceAll('\n', `\n${prefix}`)
+  }
   const changes = edit.changes.map((change) => ({
     from: outer(change.from, change.text.startsWith('\n')),
     to: outer(change.to),
-    text: hold(change.text)
+    text: hold(change.text, change.from)
   }))
   // A block break is one change, with the caret inside the text it adds.
   const [change] = edit.changes
-  const end = changes[0].from + hold(change.text.slice(0, edit.selection.end - change.from)).length
+  const end =
+    changes[0].from +
+    hold(change.text.slice(0, edit.selection.end - change.from), change.from).length
   return { changes, selection: { start: end, end } }
 }
 
@@ -96,20 +137,21 @@ export function containerAround(
 export function innerText(
   text: string,
   caret: number,
-  { first, lines, cut }: Container
+  container: Container
 ): { text: string; caret: number } | null {
+  const { first, cut } = container
   const line = lineAt(text, caret)
   const above = text.slice(first.start, line.start).split('\n').length - 1
   if (caret < line.start + cut[above]) {
     return null
   }
-  const inner = lines.map((held, index) => innerLine(held, cut[index]))
+  const inner = innerLines(container)
   const lineStart = inner.slice(0, above).reduce((sum, held) => sum + held.text.length + 1, 0)
   const left = caret - line.start - cut[above]
   const { space, grown } = inner[above]
   return {
     text: inner.map((held) => held.text).join('\n'),
-    caret: lineStart + (left >= space ? left + grown : left)
+    caret: lineStart + (left >= space.length ? left + grown : left)
   }
 }
 
@@ -120,19 +162,23 @@ function quoteAround(text: string, caret: number): Container | null {
   if (!marker) {
     return null
   }
+  // Unmarked lines between marked ones go on lazily with the quote, which holds them unmarked.
   let first = line
-  while (first.start > 0 && QUOTE_MARKER.test(lineAt(text, first.start - 1).text)) {
-    first = lineAt(text, first.start - 1)
-  }
-  if (lazyAbove(text, first)) {
-    return null
+  for (let at = line; at.start > 0;) {
+    at = lineAt(text, at.start - 1)
+    if (at.text.trim() === '') {
+      break
+    }
+    if (QUOTE_MARKER.test(at.text)) {
+      first = at
+    }
   }
   let last = line
   while (last.end < text.length && QUOTE_MARKER.test(lineAt(text, last.end + 1).text)) {
     last = lineAt(text, last.end + 1)
   }
   const lines = text.slice(first.start, last.end).split('\n')
-  const markers = lines.map((quoted) => QUOTE_MARKER.exec(quoted)![0])
+  const markers = lines.map((quoted) => QUOTE_MARKER.exec(quoted)?.[0] ?? '')
   // A tab after a marker indents the text by the columns past the one it gives up, which the inner
   // text loses. Lost alike on every line, that changes nothing until the indent reaches code; the
   // quote gets no edit where it does, or where lines lose different amounts.
@@ -141,7 +187,7 @@ function quoteAround(text: string, caret: number): Container | null {
     const held = markers[index]
     const spare = columns(held) - held.length
     const rest = quoted.slice(held.length)
-    if (rest.trim() === '') {
+    if (rest.trim() === '' || held === '') {
       return false
     }
     spares.add(spare)
@@ -153,21 +199,6 @@ function quoteAround(text: string, caret: number): Container | null {
   // New lines lose what the others lose, so a tab after the marker stays.
   const prefix = columns(marker) > marker.length ? marker : `${marker.trimEnd()} `
   return { first, lines, cut: markers.map((held) => held.length), prefix }
-}
-
-/** Whether unmarked lines above the quote's first marked line go on with a quote further up: a
- *  lazy line holds the quote together, so its marked lines alone are not its text. */
-function lazyAbove(text: string, first: Line): boolean {
-  for (let at = first; at.start > 0;) {
-    at = lineAt(text, at.start - 1)
-    if (at.text.trim() === '') {
-      return false
-    }
-    if (QUOTE_MARKER.test(at.text)) {
-      return true
-    }
-  }
-  return false
 }
 
 /** The innermost list item the caret's line is in: the nearest item above whose text starts at or
@@ -213,11 +244,7 @@ export function listItemAround(
   const cut = lines.map((held, index) =>
     index === 0 ? columnLength(held, content) : containerPrefix(held, content)
   )
-  // A tab that reaches past the item's text keeps columns no inner text could hold.
-  const overshoots = lines.some(
-    (held, index) => index > 0 && columns(held.slice(0, cut[index])) > content
-  )
-  return overshoots ? null : { first, lines, cut, prefix: ' '.repeat(content) }
+  return { first, lines, cut, prefix: ' '.repeat(content), column: content }
 }
 
 /** The length of the start of `line` that reaches `column`. */

@@ -286,6 +286,8 @@ describe('markdown formatting round trips', () => {
     const text = '```a`b```'
     expect(applyEdit(text, markdownFormatEdit(text, 3, 6, 'inlineCode'))).toBe('a`b')
     expect(applyEdit('``code``', markdownFormatEdit('``code``', 2, 6, 'inlineCode'))).toBe('code')
+    // Out of its span, `---` would be a rule, so the span stays.
+    expect(applyEdit('`---`', markdownFormatEdit('`---`', 0, 5, 'inlineCode'))).toBe('`---`')
   })
 
   it('adds no empty pair where what is typed would not show as itself', () => {

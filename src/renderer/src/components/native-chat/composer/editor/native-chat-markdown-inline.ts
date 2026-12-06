@@ -319,8 +319,9 @@ export function wrapEdit(
     return unchanged
   }
   const next = applied(text, changes)
-  // A style never changes what is shown; a code span does, by showing its markers.
-  if (command !== 'inlineCode' && shownText(next) !== shownText(text)) {
+  // A style never changes what is shown; a code span does, by showing its markers, but taking one
+  // off must not: `---` out of its span is a rule.
+  if ((command !== 'inlineCode' || wraps.length === 0) && shownText(next) !== shownText(text)) {
     return unchanged
   }
   if (toggles.length === 1) {

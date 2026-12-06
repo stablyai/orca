@@ -46,8 +46,18 @@ describe('Shift+Enter on a markdown table', () => {
     )
     // After `> `, a tab reaches only two columns, so the rows are no code.
     expect(lineBreak('> \t| a |\n> \t| --- |\n> \t| x |^')).toBe(
-      '> \t| a |\n> \t| --- |\n> \t| x |\n>   | ^ |'
+      '> \t| a |\n> \t| --- |\n> \t| x |\n> \t| ^ |'
     )
+    // A tab across the item's text column leaves the columns past it as indent.
+    expect(lineBreak('- | h |\n\t| --- |\n\t| x |^')).toBe('- | h |\n\t| --- |\n\t| x |\n    | ^ |')
+    // A lazy line above holds the quote together; its table still ends.
+    expect(lineBreak('> a\nlazy\n> | h |\n> | --- |\n> | |^')).toBe(
+      '> a\nlazy\n> | h |\n> | --- |\n> \n> ^'
+    )
+  })
+
+  it('ends a table at a bare list marker', () => {
+    expect(lineBreak('| h |\n| --- |\n-^')).toBeNull()
   })
 
   it('makes no table under pipe rows whose delimiter row does not match', () => {

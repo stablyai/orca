@@ -11,6 +11,7 @@ import {
 
 const DELIMITER_CELL = /^:?-+:?$/
 const OUTER_ROW = /^[ \t]*\|.*\|[ \t]*$/
+const BARE_MARKER = /^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]*$/
 // A quote, a heading or a rule ends a table, as a blank line, a list item, HTML and a fence do.
 const OTHER_BLOCK = /^ {0,3}(?:>|#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/
 
@@ -63,6 +64,8 @@ function canBeRow(line: string): boolean {
     // A lone tag cannot break into a paragraph, but it does end a table.
     !LONE_TAG.test(line) &&
     !parseListItem(line) &&
+    // A marker with nothing after it is an empty list item, which ends a table as well.
+    !BARE_MARKER.test(line) &&
     !openingFence(line)
   )
 }
