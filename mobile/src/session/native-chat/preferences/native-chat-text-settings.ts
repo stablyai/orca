@@ -1,3 +1,8 @@
+import {
+  DEFAULT_NATIVE_CHAT_FONT_WEIGHT,
+  normalizeNativeChatFontWeight,
+  type NativeChatFontWeight
+} from '../../../../../src/shared/native-chat/settings/native-chat-font-weight'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useSyncExternalStore } from 'react'
 import { Dimensions } from 'react-native'
@@ -21,6 +26,7 @@ export type NativeChatTextSettings = {
   /** Points; 14 is the chat's original type scale. */
   size: number
   font: NativeChatFont
+  fontWeight: NativeChatFontWeight
   lineSpacing: NativeChatLineSpacing
 }
 
@@ -43,6 +49,7 @@ export function defaultNativeChatTextSettings(): NativeChatTextSettings {
   return {
     size: tablet ? TABLET_TEXT_SIZE : BASE_TEXT_SIZE,
     font: DEFAULT_FONT,
+    fontWeight: DEFAULT_NATIVE_CHAT_FONT_WEIGHT,
     lineSpacing: 'default'
   }
 }
@@ -81,6 +88,9 @@ function parseSettings(raw: string | null): StoredSettings | null {
     settings: {
       size: typeof size === 'number' ? clampNativeChatTextSize(size) : fallback.size,
       font: font ?? fallback.font,
+      fontWeight: normalizeNativeChatFontWeight(
+        'fontWeight' in parsed ? parsed.fontWeight : undefined
+      ),
       lineSpacing:
         lineSpacing === 'compact' || lineSpacing === 'default' || lineSpacing === 'relaxed'
           ? lineSpacing
@@ -94,7 +104,12 @@ type Snapshot = { settings: NativeChatTextSettings; stored: boolean }
 
 // The phone default until the first storage read, which measures the screen; importing never does.
 let snapshot: Snapshot = {
-  settings: { size: BASE_TEXT_SIZE, font: DEFAULT_FONT, lineSpacing: 'default' },
+  settings: {
+    size: BASE_TEXT_SIZE,
+    font: DEFAULT_FONT,
+    fontWeight: DEFAULT_NATIVE_CHAT_FONT_WEIGHT,
+    lineSpacing: 'default'
+  },
   stored: false
 }
 // A change made while a read is in flight wins over that older read.
@@ -111,6 +126,7 @@ function adopt(settings: NativeChatTextSettings | null): void {
     snapshot.stored === stored &&
     held.size === next.size &&
     held.font === next.font &&
+    held.fontWeight === next.fontWeight &&
     held.lineSpacing === next.lineSpacing
   ) {
     return
@@ -170,11 +186,11 @@ const hydration = reloadNativeChatTextSettings().then(() => {
 })
 
 function serialize(settings: NativeChatTextSettings, font: NativeChatFont | null): string {
-  const { size, lineSpacing } = settings
+  const { size, fontWeight, lineSpacing } = settings
   return JSON.stringify(
     font === null
-      ? { size, lineSpacing, v: SETTINGS_VERSION }
-      : { size, font, lineSpacing, v: SETTINGS_VERSION }
+      ? { size, fontWeight, lineSpacing, v: SETTINGS_VERSION }
+      : { size, font, fontWeight, lineSpacing, v: SETTINGS_VERSION }
   )
 }
 
@@ -257,14 +273,16 @@ export function useNativeChatProseText(
   ramp: 'chat'
   textScale: number
   fontFamily: string | undefined
+  fontWeight: NativeChatFontWeight
   lineSpacing: number
 } {
-  const { font, lineSpacing } = useNativeChatTextSettings()
+  const { font, fontWeight, lineSpacing } = useNativeChatTextSettings()
   const face = mine ? 'system' : font
   return {
     ramp: 'chat',
     textScale: (face === 'serif' ? SERIF_PROSE_SCALE : 1) * fontScale,
     fontFamily: nativeChatFontFamily(face),
+    fontWeight,
     lineSpacing: LINE_SPACING[lineSpacing]
   }
 }

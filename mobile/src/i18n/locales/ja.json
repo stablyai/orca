@@ -4304,7 +4304,11 @@
       "reset": "テキスト設定をリセット",
       "previewQuestion": "再開のテストが不安定なのはなぜ？",
       "previewTools": "3 件のファイルを読み込み · pnpm test を実行",
-      "previewAnswer": "ストリームがまだフラッシュ中なのにテストが `setTimeout(0)` を待っているため、フラッシュが先に終わったときしか成功しません。"
+      "previewAnswer": "ストリームがまだフラッシュ中なのにテストが `setTimeout(0)` を待っているため、フラッシュが先に終わったときしか成功しません。",
+      "weight": "文字の太さ",
+      "weightLight": "細め",
+      "weightRegular": "標準",
+      "weightMedium": "中太"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "通知の配信設定を読み込めませんでした。再試行するには、この画面を開き直してください。",
