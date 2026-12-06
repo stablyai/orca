@@ -10,6 +10,8 @@ import { startWslHostServiceThenLaunchConnect } from '../../ipc/wsl/wsl-host-lau
 import type { WslHostService } from './wsl-host-service'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { ensureWslHostForRuntimeCall, type WslHostRuntimeCallPort } from './wsl-host-runtime-call'
+import { connectWslHostsAtLaunch } from './wsl-host-launch-connect'
+import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   createWslStoppedDistroRecheck,
   WSL_STOPPED_DISTRO_RECHECK_MS
@@ -30,6 +32,16 @@ vi.mock('../../startup/main-window/first-window-deferral', () => ({
   runAfterFirstWindowShown: vi.fn()
 }))
 vi.mock('./wsl-host-e2e-fake-connector', () => ({ readFakeWslHostsConfig: () => null }))
+// The launch connect checks the pairing still names a WSL host; this one does.
+vi.mock(
+  '../../../shared/remote-runtime/host-store/runtime-environment-store',
+  async (original) => ({
+    ...(await original<object>()),
+    resolveEnvironment: vi.fn(async () => ({
+      orcadDeployment: { kind: 'wsl', distro: 'Fedora' }
+    }))
+  })
+)
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn(), runProcessSync: vi.fn() }))
 vi.mock('../discovery/wsl-installation', () => ({
   peekWslInstallation: vi.fn(() => 'present'),
@@ -49,7 +61,7 @@ beforeEach(() => {
   vi.mocked(runProcess).mockImplementation(async (spec) => {
     const args = spec.args ?? []
     runningReads += args.includes('--running') ? 1 : 0
-    const listed = args.includes('--running') ? running : ['Ubuntu', 'Debian', 'Alpine']
+    const listed = args.includes('--running') ? running : ['Ubuntu', 'Debian', 'Alpine', 'Fedora']
     const bytes = Buffer.from(listed.map((distro) => `${distro}\r\n`).join(''), 'utf16le')
     return { code: 0, signal: null, stdout: '', stdoutBytes: bytes, stderr: '', timedOut: false }
   })
@@ -139,5 +151,46 @@ it('reads on focus only while a stop awaits a start, never for a switched-off pa
   clock += WSL_STOPPED_DISTRO_RECHECK_MS
   app.focus()
   await vi.waitFor(() => expect(verify).toHaveBeenCalledTimes(1))
+  expect(runningReads).toBe(before + 1)
+})
+
+it('connects a launch-deferred host on focus once its distro was started outside Orca', async () => {
+  let clock = 0
+  const recheck = createWslStoppedDistroRecheck(() => clock)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wiring calls only start().
+  const service = { start: async () => {} } as unknown as WslHostService
+  startWslHostServiceThenLaunchConnect(service, recheck)
+  const { port, connector } = hostPort('Fedora')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only these fields.
+  const record = { environmentId: 'env-Fedora', distro: 'Fedora' } as WslHostDeploymentRecord
+  const statuses = new Map<string, WslHostStatus>()
+  await connectWslHostsAtLaunch({
+    deps: port.deps,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch uses only these methods.
+    connector: connector as unknown as WslHostConnector,
+    records: async () => [record],
+    mayWake: () => true,
+    status: (environmentId) => statuses.get(environmentId),
+    publish: (published, status) =>
+      statuses.set(published.environmentId, {
+        environmentId: published.environmentId,
+        distro: published.distro,
+        state: status.state,
+        detail: null
+      }),
+    onStatusesChanged: () => () => {}
+  })
+  expect(statuses.get('env-Fedora')?.state).toBe('distro-stopped')
+  expect(connector.connect).not.toHaveBeenCalled()
+  const before = runningReads
+  running = ['Fedora']
+  clock += WSL_STOPPED_DISTRO_RECHECK_MS
+  app.focus()
+  await vi.waitFor(() =>
+    expect(connector.connect).toHaveBeenCalledWith('Fedora', {
+      noBoot: true,
+      requireInstalled: true
+    })
+  )
   expect(runningReads).toBe(before + 1)
 })
