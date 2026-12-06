@@ -1001,6 +1001,10 @@
       "action": "Citar",
       "hint": "Adiciona o texto selecionado à mensagem como citação"
     },
+    "promptSuggestion": {
+      "label": "Prompt sugerido: {{text}}",
+      "hint": "Coloca na sua mensagem para você editar antes de enviar"
+    },
     "botCards": {
       "request": {
         "notSentTo": "Não enviado para",

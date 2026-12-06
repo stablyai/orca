@@ -49,6 +49,7 @@ import { useMobileStructuredTranscript } from '../transcript/ingestion/use-mobil
 import { useMobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import { useMobileStructuredAgentRewind } from './use-mobile-structured-agent-rewind'
 import { useMobileNativeChatUsageLimit } from '../status/use-mobile-native-chat-usage-limit'
+import { useMobileStructuredCommandRefusalCauses } from './use-mobile-structured-command-refusal-causes'
 
 export function useMobileStructuredAgentSession(
   args: MobileStructuredAgentSessionArgs
@@ -71,8 +72,8 @@ export function useMobileStructuredAgentSession(
   const sessionKey = structuredChatTranscriptIdentity(sourceIdentity, agent, sessionId)
   const commandPendingRef = useRef(false)
   const stateArgs = { client, sessionId, sessionKey, enabled, connected, onCommandsChanged }
-  const { state, stateRef, queuedMessages, queuePause, olderPages, loadEarlier, savedAt } =
-    useMobileStructuredAgentState(stateArgs)
+  const read = useMobileStructuredAgentState({ ...stateArgs, paired, hostSupport })
+  const { state, stateRef, queuedMessages, queuePause, olderPages, loadEarlier, savedAt } = read
 
   const mutate = useMobileStructuredAgentMutate({
     client,
@@ -186,12 +187,9 @@ export function useMobileStructuredAgentSession(
     sendSelection: options.sendSelection,
     hostSupport
   })
-  const commandRefusalCauses = useMemo(
-    () => ({
-      working: turnId !== null || queueSendsNext,
-      prompt: approvalPrompt !== null || questionPrompt !== null
-    }),
-    [approvalPrompt, questionPrompt, queueSendsNext, turnId]
+  const commandRefusalCauses = useMobileStructuredCommandRefusalCauses(
+    turnId !== null || queueSendsNext,
+    approvalPrompt !== null || questionPrompt !== null
   )
   const { rewind, sendWithOutcome } = useMobileStructuredAgentRewind({
     ...args,
@@ -305,6 +303,8 @@ export function useMobileStructuredAgentSession(
     accountUsage: useMobileStructuredAccountUsage(args, accountUsageReported),
     rewind,
     usageLimit,
-    unresolvedFailureRows
+    unresolvedFailureRows,
+    // Withheld while a send is on its way, as the desktop does.
+    promptSuggestion: sends.optimistic.length > 0 ? null : read.promptSuggestion
   }
 }

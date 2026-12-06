@@ -195,7 +195,8 @@ export const CLIENT_EVENT_METHODS = [
             // The host's SSH targets are its own, as `sshStateChanged` is.
             sshStates: teammate ? [] : sshStates,
             nativeChatQueueFollowUps: settings.nativeChatQueueFollowUps,
-            nativeChatCiResultLines: settings.nativeChatCiResultLines
+            nativeChatCiResultLines: settings.nativeChatCiResultLines,
+            nativeChatPromptSuggestions: settings.nativeChatPromptSuggestions
           }
         })
         const retirementDevice = legacyJournalRetirementDevice(ctx)

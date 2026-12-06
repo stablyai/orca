@@ -1007,6 +1007,10 @@
       "action": "引用",
       "hint": "将所选文本作为引用添加到消息中"
     },
+    "promptSuggestion": {
+      "label": "建议的提示词：{{text}}",
+      "hint": "填入消息框，发送前可以修改"
+    },
     "botCards": {
       "request": {
         "notSentTo": "未发送给",

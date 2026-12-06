@@ -1,11 +1,8 @@
 import { MobileSlackMirrorItem } from '../slack-mirror/MobileSlackMirrorItem'
-import { getNativeChatAgentProfile } from '../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
-import { recordMobileNativeChatSkillPick } from './drafts/mobile-native-chat-draft-store'
+import { mobileNativeChatComposerMenuEdits } from './skills/mobile-native-chat-composer-menu-edits'
+import { MobileNativeChatPromptSuggestionTab } from './suggestions/MobileNativeChatPromptSuggestionTab'
 import { useMobileNativeChatComposerDictation } from './dictation/use-mobile-native-chat-composer-dictation'
-import {
-  pruneMobileNativeChatDraftSkills,
-  useMobileComposerFocus
-} from './drafts/mobile-native-chat-draft-inputs'
+import { useMobileComposerFocus } from './drafts/mobile-native-chat-draft-inputs'
 import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComposerAllocation'
 import { useRef } from 'react'
 import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
@@ -137,24 +134,14 @@ export function MobileNativeChatComposer({
   })
   const menu = useMobileNativeChatComposerMenu({
     value,
-    onChangeText: (text) => {
-      if (editSession && draftScopeKey) {
-        pruneMobileNativeChatDraftSkills(
-          draftScopeKey,
-          text,
-          getNativeChatAgentProfile(agent)?.skillPrefix ?? '/'
-        )
-      }
-      onChangeText(text)
-    },
-    onPickSkill: (skill) => {
-      if (onPickSkill && skill.path) {
-        onPickSkill({ name: skill.token.slice(1), path: skill.path })
-      }
-      if (!editSession) {
-        recordMobileNativeChatSkillPick(sendSurfaceId, skill)
-      }
-    },
+    ...mobileNativeChatComposerMenuEdits({
+      editSession,
+      draftScopeKey,
+      agent,
+      onChangeText,
+      onPickSkill,
+      sendSurfaceId
+    }),
     refuseCommand: editSession?.refuseCommand ?? orca.refusesPick,
     onPickOrcaCommand: editSession ? undefined : orca.onPickCommand,
     editing: editSession !== undefined,
@@ -194,9 +181,7 @@ export function MobileNativeChatComposer({
   const sessionOptionDispatching = sessionOptions?.controller.pendingId != null
   const filesUploading = files.some((file) => file.path === null)
   const micLive = micActive || micStarting === true || micProcessing === true
-  // An attachment alone is a valid send (desktop parity), so it rides even with no text.
-  const canSend =
-    (value.trim().length > 0 || attachmentCount > 0) &&
+  const sendable =
     !disabled &&
     !sendDisabled &&
     !sending &&
@@ -204,6 +189,8 @@ export function MobileNativeChatComposer({
     !filesUploading &&
     !micLive &&
     !sessionOptionDispatching
+  // An attachment alone is a valid send (desktop parity), so it rides even with no text.
+  const canSend = (value.trim().length > 0 || attachmentCount > 0) && sendable
 
   const handleSend = async (
     intent?: MobileNativeChatSendIntent,
@@ -285,6 +272,20 @@ export function MobileNativeChatComposer({
         {editSession ? null : <MobileNativeChatMcpTray panel={structured?.mcpPanel} />}
         {orca.usageSheet}
         {goal.strip}
+        <MobileNativeChatPromptSuggestionTab
+          offer={structured?.promptSuggestion}
+          // Desktop's rule: an empty, sendable draft with nothing attached, picked or being edited.
+          idle={
+            sendable &&
+            !offline &&
+            !editSession &&
+            value === '' &&
+            attachmentCount === 0 &&
+            menu.rows.length === 0 &&
+            goal.placeholder === undefined
+          }
+          {...{ getComposerEditGeneration, fieldRef, onChangeText, placeCaret: menu.placeCaret }}
+        />
         <MobileNativeChatEdgeTabs {...{ value, onChangeText, fieldRef, hidden, editSession }} />
         <Animated.View style={[styles.bar, collapse.frame]} testID="native-chat-composer">
           <View

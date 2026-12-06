@@ -1,5 +1,8 @@
 import { nativeChatQueueFollowUps } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
-import { nativeChatShowsCiResultLines } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import {
+  nativeChatShowsCiResultLines,
+  nativeChatShowsPromptSuggestions
+} from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
@@ -7,6 +10,7 @@ type PushedPreference = {
   resolve: (settings: {
     readonly nativeChatQueueFollowUps?: unknown
     readonly nativeChatCiResultLines?: unknown
+    readonly nativeChatPromptSuggestions?: unknown
   }) => boolean
   event: (value: boolean) => RuntimeClientEvent
 }
@@ -20,6 +24,13 @@ const PUSHED_PREFERENCES: readonly PushedPreference[] = [
   {
     resolve: nativeChatShowsCiResultLines,
     event: (ciResultLines) => ({ type: 'nativeChatCiResultLinesChanged', ciResultLines })
+  },
+  {
+    resolve: nativeChatShowsPromptSuggestions,
+    event: (promptSuggestions) => ({
+      type: 'nativeChatPromptSuggestionsChanged',
+      promptSuggestions
+    })
   }
 ]
 

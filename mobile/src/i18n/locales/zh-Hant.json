@@ -956,6 +956,10 @@
       "action": "引用",
       "hint": "將所選文字作為引用加入訊息"
     },
+    "promptSuggestion": {
+      "label": "建議的提示詞：{{text}}",
+      "hint": "填入訊息框，傳送前可以修改"
+    },
     "botCards": {
       "request": {
         "notSentTo": "未傳送給",

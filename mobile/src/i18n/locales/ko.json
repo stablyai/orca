@@ -1295,6 +1295,10 @@
       "action": "인용",
       "hint": "선택한 텍스트를 메시지에 인용으로 추가합니다"
     },
+    "promptSuggestion": {
+      "label": "추천 프롬프트: {{text}}",
+      "hint": "메시지 입력란에 넣습니다. 보내기 전에 수정할 수 있습니다"
+    },
     "eventRow": {
       "running": "실행 중",
       "failed": "실패"
