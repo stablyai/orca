@@ -145,6 +145,7 @@ export function createCodexAppServerRecordDispatcher(input: {
       if (waiter) {
         pending.delete(classification.id)
         clearTimeout(waiter.timer)
+        waiter.onReply?.()
         waiter.reject(
           new CodexAppServerFrameSizeError(
             waiter.method,
@@ -152,8 +153,11 @@ export function createCodexAppServerRecordDispatcher(input: {
             rejected.maxLineBytes
           )
         )
-      } else if (classification.id <= highestIssued) {
-        // Ids only grow, so this answers a request that timed out; dropped like any late reply.
+      } else if (
+        classification.id <= highestIssued ||
+        (classification.id >= 1 && classification.id <= (input.previousAppRequestsThrough ?? 0))
+      ) {
+        // Ids only grow, so this answers a timed-out request or a previous app's replayed request.
         timedOutMethods.delete(classification.id)
       } else {
         // No request ever had this id, so nothing can take the blame alone.
