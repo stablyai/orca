@@ -24281,6 +24281,12 @@
         "goneNotAdded": "Notes on {{name}} weren’t added.",
         "closeAdds": "Added to your message when you close",
         "closeAndAdd": "Close and add notes to message"
+      },
+      "media": {
+        "remoteImageCopied": "Copied URL",
+        "copyRemoteImageUrl": "Copy image URL",
+        "loadRemoteImage": "Load image",
+        "openRemoteImageInBrowser": "Open in browser"
       }
     },
     "tab": {

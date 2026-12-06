@@ -95,8 +95,13 @@ function Chat({
 
 const dialog = () => screen.getByRole('dialog')
 const shown = () => dialog().querySelector('img')?.getAttribute('alt')
-const open = (name: string) =>
+const open = (name: string) => {
+  // Remote images stay gated until the user explicitly loads them.
+  for (const button of screen.queryAllByRole('button', { name: 'Load image' })) {
+    fireEvent.click(button)
+  }
   fireEvent.click(screen.getByRole('button', { name: `View image: ${name}` }))
+}
 const right = () => fireEvent.keyDown(dialog(), { key: 'ArrowRight' })
 const left = () => fireEvent.keyDown(dialog(), { key: 'ArrowLeft' })
 const loadingChip = () => screen.queryByText('Loading image…')
@@ -367,6 +372,10 @@ it('names a Markdown image that fails in the viewer', () => {
       ]}
     />
   )
+  // Remote Markdown images stay gated until explicitly loaded by the user.
+  for (const button of screen.getAllByRole('button', { name: 'Load image' })) {
+    fireEvent.click(button)
+  }
   open('a.png')
   right()
   const broken = dialog().querySelector('img')
@@ -390,6 +399,7 @@ it('leaves GitHub attachment images out of the image set', () => {
       ]}
     />
   )
+  fireEvent.click(screen.getByRole('button', { name: 'Load image' }))
   expect(document.querySelectorAll('[data-native-chat-gallery-item]')).toHaveLength(1)
   open('a.png')
   // A lone image shows no arrows: the attachment is not a step away.

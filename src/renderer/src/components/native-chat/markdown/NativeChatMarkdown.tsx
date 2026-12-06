@@ -196,15 +196,42 @@ function NativeChatMarkdownImageFallback({
   if (insideLink) {
     return <span>{label}</span>
   }
-  return (
-    <NativeChatLinkPeek href={src}>
-      {typeof Anchor === 'function' ? (
-        <Anchor href={src}>{label}</Anchor>
-      ) : (
-        <a href={src}>{label}</a>
-      )}
-    </NativeChatLinkPeek>
+  return typeof Anchor === 'function' ? (
+    <Anchor href={src}>{label}</Anchor>
+  ) : (
+    <a href={src}>{label}</a>
   )
+}
+
+function createCompactNativeChatImageExtension(
+  visualExtension: CommentMarkdownExtension | undefined,
+  onLinkClick: CommentMarkdownLinkClickHandler | undefined,
+  mentionNames: readonly string[] | null,
+  everyone: boolean,
+  slackMentions: boolean,
+  slackPeople: SlackPeople | null,
+  renderImages: boolean
+): CommentMarkdownExtension {
+  const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
+  const base = withFileDestinations(
+    visualExtension,
+    mentionNames,
+    everyone,
+    slackMentions,
+    slackPeople
+  )
+  return {
+    ...base,
+    components: {
+      ...base.components,
+      img: ({ src, alt }) =>
+        renderImages ? (
+          <NativeChatDeferredMarkdownImage src={src} alt={alt} />
+        ) : (
+          <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
+        )
+    }
+  }
 }
 
 function createNativeChatImageExtension(
@@ -310,7 +337,15 @@ export function NativeChatMarkdown({
             slackPeople,
             renderImages
           )
-        : withFileDestinations(visualExtension, mentionNames, everyone, slackMentions, slackPeople),
+        : createCompactNativeChatImageExtension(
+            visualExtension,
+            onLinkClick,
+            mentionNames,
+            everyone,
+            slackMentions,
+            slackPeople,
+            renderImages
+          ),
     [
       everyone,
       mentionNames,
@@ -336,9 +371,7 @@ export function NativeChatMarkdown({
   return (
     <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
       <CommentMarkdownCarouselImageContext.Provider
-        value={
-          !renderImages ? false : variant === 'document' ? renderNativeChatCarouselImage : null
-        }
+        value={!renderImages ? false : renderNativeChatCarouselImage}
       >
         <CommentMarkdown
           {...props}
