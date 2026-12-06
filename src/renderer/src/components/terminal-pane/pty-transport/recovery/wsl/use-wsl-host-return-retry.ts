@@ -2,14 +2,14 @@ import { useEffect, useRef } from 'react'
 import type { WslHostConnectionState } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { PtyTransport } from '../../pty-transport-types'
 
-/** Arms on a stop or a wait on the user's Connect (WSL hosts off); fires once that host is Ready. */
+/** Arms on a stop or while WSL hosts are off and the host is not Ready; fires once that host is Ready. */
 export function wslHostReturnStep(
   armedFor: string | null,
   ownerEnvironmentId: string | null,
   status: WslHostConnectionState | undefined,
-  awaitingUserConnect: boolean
+  refusedUntilReady: boolean
 ): { armedFor: string | null; returned: boolean } {
-  if (status === 'distro-stopped' || awaitingUserConnect) {
+  if (status === 'distro-stopped' || refusedUntilReady) {
     return { armedFor: ownerEnvironmentId, returned: false }
   }
   if (status !== 'ready' || !ownerEnvironmentId || armedFor !== ownerEnvironmentId) {
@@ -26,20 +26,15 @@ export function useRetryPanesWhenWslHostReturns(
   ownerEnvironmentId: string | null,
   /** The owner's WSL host state, from the caller's own subscription (no listener of its own). */
   status: WslHostConnectionState | undefined,
-  /** The owner host waits on the user's Connect: its refusals end when it first reaches Ready. */
-  awaitingUserConnect: boolean,
+  /** WSL hosts off and the owner host not Ready: its refusals end when it reaches Ready. */
+  refusedUntilReady: boolean,
   paneTransports: { readonly current: ReadonlyMap<number, PtyTransport> },
   /** Clears the refusal errors from the panes; they are no longer true. */
   onHostReturned?: () => void
 ): void {
   const armedHost = useRef<string | null>(null)
   useEffect(() => {
-    const step = wslHostReturnStep(
-      armedHost.current,
-      ownerEnvironmentId,
-      status,
-      awaitingUserConnect
-    )
+    const step = wslHostReturnStep(armedHost.current, ownerEnvironmentId, status, refusedUntilReady)
     armedHost.current = step.armedFor
     if (!step.returned) {
       return
@@ -57,5 +52,5 @@ export function useRetryPanesWhenWslHostReturns(
         }
       }
     }
-  }, [status, awaitingUserConnect, ownerEnvironmentId, paneTransports, onHostReturned])
+  }, [status, refusedUntilReady, ownerEnvironmentId, paneTransports, onHostReturned])
 }

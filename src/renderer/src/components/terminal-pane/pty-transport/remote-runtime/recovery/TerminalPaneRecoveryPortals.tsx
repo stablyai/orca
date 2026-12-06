@@ -16,7 +16,10 @@ import {
 } from '../../recovery/server-outage/remote-server-notice-claims'
 import { useRetryPanesWhenWslHostReturns } from '../../recovery/wsl/use-wsl-host-return-retry'
 import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status-reveal'
-import { selectWslHostAwaitingUserConnect } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
+import {
+  selectWslHostAwaitingUserConnect,
+  selectWslHostRefusingUntilReady
+} from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 import { useAppStore } from '@/store/index'
 import { paneShowsWslHostStoppedCard } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
 import { withoutWslHostRefusalLines } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
@@ -103,6 +106,10 @@ export function TerminalPaneRecoveryPortals({
   const awaitingConnect = useAppStore((s) =>
     selectWslHostAwaitingUserConnect(s, ownerEnvironmentId)
   )
+  // Why not awaitingConnect: a pane refused while the host connects or after a failed Connect waits for Ready too.
+  const refusingUntilReady = useAppStore((s) =>
+    selectWslHostRefusingUntilReady(s, ownerEnvironmentId)
+  )
   const { setTerminalError, setTerminalErrorsByPaneId } = controller
   const ownerWslDistro = ownerWslHost?.distro ?? null
   // Why scoped to this host's distro: a pane on another, still-refused host keeps its line.
@@ -118,7 +125,7 @@ export function TerminalPaneRecoveryPortals({
   useRetryPanesWhenWslHostReturns(
     ownerEnvironmentId,
     ownerWslHost?.state,
-    awaitingConnect,
+    refusingUntilReady,
     paneTransportsRef,
     clearHostRefusalErrors
   )
