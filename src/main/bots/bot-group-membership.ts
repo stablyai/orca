@@ -1,32 +1,35 @@
+import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import {
   botGroupRoomMembers,
-  indexBotGroupJournal,
   type BotGroup,
   type BotGroupCreate,
   type BotGroupMember,
   type BotGroupUpdate
 } from '../../shared/bots/bot-group'
+import { indexFrozenBotGroupJournal } from './bot-group-frozen-turn-items'
 import type { Bot } from '../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { requireStructuredHost, startBotSession } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import * as remote from './bot-group-remote'
+import { closeMemberChat } from './bot-mail-chat'
+import { publishMembershipRevocation } from './bot-group-membership-revocation'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
   groups.runtime.bots.assertEnabled()
   if (new Set(ids).size !== ids.length) {
-    throw new Error('Choose each bot once.')
+    throw new BotFailureError('groupBotTwice')
   }
   return ids.map((id) => {
     const bot = groups.runtime.bots.list().find((bot) => bot.id === id)
     if (!bot) {
-      throw new Error('A selected bot is no longer available.')
+      throw new BotFailureError('groupBotGone')
     }
     if (bot.hostId !== 'local') {
-      throw new Error('Groups currently support bots on this local execution host only.')
+      throw new BotFailureError('groupLocalOnly')
     }
     return bot
   })
@@ -37,6 +40,7 @@ export async function createBotGroup(
   input: z.infer<typeof BotGroupCreate>
 ): Promise<BotGroup> {
   const bots = requireGroupBots(groups, input.botIds)
+  const remoteMembers = await remote.resolveNewGroupRemoteMembers(groups, bots, input)
   const id = randomUUID()
   const members = await startMembers(groups, bots)
   let home: Awaited<ReturnType<typeof groups.runtime.bots.createGroupHome>> | null = null
@@ -49,10 +53,12 @@ export async function createBotGroup(
       revision: 1,
       ...home,
       members,
+      ...(remoteMembers.length > 0 ? { remoteMembers } : {}),
       replyMode: { kind: 'bot', botId: bots[0].id },
       createdAt: Date.now()
     }
     groups.store.put(group)
+    groups.trackHomeFolderId?.(group.folderWorkspaceId)
     groups.changed()
     return group
   } catch (error) {
@@ -64,19 +70,19 @@ export async function createBotGroup(
   }
 }
 
-export function updateBotGroup(
+export async function updateBotGroup(
   groups: BotGroupRuntime,
   input: z.infer<typeof BotGroupUpdate>
 ): Promise<BotGroup> {
+  const computers = await remote.checkRemoteComputers(groups, input)
   return runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
     const previous = groups.store.get(input.groupId)
     if (previous.revision !== input.revision) {
-      throw new Error('The group changed. Reopen this dialog and try again.')
+      throw new BotFailureError('groupChanged')
     }
-    const bots = requireGroupBots(
-      groups,
-      input.botIds ?? previous.members.map((member) => member.botId)
-    )
+    const botIds = input.botIds ?? previous.members.map(({ botId }) => botId)
+    const bots = requireGroupBots(groups, botIds)
+    const remoteMembers = remote.resolveRemoteMembers(groups, bots, input, previous, computers)
     const joiningBots = bots.filter(
       (bot) => !previous.members.some((member) => member.botId === bot.id)
     )
@@ -101,12 +107,14 @@ export function updateBotGroup(
         input.replyMode &&
         !bots.some((bot) => bot.id === replyMode.botId)
       ) {
-        throw new Error('Choose a current member in Room replies.')
+        // A remote member answers when mentioned or in "all"; the default stays on this computer.
+        throw new BotFailureError('groupReplierGone')
       }
       return await retireMembers(groups, {
         ...previous,
         name: input.name ?? previous.name,
         members: roster(previous.members, joining[0] ?? []),
+        remoteMembers: remoteMembers.length > 0 ? remoteMembers : undefined,
         ...(previous.threads && {
           threads: previous.threads.map((thread, index) => ({
             ...thread,
@@ -152,7 +160,7 @@ export function createBotGroupThread(
   return runKeyedSerializedOperation(groups.queues, groupId, async () => {
     const previous = groups.store.get(groupId)
     if (previous.members.length === 0) {
-      throw new Error('Every bot has left this group. Add a bot before starting a thread.')
+      throw new BotFailureError('groupEmptyBeforeThread')
     }
     const members = await startMembers(
       groups,
@@ -182,6 +190,8 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
   return runKeyedSerializedOperation(groups.queues, groupId, async () => {
     const group = groups.store.get(groupId)
     groups.store.deleteGroup(groupId)
+    groups.untrackHomeFolderId?.(group.folderWorkspaceId)
+    publishMembershipRevocation(botGroupRoomMembers(group).flat())
     groups.changed()
     await closeSessions(groups, botGroupRoomMembers(group).flat())
     await groups.runtime.deleteFolderWorkspace(group.folderWorkspaceId)
@@ -215,7 +225,7 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
     return group
   }
   const host = await requireStructuredHost(groups.runtime)
-  const frozen = new Map<string, ReturnType<typeof indexBotGroupJournal>>()
+  const frozen = new Map<string, ReturnType<typeof indexFrozenBotGroupJournal>>()
   const messages = groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)
   for (const { sessionId } of leaving) {
     // Only the turns the member ran in this room, and the rows that place them.
@@ -225,7 +235,7 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
     const { snapshot } = await (
       await host.journalReads(sessionId)
     ).operationWindow({ operationIds })
-    frozen.set(sessionId, indexBotGroupJournal(snapshot))
+    frozen.set(sessionId, indexFrozenBotGroupJournal(snapshot))
   }
   groups.store.transaction(() => {
     groups.store.put(group)
@@ -251,6 +261,7 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
       })
     }
   })
+  publishMembershipRevocation(leaving)
   await closeSessions(groups, leaving)
   groups.changed()
   return group
@@ -305,12 +316,8 @@ async function startMembers(
 
 async function closeSessions(
   groups: BotGroupRuntime,
-  sessions: readonly Pick<BotGroupMember, 'sessionId'>[]
+  sessions: readonly BotGroupMember[]
 ): Promise<void> {
   // Settled, so one session that will not close never leaves the others open.
-  await Promise.allSettled(
-    sessions.map(({ sessionId }) =>
-      closeStructuredAgentSessionChild(sessionId, { runtime: groups.runtime })
-    )
-  )
+  await Promise.allSettled(sessions.map((member) => closeMemberChat(groups.runtime, member)))
 }

@@ -21,6 +21,10 @@ import {
   a11yAnnounceResultSchema,
   clipboardWriteResultSchema,
   pdfViewResultSchema,
+  documentViewResultSchema,
+  fileShareResultSchema,
+  type BridgeDocumentOpenParams,
+  type BridgeFileShareParams,
   type BridgeClipboardMime,
   type BridgeNativeVerb,
   type BridgePdfOpenParams
@@ -61,6 +65,12 @@ export type NativeVerbs = {
   canOpenPdf: boolean
   openPdf: (params: BridgePdfOpenParams) => Promise<void>
   cancelPdf: () => Promise<void>
+  canOpenDocuments: boolean
+  openDocument: (params: BridgeDocumentOpenParams) => Promise<void>
+  cancelDocument: () => Promise<void>
+  canShareFiles: boolean
+  shareFile: (params: BridgeFileShareParams) => Promise<void>
+  cancelFileShare: () => Promise<void>
   canActOnImages: boolean
   stageImage: (offset: number, base64: string) => Promise<void>
   runImageAction: (params: BridgeImageRunParams) => Promise<void>
@@ -108,7 +118,9 @@ export const NATIVE_VERB_REASONS = [
   'native_verb_not_a_stream',
   'native_audio_not_capturing',
   'native_pdf_no_viewer',
+  'native_document_no_viewer',
   'native_pdf_host_outdated',
+  'native_file_host_outdated',
   'native_image_permission_denied',
   'native_verb_not_a_verb',
   'bridge_cap_exceeded',
@@ -192,6 +204,20 @@ export function useNativeVerbs(): NativeVerbs {
       },
       cancelPdf: async () => {
         await call('native.pdf.view', { action: 'cancel' }, pdfViewResultSchema)
+      },
+      canOpenDocuments: has('native.document.view'),
+      openDocument: async (params) => {
+        await call('native.document.view', { action: 'open', ...params }, documentViewResultSchema)
+      },
+      cancelDocument: async () => {
+        await call('native.document.view', { action: 'cancel' }, documentViewResultSchema)
+      },
+      canShareFiles: has('native.file.share'),
+      shareFile: async (params) => {
+        await call('native.file.share', { action: 'open', ...params }, fileShareResultSchema)
+      },
+      cancelFileShare: async () => {
+        await call('native.file.share', { action: 'cancel' }, fileShareResultSchema)
       },
       canActOnImages: has('native.image.act'),
       stageImage: async (offset, base64) => {

@@ -1,147 +1,255 @@
-// A comment in an item's Activity: a card with its author's avatar, name and time, and the text as
-// Markdown. The bot's open question stays outlined with Waiting on you until it is answered.
-import { useContext } from 'react'
-import { Check, CornerDownRight } from 'lucide-react'
+// A comment in an item's Activity: one quiet surface for every author, with avatar, name and time, then
+// the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
+// its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
+// Older plain comments clamp to 3 lines behind an Underlined Show more control; the latest bot comment shows whole. Asks always show whole:
+// an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
+// Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
+// the owner's answer stays its own card.
+import { useLayoutEffect, useRef, useState } from 'react'
+import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
-import {
-  botItemCommentImages,
-  type BotItem,
-  type BotItemEvent
-} from '../../../../../shared/bots/bot-items'
-import { NativeChatMarkdownImageOwnerContext } from '../../native-chat/media/images/native-chat-markdown-image-owner'
-import { NativeChatTextAttachments } from '../../native-chat/media/text/NativeChatTextAttachments'
+import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/bot-items'
+import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { BotItemCommentImages } from './BotItemCommentImages'
+import { BotItemCommentFiles } from './BotItemCommentFiles'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { botInitial } from '../../../../../shared/bots/bot-avatar-fallback'
-import { BotAvatar, BotAvatarTile } from '../BotAvatar'
-import { BotOwnerAvatar } from '../bot-connector-people'
+import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemMarkdown } from './BotItemMarkdown'
-import { BotItemStatusIcon } from './BotItemStatusIcon'
-import type { BotItemQuestionState } from '../../../../../shared/bots/bot-item-activity'
+import type { BotItemActivityEntry } from '../../../../../shared/bots/bot-item-activity'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
+import { botItemQuestionLine, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
+import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
+import { BotItemQuestionLines } from './BotItemQuestionLines'
+import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
+import { botItemHeldAnswersScope } from './bot-item-held-answers'
+import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
-const TIME = { hour: 'numeric', minute: '2-digit' } as const
-
-function Avatar({
-  bot,
-  event,
-  name
-}: {
-  bot: Bot
-  event: BotItemEvent
-  name: string
-}): React.JSX.Element {
-  const { actor } = event
-  if (actor.kind === 'owner') {
-    return (
-      <span className="size-5 shrink-0">
-        <BotOwnerAvatar />
-      </span>
-    )
-  }
-  if (actor.kind === 'bot' && actor.botId === bot.id) {
-    return <BotAvatar bot={bot} className="size-5 rounded text-2xs" />
-  }
+function NeedsYouTag(): React.JSX.Element {
+  const t = useTranslate()
   return (
-    <BotAvatarTile src={null} fallback={botInitial(name)} className="size-5 rounded text-2xs" />
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-agent-question/12 px-2 py-px text-2xs font-semibold leading-4 text-agent-question-text">
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-agent-question" />
+      {t('bots.items.status.needsYou', 'Needs you')}
+    </span>
   )
 }
+
+type CommentEntry = Pick<
+  Extract<BotItemActivityEntry, { kind: 'comment' }>,
+  'event' | 'replyTo' | 'answers' | 'byOrder' | 'ended' | 'beside'
+> & { waiting?: boolean }
 
 export function BotItemCommentCard({
   bot,
   item,
-  event,
-  question,
-  onReply
+  entry,
+  onJump,
+  liveAskId,
+  failed,
+  quickReplies,
+  latest = false
 }: {
   bot: Bot
   item: BotItem
-  event: BotItemEvent
-  question: BotItemQuestionState | null
-  onReply: () => void
+  entry: CommentEntry
+  /** Scrolls to and focuses another comment, by its event id. */
+  onJump?: (eventId: string) => void
+  /** The ask the item waits on now, which a replaced ask leads to. */
+  liveAskId?: string | null
+  /** A comment sent from the box that the host refused. */
+  failed?: { retry: () => void; discard: () => void }
+  /** On the question the item waits on, until the owner replies. */
+  quickReplies?: BotItemQuickReplyActions
+  /** The newest bot comment in the Activity: shows in full without clamping. */
+  latest?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const runtimeContext = useContext(NativeChatMarkdownImageOwnerContext)?.runtimeContext ?? null
-  const mine = event.actor.kind === 'owner'
+  const { event, replyTo } = entry
+  const waiting = entry.waiting === true
+  const [unfolded, setUnfolded] = useState(false)
   const images = botItemCommentImages(event.data)
-  // Its images show above the words, so the [Image #N] its send wrote go, as in chat's sent messages.
-  const text = stripSentImagePromptMarkers(
-    typeof event.data.text === 'string' ? event.data.text : '',
-    images.length
+  const shape = botItemQuestionShape(event.data)
+  const total = shape.decisions.length
+  const sent = quickReplies?.sent?.get(event.id)
+  // Per line, its answer: a comment's, or a send's on its way.
+  const lineWords = shape.decisions.map((_, index) => {
+    const answer = entry.answers?.[index]
+    return answer ? botItemAnswerWords(shape, index, answer.data) : (sent?.[index] ?? null)
+  })
+  const answeredCount = lineWords.filter(Boolean).length
+  // Answered by comments the host has: a failed send's picks still show on their lines, but aren't these.
+  const postedCount = shape.decisions.filter((_, index) => entry.answers?.[index]).length
+  const steps = quickReplies?.steps?.askId === event.id ? quickReplies.steps : null
+  // Answered: one question once it has its answer; several once Send posted (or they all have one).
+  const done =
+    total === 1
+      ? lineWords[0] !== null
+      : total > 1 &&
+        (waiting
+          ? // A send that failed keeps its lines closed but isn't sent: its Retry is in the Activity.
+            steps !== null && steps.lines.length === 0 && (steps.sending || postedCount === total)
+          : answeredCount === total || (entry.ended === 'skipped' && answeredCount > 0))
+  const folded = done && !unfolded
+  const body = useRef<HTMLDivElement | null>(null)
+  const summary = useRef<HTMLButtonElement | null>(null)
+  const article = useRef<HTMLDivElement | null>(null)
+  // Folding hides what had focus (Send, a reply row, Other…): focus goes to the summary instead, so
+  // the pane's keys keep working. A send that fails unfolds it again: focus goes to the card.
+  const wasFolded = useRef(folded)
+  useLayoutEffect(() => {
+    const active = document.activeElement
+    // Only when it folds here: a card already folded as the item opens never takes focus.
+    if (
+      folded &&
+      !wasFolded.current &&
+      (active === document.body || (active && body.current?.contains(active)))
+    ) {
+      summary.current?.focus({ preventScroll: true })
+    } else if (!folded && wasFolded.current && active === document.body) {
+      article.current?.focus({ preventScroll: true })
+    }
+    wasFolded.current = folded
+  }, [folded])
+  // The open ask with reply rows: its context reads muted over them.
+  const rows = waiting && quickReplies !== undefined && !done && (total === 1 || steps !== null)
+  // Its images show after the words, so the [Image #N] its send wrote go, as in chat's sent messages.
+  // Its files show as links after them, so their `@path`s go from the words.
+  const { words } = botItemCommentFiles(
+    stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
-  const name = botItemActorName(event, item, t)
-  const time = (
-    <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">
-      {uiDateTimeFormat(TIME).format(event.at)}
-    </span>
-  )
+  const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
+  const name = botItemActorName(event, item, t, bot)
+  const fullTime = useNativeChatMessageTimeLabel(event.at)
+  const jump =
+    'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
   return (
-    // Opaque under the card's tint so the Activity rail never shows through.
-    <div className="relative my-2 rounded-[10px] bg-sidebar">
-      <div
-        data-bot-item-comment={mine ? 'mine' : 'bot'}
-        className={cn(
-          'rounded-[10px] border px-3 pb-2.5 pt-2',
-          mine ? 'border-chat-user-border bg-chat-user-surface' : 'border-border bg-foreground/3',
-          question === 'open' && 'border-foreground/25'
-        )}
-      >
-        {question === 'open' ? (
-          <div className="mb-2 flex items-center gap-2 border-b border-border pb-2">
-            <span className="flex items-center gap-1.5 text-2xs font-medium text-foreground">
-              <BotItemStatusIcon status="needs_you" />
-              {t('bots.items.activity.waitingOnYou', 'Waiting on you')}
+    <BotItemActivityCard
+      ref={article}
+      avatar={<BotItemActorAvatar bot={bot} actor={event.actor} name={name} />}
+      name={name}
+      at={event.at}
+      tag={waiting ? <NeedsYouTag /> : null}
+      quiet={done}
+      {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}
+      tabIndex={-1}
+      role="article"
+      aria-label={t('bots.items.activity.commentLabel', '{{name}}, {{time}}', {
+        name,
+        time: fullTime ?? ''
+      })}
+      // Shown from "Replying to": a full ring and tint, easing out as it ends.
+      className="data-[flash=on]:bg-foreground/8 data-[flash=on]:ring-2 data-[flash=on]:ring-ring data-[flash=fading]:transition-[box-shadow,background-color] data-[flash=fading]:duration-600 dark:data-[flash=on]:bg-foreground/8"
+    >
+      {replyTo ? (
+        <button
+          type="button"
+          className={cn(
+            'mb-0.5 flex max-w-full min-w-0 items-center gap-1 text-xs text-muted-foreground',
+            jump
+          )}
+          aria-label={t(
+            'bots.items.activity.replyingTo',
+            'Replying to: {{question}}. Go to the question',
+            {
+              question: sliceAtCodeUnitLimit(replyTo.text, 80)
+            }
+          )}
+          disabled={!onJump}
+          onClick={() => onJump?.(replyTo.eventId)}
+        >
+          <CornerDownRight className="size-3 shrink-0" />
+          <span className="min-w-0 truncate">{replyTo.text}</span>
+        </button>
+      ) : null}
+      {folded ? (
+        <button
+          type="button"
+          aria-expanded={false}
+          title={total === 1 ? `${shape.decisions[0]!.question}: ${lineWords[0]}` : undefined}
+          className="group/fold -mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          ref={summary}
+          onClick={() => {
+            setUnfolded(true)
+            // The summary goes; focus stays in the pane, on the card it opened.
+            article.current?.focus({ preventScroll: true })
+          }}
+        >
+          {total === 1 ? (
+            <>
+              <span className="shrink-0">{t('bots.items.ask.answered', 'Answered')}</span>
+              <span className="min-w-0 truncate font-medium text-foreground">
+                {botItemQuestionLine(shape.decisions[0]!.question)}
+              </span>
+            </>
+          ) : (
+            <span className="min-w-0 truncate">
+              {t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', {
+                count: answeredCount,
+                total
+              })}
             </span>
+          )}
+          <ChevronRight className="size-3.5 shrink-0 opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100" />
+        </button>
+      ) : null}
+      <div ref={body} className={folded ? 'hidden' : undefined}>
+        {words.trim() ? (
+          total === 0 && !waiting && !latest ? (
+            <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
+          ) : (
+            <BotItemMarkdown
+              text={words}
+              // On the card's edge: list markers stay inside it.
+              className={
+                rows
+                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
+                  : undefined
+              }
+            />
+          )
+        ) : null}
+        <BotItemCommentImages images={images} />
+        <BotItemCommentFiles paths={files} />
+        {shape.decisions.length > 0 ? (
+          <BotItemQuestionLines
+            shape={shape}
+            askId={event.id}
+            heldScope={
+              shape.decisions.length > 1
+                ? botItemHeldAnswersScope(bot, item.uid, event.id)
+                : undefined
+            }
+            waiting={waiting}
+            answers={entry.answers}
+            byOrder={entry.byOrder}
+            ended={entry.ended}
+            onShowLive={
+              onJump && liveAskId && liveAskId !== event.id ? () => onJump(liveAskId) : undefined
+            }
+            actions={quickReplies}
+          />
+        ) : null}
+        {failed ? (
+          <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+            <span>{t('bots.items.activity.notSent', 'Not sent.')}</span>
             <button
               type="button"
-              className="ml-auto flex items-center gap-1 text-xs font-medium text-foreground hover:underline"
-              onClick={onReply}
+              className="font-medium text-foreground hover:underline"
+              onClick={failed.retry}
             >
-              <CornerDownRight className="size-3" />
-              {t('bots.items.activity.reply', 'Reply')}
+              {t('bots.items.activity.retry', 'Retry')}
+            </button>
+            <button type="button" className="hover:underline" onClick={failed.discard}>
+              {t('bots.items.activity.discard', 'Discard')}
             </button>
           </div>
         ) : null}
-        <div className="mb-1.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-          <Avatar bot={bot} event={event} name={name} />
-          <b className="shrink-0 text-[13px] font-medium text-foreground">{name}</b>
-          {question ? (
-            <span className="min-w-0 truncate">
-              {question === 'open'
-                ? t('bots.items.activity.asksYou', 'asks you')
-                : t('bots.items.activity.askedYou', 'asked you')}
-            </span>
-          ) : null}
-          <span className="ml-auto flex shrink-0 items-center gap-2">
-            {question === 'answered' ? (
-              <span className="flex items-center gap-1 text-2xs">
-                <Check className="size-3" />
-                {t('bots.items.activity.answered', 'Answered')}
-              </span>
-            ) : null}
-            {time}
-          </span>
-        </div>
-        <BotItemCommentImages images={images} />
-        {/* Files keep their `@path` in the text, with chat's opener for text-like ones. */}
-        <NativeChatTextAttachments
-          content={text}
-          structured
-          runtimeContext={runtimeContext}
-          renderText={(shown) =>
-            !shown.trim() ? null : question === 'open' ? (
-              <BotItemMarkdown text={shown} />
-            ) : (
-              // 12 lines of 19 px.
-              <BotItemClampedText text={shown} clampClassName="max-h-[228px]" fade />
-            )
-          }
-        />
       </div>
-    </div>
+    </BotItemActivityCard>
   )
 }

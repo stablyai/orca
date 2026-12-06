@@ -1,4 +1,5 @@
 import * as correctionRows from '../../subagents/claude-provisional-row-corrections'
+import { adoptKeptClaudeWork } from '../../relay/claude-kept-turn'
 import { ClaudeTaskInvocations } from '../../background-tasks/claude-task-invocations'
 import { ClaudeJournalBoundDelivery } from './claude-journal-bound-delivery'
 import type * as contract from './claude-journal-translator-contract'
@@ -6,7 +7,7 @@ import {
   claudeStreamingMessageBody,
   type ClaudeToolUse
 } from './claude-structured-item-translation'
-import { publishClaudeTurnActivity } from '../turns/claude-turn-activity'
+import { createClaudeTurnActivityPublisher } from '../turns/claude-turn-activity'
 import {
   claudeProviderFrameKind,
   createClaudeProviderFrameFallback,
@@ -19,15 +20,12 @@ import { ClaudeSubagentIdentities } from '../../subagents/claude-subagent-identi
 import { ClaudeJournaledSubagents } from '../../subagents/claude-subagent-journaled-identities'
 import type { ClaudeStopCheck } from '../../claude-stop-readings'
 import { createClaudeStreamedBlockRegistry } from './claude-streamed-block-identity'
-import { createClaudeStreamedTextCheckpoints } from './claude-streamed-text-checkpoints'
-import {
-  claudeFrameParentRef,
-  claudeStreamTurnSource,
-  isRootClaudeFrame
-} from '../turns/claude-turn-opening'
+import * as checkpoints from './claude-streamed-text-checkpoints'
+import { claudeFrameParentRef, claudeStreamTurnSource } from '../turns/claude-turn-opening'
 import { ClaudeOpenTurn, withClaudePromptSuggestions } from '../turns/claude-open-turn'
 import { absorbClaudeCommandFrame, claudeCommandCurrentTurn } from '../turns/claude-command-turn'
 import { ClaudeContextFacts } from '../../context-usage/claude-context-facts'
+import { ClaudePromptCacheClock } from '../../context-usage/claude-prompt-cache-clock'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
 import { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import { claudeChildToolQueries } from '../../subagents/claude-child-tool-queries'
@@ -40,10 +38,8 @@ import { ClaudeUsageLimits } from './claude-usage-limits'
 import { ClaudeThreadGoal } from './claude-thread-goal'
 import { createClaudeFinalOutputCoverage } from './claude-final-output-coverage'
 import { withClaudeConversationContent } from './claude-internal-message-content'
-import {
-  journalClaudePluginInputFailure,
-  settleClaudeInterruptedTurn
-} from './claude-plugin-input-failure-journal'
+import { observeClaudeRootCycleFrame } from './claude-root-cycle-observation'
+import * as pluginInput from './claude-plugin-input-failure-journal'
 
 export function createClaudeJournalTranslator(
   deps: contract.ClaudeJournalTranslatorDeps
@@ -58,20 +54,28 @@ export function createClaudeJournalTranslator(
     turnScope,
     producerOf: (prompt) => childQueries.promptProducer(prompt)
   })
-  const streamedBlocks = createClaudeStreamedBlockRegistry()
+  const journaled = new ClaudeJournaledSubagents(() => deps.sink.journalSnapshot?.() ?? null)
   const turn = new ClaudeOpenTurn({
     sink: deps.sink,
     // Keep existing stamps when superseding a turn ends pending attribution corrections.
     turnSuperseded: () => corrections.abandon(),
     endOpenWork: (...e) => endClaudeStreams(streamedThinking, streamedText, streamedBlocks, ...e),
-    onOpen: () => context.markActivity()
+    onOpen: () => context.markActivity(),
+    takePendingContextUsage: (identity) => context.takePendingForTurn(identity),
+    onContextUsagePersisted: () => context.clearLiveIfIdle()
   })
+  const streamedBlocks = createClaudeStreamedBlockRegistry(
+    'text',
+    journaled.blockIdentityDeps(turn, 'text')
+  )
   const context = new ClaudeContextFacts(turn, deps.sink)
+  const turnActivity = createClaudeTurnActivityPublisher(turn, deps.sink)
+  const promptCache = new ClaudePromptCacheClock()
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
   const providerFallback = createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)
   const toolOrigins = new ClaudeToolOriginRegistry()
-  const journaled = new ClaudeJournaledSubagents(() => deps.sink.journalSnapshot?.() ?? null)
-  const taskInvocations = new ClaudeTaskInvocations(journaled)
+  const isMonitorCall = (id: string) => toolOrigins.has(id) && tools.get(id)?.name === 'Monitor'
+  const taskInvocations = new ClaudeTaskInvocations(journaled, isMonitorCall)
   const subagents = new ClaudeSubagentIdentities({
     taskInvocations,
     isForwardedParentTool: (toolUseId) => toolOrigins.has(toolUseId),
@@ -94,26 +98,24 @@ export function createClaudeJournalTranslator(
     openOutputTurn: (frame, observedAt) =>
       turn.ensureOpen(frame, claudeStreamTurnSource(frame), observedAt),
     turnScope,
-    ...(deps.onBackgroundTaskJournalFailure
-      ? { onPersistenceFailure: deps.onBackgroundTaskJournalFailure }
-      : {})
+    onPersistenceFailure: deps.onBackgroundTaskJournalFailure,
+    handedOff: deps.handedOff
   })
-  const streamedText = createClaudeStreamedTextCheckpoints({
+  const streamedText = checkpoints.createClaudeStreamedTextCheckpoints({
     ...(deps.coalesceMs === undefined ? {} : { coalesceMs: deps.coalesceMs }),
     ...(deps.schedule ? { schedule: deps.schedule } : {}),
     producer: subagents.linkage,
-    persist: (identity, text, options, ended) => {
-      const body = claudeStreamingMessageBody(text)
-      deps.sink.appendItem(identity, body, {
-        ...options,
-        turnScope: turnScope(),
-        ...(ended ? { lifecycle: true } : {})
-      })
+    sink: deps.sink,
+    liveBody: (text) => claudeStreamingMessageBody(text),
+    persist: (identity, text, options, ended, onCommitted) => {
+      const scoped = { ...options, turnScope: turnScope(), ...(ended ? { lifecycle: true } : {}) }
+      deps.sink.appendItem(identity, claudeStreamingMessageBody(text, ended), scoped, onCommitted)
       deps.sink.publish()
     }
   })
   const streamedThinking = createClaudeStreamedThinking({
     ...deps,
+    blockIdentityDeps: journaled.blockIdentityDeps(turn, 'thinking'),
     producer: subagents.linkage,
     turnScope
   })
@@ -121,6 +123,7 @@ export function createClaudeJournalTranslator(
     streamedText.flush()
     streamedThinking.flush()
   }
+  const unbind = checkpoints.bindClaudeUnsavedText(deps.sink, [streamedText, streamedThinking])
 
   const messageContext: ClaudeMessageJournalContext = {
     sink: deps.sink,
@@ -130,6 +133,7 @@ export function createClaudeJournalTranslator(
     streamedThinking,
     subagents,
     toolOrigins,
+    isMonitorCall,
     backgroundTasks,
     providerFallback,
     corrections,
@@ -138,7 +142,6 @@ export function createClaudeJournalTranslator(
     usageLimits: new ClaudeUsageLimits(),
     threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal)
   }
-
   const resultContext: ClaudeResultJournalContext = {
     ...messageContext,
     prompts,
@@ -157,11 +160,12 @@ export function createClaudeJournalTranslator(
     flush()
     corrections.abandon()
     backgroundTasks.settleSession()
-    settleClaudeInterruptedTurn(turn, observedAt, failed, stopCheck)
+    turnActivity.reset()
+    pluginInput.settleClaudeInterruptedTurn(turn, observedAt, failed, stopCheck)
   }
   const handle = withClaudeConversationContent((event) => {
     if (event.type === 'retiring') {
-      journalClaudePluginInputFailure({ event, turn, sink: deps.sink, finish })
+      pluginInput.journalClaudePluginInputFailure({ event, turn, sink: deps.sink, finish })
       return
     }
     if (event.type === 'ended') {
@@ -170,23 +174,8 @@ export function createClaudeJournalTranslator(
     }
     turn.observeStartedSend(event.type === 'message' ? (event.startedSend ?? null) : null)
     if (event.type === 'message') {
-      context.observe(event.message, event.observedAt ?? Date.now())
-      // Root init starts a cycle; replays after root work fold into it, while task frames do not mark cycle work.
-      if (isRootClaudeFrame(event.message)) {
-        if (event.message.type === 'system' && event.message.subtype === 'init') {
-          turn.observeProviderCycleStart()
-        } else if (
-          event.startsTurn === true ||
-          event.message.type === 'assistant' ||
-          event.message.type === 'stream_event'
-        ) {
-          turn.observeProviderCycleWork()
-          turn.inputChoiceWorkObserved ||=
-            event.message.type !== 'assistant' ||
-            event.message.is_api_error_message !== true ||
-            event.startedSend != null
-        }
-      }
+      observeClaudeRootCycleFrame(event, { context, turn, deps, turnScope })
+      promptCache.observe(event)
     }
     if (event.type === 'message' && absorbClaudeCommandFrame(messageContext, event.message)) {
       return
@@ -195,10 +184,11 @@ export function createClaudeJournalTranslator(
       event.type === 'message' &&
       journalClaudeStream(messageContext, event.message, event.observedAt ?? Date.now())
     ) {
+      turnActivity.publish(event)
       return
     }
     // Observe announcements before flushing so buffered rows receive their resolved producer stamp.
-    const announced = event.type === 'message' && subagents.observeSystemFrame(event.message)
+    const announced = event.type === 'message' && subagents.observeFrame(event.message)
     // Only ahead of a frame that can write a row: one per thinking token rewrote the whole row.
     if (!(event.type === 'message' && isClaudeProgressFrame(event.message))) {
       flush()
@@ -218,7 +208,7 @@ export function createClaudeJournalTranslator(
     } else if (event.type === 'message') {
       backgroundTasks.observe(event.message, event.observedAt ?? Date.now())
       messageContext.usageLimits.observe(event.message, turn.command?.rejections)
-      const kind = claudeProviderFrameKind(event.message)
+      messageContext.assistantFailures.authRetry(event.message, turn.command ? null : turn.id)
       if (
         !journalClaudeMessage(
           messageContext,
@@ -230,25 +220,26 @@ export function createClaudeJournalTranslator(
         )
       ) {
         providerFallback.append(
-          kind,
+          claudeProviderFrameKind(event.message),
           event.message,
           undefined,
           undefined,
-          undefined,
+          event.startedSend ? { liveRetryShown: true } : undefined,
           corrections.stampFor(claudeFrameParentRef(event.message))
         )
       }
       context.observeResponse(event.message, event.observedAt ?? Date.now())
-      publishClaudeTurnActivity(turn, deps.sink, event)
+      turnActivity.publish(event)
       // Idle also closes faults without a result; the live cause decides failed reopening.
       if (claudeSessionStateEndsTurn(event.message)) {
         corrections.abandon()
+        turnActivity.reset()
         // No verdict: the CLI said the turn is over, not how it ended.
         turn.settle({ state: 'completed', completedAt: event.observedAt ?? Date.now() })
       }
     } else if (event.type === 'provider-frame') {
       providerFallback.append(event.kind, event.payload)
-      publishClaudeTurnActivity(turn, deps.sink, event)
+      turnActivity.publish(event)
     }
   })
   const handleTurnFrames = withClaudePromptSuggestions(turn, deps.sink, handle)
@@ -282,6 +273,7 @@ export function createClaudeJournalTranslator(
     get contextActivity() {
       return context.activityRevision
     },
+    promptCache,
     get finalOutputAdmitted() {
       return coverage.admitted
     },
@@ -291,18 +283,25 @@ export function createClaudeJournalTranslator(
     recordContextReport: (target, report, askedAt) => context.recordReport(target, report, askedAt),
     modelMayHaveChanged: () => context.modelMayHaveChanged(),
     modelWritten: (model) => context.modelWritten(model),
+    adoptKept: (kept) => {
+      journaled.adoptKeptTurn(kept.turn?.turnId ?? null, kept.sourceBlocks)
+      promptCache.replayingKeptAgent()
+      adoptKeptClaudeWork(turn, tools, kept, backgroundTasks, subagents)
+    },
     dispose: () => {
       delivery.dispose()
       flush()
       context.dispose()
       streamedText.dispose()
       streamedThinking.dispose()
+      unbind()
       tools.clear()
       prompts.clear()
       streamedBlocks.clear()
       corrections.abandon()
       subagents.dispose()
       backgroundTasks.dispose()
+      taskInvocations.clear()
       toolOrigins.clear()
     }
   }

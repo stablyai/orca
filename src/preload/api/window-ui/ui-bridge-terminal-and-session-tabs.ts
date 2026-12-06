@@ -1,9 +1,11 @@
+import type { StartupDraftNotPastedEvent } from '../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
 } from '../../../shared/file-access/runtime-editor-file-open'
 import { ipcRenderer } from 'electron'
 import type { TerminalPaneSplitSource } from '../../../shared/feature-education/feature-education-telemetry'
+import type { RendererTerminalSplitRequest } from '../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import type { TerminalTabCreateReply } from '../../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
 import type {
   AgentLaunchTabPublishReply,
@@ -143,38 +145,20 @@ export const uiTerminalAndSessionTabsApi = {
     ipcRenderer.on('ui:agentLaunchPaneVerdict', listener)
     return () => ipcRenderer.removeListener('ui:agentLaunchPaneVerdict', listener)
   },
+  onStartupDraftNotPasted: (callback: (data: StartupDraftNotPastedEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: StartupDraftNotPastedEvent) =>
+      callback(data)
+    ipcRenderer.on('ui:startupDraftNotPasted', listener)
+    return () => ipcRenderer.removeListener('ui:startupDraftNotPasted', listener)
+  },
   onLaunchRecipe: (callback: (data: PaneLaunchRecipe) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: PaneLaunchRecipe) => callback(data)
     ipcRenderer.on('ui:launchRecipe', listener)
     return () => ipcRenderer.removeListener('ui:launchRecipe', listener)
   },
-  onSplitTerminal: (
-    callback: (data: {
-      tabId: string
-      paneRuntimeId: number
-      direction: 'horizontal' | 'vertical'
-      command?: string
-      worktreeId?: string
-      sourceLeafId?: string
-      telemetrySource?: TerminalPaneSplitSource
-      newLeafId?: string
-      activate?: false
-    }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: {
-        tabId: string
-        paneRuntimeId: number
-        direction: 'horizontal' | 'vertical'
-        command?: string
-        worktreeId?: string
-        sourceLeafId?: string
-        telemetrySource?: TerminalPaneSplitSource
-        newLeafId?: string
-        activate?: false
-      }
-    ) => callback(data)
+  onSplitTerminal: (callback: (data: RendererTerminalSplitRequest) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: RendererTerminalSplitRequest) =>
+      callback(data)
     ipcRenderer.on('ui:splitTerminal', listener)
     return () => ipcRenderer.removeListener('ui:splitTerminal', listener)
   },
@@ -223,11 +207,16 @@ export const uiTerminalAndSessionTabsApi = {
     return () => ipcRenderer.removeListener('ui:focusTerminal', listener)
   },
   onFocusEditorTab: (
-    callback: (data: { tabId: string; worktreeId: string; userInitiated?: boolean }) => void
+    callback: (data: {
+      tabId: string
+      worktreeId: string
+      paneKey?: string
+      userInitiated?: boolean
+    }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { tabId: string; worktreeId: string; userInitiated?: boolean }
+      data: { tabId: string; worktreeId: string; paneKey?: string; userInitiated?: boolean }
     ) => callback(data)
     ipcRenderer.on('ui:focusEditorTab', listener)
     return () => ipcRenderer.removeListener('ui:focusEditorTab', listener)

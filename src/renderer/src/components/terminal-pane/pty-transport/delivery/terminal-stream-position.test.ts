@@ -55,6 +55,17 @@ describe('TerminalStreamPosition', () => {
     expect(unsaid.admit(PTY, '>4;2m', at(100, '>4;2m', cut))).toBe('>4;2m')
   })
 
+  it('continues exactly only where xterm stands, never past a gap or after its own reset', () => {
+    const position = new TerminalStreamPosition()
+    position.admit(PTY, 'frame', at(0, 'frame'))
+    expect(position.continuesExactlyAt(PTY, 5)).toBe(true)
+    expect(position.continuesExactlyAt(PTY, 6)).toBe(false)
+    expect(position.continuesExactlyAt('pty-2', 5)).toBe(false)
+    // A CAN-led reset leaves the parser at ground but off the stream.
+    position.invalidate({ grounded: true })
+    expect(position.continuesExactlyAt(PTY, 5)).toBe(false)
+  })
+
   it('treats bytes after its own reset as a gap, even at the same position', () => {
     const position = new TerminalStreamPosition()
     position.anchor(PTY, 100)
@@ -173,6 +184,8 @@ describe('streamDeliveryOf', () => {
     expect(cutTail({ data: '2B>4;2m', seq: 7, midEscape: 'unknown' })).toBeUndefined()
     // Cut-off bytes holding a C1 control are not scanned.
     expect(cutTail({ data: '\u009bab\x1b[>4;2m', seq: 10 })).toBeUndefined()
+    // An escape past the carry cap re-arms inert, so its continuation is discarded, not printed.
+    expect(cutTail({ data: `\x1b]52;c;${'A'.repeat(5000)}>4;2m`, seq: 5012 })).toBe('\x1b]x;')
   })
 
   it('never fabricates a position for a suffix of a transformed chunk', () => {

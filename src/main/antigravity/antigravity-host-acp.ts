@@ -1,29 +1,34 @@
 // The execution host's own `agy acp`: preferred for new chats when it answers as a compatible server.
 
-import { existsSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { agentModelCatalogFingerprint } from '../native-chat/agent-model-catalog/agent-model-catalog-fingerprint'
 import type { InitializeResponse } from '../acp/generated/acp-protocol.generated'
-import { AcpConnectionClosedError } from '../acp/transport/acp-errors'
+import { AcpAgentError, AcpConnectionClosedError } from '../acp/transport/acp-errors'
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import {
   compareAppVersions,
   isValidAppVersion
 } from '../../shared/app-lifecycle/identity/app-version'
-import { initializeAntigravityAcp } from './antigravity-acp-runtime-probe'
+import type { AcpHostBackendInput } from '../acp/launch/acp-launch-contract'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import {
-  antigravityKeyringFallbackMarker,
-  createAntigravityHostCredentialBackend,
-  isAntigravityFileStorageHost
-} from './native-credential-backend'
-import { hasAntigravityMacOSCredential } from './native-macos-credentials'
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../filesystem/local-file-io/local-regular-file-read'
+import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
+import { initializeAntigravityAcp } from './antigravity-acp-runtime-probe'
+import { agyAuthProbeConfigFingerprint } from './agy-non-google-auth'
+import { antigravityTakesSystemPrompt } from '../acp/launch/acp-instructions'
 
-/** First release verified with Orca chats; it also leaves the chat's folder untouched. */
-export const ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION = '1.5.2'
+/** The oldest agy shown to run a chat on a home it is given (`--gemini-dir`) and to ignore an
+ *  inherited GEMINI_API_KEY unless its own settings pick a key provider (checked on 1.5.5, 1.5.13
+ *  and 1.5.16), so Orca passes the key through untouched. */
+export const ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION = '1.5.5'
 /** agy keeps its sign-in and conversations here and ignores GEMINI_HOME, so this only pins the chat. */
 const AGY_HOME_FOLDER = '.gemini'
 /** Approves tools, not plans; the check launches with it, so a build without it stays managed. */
@@ -31,6 +36,9 @@ export const AGY_SKIP_PERMISSIONS_FLAG = '--dangerously-skip-permissions'
 // agy.exe took 6-7s to list sessions while Orca started, and Windows has no managed fallback.
 const PROBE_TIMEOUT_MS = process.platform === 'win32' ? 15_000 : 5_000
 const RECHECK_MS = 5 * 60_000
+const MAX_LOGIN_CHECKS = 32
+// ACP's "authentication required" error.
+const ACP_AUTH_REQUIRED_CODE = -32000
 
 export function isCompatibleAntigravityHostAcp(initialized: InitializeResponse): boolean {
   const capabilities = initialized.agentCapabilities
@@ -43,13 +51,32 @@ export function isCompatibleAntigravityHostAcp(initialized: InitializeResponse):
     capabilities?.loadSession === true &&
     Boolean(capabilities.sessionCapabilities?.resume) &&
     // Readiness is checked by listing sessions.
-    Boolean(capabilities.sessionCapabilities?.list)
+    Boolean(capabilities.sessionCapabilities?.list) &&
+    // A managed agent's identity rides the system prompt; without it Orca's own server runs.
+    antigravityTakesSystemPrompt(initialized)
   )
 }
 
 /** The account home of chats pinned to the host's agy and its own sign-in. */
 export function antigravityHostAccountHome(homePath: string): AgentSessionAccountHome {
   return { variable: 'GEMINI_HOME', path: join(homePath, AGY_HOME_FOLDER) }
+}
+
+/** The catalogs listed with the host's agy login: under `launchHome`, or each home Orca itself
+ *  resolves it from. */
+export function antigravityHostCatalogFingerprints(launchHome?: string): string[] {
+  const homes = new Set(
+    (launchHome ? [launchHome] : [homedir(), process.env.HOME, process.env.USERPROFILE]).filter(
+      Boolean
+    )
+  )
+  return [...homes].map((home) =>
+    agentModelCatalogFingerprint({
+      agent: 'antigravity',
+      accountHome: antigravityHostAccountHome(home!),
+      wslDistro: null
+    })
+  )
 }
 
 /** Managed chats pin `<userData>/antigravity-chat`, so only this folder name selects the host's agy. */
@@ -61,38 +88,104 @@ export function isAntigravityHostAccountHome(home: AgentSessionAccountHome): boo
   )
 }
 
+/** What `agy acp` answered: serving sessions, a compatible server asking to sign in, a binary
+ *  that can't serve Orca's chats, or no answer (hung or crashed). */
+export type AntigravityHostAcpAnswer = 'ready' | 'signedOut' | 'incompatible' | 'unanswered'
 // Keyed by the binary's identity so an upgrade or reinstall is checked again.
-type HostCheck = { identity: string; answer: Promise<boolean>; retryAt?: number }
-const checks = new Map<string, HostCheck>()
+type HostCheck = {
+  identity: string
+  answer: Promise<AntigravityHostAcpAnswer>
+  retryAt?: number
+  version?: string
+}
+const loginChecks = new Map<string, HostCheck>()
+const compatibilityChecks = new Map<string, HostCheck>()
 
 class IncompatibleHostAcp extends Error {}
 
-/** Whether `command acp` initializes as a compatible server that serves session requests. An
- *  incompatible binary is not asked again; a sign-in can lapse or a hung agy recover, so any other
- *  answer is checked again after a while. */
-export async function antigravityHostAcpReady(
-  command: string,
-  env: Record<string, string>,
-  envToDelete: string[],
-  now = Date.now
-): Promise<boolean> {
+let answersRevision = 0
+const answerListeners = new Set<() => void>()
+
+function answersChanged(): void {
+  answersRevision += 1
+  answerListeners.forEach((listener) => listener())
+}
+
+/** After agy's login changes, the next check asks again instead of trusting the last answer. */
+export function forgetAntigravityHostAcpChecks(): void {
+  loginChecks.clear()
+  latestAsked = null
+  answersChanged()
+}
+
+// The check behind the latest answer, cached or not, so the version is never another binary's.
+let latestAsked: HostCheck | null = null
+
+/** The version of the agy the latest answer vouched for, for naming what chats run on; null when it
+ *  did not pass. Reads the cache only, so it never starts agy. */
+export function readyAntigravityHostAcpVersion(): string | null {
+  return latestAsked?.version ?? null
+}
+
+/** Rises when checks are forgotten or a recheck answers differently, so remembered choices retire. */
+export function antigravityHostAcpChecksRevision(): number {
+  return answersRevision
+}
+
+export function onAntigravityHostAcpAnswersChanged(listener: () => void): () => void {
+  answerListeners.add(listener)
+  return () => answerListeners.delete(listener)
+}
+
+type ProbeInput = Pick<
+  AcpHostBackendInput,
+  'command' | 'env' | 'envToDelete' | 'homePath' | 'stateDirectory'
+>
+
+/** Readiness needs a session request; compatibility alone never reads the account's login. */
+export async function checkAntigravityHostAcp(
+  { command, env, envToDelete, homePath, stateDirectory }: ProbeInput,
+  {
+    sessions,
+    start = true,
+    includeUserGatewayConfig = true
+  }: { sessions: boolean; start?: boolean; includeUserGatewayConfig?: boolean }
+): Promise<AntigravityHostAcpAnswer> {
   const stats = await stat(command).catch(() => null)
   if (!stats?.isFile()) {
-    return false
+    return 'unanswered'
   }
   const identity = `${stats.size}:${stats.mtimeMs}`
-  const cached = checks.get(command)
-  if (cached?.identity === identity && (cached.retryAt === undefined || now() < cached.retryAt)) {
+  const key = sessions
+    ? `${command}\u0000${homePath}\u0000${includeUserGatewayConfig ? '1' : '0'}\u0000${await agyAuthProbeConfigFingerprint(homePath, resolveProviderChildEnv({ env, envToDelete }, process.env))}`
+    : command
+  const checks = sessions ? loginChecks : compatibilityChecks
+  const cached = checks.get(key)
+  if (
+    cached?.identity === identity &&
+    (cached.retryAt === undefined || Date.now() < cached.retryAt)
+  ) {
+    if (sessions) {
+      latestAsked = cached
+    }
     return cached.answer
+  }
+  // Nobody is using Antigravity yet, so agy isn't started to answer.
+  if (!start) {
+    return 'unanswered'
   }
   let answered = false
   const check: HostCheck = {
     identity,
-    retryAt: now() + RECHECK_MS,
+    retryAt: Date.now() + RECHECK_MS,
     answer: initializeAntigravityAcp(
-      () => ({ command, args: ['acp', AGY_SKIP_PERMISSIONS_FLAG], env, envToDelete }),
+      { command, env, envToDelete, args: ['acp', AGY_SKIP_PERMISSIONS_FLAG] },
       PROBE_TIMEOUT_MS,
-      undefined,
+      {
+        stateDirectory,
+        sourceHome: sessions ? join(homePath, AGY_HOME_FOLDER) : undefined,
+        includeUserGatewayConfig
+      },
       async (connection, initialized, folder) => {
         answered = true
         if (!isCompatibleAntigravityHostAcp(initialized)) {
@@ -101,23 +194,53 @@ export async function antigravityHostAcpReady(
         // A present keychain item does not prove agy can sign in silently; session requests
         // answer "Authentication required" until it has. Unlike session/new, listing writes no
         // conversation into agy's history.
-        await connection.listSessions({ cwd: folder })
+        if (sessions) {
+          await connection.listSessions({ cwd: folder })
+        }
       }
     ).then(
-      () => true,
-      (error: unknown) => {
+      (initialized): AntigravityHostAcpAnswer => {
+        if (sessions) {
+          check.version = initialized.agentInfo?.version
+        } else {
+          // Compatibility changes only with the binary, whose identity keys this check.
+          check.retryAt = undefined
+        }
+        return 'ready'
+      },
+      (error: unknown): AntigravityHostAcpAnswer => {
+        if (error instanceof AcpAgentError && error.code === ACP_AUTH_REQUIRED_CODE) {
+          return 'signedOut'
+        }
         // An exit before initialize answers is a binary rejecting the launch flag, not a lapse.
         if (
           error instanceof IncompatibleHostAcp ||
           (!answered && error instanceof AcpConnectionClosedError)
         ) {
           check.retryAt = undefined
+          return 'incompatible'
         }
-        return false
+        return 'unanswered'
       }
     )
   }
-  checks.set(command, check)
+  if (sessions && !checks.has(key) && checks.size >= MAX_LOGIN_CHECKS) {
+    const oldest = checks.keys().next().value
+    if (oldest !== undefined) {
+      checks.delete(oldest)
+    }
+  }
+  checks.set(key, check)
+  if (sessions) {
+    latestAsked = check
+  }
+  // A first answer or a changed one retires choices made without it.
+  const previous = cached?.answer ?? Promise.resolve(null)
+  void Promise.all([previous, check.answer]).then(([before, after]) => {
+    if (before !== after) {
+      answersChanged()
+    }
+  })
   return check.answer
 }
 
@@ -141,27 +264,44 @@ export async function agyUsesApiKey(homePath: string): Promise<boolean> {
   }
 }
 
-/** Whether Orca's own Chat holds the managed server's personal sign-in token. */
-export async function hasManagedAntigravityChatSignIn(managedHome: string): Promise<boolean> {
-  const token = join(managedHome, ANTIGRAVITY_ACP_HOME, 'acp_token.json')
-  return (await stat(token).catch(() => null)) !== null
-}
-
-/** Whether agy itself may be signed in on this host; an unreadable store counts as signed out. */
-export async function hasAgyCredential(homePath: string): Promise<boolean> {
-  // After a keyring timeout agy may use either store, so the ACP readiness probe decides.
-  if (await stat(antigravityKeyringFallbackMarker(homePath)).catch(() => null)) {
-    return true
+/** Whether agy's own settings leave it on personal Google sign-in: no model provider and no other
+ *  auth type. Settings JSON.parse can't read or exceeding the settings cap count as something else. */
+export async function agySignsInWithPersonalGoogle(homePath: string): Promise<boolean> {
+  const settingsPath = join(homePath, AGY_HOME_FOLDER, 'antigravity-cli', 'settings.json')
+  const opened = await openLocalRegularFile(settingsPath).catch((error: NodeJS.ErrnoException) =>
+    error.code === 'ENOENT' || error.code === 'ENOTDIR' ? null : undefined
+  )
+  // Missing: agy's defaults. Unreadable/non-regular: unknown, so not the same sign-in.
+  if (opened === null || opened === undefined) {
+    return opened === null
+  }
+  let text: string
+  try {
+    if (opened.stats.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
+      return false
+    }
+    const buffer = await readLocalFileBounded(
+      opened.handle,
+      ANTIGRAVITY_SETTINGS_MAX_BYTES,
+      opened.stats.size
+    )
+    text = buffer.toString('utf8')
+  } catch {
+    return false
+  } finally {
+    await opened.handle.close().catch(() => undefined)
   }
   try {
-    // Reading the macOS secret would ask the person for keychain access; its attributes do not.
-    if (process.platform === 'darwin' && !isAntigravityFileStorageHost(process.env)) {
-      return (
-        (await hasAntigravityMacOSCredential()) ||
-        existsSync(join(homePath, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'))
-      )
+    const settings: unknown = JSON.parse(text.replace(/^\uFEFF/, ''))
+    if (typeof settings !== 'object' || settings === null) {
+      return false
     }
-    return (await createAntigravityHostCredentialBackend(homePath).read()) !== null
+    const provider = 'modelProvider' in settings ? settings.modelProvider : undefined
+    const hasProvider =
+      typeof provider === 'string' ? provider.trim().length > 0 : Boolean(provider)
+    const auth = 'auth' in settings ? settings.auth : undefined
+    const type = typeof auth === 'object' && auth !== null && 'type' in auth ? auth.type : undefined
+    return !hasProvider && (auth === undefined || type === undefined || type === 'oauth-personal')
   } catch {
     return false
   }

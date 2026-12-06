@@ -1,7 +1,12 @@
 /** Only orcad-local CLI browser calls forward to desktops; paired clients must never bounce back. */
+import { stat } from 'node:fs/promises'
+import path from 'node:path'
 import { BrowserError } from '../../browser/browser-error'
+import { assertUploadFilesExist } from '../../browser/cdp/input/browser-upload-files'
 import {
+  DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+  DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE,
   isDesktopBrowserBridgeMethod
@@ -16,6 +21,7 @@ export type DesktopBrowserBridgeRoute = { handled: false } | { handled: true; re
 
 const DEFAULT_TIMEOUT_MS = 60_000
 const MAX_TIMEOUT_MS = 10 * 60_000
+const DOWNLOAD_TIMEOUT_MS = 65_000
 
 export async function routeDesktopBrowserBridgeRpc(options: {
   method: string
@@ -23,7 +29,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   caller: RpcCallerIdentity | undefined
   hostEnabled: boolean
   registry: DesktopBrowserBridgeRegistry
-  localBrowserAvailable: boolean
+  localBrowserAvailable: boolean | (() => boolean)
   resolveWorkspace(selector: string): Promise<{ id: string }>
   signal?: AbortSignal
 }): Promise<DesktopBrowserBridgeRoute> {
@@ -39,7 +45,14 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   const forwardedMethod = method === 'browser.openUrl' ? 'browser.tabCreate' : method
   const forwarded = isDesktopBrowserBridgeMethod(forwardedMethod)
   if (!options.registry.hasAttachment()) {
-    if (options.localBrowserAvailable || !forwarded) {
+    if (!forwarded) {
+      return { handled: false }
+    }
+    const localBrowserAvailable =
+      typeof options.localBrowserAvailable === 'function'
+        ? options.localBrowserAvailable()
+        : options.localBrowserAvailable
+    if (localBrowserAvailable) {
       return { handled: false }
     }
     throw new BrowserError(
@@ -61,6 +74,13 @@ export async function routeDesktopBrowserBridgeRpc(options: {
       'tab create --profile is not available from an SSH host; the desktop picks the profile for new tabs. Drop --profile, or open the tab on the desktop.'
     )
   }
+  // Every later command goes to the desktop, so a tab in this host's own browser would be unreachable.
+  if (forwardedMethod === 'browser.tabCreate' && params.placement !== undefined) {
+    throw new BrowserError(
+      'invalid_argument',
+      'tab create --headless is not available while an Orca desktop shares its browser with this host; browser commands go to that desktop. Drop --headless.'
+    )
+  }
   if (method === 'browser.openUrl') {
     assertClientOpenableUrl(String(params.url))
   }
@@ -72,11 +92,54 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   } else {
     delete params.worktree
   }
+  const hostFiles = await hostFileTransfer(forwardedMethod, params)
   // After every await: forward picks the newest attachment, which may have changed by now.
-  if (params.expectUrl !== undefined && !options.registry.newestAttachmentEnforcesExpectUrl()) {
+  if (
+    params.expectUrl !== undefined &&
+    (!options.registry.newestAttachmentEnforcesExpectUrl() ||
+      (forwardedMethod === 'browser.mouseClick' &&
+        !options.registry.newestAttachmentDeclares(
+          DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY
+        )))
+  ) {
     throw new BrowserError(
       BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
       'The Orca desktop sharing its browser cannot check --expect-url. Update Orca on that desktop or drop the flag.'
+    )
+  }
+  // Refused, not dropped: an older desktop would open the tab behind the visible one.
+  if (
+    forwardedMethod === 'browser.tabCreate' &&
+    params.activate === true &&
+    !options.registry.newestAttachmentDeclares(DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+      'The Orca desktop sharing its browser is too old to bring a new tab to the front. Update Orca on that desktop or drop --focus.'
+    )
+  }
+  // Older desktops lack neutral cancellation on revocation (and strip inline x/y on mouseDown/Up).
+  if (
+    forwardedMethod === 'browser.mouseClick' &&
+    !options.registry.newestAttachmentDeclares(
+      DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY
+    )
+  ) {
+    throw new BrowserError(
+      DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+      'The Orca desktop sharing its browser is too old for atomic `orca mouse click`. Update Orca on that desktop.'
+    )
+  }
+  if (
+    (forwardedMethod === 'browser.mouseDown' || forwardedMethod === 'browser.mouseUp') &&
+    (params.x !== undefined || params.y !== undefined) &&
+    !options.registry.newestAttachmentDeclares(
+      DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY
+    )
+  ) {
+    throw new BrowserError(
+      DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+      'The Orca desktop sharing its browser is too old for positioned mouse down/up. Update Orca on that desktop or run `orca mouse move` first.'
     )
   }
   if (!options.registry.newestAttachmentServes(forwardedMethod)) {
@@ -86,13 +149,63 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     )
   }
   const result = await options.registry.forward(
-    { method: forwardedMethod, params, ...(workspaceId ? { workspaceId } : {}) },
+    {
+      method: forwardedMethod,
+      params,
+      ...(workspaceId ? { workspaceId } : {}),
+      ...hostFiles
+    },
     { timeoutMs: forwardTimeoutMs(forwardedMethod, params), signal: options.signal }
   )
   return { handled: true, result }
 }
 
+// The desktop never sees a path on this host: it reads named files from orcad and streams downloads back.
+async function hostFileTransfer(
+  method: string,
+  params: Record<string, unknown>
+): Promise<{ readablePaths?: string[]; downloadPath?: string }> {
+  if (method === 'browser.upload') {
+    const files: unknown[] = Array.isArray(params.files) ? params.files : []
+    const paths = files.filter((file): file is string => typeof file === 'string')
+    const relative = files.find((file) => typeof file !== 'string' || !path.isAbsolute(file))
+    if (relative !== undefined) {
+      throw new BrowserError(
+        'invalid_argument',
+        `Cannot upload ${String(relative)}: use an absolute path`
+      )
+    }
+    // Same refusal as a local upload, before the desktop is asked for anything.
+    await assertUploadFilesExist(paths)
+    for (const file of paths) {
+      if ((await stat(file)).isDirectory()) {
+        throw new BrowserError(
+          'invalid_argument',
+          `Cannot upload ${file}: a desktop tab can only take files from an SSH host, not folders`
+        )
+      }
+    }
+    return { readablePaths: paths }
+  }
+  if (method !== 'browser.download') {
+    return {}
+  }
+  const downloadPath = params.path
+  if (typeof downloadPath !== 'string' || !path.isAbsolute(downloadPath)) {
+    throw new BrowserError(
+      'invalid_argument',
+      `--path must be an absolute path: ${String(downloadPath)}`
+    )
+  }
+  delete params.path
+  return { downloadPath }
+}
+
 function forwardTimeoutMs(method: string, params: Record<string, unknown>): number {
+  if (method === 'browser.download') {
+    // The desktop answers by its 50 s download deadline; leave that room inside its own deadline.
+    return DOWNLOAD_TIMEOUT_MS
+  }
   return method === 'browser.wait'
     ? Math.min(browserWaitRequestTimeoutMs(params.timeout), MAX_TIMEOUT_MS)
     : DEFAULT_TIMEOUT_MS
@@ -107,9 +220,6 @@ function notForwardedReason(method: string): string {
     method === 'browser.setCredentials'
   ) {
     return "An SSH host can't read or change the desktop browser's cookies, request headers or credentials."
-  }
-  if (method === 'browser.upload' || method === 'browser.download') {
-    return "An SSH host can't move files between the desktop and its browser tabs."
   }
   if (method === 'browser.clipboardRead') {
     return "An SSH host can't read the desktop clipboard."

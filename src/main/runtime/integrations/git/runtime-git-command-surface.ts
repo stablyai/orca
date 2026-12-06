@@ -11,6 +11,8 @@ type RuntimeGitCommandName =
   | 'readRuntimeWorktreeAtRiskLocalFiles'
   | 'abortRuntimeGitMerge'
   | 'abortRuntimeGitRebase'
+  | 'continueRuntimeGitRebase'
+  | 'readRuntimeGitRebaseAutoStash'
   | 'switchRuntimeGitBranch'
   | 'checkoutRuntimeGitBranch'
   | 'listRuntimeGitLocalBranches'
@@ -20,6 +22,9 @@ type RuntimeGitCommandName =
   | 'getRuntimeGitUpstreamStatus'
   | 'fetchRuntimeGit'
   | 'syncRuntimeGitForkDefaultBranch'
+  | 'syncRuntimeLocalBaseBranch'
+  | 'undoRuntimeLocalBaseBranchSync'
+  | 'readRuntimeLocalBaseBranchSyncStatus'
   | 'pullRuntimeGit'
   | 'fastForwardRuntimeGit'
   | 'rebaseRuntimeGitFromBase'
@@ -67,6 +72,8 @@ export function installRuntimeGitCommandSurface(
       commands.readRuntimeWorktreeAtRiskLocalFiles.bind(commands),
     abortRuntimeGitMerge: commands.abortRuntimeGitMerge.bind(commands),
     abortRuntimeGitRebase: commands.abortRuntimeGitRebase.bind(commands),
+    continueRuntimeGitRebase: commands.continueRuntimeGitRebase.bind(commands),
+    readRuntimeGitRebaseAutoStash: commands.readRuntimeGitRebaseAutoStash.bind(commands),
     switchRuntimeGitBranch: commands.switchRuntimeGitBranch.bind(commands),
     checkoutRuntimeGitBranch: commands.checkoutRuntimeGitBranch.bind(commands),
     listRuntimeGitLocalBranches: commands.listRuntimeGitLocalBranches.bind(commands),
@@ -76,6 +83,10 @@ export function installRuntimeGitCommandSurface(
     getRuntimeGitUpstreamStatus: commands.getRuntimeGitUpstreamStatus.bind(commands),
     fetchRuntimeGit: commands.fetchRuntimeGit.bind(commands),
     syncRuntimeGitForkDefaultBranch: commands.syncRuntimeGitForkDefaultBranch.bind(commands),
+    syncRuntimeLocalBaseBranch: commands.syncRuntimeLocalBaseBranch.bind(commands),
+    undoRuntimeLocalBaseBranchSync: commands.undoRuntimeLocalBaseBranchSync.bind(commands),
+    readRuntimeLocalBaseBranchSyncStatus:
+      commands.readRuntimeLocalBaseBranchSyncStatus.bind(commands),
     pullRuntimeGit: commands.pullRuntimeGit.bind(commands),
     fastForwardRuntimeGit: commands.fastForwardRuntimeGit.bind(commands),
     rebaseRuntimeGitFromBase: commands.rebaseRuntimeGitFromBase.bind(commands),

@@ -10,6 +10,7 @@
  * points its mail starts it again. For mail, a conversation has ended only when its chat was closed.
  */
 
+import type { SessionPartyReader } from '../../addressing/session-party-reader'
 import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   isOrcaSessionId,
@@ -66,7 +67,7 @@ export type StructuredSessionMailReach =
 export function structuredSessionMailReach(
   store: AgentSessionRecordReader,
   record: AgentSessionConversationView,
-  db: OrchestrationDb | null | undefined,
+  db: SessionPartyReader | null | undefined,
   canonicalStore?: Pick<AgentSessionRecordReader, 'listRecords'> | null
 ): StructuredSessionMailReach {
   return deriveStructuredSessionMailReach(
@@ -76,30 +77,37 @@ export function structuredSessionMailReach(
   )
 }
 
-/** Which sessions a person closed the tab of, as a reach check reads it: all a tab commit can change. */
+/** Which sessions a person closed the tab of, as a reach check reads it. */
 export function sessionTabClosedCheck(store: AgentSessionRecordReader): (id: string) => boolean {
-  const visible = sessionTabVisibility(store)()
-  return (id) => Boolean(visible?.present && !visible.isListed(id))
+  const place = sessionTabPlaceCheck(store)
+  return (id) => place(id) === 'closed'
 }
 
-/** Which chats have an open tab, asked per session: one keyed question per check, never every visible tab. */
+/** A chat in a tab, sent to the background (no tab, still open), or closed by a person. */
+export type SessionTabPlace = 'tab' | 'background' | 'closed'
+
+/** Where each chat is, asked per session: one keyed question per check, never every visible tab.
+ *  On a store that predates tab visibility every chat is in a tab. */
+export function sessionTabPlaceCheck(
+  store: AgentSessionRecordReader
+): (id: string) => SessionTabPlace {
+  const retired = store.isSessionTabRetired
+  const visible = retired ? undefined : store.getVisibleSessionTabIndex?.()
+  const tabbed = retired
+    ? (id: string) => !retired(id)
+    : visible?.present
+      ? (id: string) => visible.sessionIds.includes(id)
+      : () => true
+  return (id) =>
+    tabbed(id) ? 'tab' : store.isSessionInBackground?.(id) === true ? 'background' : 'closed'
+}
+
 function sessionTabVisibility(
   store: AgentSessionRecordReader
-): () => { present: boolean; isListed: (id: string) => boolean } | undefined {
+): () => { present: boolean; isListed: (id: string) => boolean } {
   return () => {
-    // A chat sent to the background has no tab but is still open.
-    const background = (id: string) => store.isSessionInBackground?.(id) === true
-    const retired = store.isSessionTabRetired
-    if (retired) {
-      return { present: true, isListed: (id: string) => !retired(id) || background(id) }
-    }
-    const visible = store.getVisibleSessionTabIndex?.()
-    return visible
-      ? {
-          present: visible.present,
-          isListed: (id: string) => visible.sessionIds.includes(id) || background(id)
-        }
-      : undefined
+    const closed = sessionTabClosedCheck(store)
+    return { present: true, isListed: (id) => !closed(id) }
   }
 }
 
@@ -171,7 +179,7 @@ export function deriveStructuredSessionMailReach(
 /** Exclude only proven lost worker identity, which the party resolver refuses in every role. */
 export function addressableSessionParty(
   sessionId: OrcaSessionId,
-  db: OrchestrationDb | null | undefined,
+  db: SessionPartyReader | null | undefined,
   store?: Pick<AgentSessionRecordReader, 'listRecords'> | null
 ): OrchestrationSessionParty | null {
   try {

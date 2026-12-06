@@ -1,132 +1,92 @@
-import { describe, expect, it, vi } from 'vitest'
-import {
-  forwardGuestShortcutInput,
-  type GuestShortcutForwardContext
-} from './browser-guest-shortcut-dispatch'
+import { describe, expect, it } from 'vitest'
+import { forwardGuestShortcutInput } from './browser-guest-shortcut-dispatch'
 
-const input = {
-  key: 'Y',
-  code: 'KeyY',
-  meta: process.platform === 'darwin',
-  control: process.platform !== 'darwin',
-  shift: true
-}
+const mod = process.platform === 'darwin'
 
-function fixture(local = true) {
-  const send = vi.fn()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch only uses send on this renderer.
-  const renderer = { send } as unknown as Electron.WebContents
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch only calls preventDefault on this event.
-  const event = { preventDefault: vi.fn() } as unknown as Electron.Event
-  const context: GuestShortcutForwardContext & { isLocalRenderer: () => boolean } = {
-    browserTabId: 'page',
-    resolveRenderer: () => renderer,
-    isLocalRenderer: () => local,
-    getKeybindings: () => ({ 'view.plugins': ['Mod+Shift+Y'] }),
-    forwardBrowserPageZoom: vi.fn()
-  }
-  return { context, event, send }
-}
-
-function withPlatform(platform: NodeJS.Platform, run: () => void): void {
-  const descriptor = Object.getOwnPropertyDescriptor(process, 'platform')
-  if (!descriptor) {
-    throw new Error('Missing process.platform descriptor')
-  }
-  Object.defineProperty(process, 'platform', { ...descriptor, value: platform })
-  try {
-    run()
-  } finally {
-    Object.defineProperty(process, 'platform', descriptor)
+function makeModLInput(): {
+  type: 'keyDown'
+  key: string
+  code: string
+  meta: boolean
+  control: boolean
+  alt: boolean
+  shift: boolean
+} {
+  return {
+    type: 'keyDown',
+    key: 'l',
+    code: 'KeyL',
+    meta: mod,
+    control: !mod,
+    alt: false,
+    shift: false
   }
 }
 
-describe('Plugins shortcut from a browser guest', () => {
-  it('replays the configured chord once, consuming repeats', () => {
-    const { context, event, send } = fixture()
-    expect(forwardGuestShortcutInput(context, event, input)).toBe(true)
-    expect(send).toHaveBeenCalledWith('ui:browserPageTabShortcut', expect.objectContaining(input))
-    expect(forwardGuestShortcutInput(context, event, { ...input, isAutoRepeat: true })).toBe(true)
-    expect(send).toHaveBeenCalledOnce()
-  })
-
-  it('leaves disabled or remapped chords with the page', () => {
-    const { context, event, send } = fixture()
-    context.getKeybindings = () => ({ 'view.plugins': [] })
-    expect(forwardGuestShortcutInput(context, event, input)).toBe(false)
-    context.getKeybindings = () => ({ 'view.plugins': ['Mod+Shift+Z'] })
-    expect(forwardGuestShortcutInput(context, event, input)).toBe(false)
-    expect(send).not.toHaveBeenCalled()
-  })
-
-  it('leaves text-producing custom bindings to the guest', () => {
-    const { context, event, send } = fixture()
-    context.getKeybindings = () => ({ 'view.plugins': ['Alt+A'] })
-    expect(forwardGuestShortcutInput(context, event, { key: 'å', code: 'KeyA', alt: true })).toBe(
-      false
-    )
-    expect(forwardGuestShortcutInput(context, event, { key: 'a', code: 'KeyA', alt: true })).toBe(
-      false
-    )
-    expect(event.preventDefault).not.toHaveBeenCalled()
-    expect(send).not.toHaveBeenCalled()
-  })
-
-  it('leaves an explicit AltGraph chord in the guest', () => {
-    withPlatform('darwin', () => {
-      const { context, event, send } = fixture()
-      context.getKeybindings = () => ({ 'view.plugins': ['Cmd+Alt+Q'] })
-      const input = { key: 'q', code: 'KeyQ', meta: true, alt: true }
-      expect(forwardGuestShortcutInput(context, event, { ...input, altGraph: true })).toBe(false)
-      expect(
-        forwardGuestShortcutInput(context, event, {
-          ...input,
-          getModifierState: (key) => key === 'AltGraph'
-        })
-      ).toBe(false)
-      expect(event.preventDefault).not.toHaveBeenCalled()
-      expect(send).not.toHaveBeenCalled()
-    })
-  })
-
-  it.each(['win32', 'linux'] as const)(
-    'leaves Electron Ctrl+Alt input to the page on %s',
-    (platform) => {
-      withPlatform(platform, () => {
-        const { context, event, send } = fixture()
-        context.getKeybindings = () => ({ 'view.plugins': ['Ctrl+Alt+Q'] })
-        const input = { key: 'q', code: 'KeyQ', control: true, alt: true }
-        expect(forwardGuestShortcutInput(context, event, { ...input, altGraph: true })).toBe(false)
-        expect(forwardGuestShortcutInput(context, event, input)).toBe(false)
-        expect(event.preventDefault).not.toHaveBeenCalled()
-        expect(send).not.toHaveBeenCalled()
-      })
+describe('forwardGuestShortcutInput address bar focus handoff', () => {
+  it('transfers WebContents focus to the host renderer before sending ui:focusBrowserAddressBar', () => {
+    const events: string[] = []
+    let prevented = false
+    const renderer = {
+      focus: () => {
+        events.push('renderer.focus')
+      },
+      send: (channel: string, payload?: unknown) => {
+        events.push(`send:${channel}:${JSON.stringify(payload)}`)
+      }
     }
-  )
+    const event = {
+      preventDefault: () => {
+        prevented = true
+      }
+    }
 
-  it('opens from the default macOS chord when Option turns X into a symbol, not when it is a dead key', () => {
-    withPlatform('darwin', () => {
-      const { context, event, send } = fixture()
-      context.getKeybindings = () => ({})
-      const chord = { code: 'KeyX', meta: true, alt: true }
-      expect(forwardGuestShortcutInput(context, event, { ...chord, key: 'Dead' })).toBe(false)
-      expect(send).not.toHaveBeenCalled()
-      expect(forwardGuestShortcutInput(context, event, { ...chord, key: '≈' })).toBe(true)
-      expect(send).toHaveBeenCalledWith(
-        'ui:browserPageTabShortcut',
-        expect.objectContaining({ key: '≈', code: 'KeyX', meta: true, alt: true })
-      )
-    })
+    const handled = forwardGuestShortcutInput(
+      {
+        browserTabId: 'page-42',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only focus() and send() are used on the resolved host WebContents.
+        resolveRenderer: () => renderer as unknown as Electron.WebContents,
+        forwardBrowserPageZoom: () => {}
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only preventDefault() is invoked on the before-input-event object.
+      event as unknown as Electron.Event,
+      makeModLInput()
+    )
+
+    expect(handled).toBe(true)
+    expect(prevented).toBe(true)
+    expect(events).toEqual([
+      'renderer.focus',
+      'send:ui:focusBrowserAddressBar:{"browserPageId":"page-42"}'
+    ])
   })
 
-  it('leaves composing input and nonlocal renderers alone', () => {
-    const { context, event, send } = fixture(false)
-    expect(forwardGuestShortcutInput(context, event, input)).toBe(false)
-    const local = fixture()
-    expect(forwardGuestShortcutInput(local.context, local.event, { ...input, key: 'Dead' })).toBe(
-      false
+  it('routes Mod+L on non-browser plugin frames to toggleRightSidebar without focusing the address bar', () => {
+    const events: string[] = []
+    const renderer = {
+      focus: () => {
+        events.push('renderer.focus')
+      },
+      send: (channel: string) => {
+        events.push(`send:${channel}`)
+      }
+    }
+    const event = { preventDefault: () => {} }
+
+    const handled = forwardGuestShortcutInput(
+      {
+        browserTabId: 'plugin-1',
+        browserPage: false,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only focus() and send() are used on the resolved host WebContents.
+        resolveRenderer: () => renderer as unknown as Electron.WebContents,
+        forwardBrowserPageZoom: () => {}
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only preventDefault() is invoked on the before-input-event object.
+      event as unknown as Electron.Event,
+      makeModLInput()
     )
-    expect(send).not.toHaveBeenCalled()
-    expect(local.send).not.toHaveBeenCalled()
+
+    expect(handled).toBe(true)
+    expect(events).toEqual(['send:ui:toggleRightSidebar'])
   })
 })

@@ -1,6 +1,6 @@
 name: Dev Channel Windows Build
 
-# Share one independently dispatchable Windows dev build across hourly/daily/adhoc. Adhoc may stage beside Mac and publish after its success. Dev installers are unsigned because SignPath approval waits exceed this cadence. Installed stable/RC publisherName rejects them, requiring one manual entry install; dev builds omit publisherName so later in-app channel changes work. Manual rebuild: dispatch main with channel/tag/ref/version for an existing release.
+# Share one independently dispatchable Windows dev build across hourly/adhoc. Adhoc may stage beside Mac and publish after its success. Dev installers are unsigned because SignPath approval waits exceed this cadence. Installed stable/RC publisherName rejects them, requiring one manual entry install; dev builds omit publisherName so later in-app channel changes work. Manual rebuild: dispatch main with channel/tag/ref/version for an existing release.
 
 on:
   # Duplicate inputs because workflow_call lacks choice UI; validate its free-string channels with the allowlist.
@@ -27,10 +27,6 @@ on:
         required: false
         type: boolean
         default: false
-      fast_release:
-        description: Use the faster unsigned-build runner outside signing provenance
-        type: boolean
-        default: true
       javascript_source_sha:
         description: Restore this run's shared dev JavaScript instead of rebuilding it
         type: string
@@ -48,7 +44,6 @@ on:
         type: choice
         options:
           - hourly
-          - daily
           - adhoc
       tag:
         description: Existing release tag in the channel repo (e.g. v1.4.178-adhoc.20260819010203)
@@ -63,11 +58,6 @@ on:
         required: true
         type: string
 
-      fast_release:
-        description: Use Blacksmith for unsigned Windows builds
-        type: boolean
-        default: true
-
 permissions:
   contents: read
 
@@ -81,15 +71,14 @@ jobs:
     if: github.repository == 'stablyai/orca'
     # Use mac workflows’ same environment for cross-repo App secrets.
     environment: adhoc-mac-build
-    # The fast image has VS Build Tools 2022; signed release provenance stays separate.
-    runs-on: ${{ inputs.fast_release && 'blacksmith-8vcpu-windows-2025' || 'windows-2022' }}
+    runs-on: windows-2022
     permissions:
       contents: read
       actions: read
     timeout-minutes: 90
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
-      JOBS: ${{ inputs.fast_release && 'max' || '' }}
+      JOBS: ${{ inputs.stage_only && 'max' || '' }}
       NODE_OPTIONS: --max-old-space-size=4096
       CHANNEL: ${{ inputs.channel }}
       TAG: ${{ inputs.tag }}
@@ -107,9 +96,9 @@ jobs:
           set -euo pipefail
           # workflow_call inputs are free text; validate the channel set here.
           case "$CHANNEL" in
-            hourly|daily|adhoc) ;;
+            hourly|adhoc) ;;
             *)
-              echo "::error::Unknown dev channel '$CHANNEL'; expected hourly, daily, or adhoc."
+              echo "::error::Unknown dev channel '$CHANNEL'; expected hourly or adhoc."
               exit 1
               ;;
           esac
@@ -143,7 +132,7 @@ jobs:
           echo "Vetted $CHANNEL $TAG at $REQUESTED_SHA"
 
       - name: Enable parallel checkout
-        if: inputs.fast_release
+        if: inputs.stage_only
         shell: bash
         run: |
           git config --global checkout.workers 0
@@ -212,6 +201,11 @@ jobs:
           restore-keys: |
             electron-builder-win-
 
+      # Restore-keys bring back every older Electron zip; drop them so the next save keeps only this version.
+      - name: Prune stale Electron downloads
+        shell: bash
+        run: if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then node config/scripts/electron-installation/prune-electron-download-cache.mjs; fi
+
       # Retry transient Electron CDN 504s during install; keep host-scoped natives for this runner’s only target.
       - name: Install dependencies
         uses: nick-fields/retry@v4
@@ -258,7 +252,7 @@ jobs:
 
       # Inline so refs predating the wait can still use the trusted dispatch workflow.
       - name: Wait for the qualified orcad template
-        if: inputs.fast_release && inputs.stage_only && inputs.orcad_template
+        if: inputs.stage_only && inputs.orcad_template
         uses: actions/github-script@v8
         with:
           script: |
@@ -325,6 +319,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           ORCA_BUILD_COMMIT: ${{ inputs.ref }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           # beforePack and afterPack fail the package when the template is absent.
           ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.orcad_template && '1' || '' }}
           # Allow upload beyond publisher’s 2h release-age guard; slow mac notarization/Windows build can otherwise silently drop every asset.
@@ -359,6 +354,7 @@ jobs:
           command: node $(if (Test-Path config/scripts/native-build/node-addons/ensure-native-runtime.mjs) { "config/scripts/native-build/node-addons/ensure-native-runtime.mjs" } else { "config/scripts/ensure-native-runtime.mjs" }) --runtime=electron; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
         env:
           ORCA_BUILD_COMMIT: ${{ inputs.ref }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.orcad_template && '1' || '' }}
 
       - name: Validate staged Windows artifacts

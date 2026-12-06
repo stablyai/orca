@@ -1,3 +1,4 @@
+import { triggerError } from '../../platform/haptics/haptics'
 import type { ProjectWorkspaceCommentActionsModel } from './use-mobile-tasks-project-workspace-comment-actions'
 import { useCallback } from 'react'
 import type { DetailComment } from '../mobile-tasks-provider-detail-types'
@@ -77,6 +78,7 @@ export function useMobileTasksProjectThreadReplyActions(
           setProjectEditingCommentDraft('')
         }
       } catch (err) {
+        triggerError()
         setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to delete comment')
       } finally {
         setProjectMutating(false)
@@ -127,6 +129,7 @@ export function useMobileTasksProjectThreadReplyActions(
             : current
         )
       } catch (err) {
+        triggerError()
         setProjectRowDetailError(
           err instanceof Error ? err.message : 'Failed to update review thread'
         )
@@ -211,6 +214,7 @@ export function useMobileTasksProjectThreadReplyActions(
             : current
         )
       } catch (err) {
+        triggerError()
         setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to reply')
       } finally {
         setProjectMutating(false)
@@ -218,11 +222,12 @@ export function useMobileTasksProjectThreadReplyActions(
     },
     [activeGitHubProjectHost, client, findProjectRowRepo, itemReplyDrafts, projectMutating]
   )
-  return Object.assign(model, {
+  return {
+    ...model,
     deleteProjectRowComment,
     toggleProjectGitHubReviewThread,
     replyToProjectGitHubComment
-  })
+  }
 }
 
 export type ProjectThreadReplyActionsModel = ReturnType<

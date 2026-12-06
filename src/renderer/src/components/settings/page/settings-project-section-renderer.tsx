@@ -1,20 +1,60 @@
 import { ProjectGroupHooksSection } from '../repository/hooks/ProjectGroupHooksSection'
+import { RepoIconGlyph } from '../../repo/repo-icon'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../shared/execution-host/execution-host'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
+import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import type { Project } from '../../../../../shared/project/project-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import { RepositoryPane } from '../repository/RepositoryPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import {
   getSettingsEntryHostSelection,
   getSettingsProjectHostRepo,
-  getSettingsProjectRemovalScope
+  getSettingsProjectSelectedSetup
 } from '../navigation/settings-project-list'
+import { RepositoryCheckoutsSection } from '../repository/hosts/RepositoryHostSetupsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsRenderContext } from './settings-render-context'
+
+function formatProjectHeaderSummary(project: Project, repo: Repo, t: Translate): string {
+  const members = project.members
+  if (members && members.length > 0) {
+    const repoCount = members.filter((member) => member.kind === 'git').length
+    const folderCount = members.length - repoCount
+    const parts: string[] = []
+    if (repoCount > 0) {
+      parts.push(
+        t('settings.project.header.repoCount', '{{count}} repositories', {
+          count: repoCount,
+          defaultValue_one: '{{count}} repository'
+        })
+      )
+    }
+    if (folderCount > 0) {
+      parts.push(
+        t('settings.project.header.folderCount', '{{count}} folders', {
+          count: folderCount,
+          defaultValue_one: '{{count}} folder'
+        })
+      )
+    }
+    return parts.join(' · ')
+  }
+  return isFolderRepo(repo)
+    ? t('settings.project.header.folderCount', '{{count}} folders', {
+        count: 1,
+        defaultValue_one: '{{count}} folder'
+      })
+    : t('settings.project.header.repoCount', '{{count}} repositories', {
+        count: 1,
+        defaultValue_one: '{{count}} repository'
+      })
+}
 
 export function renderProjectSettingsSections(
   context: SettingsRenderContext,
@@ -33,9 +73,7 @@ export function renderProjectSettingsSections(
           <SettingsSection
             key={id}
             id={id}
-            title={t('settings.groupHooks.title', 'Project Settings > {{name}}', {
-              name: group.settingsLabel ?? group.name
-            })}
+            title={group.settingsLabel ?? group.name}
             description={owner.path}
             searchEntries={navigation.getSectionSearchEntries(id)}
           >
@@ -47,11 +85,15 @@ export function renderProjectSettingsSections(
       })}
       {model.settingsProjectList.map((settingsProject) => {
         const repoSectionId = `repo-${settingsProject.representativeRepoId}`
-        // Identity edits must follow the selected Available Hosts entry.
         const hostSelection = getSettingsEntryHostSelection(
           settingsProject,
           model.settingsProjectHostSelection,
           model.settingsProjectSetupSelection
+        )
+        const selectedSetup = getSettingsProjectSelectedSetup(
+          settingsProject.setups,
+          hostSelection.hostId,
+          hostSelection.setupId
         )
         const repo = getSettingsProjectHostRepo(
           settingsProject,
@@ -66,20 +108,36 @@ export function renderProjectSettingsSections(
         const repoHooksState = model.repoHooksMap[repoHostIdentity]
         const project = navigation.projectByRepoId.get(repo.id) ?? settingsProject.project
 
+        const projectTitle = project.displayName
+
         return (
           <SettingsSection
             key={repoSectionId}
             id={repoSectionId}
-            title={t(
-              'auto.components.settings.Settings.3bf149e873',
-              'Project Settings > {{value0}}',
-              {
-                value0: settingsProject.checkoutLabel ?? project.displayName
-              }
-            )}
-            description={repo.path}
+            title={
+              <>
+                <RepoIconGlyph
+                  repoIcon={repo.repoIcon}
+                  color={repo.badgeColor}
+                  className="size-6 shrink-0 text-muted-foreground"
+                  iconClassName="size-5"
+                />
+                <span>{projectTitle}</span>
+              </>
+            }
+            description={formatProjectHeaderSummary(project, repo, t)}
             searchEntries={navigation.getSectionSearchEntries(repoSectionId)}
           >
+            {view.isSectionMounted(repoSectionId) && !isFolderRepo(repo) && selectedSetup ? (
+              <RepositoryCheckoutsSection
+                repo={repo}
+                setups={settingsProject.setups}
+                selectedSetup={selectedSetup}
+                selectionKey={settingsProject.selectionKey}
+                removeCheckout={(setup) => model.removeProjectAllHosts([setup])}
+                searchQuery={model.settingsSearchQuery}
+              />
+            ) : null}
             {view.isSectionMounted(repoSectionId) ? (
               // Re-key by host so same-ID hosts cannot inherit drafts/effects.
               <RepositoryPane
@@ -92,14 +150,6 @@ export function renderProjectSettingsSections(
                 updateRepo={model.updateRepo}
                 removeProject={() => void model.removeProjectAllHosts(settingsProject.setups)}
                 project={project}
-                selectedProjectSetupId={hostSelection.setupId}
-                settingsSelectionKey={settingsProject.selectionKey}
-                settingsEntryRepoIds={
-                  settingsProject.splitProject
-                    ? new Set(settingsProject.setups.map((setup) => setup.repoId))
-                    : undefined
-                }
-                removalScope={getSettingsProjectRemovalScope(settingsProject)}
                 removalSetups={settingsProject.setups}
                 isLocalWindowsProject={
                   getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
@@ -112,6 +162,8 @@ export function renderProjectSettingsSections(
                   model.updateProject(projectId, updates, getRepoExecutionHostId(repo))
                 }
                 writeSourceControlAiSettings={interactions.writeSourceControlAiSettings}
+                subPage={model.projectSubPage}
+                onSubPageChange={model.setProjectSubPage}
               />
             ) : null}
           </SettingsSection>

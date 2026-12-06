@@ -224,7 +224,7 @@ export function handleRequest(
 
     case 'preflight.detectAgents':
     case 'preflight.detectRemoteAgents':
-      respond(success(request.id, ['claude', 'codex', 'gemini']))
+      respond(success(request.id, ['claude', 'codex', 'gemini', 'antigravity']))
       break
 
     case 'ssh.getState':

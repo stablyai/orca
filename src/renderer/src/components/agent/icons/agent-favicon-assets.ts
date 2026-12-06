@@ -2,6 +2,7 @@ import qoderUrl from '../../../../../shared/agent-icons/qoder.png?url'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import grokUrl from '../../../../../shared/agent-icons/grok.png?url'
 import mimoCodeUrl from '../../../../../shared/agent-icons/mimo-code.png?url'
+import minimaxCodeUrl from '../../../../../shared/agent-icons/minimax-code.png?url'
 import anteUrl from '../../../../../shared/agent-icons/ante.png?url'
 import traeUrl from '../../../../../shared/agent-icons/trae.png?url'
 import primeAgentUrl from '../../../../../shared/agent-icons/prime-agent.png?url'
@@ -29,6 +30,7 @@ import museUrl from '../../../../../shared/agent-icons/muse.png?url'
 import zcodeUrl from '../../../../../shared/agent-icons/zcode.png?url'
 import openclawUrl from '../../../../../shared/agent-icons/openclaw.png?url'
 import dshUrl from '../../../../../shared/agent-icons/dsh.png?url'
+import reasonixUrl from '../../../../../shared/agent-icons/reasonix.png?url'
 import jcodeUrl from '../../../../../shared/agent-icons/jcode.png?url'
 import codebuddyUrl from '../../../../../shared/agent-icons/codebuddy.png?url'
 
@@ -36,6 +38,7 @@ import codebuddyUrl from '../../../../../shared/agent-icons/codebuddy.png?url'
 export const AGENT_FAVICON_ASSETS: Partial<Record<TuiAgent, string>> = {
   grok: grokUrl,
   'mimo-code': mimoCodeUrl,
+  'minimax-code': minimaxCodeUrl,
   ante: anteUrl,
   trae: traeUrl,
   'prime-agent': primeAgentUrl,
@@ -63,6 +66,7 @@ export const AGENT_FAVICON_ASSETS: Partial<Record<TuiAgent, string>> = {
   devin: devinUrl,
   muse: museUrl,
   dsh: dshUrl,
+  reasonix: reasonixUrl,
   zcode: zcodeUrl,
   openclaw: openclawUrl,
   jcode: jcodeUrl,

@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react'
+import { Fragment, useId, useLayoutEffect, useRef } from 'react'
 import { Zap } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
@@ -24,7 +24,11 @@ import { sayNativeChatSessionOptionTranslated as say } from './native-chat-sessi
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { NativeChatSessionSpeedButton } from './NativeChatSessionSpeedButton'
 import { speedButtonTiers } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-speed-tiers'
-import { orderEffortLevels } from '../../../../../../../shared/agent-session/options/view/effort-level-order'
+import {
+  NativeChatEffortChipPlaceholder,
+  NativeChatEffortControl,
+  NativeChatNoEffortSlider
+} from './NativeChatEffortControl'
 
 type NativeChatSessionOptionRowsProps = {
   /** The current model's options, in display order. */
@@ -50,6 +54,15 @@ function withEarlierRows(
   const gone = earlier.filter((row) => !current.some((option) => option.id === row.id))
   return gone.length === 0 ? current : sortNativeChatSessionOptions([...current, ...gone])
 }
+
+const isEffortLevels = (descriptor: SessionOptionDescriptor): boolean =>
+  descriptor.category === 'thought_level' && descriptor.kind.type === 'select' && !descriptor.action
+
+/** Speed renders as one chip (Fast on/off, or a tier list), so it shares the effort row. */
+const isSpeedChip = (descriptor: SessionOptionDescriptor): boolean =>
+  !descriptor.action &&
+  ((descriptor.kind.type === 'boolean' && descriptor.id === 'fastMode') ||
+    speedButtonTiers(descriptor) !== null)
 
 function LevelSegment(props: {
   optionId: string
@@ -153,20 +166,9 @@ function OptionRow(props: {
         onSet={onSet}
       />
     ) : null
+  // Speed always renders as a chip in the effort row's slot.
   if (speedButton) {
-    return layout === 'inline' ? (
-      speedButton
-    ) : (
-      <div
-        className={cn(
-          'flex min-h-7 items-center justify-between gap-3 text-xs text-muted-foreground',
-          layout === 'menu' && 'px-2'
-        )}
-      >
-        {say('speed')}
-        {speedButton}
-      </div>
-    )
+    return speedButton
   }
   if (descriptor.kind.type === 'boolean') {
     return (
@@ -212,19 +214,14 @@ function OptionRow(props: {
         layout === 'menu' && 'pl-2'
       )}
     >
-      <span
-        id={labelId}
-        className={cn(
-          'text-xs text-muted-foreground',
-          layout === 'inline' && descriptor.category === 'thought_level' && 'sr-only'
-        )}
-      >
+      <span id={labelId} className="text-xs text-muted-foreground">
         {label}
       </span>
       <ToggleGroup
         type="single"
         variant="segmented"
         size="xs"
+        density={layout === 'inline' ? 'compact' : 'default'}
         spacing={0.5}
         role="radiogroup"
         aria-labelledby={labelId}
@@ -240,10 +237,7 @@ function OptionRow(props: {
         // Why -ml-2: a wrapped group lines its first label up under the row's.
         className={cn('flex-wrap', layout !== 'inline' && '-ml-2')}
       >
-        {(descriptor.category === 'thought_level'
-          ? orderEffortLevels(descriptor.kind.choices)
-          : descriptor.kind.choices
-        ).map((choice) => (
+        {descriptor.kind.choices.map((choice) => (
           <LevelSegment key={choice.value} optionId={descriptor.id} choice={choice} />
         ))}
       </ToggleGroup>
@@ -283,49 +277,124 @@ export function NativeChatSessionOptionRows({
     observer.observe(contentElement)
     return () => observer.disconnect()
   }, [])
+  const gone = (descriptor: SessionOptionDescriptor): boolean =>
+    !options.some((option) => option.id === descriptor.id)
+  const unshownReason = (descriptor: SessionOptionDescriptor): string | null => {
+    const reason = nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)
+    return reason && !descriptor.settable && reason !== shownReason ? reason : null
+  }
+  const reasonLine = (reason: string | null, key?: string): React.ReactNode =>
+    reason ? (
+      <div key={key} className="px-2 pb-1 text-xs text-muted-foreground">
+        {reason}
+      </div>
+    ) : null
+  const reasonRow = (descriptor: SessionOptionDescriptor): React.ReactNode =>
+    reasonLine(unshownReason(descriptor))
+  const renderEffort = (
+    descriptor: SessionOptionDescriptor,
+    part: 'slider' | 'ultracode'
+  ): React.ReactNode => (
+    <NativeChatEffortControl
+      descriptor={descriptor}
+      gone={gone(descriptor)}
+      busy={pendingIds.has(descriptor.id)}
+      reason={nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)}
+      part={part}
+      onSet={(value) => onSet(descriptor, value)}
+    />
+  )
+  /** A footer row renders as its bare chip; its reason, if any, shows under the footer. */
+  const renderRow = (descriptor: SessionOptionDescriptor, chip = false): React.ReactNode => (
+    <NativeChatSessionOptionWriteGroup
+      key={descriptor.id}
+      busy={pendingIds.has(descriptor.id)}
+      className={cn(chip && 'shrink-0')}
+    >
+      <div data-option-id={descriptor.id}>
+        <OptionRow
+          descriptor={descriptor}
+          layout={chip ? 'inline' : layout}
+          gone={gone(descriptor)}
+          onSet={(value) => onSet(descriptor, value)}
+          onAction={() => onAction(descriptor)}
+        />
+        {chip ? null : reasonRow(descriptor)}
+      </div>
+    </NativeChatSessionOptionWriteGroup>
+  )
+  const effortRows = rows.filter(isEffortLevels)
+  // Menu rows other than effort and speed stack below the footer; inline shows every row in it.
+  const footerRows =
+    layout === 'inline' ? rows.filter((row) => !isEffortLevels(row)) : rows.filter(isSpeedChip)
+  const restRows =
+    layout === 'inline' ? [] : rows.filter((row) => !isEffortLevels(row) && !isSpeedChip(row))
+  const hasFooter = layout === 'inline' || effortRows.length > 0 || footerRows.length > 0
+  const footer = (
+    <div
+      className={cn(
+        'flex items-center gap-2.5',
+        layout === 'inline' && divided && 'border-t border-border',
+        layout === 'menu' && 'min-h-7 pl-2 pr-1'
+      )}
+    >
+      {effortRows.length ? (
+        effortRows.map((descriptor) => (
+          <div key={descriptor.id} data-option-id={descriptor.id} className="contents">
+            {renderEffort(descriptor, 'slider')}
+          </div>
+        ))
+      ) : (
+        <NativeChatNoEffortSlider />
+      )}
+      {/* The chips sit over an unseen Fast + Ultracode pair, so the track keeps one length for every agent. */}
+      <div className="grid shrink-0 [&>*]:col-start-1 [&>*]:row-start-1">
+        <div className="flex gap-1.5">
+          <NativeChatEffortChipPlaceholder kind="fast" />
+          <NativeChatEffortChipPlaceholder kind="ultracode" />
+        </div>
+        <div className="flex items-center gap-1.5">
+          {effortRows.map((descriptor) => (
+            <Fragment key={`${descriptor.id}:ultracode`}>
+              {renderEffort(descriptor, 'ultracode')}
+            </Fragment>
+          ))}
+          {footerRows.map((descriptor) => renderRow(descriptor, true))}
+        </div>
+      </div>
+    </div>
+  )
   return (
     <div
       ref={frame}
       className={cn(
-        'h-(--option-rows-height) shrink-0 overflow-hidden transition-[height] duration-150 ease-out motion-reduce:transition-none',
-        layout !== 'menu' && rows.length === 0 && 'hidden'
+        // Why clip with a margin: the effort thumb's focus halo reaches 4px past the row.
+        'h-(--option-rows-height) shrink-0 overflow-clip [overflow-clip-margin:4px] transition-[height] duration-150 ease-out motion-reduce:transition-none',
+        layout === 'settings' && rows.length === 0 && 'hidden'
       )}
     >
       <div ref={content}>
-        {rows.length > 0 ? (
+        {layout === 'inline' ? (
+          footer
+        ) : rows.length > 0 ? (
           <div className={cn(divided && 'border-t border-border', layout === 'menu' && 'p-1')}>
             <div
               className={cn(
-                layout === 'inline' ? 'flex flex-wrap items-center gap-3' : 'flex flex-col',
+                'flex flex-col',
                 layout === 'menu' && 'gap-0.5',
                 layout === 'settings' && 'gap-2.5'
               )}
             >
-              {rows.map((descriptor) => {
-                const reason = nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)
-                return (
-                  <NativeChatSessionOptionWriteGroup
-                    key={descriptor.id}
-                    busy={pendingIds.has(descriptor.id)}
-                    className={cn(
-                      layout === 'inline' && descriptor.category !== 'thought_level' && 'ml-auto'
-                    )}
-                  >
-                    <div data-option-id={descriptor.id}>
-                      <OptionRow
-                        descriptor={descriptor}
-                        layout={layout}
-                        gone={!options.some((option) => option.id === descriptor.id)}
-                        onSet={(value) => onSet(descriptor, value)}
-                        onAction={() => onAction(descriptor)}
-                      />
-                      {reason && !descriptor.settable && reason !== shownReason ? (
-                        <div className="px-2 pb-1 text-xs text-muted-foreground">{reason}</div>
-                      ) : null}
-                    </div>
-                  </NativeChatSessionOptionWriteGroup>
-                )
-              })}
+              {hasFooter ? (
+                <div>
+                  {footer}
+                  {/* Controls sharing the row often share a reason; say it once. */}
+                  {[...new Set([...effortRows, ...footerRows].map(unshownReason))].map((reason) =>
+                    reasonLine(reason, reason ?? '')
+                  )}
+                </div>
+              ) : null}
+              {restRows.map((descriptor) => renderRow(descriptor))}
             </div>
           </div>
         ) : null}

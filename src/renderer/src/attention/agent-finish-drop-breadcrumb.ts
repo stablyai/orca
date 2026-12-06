@@ -1,29 +1,17 @@
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
+import {
+  AGENT_FINISH_DROPPED_BREADCRUMB,
+  type AgentFinishDropCause
+} from '../../../shared/agent-status/contracts/agent-finish-drop-breadcrumb'
 
-/** Why a finished agent turn did not mark its workspace unread. */
-export type AgentFinishDropCause =
-  | 'fresh-active-hook-status'
-  | 'superseded-snapshot'
-  | 'muted-workspace'
-  | 'coordinator-only-news'
-  | 'no-live-session'
-  | 'unknown-surface'
-  | 'superseded-surface'
-  | 'viewed'
-  | 'pane-pruned-before-quiet-window'
-  | 'held-revision-expired'
-  | 'pane-not-live'
-  | 'hook-lane-disabled'
-  | 'turn-end-not-counted'
-  | 'restored-unconfirmed'
-  | 'host-replay-skipped'
+export type { AgentFinishDropCause }
 
 /** Every path that drops a finish was silent, so a missing unread could not be traced (#40340). */
 export function recordAgentFinishDropped(
   cause: AgentFinishDropCause,
   subject: { workspaceId?: string; paneKey?: string | null }
 ): void {
-  recordRendererCrashBreadcrumb('agent_finish_dropped', {
+  recordRendererCrashBreadcrumb(AGENT_FINISH_DROPPED_BREADCRUMB, {
     cause,
     ...(subject.workspaceId ? { workspaceId: subject.workspaceId } : {}),
     ...(subject.paneKey ? { paneKey: subject.paneKey } : {})

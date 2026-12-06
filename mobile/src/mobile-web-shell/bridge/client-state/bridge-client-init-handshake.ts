@@ -49,6 +49,9 @@ export function createPageReadyFrame(): Extract<BridgeClientMessage, { type: 're
     storageKeys: [...NEGOTIATED_PAGE_STORAGE_KEYS],
     connectionPathFrames: true,
     appInactiveFrames: true,
-    botItemLinks: true
+    appResumedFrames: true,
+    botItemLinks: true,
+    relayedGroupRooms: true,
+    connectorReturnFrames: true
   }
 }

@@ -6,23 +6,18 @@ import { BotItemError } from '../../../bots/bot-item-error'
 import { assertBotItemText, type BotItemWriteOutcome } from '../../../bots/bot-items-input'
 import { botItemMakerCommentMail } from '../../../bots/bot-items-mail-text'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
+import type { BotItemCommentImage } from '../../../../shared/bots/bot-items'
 import type { RpcContext } from '../core'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import { sendItemRequest } from './bots-items-add'
 import type { BotItemWriter } from './bots-items-caller'
 import { botChatTakingMail } from './bots-chats'
 
-export async function commentAsMaker(
-  context: RpcContext,
-  writer: BotItemWriter,
-  item: BotItemRecord,
-  text: string
-): Promise<BotItemWriteOutcome> {
-  const { runtime } = context
-  // Checked before the request goes, so a comment the store refuses is never sent.
-  assertBotItemText('text', text)
-  if (!text.trim()) {
-    throw new BotItemError('invalid_argument', 'A comment needs its text.')
-  }
+/** The item's original chat, required before a `--for` maker comments or admits files for it. */
+export async function requireMakerCommentChat(
+  runtime: OrcaRuntimeService,
+  item: Pick<BotItemRecord, 'ownerBotId' | 'chatId' | 'number'>
+): Promise<{ title: string | null; sessionId: string }> {
   const target = runtime.bots.list().find((bot) => bot.id === item.ownerBotId)
   const chat = target ? await botChatTakingMail(runtime, target, item.chatId) : null
   if (!target || !chat) {
@@ -32,15 +27,33 @@ export async function commentAsMaker(
       `The chat item ${item.number} is in was closed, so nothing was sent. Ask ${target?.name ?? 'its bot'} with \`orca orchestration send --to bot:<name>\` instead.`
     )
   }
+  return chat
+}
+
+export async function commentAsMaker(
+  context: RpcContext,
+  writer: BotItemWriter,
+  item: BotItemRecord,
+  text: string,
+  images: readonly BotItemCommentImage[] = [],
+  validatedChat?: { title: string | null; sessionId: string }
+): Promise<BotItemWriteOutcome> {
+  const { runtime } = context
+  // Checked before the request goes, so a comment the store refuses is never sent.
+  assertBotItemText('text', text)
+  if (!text.trim() && images.length === 0) {
+    throw new BotItemError('invalid_argument', 'A comment needs its text.')
+  }
+  const chat = validatedChat ?? (await requireMakerCommentChat(runtime, item))
   const sent = await sendItemRequest(context, {
     type: 'status',
     to: `orca_session_id:${chat.sessionId}`,
+    chatPicked: true,
     messageId: `msg_item_${randomUUID().replaceAll('-', '')}`,
-    keepChat: true,
-    ...botItemMakerCommentMail(item, writer.bot.name, text)
+    ...botItemMakerCommentMail(item, writer.bot.name, text, images)
   })
   try {
-    return await runtime.botItems.store().comment(item.uid, text, writer.actor)
+    return await runtime.botItems.store().comment(item.uid, text, writer.actor, images)
   } finally {
     sent.nudge()
   }

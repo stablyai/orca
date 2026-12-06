@@ -1,15 +1,15 @@
 // The `@` list's way into a bot's chats: which bots offer it, the chats one lists (the chats this chat
 // can mail now, joined to the Activity panel's rows by id), and whether a picked chat may be sent.
 import { useCallback, useMemo, useState } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
-import { botMentionToken } from '../../../../shared/bots/bot-mention-context'
+import { botMentionOffersChat, botMentionToken } from '../../../../shared/bots/bot-mention-context'
 import { BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -31,7 +31,7 @@ import {
   useBotMentionChatsWatch,
   type BotMentionChatsRead
 } from './bot-mention-chats-read'
-import { useBotChatTree } from './use-bot-chat-tree'
+import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { useBotHostLabel } from './use-bot-host-label'
 
 /** Whether the computer the chat's agent runs on reads chat picks; an unknown one doesn't. */
@@ -55,6 +55,7 @@ export function useBotChatPicker(
   self: Bot | null,
   caller: string | null
 ): NativeChatBotChatPicker {
+  const intlLocale = useIntlLocale()
   const t = useTranslate()
   const hostLabel = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)
   const [viewing, setViewing] = useState<string | null>(null)
@@ -72,7 +73,7 @@ export function useBotChatPicker(
     [bots, viewing, pilled]
   )
   useBotMentionChatsWatch(watched, caller)
-  const tree = useBotChatTree(viewed)
+  const tree = useBotOwnChatTree(viewed)
   const title = useBotChatMentionTitle(hostId)
   const selfId = self && capable ? self.id : null
 
@@ -116,7 +117,14 @@ export function useBotChatPicker(
             }
           : {
               status: 'ready',
-              chats: mailableChats(read.rows, tree.chats, viewed, viewed.id === self?.id, t)
+              chats: mailableChats(
+                read.rows,
+                tree.chats,
+                viewed,
+                viewed.id === self?.id,
+                t,
+                intlLocale
+              )
             }
     return {
       botId: viewed.id,
@@ -124,7 +132,7 @@ export function useBotChatPicker(
       avatar: <BotAvatar bot={viewed} className="size-4 rounded-sm text-3xs" />,
       chats
     }
-  }, [viewed, reads, tree.chats, self, hostLabel, t])
+  }, [viewed, reads, tree.chats, self, hostLabel, t, intlLocale])
 
   const pick = useCallback(
     (botId: string, chatId: string): NativeChatBotChatPick => {
@@ -218,11 +226,10 @@ function mailableChats(
   tree: readonly BotChatTreeChat[],
   bot: Bot,
   self: boolean,
-  t: Translate
+  t: Translate,
+  intlLocale: string
 ): NativeChatMentionChat[] {
-  const mailable = new Map(
-    rows.filter((row) => !row.closed && !row.self).map((row) => [row.id, row])
-  )
+  const mailable = new Map(rows.filter(botMentionOffersChat).map((row) => [row.id, row]))
   const listed = tree.filter((chat) => !chat.run && mailable.has(chat.chatId))
   const listedIds = new Set(listed.map((chat) => chat.chatId))
   // Not in the panel's read yet (a chat that just started): after, newest first.
@@ -239,7 +246,7 @@ function mailableChats(
         search: `${title}\n${chat.preview ?? ''}\n${chat.originLabel ?? ''}`,
         icon: <BotChatStatusSlot chat={chat} className="h-5 w-4" iconClassName="size-3.5" />,
         line: <BotChatLine bot={bot} chat={chat} folded={false} />,
-        time: chat.lastActiveAt > 0 ? formatShortTimeAgo(chat.lastActiveAt) : null,
+        time: chat.lastActiveAt > 0 ? formatUiShortTimeAgo(chat.lastActiveAt, intlLocale) : null,
         plain: chat.origin === 'home' && !self
       }
     }),
@@ -258,7 +265,7 @@ function mailableChats(
           />
         ),
         line,
-        time: row.lastActivityAt > 0 ? formatShortTimeAgo(row.lastActivityAt) : null,
+        time: row.lastActivityAt > 0 ? formatUiShortTimeAgo(row.lastActivityAt, intlLocale) : null,
         plain: row.home && !self
       }
     })

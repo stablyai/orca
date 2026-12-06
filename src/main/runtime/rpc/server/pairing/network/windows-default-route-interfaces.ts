@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { win32 } from 'node:path'
+import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../../../../../shared/shell/launch/powershell-command-encoding'
 
 const POWERSHELL_TIMEOUT_MS = 3_000
 
@@ -38,11 +39,12 @@ export async function getWindowsDefaultRouteInterfaceNames(
 function buildDefaultRouteScript(): string {
   return `$ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+${POWERSHELL_UTF8_OUTPUT_PREAMBLE}
 $names = @(Get-NetRoute -ErrorAction Stop | Where-Object { $_.State -eq 'Alive' -and ($_.DestinationPrefix -eq '0.0.0.0/0' -or $_.DestinationPrefix -eq '::/0') } | Select-Object -ExpandProperty InterfaceAlias -Unique)
 ConvertTo-Json -InputObject $names -Compress`
 }
 
-function createPowerShellRunner(systemRoot = 'C:\\Windows'): PowerShellRunner {
+export function createPowerShellRunner(systemRoot = 'C:\\Windows'): PowerShellRunner {
   const powershellPath = win32.join(
     systemRoot,
     'System32',

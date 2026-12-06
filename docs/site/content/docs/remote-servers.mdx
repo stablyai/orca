@@ -1,6 +1,6 @@
 ---
 title: Remote Orca Servers
-description: Keep Orca running on another computer and connect from your laptop.
+description: Run Orca on a desktop or headless server with orca serve, connect over Tailscale, manage paired devices, and keep agent sessions alive.
 ---
 
 import { Callout, ImagePlaceholder } from '@/components/docs/prose'
@@ -44,6 +44,13 @@ orca skills install --skill orca-cli --skill orchestration
 orca skills update --all
 ```
 
+Bots that run on the server reach Slack, GitHub, Linear and webhooks through the server's own sign-in to Orca Cloud, which a sign-in on your laptop does not carry over to. Sign the server in from its shell, where `orca auth login` prints a link and a code to approve in any browser, or from the bot's Connectors tab in the desktop app, where the button reads **Sign in on** and the server's name:
+
+```bash
+orca auth login
+orca auth status
+```
+
 ## Recommended: desktop app + Tailscale
 
 You need:
@@ -61,12 +68,18 @@ On the computer that should keep the sessions running:
 
 1. Open the Orca desktop app.
 1. Open **Settings → Remote Orca Servers**.
-1. Under **Advertise this app as a server**, click **New Link**.
-1. For **Connection address**, select the Tailscale address. It usually looks like `100.x.y.z`.
-1. Click **Generate Access Link**.
-1. Copy the link under **Pair another Orca client**.
+1. Under **This computer**, click **Share** beside **Share this computer**. Once links exist, the button reads **Manage**.
+1. Under **Who will open the link**, choose **Another device**.
+1. For **Address**, select the Tailscale address. It usually looks like `100.x.y.z`.
+1. Click **Create link**.
+1. Copy the **Access link**.
 
-If the Tailscale address is missing, confirm Tailscale is connected and click the refresh button beside **Connection address**.
+If the Tailscale address is missing, confirm Tailscale is connected and click the refresh button beside **Address**.
+
+<ImagePlaceholder
+  src="/docs/remote-server-share-desktop.png"
+  caption="Share an Orca desktop runtime with another client over a private network."
+/>
 
 <Callout title="Keep the access link private">
   The pairing URL grants access to this Orca runtime. Treat it like a password and send it only to
@@ -78,23 +91,20 @@ If the Tailscale address is missing, confirm Tailscale is connected and click th
 On the computer you want to use as the client:
 
 1. Open **Settings → Remote Orca Servers**.
-1. Click **Add Server**.
-1. Enter a recognizable name, such as `Remote Server`.
-1. Paste the access link from the server.
-1. Click **Add Server**.
+1. Click **Add server**.
+1. Paste the access link from the server into **Access link**.
+1. Optionally enter a recognizable **Name**, such as `Remote Server`.
+1. Click **Add server**.
 1. If the saved server shows **Disconnected**, click **Connect**.
+
+You can also add it from the sidebar: in the add-project menu, open the project host picker and choose **Add remote host… → Add remote server**. That dialog requires a **Name in Orca**. Paste the same link into **Access link** and click **Save**.
 
 <ImagePlaceholder
   src="/docs/remote-server-add-client.png"
   caption="On the client: name the server, paste its access link, and add it. The pairing code is redacted in this example."
 />
 
-<ImagePlaceholder
-  src="/docs/remote-server-share-desktop.png"
-  caption="Share an Orca desktop runtime with another client over a private network."
-/>
-
-Adding a server saves it without forcing every new project onto it. Open **Advanced → Default host for new projects** only when you want server-routed projects, terminals, provider checks, and browser or mobile handoff to use that server by default.
+Adding a server saves it without forcing every new project onto it. Change **New projects open on** in **Settings → Remote Orca Servers** only when you want server-routed projects, terminals, provider checks, and browser or mobile handoff to use that server by default.
 
 ## Use the remote server
 
@@ -107,15 +117,17 @@ That means:
 - agents keep running when the client laptop sleeps or disconnects;
 - the server needs the repository, tools, and credentials used by those agents;
 - the server must stay awake and connected to the tailnet;
-- reconnecting the client or reopening Orca returns you to the server-owned workspace, tab, and visible-pane state without duplicating paired tabs;
+- reconnecting the client or reopening Orca returns you to the server-owned workspace, tab, and visible-pane state without duplicating paired tabs; paired-server tabs persist across desktop restarts, while tabs you closed stay closed;
+- a paired terminal accepts input again after the host app relaunches, remote browser tabs come back after a network drop, and the phone keeps its terminals after `orca serve` restarts;
+- creating a workspace on a remote host does not pull other connected desktops to it;
 - projects you delete on the server disappear from every paired client's sidebar (no permanent ghost rows).
 
 ## Access and security
 
-Orca creates a separate, revocable token for each paired client. The server lists these under **Shared Server Access**.
+Orca creates a separate, revocable token for each paired client. On the server, open **Settings → Remote Orca Servers → Share this computer** to see them under **Active links**.
 
-- Click the trash button beside a grant to revoke it. Active clients using that grant are disconnected immediately.
-- Generating another link replaces the previous **unused** link. Clients that already paired keep their own grants until you revoke them.
+- Click **Revoke** beside a link to revoke it. Active clients using that link are disconnected immediately.
+- Creating another link replaces the previous **unused** link. Clients that already paired keep their own grants until you revoke them.
 - Keep Tailscale ACLs or grants as narrow as your setup allows.
 - Do not forward the Orca port directly to the public internet. Prefer Tailscale, WireGuard, a trusted LAN, SSH forwarding, or an authenticated tunnel.
 - Do not select `127.0.0.1` for another computer. That address only works on the server itself.
@@ -166,7 +178,7 @@ The command:
 - prints the bound endpoint and a runtime pairing URL;
 - uses `--pairing-address` only for the address clients should dial.
 
-Paste the printed pairing URL into **Settings → Remote Orca Servers → Add Server** on the client.
+Paste the printed pairing URL into **Settings → Remote Orca Servers → Add server** on the client.
 
 `orca serve` accepts clients from localhost, LAN and Tailscale addresses, including addresses on one of the server's own network prefixes (for example a same-network global IPv6 address). It refuses other public internet addresses unless:
 
@@ -206,6 +218,20 @@ sudo tar -xzf "orca-server-linux-$arch.tar.gz" -C /opt/orca-server --strip-compo
 To pin a release, replace `latest/download` with `download/v<version>`, and keep that release's checksum in your script rather than downloading it next to the archive. The server needs glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later).
 
 `orca-ide serve` takes the same flags as above, including `--supervise` under a service manager and `--recipe-json`. To update, stop the server, replace `/opt/orca-server` with a newer release, and start it again; paired clients cannot update it for you. For `orca-ide serve service install`, pass `--command /opt/orca-server/bin/orca-ide` or put `/opt/orca-server/bin` on `PATH`. A server-only install has no browser panes, dictation or paired web client, because those come with the desktop app.
+
+### `orca serve` as a service
+
+To keep the server running under a service manager, `orca serve` supervises itself and can install its own per-user service:
+
+```bash
+orca serve service install --port 6768
+orca serve service status
+orca serve service uninstall
+```
+
+`install` writes a LaunchAgent on macOS or a systemd user unit on Linux that runs `orca serve --supervise --no-pairing` for this profile. The supervisor restarts the server with growing delays instead of looping on repeated failures, and waits while an update replaces the app. The service never prints a pairing link to its log — create pairings with [`orca pair`](#pair-without-restarting-the-server) or from the desktop app, or run `orca serve` in a terminal while the service is stopped. On Linux the service stops at logout unless lingering is on (`loginctl enable-linger`), which `install` reports. `status` says whether it is running, and `uninstall` stops it and removes the unit while leaving the terminal daemon and its sessions running. These service commands are not available on Windows yet.
+
+Use `orca serve --supervise` directly when another service manager or a container already restarts the process.
 
 ### Limit terminal memory on a Linux server
 
@@ -271,6 +297,8 @@ orca-ide pair --mobile --address 100.64.1.20
 
 It works the same against the desktop app, a foreground `orca serve`, or `orca serve service install`. Only the machine's own user can run it; paired clients and phones cannot create pairings.
 
+A server bound to loopback, such as one Orca manages over SSH or `--bind 127.0.0.1`, stays on loopback. Pair a phone with it through Orca Relay: sign the server in with `orca auth login`, then run `orca pair --mobile --relay`. Or pass `--address` for a tunnel that forwards to it.
+
 ### A Mac reached only over SSH
 
 On a packaged macOS app, `orca serve` uses the desktop app's server, which needs a desktop login: started from an SSH session with nobody logged in, it aborts at startup. To serve such a Mac, ask for Orca's Node server instead. It has no in-app updater, so update the app yourself (for example with `brew upgrade --cask stablyai/orca/orca`) and restart the server:
@@ -281,13 +309,13 @@ ORCA_SERVE_RUNTIME=orcad orca serve --pairing-address 100.64.1.20
 
 ## Desktop app or `orca serve`?
 
-|               | Desktop app on the server           | `orca serve`                                       |
-| ------------- | ----------------------------------- | -------------------------------------------------- |
-| Best for      | An old laptop, Mac mini, or desktop | A headless Linux box, VM, or managed service       |
-| Setup         | Settings and buttons                | Terminal command and service configuration         |
-| Server window | Open                                | None                                               |
-| Access link   | **New Link → Generate Access Link** | Printed in the terminal                            |
-| Lifetime      | While the desktop app is running    | While the foreground process or service is running |
+|               | Desktop app on the server             | `orca serve`                                       |
+| ------------- | ------------------------------------- | -------------------------------------------------- |
+| Best for      | An old laptop, Mac mini, or desktop   | A headless Linux box, VM, or managed service       |
+| Setup         | Settings and buttons                  | Terminal command and service configuration         |
+| Server window | Open                                  | None                                               |
+| Access link   | **Share this computer → Create link** | Printed in the terminal                            |
+| Lifetime      | While the desktop app is running      | While the foreground process or service is running |
 
 ## Remote Orca Server or SSH?
 
@@ -295,13 +323,15 @@ Use [SSH worktrees](/docs/ssh) when Orca on your laptop should own the runtime a
 
 Use a Remote Orca Server when the other machine should own the full Orca runtime and preserve shared sessions for desktop, browser, mobile, or automation clients.
 
+If the other machine is a computer you already use with the Orca desktop app, such as a Windows PC or a Mac mini, a Remote Orca Server is usually the simpler choice. It runs as the user already signed in there, so it needs no SSH server and no extra user account. Both options still need a network path between the two computers, such as Tailscale or the same network.
+
 See [Ways to run Orca](/docs/ways-to-run) for the full comparison.
 
 ## Troubleshooting
 
 ### The Tailscale address is not listed
 
-On the server, confirm Tailscale is connected, then click the refresh button beside **Connection address**. Both computers must be signed in to the same tailnet. A Tailscale IPv4 address usually starts with `100.`.
+On the server, confirm Tailscale is connected, then click the refresh button beside **Address**. Both computers must be signed in to the same tailnet. A Tailscale IPv4 address usually starts with `100.`.
 
 ### The server is disconnected
 
@@ -309,9 +339,28 @@ Confirm the server computer is awake, Orca is still running, and Tailscale shows
 
 Update Orca on both computers if the server row reports an incompatible protocol version.
 
+### A Windows server is not reachable
+
+If the client times out and the server is a Windows PC, Windows Defender Firewall may be blocking incoming connections to Orca. On the server, open **Windows Security → Firewall & network protection → Allow an app through firewall** and check that Orca is allowed for the network type the client connects through.
+
+Only allow Orca on networks you trust, such as your home network or your tailnet. Don't mark a public network, such as café or airport Wi-Fi, as **Private**, and don't allow Orca on **Public** networks just to make pairing work: every device on that network could then try to connect to Orca. When the two computers don't share a network you trust, connect them with Tailscale instead. Microsoft's [Windows Firewall overview](https://learn.microsoft.com/windows/security/operating-system-security/network-security/windows-firewall/) explains network profiles and app rules.
+
+If Orca is already allowed on that network and the client still times out, check for a block rule. A matching block rule overrides an allow rule, and Windows can create one when someone dismisses or cancels the firewall prompt that appears the first time Orca listens for connections. On the server, open **Windows Defender Firewall with Advanced Security → Inbound Rules** and look for an enabled rule whose action is **Block**, whose program is the installed Orca executable, and whose profile includes **Private**. If you find one, ask whoever manages that PC's firewall (you, if you are its administrator) to review that block for the Private profile only. Keep any block that applies to **Public** networks, and leave rules set by your organization unchanged. Don't delete every rule named Orca or turn off the firewall. Microsoft's [Windows Firewall rules](https://learn.microsoft.com/windows/security/operating-system-security/network-security/windows-firewall/rules) explains how block and allow rules interact.
+
+Keep the Orca desktop app open and the PC awake while you use it as a server. `orca serve service` is not available on Windows yet.
+
 ### The access link was shared with the wrong person
 
-On the server, open **Settings → Remote Orca Servers → Shared Server Access** and revoke that grant. Generate a new link for the intended client.
+On a desktop server, open **Settings → Remote Orca Servers → Share this computer** and click **Revoke** beside the link under **Active links**.
+
+On a headless server (or from an SSH shell on the server as the user running Orca — a paired desktop CLI cannot manage server access through `--environment <server>`), run:
+
+```bash
+orca pair devices --environment local
+orca pair revoke <id> --environment local
+```
+
+The list shows device names, IDs, access type, and timestamps without revealing pairing credentials. Revoking an ID immediately disconnects its active sessions and removes access through links it created. Run `orca pair` (or click **Create link** on desktop) to create a new link for the intended client.
 
 ### The server cannot find an agent CLI
 

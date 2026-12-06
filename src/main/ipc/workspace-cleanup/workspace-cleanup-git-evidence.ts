@@ -1,4 +1,5 @@
 import { getStatus } from '../../git/source-control/status/status-read'
+import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import type { GitStatusResult } from '../../../shared/git/status/git-status-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -36,9 +37,17 @@ export type WorkspaceCleanupGitEvidence = {
   upstreamAhead: number | null
   upstreamBehind: number | null
   checkedAt: number | null
+  dirtyFileCount?: number | null
   merge?: WorkspaceCleanupMergeEvidence
   atRiskLocalFiles: WorktreeAtRiskLocalFiles | null
   blockers: WorkspaceCleanupBlocker[]
+}
+
+/** Unique changed paths; null when the status read was capped, since the total is then unknown. */
+export function countWorkspaceCleanupDirtyFiles(
+  status: Pick<GitStatusResult, 'entries' | 'didHitLimit'>
+): number | null {
+  return status.didHitLimit ? null : new Set(status.entries.map((entry) => entry.path)).size
 }
 
 export function createEmptyWorkspaceCleanupGitEvidence(): WorkspaceCleanupGitEvidence {
@@ -52,35 +61,103 @@ export function createEmptyWorkspaceCleanupGitEvidence(): WorkspaceCleanupGitEvi
   }
 }
 
-export async function readWorkspaceCleanupGitEvidence(
+/** Reads of the checkout itself: status and the ignored-file listing. */
+export type WorkspaceCleanupLocalGitEvidence = {
+  clean: boolean
+  upstreamAhead: number | null
+  upstreamBehind: number | null
+  checkedAt: number
+  dirtyFileCount: number | null
+  atRiskLocalFiles: WorktreeAtRiskLocalFiles
+}
+
+/** Reads that depend on other refs: the base, coordinator, review and remotes. */
+export type WorkspaceCleanupRefGitEvidence = {
+  merge?: WorkspaceCleanupMergeEvidence
+  unpushed: 'unpushed-commits' | 'unknown-base' | null
+}
+
+export type WorkspaceCleanupGitEvidenceHalves = {
+  local: WorkspaceCleanupLocalGitEvidence
+  refs: WorkspaceCleanupRefGitEvidence
+}
+
+export type WorkspaceCleanupGitEvidenceParts = {
+  /** Null when status could not be read. */
+  readLocal: () => Promise<WorkspaceCleanupLocalGitEvidence | null>
+  readRefs: (local: WorkspaceCleanupLocalGitEvidence) => Promise<WorkspaceCleanupRefGitEvidence>
+}
+
+/** `'deferred'`: a budgeted pass left this row's read for later, so it has no evidence yet. */
+export type WorkspaceCleanupGitEvidenceReader = (
+  parts: WorkspaceCleanupGitEvidenceParts
+) => Promise<WorkspaceCleanupGitEvidenceHalves | 'deferred' | null>
+
+async function readBothHalves(
+  parts: WorkspaceCleanupGitEvidenceParts
+): Promise<WorkspaceCleanupGitEvidenceHalves | null> {
+  const local = await parts.readLocal()
+  return local ? { local, refs: await parts.readRefs(local) } : null
+}
+
+export function readWorkspaceCleanupGitEvidence(
+  ...args: Parameters<typeof readGitEvidence>
+): Promise<WorkspaceCleanupGitEvidence> {
+  // The runner's outer cause wins, so this names only dialog and RPC scans.
+  return withRepositoryGitCause(
+    args[0].path,
+    {},
+    { family: 'cleanup', reason: 'cleanup-scan', cache: 'uncached' },
+    () => readGitEvidence(...args)
+  )
+}
+
+async function readGitEvidence(
   worktree: Worktree,
   repo: Repo,
   repoRoute: WorkspaceCleanupGitRoute,
   prCache: PRCacheView<PRInfo>,
   repoRefs: WorkspaceCleanupRepoRefs,
   signal?: AbortSignal,
-  coordinatorBranch?: string | null
+  coordinatorBranch?: string | null,
+  readHalves: WorkspaceCleanupGitEvidenceReader = readBothHalves
 ): Promise<WorkspaceCleanupGitEvidence> {
-  const blockers: WorkspaceCleanupBlocker[] = []
-  let status: GitStatusResult
-  const checkedAt = Date.now()
   const route = resolveWorkspaceCleanupWorktreeGitRoute(repoRoute, worktree, repo)
   if (route.kind === 'host-mismatch') {
     // Refusing beats reading one host's checkout and labelling the row with the other's.
     console.warn(
       `Workspace cleanup skipped git for ${worktree.id}: listed on ${route.listedHostId}, owned by ${route.hostId}`
     )
-    return { ...createEmptyWorkspaceCleanupGitEvidence(), blockers: ['git-status-error'] }
+    return gitStatusErrorEvidence()
   }
   // An unreachable remote host is an error, never a licence to read this machine's checkout.
   if (route.kind === 'ssh') {
-    return {
-      ...createEmptyWorkspaceCleanupGitEvidence(),
-      blockers: ['git-status-error']
-    }
+    return gitStatusErrorEvidence()
   }
-  const sharedLinkPaths = getWorktreeSharedLinkPaths(repo)
+  const halves = await readHalves({
+    readLocal: () => readLocalGitEvidence(worktree, repo, signal),
+    readRefs: (local) =>
+      readRefGitEvidence(worktree, repo, prCache, repoRefs, local, signal, coordinatorBranch)
+  })
+  if (halves === 'deferred') {
+    // Unread is not an error: absent evidence keeps the workspace without blaming Git.
+    return createEmptyWorkspaceCleanupGitEvidence()
+  }
+  return halves ? combineGitEvidence(halves) : gitStatusErrorEvidence()
+}
 
+function gitStatusErrorEvidence(): WorkspaceCleanupGitEvidence {
+  return { ...createEmptyWorkspaceCleanupGitEvidence(), blockers: ['git-status-error'] }
+}
+
+async function readLocalGitEvidence(
+  worktree: Worktree,
+  repo: Repo,
+  signal: AbortSignal | undefined
+): Promise<WorkspaceCleanupLocalGitEvidence | null> {
+  const checkedAt = Date.now()
+  const sharedLinkPaths = getWorktreeSharedLinkPaths(repo)
+  let status: GitStatusResult
   try {
     status = await withWorkspaceCleanupTimeout(
       (signal) =>
@@ -97,26 +174,31 @@ export async function readWorkspaceCleanupGitEvidence(
     if (error instanceof WorkspaceCleanupScanCancelledError) {
       throw error
     }
-    return {
-      ...createEmptyWorkspaceCleanupGitEvidence(),
-      blockers: ['git-status-error']
-    }
+    return null
   }
-
   if (status.upstreamStatus === undefined) {
-    return {
-      ...createEmptyWorkspaceCleanupGitEvidence(),
-      blockers: ['git-status-error']
-    }
+    return null
   }
-
-  const clean = status.entries.length === 0
-  if (!clean) {
-    blockers.push('dirty-files')
+  const { hasUpstream, ahead, behind } = status.upstreamStatus
+  return {
+    clean: status.entries.length === 0,
+    upstreamAhead: hasUpstream ? ahead : null,
+    upstreamBehind: hasUpstream ? behind : null,
+    checkedAt,
+    dirtyFileCount: countWorkspaceCleanupDirtyFiles(status),
+    atRiskLocalFiles: await readCleanupAtRiskLocalFiles(worktree, repo, signal)
   }
+}
 
-  const upstreamAhead = status.upstreamStatus.hasUpstream ? status.upstreamStatus.ahead : null
-  const upstreamBehind = status.upstreamStatus.hasUpstream ? status.upstreamStatus.behind : null
+async function readRefGitEvidence(
+  worktree: Worktree,
+  repo: Repo,
+  prCache: PRCacheView<PRInfo>,
+  repoRefs: WorkspaceCleanupRepoRefs,
+  local: WorkspaceCleanupLocalGitEvidence,
+  signal: AbortSignal | undefined,
+  coordinatorBranch: string | null | undefined
+): Promise<WorkspaceCleanupRefGitEvidence> {
   const merge = await readWorkspaceCleanupMergeEvidence(
     worktree,
     repo,
@@ -125,33 +207,53 @@ export async function readWorkspaceCleanupGitEvidence(
     signal,
     coordinatorBranch
   )
+  const mergeField = merge ? { merge } : {}
   // Commits already in the base, a merged review or the coordinator's branch are not at risk, even after a squash rewrote them.
-  const headLanded = isWorkspaceCleanupHeadLanded(merge)
-  if (!headLanded && upstreamAhead !== null && upstreamAhead > 0) {
-    blockers.push('unpushed-commits')
-  } else if (!headLanded && clean) {
-    // A deleted remote branch still reads as an upstream 0 ahead; only `--remotes` proves the commits exist there.
-    const unpushedCommitCount = await readUnpushedCommitCount(worktree, signal)
-    if (unpushedCommitCount === null) {
-      blockers.push('unknown-base')
-    } else if (unpushedCommitCount > 0) {
-      blockers.push('unpushed-commits')
-    }
+  if (isWorkspaceCleanupHeadLanded(merge)) {
+    return { ...mergeField, unpushed: null }
   }
+  if (local.upstreamAhead !== null && local.upstreamAhead > 0) {
+    return { ...mergeField, unpushed: 'unpushed-commits' }
+  }
+  if (!local.clean) {
+    return { ...mergeField, unpushed: null }
+  }
+  // A deleted remote branch still reads as an upstream 0 ahead; only `--remotes` proves the commits exist there.
+  const unpushedCommitCount = await readUnpushedCommitCount(worktree, signal)
+  return {
+    ...mergeField,
+    unpushed:
+      unpushedCommitCount === null
+        ? 'unknown-base'
+        : unpushedCommitCount > 0
+          ? 'unpushed-commits'
+          : null
+  }
+}
 
-  const atRiskLocalFiles = await readCleanupAtRiskLocalFiles(worktree, repo, signal)
-  if (hasWorktreeAtRiskLocalFiles(atRiskLocalFiles)) {
+function combineGitEvidence({
+  local,
+  refs
+}: WorkspaceCleanupGitEvidenceHalves): WorkspaceCleanupGitEvidence {
+  const blockers: WorkspaceCleanupBlocker[] = []
+  if (!local.clean) {
+    blockers.push('dirty-files')
+  }
+  if (refs.unpushed) {
+    blockers.push(refs.unpushed)
+  }
+  if (hasWorktreeAtRiskLocalFiles(local.atRiskLocalFiles)) {
     blockers.push('ignored-files')
   }
-
   return {
-    clean,
-    upstreamAhead,
-    upstreamBehind,
-    checkedAt,
-    ...(merge ? { merge } : {}),
-    atRiskLocalFiles,
-    blockers: uniqueWorkspaceCleanupGitBlockers(blockers)
+    clean: local.clean,
+    upstreamAhead: local.upstreamAhead,
+    upstreamBehind: local.upstreamBehind,
+    checkedAt: local.checkedAt,
+    dirtyFileCount: local.dirtyFileCount,
+    ...(refs.merge ? { merge: refs.merge } : {}),
+    atRiskLocalFiles: local.atRiskLocalFiles,
+    blockers
   }
 }
 
@@ -196,10 +298,4 @@ async function readUnpushedCommitCount(
     }
     return null
   }
-}
-
-function uniqueWorkspaceCleanupGitBlockers(
-  blockers: WorkspaceCleanupBlocker[]
-): WorkspaceCleanupBlocker[] {
-  return [...new Set(blockers)]
 }

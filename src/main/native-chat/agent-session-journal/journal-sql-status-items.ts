@@ -3,6 +3,8 @@ import {
   JOURNAL_ASYNC_QUESTION_ROWS,
   JOURNAL_PERSON_PROMPT_ROWS
 } from './database/journal-async-question-index'
+import { hasJournalLookupIndex } from './journal-sql-index-presence'
+import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '../../../shared/agent-session/journal/agent-session-reply-boundary'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import {
   readJournalDomainStopStates,
@@ -28,6 +30,7 @@ export function* sqlJournalStatusItems(
   let single = false
   let unordered = false
   let limit = PAGE
+  let indexedBy = ''
   switch (selection.kind) {
     case 'clear':
       predicates.push('context_clear=1')
@@ -37,16 +40,37 @@ export function* sqlJournalStatusItems(
       predicates.push('turn_marker=1')
       single = true
       break
+    case 'next-execution-turn':
+      predicates.push(
+        'root=1 AND turn_id IS NOT NULL AND queue_command_turn=0',
+        '(sequence,sequence_index,ordinal)>(?,?,?)'
+      )
+      params.push(selection.after.sequence, selection.after.sequenceIndex, selection.after.ordinal)
+      indexedBy = 'INDEXED BY journal_items_teardown_turn'
+      ascending = single = true
+      break
     case 'turns':
       predicates.push('turn_id IS NOT NULL')
       if (selection.root) {
         predicates.push('root=1')
+        // Without stats SQLite ties on journal_items_status_turn and scans subagent turns.
+        indexedBy = hasJournalLookupIndex(scope.db, 'journal_items_root_turn_position')
+          ? 'INDEXED BY journal_items_root_turn_position'
+          : 'INDEXED BY journal_items_status_turn'
       }
       ascending = selection.direction === 'asc'
       single = selection.first === true
       if (selection.before !== undefined) {
         predicates.push('sequence<?')
         params.push(selection.before)
+      }
+      if (selection.beforePosition) {
+        predicates.push('(sequence,sequence_index,ordinal)<(?,?,?)')
+        params.push(
+          selection.beforePosition.sequence,
+          selection.beforePosition.sequenceIndex,
+          selection.beforePosition.ordinal
+        )
       }
       break
     case 'prompt':
@@ -84,6 +108,12 @@ export function* sqlJournalStatusItems(
       predicates.push(
         "root=1 AND message_role='assistant' AND command_entry=0 AND assistant_prose=1"
       )
+      if (selection.turnItemId !== undefined) {
+        predicates.push('turn_item_id=?')
+        params.push(selection.turnItemId)
+        // Without stats SQLite walks the prose index and filters every row by turn.
+        indexedBy = 'INDEXED BY journal_items_stop_turn'
+      }
       break
     case 'async-question-candidates':
       // Newest first from the partial index; the shared rule decides which ones are questions.
@@ -102,6 +132,43 @@ export function* sqlJournalStatusItems(
       params.push(selection.turnItemId)
       ascending = true
       break
+    case 'reply-boundaries': {
+      // Bound journal_items_kind strictly to this turn even when a newer command turn (e.g. /compact) followed.
+      const turnOrdinal =
+        selection.afterOrdinal ??
+        Number(
+          scope.db
+            .prepare(
+              'SELECT ordinal FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?'
+            )
+            .get(...scope.prefix, selection.turnItemId)?.ordinal
+        )
+      if (!Number.isFinite(turnOrdinal)) {
+        return
+      }
+      predicates.push(
+        "root=1 AND kind='status' AND turn_item_id=?",
+        `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.providerFrame.provider') END)=?`,
+        `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.providerFrame.kind') END)=?`,
+        'ordinal>=?',
+        'ordinal<=?',
+        '(sequence,sequence_index,ordinal)<(?,?,?)'
+      )
+      params.push(
+        selection.turnItemId,
+        AGENT_SESSION_REPLY_BOUNDARY_FRAME.provider,
+        AGENT_SESSION_REPLY_BOUNDARY_FRAME.kind,
+        turnOrdinal,
+        selection.before.ordinal,
+        selection.before.sequence,
+        selection.before.sequenceIndex,
+        selection.before.ordinal
+      )
+      indexedBy = 'INDEXED BY journal_items_kind'
+      // Most turns carry zero or one reply boundary; start with a 1-row page.
+      limit = 1
+      break
+    }
     case 'tools':
       predicates.push(
         selection.running
@@ -110,26 +177,69 @@ export function* sqlJournalStatusItems(
       )
       predicates.push('(sequence,sequence_index,ordinal)>(?,?,?)')
       params.push(selection.after.sequence, selection.after.sequenceIndex, selection.after.ordinal)
-      single = true
+      if (selection.turnItemId !== undefined) {
+        predicates.push('turn_item_id=?')
+        params.push(selection.turnItemId)
+        indexedBy = 'INDEXED BY journal_items_status_tool'
+        // Most calls end the walk immediately. Grow the page only for a teardown suffix.
+        limit = 1
+      }
+      if (selection.before) {
+        predicates.push('(sequence,sequence_index,ordinal)<(?,?,?)')
+        params.push(
+          selection.before.sequence,
+          selection.before.sequenceIndex,
+          selection.before.ordinal
+        )
+      }
+      if (selection.running) {
+        indexedBy = 'INDEXED BY journal_items_unsettled'
+      }
+      single = selection.turnItemId === undefined
       break
   }
   if ('floor' in selection && selection.floor) {
     predicates.push('sequence>?')
     params.push(selection.floor)
   }
-  const columns = raw ? ['sequence', 'ordinal'] : ['sequence', 'sequence_index', 'ordinal']
+  const maxRows =
+    (selection.kind === 'turns' || selection.kind === 'users') && selection.maxRows !== undefined
+      ? Math.max(0, Math.trunc(selection.maxRows))
+      : undefined
+  if (maxRows === 0) {
+    return
+  }
+  if (maxRows !== undefined) {
+    limit = Math.min(1, maxRows)
+  }
+  const columns =
+    selection.kind === 'reply-boundaries'
+      ? ['ordinal']
+      : raw
+        ? ['sequence', 'ordinal']
+        : ['sequence', 'sequence_index', 'ordinal']
   const order = columns.map((column) => `${column} ${ascending ? 'ASC' : 'DESC'}`).join(',')
   let after: number[] | undefined
+  let fetched = 0
   for (;;) {
+    const pageLimit = single
+      ? 1
+      : maxRows !== undefined
+        ? Math.min(limit, maxRows - fetched)
+        : limit
+    if (pageLimit <= 0) {
+      return
+    }
     const cursor = after
       ? ` AND (${columns.join(',')})${ascending ? '>' : '<'}(${columns.map(() => '?').join(',')})`
       : ''
     const rows = scope.db
       .prepare(`SELECT item_id,sequence,sequence_index,ordinal
-      FROM journal_items ${selection.kind === 'tools' && selection.running ? 'INDEXED BY journal_items_unsettled' : ''}
+      FROM journal_items ${indexedBy}
       WHERE ${predicates.join(' AND ')}${cursor}
       ${unordered ? '' : `ORDER BY ${order}`} LIMIT ?`)
-      .all(...params, ...(after ?? []), single ? 1 : limit)
+      .all(...params, ...(after ?? []), pageLimit)
+    fetched += rows.length
     for (const row of rows) {
       scope.examined(row)
     }
@@ -147,7 +257,12 @@ export function* sqlJournalStatusItems(
       }
     }
     const last = rows.at(-1)
-    if (single || rows.length < limit || !last) {
+    if (
+      single ||
+      rows.length < pageLimit ||
+      !last ||
+      (maxRows !== undefined && fetched >= maxRows)
+    ) {
       return
     }
     limit = Math.min(limit * 8, PAGE)

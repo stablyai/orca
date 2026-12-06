@@ -2,10 +2,12 @@ import type {
   ParsedAgentStatusPayload,
   TurnEndDisposition
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { ProgramStatusFacet } from '../../../../../shared/program-status/facet'
 import type { RecognizedAgentProcess } from '../../../../../shared/agent-status/process/agent-process-recognition'
 import type { TerminalProcessInspection as RuntimeTerminalProcessInspection } from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 export type AgentCompletionStatusSnapshot = ParsedAgentStatusPayload & {
+  programStatus?: ProgramStatusFacet | null
   stateStartedAt?: number
   /** The host's stamp for the turn end this `done` reports; restatements keep it. */
   turnEndedAt?: number
@@ -43,6 +45,8 @@ export type AgentCompletionCoordinatorOptions = {
   dispatchCompletion: (title: string, meta?: AgentCompletionDispatchMeta) => void
   dispatchAttention?: (title: string, meta: AgentAttentionDispatchMeta) => void
   dispatchHookLifecycle?: (payload: AgentCompletionStatusSnapshot) => void
+  readCurrentAgentStatus?: () => AgentCompletionStatusSnapshot | undefined
+  subscribeCurrentAgentStatus?: (onChange: () => void) => () => void
   shouldSuppressProcessReplacementCompletion?: (
     exited: RecognizedAgentProcess,
     replacement: RecognizedAgentProcess
@@ -65,6 +69,8 @@ export type AgentCompletionCoordinatorOptions = {
   shouldPollNoEvidenceProcessCadence?: () => boolean
   // Relax costly no-evidence scans (Windows or remote host reads); output/title/hooks re-arm hot cadence.
   isProcessInspectionCostly?: () => boolean
+  /** False when this pane does not consume host facts, so a host-watched exit could never reach it. */
+  receivesForegroundExitNotices?: () => boolean
 }
 
 export type AgentCompletionCoordinator = {
@@ -72,6 +78,12 @@ export type AgentCompletionCoordinator = {
   observeClassifiedTitleCompletion: (title: string) => void
   observeTitleWorking: () => void
   observeOutputActivity: () => void
+  /** Main dropped output for this hidden pane; it reports again at most once per notice window. */
+  observeHiddenOutputActivity: () => void
+  /** The host saw the foreground process exit or an agent appear; read the foreground as after output. */
+  observeForegroundChange: () => void
+  /** Accepted input can start a command that prints nothing (`read -s -n1; run-agent`); read as after output. */
+  observeInputActivity: () => void
   observeHookStatus: (payload: AgentCompletionStatusSnapshot) => void
   seedHookStatus: (payload: AgentCompletionStatusSnapshot) => void
   startProcessTracking: () => void

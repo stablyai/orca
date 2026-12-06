@@ -4,7 +4,10 @@ import { randomBytes } from 'node:crypto'
 import { serveLoopbackCallback } from '../orca-profiles/cloud-auth/loopback-callback'
 import { orcaCallbackSuccessPage } from '../orca-profiles/cloud-auth/profile-cloud-callback-page'
 import type { BotSlackResult } from '../../shared/connector-bot-slack-contract'
-import type { ConnectorConnectSource } from '../../shared/connectors/connector-cloud-contract'
+import {
+  CONNECT_ACCOUNT_CHANGED,
+  type ConnectorConnectSource
+} from '../../shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_CONNECT_CODE_PATTERN,
   CONNECTOR_CONNECT_LOOPBACK_PATH,
@@ -23,7 +26,11 @@ type ConnectClient = Pick<ReturnType<typeof botsCloudClient>, 'startConnect' | '
 // The life of the cloud's connect session and of its result code.
 const CONNECT_TIMEOUT_MS = 10 * 60_000
 
-const SOURCE_LABELS: Record<ConnectorConnectSource, string> = { linear: 'Linear', github: 'GitHub' }
+const SOURCE_LABELS: Record<ConnectorConnectSource, string> = {
+  linear: 'Linear',
+  github: 'GitHub',
+  slack: 'Slack'
+}
 
 const EXPIRED: ConnectorConnectError = 'expired'
 
@@ -35,16 +42,20 @@ const FLOW_ERRORS = {
 } as const
 
 type LoginKey = ReturnType<typeof createConnectLoginKey>
+/** GitHub: the trip adds access, for the org or user login named if any. */
+export type ConnectAddAccess = { workspace?: string }
+/** The asking device signs in in its own browser, whose "Open Orca" link it hands back to redeem. */
+export type ConnectReturnTo = 'client'
 // Saves the person's own login a trip handed this computer (Linear), with whom it linked.
-export type KeepConnectLogin = (login: ConnectLogin, linked: ConnectorConnectRedeem) => void
+export type KeepConnectLogin = (
+  login: ConnectLogin,
+  linked: ConnectorConnectRedeem
+) => void | Promise<void>
 
 const running = new Map<ConnectorConnectSource, AbortController>()
 // When a trip that ended at "Open Orca" stops accepting its deep link, and the key its login is
 // sealed to; only such a trip redeems one.
 const fallbacks = new Map<ConnectorConnectSource, { until: number; loginKey: LoginKey | null }>()
-
-/** A trip the host's Orca account changed under: its redeem would be refused, so it ends now. */
-export const CONNECT_ACCOUNT_CHANGED = 'account_changed'
 
 /** Stops a trip still waiting on the browser; its listener closes and its "Open Orca" link is refused. */
 export function cancelConnectorConnect(source: ConnectorConnectSource): void {
@@ -62,11 +73,11 @@ export function cancelConnectorConnectsForAccountChange(): void {
 
 // Opens and keeps the login the redeem carries, which only this computer's key opens; the
 // renderer gets the link without it.
-function keptLogin(
+async function keptLogin(
   redeemed: BotSlackResult<ConnectorConnectRedeem>,
   loginKey: LoginKey | null,
   keepLogin: KeepConnectLogin | undefined
-): BotSlackResult<ConnectorConnectRedeem> {
+): Promise<BotSlackResult<ConnectorConnectRedeem>> {
   if (!redeemed.ok) {
     return redeemed
   }
@@ -74,7 +85,8 @@ function keptLogin(
   const login = sealedLogin && loginKey ? openConnectLogin(loginKey, sealedLogin) : null
   if (login && keepLogin) {
     try {
-      keepLogin(login, linked)
+      // Saved before the redeem reports success: an immediate status read or a quit must find it.
+      await keepLogin(login, linked)
     } catch (error) {
       console.warn('[connector] could not save the Linear login', error)
     }
@@ -98,7 +110,7 @@ export async function redeemConnectorFallback(
   if (redeemed.ok) {
     fallbacks.delete(source)
   }
-  return keptLogin(redeemed, fallback.loginKey, keepLogin)
+  return await keptLogin(redeemed, fallback.loginKey, keepLogin)
 }
 
 function base64Url(buffer: Buffer): string {
@@ -123,6 +135,8 @@ export async function connectConnector(
     openExternal: (url: string) => Promise<void>
     // Also ask for the person's own login, sealed to a key this trip alone holds.
     keepLogin?: KeepConnectLogin
+    addAccess?: ConnectAddAccess
+    returnTo?: ConnectReturnTo
   }
 ): Promise<BotSlackResult<ConnectorConnectRedeem | null>> {
   running.get(source)?.abort()
@@ -132,12 +146,19 @@ export async function connectConnector(
   const nonce = base64Url(randomBytes(32))
   const loginKey = options.keepLogin ? createConnectLoginKey() : null
   let listening = false
+  let fallback: { until: number; loginKey: LoginKey | null } | null = null
+  const clearFallback = (): void => {
+    if (fallback && fallbacks.get(source) === fallback) {
+      fallbacks.delete(source)
+    }
+  }
 
   const start = async (loopback: { port: number; nonce: string } | null): Promise<void> => {
     const started = await client.startConnect(source, {
       loopback,
       switchAccount: options.switchAccount,
-      ...(loginKey ? { loginKey: loginKey.publicKey } : {})
+      ...(loginKey ? { loginKey: loginKey.publicKey } : {}),
+      ...(options.addAccess ? { addAccess: options.addAccess } : {})
     })
     if (!started.ok) {
       throw new Error(started.error)
@@ -147,11 +168,26 @@ export async function connectConnector(
       throw new Error(FLOW_ERRORS.cancelled)
     }
     if (loopback === null) {
-      fallbacks.set(source, { until: Date.now() + CONNECT_TIMEOUT_MS, loginKey })
+      fallback = { until: Date.now() + CONNECT_TIMEOUT_MS, loginKey }
+      fallbacks.set(source, fallback)
     }
     await options.openExternal(started.value.authorizeUrl)
   }
 
+  if (options.returnTo === 'client') {
+    // This computer's port is out of the device's reach: the trip ends at "Open Orca" there.
+    try {
+      await start(null)
+      return { ok: true, value: null }
+    } catch (error) {
+      clearFallback()
+      return { ok: false, error: errorCode(error) }
+    } finally {
+      if (running.get(source) === controller) {
+        running.delete(source)
+      }
+    }
+  }
   try {
     const result = await serveLoopbackCallback<string>({
       path: CONNECTOR_CONNECT_LOOPBACK_PATH,
@@ -176,7 +212,7 @@ export async function connectConnector(
         return start({ port, nonce })
       }
     })
-    return keptLogin(await client.redeemConnect(source, result), loginKey, options.keepLogin)
+    return await keptLogin(await client.redeemConnect(source, result), loginKey, options.keepLogin)
   } catch (error) {
     if (controller.signal.reason === CONNECT_ACCOUNT_CHANGED) {
       return { ok: false, error: CONNECT_ACCOUNT_CHANGED }
@@ -187,7 +223,7 @@ export async function connectConnector(
         await start(null)
         return { ok: true, value: null }
       } catch (fallbackError) {
-        fallbacks.delete(source)
+        clearFallback()
         return { ok: false, error: errorCode(fallbackError) }
       }
     }

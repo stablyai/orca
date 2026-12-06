@@ -17,6 +17,12 @@ import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usa
 import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLatestStop } from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
+import {
+  withHostTurnEnd,
+  type StructuredAgentSessionTurnEndPolicy
+} from './structured-agent-session-turn-end-policy'
+
+export { withHostTurnEnd, type StructuredAgentSessionTurnEndPolicy }
 export type StructuredAgentSessionStatusState = JournalObserverResult['state']
 
 export type StructuredAgentSessionJournalProjection = {
@@ -130,8 +136,13 @@ export class StructuredAgentSessionJournalProjections {
   }
 
   /** Narrow work and full status occupy the same validated per-journal entry. */
-  async readWorkSql(journal: SqlAgentSessionJournal, capture: () => CapturedWork | null) {
+  async readWorkSql(
+    journal: SqlAgentSessionJournal,
+    capture: () => CapturedWork | null,
+    signal?: AbortSignal
+  ) {
     for (;;) {
+      signal?.throwIfAborted()
       const captured = capture()
       if (!captured) {
         this.byJournal.delete(journal)
@@ -142,7 +153,11 @@ export class StructuredAgentSessionJournalProjections {
         return answer
       }
       const authority = copyJournalCurrentWorkAuthority(captured.authority)
-      const result = await journal.reads.work({ authority, operation: { kind: 'state' } })
+      const result = await journal.reads.work(
+        { authority, operation: { kind: 'state' } },
+        signal ? { signal } : undefined
+      )
+      signal?.throwIfAborted()
       const recaptured = capture()
       if (!recaptured) {
         this.byJournal.delete(journal)
@@ -281,7 +296,7 @@ export class StructuredAgentSessionJournalProjections {
       workRevision: authority.operationalRevision,
       stopRevision: authority.stopRevision,
       usageLimitCut: result.usageLimitCut,
-      state: withHostTurnEnd(result.state, turnEnd?.quietEnd),
+      state: withHostTurnEnd(result.state, turnEnd?.quietEnd, result.usageLimitCut !== null),
       ...result.indicators,
       authority,
       work: result.work
@@ -297,28 +312,4 @@ export class StructuredAgentSessionJournalProjections {
     observed?.(projection)
     return projection
   }
-}
-
-/** A bot host's rules for a chat's settled turns: its preview skips quiet markers, and some endings
- *  are no news. */
-export type StructuredAgentSessionTurnEndPolicy = {
-  botSession: boolean
-  quietEnd: (outcome: 'success' | 'failure') => boolean
-}
-
-/** Whether its alert stays quiet: a turn that succeeded on a bot's quiet marker, or one that ended
- *  in a way its host keeps quiet (a look-around that already failed last time). */
-export function withHostTurnEnd(
-  state: StructuredAgentSessionStatusState,
-  quietEnd?: (outcome: 'success' | 'failure') => boolean
-): StructuredAgentSessionStatusState {
-  const outcome = state.summary.turnOutcome
-  const request = state.latestRequest
-  const quiet =
-    outcome === 'failure'
-      ? quietEnd?.('failure') === true
-      : request?.kind === 'turn' &&
-        request.outcome === 'success' &&
-        (state.quietAnswer === true || quietEnd?.('success') === true)
-  return quiet ? { ...state, quiet: true } : state
 }

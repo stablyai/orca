@@ -14,7 +14,11 @@ import {
   buildPersistedBrowserTabsByWorktree
 } from './workspace-session-browser-tabs'
 import { withoutStagedBrowserTabs } from './workspace-session-staged-browser-tabs'
-import { buildPersistedUnifiedTabSessionData } from './workspace-session-unified-tabs'
+import { savedWorkspaceKey } from './workspace-session-view-routing'
+import {
+  buildPersistedUnifiedTabSessionData,
+  type UnifiedTabSessionCache
+} from './workspace-session-unified-tabs'
 import { buildLastVisitedAtByWorktreeId } from './workspace-session-focus-recency'
 import { buildSleepingAgentSessionData } from './workspace-session-sleeping-agents'
 
@@ -50,7 +54,8 @@ function buildPrunedTerminalScrollback(
 
 export function buildWorkspaceSessionPatch(
   fullSnapshot: WorkspaceSessionSnapshot,
-  changedFields: Iterable<SessionRelevantField>
+  changedFields: Iterable<SessionRelevantField>,
+  unifiedTabSessionCache?: UnifiedTabSessionCache
 ): WorkspaceSessionPatch {
   const snapshot = withoutStagedBrowserTabs(fullSnapshot)
   const changed = new Set(changedFields)
@@ -64,7 +69,7 @@ export function buildWorkspaceSessionPatch(
   }
   // Why: without these the debounced writer kept the first focus's key and host forever.
   if (changed.has('activeWorkspaceKey')) {
-    patch.activeWorkspaceKey = snapshot.activeWorkspaceKey
+    patch.activeWorkspaceKey = savedWorkspaceKey(snapshot.activeWorkspaceKey)
   }
   if (changed.has('activeWorkspaceExecutionHostId')) {
     patch.activeWorkspaceExecutionHostId = snapshot.activeWorkspaceExecutionHostId ?? null
@@ -191,7 +196,11 @@ export function buildWorkspaceSessionPatch(
       'unifiedTabsByWorktree'
     ] as const)
   ) {
-    Object.assign(patch, buildPersistedUnifiedTabSessionData(snapshot))
+    Object.assign(patch, buildPersistedUnifiedTabSessionData(snapshot, unifiedTabSessionCache))
+    if (unifiedTabSessionCache) {
+      unifiedTabSessionCache.browserPages = fullSnapshot.browserPagesByWorkspace
+      unifiedTabSessionCache.browserHandles = fullSnapshot.remoteBrowserPageHandlesByPageId
+    }
   }
   if (changed.has('lastVisitedAtByWorktreeId')) {
     patch.lastVisitedAtByWorktreeId = buildLastVisitedAtByWorktreeId(snapshot)

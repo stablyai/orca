@@ -21,6 +21,18 @@ import { createSidebarSmoothReveal } from './sidebar-smooth-reveal'
 
 export type WorktreeListVirtualizer = ReturnType<typeof useWorktreeListVirtualizer>
 
+// Read the render window inside the TanStack adapter. The instance itself mutates in place.
+export function useSidebarRowsVirtualizer<TItemElement extends Element>(
+  options: Parameters<typeof useVirtualizer<HTMLDivElement, TItemElement>>[0]
+) {
+  const virtualizer = useVirtualizer(options)
+  return {
+    virtualizer,
+    totalSize: virtualizer.getTotalSize(),
+    virtualRows: virtualizer.getVirtualItems()
+  }
+}
+
 // Guard virtual row identity so recycled DOM nodes cannot overwrite another slot’s measured height.
 export function useWorktreeListVirtualizer(args: {
   projection: LineageRowProjection
@@ -102,6 +114,11 @@ export function useWorktreeListVirtualizer(args: {
       }
       const row = index === null ? undefined : renderRows[index]
       if (row?.type === 'item' || row?.type === 'folder-workspace') {
+        const box = entry?.borderBoxSize?.[0]
+        // Why: Math.round in TanStack's default measureElement rounds fractional card heights down, overlapping rows.
+        if (box) {
+          return Math.ceil(box.blockSize)
+        }
         return measureVirtualElementSize(element, entry, instance)
       }
       // Why: TanStack returns the cached slot size for entry-less measures, so the gap must be added to the DOM box or it compounds on every remeasure.
@@ -116,7 +133,7 @@ export function useWorktreeListVirtualizer(args: {
     () => createSidebarSmoothReveal({ marks: args.programmaticScrollMarks, onRetired }),
     [args.programmaticScrollMarks, onRetired]
   )
-  const virtualizer = useVirtualizer({
+  const { virtualizer } = useSidebarRowsVirtualizer<HTMLDivElement>({
     count: renderRows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: (index) => {

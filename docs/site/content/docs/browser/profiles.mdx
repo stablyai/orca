@@ -1,5 +1,6 @@
 ---
 title: Browser-use profiles
+description: Run Orca's embedded browser with isolated profiles, cookies imported from Chrome, Edge, or Vivaldi, browser identity controls, and USB passkeys.
 ---
 
 Browser-use profiles let you run the Orca browser with a specific identity — a logged-in user or a particular cookie jar. Useful when an agent needs to log in, reproduce a session-specific bug, or emulate multiple users.
@@ -14,21 +15,25 @@ Browser-use profiles let you run the Orca browser with a specific identity — a
 
 The browser user agent is an app-wide choice because documents and web workers must present one coherent identity. Open **Settings → Browser → Browser identity** to choose between the cleaned identity and Electron's native identity. The change takes effect after you restart Orca.
 
-**Native** is the default. It keeps Electron's own identity, which Cloudflare's security checks and Google sign-in accept. A few sites turn Electron away, so Orca makes two exceptions: Microsoft Teams receives the user agent without the Electron token, and Chase receives the cleaned identity.
+**Native** is the default. It keeps Electron's identity without the Orca token, which Cloudflare's security checks, Google sign-in and WhatsApp Web accept. A few sites turn Electron away, so Orca makes exceptions: Microsoft Teams receives the user agent without the Electron token, and tabs on Chase, Coupang, Danawa and SSG receive the cleaned identity unless the tab uses a mobile device preset.
 
 **Cleaned** removes the Orca and Electron tokens from the user agent, leaving a Chrome-shaped identity. It doesn't make the embedded browser identical to Chrome, and Cloudflare's full-page security check can loop in this mode. Google sign-in hosts still see Electron's own identity, because Google rejects sign-in from a browser claiming to be Chrome or another browser. If you chose a mode before, Orca keeps your choice.
 
 ## Cookie import and Google sign-in
 
-Import cookies from Chrome or Edge (or from a cookie file) into a profile from Settings or the browser toolbar. Orca replaces existing cookies only for domains included in the import, so sign-ins for unrelated sites in the same profile stay intact. Google cookies are excluded — import menus show **Google logins aren't imported** and tell you to **Sign in to Google directly in Orca.** After an import that skipped Google cookies, a separate warning names the host that ran the import: open a browser in Orca on that host with the same profile, then sign in.
+Import cookies from Chrome, Edge, or Vivaldi (or from a cookie file) into a profile from Settings or the browser toolbar. Orca replaces existing cookies only for domains included in the import, so sign-ins for unrelated sites in the same profile stay intact. Google cookies are excluded — import menus show **Google logins aren't imported** and tell you to **Sign in to Google directly in Orca.** After an import that skipped Google cookies, a separate warning names the host that ran the import: open a browser in Orca on that host with the same profile, then sign in.
 
-**Clear default cookies** on the Default profile removes every cookie in it after you confirm, signing you out of sites in that profile.
+If Google sign-in is stuck on an old account, open **Settings → Browser → Session & Cookies**, select the host and active profile, and choose **Clear Google cookies…**. Confirm to sign out of Google in that profile; cookies for other sites remain. Older remote hosts may not support this action.
 
-When a site requests a discoverable passkey from a USB security key and the key offers multiple accounts, Orca opens an account picker instead of silently canceling the sign-in. Choose the account you want or cancel the request. Platform passkeys stored by the operating system are not available in Orca yet; this flow is for external FIDO security keys.
+**Clear cookies…** in Settings › Browser removes every cookie in the active profile of the selected host after you confirm, signing you out of every site in that profile. For a paired Orca server it clears both of that profile's stores: the one this computer uses for its pages and the server's own, which streamed pages use. For an SSH host it clears the store this computer keeps for that host's pages. Other profiles and hosts keep their cookies.
+
+On Windows, Orca uses Windows Hello for platform passkeys, security keys, and phone QR passkeys. On macOS and Linux, operating-system passkeys (Touch ID and iCloud Keychain) are not available directly in Orca's browser. When a page waits on one, Orca shows a banner so you can cancel back to another sign-in method or open the page in your default browser. External USB FIDO security keys work directly, and when a key offers multiple discoverable accounts, Orca opens an account picker instead of silently canceling sign-in. You can also use passkeys from a password manager extension (such as 1Password or Bitwarden) once extensions are enabled in Settings.
 
 ## Use a profile
 
 Pick the profile from the browser toolbar. All tabs in that pane use it until you switch. Agent-driven browser commands inherit the active profile.
+
+In project settings, choose **Browser profile** to use a profile for that project's new tabs. The project choice overrides the app-wide profile scope; an explicit `orca tab create --profile` overrides both. Choose **Browser setting** to inherit the app-wide scope again. Phone-created and headless `orca serve` tabs do not apply this project choice.
 
 ## Isolation
 

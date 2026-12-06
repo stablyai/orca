@@ -1,15 +1,20 @@
 import type {
   ClaudeAccountSelectionChange,
+  ClaudeHostRunningSessionsMove,
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeHostSelectionChange } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import type { AntigravityAccountSelectionChange } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { CodexConfigSyncStatus } from '../../../shared/agent-accounts/codex/codex-config-sync-types'
 import type {
+  CopilotAccountStatus,
   CursorAccountStatus,
   GrokAccountStatus
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ZcodePlanCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { MiniMaxCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
+import type { DeepSeekCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
 
 export type CodexAccountsApi = {
   list: () => Promise<CodexRateLimitAccountsState>
@@ -74,7 +79,17 @@ export type ClaudeAccountsApi = {
     runtime?: 'host' | 'wsl'
     wslDistro?: string | null
   }) => Promise<ClaudeRateLimitAccountsState>
+  /** This desktop's host moves the running Claude terminals its window doesn't hold. */
+  moveUnheldRunningSessions?: (args: {
+    change: ClaudeHostSelectionChange
+    heldPtyIds: string[]
+  }) => Promise<ClaudeHostRunningSessionsMove | undefined>
   onSelectedElsewhere?: (callback: (change: ClaudeAccountSelectionChange) => void) => () => void
+}
+
+export type AntigravityAccountsApi = {
+  /** A CLI or another client switched agy's login on this desktop's host. */
+  onSelectedElsewhere: (callback: (change: AntigravityAccountSelectionChange) => void) => () => void
 }
 
 export type GrokAccountsApi = {
@@ -83,6 +98,10 @@ export type GrokAccountsApi = {
 
 export type CursorAccountsApi = {
   getStatus: () => Promise<CursorAccountStatus>
+}
+
+export type CopilotAccountsApi = {
+  getStatus: () => Promise<CopilotAccountStatus>
 }
 
 export type MinimaxCredentialsApi = {
@@ -99,6 +118,13 @@ export type ZcodePlanCredentialsApi = {
   getStatus: () => Promise<ZcodePlanCredentialsStatus>
   saveApiKey: (key: string) => Promise<ZcodePlanCredentialsStatus>
   clearApiKey: () => Promise<ZcodePlanCredentialsStatus>
+}
+
+export type DeepSeekCredentialsApi = {
+  // Report presence of the saved key and DEEPSEEK_API_KEY env fallback without exposing either value.
+  getStatus: () => Promise<DeepSeekCredentialsStatus>
+  saveApiKey: (key: string) => Promise<DeepSeekCredentialsStatus>
+  clearApiKey: () => Promise<DeepSeekCredentialsStatus>
 }
 
 export type CodexConfigSyncApi = {

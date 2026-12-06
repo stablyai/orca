@@ -2,13 +2,28 @@ import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './
 
 export type BotSidebarChatGroup<T> = { chat: BotChatTreeChat; workspaces: T[] }
 
-/** The chats the sidebar lists: only those with an open tab; an older host doesn't say, so its open chats all list. */
-export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
-  return chats.filter((chat) => !chat.closed && chat.tab !== false)
+/** A shared agent's chats with `tab` as this computer has them: the host's tabs are its owner's, so
+ *  a chat has one here when a tab of it (or of its /clear successor) is open here. */
+export function withViewerChatTabs(
+  chats: readonly BotChatTreeChat[],
+  openSessionIds: ReadonlySet<string>
+): BotChatTreeChat[] {
+  return chats.map((chat) => ({
+    ...chat,
+    tab:
+      openSessionIds.has(chat.chatId) ||
+      (chat.liveSessionId !== undefined && openSessionIds.has(chat.liveSessionId))
+  }))
 }
 
-/** The sidebar's chats (those with an open tab) in the panel's order, each with the bot workspaces its
- *  workers have, live ones first. One no chat has goes under Home Chat; one whose chat has no tab is left out. */
+/** The chats the sidebar lists: Home always, on any agent, owned or shared, made yet or not; the rest
+ *  only with an open tab (an older host doesn't say, so its open chats all list). */
+export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
+  return chats.filter((chat) => !chat.closed && (chat.origin === 'home' || chat.tab !== false))
+}
+
+/** The sidebar's chats (`botSidebarListedChats`) in the panel's order, each with the bot workspaces its
+ *  workers have, live ones first. One no chat has goes under Home Chat; one whose chat is not listed is left out. */
 export function groupBotWorkspacesByChat<T extends { id: string }>(
   chats: readonly BotChatTreeChat[],
   workspaces: readonly T[],
@@ -61,13 +76,13 @@ export function botLiveWorkspaceIds(chats: readonly BotChatTreeChat[]): Readonly
 
 /** A chat's lines on the left: every live one, then the last finished few, then steps of 8. Lines come
  *  live first, as `groupBotWorkspacesByChat` orders them. */
-export function pageChatLines(
+export function chatLinesLimit(
   lines: readonly { id: string }[],
   liveIds: ReadonlySet<string>,
   steps: number
-): { shown: number; remaining: number } {
+): number {
   const live = lines.filter((line) => liveIds.has(line.id)).length
-  return pageSidebarList(lines.length, live + CHAT_TREE_CAPS.finishedShown, steps)
+  return live + CHAT_TREE_CAPS.finishedShown + steps * CHAT_TREE_CAPS.step
 }
 
 export type BotSidebarLineNote = 'handed-over' | 'from-closed-chat'
@@ -92,14 +107,4 @@ export function botSidebarLineNotes(
     }
   }
   return notes
-}
-
-/** How many of a capped list show after `steps` reveals of 8, and how many stay hidden. */
-export function pageSidebarList(
-  total: number,
-  first: number,
-  steps: number
-): { shown: number; remaining: number } {
-  const shown = Math.min(total, first + steps * CHAT_TREE_CAPS.step)
-  return { shown, remaining: total - shown }
 }

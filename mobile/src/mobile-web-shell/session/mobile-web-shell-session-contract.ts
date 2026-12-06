@@ -45,12 +45,18 @@ export type MobileWebShellBlockedVerdict =
   | Extract<MobileWebBundleCompatVerdict, { kind: 'blocked' }>
   | PageRouteRefusalVerdict
 
-export type MobileWebShellReportedFailure = MobileWebShellFailureReason | 'host-profile-unreadable'
+// page-fault fails as itself only after paint, once per build: those bytes rendered, so Try again keeps the cache.
+export type MobileWebShellReportedFailure =
+  | MobileWebShellFailureReason
+  | 'host-profile-unreadable'
+  | 'page-fault'
 
 export type MobileWebShellFailureCause =
   | MobileWebShellReportedFailure
   | 'download-failed'
   | 'status-unreadable'
+
+export type MobileWebShellOpenFailureDetailKind = 'document-load-deadline' | 'page-ready-deadline'
 
 // Show a transient notice beside a running fallback after manifest/asset refusal; neither failure proves newer bytes exist. Reentering the flow asks again.
 export type MobileWebShellUpdateNotice = 'update-failed'
@@ -76,13 +82,20 @@ export type MobileWebShellSessionState =
       // The document's own window, judged against every new connection's status.
       readonly compat: MobileWebBundleCompatManifest
     }
-  // Neither app can be blamed when the path is unknown locally or its manifest pattern is unreadable.
+  // Neither app alone can be blamed when the path is unknown locally or its manifest pattern is unreadable.
   | { readonly kind: 'route-unavailable' }
   | { readonly kind: 'wall'; readonly verdict: MobileWebShellBlockedVerdict }
   | {
       readonly kind: 'failed'
       readonly reason: MobileWebShellFailureCause
       readonly retriedOnce: boolean
+      readonly buildId?: string
+      readonly detailKind?: MobileWebShellOpenFailureDetailKind
+      readonly detail?: string
+      // True when Retry confirmed the host still serves the exact same failed build and reopening it failed again.
+      readonly sameBuildFailed?: boolean
+      // First post-paint page fault keeps cached bytes on Retry (checking manifest only) before allowing a redownload.
+      readonly preserveCacheOnRetry?: boolean
     }
   | { readonly kind: 'offline' }
 
@@ -119,6 +132,7 @@ export type MobileWebShellSessionEvent =
       readonly type: 'cache-read'
       readonly flow: number
       readonly generation: CachedGeneration | null
+      readonly manifestFirst?: boolean
     }
   | {
       readonly type: 'manifest-read'
@@ -154,6 +168,8 @@ export type MobileWebShellSessionEvent =
       readonly reason: MobileWebShellReportedFailure
       // The OS took the renderer while Orca was off screen or for memory; the page is not at fault.
       readonly reclaimed?: boolean
+      // Short, path-masked diagnostic detail (for example a page fault error summary).
+      readonly detail?: string
     }
   | { readonly type: 'retry-pressed' }
   | { readonly type: 'document-started' }
@@ -166,11 +182,15 @@ export type MobileWebShellSessionEvent =
   | { readonly type: 'page-ready-deadline'; readonly flow: number }
   | { readonly type: 'document-load-deadline'; readonly flow: number }
   | { readonly type: 'layout-changed'; readonly wide: boolean }
+  // The app came back from the background: ask the host for a newer build once it answers.
+  | { readonly type: 'app-resumed' }
+  // Every page reading this host's build agreed to reload, and a newer build waits to commit.
+  | { readonly type: 'update-swap' }
 
 // Keep retry/remount latches outside state because they must survive checking/ready replacements.
 export type MobileWebShellSession = {
   readonly routePathname: string
-  // Unknown catch-all routes cannot prove the desktop is outdated.
+  // Unknown catch-all routes cannot prove the desktop is outdated; a listed route this shell cannot grant still proves the app is.
   readonly appNamesRoute: boolean
   // Wide serving requires canOwnHostArea; the owning host route combines served routes’ grants.
   readonly wide: boolean
@@ -203,6 +223,20 @@ export type MobileWebShellSession = {
   readonly requestedCompat: MobileWebBundleCompatManifest | null
   // An open verdict reached this flow's document: from then on it may have talked, so a blocked verdict walls rather than reloads.
   readonly verdicted: boolean
+  // A resume asked for a newer build while the host was not answering; the next open verdict asks.
+  readonly resumeCheckDue?: boolean
+  // Try again after an open failure asks the host before reopening cache, so a fixed build replaces the failing one.
+  readonly manifestFirst: boolean
+  // The build whose painted page already faulted; a repeat may be a damaged lazy chunk, allowing one fresh redownload if unverified.
+  readonly pageFaultBuildId: string | null
+  // Build freshly downloaded and SHA-256 verified in this session; Retry must never wipe and redownload the same bytes.
+  readonly verifiedDownloadBuildId: string | null
+  // Retry allowed one fresh redownload of this previously-cached build only if the host manifest still serves it.
+  readonly redownloadBuildId: string | null
+  // Failed build currently being retried without redownload; if the host still serves it and it fails again, surface sameBuildFailed.
+  readonly retryingSameBuildId: string | null
+  // Manifest check confirmed the host still serves the same failed build and we reopened its verified local copy.
+  readonly sameBuildReopened: boolean
   // Stamp effects/results with the incremented flow to reject superseded work.
   readonly flow: number
 }

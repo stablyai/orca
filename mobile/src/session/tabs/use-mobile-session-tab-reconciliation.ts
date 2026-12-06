@@ -1,9 +1,9 @@
 import { useEffect, useRef, useCallback, useMemo, useState } from 'react'
 import { startRuntimeCapabilityProbe } from '../../transport/connection/runtime-capability-probe'
+import { readRuntimeStatusProbe } from '../../transport/connection/runtime-status-probe'
 import { supportsMobileQuickCommands } from '../../terminal/quick-commands/quick-commands'
 import { terminalQuickCommandAgentPromptMaxLength } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import { MOBILE_AI_VAULT_CAPABILITY } from '../../agent-history/agent-history-capability'
-import '../../../../src/shared/remote-runtime/protocol/protocol-version'
 import { TERMINAL_QUERY_REPLY_INPUT_RUNTIME_CAPABILITY } from '../../../../src/shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { PROGRAM_STATUS_RUNTIME_CAPABILITY } from '../../../../src/shared/program-status/protocol'
 import { structuredAgentSessionHostSupport } from '../native-chat/agent-session/mobile-structured-agent-session-host-support'
@@ -17,6 +17,10 @@ import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 import type { MobileSessionMarkdownActionsModel } from '../../files/session-documents/use-mobile-session-markdown-actions'
 import { withoutSessionTabHostOwnership } from './mobile-session-tab-status-clock'
 import { useMobileSessionLastTabs } from './mobile-session-last-tabs'
+import {
+  mobileBrowserHostSupport,
+  NO_MOBILE_BROWSER_HOST_SUPPORT
+} from '../../browser/mobile-browser-host-support'
 
 export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownActionsModel) {
   const {
@@ -38,6 +42,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     pendingBrowserFocusPageIdRef,
     switchSessionTabRef,
     setBrowserScreencastSupported,
+    setBrowserHostSupport,
     setAgentSessionHistorySupported,
     setAgentSessionHostSupport,
     setQuickCommandsSupported,
@@ -45,6 +50,10 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     nativeChatStream,
     fetchTerminals,
     applySessionTabs,
+    hasSenderSyncNeed,
+    observeListSenderResult,
+    captureListSenderFence,
+    noteSenderSyncFailure,
     terminalInventoryRecoveryScope,
     registerTerminalInventoryRecoveryAction
   } = scope
@@ -93,9 +102,10 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
       closedTabTombstonesRef.current.size > 0 ||
       pendingBrowserFocusPageIdRef.current !== null ||
       hasConnectedTerminalAbsentFromSessionTabs(terminalsRef.current, sessionTabsRef.current) ||
+      hasSenderSyncNeed() ||
       // Exhausted/absent chat handles need a fresh tab snapshot to discover the graph reload’s replacement.
       nativeChatStream.hasTabsRecoveryNeed(),
-    [nativeChatStream]
+    [hasSenderSyncNeed, nativeChatStream]
   )
   const getSessionTabsApplicationRevision = useCallback(
     () => appliedSessionTabsRevisionRef.current,
@@ -118,6 +128,20 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     worktreeId,
     diagnosticsRef: terminalDiagnosticsRef
   })
+  const handleFetchFailed = useCallback(
+    (code: string): void => {
+      noteSenderSyncFailure()
+      sessionTabsFetchReporting.onFetchFailed(code)
+    },
+    [noteSenderSyncFailure, sessionTabsFetchReporting]
+  )
+  const handleFetchErrored = useCallback(
+    (error: unknown): void => {
+      noteSenderSyncFailure()
+      sessionTabsFetchReporting.onFetchErrored(error)
+    },
+    [noteSenderSyncFailure, sessionTabsFetchReporting]
+  )
   const {
     fetchSessionTabs,
     ensureSessionTabs,
@@ -130,6 +154,8 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     worktreeId,
     applySessionTabs,
     consumeAcceptedSessionTabs,
+    observeListResult: observeListSenderResult,
+    captureListFence: captureListSenderFence,
     fetchTerminals,
     terminalInventoryRecoveryScopeKey: terminalInventoryRecoveryScope,
     hasRecoveryNeed: hasSessionTabsRecoveryNeed,
@@ -137,7 +163,9 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     getPendingTerminalRecoveryContextKey,
     onPendingTerminalRecoveryParked: setParkedPendingTerminalContext,
     getApplicationRevision: getSessionTabsApplicationRevision,
-    ...sessionTabsFetchReporting
+    ...sessionTabsFetchReporting,
+    onFetchFailed: handleFetchFailed,
+    onFetchErrored: handleFetchErrored
   })
 
   useEffect(
@@ -175,6 +203,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
   useEffect(() => {
     if (!client || connState !== 'connected') {
       setBrowserScreencastSupported(null)
+      setBrowserHostSupport(NO_MOBILE_BROWSER_HOST_SUPPORT)
       setAgentSessionHistorySupported(null)
       setAgentSessionHostSupport(null)
       setQuickCommandsSupported(null)
@@ -184,18 +213,9 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
       hostProgramStatusSupportedRef.current = false
       return
     }
-    // A client swap may reach an older host without disconnecting the route; clear capabilities before showing host-specific actions.
-    setBrowserScreencastSupported(null)
-    setAgentSessionHistorySupported(null)
-    setAgentSessionHostSupport(null)
-    setQuickCommandsSupported(null)
-    setQuickCommandAgentPromptMaxLength(null)
-    setShowQuickCommands(false)
-    hostQueryReplyInputSupportedRef.current = false
-    hostProgramStatusSupportedRef.current = false
-    // Retry status after cutover/timeouts even when connection state never changes or features can remain hidden forever.
-    return startRuntimeCapabilityProbe(client, (capabilities) => {
+    const applyCapabilities = (capabilities: readonly string[]) => {
       setBrowserScreencastSupported(capabilities.includes('browser.screencast.v1'))
+      setBrowserHostSupport(mobileBrowserHostSupport(capabilities))
       setAgentSessionHistorySupported(capabilities.includes(MOBILE_AI_VAULT_CAPABILITY))
       setAgentSessionHostSupport(structuredAgentSessionHostSupport(capabilities))
       setQuickCommandsSupported(supportsMobileQuickCommands(capabilities))
@@ -207,7 +227,25 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
       hostProgramStatusSupportedRef.current = capabilities.includes(
         PROGRAM_STATUS_RUNTIME_CAPABILITY
       )
-    })
+    }
+    // Seed synchronously from the connection's cached status probe when present to avoid a null-capability flash on route open.
+    const cachedCapabilities = readRuntimeStatusProbe(client)?.capabilities
+    if (cachedCapabilities) {
+      applyCapabilities(cachedCapabilities)
+    } else {
+      // A client swap may reach an older host without disconnecting the route; clear capabilities before showing host-specific actions.
+      setBrowserScreencastSupported(null)
+      setBrowserHostSupport(NO_MOBILE_BROWSER_HOST_SUPPORT)
+      setAgentSessionHistorySupported(null)
+      setAgentSessionHostSupport(null)
+      setQuickCommandsSupported(null)
+      setQuickCommandAgentPromptMaxLength(null)
+      setShowQuickCommands(false)
+      hostQueryReplyInputSupportedRef.current = false
+      hostProgramStatusSupportedRef.current = false
+    }
+    // Retry status after cutover/timeouts even when connection state never changes or features can remain hidden forever.
+    return startRuntimeCapabilityProbe(client, applyCapabilities)
   }, [client, connState])
   return {
     readLastSessionTabs,

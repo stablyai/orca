@@ -56,3 +56,12 @@
 :where([data-orca-scrollbars='sleek'] *:hover) {
   scrollbar-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent) transparent;
 }
+
+/* Opt-in: thumb drawn at rest. Chromium draws ::-webkit-scrollbar only while the standard
+   properties are auto; set, macOS draws overlay bars that fade out and hide the overflow. */
+.scrollbar-sleek.scrollbar-sleek-persistent,
+.scrollbar-sleek.scrollbar-sleek-persistent:hover,
+.scrollbar-sleek-parent:hover .scrollbar-sleek.scrollbar-sleek-persistent {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}

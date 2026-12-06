@@ -2,42 +2,100 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { renderResourceUsageSummary } from './resource-usage-popover-summary'
 import { ResourceUsageStatusSegment } from '../ResourceUsageStatusSegment'
 import type { MemorySnapshot } from '../../../../../../shared/diagnostics/process-stats-types'
-import {
-  getResourceMemoryMetricCopy,
-  getResourceCommitMetricCopy
-} from './resource-memory-metric-copy'
+import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 
-export const metricDetails = defineFixture({
-  width: 420,
+const GiB = 1024 * 1024 * 1024
+const MiB = 1024 * 1024
+const HOST_36_GB = 36 * GiB
+
+const typicalOwnerSplit = {
+  orca: { memory: Math.round(1.92 * GiB) },
+  browsers: { memory: Math.round(4 * GiB) },
+  agents: { memory: Math.round(13.54 * GiB) },
+  yourProcesses: { memory: Math.round(30.1 * MiB) }
+}
+
+const lightOwnerSplit = {
+  orca: { memory: Math.round(1.1 * GiB) },
+  agents: { memory: Math.round(420 * MiB) },
+  yourProcesses: { memory: 0 }
+}
+
+const overRamOwnerSplit = {
+  orca: { memory: 8 * GiB },
+  agents: { memory: 29 * GiB },
+  yourProcesses: { memory: 3 * GiB }
+}
+
+const longLabelOverrides: Record<string, string> = {
+  'resourceManager.memory': 'Speicherauslastung',
+  'resourceManager.owner.orca': 'Orca-App',
+  'resourceManager.owner.browser': 'Browser-Tabs',
+  'resourceManager.owner.agents': 'KI-Agenten',
+  'resourceManager.owner.otherTerminals': 'Weitere Terminalprozesse'
+}
+
+const longLabelTranslate: Translate = (key, fallback, options) =>
+  longLabelOverrides[key] ?? translate(key, fallback, options)
+
+export const ownerBreakdown = defineFixture({
+  // Popover is 26rem (416px) wide; the frame adds 16px padding on each side.
+  width: 448,
   render: () =>
     renderResourceUsageSummary({
-      totalCpu: 138,
-      totalMemory: 2147483648,
-      memoryMetricCopy: getResourceMemoryMetricCopy('working-set'),
-      commitBadgeLabel: '3 GB',
-      commitMetricCopy: getResourceCommitMetricCopy(),
-      commitToneClass: null,
-      orphanCount: 0
-    }),
-  interact: (frame) => {
-    frame.querySelector('summary')?.click()
-  }
+      ownerSplit: typicalOwnerSplit,
+      hostTotalMemory: HOST_36_GB,
+      commitBadgeLabel: null,
+      commitToneClass: null
+    })
 })
 
-export const narrowMetricDetails = defineFixture({ ...metricDetails, width: 280 })
-
-export const orphanSummary = defineFixture({
-  width: 420,
+export const lightUsage = defineFixture({
+  width: 448,
   render: () =>
     renderResourceUsageSummary({
-      totalCpu: 138,
-      totalMemory: 2147483648,
-      memoryMetricCopy: getResourceMemoryMetricCopy('footprint'),
+      ownerSplit: lightOwnerSplit,
+      hostTotalMemory: HOST_36_GB,
       commitBadgeLabel: null,
-      commitMetricCopy: null,
-      commitToneClass: null,
-      orphanCount: 2
+      commitToneClass: null
     })
+})
+
+export const unknownCapacity = defineFixture({
+  width: 448,
+  render: () =>
+    renderResourceUsageSummary({
+      ownerSplit: typicalOwnerSplit,
+      commitBadgeLabel: null,
+      commitToneClass: null
+    })
+})
+
+export const overRamUsage = defineFixture({
+  width: 448,
+  render: () =>
+    renderResourceUsageSummary({
+      ownerSplit: overRamOwnerSplit,
+      hostTotalMemory: HOST_36_GB,
+      commitBadgeLabel: '34.20 GB',
+      commitToneClass: 'text-red-500'
+    })
+})
+
+export const narrowLongLabels = defineFixture({
+  // The fixture frame adds 16px on each side of the 320px summary.
+  width: 352,
+  render: () =>
+    renderResourceUsageSummary(
+      {
+        ownerSplit: typicalOwnerSplit,
+        hostTotalMemory: HOST_36_GB,
+        commitBadgeLabel: null,
+        commitToneClass: null
+      },
+      longLabelTranslate
+    )
 })
 
 const windowsSnapshot: MemorySnapshot = {
@@ -68,6 +126,63 @@ const windowsSnapshot: MemorySnapshot = {
   collectedAt: 1
 }
 
+const typicalPopoverSnapshot: MemorySnapshot = {
+  app: {
+    cpu: 0.4,
+    memory: typicalOwnerSplit.orca.memory,
+    main: { cpu: 0.1, memory: Math.round(1 * GiB) },
+    renderer: { cpu: 0.3, memory: Math.round(0.92 * GiB) },
+    other: { cpu: 0, memory: 0 },
+    history: []
+  },
+  browserProcesses: {
+    cpu: 1.1,
+    memory: typicalOwnerSplit.browsers.memory
+  },
+  agentProcesses: {
+    cpu: 4.2,
+    memory: typicalOwnerSplit.agents.memory
+  },
+  worktrees: [
+    {
+      worktreeId: 'ws-orca',
+      worktreeName: 'orca',
+      repoId: 'repo-orca',
+      repoName: 'orca',
+      cpu: 0,
+      memory: typicalOwnerSplit.yourProcesses.memory,
+      sessions: [
+        {
+          sessionId: 'term-1',
+          paneKey: null,
+          pid: 4201,
+          cpu: 0,
+          memory: typicalOwnerSplit.yourProcesses.memory
+        }
+      ],
+      history: []
+    }
+  ],
+  host: {
+    totalMemory: HOST_36_GB,
+    freeMemory: 8 * GiB,
+    availableMemory: 14 * GiB,
+    availableMemorySource: 'free-memory',
+    usedMemory: 22 * GiB,
+    memoryUsagePercent: 61,
+    cpuCoreCount: 14,
+    loadAverage1m: 2.1
+  },
+  processMemoryMetric: 'footprint',
+  totalCpu: 5.7,
+  totalMemory:
+    typicalOwnerSplit.orca.memory +
+    typicalOwnerSplit.browsers.memory +
+    typicalOwnerSplit.agents.memory +
+    typicalOwnerSplit.yourProcesses.memory,
+  collectedAt: 1
+}
+
 const crowdedSnapshot: MemorySnapshot = {
   ...windowsSnapshot,
   worktrees: Array.from({ length: 15 }, (_, index) => ({
@@ -82,7 +197,34 @@ const crowdedSnapshot: MemorySnapshot = {
   }))
 }
 
-export const shortWindowMetricDetails = defineFixture({
+export const typicalPopover = defineFixture({
+  width: 448,
+  store: { memorySnapshot: typicalPopoverSnapshot, workspaceSessionReady: true },
+  setup: () => {
+    window.api.memory.getSnapshot = async () => typicalPopoverSnapshot
+    window.api.pty.listSessions = async () => []
+  },
+  render: () => (
+    <div className="flex h-96 items-end justify-end">
+      <ResourceUsageStatusSegment />
+    </div>
+  ),
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button')?.click()
+  }
+})
+
+export const stalePopover = defineFixture({
+  ...typicalPopover,
+  setup: () => {
+    typicalPopover.setup?.()
+    window.api.pty.listSessions = async () => {
+      throw new Error('Fixture PTY inventory unavailable')
+    }
+  }
+})
+
+export const shortWindowPopover = defineFixture({
   width: 440,
   store: { memorySnapshot: crowdedSnapshot, workspaceSessionReady: true },
   setup: () => {
@@ -91,7 +233,7 @@ export const shortWindowMetricDetails = defineFixture({
   },
   render: () => (
     <div className="flex h-90 items-end justify-end">
-      <ResourceUsageStatusSegment iconOnly={false} />
+      <ResourceUsageStatusSegment />
     </div>
   ),
   interact: async (frame) => {
@@ -101,22 +243,13 @@ export const shortWindowMetricDetails = defineFixture({
     if (popover) {
       popover.style.maxHeight = '320px'
     }
-    popover?.querySelector('summary')?.click()
-  }
-})
-
-export const shortWindowCollapsedDetails = defineFixture({
-  ...shortWindowMetricDetails,
-  interact: async (frame) => {
-    await shortWindowMetricDetails.interact?.(frame)
-    document.querySelector('[data-slot="popover-content"] details')?.removeAttribute('open')
   }
 })
 
 export const shortWindowOrphanCleanup = defineFixture({
-  ...shortWindowMetricDetails,
+  ...shortWindowPopover,
   setup: () => {
-    shortWindowMetricDetails.setup?.()
+    shortWindowPopover.setup?.()
     window.api.pty.listSessions = async () => [
       { id: 'fixture-orphan', cwd: '/workspace', title: 'Terminal', agentOwnership: 'absent' }
     ]

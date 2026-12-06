@@ -9,9 +9,9 @@ import {
 } from '@/lib/browser/documents/workspace-file-browser-open-target'
 import {
   getWorkspaceFileDragRejectionMessage,
+  hasWorkspaceFileDragType,
   readWorkspaceFileDragPaths,
-  readWorkspaceFileDragSource,
-  WORKSPACE_FILE_PATH_MIME
+  readWorkspaceFileDragSource
 } from '@/lib/files/drop/workspace-file-drag'
 import { useAppStore } from '@/store'
 import type { BrowserPageDocLocation } from '../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -23,7 +23,7 @@ export type BrowserPageWorkspaceFileDrop =
   | { kind: 'notice'; message: string }
 
 export function acceptBrowserPageWorkspaceFileDragOver(event: DragEvent<HTMLElement>): void {
-  if (!event.dataTransfer.types.includes(WORKSPACE_FILE_PATH_MIME)) {
+  if (!hasWorkspaceFileDragType(event.dataTransfer)) {
     return
   }
   event.preventDefault()
@@ -36,7 +36,7 @@ export function resolveBrowserPageWorkspaceFileDrop(
   event: DragEvent<HTMLElement>,
   options: { worktreeId: string; pageRect: DOMRect | null; allowFileUrl: boolean }
 ): BrowserPageWorkspaceFileDrop | null {
-  if (!event.dataTransfer.types.includes(WORKSPACE_FILE_PATH_MIME)) {
+  if (!hasWorkspaceFileDragType(event.dataTransfer)) {
     return null
   }
   event.preventDefault()
@@ -114,8 +114,8 @@ function resolveDropTarget(
   }
 }
 
-/** Client guests refuse file:// documents, so only remote workspace files open there. */
-export function useClientPageWorkspaceFileDrop(
+/** Client guests refuse file:// documents and streamed pages run on another machine, so only remote workspace files open there. */
+export function useWorkspaceDocPageFileDrop(
   browserPageId: string,
   worktreeId: string,
   viewportRef: RefObject<HTMLDivElement | null>

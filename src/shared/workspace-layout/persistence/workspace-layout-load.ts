@@ -1,6 +1,9 @@
 // Load one session partition after Store pane-identity normalization. Reapply fixed precedence on every load because older builds may rewrite the documents; do not merge disagreements.
 
-import type { ExecutionHostId } from '../../execution-host/execution-host'
+import {
+  executionHostOfPartition,
+  type WorkspaceSessionPartitionId
+} from '../../workspace-session/teammate-homes-session-partition'
 import type { TerminalLayoutSnapshot } from '../terminal-tab-types'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import {
@@ -30,17 +33,36 @@ import type {
   WorkspaceLayoutRecords
 } from '../workspace-layout-model'
 
-function workspaceKeys(session: WorkspaceSessionState): string[] {
-  return [
-    ...new Set([
-      ...Object.keys(session.tabsByWorktree ?? {}),
-      ...Object.keys(session.unifiedTabs ?? {}),
-      ...Object.keys(session.tabGroups ?? {}),
-      ...Object.keys(session.tabGroupLayouts ?? {}),
-      ...Object.keys(session.openFilesByWorktree ?? {}),
-      ...Object.keys(session.browserTabsByWorktree ?? {})
-    ])
-  ]
+/** Partition order: first appearance across the workspace-keyed maps, in this map order. */
+export function workspaceKeys(session: WorkspaceSessionState): string[] {
+  const seen = new Set<string>()
+  const add = (record: Record<string, unknown> | undefined): void => {
+    if (!record) {
+      return
+    }
+    for (const key in record) {
+      if (Object.hasOwn(record, key)) {
+        seen.add(key)
+      }
+    }
+  }
+  add(session.tabsByWorktree)
+  add(session.unifiedTabs)
+  add(session.tabGroups)
+  add(session.tabGroupLayouts)
+  add(session.openFilesByWorktree)
+  add(session.browserTabsByWorktree)
+  return [...seen]
+}
+
+/** The partition's workspaces: the saved ones, then any holding only empty groups main keeps. */
+export function layoutWorkspaceKeys(
+  session: WorkspaceSessionState,
+  context: Pick<WorkspaceLayoutLoadContext, 'emptyGroupKeys'>
+): string[] {
+  const keys = workspaceKeys(session)
+  const held = context.emptyGroupKeys?.() ?? []
+  return held.length === 0 ? keys : [...new Set([...keys, ...held])]
 }
 
 /** Keep a terminal row in the workspace whose tab bar/group names it, falling back to its first occurrence. */
@@ -139,27 +161,39 @@ function placeClosedTabs(
 }
 
 /** A selection naming a dropped row follows its tab-bar twin, as the window's startup does. */
-function followSubsumedTabSelections(
+export function followSubsumedTabSelections(
   view: DesktopLayoutView,
   canonicalTabIdBySubsumedTabId: ReadonlyMap<string, string>
 ): void {
+  if (canonicalTabIdBySubsumedTabId.size === 0) {
+    return
+  }
   const follow = (tabId: string) => canonicalTabIdBySubsumedTabId.get(tabId) ?? tabId
   if (view.activeTabId) {
     view.activeTabId = follow(view.activeTabId)
   }
   if (view.activeTabIdByWorktree) {
-    view.activeTabIdByWorktree = Object.fromEntries(
-      Object.entries(view.activeTabIdByWorktree).map(([key, tabId]) => [
-        key,
-        tabId ? follow(tabId) : tabId
-      ])
-    )
+    let changed = false
+    for (const tabId of Object.values(view.activeTabIdByWorktree)) {
+      if (tabId && canonicalTabIdBySubsumedTabId.has(tabId)) {
+        changed = true
+        break
+      }
+    }
+    if (changed) {
+      view.activeTabIdByWorktree = Object.fromEntries(
+        Object.entries(view.activeTabIdByWorktree).map(([key, tabId]) => [
+          key,
+          tabId ? follow(tabId) : tabId
+        ])
+      )
+    }
   }
 }
 
 /** Report every stored-to-next-save field difference after resolving fixed precedence. */
 export function loadWorkspaceLayout(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   stored: WorkspaceSessionState,
   context: WorkspaceLayoutLoadContext
 ): WorkspaceLayoutLoadResult {
@@ -169,10 +203,27 @@ export function loadWorkspaceLayout(
 
 /** The same load without the save and diff, for a reader that never writes the result back. */
 export function loadWorkspaceLayoutWithoutReport(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   stored: WorkspaceSessionState,
   context: WorkspaceLayoutLoadContext
 ): LoadedWorkspaceLayout {
+  return loadWorkspaceLayoutParts(hostId, stored, context).loaded
+}
+
+export type LoadedWorkspaceLayoutParts = {
+  loaded: LoadedWorkspaceLayout
+  /** Workspace key → its dropped rows' tab-bar twins; only keys that dropped one. */
+  subsumedByKey: Map<string, ReadonlyMap<string, string>>
+}
+
+/** `subsumedElsewhere` holds the dropped rows of workspaces a partial session leaves out, so selections still follow them. */
+export function loadWorkspaceLayoutParts(
+  partition: WorkspaceSessionPartitionId,
+  stored: WorkspaceSessionState,
+  context: WorkspaceLayoutLoadContext,
+  subsumedElsewhere?: ReadonlyMap<string, string>
+): LoadedWorkspaceLayoutParts {
+  const hostId = executionHostOfPartition(partition)
   // The Loader edits its own copy; the Store's object stays untouched.
   const session = structuredClone(stored)
   const desktopView: DesktopLayoutView = {
@@ -201,8 +252,18 @@ export function loadWorkspaceLayoutWithoutReport(
   const terminalHomes = resolveTerminalHomes(session)
   const layouts = new Map<string, TerminalLayoutSnapshot>()
   const recordedLeafId = createRecordedLeafReader(session)
-  const canonicalTabIdBySubsumedTabId = new Map<string, string>()
-  for (const key of workspaceKeys(session)) {
+  const canonicalTabIdBySubsumedTabId = new Map(subsumedElsewhere)
+  const subsumedByKey = new Map<string, Map<string, string>>()
+  let loadingKey = ''
+  const subsumed = {
+    set(tabId: string, canonicalTabId: string): void {
+      canonicalTabIdBySubsumedTabId.set(tabId, canonicalTabId)
+      const own = subsumedByKey.get(loadingKey) ?? new Map<string, string>()
+      subsumedByKey.set(loadingKey, own.set(tabId, canonicalTabId))
+    }
+  }
+  for (const key of layoutWorkspaceKeys(session, context)) {
+    loadingKey = key
     layout.workspaces[key] = loadWorkspace(
       {
         session,
@@ -213,7 +274,7 @@ export function loadWorkspaceLayoutWithoutReport(
         view: desktopView,
         facts,
         layouts,
-        canonicalTabIdBySubsumedTabId
+        canonicalTabIdBySubsumedTabId: subsumed
       },
       recordedLeafId
     )
@@ -234,5 +295,5 @@ export function loadWorkspaceLayoutWithoutReport(
   loadLeaves(layout, { session, layouts }, { view: desktopView, facts, carried }, context)
   unbindDuplicateTerminals(layout)
   layout = retireLoadedLegacySurfaces(layout, session, carried)
-  return { layout, desktopView, facts, carried }
+  return { loaded: { layout, desktopView, facts, carried }, subsumedByKey }
 }

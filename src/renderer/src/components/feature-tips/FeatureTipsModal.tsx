@@ -57,7 +57,8 @@ export default function FeatureTipsModal(): JSX.Element | null {
   // Outlives the tip, which closes as the New bot dialog opens.
   const [newBotOpen, setNewBotOpen] = useState(false)
   const isOpen = activeModal === 'feature-tips'
-  const hasBot = useHasBot(useBotsEnabled() && !isWebClientLocation())
+  const botsEnabled = useBotsEnabled()
+  const hasBot = useHasBot(botsEnabled && !isWebClientLocation())
   const rawTip = getFeatureTipForModal({
     cliInstalled: true,
     hasBot,
@@ -66,7 +67,8 @@ export default function FeatureTipsModal(): JSX.Element | null {
     featureInteractions,
     chatUiLaunchTipVariant,
     settings,
-    webClient: isWebClientLocation()
+    webClient: isWebClientLocation(),
+    botsEnabled
   })
   const currentTip = rawTip ? localizeFeatureTip(rawTip) : null
   const sessionSearchSetup = useSessionSearchTipSetup({
@@ -348,7 +350,6 @@ export default function FeatureTipsModal(): JSX.Element | null {
         tip={currentTip}
         onOpenChange={handleOpenChange}
         onPrimaryAction={() => void handlePrimaryAction()}
-        onSkip={handleSkip}
       />
     )
   }

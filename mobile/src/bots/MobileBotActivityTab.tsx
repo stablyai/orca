@@ -1,47 +1,66 @@
-import { ActivityIndicator, Text, View } from 'react-native'
-import { AgentStateDot } from '../agents/presentation/AgentStateDot'
+import { useMemo, useState } from 'react'
+import { ActivityIndicator, ScrollView } from 'react-native'
+import { Activity } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import type { SheetActivity, SheetActivityRow } from './bot-sheet-operations'
-import { activityRowView, workersHeading } from './mobile-bot-sheet-copy'
-import { workingWorkerRowCount } from '../../../src/shared/bots/bot-activity-recorded-workers'
-import { MobileBotTextButton } from './MobileBotTextButton'
-import { sheetStyles } from './mobile-bot-sheet-styles'
-import { colors, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
+import type { SheetActivity } from './bot-sheet-operations'
+import {
+  MobileLoadErrorState,
+  MobileOfflineState,
+  MobileStateView
+} from '../components/feedback/MobileStateView'
+import { spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { MobileBotUpNext, type UpNextActions } from './MobileBotUpNext'
-import { MobileBotChatTree, type BotChatTreeActions } from './MobileBotChatTree'
+import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
+import {
+  MobileBotChatTree,
+  botChatTreeSearchable,
+  botOwnChats,
+  type BotChatTreeActions
+} from './MobileBotChatTree'
 import type { PhoneBotChatTree } from './use-phone-bot-chat-tree'
+import type { BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
-function ActivityRow({ row }: { row: SheetActivityRow }) {
-  const view = activityRowView(row)
+type ActivityTabProps = Omit<Parameters<typeof MobileBotActivityTab>[0], 'chatQuery' | 'ownChats'>
+
+/** The bot panel's Chats tab: the chats, with their search in the bottom bar. Holds the query, so
+ *  typing redraws only this tab. */
+export function MobileBotChatsTab(props: ActivityTabProps) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const [query, setQuery] = useState('')
+  const [barHeight, setBarHeight] = useState(0)
+  const treeChats = props.tree.kind === 'tree' ? props.tree.chats : null
+  // Projected once per read here, for the bar and the list both.
+  const ownChats = useMemo(() => (treeChats ? botOwnChats(treeChats) : []), [treeChats])
+  // Only Home has nothing to search.
+  const searchable = treeChats !== null && botChatTreeSearchable(ownChats)
   return (
-    <ListRow
-      title={view.title}
-      subtitle={view.detail || undefined}
-      leading={<AgentStateDot state={view.dot} />}
-    />
+    <>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={{ paddingBottom: (searchable ? barHeight : 0) + spacing.lg }}
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+      >
+        <MobileBotActivityTab {...props} ownChats={ownChats} chatQuery={searchable ? query : ''} />
+      </ScrollView>
+      {searchable ? (
+        <BottomSearchBar
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t('bots.chats.search', 'Search chats and workers')}
+          bottomInset={0}
+          inSheet
+          onCoveredHeightChange={setBarHeight}
+        />
+      ) : null}
+    </>
   )
 }
 
-function ActivitySection({ title, rows }: { title: string; rows: readonly SheetActivityRow[] }) {
-  if (rows.length === 0) {
-    return null
-  }
-  return (
-    <View>
-      <SectionHeader title={title} />
-      <ListGroup>
-        {rows.map((row) => (
-          <ActivityRow key={row.key} row={row} />
-        ))}
-      </ListGroup>
-    </View>
-  )
-}
-
-/** The desktop's Activity panel: Up next, then the bot's chats with their workers; an older host
- *  without the chats tree lists running workers, then in-progress and completed threads and runs. */
+/** The desktop's Activity panel: Up next, then the bot's chats with their workers. */
 export function MobileBotActivityTab({
   bot,
   hostKey,
@@ -50,8 +69,12 @@ export function MobileBotActivityTab({
   treeActions,
   upNextActions,
   loading = false,
-  error = false,
+  error,
   onRetry,
+  online,
+  hostName,
+  ownChats,
+  chatQuery,
   withoutUpNext = false
 }: {
   bot: { id: string; name: string }
@@ -61,30 +84,42 @@ export function MobileBotActivityTab({
   treeActions: BotChatTreeActions
   upNextActions: UpNextActions
   loading?: boolean
-  error?: boolean
+  /** Null while the last read landed; why it failed otherwise. */
+  error: string | null
   onRetry?: () => void
+  online: boolean
+  hostName: string
+  /** The tree's chats as `botOwnChats` projects them. */
+  ownChats: readonly BotChatTreeChat[]
+  /** The panel's search bar's text, which the chats are filtered by. */
+  chatQuery: string
   /** The bot panel shows Up next at the end of Items instead, as the desktop does. */
   withoutUpNext?: boolean
 }) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const botName = bot.name
   const t = useMobileTranslation()
   if (!activity) {
-    return (
-      <View>
-        <Text style={sheetStyles.empty}>
-          {error
-            ? t('bots.activity.readFailed', 'Couldn’t load activity.')
-            : loading
-              ? t('bots.activity.loading', 'Loading activity…')
-              : t('bots.activity.unavailable', 'Activity is unavailable on this host.')}
-        </Text>
-        {error && onRetry ? (
-          <MobileBotTextButton label={t('bots.activity.retry', 'Retry')} onPress={onRetry} />
-        ) : null}
-      </View>
+    return !online ? (
+      <MobileOfflineState hostName={hostName} />
+    ) : error !== null ? (
+      <MobileLoadErrorState
+        error={error}
+        title={t('bots.activity.readFailedTitle', 'Couldn’t load activity')}
+        onRetry={onRetry}
+      />
+    ) : loading ? (
+      <MobileStateView loading title={t('bots.activity.loading', 'Loading activity…')} />
+    ) : (
+      <MobileStateView
+        icon={Activity}
+        title={t('bots.activity.unavailableTitle', 'Activity unavailable')}
+        message={t('bots.activity.unavailable', 'Activity is unavailable on this host.')}
+      />
     )
   }
-  const { workers, inProgress, completed, upNext } = activity
+  const { upNext } = activity
   const upNextSection =
     upNext && !withoutUpNext ? (
       <MobileBotUpNext botName={botName} upNext={upNext} actions={upNextActions} />
@@ -104,36 +139,28 @@ export function MobileBotActivityTab({
         <MobileBotChatTree
           bot={bot}
           hostKey={hostKey}
-          chats={tree.chats}
+          chats={ownChats}
           loadMore={tree.loadMore}
           search={tree.search}
+          query={chatQuery}
           actions={treeActions}
         />
-      </>
-    )
-  }
-  if (workers.length + inProgress.length + completed.length === 0) {
-    return (
-      <>
-        {upNextSection}
-        <Text style={sheetStyles.empty}>
-          {t('bots.activity.empty', '{{name}}’s workers, threads and runs show up here.', {
-            name: botName
-          })}
-        </Text>
       </>
     )
   }
   return (
     <>
       {upNextSection}
-      <ActivitySection title={workersHeading(workingWorkerRowCount(workers))} rows={workers} />
-      <ActivitySection title={t('bots.activity.inProgress', 'In progress')} rows={inProgress} />
-      <ActivitySection title={t('bots.activity.completed', 'Completed')} rows={completed} />
+      <MobileLoadErrorState
+        error={null}
+        title={t('bots.chats.readFailedTitle', 'Couldn’t load chats')}
+        onRetry={tree.retry}
+      />
     </>
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  loading: { paddingTop: spacing.xl }
+const stylesSheet = themedStyleSheet(() => ({
+  loading: { paddingTop: spacing.xl },
+  scroll: { flex: 1 }
 }))

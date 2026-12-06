@@ -1,41 +1,20 @@
-import { describe, expect, it } from 'vitest'
-import { parseBotLinkTarget } from './bot-link-target'
+import { expect, it } from 'vitest'
+import { linkedItemBot, parseBotLinkTarget, withLinkedItem } from './bot-link-target'
 
-const TOKEN = 'a'.repeat(43)
+const ITEM_LINK = 'orca://bot/pilot?conversation=slack%3AT1%3AC1%3A1.0&botItem=737'
 
-describe('parseBotLinkTarget', () => {
-  it('reads a bot link, with or without a thread', () => {
-    expect(parseBotLinkTarget('orca://bot/atlas')).toEqual({ kind: 'bot', botId: 'atlas' })
-    expect(parseBotLinkTarget('orca://bot/atlas?conversation=slack%3AC1%3A123.4')).toEqual({
-      kind: 'bot',
-      botId: 'atlas'
-    })
-  })
+it('keeps the linked item on whichever computer opens it, the picked one too', () => {
+  const target = parseBotLinkTarget(ITEM_LINK)
+  expect(target).toEqual({ kind: 'bot', botId: 'pilot', botItem: 737 })
+  const picked = { computer: 'laptop' }
+  expect(withLinkedItem(target!, picked)).toEqual({ computer: 'laptop', botItem: 737 })
+  expect(withLinkedItem({ kind: 'bot', botId: 'pilot' }, picked)).toBe(picked)
+})
 
-  it('reads an access-request link', () => {
-    expect(parseBotLinkTarget(`orca://bot/access-request?t=${TOKEN}`)).toEqual({
-      kind: 'access-request',
-      token: TOKEN
-    })
-  })
-
-  it('keeps the conversation, session and exact question from a bot link', () => {
-    expect(
-      parseBotLinkTarget(
-        'orca://bot/atlas?conversation=slack%3AC1%3A123.4&session=worker-2&item=question-2'
-      )
-    ).toEqual({
-      kind: 'session',
-      botId: 'atlas',
-      conversation: { source: 'slack', externalId: 'C1:123.4' },
-      sessionId: 'worker-2',
-      itemId: 'question-2'
-    })
-  })
-
-  it('leaves other links alone', () => {
-    expect(parseBotLinkTarget('orca://pair?code=abc')).toBeNull()
-    expect(parseBotLinkTarget('orca://bot/access-request?t=short')).toBeNull()
-    expect(parseBotLinkTarget('https://bot/atlas')).toBeNull()
-  })
+it("opens an item another agent owns on that agent's page", () => {
+  const pilot = { id: 'pilot' }
+  const scout = { id: 'scout' }
+  expect(linkedItemBot(pilot, 'scout', [pilot, scout])).toBe(scout)
+  expect(linkedItemBot(pilot, 'pilot', [pilot, scout])).toBe(pilot)
+  expect(linkedItemBot(pilot, 'gone', [pilot])).toBe(pilot)
 })

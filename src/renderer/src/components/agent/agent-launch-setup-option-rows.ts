@@ -1,3 +1,4 @@
+import { nativeChatModelDuplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   agentPickerModelMenu,
   agentPickerUsesComposerModelMenu
@@ -8,6 +9,7 @@ import {
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
 import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
 import { translate } from '@/i18n/i18n'
+import { sayAgentSessionFailureTranslated } from '../native-chat/messages/notices/agent-session-failure-words-text'
 import type { Translate } from '@/i18n/use-translate'
 import type {
   SessionOptionDescriptor,
@@ -20,7 +22,8 @@ import type {
 import type {
   AgentPickerEntry,
   AgentPickerDraft,
-  AgentPickerModel
+  AgentPickerModel,
+  AgentPickerSurface
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { agentPickerPanelArguments } from '../../../../shared/agent-launch/picker/agent-launch-picker-arguments'
 
@@ -195,6 +198,7 @@ export function agentLaunchSetupCatalogState(
   entry: AgentPickerEntry,
   models: readonly { id: string; hidden?: true }[],
   currentModel: string | undefined,
+  surface: AgentPickerSurface,
   t: Translate = translate
 ) {
   const hasModels = models.some((model) => !model.hidden)
@@ -230,20 +234,26 @@ export function agentLaunchSetupCatalogState(
                   agent: entry.label
                 })
               : null
-  const catalogMessage = unsupported
-    ? t(
-        'agentPicker.catalogUnsupportedLaunch',
-        '{{agent}} models are unavailable on this host. Your current choices still apply.',
-        { agent: entry.label }
-      )
-    : (missing ??
-      (settled && !hasModels
-        ? t('agentPicker.catalogEmpty', '{{agent}} has no available models.', {
-            agent: entry.label
-          })
-        : null))
+  const commandRefused =
+    surface === 'chat' && entry.catalog.unavailable?.reason === 'agentCommandNotRunnable'
+  const catalogMessage = catalogPending
+    ? t('agentPicker.catalogLoading', 'Loading models…')
+    : commandRefused
+      ? sayAgentSessionFailureTranslated('agentCommandNotRunnable', { agent: entry.label })
+      : unsupported
+        ? t(
+            'agentPicker.catalogUnsupportedLaunch',
+            '{{agent}} models are unavailable on this host. Your current choices still apply.',
+            { agent: entry.label }
+          )
+        : (missing ??
+          (settled && !hasModels
+            ? t('agentPicker.catalogEmpty', '{{agent}} has no available models.', {
+                agent: entry.label
+              })
+            : null))
   // Retry reads the models again in place; an empty or unsupported answer would just repeat.
-  const catalogRetryable = missing !== null
+  const catalogRetryable = missing !== null && !commandRefused
   return { hasModels, catalogPending, catalogMessage, catalogRetryable }
 }
 
@@ -255,7 +265,7 @@ export function agentLaunchSetupModelRows(
   legacyExpanded: boolean,
   modelInArguments: boolean
 ) {
-  type Row = { id: string; label: string; unlisted?: true }
+  type Row = { id: string; label: string; description?: string; unlisted?: true }
   // A hidden row is listed by a matching search, or while it is the current choice.
   const listed = models.filter((model) => !model.hidden || query || model.id === currentModel)
   // Membership ignores the selection, so picking a model never moves rows in the open list.
@@ -273,10 +283,20 @@ export function agentLaunchSetupModelRows(
     !modelInArguments && [...rows, ...shownLegacy].some((row) => row.id === currentModel)
       ? currentModel
       : undefined
+  // Why: identical names (one model from two OMP providers) would hide which provider a pick uses.
+  const details = nativeChatModelDuplicateNameDetails(
+    [...rows, ...shownLegacy].map((row) => ({
+      value: row.id,
+      label: row.label,
+      description: row.description
+    })),
+    (choice) => choice.label
+  )
   return {
     rows,
     legacyRows: shownLegacy,
     legacyCount: legacyRows.length,
-    start
+    start,
+    details
   }
 }
