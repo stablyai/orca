@@ -6716,7 +6716,8 @@
             "e9a5d3c2b1f0": "Kill {{value0}}?"
           },
           "SshStatusSegment": {
-            "3ad70e0365": "Manage Remote Hosts…",
+            "3ad70e0365": "Manage Remote Servers",
+            "manageSshHosts": "Manage SSH Hosts",
             "6e8a9a4242": "Remote Hosts",
             "fdc57e9970": "Remote host connection status",
             "59b553e2aa": "Disconnect",
