@@ -9,6 +9,8 @@ ORCA automations create --name "Daily review" --trigger daily --time 09:00 --pro
 ORCA automations create --name "Weekday triage" --trigger "0 9 * * 1-5" --prompt "Triage issues" --provider claude --repo path:/abs/repo --disabled --json
 ORCA automations create --name "Inbox digest" --trigger hourly --prompt "Summarize unread mail" --provider codex --workspace active --reuse-session --json
 ORCA automations edit <automationId> --trigger weekdays --time 09:30 --fresh-session --json
+ORCA automations enable <automationId> --json
+ORCA automations disable <automationId> --json
 ORCA automations run <automationId> --json
 ORCA automations runs --id <automationId> --json
 ORCA automations cancel-run <automationId> --run <runId> --json   # a run still shown as running; its agent keeps going

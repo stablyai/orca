@@ -134,7 +134,8 @@ List and inspect automations before enabling them:
 ```bash
 orca automations list --json
 orca automations show <automationId> --json
-orca automations edit <automationId> --enabled --json
+orca automations enable <automationId> --json
+orca automations disable <automationId> --json
 ```
 
 In the desktop automations list, use the search field to filter by **name**, **project**, or **prompt** text when you have many schedules. External automations that live on an SSH host still appear as jobs you can manage (including delete) when that host is disconnected — you do not need an active SSH session just to remove a schedule.
