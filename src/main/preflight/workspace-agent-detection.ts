@@ -84,7 +84,7 @@ export type AgentDetectionWorkspace =
 
 type ResolvedWorkspace =
   | { kind: 'ssh'; connectionId: string }
-  | { kind: 'local'; repo: Repo; path: string }
+  | { kind: 'local'; repo?: Repo; path: string }
 
 /** Resolve from host-owned workspace settings; unplaced workspaces retain the legacy host default. */
 export function resolveWorkspaceAgentDetectionHost(
@@ -168,9 +168,8 @@ function resolveFolderWorkspace(
   const repo = candidates.length === 1 ? candidates[0] : undefined
   return host.kind === 'local' &&
     folder &&
-    repo &&
-    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
-    ? { kind: 'local', repo, path: folder.folderPath }
+    (!repo || getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+    ? { kind: 'local', ...(repo ? { repo } : {}), path: folder.folderPath }
     : null
 }
 
