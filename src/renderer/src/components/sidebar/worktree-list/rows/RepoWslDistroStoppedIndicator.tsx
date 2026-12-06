@@ -41,13 +41,14 @@ export function RepoWslDistroStoppedIndicator({
           "Couldn't confirm WSL distro {{value0}} is running",
           { value0: notRunning.distro }
         )
-  // The click is a user act, so this scan may start the distro; a failed start still re-lists.
+  // The click is a user act, so it may start the distro.
   const startAndScan = async (): Promise<void> => {
     if (hostEnvironmentId) {
       // The host's own start boots the distro, reconnects and reloads its projects.
       await startWslHostAndReloadProjects(hostEnvironmentId)
       return
     }
+    // Local path: the scan may start the distro; a failed start still re-lists.
     try {
       await window.api.worktrees.scanStartingWslDistro?.({ repoId: repo.id })
     } catch {
@@ -55,10 +56,16 @@ export function RepoWslDistroStoppedIndicator({
     }
     await fetchWorktrees(repo.id, { executionHostId: getRepoExecutionHostId(repo) })
   }
-  const startAndScanLabel = t(
-    'auto.components.sidebar.RepoScanUnavailableIndicator.wslStartAndScan',
-    'Start distro and scan'
-  )
+  // A host project reconnects to its host rather than scanning a local path.
+  const startAndScanLabel = hostEnvironmentId
+    ? t(
+        'auto.components.sidebar.RepoScanUnavailableIndicator.wslHostStartAndReconnect',
+        'Start distro and reconnect'
+      )
+    : t(
+        'auto.components.sidebar.RepoScanUnavailableIndicator.wslStartAndScan',
+        'Start distro and scan'
+      )
   return (
     <TooltipProvider disableHoverableContent={false}>
       <Tooltip>
@@ -88,18 +95,29 @@ export function RepoWslDistroStoppedIndicator({
         <TooltipContent side="bottom" sideOffset={6} className="max-w-72">
           <div className="space-y-1">
             <div className="font-medium">{title}</div>
-            <div className="text-muted-foreground">
-              {t(
-                'auto.components.sidebar.RepoScanUnavailableIndicator.wslRetained',
-                'Showing the worktrees Orca already knew about. They refresh when Orca sees the distro running.'
-              )}
-            </div>
-            <div className="text-muted-foreground">
-              {t(
-                'auto.components.sidebar.RepoScanUnavailableIndicator.wslStartAndScanHint',
-                'Click the icon to start the distro and scan again.'
-              )}
-            </div>
+            {hostEnvironmentId ? (
+              <div className="text-muted-foreground">
+                {t(
+                  'auto.components.sidebar.RepoScanUnavailableIndicator.wslHostStoppedHint',
+                  'Orca reconnects to this project’s WSL host once the distro runs. Click the icon to start it.'
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="text-muted-foreground">
+                  {t(
+                    'auto.components.sidebar.RepoScanUnavailableIndicator.wslRetained',
+                    'Showing the worktrees Orca already knew about. They refresh when Orca sees the distro running.'
+                  )}
+                </div>
+                <div className="text-muted-foreground">
+                  {t(
+                    'auto.components.sidebar.RepoScanUnavailableIndicator.wslStartAndScanHint',
+                    'Click the icon to start the distro and scan again.'
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </TooltipContent>
       </Tooltip>

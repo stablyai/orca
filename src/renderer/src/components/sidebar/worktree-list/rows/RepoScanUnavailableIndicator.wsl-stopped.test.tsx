@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -82,4 +82,44 @@ describe('a WSL host project whose distro stopped live', () => {
     await vi.waitFor(() => expect(start).toHaveBeenCalledWith('wsl-1'))
     expect(scan).not.toHaveBeenCalled()
   })
+
+  it('offers a reconnect, not a scan, for a host project', async () => {
+    renderStoppedHostRepo(true)
+    expect(await screen.findByRole('button', { name: /Start distro and reconnect/ })).toBeTruthy()
+  })
+
+  it('lets a local UNC stop take precedence over the host stop', async () => {
+    renderStoppedHostRepo(true)
+    act(() => {
+      useAppStore.setState({
+        detectedWorktreesByRepo: {
+          [repo.id]: {
+            repoId: repo.id,
+            authoritative: false,
+            source: 'git',
+            worktrees: [],
+            wslDistroStopped: { distro: 'Debian', state: 'stopped' }
+          }
+        }
+      })
+    })
+    expect(await screen.findByRole('button', { name: /WSL distro Debian is stopped/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: STOPPED })).toBeNull()
+  })
+
+  it.each(['ready', 'connecting'] as const)(
+    'clears once the host status turns %s',
+    async (state) => {
+      renderStoppedHostRepo(true)
+      await screen.findByRole('button', { name: STOPPED })
+      act(() => {
+        useAppStore.setState({
+          wslHostStatuses: {
+            'wsl-1': { environmentId: 'wsl-1', distro: 'Ubuntu', state, detail: null }
+          }
+        })
+      })
+      expect(screen.queryByRole('button', { name: STOPPED })).toBeNull()
+    }
+  )
 })

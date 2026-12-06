@@ -27,13 +27,12 @@ export function selectRepoWslHostEnvironmentId(
   return environment && isWslHostRuntimeEnvironment(environment) ? environment.id : null
 }
 
-/** The project's WSL host when main confirmed its distro stopped, whatever the setting. */
-export function selectRepoStoppedWslHostId(
+/** The distro of the project's WSL host when main confirmed it stopped, whatever the setting. */
+export function selectRepoStoppedWslHostDistro(
   state: RepoHostState & Pick<AppState, 'wslHostStatuses'>,
   repo: RepoHostRef
 ): string | null {
-  const environmentId = selectRepoWslHostEnvironmentId(state, repo)
-  return selectStoppedWslDistro(state, environmentId) === null ? null : environmentId
+  return selectStoppedWslDistro(state, selectRepoWslHostEnvironmentId(state, repo))
 }
 
 /**
