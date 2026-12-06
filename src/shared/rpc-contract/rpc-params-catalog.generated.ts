@@ -122,6 +122,11 @@ import {
   AntigravityUnheldTerminalsParams
 } from './accounts/antigravity-accounts-params'
 import {
+  EndpointProfileAddParams,
+  EndpointProfileIdParams,
+  EndpointProfileUpdateParams
+} from './accounts/endpoint-profile-params'
+import {
   UsageCredentialApiKeyParams,
   UsageCredentialSessionCookieParams
 } from './accounts/usage-credentials-params'
@@ -1244,6 +1249,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.deepseekClearApiKey': null,
   'accounts.deepseekCredentialsStatus': null,
   'accounts.deepseekSaveApiKey': UsageCredentialApiKeyParams,
+  'accounts.endpointProfileAdd': EndpointProfileAddParams,
+  'accounts.endpointProfileRemove': EndpointProfileIdParams,
+  'accounts.endpointProfileTest': EndpointProfileIdParams,
+  'accounts.endpointProfileUpdate': EndpointProfileUpdateParams,
+  'accounts.endpointProfilesState': null,
   'accounts.finishClaudeSignIn': FinishClaudeSignInParams,
   'accounts.hostSignInCancel': HostAccountSignInFlowParams,
   'accounts.hostSignInStart': HostAccountSignInStartParams,

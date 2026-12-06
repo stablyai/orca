@@ -66,5 +66,50 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
       'Deletes the credentials Orca saved for that account (and, for OpenCode and Devin, the conversation data in its profile). Stop its running agents first. System credentials are never removed.',
       'The Antigravity account agy is signed in to cannot be removed. Removing the selected account clears the selection, so agy launches with its own login.'
     ]
+  },
+  {
+    path: ['account', 'profile', 'add'],
+    summary: 'Save an endpoint profile (API base URL and key) on this Orca host',
+    usage:
+      'orca account profile add (--preset <id> | --protocol openai|anthropic --base-url <url> --label <name>) --api-key-stdin [--label <name>] [--agent claude|qwen-code]... [--json] < key-file',
+    allowedFlags: [
+      ...LOCAL_COMMAND_FLAGS,
+      'preset',
+      'protocol',
+      'base-url',
+      'label',
+      'agent',
+      'api-key-stdin'
+    ],
+    repeatableFlags: ['agent'],
+    booleanFlags: ['api-key-stdin'],
+    notes: [
+      'Reads the key from stdin so it never lands in shell history or a process list. The host seals it; replies show only a hint like sk-…a1b2.',
+      'Presets: qwencloud-token-plan-intl-openai, qwencloud-token-plan-intl-anthropic. A preset sets the protocol, base URL, label and agents; --label and --agent override the last two.',
+      'The base URL must be https (http is allowed for localhost). --agent names the agents allowed to use the profile and can be repeated.',
+      'Saving a profile does not change how agents launch.'
+    ],
+    examples: [
+      'printf %s "$QWEN_TOKEN_PLAN_KEY" | orca account profile add --preset qwencloud-token-plan-intl-openai --api-key-stdin',
+      'printf %s "$KEY" | orca account profile add --protocol anthropic --base-url https://llm.example.com/anthropic --label Gateway --agent claude --api-key-stdin'
+    ]
+  },
+  {
+    path: ['account', 'profile', 'list'],
+    summary: 'List endpoint profiles saved on this Orca host',
+    usage: 'orca account profile list [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS],
+    notes: ['Shows ids for `orca account profile rm`. Keys are never shown, only a hint.'],
+    examples: ['orca account profile list --json']
+  },
+  {
+    path: ['account', 'profile', 'rm'],
+    aliases: [['account', 'profile', 'remove']],
+    destructive: true,
+    summary: 'Remove an endpoint profile and its saved key',
+    usage: 'orca account profile rm <id> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    examples: ['orca account profile rm 3f2c1a9e-0000-4000-8000-000000000000']
   }
 ]

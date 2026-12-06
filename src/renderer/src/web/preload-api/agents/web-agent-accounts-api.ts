@@ -70,6 +70,22 @@ export function createDeepSeekCredentialsApi(): PreloadApi['deepseekCredentials'
   }
 }
 
+export function createEndpointProfilesApi(): PreloadApi['endpointProfiles'] {
+  const unsupported = () =>
+    Promise.reject(
+      new Error(
+        'Endpoint profiles can only be changed in the desktop app on the computer running Orca.'
+      )
+    )
+  return {
+    getState: () => Promise.resolve({ profiles: [], protection: null, detailsUnavailable: true }),
+    add: unsupported,
+    update: unsupported,
+    remove: unsupported,
+    test: unsupported
+  }
+}
+
 export function createCursorAccountsApi(): NonNullable<Partial<PreloadApi>['cursorAccounts']> {
   // Cursor auth is host-owned and unreadable here; claiming signed-out would contradict the host-provided usage meter.
   return {
