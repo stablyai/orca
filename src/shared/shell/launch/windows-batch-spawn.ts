@@ -1,11 +1,8 @@
-import { win32 } from 'node:path'
+import { resolveWindowsComSpec } from '@orca/process-host/windows-system-binary'
 
 /** Full path to cmd.exe for GUI and service-launched processes. */
 export function getCmdExePath(): string {
-  return (
-    process.env.ComSpec ||
-    win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe')
-  )
+  return resolveWindowsComSpec()
 }
 
 export function isWindowsBatchScript(commandPath: string): boolean {
