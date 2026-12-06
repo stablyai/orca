@@ -24,7 +24,7 @@ When you turn it off:
 
 ## Adding a distro
 
-1. Open **Settings → Remote Orca servers** and click **Add WSL distro** in the **WSL hosts** section. You can also start from **Add a project**, then **Add remote host → Add WSL distro**.
+1. Open **Settings → Remote Orca servers** and click **Add WSL distro** in the **WSL hosts** section. You can also start from **Add a project**, then **Add remote host… → Add WSL distro**.
 1. Choose a distro. Each one shows whether it's **Running** or **Stopped**.
 1. Click **Add host**.
 
@@ -46,4 +46,4 @@ A bot made on Windows runs the Windows install of its agent, so a sign-in you ma
 
 ## First setup downloads Node
 
-The Orca server in a distro runs on a pinned Node runtime that Orca uploads on the first setup. The archive is about 55 MB. To keep the first setup fast, Orca downloads it in the background about a minute after launch, but only when WSL hosts are on and at least one WSL distro is registered on the computer. A computer without WSL never downloads it. If that download fails, the first connect downloads it instead.
+The Orca server in a distro runs on a pinned Node runtime that Orca uploads on the first setup. The archive is about 55 MB. To keep the first setup fast, Orca downloads it in the background about a minute after launch, but only when WSL hosts are on and at least one user WSL distro is registered on the computer. A computer without WSL never downloads it. If that download fails, the first connect downloads it instead.
