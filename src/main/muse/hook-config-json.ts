@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { isBlankFileContent } from '../../shared/file-content/blank-file-content'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 
@@ -54,6 +55,9 @@ export function readMuseSettingsSource(configPath: string): MuseSettingsSource |
     text = readFileSync(configPath, 'utf-8')
   } catch (error) {
     return isDefinitiveAbsence(error) ? { text: null, config: {} } : null
+  }
+  if (isBlankFileContent(text)) {
+    return { text: null, config: {} }
   }
   const config = parseMuseSettingsText(text, 'Muse settings.json')
   return config === null ? null : { text, config }

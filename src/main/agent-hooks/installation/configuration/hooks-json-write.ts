@@ -46,7 +46,13 @@ export function writeHooksJson(
   try {
     // Windows read-only mode could prevent deleting a failed temporary write.
     const tmpMode = process.platform === 'win32' ? undefined : existingMode
-    writeFileSync(tmpPath, serialized, { encoding: 'utf-8', mode: tmpMode, flag: 'wx' })
+    // Flushed before the rename, so a crash cannot leave the new file pointing at unwritten (NUL) data (#18766).
+    writeFileSync(tmpPath, serialized, {
+      encoding: 'utf-8',
+      mode: tmpMode,
+      flag: 'wx',
+      flush: true
+    })
     if (existingMode !== undefined && process.platform !== 'win32') {
       // Preserve requested permissions even with a stricter process umask.
       chmodSync(tmpPath, existingMode)
