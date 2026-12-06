@@ -27,6 +27,11 @@ function sanitizeNameSegment(input: string): string {
     .replace(/^[.-]+|[.-]+$/g, '')
 }
 
+/** Empty when nothing usable remains; the joined `<prefix>-<name>` leaf can never be a Windows device name. */
+export function sanitizeWorktreeFolderPrefix(input: string): string {
+  return sanitizeNameSegment(input)
+}
+
 /** WSL-backed repos keep device names: only Git for Windows rejects them, distro Git does not. */
 export function getWorktreeNameGitPlatform(
   repoPath: string,

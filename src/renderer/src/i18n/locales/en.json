@@ -1624,7 +1624,22 @@
       },
       "folder": {
         "oneFolder": "One folder",
-        "perProject": "Folder per project"
+        "perProject": "Folder per project",
+        "prefix": {
+          "title": "Folder name prefix",
+          "description": "Start new workspace folder names with the project name or your own text, e.g. orca-otter. Branch names stay the same.",
+          "searchDescription": "Start new workspace folder names with the project name or custom text.",
+          "none": "None",
+          "projectName": "Project name",
+          "custom": "Custom",
+          "customPlaceholder": "e.g. wt",
+          "keywords": {
+            "prefix": "prefix",
+            "folderName": "folder name",
+            "projectName": "project name",
+            "sibling": "sibling"
+          }
+        }
       },
       "search": {
         "keywords": {
