@@ -3,7 +3,7 @@ import {
   approvalAutoReviewText,
   type ApprovalAutoReview
 } from '../../../shared/agent-session/requests/prompts/approval-auto-review'
-import { z } from 'zod'
+import * as z from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 const autoReviewSchema = lazyZodSchema(() =>
