@@ -163,3 +163,34 @@ export const ClientReplyPayload = lazyZodSchema(() =>
     sender: PeerMailSender.optional()
   })
 )
+
+/** Items of a peer Run's queue home asked for again, after `afterSequence` and through `throughSequence`. */
+export const PeerMailReplayParams = lazyZodSchema(() =>
+  z.object({
+    conversationId: requiredString('Missing conversation ID'),
+    afterSequence: z.number().int().nonnegative(),
+    throughSequence: z.number().int().positive().optional()
+  })
+)
+
+/** worker-reimport: skip a remote worker's queue through `skip`, or ask its server for it again. */
+export const WorkerReimportParams = lazyZodSchema(() =>
+  z
+    .object({
+      dispatch: requiredString('Missing --dispatch'),
+      skip: z.number().int().positive().optional(),
+      from: z.number().int().nonnegative().optional(),
+      through: z.number().int().positive().optional()
+    })
+    .refine(
+      (params) => params.skip === undefined || (params.from ?? params.through) === undefined,
+      {
+        message: '--skip cannot be combined with --from or --through'
+      }
+    )
+    .refine(
+      (params) =>
+        params.through === undefined || params.from === undefined || params.through > params.from,
+      { message: '--through must be past --from' }
+    )
+)

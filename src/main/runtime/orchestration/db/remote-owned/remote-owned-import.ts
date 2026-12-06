@@ -60,15 +60,16 @@ export function importRemoteOwnedItem(
     deletedChat?: (run: RunRow) => string | undefined
   } = { name: server.environment_id }
 ): ImportedRemoteOwnedMail | undefined {
-  const parsed = parseRemoteOwnedItem(item)
   return runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
     const link = getRemoteRunLink(db, item.conversationId)
     if (!link || link.environment_id !== server.environment_id) {
       throw unreadable(item, `it names no Run this Orca placed on ${server.environment_id}`)
     }
+    // Before it is read: an item skipped by hand is acknowledged even if it can never be read.
     if (item.sequence <= link.last_imported_sequence) {
       return undefined
     }
+    const parsed = parseRemoteOwnedItem(item)
     advanceImportPosition(db, link, item.sequence)
     // A reset or re-pair since then: the item is read and acknowledged, and records nothing.
     if (link.state === 'open' && !remoteRunLinkPinMatches(link, server)) {
@@ -154,7 +155,12 @@ function advanceImportPosition(
   sequence: number
 ): void {
   db.db
-    .prepare(`UPDATE remote_run_links SET last_imported_sequence = ? WHERE conversation_id = ?`)
+    // An item read again clears why the queue had stopped; a closed link keeps why it closed.
+    .prepare(
+      `UPDATE remote_run_links SET last_imported_sequence = ?,
+         last_error = CASE WHEN state = 'closed' THEN last_error ELSE NULL END
+       WHERE conversation_id = ?`
+    )
     .run(sequence, link.conversation_id)
 }
 

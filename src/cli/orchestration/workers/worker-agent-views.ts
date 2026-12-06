@@ -114,6 +114,7 @@ type WorkerListRow = {
   host?: string
   coordinatedFrom?: string
   asOf?: string
+  importError?: string
   attention?: string[]
   autoReleaseAt?: string
   next?: string
@@ -152,11 +153,12 @@ export const WORKER_LIST_VIEW: OrchestrationAgentView<ScopedWorkerList, WorkerLi
         host: projection?.host.id ?? remoteHost(worker.server),
         coordinatedFrom: worker.coordinatedFrom ?? undefined,
         asOf: worker.server?.asOf,
+        importError: worker.server?.importError,
         attention: actionableAttention(projection),
         autoReleaseAt: projection?.autoReleaseAt ?? worker.resource?.autoReleaseAt ?? undefined,
         next: projection
           ? renderOrchestrationArgv(projection.nextAction.argv)
-          : olderHostReleaseNext(worker)
+          : (remoteImportStuckNext(worker) ?? olderHostReleaseNext(worker))
       }
     }),
     scope: value.scope,
@@ -181,6 +183,15 @@ export function remoteHost(server: RemoteWorkerServer | undefined): string | und
 }
 
 // Older runtimes send no projection and cannot close finished workers on their own.
+/** A remote worker whose Run queue stopped importing here: the command that moves it on. */
+export function remoteImportStuckNext(
+  worker: Pick<WorkerListResult['workers'][number], 'dispatchId' | 'server'>
+): string | undefined {
+  return worker.server?.importError
+    ? renderOrchestrationArgv(['orchestration', 'worker-reimport', '--dispatch', worker.dispatchId])
+    : undefined
+}
+
 function olderHostReleaseNext(worker: WorkerListResult['workers'][number]): string | undefined {
   return worker.terminalState === 'reclaimable' && !worker.resource?.autoReleaseAt
     ? renderOrchestrationArgv(['orchestration', 'worker-release', '--dispatch', worker.dispatchId])
@@ -212,7 +223,11 @@ function nonEmpty<T>(values: T[] | undefined): T[] | undefined {
 export function workerProgressText(value: WorkerShowResult): string | undefined {
   const note = value.dispatch?.progressNote
   return note
-    ? progressNoteText({ note, updatedAt: value.dispatch?.progressUpdatedAt, now: Date.now() })
+    ? progressNoteText({
+        note,
+        updatedAt: value.dispatch?.progressUpdatedAt,
+        now: Date.now()
+      })
     : undefined
 }
 

@@ -57,7 +57,13 @@ export type WorkerShowResult = {
 }
 
 /** A worker a paired server runs, as this Orca names that server and last heard from it. */
-export type RemoteWorkerServer = { name: string; asOf: string; repaired?: true }
+export type RemoteWorkerServer = {
+  name: string
+  asOf: string
+  repaired?: true
+  /** Why its Run's queue there stopped importing here; the record stays at asOf until it moves on. */
+  importError?: string
+}
 
 export type WorkerListResult = {
   workers: {

@@ -785,7 +785,9 @@ import {
   PeerMailAckParams,
   PeerMailDeliverParams,
   PeerMailPullParams,
-  PeerMailReturnParams
+  PeerMailReplayParams,
+  PeerMailReturnParams,
+  WorkerReimportParams
 } from './orchestration/orchestration-peer-mail-params'
 import { RequestShowParams } from './orchestration/orchestration-runs-mutation-request-show-params'
 import {
@@ -2149,6 +2151,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.peerMailAck': PeerMailAckParams,
   'orchestration.peerMailDeliver': PeerMailDeliverParams,
   'orchestration.peerMailPull': PeerMailPullParams,
+  'orchestration.peerMailReplay': PeerMailReplayParams,
   'orchestration.peerMailReturn': PeerMailReturnParams,
   'orchestration.peerRunCancel': PeerRunCancelParams,
   'orchestration.reply': ReplyParams,
@@ -2178,6 +2181,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.workerKeepOpen': OrchestrationWorkerKeepOpenParams,
   'orchestration.workerList': WorkerListParams,
   'orchestration.workerRead': WorkerReadParams,
+  'orchestration.workerReimport': WorkerReimportParams,
   'orchestration.workerRelease': WorkerDispatchParamsOfOrchestrationWorkerReleaseSchemasParams,
   'orchestration.workerRetain': WorkerRetainParams,
   'orchestration.workerShow': WorkerDispatchParams,

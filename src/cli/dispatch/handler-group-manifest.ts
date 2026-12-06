@@ -146,6 +146,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'orchestration approve',
       'orchestration deny',
       'orchestration worker-abandon',
+      'orchestration worker-reimport',
       'orchestration worker-release',
       'orchestration worker-keep-open',
       'orchestration worker-retain',

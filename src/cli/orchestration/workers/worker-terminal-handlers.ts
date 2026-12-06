@@ -1,7 +1,7 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult, renderOrchestrationArgv } from '../agent-view'
-import { remoteHost, WORKER_LIST_VIEW } from './worker-agent-views'
+import { remoteHost, remoteImportStuckNext, WORKER_LIST_VIEW } from './worker-agent-views'
 import type { WorkerListResult } from './worker-view-results'
 import {
   formatHelperStops,
@@ -10,6 +10,7 @@ import {
 } from './worker-release-agent-view'
 import type { WorkerStopReceipt } from '../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import {
+  getOptionalNonNegativeIntegerFlag,
   getOptionalStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
@@ -132,6 +133,29 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
     )
   },
 
+  'orchestration worker-reimport': async ({ flags, client, json }) => {
+    const result = await client.call<{
+      dispatchId: string
+      server: string
+      skipped?: { from: number; through: number }
+      replayed?: { after: number; through: number | null; items: number }
+      clearedError: string | null
+    }>('orchestration.workerReimport', {
+      dispatch: getRequiredStringFlag(flags, 'dispatch'),
+      skip: getOptionalPositiveIntegerValueFlag(flags, 'skip'),
+      from: getOptionalNonNegativeIntegerFlag(flags, 'from'),
+      through: getOptionalPositiveIntegerValueFlag(flags, 'through')
+    })
+    printResult(result, json, (value) =>
+      [
+        value.skipped
+          ? `Skipped items ${value.skipped.from} to ${value.skipped.through} of ${value.dispatchId}'s queue from ${value.server}.`
+          : `${value.server} sends ${value.replayed?.items ?? 0} item(s) of ${value.dispatchId}'s queue again, after ${value.replayed?.after ?? 0}${value.replayed?.through ? ` through ${value.replayed.through}` : ''}.`,
+        ...(value.clearedError ? [`The import had stopped with: ${value.clearedError}`] : [])
+      ].join('\n')
+    )
+  },
+
   'orchestration worker-release': async ({ flags, client, json }) => {
     const result = await callOrchestrationMutation<WorkerReleaseReceipt>(
       client,
@@ -216,11 +240,18 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
                 const details = projection
                   ? `/${stage}] attention=${attention} liveness=${liveness} provider=${provider} host=${projection.host.id} workspace=${workspace}`
                   : worker.server
-                    ? `] host=${remoteHost(worker.server)} asOf=${worker.server.asOf}`
+                    ? `] host=${remoteHost(worker.server)} asOf=${worker.server.asOf}${
+                        worker.server.importError
+                          ? ` import-stuck=${JSON.stringify(worker.server.importError)}`
+                          : ''
+                      }`
                     : `]`
+                const stuckNext = projection ? undefined : remoteImportStuckNext(worker)
                 const next = projection
                   ? ` next=${renderOrchestrationArgv(projection.nextAction.argv) ?? 'none'}`
-                  : ''
+                  : stuckNext
+                    ? ` next=${stuckNext}`
+                    : ''
                 const autoRelease = projection?.autoReleaseAt
                   ? ` auto-release=${projection.autoReleaseAt}`
                   : ''
