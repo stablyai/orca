@@ -4,7 +4,7 @@ import {
   SHORT_AGENT_TRUST_WRITE_DEADLINE_MS
 } from './agent-trust-write-deadline'
 import type { AgentTrustPreset } from './agent-trust-presets'
-import { resolveLocalClaudeTrustConfig } from '../../claude/configuration/claude-folder-trust-file'
+import { resolveLocalClaudeTrustConfigAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { AgentWorkspaceTrustSpawnRequest } from '../../../shared/agent-launch/permissions/agent-workspace-trust-spawn-request'
 import { parseWslUncPath, toLinuxPath } from '../../../shared/file-access/wsl-paths'
@@ -93,7 +93,7 @@ export async function applyAgentWorkspaceTrust(
       homes: localHomePaths(workspacePath, context),
       agentHome,
       claudeConfig: () =>
-        resolveLocalClaudeTrustConfig({
+        resolveLocalClaudeTrustConfigAsync({
           workspacePath,
           env: { ...process.env, ...context.env },
           claudeAuth: context.claudeAuth,

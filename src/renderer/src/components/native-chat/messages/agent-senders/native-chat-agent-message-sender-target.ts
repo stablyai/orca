@@ -6,7 +6,7 @@ import {
 } from '@/runtime/native-chat/agent-senders/agent-sender-associations'
 import type { AgentMessageSender } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { sameAgentIdentity } from '../../../../../../shared/agent-status/title/agent-title-owner'
+import { isKnownDifferentAgentKind } from '../../../../../../shared/orchestration/mailbox/agent-sender-resolution'
 import {
   agentMessageSavedKind,
   agentMessageSenderCanOpen
@@ -38,12 +38,6 @@ const NONE: AgentMessageSenderTarget = Object.freeze({ kind: 'none' })
 const LEGACY: AgentMessageSenderTarget = Object.freeze({ kind: 'legacy' })
 const REPLACED: AgentMessageSenderTarget = Object.freeze({ kind: 'replaced' })
 
-/** Two known kinds that can't be one agent are evidence against the sender; equal, compatible
- *  or unknown kinds prove nothing, so they don't veto. */
-function knownDifferent(saved: string | undefined, row: string | undefined): boolean {
-  return Boolean(saved && row && row !== 'unknown' && !sameAgentIdentity(saved, row))
-}
-
 /** The kind veto, read from the same sidebar row that draws the candidate's dot; chats are found
  *  by their own session and never vetoed as terminals. */
 function replacedAt(state: AppState, sender: AgentMessageSender, location: SenderLocation) {
@@ -52,7 +46,7 @@ function replacedAt(state: AppState, sender: AgentMessageSender, location: Sende
   return Boolean(
     saved &&
     !sender.party.orcaSessionId &&
-    knownDifferent(saved, readAgentMessageSenderRow(state, location)?.agentType)
+    isKnownDifferentAgentKind(saved, readAgentMessageSenderRow(state, location)?.agentType)
   )
 }
 

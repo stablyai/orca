@@ -26,10 +26,8 @@ import {
 } from '../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { agentRowStoppingLabel } from '@/lib/agent-status/presentation/agent-row-stopping-label'
-import {
-  agentNoUpdateLabel,
-  formatCompactDuration
-} from '../../../../shared/agent-status/presentation/agent-row-decay-state'
+import { formatCompactDuration } from '../../../../shared/agent-status/presentation/agent-row-decay-state'
+import { agentStatusEvidenceObservedAt } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
   agentRowDisplayDotState,
   agentRowDotState as asDotState
@@ -39,15 +37,11 @@ import {
   agentVerdictDisplayMark
 } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { agentToolDisplayName } from '../../../../shared/agent-status/presentation/agent-tool-preview'
-import { agentVerdictStatusLine } from '../../../../shared/agent-status/presentation/agent-verdict-status-line'
 import type { DashboardAgentRow as DashboardAgentRowData } from './rows/dashboard-agent-row'
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationName } from './rows/use-agent-row-conversation-name'
 import { lastEnteredDoneAt } from './rows/agent-finished-timestamp'
-import {
-  agentChildRowMessageLine,
-  agentChildRowNoUpdateLabel
-} from '@/components/agent/status/agent-child-row-text'
+import { agentChildRowMessageLine } from '@/components/agent/status/agent-child-row-text'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -63,22 +57,33 @@ function formatTimeAgo(ts: number, now: number, t: Translate = translate): strin
 }
 
 // A child row's silence is the model's, on the clock its compact row and the strip read.
-function rowNoUpdateLabel(agent: DashboardAgentRowData, now: number): string {
-  return agent.childRow
-    ? agentChildRowNoUpdateLabel(agent.childRow, now)
-    : agentNoUpdateLabel(agent.entry, now)
+// Worded here, not by shared agentNoUpdateLabel, so it is translated.
+function rowNoUpdateLabel(agent: DashboardAgentRowData, now: number, t: Translate): string {
+  const observedAt = agentStatusEvidenceObservedAt(
+    agent.childRow ? { updatedAt: agent.childRow.recencyAt } : agent.entry
+  )
+  return t('auto.components.dashboard.DashboardAgentRow.noUpdateIn', 'No update in {{duration}}', {
+    duration: formatCompactDuration(now - observedAt)
+  })
 }
 
 function stateDotTooltipLabel(
   agent: DashboardAgentRowData,
   dotState: AgentDotState,
-  now: number
+  now: number,
+  t: Translate
 ): string {
   if (dotState === 'interrupted') {
-    return agentVerdictStatusLine(agent.entry) ?? agentStateLabel(dotState)
+    // Shared agentVerdictStatusLine's choice, translated: only a user Stop has its own wording.
+    return agentVerdictDisplayMark(agent.entry) === 'interrupted' &&
+      agentMainAgentVerdict(agent.entry) === 'cancellation'
+      ? t('auto.components.dashboard.DashboardAgentRowMessage.1ec01cef03', 'Interrupted by user')
+      : agentStateLabel(dotState, t)
   }
   // Report the observed silence; only the user knows whether a long build or download explains it.
-  return dotState === 'unverifiable' ? rowNoUpdateLabel(agent, now) : agentStateLabel(dotState)
+  return dotState === 'unverifiable'
+    ? rowNoUpdateLabel(agent, now, t)
+    : agentStateLabel(dotState, t)
 }
 
 type Props = {
@@ -162,7 +167,8 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const displayLabel =
     prompt ||
     agentStateLabel(
-      agent.childRow?.displayState ?? asDotState(agent.state, agent.entry.workingMode)
+      agent.childRow?.displayState ?? asDotState(agent.state, agent.entry.workingMode),
+      t
     )
   const model = agent.entry.model?.trim() ?? ''
   const isMonitoring = agent.state === 'working' && agent.entry.workingMode === 'monitoring'
@@ -202,14 +208,14 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const dotStatusLabel = agentStateProgressLabel(
     dotState,
     presentation.progress,
-    stateDotTooltipLabel(agent, dotState, now)
+    stateDotTooltipLabel(agent, dotState, now, t)
   )
   const dotTooltipLabel =
     isUnvisited && dotState === 'done'
       ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status: dotStatusLabel })
       : dotStatusLabel
   // Unverifiable rows expose elapsed silence in their timestamp slot; do not hide their only content in a tooltip.
-  const noUpdateLabel = dotState === 'unverifiable' ? rowNoUpdateLabel(agent, now) : null
+  const noUpdateLabel = dotState === 'unverifiable' ? rowNoUpdateLabel(agent, now, t) : null
 
   const startedTimeAgo = startedAt !== null ? formatTimeAgo(startedAt, now, t) : null
   const doneTimeAgo = doneAt !== null ? formatTimeAgo(doneAt, now, t) : null
@@ -247,6 +253,15 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
       title={displayLabel}
     >
       {displayLabel}
+    </span>
+  )
+  // Why: "+N" shows the hidden child count when collapsed; it sits left of the model chip so the chip column stays aligned.
+  const childCountBadge = hasChildDisclosure && !childAgentsExpanded && (
+    <span className="inline-flex shrink-0 items-center gap-0.5 text-3xs font-normal leading-none text-muted-foreground/70 tabular-nums">
+      {collapsedChildAgentsState && (
+        <AgentStateDot state={collapsedChildAgentsState} size="sm" tooltipSide="right" />
+      )}
+      <span aria-hidden>+{childAgentCount}</span>
     </span>
   )
 
@@ -339,6 +354,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
           // Why: title and chip split only what the fixed controls leave, so neither can push out the Send button.
           <span className="flex min-w-0 flex-1 items-center gap-1.5">
             {label}
+            {childCountBadge}
             <span
               className="min-w-0 max-w-24 truncate font-mono text-3xs text-muted-foreground/70"
               title={model}
@@ -347,16 +363,10 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
             </span>
           </span>
         ) : (
-          label
-        )}
-        {/* Why: "+N" badge shows the hidden child count when collapsed; redundant once children are expanded below. */}
-        {hasChildDisclosure && !childAgentsExpanded && (
-          <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-normal leading-none text-muted-foreground/70 tabular-nums">
-            {collapsedChildAgentsState && (
-              <AgentStateDot state={collapsedChildAgentsState} size="sm" tooltipSide="right" />
-            )}
-            <span aria-hidden>+{childAgentCount}</span>
-          </span>
+          <>
+            {label}
+            {childCountBadge}
+          </>
         )}
         <DashboardAgentRowTrailingControls
           paneKey={agent.paneKey}

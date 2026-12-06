@@ -3,9 +3,9 @@ import React from 'react'
 import '@/i18n/i18n'
 import '../activity/worktree-card-empty-inputs'
 
-export function FilledBellIcon({ className }: { className?: string }): React.JSX.Element {
+export function FilledBellIcon(props: React.ComponentProps<'svg'>): React.JSX.Element {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden className={className}>
+    <svg viewBox="0 0 24 24" aria-hidden {...props}>
       <path
         fill="currentColor"
         fillRule="evenodd"

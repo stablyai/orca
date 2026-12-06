@@ -144,6 +144,7 @@ async function runOnActiveSlot(
     return { status: 'unsupported', message: 'This host has no activated Orca server.' }
   }
   const slotDir = orcadSlotDir(slot, active)
+  const standalone = joinRemotePath(slot.host, slotDir, 'orcad')
   const entry = joinRemotePath(slot.host, slotDir, ORCAD_LAUNCHER_FILENAME)
   const bundle = joinRemotePath(slot.host, slotDir, ORCAD_SERVER_ENTRY_FILENAME)
   const confirm = request.yes
@@ -151,7 +152,11 @@ async function runOnActiveSlot(
     : ''
   // Check support first: old slots might start serving or reclaim an unapproved replacement lock.
   const command =
-    `if grep -qF -- ${quotePosixShell(ORCAD_STALE_LOCK_EXPECT_NONCE_FLAG)} ${quotePosixShell(bundle)} 2>/dev/null; then ` +
+    `if [ -x ${quotePosixShell(standalone)} ]; then ` +
+    `unset BUN_BE_BUN BUN_OPTIONS; ` +
+    `${quotePosixShell(standalone)} ${ORCAD_RECLAIM_STALE_LOCK_FLAG} ` +
+    `${ORCAD_STALE_LOCK_DATA_ROOT_FLAG} ${quotePosixShell(slot.userDataDir)} --json${confirm}; ` +
+    `elif grep -qF -- ${quotePosixShell(ORCAD_STALE_LOCK_EXPECT_NONCE_FLAG)} ${quotePosixShell(bundle)} 2>/dev/null; then ` +
     `${selectOrcadSlotRuntimeCommand(slot.host, slotDir, '')} && ` +
     `"$orcad_runtime" ${quotePosixShell(entry)} ${ORCAD_RECLAIM_STALE_LOCK_FLAG} ` +
     `${ORCAD_STALE_LOCK_DATA_ROOT_FLAG} ${quotePosixShell(slot.userDataDir)} --json${confirm}; ` +

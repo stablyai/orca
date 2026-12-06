@@ -7,21 +7,23 @@ export function SourceControlHeaderIconButton({
   icon: Icon,
   label,
   onClick,
-  disabled
+  disabled,
+  className
 }: {
   icon: LucideIcon
   label: string
   onClick: () => void
   disabled?: boolean
+  className?: string
 }): React.JSX.Element {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
           type="button"
-          variant="ghost"
+          variant="ghost-muted"
           size="icon-xs"
-          className="text-muted-foreground hover:text-foreground"
+          className={className}
           aria-label={label}
           onClick={onClick}
           disabled={disabled}

@@ -2,7 +2,10 @@ import type Database from '../../sqlite/sync-database'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { latestStructuredAgentSessionPrompt } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import {
+  readAgentJournalTurn,
+  readAgentJournalTurnOutcome
+} from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import { newestJournalDomainTurnOrClear } from './journal-sql-item-reads'
@@ -69,6 +72,21 @@ export function readJournalDomainLifecycle(
         AND COALESCE(execution_owner,owner_fence)=? LIMIT 1`)
       .get(...prefix, fence)
   )
+  const newestTurnItem = newestJournalDomainTurnOrClear(db, prefix)
+  const newestTurn = readAgentJournalTurn(newestTurnItem?.body)
+  // A live process that hit a usage limit keeps its in-memory login; replacing it on the next
+  // send lets it pick up a fresh external login (e.g. `agy` in a terminal).
+  const usageLimited = Boolean(
+    newestTurnItem &&
+    readAgentJournalTurnOutcome(newestTurn) === 'failure' &&
+    db
+      .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_stop_turn
+        WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
+          AND COALESCE(execution_owner,owner_fence)=?
+          AND json_extract(payload_json,'$.body.failure.kind')='usageLimitReached'
+        LIMIT 1`)
+      .get(...prefix, newestTurnItem.itemId, fence)
+  )
   const next =
     nextClientMessageId === undefined
       ? undefined
@@ -84,8 +102,8 @@ export function readJournalDomainLifecycle(
     kind: 'outgrown-child',
     child: {
       signedOut,
-      newestTurnCompletedAt: readAgentJournalTurn(newestJournalDomainTurnOrClear(db, prefix)?.body)
-        ?.completedAt,
+      usageLimited,
+      newestTurnCompletedAt: newestTurn?.completedAt,
       nextMessage: body?.kind === 'message' ? body : null
     }
   }

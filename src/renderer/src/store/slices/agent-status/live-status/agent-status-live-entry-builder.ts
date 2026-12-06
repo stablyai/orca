@@ -49,24 +49,29 @@ export function buildAgentStatusLiveEntry(
   const effectiveTitle = terminalTitle ?? existing?.terminalTitle
   const { history, lastCompletedAssistantMessage, stateObservedAt } =
     resolveAgentStatusLiveEntryStateHistory(existing, payload, updatedAt)
-  const identity = resolveAgentStatusIdentity({
-    existing:
-      existing &&
-      sameAgentStatusTerminalOwner(
-        { connectionId: existing.connectionId ?? null, worktreeId: existing.worktreeId },
-        {
-          connectionId:
-            (routing?.connectionId === undefined ? existing.connectionId : routing.connectionId) ??
-            null,
-          worktreeId: routing?.worktreeId ?? existing.worktreeId
-        }
-      )
-        ? { ...existing, agentPresence: metadata?.paneOwner }
-        : undefined,
-    incoming: payload.agentType,
-    incomingSession: metadata?.providerSession?.id,
-    now: updatedAt
-  })
+  // Structured sessions are host-owned rather than terminal PTYs, so provider switches never trigger terminal child suppression.
+  const identity =
+    metadata?.terminalResumeEligible === false && payload.agentType
+      ? { agentType: payload.agentType, inheritedFromActivePane: false }
+      : resolveAgentStatusIdentity({
+          existing:
+            existing &&
+            sameAgentStatusTerminalOwner(
+              { connectionId: existing.connectionId ?? null, worktreeId: existing.worktreeId },
+              {
+                connectionId:
+                  (routing?.connectionId === undefined
+                    ? existing.connectionId
+                    : routing.connectionId) ?? null,
+                worktreeId: routing?.worktreeId ?? existing.worktreeId
+              }
+            )
+              ? { ...existing, agentPresence: metadata?.paneOwner }
+              : undefined,
+          incoming: payload.agentType,
+          incomingSession: metadata?.providerSession?.id,
+          now: updatedAt
+        })
   const commandCodeNewTurn =
     existing !== undefined &&
     isCommandCodeNewTurnWhileWorking({
@@ -262,6 +267,7 @@ export function buildAgentStatusLiveEntry(
   return {
     entry,
     conversationSource: conversation.source,
+    conversationReset: conversation.reset,
     existing,
     ...facts,
     launchConfigSource,

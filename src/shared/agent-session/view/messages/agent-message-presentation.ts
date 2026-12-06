@@ -5,6 +5,11 @@ import type {
 import type { AgentStatusEntry } from '../../../agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../native-chat/native-chat-types'
 import { agentMessageTranscriptText } from './agent-message-display-text'
+import {
+  pairedLabelParts,
+  selfNamedSenderName,
+  senderAddressName
+} from '../../../orchestration/mailbox/sender-address-name'
 
 export function agentMessageIsCompact(
   message: Pick<NativeChatMessage, 'agentStart' | 'from'>
@@ -83,6 +88,23 @@ export function agentMessageSavedName(
   return nonBlank(sender?.name)
 }
 
+/** A sender that named itself with `--from` (a script, a CLI tool), not one of Orca's agents: it
+ *  has no agent mark, so it draws a command mark instead of an unknown one. A label with a space
+ *  before its computer (a bot group's) is no address. */
+export function agentMessageSenderIsSelfNamed(
+  sender: Pick<AgentMessageSender, 'party'> | undefined
+): boolean {
+  const own = sender ? pairedLabelParts(sender.party.address).own : ''
+  return !/\s/.test(own) && selfNamedSenderName(own) !== null
+}
+
+/** The card's saved name for a sender, else what its mail address calls it. */
+export function agentMessageShownName(
+  sender: Pick<AgentMessageSender, 'name' | 'party'> | undefined
+): string | null {
+  return agentMessageSavedName(sender) ?? (sender ? senderAddressName(sender.party.address) : null)
+}
+
 export function resolveAgentMessageSenderName(facts: {
   localChat: boolean
   /** The bot whose home the sender's chat is in; it names every chat there. */
@@ -91,6 +113,8 @@ export function resolveAgentMessageSenderName(facts: {
   conversationName?: string | null
   snapshotName?: string | null
   tabLabel?: string | null
+  /** The sender's mail address, which names it when nothing else does. */
+  address: string
 }): string | null {
   return (
     (facts.localChat &&
@@ -99,7 +123,7 @@ export function resolveAgentMessageSenderName(facts: {
         nonBlank(facts.conversationName))) ||
     nonBlank(facts.snapshotName) ||
     nonBlank(facts.tabLabel?.trim()) ||
-    null
+    senderAddressName(facts.address)
   )
 }
 

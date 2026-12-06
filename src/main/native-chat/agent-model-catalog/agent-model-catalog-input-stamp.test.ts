@@ -24,6 +24,25 @@ it('invalidates the catalog stamp when the runnable CLI behind a same-named dire
     const updated = await agentModelCatalogInputStamp(input)
     expect(updated).not.toBe(previous)
     expect(updated).toBe(await agentModelCatalogInputStamp({ ...input, command: executable }))
+
+    const scoped = {
+      ...input,
+      env: { ...input.env, OPENAI_API_KEY: 'fixture-value', OPENCODE_CONFIG_CONTENT: '{}' }
+    }
+    const stamp = await agentModelCatalogInputStamp(scoped)
+    expect(stamp).toMatch(/^[0-9a-f]{64}$/)
+    expect(
+      await agentModelCatalogInputStamp({
+        ...scoped,
+        env: { ...scoped.env, OPENAI_API_KEY: 'changed-fixture' }
+      })
+    ).not.toBe(stamp)
+    expect(
+      await agentModelCatalogInputStamp({
+        ...scoped,
+        env: { ...scoped.env, OPENCODE_CONFIG_CONTENT: '{"disabled_providers":["openai"]}' }
+      })
+    ).not.toBe(stamp)
   } finally {
     await rm(root, { recursive: true, force: true })
   }

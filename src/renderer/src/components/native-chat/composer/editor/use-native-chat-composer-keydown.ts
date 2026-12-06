@@ -1,11 +1,14 @@
+import { cancelNativeChatReplyFrom } from '../reply/native-chat-reply-target'
 import {
   useCallback,
   useRef,
   type Dispatch,
   type KeyboardEvent,
   type KeyboardEventHandler,
+  type RefObject,
   type SetStateAction
 } from 'react'
+import { markdownKeyEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
@@ -21,6 +24,7 @@ import {
 } from '../../drafts/native-chat-sent-prompt-history'
 
 export type UseNativeChatComposerKeyDownArgs = {
+  inputRef?: RefObject<NativeChatComposerInput | null>
   autocomplete: ComposerAutocomplete
   mentionFiles: NativeChatMentionFiles
   completeMention: (path: string) => void
@@ -31,8 +35,6 @@ export type UseNativeChatComposerKeyDownArgs = {
   /** Image chips count as composer content, like typed text. */
   hasAttachments?: boolean
   recall?: NativeChatComposerRecall | undefined
-  /** The editor, for list and bold/italic edits on its plain text. */
-  getInput?: () => NativeChatComposerInput | null
   isComposing: () => boolean
   completePickerItem: (item: NativeChatPickerItem) => void
   dispatchPickerCommand: (item: Extract<NativeChatPickerItem, { kind: 'command' }>) => void
@@ -50,6 +52,7 @@ export type UseNativeChatComposerKeyDownArgs = {
 }
 
 export function useNativeChatComposerKeyDown({
+  inputRef,
   autocomplete,
   mentionFiles,
   completeMention,
@@ -58,7 +61,6 @@ export function useNativeChatComposerKeyDown({
   draft,
   hasAttachments = false,
   recall,
-  getInput,
   isComposing,
   completePickerItem,
   dispatchPickerCommand,
@@ -136,10 +138,25 @@ export function useNativeChatComposerKeyDown({
 
       if (event.key === 'Escape') {
         event.preventDefault()
-        interrupt?.()
+        // With no picker open, Esc first drops a reply the message box holds, then interrupts.
+        if (!cancelNativeChatReplyFrom(event.target)) {
+          interrupt?.()
+        }
         return
       }
-      if (autocomplete.mode === 'none' && handleNativeChatListKey(event, getInput?.() ?? null)) {
+      // An open picker keeps Shift+Tab for focus and Enter for its own choice.
+      // markdownKeyEdit takes code fences, Shift+Enter, and a Tab that can nest. List shortcuts cover the rest.
+      const input = inputRef?.current ?? null
+      const markdown = autocomplete.mode === 'none' ? markdownKeyOutcome(event, input) : null
+      if (markdown === 'applied') {
+        event.preventDefault()
+        return
+      }
+      if (
+        markdown !== 'blocked' &&
+        autocomplete.mode === 'none' &&
+        handleNativeChatListKey(event, input)
+      ) {
         return
       }
       const modified = event.key === 'Enter' && (isMacPlatform() ? event.metaKey : event.ctrlKey)
@@ -205,8 +222,8 @@ export function useNativeChatComposerKeyDown({
       dispatchPickerCommand,
       draft,
       hasAttachments,
+      inputRef,
       interrupt,
-      getInput,
       isComposing,
       mentionFiles,
       send,
@@ -217,4 +234,23 @@ export function useNativeChatComposerKeyDown({
       setDraft
     ]
   )
+}
+
+/** `applied` consumed the key. `blocked` is the markdown editor's key but the edit would cut a pill. */
+function markdownKeyOutcome(
+  event: KeyboardEvent<HTMLElement>,
+  input: NativeChatComposerInput | null
+): 'applied' | 'blocked' | null {
+  const { key, shiftKey } = event
+  if ((key !== 'Enter' && key !== 'Tab') || !input?.applyTextEdit || input.disabled) {
+    return null
+  }
+  if (event.altKey || event.metaKey || event.ctrlKey) {
+    return null
+  }
+  const edit = markdownKeyEdit(input.value, input.selectionStart, input.selectionEnd, key, shiftKey)
+  if (!edit) {
+    return null
+  }
+  return input.applyTextEdit(edit) ? 'applied' : 'blocked'
 }

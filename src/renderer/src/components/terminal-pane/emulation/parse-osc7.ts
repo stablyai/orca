@@ -1,8 +1,6 @@
 // xterm strips OSC 7 framing; the payload is a file:// URI reporting the shell’s current directory.
-import {
-  escapeLiteralPercent,
-  hasNulCharacter
-} from '../../../../../shared/terminal/output/osc7-path-text'
+import { escapeLiteralPercent } from '../../../../../shared/file-links/file-uri-path'
+import { hasNulCharacter } from '../../../../../shared/terminal/output/osc7-path-text'
 
 // [\s\S]: a raw newline in a folder name is part of the path (nushell sends it unencoded).
 const OSC7_URI = /^file:\/\/([^/]*)(\/[\s\S]*)$/

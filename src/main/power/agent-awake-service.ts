@@ -42,6 +42,7 @@ type AgentAwakeServiceOptions = {
 
 export class AgentAwakeService {
   private mode: ComputerAwakeMode = 'off'
+  private blockedByTeam = false
   private blockerId: number | null = null
   private readonly statusListeners = new Set<(status: ComputerAwakeStatus) => void>()
   private lastPublishedStatus: ComputerAwakeStatus | null = null
@@ -104,6 +105,14 @@ export class AgentAwakeService {
     this.refresh('settings-change')
   }
 
+  setBlockedByTeam(blocked: boolean): void {
+    if (this.blockedByTeam === blocked) {
+      return
+    }
+    this.blockedByTeam = blocked
+    this.refresh('team-policy-change')
+  }
+
   setStatuses(statuses: AgentAwakeStatus[]): void {
     this.statusLease.replace(statuses)
     this.refresh('status-change')
@@ -148,16 +157,17 @@ export class AgentAwakeService {
     if (!this.statusLease.renew(status)) {
       return
     }
-    if (this.mode === 'auto' && this.lastPublishedStatus?.active !== true) {
+    if (this.effectiveMode() === 'auto' && this.lastPublishedStatus?.active !== true) {
       this.applyAwakeDecision('status-freshness', 1)
     }
   }
 
   getStatus(): ComputerAwakeStatus {
+    const mode = this.effectiveMode()
     const workingAgentCount = this.getEligibleRunningStatusCount()
     return {
-      mode: this.mode,
-      active: this.mode === 'on' || (this.mode === 'auto' && workingAgentCount > 0)
+      mode,
+      active: mode === 'on' || (mode === 'auto' && workingAgentCount > 0)
     }
   }
 
@@ -181,13 +191,18 @@ export class AgentAwakeService {
     this.linuxAssertion.dispose()
   }
 
+  private effectiveMode(): ComputerAwakeMode {
+    return this.blockedByTeam ? 'off' : this.mode
+  }
+
   private refresh(reason: string): void {
     const runningStatusCount = this.getEligibleRunningStatusCount()
     this.applyAwakeDecision(reason, runningStatusCount)
   }
 
   private applyAwakeDecision(reason: string, runningStatusCount: number): void {
-    const shouldBlock = this.mode === 'on' || (this.mode === 'auto' && runningStatusCount > 0)
+    const mode = this.effectiveMode()
+    const shouldBlock = mode === 'on' || (mode === 'auto' && runningStatusCount > 0)
     if (shouldBlock) {
       const macosAssertionActive = this.startMacosAssertion(reason)
       if (this.platform !== 'darwin' || !macosAssertionActive) {
@@ -205,7 +220,7 @@ export class AgentAwakeService {
   }
 
   private publishStatus(active: boolean): void {
-    const status = { mode: this.mode, active }
+    const status = { mode: this.effectiveMode(), active }
     if (
       this.lastPublishedStatus?.mode === status.mode &&
       this.lastPublishedStatus.active === status.active
@@ -243,51 +258,36 @@ export class AgentAwakeService {
   }
 
   private startMacosAssertion(reason: string): boolean {
+    return this.runAssertion(this.macosAssertion, 'start', 'macOS system', reason)
+  }
+
+  private startLinuxAssertion(reason: string): void {
+    this.runAssertion(this.linuxAssertion, 'start', 'Linux lid', reason)
+  }
+
+  private stopMacosAssertion(reason: string): void {
+    this.runAssertion(this.macosAssertion, 'stop', 'macOS system', reason)
+  }
+
+  private stopLinuxAssertion(reason: string): void {
+    this.runAssertion(this.linuxAssertion, 'stop', 'Linux lid', reason)
+  }
+
+  private runAssertion(
+    assertion: PlatformAwakeAssertion,
+    action: 'start' | 'stop',
+    label: string,
+    reason: string
+  ): boolean {
     try {
-      return this.macosAssertion.start(reason) !== false
+      return assertion[action](reason) !== false
     } catch (err) {
-      this.logger.warn('[agent-awake] failed to start macOS system sleep assertion', {
+      this.logger.warn(`[agent-awake] failed to ${action} ${label} sleep assertion`, {
         reason,
         mode: this.mode,
         error: err
       })
       return false
-    }
-  }
-
-  private startLinuxAssertion(reason: string): void {
-    try {
-      this.linuxAssertion.start(reason)
-    } catch (err) {
-      this.logger.warn('[agent-awake] failed to start Linux lid sleep assertion', {
-        reason,
-        mode: this.mode,
-        error: err
-      })
-    }
-  }
-
-  private stopMacosAssertion(reason: string): void {
-    try {
-      this.macosAssertion.stop(reason)
-    } catch (err) {
-      this.logger.warn('[agent-awake] failed to stop macOS system sleep assertion', {
-        reason,
-        mode: this.mode,
-        error: err
-      })
-    }
-  }
-
-  private stopLinuxAssertion(reason: string): void {
-    try {
-      this.linuxAssertion.stop(reason)
-    } catch (err) {
-      this.logger.warn('[agent-awake] failed to stop Linux lid sleep assertion', {
-        reason,
-        mode: this.mode,
-        error: err
-      })
     }
   }
 

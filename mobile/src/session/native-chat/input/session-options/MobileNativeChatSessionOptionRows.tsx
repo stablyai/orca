@@ -26,6 +26,9 @@ import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-c
 import { mobileSessionOptionChoiceCopy } from './mobile-native-chat-session-option-labels'
 import { orderEffortLevels } from '../../../../../../src/shared/agent-session/options/view/effort-level-order'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
+import { HostUpdateNotice } from '../../../../host-update-notice/HostUpdateNotice'
+import { LEGACY_HOST_PERMISSION_VALUE } from '../../../../../../src/shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 
 export function SessionOptionCaption({ children }: { children: string }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
@@ -296,6 +299,21 @@ export function selectItemRow(
       />
     )
   }
+  if (
+    descriptor.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
+    item.value === LEGACY_HOST_PERMISSION_VALUE
+  ) {
+    return (
+      <HostUpdateNotice
+        key={item.value}
+        variant="row"
+        feature={t(
+          'chat.sessionOptionRows.permissionModesNeedNewerOrca',
+          'Every chat here uses the same permissions. Choosing a mode per chat needs a newer version.'
+        )}
+      />
+    )
+  }
   const { kind } = descriptor
   // An unreported effort marks nothing, rather than reading as a confirmed choice.
   const marked =
@@ -327,6 +345,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
+    minWidth: 0,
     maxWidth: '100%',
     height: COMPOSER_CONTROL_SIZE,
     paddingLeft: 14,
@@ -336,6 +355,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   pillText: {
     flexShrink: 1,
+    minWidth: 0,
     color: colors.textPrimary,
     fontSize: typography.bodySize,
     fontWeight: '500'

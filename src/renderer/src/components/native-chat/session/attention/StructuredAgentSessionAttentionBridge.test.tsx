@@ -3,6 +3,10 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import {
+  NO_ACTIVITY_STAMPS,
+  selectWorkspaceLastActivityAt
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
   toRuntimeExecutionHostId,
@@ -11,7 +15,7 @@ import {
 import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import type { StructuredAgentSessionTurnCompletionListener } from '@/runtime/native-chat/status/structured-agent-session-turn-completion-feed'
 import {
-  structuredAgentSessionPaneKey,
+  chatPaneKey,
   structuredAgentSessionTabId
 } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { StructuredAgentSessionAttentionBridge } from './StructuredAgentSessionAttentionBridge'
@@ -65,7 +69,7 @@ function mountWorker(executionHostId: ExecutionHostId): () => number | undefined
     executionHostId
   })
   const contexts = {
-    [structuredAgentSessionPaneKey(worker.id, worker.entityId)]: {
+    [chatPaneKey(worker.entityId)]: {
       taskId: 'task',
       dispatchId: 'dispatch',
       parentPaneKey: 'coordinator-pane'
@@ -73,6 +77,7 @@ function mountWorker(executionHostId: ExecutionHostId): () => number | undefined
   }
   useAppStore.setState({
     activeWorktreeId: 'repo::/b',
+    worktreeActivityStamps: NO_ACTIVITY_STAMPS,
     worktreesByRepo: {
       repo: [
         makeWorktree({ id: 'repo::/a', repoId: 'repo', lastActivityAt: 1 }),
@@ -88,8 +93,11 @@ function mountWorker(executionHostId: ExecutionHostId): () => number | undefined
   // Through the store action, so a host's worker context lands in that host's map as it does live.
   useAppStore.getState().setRuntimeAgentOrchestrationByPaneKey(contexts, executionHostId)
   render(<StructuredAgentSessionAttentionBridge />)
-  return () =>
-    useAppStore.getState().worktreesByRepo.repo?.find((w) => w.id === 'repo::/a')?.lastActivityAt
+  return () => {
+    const state = useAppStore.getState()
+    const row = state.worktreesByRepo.repo?.find((w) => w.id === 'repo::/a')
+    return row && selectWorkspaceLastActivityAt(state.worktreeActivityStamps, row)
+  }
 }
 
 it("stamps a dispatched chat worker's workspace when it finishes, once per window", () => {

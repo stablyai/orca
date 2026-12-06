@@ -1,7 +1,7 @@
 import type { editor, ISelection } from 'monaco-editor'
 
-// Twenty entries covers typical recent files; eviction only loses scroll position, not correctness.
-const CACHE_MAX_ENTRIES = 20
+// Sixty-four entries preserves scroll/cursor/selection/fold state across multi-worktree sessions.
+const CACHE_MAX_ENTRIES = 64
 
 /** Bound module-scoped maps with insertion-order LRU, evicting one oldest entry after each set. Consumers may supply their own limit. */
 export function setWithLRU<K, V>(

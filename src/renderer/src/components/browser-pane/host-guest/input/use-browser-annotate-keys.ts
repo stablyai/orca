@@ -22,6 +22,7 @@ export function useBrowserAnnotateKeys({
   annotateToolOn = false,
   handleAnnotateToolKey,
   handleGrabActionShortcut,
+  onCutSelection,
   transport = ipcBrowserGuestToolsTransport
 }: {
   browserTabId: string
@@ -31,6 +32,7 @@ export function useBrowserAnnotateKeys({
   annotateToolOn?: boolean
   handleAnnotateToolKey: (key: BrowserAnnotateToolKey) => void
   handleGrabActionShortcut: (key: BrowserGrabActionKey) => void
+  onCutSelection?: () => boolean
   transport?: Pick<BrowserGuestToolsTransport, 'onGrabActionShortcut'>
 }): void {
   const annotateModeIsOn = grabIsInteractive || markupIsActive || annotateToolOn
@@ -65,12 +67,12 @@ export function useBrowserAnnotateKeys({
         handleGrabActionShortcut(key)
         return
       }
+      e.preventDefault()
+      e.stopPropagation()
       // Why: a held key would flip tools on every repeat.
       if (e.repeat) {
         return
       }
-      e.preventDefault()
-      e.stopPropagation()
       handleAnnotateToolKey(key)
     }
     addAppKeyListener('keydown', handleKeyDown)
@@ -96,6 +98,10 @@ export function useBrowserAnnotateKeys({
       if (key === 'alt-down' || key === 'alt-up') {
         return
       }
+      if (key === 'cut') {
+        onCutSelection?.()
+        return
+      }
       if (isBrowserGrabActionKey(key)) {
         handleGrabActionShortcut(key)
       } else {
@@ -108,6 +114,7 @@ export function useBrowserAnnotateKeys({
     handleAnnotateToolKey,
     handleGrabActionShortcut,
     isActive,
+    onCutSelection,
     transport
   ])
 }

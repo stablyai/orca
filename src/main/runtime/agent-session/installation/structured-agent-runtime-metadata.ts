@@ -5,7 +5,7 @@ import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
 import {
   acpHostProgramTakesNewChats,
-  resolveAcpLaunchCommand,
+  resolveAcpLaunchCommandAsync,
   selectAcpHostAccountHome,
   selectAcpHostAccountHomeForCatalog
 } from '../../../acp/launch/acp-launch-command'
@@ -27,7 +27,7 @@ import {
   claudeModelCatalogDiscovery,
   codexModelCatalogDiscovery
 } from '../model-catalog/structured-agent-model-catalog-discovery'
-import { resolveStructuredAgentCommand } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
+import { resolveStructuredAgentCommandAsync } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import {
   isManagedAgentCli,
@@ -48,10 +48,10 @@ export type StructuredAgentRuntimeCatalogEntry =
 function acpChatProgram(spec: AcpLaunchSpec): StructuredAgentChatProgram {
   const { agent, managedRuntime } = spec
   return {
-    resolve: (shellEnv, commandSettings) => {
+    resolve: async (shellEnv, commandSettings) => {
       const env = { ...shellEnv, ...spec.env }
       const options = { commandSettings, dataDirectory: getProfileUserDataPath() }
-      return { ...resolveAcpLaunchCommand(spec, env, options), env }
+      return { ...(await resolveAcpLaunchCommandAsync(spec, env, options)), env }
     },
     ...(managedRuntime ? { installable: () => managedRuntime.pin() !== null } : {}),
     // Hosts without the user's own install can install Orca's copy.
@@ -68,11 +68,11 @@ function acpChatProgram(spec: AcpLaunchSpec): StructuredAgentChatProgram {
 
 function cliChatProgram(agent: 'claude' | 'codex'): StructuredAgentChatProgram {
   return {
-    resolve: (env, commandSettings) => {
+    resolve: async (env, commandSettings) => {
       const homePath = env.HOME ?? env.USERPROFILE
       const pathEnv = env.PATH ?? env.Path ?? null
       const options = { pathEnv, ...(homePath ? { homePath } : {}) }
-      return { ...resolveStructuredAgentCommand(agent, commandSettings, options), env }
+      return { ...(await resolveStructuredAgentCommandAsync(agent, commandSettings, options)), env }
     },
     // Hosts without the user's own install can install Orca's copy.
     installable: () => managedAgentCli(agent).available()
@@ -91,9 +91,9 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
     ...(minimumVersions
       ? {
           launchCheck: {
-            resolveLaunch: (shellEnv, commandSettings) => {
+            resolveLaunch: async (shellEnv, commandSettings) => {
               const env = { ...shellEnv, ...spec.env }
-              const invocation = resolveAcpLaunchCommand(spec, env, {
+              const invocation = await resolveAcpLaunchCommandAsync(spec, env, {
                 commandSettings,
                 dataDirectory: null
               })

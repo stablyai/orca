@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { getOwnedAgentBrowserSocketDirectory } from '../browser/agent-browser/helper-process/agent-browser-process-environment'
 import type { DesktopCore } from './desktop-core'
 import type { Store } from '../persistence/loading-store/store'
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
@@ -8,7 +10,6 @@ import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/ses
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import type { BrowserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
-import { StarNagService } from '../star-nag/service'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import {
   DESKTOP_RPC_CALLER,
@@ -32,9 +33,9 @@ import {
 import { createRuntimeAutomationService } from '../automations/runtime-automation-service'
 import { createRendererShutdownCheckpointService } from './renderer-shutdown-checkpoint-service'
 import { initializeMainProcessPlugins } from '../startup/plugin-startup/main-process-plugins'
-import { scheduleStalePluginGitTempSweep } from '../plugins/installation/plugin-git-temp-sweep'
 import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-removal-records-load'
 import {
+  registerDeferredDesktopCoreServices,
   scheduleDeferredMaintenance,
   WORKTREE_TRASH_SWEEP_FALLBACK_MS
 } from './desktop-core-deferred-maintenance'
@@ -42,7 +43,6 @@ import { logStartupMilestone } from '../startup/diagnostics/startup-diagnostics'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/moved-pane-owner-rekey'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
-import { startWorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner-startup'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/hook-status-session-tabs-republish'
 import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maintenance-idle-gate'
@@ -77,7 +77,9 @@ export type DesktopCoreNative = {
   getDesktopWindowStatus(): RuntimeDesktopWindowStatus
   sendTerminalSideEffects(batch: TerminalSideEffectBatch): void
   attachBrowserHost(runtime: OrcaRuntimeService): void
-  createAgentBrowserBridge(onTabsChanged: (worktreeId?: string) => void): AgentBrowserBridge
+  createAgentBrowserBridge(
+    onTabsChanged: (worktreeId?: string) => void
+  ): Promise<AgentBrowserBridge>
   configureBrowserAutomation(executeRpc: BrowserClientPageAutomationRpc): void
   afterFirstWindowShown(task: () => void, fallbackMs: number): void
   /** Speech warmup, theme sync and theme source, at their place after core's deferred maintenance. */
@@ -140,17 +142,46 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   core.codexUsage = usage.codexUsage
 }
 
+async function sweepOrphanedAgentBrowserSessionsIfPresent(
+  userDataPath: string,
+  ensureBridge: () => Promise<AgentBrowserBridge | null>
+): Promise<void> {
+  if (process.env.ORCA_DISABLE_AGENT_BROWSER_SWEEP === '1') {
+    return
+  }
+  const socketDir = getOwnedAgentBrowserSocketDirectory({
+    inheritedEnv: process.env,
+    platform: process.platform,
+    userDataPath
+  })
+  if (!socketDir) {
+    return
+  }
+  try {
+    if ((await readdir(socketDir)).length === 0) {
+      return
+    }
+    await (await ensureBridge())?.sweepOrphanedSessions()
+  } catch {
+    // Missing socket directory or transient sweep failure: nothing to reclaim on startup.
+  }
+}
+
 function startBrowserAutomation(
   core: DesktopCore,
   runtime: OrcaRuntimeService,
-  native: DesktopCoreNative
+  native: DesktopCoreNative,
+  userDataPath: string
 ): void {
-  const agentBrowserBridge = native.createAgentBrowserBridge((worktreeId) =>
-    runtime.notifyMobileSessionTabsChanged(worktreeId)
+  runtime.setAgentBrowserBridgeLoader(() =>
+    native.createAgentBrowserBridge((worktreeId) =>
+      runtime.notifyMobileSessionTabsChanged(worktreeId)
+    )
   )
-  runtime.setAgentBrowserBridge(agentBrowserBridge)
-  // Reclaim browser daemons orphaned by prior crashes/SIGKILL.
-  void agentBrowserBridge.sweepOrphanedSessions()
+  // Reclaim browser daemons orphaned by prior crashes/SIGKILL without loading the bridge when empty.
+  void sweepOrphanedAgentBrowserSessionsIfPresent(userDataPath, () =>
+    runtime.ensureAgentBrowserBridge()
+  )
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   native.configureBrowserAutomation(async (method, params, agent, signal) => {
     const response = await dispatcher.dispatch(
@@ -204,8 +235,8 @@ export async function composeDesktopCore(
     registerCleanup: deps.registerCleanup
   })
   if (!native.isServeMode()) {
-    // Its copy is swapped in only by the desktop quit.
-    runtime.allowOrchestrationDbCompaction()
+    // Converted only by the desktop quit.
+    runtime.allowOrchestrationDbConversion()
   }
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
@@ -224,7 +255,6 @@ export async function composeDesktopCore(
     // A macOS update closes windows long before will-quit.
     isHostQuitting: () => native.isQuitting() || native.isNativeUpdateInstallUnderWay()
   })
-  startWorkspaceCleanupRunner(runtime, store)
   configureRuntimeServices(core, runtime, {
     store,
     userDataPath: paths.userData,
@@ -233,15 +263,18 @@ export async function composeDesktopCore(
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
   installAgentTurnWorktreeActivity()
   await initializeMainProcessPlugins(core, store)
-  scheduleStalePluginGitTempSweep()
-  core.starNag = new StarNagService(store, core.stats!)
-  core.starNag.start()
-  core.starNag.registerIpcHandlers()
-  startBrowserAutomation(core, runtime, native)
+  startBrowserAutomation(core, runtime, native, paths.userData)
   let releaseProviderMaintenance: () => void = () => {}
   const providerMaintenanceReady = new Promise<void>((resolve) => {
     releaseProviderMaintenance = resolve
   })
+  registerDeferredDesktopCoreServices(
+    core,
+    runtime,
+    store,
+    native.isQuitting,
+    providerMaintenanceReady
+  )
   scheduleDeferredMaintenance(runtime, store, deps, () => releaseProviderMaintenance())
   native.startThemeAndSpeech(WORKTREE_TRASH_SWEEP_FALLBACK_MS)
   void providerMaintenanceReady.then(async () => {
@@ -252,7 +285,7 @@ export async function composeDesktopCore(
       ])
     startCodexStateDbBackfillRecoveryInBackground(getOrcaManagedCodexHomePath())
   })
-  // Grok's, Cursor's and Droid's own MCP files follow the host list; off with the MCP servers switch.
+  // Grok's, Cursor's and Droid's own MCP files follow the host list.
   void providerMaintenanceReady.then(async () => {
     const { startMcpAgentFileSync } = await import('../mcp-servers/agent-files/mcp-agent-file-sync')
     deps.registerCleanup(startMcpAgentFileSync())

@@ -5,6 +5,10 @@ import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
+  isWindowsAbsolutePathLike,
+  normalizeRuntimePathForComparison
+} from '../../shared/file-access/cross-platform-path'
+import {
   readAgentMcpServerNames,
   type AgentMcpConfigName
 } from './agent-configs/agent-mcp-config-read'
@@ -58,9 +62,12 @@ export async function agentOwnMcpConfig(
   if (!configAgent) {
     return NO_CONFIG
   }
-  const context = { homeDir: homedir(), env, platform: process.platform }
+  const context = { homeDir: homedir(), env, platform: process.platform, forLaunch: true }
+  const compareKey = (value: string): string =>
+    normalizeRuntimePathForComparison(isWindowsAbsolutePathLike(value) ? value : resolve(value))
+  const normalizedCwd = cwd === null ? null : compareKey(cwd)
   const inFolder = ({ projectPath }: { projectPath?: string }): boolean =>
-    !projectPath || (cwd !== null && resolve(projectPath) === resolve(cwd))
+    !projectPath || (normalizedCwd !== null && compareKey(projectPath) === normalizedCwd)
   // Every name the agent's files hold is taken, even one whose entry Orca can't read: Codex would
   // merge a same-named server into it. The agent loads Orca's own bridge entries too: one this Orca
   // keeps for a server (Grok's, Cursor's and Droid's files) already serves it, so the session isn't

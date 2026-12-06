@@ -7,7 +7,8 @@ import type {
   EnrichedAgentHookEventPayload,
   StatusRowMutationListener
 } from './server-types'
-import { toAgentStatusIpcPayload } from './server-status-identity'
+import { publishedOrcaSessionId } from '../identity/pane-agent-identities'
+import { cliWriterTopology } from './cli-writer-topology'
 import { AgentHookServerListeners } from './server-listeners'
 
 function toMutationIdentity(
@@ -25,19 +26,8 @@ function toMutationIdentity(
   }
 }
 
-function semanticRow(row: EnrichedAgentHookEventPayload): Record<string, unknown> {
-  const {
-    receivedAt: _receivedAt,
-    evidenceObservedAt: _evidenceObservedAt,
-    observation: _observation,
-    launchToken: _launchToken,
-    promptInteractionKey: _promptInteractionKey,
-    ...semantic
-  } = toAgentStatusIpcPayload(row)
-  return semantic
-}
-
-// Per-write comparison skips shared leaves and exits early without serializing large messages.
+// Field-wise comparison matching toAgentStatusIpcPayload minus transient clocks/tokens
+// (receivedAt, evidenceObservedAt, observation, launchToken, promptInteractionKey) without allocating.
 function semanticRowsEqual(
   before: EnrichedAgentHookEventPayload | null | undefined,
   after: EnrichedAgentHookEventPayload | null | undefined
@@ -48,7 +38,30 @@ function semanticRowsEqual(
   if (!before || !after) {
     return false
   }
-  return structuralValuesEqualIgnoringUndefined(semanticRow(before), semanticRow(after))
+  return (
+    Object.is(before.payload.state, after.payload.state) &&
+    Object.is(before.paneKey, after.paneKey) &&
+    Object.is(before.tabId, after.tabId) &&
+    Object.is(before.worktreeId, after.worktreeId) &&
+    Object.is(before.connectionId, after.connectionId) &&
+    Object.is(before.stateStartedAt, after.stateStartedAt) &&
+    Object.is(before.turnStartedAt, after.turnStartedAt) &&
+    Object.is(before.turnEndedAt, after.turnEndedAt) &&
+    Object.is(before.turnEndDisposition, after.turnEndDisposition) &&
+    (cliWriterTopology(before) === 'shared') === (cliWriterTopology(after) === 'shared') &&
+    Boolean(before.providerSessionOnly) === Boolean(after.providerSessionOnly) &&
+    Boolean(before.restoredUnconfirmed) === Boolean(after.restoredUnconfirmed) &&
+    (before.structuredHost || undefined) === (after.structuredHost || undefined) &&
+    (before.terminalHandle || undefined) === (after.terminalHandle || undefined) &&
+    Object.is(
+      publishedOrcaSessionId(before.agentIdentity),
+      publishedOrcaSessionId(after.agentIdentity)
+    ) &&
+    structuralValuesEqualIgnoringUndefined(before.paneSleep, after.paneSleep) &&
+    structuralValuesEqualIgnoringUndefined(before.providerSession, after.providerSession) &&
+    structuralValuesEqualIgnoringUndefined(before.programStatus, after.programStatus) &&
+    structuralValuesEqualIgnoringUndefined(before.payload, after.payload)
+  )
 }
 
 export abstract class AgentHookServerRowOwnership extends AgentHookServerListeners {

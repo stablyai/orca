@@ -143,6 +143,8 @@ export async function loadMoreFileExplorerDir({
         ? { ...prev, [dirPath]: { ...prev[dirPath], error: describeFileExplorerReadError(error) } }
         : prev
     )
+  } finally {
+    dirLoadTracker.finish(loadToken)
   }
   updateLoadingDirPaths((prev) => clearFileExplorerDirsLoading(prev, [dirPath]))
 }

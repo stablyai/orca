@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { persistMirrored } from '../../storage/mirrored-storage-keys'
 
-import './terminal-accessory-keys'
 import type { TerminalAccessoryKey } from './terminal-accessory-keys'
 import { TERMINAL_ACCESSORY_KEY_DEFINITIONS as TERMINAL_ACCESSORY_KEYS } from './terminal-key-definitions'
+import { normalizeTerminalToolbarItemIds } from './terminal-toolbar-items'
 
 export const TERMINAL_ACCESSORY_LAYOUT_STORAGE_KEY = 'orca:terminal-accessory-layout'
 
@@ -24,10 +24,18 @@ export type TerminalAccessoryLayout = {
   directionPadEnabled?: boolean
   /** Agent keys at the front of the phone's key row; off unless the user turns it on. */
   smartRail?: boolean
+  /** The phone toolbar's items in order; absent means the default toolbar. */
+  toolbarItemIds?: string[]
 }
 
 export type TerminalAccessoryLayoutPreference = TerminalAccessoryLayout & {
   version: 2
+}
+
+// Kept only when saved, so a layout without one follows the default toolbar as it changes.
+function toolbarField(value: unknown): { toolbarItemIds?: string[] } {
+  const ids = normalizeTerminalToolbarItemIds(value)
+  return ids ? { toolbarItemIds: ids } : {}
 }
 
 function builtInIds(): string[] {
@@ -125,7 +133,8 @@ export function normalizeTerminalAccessoryLayoutPreference(
     visibleBuiltInIds: 'visibleBuiltInIds' in value ? value.visibleBuiltInIds : undefined,
     knownBuiltInIds: 'knownBuiltInIds' in value ? value.knownBuiltInIds : undefined,
     directionPadEnabled: 'directionPadEnabled' in value ? value.directionPadEnabled : undefined,
-    smartRail: 'smartRail' in value ? value.smartRail : undefined
+    smartRail: 'smartRail' in value ? value.smartRail : undefined,
+    toolbarItemIds: 'toolbarItemIds' in value ? value.toolbarItemIds : undefined
   }
   const builtInSet = new Set(currentBuiltInIds)
 
@@ -148,7 +157,8 @@ export function normalizeTerminalAccessoryLayoutPreference(
       directionPadEnabled: candidate.directionPadEnabled !== false,
       smartRail: candidate.smartRail === true,
       orderedBuiltInIds: ordered,
-      visibleBuiltInIds: ordered.filter((id) => visibleSet.has(id))
+      visibleBuiltInIds: ordered.filter((id) => visibleSet.has(id)),
+      ...toolbarField(candidate.toolbarItemIds)
     }
   }
 
@@ -193,7 +203,8 @@ export function createTerminalAccessoryLayoutPreference(
     directionPadEnabled: layout.directionPadEnabled !== false,
     smartRail: layout.smartRail === true,
     orderedBuiltInIds: ordered,
-    visibleBuiltInIds: ordered.filter((id) => visibleSet.has(id))
+    visibleBuiltInIds: ordered.filter((id) => visibleSet.has(id)),
+    ...toolbarField(layout.toolbarItemIds)
   }
 }
 
@@ -209,7 +220,8 @@ export function setTerminalAccessoryBuiltInVisible(
       directionPadEnabled: preference.directionPadEnabled,
       smartRail: preference.smartRail,
       orderedBuiltInIds: preference.orderedBuiltInIds,
-      visibleBuiltInIds: preference.visibleBuiltInIds
+      visibleBuiltInIds: preference.visibleBuiltInIds,
+      ...toolbarField(preference.toolbarItemIds)
     }
   }
   const visibleSet = new Set(preference.visibleBuiltInIds)
@@ -222,7 +234,10 @@ export function setTerminalAccessoryBuiltInVisible(
     directionPadEnabled: preference.directionPadEnabled,
     smartRail: preference.smartRail,
     orderedBuiltInIds: preference.orderedBuiltInIds,
-    visibleBuiltInIds: preference.orderedBuiltInIds.filter((builtInId) => visibleSet.has(builtInId))
+    visibleBuiltInIds: preference.orderedBuiltInIds.filter((builtInId) =>
+      visibleSet.has(builtInId)
+    ),
+    ...toolbarField(preference.toolbarItemIds)
   }
 }
 
@@ -239,7 +254,8 @@ export function reorderTerminalAccessoryBuiltInIds(
     directionPadEnabled: preference.directionPadEnabled,
     smartRail: preference.smartRail,
     orderedBuiltInIds: preference.orderedBuiltInIds,
-    visibleBuiltInIds: preference.visibleBuiltInIds
+    visibleBuiltInIds: preference.visibleBuiltInIds,
+    ...toolbarField(preference.toolbarItemIds)
   }
 }
 

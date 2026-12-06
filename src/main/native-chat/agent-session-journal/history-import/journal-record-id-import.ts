@@ -12,10 +12,13 @@ export type RecordIdImportResult =
 /** A transcript's newest words, for an agent whose records carry stable ids: those ids are the
  *  journal's record ids. `observe` sees lines until it returns true; `validate` runs after them. */
 export async function prepareRecordIdTranscriptImport(input: {
-  agent: 'antigravity' | 'droid'
+  agent: 'antigravity' | 'droid' | 'kimi' | 'dsh'
   sessionId: string
   filePath: string
-  decode: (line: string) => { recordId: string; message: NativeChatMessage } | null
+  decode: (
+    line: string,
+    fallbackId: string
+  ) => { recordId: string; message: NativeChatMessage } | null
   observe?: (line: string) => boolean
   validate?: () => Promise<void>
   signal?: AbortSignal
@@ -28,10 +31,10 @@ export async function prepareRecordIdTranscriptImport(input: {
     let observed = !input.observe
     const { consumedBytes } = await readLegacyImportTranscript(
       { filePath: input.filePath, codex: false },
-      (line) => {
+      (line, fallbackId) => {
         input.signal?.throwIfAborted()
         observed ||= input.observe?.(line) ?? true
-        const record = input.decode(line)
+        const record = input.decode(line, fallbackId)
         if (record) {
           decoded++
           retained.push(

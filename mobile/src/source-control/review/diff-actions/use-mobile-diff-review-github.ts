@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import { fetchSetPRFileViewed } from '../github-operations/github-pr-review-line-mutations'
 import { useHostMutation } from '../../../query/host-mutation'
 import { prCommentTarget, prCommentWrite } from '../pull-request/comments/pr-comment-writes'
@@ -174,6 +174,7 @@ export function useMobileDiffReviewGitHub(input: Input) {
       if (!client || !github?.headSha || !canCommentOnGitHub(github, args.item, args)) {
         return { ok: false, error: null }
       }
+      triggerSelection()
       try {
         // Re-reads only the comments, so the new thread shows under its line.
         await postComment({
@@ -197,7 +198,6 @@ export function useMobileDiffReviewGitHub(input: Input) {
         triggerError()
         return { ok: false, error: error instanceof Error ? error.message : null }
       }
-      triggerSuccess()
       return { ok: true }
     },
     [client, github, postComment, prQueries, worktreeId]

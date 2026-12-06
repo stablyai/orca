@@ -32,7 +32,7 @@ export async function syncDirectory(directory: string): Promise<void> {
 /** Best-effort directory fsync after synchronous publication. */
 export function syncDirectoryDurablySync(directory: string): void {
   let fd: number | null = null
-  const call = enterSyncCall()
+  const call = enterSyncCall('fsync', directory)
   try {
     fd = openSync(directory, 'r')
     fsyncSync(fd)
@@ -173,7 +173,7 @@ export function writeFileDurableSync(
 ): void {
   let renamed = false
   try {
-    const call = enterSyncCall()
+    const call = enterSyncCall('fsync', finalPath)
     try {
       writeFileSync(tmpPath, payload, mode === undefined ? undefined : { mode })
       const fd = openSync(tmpPath, 'r+')

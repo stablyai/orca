@@ -1,7 +1,10 @@
 /** Admit, refuse duplicate orcad ownership, connect (possibly booting), then persist the environment and WSL record. */
 import { errorMessage } from '../../../shared/errors/error-message'
 import { addWslHostEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import {
+  pinnableWslLinuxUser,
+  type WslHostDeploymentRecord
+} from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import {
   wslHostEnvironmentLabel,
   type WslHostAddResult
@@ -16,6 +19,7 @@ import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-co
 import { wslHostSshManagedRefusal } from './wsl-host-ssh-orcad-conflict'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import { defaultWslOrcadEnvironmentId } from '../orcad/wsl-orcad-deploy'
+import { readdPendingWslHost } from './wsl-host-removal'
 
 /** What registration reads from and reports to the service that owns the hosts. */
 export type WslHostRegistrationContext = {
@@ -87,7 +91,8 @@ export async function registerWslHost(
         distro: distro.name,
         distroId: distro.id,
         localPort: connection.localPort,
-        remotePort: connection.remotePort
+        remotePort: connection.remotePort,
+        ...pinnedUser(connection)
       }
     })
   } catch (error) {
@@ -100,4 +105,27 @@ export async function registerWslHost(
   }
   context.deps.ready(environmentId, distro.name)
   return { ok: true, environmentId }
+}
+
+/** The account the Add's server runs as, pinned so a later default-user change keeps it (#49180). */
+function pinnedUser(connection: WslOrcadConnection): { linuxUser?: string } {
+  const linuxUser = pinnableWslLinuxUser(connection.linuxUser)
+  return linuxUser ? { linuxUser } : {}
+}
+
+/** An Add of a distro whose Remove didn't finish keeps that host (withdrawing the Remove) instead. */
+export async function addOrKeepWslHost(
+  context: WslHostRegistrationContext & { keep: (environmentId: string) => Promise<void> },
+  args: { distro: string; startIfStopped?: boolean }
+): Promise<WslHostAddResult> {
+  const unfinishedRemoval = await context.recordForDistro(args.distro)
+  if (unfinishedRemoval?.pendingStop) {
+    const { environmentId } = unfinishedRemoval
+    return readdPendingWslHost(args, {
+      listDistros: () => context.wsl().listDistros(),
+      keep: () => context.keep(environmentId),
+      environmentId
+    })
+  }
+  return registerWslHost(context, args)
 }

@@ -17,7 +17,8 @@ export const OwnToolSchema = z.looseObject({
   name: z.string(),
   detail: z.string(),
   remote: z.boolean(),
-  signIn: SignInStatusSchema.optional()
+  signIn: SignInStatusSchema.optional(),
+  keyMissing: z.literal(true).optional().catch(undefined)
 })
 
 export type PhoneOwnTool = z.output<typeof OwnToolSchema>

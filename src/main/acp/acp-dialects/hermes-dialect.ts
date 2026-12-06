@@ -18,6 +18,8 @@ const COMPRESSION_SKIPPED =
 const COMPRESSION_FAILED = /^(?:\u274C |\u26A0\uFE0F )?Compression (?:aborted|failed)\b/u
 // Questions and model-switch confirmations arrive as permission requests; only the person answers.
 const DECISION_REQUEST = /^(?:clarify|model-confirm)-/u
+// Hermes's _idle_control refuses edit-policy mutations with -32603 while a turn is running.
+const MODE_CHANGE_BUSY = /\bwhen the session is idle\b/iu
 
 function textBlock(block: ToolCallContent): string | undefined {
   return block.type === 'content' && block.content.type === 'text' ? block.content.text : undefined
@@ -80,12 +82,24 @@ function compactionReply(text: string): AcpCompactionReply | undefined {
       : undefined
 }
 
+function permissionToolCallId(method: string, params: unknown): string | undefined {
+  return method === 'session/request_permission'
+    ? readAcpPermissionRequest(params, () => {})?.toolCall.toolCallId
+    : undefined
+}
+
 function decisionRequest(method: string, params: unknown): AcpRequestPresentation | undefined {
-  const request =
-    method === 'session/request_permission' ? readAcpPermissionRequest(params, () => {}) : null
-  return request && DECISION_REQUEST.test(request.toolCall.toolCallId)
+  const toolCallId = permissionToolCallId(method, params)
+  return toolCallId && DECISION_REQUEST.test(toolCallId)
     ? acpPermissionPresentation(params)
     : undefined
+}
+
+// Hermes drops a timed-out approval or question without `$/cancel_request`, and its turn cannot end
+// while one still waits; a model-switch confirmation belongs to no turn.
+function requestEndsWithPrompt(method: string, params: unknown): boolean {
+  const toolCallId = permissionToolCallId(method, params)
+  return toolCallId !== undefined && !toolCallId.startsWith('model-confirm-')
 }
 
 export const HERMES_ACP_DIALECT: AcpDialect = {
@@ -100,5 +114,7 @@ export const HERMES_ACP_DIALECT: AcpDialect = {
   withheldCommands: ['compress', 'reset'],
   compactionReply,
   request: decisionRequest,
-  reopenMovesSession: true
+  requestEndsWithPrompt,
+  reopenMovesSession: true,
+  modeChangeBusy: (error) => error.code === -32603 && MODE_CHANGE_BUSY.test(error.message)
 }

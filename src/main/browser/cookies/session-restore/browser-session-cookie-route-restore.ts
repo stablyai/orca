@@ -1,5 +1,5 @@
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
-import { restoreSnapshotTargets } from './browser-session-cookie-restore'
+import { waitForBrowserRoutePartitionRetirement } from '../../routing/partitions/browser-route-partition-retirement-gate'
 import {
   removeSessionCookieSnapshot,
   routeSnapshotPath,
@@ -14,14 +14,18 @@ const routeRestores = new Map<string, Promise<void>>()
  * go back before its first page loads. Once per launch: later pages share the live jar.
  */
 export async function restoreBrowserRoutePartitionSessionCookies(partition: string): Promise<void> {
+  await waitForBrowserRoutePartitionRetirement(partition)
   const filePath = routeSnapshotPath(partition)
   let restore = routeRestores.get(filePath)
   if (!restore) {
     // Never rejects: a jar that can't be restored still opens, signed out.
-    restore = restoreSnapshotTargets([{ label: 'route partition', filePath, partition }]).catch(
-      (error: unknown) =>
+    restore = import('./browser-session-cookie-restore')
+      .then(({ restoreSnapshotTargets }) =>
+        restoreSnapshotTargets([{ label: 'route partition', filePath, partition }])
+      )
+      .catch((error: unknown) =>
         console.warn('[browser-session-cookies] Route partition restore failed:', error)
-    )
+      )
     routeRestores.set(filePath, restore)
   }
   return restore

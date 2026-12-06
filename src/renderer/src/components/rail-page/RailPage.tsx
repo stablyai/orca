@@ -3,9 +3,9 @@ import { useComposedRefs } from 'radix-ui/internal'
 import { cn } from '@/lib/class-names'
 
 /**
- * One frame for every rail page (Tasks, Automations, Artifacts, Skills): an inset surface with a 52px header band,
- * an optional 42px toolbar band, an optional notice band and the page's own body. Narrow (page under 640px) is a
- * container query only, so a resize never re-parents a control or drops focus.
+ * One frame for every rail page (Tasks, Automations, Artifacts, Skills, Plugins): a flush surface with a 52px
+ * header band, an optional 42px toolbar band, an optional notice band and the page's own body. Narrow (page under
+ * 640px) is a container query only, so a resize never re-parents a control or drops focus.
  *
  * `--rail-page-gutter` is the one side edge every band, row and hairline lines up with (24px; 16px narrow).
  * Scrollers are never padded: rows pad themselves from the variable, so sticky cells and hairlines stay aligned.
@@ -82,14 +82,13 @@ export function RailPage({
     <RailPageContext.Provider value={rootRef}>
       {/* Why a wrapper: an element can't query its own width, and the page column also holds the inert terminal
           workbench, so containment must not go on the column. */}
-      <div className="rail-page-container flex h-full min-h-0 min-w-0 flex-1 flex-col bg-worktree-sidebar">
+      <div className="rail-page-container flex h-full min-h-0 min-w-0 flex-1 flex-col">
         <Root
           ref={attachRoot}
           data-rail-page=""
           className={cn(
-            'relative m-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border-border bg-background @min-[40rem]/rail-page:border text-foreground shadow-xs',
+            'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background text-foreground',
             '[--rail-page-gutter:24px] @max-[40rem]/rail-page:[--rail-page-gutter:16px] [--list-table-gutter:var(--rail-page-gutter)]',
-            '@max-[40rem]/rail-page:m-0 @max-[40rem]/rail-page:rounded-none @max-[40rem]/rail-page:shadow-none',
             className
           )}
           {...props}

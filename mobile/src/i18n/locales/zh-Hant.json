@@ -17,8 +17,17 @@
       "switchFailed": "無法切換帳戶",
       "title": "帳戶",
       "useReset": "使用重設額度",
+      "antigravitySaved": "已儲存的 Google 帳戶",
+      "antigravityLaunchesUse": "新啟動的 agy 將使用此帳戶",
+      "antigravityLoginNow": "agy 目前登入的帳戶",
+      "antigravityChanged": "agy 登入的帳戶已變更。請在啟動 agy 前重新選擇已儲存的帳戶。",
+      "antigravitySwitched": "已切換至 {{account}}。新聊天會立即使用此帳戶。正在執行回合的聊天會在下一則訊息時切換。",
+      "antigravitySwitchFailed": "Antigravity 帳戶更新失敗。",
       "pairingInvalidMessage": "請將這支手機與電腦重新配對，以查看其帳戶。",
-      "weeklyWindow": "7 天"
+      "weeklyWindow": "7 天",
+      "signedOut": "已登出",
+      "addAccount": "新增帳戶",
+      "signIn": "登入"
     },
     "claude": {
       "usageSignInLabel": "重新登入",
@@ -29,6 +38,31 @@
     },
     "usage": {
       "percentLeft": "剩餘 {{value}}%"
+    },
+    "hostSignIn": {
+      "errors": {
+        "ownerSilent": "發起這次登入的裝置已停止回應。",
+        "superseded": "此主機上的帳戶變更中斷了登入。請重新開始。",
+        "noPrompt": "伺服器的登入指令在一分鐘內沒有顯示登入連結。請更新伺服器上的 Orca，然後再試一次。",
+        "failed": "登入失敗。請再試一次。"
+      },
+      "starting": "正在 {{host}} 上啟動登入…",
+      "copied": "已複製",
+      "copyLink": "複製連結",
+      "continue": "繼續",
+      "copyCode": "複製代碼",
+      "signingIn": "正在登入…",
+      "tryAgain": "再試一次",
+      "titleClaude": "登入 Claude",
+      "titleCodex": "登入 Codex",
+      "savedOn": "儲存在 {{host}}",
+      "newCode": "取得新代碼",
+      "openPage": "開啟登入頁面",
+      "pasteStep": "貼上代碼",
+      "codePlaceholder": "頁面上的代碼",
+      "enterCodeStep": "輸入此代碼",
+      "waitingForPage": "正在等待你在頁面上完成",
+      "signedInAs": "已登入為 {{email}}"
     }
   },
   "agentHistory": {
@@ -38,10 +72,11 @@
       "showDetails": "顯示詳情",
       "loading": "正在載入代理程式工作階段…",
       "showAllAgents": "顯示所有代理程式",
+      "needsNewerOrca": "代理程式工作階段歷史需要較新版本的 Orca。",
       "missingResumeId": "此工作階段缺少恢復識別碼。",
       "noSearchResults": "沒有符合搜尋條件的工作階段。",
       "noSessions": "沒有代理程式工作階段",
-      "placeholder": "搜尋工作階段，repo:、path:",
+      "placeholder": "搜尋",
       "project": "專案",
       "refreshSessions": "重新整理代理程式工作階段",
       "resumeFailed": "無法恢復工作階段。",
@@ -49,9 +84,7 @@
       "skipped_one": "跳過了 {{count}} 個記錄",
       "skipped_other": "跳過了 {{count}} 個記錄",
       "title": "代理程式工作階段歷史",
-      "unavailable": "無法使用代理程式工作階段歷史",
       "unknownHostPlatform": "無法判斷主機平台。",
-      "updateHost": "請更新此主機上的 Orca，以瀏覽代理程式工作階段歷史。",
       "waitingForHost": "正在等待主機…",
       "workspace": "工作區"
     },
@@ -67,7 +100,8 @@
       "messages_one": "{{count}} 則訊息",
       "messages_other": "{{count}} 則訊息",
       "resumeSession": "恢復代理程式工作階段",
-      "continueInCli": "在 CLI 中繼續"
+      "continueInCli": "在 CLI 中繼續",
+      "thisWorkspace": "此工作區"
     },
     "useAgentHistoryState": {
       "hostUnreachable": "無法連上主機",
@@ -100,7 +134,8 @@
       "activeLabel": "篩選與排序，{{count}} 個已啟用",
       "reset": "重設",
       "done": "完成",
-      "sortBy": "排序方式"
+      "sortBy": "排序方式",
+      "scope": "工作階段來源"
     },
     "actions": {
       "resume": "恢復"
@@ -131,6 +166,9 @@
     },
     "pairConfirm": {
       "backToHome": "返回首頁",
+      "pairThisComputer": "要與這台電腦配對嗎？",
+      "onlyYourOwn": "請只與你信任的電腦配對。",
+      "pairNamedServer": "要與 {{server}} 配對嗎？",
       "connecting": "連線中…",
       "pairButton": "配對",
       "pairingFailed": "配對失敗：{{error}}"
@@ -144,7 +182,16 @@
       "pasteCodeMessage": "複製電腦上 QR Code 下方顯示的配對碼。",
       "pasteCodePlaceholder": "orca://pair?code=... 或貼上配對碼",
       "pasteCodeTitle": "貼上配對碼",
-      "runtimeAccessLink": "此連結是給另一個 Orca App 使用的。請在電腦上的「設定」→「行動版」中掃描 QR Code，或在伺服器上執行 orca pair --mobile。"
+      "runtimeAccessLink": "此連結是給另一個 Orca App 使用的。請在電腦上的「設定」→「行動版」中掃描 QR Code，或在伺服器上執行 orca pair --mobile。",
+      "couldNotPair": "無法配對",
+      "pasteCode": "貼上配對碼",
+      "retry": "重試",
+      "cameraOff": "相機已關閉",
+      "allowCameraOrPaste": "請允許使用相機掃描，或貼上配對碼。",
+      "allowCamera": "允許使用相機",
+      "pointAtCode": "對準電腦上 Orca 顯示的 QR Code",
+      "scanCode": "掃描 QR Code",
+      "downloadCodeScanned": "這是下載用的 QR Code。請掃描電腦上「設定」→「行動版」中的配對 QR Code。"
     },
     "terminalSettings": {
       "leaveAppHeading": "離開 App 時",
@@ -172,7 +219,20 @@
       "systemMono": "系統等寬",
       "defaultFont": "預設",
       "resetFont": "重設字型設定",
+      "phoneSize": "保持手機尺寸",
+      "offline": "離線",
+      "fontAndSize": "字型與大小",
+      "keyRow": "按鍵列",
+      "leaveAppFooter": "「保持手機尺寸」可避免 CLI 工具重新繪製畫面。",
+      "noComputers": "尚未配對任何電腦。",
+      "pinchFooter": "在終端機中用雙指縮放即可變更大小。",
+      "reorderKeys": "調整按鍵順序",
+      "doneReordering": "完成調整順序",
       "title": "終端機"
+    },
+    "pairing": {
+      "connectTimedOut": "你的電腦在 {{seconds}} 秒內沒有回應。",
+      "codeExpired": "此配對碼已過期或已被使用。請在電腦上顯示新的配對碼。"
     }
   },
   "appMove": {
@@ -204,13 +264,26 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "在 {{device}} 上開啟",
-      "openOn": "在其他電腦上開啟",
+      "openOnNamed": "正在 {{device}} 上顯示",
+      "openOn": "正在另一台電腦上顯示",
       "offlineNamed": "{{device}} 已離線",
       "offline": "顯示此頁面的電腦已離線"
     },
     "addressField": {
       "urlPlaceholder": "網址"
+    },
+    "bottomBar": {
+      "typeOnPage": "在網頁上輸入",
+      "more": "更多",
+      "address": "網址",
+      "addressPlaceholder": "搜尋或輸入網址"
+    },
+    "pageMenu": {
+      "desktopSite": "電腦版網站"
+    },
+    "pageKeys": {
+      "modified": "{{modifier}} {{key}}",
+      "hideKeyboard": "隱藏鍵盤"
     },
     "pane": {
       "invalidUrl": "請輸入有效的網址。"
@@ -225,7 +298,8 @@
     },
     "useBrowserCommands": {
       "deliveryUnconfirmed": "尚未確認是否送達，重試前請先檢查頁面",
-      "dialogAnswerFailed": "回覆未能送達網頁。"
+      "dialogAnswerFailed": "回覆未能送達網頁。",
+      "typingFailed": "輸入內容未能送達網頁"
     },
     "stream": {
       "updateApp": "請更新 Orca App，才能在這裡串流瀏覽器分頁。",
@@ -247,8 +321,7 @@
       "certificateChallengeExpired": "此憑證的核准已過期。請重試此頁面以重新要求核准。",
       "certificateChallengeChanged": "憑證要求已變更。請重試該頁面並檢視新的警告。",
       "certificateProceedFailed": "Orca 無法核准此憑證要求。請重試該頁面後再試。",
-      "certificateChallengeUnavailable": "此憑證要求已無法使用。請重試該頁面以提出新的要求。",
-      "certificateProceedNeedsHostUpdate": "請更新此主機上的 Orca，才能從手機接受憑證警告。"
+      "certificateChallengeUnavailable": "此憑證要求已無法使用。請重試該頁面以提出新的要求。"
     },
     "pagePrompt": {
       "downloadStarted": "正在下載至主機上的 {{path}}",
@@ -261,26 +334,26 @@
       "ask": {
         "camera": "使用相機",
         "microphone": "使用麥克風",
-        "location": "取得位置資訊",
+        "location": "取得電腦的位置資訊",
         "notifications": "顯示通知",
         "clipboard": "查看複製到剪貼簿的文字和圖片",
-        "midi": "使用 MIDI 裝置",
-        "windowManagement": "管理所有顯示器上的視窗",
-        "idleDetection": "得知你何時正在使用此裝置",
-        "localNetwork": "存取此裝置上的應用程式及區域網路上的裝置"
+        "midi": "使用已連接的 MIDI 裝置",
+        "windowManagement": "管理所有已連接顯示器上的視窗",
+        "idleDetection": "偵測何時有人正在使用電腦",
+        "localNetwork": "存取電腦上的應用程式及其區域網路上的裝置"
       },
-      "fileTitle": "此檔案要求執行以下操作",
-      "permissionTitle": "{{site}} 要求執行以下操作",
+      "fileTitle": "下列權限在執行頁面的電腦上生效，適用於此瀏覽器中的所有本機檔案",
+      "permissionTitle": "{{site}} 要求在執行此頁面的電腦上進行下列操作",
       "block": "封鎖",
       "allow": "允許",
       "signInTitle": "登入",
       "signInDescription": "{{origin}} 要求輸入使用者名稱和密碼。",
-      "signInInsecure": "與此網站的連線並非私人連線。",
+      "signInInsecure": "執行此頁面的電腦與此網站之間的連線未加密。",
       "signInRetry": "使用者名稱或密碼不正確。",
       "signIn": "登入",
-      "openLinkTitle": "要開啟此 {{scheme}} 連結嗎？",
-      "openLinkDescription": "{{origin}} 要求開啟另一個應用程式。",
-      "openLinkAnonymous": "瀏覽器中的網頁要求開啟另一個應用程式。",
+      "openLinkTitle": "要在此裝置上開啟這個 {{scheme}} 連結嗎？",
+      "openLinkDescription": "{{origin}} 想在此裝置上開啟另一個應用程式。",
+      "openLinkAnonymous": "瀏覽器中的網頁想在此裝置上開啟另一個應用程式。",
       "openLink": "開啟連結",
       "username": "使用者名稱",
       "password": "密碼"
@@ -306,11 +379,13 @@
       "asked": "已提問：",
       "awaiting": "等待使用者輸入：",
       "awaitingUnnamed": "等待使用者輸入",
-      "questionCount": "{{value0}} 個問題"
+      "questionCount": "{{value0}} 個問題",
+      "waitingForYou": "正在等待你的回答"
     },
     "composer": {
       "addToMessage": "新增至訊息",
       "attachImage": "附加圖片",
+      "askAnything": "有問題儘管問",
       "cancelEditing": "取消編輯",
       "saveEditedMessage": "儲存編輯後的訊息",
       "sendMessage": "傳送訊息",
@@ -321,7 +396,10 @@
       "sendSteerHint": "加入代理程式目前正在進行的工作"
     },
     "contextUsage": {
-      "title": "上下文"
+      "title": "上下文",
+      "left": "上下文剩餘 {{percent}}%",
+      "used": "已用 {{percent}}%",
+      "compact": "壓縮"
     },
     "composerAttachments": {
       "attachedImage": "已附加的圖片",
@@ -343,19 +421,23 @@
     "hostStatus": {
       "continuedOutside": "已在此聊天外繼續對話。",
       "continuedOutsideRewound": "已在此聊天外繼續對話。上方較早的回覆已不在此對話的歷史記錄中。",
+      "antigravityOutdated": "您的 Antigravity CLI 版本低於 1.5.15。當此對話進入閒置狀態時，背景子代理可能會被停止；已完成的背景命令可能要在您傳送下一則訊息後才會顯示。請執行 \"agy update\"，然後開始新的對話。",
+      "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",
       "historyItemTooLarge": "聊天的這一部分過大，無法顯示。",
       "historyRepaired": "此聊天的部分歷史記錄無法載入。"
     },
     "message": {
       "copyMessage": "複製訊息",
-      "forkFromResponse": "從此回覆建立分支"
+      "forkFromResponse": "從此回覆建立分支",
+      "moreActions": "更多操作"
     },
     "messageActionsSheet": {
       "clipboardRejected": "無法將文字複製到剪貼簿。",
       "copyFailed": "複製失敗",
       "copyMessage": "複製訊息",
       "selectText": "選取文字",
-      "rewind": "回溯到此處"
+      "rewind": "回溯到此處",
+      "title": "訊息"
     },
     "nativeChatImageViewer": {
       "closeImage": "關閉圖片",
@@ -375,7 +457,6 @@
     },
     "nativeChatProse": {
       "attachedImage": "附加的圖片",
-      "image": "圖片",
       "openImageHint": "以原始大小開啟圖片"
     },
     "nativeChatToolLine": {
@@ -418,22 +499,36 @@
       "defaultTitle": "視覺化",
       "openFullscreen": "以全螢幕開啟 {{title}}",
       "retryHint": "嘗試重新載入",
+      "imageNotFound": "找不到圖片",
+      "imageNotAnImage": "不是圖片檔案",
+      "imageTooLarge": "圖片太大",
+      "imageUnavailable": "圖片無法使用",
       "unavailable": "視覺化不可用"
     },
     "notice": {
       "compaction": "已壓縮上下文",
       "contextCleared": "上下文已清除",
       "plan": "計畫",
+      "botCreated": "已建立機器人",
       "stoppedManually": "已手動停止",
       "permissionDenied": "{{agent}} 拒絕了權限。查看詳細資訊。",
       "safetyReviewApproved": "{{agent}} 已核准此操作。查看詳細資訊。",
       "safetyReview": "{{agent}} 回報了安全審查警告。查看詳細資訊。",
       "autoReviewDenied": "{{agent}} 的自動審查拒絕了：{{action}}",
       "truncatedResponse": "供應商回應已截斷（原始大小：{{bytes}} 位元組）。",
+      "accountSwitch": "正在使用 {{from}} 完成此回合。你的下一則訊息將使用 {{to}}。",
+      "accountNotMoved": "無法將此聊天移到 {{to}}：{{reason}}",
       "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
       "signIn": "登入",
       "signInHint": "在執行此聊天的電腦上開啟終端機",
-      "forkedFrom": "分支來源"
+      "forkedFrom": "分支來源",
+      "notSignedIn": "{{agent}} 尚未登入。",
+      "signInAccountHint": "在執行此聊天的電腦上重新登入此帳號",
+      "signedInSendAgain": "已登入。請重新傳送。",
+      "compactionTokens": "{{before}} → {{after}} 個 token",
+      "compactionTokensBefore": "原 {{before}} 個 token",
+      "compactionTokensAfter": "現 {{after}} 個 token",
+      "idleCompaction": "閒置時已壓縮上下文"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗於",
@@ -444,6 +539,8 @@
       "canContinue": "你可以在此對話中繼續。",
       "crash": "此回覆進行期間，{{machine}} 上的 Orca 意外停止。",
       "quit": "此回覆進行期間，{{machine}} 上的 Orca 已關閉。",
+      "reboot": "{{machine}} 在此回覆進行期間重新啟動了。",
+      "rebootUnnamed": "遠端伺服器在此回覆進行期間重新啟動了。",
       "remote": "此回覆進行期間，{{machine}} 上的 Orca 已停止。",
       "unnamedServer": "遠端伺服器",
       "update": "此回覆進行期間，{{machine}} 上的 Orca 為更新而重新啟動。"
@@ -469,6 +566,10 @@
     },
     "promptCard": {
       "answerInTerminal": "在終端機中回答",
+      "asks": "{{name}} 提問",
+      "queue": "{{position}} / {{total}}",
+      "queueLabel": "第 {{position}} 個，共 {{total}} 個等待中",
+      "stop": "停止",
       "terminalExplanation": "請在終端機中回答這個 OMP 問題。"
     },
     "promptStrip": {
@@ -477,9 +578,6 @@
     "queuedMessages": {
       "deleteAll": "全部刪除",
       "editMessage": "編輯訊息",
-      "showLess": "收合",
-      "moreCount_one": "還有 {{count}} 則",
-      "moreCount_other": "還有 {{count}} 則",
       "deleteMessage": "刪除訊息",
       "queuedCount_one": "{{count}} 則排隊中的訊息",
       "queuedCount_other": "{{count}} 則排隊中的訊息",
@@ -566,15 +664,19 @@
       "applying": "正在套用…",
       "onAttach": "聊天連線後套用",
       "heldPickRefused": "此聊天無法使用 {{picked}}。已保留 {{kept}}。",
+      "searchModels": "搜尋模型",
+      "noModelsMatch": "沒有符合「{{query}}」的模型",
       "permissionsLabel": "權限，{{value}}",
       "settingsLocked": "本回合結束後即可變更模型設定。",
-      "workingAnnouncement": "代理程式正在執行。本回合結束後即可變更模型設定。"
+      "workingAnnouncement": "代理程式正在執行。本回合結束後即可變更模型設定。",
+      "title": "聊天選項"
     },
     "sessionOptionRows": {
       "defaultMarker": "預設",
       "notReportedMarker": "未回報",
       "moreModels": "更多模型",
-      "fewerModels": "較少模型"
+      "fewerModels": "較少模型",
+      "permissionModesNeedNewerOrca": "這裡的所有聊天使用相同的權限。按聊天選擇模式需要更新的版本。"
     },
     "stopButton": {
       "stopAgent": "停止代理程式",
@@ -702,7 +804,16 @@
       "toggleDetails": "切換回合詳細資訊",
       "workedFor": "工作時間 {{value0}}",
       "working": "處理中…",
-      "workingFor": "已執行 {{value0}}"
+      "workingFor": "已執行 {{value0}}",
+      "compacting": "正在壓縮上下文…",
+      "rateLimitedRetryingInAttempts": "已達速率限制 · {{duration}}後重試 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "已達速率限制 · {{duration}}後重試",
+      "rateLimitedRetryingAttempts": "已達速率限制 · 正在重試 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "已達速率限制 · 正在重試",
+      "serverBusyRetryingInAttempts": "伺服器忙碌 · {{duration}}後重試 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "伺服器忙碌 · {{duration}}後重試",
+      "serverBusyRetryingAttempts": "伺服器忙碌 · 正在重試 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "伺服器忙碌 · 正在重試"
     },
     "usageLimit": {
       "reached": "{{agent}} 已達用量上限。",
@@ -713,6 +824,8 @@
       "windowWeekly": "每週",
       "windowWeeklyModel": "模型每週",
       "switchAccount": "切換帳戶",
+      "accounts": "帳戶",
+      "accountUnavailable": "此聊天無法移到其他帳戶。請改為交接給其他代理程式。",
       "autoContinueCancelFailed": "無法取消自動繼續。請再試一次。",
       "autoContinueCancel": "不要繼續",
       "statusResetAt": "已於 {{time}} 重設",
@@ -732,7 +845,6 @@
       "incompleteReply": "附件已變更或回應不完整。請關閉後重試。",
       "notText": "無法以文字預覽此檔案。請儲存後在其他應用程式中開啟。",
       "openFailed": "無法開啟附件。請重試。",
-      "hostUpdate": "此主機尚無法開啟文字附件。請更新該主機上的 Orca，然後重試。",
       "copyTooLarge": "檔案太大，無法複製。請改為儲存。",
       "connectionChanged": "連線已變更。請重試以重新開啟附件。",
       "hostChanged": "附件所在的主機已變更。請關閉附件並重新開啟。",
@@ -747,6 +859,8 @@
     },
     "agentMessage": {
       "open": "開啟 {{name}}",
+      "foldedCount": "{{count}} 則訊息",
+      "foldedSinglePreview": "{{subject}}，以及另外 {{more}} 則",
       "row": {
         "started": "已啟動",
         "forItems": "負責",
@@ -843,20 +957,86 @@
     },
     "botCards": {
       "request": {
+        "notSentTo": "未傳送給",
+        "asked": "已詢問",
+        "handedTo": "已交給",
+        "paused": "{{bot}} 已暫停。",
+        "botsOff": "機器人功能已關閉。",
+        "couldNotTake": "{{bot}} 無法接下這項請求。",
         "pairedComputer": "已配對的電腦",
         "notConnected": "未連線",
         "declined": "已拒絕",
         "waitingOn": "正在等待 {{computer}} 上的核准"
       },
       "offer": {
+        "unknownAgent": "此 App 不認得 {{bot}} 執行的代理程式。請點選「編輯」來選擇一個。",
+        "takesOverOne": "接手 1 個工作區",
+        "takesOverMany": "接手 {{count}} 個工作區",
+        "created": "已建立",
+        "createdAskedOne": "已建立 · 已請求接手 1 個工作區",
+        "createdAskedMany": "已建立 · 已請求接手 {{count}} 個工作區",
+        "createdTookOverSome": "已建立 · 已接手 {{count}} 個工作區中的 {{taken}} 個",
+        "createdTookOverOne": "已建立 · 已接手 1 個工作區",
+        "createdTookOverMany": "已建立 · 已接手 {{count}} 個工作區",
+        "askedOne": "已請求接手 1 個工作區",
+        "askedMany": "已請求接手 {{count}} 個工作區",
+        "tookOverSome": "已接手 {{count}} 個工作區中的 {{taken}} 個",
+        "tookOverOne": "已接手 1 個工作區",
+        "tookOverMany": "已接手 {{count}} 個工作區",
+        "deleted": "已建立，之後被刪除",
+        "nameTaken": "你已經有名為 {{name}} 的機器人。",
+        "rename": "重新命名",
+        "edit": "編輯",
+        "create": "建立機器人",
+        "open": "開啟",
         "openBot": "開啟 {{name}}",
+        "origin": "由 {{bot}} 提議",
+        "originTemplate": "來自 {{template}}，由 {{bot}} 提議",
+        "watches": "監看",
+        "does": "負責",
+        "reports": "回報",
+        "willPropose": "將提議",
+        "takesOver": "接手",
+        "template": "範本",
+        "dismiss": "忽略",
+        "notSent": "無法將此內容傳送給機器人。請再試一次。",
         "notNow": "暫時不要",
-        "heading": "新機器人"
+        "heading": "新機器人",
+        "runsOn": "使用 {{agent}} 執行",
+        "runsOnLike": "使用 {{agent}} 執行，與 {{bot}} 相同",
+        "asksFor": "要求使用 {{agent}}",
+        "agentUnavailable": "要求使用 {{agent}} · {{reason}}。請編輯以選擇代理程式。",
+        "notOnComputer": "不在 {{computer}} 上",
+        "checkFailed": "無法檢查 {{computer}}",
+        "agentOff": "已在 {{computer}} 的代理程式設定中關閉",
+        "cantRunOn": "無法在 {{computer}} 上執行"
       },
       "toolAdded": {
-        "added": "已新增"
+        "added": "已新增",
+        "removed": "已移除",
+        "remove": "移除"
+      },
+      "webhook": {
+        "title": "Webhook",
+        "starts": "Webhook · 啟動「{{automation}}」",
+        "sampleNote": "範例會啟動一次真實執行。",
+        "sendSample": "傳送範例呼叫",
+        "secretAdd": "新增簽名金鑰…",
+        "secretChange": "簽名金鑰：{{sender}} · 更改…",
+        "paused": "已暫停",
+        "orphaned": "未連線",
+        "pending": "設定中",
+        "noCalls": "還沒有呼叫",
+        "lastCall": "上次呼叫 {{ago}}",
+        "copied": "已複製",
+        "copyUrl": "複製網址",
+        "copyFailed": "重試複製"
       },
       "memory": {
+        "added": "已新增",
+        "removed": "已移除",
+        "noteChanged": "筆記已變更",
+        "indexChanged": "MEMORY.md 已變更",
         "openMemory": "開啟記憶"
       },
       "google": {
@@ -1132,6 +1312,7 @@
       }
     },
     "messageTime": {
+      "today": "今天 {{time}}",
       "yesterday": "昨天 {{time}}"
     },
     "pairedServerAsk": {
@@ -1139,11 +1320,17 @@
       "once": "允許一次",
       "always": "一律允許 {{server}}",
       "deny": "拒絕",
-      "thisServer": "此伺服器"
+      "thisServer": "此伺服器",
+      "onThisServer": "此伺服器",
+      "serverAccess": "允許 {{server}} 上的代理傳送訊息給這裡的機器人嗎？",
+      "allow": "允許",
+      "notNow": "稍後再說"
     },
     "mcp": {
       "status": {
         "notStarted": "尚未啟動",
+        "commandNotFound": "找不到命令",
+        "unreachable": "無法連線至 {{host}}",
         "connected": "已連線",
         "failed": "失敗",
         "failedReason": "失敗：{{error}}",
@@ -1154,7 +1341,9 @@
         "pending": "正在連線…",
         "tools_other": "{{count}} 個工具",
         "waitingForSignIn": "正在等待登入…",
-        "tools_one": "{{count}} 個工具"
+        "tools_one": "{{count}} 個工具",
+        "orcaRemoved": "已移除：下一則訊息時重新啟動",
+        "orcaChanged": "已變更：下一則訊息時重新啟動"
       },
       "source": {
         "project": "專案",
@@ -1165,15 +1354,19 @@
       },
       "title": "MCP 伺服器",
       "notRunning": "MCP 伺服器會在你傳送下一則訊息時連線。",
-      "unsupported": "更新此聊天主機上的 Orca，即可在這裡管理 MCP 伺服器。",
       "readFailed": "無法載入 MCP 伺服器。",
       "retry": "重試",
       "empty": "此聊天尚未設定任何 MCP 伺服器。",
+      "unreported": "{{agent}} 不會回報連線狀態。",
       "signIn": "登入",
       "reconnect": "重新連線",
       "toggleLabel": "使用 {{name}}",
       "actionFailed": "無法執行此操作。請再試一次。",
       "openAgain": "再次開啟",
+      "copyLink": "複製連結",
+      "copyFailed": "無法複製連結。",
+      "finishInBrowser": "請在瀏覽器中開啟複製的連結，在該處完成登入後，再點選「完成」。",
+      "signInUnfinishedInBrowser": "登入尚未完成。請先在瀏覽器中完成登入，再點選「完成」。",
       "pastePlaceholder": "貼上網址",
       "pasteLabel": "登入頁面網址",
       "finish": "完成",
@@ -1186,7 +1379,10 @@
         "failed": "失敗：{{count}}"
       },
       "pasteHint": "當瀏覽器前往無法載入的頁面時，請複製網址並貼到這裡。",
-      "manage": "管理 MCP 伺服器"
+      "manage": "管理 MCP 伺服器",
+      "stillFailing": "重新連線後仍然失敗。",
+      "needsNewerOrca": "請更新 {{host}} 上的 Orca，才能在此管理 MCP 伺服器。",
+      "pasteHintCopyLink": "瀏覽器無法自動開啟。請點選「複製連結」，在瀏覽器中開啟，然後將最終網址貼回這裡。"
     }
   },
   "common": {
@@ -1235,8 +1431,7 @@
     "agentLaunchNotice": {
       "copyFailed": "無法複製",
       "copyPrompt": "複製提示詞",
-      "statusUnreadable": "無法讀取此主機的狀態。正在重試…",
-      "updateRequired": "更新此主機上的 Orca 後，即可從手機啟動代理程式。"
+      "statusUnreadable": "無法讀取此主機的狀態。正在重試…"
     },
     "agentSpinner": {
       "monitoring": "監控背景任務",
@@ -1248,6 +1443,11 @@
     },
     "authFailedBannerActions": {
       "repair": "重新配對"
+    },
+    "desktopLinkPairing": {
+      "message": "這支手機是使用給另一個 Orca App 的連結配對的，因此其聊天已隱藏。請使用電腦上「設定」→「行動版」中的 QR Code 重新配對，或在伺服器上執行 orca pair --mobile。",
+      "repair": "重新配對",
+      "title": "這支手機上的聊天已隱藏"
     },
     "codexResetCredit": {
       "alreadyAppliedTitle": "已套用重設",
@@ -1290,7 +1490,12 @@
       "key": "按鍵",
       "labelPlaceholder": "例如：建置",
       "navigation": "導覽",
-      "pressEnter": "按下 Enter"
+      "pressEnter": "按下 Enter",
+      "title": "新增按鍵",
+      "letterOrSymbol": "字母、數字或符號",
+      "keyCombo": "組合鍵",
+      "text": "文字",
+      "name": "按鍵上的名稱"
     },
     "dictationSetupSheet": {
       "description": "可直接在此下載或選擇模型，並在已配對的電腦上啟用聽寫。",
@@ -1357,20 +1562,23 @@
       "rangeLine": "第 {{line}} 行",
       "rangeLines": "第 {{startLine}}–{{line}} 行",
       "rangePlaceholder": "這裡應該如何修改？",
+      "send": "傳送",
+      "sendTo": "傳送至",
+      "agentInWorkspace": "此工作區中的 {{agent}}",
+      "anAgentInWorkspace": "此工作區中的代理程式",
+      "gitHubOnPr": "GitHub 的 PR #{{number}}",
       "sendUnsentNotes": "傳送未傳送的備註",
       "statusUnreadable": "無法讀取此主機的狀態。正在重試…",
       "terminal": "終端機",
       "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "{{count}} 則未傳送的備註",
-      "unsentNotes_other": "{{count}} 則未傳送的備註",
-      "updateRequired": "請更新此主機上的 Orca"
+      "unsentNotes_other": "{{count}} 則未傳送的備註"
     },
     "diffReviewFileSummary": {
       "changed": "已變更",
       "editFileNote": "編輯檔案備註",
       "stale": "已過時",
       "untracked": "未追蹤",
-      "notStaged": "未暫存",
       "viewed": "已檢視",
       "renamedFrom": "由 {{oldPath}} 重新命名",
       "threadsWhenInSync_one": "此分支與 PR 一致後，這裡就會顯示其 GitHub 留言。",
@@ -1381,6 +1589,9 @@
       "stageNext": "暫存 · 下一個檔案",
       "viewedNext": "已檢視 · 下一個檔案",
       "nextFileButton": "下一個檔案",
+      "commentOnLine": "在第 {{line}} 行留言",
+      "commentOnLines": "在第 {{startLine}}–{{line}} 行留言",
+      "clearSelection": "清除選取",
       "previousFile": "上一個檔案"
     },
     "diffReviewHeader": {
@@ -1395,7 +1606,9 @@
       "contextLineNumber": "上下文第 {{number}} 行",
       "deletedLine": "刪除行",
       "deletedLineNumber": "刪除的第 {{number}} 行",
-      "editNoteOnLine": "編輯第 {{number}} 行的備註"
+      "editNoteOnLine": "編輯第 {{number}} 行的備註",
+      "selectLine": "選取第 {{number}} 行",
+      "fileLine": "第 {{number}} 行，{{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "拖曳以調整順序",
@@ -1405,14 +1618,15 @@
     },
     "hostCard": {
       "hostActions": "{{title}} 的操作",
-      "needsYou_one": "{{count}} 個需要你處理",
-      "needsYou_other": "{{count}} 個需要你處理",
+      "needsYou_one": "{{count}} 個需要你",
+      "needsYou_other": "{{count}} 個需要你",
+      "offlineSameWifiOnly": "離線 · 僅限同一 Wi-Fi",
       "openHost": "開啟 {{title}}",
       "pairingInvalid": "配對已失效",
       "pairingTemporarilyUnavailable": "配對暫時無法使用",
       "unlockHint": "解鎖手機後，點一下以重試",
       "worktreeAccessibilitySummary": "{{summary}}，{{activeCount}} 個使用中",
-      "tapToPairAgain": "點一下以重新與電腦配對"
+      "tapToPairAgain": "點一下重新配對"
     },
     "hostProtocolGate": {
       "checkingCompatibility": "正在檢查主機相容性"
@@ -1421,9 +1635,7 @@
       "dismissNotice": "關閉通知"
     },
     "htmlPreview": {
-      "preview": "預覽",
       "previewRenderedHtml": "預覽 HTML 呈現結果",
-      "source": "原始碼",
       "title": "HTML 預覽",
       "viewHtmlSource": "檢視 HTML 原始碼"
     },
@@ -1432,7 +1644,10 @@
       "connectHint": "在 Orca 桌面版的「設定 → 整合」中新增 Jira 網站，然後再次檢查。",
       "connectOnDesktop": "在電腦上連線至 Jira",
       "credentialUnreadable": "Jira 憑證已儲存，但無法讀取：{{credentialError}}",
-      "updateDesktop": "更新此主機上的 Orca"
+      "connectTitle": "連接你的 Jira 帳號",
+      "connectMessage": "直接在「任務」中瀏覽指派給你的 Jira 問題並開始工作。",
+      "connect": "連接 Jira",
+      "needsNewerOrca": "Jira 需要較新版本的 Orca。"
     },
     "markdownBlocks": {
       "copyCode": "複製程式碼",
@@ -1440,6 +1655,11 @@
       "wrapLines": "自動換行",
       "disableLineWrap": "停用自動換行",
       "codeLabel": "程式碼"
+    },
+    "markdownCarousel": {
+      "label": "圖片輪播",
+      "previous": "上一張圖片",
+      "next": "下一張圖片"
     },
     "markdownCallout": {
       "note": "備註",
@@ -1473,11 +1693,15 @@
       "options": "選項",
       "startFrom": "起始來源",
       "loadingProjects": "正在載入專案…",
+      "newWorkspace": "新工作區",
+      "create": "建立",
       "connectTargetFirst": "請先連線至目標",
       "noProjectsFound": "找不到專案",
       "note": "備註",
       "notePlaceholder": "寫備註",
-      "workspaceName": "工作區名稱"
+      "workspaceName": "工作區名稱",
+      "branchChoiceNeedsNewerOrca": "選擇分支需要更新的版本。",
+      "noProjectsYet": "尚無專案"
     },
     "newWorktreeModal": {
       "remoteRepository": "遠端存放庫"
@@ -1485,7 +1709,8 @@
     "newWorktreeModalDrawers": {
       "agent": "代理程式",
       "project": "專案",
-      "runOn": "執行於"
+      "runOn": "執行於",
+      "addProject": "新增專案…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "專案",
@@ -1501,7 +1726,6 @@
     },
     "protocolBlockScreen": {
       "backToHosts": "返回主機清單",
-      "desktopTooOldBody": "此主機上的 Orca 版本過舊，無法搭配目前的 Orca Mobile 使用。請更新此主機上的 Orca，再重新連線。",
       "getVersion": "取得 Orca {{version}}",
       "mobileTooOldAppStore": "此主機需要較新版本的 Orca Mobile。請從 App Store 更新 Orca Mobile，再重新連線至此主機。",
       "mobileTooOldGooglePlay": "此主機需要較新版本的 Orca Mobile。請從 Google Play 更新 Orca Mobile，再重新連線至此主機。",
@@ -1512,7 +1736,6 @@
       "refreshRecoveryNote": "如果仍顯示此訊息，請移除此主機並重新配對。",
       "refreshWorkspaceBody": "此主機的工作區快取版本低於主機要求的版本。請重新連線至此主機，以下載目前版本。",
       "refreshWorkspaceTitle": "重新整理行動版工作區",
-      "updateDesktopTitle": "更新此主機上的 Orca",
       "updateMobileTitle": "更新 Orca Mobile",
       "updateRecoveryNote": "已經更新了嗎？請返回「主機」並重新整理連線。如果仍顯示此訊息，請移除此主機並重新配對。",
       "workspaceNeedsUpdateAppStore": "此主機的行動版工作區需要較新版本的 Orca Mobile。請從 App Store 更新 Orca Mobile，再重新連線至此主機。",
@@ -1535,7 +1758,8 @@
       "link": "連結",
       "numberedList": "編號清單",
       "quote": "引用",
-      "strike": "刪除線"
+      "strike": "刪除線",
+      "heading": "標題"
     },
     "searchField": {
       "clearSearch": "清除搜尋"
@@ -1546,6 +1770,8 @@
       "runArchiveTitle": "要執行 {{repoName}} 的封存指令碼嗎？",
       "archiveScriptChangedTitle": "{{repoName}} 的封存指令碼已變更",
       "archiveDescription": "此存放庫的 orca.yaml 會在工作區刪除前執行。請僅在信任此存放庫時執行。",
+      "archiveSharedFolderDescription": "此專案的所有工作區共用資料夾 {{folder}}。此專案 orca.yaml 中的封存指令碼會在刪除工作區前於該資料夾執行。請僅在信任此專案時執行。",
+      "archiveSharedFolderUnnamedDescription": "此專案的所有工作區共用一個資料夾。此專案 orca.yaml 中的封存指令碼會在刪除工作區前於該資料夾執行。請僅在信任此專案時執行。",
       "archiveScriptLabel": "封存指令碼",
       "newArchiveScriptLabel": "新的封存指令碼",
       "runOnce": "執行一次",
@@ -1604,7 +1830,15 @@
       "removeShortcut": "移除 {{label}}",
       "moreKeys": "更多按鍵",
       "showDirectionPad": "顯示方向鍵盤",
-      "showDirectionPadDescription": "將方向鍵盤固定在側邊欄。關閉後，側邊欄會列出各個方向鍵。"
+      "showDirectionPadDescription": "將方向鍵盤固定在側邊欄。關閉後，側邊欄會列出各個方向鍵。",
+      "swipeToRemove": "向左滑動按鍵即可移除。",
+      "addKey": "新增按鍵",
+      "newKey": "新按鍵…",
+      "remove": "移除",
+      "delete": "刪除",
+      "deleteKey": "刪除 {{label}}",
+      "yourKeys": "你的按鍵",
+      "resetKeys": "重設按鍵"
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "要使用速率限制重設額度嗎？",
@@ -1623,6 +1857,7 @@
     "voiceModelList": {
       "deleteModel": "刪除 {{label}}",
       "downloadModel": "下載 {{label}}",
+      "delete": "刪除",
       "modelExtracting": "{{size}} · 解壓縮中…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
@@ -1681,7 +1916,6 @@
       "title": "檔案",
       "search": "跳至檔案",
       "noMatches": "沒有符合的檔案",
-      "current": "目前",
       "viewedFile": "{{path}} 已檢視"
     },
     "native-chat": {
@@ -1694,6 +1928,7 @@
       "composer": {
         "planMode": "計畫",
         "exitPlanMode": "結束計畫模式",
+        "pastedTextLabel": "貼上的文字",
         "botChats": "聊天",
         "backToBots": "返回機器人",
         "loadingBotChats": "正在載入 {{name}} 的聊天…",
@@ -1766,7 +2001,7 @@
         "taskCount_one": "{{count}} 個任務",
         "taskCount_other": "{{count}} 個任務",
         "failedCount": "{{count}} 個失敗",
-        "needsYouCount": "{{count}} 個等待你處理",
+        "needsYouCount": "{{count}} 個需要你",
         "runningCount": "{{count}} 個執行中",
         "workersRegion": "工作者",
         "stopOnComputer": "請在工作者執行所在的電腦上停止或清除工作者"
@@ -1794,6 +2029,9 @@
     "smartRailRow": {
       "title": "智慧按鍵列",
       "subtitle": "依代理程式目前的動作顯示對應按鍵"
+    },
+    "diffReviewScreen": {
+      "backToDiff": "返回差異"
     }
   },
   "connection": {
@@ -1810,6 +2048,7 @@
       "hostOfflineDetail": "確認電腦已喚醒、Orca 正在執行，且你已登入",
       "labelWithHint": "{{label}} — {{hint}}",
       "pairingInvalid": "配對已失效，請重新與電腦配對",
+      "relayAccessRefreshDetail": "請在與 {{host}} 相同的網路上連線一次以更新 Relay 存取權。如果 Relay 仍然拒絕，請重新配對",
       "rePairDetail": "重新與電腦配對",
       "reconnecting": "正在重新連線…",
       "relayAccessRefused": "Relay 拒絕了對 {{host}} 的存取",
@@ -1851,6 +2090,19 @@
       "copyReport": "複製報告",
       "noEvents": "尚無連線事件。App 嘗試連線至此主機時，就會顯示事件。",
       "noHosts": "沒有已配對的主機。",
+      "status": {
+        "connecting": "連線中",
+        "handshaking": "正在建立安全連線",
+        "connected": "已連線",
+        "disconnected": "未連線",
+        "reconnecting": "重新連線中",
+        "authFailed": "需要重新配對"
+      },
+      "sendReport": "傳送報告給 Orca",
+      "sendHint": "已遮蔽敏感資訊：絕不包含終端機內容或憑證。",
+      "connectionLog": "連線記錄",
+      "pickComputer": "{{name}} 的連線記錄，選擇電腦",
+      "more": "更多操作",
       "retrySending": "重新傳送",
       "sending": "正在傳送…",
       "sent": "診斷資訊已傳送",
@@ -1876,6 +2128,13 @@
       "allowNotifications": "確認系統設定允許 Orca 傳送通知，且「專注模式」或「勿擾模式」已關閉。",
       "checkTailnet": "確認電腦未進入睡眠，且在你的 tailnet 中顯示為已連線。",
       "disableVpn": "停用該 VPN，或啟用分割通道／「允許 LAN」。",
+      "notificationsIssue": "收不到通知",
+      "wifiIssue": "未連上同一個 Wi-Fi",
+      "desktopIssue": "Orca 未在電腦上執行",
+      "timeoutIssue": "連線逾時",
+      "tailscaleIssue": "無法透過 Tailscale 連線",
+      "vpnIssue": "已開啟其他 VPN",
+      "firewallIssue": "連接埠 {{port}} 遭封鎖",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
       "keepTailscaleOn": "100.x.x.x 或 *.ts.net 等主機位址會透過 Tailscale 連線，請保持 Tailscale 開啟。",
       "macosFirewall": "macOS：「系統設定」→「網路」→「防火牆」，允許 Orca 連線。",
@@ -1897,6 +2156,11 @@
     },
     "troubleshootView": {
       "commonIssues": "常見問題",
+      "allGood": "一切正常",
+      "problems_other": "{{count}} 個問題",
+      "runCheck": "執行檢查",
+      "checkAgain": "重新檢查",
+      "connectionLog": "連線記錄",
       "title": "疑難排解"
     },
     "useTroubleshootDiagnostics": {
@@ -2039,9 +2303,14 @@
       "closeFiles": "關閉檔案",
       "emptyState": "找不到檔案",
       "loading": "正在載入檔案…",
+      "searching": "正在搜尋…",
+      "searchPlaceholder": "搜尋檔案",
+      "inFiles": "檔案內容",
       "loadFailed": "無法載入檔案",
       "title": "檔案",
-      "truncatedList": "{{worktreeLabel}} - 僅顯示前 5000 筆"
+      "truncatedList": "{{worktreeLabel}} - 僅顯示前 5000 筆",
+      "newEntry": "新增",
+      "add": "新增"
     },
     "fileExplorerRow": {
       "fileUnavailable": "{{name}} 無法在行動版使用",
@@ -2050,17 +2319,68 @@
       "loading": "載入中…",
       "openFolder": "開啟資料夾 {{name}}",
       "previewFile": "預覽檔案 {{name}}",
+      "openAtLine": "開啟 {{name}} 的第 {{line}} 行",
       "retryLoading": "重新嘗試載入 {{path}}",
       "ignored": "被 .gitignore 忽略",
       "showMore": "再顯示 {{rows}} 項"
     },
     "fileExplorerRowActions": {
       "copyName": "複製名稱",
-      "copyRelativePath": "複製相對路徑"
+      "copyRelativePath": "複製相對路徑",
+      "newFile": "新增檔案",
+      "newFolder": "新增資料夾",
+      "rename": "重新命名",
+      "duplicate": "製作副本",
+      "create": "建立",
+      "fileName": "檔案名稱",
+      "folderName": "資料夾名稱",
+      "deleteTitle": "要刪除 {{name}} 嗎？",
+      "deleteFileDetail": "這會永久刪除此檔案，且無法復原。",
+      "deleteFolderDetail": "這會永久刪除此資料夾及其內容，且無法復原。",
+      "duplicateFailed": "無法為 {{name}} 製作副本。{{reason}}",
+      "duplicateUnconfirmed": "副本可能不完整。請檢查後再試一次。",
+      "deleteFailed": "無法刪除 {{name}}。{{reason}}",
+      "deleteUnconfirmed": "它仍在原處。請檢查資料夾後再試一次。",
+      "renameFailed": "無法重新命名 {{name}}。{{reason}}",
+      "newFileFailed": "無法建立檔案。{{reason}}",
+      "newFolderFailed": "無法建立資料夾。{{reason}}",
+      "share": "分享",
+      "shareFailed": "無法分享 {{name}}",
+      "shareTooLarge": "大於 256 MB 的檔案無法從手機分享",
+      "shareHostOutdated": "請更新執行此工作區的 Orca 以分享檔案",
+      "uploadHere": "上傳到這裡",
+      "uploadFiles": "上傳檔案",
+      "noFreeCopyName": "沒有可用於 {{name}} 副本的名稱"
+    },
+    "fileExplorerUpload": {
+      "waiting": "等待中",
+      "waitingForConnection": "等待連線",
+      "failed": "{{reason}} · 點一下以重試",
+      "failedReason": "上傳失敗",
+      "dismiss": "不上傳 {{name}}",
+      "tooLarge": "暫不支援從手機上傳超過 {{max}} MB 的檔案。",
+      "busy": "一次最多可上傳 {{max}} 個檔案。",
+      "pickFailed": "無法開啟你的檔案。{{reason}}",
+      "clashMessage": "{{folder}} 中已存在",
+      "keepBoth": "保留兩者",
+      "keepBothAs": "另存為 {{name}}",
+      "keepBothCopies": "各自另存為副本",
+      "skip": "略過",
+      "skipAll": "全部略過",
+      "uploaded_one": "已將 {{count}} 個檔案上傳到 {{folder}}",
+      "uploaded_other": "已將 {{count}} 個檔案上傳到 {{folder}}",
+      "clashTitleSeveral_one": "{{count}} 個檔案已在 {{folder}} 中",
+      "clashTitleSeveral_other": "{{count}} 個檔案已在 {{folder}} 中",
+      "lost_one": "有 {{count}} 個檔案未上傳：手機已釋放它。請重新選擇。",
+      "lost_other": "有 {{count}} 個檔案未上傳：手機已釋放它們。請重新選擇。",
+      "nameTaken": "名稱已被使用 · 點一下以選擇",
+      "workspaceRoot": "工作區根目錄",
+      "lost": "有 {{count}} 個檔案未上傳：手機已釋放它們。請重新選擇。",
+      "uploaded": "已將 {{count}} 個檔案上傳到 {{folder}}",
+      "clashTitleSeveral": "{{count}} 個檔案已在 {{folder}} 中",
+      "unconfirmed": "無法確認上傳。請檢查資料夾。"
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "複製已載入的 Markdown 原始碼",
-      "copySource": "複製 Markdown 原始碼",
       "previewMode": "預覽",
       "sourceMode": "原始碼",
       "viewPreview": "檢視排版後的 Markdown 預覽",
@@ -2069,7 +2389,8 @@
     "fileMediaPreview": {
       "downloading": "正在下載 {{bytes}}，共 {{total}}",
       "loadFailed": "無法載入媒體",
-      "loading": "正在載入媒體…"
+      "loading": "正在載入媒體…",
+      "needsNewerOrca": "預覽媒體需要更新的版本。"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "無法驗證 SSH 連線。請重新連線至主機後再試一次。"
@@ -2096,7 +2417,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "返回檔案",
-      "chooseWorkspaceFile": "請選擇此工作區內的檔案。",
       "discard": "放棄",
       "discardMessage": "未儲存的編輯內容將會遺失。",
       "discardMessageSaving": "正在進行的儲存可能無法完成。未儲存的編輯將會遺失。",
@@ -2108,11 +2428,25 @@
       "saveArtifact": "儲存終端機產出檔案",
       "saveFailed": "無法儲存檔案",
       "stay": "留在此頁",
-      "title": "預覽"
+      "saveFile": "儲存檔案",
+      "editFile": "編輯檔案",
+      "changedOnComputer": "已在 {{computer}} 上變更",
+      "changedSinceOpened": "在你開啟後已變更",
+      "deletedOnComputer": "已在 {{computer}} 上刪除",
+      "deletedSinceOpened": "在你開啟後已刪除",
+      "reloadConfirmTitle": "要放棄你的變更並載入最新內容嗎？",
+      "reload": "重新載入",
+      "overwrite": "覆寫",
+      "notUtf8": "此檔案不是 UTF-8 文字，因此無法在這裡儲存",
+      "cannotOverwrite": "磁碟上的檔案已無法在這裡編輯",
+      "tooLargeToSave": "檔案過大，無法從手機儲存",
+      "title": "預覽",
+      "fileActions": "更多檔案動作"
     },
     "filePreviewSourceText": {
-      "previewLabel": "檔案預覽",
-      "truncatedNote": "預覽內容已截斷。檔案大小：{{size}}。"
+      "truncatedNote": "預覽內容已截斷。檔案大小：{{size}}。",
+      "lineNotLoaded": "第 {{line}} 行不在已載入的部分。顯示結尾。",
+      "linePastEnd": "第 {{line}} 行超出檔案結尾。顯示結尾。"
     },
     "markdownPreviewImage": {
       "expandFallback": "放大圖片",
@@ -2124,7 +2458,18 @@
       "open": "開啟 PDF",
       "openFailed": "無法開啟此 PDF",
       "opening": "正在開啟 PDF…",
-      "updateRequired": "請更新 Orca Mobile 以開啟 PDF"
+      "updateRequired": "請更新 Orca Mobile 以開啟 PDF",
+      "needsNewerOrca": "開啟 PDF 需要更新的版本。",
+      "noViewer": "此手機上沒有可開啟 PDF 的 App"
+    },
+    "documentPreview": {
+      "openFailed": "無法開啟此文件",
+      "updateRequired": "請更新 Orca Mobile 以開啟 Office 文件",
+      "opening": "正在開啟文件…",
+      "open": "開啟文件",
+      "needsNewerOrca": "開啟 Office 文件需要更新的版本。",
+      "noViewer": "此手機上沒有可開啟此文件的 App",
+      "tooLarge": "大於 256 MB 的檔案無法在手機上開啟"
     },
     "unsavedEditsOffer": {
       "changedSince": "自你 {{time}} 的編輯後，已在電腦上變更",
@@ -2132,6 +2477,10 @@
       "discard": "放棄",
       "restore": "還原",
       "unsavedFrom": "{{time}} 的未儲存編輯"
+    },
+    "filePreviewActions": {
+      "openInSession": "在工作階段中開啟",
+      "saveFirst": "請先儲存變更"
     }
   },
   "home": {
@@ -2141,6 +2490,10 @@
       "title": "Orca {{version}} 已推出",
       "updateAccessibilityLabel": "Orca {{version}} 已推出，點一下即可更新"
     },
+    "emptyState": {
+      "connectComputer": "連線至你的電腦",
+      "openSettingsMobile": "在電腦上開啟 Orca，然後前往「設定」→「行動版」。"
+    },
     "automationsTab": {
       "connectDesktop": "請連線 {{desktop}}，才能檢視及執行自動化。",
       "emptyTitle": "排定代理程式工作",
@@ -2148,8 +2501,9 @@
       "scheduled": "已排定",
       "showFor": "選擇要顯示自動化的電腦",
       "toggleFailed": "無法更新 {{name}}",
-      "updateDesktop": "請更新 {{desktop}} 上的 Orca，以使用自動化。",
-      "pairComputer": "請先配對電腦，才能檢視及執行自動化。"
+      "pairComputer": "請先配對電腦，才能檢視及執行自動化。",
+      "needsNewerOrca": "自動化需要較新版本的 Orca。",
+      "loading": "正在載入自動化…"
     },
     "listFooter": {
       "openTasksOn": "選擇開啟任務的主機"
@@ -2205,12 +2559,30 @@
       "seeAll": "查看所有代理程式"
     },
     "bots": {
+      "noBotsTitle": "還沒有機器人",
+      "seeAll": "查看所有機器人",
+      "offOneBody": "若要啟用，請在 {{host}} 上開啟 Orca，前往「設定 › Bots › 啟用機器人」。",
+      "offServerBody": "若要啟用，請在 {{desktop}} 上開啟 Orca，前往「設定 › Bots › 在 {{host}} 上啟用機器人」。",
+      "offManyTitle": "你的電腦已關閉機器人功能",
+      "offManyBody": "若要啟用，請在每台電腦上開啟 Orca，前往「設定 › Bots › 啟用機器人」。",
       "waits": {
         "questions_other": "{{count}} 個問題",
         "access_other": "{{count}} 個存取要求",
         "workers_other": "{{count}} 個工作者",
         "items_other": "{{count}} 個項目"
-      }
+      },
+      "pairComputer": "請先配對電腦，才能在這裡查看其機器人。",
+      "needsNewerOrca": "機器人需要較新版本的 Orca。",
+      "search": "搜尋機器人",
+      "filterNeedsYou": "只看需要你的機器人",
+      "filterPaused": "已暫停",
+      "filterPausedLabel": "顯示已暫停的機器人",
+      "clearSearchAndFilters": "清除搜尋和篩選",
+      "newGroupOn": "在哪台電腦建立新群組",
+      "new": "新機器人或群組"
+    },
+    "computers": {
+      "pairComputer": "配對電腦"
     }
   },
   "hooks": {
@@ -2236,13 +2608,73 @@
       "updateStepsSourceCheckout": "請在其原始碼檢出目錄中更新。",
       "updateStepsServer": "請更新伺服器上的 Orca，然後重新啟動。",
       "orcaVersion": "Orca 版本",
+      "computerNotFound": "這支手機上沒有此主機。",
       "goBack": "返回",
       "name": "名稱",
       "editComputer": "編輯主機",
       "computerRemoved": "此主機已從這支手機移除。",
       "couldNotLoad": "無法載入主機資料。",
       "couldNotSave": "無法儲存主機資料。",
-      "save": "儲存"
+      "save": "儲存",
+      "removeComputer": "移除主機",
+      "updateStepsDesktop": "請在電腦上開啟 Orca 並檢查更新。"
+    },
+    "updates": {
+      "cliFailedTitle": "{{product}} 更新失敗",
+      "copyCommand": "複製 {{command}}",
+      "printedNothing": "此指令沒有任何輸出。",
+      "cliFailedHelp": "請自行在電腦上執行，或修正其輸出所指的問題後再試。",
+      "tryAgain": "重試",
+      "updatedTo": "已更新至 {{version}}",
+      "updated": "已更新",
+      "updating": "正在更新…",
+      "queued": "已排隊",
+      "updateFailed": "更新失敗",
+      "versions": "{{installed}} → {{latest}}",
+      "addsModels": "{{versions}} · 新增 {{models}}",
+      "update": "更新",
+      "commandCopied": "已複製指令",
+      "commandNotCopied": "無法複製指令",
+      "title": "更新",
+      "updateAll": "全部更新",
+      "doneNote": "下次開啟此畫面時，已更新的項目會從清單中移除。",
+      "orca": "Orca",
+      "updatingTo": "正在更新至 {{version}}…",
+      "hide": "隱藏",
+      "version": "版本",
+      "updateOrca": "更新 Orca",
+      "restarting": "正在重新啟動 {{host}} 上的 Orca…",
+      "notBack": "{{host}} 尚未恢復連線",
+      "mayStillInstall": "可能仍在安裝中。",
+      "checkAgain": "重新檢查",
+      "couldntUpdate": "無法更新",
+      "restartOrca": "重新啟動 Orca",
+      "downloading": "正在下載",
+      "percent": "{{percent}}%",
+      "download": "下載",
+      "failedGeneric": "更新在完成前已停止。",
+      "failedManual": "這台電腦必須手動更新。",
+      "failedPolicy": "你的更新政策不允許此更新。",
+      "failedVersionMismatch": "已下載的更新在安裝前有所變更。請先重新檢查再重試。",
+      "failedGone": "電腦已不再提供此更新。",
+      "failedDownload": "下載已中斷。",
+      "failedTimeout": "電腦已停止回報更新狀態。",
+      "failedOffline": "與電腦的連線已中斷。",
+      "impactUnknown": "無法檢查電腦上正在執行的內容。由 Orca 自行執行的代理程式和終端機將會停止。",
+      "willRestart": "將重新啟動",
+      "moreRestart": "還有 {{number}} 個",
+      "sshTerminal": "SSH 終端機",
+      "chat": "聊天",
+      "terminals_other": "{{count}} 個終端機",
+      "upToDate": "已是最新",
+      "alreadyCurrent": "Orca 已是最新版本",
+      "updateComputerFirst": "請先更新 {{computer}}"
+    },
+    "updateNotice": {
+      "toast": "{{host}} 需要較新版本的 Orca",
+      "update": "更新",
+      "howToUpdate": "如何更新",
+      "title": "更新 {{host}} 上的 Orca"
     }
   },
   "hostScreen": {
@@ -2261,6 +2693,8 @@
       "floatingWorkspace": "浮動工作區",
       "hideSidebar": "隱藏側邊欄",
       "reconnect": "重新連線",
+      "offlineSince": "自 {{time}} 起離線",
+      "notConnected": "未連線",
       "tasks": "任務",
       "moreActions": "更多操作",
       "automations": "自動化",
@@ -2278,7 +2712,6 @@
       "ignoredNamesMore": "{{names}} 等檔案",
       "ignoredNamesCount": "{{names}} 及另外 {{value0}} 個",
       "ignoredUnchecked": "無法完整檢查 Git 忽略的檔案",
-      "needsUpdate": "請更新電腦上的 Orca，才能從手機刪除此工作區。",
       "removeTitle": "移除工作區",
       "removeFolderMessage": "要從 Orca 移除「{{name}}」嗎？磁碟上的資料夾會保留。"
     },
@@ -2294,6 +2727,10 @@
       "markUnread": "標記為未讀",
       "muteNotifications": "將通知靜音",
       "unmuteNotifications": "取消通知靜音",
+      "status": "狀態",
+      "handOff": "交接",
+      "handOffToAgent": "給代理程式",
+      "handOffToBot": "給機器人",
       "sleep": "休眠",
       "unpin": "取消固定",
       "rename": "重新命名"
@@ -2354,12 +2791,15 @@
     "workspaceOptionsSheet": {
       "backToOptions": "返回工作區選項",
       "cardDisplay": "卡片顯示",
+      "showSleeping": "休眠項",
+      "showDefaultBranch": "預設分支",
+      "showAutomationWorkspaces": "自動化",
+      "showCliWorkspaces": "CLI",
+      "showOtherDevicesWorkspaces": "其他裝置",
+      "showNoBranch": "無分支",
       "cardLayout": "卡片版面配置",
       "exceptDefaultBranch": "預設分支除外",
-      "filters": "篩選條件",
       "groupBy": "分組依據",
-      "hideDefaultBranch": "隱藏預設分支",
-      "hideSleeping": "隱藏休眠項",
       "localLinux": "本機 Linux",
       "localMac": "本機 Mac",
       "localWindows": "本機 Windows",
@@ -2370,6 +2810,9 @@
       "sortBy": "排序方式",
       "done": "完成",
       "reset": "重設",
+      "computers": "電腦",
+      "saving": "儲存中…",
+      "stillSaving": "仍在儲存…",
       "thisComputer": "本機",
       "workspaceOptions": "工作區選項"
     },
@@ -2382,6 +2825,13 @@
     },
     "identity": {
       "hostNotFound": "找不到主機"
+    },
+    "serverOwnPairing": {
+      "updateDesktop": "請更新 {{desktop}} 上的 Orca，讓 {{server}} 保持可連線。",
+      "failed": "無法連線至 {{server}}。請在 {{desktop}} 處於喚醒狀態時重試。",
+      "thisServer": "此伺服器",
+      "keepReachable": "讓 {{server}} 保持可連線",
+      "evenWhenAsleep": "即使 {{desktop}} 進入睡眠"
     },
     "workspaceRenameSheet": {
       "title": "重新命名工作區",
@@ -2419,7 +2869,11 @@
       "hostUnsupported": "已核准。請更新工作區主機上的 Orca，才能為既有工作區執行設定指令碼。",
       "changedAgain": "設定指令碼未執行：你審查後，此工作區的 orca.yaml 又有變更。",
       "runFailed": "無法執行設定指令碼。"
-    }
+    },
+    "groupProjects_one": "群組 · {{count}} 個專案",
+    "groupProjects_other": "群組 · {{count}} 個專案",
+    "groupSetupSkipped": "此群組的設定尚未在該電腦上核准，因此未執行設定。",
+    "groupCreateUnconfirmed": "電腦未回報建立了哪個工作區。建立另一個之前，請先查看你的工作區。"
   },
   "notifications": {
     "desktopChannel": {
@@ -2428,6 +2882,11 @@
     },
     "notificationDeliverySection": {
       "onlyWhenAgentNeedsInput": "僅在代理程式需要我時",
+      "pauseFooter": "若 7 天未開啟此 App，提醒就會暫停。",
+      "onlyWhenAwayFromComputer": "僅在我離開電腦時",
+      "awayHint": "閒置 3 分鐘或已鎖定",
+      "needsMeHint": "僅限權限要求和問題",
+      "notWhileViewing": "不顯示所檢視工作區的通知",
       "sound": "通知音效"
     }
   },
@@ -2447,6 +2906,8 @@
       "openInTerminal": "在終端機中開啟工作階段",
       "sessionViewTitle": "如何開啟工作階段？",
       "skipNotifications": "暫不啟用通知",
+      "sessionViewLine": "你可以隨時在「設定」→「聊天」中變更此設定。",
+      "notificationsLine": "電腦閒置時，若代理程式完成工作或需要你，Orca 的推播服務會通知此手機。",
       "useChatUi": "使用聊天介面"
     }
   },
@@ -2604,7 +3065,8 @@
       "willMergeWhenReady": "準備好後將合併",
       "mergeWhenReady": "準備好後合併",
       "viewedOf": "已檢視 {{viewed}} / {{total}}",
-      "commentsOnFiles": "{{files}} 個檔案中有 {{comments}} 則留言",
+      "fileComments_one": "{{count}} 則留言",
+      "fileComments_other": "{{count}} 則留言",
       "filesChanged_one": "已變更 {{count}} 個檔案",
       "filesChanged_other": "已變更 {{count}} 個檔案",
       "editDescription": "編輯描述",
@@ -2668,13 +3130,19 @@
       "namesAndMore": "{{names}} 及其他 {{count}} 項",
       "running": "{{count}} 項執行中",
       "filterComments": "篩選留言",
+      "unresolved": "未解決",
+      "all": "全部",
+      "resolved": "已解決",
+      "commentsSubtitleUnresolved": "#{{number}} · {{count}} 個未解決",
+      "commentsSubtitleAll": "#{{number}} · 共 {{count}} 則",
+      "comment": "留言",
+      "previewSuggestion": "建議的變更",
+      "previewNoText": "僅有程式碼或圖片",
+      "showAll": "顯示全部",
       "commentOnPr": "在 #{{number}} 上留言…",
-      "unresolvedCount": "未解決 {{count}}",
       "allCount": "全部 {{count}}",
       "noUnresolved": "沒有未解決的討論串。",
-      "resolvedCount": "已解決 {{count}}",
       "hideBots": "隱藏機器人",
-      "bot": "機器人",
       "commentActions": "此留言的更多操作",
       "replyAndMore": "{{body}}（另有 {{count}} 則）",
       "severityCritical": "嚴重",
@@ -2692,7 +3160,8 @@
       "fixWith": "使用 {{agent}} 修復",
       "live": "即時",
       "askToFix": "請 {{agent}} 修復",
-      "askAiToFix": "請 AI 修復"
+      "askAiToFix": "請 AI 修復",
+      "rerunFailed": "重新執行失敗的檢查"
     },
     "reviewersSheet": {
       "approvals_one": "{{count}} 個核准",
@@ -2786,6 +3255,9 @@
       "keysModeLabel": "按鍵模式：輸入內容會直接傳送至終端機。切換至訊息模式",
       "messageModeLabel": "訊息模式：輸入後再傳送。切換至按鍵模式",
       "moreKeys": "更多按鍵與操作",
+      "latchOnce": "僅用於下一個按鍵",
+      "latchLocked": "已鎖定",
+      "latchWithState": "{{key}}，{{state}}",
       "showKeyboard": "顯示鍵盤",
       "pasteFromClipboard": "從剪貼簿貼上"
     },
@@ -2793,6 +3265,8 @@
       "creatingTab": "建立中…",
       "fileTitle": "檔案",
       "loadingTerminal": "正在載入終端機",
+      "noTabs": "沒有開啟的分頁",
+      "noTabsStart": "啟動代理程式或終端機。",
       "terminalTakingLonger": "終端機載入時間超出預期"
     },
     "agentChildRow": {
@@ -2877,18 +3351,24 @@
       "workflow": "背景工作流程"
     },
     "browserTabActionSheet": {
-      "hardReload": "強制重新載入",
-      "title": "瀏覽器"
+      "hardReload": "強制重新載入"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "關閉其他分頁"
     },
+    "bulkTabClose": {
+      "titleOthers_other": "要關閉其他 {{count}} 個分頁嗎？",
+      "confirm_other": "關閉 {{count}} 個分頁"
+    },
     "commandDock": {
       "liveInputHint": "輸入的文字會直接傳送至目前使用中的終端機",
+      "typeIntoTerminal": "在終端機中輸入",
       "liveInputLabel": "終端機即時輸入"
     },
     "contentRow": {
-      "dismissCreationWarning": "關閉工作區建立警告"
+      "dismissCreationWarning": "關閉工作區建立警告",
+      "setupNeedsNewerOrca": "已核准設定。在此執行它需要更新的版本。",
+      "dismissSetupUpdateNotice": "關閉更新提示"
     },
     "diffLineRow": {
       "addNoteLabel": "在第 {{line}} 行新增備註",
@@ -2904,7 +3384,7 @@
       "committedDiffUnavailable": "無法取得已提交的差異",
       "commitLoadFailed": "無法載入此提交",
       "commitDiffUnavailable": "無法取得提交的差異",
-      "desktopUpdateRequired": "請更新此主機上的 Orca，以便在手機上審查變更。",
+      "needsNewerOrca": "審查需要較新版本的 Orca。",
       "diffLoadFailed": "無法載入差異",
       "reviewNotesLoadFailed": "無法載入審查備註"
     },
@@ -2918,9 +3398,6 @@
       "branch": "分支",
       "staged": "已暫存",
       "unstaged": "未暫存",
-      "positionUncommitted": "{{position}} / {{count}} · 未提交",
-      "positionInCommit": "{{position}} / {{count}} · 此提交中",
-      "positionViewed": "{{position}} / {{count}} · 已檢視 {{viewedCount}} 個",
       "commitFiles_one": "{{count}} 個檔案",
       "commitFiles_other": "{{count}} 個檔案",
       "uncommittedFiles_one": "{{count}} 個未提交",
@@ -3018,6 +3495,8 @@
       "notDeliveredSendAgain": "此訊息未送達。請重新傳送以繼續。",
       "notSignedIn": "{{agent}} 尚未登入。",
       "previousExitUnverifiable": "無法停止之前的 {{agent}}。",
+      "sessionBackendChanged": "Antigravity 現在的登入方式不同，因此此聊天會在包含先前訊息的新對話中繼續。",
+      "sessionRestoredWithHistory": "{{agent}} 無法重新開啟先前的工作階段，因此此聊天會在包含先前訊息的新對話中繼續。",
       "providerExitedAnswer": "{{agent}} 已停止，因此你的回答未傳送。傳送訊息以繼續。",
       "providerExitedRejection": "{{agent}} 在傳送此訊息前已停止。",
       "providerExitedRow": "{{agent}} 在產生此回覆時停止了。你可以在此對話中繼續。",
@@ -3036,11 +3515,13 @@
       "providerRetryingQuoted": "{{agent}} 正在重試：{{detail}}。",
       "providerStartFailed": "{{agent}} 在完成啟動前已停止。",
       "savedConversationMissing": "{{agent}} 找不到此聊天已儲存的對話。",
+      "claudeBackgroundSessionOwned": "Claude 已在背景工作階段中執行此對話；若要在這裡繼續，請使用 `claude agents` 找到並停止它，這會中斷它的工作。",
       "queueFull": "等待代理程式處理的訊息過多，因此此訊息未傳送。",
       "quitTerminalAgent": "請結束該代理程式，以便在此處繼續聊天。",
       "runCommandAgain": "請重新執行 /{{command}}。",
       "runCommandWhenDone": "完成後再執行 /{{command}}。",
       "runtimeNotInstalled": "執行此聊天的電腦上未安裝 {{agent}}。請在新版 Orca 中從聊天裡安裝。",
+      "autoPermissionUnavailable": "{{agent}} 在此電腦或帳號上不提供「替我核准」。請選擇其他權限，然後重新傳送你的訊息。",
       "sendAgainToTryOnceMore": "請重新傳送你的訊息，再試一次。",
       "sendToTryAgain": "請傳送你的訊息以重試。",
       "sessionNotRestored": "{{agent}} 無法重新開啟之前的工作階段，因此此聊天將在新工作階段中繼續。{{agent}} 不記得之前的訊息。",
@@ -3098,10 +3579,9 @@
       "terminalTitle": "終端機",
       "terminalLayout": "終端機版面配置",
       "sourceControl": "原始碼控制",
-      "itemsNeedYou": "項目，{{count}} 個需要你處理",
+      "itemsNeedYou": "項目，{{count}} 個需要你",
       "quickCommands": "快速命令",
-      "items": "項目",
-      "textSize": "文字大小"
+      "items": "項目"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "代理程式歷史紀錄",
@@ -3118,16 +3598,15 @@
     },
     "nativeChatAttachActions": {
       "commands": "命令",
+      "plan": "先擬定計畫",
+      "goal": "設定目標",
       "files": "檔案",
       "photos": "照片",
       "skills": "技能",
       "workspaceFile": "工作區檔案"
     },
-    "nativeChatCardHeaderAction": {
-      "collapse": "收合"
-    },
     "nativeChatCliFork": {
-      "resumeInNewCli": "在新的 CLI 中恢復"
+      "continueInTerminal": "在終端機中繼續"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "捲動至最新內容"
@@ -3144,7 +3623,9 @@
       "defaultAgentLabel": "代理程式",
       "emptyTitle": "開始與 {{agent}} 聊天",
       "errorTitle": "無法載入對話",
-      "notFoundTitle": "目前還找不到這段對話"
+      "errorMessage": "無法讀取對話。終端機檢視仍可使用。",
+      "notFoundTitle": "目前還找不到這段對話",
+      "notFoundMessage": "傳送訊息即可開始對話。"
     },
     "nativeChatToggleAction": {
       "switchToChatView": "切換到聊天",
@@ -3165,8 +3646,7 @@
       "agentStartedIn": "已在 {{label}} 啟動代理程式",
       "emptyPrompt": "此動作儲存的提示詞為空白。請在電腦上更新「原始碼控制 AI」設定。",
       "loadFailed": "無法載入可用的代理程式。",
-      "promptNotSent": "代理程式已啟動，但提示詞未傳送。",
-      "updateRequired": "更新此主機上的 Orca 後，即可從手機啟動代理程式。"
+      "promptNotSent": "代理程式已啟動，但提示詞未傳送。"
     },
     "prSidebarState": {
       "loadFailed": "無法載入 PR"
@@ -3180,11 +3660,11 @@
       "images_other": "{{count}} 張圖片",
       "moreActions": "更多操作",
       "you": "你",
-      "send": "傳送",
       "sendAgainHint": "再次傳送此訊息",
-      "sendHint": "傳送此訊息",
-      "steer": "引導",
-      "steerHint": "提交且不中斷模型"
+      "steerHint": "提交且不中斷模型",
+      "interrupt": "中斷並傳送",
+      "interruptHint": "停止代理程式目前的回合，並立即傳送這則訊息",
+      "sendNow": "立即傳送"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "無法將命令儲存在排隊中的訊息內。",
@@ -3202,7 +3682,6 @@
       "globalScope": "全域",
       "label": "名稱",
       "labelPlaceholder": "啟動開發伺服器",
-      "olderHostPromptTooLong": "對此主機來說過長。請在主機上更新 Orca 以儲存更長的提示詞。",
       "projectScope": "專案",
       "prompt": "提示詞",
       "promptHint": "支援技能、檔案路徑及內建命令。",
@@ -3210,7 +3689,8 @@
       "promptSizeCharacters": "{{used}} / {{max}} 個字元",
       "promptSizeKilobytes": "{{used}} KB / {{max}} KB",
       "promptTooLong": "內容過長，無法儲存。",
-      "terminalCommand": "終端機命令"
+      "terminalCommand": "終端機命令",
+      "longerPromptsNeedNewerOrca": "對這台電腦來說太長。更長的提示詞需要更新的版本。"
     },
     "quickCommandLaunch": {
       "defaultLabel": "快速命令",
@@ -3258,14 +3738,17 @@
       "chat": "聊天",
       "cli": "CLI",
       "cliOnly": "僅限 CLI",
+      "saveChangesTo": "要儲存對 {{name}} 的變更嗎？",
+      "saveChangesToNotes": "要儲存對 {{count}} 則筆記的變更嗎？",
+      "editsOnPhone": "你的編輯內容只存在這支手機上。",
+      "saveAll": "全部儲存",
+      "dontSave": "不儲存",
       "copyNotes": "複製備註",
       "copyNotesFailed": "無法複製備註",
       "copyPath": "複製路徑",
       "discard": "放棄",
       "discardChanges": "放棄變更",
       "discardMessage": "要以電腦上的最新檔案取代手機草稿嗎？",
-      "file": "檔案",
-      "markdown": "Markdown",
       "markdownNote": "Markdown 筆記",
       "newTab": "新分頁",
       "notesCopied": "已複製備註",
@@ -3286,7 +3769,10 @@
       "terminalName": "終端機名稱",
       "allowAutoClose": "允許自動關閉",
       "agents": "代理程式",
-      "renameTerminalFailed": "無法重新命名終端機。{{reason}}"
+      "renameTerminalFailed": "無法重新命名終端機。{{reason}}",
+      "renameChat": "重新命名聊天",
+      "chatName": "聊天名稱",
+      "renameChatFailed": "無法重新命名聊天。{{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "此工作區主機上未偵測到已啟用的 AI 代理程式。",
@@ -3300,8 +3786,7 @@
       "messageNotSent": "訊息未傳送"
     },
     "tabStrip": {
-      "checkingCapabilities": "正在檢查桌面版支援的功能，請稍後再試",
-      "quickCommandsUpdateRequired": "需更新桌面版才能使用快速命令"
+      "checkingCapabilities": "正在檢查桌面版支援的功能，請稍後再試"
     },
     "terminalActionSheetActions": {
       "clearTerminal": "清除終端機",
@@ -3312,6 +3797,7 @@
     "terminalLiveInputStatus": {
       "listening": "正在聆聽",
       "preparingMic": "正在準備麥克風",
+      "uploading": "正在上傳…",
       "processing": "處理中",
       "releaseMicHint": "放開按鈕即可停止錄音",
       "startingMic": "正在啟動麥克風"
@@ -3339,7 +3825,8 @@
     },
     "useCloseActions": {
       "closeFailed": "無法關閉分頁。請再試一次。",
-      "closeFailedDesktopNotReady": "無法關閉分頁。電腦上的 Orca 仍在載入中，請稍後再試。"
+      "closeFailedDesktopNotReady": "無法關閉分頁。電腦上的 Orca 仍在載入中，請稍後再試。",
+      "chatNameEmpty": "聊天名稱不可空白"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "瀏覽器命令執行失敗",
@@ -3377,6 +3864,7 @@
       "openFailed": "無法在工作階段中開啟"
     },
     "useDiffReviewSendActions": {
+      "sending": "正在傳送…",
       "copyFailed": "無法複製審查備註",
       "inputLocked": "終端機輸入已鎖定",
       "loadSessionsFailed": "無法載入代理程式工作階段",
@@ -3395,10 +3883,11 @@
     },
     "useMarkdownActions": {
       "copyFailed": "無法複製",
-      "copyPathFailed": "無法複製路徑",
       "markdownTitle": "Markdown",
       "pathCopied": "已複製路徑",
       "saveFailed": "儲存失敗",
+      "saveNoteFailed": "無法儲存 {{name}}",
+      "saveNotesFailed": "無法儲存 {{count}} 則筆記",
       "saved": "已儲存"
     },
     "useNativeChatDictation": {
@@ -3446,12 +3935,12 @@
     "useTerminalCreateActions": {
       "createFailed": "建立終端機失敗",
       "forkBusy": "正在開啟另一個終端機。請稍候，再試著開啟 {{agentName}} 聊天。",
-      "forkUnavailable": "請在已連線且已更新的主機上開啟 {{agentName}} 聊天，然後重試。",
       "inputLocked": "終端機輸入已被另一個用戶端鎖定。",
       "notesSent": "已傳送備註",
       "sendNotesError": "無法傳送備註",
       "sendNotesFailed": "傳送備註失敗",
-      "terminalTitle": "終端機"
+      "terminalTitle": "終端機",
+      "forkUnavailableConnected": "請在已連線的主機上開啟 {{agentName}} 聊天，然後重試。"
     },
     "useTerminalInput": {
       "clearFailed": "無法清除終端機",
@@ -3491,6 +3980,7 @@
       "continuationSuperseded": "此聊天已有後續進展。請先查看最新訊息再繼續。",
       "conversationCleared": "此對話已被清除。",
       "goalsUnsupported": "此代理程式不支援目標。",
+      "goalsDisabled": "此代理程式的設定已停用目標功能，因此目標未變更。",
       "historyUnavailable": "Orca 目前無法開啟此聊天的歷史記錄。",
       "diskFull": "執行此聊天的電腦磁碟已滿。",
       "freeDiskSpace": "請釋放該磁碟空間後重試。",
@@ -3538,6 +4028,7 @@
       "startNewChat": "請開始新的聊天以繼續。",
       "terminalAgentHoldsChat": "此聊天仍在終端機代理程式中開啟。",
       "tryAgain": "請重試。",
+      "requestLimit": "Orca 已達到請求上限。",
       "tryAgainComposerSend": "請重新傳送。",
       "turnActive": "代理程式仍在回覆。",
       "unreachable": "Orca 無法連線到代理程式。",
@@ -3551,14 +4042,17 @@
       "waitMoment": "請稍候。"
     },
     "workerAutoClose": {
-      "keepOpen": "保持開啟"
+      "keepOpen": "保持開啟",
+      "running": "完成後 2 分鐘關閉",
+      "finished": "{{countdown}} 後關閉"
     },
     "terminalLayoutSheet": {
       "title": "終端機版面配置",
       "oneTerminal": "一個終端機",
       "auto": "自動",
       "sideBySide": "並排",
-      "stacked": "上下排列"
+      "stacked": "上下排列",
+      "needsSecondTerminal": "請先開啟第二個終端機"
     },
     "terminalSplitLayout": {
       "saveFailedTitle": "無法儲存版面配置",
@@ -3574,7 +4068,19 @@
       "keys": "按鍵",
       "yourKeys": "你的按鍵",
       "deleteKeyHint": "長按以刪除此按鍵",
-      "addCustomKey": "新增自訂按鍵"
+      "addCustomKey": "新增自訂按鍵",
+      "title": "更多按鍵",
+      "interrupt": "中斷",
+      "endOfInput": "輸入結束",
+      "clearScreen": "清除畫面",
+      "suspend": "暫停",
+      "searchHistory": "搜尋歷史記錄",
+      "lineStart": "行首",
+      "lineEnd": "行尾",
+      "deleteWord": "刪除單字",
+      "deleteLine": "刪除至行首",
+      "shortcuts": "快速鍵",
+      "add": "新增"
     },
     "terminalPaneView": {
       "focusedPane": "{{title}}，已聚焦",
@@ -3642,23 +4148,33 @@
       "stop": "停止",
       "yes": "是"
     },
+    "sidebar": {
+      "backTo": "返回 {{title}}",
+      "needsYou": "需要你",
+      "files": "檔案",
+      "otherWorkspaces": "其他工作區"
+    },
     "tabsSheet": {
-      "needsYou": "需要你處理",
+      "needsYou": "需要你",
       "working": "工作中",
       "everythingElse": "其他",
       "closeTab": "關閉 {{title}}",
       "panes_one": "{{count}} 個窗格",
-      "panes_other": "{{count}} 個窗格"
+      "panes_other": "{{count}} 個窗格",
+      "stopTitle": "要停止並關閉嗎？",
+      "stopWaiting": "{{title}} 正在等你。關閉分頁會將其停止。",
+      "stopWorking": "{{title}} 仍在工作中。關閉分頁會將其停止。",
+      "stopConfirm": "停止並關閉",
+      "olderCount": "較舊的 {{count}} 個",
+      "closeFinished_other": "關閉 {{count}} 個已完成的分頁",
+      "closeFinishedTitle_other": "要關閉 {{count}} 個已完成的分頁嗎？"
     },
     "tabMenu": {
       "closeTab": "關閉分頁"
     },
     "tabRows": {
-      "browser": "瀏覽器",
-      "markdown": "Markdown 筆記",
-      "file": "檔案",
-      "chat": "聊天",
-      "terminal": "終端機"
+      "asks": "提問",
+      "allowTool": "要允許 {{tool}} 嗎？"
     },
     "browserProfile": {
       "title": "設定檔",
@@ -3668,19 +4184,27 @@
     "orcaCommands": {
       "desktopOnly": "可在桌面版應用程式中使用"
     },
+    "terminalInputActions": {
+      "attach": "附加照片或檔案"
+    },
     "tabBar": {
       "oneTab": "1 個分頁",
       "tabCount": "{{count}} 個分頁",
       "actionsHint": "顯示此分頁的操作",
-      "hint": "顯示所有分頁"
+      "hint": "顯示所有分頁",
+      "needYou_other": "{{count}} 個需要你"
     },
-    "textSizeSheet": {
-      "chatTitle": "聊天文字",
-      "size": "大小",
-      "moreChat": "更多文字設定",
-      "terminalTitle": "終端機文字",
-      "pointsAndColumns": "{{points}} · {{count}} 欄",
-      "moreTerminal": "更多終端機設定"
+    "terminalChatContinuation": {
+      "busy": "另一個聊天或終端機正在開啟。請稍候再試。",
+      "continueInChat": "在聊天中繼續",
+      "failed": "無法在聊天中繼續。{{detail}}",
+      "failedAfterClose": "無法在聊天中繼續。{{detail}} 對話在代理程式歷史紀錄中。",
+      "otherJob": "此終端機中正在執行 {{process}}。請先結束它，然後在聊天中繼續。",
+      "terminalChanged": "Orca 檢查時此終端機已變更。請再試一次。",
+      "tryAgain": "請再試一次。",
+      "unavailable": "此電腦上無法使用 {{agent}} 聊天。",
+      "uncheckable": "Orca 無法檢查此終端機中正在執行的內容。請再試一次。",
+      "unconfirmed": "Orca 無法確認聊天已開啟。再試一次前請檢查你的分頁。"
     }
   },
   "settings": {
@@ -3711,6 +4235,7 @@
     "appearance": {
       "language": {
         "heading": "語言",
+        "footer": "權限提示會使用裝置語言。",
         "systemWithCurrent": "系統（{{language}}）"
       },
       "usage": {
@@ -3733,18 +4258,27 @@
       "desktopBrowser": "電腦上的 Orca 瀏覽器",
       "loadFailed": "無法載入瀏覽器偏好設定，請再試一次。",
       "openLinks": "開啟連結",
+      "askHint": "選擇瀏覽器或複製連結",
+      "desktopHint": "從你的電腦串流",
+      "phoneHint": "Safari、Chrome 或其他應用程式",
       "phoneBrowser": "手機瀏覽器",
       "saveFailed": "無法儲存瀏覽器偏好設定，請再試一次。",
       "title": "瀏覽器"
     },
     "menuItems": {
       "about": "關於",
+      "chat": "聊天",
+      "updateAvailable": "有可用更新",
       "appearance": "外觀",
       "browser": "瀏覽器",
       "notifications": "通知",
       "terminal": "終端機",
       "troubleshooting": "疑難排解",
       "voice": "語音"
+    },
+    "nativeChatSettingsScreen": {
+      "defaultViewFooter": "長按單一工作階段，即可從選單切換。",
+      "openInChat": "在聊天中開啟代理程式工作階段"
     },
     "menuScreen": {
       "privacyPolicy": "隱私權政策",
@@ -3775,7 +4309,8 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "無法載入通知傳送設定。請重新開啟此畫面再試一次。",
       "saveFailed": "無法儲存通知傳送設定，請再試一次。",
-      "updateDesktopHint": "請配對已更新 Orca 的主機，即可在此手機上接收通知。"
+      "updateDesktopHint": "請配對已更新 Orca 的主機，即可在此手機上接收通知。",
+      "needsNewerOrca": "在此手機上接收通知需要更新的版本。"
     },
     "notificationDisplayTest": {
       "accepted": "Orca 的推播服務已接受請求。請查看是否收到通知。",
@@ -3799,9 +4334,9 @@
       "disabled": "Orca 中的通知已關閉。請啟用通知後再試。",
       "osDisabled": "系統設定中的通知已關閉。請允許通知後再試。",
       "noToken": "此手機上沒有可用的推播權杖。",
-      "unsupportedHost": "此電腦不支援推播通知。請更新以接收推播。",
       "registrationPending": "此電腦的推播註冊尚未就緒。請稍後再試。",
-      "liveFallbackScheduled": "{{reason}} 已安排本機測試。請檢查通知。Orca 執行且保持連線時，可接收即時提醒。"
+      "liveFallbackScheduled": "{{reason}} 已安排本機測試。請檢查通知。Orca 執行且保持連線時，可接收即時提醒。",
+      "needsNewerOrca": "推播通知需要更新的版本。"
     },
     "notificationSettingsScreen": {
       "description": "當代理程式需要你的回應或完成任務時，在此裝置上接收通知。",
@@ -3835,6 +4370,15 @@
       "noneSelected": "尚未選擇",
       "selectModelFailed": "無法選擇模型",
       "loading": "正在載入語音設定…",
+      "toggleModeHint": "點一下開始，再點一下停止",
+      "holdModeHint": "按住時說話",
+      "autoModeHint": "點一下開始，再點一下停止；在電腦上則按住快速鍵",
+      "dictation": "聽寫",
+      "mode": "模式",
+      "model": "模型",
+      "runsOn": "在 {{name}} 上執行",
+      "dictationOffFooter": "在聊天和終端機中以說話代替打字。",
+      "swipeToDelete": "向左滑動已下載的模型即可刪除。",
       "title": "語音",
       "toggleMode": "切換",
       "updateFailed": "無法更新"
@@ -3850,9 +4394,12 @@
       "phoneUnsupported": "此手機不支援",
       "download": "下載到此手機",
       "downloadSize": "約 {{size}} MB",
-      "phoneChecking": "正在檢查…"
+      "phoneChecking": "正在檢查…",
+      "footer": "「自動」會在可行時使用此手機。"
     },
     "bots": {
+      "memoryAlreadySaved": "這條已經在記憶裡了",
+      "memoryNoFact": "請先輸入一些文字",
       "slackStatus": {
         "notInstalled": "未安裝",
         "unknown": "無法檢查",
@@ -3961,6 +4508,8 @@
     "commitFailurePanel": {
       "fix": "修復",
       "hideDetails": "隱藏詳情",
+      "failedWith": "提交失敗：{{reason}}",
+      "details": "詳情",
       "title": "提交失敗"
     },
     "commitMessageAi": {
@@ -3973,6 +4522,9 @@
     "conflictAbort": {
       "abortMerge": "中止合併",
       "abortOperation": "中止 {{operation}}",
+      "confirmRebaseTitle": "要中止變基嗎？",
+      "confirmMergeTitle": "要中止合併嗎？",
+      "confirmMessage": "分支會回到先前的狀態，已完成的衝突解決結果將會遺失。",
       "abortRebase": "中止變基",
       "aborting": "正在中止…"
     },
@@ -3981,7 +4533,10 @@
       "commitMessageDisabled": "提交訊息已停用。沒有已暫存的檔案。",
       "commitMessagePlaceholder": "提交訊息",
       "generateMessage": "使用 AI 產生提交訊息",
-      "regenerateHint": "清除訊息以重新產生。"
+      "reconnectingToComputer": "正在重新連線…",
+      "noChanges": "沒有變更",
+      "regenerateHint": "清除訊息以重新產生。",
+      "stageAllNeedsNewerOrca": "暫存全部變更需要更新的版本。未暫存任何內容。"
     },
     "createPrAction": {
       "checkingStatus": "正在檢查審查狀態…",
@@ -4119,7 +4674,7 @@
     },
     "loaders": {
       "loadFailed": "無法載入原始碼控制",
-      "updateDesktop": "請更新此主機上的 Orca，才能在行動裝置上使用原始碼控制。"
+      "needsNewerOrca": "原始碼控制需要較新版本的 Orca。"
     },
     "modals": {
       "discardButton": "放棄",
@@ -4423,7 +4978,9 @@
       "switchBranch": "切換分支（目前為 {{branch}}）",
       "commits_one": "{{count}} 筆提交",
       "commits_other": "{{count}} 筆提交",
-      "conflictsMayRemain": "未列出所有檔案，因此可能仍有衝突。請在電腦上檢查。"
+      "conflictsMayRemain": "未列出所有檔案，因此可能仍有衝突。請在電腦上檢查。",
+      "pausedToResolve": "{{operation}} · {{count}} 個待解決",
+      "continueOnComputerShort": "請在電腦上繼續以完成操作。"
     },
     "fileList": {
       "stageAll": "暫存全部",
@@ -4455,7 +5012,17 @@
       "groupBy": "分組依據",
       "orderBy": "排序依據",
       "title": "篩選與顯示",
-      "done": "完成"
+      "done": "完成",
+      "repositories": "存放庫",
+      "sort": "排序",
+      "project": "專案",
+      "fields": "欄位",
+      "teams": "團隊",
+      "site": "網站",
+      "backToFilter": "返回篩選",
+      "which": "範圍",
+      "show": "顯示",
+      "whichAfterSearch": "範圍（清除搜尋後即可變更）"
     },
     "itemComments": {
       "noComments": "尚無留言",
@@ -4473,6 +5040,33 @@
       "loadFailed": "無法載入「任務」設定"
     },
     "rerunUnsuccessful": "重試檢查",
+    "searchControl": {
+      "viewPlaceholder": "搜尋此檢視",
+      "pullRequestsPlaceholder": "搜尋 PR",
+      "issuesPlaceholder": "搜尋議題",
+      "sourcePlaceholder": "搜尋 {{provider}}",
+      "filter": "篩選"
+    },
+    "row": {
+      "draft": "草稿",
+      "approved": "已核准"
+    },
+    "providerItemList": {
+      "results": "結果",
+      "assignedToYou": "指派給你",
+      "openPullRequests": "尚未關閉的 PR",
+      "yourPullRequests": "你的 PR",
+      "needsYourReview": "待你審查",
+      "openIssues": "尚未關閉的議題",
+      "todos": "待辦事項"
+    },
+    "itemDetailPage": {
+      "checkPassed": "通過",
+      "checkFailed": "失敗",
+      "checkSkipped": "已略過",
+      "checkPending": "待處理",
+      "checkNeutral": "中性"
+    },
     "composerSource": {
       "baseFailed": "無法解析基礎分支。",
       "forkPushWarning": "此 PR 未啟用「允許維護者編輯」；推送至分叉存放庫可能會遭 GitHub 拒絕。"
@@ -4560,6 +5154,12 @@
       "priority": "優先等級",
       "assignees": "負責人",
       "loading": "正在載入詳情…",
+      "checksFailing": "{{count}} 項失敗",
+      "checksPending": "{{count}} 項待處理",
+      "checksPassed": "全部通過",
+      "labels": "標籤",
+      "checksCancelled": "已取消",
+      "checksUnresolved": "無明確結果",
       "subIssues": "子議題"
     },
     "itemFieldEditors": {
@@ -4616,11 +5216,10 @@
     },
     "listSurface": {
       "connectLinearButton": "連線 Linear",
+      "needsNewerOrca": "「任務」需要較新版本的 Orca。",
       "connectLinearMessage": "直接從「任務」瀏覽並開始處理指派給你的 Linear 議題。",
       "connectLinearTitle": "連線你的 Linear 帳戶",
-      "jiraStatusFailed": "無法讀取 Jira 狀態",
-      "updateDesktopMessage": "此行動版「任務」檢視需要此主機上較新版的 Orca。",
-      "updateDesktopTitle": "更新此主機上的 Orca"
+      "jiraStatusFailed": "無法讀取 Jira 狀態"
     },
     "options": {
       "all": "全部",
@@ -4669,6 +5268,7 @@
       "projects": "專案",
       "repository": "存放庫",
       "repositorySortDescription": "依存放庫分組，再依活動時間由新到舊排序",
+      "pullRequestsKind": "PR",
       "reviewRequestsDescription": "指派給你的審查請求",
       "status": "狀態",
       "team": "團隊",
@@ -4738,7 +5338,10 @@
       "repositoryNotInOrca": "存放庫不在 Orca 中",
       "status": "狀態",
       "type": "類型",
-      "workspaceCreationRequirement": "僅能從 GitHub 議題和 PR 建立工作區。"
+      "workspaceCreationRequirement": "僅能從 GitHub 議題和 PR 建立工作區。",
+      "notInOrca": "不在 Orca 中",
+      "cloneTo": "複製到 {{host}}",
+      "chooseItsFolder": "選擇其資料夾…"
     },
     "projectFieldEditors": {
       "clearField": "清除欄位",
@@ -4786,7 +5389,9 @@
       "viewFile": "檢視"
     },
     "providerPickers": {
-      "allRepositories": "所有存放庫"
+      "allRepositories": "所有存放庫",
+      "upstreamSource": "上游 · {{slug}}",
+      "originSource": "origin · {{slug}}"
     },
     "providerViewProjection": {
       "all": "全部",
@@ -4810,6 +5415,7 @@
     "screenChrome": {
       "newGitHubIssue": "新增 GitHub 議題",
       "newLinearIssue": "新增 Linear 議題",
+      "more": "更多",
       "title": "任務"
     },
     "smartSourceModes": {
@@ -4917,7 +5523,26 @@
       "trustFailed": "無法將設定指令碼設為信任。"
     },
     "worktreeCreateRetry": {
-      "createFailed": "建立工作區失敗"
+      "createFailed": "建立工作區失敗",
+      "hostBusy": "此主機忙碌中，請稍後再試一次。"
+    },
+    "jiraConnect": {
+      "title": "連接 Jira",
+      "siteUrl": "your-team.atlassian.net",
+      "email": "Atlassian 電子郵件",
+      "apiToken": "API 權杖",
+      "storageHint": "你的權杖儲存在此主機上，並在其系統支援時加密。",
+      "createToken": "建立 API 權杖",
+      "failed": "連線失敗",
+      "serverNeedsUpdate": "此伺服器需要先更新 Orca。請改為在 Orca 桌面版中連接 Jira。"
+    },
+    "github": {
+      "needsNewerOrca": "編輯 GitHub 項目需要更新的版本。",
+      "repositoryServer": "執行此儲存庫的伺服器"
+    },
+    "trackerAccount": {
+      "destinationChanged": "儲存此帳號的電腦已變更。請重新開啟設定以確認新目標。",
+      "destinationUnconfirmed": "無法確認由哪台電腦儲存此帳號。請重新連線後再試一次。"
     }
   },
   "terminal": {
@@ -4951,7 +5576,8 @@
       "code": "錯誤碼 {{code}}",
       "rendererCrashed": "算繪器已當機",
       "status": "狀態碼 {{statusCode}}",
-      "title": "終端機載入失敗"
+      "title": "終端機載入失敗",
+      "message": "電腦上的工作階段仍在執行。"
     },
     "webviewNotificationDispatch": {
       "unknownError": "未知的終端機錯誤"
@@ -4973,12 +5599,19 @@
       "downloadingLatestApp": "正在下載最新版應用程式",
       "hostProfileUnreadable": "裝置無法讀取此主機的資料。請重試。",
       "isolationUnavailable": "此裝置的 WebView 版本過舊，無法安全開啟工作區。",
-      "isolationUnavailableAndroid": "Orca 需要 Android System WebView 或 Chrome 101 以上版本。請從 Play 商店更新，或在「開發人員選項」>「WebView 實作」中選擇較新的版本。",
+      "isolationUnavailableAndroid": "Orca 需要 Android System WebView 或 Chrome 99 以上版本。請從 Play 商店更新，或在「開發人員選項」>「WebView 實作」中選擇較新的版本。",
       "webViewInUse": "此裝置使用的是 {{name}} {{version}}。",
       "openingWorkspace": "正在開啟工作區",
       "renderProcessGone": "工作區已停止回應。",
       "statusUnreadable": "無法讀取此主機的狀態。請返回後重新開啟。",
-      "tryAgain": "重試"
+      "tryAgain": "重試",
+      "sameBuildFailed": "你的電腦仍在提供相同的應用程式建置版本。請在電腦上更新 Orca 或查看診斷資訊。",
+      "generationUnreadableDetail": "無法讀取已快取的應用程式檔案。",
+      "pageFaultDetail": "開啟應用程式時發生錯誤。",
+      "documentLoadTimeoutDetail": "應用程式載入時間過長。",
+      "pageReadyTimeoutDetail": "應用程式已載入，但未能完成啟動。",
+      "documentLoadFailedDetail": "無法載入頁面。",
+      "diagnostics": "診斷"
     },
     "pageRouteUnavailable": {
       "updateTitle": "更新 Orca",
@@ -4986,6 +5619,11 @@
       "updateMessageNoHost": "此畫面需要較新版本的 Orca。",
       "serverTitle": "無法連線至此伺服器",
       "serverMessage": "你的手機無法透過 {{host}} 連線至此工作區的伺服器。"
+    },
+    "iosTooOld": {
+      "update": "Orca 需要 iOS {{version}} 以上版本。請在「設定」>「一般」>「軟體更新」中更新。",
+      "cannotUpdate": "Orca 需要 iOS {{version}} 以上版本，但此裝置無法安裝。",
+      "noUpdateOffered": "如果沒有顯示可用的更新，Orca 將無法在此裝置上執行。"
     }
   },
   "workspace": {
@@ -4993,7 +5631,6 @@
       "automaticName": "自動命名",
       "existing": "現有分支",
       "existingHint": "新提交會加入此分支。",
-      "hostUpdateRequired": "請更新工作區主機上的 Orca，才能重複使用分支或明確選擇建立獨立分支。",
       "newHint": "建立新的本機分支",
       "newName": "新分支名稱",
       "title": "此工作樹的分支"
@@ -5027,7 +5664,11 @@
     "hostWorkspaceListStates": {
       "checkHost": "確認電腦已喚醒，且 Orca 正在執行",
       "empty": "沒有工作區",
+      "tapPlusToStart": "點按 + 新增一個",
       "loadFailed": "無法從此主機載入工作區",
+      "pairingRefused": "配對遭拒絕",
+      "pairAgain": "請從電腦上的 Orca 重新配對。",
+      "clearFilters": "清除篩選",
       "noFilterMatches": "沒有符合篩選條件的工作區",
       "reopen": "重新開啟以更新",
       "reopenDetail": "此頁面尚不支援這台主機列出工作區的方式。",
@@ -5040,6 +5681,12 @@
       "inProgress": "進行中",
       "inReview": "審查中",
       "pinned": "已固定"
+    },
+    "workspaceStatus": {
+      "todo": "待處理",
+      "inProgress": "進行中",
+      "inReview": "審核中",
+      "done": "已完成"
     }
   },
   "mobileWebShell": {
@@ -5078,7 +5725,8 @@
       "started": "開始",
       "trigger": "觸發",
       "output": "輸出",
-      "noOutput": "沒有可用的輸出內容。",
+      "noOutput": "沒有可用輸出。",
+      "outputTruncated": "輸出已被主機截斷",
       "loadingRuns": "正在載入執行...",
       "loading": "載入中…",
       "hourly": "每小時",
@@ -5111,8 +5759,6 @@
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "原始代理程式窗格已無法開啟。已儲存的輸出仍保留在此處。",
       "allRuns": "所有執行",
       "scheduledFor": "排定時間",
-      "capturedTruncated": "擷取於 {{date}} · 輸出已由主機截斷",
-      "capturedDate": "擷取於 {{date}}",
       "openAgent": "開啟代理程式",
       "retryHistory": "重試歷程記錄",
       "fullOutputUnavailable": "無法載入完整輸出。",
@@ -5162,7 +5808,47 @@
       "nextRunToday": "下次執行：今天 {{time}}",
       "nextRunTomorrow": "下次執行：明天 {{time}}",
       "nextRunWeekday": "下次執行：{{day}} {{time}}",
-      "nextRunDate": "下次執行：{{date}}"
+      "nextRunDate": "下次執行：{{date}}",
+      "newEachRun": "每次執行都新建",
+      "where": "位置",
+      "add": "新增",
+      "advanced": "進階",
+      "none": "無",
+      "catchUpNever": "永不",
+      "catchUpHours_other": "{{count}} 小時內",
+      "catchUpMinutes_other": "{{count}} 分鐘內",
+      "timeoutMinutes": "{{count}} 分鐘",
+      "timeoutSeconds": "{{count}} 秒",
+      "catchUp": "補執行錯過的排程",
+      "baseBranch": "基礎分支",
+      "defaultBranch": "預設",
+      "setupScript": "設定指令碼",
+      "setupProject": "專案預設值",
+      "setupRun": "執行",
+      "setupSkip": "跳過",
+      "agentArguments": "代理程式引數",
+      "beforeEachRun": "每次執行前",
+      "checkCommand": "預先檢查命令",
+      "timeLimit": "時間限制",
+      "existingWorkspaces": "現有工作區",
+      "notSet": "未設定",
+      "catchUpHours": "{{count}} 小時內",
+      "catchUpMinutes": "{{count}} 分鐘內",
+      "offlineSaved": "已離線。目前顯示已儲存的自動化。",
+      "noAutomations": "尚無自動化",
+      "noAutomationsHint": "排定代理程式在這台電腦上工作。",
+      "runNoLongerRetained": "此次執行已不在主機的歷程記錄中。",
+      "status": "狀態",
+      "copyRunId": "複製執行 ID",
+      "copyFailed": "無法複製",
+      "searchRuns": "搜尋執行記錄",
+      "filter": "篩選",
+      "filterActive": "篩選，已套用 {{count}} 項",
+      "reset": "重設",
+      "done": "完成",
+      "noMatchingRuns": "沒有符合的執行",
+      "needsNewerOrca": "需要更新才能在這裡執行自動化",
+      "agentVerificationNeedsNewerOrca": "檢查此專案的代理程式需要更新的版本。"
     },
     "orphanIssues": {
       "hostReselection": "執行此自動化之前，請先編輯它並重新選擇主機。",
@@ -5211,7 +5897,13 @@
       "botsOffByTeam": "你的團隊已關閉機器人，因此 Orca 略過了這次執行。",
       "botMissing": "執行這個自動化的機器人已不存在。",
       "botFolderMissing": "機器人的資料夾已無法使用。",
-      "botPaused": "{{bot}} 已暫停，因此 Orca 略過了這次執行。"
+      "botPaused": "{{bot}} 已暫停，因此 Orca 略過了這次執行。",
+      "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。",
+      "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
+      "newWorkspaceDidNotStart": "新工作區及其代理未在 {{seconds}} 秒內啟動。",
+      "chatDidNotTakeRun": "代理的聊天未在 {{seconds}} 秒內接收此執行。",
+      "terminalDidNotStart": "代理的終端機未在 {{seconds}} 秒內啟動。",
+      "runCancelled": "在 Orca 確認其完成之前已取消。"
     },
     "botTarget": {
       "fieldLabel": "機器人或專案",
@@ -5413,7 +6105,9 @@
           "kimiCredentialsMissingToken": "Kimi 憑證檔案缺少存取權杖",
           "kimiQuotaWindowsMissing": "Kimi 用量回應未包含配額週期",
           "wslKimiHomeUnavailable": "無法取得 {{distro}} 的 WSL Kimi 主目錄",
-          "kimiSessionExpired": "Kimi 工作階段已過期。請執行 kimi（執行位置：{{where}}），然後重新讀取用量。",
+          "kimiSessionExpiredLocal": "Kimi 工作階段已過期。請在執行 Orca 的電腦上執行 kimi，然後重新讀取用量。",
+          "kimiSessionExpiredWsl": "Kimi 工作階段已過期。請在 WSL（{{distro}}）中執行 kimi，然後重新讀取用量。",
+          "kimiSessionExpiredWslDefault": "Kimi 工作階段已過期。請在預設 WSL 發行版中執行 kimi，然後重新讀取用量。",
           "kimiUsageUnauthorizedHttp": "Kimi 用量請求未獲授權（HTTP {{status}}）",
           "kimiUsageFailedHttp": "Kimi 用量請求失敗（HTTP {{status}}）",
           "grokNotSignedIn": "尚未登入 Grok：請執行 grok login",
@@ -5449,6 +6143,7 @@
           "kimiCredentialsUnreadable": "無法讀取 Kimi 憑證",
           "kimiUsageRequestFailed": "Kimi 用量請求失敗",
           "grokUsageRequestFailed": "Grok 用量請求失敗",
+          "grokBuild2UsageUnsupported": "使用 Grok Build 2.0 登入時，目前尚無法查看 Grok 用量",
           "rpcTimeout": "RPC 逾時",
           "rpcFailed": "RPC 失敗",
           "signInWithChatgpt": "使用 ChatGPT 登入",
@@ -5489,7 +6184,11 @@
       "emptyBody": "在任一工作區啟動代理程式，就會顯示在這裡。",
       "unread": "未讀",
       "hideWorkers": "隱藏 {{workers}}",
-      "showWorkers": "顯示 {{workers}}"
+      "showWorkers": "顯示 {{workers}}",
+      "pairComputer": "請先配對電腦，才能在這裡查看其代理程式。",
+      "noComputerTitle": "沒有已連線的電腦",
+      "noComputerBody": "電腦連線後，代理程式就會顯示在這裡。",
+      "loading": "正在載入代理程式…"
     },
     "actions": {
       "offlineHint": "所在電腦已離線。",
@@ -5506,20 +6205,23 @@
       "status": "狀態",
       "workspace": "工作區",
       "project": "專案",
-      "agent": "代理程式"
+      "agent": "代理程式",
+      "computer": "電腦"
     },
     "options": {
       "groupBy": "分組依據",
       "showWorkers": "顯示工作者",
       "unreadOnly": "僅顯示未讀",
       "markAllRead": "標記全部已讀",
-      "clearFinished": "清除已完成"
+      "clearFinished": "清除已完成",
+      "more": "更多"
     },
     "search": {
       "placeholder": "搜尋代理程式"
     },
     "sections": {
-      "needsYou": "需要你處理",
+      "needsYou": "需要你",
+      "failed": "失敗",
       "working": "執行中",
       "done": "已完成",
       "offline": "離線",
@@ -5537,28 +6239,67 @@
     "activity": {
       "needsWindow": "無法更新。請在 {{desktop}} 上開啟 Orca。",
       "failed": "無法更新代理程式清單。"
+    },
+    "filterSheet": {
+      "title": "篩選",
+      "activeLabel": "篩選，已套用 {{count}} 項",
+      "reset": "重設",
+      "done": "完成",
+      "computer": "電腦",
+      "allComputers": "所有電腦",
+      "show": "顯示",
+      "workers": "工作者"
     }
   },
   "bots": {
     "link": {
+      "updateOrca": "更新 Orca",
+      "openRequestFailed": "無法開啟請求",
+      "botNotFound": "找不到機器人",
+      "openOn": "選擇開啟 {{name}} 的位置",
       "pairTitle": "配對電腦",
       "pairRequired": "若要開啟此連結，請將這部手機與電腦配對，然後重新開啟該連結。",
       "pairAction": "配對電腦",
       "openFailed": "無法開啟此連結",
       "ambiguous": "此 bot 位於 {{names}}。請在你想用的電腦上透過 Orca 開啟聊天。",
+      "ambiguousUnnamed": "此 bot 位於多台電腦上。請在你想用的電腦上透過 Orca 開啟聊天。",
       "computer": "你的電腦",
       "updateNeeded": "請更新 {{names}} 上的 Orca 以開啟此連結。",
+      "updateNeededUnnamed": "請更新你電腦上的 Orca 以開啟此連結。",
       "unreachable": "無法連線至 {{names}}。請確認其中一台電腦正在執行 Orca，然後重試。",
+      "unreachableUnnamed": "無法連線至你的電腦。請確認該電腦正在執行 Orca，然後重試。",
+      "unreachableUnnamedMany": "無法連線至你的電腦。請確認其中一台電腦正在執行 Orca，然後重試。",
       "missing": "你配對的電腦上都沒有此 bot。",
       "offline": "{{name}} 已離線。請在它重新上線後再次開啟連結。",
+      "offlineUnnamed": "你的電腦已離線。請在它重新上線後再次開啟連結。",
       "chatOpenFailed": "{{name}} 無法開啟此聊天。請重試此連結。",
+      "chatOpenFailedUnnamed": "你的電腦無法開啟此聊天。請重試此連結。",
       "unreachableSingle": "無法連線至 {{name}}。請確認該電腦正在執行 Orca，然後重試。",
-      "workspaceDeleted": "此聊天的工作區已在 {{name}} 上被刪除。"
+      "workspaceUnavailable": "此聊天的工作區在 {{name}} 上已無法使用。",
+      "workspaceUnavailableUnnamed": "此聊天的工作區在你的電腦上已無法使用。",
+      "needsNewerOrca": "開啟此連結需要更新的版本。",
+      "itemNotOpened": "無法開啟此項目",
+      "itemNotOwner": "此工作由其擁有者的 Orca 追蹤。只有代理程式的擁有者可以開啟。",
+      "itemMissing": "該項目不在這台電腦上。"
+    },
+    "activity": {
+      "loading": "正在載入活動…",
+      "unavailable": "此主機無法提供活動資訊。",
+      "readFailedTitle": "無法載入活動",
+      "unavailableTitle": "無法取得活動"
     },
     "settings": {
       "remove": "移除",
       "removeName": "移除 {{name}}",
+      "declineName": "拒絕 {{name}} 的存取申請",
+      "reviewName": "檢視 {{name}} 的存取申請",
+      "removeConfirmTitle": "要移除 {{name}} 嗎？",
+      "removeConfirmMessage": "{{name}} 將無法再向 {{botName}} 提問。",
+      "active": "使用中",
+      "activeDetail": "回應訊息並執行自動化。",
+      "permissions": "權限",
       "permissionsDetail": "新工作階段的初始權限。超出此權限的操作會在工作階段中詢問。",
+      "sameAsChats": "與聊天相同",
       "nameTaken": "已有其他機器人使用該名稱。",
       "deleteFailed": "出了點問題。請重試。",
       "deleteTitle": "要刪除 {{name}} 嗎？",
@@ -5603,8 +6344,13 @@
       "readFailed": "無法載入",
       "usingChatDefault": "使用你的聊天預設值。",
       "sameAsChatsDetail": "使用你的聊天權限設定。",
+      "notifications": "通知",
+      "needsPermission": "需要權限",
       "needsPermissionDetail": "當它或工作者需要你核准時。",
+      "taskComplete": "任務完成",
       "taskCompleteDetail": "討論串、自動化或工作者完成時。",
+      "couldNotFinish": "無法完成",
+      "couldNotFinishDetail": "自動化執行或工作者失敗時。",
       "deleteUnsavedDrafts": "它的資料夾中有未儲存的編輯器變更。請在 {{host}} 上儲存變更或關閉編輯器，然後再刪除。",
       "editIdentity": "編輯 {{name}} 的名稱和圖片",
       "computerFoot": "它的連接器、工具和檔案位於 {{host}} 上。",
@@ -5622,15 +6368,46 @@
     },
     "sideChatsWith": "與 {{name}} 的旁聊",
     "newAgentChat": "新的 {{agent}} 聊天",
+    "upNext": {
+      "title": "建議",
+      "looked": "檢視於 {{time}}",
+      "yesterdayAt": "昨天 {{time}}",
+      "looking": "正在四處檢視…",
+      "dismiss": "忽略",
+      "dismissTitle": "忽略 {{title}}",
+      "openSource": "開啟 {{source}}",
+      "empty": "上次檢視沒有任何建議。",
+      "notYet": "{{name}} 還沒有四處檢視。你可以在「設定」中點選「立即檢視」，它每天也會自行檢視幾次。",
+      "startFailed": "該建議已不在清單中。",
+      "lookNowRunning": "已在檢視中。",
+      "lookNowPaused": "開啟機器人才能開始檢視。",
+      "lookNowFailed": "無法開始檢視。請再試一次。",
+      "newInUpNext": "「建議」中有 {{count}} 則新內容"
+    },
     "lookAround": {
+      "title": "四處檢視",
+      "on": "建議後續步驟",
+      "every": "頻率",
+      "weekdaysOnly": "僅限平日",
+      "focus": "檢視重點",
+      "anything": "所有等你處理的事項",
+      "lastLooked": "上次檢視",
       "looking": "正在查詢…",
       "save": "儲存",
+      "back": "返回設定",
       "lookNow": "立即檢視",
       "notYet": "尚未",
+      "focusPlaceholder": "等我處理的 PR、#eng 中的問題、本週到期的議題",
+      "focusDetail": "選填。留空則會檢視所有等你處理的事項。",
       "backToLookAround": "返回四處看看",
       "footer": "唯讀。每次四處檢視都會消耗你的代理程式方案額度。"
     },
     "connectorOffer": {
+      "connected": "已連線",
+      "paused": "已暫停，直到 {{host}} 登入 Orca 為止。",
+      "onComputer": "請在電腦上的 Orca 中，透過此聊天中的卡片連線。",
+      "addGitHubAccess": "請在電腦上的 Orca 中，透過此聊天中的卡片新增存放庫或組織。",
+      "addWorkspace": "請在電腦上的 Orca 中，透過此聊天中的卡片新增其他工作區。",
       "slack": "在 Slack 頻道和私訊中與機器人聊天。",
       "google": "讓機器人在你的 Gmail、行事曆和 Drive 中工作，並在收到新郵件時啟動自動化。",
       "linear": "透過 @ 提及機器人或將議題分配給它來交辦工作，並在 Linear 事件發生時啟動自動化。",
@@ -5638,17 +6415,48 @@
       "heading": "連線服務",
       "connect": "連線 {{service}}"
     },
+    "workspaces": {
+      "show": "顯示 {{name}} 的工作區",
+      "hide": "隱藏 {{name}} 的工作區"
+    },
+    "section": {
+      "title": "機器人",
+      "summary": "{{title}}，共 {{total}} 個機器人，{{attention}} 個需要你，{{unread}} 個未讀，{{working}} 個執行中",
+      "newBot": "新機器人",
+      "reorderTitle": "重新排序機器人",
+      "reorder": "重新排序…"
+    },
     "groups": {
+      "manageMembers": "管理成員",
+      "newGroup": "建立群組",
+      "cancel": "取消",
+      "needsYou": "· 需要你",
+      "valuePending": " · {{value0}} 項待處理",
+      "manageMembersMenu": "管理成員…",
+      "allBots": "所有機器人",
+      "onlyWhenMentioned": "僅在被提及時",
+      "replyToValue": "回覆 {{value0}}",
+      "create": "建立",
+      "removingDefault": "移除 {{name}} 會將「回覆」改為「僅在被提及時」。",
+      "loadEarlierMessages": "載入更早的訊息",
+      "memberRemoved": "已移除成員",
+      "composerPlaceholder": "傳訊息給群組，輸入 @ 可提及機器人",
+      "repliesValue": "回覆：{{value0}}",
+      "whoAnswers": "誰來回應你的訊息",
+      "peerAsked": "{{from}} 向 {{to}} 提問",
       "group": "群組",
+      "groupActions": "群組操作",
+      "pendingRequests": "待處理的請求",
       "peerTold": "{{from}} 告知了 {{to}}",
+      "peerFollowedUp": "{{bot}} 接續處理",
       "items": {
         "emptyTitle": "此群組還沒有事項",
-        "needsYouCount_one": "{{count}} 個需要你處理",
-        "needsYouCount_other": "{{count}} 個需要你處理",
+        "needsYouCount_one": "{{count}} 個需要你",
+        "needsYouCount_other": "{{count}} 個需要你",
         "workingCount_one": "{{count}} 個執行中",
         "workingCount_other": "{{count}} 個執行中",
         "filterBot": "機器人",
-        "needsYouCount": "{{count}} 個需要你處理",
+        "needsYouCount": "{{count}} 個需要你",
         "workingCount": "{{count}} 個執行中"
       },
       "newThreadTab": "建立討論串",
@@ -5667,22 +6475,42 @@
       "needsLocalBot": "此群組至少需要一個位於這台電腦上的機器人。",
       "remoteOnComputer": "請在 {{host}} 上的 Orca 中新增或移除其他電腦上的機器人。",
       "handoffsPaused": "移交 {{count}} 次後已暫停。回覆即可繼續。",
+      "deleteTitle": "要刪除 {{name}} 嗎？",
+      "deleteDescription": "其中的機器人不會被刪除。",
+      "deleteConfirm": "刪除群組",
+      "deleteGroupMenu": "刪除群組…",
+      "you": "你",
+      "pickTwo": "請選擇 2 個以上的機器人",
+      "nameIt": "為群組命名",
+      "save": "儲存",
+      "namePlaceholder": "為群組命名",
+      "useSuggestion": "使用「{{name}}」",
+      "suggestTwo": "{{a}} 和 {{b}}",
+      "suggestThree": "{{a}}、{{b}} 和 {{c}}",
+      "suggestMore": "{{a}}、{{b}} 和另外 {{count}} 個",
+      "pickOne": "選擇機器人",
       "stopCouldNotBeConfirmed": "無法確認是否已停止。",
       "notStarted": "尚未啟動",
       "workingCount_other": "{{count}} 個執行中",
       "workingCount": "{{count}} 個執行中",
       "memberCount_other": "{{count}} 個機器人",
       "memberCount": "{{count}} 個機器人",
+      "memberAgents_other": "{{count}} 個代理程式",
       "moreCount_other": "另外 {{count}} 個",
       "moreCount": "另外 {{count}} 個",
       "andNames": "{{names}} 和 {{last}}",
       "membersHere_other": "{{names}} 都在這裡。",
       "membersHere": "{{names}} 都在這裡。",
       "starting": "正在啟動…",
-      "peerReadReplyFrom": "{{reader}} 已讀取 {{peer}} 的回覆"
+      "peerReadReplyFrom": "{{reader}} 已讀取 {{peer}} 的回覆",
+      "stopValue": "停止 {{value0}}",
+      "peerNeedsNewerOrca": "將其機器人加入群組需要更新的版本。"
     },
     "templates": {
       "title": "機器人範本",
+      "blank": "空白機器人",
+      "blankLine": "在第一次聊天中告訴它用途。",
+      "byOrca": "{{category}} · 由 Orca 提供",
       "useTemplate": "使用範本…",
       "firstChat": "它首先要做的事",
       "needsSetup": "需要設定",
@@ -5691,17 +6519,48 @@
       "stateOff": "關閉",
       "stateFirstChat": "第一次聊天",
       "stateNotConnected": "未連線",
+      "originTemplateNamed": "來自「{{template}}」範本",
       "search": "搜尋範本",
+      "noMatch": "沒有符合「{{query}}」的範本",
       "allCategories": "全部",
       "backToTemplates": "返回範本",
       "category": {
+        "coding": "程式開發",
+        "releases": "發布與 CI",
         "support": "支援與分流",
+        "planning": "規劃與文件",
+        "ops": "維運",
         "personal": "個人助理"
       }
     },
     "tidyUp": {
+      "nowRunning": "已在整理中。",
+      "nowBusy": "仍有聊天正在進行。請在它完成後再試一次。",
+      "nowFailed": "無法開始整理。請再試一次。",
+      "undoSuperseded": "記憶在這次整理之後已有變更，因此維持現狀。",
+      "undoFailed": "無法復原整理。",
+      "everyNight": "每晚",
+      "everyWeek": "每週一次",
       "title": "記憶維護",
+      "on": "夜間整理記憶",
+      "turnedOff": "連續 10 次整理失敗後已關閉。",
+      "every": "頻率",
+      "lastTidied": "上次整理",
       "never": "尚未",
+      "tidying": "整理中…",
+      "now": "立即整理",
+      "merged_other": "已合併 {{count}} 行重複內容",
+      "replaced": "已標記為被取代：{{fact}}",
+      "filed_other": "已將 {{count}} 行歸入 memory/{{topic}}.md",
+      "moved_other": "已將 {{count}} 行舊內容移至封存",
+      "readChats_other": "讀取了 {{count}} 則聊天",
+      "took": "耗時 {{value}} 分鐘",
+      "learned": "從聊天中學到的",
+      "tidied": "已整理",
+      "undone": "已復原",
+      "undoAll": "復原這次整理",
+      "summaryTitle": "上次整理",
+      "undoStale": "之後又執行了較新的整理。復原前請先檢視。",
       "backToTidyUp": "返回記憶維護",
       "footerShort": "只會更改記憶檔案。會消耗你的代理程式方案額度。",
       "undoNoteShort": "將 MEMORY.md 恢復到這次整理之前的狀態。"
@@ -5711,20 +6570,115 @@
       "showPausedAction": "顯示已暫停"
     },
     "list": {
-      "readFailed": "無法載入 {{host}} 上的機器人。"
+      "updateOrcaOn": "更新 {{host}} 上的 Orca",
+      "cantReach": "無法連線至 {{host}}。恢復連線後會顯示其機器人。",
+      "noBotsYet": "還沒有機器人。",
+      "offline": "離線",
+      "offEnd": "{{host}} 已關閉機器人功能。",
+      "readFailed": "無法載入 {{host}} 上的機器人。",
+      "updateToSee": "請更新 {{host}} 上的 Orca，以檢視其機器人。",
+      "showMore": "再顯示 {{count}} 個",
+      "showMoreBots_other": "再顯示 {{count}} 個機器人"
     },
     "items": {
       "chat": {
-        "anotherAgent": "另一個代理程式"
+        "opensInItems": "在「項目」中開啟",
+        "moreItems": "另有 {{count}} 個",
+        "commentOn": "針對",
+        "marked": "將 {{items}} 標為完成",
+        "canceled": "取消了 {{items}}",
+        "added": "新增了 {{items}}",
+        "askedYou": "就 {{items}} 向你提問",
+        "moved": "將 {{items}} 移到{{status}}",
+        "commented": "在 {{items}} 留言",
+        "updated": "更新了 {{items}}",
+        "linkedMany": "為 {{items}} 加上 {{count}} 個連結",
+        "linked": "將 {{link}} 連結到 {{items}}",
+        "aWorker": "一個工作者",
+        "youMarkedManyDone": "你將 {{count}} 個項目標為完成：{{items}}",
+        "youCanceledMany": "你取消了 {{count}} 個項目：{{items}}",
+        "youMovedMany": "你將 {{count}} 個項目移到{{status}}：{{items}}",
+        "youMarked": "你將 {{items}} 標為完成",
+        "youCanceled": "你取消了 {{items}}",
+        "youMoved": "你將 {{items}} 移到{{status}}",
+        "youChanged": "你變更了 {{items}}",
+        "changes": "{{from}} → {{to}} · {{count}} 項變更",
+        "chipLabel": "{{title}}，{{status}}",
+        "addedAndMoved": "新增了 {{items}} 並移到{{status}}",
+        "addedAndAsked": "新增了 {{items}} 並就此向你提問",
+        "addedAndDone": "新增了 {{items}} 並標為完成",
+        "addedAndCanceled": "新增了 {{items}} 並取消",
+        "openChat": "開啟 {{chat}}",
+        "byChat": {
+          "moved": "{{chat}}將 {{items}} 移到{{status}}",
+          "askedYou": "{{chat}}就 {{items}} 向你提問",
+          "marked": "{{chat}}將 {{items}} 標為完成",
+          "canceled": "{{chat}}取消了 {{items}}",
+          "added": "{{chat}}新增了 {{items}}",
+          "commented": "{{chat}}在 {{items}} 留言",
+          "updated": "{{chat}}更新了 {{items}}",
+          "linkedMany": "{{chat}}為 {{items}} 加上 {{count}} 個連結",
+          "linked": "{{chat}}將 {{link}} 連結到 {{items}}"
+        },
+        "anotherChat": "另一個聊天",
+        "anotherAgent": "另一個代理程式",
+        "forBotLead": "致",
+        "forBot": "致 {{name}}",
+        "itemUpdate": "項目更新",
+        "itemUpdateForBot": "項目更新，致 {{name}}"
       },
       "status": {
+        "planned": "已規劃",
+        "working": "進行中",
+        "needsYou": "需要你",
+        "done": "已完成",
+        "canceled": "已取消",
         "waiting": "等待中"
       },
+      "needYouCount_other": "{{count}} 個項目需要你",
+      "homeChat": "主聊天",
+      "chatFallback": "聊天",
       "filter": {
+        "needsYou": "只看需要你",
+        "label": "篩選項目",
+        "clear": "清除篩選",
         "clearAll": "清除篩選"
       },
       "tab": "項目",
+      "field": {
+        "doneMeansLower": "完成的定義",
+        "description": "說明",
+        "title": "標題",
+        "status": "狀態",
+        "chat": "聊天",
+        "doneMeans": "完成的定義",
+        "snoozed": "已推遲"
+      },
       "activity": {
+        "changed": "變更了{{field}}",
+        "closed": "將這個項目標為完成",
+        "canceled": "取消了這個項目",
+        "reopened": "重新開啟了這個項目",
+        "moved": "將這個項目移到",
+        "madeNeedsYou": "新增了這個項目，並標記為「需要你」",
+        "made": "新增了這個項目",
+        "linked": "連結了 {{links}}",
+        "openChat": "打開聊天",
+        "waitCancelled": "等待 {{name}} 已取消",
+        "waitExpired": "等待 {{name}} 未喚醒即已過期",
+        "waitWokeAtDeadline": "等待 {{name}} 在截止時間喚醒",
+        "waitWoke": "等待 {{name}} 已喚醒",
+        "waitWokeOn": "等待 {{name}} 已喚醒：{{event}}",
+        "setWait": "設定了等待 {{name}}",
+        "onPr": "PR #{{number}}",
+        "workerStarted": "工作者已開始：",
+        "workerFailed": "工作者已停止：",
+        "workerFinished": "工作者已完成：",
+        "noComments": "還沒有留言。",
+        "snoozed": "將這個項目推遲到 {{when}}",
+        "snoozedBare": "推遲了這個項目",
+        "unsnoozed": "取消推遲這個項目",
+        "snoozeEnded": "提前結束推遲",
         "notSent": "未傳送。",
         "retry": "重試",
         "discard": "放棄",
@@ -5732,54 +6686,166 @@
         "replyingTo": "回覆：{{question}}。前往該問題"
       },
       "comment": {
+        "offline": "{{host}} 已離線。你的留言會保留，恢復連線後即可再次留言。",
+        "label": "留言",
+        "add": "新增留言…",
+        "submit": "留言",
+        "reply": "用自己的話回覆",
+        "replyTo": "回覆 {{name}}…",
         "replyingTo": "回覆：",
+        "showLess": "收合",
         "hideReplyingTo": "隱藏"
       },
       "link": {
+        "notRead": "尚未讀取",
+        "merged": "已合併",
+        "draft": "草稿",
+        "closed": "已關閉",
+        "open": "開放",
+        "checksPassing": "檢查已通過",
+        "checksFailing": "檢查失敗",
+        "checksPending": "檢查待處理",
+        "pr": "PR #{{number}}",
+        "issue": "議題 #{{number}}",
+        "serverPr": "伺服器上的工作目前不顯示 PR",
+        "openInBrowser": "在瀏覽器中開啟",
+        "copyLink": "複製連結",
+        "copyPath": "複製路徑",
+        "fileOutside": "{{path}} 不在這個機器人的資料夾內",
         "automation": "自動化",
         "automationOn": "會為此項目喚醒代理程式",
-        "automationEnded": "已結束"
+        "watchingPr": "正在關注 PR #{{number}}"
       },
+      "open": {
+        "failed": "無法開啟這個項目。",
+        "notFound": "{{host}} 找不到這個項目。它可能屬於另一台電腦上的機器人。",
+        "noAnswer": "{{host}} 未回應。"
+      },
+      "retry": "重試",
+      "loading": "正在載入項目…",
       "view": {
         "title": "項目",
+        "canceledNote": "已取消：",
+        "doneNote": "已完成：",
+        "links": "連結",
+        "activity": "活動",
+        "showEarlier": "顯示較早的",
+        "showLess": "收合",
+        "showMore": "顯示更多",
         "placeOf": "第 {{index}} 個，共 {{total}} 個",
         "previous": "上一個項目",
-        "next": "下一個項目"
+        "next": "下一個項目",
+        "numberLabel": "項目 {{number}}"
+      },
+      "readFailedShort": "無法載入項目。",
+      "lastRead": "目前顯示上次讀取的項目。",
+      "row": {
+        "select": "選取 {{title}}"
+      },
+      "selected": "已選取 {{count}} 個",
+      "pill": {
+        "moveTo": "移到",
+        "clear": "清除選取",
+        "moveCount_other": "將 {{count}} 個項目移到"
+      },
+      "menu": {
+        "select": "選取",
+        "done": "完成",
+        "changeStatus": "更改狀態",
+        "openChat": "開啟 {{chat}}",
+        "cancelShort": "取消"
+      },
+      "stale": {
+        "confirm_other": "要取消 {{count}} 個已停滯的項目嗎？",
+        "confirmWhy": "會將「{{reason}}」作為原因傳給機器人。不會刪除任何內容。",
+        "reason": "{{count}} 天沒有活動。",
+        "cancelAll": "全部取消"
+      },
+      "cancel": {
+        "keep": "保留",
+        "confirmMany": "取消 {{count}} 個"
       },
       "empty": {
-        "allClear": "沒有需要你處理的事項"
+        "title": "還沒有項目",
+        "body": "{{bot}} 替你接手的項目會顯示在這裡，讓你知道它正在做什麼，以及哪些事需要你處理。",
+        "needsYou": "暫無需要你的項目。",
+        "allClear": "暫無需要你的項目",
+        "filtered": "沒有符合的項目。"
+      },
+      "toast": {
+        "markedDone": "已將 {{title}} 標為完成",
+        "canceledOne": "已取消 {{title}}",
+        "movedOne": "已將 {{title}} 移到{{status}}",
+        "movedMany": "已將 {{count}} 個項目移到{{status}}",
+        "doneFailed": "無法標為完成：{{why}}",
+        "moveFailed_other": "無法移動 {{count}} 個項目：{{why}}",
+        "snoozeFailed": "無法推遲：{{why}}",
+        "unsnoozedOne": "已取消推遲 {{title}}",
+        "snoozedOne": "已將 {{title}} 推遲到 {{when}}",
+        "unsnoozedMany": "已取消推遲 {{count}} 個項目",
+        "snoozedMany": "已將 {{count}} 個項目推遲到 {{when}}"
       },
       "write": {
+        "unknown": "傳送時連線中斷，因此內容可能已送達。重新連線後，請先查看「活動」再重新傳送。",
         "offline": "{{host}} 已離線。"
       },
       "thisComputer": "電腦",
+      "snooze": {
+        "rowUntil": "直到 {{when}}",
+        "sheet": "推遲…",
+        "pick": "選擇時間…",
+        "unsnooze": "取消推遲",
+        "today": "今天",
+        "tomorrow": "明天",
+        "until": "已推遲到 {{when}}",
+        "pickTitle": "推遲到",
+        "pickDay": "要推遲到哪一天？",
+        "pickHour": "要在幾點？"
+      },
+      "readFailedTitle": "無法載入項目",
       "readFailedClosedPage": "無法讀取更多已關閉的事項。",
       "skillLimit": "訊息未傳送。請最多選擇 {{limit}} 個技能檔案後再試一次。",
       "ask": {
         "replaced": "代理程式提出了新問題。請先閱讀，再回覆。",
         "replacedByNewer": "已由較新的問題取代",
         "skipped": "已略過",
-        "notNow": "暫時不要",
         "heldImagesLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 張照片。請移除一些後再試一次。",
-        "heldSkillsLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 個技能。請移除一些後再試一次。"
+        "heldSkillsLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 個技能。請移除一些後再試一次。",
+        "heldTextLimit": "你的回答會作為一則留言送出，一則留言最多 {{max}} 個字元。請縮短某則回答後再試一次。"
       },
       "wait": {
         "offlineSave": "{{host}} 已離線。你輸入的內容會保留，恢復連線後即可儲存。",
         "placeholder": "等待",
         "count": "{{count}} 項"
+      },
+      "group": {
+        "stale": "已停滯",
+        "closed": "已關閉",
+        "new": "{{count}} 個新項目",
+        "showMore": "再顯示 {{count}} 個",
+        "snoozed": "已推遲"
       }
     },
     "needs": {
-      "chat": "你與 {{name}} 的對話",
+      "permission": "需要權限",
+      "waiting": "等待你處理",
+      "whereItRuns": "{{need}} · 請在其執行的位置開啟",
+      "actionFor": "{{action}}：{{title}}",
+      "open": "開啟",
       "access": "{{person}} 申請了存取權限",
       "fixConnector": "開啟 {{name}}",
       "pairedAsk": "{{from}} 想傳訊息給 {{name}}",
       "connectorFix": "登入或修正",
       "questions": "{{count}} 個問題",
       "signInApps": "登入 {{count}} 個應用程式",
-      "listSeparator": "、"
+      "listSeparator": "、",
+      "sent": "已傳送「{{answer}}」",
+      "answer": "回答…",
+      "changed": "你的回答送出前內容已變更。請再確認一次。",
+      "alreadySent": "已經送出了。"
     },
     "chat": {
+      "nothingToReport": "沒有需要回報的內容",
       "mentionOwnChats": "你的其他聊天",
       "mentionPaused": "已暫停",
       "mentionChatsLoadFailed": "無法載入聊天"
@@ -5997,7 +7063,6 @@
       },
       "everyCall": "每次呼叫",
       "hostOffline": "{{bot}} 的電腦已離線",
-      "hostNeedsUpdate": "你的 Orca 需要更新，{{bot}} 才能執行此操作。",
       "errors": {
         "notFound": "此 Webhook 已刪除。",
         "unavailable": "Webhook 目前無法使用。"
@@ -6038,7 +7103,8 @@
         "unverifiableDetail": "無法連線 {{bot}} 的電腦"
       },
       "copiedKey": "已複製金鑰",
-      "back": "返回 Webhook"
+      "back": "返回 Webhook",
+      "needsNewerOrca": "Webhook 需要更新的版本。"
     },
     "errors": {
       "generic": "出了點問題。請重試。"
@@ -6143,6 +7209,7 @@
       "signInMissing": "{{agent}} 未登入",
       "signInHeld": "由 {{agent}} 保管",
       "wontStart": "無法啟動",
+      "keyMissing": "找不到已儲存的金鑰",
       "unconfirmed": "未確認",
       "checkAgain": "再次檢查",
       "uses": "使用",
@@ -6165,9 +7232,14 @@
       "signIn": {
         "action": "登入",
         "step1Detail": "登入 {{app}} 並允許存取。",
+        "step1Copy": "複製下方連結，並在瀏覽器中開啟。",
         "openAgain": "再次開啟頁面",
         "finish": "完成",
         "pasteLanded": "登入後，請貼上你到達的頁面網址。",
+        "copyLink": "複製連結",
+        "copyFailed": "無法複製連結。",
+        "pasteInBrowser": "貼到瀏覽器中以登入。",
+        "copyThenPaste": "複製連結，在瀏覽器中登入，然後貼上你到達的頁面網址。",
         "step2": "複製網址",
         "step2Detail": "最後一個頁面無法載入。這是正常情況。請複製該頁面的網址。",
         "step3": "在此貼上",
@@ -6177,7 +7249,6 @@
         "open": "開啟登入頁面",
         "notThisSignIn": "這個網址不屬於此次登入。請貼上你最後停留的頁面網址。"
       },
-      "updateHost": "請更新 {{host}} 上的 Orca 以登入應用程式",
       "none": "無",
       "from": "來自 {{agent}} 的 {{count}} 個",
       "more": "來自 {{agent}} 的另外 {{count}} 個",
@@ -6234,7 +7305,8 @@
       "emptyArgument": "空白",
       "valueNew": "新值",
       "valueSaved": "已儲存",
-      "hostMcpServers": "你的 MCP 伺服器"
+      "hostMcpServers": "你的 MCP 伺服器",
+      "signInNeedsNewerOrca": "登入 App 需要更新的版本。"
     },
     "handToBot": {
       "title": "把 {{name}} 移交給機器人",
@@ -6256,8 +7328,6 @@
       "leftMoved": "{{reason}} {{name}} 現在在 {{bot}} 下；可從其選單移回。"
     },
     "import": {
-      "onHost": "位於 {{host}}",
-      "selectFolder": "選擇資料夾",
       "oldBot": "舊機器人",
       "importedAs": "之前已匯入為 {{bot}}",
       "defaultProfile": "預設設定",
@@ -6280,8 +7350,6 @@
       "update": "更新 {{bot}}",
       "updateDraft": "把 {{name}} 在 {{app}} 中的新內容都遷移過來。",
       "keysStay": "金鑰和登入資訊不會帶過來",
-      "chooseFolderTitle": "選擇資料夾",
-      "loadingFolders": "正在載入資料夾…",
       "lookingOn": "正在 {{host}} 上查詢…",
       "foundOn": "在 {{host}} 上找到 {{count}} 個",
       "copyAgain": "再次複製",
@@ -6291,9 +7359,9 @@
       "chooseFolderRow": "選擇資料夾…",
       "nudgeOne": "我們在 {{app}} 中找到一個機器人。",
       "nudgeMany": "我們在 {{app}} 中找到 {{count}} 個機器人。",
-      "noFolders": "沒有資料夾",
       "more": "更多操作",
-      "makeNew": "改為建立新的機器人"
+      "makeNew": "改為建立新的機器人",
+      "needsNewerOrca": "匯入機器人需要更新的版本。"
     },
     "host": {
       "errors": {
@@ -6309,6 +7377,7 @@
         "rateLimited": "嘗試次數過多。請等待一分鐘，然後重試。",
         "slackUnavailable": "Slack 未回應。請重試。",
         "slackRefused": "Slack 拒絕設定該應用程式。",
+        "slackRefusedReason": "Slack 拒絕設定該應用程式：{{reason}}",
         "unknownBot": "Orca Cloud 尚未識別此機器人。請過一分鐘後重試。",
         "wrongWorkspace": "此機器人的 Slack 應用程式位於另一個工作區。請先將其從 Slack 中移除。",
         "notInstalled": "請先將此機器人新增到 Slack。",
@@ -6325,6 +7394,8 @@
         "createShort": "建立",
         "settingUp": "正在設定你的 Slack 應用程式…",
         "readyTitle": "你的 Slack 應用程式已就緒",
+        "prepare": "請繼續設定此機器人的 Slack 應用程式，然後在 Slack 中核准。",
+        "continue": "繼續設定",
         "readyDetail": "在 Slack 中核准即可完成。如果你的工作區需要管理員核准新應用程式，{{name}} 會在管理員核准後加入。",
         "approve": "在 Slack 中核准",
         "waiting": "正在等待 Slack…",
@@ -6375,7 +7446,7 @@
         "label": "設定重新整理權杖",
         "paste": "貼上",
         "accessPasted": "這是 Access Token。請複製它旁邊的 Refresh Token。",
-        "kept": "Orca Cloud 會加密儲存此權杖，之後在此工作區新增機器人只需點選一下。",
+        "kept": "Orca Cloud 會加密儲存此權杖，讓你之後在此工作區新增的機器人可以重複使用。",
         "step2Title": "選擇工作區",
         "step3Title": "貼上 Refresh Token"
       },
@@ -6399,16 +7470,110 @@
       "needsSignIn": "需要登入"
     },
     "saveFailed": "無法儲存",
+    "sheet": {
+      "automations": "自動化",
+      "settings": "設定"
+    },
+    "events": {
+      "slack": {
+        "mentioned": "當你在 Slack 被提及時",
+        "message": "收到 Slack 訊息時",
+        "reaction": "收到 Slack 表情回應時"
+      },
+      "github": {
+        "issueOpened": "當議題建立時",
+        "prOpened": "當 PR 建立時",
+        "prPushed": "當有更新推送至 PR 分支時",
+        "prMerged": "當 PR 合併時",
+        "comment": "收到 GitHub 留言時",
+        "reviewComment": "收到審查留言時",
+        "review": "收到 PR 審查時",
+        "mentioned": "當在 GitHub 被提及時",
+        "reviewRequested": "當被要求審查時",
+        "assigned": "當在 GitHub 被指派時",
+        "ciFailed": "當 CI 失敗時",
+        "ciPassed": "當 CI 通過時",
+        "prConflicted": "當 PR 出現衝突時",
+        "prClosed": "當 PR 關閉時",
+        "prReady": "當 PR 可供審查時",
+        "labeled": "當新增標籤時",
+        "issueClosed": "當議題關閉時",
+        "deployFinished": "當部署完成時",
+        "securityAlert": "收到安全性警示時",
+        "workflowFinished": "當工作流程執行完成時"
+      },
+      "linear": {
+        "assigned": "當在 Linear 被指派時",
+        "mentioned": "當在 Linear 被提及時",
+        "issueCreated": "當建立 Linear 議題時",
+        "issueMoved": "當 Linear 議題的狀態變更時"
+      },
+      "slackFallback": "發生 Slack 事件時",
+      "githubFallback": "發生 GitHub 事件時",
+      "linearFallback": "發生 Linear 事件時",
+      "webhookFallback": "當其 Webhook 被呼叫時",
+      "anyFallback": "發生事件時"
+    },
+    "chatStartFailed": "無法開始聊天",
     "chats": {
+      "replying": "正在回覆…",
+      "waiting": "等待你處理",
+      "sayHi": "向 {{name}} 打招呼",
+      "closedShort": "已關閉",
+      "needsYou": "需要你",
+      "askingBot": "正在詢問 {{name}}",
+      "handedOver": "已移交",
+      "fromClosedChat": "來自已關閉的聊天",
+      "automationTerminal": "自動化執行 · 終端機",
+      "untitledWorker": "工作者",
+      "home": "主聊天",
+      "untitled": "新聊天",
+      "fold": "收合 {{name}}",
+      "unfold": "展開 {{name}}",
+      "unread": "未讀",
+      "moreRunningStep": "再顯示 8 個 · 還有 {{count}} 個執行中",
+      "moreRunning": "再顯示 {{count}} 個執行中的",
+      "earlierStep": "再顯示 8 個 · 還有 {{count}} 個較早的",
+      "earlier": "顯示 {{count}} 個較早的",
+      "showFewer": "顯示較少",
+      "title": "聊天",
+      "search": "搜尋聊天和工作者",
+      "noMatch": "沒有符合的聊天或工作者。",
+      "empty": "旁支聊天、Slack 和 Linear 討論串以及自動化執行都會顯示在這裡，並附上各自啟動的工作者。",
+      "newTag": "新",
+      "olderStep": "再顯示 8 個 · 還有 {{count}} 個較早的",
+      "older": "顯示 {{count}} 個較早的",
+      "terminalRunDesktopOnly": "終端機執行 · 請在電腦上的「自動化」中開啟",
+      "searchFailed": "無法搜尋此機器人的聊天。",
+      "searchRetry": "重試",
+      "handedOverInline": "已移交",
+      "fromClosedChatInline": "來自已關閉的聊天",
+      "statusUnknown": "狀態未知",
+      "kindSlack": "Slack 討論串",
+      "kindLinear": "Linear 議題",
+      "kindGithub": "GitHub 討論串",
+      "kindAutomation": "自動化執行",
+      "kindSide": "旁支聊天",
+      "replyingState": "正在回覆",
+      "showMoreWorkers_other": "再顯示 {{count}} 個工作者",
+      "moreMatches_other": "還有 {{count}} 個符合項目。請輸入更完整的名稱來縮小搜尋範圍。",
       "readFailedTitle": "無法載入聊天",
-      "needsYouCount": "{{count}} 個需要你處理",
+      "runningCount": "{{count}} 個執行中",
+      "needsYouCount": "{{count}} 個需要你",
       "open": "開啟",
-      "delete": "刪除聊天"
+      "delete": "刪除聊天",
+      "noMessages": "尚無訊息"
     },
     "panel": {
+      "needYou_other": "{{count}} 個需要你",
+      "working": "{{count}} 個執行中",
+      "itemsNeedYou": "項目，{{count}} 個需要你",
+      "chats": "聊天",
+      "files": "檔案",
       "backTo": "返回 {{name}}"
     },
     "failures": {
+      "itemsReadOnly": "這個 Orca 比上次變更你的項目時使用的 Orca 舊。請更新 Orca 才能編輯這些項目。",
       "lookUnfinished": "上次四處檢視沒有完成。",
       "lookTimedOut": "上次四處檢視在 {{minutes}} 分鐘後被停止。",
       "lookInterrupted": "上次四處檢視期間 Orca 停止了。",
@@ -6503,20 +7668,29 @@
       "composioKeyNeedsPermission": "此 Composio 金鑰缺少一項權限。它需要 {{permission}}。",
       "composioKeyMissingPermission": "此 Composio 金鑰缺少 Orca 需要的權限。"
     },
-    "pairedServers": {
-      "heading": "已配對的伺服器",
-      "remove": "移除",
-      "removeServer": "移除 {{server}}",
-      "unnamed": "已配對的伺服器",
-      "footer": "它們的代理程式不需你核准即可提問。"
-    },
     "automations": {
+      "couldNotFinish": "無法完成",
+      "runNow": "立即執行",
+      "pause": "暫停 {{name}}",
+      "resume": "繼續 {{name}}",
+      "newAutomation": "新增自動化",
+      "runQueued": "自動化執行已排入佇列。",
+      "runFailed": "無法開始執行",
       "viewRuns": "檢視執行記錄",
       "paused": "已暫停",
       "newDraft": "設定一個自動化，用來 "
     },
     "row": {
-      "idle": "閒置"
+      "replyingIn": "正在 {{place}} 中回覆",
+      "replyingOn": "正在 {{place}} 上回覆",
+      "paused": "已暫停",
+      "reading": "正在閱讀你的訊息",
+      "replying": "正在回覆",
+      "waitingCount": "等待中的事件：{{count}}",
+      "waitingFor": "正在等待 {{label}}",
+      "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
+      "idle": "閒置",
+      "permissionNeeded": "需要權限"
     },
     "apps": {
       "line": {
@@ -6621,6 +7795,7 @@
     },
     "composio": {
       "viaComposio": "透過 Composio",
+      "viaComposioLine": "透過 Composio",
       "group": "透過 Composio 使用更多應用程式",
       "showMore": "顯示更多",
       "loading": "正在讀取 Composio 應用程式…",
@@ -6699,7 +7874,6 @@
       "updatedAt": "更新於 {{date}}",
       "upToDate": "已是最新",
       "changedSince": "機器人此後已更改",
-      "copy": "複製",
       "copyLink": "複製連結",
       "secretFoundTitle": "發現機密資訊",
       "secretWhere": "{{flag}}，位於 {{where}} 第 {{line}} 行",
@@ -6804,11 +7978,21 @@
       "linkNoLongerAvailable": "此分享連結已不可用。",
       "signInOtherSite": "電腦傳來的是其他網站的登入連結，因此沒有開啟。",
       "original": {
-        "sharedBy": "由 {{who}} 分享",
+        "copiedFrom": "複製自 {{who}}",
         "viewOriginal": "檢視原始版本",
-        "originalGone": "已不可用"
+        "originalGone": "已不可用",
+        "sharedBy": "由 {{who}} 分享"
       },
-      "sameLinkShort": "已建立的副本保持不變。"
+      "sameLinkShort": "已建立的副本保持不變。",
+      "invite": {
+        "invitedYou": "{{owner}} 邀請了你",
+        "view": "查看邀請",
+        "sharedWithYou": "{{owner}} 與你分享了它",
+        "ownWorkspace": "你會在 {{owner}} 的電腦上擁有自己的聊天、終端機和瀏覽器分頁，並使用 {{owner}} 的帳號。",
+        "everyoneSeesChats": "所有有權存取的人都能看到 {{name}} 的全部聊天。",
+        "pausesThere": "那台電腦關機時它會暫停。",
+        "uses": "使用"
+      }
     },
     "settingsView": {
       "sharing": "分享",
@@ -6842,6 +8026,7 @@
     "homeFile": {
       "offline": "{{host}} 恢復連線後即可開啟 {{file}}。",
       "retry": "重試",
+      "readFailed": "無法讀取{{name}}",
       "reading": "正在讀取 {{file}}…"
     },
     "soul": {
@@ -7116,11 +8301,31 @@
       "tidyUp": "整理"
     },
     "new": {
+      "failed": "無法建立機器人",
+      "title": "新機器人",
+      "runsOnHost": "在 {{host}} 上執行",
+      "shuffle": "換一張圖片",
+      "namePlaceholder": "為你的機器人命名",
       "purposeLabel": "身分",
-      "purposeTooLongForHost": "{{host}} 上的 Orca 最多接受 200 個字元的用途說明。請縮短內容，或更新 {{host}} 上的 Orca。",
       "purposePlaceholder": "它是誰，負責做什麼",
+      "create": "建立",
+      "fromTemplate": "使用範本",
+      "takesOverList": "接手 {{names}}。它們的代理程式會繼續執行。",
+      "runsOn": "執行於",
+      "cantReach": "無法連線至 {{host}}。請選擇其他電腦。",
+      "otherAccount": "{{host}} 使用自己的 Orca 帳戶（{{email}}）。其機器人會以該帳戶的身分發布內容和連線。",
+      "agent": "代理程式",
+      "computer": "電腦",
+      "computerMessage": "機器人執行的位置。",
+      "agentOn": "在 {{host}} 上。",
       "noAgent": "無",
-      "noChatAgents": "{{host}} 上沒有可用的聊天代理程式。"
+      "noChatAgents": "{{host}} 上沒有可用的聊天代理程式。",
+      "botsOffOn": "{{host}} 已關閉機器人功能",
+      "updateDesktopFirst": "請先更新 {{host}} 上的 Orca",
+      "checking": "檢查中…",
+      "longerPurposeNeedsNewerOrca": "用途超過 200 個字元。請縮短，或更新以支援更長的內容。",
+      "agentAsked": "{{bot}} 要求使用 {{agent}}。",
+      "agentAskedUnavailableOn": "{{bot}} 要求使用 {{agent}}，但 {{computer}} 無法執行它。"
     }
   },
   "hostMutation": {
@@ -7168,6 +8373,20 @@
     "headerValue": "值",
     "removeHeader": "移除標頭",
     "headers": "標頭",
+    "reenterHeader": "重新輸入標頭",
+    "reenterHeadersNote": "儲存後會取代此伺服器所有已儲存的標頭。儲存前請輸入它所需的每個標頭。",
+    "reenterEnv": "重新輸入環境變數值",
+    "turnAllOff": "全部關閉",
+    "connecting": "正在連線至 {{host}}…",
+    "addedMany": "已新增 {{count}} 個伺服器",
+    "workspacesAddedLater": "之後新增的工作區",
+    "appliesBusy_other": "適用於新的工作階段 · {{count}} 個忙碌中的工作階段",
+    "appliesWithBusy": "適用於新的工作階段 · {{count}} 個忙碌中",
+    "restartSkippedOnly_other": "無法重新啟動 {{count}} 個工作階段（忙碌中或已關閉）",
+    "restartNoneLeft": "沒有需要重新啟動的工作階段",
+    "restartedWithSkipped_other": "已重新啟動 {{count}} 個工作階段 · 已略過 {{skipped}} 個",
+    "restarted_other": "已重新啟動 {{count}} 個工作階段",
+    "workspacesCount_other": "{{count}} 個工作區",
     "headerEmpty": "空白",
     "addHeader": "新增標頭",
     "addButton": "新增",
@@ -7186,7 +8405,7 @@
     "fromPlugins": "來自外掛",
     "inYourAgents": "在你的代理程式中",
     "needsSignIn": "需要登入",
-    "wontStart": "無法啟動",
+    "unreadableHttp": "無法讀取已儲存的登入資料或金鑰。請重新登入，或在下方重新輸入標頭。",
     "signIn": "登入",
     "projectsOnly": "僅限 {{projects}}",
     "moreFor": "{{name}} 的更多操作",
@@ -7221,7 +8440,7 @@
     "workspacesAllBut": "{{names}} 以外的所有工作區",
     "workspacesNone": "無",
     "appliesToNew": "將套用至新的工作階段",
-    "restartSessions": "重新啟動 {{count}} 個工作階段",
+    "restartAction": "重新啟動",
     "restarted": "已重新啟動 {{count}} 個工作階段",
     "agentFileTitle": "要為 {{agent}} 開啟 {{server}} 嗎？",
     "agentFileMessage": "Orca 會將你的 MCP 伺服器保存在 {{agent}} 的設定檔（{{file}}）中。你自己的項目會維持原狀。",
@@ -7231,11 +8450,58 @@
     "removeMessageSavedData": "使用此伺服器的工作階段可能會立即失去存取權。這可能會刪除為此伺服器儲存的標頭、環境變數或登入資訊。若是如此，你可能需要重新輸入這些資訊或重新登入，才能恢復存取權。",
     "remove": "移除",
     "moveTitle": "要將 {{name}} 移至 Orca 嗎？",
-    "moveMessage": "Orca 會將它從 {{agents}} 的設定中移除，並保留備份。",
+    "moveMessage": "Orca 會使用此主機 MCP 伺服器清單中新的或現有的項目。它會嘗試從 {{agents}} 的設定中移除符合條件的副本。從設定檔移除項目前，Orca 會先備份該檔案。",
     "move": "移動",
     "workspacesCount": "{{count}} 個工作區",
     "workspacesAllButCount": "全部（排除 {{count}} 個）",
     "headerMissing": "請填寫 {{header}} 才能新增此伺服器。",
-    "servers": "伺服器"
+    "servers": "伺服器",
+    "headerTokenPlaceholder": "貼上權杖（自動加上 {{prefix}}）",
+    "headerPrefixHint": "貼上你的權杖（會自動加上 {{prefix}}）",
+    "envVar": "環境變數",
+    "envName": "名稱",
+    "envValue": "值",
+    "commandFailed": "找不到命令",
+    "cantReach": "無法連線至 {{host}}",
+    "credentials": "憑證",
+    "unreadableCommand": "無法讀取已儲存的環境變數值。請在下方重新輸入。"
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "選擇資料夾",
+    "onHost": "位於 {{host}}",
+    "loadingFolders": "正在載入資料夾…",
+    "noFolders": "沒有資料夾",
+    "computer": "電腦",
+    "enclosingFolder": "上層資料夾",
+    "chooseADrive": "選擇磁碟機",
+    "selectFolder": "選擇資料夾"
+  },
+  "projectAdmission": {
+    "openFolder": "開啟資料夾",
+    "cloneFromUrl": "從 URL 複製",
+    "newRepository": "新增儲存庫",
+    "addRepo": "新增「{{name}}」",
+    "addAsFolder": "將「{{name}}」新增為資料夾",
+    "addProject": "新增專案",
+    "computer": "電腦",
+    "cloningName": "正在複製 {{name}}",
+    "cloneRepository": "複製儲存庫",
+    "clone": "複製",
+    "cancelClone": "取消複製",
+    "cancelCloneUnconfirmed": "無法確認是否已取消。複製可能仍在進行。",
+    "cloningElapsed": "正在複製… {{elapsed}}",
+    "repositoryUrl": "儲存庫 URL",
+    "name": "名稱",
+    "into": "位置",
+    "cloneTargetTaken": "{{path}} 已存在。請更改名稱。",
+    "clonesTo": "複製到 {{path}}",
+    "create": "建立",
+    "in": "位置",
+    "createsWithGit": "使用 Git 建立 {{path}}。",
+    "cloneLost": "與 {{host}} 的連線中斷",
+    "cloneLostMessage": "那裡可能仍在複製 {{name}}。完成後會顯示在你的專案中。",
+    "hostUnavailable": "無法連線到那台電腦",
+    "cloneAccessFailed": "找不到此儲存庫，或它是私人的。請在 {{host}} 上登入 {{service}} 後重試。",
+    "cloneFailedLine": "無法複製 {{name}}。"
   }
 }

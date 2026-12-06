@@ -1,28 +1,21 @@
 import { join } from 'node:path'
 import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
-import { installPluginImageProtocolHandler } from '../../plugins/media/plugin-image-protocol'
+import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image-url'
 import { getPluginDesktopFrameServices } from '../../plugins/panels/desktop-actions/plugin-frame-desktop-services'
 import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
-import { app, BrowserWindow, net } from 'electron'
+import { app, BrowserWindow, net, protocol } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { PluginService } from '../../plugins/plugin-service'
 import { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
 import { PluginInstallStatsService } from '../../plugins/catalog/plugin-install-stats-service'
-import { PluginMarketplaceService } from '../../plugins/catalog/plugin-marketplace-service'
 import { getCatalogManagingTeams } from '../../plugins/catalog/plugin-marketplace-team-policy'
-import { PluginMarketplaceInstaller } from '../../plugins/catalog/plugin-marketplace-installer'
-import { PluginAutoUpdater } from '../../plugins/catalog/plugin-auto-updater'
-import { PluginReleaseFirstSeenStore } from '../../plugins/catalog/plugin-release-first-seen-store'
-import { PluginUpdateReviewNotices } from '../../plugins/catalog/plugin-update-review-notices'
+import { createLazyPluginMarketplaceServicesLoader } from './lazy-plugin-marketplace-services'
+import { LazyPluginAutoUpdater } from './lazy-plugin-auto-updater'
 import { isPluginAutoUpdateOn } from '../../../shared/plugins/catalog/plugin-update-policy'
-import { PluginBundledBootstrapCoordinator } from '../../plugins/bootstrap/plugin-bundled-bootstrap-coordinator'
 import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
 import { bundledPluginRootForApp } from '../../plugins/bootstrap/plugin-bundled-bootstrap'
-import { approveBundledPluginsFromStore } from '../../plugins/bootstrap/plugin-bundled-approval'
 import { resolvePluginHostEntryPath } from '../../plugins/workers/parent-process/plugin-host-process'
-import { applyPluginConsent, revokePluginConsent } from '../../plugins/activation/plugin-enablement'
-import { clearRemovedPluginSettings } from '../../plugins/installation/plugin-removal-settings'
-import { clearPluginFrameStorage } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
+import { createLazyBundledPluginBootstrapRequester } from './lazy-bundled-plugin-bootstrap'
 import { bindPluginRpcServices } from './main-process-plugin-rpc'
 import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
 import {
@@ -41,6 +34,7 @@ import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-sta
 import { mainProcessState as state } from '../main-process-state'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
+import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
 import { PluginStatusBarState } from '../../plugins/status-bar/plugin-status-bar-state'
 import { createDesktopPluginAppearance } from '../../plugins/appearance/desktop-plugin-appearance'
 import { bindPluginEditorTypography } from '../../plugins/appearance/plugin-editor-typography'
@@ -83,35 +77,43 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     }
   })
   const pluginImageCache = new PluginImageCache(join(pluginsDataDir, 'image-cache'))
-  core.pluginMarketplaceService = new PluginMarketplaceService({
-    imageCache: pluginImageCache,
+  const ensureMarketplaceServices = createLazyPluginMarketplaceServicesLoader({
+    core,
+    store,
     pluginsDataDir,
-    getKillListEntry: getPluginBlock,
-    hostVersion: pluginHostVersion(app.getVersion()),
-    getTeamCapabilities: getActiveTeamCapabilities
-  })
-  const requestOfficialMarketplaceSeed = (): void => {
-    if (store.getSettings().pluginSystemEnabled !== true) {
-      return
-    }
-    void core.pluginMarketplaceService
-      ?.seedOfficialSource()
-      .catch((error) =>
-        console.warn('[plugins] failed to configure the official marketplace:', error)
-      )
-    void core.pluginMarketplaceService
-      ?.seedCommunitySource()
-      .catch((error) => console.warn('[plugins] failed to add the community marketplace:', error))
-  }
-  core.pluginMarketplaceInstaller = new PluginMarketplaceInstaller({
-    marketplace: core.pluginMarketplaceService,
     userDataPath: app.getPath('userData'),
     hostVersion: pluginHostVersion(app.getVersion()),
-    blockedPluginReason: (pluginKey) => core.pluginKillListService?.reason(pluginKey) ?? null,
     imageCache: pluginImageCache,
-    revokeConsent: (pluginKey) =>
-      revokePluginConsent({ store, pluginService: core.pluginService, pluginKey })
+    getPluginBlock
   })
+  core.ensurePluginMarketplaceServices = ensureMarketplaceServices
+  const requestOfficialMarketplaceSeed = (): void => {
+    if (
+      store.getSettings().pluginSystemEnabled !== true ||
+      core.ensurePluginMarketplaceServices !== ensureMarketplaceServices
+    ) {
+      return
+    }
+    void ensureMarketplaceServices()
+      .then(({ marketplace }) => {
+        if (core.ensurePluginMarketplaceServices !== ensureMarketplaceServices) {
+          return
+        }
+        void marketplace
+          .seedOfficialSource()
+          .catch((error) =>
+            console.warn('[plugins] failed to configure the official marketplace:', error)
+          )
+        void marketplace
+          .seedCommunitySource()
+          .catch((error) =>
+            console.warn('[plugins] failed to add the community marketplace:', error)
+          )
+      })
+      .catch((error) =>
+        console.warn('[plugins] failed to load plugin marketplace services:', error)
+      )
+  }
   const bundledPluginRoot = bundledPluginRootForApp(app)
   core.pluginService = new PluginService({
     userDataPath: app.getPath('userData'),
@@ -128,6 +130,9 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     getPluginConsents: () => normalizePluginConsents(store.getSettings().pluginConsents),
     getDevPluginPaths: () => normalizePluginIdList(store.getSettings().devPluginPaths),
     getKeybindings: () => core.keybindings?.getOverrides() ?? {},
+    getFloatingWorkspaceShortcutsActive: () =>
+      core.keybindings?.committedFloatingWorkspaceShortcutsActive() === true,
+    getWorkspaceBoardAvailable: () => isWorkspaceBoardAvailable(store.getSettings()),
     getPluginKillListEntry: getPluginBlock,
     hostEntryPath: resolvePluginHostEntryPath(app.getAppPath(), app.isPackaged),
     getDesktopFrameServices: getPluginDesktopFrameServices,
@@ -140,49 +145,19 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   core.stopTeamPluginPolicy?.()
   core.stopTeamPluginPolicy = watchTeamPluginPolicy(
     pluginService,
-    core.pluginMarketplaceService,
-    core.pluginMarketplaceInstaller,
+    ensureMarketplaceServices,
     PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS,
     store
   )
-  const pluginAutoUpdater = new PluginAutoUpdater({
+  const pluginAutoUpdater = new LazyPluginAutoUpdater({
+    core,
+    store,
     pluginService,
-    installer: core.pluginMarketplaceInstaller,
-    firstSeen: new PluginReleaseFirstSeenStore(getPluginsDataDir(app.getPath('userData'))),
-    isEnabled: () => {
-      const settings = store.getSettings()
-      return settings.pluginSystemEnabled === true && isPluginAutoUpdateOn(settings)
-    },
-    refreshCatalogs: () => core.pluginMarketplaceService?.refreshAll() ?? Promise.resolve(),
-    refreshKillList: () => core.pluginKillListService?.refresh() ?? Promise.resolve(),
-    approve: (pluginKey, reviewedFingerprint) =>
-      applyPluginConsent({
-        store,
-        pluginService,
-        pluginKey,
-        reviewedFingerprint,
-        decision: 'approve'
-      }),
-    onChanged: (autoUpdate, updatedNow) => {
-      const updated = Object.entries(updatedNow).map(([pluginKey, version]) => ({
-        pluginKey,
-        version,
-        name: pluginService.findValidPlugin(pluginKey)?.manifest.name ?? pluginKey
-      }))
-      for (const window of BrowserWindow.getAllWindows()) {
-        if (!window.isDestroyed()) {
-          window.webContents.send('plugins:autoUpdateChanged', { state: autoUpdate, updated })
-        }
-      }
-    }
+    pluginsDataDir,
+    getPluginBlock
   })
   core.pluginAutoUpdater = pluginAutoUpdater
-  core.pluginUpdateReviewNotices = new PluginUpdateReviewNotices({
-    pluginsDataDir: getPluginsDataDir(app.getPath('userData')),
-    getHeld: () => pluginAutoUpdater.getHeldForReview(),
-    findName: (pluginKey) => pluginService.findValidPlugin(pluginKey)?.manifest.name ?? null,
-    isKillListed: (pluginKey) => Boolean(getPluginBlock(pluginKey))
-  })
+  core.pluginUpdateReviewNotices = { take: () => pluginAutoUpdater.takeReviewNotices() }
   // Why packaged only (like the safety list): dev and e2e runs must not update fixtures unasked.
   const autoUpdateScheduled = app.isPackaged || process.env.ORCA_PLUGIN_AUTO_UPDATE === '1'
   const syncPluginAutoUpdate = (runNow: boolean): void => {
@@ -191,42 +166,28 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     }
     const enabled =
       store.getSettings().pluginSystemEnabled === true && isPluginAutoUpdateOn(store.getSettings())
-    pluginAutoUpdater.syncPeriodicRun(enabled)
-    if (enabled && runNow) {
-      void pluginAutoUpdater
-        .run()
-        .catch((error) => console.warn('[plugins] auto-update failed:', error))
-    }
+    pluginAutoUpdater.sync(enabled, runNow)
   }
-  installPluginImageProtocolHandler({
-    cache: pluginImageCache,
-    findValidPlugin: (pluginKey) => core.pluginService?.findValidPlugin(pluginKey) ?? null,
-    findApprovedPlugin: (pluginKey) =>
-      core.pluginService?.findApprovedPlugin(pluginKey, true) ?? null
-  })
-  const bundledPluginBootstrap = new PluginBundledBootstrapCoordinator({
-    root: bundledPluginRoot,
-    userDataPath: app.getPath('userData'),
-    hostVersion: pluginHostVersion(app.getVersion()),
-    isEnabled: () => store.getSettings().pluginSystemEnabled === true,
-    blockedPluginReason: (pluginKey) => core.pluginKillListService?.reason(pluginKey) ?? null,
-    // Why: a retired bundled plugin must not leave consent, theme choices or frame storage behind.
-    beforeRetire: (pluginKey) => clearRemovedPluginSettings(store, pluginKey),
-    afterRetire: (pluginKey) => clearPluginFrameStorage(pluginKey),
-    refreshPlugins: () => core.pluginService?.refresh() ?? Promise.resolve(),
-    approveContentPlugins: (pluginKeys) =>
-      approveBundledPluginsFromStore(store, pluginService, pluginKeys)
-  })
-  const requestBundledPluginBootstrap = (): void => {
-    void bundledPluginBootstrap
-      .request()
-      .then((result) => {
-        for (const failure of result?.errors ?? []) {
-          console.warn(`[plugins] failed to publish bundled ${failure.pluginKey}:`, failure.error)
-        }
+  let pluginImageHandler: ((request: Request) => Promise<Response>) | null = null
+  protocol.handle(PLUGIN_IMAGE_SCHEME, async (request) => {
+    if (!pluginImageHandler) {
+      const { createPluginImageRequestHandler } =
+        await import('../../plugins/media/plugin-image-protocol')
+      pluginImageHandler = createPluginImageRequestHandler({
+        cache: pluginImageCache,
+        findValidPlugin: (pluginKey) => core.pluginService?.findValidPlugin(pluginKey) ?? null,
+        findApprovedPlugin: (pluginKey) =>
+          core.pluginService?.findApprovedPlugin(pluginKey, true) ?? null
       })
-      .catch((error) => console.warn('[plugins] failed to bootstrap bundled plugins:', error))
-  }
+    }
+    return pluginImageHandler(request)
+  })
+  const requestBundledPluginBootstrap = createLazyBundledPluginBootstrapRequester(
+    core,
+    store,
+    pluginService,
+    bundledPluginRoot
+  )
   core.pluginKillListService.onChanged(() => {
     void core.pluginService
       ?.reconcileActivationState()
@@ -261,10 +222,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   })
   // Bound here, not in the IPC handlers: a headless serve never opens a window to register them.
   const pluginDelegate = bindPluginRuntime(pluginService, runtime, agentHookServer)
-  bindPluginRpcServices(store, pluginService, {
-    marketplace: core.pluginMarketplaceService,
-    installer: core.pluginMarketplaceInstaller
-  })
+  bindPluginRpcServices(store, pluginService, ensureMarketplaceServices)
   bindPluginDesktopViews(state.isServeMode, pluginService, () => state.mainWindow)
   // Initialization discovers manifests only; workers/panel reads wait for explicit triggers.
   void core.pluginService
@@ -296,10 +254,10 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   // Filter hook/worktree events server-side by each plugin subscription.
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
   agentHookServer.subscribeEnrichedStatus((enriched) => {
-    const payload = projectPluginAgentStatusChangedPayload(enriched, store)
-    if (payload) {
-      forwardAgentStatus(payload, enriched.terminalHandle)
-    }
+    forwardAgentStatus(
+      () => projectPluginAgentStatusChangedPayload(enriched, store),
+      enriched.terminalHandle
+    )
   })
   watchPluginWorkspaceContext({
     delegate: pluginDelegate,

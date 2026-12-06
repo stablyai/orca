@@ -9,8 +9,9 @@ import {
 } from 'react'
 
 import {
+  RELOAD_SETTLE_GRACE_MS,
   requestLazyChunkRecoveryReload,
-  type LazyChunkRecoveryReloadOutcome
+  type LazyChunkRecoveryAttemptOutcome
 } from './lazy-chunk-recovery-reload'
 
 /** React.lazy caches rejected imports permanently; retry transient failures, then request a guarded restart-prepared reload so stale/corrupt chunks can recover before the boundary. */
@@ -27,6 +28,9 @@ export type LazyWithRetryOptions = {
   baseDelayMs?: number
   /** Names the call site on the reload breadcrumbs and on LazyChunkLoadError; never control flow. */
   reloadKey?: string
+  /** Asked just before a reload is requested; false contains the failure instead, so a caller
+   *  that no longer needs the chunk cannot reload the window. Omitted, recovery always may run. */
+  canRecover?: () => boolean
 }
 
 export class LazyChunkLoadError extends Error {
@@ -95,7 +99,20 @@ function clearChunkReloadGuard(): void {
 // A per-document cap prevents repeated vetoes from creating a reload loop.
 const MAX_RELOAD_REQUESTS_PER_DOCUMENT = 2
 let reloadRequestsThisDocument = 0
-let reloadRequestInFlight = false
+// Settles once the in-flight request has unwound its guard and budget; a landed reload never settles it.
+let inFlightReload: Promise<LazyChunkRecoveryAttemptOutcome> | null = null
+
+/** A request stalled in an editor backup that never settles must not hold unrelated surfaces, so
+ *  waiting is bounded by the grace a refused reload gets. An expired wait has no say in navigation. */
+function waitForInFlightReload(
+  pendingReload: Promise<LazyChunkRecoveryAttemptOutcome>
+): Promise<LazyChunkRecoveryAttemptOutcome | 'wait-expired'> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expired = new Promise<'wait-expired'>((resolve) => {
+    timer = setTimeout(() => resolve('wait-expired'), RELOAD_SETTLE_GRACE_MS)
+  })
+  return Promise.race([pendingReload, expired]).finally(() => clearTimeout(timer))
+}
 
 type ReloadBreadcrumbName = 'lazy_chunk_reload' | 'lazy_chunk_reload_vetoed'
 
@@ -175,6 +192,11 @@ export async function loadLazyWithRetry<T extends AnyComponent>(
   const failureMessage = lastError instanceof Error ? lastError.message : String(lastError)
   const reloadGuardState = readChunkReloadGuardState()
 
+  if (options.canRecover?.() === false) {
+    // Leave the guard untouched so a later caller that still needs a chunk keeps its one recovery.
+    throw containedChunkFailure(lastError, reloadKey)
+  }
+
   if (
     typeof window !== 'undefined' &&
     reloadGuardState === 'not-attempted' &&
@@ -185,16 +207,25 @@ export async function loadLazyWithRetry<T extends AnyComponent>(
       throw lastError
     }
     reloadRequestsThisDocument += 1
-    reloadRequestInFlight = true
+    let settleInFlightReload: (outcome: LazyChunkRecoveryAttemptOutcome) => void = () => undefined
+    inFlightReload = new Promise((resolve) => {
+      settleInFlightReload = resolve
+    })
     recordReloadBreadcrumb('lazy_chunk_reload', reloadKey, failureMessage)
-    let outcome: LazyChunkRecoveryReloadOutcome = 'request-failed'
+    let outcome: LazyChunkRecoveryAttemptOutcome = 'request-failed'
     try {
       // A landed reload tears down this document before the promise settles.
-      outcome = await requestLazyChunkRecoveryReload(window)
+      outcome = await requestLazyChunkRecoveryReload(window, undefined, options.canRecover)
+      if (outcome === 'recovery-withdrawn') {
+        // Nothing navigated, so a later caller that still needs a chunk keeps this attempt.
+        reloadRequestsThisDocument -= 1
+      }
     } finally {
-      reloadRequestInFlight = false
+      inFlightReload = null
       clearChunkReloadGuard()
       recordReloadBreadcrumb('lazy_chunk_reload_vetoed', reloadKey, failureMessage, outcome)
+      // Released only now, so a waiting failure sees the cleared guard and refunded budget.
+      settleInFlightReload(outcome)
     }
     // This was the document’s final recovery for the chunk even if reload was refused or never navigated.
     throw containedChunkFailure(lastError, reloadKey)
@@ -205,8 +236,18 @@ export async function loadLazyWithRetry<T extends AnyComponent>(
   }
 
   if (reloadGuardState === 'reload-not-landed') {
-    // Only this request may clear its guard; sibling failures during pending reload cannot reset it.
-    if (!reloadRequestInFlight && isKnownDynamicImportFailure(lastError)) {
+    const pendingReload = inFlightReload
+    if (pendingReload && isKnownDynamicImportFailure(lastError)) {
+      // Only the in-flight request may clear its guard. Wait on it while the caller still holds its
+      // need: a landed reload replaces this document, and a withdrawn one leaves this failure its own try.
+      const settled = await waitForInFlightReload(pendingReload)
+      if (settled === 'recovery-withdrawn' && options.canRecover?.() !== false) {
+        return loadLazyWithRetry(factory, options)
+      }
+      if (settled === 'wait-expired') {
+        recordReloadBreadcrumb('lazy_chunk_reload_vetoed', reloadKey, failureMessage, settled)
+      }
+    } else if (isKnownDynamicImportFailure(lastError)) {
       // Record the veto before the ring can evict it; the failure is then contained.
       clearChunkReloadGuard()
       recordReloadBreadcrumb(

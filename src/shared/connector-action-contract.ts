@@ -1,6 +1,7 @@
 // Mirror of cloud/packages/connector-contract/src/action-messages.ts for the machine side.
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
+import { SlackCardSchema } from './connector-slack-card'
 
 // POST {v:1, botId, verb, ref?, args}: a bot reacts, reads, posts, edits, deletes, finds, checks or sets in a source.
 export const CONNECTOR_ACTIONS_PATH = '/v1/connector/actions'
@@ -40,10 +41,6 @@ export type ConnectorActionVerb =
   | 'reply'
   // Sent only to a cloud listing `places`.
   | 'places'
-
-// A whole workspace as a place (linear:<org>:workspace), which only a cloud listing `places` reads.
-const WORKSPACE_REF = /^[a-z]+:[^:\s]+:workspace$/
-export const isConnectorWorkspaceRef = (value: string): boolean => WORKSPACE_REF.test(value.trim())
 
 // The most files one `orca bot reply` posts with its words.
 export const CONNECTOR_REPLY_MAX_FILES = 10
@@ -124,11 +121,15 @@ export const ConnectorActionArgs = lazyZodSchema(() =>
         .min(1)
         .max(CONNECTOR_REPLY_MAX_CHOICES)
         .optional(),
+      // reply: a structured Slack card (fields, table, charts, image, links); sent only to a cloud
+      // listing `reply.card`.
+      card: SlackCardSchema.optional(),
       // read, with download: answer a link the CLI streams the bytes from. Sent only to a cloud listing
       // `files.direct`.
       stream: z.literal(true).optional(),
-      // find: each match as what a rule or result names; sent only to a cloud listing `refs`.
-      of: z.enum(['place', 'subject']).optional(),
+      // find: each match as what a rule or result names; sent only to a cloud listing `refs`, and
+      // `project` only to one listing `triggers.project`.
+      of: z.enum(['place', 'subject', 'project']).optional(),
       // find: the workspace (a ref from `orca bot connectors`) to look a person up in.
       workspace: z.string().min(1).max(2048).optional(),
       // find: what in a place matches words and filters; sent only to a cloud listing `find.search`.
@@ -175,6 +176,8 @@ export const CONNECTOR_ACT_ERROR_CODES = [
   'cloud_lacks_direct_files',
   // `bot reply --choice`, to a cloud that can't put buttons on a reply.
   'cloud_lacks_reply_choices',
+  // `bot reply --card-file`, to a cloud that can't post cards yet.
+  'cloud_lacks_reply_card',
   // A post whose answer was lost after every retry: it may have posted.
   'connector_post_unknown',
   // A set whose answer was lost: it may have changed the issue.

@@ -6,7 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
-import { feedback, radii, spacing } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BOTTOM_DRAWER_EASING } from '../bottom-drawer/bottom-drawer-constants'
@@ -26,6 +26,8 @@ type BarButton = {
   disabled?: boolean
   /** A filter is applied: the button lights up and shows the count. */
   badge?: number
+  /** A primary drawn like the filter button instead of filled, e.g. Tasks' New issue. */
+  plain?: boolean
 }
 
 type BottomSearchBarProps = {
@@ -53,6 +55,8 @@ type BottomSearchBarProps = {
   accessibilityLabel?: string
   /** Pinned under a sheet's page: the sheet insets its sides and rides the keyboard, and the fade is the sheet's colour. */
   inSheet?: boolean
+  /** Over a grouped page (grey under white groups): the fade is the page's grey. */
+  grouped?: boolean
 }
 
 // Search lives under the thumb on every list screen: a wide field, with a filter button and the primary action beside it.
@@ -71,15 +75,16 @@ export function BottomSearchBar({
   hasSearch,
   editable,
   accessibilityLabel,
-  inSheet = false
+  inSheet = false,
+  grouped = false
 }: BottomSearchBarProps) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const keyboardHeight = useKeyboardOcclusion()
   const keyboardUp = keyboardHeight > 0
-  const fadeId = inSheet ? `${FADE_ID}-sheet` : FADE_ID
-  const fadeColor = inSheet ? colors.sheetSurface : colors.bgBase
+  const fadeId = inSheet ? `${FADE_ID}-sheet` : grouped ? `${FADE_ID}-grouped` : FADE_ID
+  const fadeColor = inSheet ? colors.sheetSurface : grouped ? colors.groupedPage : colors.bgBase
   const [focused, setFocused] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
   const coveredHeight = barHeight + (inSheet ? 0 : keyboardHeight)
@@ -157,7 +162,7 @@ export function BottomSearchBar({
             }}
           />
         ) : primary ? (
-          <RoundButton button={primary} emphasis />
+          <RoundButton button={primary} emphasis={!primary.plain} />
         ) : null}
       </View>
     </View>
@@ -295,8 +300,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.accentBlue
   },
   badgeText: {
-    color: colors.onAccent,
-    fontSize: 11,
-    fontWeight: '700'
+    ...type.badge,
+    color: colors.onAccent
   }
 }))
