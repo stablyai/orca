@@ -56,6 +56,8 @@ export type WslHostServiceDependencies = {
   removed: (environmentId: string) => Promise<void> | void
   /** Test seam; production runs the task once a running list confirms the distro runs again. */
   deferUntilRunning?: (distro: string, key: string, task: () => unknown) => (() => void) | void
+  /** Test seam: whether a policy block (or closed gate) stops new work; defaults to the gate's own. */
+  acceptsNewWork?: () => boolean
   /** Test seam for the launch connect's one running-list read (#49559); never boots a distro. */
   readRunningDistros?: () => Promise<WslRunningDistrosRead>
   /** Test seam: the distro's registration GUID (reg.exe, not wsl.exe); null when unreadable. */

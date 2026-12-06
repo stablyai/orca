@@ -59,6 +59,7 @@ function harness(
     mayWake?: (record: WslHostDeploymentRecord) => boolean
     readDistroId?: (distro: string) => Promise<string | null>
     enabled?: boolean
+    acceptsNewWork?: boolean
   } = {}
 ): Harness {
   const connects: Harness['connects'] = []
@@ -77,6 +78,7 @@ function harness(
   const deps = {
     userDataPath: () => '/profile',
     isEnabled: () => options.enabled ?? true,
+    acceptsNewWork: () => options.acceptsNewWork ?? true,
     readRunningDistros: async () => {
       probes.count += 1
       return read
@@ -234,13 +236,26 @@ describe('connecting WSL hosts at launch', () => {
     expect(h.probes.count).toBe(0)
   })
 
-  it('skips a host whose Remove is in flight or whose hosts are turned off', async () => {
+  it('skips a host whose Remove is in flight or whose new work a policy blocks', async () => {
     const removing = harness([record()], RUNNING, { mayWake: () => false })
     await connectWslHostsAtLaunch(removing.port)
+    const blocked = harness([record()], RUNNING, { acceptsNewWork: false })
+    await connectWslHostsAtLaunch(blocked.port)
+    expect([...removing.connects, ...blocked.connects]).toHaveLength(0)
+    expect(removing.probes.count + blocked.probes.count).toBe(0)
+  })
+
+  // Saved hosts keep serving with the user's switch off, so their projects must not sit on "?".
+  it('still connects a running saved host with the WSL hosts switch turned off', async () => {
     const off = harness([record()], RUNNING, { enabled: false })
     await connectWslHostsAtLaunch(off.port)
-    expect([...removing.connects, ...off.connects]).toHaveLength(0)
-    expect(removing.probes.count + off.probes.count).toBe(0)
+    expect(off.connects).toEqual([{ distro: UBUNTU, options: NO_BOOT }])
+  })
+
+  it('never boots a stopped distro with the switch off', async () => {
+    const off = harness([record()], STOPPED, { enabled: false })
+    await connectWslHostsAtLaunch(off.port)
+    expect(off.connects).toHaveLength(0)
   })
 
   it('skips a host whose update this run waits on the user', async () => {

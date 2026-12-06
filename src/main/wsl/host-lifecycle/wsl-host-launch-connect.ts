@@ -20,6 +20,7 @@ import { sameWslDistro } from './wsl-host-add-admission'
 import { isWslHostIdleStopped } from './wsl-host-idle-stop'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import { isNoBootRefusal } from '../orcad/wsl-orcad-connection-errors'
+import { wslHostsAcceptNewWork } from './wsl-host-gate'
 
 export type WslHostLaunchPort = {
   deps: WslHostServiceDependencies
@@ -65,8 +66,9 @@ export function wslHostLaunchSkip(
   if (record.connectOnLaunch === false) {
     return 'opted-out'
   }
-  // Turned off in Settings → Experimental: the row disables Connect, so launch connects nothing.
-  if (!port.deps.isEnabled() || !port.mayWake(record)) {
+  // Saved hosts keep serving with the user's WSL hosts switch off, so only a policy block (or
+  // a closed gate) stops the launch connect; the switch governs adding hosts and moves.
+  if (!(port.deps.acceptsNewWork ?? wslHostsAcceptNewWork)() || !port.mayWake(record)) {
     return 'gated'
   }
   // Orca stopped it idle: only the user wakes it (#46567). A deferral never outlives a Ready, so
