@@ -18,6 +18,15 @@ import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
 import type { AccountsPaneOrder } from './accounts-pane-order'
 import type { AccountsPanePaused } from './account-pause-button'
+import type { AccountCardResetAction } from './account-card-usage'
+
+export type AccountsPaneUsageActions = {
+  refreshingClaude: boolean
+  refreshingCodex: boolean
+  refreshClaude: () => void
+  refreshCodex: () => void
+  codexReset?: AccountCardResetAction | null
+}
 
 export type AccountsPaneProps = {
   settings: GlobalSettings
@@ -129,6 +138,7 @@ export type AccountsPaneSectionModel = {
   /** Readings by the account slot each one names, never by roster selection. */
   claudeAccountUsage: ObservedAccountUsage
   codexAccountUsage: ObservedAccountUsage
+  usageActions?: AccountsPaneUsageActions
   setRemoveCodexTarget: Dispatch<SetStateAction<RemoveAccountTarget | null>>
   runCodexAccountAction: CodexAccountActionRunner
   recordOpenCodeSettingEdit: (field: 'cookie' | 'workspaceId' | 'apiKey') => void

@@ -61,6 +61,15 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
     }
   }, [scopeEnvironmentId, rosterRevision])
 
+  const applyRemoteUsageSnapshot = (
+    environmentId: string,
+    rateLimits: RateLimitState | null
+  ): void => {
+    if (scopeEnvironmentId === environmentId) {
+      setOwnerUsage({ environmentId, rateLimits })
+    }
+  }
+
   return {
     ownerCodexAccounts,
     setCodexAccounts,
@@ -69,6 +78,7 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
     ownerClaudeAccounts,
     setClaudeAccounts,
     ownerUsage,
+    applyRemoteUsageSnapshot,
     reloadRoster
   }
 }

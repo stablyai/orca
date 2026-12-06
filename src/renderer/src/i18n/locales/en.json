@@ -27191,6 +27191,15 @@
     "pause": {
       "pause": "Pause account from auto switching",
       "resume": "Resume account for auto switching"
+    },
+    "usage": {
+      "refreshClaude": "Refresh Claude usage",
+      "refreshCodex": "Refresh Codex usage",
+      "retryReset": "Retry",
+      "retryResetTooltip": "Reset didn't finish. Retry won't use a second credit",
+      "useReset": "Use reset",
+      "useResetTooltip_one": "Uses 1 of {{count}} reset credit",
+      "useResetTooltip_other": "Uses 1 of {{count}} reset credits"
     }
   },
   "fileSearch": {

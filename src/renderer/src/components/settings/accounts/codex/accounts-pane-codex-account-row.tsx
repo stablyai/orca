@@ -20,7 +20,9 @@ import { getManagedAccountPrimaryLabel } from '../../../../../../shared/agent-ac
 import { AccountRenameButton, renameTargetFor } from '../account-rename-button'
 import { AccountPauseButton } from '../account-pause-button'
 import { AccountCard, AccountCardTag } from '../account-card'
+import { AccountCardUsage, canOfferAccountReset } from '../account-card-usage'
 import { AccountRowActionButton } from '../provider-account-list'
+import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 
 export function renderCodexAccountRow(
@@ -44,7 +46,8 @@ export function renderCodexAccountRow(
     runCodexAccountAction,
     setRemoveCodexTarget,
     setRenameTarget,
-    accountOwner
+    accountOwner,
+    usageActions
   } = model
   const isActive = providerAccountIsActiveInView(
     account,
@@ -67,7 +70,24 @@ export function renderCodexAccountRow(
   const pauseControl = accountRuntimeView.runtime === 'host' ? model.pausedAccounts : undefined
   const isPaused = pauseControl?.isPaused('codex', account.id) === true
   const accountDetail = getCodexAccountDisplayDetail(account, codexAccounts.accounts)
+  const reading = needsReauthentication
+    ? null
+    : getObservedAccountUsage(codexAccountUsage, { accountId: account.id, ...accountRuntimeView })
   const plan = getObservedCodexAccountPlan(codexAccountUsage, account, accountRuntimeView)
+  const codexReset = usageActions?.codexReset
+  const resetAction =
+    codexReset &&
+    (canOfferAccountReset({
+      reading,
+      isActive,
+      isWsl: accountRuntimeView.runtime === 'wsl',
+      canRedeemReset: codexReset.canRedeem
+    }) ||
+      (isActive &&
+        accountRuntimeView.runtime !== 'wsl' &&
+        (codexReset.isRedeeming || codexReset.failed)))
+      ? codexReset
+      : null
   const isReauthing = codexAction === `reauth:${account.id}`
   const isRemoving = codexAction === `remove:${account.id}`
   const isBusy = codexAction !== 'idle' || accountRuntimeUnavailable
@@ -113,6 +133,17 @@ export function renderCodexAccountRow(
         ) : undefined
       }
       tooltip={lastSignedInTitle}
+      usage={
+        <AccountCardUsage
+          provider="codex"
+          reading={reading}
+          isRefreshing={usageActions?.refreshingCodex === true}
+          onRefresh={usageActions?.refreshCodex}
+          refreshDisabled={accountRuntimeUnavailable}
+          reset={resetAction}
+          t={t}
+        />
+      }
       onSelect={() => {
         const accountRuntimeView = getProviderAccountRuntime(account)
         void runCodexAccountAction(
