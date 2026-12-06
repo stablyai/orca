@@ -224,6 +224,12 @@ export function useFileExplorerReveal({
       clearPendingExplorerReveal(pendingExplorerReveal)
       return
     }
+    // A loaded target inside a closed nest needs no further pages.
+    const collapsedNest = rowProjection.getCollapsedNestParent(targetPath)
+    if (collapsedNest) {
+      useAppStore.getState().toggleFileNest(activeWorktreeId, collapsedNest)
+      return
+    }
     const readOn = loadMoreDir
       ? fileExplorerRevealDirToReadOn(dirCache, rowProjection, [...ancestorDirs, targetPath])
       : null

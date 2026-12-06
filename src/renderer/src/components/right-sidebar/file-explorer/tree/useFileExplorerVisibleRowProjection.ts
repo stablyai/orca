@@ -11,11 +11,13 @@ import {
   isPathIgnored
 } from '../../../../../../shared/git/status/git-path-decoration'
 import { useFileExplorerIgnoredPaths } from './use-file-explorer-ignored-paths'
+import { nestFileExplorerRows, type FileExplorerNesting } from './file-explorer-nested-rows'
 
 const EMPTY_RELATIVE_PATHS: string[] = []
 
 type VisibleFileExplorerRowProjectionOptions = {
   ignoredSet: Set<string>
+  nesting?: FileExplorerNesting | null
   showDotfiles: boolean
   showGitIgnoredFiles: boolean
 }
@@ -77,15 +79,22 @@ export function createVisibleFileExplorerRowProjection(
     return !options.showGitIgnoredFiles && isPathIgnored(options.ignoredSet, row.relativePath)
   }
 
+  const collapsedNestParents = new Map<string, string>()
   const visitChildren = (parentPath: string): void => {
     const cached = dirCache[parentPath]
     if (!cached?.children) {
       return
     }
-    for (const row of cached.children) {
-      if (shouldHideRow(row)) {
-        continue
+    // Hide first, so a hidden file never takes visible ones into its nest.
+    let rows = cached.children.filter((row) => !shouldHideRow(row))
+    if (options.nesting) {
+      const nested = nestFileExplorerRows(rows, parentPath, options.nesting)
+      rows = nested.rows
+      for (const [childPath, nestPath] of nested.collapsedNestParents) {
+        collapsedNestParents.set(childPath, nestPath)
       }
+    }
+    for (const row of rows) {
       visibleFlatRows.push(row)
       rowsByPath.set(row.path, row)
       if (row.isDirectory && expanded.has(row.path)) {
@@ -97,7 +106,7 @@ export function createVisibleFileExplorerRowProjection(
     visitChildren(displayRootPath)
   }
 
-  return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath)
+  return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath, collapsedNestParents)
 }
 
 function relativePathListsEqual(a: readonly string[], b: readonly string[]): boolean {
@@ -133,7 +142,8 @@ export function useFileExplorerVisibleRowProjection(
   expanded: Set<string>,
   activeRepoSupportsGit: boolean,
   showDotfiles: boolean,
-  displayRootPath: string | null = worktreePath
+  displayRootPath: string | null = worktreePath,
+  nesting: FileExplorerNesting | null = null
 ): {
   rowProjection: FileExplorerRowProjection
   ignoredByRelativePath: Set<string>
@@ -176,6 +186,7 @@ export function useFileExplorerVisibleRowProjection(
         { dirCache, expanded, worktreePath, displayRootPath },
         {
           ignoredSet,
+          nesting,
           showDotfiles,
           showGitIgnoredFiles
         }
@@ -184,6 +195,7 @@ export function useFileExplorerVisibleRowProjection(
       dirCache,
       expanded,
       ignoredSet,
+      nesting,
       showDotfiles,
       showGitIgnoredFiles,
       worktreePath,
