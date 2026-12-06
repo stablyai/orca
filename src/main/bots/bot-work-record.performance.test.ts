@@ -6,8 +6,8 @@
 // a slow scan outlived the 15s cache window after `withTimeout(..., 1500)` expired.
 // This contract enforces O(1) store RPCs for 200+ rows, path-level `existsSync` deduplication,
 // skipped remote/unneeded workspace probes in active-work reads, and in-flight read coalescing.
-import type * as NodeFs from 'node:fs'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import type * as NodeFsPromises from 'node:fs/promises'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -24,15 +24,15 @@ import { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
 import { closeBotsDbStores, handleBotsDbRequest } from './db-worker/bots-db-worker-entry'
 import type { BotsDbWorkerRequest } from './db-worker/bots-db-worker-protocol'
 
-const fsExistsSpy = vi.hoisted(() => vi.fn<(path: string) => boolean>())
+const fsAccessSpy = vi.hoisted(() => vi.fn<(path: string) => void>())
 
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof NodeFs>()
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFsPromises>()
   return {
     ...actual,
-    existsSync: (path: string) => {
-      fsExistsSpy(path)
-      return actual.existsSync(path)
+    access: (target: Parameters<typeof actual.access>[0], mode?: number) => {
+      fsAccessSpy(String(target))
+      return actual.access(target, mode)
     }
   }
 })
@@ -76,7 +76,7 @@ describe('bot_work open-row storm performance contract', () => {
 
   afterEach(() => {
     vi.useRealTimers()
-    fsExistsSpy.mockReset()
+    fsAccessSpy.mockReset()
     for (const item of disposables.splice(0)) {
       item.dispose()
     }
@@ -145,7 +145,7 @@ describe('bot_work open-row storm performance contract', () => {
     expect(ops).toEqual(['work.liveRows', 'work.closeBatch', 'work.isOpenBatch'])
   })
 
-  it('deduplicates existsSync per unique path and skips showManagedTerminalWorkspace when repo has no open PRs', async () => {
+  it('deduplicates async access checks per unique path and skips showManagedTerminalWorkspace when repo has no open PRs', async () => {
     const root = mkdtempSync(join(tmpdir(), 'bot-work-fs-'))
     dirs.push(root)
     const repoPath = join(root, 'repo-a')
@@ -181,7 +181,7 @@ describe('bot_work open-row storm performance contract', () => {
       i % 10 === 0 ? `repo-a::${gonePath}` : `repo-a::${worktreePaths[i % worktreePaths.length]}`
 
     const activeRead = workspaceReader(runtime)
-    fsExistsSpy.mockClear()
+    fsAccessSpy.mockClear()
     const activeResults = await Promise.all(
       Array.from({ length: 100 }, (_, i) =>
         activeRead(makeWorker(`d-${i}`, { state: 'completed', worktreeId: worktreeFor(i) }), {
@@ -192,11 +192,11 @@ describe('bot_work open-row storm performance contract', () => {
     expect(activeResults.filter((entry) => entry === 'gone')).toHaveLength(10)
     expect(showCalls).toBe(0)
     // Hardcoded exact bound: 1 repo path + 5 live worktrees + 1 gone worktree = 7 unique paths.
-    expect(fsExistsSpy).toHaveBeenCalledTimes(7)
+    expect(fsAccessSpy).toHaveBeenCalledTimes(7)
 
     // Close-guard reads skip filesystem existence probes entirely when the repo has no open PRs.
     const guardRead = workspaceReader(runtime)
-    fsExistsSpy.mockClear()
+    fsAccessSpy.mockClear()
     const guardResults = await Promise.all(
       Array.from({ length: 100 }, (_, i) =>
         guardRead(makeWorker(`g-${i}`, { state: 'completed', worktreeId: worktreeFor(i) }), {
@@ -206,18 +206,144 @@ describe('bot_work open-row storm performance contract', () => {
       )
     )
     expect(guardResults.every((entry) => entry === null)).toBe(true)
-    expect(fsExistsSpy).toHaveBeenCalledTimes(0)
+    expect(fsAccessSpy).toHaveBeenCalledTimes(0)
+    expect(showCalls).toBe(0)
+
+    // PR-only reads also short-circuit with zero filesystem probes when the repo has no cached PRs.
+    const prOnlyEmptyRead = workspaceReader(runtime)
+    fsAccessSpy.mockClear()
+    const prOnlyEmptyResults = await Promise.all(
+      Array.from({ length: 100 }, (_, i) =>
+        prOnlyEmptyRead(makeWorker(`p-${i}`, { state: 'completed', worktreeId: worktreeFor(i) }), {
+          prOnly: true,
+          skipGoneCheck: true
+        })
+      )
+    )
+    expect(prOnlyEmptyResults.every((entry) => entry === null)).toBe(true)
+    expect(fsAccessSpy).toHaveBeenCalledTimes(0)
     expect(showCalls).toBe(0)
 
     const fullRead = workspaceReader(runtime)
-    fsExistsSpy.mockClear()
+    fsAccessSpy.mockClear()
     await Promise.all(
       Array.from({ length: 100 }, (_, i) =>
         fullRead(makeWorker(`d-${i}`, { worktreeId: worktreeFor(i) }))
       )
     )
-    expect(fsExistsSpy).toHaveBeenCalledTimes(7)
+    expect(fsAccessSpy).toHaveBeenCalledTimes(7)
     expect(showCalls).toBe(5)
+  })
+
+  it('resolves prOnly local worktrees from .git/HEAD without calling showManagedTerminalWorkspace or poisoning full reads', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'bot-work-pr-only-'))
+    dirs.push(root)
+    const mainRepo = join(root, 'repo-main')
+    const mainGitDir = join(mainRepo, '.git')
+    const linkedGitDir = join(mainGitDir, 'worktrees', 'wt-feat')
+    const linkedWt = join(root, 'wt-feat')
+    const detachedGitDir = join(mainGitDir, 'worktrees', 'wt-detached')
+    const detachedWt = join(root, 'wt-detached')
+    mkdirSync(linkedGitDir, { recursive: true })
+    mkdirSync(detachedGitDir, { recursive: true })
+    mkdirSync(linkedWt, { recursive: true })
+    mkdirSync(detachedWt, { recursive: true })
+    writeFileSync(join(mainGitDir, 'HEAD'), 'ref: refs/heads/main-pr\n')
+    writeFileSync(join(linkedWt, '.git'), `gitdir: ${linkedGitDir}\r\n`)
+    writeFileSync(join(linkedGitDir, 'HEAD'), 'ref: refs/heads/feat-pr\r\n')
+    writeFileSync(join(detachedWt, '.git'), `gitdir: ${detachedGitDir}\n`)
+    writeFileSync(join(detachedGitDir, 'HEAD'), '0123456789abcdef0123456789abcdef01234567\n')
+
+    const makePr = (number: number, state: 'open' | 'merged') => ({
+      data: {
+        number,
+        title: `PR #${number}`,
+        url: `https://github.com/acme/repo/pull/${number}`,
+        state,
+        checksStatus: 'success' as const,
+        reviewDecision: 'approved' as const,
+        headSha: `sha-${number}`,
+        updatedAt: '2026-12-01T00:00:00Z',
+        mergeable: 'MERGEABLE' as const
+      },
+      fetchedAt: 1_000
+    })
+
+    let showCalls = 0
+    const metaById = new Map<
+      string,
+      { linkedPR: number | null; suppressedGitHubPR?: number | null }
+    >([[`repo-main::${mainRepo}`, { linkedPR: null, suppressedGitHubPR: 99 }]])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: workspaceReader touches only linkStore and showManagedTerminalWorkspace.
+    const runtime = {
+      linkStore: () => ({
+        getRepos: () => [{ id: 'repo-main', path: mainRepo }],
+        getGitHubCache: () => ({
+          pr: {
+            'repo-main::feat-pr': makePr(42, 'merged'),
+            'repo-main::main-pr': makePr(99, 'open')
+          },
+          issue: {}
+        }),
+        peekWorktreeMetaForHost: (id: string) => metaById.get(id),
+        getAllWorktreeMetaForHost: () => Object.fromEntries(metaById)
+      }),
+      showManagedTerminalWorkspace: async (): Promise<
+        Pick<Worktree, 'displayName' | 'branch' | 'head' | 'linkedPR' | 'suppressedGitHubPR'>
+      > => {
+        showCalls += 1
+        return {
+          displayName: 'Full Display Name',
+          branch: 'feat-pr',
+          head: 'sha-full',
+          linkedPR: null,
+          suppressedGitHubPR: null
+        }
+      }
+    } as unknown as BotWorkRuntime
+
+    const reader = workspaceReader(runtime)
+    fsAccessSpy.mockClear()
+
+    // Linked worktree reads branch directly from .git -> gitdir/HEAD with zero showManagedTerminalWorkspace calls.
+    const linked = await reader(makeWorker('w-linked', { worktreeId: `repo-main::${linkedWt}` }), {
+      prOnly: true,
+      skipGoneCheck: true
+    })
+    expect(linked).toMatchObject({
+      branch: 'feat-pr',
+      pullRequest: { number: 42, state: 'merged', headSha: 'sha-42' }
+    })
+
+    // Main worktree (.git directory) respects suppressedGitHubPR parity (including canonical path spelling drift).
+    const suppressed = await reader(
+      makeWorker('w-main', { worktreeId: `repo-main::${mainRepo}` }),
+      { prOnly: true, skipGoneCheck: true }
+    )
+    expect(suppressed).toBeNull()
+    const suppressedVariant = await reader(
+      makeWorker('w-main-variant', { worktreeId: `repo-main::${mainRepo}/.` }),
+      { prOnly: true, skipGoneCheck: true }
+    )
+    expect(suppressedVariant).toBeNull()
+
+    // Detached HEAD returns null without invoking showManagedTerminalWorkspace.
+    const detached = await reader(
+      makeWorker('w-detached', { worktreeId: `repo-main::${detachedWt}` }),
+      { prOnly: true, skipGoneCheck: true }
+    )
+    expect(detached).toBeNull()
+    expect(showCalls).toBe(0)
+    expect(fsAccessSpy).toHaveBeenCalledTimes(0)
+
+    // A subsequent full read on the same reader instance must not receive the partial prOnly entry.
+    const full = await reader(makeWorker('w-full', { worktreeId: `repo-main::${linkedWt}` }))
+    expect(showCalls).toBe(1)
+    expect(full).toMatchObject({
+      name: 'Full Display Name',
+      head: 'sha-full',
+      pullRequest: { number: 42, state: 'merged' }
+    })
   })
 
   it('skips remote and unneeded workspace probes in listActive with exact botActiveWorkSection parity', async () => {
