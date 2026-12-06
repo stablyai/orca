@@ -159,6 +159,11 @@ it('keeps an unproven pooled run and admits deletion only from the owner after e
       frameSeq: 0
     }),
     bots: { list: () => [] },
+    chatTabPeople: () => [],
+    closeChatTabs: async () => ({ hostList: true }),
+    captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
+    currentLocalStructuredSessionPresentation: () => null,
+    removeCapturedStructuredSessionSavedTabs: () => {},
     getOrchestrationDb: () => {
       throw new Error('no orchestration db in this test')
     }
