@@ -286,7 +286,8 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     if (this.state !== 'attached' || this.handingOff) {
       return
     }
-    if (this.options.quitting?.()) {
+    const { policy, quitting } = this.options
+    if (quitting?.()) {
       return this.markHandedOff(true)
     }
     this.state = 'reattaching'
@@ -296,18 +297,18 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     const done = Promise.withResolvers<void>()
     this.reattached = done.promise
     try {
-      // Each retry dispatch rechecks quit and hand-off too: a quit mid-retry hands the agent off.
+      // Each retry dispatch rechecks quit and hand-off too: a quit mid-retry hands the agent off,
+      // but a removed relay's real exit still ends it (only a hand-off or newer transport loses it).
       const attached = await this.options.channel.reattach(
         this.relayId,
         () => this.output.restartAt(),
-        this.options.policy,
-        () => current() && !this.options.quitting?.()
+        policy,
+        current,
+        quitting
       )
       if (!attached || !current()) {
         // A quit mid-retry: a timed-out attempt may have installed an attach, so detach it first.
-        return current() && this.options.quitting?.()
-          ? await this.handOff(true, this.options.policy)
-          : undefined
+        return current() && quitting?.() ? await this.handOff(true, policy) : undefined
       }
       this.output.deliveredPending.forgetSettled(attached.fromSeq, attached.result.pending)
       this.output.scheduleAck()

@@ -109,6 +109,7 @@ export class ProviderRelayLinePieces {
     if (!this.staleExits.has(relayId)) {
       await new Promise<void>((resolve) => {
         const timer = setTimeout(done, waitMs)
+        timer.unref?.()
         function done(): void {
           clearTimeout(timer)
           resolve()
