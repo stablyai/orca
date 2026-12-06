@@ -2842,6 +2842,7 @@
       "compact": "Compact",
       "detailed": "Détaillé",
       "fullList": "Liste complète",
+      "agentLastResponse": "Dernière réponse de l’agent",
       "githubIssues": "Issues GitHub",
       "githubTicket": "Ticket GitHub",
       "host": "Hôte",

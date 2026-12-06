@@ -25737,7 +25737,8 @@
       "showIdleChildren": "Mostrar agentes hijos inactivos ({{count}})"
     },
     "cardProperties": {
-      "agentModel": "Modelo del agente"
+      "agentModel": "Modelo del agente",
+      "agentLastResponse": "Última respuesta del agente"
     },
     "wslHostOffer": {
       "title": "Ejecutar {{distro}} como host (recomendado)",

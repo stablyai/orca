@@ -141,6 +141,7 @@ function WorktreeCardAgentsBody({
       worktreeId,
       agentActivityDisplayMode: display.agentActivityDisplayMode,
       showAgentModels: display.showAgentModels,
+      showAgentLastResponse: display.showAgentLastResponse,
       expansion,
       focusedPaneKey,
       onActivate,
@@ -155,6 +156,7 @@ function WorktreeCardAgentsBody({
       worktreeId,
       display.agentActivityDisplayMode,
       display.showAgentModels,
+      display.showAgentLastResponse,
       expansion,
       focusedPaneKey,
       onActivate,
@@ -290,6 +292,7 @@ const AgentBranch = React.memo(function AgentBranch({
   const common = {
     agent: row,
     showModel: context.showAgentModels,
+    showLastResponse: context.showAgentLastResponse,
     now: context.now,
     isUnvisited: row.rowSource === 'live' && acknowledgedAt < agentAttentionTurnAt(row.entry),
     onActivate: context.onActivate,

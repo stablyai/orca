@@ -24523,7 +24523,8 @@
       "showIdleChildren": "显示 {{count}} 个空闲子智能体"
     },
     "cardProperties": {
-      "agentModel": "智能体模型"
+      "agentModel": "智能体模型",
+      "agentLastResponse": "智能体最后回复"
     },
     "wslHostOffer": {
       "title": "将 {{distro}} 作为主机运行（推荐）",

@@ -24674,7 +24674,8 @@
       "showIdleChildren": "유휴 하위 에이전트 {{count}}개 표시"
     },
     "cardProperties": {
-      "agentModel": "에이전트 모델"
+      "agentModel": "에이전트 모델",
+      "agentLastResponse": "에이전트 마지막 응답"
     },
     "wslHostOffer": {
       "title": "{{distro}}을(를) 호스트로 실행(권장)",

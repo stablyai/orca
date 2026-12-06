@@ -58,6 +58,7 @@ type Props = {
   /** What the desktop's shared Card layout and properties show, and where identity goes. */
   cardDetails: WorktreeCardDetails
   agentActivityDisplayMode: AgentActivityDisplayMode
+  showAgentLastResponse: boolean
   /** Null until a live read says (rows from the phone's store carry no agent state). */
   status: WorktreeStatus | null
   onPress: (item: Worktree) => void
@@ -86,6 +87,7 @@ function WorktreeListRowComponent({
   hideRepo = false,
   cardDetails,
   agentActivityDisplayMode,
+  showAgentLastResponse,
   status: rowStatus,
   onPress,
   onAgentPress,
@@ -368,6 +370,7 @@ function WorktreeListRowComponent({
                 }
                 onAgentLongPress={openActions}
                 fullList={agentActivityDisplayMode === 'full'}
+                showLastResponse={showAgentLastResponse}
               />
             ) : null}
             {count > 0 && onToggleLineage ? (

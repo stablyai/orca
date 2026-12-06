@@ -226,7 +226,8 @@
       "showIdleChildren": "顯示 {{count}} 個閒置的子代理程式"
     },
     "cardProperties": {
-      "agentModel": "代理程式模型"
+      "agentModel": "代理程式模型",
+      "agentLastResponse": "代理程式最後回覆"
     },
     "wslHostOffer": {
       "title": "將 {{distro}} 作為主機執行（建議）",

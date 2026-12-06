@@ -2896,6 +2896,7 @@
       "compact": "Компактно",
       "detailed": "Подробно",
       "fullList": "Полный список",
+      "agentLastResponse": "Последний ответ агента",
       "githubIssues": "Задачи GitHub",
       "githubTicket": "Задача GitHub",
       "host": "Сервер",

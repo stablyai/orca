@@ -41,6 +41,7 @@ import type { DashboardAgentRow as DashboardAgentRowData } from './rows/dashboar
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationName } from './rows/use-agent-row-conversation-name'
 import { lastEnteredDoneAt } from './rows/agent-finished-timestamp'
+import { withoutAgentChildRowMessage } from '../../../../shared/agent-status/presentation/agent-child-row-model'
 import { agentChildRowMessageLine } from '@/components/agent/status/agent-child-row-text'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -88,6 +89,7 @@ function stateDotTooltipLabel(
 
 type Props = {
   showModel?: boolean
+  showLastResponse?: boolean
   agent: DashboardAgentRowData
   onDismiss: (paneKey: string) => void
   /** Navigate to this agent's tab; paneKey lets the caller mark-visit the exact clicked row. */
@@ -120,6 +122,7 @@ type Props = {
 const DashboardAgentRow = React.memo(function DashboardAgentRow({
   agent,
   showModel = true,
+  showLastResponse = true,
   onDismiss,
   onActivate,
   now,
@@ -184,8 +187,13 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
     : ''
   // Why: a child row's message line is the model's, so a child that ended without an outcome says so.
   const lastAssistantMessage = agent.childRow
-    ? agentChildRowMessageLine(agent.childRow, t)
-    : (agent.entry.lastAssistantMessage?.trim() ?? '')
+    ? agentChildRowMessageLine(
+        showLastResponse ? agent.childRow : withoutAgentChildRowMessage(agent.childRow),
+        t
+      )
+    : showLastResponse
+      ? (agent.entry.lastAssistantMessage?.trim() ?? '')
+      : ''
   const isInterrupted = agentVerdictDisplayMark(agent.entry) === 'interrupted'
   const lineage = agent.lineage
   const isLineageChild = lineage?.depth === 1
@@ -401,12 +409,15 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
             : null)
         }
       />
-      <DashboardAgentRowMessage
-        expanded={expanded}
-        isInterrupted={isInterrupted}
-        stoppedByUser={agentMainAgentVerdict(agent.entry) === 'cancellation'}
-        lastAssistantMessage={lastAssistantMessage}
-      />
+      {/* Hidden replies drop the reserved message line instead of leaving it blank. */}
+      {showLastResponse || isInterrupted || lastAssistantMessage ? (
+        <DashboardAgentRowMessage
+          expanded={expanded}
+          isInterrupted={isInterrupted}
+          stoppedByUser={agentMainAgentVerdict(agent.entry) === 'cancellation'}
+          lastAssistantMessage={lastAssistantMessage}
+        />
+      ) : null}
     </div>
   )
 })

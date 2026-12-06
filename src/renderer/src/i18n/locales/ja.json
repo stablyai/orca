@@ -24353,7 +24353,8 @@
       "showIdleChildren": "アイドル状態の子 Agent {{count}} 個を表示"
     },
     "cardProperties": {
-      "agentModel": "Agent のモデル"
+      "agentModel": "Agent のモデル",
+      "agentLastResponse": "Agent の最後の応答"
     },
     "wslHostOffer": {
       "title": "{{distro}} をホストとして実行（推奨）",

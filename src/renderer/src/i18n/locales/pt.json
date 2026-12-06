@@ -699,7 +699,8 @@
       "showIdleChildren": "Mostrar {{count}} agentes filhos ociosos"
     },
     "cardProperties": {
-      "agentModel": "Modelo do agente"
+      "agentModel": "Modelo do agente",
+      "agentLastResponse": "Última resposta do agente"
     },
     "wslHostOffer": {
       "title": "Executar {{distro}} como host (recomendado)",

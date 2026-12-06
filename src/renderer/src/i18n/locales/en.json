@@ -294,7 +294,8 @@
       "showIdleChildren": "Show {{count}} idle child agents"
     },
     "cardProperties": {
-      "agentModel": "Agent model"
+      "agentModel": "Agent model",
+      "agentLastResponse": "Agent last response"
     },
     "wslHostOffer": {
       "title": "Run {{distro}} as a host (recommended)",

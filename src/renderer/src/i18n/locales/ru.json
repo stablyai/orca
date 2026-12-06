@@ -304,7 +304,8 @@
       "showIdleChildren": "Показать бездействующих дочерних агентов ({{count}})"
     },
     "cardProperties": {
-      "agentModel": "Модель агента"
+      "agentModel": "Модель агента",
+      "agentLastResponse": "Последний ответ агента"
     },
     "wslHostOffer": {
       "title": "Запустить {{distro}} как хост (рекомендуется)",

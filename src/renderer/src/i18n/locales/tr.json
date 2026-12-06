@@ -245,7 +245,8 @@
       "showIdleChildren": "Boştaki {{count}} alt ajanı göster"
     },
     "cardProperties": {
-      "agentModel": "Aracı modeli"
+      "agentModel": "Aracı modeli",
+      "agentLastResponse": "Aracının son yanıtı"
     },
     "wslHostOffer": {
       "title": "{{distro}} dağıtımını ana makine olarak çalıştır (önerilir)",

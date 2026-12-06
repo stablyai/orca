@@ -227,6 +227,11 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       set({ showAgentModels: show })
       window.api.ui.set({ showAgentModels: show }).catch(console.error)
     },
+    showAgentLastResponse: true,
+    setShowAgentLastResponse: (show) => {
+      set({ showAgentLastResponse: show })
+      window.api.ui.set({ showAgentLastResponse: show }).catch(console.error)
+    },
     agentActivityDisplayMode: DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE,
     setAgentActivityDisplayMode: (mode) => {
       const normalized = normalizeAgentActivityDisplayMode(mode)

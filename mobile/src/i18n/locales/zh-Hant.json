@@ -2763,6 +2763,7 @@
       "compact": "精簡",
       "detailed": "詳細",
       "fullList": "完整清單",
+      "agentLastResponse": "代理程式最後回覆",
       "githubIssues": "GitHub 議題",
       "githubTicket": "GitHub 議題",
       "host": "主機",

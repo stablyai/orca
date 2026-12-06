@@ -2781,6 +2781,7 @@
       "compact": "콤팩트",
       "detailed": "상세",
       "fullList": "전체 목록",
+      "agentLastResponse": "에이전트 마지막 응답",
       "githubIssues": "GitHub 이슈",
       "githubTicket": "GitHub 티켓",
       "host": "호스트",

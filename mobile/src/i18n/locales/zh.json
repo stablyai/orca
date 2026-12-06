@@ -2749,6 +2749,7 @@
       "compact": "紧凑",
       "detailed": "详细",
       "fullList": "完整列表",
+      "agentLastResponse": "智能体最后回复",
       "githubIssues": "GitHub 议题",
       "githubTicket": "GitHub 票证",
       "host": "主机",

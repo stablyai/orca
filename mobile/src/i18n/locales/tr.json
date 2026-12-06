@@ -2759,6 +2759,7 @@
       "compact": "Kompakt",
       "detailed": "Ayrıntılı",
       "fullList": "Tam liste",
+      "agentLastResponse": "Aracının son yanıtı",
       "githubIssues": "GitHub sorunları",
       "githubTicket": "GitHub sorunu",
       "host": "Sunucu",

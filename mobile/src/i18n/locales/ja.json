@@ -2763,6 +2763,7 @@
       "compact": "コンパクト",
       "detailed": "詳細",
       "fullList": "完全なリスト",
+      "agentLastResponse": "Agent の最後の応答",
       "githubIssues": "GitHub Issue",
       "githubTicket": "GitHub チケット",
       "host": "ホスト",

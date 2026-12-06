@@ -252,7 +252,8 @@
       "showIdleChildren": "{{count}} inaktive untergeordnete Agenten anzeigen"
     },
     "cardProperties": {
-      "agentModel": "Agentenmodell"
+      "agentModel": "Agentenmodell",
+      "agentLastResponse": "Letzte Antwort des Agenten"
     },
     "wslHostOffer": {
       "title": "{{distro}} als Host ausführen (empfohlen)",
