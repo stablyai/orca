@@ -4,6 +4,8 @@ import { createNativeChatSteerChordPreviewHook } from '../../../../../../shared/
 
 import type { NativeChatComposerSendIntent } from '../submit/native-chat-composer-send-intent'
 import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
+import { nativeChatAlternateChordAvailable } from '../../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+import { useNativeChatComposerSendShortcut } from '../editor/use-native-chat-composer-send-shortcut'
 
 const useSteerChordPreview = createNativeChatSteerChordPreviewHook({ useEffect, useState })
 
@@ -19,9 +21,12 @@ export function useNativeChatSteerChordPreview(
   send: (intent?: NativeChatComposerSendIntent) => void,
   pickerOpen: boolean
 ) {
+  const sendShortcut = useNativeChatComposerSendShortcut()
+  // Where the send key took this chord, holding it would preview the send itself.
+  const previewable = nativeChatAlternateChordAvailable(sendShortcut)
   return useSteerChordPreview(
     root,
-    sendState,
+    previewable ? sendState : { ...sendState, alternateSend: undefined, chordSteersHead: false },
     steerHead,
     () => send({ alternate: true }),
     pickerOpen,

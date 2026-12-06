@@ -24,6 +24,8 @@ export type ShortcutRowModel = {
 }
 
 export type ShortcutRowsByGroup = {
+  /** The group name before localization; the title beside it is translated. */
+  key: string
   title: string
   rows: ShortcutRowModel[]
 }
