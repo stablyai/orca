@@ -618,11 +618,12 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32').each([
-  ['the retry reaps the tree', true],
-  ['the tree stays unproven', false]
+  ['the retry reaps the tree', true, false],
+  ['the tree stays unproven', false, false],
+  ['the daemon stops answering after an unproven close', false, true]
 ] as const)(
   'pooled deletion retries a listed exited relay’s close when %s',
-  async (_case, reaped) => {
+  async (_case, reaped, daemonLost) => {
     const kept = await keptChatOnPool()
     const info = {
       ...relayInfo(RUN.relayId),
@@ -630,7 +631,7 @@ it.skipIf(process.platform === 'win32').each([
       agent: CODEX_SHARED_RELAY_AGENT,
       treeCloseUnproven: true
     } satisfies ReturnType<typeof relayInfo>
-    let listed = [info]
+    let listed: (typeof info)[] | 'busy' = [info]
     const { client, requests } = useListedDaemon(() => listed)
     const request = client.request.bind(client)
     let capturePreCloseList = false
@@ -654,6 +655,12 @@ it.skipIf(process.platform === 'win32').each([
         listed = []
         // The pre-close snapshot stays in flight when the nested delete gate asks.
         setImmediate(answerPreCloseList.resolve)
+      }
+      if (daemonLost) {
+        listed = 'busy'
+        vi.spyOn(processIdentity, 'probeAgentSessionProcessIdentity').mockResolvedValue({
+          outcome: 'pid-absent'
+        })
       }
       return { closed: reaped }
     })
