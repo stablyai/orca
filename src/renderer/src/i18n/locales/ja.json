@@ -839,6 +839,7 @@
         "conflicts": "競合"
       },
       "conflict": "{{binding}} は {{titles}} と競合しています。",
+      "dashboardOff": "ダッシュボードはオフ",
       "groups": {
         "agents": "Agent",
         "browser": "ブラウザ",

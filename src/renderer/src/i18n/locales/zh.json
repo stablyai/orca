@@ -713,6 +713,7 @@
         "conflicts": "冲突"
       },
       "conflict": "{{binding}} 与 {{titles}} 冲突",
+      "dashboardOff": "仪表盘未启用",
       "groups": {
         "agents": "智能体",
         "browser": "浏览器",
