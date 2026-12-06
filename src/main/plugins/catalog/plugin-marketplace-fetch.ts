@@ -21,17 +21,12 @@ import {
 } from './plugin-catalog-image-extraction'
 import { monorepoImageReferences } from './plugin-catalog-monorepo-images'
 import {
-  CATALOG_BLOB_CACHE_MAX_BYTES,
-  CATALOG_BLOB_ROUND_MAX_BYTES,
   catalogGitOptions,
-  chunkByLength,
   type CatalogFetchState,
   fetchCatalogRound,
-  listCatalogObjects,
-  listCatalogPaths,
-  LS_TREE_PATH_CHUNK_CHARS,
-  readCatalogRound
+  listCatalogObjects
 } from './plugin-catalog-fetch-round'
+import { loadCatalogFiles } from './plugin-catalog-load-files'
 import { resolvePluginGitRefCommit } from '../installation/plugin-git-ref-resolution'
 import {
   PluginGitFullDownloadRequired,
@@ -39,7 +34,6 @@ import {
   readPluginGitCommit,
   type PluginGitObjectFetcher
 } from '../installation/plugin-git-repository'
-import type { PluginGitTreeEntry } from '../installation/plugin-git-tree'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import { allSnapshotImagesCached } from './plugin-marketplace-provenance'
 import type {
@@ -233,52 +227,6 @@ async function extractBatchedMarketplaceImages(
       return null
     }
   }
-}
-
-/** Loads files from the catalog commit, refusing to read any larger than its requested limit.
- *  Paths past the round's byte cap stay unlisted and unloaded so the next extraction pass asks again
- *  with its remaining image budget. False once retaining another file would pass the retained cap. */
-async function loadCatalogFiles(
-  repository: string,
-  commit: string,
-  requests: ReadonlyMap<string, number>,
-  { files, listed, failed }: CatalogLoadState
-): Promise<boolean> {
-  let retainedBytes = 0
-  for (const file of files.values()) {
-    retainedBytes += file?.bytes?.byteLength ?? 0
-  }
-  const reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[] = []
-  let roundBytes = 0
-  // List in request order only until the round fills, so paths past it wait for a later pass.
-  for (const chunk of chunkByLength([...requests.keys()], LS_TREE_PATH_CHUNK_CHARS)) {
-    const unlisted = chunk.filter((path) => !listed.has(path))
-    if (unlisted.length > 0) {
-      await listCatalogPaths(repository, commit, unlisted, listed, failed)
-    }
-    for (const path of chunk) {
-      const found = listed.get(path)
-      if (found && found.size > requests.get(path)!) {
-        files.set(path, { size: found.size, bytes: null })
-        continue
-      }
-      if (!found) {
-        files.set(path, null)
-        continue
-      }
-      if (retainedBytes + found.size > CATALOG_BLOB_CACHE_MAX_BYTES) {
-        // Sequential reads keep only what extraction holds, so a catalog this large still loads.
-        return false
-      }
-      if (reads.length > 0 && roundBytes + found.size > CATALOG_BLOB_ROUND_MAX_BYTES) {
-        return readCatalogRound(repository, reads, files, failed)
-      }
-      roundBytes += found.size
-      retainedBytes += found.size
-      reads.push({ kind: 'blob', path, object: found.object, size: found.size, executable: false })
-    }
-  }
-  return readCatalogRound(repository, reads, files, failed)
 }
 
 export function parsePluginMarketplaceIndex(filename: string, bytes: Buffer): PluginMarketplace {
