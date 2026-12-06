@@ -67,11 +67,22 @@ export function withoutAgentState(row: Worktree): Worktree {
   return rest
 }
 
+const catalogFreshness = {
+  family: 'worktree.ps',
+  staleTime: HOST_LIST_POLL_MS,
+  gcTime: 30 * 60_000,
+  // Folder changes publish reposChanged, and worktree.ps carries their rows.
+  signal: {
+    events: ['worktreesChanged', 'reposChanged', 'worktreeRowsChanged'] as const,
+    floorMs: HOST_LIST_POLL_MS
+  }
+}
+
 export const hostedHostWorktreeCatalogQuery = defineHostQuery<
   typeof NO_HOST_LIST_INPUT,
   WorktreeCatalogSnapshot
 >({
-  family: 'worktree.ps',
+  ...catalogFreshness,
   fetch: async (client, target, _input, previous, read) => {
     const held = read.previousFromStore ? undefined : previous
     if (!readViewBase(client).getShellHostStatus) {
@@ -106,18 +117,11 @@ export const hostedHostWorktreeCatalogQuery = defineHostQuery<
     }
   },
   abortable: true,
-  retry: false,
+  retry: (client) => (readViewBase(client).getShellHostStatus ? false : undefined),
   // The live snapshot and its eligible history deliberately share one row array.
   structuralSharing: false,
-  staleTime: HOST_LIST_POLL_MS,
-  gcTime: 30 * 60_000,
   // A hidden page reads nothing on change events; coming back reads what it missed.
   canAutomaticallyRefetch: canAutomaticallyReadHostCatalog,
-  // Folder workspace changes publish reposChanged, and worktree.ps carries their rows.
-  signal: {
-    events: ['worktreesChanged', 'reposChanged', 'worktreeRowsChanged'],
-    floorMs: HOST_LIST_POLL_MS
-  },
   persist: {
     version: 2,
     dataSchema: z
@@ -149,16 +153,8 @@ export const nativeHostWorktreeCatalogQuery = defineHostQuery<
   typeof NO_HOST_LIST_INPUT,
   WorktreeCatalogSnapshot
 >({
-  ...hostedHostWorktreeCatalogQuery,
-  abortable: undefined,
-  canAutomaticallyRefetch: undefined,
-  retry: undefined,
-  structuralSharing: undefined,
+  ...catalogFreshness,
   refetchOnWindowFocus: true,
-  signal: {
-    events: ['worktreesChanged', 'reposChanged', 'worktreeRowsChanged'],
-    floorMs: HOST_LIST_POLL_MS
-  },
   fetch: (client, _target, _input, previous) => readWorktreeCatalogSnapshot(client, previous),
   persist: {
     version: 1,

@@ -7,6 +7,7 @@ import {
   useQueries,
   useQuery,
   type QueryClient,
+  type Query,
   type QueryState,
   type StaleTimeFunction,
   type UseQueryOptions,
@@ -38,7 +39,7 @@ export type HostQuery<TInput extends HostQueryParams, TData> = {
   // A family may stop automatic reads against one authority until explicit recovery.
   canAutomaticallyRefetch?: (client: RpcClient, hostId: string) => boolean
   // For a screen that offers its own Retry, so a lost read is reported instead of sent again.
-  retry?: false
+  retry?: false | ((client: RpcClient) => false | undefined)
   structuralSharing?: false
   /** Multi-request reads own a cancellable request budget. */
   abortable?: boolean
@@ -93,6 +94,10 @@ export function defineHostQuery<TInput extends HostQueryParams, TData>(
   return query
 }
 
+export function hostObserverOwnsClient(observer: Query['observers'][number], client: RpcClient) {
+  return observer.getCurrentResult().isEnabled && observer.options.meta?.hostClient === client
+}
+
 function hostQueryOptions<TInput extends HostQueryParams, TData>(
   query: HostQuery<TInput, TData>,
   client: RpcClient,
@@ -108,24 +113,37 @@ function hostQueryOptions<TInput extends HostQueryParams, TData>(
     streamBacked,
     signal,
     persist,
+    retry,
     ...freshness
   } = query
   const queryKey = hostQueryKey(hostId, family, target, input)
+  const queryHash = hashKey(queryKey)
   const canRefetch = canAutomaticallyRefetch && (() => canAutomaticallyRefetch(client, hostId))
+  const retryOverride = typeof retry === 'function' ? retry(client) : retry
   return queryOptions({
     ...freshness,
+    ...(retryOverride === undefined ? {} : { retry: retryOverride }),
     ...(canRefetch ? { refetchOnWindowFocus: canRefetch } : {}),
     queryKey,
     queryFn: fetch
-      ? (context) =>
-          fetch(
+      ? (context) => {
+          if (canRefetch) {
+            const observed = context.client.getQueryCache().get(queryHash)
+            if (
+              observed?.isActive() &&
+              !observed.observers.some((observer) => hostObserverOwnsClient(observer, client))
+            ) {
+              throw new Error('Not connected: catalog query client changed')
+            }
+          }
+          return fetch(
             hostReadClient(client),
             target,
             input,
             context.client.getQueryData<TData>(queryKey),
             {
               live: false,
-              previousFromStore: holdsRestoredHostQueryData(context.client, hashKey(queryKey)),
+              previousFromStore: holdsRestoredHostQueryData(context.client, queryHash),
               hostId,
               signal: abortable ? context.signal : undefined,
               fetchMeta: canRefetch
@@ -133,13 +151,14 @@ function hostQueryOptions<TInput extends HostQueryParams, TData>(
                 : undefined
             }
           )
+        }
       : skipToken,
     meta: {
       abortable,
       streamBacked,
       signal: signal && canRefetch ? { ...signal, canRefetch } : signal,
       persist,
-      ...(canRefetch ? { hostClient: client } : {})
+      hostClient: client
     }
   })
 }

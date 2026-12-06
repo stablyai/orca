@@ -1,6 +1,8 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useQueryClient, type Query, type QueryClient } from '@tanstack/react-query'
+import { hostObserverOwnsClient } from '../../query/host-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { WorktreeCatalogReadError } from '../../worktree/catalog/worktree-catalog-read-error'
 import { pageConnectionStamp } from '../../worktree/catalog/worktree-page-capability'
 import { armHostCatalogRecovery, type CatalogRecoveryIntent } from './host-worktree-catalog-load'
 import {
@@ -41,15 +43,30 @@ export async function recoverHostWorktreeCatalog(
   const connection = pageConnectionStamp(client)
   const hosted =
     hostWorktreeCatalogQuery === hostedHostWorktreeCatalogQuery && !!client.getShellHostStatus
+  const caller = query.observers.find((observer) => hostObserverOwnsClient(observer, client))
+  const reader = caller?.options
+  const queryFn = reader?.queryFn
+  if (!caller || !reader || typeof queryFn !== 'function') {
+    return
+  }
   const ownsQuery = () =>
     isCurrent() &&
     client.getState() === 'connected' &&
     pageConnectionStamp(client) === connection &&
-    query.isActive() &&
-    (!hosted || query.meta?.hostClient === client) &&
+    query.observers.includes(caller) &&
+    hostObserverOwnsClient(caller, client) &&
     queryClient.getQueryCache().find(match) === query
 
   if (!ownsQuery()) {
+    return
+  }
+  if (
+    !hosted &&
+    intent === 'pull' &&
+    query.state.data === undefined &&
+    query.state.fetchStatus !== 'idle'
+  ) {
+    await query.promise?.catch(() => {})
     return
   }
   const existing = pending.get(query)
@@ -76,17 +93,41 @@ export async function recoverHostWorktreeCatalog(
     const recovery = hosted
       ? armHostCatalogRecovery(client, hostId, connection, intent, fresh, ownsAttempt)
       : undefined
+    const meta = recovery?.meta ?? {}
     try {
-      await query.fetch(undefined, { meta: recovery?.meta })
+      await query.fetch(
+        {
+          ...reader,
+          behavior: {
+            onFetch(context) {
+              if (context.fetchOptions?.meta !== meta) {
+                return
+              }
+              // Another observer can set shared options while this fetch is starting.
+              context.fetchFn = () => {
+                if (!ownsAttempt() || query.state.fetchMeta !== meta) {
+                  throw new WorktreeCatalogReadError('not_connected')
+                }
+                return queryFn({
+                  client: context.client,
+                  queryKey: context.queryKey,
+                  meta: reader.meta,
+                  get signal() {
+                    return context.signal
+                  }
+                })
+              }
+            }
+          }
+        },
+        { meta }
+      )
     } catch {
       // The shared observer surfaces a failed read.
     } finally {
       recovery?.clear()
     }
-    if (
-      !ownsAttempt() ||
-      (recovery && (!recovery.started() || query.state.fetchMeta !== recovery.meta))
-    ) {
+    if (!ownsAttempt() || query.state.fetchMeta !== meta || (recovery && !recovery.started())) {
       return
     }
     const { dataUpdateCount, errorUpdateCount } = query.state
@@ -94,7 +135,7 @@ export async function recoverHostWorktreeCatalog(
       return { hostId, connection, dataUpdateCount, errorUpdateCount }
     }
   })()
-  const owner = { client, connection, read, intent, fresh, token, isCurrent }
+  const owner = { client, connection, read, intent, fresh, token, isCurrent: ownsQuery }
   pending.set(query, owner)
   try {
     return await read
@@ -105,15 +146,19 @@ export async function recoverHostWorktreeCatalog(
   }
 }
 
-export function useHostCatalogRecovery(hostId: string | undefined, client: RpcClient | null) {
+export function useHostCatalogRecovery(
+  hostId: string | undefined,
+  client: RpcClient | null,
+  subscribed: boolean
+) {
   const queryClient = useQueryClient()
   const current = useRef<{ hostId: string | undefined; client: RpcClient | null } | null>(null)
   useLayoutEffect(() => {
-    current.current = { hostId, client }
+    current.current = subscribed ? { hostId, client } : null
     return () => {
       current.current = null
     }
-  }, [hostId, client])
+  }, [hostId, client, subscribed])
   return useCallback(
     (options: RecoveryOptions) => {
       if (hostId && client) {

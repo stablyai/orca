@@ -69,7 +69,6 @@ export function useHostWorktreeCatalog(args: {
   } = args
   const { clientRef, setServerWorkspaces, setSleptIds } = state
   const queryClient = useQueryClient()
-  const recoverCatalog = useHostCatalogRecovery(hostId, client)
   // Embedded sidebars never receive route focus; a routed list reads only while it is on top.
   const [focused, setFocused] = useState(true)
   useFocusEffect(
@@ -81,6 +80,7 @@ export function useHostWorktreeCatalog(args: {
     }, [])
   )
   const subscribed = embedded || focused
+  const recoverCatalog = useHostCatalogRecovery(hostId, client, subscribed)
 
   const host = { hostId: hostId ?? '', client }
   // The host's sidebar feed replaces the poll: its notices say when a row changed.

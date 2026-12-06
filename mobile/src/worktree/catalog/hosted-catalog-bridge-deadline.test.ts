@@ -12,6 +12,7 @@ import {
   rpcSuccess
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { isRpcRequestDeadline } from '../../transport/rpc/rpc-request-budget'
+import { WorktreePageConnectionChanged } from './worktree-catalog-page-budget'
 import { readHostedWorktreeCatalogSnapshot } from './worktree-catalog-page-read'
 
 const row = {
@@ -115,7 +116,8 @@ it('types the page-local timeout and frees the bridge slot without replaying the
 it.each([
   { changed: false, freshRetry: false },
   { changed: false, freshRetry: true },
-  { changed: true, freshRetry: false }
+  { changed: true, freshRetry: false },
+  { changed: true, freshRetry: true }
 ])(
   'replays a continuation only within the same bridge authority ($changed, fresh: $freshRetry)',
   async ({ changed, freshRetry }) => {
@@ -127,7 +129,9 @@ it.each([
         freshRetry
       })
       const outcome = changed
-        ? expect(answer).resolves.toMatchObject({ snapshotId: 'replacement', worktrees: [] })
+        ? freshRetry
+          ? expect(answer).rejects.toBeInstanceOf(WorktreePageConnectionChanged)
+          : expect(answer).resolves.toMatchObject({ snapshotId: 'replacement', worktrees: [] })
         : expect(answer).rejects.toBe(stop)
       await pair.flush()
       pair.fake.requests[0]?.resolve(
@@ -151,6 +155,12 @@ it.each([
       await vi.advanceTimersByTimeAsync(15_001)
       await pair.flush()
       pair.assertCancelled(2)
+      if (changed && freshRetry) {
+        await outcome
+        expect(pair.fake.requests).toHaveLength(2)
+        expect(pair.client.nativeRequestRoom()).toBe(pair.room)
+        return
+      }
       expect(pair.fake.requests).toHaveLength(3)
       if (changed) {
         expect(pair.fake.requests[2]?.args[1]).toMatchObject({ page: { reader: 'host-list' } })

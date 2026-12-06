@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
 import {
   createFakeRpcClient,
   rpcSuccess
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { createOrcaQueryClient } from '../../query/orca-query-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHostScreenState } from '../use-host-screen-state'
 import { hostWorktreeCatalogKey } from './host-worktree-catalog-query'
@@ -20,7 +21,7 @@ const noSettings = async () => {}
 
 function Screen({ hostId, client }: { hostId: string; client: RpcClient }) {
   const state = useHostScreenState(hostId)
-  useHostWorktreeCatalog({
+  const catalog = useHostWorktreeCatalog({
     hostId,
     client,
     connState: 'connected',
@@ -32,13 +33,16 @@ function Screen({ hostId, client }: { hostId: string; client: RpcClient }) {
     syncViewSettingsFromDesktop: noSettings
   })
   return (
-    <output
-      data-source={state.worktreeDisplay.source}
-      data-history={state.lastKnownWorktrees.length}
-      data-error={state.worktreeDisplay.failure?.code ?? ''}
-    >
-      {state.worktrees.map((row) => row.displayName).join(',')}
-    </output>
+    <>
+      <button aria-label="Pull" onClick={catalog.onRefresh} />
+      <output
+        data-source={state.worktreeDisplay.source}
+        data-history={state.lastKnownWorktrees.length}
+        data-error={state.worktreeDisplay.failure?.code ?? ''}
+      >
+        {state.worktrees.map((row) => row.displayName).join(',')}
+      </output>
+    </>
   )
 }
 
@@ -60,7 +64,7 @@ function row(name: string) {
 
 it('paints the native prefix only while its own cold full read is pending', async () => {
   vi.useFakeTimers()
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const queryClient = createOrcaQueryClient()
   const first = createFakeRpcClient()
   const second = createFakeRpcClient()
   const third = createFakeRpcClient()
@@ -100,19 +104,11 @@ it('paints the native prefix only while its own cold full read is pending', asyn
     expect(container.textContent).toBe('prefix only')
     expect(facts()).toMatchObject({ source: 'transient', history: '0', error: '' })
     expect(queryClient.getQueryData(hostWorktreeCatalogKey('first'))).toBeUndefined()
-    let fullRequest = first.requests[0]
-    for (let failures = 0; ; failures++) {
-      await answer(() => fullRequest?.reject(new Error('seeded failure')))
-      if (queryClient.getQueryState(hostWorktreeCatalogKey('first'))?.status === 'error') {
-        break
-      }
-      expect(failures).toBeLessThan(3)
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(4_001)
-      })
-      fullRequest = first.requests.at(-1)
-      expect(fullRequest?.args[1]).toMatchObject({ limit: 10_000 })
-    }
+    await answer(() => container.querySelector('button')?.click())
+    expect(params(first)).toEqual([expect.objectContaining({ limit: 10_000 }), { limit: 60 }])
+    expect(container.textContent).toBe('prefix only')
+    await answer(() => first.requests[0]?.reject(new Error('seeded ordinary failure')))
+    expect(params(first)).toHaveLength(2)
     expect(container.textContent).toBe('')
     expect(facts()).toMatchObject({ source: 'restored', history: '0', error: 'network_error' })
 
@@ -138,6 +134,34 @@ it('paints the native prefix only while its own cold full read is pending', asyn
     )
     expect(container.textContent).toBe('full only')
     expect(facts()).toMatchObject({ source: 'legacy', history: '1', error: '' })
+
+    const outgoing = createFakeRpcClient()
+    const replacement = createFakeRpcClient()
+    await render('same-host', outgoing)
+    await answer(() =>
+      outgoing.requests[1]?.resolve(
+        rpcSuccess('old-prefix', { snapshotId: 'old-prefix', worktrees: [row('old prefix')] })
+      )
+    )
+    expect(container.textContent).toBe('old prefix')
+    await render('same-host', replacement)
+    expect(params(replacement)).toEqual([expect.objectContaining({ limit: 10_000 }), { limit: 60 }])
+    expect(container.textContent).toBe('')
+    await answer(() =>
+      outgoing.requests[0]?.resolve(
+        rpcSuccess('old-full', { snapshotId: 'old-full', worktrees: [row('old full')] })
+      )
+    )
+    expect(container.textContent).toBe('')
+    await answer(() =>
+      replacement.requests[0]?.resolve(
+        rpcSuccess('replacement-full', {
+          snapshotId: 'replacement-full',
+          worktrees: [row('new full')]
+        })
+      )
+    )
+    expect(container.textContent).toBe('new full')
 
     const unmounted = createFakeRpcClient()
     await render('unmounted', unmounted)

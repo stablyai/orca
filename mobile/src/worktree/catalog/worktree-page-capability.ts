@@ -10,7 +10,7 @@ import { hostStatusProbe } from '../../transport/connection/host-status-probe-op
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
 type PageCapability =
-  | { kind: 'present'; runtimeId: string }
+  | { kind: 'present'; runtimeId: string; invalidate: () => void }
   | { kind: 'absent' }
   | { kind: 'unknown'; cause: 'undecodable' | 'timeout' | 'transport' | 'routed' }
 
@@ -91,7 +91,22 @@ export async function readWorktreePageCapability(
         return { kind: 'absent' }
       }
       const runtimeId = reply._meta?.runtimeId
-      return runtimeId ? { kind: 'present', runtimeId } : { kind: 'unknown', cause: 'undecodable' }
+      if (!runtimeId) {
+        return { kind: 'unknown', cause: 'undecodable' }
+      }
+      return {
+        kind: 'present',
+        runtimeId,
+        invalidate: () => {
+          if (
+            probes.get(base) === owner &&
+            owner.newest === probe &&
+            hostConnectionEpoch(base) === epoch
+          ) {
+            probe.retryable = true
+          }
+        }
+      }
     } catch {
       return { kind: 'unknown', cause: controller.signal.aborted ? 'timeout' : 'transport' }
     } finally {

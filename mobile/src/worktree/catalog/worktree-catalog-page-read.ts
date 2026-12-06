@@ -113,14 +113,18 @@ class CatalogRefresh {
         : undefined
     const start = await this.send(connection, worktreePageStart(base?.snapshotId ?? null), false)
     if (isWorktreePageAnomaly(start.raw)) {
-      const refreshed = await readWorktreePageCapability(
-        this.client,
-        this.signal,
-        performance.now()
-      )
-      this.budget.assertCurrent(connection)
-      if (!this.readOptions.freshRetry && refreshed.kind !== 'present') {
-        return { kind: 'legacy', uncertain: refreshed.kind === 'unknown' }
+      if (this.readOptions.freshRetry) {
+        capability.invalidate()
+      } else {
+        const refreshed = await readWorktreePageCapability(
+          this.client,
+          this.signal,
+          performance.now()
+        )
+        this.budget.assertCurrent(connection)
+        if (refreshed.kind !== 'present') {
+          return { kind: 'legacy', uncertain: refreshed.kind === 'unknown' }
+        }
       }
       if (start.raw.ok) {
         return invalid()

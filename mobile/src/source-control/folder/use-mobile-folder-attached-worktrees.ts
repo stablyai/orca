@@ -170,7 +170,7 @@ export function useMobileFolderAttachedWorktrees(
         : { folder: null, worktrees: NO_ROWS }
   const refetchCatalog = catalog.refetch
   const refetchServers = servers.refetch
-  const recover = useHostCatalogRecovery(hostId, host.client)
+  const recover = useHostCatalogRecovery(hostId, host.client, subscribed)
   const load = useHostWorktreeCatalogLoad(host.client, hostId)
   const refetch = useCallback(() => {
     void refetchCatalog()
