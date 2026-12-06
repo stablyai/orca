@@ -6,6 +6,33 @@ import {
   type SessionMessageDecodeOptions
 } from '../../transcripts/session-decoded-message'
 
+import { timestampIso } from '../../parsing/session-scanner-accumulator'
+import { transcriptMessagesFromDecodedMessage } from '../../transcripts/session-transcript-message-content'
+import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
+
+export function mapPreviewRole(type: string | null): AiVaultSessionPreviewMessage['role'] {
+  if (type === 'user' || type === 'assistant' || type === 'system' || type === 'tool') {
+    return type
+  }
+  return 'unknown'
+}
+
+export function publishOpenCode2Capture(
+  rows: Iterable<{ data: string; type: string | null; time_created: number }>,
+  sink: TranscriptMessageSink
+): void {
+  for (const row of rows) {
+    const message = decodeOpenCode2Message(
+      row.data,
+      mapPreviewRole(row.type),
+      timestampIso(row.time_created)
+    )
+    for (const transcript of transcriptMessagesFromDecodedMessage(message)) {
+      sink.push(transcript)
+    }
+  }
+}
+
 export function extractOpenCode2MessageText(data: string): string | null {
   const record = parseJsonObject(data)
   if (typeof record?.text === 'string') {

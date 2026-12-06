@@ -2,10 +2,7 @@ import {
   captureWithTextBudget,
   OPENCODE_CAPTURE_RECORD_LIMIT
 } from '../opencode/sqlite/opencode-transcript-capture-limits'
-import type {
-  AiVaultSession,
-  AiVaultSessionPreviewMessage
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   createAccumulator,
   finalizeSession,
@@ -22,7 +19,9 @@ import { asRecord } from '../../parsing/session-record-fields'
 import {
   extractOpenCode2MessageText,
   decodeOpenCode2Message,
-  parseOpenCode2MessageRow
+  mapPreviewRole,
+  parseOpenCode2MessageRow,
+  publishOpenCode2Capture
 } from './session-scanner-opencode2-message'
 import SyncDatabase from '../../../sqlite/sync-database'
 import { columnExists, tableExists } from '../../../opencode-usage/schema-helpers'
@@ -148,13 +147,6 @@ function extractModelId(modelText: string | null): string | null {
   return null
 }
 
-function mapPreviewRole(type: string | null): AiVaultSessionPreviewMessage['role'] {
-  if (type === 'user' || type === 'assistant' || type === 'system' || type === 'tool') {
-    return type
-  }
-  return 'unknown'
-}
-
 function readFirstUserPromptFromDb(db: SyncDatabase, sessionId: string): string | null {
   if (!canReadOpenCode2Messages(db)) {
     return null
@@ -269,8 +261,7 @@ export async function parseOpenCode2SqliteSession(args: {
         mtimeMs,
         modifiedAt: new Date(mtimeMs).toISOString()
       },
-      sessionId,
-      messages: args.messages
+      sessionId
     })
     accumulator.title = normalizeTitleText(row.title ?? '')
     accumulator.cwd = row.directory
@@ -281,34 +272,34 @@ export async function parseOpenCode2SqliteSession(args: {
     updateTimeline(accumulator, row.time_updated)
 
     const previewSql = buildPreviewQuery(db)
-    if (args.messages?.active || previewSql) {
-      const probedRows =
-        previewSql && !args.messages?.active
-          ? withOpenCode2SessionParts(
-              db,
-              sessionId,
-              db
-                .prepare(previewSql)
-                .all(sessionId, OPENCODE2_PREVIEW_LIMIT + 1)
-                .map(parseOpenCode2MessageRow)
-            )
-          : []
-      if (probedRows.length > OPENCODE2_PREVIEW_LIMIT) {
-        accumulator.previewMessagesTruncated = true
-      }
-      const previewRows = args.messages?.active
-        ? readCaptureRows(db, sessionId)
-        : probedRows.slice(0, OPENCODE2_PREVIEW_LIMIT).toReversed()
-      for (const previewRow of previewRows) {
-        const role = mapPreviewRole(previewRow.type)
+    if (previewSql) {
+      const probedRows = withOpenCode2SessionParts(
+        db,
+        sessionId,
+        db
+          .prepare(previewSql)
+          .all(sessionId, OPENCODE2_PREVIEW_LIMIT + 1)
+          .map(parseOpenCode2MessageRow)
+      )
+      accumulator.previewMessagesTruncated = probedRows.length > OPENCODE2_PREVIEW_LIMIT
+      for (const row of probedRows.slice(0, OPENCODE2_PREVIEW_LIMIT).toReversed()) {
         addDecodedSessionMessage(
           accumulator,
-          decodeOpenCode2Message(previewRow.data, role, timestampIso(previewRow.time_created), {
-            includeTools: accumulator.messages.active
-          }),
+          decodeOpenCode2Message(
+            row.data,
+            mapPreviewRole(row.type),
+            timestampIso(row.time_created),
+            {
+              includeTools: false
+            }
+          ),
           { seedFirstUserPrompt: false }
         )
       }
+    }
+
+    if (args.messages?.active) {
+      publishOpenCode2Capture(readCaptureRows(db, sessionId), args.messages)
     }
 
     if (shouldCaptureFullFirstUserPrompt()) {

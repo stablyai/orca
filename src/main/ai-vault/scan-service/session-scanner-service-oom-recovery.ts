@@ -4,6 +4,7 @@ import {
   type AiVaultServicePendingCall
 } from './session-scanner-service-client-state'
 import { recordAiVaultServiceExit } from './session-scanner-service-exit'
+import { nativeScannerChildren } from './session-scanner-service-native'
 
 /** Holds a faulted child's scans until its exit says whether it ran out of heap, then reruns them once. */
 export class AiVaultServiceOutOfMemoryRecovery {
@@ -29,6 +30,10 @@ export class AiVaultServiceOutOfMemoryRecovery {
     queue: AiVaultServicePendingCall[],
     onSettled: () => void
   ): AiVaultServicePendingCall[] {
+    if (nativeScannerChildren.has(child)) {
+      recordAiVaultServiceExit(child, error, () => undefined)
+      return active
+    }
     // A scan that exhausted the heap would exhaust it again; hold it until the exit says why.
     // Retired children were alive at the fault; one that runs out of heap while retiring is not rerun.
     const held =
