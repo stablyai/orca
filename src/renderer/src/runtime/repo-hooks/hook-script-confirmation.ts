@@ -41,7 +41,7 @@ export function usesVersionedHookTrust(
 
 /** The folder every workspace shares, where a folder owner's archive runs. */
 function sharedArchiveFolder(
-  state: AppState,
+  state: Pick<AppState, 'repos' | 'projectGroups'>,
   repoId: string,
   scriptKind: OrcaHookTrustKind | undefined,
   hostId: ExecutionHostId | undefined
@@ -54,7 +54,7 @@ function sharedArchiveFolder(
 }
 
 export function isDesktopHookRepoTrusted(
-  state: AppState,
+  state: Pick<AppState, 'repos' | 'projectGroups' | 'trustedOrcaHooks'>,
   repoId: string,
   context: HookTrustContext,
   scriptKind?: OrcaHookTrustKind,

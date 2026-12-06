@@ -25131,7 +25131,11 @@
         "approveOrcaYaml": "Approve",
         "approveOrcaYamlAria": "Approve orca.yaml scripts",
         "revokeOrcaYamlApproval": "Revoke",
-        "revokeOrcaYamlApprovalAria": "Revoke approval of orca.yaml scripts"
+        "revokeOrcaYamlApprovalAria": "Revoke approval of orca.yaml scripts",
+        "keywordApprove": "approve",
+        "keywordApproval": "approval",
+        "keywordTrust": "trust",
+        "keywordRevoke": "revoke"
       },
       "workspaceCleanup": {
         "title": "Workspace Cleanup",

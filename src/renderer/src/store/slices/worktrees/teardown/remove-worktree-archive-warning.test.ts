@@ -269,4 +269,44 @@ describe('archive hook warning state machine', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('fails closed when the reviewed repo owner disappears while orca.yaml read is pending', async () => {
+    const { promise: pendingCheck, resolve: resolveCheck } = Promise.withResolvers<unknown>()
+    vi.stubGlobal('window', {
+      api: { hooks: { check: vi.fn(() => pendingCheck) } }
+    })
+    try {
+      const store = createTestStore()
+      const openModal = vi.fn()
+      const hostARepo = { ...TEST_REPO, executionHostId: 'local' as const }
+      const hostBRepo = { ...TEST_REPO, executionHostId: 'runtime:env-b' as const }
+      seedStore(store, {
+        repos: [hostARepo, hostBRepo],
+        trustedOrcaHooks: {},
+        openModal,
+        closeModal: vi.fn()
+      })
+
+      const approvalPromise = reviewOrcaYamlApproval(
+        store.getState,
+        TEST_REPO.id,
+        'archive',
+        'local',
+        'deleted-archive'
+      )
+      // Remove host A before its hook read resolves so only host B remains with the same repo id.
+      seedStore(store, { repos: [hostBRepo] })
+      resolveCheck({
+        status: 'ok',
+        hasHooks: true,
+        hooks: { scripts: { archive: 'sh a.sh' } },
+        mayNeedUpdate: false
+      })
+
+      expect(await approvalPromise).toEqual({ decision: 'skip', skipReason: 'inspection-failed' })
+      expect(openModal).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

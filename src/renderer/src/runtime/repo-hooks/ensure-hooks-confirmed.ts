@@ -201,31 +201,38 @@ export function reviewOrcaYamlApproval(
 ): Promise<HookTrustApproval> {
   return enqueueTrustPrompt(async () => {
     const state = getState()
-    const trustCheckKind: OrcaHookTrustKind = review === 'settings' ? 'archive' : scriptKind
-    if (isDesktopHookRepoTrusted(state, repoId, 'workspace', trustCheckKind, hostId)) {
-      return RUN_ANY
-    }
+    let resolvedHostId: ExecutionHostId
     let scriptContent: string | null
     try {
+      resolvedHostId = hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId)
+      if (!findHookRepo(state, repoId, resolvedHostId)) {
+        return skipHookApproval('inspection-failed')
+      }
+      const trustCheckKind: OrcaHookTrustKind = review === 'settings' ? 'archive' : scriptKind
+      if (isDesktopHookRepoTrusted(state, repoId, 'workspace', trustCheckKind, resolvedHostId)) {
+        return RUN_ANY
+      }
       scriptContent = await readOrcaYamlHookContent(
         state,
         repoId,
         scriptKind,
-        hostId,
+        resolvedHostId,
         runtimeOwnerEnvironmentId
       )
     } catch {
       return skipHookApproval('inspection-failed')
     }
-    if (scriptContent === null) {
+    const latestState = getState()
+    // Why: if the captured owner disappeared mid-read, confirming could trust a same-ID repo on another host.
+    if (scriptContent === null || !findHookRepo(latestState, repoId, resolvedHostId)) {
       return skipHookApproval('inspection-failed')
     }
     return confirmScriptContent(
-      getState(),
+      latestState,
       repoId,
       scriptKind,
       scriptContent,
-      hostId,
+      resolvedHostId,
       undefined,
       undefined,
       review

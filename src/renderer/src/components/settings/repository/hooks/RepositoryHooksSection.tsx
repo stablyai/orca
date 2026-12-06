@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   HookCommandSourcePolicy,
@@ -76,8 +76,10 @@ export function RepositoryHooksSection({
   const t = useTranslate()
   useTranslation()
   const settingsSearchQuery = useAppStore((state) => state.settingsSearchQuery)
-  const isRepoIdOnSeveralHosts = useAppStore((state) =>
-    isOrcaHookRepoIdOnSeveralHosts(state.repos, repo.id)
+  const repos = useAppStore((state) => state.repos)
+  const isRepoIdOnSeveralHosts = useMemo(
+    () => isOrcaHookRepoIdOnSeveralHosts(repos, repo.id),
+    [repos, repo.id]
   )
   const selectedHostId = getRepoExecutionHostId(repo)
   const repoHostIdentity = `${selectedHostId}\0${repo.id}`

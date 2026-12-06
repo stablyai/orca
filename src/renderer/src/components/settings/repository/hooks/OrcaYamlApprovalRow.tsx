@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -15,6 +15,22 @@ type OrcaYamlApprovalRowProps = {
   forceVisible?: boolean
 }
 
+async function requestSettingsOrcaYamlApproval(
+  repoId: string,
+  scriptKind: 'setup' | 'archive',
+  hostId: ExecutionHostId,
+  setPending: (pending: boolean) => void
+): Promise<void> {
+  setPending(true)
+  try {
+    await reviewOrcaYamlApproval(useAppStore.getState, repoId, scriptKind, hostId, 'settings')
+  } catch (error) {
+    console.error('Failed to review orca.yaml approval:', error)
+  } finally {
+    setPending(false)
+  }
+}
+
 export function OrcaYamlApprovalRow({
   repoId,
   hostId,
@@ -23,9 +39,20 @@ export function OrcaYamlApprovalRow({
 }: OrcaYamlApprovalRowProps): React.JSX.Element {
   const t = useTranslate()
   const [pending, setPending] = useState(false)
+  const repos = useAppStore((state) => state.repos)
+  const projectGroups = useAppStore((state) => state.projectGroups)
+  const trustedOrcaHooks = useAppStore((state) => state.trustedOrcaHooks)
   // Why 'archive': folders require repo-wide trust for archive scripts, matching delete checks.
-  const isApproved = useAppStore((state) =>
-    isDesktopHookRepoTrusted(state, repoId, 'workspace', 'archive', hostId)
+  const isApproved = useMemo(
+    () =>
+      isDesktopHookRepoTrusted(
+        { repos, projectGroups, trustedOrcaHooks },
+        repoId,
+        'workspace',
+        'archive',
+        hostId
+      ),
+    [repos, projectGroups, trustedOrcaHooks, repoId, hostId]
   )
   const clearOrcaHookTrustForRepo = useAppStore((state) => state.clearOrcaHookTrustForRepo)
 
@@ -38,21 +65,13 @@ export function OrcaYamlApprovalRow({
     'Approve shared repository scripts to run without prompting.'
   )
 
-  const handleApprove = async (): Promise<void> => {
-    setPending(true)
-    try {
-      await reviewOrcaYamlApproval(
-        useAppStore.getState,
-        repoId,
-        hasSharedSetup ? 'setup' : 'archive',
-        hostId,
-        'settings'
-      )
-    } catch (error) {
-      console.error('Failed to review orca.yaml approval:', error)
-    } finally {
-      setPending(false)
-    }
+  const handleApprove = (): void => {
+    void requestSettingsOrcaYamlApproval(
+      repoId,
+      hasSharedSetup ? 'setup' : 'archive',
+      hostId,
+      setPending
+    )
   }
 
   return (
@@ -101,7 +120,7 @@ export function OrcaYamlApprovalRow({
             variant="outline"
             size="xs"
             disabled={pending}
-            onClick={() => void handleApprove()}
+            onClick={handleApprove}
             aria-label={t(
               'components.settings.RepositoryHooksSection.approveOrcaYamlAria',
               'Approve orca.yaml scripts'
