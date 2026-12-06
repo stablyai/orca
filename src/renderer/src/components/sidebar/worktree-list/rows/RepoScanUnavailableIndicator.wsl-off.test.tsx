@@ -34,8 +34,23 @@ const repo: Repo = {
   executionHostId: 'runtime:wsl-1'
 }
 
-function renderIndicator(options: { settingOn: boolean; state?: WslHostConnectionState }): void {
+function renderIndicator(options: {
+  settingOn: boolean
+  state?: WslHostConnectionState
+  distroStopped?: boolean
+}): void {
   useAppStore.setState({
+    detectedWorktreesByRepo: options.distroStopped
+      ? {
+          [repo.id]: {
+            repoId: repo.id,
+            authoritative: false,
+            source: 'git',
+            worktrees: [],
+            wslDistroStopped: { distro: 'Ubuntu', state: 'stopped' }
+          }
+        }
+      : {},
     settings: { ...getDefaultSettings('/home/test'), experimentalWslHosts: options.settingOn },
     runtimeEnvironments: [wslEnvironment],
     wslHostStatuses: options.state
@@ -74,6 +89,16 @@ describe('RepoScanUnavailableIndicator with WSL hosts turned off', () => {
   it('stays hidden while the setting is on or the host is connected', async () => {
     renderIndicator({ settingOn: true })
     renderIndicator({ settingOn: false, state: 'ready' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.queryByRole('button', { name: TURNED_OFF })).toBeNull()
+  })
+
+  it('yields to the more specific stopped-distro and failed-host states', async () => {
+    renderIndicator({ settingOn: false, distroStopped: true })
+    expect(await screen.findByRole('button', { name: /is stopped/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: TURNED_OFF })).toBeNull()
+    cleanup()
+    renderIndicator({ settingOn: false, state: 'failed' })
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(screen.queryByRole('button', { name: TURNED_OFF })).toBeNull()
   })

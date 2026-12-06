@@ -38,17 +38,18 @@ const LazyRepoScanUnavailableBadge = lazyWithRetry(
 export function RepoScanUnavailableIndicator({ repo }: { repo: Repo }): React.JSX.Element | null {
   const detected = useAppStore((s) => selectDetectedWorktreesByRepo(s)[repo.id])
   const wslHostsTurnedOff = useAppStore((s) => selectRepoOnTurnedOffWslHost(s, repo))
-  if (wslHostsTurnedOff && wslHostsAvailable()) {
-    return (
-      <React.Suspense fallback={null}>
-        <LazyRepoWslHostsTurnedOffIndicator />
-      </React.Suspense>
-    )
-  }
   if (detected && !detected.authoritative && detected.wslDistroStopped) {
     return (
       <React.Suspense fallback={null}>
         <LazyRepoWslDistroStoppedIndicator repo={repo} notRunning={detected.wslDistroStopped} />
+      </React.Suspense>
+    )
+  }
+  // Why: a stopped distro is the more specific explanation, so it wins over the turned-off hint.
+  if (wslHostsTurnedOff && wslHostsAvailable()) {
+    return (
+      <React.Suspense fallback={null}>
+        <LazyRepoWslHostsTurnedOffIndicator />
       </React.Suspense>
     )
   }

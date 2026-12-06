@@ -9,7 +9,7 @@ import {
   stopRepoHeaderKeyboardToggle
 } from './header-event-guards'
 
-/** Explains an empty header for a project whose WSL host can't connect while the setting is off. */
+/** Explains an empty header for a project whose WSL host isn't connected at launch while the setting is off. */
 export function RepoWslHostsTurnedOffIndicator(): React.JSX.Element {
   const t = useTranslate()
   const title = getWslHostsTurnedOffLabel(t)
@@ -44,7 +44,7 @@ export function RepoWslHostsTurnedOffIndicator(): React.JSX.Element {
             <div className="text-muted-foreground">
               {t(
                 'auto.components.sidebar.RepoScanUnavailableIndicator.wslHostsOffHint',
-                "Orca doesn't connect to this project's host while they're off. Click the icon to open Settings."
+                "Orca doesn't connect this host at launch while they're off. Connect it, or turn WSL hosts back on."
               )}
             </div>
           </div>

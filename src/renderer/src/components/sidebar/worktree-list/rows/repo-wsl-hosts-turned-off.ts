@@ -6,11 +6,12 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
-const LIVE_STATES = new Set(['connecting', 'ready', 'reconnecting'])
+// Why: live, failed, or stopped statuses explain themselves; only a never-dialed or idle host needs this hint.
+const NOT_DIALED_STATES = new Set(['idle', 'closed'])
 
 /**
- * A project on a saved WSL host whose host is not live while the setting is off: off means no
- * automatic connect, so its header would otherwise sit empty with no explanation.
+ * A project on a saved WSL host that wasn't dialed while the setting is off: off means no connect at
+ * launch, so its header would otherwise sit empty with no explanation.
  */
 export function selectRepoOnTurnedOffWslHost(
   state: Pick<AppState, 'settings' | 'runtimeEnvironments' | 'wslHostStatuses'>,
@@ -27,6 +28,6 @@ export function selectRepoOnTurnedOffWslHost(
   if (!environment || !isWslHostRuntimeEnvironment(environment)) {
     return false
   }
-  const liveState = state.wslHostStatuses[environment.id]?.state
-  return !liveState || !LIVE_STATES.has(liveState)
+  const hostState = state.wslHostStatuses[environment.id]?.state
+  return !hostState || NOT_DIALED_STATES.has(hostState)
 }
