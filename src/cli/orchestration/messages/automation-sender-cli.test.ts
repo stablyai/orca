@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { dispatch as dispatchCliCommand } from '../../dispatch/dispatch'
 import { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
@@ -24,7 +28,14 @@ describe('orchestration send --from automation:<id>', () => {
         return {
           id: 'req_status',
           ok: true,
-          result: { capabilities: [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY] },
+          // Peer-mail carriers are declared so --on reaches the automation refusal, not the version check.
+          result: {
+            capabilities: [
+              ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+              ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY,
+              ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY
+            ]
+          },
           _meta: { runtimeId: 'rt_1' }
         }
       }
@@ -66,17 +77,32 @@ describe('orchestration send --from automation:<id>', () => {
     expect(calls.filter((method) => method.startsWith('terminal.'))).toEqual([])
   })
 
-  // --on and --on-client may stop at the runtime capability check first; either way nothing is sent.
   it.each([
     ['a handoff', { type: 'handoff' }, /only send --type status/],
     ['a worker_done', { type: 'worker_done', outcome: 'succeeded' }, /only send --type status/],
     ['a Run', { to: 'run:run_1' }, /only mail a bot/],
     ['a terminal', { to: 'term_abc' }, /only mail a bot/],
-    ['an interrupt', { interrupt: true }, /cannot be combined/],
-    ['a paired server', { on: 'server-1' }, /too old|cannot be combined/],
-    ['an empty --on', { on: '' }, /too old|cannot be combined/],
-    ['an empty --on-client', { 'on-client': '' }, /too old|cannot be combined/],
-    ['a paired computer', { 'on-client': 'laptop' }, /too old|cannot be combined/],
+    [
+      'an interrupt',
+      { interrupt: true },
+      /cannot be combined with --interrupt, --on or --on-client/
+    ],
+    [
+      'a paired server',
+      { on: 'server-1' },
+      /cannot be combined with --interrupt, --on or --on-client/
+    ],
+    ['an empty --on', { on: '' }, /cannot be combined with --interrupt, --on or --on-client/],
+    [
+      'an empty --on-client',
+      { 'on-client': '' },
+      /cannot be combined with --interrupt, --on or --on-client/
+    ],
+    [
+      'a paired computer',
+      { 'on-client': 'laptop' },
+      /cannot be combined with --interrupt, --on or --on-client/
+    ],
     ['a bad name', { from: 'automation:a b' }, /not a valid automation sender/]
   ])('refuses %s before anything is sent', async (_label, flags, message) => {
     const { send, sent } = setup()
