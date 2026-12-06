@@ -6848,9 +6848,12 @@
           "046751dbfb": "Agrega esta carpeta como un proyecto de Orca separado."
         },
         "AddRepoCreateStep": {
+          "createdFolderNotOpened": "El proyecto se creó, pero no se pudo abrir. Reintenta abrirlo sin crear otro proyecto.",
           "0ae45b8238": "my-project",
           "a8149a3a5a": "Nombre",
           "11fd2a7db8": "Repositorio Git",
+          "038729c107": "Carpeta",
+          "180e9b5e48": "Tipo de proyecto",
           "5e97f0c4b9": "Proyecto creado",
           "2c12db1511": "Proyecto ya agregado",
           "875dda0995": "Introduce una ruta padre del host.",
@@ -6860,7 +6863,7 @@
           "b100311784": "Ponle un nombre y Orca creará un proyecto real con valores predeterminados sensatos.",
           "685b5eefe1": "{{kind}} en {{parent}}",
           "2a762f3b19": "Comprobando Git en este host...",
-          "fe1e616c5b": "Git es necesario para crear un proyecto.",
+          "fe1e616c5b": "Los repositorios Git requieren Git. Elige Carpeta en los ajustes del proyecto para crear uno sin Git.",
           "c234df77f7": "Elige o introduce una carpeta padre del host antes de crear.",
           "3a13f6e88b": "ubicación no seleccionada",
           "6ed14c0281": "carpeta del host no seleccionada"
@@ -7686,7 +7689,7 @@
                   "5f9ffac036": "Clonar un repositorio Git remoto",
                   "7edb8ebe24": "Clonar desde URL",
                   "serverSshTitle": "Proyecto en un host SSH de este servidor",
-                  "serverSshAddOnThisComputer": "No disponible desde un servidor. Añade el host SSH en este ordenador para abrir sus proyectos.",
+                  "serverSshAddOnThisComputer": "Este servidor no puede abrir directamente proyectos de sus hosts SSH. Selecciona en «Host» el servidor Orca administrado de ese host o abre una carpeta en este servidor.",
                   "fb4fc5380e": "Proyecto local, repositorio de Git o carpeta con muchos repositorios",
                   "2281fdc8c7": "Explorar carpeta",
                   "runtimeBrowseDescription": "Repositorio Git o carpeta existente en este host"
