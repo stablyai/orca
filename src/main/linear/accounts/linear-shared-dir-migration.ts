@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { credentialFileExists } from '../../credentials/credential-file-io'
 import {
+  CredentialDecryptionError,
   readStoredCredentialToken,
   writeCredentialFileAtomic
 } from '../../credentials/integration-credential-file'
@@ -54,12 +55,15 @@ async function readDecryptableFile(path: string): Promise<Buffer | null> {
   if (!(await credentialFileExists(path))) {
     return null
   }
+  const raw = await readFile(path)
   try {
-    const raw = await readFile(path)
     const token = readStoredCredentialToken('Linear', raw)
     return token ? raw : null
-  } catch {
-    return null
+  } catch (error) {
+    if (error instanceof CredentialDecryptionError) {
+      return null
+    }
+    throw error
   }
 }
 

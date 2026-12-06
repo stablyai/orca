@@ -10,11 +10,11 @@ import {
 } from '../../../shared/secure-storage/secure-file'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
 import {
-  getLegacySharedOrcaDir,
   getWorkspaceTokenDir,
   getWorkspaceTokenPath,
   LEGACY_WORKSPACE_ID
 } from '../../linear/accounts/linear-credential-paths'
+import { ensureLegacySharedLinearMigrated } from '../../linear/accounts/linear-shared-dir-migration'
 import { getTokenDir as getJiraTokenDir } from '../../jira/site-credential-store'
 import { getSecretPath as getBitbucketSecretPath } from '../../bitbucket/credential-store'
 import { getOpenAiKeyPath } from '../../speech/openai-api-key-store'
@@ -54,15 +54,9 @@ export function orcadCredentialRoot(): string {
 }
 
 function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {
-  const legacySharedDir = getLegacySharedOrcaDir()
-  const linearPaths = new Set<string>([
-    getWorkspaceTokenPath(LEGACY_WORKSPACE_ID),
-    ...encFilesIn(getWorkspaceTokenDir()),
-    join(legacySharedDir, 'linear-token.enc'),
-    ...encFilesIn(join(legacySharedDir, 'linear-tokens'))
-  ])
   return [
-    ...[...linearPaths].map((path) => ({ path, raw: true })),
+    { path: getWorkspaceTokenPath(LEGACY_WORKSPACE_ID), raw: true },
+    ...encFilesIn(getWorkspaceTokenDir()).map((path) => ({ path, raw: true })),
     ...encFilesIn(getJiraTokenDir()).map((path) => ({ path, raw: true })),
     { path: getBitbucketSecretPath(), raw: true },
     { path: getOpenAiKeyPath(), raw: true },
@@ -122,11 +116,23 @@ async function sealTarget(store: SecretStore, target: PlaintextCredentialTarget)
 /** Never log credential contents or replace bytes when sealing fails. */
 export async function migratePlaintextCredentials(
   store: SecretStore,
-  targets: readonly PlaintextCredentialTarget[] = listPlaintextCredentialTargets(),
+  targets?: readonly PlaintextCredentialTarget[],
   log: (message: string) => void = (message) => console.warn(message)
 ): Promise<PlaintextCredentialMigrationResult> {
+  if (!targets) {
+    try {
+      await ensureLegacySharedLinearMigrated()
+    } catch (error) {
+      log(
+        `[secrets] could not migrate legacy Linear credentials before sealing: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      )
+    }
+  }
+  const resolvedTargets = targets ?? listPlaintextCredentialTargets()
   const result: PlaintextCredentialMigrationResult = { sealed: 0, failed: 0 }
-  for (const target of targets) {
+  for (const target of resolvedTargets) {
     if (!existsSync(target.path)) {
       continue
     }
