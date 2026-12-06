@@ -4,6 +4,7 @@ import type { PaneCwdMap } from '../../layout/split/resolve-split-cwd'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { copyTerminalSelection } from '../../clipboard/terminal-selection-copy'
 import { copyTerminalPaneAgentSessionId } from '../../clipboard/terminal-pane-menu-copy-actions'
+import { insertAgentShellCommand } from '../paste/terminal-agent-shell-command-insert'
 import { splitTerminalPaneWithInheritedCwd } from '../../layout/split/terminal-pane-split-with-inherited-cwd'
 import {
   markTerminalFollowOutput,
@@ -105,6 +106,21 @@ export function dispatchTerminalShortcutAction(
     if (!event.repeat) {
       armNativeOnlyShortcut(event)
       void copyTerminalPaneAgentSessionId(manager.getActivePane() ?? manager.getPanes()[0], tabId)
+    }
+    return
+  }
+  if (action.type === 'insertAgentShellCommand') {
+    // Consume held repeats so the chord never leaks into the agent's input.
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (!event.repeat) {
+      armNativeOnlyShortcut(event)
+      void insertAgentShellCommand({
+        pane: manager.getActivePane() ?? manager.getPanes()[0] ?? null,
+        tabId,
+        getManager: () => managerRef.current,
+        getPaneTransports: () => paneTransportsRef.current
+      })
     }
     return
   }
