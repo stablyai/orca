@@ -1,11 +1,7 @@
 import type { Nodes } from 'mdast'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
-import {
-  edit,
-  linesOf,
-  literalLines,
-  type MarkdownFormatEdit
-} from './native-chat-markdown-line-prefix'
+import { edit, type MarkdownFormatEdit } from './native-chat-markdown-line-prefix'
+import { linesOf, literalLines } from './native-chat-markdown-literal-lines'
 import {
   caretPlace,
   cellText,

@@ -120,8 +120,11 @@ function shiftChildren(
   if (delta === 0) {
     return []
   }
+  // Only lines that reach the item's text are its own: a fence left of it is not, nor its code.
   // An empty line in nested code has no indent to move.
-  const moved = [...linesUnder(text, line, item.width)].filter(([below]) => below.text !== '')
+  const moved = [...linesUnder(text, line, item.contentColumn - 1)].filter(
+    ([below]) => below.text !== ''
+  )
   return moved.map(([below, indent]) => {
     const boundary = Math.min(indent, item.contentColumn)
     // Spaces up to there, so a tab can't swallow or hide part of the step.

@@ -1,4 +1,3 @@
-import type { Nodes } from 'mdast'
 import type { MarkdownTextChange } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import {
   caretInLines,
@@ -8,6 +7,7 @@ import {
 } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { contentColumn, nester, numberer, reindented } from './native-chat-markdown-list-nesting'
+import { linesOf, literalValues, unmarkableLines } from './native-chat-markdown-literal-lines'
 
 /** Replaces text in [from, to) with `insert`, then selects [selectionStart, selectionEnd). */
 export type MarkdownFormatEdit = {
@@ -53,69 +53,6 @@ export function edit(
   selectionEnd: number
 ): MarkdownFormatEdit {
   return { from, to, insert, selectionStart, selectionEnd }
-}
-
-/** The numbers, from 0, of the lines the given nodes cover, a code block's fences included. */
-export function linesOf(nodes: readonly Nodes[]): Set<number> {
-  const lines = new Set<number>()
-  for (const { position } of nodes) {
-    for (let line = position!.start.line; line <= position!.end.line; line++) {
-      lines.add(line - 1)
-    }
-  }
-  return lines
-}
-
-/** HTML that stands as a block, in a quote or list item too, rather than a tag inside a line. */
-function htmlBlocks(nodes: readonly Nodes[]): Nodes[] {
-  return nodes.flatMap((node) =>
-    node.type === 'root' || node.type === 'blockquote' || node.type === 'listItem'
-      ? node.children.filter(({ type, position }) => type === 'html' && position)
-      : []
-  )
-}
-
-/** Lines no style or marker may touch: code, rules, definitions and HTML. */
-export function literalLines(nodes: readonly Nodes[]): Set<number> {
-  return linesOf([
-    ...nodes.filter(
-      ({ type }) => type === 'code' || type === 'thematicBreak' || type === 'definition'
-    ),
-    ...htmlBlocks(nodes)
-  ])
-}
-
-/** Lines a list or heading marker would break: the literal ones, tables, underlined headings, and
- *  the lines a code span runs on to, where the marker would land inside the span. */
-export function unmarkableLines(nodes: readonly Nodes[]): Set<number> {
-  const setext = nodes.filter(
-    ({ type, position }) => type === 'heading' && position!.end.line > position!.start.line
-  )
-  const lines = new Set([
-    ...literalLines(nodes),
-    ...linesOf([...nodes.filter(({ type }) => type === 'table'), ...setext])
-  ])
-  for (const { type, position } of nodes) {
-    if (type === 'inlineCode') {
-      // Lines count from 1 here and from 0 in the set, so this is the span's second line on.
-      for (let line = position!.start.line; line < position!.end.line; line++) {
-        lines.add(line)
-      }
-    }
-  }
-  return lines
-}
-
-/** The text of every code block, code span and piece of HTML, in order, and of the HTML that stands
- *  as a block: a marker must not move their spaces, split them or make inline HTML a block. */
-export function literalValues(nodes: readonly Nodes[]): string {
-  const values = (list: readonly Nodes[]) =>
-    list.flatMap((node) =>
-      node.type === 'code' || node.type === 'inlineCode' || node.type === 'html'
-        ? [`${node.type}:${node.value}`]
-        : []
-    )
-  return JSON.stringify([values(nodes), values(htmlBlocks(nodes))])
 }
 
 export function transformLines(
@@ -319,7 +256,15 @@ export function linePrefixEdit(
       : items.has(first + index) &&
         !literal(index) &&
         tasks.has(first + index) === (command === 'taskList'))
-  if (!quote && block.lines.every((_, index) => literal(index))) {
+  // An underlined heading goes into a quote whole: apart, its text and underline read otherwise.
+  const last = first + block.lines.length - 1
+  const cut = nodes.some(({ type, position }) => {
+    const [top, bottom] = [position!.start.line - 1, position!.end.line - 1]
+    return type === 'heading' && top < bottom && top <= last && bottom >= first
+      ? top < first || bottom > last
+      : false
+  })
+  if ((quote && cut) || (!quote && block.lines.every((_, index) => literal(index)))) {
     return edit(start, start, '', start, end)
   }
   const above = text.slice(0, block.start).split('\n').slice(0, -1)

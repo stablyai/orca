@@ -8,7 +8,8 @@ import {
   leadingSpace,
   lineAt,
   mapOffset,
-  type MarkdownTextChange
+  type MarkdownTextChange,
+  parseListItem
 } from './native-chat-markdown-lines'
 import { tableLineBreak } from './native-chat-markdown-tables'
 import {
@@ -17,7 +18,8 @@ import {
   innerText,
   listItemAround,
   outerEdit,
-  QUOTE_MARKER
+  QUOTE_MARKER,
+  UNLAZY
 } from './native-chat-markdown-containers'
 
 export type { MarkdownTextChange } from './native-chat-markdown-lines'
@@ -187,9 +189,57 @@ function quoteLineBreak(text: string, caret: number): MarkdownTextChange[] | nul
   }
   // Only spaces and tabs are blank; a no-break space is text.
   if (/^[ \t]*$/.test(line.text.slice(prefix.length))) {
-    return [{ from: line.start, to: line.end, text: '' }]
+    // Ended above a line, the quote would leave that line to whatever is above it instead.
+    return line.end < text.length && !blank(lineAt(text, line.end + 1).text)
+      ? null
+      : [{ from: line.start, to: line.end, text: '' }]
   }
-  return [{ from: caret, to: caret, text: `\n${prefix.trimEnd()} ` }]
+  return lazyBelow(text, caret, Infinity)
+    ? null
+    : [{ from: caret, to: caret, text: `\n${prefix.trimEnd()} ` }]
+}
+
+const blank = (line: string): boolean => /^[ \t]*$/.test(line)
+
+/** Whether a new empty item or quote line at `caret`, the end of its line, would come between the
+ *  line and one going on lazily with its paragraph, a line indented less than `content`, which
+ *  would then leave the item or quote. */
+function lazyBelow(text: string, caret: number, content: number): boolean {
+  const line = lineAt(text, caret)
+  if (!blank(text.slice(caret, line.end)) || line.end >= text.length) {
+    return false
+  }
+  const below = lineAt(text, line.end + 1).text
+  return (
+    !blank(below) &&
+    !QUOTE_MARKER.test(below) &&
+    !UNLAZY.test(below) &&
+    !parseListItem(below) &&
+    columns(leadingSpace(below)) < content
+  )
+}
+
+/** Shift+Enter on a list item, kept only when its new item is one: an empty item cannot break into
+ *  a paragraph, and a lazy line below must not be left behind. */
+function listBreak(
+  text: string,
+  caret: number,
+  structure: MarkdownStructure
+): MarkdownTextChange[] | null {
+  const line = lineAt(text, caret).text
+  const item = parseListItem(line)
+  // An empty item has no paragraph for a line to go on with.
+  const lazy =
+    item && !blank(line.slice(item.contentStart)) && lazyBelow(text, caret, item.contentColumn)
+  const changes = item && !lazy && listLineBreak(text, caret)
+  if (!changes) {
+    return null
+  }
+  const next = applyMarkdownTextEdit(text, { changes, selection: { start: caret, end: caret } })
+  // Both the item's line, split or ended, and the line the caret moves to stay items or blank.
+  const starts = structure.listItemLineStarts(next)
+  const kept = [lineAt(next, lineAt(text, caret).start), lineAt(next, mapOffset(changes, caret))]
+  return kept.every((made) => blank(made.text) || starts.has(made.start)) ? changes : null
 }
 
 /** Tab or Shift+Tab on a list item, kept only when the item stays one: an empty item cannot break
@@ -248,7 +298,7 @@ export function markdownKeyEdit(
     if (quoted) {
       return quoted
     }
-    changes = (listed() ? listLineBreak(text, start) : null) ?? quoteLineBreak(text, start)
+    changes = listed() ? listBreak(text, start, structure) : quoteLineBreak(text, start)
   }
   if (!changes?.length) {
     return null

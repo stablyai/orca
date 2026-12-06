@@ -330,6 +330,15 @@ describe('markdown formatting round trips', () => {
     expect(applyEdit(indented, markdownFormatEdit(indented, 5, 5, 'heading1'))).toBe(indented)
   })
 
+  it('quotes an underlined heading whole or not at all', () => {
+    const setext = 'Title\n---\nbody'
+    expect(applyEdit(setext, markdownFormatEdit(setext, 2, 2, 'quote'))).toBe(setext)
+    expect(applyEdit(setext, markdownFormatEdit(setext, 7, 7, 'quote'))).toBe(setext)
+    expect(applyEdit(setext, markdownFormatEdit(setext, 0, 9, 'quote'))).toBe(
+      '> Title\n> ---\nbody'
+    )
+  })
+
   it('keeps a bare caret in a heading’s text when its hashes change', () => {
     const heading = '# hello ###'
     expect(markdownFormatEdit(heading, 7, 7, 'heading2').selectionStart).toBe(8)

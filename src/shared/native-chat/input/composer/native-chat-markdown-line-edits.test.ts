@@ -143,6 +143,24 @@ describe('markdown line edits', () => {
     expect(tab('- a\n  ```\n  code\n- b|')).toBeNull()
   })
 
+  it('moves only the lines that reach an item’s text with it', () => {
+    const fence = '1. a\n2. b|\n  ```\n  npm i\n  ```'
+    expect(tab(fence)).toBe('1. a\n   1. b|\n  ```\n  npm i\n  ```')
+  })
+
+  it('adds an item or quote line only where it stays one and keeps lazy lines in', () => {
+    expect(lineBreak('text\n- |a')).toBeNull()
+    expect(lineBreak('text\n1. |a')).toBeNull()
+    expect(lineBreak('\tcode\n- |b')).toBeNull()
+    expect(lineBreak('- a|\nlazy')).toBeNull()
+    expect(lineBreak('   - d|\n    ind')).toBeNull()
+    expect(lineBreak('> q|\n    ind')).toBeNull()
+    // Split, the lazy line goes on with the new item's text.
+    expect(lineBreak('- a|b\nlazy')).toBe('- a\n- |b\nlazy')
+    // An empty quote line ends the quote only where nothing follows it.
+    expect(lineBreak('10. z\n>|\n    ind')).toBeNull()
+  })
+
   it('stops renumbering before a tenth digit', () => {
     expect(lineBreak('999999998. a|\n999999999. b')).toBe(
       '999999998. a\n999999999. |\n999999999. b'

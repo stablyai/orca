@@ -9,11 +9,10 @@ import { tableEdit, type TableOperation } from './native-chat-markdown-table-edi
 import {
   edit,
   linePrefixEdit,
-  literalValues,
   transformLines,
-  unmarkableLines,
   type MarkdownFormatEdit
 } from './native-chat-markdown-line-prefix'
+import { literalValues, unmarkableLines } from './native-chat-markdown-literal-lines'
 
 export type { MarkdownFormatEdit }
 

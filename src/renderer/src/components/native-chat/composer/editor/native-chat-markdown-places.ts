@@ -1,6 +1,6 @@
 import type { Nodes } from 'mdast'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
-import { linesOf } from './native-chat-markdown-line-prefix'
+import { linesOf } from './native-chat-markdown-literal-lines'
 
 export type Range = [from: number, to: number]
 

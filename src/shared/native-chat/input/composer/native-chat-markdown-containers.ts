@@ -27,7 +27,7 @@ export function containerPrefix(line: string, column: number): number {
 
 export const QUOTE_MARKER = /^ {0,3}>[ \t]?/
 // Lines that start a block of their own rather than going on with a paragraph.
-const UNLAZY = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$|`{3,}|~{3,}|<)/
+export const UNLAZY = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$|`{3,}|~{3,}|<)/
 
 /** Whether a quoted line's text could be a paragraph a lazy line goes on with. A line with a pipe
  *  may be a table row, which none does, so it counts as no paragraph. */
