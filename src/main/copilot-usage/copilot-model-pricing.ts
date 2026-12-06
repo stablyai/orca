@@ -1,5 +1,6 @@
 // Why: Copilot routes the same OpenAI and Anthropic models as Codex/Claude; reuse their list-price tables.
 import {
+  LONG_CONTEXT_THRESHOLD_TOKENS,
   MODEL_PRICING as CODEX_MODEL_PRICING,
   normalizeModelForPricing as normalizeCodexModel,
   type CodexModelPricing
@@ -14,6 +15,10 @@ export type CopilotTokenRates = {
   cachedInput: number
   output: number
   cacheWrite: number
+  /** Present when the model bills a higher tier above `longContextThresholdTokens`. */
+  longContext?: Omit<CopilotTokenRates, 'longContext' | 'longContextThresholdTokens'>
+  /** Prompt-size gate for `longContext` rates; null/undefined means base rates only. */
+  longContextThresholdTokens?: number
 }
 
 const UNPRICED_LABELS = new Set(['auto', 'default', 'unknown'])
@@ -87,7 +92,19 @@ function fromCodexPricing(pricing: CodexModelPricing): CopilotTokenRates {
     input: pricing.input,
     cachedInput: pricing.cachedInput,
     output: pricing.output,
-    cacheWrite: pricing.input
+    cacheWrite: pricing.input,
+    // Codex long-context applies to the whole request once prompt tokens clear the shared gate.
+    ...(pricing.longContext
+      ? {
+          longContext: {
+            input: pricing.longContext.input,
+            cachedInput: pricing.longContext.cachedInput,
+            output: pricing.longContext.output,
+            cacheWrite: pricing.longContext.input
+          },
+          longContextThresholdTokens: LONG_CONTEXT_THRESHOLD_TOKENS
+        }
+      : {})
   }
 }
 
@@ -96,7 +113,18 @@ function fromClaudePricing(pricing: (typeof CLAUDE_MODEL_PRICING)[string]): Copi
     input: pricing.input,
     cachedInput: pricing.cacheRead,
     output: pricing.output,
-    cacheWrite: pricing.cacheWrite
+    cacheWrite: pricing.cacheWrite,
+    ...(pricing.longContext
+      ? {
+          longContext: {
+            input: pricing.longContext.input,
+            cachedInput: pricing.longContext.cacheRead,
+            output: pricing.longContext.output,
+            cacheWrite: pricing.longContext.cacheWrite
+          },
+          longContextThresholdTokens: pricing.longContext.thresholdTokens
+        }
+      : {})
   }
 }
 

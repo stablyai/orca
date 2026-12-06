@@ -2,8 +2,8 @@ import type { UsageProvider } from '../usage/provider-lifecycle/usage-provider-c
 import { scanCopilotUsageDatabasesViaWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
 import type { CopilotUsageDailyAggregate, CopilotUsageSession } from './types'
 
-// v3: daily rollups track cacheWriteTokens separately for API-equivalent pricing.
-export const COPILOT_USAGE_SCHEMA_VERSION = 3
+// v4: per-event long-context token subsets for Codex/Claude tiered list prices.
+export const COPILOT_USAGE_SCHEMA_VERSION = 4
 
 export const copilotUsageProvider = {
   id: 'copilot',

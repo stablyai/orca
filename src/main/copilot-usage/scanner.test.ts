@@ -65,9 +65,12 @@ describe('scanCopilotUsageDatabases', () => {
       COPILOT_HOME: copilotHome
     })
 
+    const dbPath = result.processedDatabases[0]?.path
+    expect(dbPath).toBeTruthy()
+    // Fallback row ids are scoped per database so WSL stores cannot collapse on local row ids.
     expect(result.processedDatabases[0]?.ownedEventKeys).toEqual([
-      'id:session-1:1',
-      'id:session-1:2'
+      `db:${dbPath}:id:session-1:1`,
+      `db:${dbPath}:id:session-1:2`
     ])
     expect(result.processedDatabases[0]?.hasDeferredClaims).toBe(false)
     expect(result.sessions[0]).toMatchObject({ eventCount: 2, totalTokens: 33 })

@@ -1,15 +1,20 @@
 import type { CopilotUsageDailyAggregate } from './types'
-import { resolveCopilotTokenRates } from './copilot-model-pricing'
+import { resolveCopilotTokenRates, type CopilotTokenRates } from './copilot-model-pricing'
 
 export type CopilotBillableTokens = Pick<
   CopilotUsageDailyAggregate,
-  'inputTokens' | 'cachedInputTokens' | 'cacheWriteTokens' | 'outputTokens'
+  | 'inputTokens'
+  | 'cachedInputTokens'
+  | 'cacheWriteTokens'
+  | 'outputTokens'
+  | 'longContextInputTokens'
+  | 'longContextCachedInputTokens'
+  | 'longContextOutputTokens'
 >
 
-function priceTokens(
-  rates: NonNullable<ReturnType<typeof resolveCopilotTokenRates>>,
-  tokens: CopilotBillableTokens
-): number {
+type BaseRates = Omit<CopilotTokenRates, 'longContext' | 'longContextThresholdTokens'>
+
+function priceTokens(rates: BaseRates, tokens: CopilotBillableTokens): number {
   const inputTokens = Math.max(tokens.inputTokens, 0)
   const cacheWriteTokens = Math.min(
     Math.max(tokens.cacheWriteTokens, 0),
@@ -29,6 +34,24 @@ function priceTokens(
   )
 }
 
+function subtractLongContext(
+  tokens: CopilotBillableTokens,
+  longContext: Pick<
+    CopilotBillableTokens,
+    'inputTokens' | 'cachedInputTokens' | 'cacheWriteTokens' | 'outputTokens'
+  >
+): CopilotBillableTokens {
+  return {
+    inputTokens: Math.max(tokens.inputTokens - longContext.inputTokens, 0),
+    cachedInputTokens: Math.max(tokens.cachedInputTokens - longContext.cachedInputTokens, 0),
+    cacheWriteTokens: Math.max(tokens.cacheWriteTokens - longContext.cacheWriteTokens, 0),
+    outputTokens: Math.max(tokens.outputTokens - longContext.outputTokens, 0),
+    longContextInputTokens: 0,
+    longContextCachedInputTokens: 0,
+    longContextOutputTokens: 0
+  }
+}
+
 // API-equivalent USD from public list prices; never uses Copilot premium-request / nano_aiu fields.
 export function estimateCostUsd(
   model: string | null,
@@ -38,5 +61,30 @@ export function estimateCostUsd(
   if (!rates) {
     return null
   }
-  return priceTokens(rates, tokens) / 1_000_000
+  if (!rates.longContext) {
+    return priceTokens(rates, tokens) / 1_000_000
+  }
+  // Long-context subsets are classified per event before rollup; clamp so stale caches cannot over-bill.
+  const longInput = Math.min(Math.max(tokens.longContextInputTokens, 0), tokens.inputTokens)
+  const longCached = Math.min(
+    Math.max(tokens.longContextCachedInputTokens, 0),
+    tokens.cachedInputTokens,
+    longInput
+  )
+  const longWrite = Math.min(Math.max(tokens.cacheWriteTokens, 0), longCached, longInput)
+  const longOutput = Math.min(Math.max(tokens.longContextOutputTokens, 0), tokens.outputTokens)
+  const longTokens: CopilotBillableTokens = {
+    inputTokens: longInput,
+    cachedInputTokens: longCached,
+    cacheWriteTokens: longWrite,
+    outputTokens: longOutput,
+    longContextInputTokens: 0,
+    longContextCachedInputTokens: 0,
+    longContextOutputTokens: 0
+  }
+  return (
+    (priceTokens(rates, subtractLongContext(tokens, longTokens)) +
+      priceTokens(rates.longContext, longTokens)) /
+    1_000_000
+  )
 }

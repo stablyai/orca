@@ -1,5 +1,6 @@
 import { ensureNumber } from '../usage/source-input/usage-record-coercion'
 import { extractString } from '../../shared/text/trimmed-string'
+import { resolveCopilotTokenRates } from './copilot-model-pricing'
 import type { CopilotUsageParsedEvent, CopilotUsageRow } from './types'
 
 function parseTimestamp(value: string | null): string | null {
@@ -36,17 +37,26 @@ export function parseCopilotUsageRow(row: CopilotUsageRow): CopilotUsageParsedEv
   // A null or blank event_id must not collapse rows onto one key; the row id is unique.
   const eventId = extractString(row.event_id)
   const eventKey = eventId ? `event:${row.session_id}:${eventId}` : `id:${row.session_id}:${row.id}`
+  const model = resolveModel(row)
+  // Classify before aggregation so several short requests keep base rates.
+  const rates = resolveCopilotTokenRates(model)
+  const threshold = rates?.longContextThresholdTokens
+  const isLongContext =
+    rates?.longContext !== undefined && threshold !== undefined && inputTokens > threshold
   return {
     sessionId: row.session_id,
     timestamp,
     eventKey,
-    model: resolveModel(row),
+    model,
     cwd: extractString(row.cwd),
     inputTokens,
     cachedInputTokens,
     cacheWriteTokens,
     outputTokens,
     reasoningOutputTokens,
-    totalTokens
+    totalTokens,
+    longContextInputTokens: isLongContext ? inputTokens : 0,
+    longContextCachedInputTokens: isLongContext ? cachedInputTokens : 0,
+    longContextOutputTokens: isLongContext ? outputTokens : 0
   }
 }

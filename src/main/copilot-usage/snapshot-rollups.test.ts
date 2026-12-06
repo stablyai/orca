@@ -19,7 +19,10 @@ function daily(
     totalTokens:
       overrides.totalTokens ?? (overrides.inputTokens ?? 0) + (overrides.outputTokens ?? 0),
     eventCount: overrides.eventCount ?? 1,
-    cacheWriteTokens: overrides.cacheWriteTokens ?? 0
+    cacheWriteTokens: overrides.cacheWriteTokens ?? 0,
+    longContextInputTokens: overrides.longContextInputTokens ?? 0,
+    longContextCachedInputTokens: overrides.longContextCachedInputTokens ?? 0,
+    longContextOutputTokens: overrides.longContextOutputTokens ?? 0
   }
 }
 

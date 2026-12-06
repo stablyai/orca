@@ -9,6 +9,10 @@ import type {
 // API-equivalent USD is computed at snapshot time from public model list prices, not from nano_aiu.
 export type CopilotUsageMetric = {
   cacheWriteTokens: number
+  /** Subsets of the matching totals for requests billed at long-context list rates. */
+  longContextInputTokens: number
+  longContextCachedInputTokens: number
+  longContextOutputTokens: number
 }
 
 export type CopilotUsageLocationBreakdown = UsageLocationBreakdown<CopilotUsageMetric>
@@ -73,6 +77,9 @@ export type CopilotUsageParsedEvent = {
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
+  longContextInputTokens: number
+  longContextCachedInputTokens: number
+  longContextOutputTokens: number
 }
 
 export type CopilotUsageAttributedEvent = CopilotUsageParsedEvent & {

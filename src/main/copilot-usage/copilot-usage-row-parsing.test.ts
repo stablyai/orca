@@ -55,6 +55,39 @@ describe('parseCopilotUsageRow', () => {
     expect(parseCopilotUsageRow(row({ created_at: null }))).toBeNull()
     expect(parseCopilotUsageRow(row({ input_tokens: 0, output_tokens: 0 }))).toBeNull()
   })
+
+  it('marks gpt-5.4 rows above the Codex long-context gate before aggregation', () => {
+    const longRow = parseCopilotUsageRow(
+      row({
+        model: 'gpt-5.4',
+        copilot_usage_model: null,
+        input_tokens: 300_000,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+        output_tokens: 10,
+        reasoning_tokens: 0
+      })
+    )
+    expect(longRow).toMatchObject({
+      longContextInputTokens: 300_000,
+      longContextOutputTokens: 10
+    })
+    const shortRow = parseCopilotUsageRow(
+      row({
+        model: 'gpt-5.4',
+        copilot_usage_model: null,
+        input_tokens: 100_000,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+        output_tokens: 10,
+        reasoning_tokens: 0
+      })
+    )
+    expect(shortRow).toMatchObject({
+      longContextInputTokens: 0,
+      longContextOutputTokens: 0
+    })
+  })
 })
 
 describe('aggregateCopilotEvents', () => {
@@ -72,6 +105,9 @@ describe('aggregateCopilotEvents', () => {
         outputTokens: 20,
         reasoningOutputTokens: 5,
         totalTokens: 120,
+        longContextInputTokens: 0,
+        longContextCachedInputTokens: 0,
+        longContextOutputTokens: 0,
         day: '2026-05-01',
         projectKey: 'cwd:/tmp/orca/repo/wt-1',
         projectLabel: 'repo/wt-1',
@@ -90,6 +126,9 @@ describe('aggregateCopilotEvents', () => {
         outputTokens: 10,
         reasoningOutputTokens: 0,
         totalTokens: 60,
+        longContextInputTokens: 0,
+        longContextCachedInputTokens: 0,
+        longContextOutputTokens: 0,
         day: '2026-05-01',
         projectKey: 'cwd:/tmp/orca/repo/wt-1',
         projectLabel: 'repo/wt-1',

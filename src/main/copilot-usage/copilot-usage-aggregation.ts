@@ -11,10 +11,23 @@ export const copilotUsageAggregation = createUsageEventAggregation<
   CopilotUsageMetric
 >({
   metric: {
-    empty: () => ({ cacheWriteTokens: 0 }),
-    fromEvent: (event) => ({ cacheWriteTokens: event.cacheWriteTokens }),
+    empty: () => ({
+      cacheWriteTokens: 0,
+      longContextInputTokens: 0,
+      longContextCachedInputTokens: 0,
+      longContextOutputTokens: 0
+    }),
+    fromEvent: (event) => ({
+      cacheWriteTokens: event.cacheWriteTokens,
+      longContextInputTokens: event.longContextInputTokens,
+      longContextCachedInputTokens: event.longContextCachedInputTokens,
+      longContextOutputTokens: event.longContextOutputTokens
+    }),
     fold: (target, source) => {
       target.cacheWriteTokens += source.cacheWriteTokens
+      target.longContextInputTokens += source.longContextInputTokens
+      target.longContextCachedInputTokens += source.longContextCachedInputTokens
+      target.longContextOutputTokens += source.longContextOutputTokens
     }
   },
   cloneSessionForMerge: (session: CopilotUsageSession) => ({

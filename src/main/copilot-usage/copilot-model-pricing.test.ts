@@ -20,9 +20,37 @@ describe('copilot model pricing', () => {
       inputTokens: 1_000_000,
       cachedInputTokens: 0,
       cacheWriteTokens: 0,
-      outputTokens: 0
+      outputTokens: 0,
+      longContextInputTokens: 0,
+      longContextCachedInputTokens: 0,
+      longContextOutputTokens: 0
     })
     expect(cost).toBeCloseTo(0.1, 5)
+  })
+
+  it('prices a single gpt-5.4 long-context request at the long-context tier', () => {
+    // 300k input clears the 272k Codex gate; base would be $0.75, long-context is $1.50.
+    const cost = estimateCostUsd('gpt-5.4', {
+      inputTokens: 300_000,
+      cachedInputTokens: 0,
+      cacheWriteTokens: 0,
+      outputTokens: 0,
+      longContextInputTokens: 300_000,
+      longContextCachedInputTokens: 0,
+      longContextOutputTokens: 0
+    })
+    expect(cost).toBeCloseTo(1.5, 5)
+    const shortOnly = estimateCostUsd('gpt-5.4', {
+      inputTokens: 300_000,
+      cachedInputTokens: 0,
+      cacheWriteTokens: 0,
+      outputTokens: 0,
+      longContextInputTokens: 0,
+      longContextCachedInputTokens: 0,
+      longContextOutputTokens: 0
+    })
+    // Aggregating several short requests must keep base rates when longContext subsets stay 0.
+    expect(shortOnly).toBeCloseTo(0.75, 5)
   })
 
   it('prices Grok fast models at fast-tier list rates, not full grok-4', () => {
@@ -103,7 +131,10 @@ describe('copilot model pricing', () => {
       inputTokens: 1_000_000,
       cachedInputTokens: 1_000_000,
       cacheWriteTokens: 1_000_000,
-      outputTokens: 0
+      outputTokens: 0,
+      longContextInputTokens: 0,
+      longContextCachedInputTokens: 0,
+      longContextOutputTokens: 0
     })
     expect(cost).toBeCloseTo(3.75, 3)
   })

@@ -94,7 +94,16 @@ export function buildCopilotUsageBreakdownRows(
   filteredSessions: CopilotUsageSession[]
 ): CopilotUsageBreakdownRow[] {
   const rows = new Map<string, CopilotUsageBreakdownRow>()
-  const cacheWriteByKey = new Map<string, number>()
+  // Pricing-only metric splits stay off the renderer breakdown row shape.
+  const billableByKey = new Map<
+    string,
+    {
+      cacheWriteTokens: number
+      longContextInputTokens: number
+      longContextCachedInputTokens: number
+      longContextOutputTokens: number
+    }
+  >()
   for (const daily of filteredDaily) {
     const key = kind === 'model' ? (daily.model ?? 'unknown') : daily.projectKey
     const label = kind === 'model' ? (daily.model ?? 'Unknown model') : daily.projectLabel
@@ -109,7 +118,17 @@ export function buildCopilotUsageBreakdownRows(
     existing.events += daily.eventCount
     addTotals(existing, daily)
     if (kind === 'model') {
-      cacheWriteByKey.set(key, (cacheWriteByKey.get(key) ?? 0) + daily.cacheWriteTokens)
+      const billable = billableByKey.get(key) ?? {
+        cacheWriteTokens: 0,
+        longContextInputTokens: 0,
+        longContextCachedInputTokens: 0,
+        longContextOutputTokens: 0
+      }
+      billable.cacheWriteTokens += daily.cacheWriteTokens
+      billable.longContextInputTokens += daily.longContextInputTokens
+      billable.longContextCachedInputTokens += daily.longContextCachedInputTokens
+      billable.longContextOutputTokens += daily.longContextOutputTokens
+      billableByKey.set(key, billable)
     }
     rows.set(key, existing)
   }
@@ -132,13 +151,17 @@ export function buildCopilotUsageBreakdownRows(
   }
 
   for (const row of rows.values()) {
+    const billable = billableByKey.get(row.key)
     row.estimatedCostUsd =
       kind === 'model'
         ? estimateCostUsd(row.key === 'unknown' ? null : row.key, {
             inputTokens: row.inputTokens,
             cachedInputTokens: row.cachedInputTokens,
-            cacheWriteTokens: cacheWriteByKey.get(row.key) ?? 0,
-            outputTokens: row.outputTokens
+            cacheWriteTokens: billable?.cacheWriteTokens ?? 0,
+            outputTokens: row.outputTokens,
+            longContextInputTokens: billable?.longContextInputTokens ?? 0,
+            longContextCachedInputTokens: billable?.longContextCachedInputTokens ?? 0,
+            longContextOutputTokens: billable?.longContextOutputTokens ?? 0
           })
         : null
   }
