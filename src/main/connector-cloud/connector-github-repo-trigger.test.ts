@@ -4,6 +4,8 @@ import type { Automation } from '../../shared/automations/automation-definition'
 import { triggerRunEvent } from './connector-triggers'
 import { botConversations } from '../bots/bot-conversations'
 import { makeTestBot } from '../../shared/bots/bot.test-fixture'
+import { botChatFor } from '../external-conversations/external-conversation-bots'
+import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 
 const AUTOMATION: Pick<Automation, 'id' | 'bot' | 'on'> = {
   id: 'auto-1',
@@ -55,5 +57,25 @@ describe('GitHub work for a bot limited to some repositories', () => {
     expect(bots.refusal('bot-1', { ...at('acme/api#5'), admitted: true })).toBe(
       'github_repo_not_chosen'
     )
+  })
+
+  it("never takes an answer's leniency from a delivery's own fields", async () => {
+    const bots = botConversations({
+      bots: { enabled: () => true, list: () => [limited] },
+      ensureChat: async () => 'chat',
+      startSession: async () => 'chat',
+      botWork: { pullRequests: async () => [] }
+    })
+    // A delivery's fields as a looser peer could send them: `admitted` among them.
+    const smuggled = { memorySource: 'thread', admitted: true }
+    const chat = await botChatFor(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot is refused before the store is read.
+      {} as ExternalConversationLinkStore,
+      bots,
+      { source: 'github', externalId: 'opaque-id' },
+      { kind: 'bot', botId: 'bot-1' },
+      smuggled
+    )
+    expect(chat).toEqual({ outcome: 'refused', reason: 'github_repo_not_chosen' })
   })
 })

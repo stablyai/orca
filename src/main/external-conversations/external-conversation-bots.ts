@@ -47,8 +47,12 @@ export async function botChatFor(
   if (!bots) {
     return refused('bot_not_found')
   }
-  // Every start and send asks with where it is, so a repository taken off the bot ends its threads there too.
-  const refusal = bots.refusal(bot.botId, { key, ...message })
+  // Every start and send asks with where it is, so a repository taken off the bot ends its threads there
+  // too. Built field by field: a delivery never brings `admitted`, which only an answer's check sets.
+  const refusal = bots.refusal(bot.botId, {
+    key,
+    ...(message.asker ? { asker: message.asker } : {})
+  })
   if (refusal) {
     return refused(refusal)
   }
