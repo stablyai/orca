@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/class-names'
-import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
-import { usePanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
+import {
+  usePanZoomViewport,
+  type PanZoomCursor
+} from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import type { PanZoomSize } from '../../../../../../shared/document-preview/pan-zoom-view'
 import { NativeChatMediaMarks } from './NativeChatMediaMarks'
 import { NativeChatMediaNotesPanel } from './NativeChatMediaNotesPanel'
 import {
   NativeChatMediaImageLoader,
-  NativeChatMediaViewerChrome,
-  NativeChatMediaViewerZoom
+  NativeChatMediaViewerDock,
+  NativeChatMediaViewerTopBar
 } from './NativeChatMediaViewerChrome'
 import { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
 import {
@@ -28,8 +30,27 @@ import {
 import { useViewerZoomCommands } from '@/components/editor/viewer-viewport/use-viewer-zoom-commands'
 import {
   focusNativeChatMediaViewportSoon,
+  handleNativeChatMediaDialogKey,
+  handleNativeChatMediaEscape,
   handleNativeChatMediaViewportKey
 } from './native-chat-media-viewport-keys'
+
+const CURSOR_CLASS: Record<PanZoomCursor, string> = {
+  'zoom-in': 'cursor-zoom-in',
+  'zoom-out': 'cursor-zoom-out',
+  grab: 'cursor-grab',
+  grabbing: 'cursor-grabbing'
+}
+
+// Absorbs clicks outside the image while annotating so a near-edge miss never zooms or closes.
+const NOOP = (): void => {}
+
+type ViewerDialogActions = {
+  focusMedia: () => void
+  close: () => Promise<void>
+  onEscapeKeyDown: (event: KeyboardEvent) => void
+  onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void
+}
 
 export type NativeChatMediaViewerProps = {
   open: boolean
@@ -63,18 +84,55 @@ export type NativeChatMediaViewerProps = {
 /** Full-window image viewer with notes: Annotate, numbered pins and boxes, and a Notes panel;
  *  Close puts the notes in the message box. */
 export function NativeChatMediaViewer(props: NativeChatMediaViewerProps): React.JSX.Element {
-  const focusSession = useNativeChatMediaViewerFocusSession()
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      {/* Each image starts fresh: its size, zoom and notes are its own. */}
-      {props.open ? (
-        <ViewerBody
-          key={props.source.path ?? props.source.url}
-          {...props}
-          focusSession={focusSession}
-        />
-      ) : null}
+      {props.open ? <ViewerDialogShell {...props} /> : null}
     </Dialog>
+  )
+}
+
+/** Keeps the translucent scrim and dialog mounted while stepping between images (no remount flash). */
+function ViewerDialogShell(props: NativeChatMediaViewerProps): React.JSX.Element {
+  const focusSession = useNativeChatMediaViewerFocusSession()
+  const actionsRef = useRef<ViewerDialogActions | null>(null)
+  const mediaKey = props.source.path ?? props.source.url ?? props.title
+  const [stepState, setStepState] = useState({ key: mediaKey, stepped: false })
+  if (stepState.key !== mediaKey) {
+    setStepState({ key: mediaKey, stepped: true })
+  }
+  const focusMedia = useCallback(() => actionsRef.current?.focusMedia(), [])
+  const focusHandlers = useNativeChatMediaViewerFocus(focusSession, focusMedia)
+
+  return (
+    <DialogContent
+      aria-describedby={undefined}
+      showCloseButton={false}
+      surface="media-canvas"
+      className="group/media-viewer"
+      data-native-chat-copy-image-src={props.copySrc}
+      {...focusHandlers}
+      onInteractOutside={(event) => {
+        props.onInteractOutside?.(event)
+        if (event.defaultPrevented) {
+          return
+        }
+        // A click outside closes through the same guard as Close: an unadded note asks first, and
+        // notes go to the message box or say why they can't, never dropped without a word.
+        event.preventDefault()
+        void actionsRef.current?.close()
+      }}
+      onEscapeKeyDown={(event) => actionsRef.current?.onEscapeKeyDown(event)}
+      onKeyDown={(event) => actionsRef.current?.onKeyDown(event)}
+    >
+      <DialogTitle className="sr-only">{props.title}</DialogTitle>
+      {/* Each image starts fresh for zoom, size, and notes while the dialog frame stays stationary. */}
+      <ViewerBody
+        key={mediaKey}
+        {...props}
+        actionsRef={actionsRef}
+        animateSwap={stepState.stepped}
+      />
+    </DialogContent>
   )
 }
 
@@ -88,14 +146,14 @@ function ViewerBody({
   fallback,
   annotatable = true,
   startAnnotating = false,
-  onInteractOutside,
-  copySrc,
   onPrevious,
   onNext,
   position,
-  focusSession
+  actionsRef,
+  animateSwap
 }: NativeChatMediaViewerProps & {
-  focusSession: ReturnType<typeof useNativeChatMediaViewerFocusSession>
+  actionsRef: React.RefObject<ViewerDialogActions | null>
+  animateSwap: boolean
 }): React.JSX.Element {
   const editor = useNativeChatNotesEditor({ notes: initialNotes ?? [], offset })
   const [wantsAnnotating, setAnnotating] = useState(
@@ -108,18 +166,10 @@ function ViewerBody({
     size: PanZoomSize
     image: HTMLImageElement
   } | null>(null)
-  const panZoom = usePanZoomViewport({
-    content: loaded?.size ?? null,
-    contain: true,
-    metaWheelZooms: true
-  })
-  // ⌘+ ⌘− ⌘0 zoom here as in Orca's other image viewers.
-  useViewerZoomCommands(panZoom, 'popup')
   const [brokenSrc, setBrokenSrc] = useState<string | null>(null)
   const broken = src !== null && brokenSrc === src
   // Set when the close or Clear prompt is answered: it goes on once the answered note is settled.
   const afterPrompt = useRef<'close' | 'clear' | null>(null)
-  const { setCanvas, canvasHandlers, cursor, scale, offset: viewOffset } = panZoom
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const t = useTranslate()
   // Phones view sent notes; making notes needs a pointer and a keyboard, so they get no Annotate.
@@ -130,8 +180,10 @@ function ViewerBody({
   const annotating = wantsAnnotating && annotateReason === null
   const { notes } = editor
   // The unzoomed viewport takes focus, so its ring always shows whole, at any zoom.
-  const focusMedia = (): void => viewportRef.current?.focus({ preventScroll: true })
-  const focusHandlers = useNativeChatMediaViewerFocus(focusSession, focusMedia)
+  const focusMedia = useCallback(
+    (): void => viewportRef.current?.focus({ preventScroll: true }),
+    []
+  )
   const resumeAnnotating = useCallback(() => setAnnotating(true), [])
   const showPanel = useCallback(() => setPanelHidden(false), [])
   const { close } = useNativeChatNotesDelivery({
@@ -143,10 +195,23 @@ function ViewerBody({
     showPanel,
     onRestored: resumeAnnotating
   })
+  const panZoom = usePanZoomViewport({
+    content: loaded?.size ?? null,
+    contain: true,
+    fitPadding: narrow ? 56 : 76,
+    actualSizeClickZoom: 2,
+    zoomedDragPans: !annotating,
+    metaWheelZooms: true,
+    onClickOutsideContent: annotating ? NOOP : () => void close()
+  })
+  // ⌘+ ⌘− ⌘0 zoom here as in Orca's other image viewers.
+  useViewerZoomCommands(panZoom, 'popup')
+  const { setCanvas, canvasHandlers, cursor, scale, offset: viewOffset } = panZoom
+  const imageCursor = !annotating && (cursor === 'zoom-in' || cursor === 'zoom-out')
   // Stepping away would drop notes in progress, so it waits until there are none.
   const stepping = notes.length === 0 && !editor.pending
   const step =
-    position && (onPrevious !== undefined || onNext !== undefined)
+    position && position.count > 1 && (onPrevious !== undefined || onNext !== undefined)
       ? {
           previous: stepping ? (onPrevious ?? null) : null,
           next: stepping ? (onNext ?? null) : null,
@@ -159,6 +224,13 @@ function ViewerBody({
               )
         }
       : null
+
+  // Restore focus inside the stationary dialog after stepping unmounts the prior image body.
+  useLayoutEffect(() => {
+    if (animateSwap) {
+      focusMedia()
+    }
+  }, [animateSwap, focusMedia])
 
   useEffect(() => {
     const action = afterPrompt.current
@@ -173,7 +245,8 @@ function ViewerBody({
       }
     }
   }, [close, editor])
-  const finishAnnotating = (): void => {
+
+  const finishAnnotating = useCallback((): void => {
     if (editor.hasUnadded) {
       setPanelHidden(false)
       editor.setConfirm({ reason: 'done' })
@@ -181,119 +254,57 @@ function ViewerBody({
     }
     editor.closeEditor()
     setAnnotating(false)
-  }
+  }, [editor])
   const place: typeof editor.place = (mark, time) => {
     setPanelHidden(false)
     return editor.place(mark, time)
   }
 
-  return (
-    <DialogContent
-      aria-describedby={undefined}
-      showCloseButton={false}
-      onInteractOutside={(event) => {
-        onInteractOutside?.(event)
-        if (event.defaultPrevented) {
-          return
-        }
-        // A click outside closes through the same guard as Close: an unadded note asks first, and
-        // notes go to the message box or say why they can't, never dropped without a word.
-        event.preventDefault()
-        void close()
-      }}
-      data-native-chat-copy-image-src={copySrc}
-      surface="media-canvas"
-      // Focus starts on the media, not on the first toolbar button, and returns to the opener.
-      {...focusHandlers}
-      onEscapeKeyDown={(event) => {
-        // Esc steps back one layer: the prompt, the note editor, annotating, then the viewer.
-        event.preventDefault()
-        if (editor.confirm) {
-          editor.setConfirm(null)
-        } else if (editor.pending || editor.editing) {
-          if (editor.hasUnadded) {
-            setPanelHidden(false)
-            editor.setConfirm({ reason: 'cancel' })
-          } else {
-            editor.closeEditor()
-            focusMedia()
-          }
-        } else if (annotating) {
-          finishAnnotating()
-        } else {
-          void close()
-        }
-      }}
-      onKeyDown={(event) => {
-        const typing =
-          event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
-        if (
-          !typing &&
-          event.key.toLowerCase() === 'z' &&
-          (isMacPlatform() ? event.metaKey : event.ctrlKey)
-        ) {
-          // ⌘Z / Ctrl+Z undoes any change to the notes; with Shift it redoes, as in Orca's markup.
-          if (event.shiftKey ? editor.redo() : editor.undo()) {
-            event.preventDefault()
-          }
-        } else if (
-          !typing &&
-          event.key === 'c' &&
-          !event.metaKey &&
-          !event.ctrlKey &&
-          canAnnotate
-        ) {
-          event.preventDefault()
-          if (annotating) {
-            finishAnnotating()
-          } else {
+  useLayoutEffect(() => {
+    actionsRef.current = {
+      focusMedia,
+      close,
+      onEscapeKeyDown: (event) =>
+        handleNativeChatMediaEscape(event, {
+          editor,
+          annotating,
+          showPanel,
+          focusMedia,
+          finishAnnotating,
+          close: () => void close()
+        }),
+      onKeyDown: (event) =>
+        handleNativeChatMediaDialogKey(event, {
+          editor,
+          annotating,
+          canAnnotate,
+          step,
+          startAnnotating: () => {
             setAnnotating(true)
             focusNativeChatMediaViewportSoon(viewportRef.current)
-          }
-        } else if (!typing && step && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-          const go = event.key === 'ArrowLeft' ? step.previous : step.next
-          if (go && !event.altKey && !event.metaKey && !event.ctrlKey) {
-            event.preventDefault()
-            go()
-          }
-        } else if (
-          !typing &&
-          event.key === 'C' &&
-          event.shiftKey &&
-          !event.metaKey &&
-          !event.ctrlKey &&
-          !event.altKey &&
-          annotating
-        ) {
-          event.preventDefault()
-          setPanelHidden((hidden) => !hidden)
-        }
-      }}
-    >
-      <DialogTitle className="sr-only">{title}</DialogTitle>
-      <NativeChatMediaViewerChrome
+          },
+          finishAnnotating,
+          togglePanel: () => setPanelHidden((hidden) => !hidden)
+        })
+    }
+  })
+
+  const showWidePanel = annotating && !panelHidden && !narrow
+  const showNarrowSheet = annotating && !panelHidden && narrow
+
+  return (
+    <>
+      <NativeChatMediaViewerTopBar
         title={title}
-        src={src}
-        annotating={annotating}
-        canAnnotate={canAnnotate}
-        panelHidden={annotating && panelHidden}
         noteCount={notes.length}
-        step={step}
-        annotateReason={annotateReason}
-        annotateHidden={phone}
-        onAnnotate={() =>
-          annotating
-            ? finishAnnotating()
-            : (setAnnotating(true), focusNativeChatMediaViewportSoon(viewportRef.current))
-        }
-        onShowNotes={() => setPanelHidden(false)}
+        annotating={annotating}
         onClose={() => void close()}
       />
       <div
         className={cn(
-          'absolute top-13 right-4 bottom-14 left-4',
-          annotating && !panelHidden && !narrow && 'right-[22rem]',
-          annotating && !panelHidden && narrow && 'bottom-[54%]'
+          'absolute inset-0',
+          showWidePanel && 'right-[21.5rem]',
+          showNarrowSheet && 'bottom-[54%]'
         )}
       >
         <div
@@ -319,13 +330,17 @@ function ViewerBody({
             }
           }}
           className={cn(
-            'relative size-full touch-none overflow-hidden rounded-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-media-note-ring',
-            !annotating && cursor === 'grab' && 'cursor-grab'
+            'relative size-full touch-none overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-media-note-ring',
+            !annotating && cursor && !imageCursor && CURSOR_CLASS[cursor]
           )}
         >
           {src && viewOffset && loaded ? (
             <div
-              className="absolute top-0 left-0"
+              className={cn(
+                'absolute top-0 left-0',
+                imageCursor && CURSOR_CLASS[cursor],
+                animateSwap && 'media-stage-crossfade'
+              )}
               style={{
                 width: loaded.size.width * scale,
                 height: loaded.size.height * scale,
@@ -336,7 +351,7 @@ function ViewerBody({
                 src={src}
                 alt={title}
                 draggable={false}
-                className="pointer-events-none size-full select-none rounded-sm"
+                className="pointer-events-none size-full select-none rounded-md shadow-floating ring-1 ring-black/10 dark:ring-white/10"
               />
               <div className="absolute inset-0">
                 <NativeChatMediaMarks
@@ -370,10 +385,25 @@ function ViewerBody({
           ) : null}
         </div>
       </div>
-      {/* Above the narrow sheet while it is open, so zoom and Fit stay at hand. */}
-      <NativeChatMediaViewerZoom
+      <NativeChatMediaViewerDock
+        title={title}
+        src={src}
         panZoom={panZoom}
-        aboveSheet={narrow && annotating && !panelHidden}
+        annotating={annotating}
+        canAnnotate={canAnnotate}
+        panelHidden={annotating && panelHidden}
+        noteCount={notes.length}
+        step={step}
+        annotateReason={annotateReason}
+        annotateHidden={phone}
+        aboveSheet={showNarrowSheet}
+        offsetForPanel={showWidePanel}
+        onAnnotate={() =>
+          annotating
+            ? finishAnnotating()
+            : (setAnnotating(true), focusNativeChatMediaViewportSoon(viewportRef.current))
+        }
+        onShowNotes={() => setPanelHidden(false)}
       />
       {annotating && !panelHidden ? (
         <div
@@ -381,7 +411,7 @@ function ViewerBody({
             'absolute z-10',
             narrow
               ? 'inset-x-0 bottom-0 flex max-h-[54%] flex-col'
-              : 'top-13 right-3 flex max-h-[calc(100%-7rem)]'
+              : 'top-12 right-3 flex max-h-[calc(100%-6rem)]'
           )}
         >
           <NativeChatMediaNotesPanel
@@ -403,6 +433,6 @@ function ViewerBody({
           />
         </div>
       ) : null}
-    </DialogContent>
+    </>
   )
 }
