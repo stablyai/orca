@@ -1,12 +1,16 @@
-import { useRef, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, View, Text } from 'react-native'
+import { Fragment, useRef, type ReactNode } from 'react'
 import { Edit3, Trash2, type LucideIcon } from 'lucide-react-native'
-import { radii, spacing, type, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../nav-bar/SheetHeader'
-import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListGroup, ListRow } from '../list/ListGroup'
+import {
+  SheetActionRow,
+  SheetCancelRow,
+  SheetGroupBand,
+  SheetRowSeparator,
+  SheetRows
+} from './sheet-rows'
 
 export type ActionSheetAction = {
   id?: string
@@ -94,8 +98,6 @@ export function ActionSheetContent({
   cancelLabel,
   onClose
 }: ContentProps) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const groups = (
     actions.some((action) => action.group !== undefined)
       ? groupActions(actions)
@@ -107,6 +109,7 @@ export function ActionSheetContent({
         : [{ key: 'actions', actions }]
   ).filter((group) => group.actions.length > 0)
   const centered = centeredTitle && title !== undefined && title !== null && title !== ''
+  const plainHeader = !centered && !headerIcon && Boolean(title || message)
   return (
     <>
       {centered ? (
@@ -117,15 +120,22 @@ export function ActionSheetContent({
             subtitle={subtitle}
             subtitleAccessibilityLabel={subtitleAccessibilityLabel}
           />
-          {message ? <Text style={styles.centeredMessage}>{message}</Text> : null}
+          {message ? (
+            <Text variant="footnote" tone="muted" className="px-4 pb-2 text-center">
+              {message}
+            </Text>
+          ) : null}
         </>
       ) : headerIcon ? (
-        <View style={[styles.header, styles.subjectHeader]}>
-          <View style={styles.subjectTile}>{headerIcon}</View>
-          <View style={styles.subjectText}>
+        // Names the subject like a ListRow's tile: a 40 fill tile, the title over its message.
+        <View className="flex-row items-center gap-3 pb-3">
+          <View className="size-10 items-center justify-center rounded-md bg-fill">
+            {headerIcon}
+          </View>
+          <View className="min-w-0 flex-1">
             {title ? (
               <Text
-                style={styles.subjectTitle}
+                variant="headline"
                 numberOfLines={1}
                 accessibilityRole="header"
                 accessibilityLabel={titleAccessibilityLabel}
@@ -134,87 +144,78 @@ export function ActionSheetContent({
               </Text>
             ) : null}
             {message ? (
-              <Text style={styles.subjectMessage} numberOfLines={1}>
+              <Text variant="subhead" tone="muted" numberOfLines={1}>
                 {message}
               </Text>
             ) : null}
           </View>
         </View>
-      ) : (
-        (title || message) && (
-          <View style={styles.header}>
-            {title ? (
-              <Text
-                style={styles.title}
-                numberOfLines={1}
-                accessibilityLabel={titleAccessibilityLabel}
-              >
-                {title}
-              </Text>
-            ) : null}
-            {message ? <Text style={styles.message}>{message}</Text> : null}
-          </View>
-        )
-      )}
+      ) : plainHeader ? (
+        // Paper's action-sheet message: footnote, muted, centred, 12 above and below.
+        <View className="gap-0.5 py-3">
+          {title ? (
+            <Text
+              variant="footnote"
+              weight="semibold"
+              tone="muted"
+              numberOfLines={1}
+              accessibilityLabel={titleAccessibilityLabel}
+              className="text-center"
+            >
+              {title}
+            </Text>
+          ) : null}
+          {message ? (
+            <Text variant="footnote" tone="muted" className="text-center">
+              {message}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
 
       {children}
 
-      {groups.map((group, index) => (
-        <ListGroup
-          key={group.key}
-          separatorInset={LIST_LEADING_INSET}
-          style={centered ? styles.titledGroup : index > 0 ? styles.laterGroup : undefined}
-        >
-          {group.actions.map((action) => {
-            const Icon = iconForAction(action.label, action.destructive, action.icon)
-            return (
-              <ListRow
-                key={action.id ?? action.label}
-                title={action.label}
-                subtitle={action.hint}
-                value={action.status}
-                leading={
-                  action.renderIcon?.() ?? (
-                    <Icon
-                      size={16}
-                      color={action.destructive ? colors.statusRed : colors.textSecondary}
-                    />
-                  )
-                }
-                accessory={
-                  action.loading ? (
-                    <ActivityIndicator size="small" color={colors.textSecondary} />
-                  ) : undefined
-                }
-                selected={action.checked ? true : undefined}
-                navigates={action.navigates}
-                destructive={action.destructive}
-                disabled={action.disabled}
-                busy={action.loading}
-                onPress={() => {
-                  action.onPress()
-                  if (!action.skipAutoClose && onClose) {
-                    onClose()
+      <SheetRows className={centered ? 'pt-2' : undefined}>
+        {plainHeader && groups.length > 0 ? <SheetRowSeparator /> : null}
+        {groups.map((group, index) => (
+          <Fragment key={group.key}>
+            {index > 0 ? <SheetGroupBand /> : null}
+            {group.actions.map((action, row) => (
+              <Fragment key={action.id ?? action.label}>
+                {row > 0 ? <SheetRowSeparator /> : null}
+                <SheetActionRow
+                  label={action.label}
+                  hint={action.hint}
+                  status={action.status}
+                  icon={
+                    action.renderIcon
+                      ? undefined
+                      : iconForAction(action.label, action.destructive, action.icon)
                   }
-                }}
-              />
-            )
-          })}
-        </ListGroup>
-      ))}
-      {cancelLabel && onClose ? (
-        <ListGroup
-          style={centered ? styles.titledGroup : groups.length > 0 ? styles.laterGroup : undefined}
-        >
-          <Pressable
-            accessibilityRole="button"
-            onPress={onClose}
-            style={({ pressed }) => [styles.cancelRow, pressed && styles.cancelPressed]}
-          >
-            <Text style={styles.cancelLabel}>{cancelLabel}</Text>
-          </Pressable>
-        </ListGroup>
-      ) : null}
+                  renderIcon={action.renderIcon}
+                  checked={action.checked ? true : undefined}
+                  navigates={action.navigates}
+                  destructive={action.destructive}
+                  disabled={action.disabled}
+                  loading={action.loading}
+                  onPress={() => {
+                    action.onPress()
+                    if (!action.skipAutoClose && onClose) {
+                      onClose()
+                    }
+                  }}
+                />
+              </Fragment>
+            ))}
+          </Fragment>
+        ))}
+        {cancelLabel && onClose ? (
+          <>
+            {groups.length > 0 ? <SheetGroupBand /> : null}
+            <SheetCancelRow label={cancelLabel} onPress={onClose} />
+          </>
+        ) : null}
+      </SheetRows>
     </>
   )
 }
@@ -284,53 +285,3 @@ export function ActionSheetModal({
     </BottomDrawer>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  header: {
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingBottom: spacing.sm
-  },
-  // Centred like an iOS action sheet's title.
-  title: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: colors.textSecondary,
-    textAlign: 'center'
-  },
-  message: {
-    fontSize: typography.metaSize,
-    color: colors.textMuted,
-    marginTop: 2,
-    textAlign: 'center'
-  },
-  subjectHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingBottom: spacing.md
-  },
-  subjectTile: {
-    width: 34,
-    height: 34,
-    borderRadius: radii.tile,
-    backgroundColor: colors.translucentFill,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  subjectText: { flex: 1, minWidth: 0, gap: 2 },
-  subjectTitle: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
-  subjectMessage: { fontSize: 13, color: colors.textSecondary },
-  // Under a centred title, spaced as the composer's + sheet; a message wraps between them.
-  centeredMessage: {
-    ...type.footnote,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    paddingHorizontal: spacing.lg
-  },
-  titledGroup: { marginTop: spacing.lg },
-  laterGroup: { marginTop: spacing.md },
-  // A ListRow's 48 pt and 15 pt title, centred: the row answers the sheet rather than naming a thing.
-  cancelRow: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  cancelPressed: { backgroundColor: colors.translucentFill },
-  cancelLabel: { fontSize: 15, color: colors.textPrimary }
-}))

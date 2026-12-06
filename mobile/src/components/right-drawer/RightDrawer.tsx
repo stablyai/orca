@@ -1,11 +1,11 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import { View, Pressable, StyleSheet, Platform, Keyboard } from 'react-native'
+import { View as RNView, StyleSheet, Keyboard } from 'react-native'
 import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated, { useSharedValue, useAnimatedStyle } from 'react-native-reanimated'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { spacing } from '../../theme/mobile-theme'
+import { Pressable, View } from '../../ui/primitives'
 // Reuse BottomDrawer’s anchor-independent mount-before-commit gate.
 import { resolveBottomDrawerMounted } from '../bottom-drawer/bottom-drawer-mount-state'
 import { resolveRightDrawerPanelWidth } from './right-drawer-panel-width'
@@ -65,7 +65,6 @@ function MountedRightDrawer({
   zIndex = 1000,
   widthPx
 }: MountedRightDrawerProps) {
-  const styles = useThemedStyles(stylesSheet)
   const progress = useSharedValue(0)
   const fade = useSharedValue(0)
   const reducedMotion = useReduceMotion()
@@ -131,74 +130,43 @@ function MountedRightDrawer({
       aria-modal
     >
       <GestureHandlerRootView style={styles.root}>
-        <Animated.View style={[styles.backdrop, backdropStyle]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
+          <Pressable className="absolute inset-0 bg-overlay" onPress={onClose} />
         </Animated.View>
 
-        <View style={styles.anchor} pointerEvents="box-none">
+        <RNView style={styles.anchor} pointerEvents="box-none">
           <GestureDetector gesture={panGesture}>
-            <Animated.View
-              style={[
-                styles.drawer,
-                {
-                  width: panelWidth,
+            <Animated.View style={[styles.drawer, { width: panelWidth }, drawerStyle]}>
+              {/* Not in Paper: a custom side sheet, drawn as its custom sheets are (popover, modal shadow). */}
+              <View
+                className="flex-1 rounded-l-lg bg-popover pl-3 shadow-modal"
+                style={{
                   paddingTop: insets.top + spacing.md,
                   paddingBottom: insets.bottom + spacing.lg,
                   paddingRight: insets.right
-                },
-                drawerStyle
-              ]}
-            >
-              <GestureDetector gesture={scrollGesture}>
-                <Animated.ScrollView
-                  bounces={false}
-                  keyboardShouldPersistTaps="handled"
-                  showsVerticalScrollIndicator={false}
-                >
-                  {children}
-                </Animated.ScrollView>
-              </GestureDetector>
+                }}
+              >
+                <GestureDetector gesture={scrollGesture}>
+                  <Animated.ScrollView
+                    bounces={false}
+                    keyboardShouldPersistTaps="handled"
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {children}
+                  </Animated.ScrollView>
+                </GestureDetector>
+              </View>
             </Animated.View>
           </GestureDetector>
-        </View>
+        </RNView>
       </GestureHandlerRootView>
     </Animated.View>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  overlay: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 1000
-  },
-  root: {
-    flex: 1
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0,0,0,0.5)'
-  },
-  anchor: {
-    flex: 1,
-    flexDirection: 'row',
-    justifyContent: 'flex-end'
-  },
-  drawer: {
-    height: '100%',
-    backgroundColor: colors.bgBase,
-    borderTopLeftRadius: radii.surface,
-    borderBottomLeftRadius: radii.surface,
-    paddingHorizontal: spacing.md,
-    borderLeftWidth: StyleSheet.hairlineWidth,
-    borderLeftColor: colors.borderSubtle,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: -2, height: 0 },
-        shadowOpacity: 0.2,
-        shadowRadius: 10
-      },
-      android: { elevation: 8 }
-    })
-  }
-}))
+const styles = StyleSheet.create({
+  overlay: { ...StyleSheet.absoluteFill },
+  root: { flex: 1 },
+  anchor: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end' },
+  drawer: { height: '100%' }
+})

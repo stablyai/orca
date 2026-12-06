@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, View as RNView } from 'react-native'
 import Animated, {
   Easing,
   ReduceMotion,
@@ -18,7 +18,7 @@ import {
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { RouteShownContext, useRouteShown } from '../../navigation/route-shown'
 import { REDUCED_MOTION_FADE_MS } from '../motion/sheet-motion-values'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { View } from '../../ui/primitives'
 import { KeyedBottomDrawer } from './keyed-bottom-drawer'
 
 type Props = {
@@ -127,7 +127,6 @@ export function OptionPager(props: {
   /** Fills a screen instead of sizing a sheet: the page covers the main view on the screen background. */
   fill?: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const [width, setWidth] = useState(0)
   const [mainHeight, setMainHeight] = useState<number | null>(null)
   const { slide, reducedMotion } = props.pager
@@ -154,23 +153,26 @@ export function OptionPager(props: {
   const pageOpen = props.page !== null
   if (props.fill) {
     return (
-      <View style={styles.fill} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      <RNView style={styles.fill} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
         <Animated.View
           style={[styles.fill, mainStyle]}
           pointerEvents={pageOpen ? 'none' : 'auto'}
           aria-hidden={pageOpen}
         >
           {props.main}
-          {pageOpen && <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />}
+          {pageOpen && <PushDim style={dimStyle} />}
         </Animated.View>
         {pageOpen && (
-          <Animated.View style={[styles.fillPage, pageStyle]}>{props.page}</Animated.View>
+          <Animated.View style={[styles.fillPage, pageStyle]}>
+            <View className="absolute inset-0 bg-background" />
+            {props.page}
+          </Animated.View>
         )}
-      </View>
+      </RNView>
     )
   }
   return (
-    <View
+    <RNView
       style={[styles.pager, pageOpen && mainHeight !== null && { minHeight: mainHeight }]}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
@@ -182,10 +184,15 @@ export function OptionPager(props: {
         aria-hidden={pageOpen}
       >
         {props.main}
-        {pageOpen && <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />}
+        {pageOpen && <PushDim style={dimStyle} />}
       </Animated.View>
-      {pageOpen && <Animated.View style={[styles.page, pageStyle]}>{props.page}</Animated.View>}
-    </View>
+      {pageOpen && (
+        <Animated.View style={[styles.page, pageStyle]}>
+          <View className="absolute inset-0 bg-popover" />
+          {props.page}
+        </Animated.View>
+      )}
+    </RNView>
   )
 }
 
@@ -203,7 +210,6 @@ type LeavingLevel = {
  *  shallower one comes back from under the one sliding away, and one at the same depth replaces it going
  *  forward. Both stay mounted while they move, so neither loses its state or reads again. */
 export function PushLevels(props: { level: string; depth: number; children: ReactNode }) {
-  const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReduceMotion()
   const shown = useRouteShown()
   const [width, setWidth] = useState(0)
@@ -283,7 +289,6 @@ export function PushLevels(props: { level: string; depth: number; children: Reac
       style={[
         // Each covers the whole column while they move: the shorter one would show the other below it.
         moving ? styles.leaving : leaving && { minHeight: leaving.height },
-        leaving && styles.moving,
         leaving ? (top ? topStyle : underStyle) : null
       ]}
       pointerEvents={moving ? 'none' : 'auto'}
@@ -292,14 +297,16 @@ export function PushLevels(props: { level: string; depth: number; children: Reac
         moving ? undefined : (event) => (drawn.current.height = event.nativeEvent.layout.height)
       }
     >
+      {/* Opaque while two levels overlap, as the pager's page is. */}
+      {leaving ? <View className="absolute inset-0 bg-popover" /> : null}
       {/* A level on its way out is covered: its Back claims fall through and its clocks rest. */}
       <RouteShownContext.Provider value={shown && !moving}>{node}</RouteShownContext.Provider>
-      {leaving && !top && <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />}
+      {leaving && !top && <PushDim style={dimStyle} />}
     </Animated.View>
   )
   const arriving = layer(current.key, props.children, leaving?.push ?? false, false)
   return (
-    <View
+    <RNView
       style={[styles.levels, leaving && { minHeight: leaving.height }]}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
@@ -309,19 +316,25 @@ export function PushLevels(props: { level: string; depth: number; children: Reac
         : leaving.push
           ? [layer(leaving.key, leaving.node, false, true), arriving]
           : [arriving, layer(leaving.key, leaving.node, true, true)]}
-    </View>
+    </RNView>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+// The screen under a push dims a little, drawn in the scrim's colour.
+function PushDim({ style }: { style: ReturnType<typeof useAnimatedStyle> }) {
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
+      <View className="absolute inset-0 bg-overlay" />
+    </Animated.View>
+  )
+}
+
+const styles = StyleSheet.create({
   pager: { overflow: 'hidden' },
   underlay: { position: 'absolute', top: 0, left: 0, right: 0 },
-  page: { flexGrow: 1, backgroundColor: colors.sheetSurface },
-  dim: { ...StyleSheet.absoluteFill, backgroundColor: '#000' },
+  page: { flexGrow: 1 },
   fill: { flex: 1, overflow: 'hidden' },
   levels: { overflow: 'hidden' },
   leaving: { ...StyleSheet.absoluteFill },
-  // Opaque while two levels overlap, as the pager's page is.
-  moving: { backgroundColor: colors.sheetSurface },
-  fillPage: { ...StyleSheet.absoluteFill, backgroundColor: colors.bgBase }
-}))
+  fillPage: { ...StyleSheet.absoluteFill }
+})

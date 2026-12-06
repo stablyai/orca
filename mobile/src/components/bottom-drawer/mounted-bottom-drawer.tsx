@@ -1,12 +1,12 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  View,
-  Pressable,
+  View as RNView,
   useWindowDimensions,
   ScrollView,
   Keyboard,
   Modal,
   Platform,
+  StyleSheet,
   type ScrollViewInstance
 } from 'react-native'
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -21,7 +21,6 @@ import {
   bottomDrawerScrim,
   bottomDrawerTravel
 } from './bottom-drawer-drag-motion'
-import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
 import {
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
@@ -36,10 +35,10 @@ import {
 import { hostOs } from '../../platform/host-os'
 import { hideDrawer, showDrawer, useBottomDrawerDrag } from './use-bottom-drawer-drag'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { useThemedStyles } from '../../theme/themed-styles'
+import { cn, Pressable, View } from '../../ui/primitives'
 
-// The grabber row above the content: its padding plus the 5 pt bar.
-const HANDLE_AREA_HEIGHT = spacing.sm + 5 + spacing.md
+// Paper's grabber row: a 32×4 handle 8 from the top of a 20 row.
+const HANDLE_AREA_HEIGHT = 20
 
 export type MountedBottomDrawerProps = {
   visible: boolean
@@ -74,7 +73,6 @@ export function MountedBottomDrawer({
   scrollResetKey = null,
   dimsBackground = true
 }: MountedBottomDrawerProps) {
-  const styles = useThemedStyles(bottomDrawerStylesSheet)
   const t = useMobileTranslation()
   const progress = useSharedValue(0)
   const fade = useSharedValue(0)
@@ -228,20 +226,20 @@ export function MountedBottomDrawer({
     <GestureDetector gesture={handlePanGesture}>
       {/* Drag only: the backdrop is the one "Dismiss drawer" button a screen reader meets. */}
       <Animated.View
-        style={styles.handleHitArea}
+        collapsable={false}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         aria-hidden
       >
-        <View style={styles.handle} />
+        <View className="h-5 items-center pt-2">
+          <View className="h-1 w-8 rounded-full bg-input" />
+        </View>
       </Animated.View>
     </GestureDetector>
   )
 
   const content = !contentScrollable ? (
-    <View style={[styles.staticContent, fillAvailable && styles.staticContentFill]}>
-      {children}
-    </View>
+    <View className={fillAvailable ? 'flex-1 px-4' : 'min-h-0 shrink px-4'}>{children}</View>
   ) : dragContentToDismiss ? (
     <GestureDetector gesture={contentPanGesture}>
       <Animated.View collapsable={false} style={styles.scrollFrame}>
@@ -253,6 +251,7 @@ export function MountedBottomDrawer({
             onScroll={scrollHandler}
             scrollEventThrottle={16}
             showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.content}
           >
             {children}
           </Animated.ScrollView>
@@ -265,6 +264,7 @@ export function MountedBottomDrawer({
       bounces={false}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
+      contentContainerStyle={styles.content}
     >
       {children}
     </ScrollView>
@@ -294,13 +294,12 @@ export function MountedBottomDrawer({
     >
       <GestureHandlerRootView style={styles.root}>
         {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
-        <Animated.View
-          style={[styles.backdrop, !dimsBackground && styles.backdropClear, backdropStyle]}
-        >
+        <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
+          {dimsBackground ? <View className="absolute inset-0 bg-overlay" /> : null}
           {/* Sheets carry no close button, so the dimmed backdrop is the screen reader's way out. */}
           {interactive ? (
             <Pressable
-              style={styles.backdropPressable}
+              className="absolute inset-0"
               onPress={dismiss}
               accessibilityRole="button"
               accessibilityLabel={t(
@@ -311,7 +310,7 @@ export function MountedBottomDrawer({
           ) : null}
         </Animated.View>
 
-        <View
+        <RNView
           style={[
             styles.anchor,
             isWideLayout && styles.anchorWide,
@@ -326,16 +325,12 @@ export function MountedBottomDrawer({
             testID="bottom-drawer-sheet"
             style={[
               styles.drawer,
-              fillAvailable ? styles.drawerFill : null,
               {
-                width: '100%',
                 maxWidth: isWideLayout ? modalMaxWidth : undefined,
                 maxHeight: sheetMaxHeight,
                 // Fill shrinks height and adds marginBottom to align bottom above keys; content-sized mode retains translateY shift.
                 height: fillHeight,
-                marginBottom: fillAvailable ? keyboardInset : 0,
-                paddingBottom:
-                  fillAvailable && keyboardInset > 0 ? spacing.sm : insets.bottom + spacing.lg
+                marginBottom: fillAvailable ? keyboardInset : 0
               },
               drawerStyle
             ]}
@@ -343,10 +338,23 @@ export function MountedBottomDrawer({
               sheetHeight.value = event.nativeEvent.layout.height
             }}
           >
-            {body}
-            <View style={styles.bottomExtension} />
+            {/* Paper's custom sheet: popover, 28 top corners, modal shadow cast upwards. */}
+            <View
+              className={cn(
+                'rounded-t-xl bg-popover shadow-sheet',
+                fillAvailable ? 'flex-1 overflow-hidden' : 'min-h-0 shrink'
+              )}
+              style={{
+                paddingBottom:
+                  fillAvailable && keyboardInset > 0 ? spacing.sm : insets.bottom + spacing.lg
+              }}
+            >
+              {body}
+            </View>
+            {/* Covers the gap under the sheet while it is pulled up past its rest, and the ring's lower edge. */}
+            <View className="absolute top-full right-0 left-0 h-[500px] bg-popover" />
           </Animated.View>
-        </View>
+        </RNView>
       </GestureHandlerRootView>
     </Animated.View>
   )
@@ -362,3 +370,15 @@ export function MountedBottomDrawer({
     </Modal>
   )
 }
+
+const styles = StyleSheet.create({
+  overlay: { ...StyleSheet.absoluteFill },
+  root: { flex: 1 },
+  anchor: { flex: 1, justifyContent: 'flex-end' },
+  anchorWide: { alignItems: 'center' },
+  drawer: { width: '100%' },
+  // Lets the drag wrapper give up height to the sheet's max, so its ScrollView scrolls.
+  scrollFrame: { flexShrink: 1, minHeight: 0 },
+  // Content sits at the 16 inset inside the scroll view, so Paper's full-bleed rows can reach the edges.
+  content: { paddingHorizontal: 16 }
+})

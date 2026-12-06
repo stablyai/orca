@@ -1,14 +1,13 @@
 import { useState } from 'react'
-import { Text, View, type KeyboardTypeOptions } from 'react-native'
+import type { KeyboardTypeOptions } from 'react-native'
 import type { LucideIcon } from 'lucide-react-native'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { SettingsNote, settingsScreenStylesSheet } from '../../settings/settings-screen-frame'
+import { Icon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { TextField } from '../composer-input/TextField'
-import { groupFieldStylesSheet } from '../composer-input/composer-input-styles'
 import { SheetHeader } from '../nav-bar/SheetHeader'
 
 type SheetProps = {
@@ -104,10 +103,7 @@ export function TextInputSheetContent({
   onSubmit,
   onCancel
 }: SheetProps) {
-  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
-  const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
 
   // Applied once: the user's first move of the caret or selection takes over.
@@ -135,44 +131,51 @@ export function TextInputSheetContent({
           busy
         }}
       />
-      <TextField
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        autoFocus
-        autoCapitalize="none"
-        autoCorrect={false}
-        selectTextOnFocus={selectTextOnFocus && !initialSelection}
-        selection={selection}
-        onSelectionChange={selection ? () => setSelection(undefined) : undefined}
-        keyboardType={keyboardType}
-        returnKeyType="done"
-        onSubmitEditing={handleSubmit}
-        style={groupFieldStyles.underHeader}
-      />
+      {/* Paper's form body: the field 16 under the header. */}
+      <View className="pt-4">
+        <TextField
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          autoFocus
+          autoCapitalize="none"
+          autoCorrect={false}
+          selectTextOnFocus={selectTextOnFocus && !initialSelection}
+          selection={selection}
+          onSelectionChange={selection ? () => setSelection(undefined) : undefined}
+          keyboardType={keyboardType}
+          returnKeyType="done"
+          onSubmitEditing={handleSubmit}
+          // Paper's form control: fill on the popover sheet, radius md.
+          style={{ backgroundColor: colors.fill, borderRadius: 10 }}
+        />
+      </View>
+      {/* Paper TextField's helper or error: footnote, 8 under the control. */}
       {error ? (
-        <SettingsNote error>{error}</SettingsNote>
+        <Text
+          variant="footnote"
+          tone="danger"
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          className="pt-2"
+        >
+          {error}
+        </Text>
       ) : notice && NoticeIcon ? (
         // A note with the reason's icon: Save is off or waiting until the computer is back.
-        <View style={styles.notice} accessibilityRole="alert">
-          <NoticeIcon size={13} color={colors.textSecondary} style={styles.noticeIcon} />
-          <Text style={[settingsScreenStyles.note, styles.noticeText]}>{notice.text}</Text>
+        <View className="flex-row gap-2 pt-2" accessibilityRole="alert">
+          <View className="pt-px">
+            <Icon icon={NoticeIcon} size={16} color={colors.mutedForeground} />
+          </View>
+          <Text variant="footnote" tone="muted" className="min-w-0 flex-1">
+            {notice.text}
+          </Text>
         </View>
       ) : message ? (
-        <SettingsNote>{message}</SettingsNote>
+        <Text variant="footnote" tone="muted" className="pt-2">
+          {message}
+        </Text>
       ) : null}
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  // The note's inset moves to the row, so the icon sits where note text starts.
-  notice: {
-    flexDirection: 'row',
-    gap: 6,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm
-  },
-  noticeIcon: { marginTop: 3 },
-  noticeText: { flex: 1, paddingHorizontal: 0, paddingTop: 0 }
-}))

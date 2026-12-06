@@ -1,18 +1,11 @@
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useState, type ReactNode } from 'react'
-import { View } from 'react-native'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Fragment, useState, type ReactNode } from 'react'
+import { cn, View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
-import {
-  LIST_LEADING_INSET,
-  LIST_ROW_PADDING,
-  ListGroup,
-  ListRow,
-  SectionHeader
-} from '../list/ListGroup'
 import { MobileSearchField } from '../controls/MobileSearchField'
 import { SheetHeader } from '../nav-bar/SheetHeader'
+import { SheetOptionRow, SheetRowSeparator, SheetRows } from './sheet-rows'
 
 export type PickerOption<T extends string = string> = {
   value: T
@@ -58,7 +51,8 @@ export function PickerModal<T extends string = string>({
 }: Props<T>) {
   return (
     <BottomDrawer visible={visible} onClose={onClose} onAfterClose={onAfterClose} zIndex={zIndex}>
-      <SheetHeader title={title} subtitle={subtitle || undefined} />
+      {/* Paper's picker sheet: ✕ leading, closes on pick (no Done for single choice). */}
+      <SheetHeader title={title} subtitle={subtitle || undefined} onClose={onClose} />
 
       <PickerModalContent
         options={options}
@@ -81,7 +75,6 @@ function PickerModalContent<T extends string = string>({
   searchable
 }: PickerModalContentProps<T>) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   const [query, setQuery] = useState('')
   const visibleOptions = searchable
     ? options.filter((option) =>
@@ -102,7 +95,7 @@ function PickerModalContent<T extends string = string>({
     }
   }
   return (
-    <View style={styles.content}>
+    <View className="gap-2">
       {searchable ? (
         <MobileSearchField
           value={query}
@@ -110,47 +103,47 @@ function PickerModalContent<T extends string = string>({
           placeholder={t('automations.mobile.searchOptions', 'Search options')}
         />
       ) : null}
-      {sections.map((section, index) => (
-        <View key={section.options[0]?.value}>
-          {section.title !== undefined ? (
-            <SectionHeader title={section.title} first={index === 0} />
-          ) : null}
-          <ListGroup separatorInset={hasIcons ? LIST_LEADING_INSET : LIST_ROW_PADDING}>
-            {section.options.map((opt) => {
+      <SheetRows className="pt-2">
+        {sections.map((section, index) => (
+          <View key={section.options[0]?.value}>
+            {section.title !== undefined ? (
+              <View className={cn('px-4 pb-2', index === 0 ? 'pt-2' : 'pt-6')}>
+                <Text variant="footnote" tone="muted" accessibilityRole="header" numberOfLines={1}>
+                  {section.title}
+                </Text>
+              </View>
+            ) : null}
+            {section.options.map((opt, row) => {
               const isSelected = opt.value === selected
               return (
-                <ListRow
-                  key={opt.value}
-                  title={opt.label}
-                  subtitle={opt.subtitle}
-                  leading={opt.renderIcon?.(isSelected)}
-                  selected={isSelected}
-                  disabled={opt.disabled}
-                  accessibilityRole="button"
-                  onPress={() => {
-                    onSelect(opt.value)
-                    onClose()
-                  }}
-                  onLongPress={
-                    onLongSelect
-                      ? () => {
-                          onLongSelect(opt.value)
-                          onClose()
-                        }
-                      : undefined
-                  }
-                />
+                <Fragment key={opt.value}>
+                  {row > 0 ? <SheetRowSeparator leadingIcon={hasIcons} /> : null}
+                  <SheetOptionRow
+                    label={opt.label}
+                    subtitle={opt.subtitle}
+                    leading={opt.renderIcon?.(isSelected)}
+                    selected={isSelected}
+                    disabled={opt.disabled}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      onSelect(opt.value)
+                      onClose()
+                    }}
+                    onLongPress={
+                      onLongSelect
+                        ? () => {
+                            onLongSelect(opt.value)
+                            onClose()
+                          }
+                        : undefined
+                    }
+                  />
+                </Fragment>
               )
             })}
-          </ListGroup>
-        </View>
-      ))}
+          </View>
+        ))}
+      </SheetRows>
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  content: {
-    gap: spacing.sm
-  }
-}))

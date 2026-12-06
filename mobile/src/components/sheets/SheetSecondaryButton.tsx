@@ -1,17 +1,13 @@
 import type { LucideIcon } from 'lucide-react-native'
-import { type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { MobilePendingButton } from '../controls/MobilePendingButton'
-import { sheetPrimaryButtonStylesSheet } from './SheetPrimaryButton'
+import { Button } from '../../ui/components/Button'
 
-/** The quiet choice under a SheetPrimaryButton, e.g. "Paste code" under "Scan code", or Cancel. */
+/** The quiet choice under a SheetPrimaryButton, e.g. "Paste code" under "Scan code", or Cancel: Paper's secondary Button, lg. */
 export function SheetSecondaryButton({
   label,
   onPress,
   disabled = false,
   busy = false,
-  icon: Icon,
+  icon,
   accessibilityLabel
 }: {
   label: string
@@ -21,25 +17,16 @@ export function SheetSecondaryButton({
   icon?: LucideIcon
   accessibilityLabel?: string
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const sheetPrimaryButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   return (
-    <MobilePendingButton
+    <Button
       label={label}
-      icon={Icon ? <Icon size={17} color={colors.textSecondary} strokeWidth={2} /> : undefined}
-      style={[sheetPrimaryButtonStyles.button, styles.button]}
-      labelStyle={styles.label}
-      spinnerColor={colors.textSecondary}
-      pending={busy}
-      disabled={disabled}
       onPress={onPress}
+      variant="secondary"
+      size="lg"
+      icon={icon}
+      disabled={disabled}
+      loading={busy}
       accessibilityLabel={accessibilityLabel}
     />
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  button: { height: 44, backgroundColor: 'transparent' },
-  label: { ...type.button, color: colors.textSecondary }
-}))

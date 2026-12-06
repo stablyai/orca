@@ -64,6 +64,7 @@ vi.mock('../../components/nav-bar/FilterChip', () => ({
     createElement('Chip', { label, onPress })
 }))
 
+vi.mock('../../ui/components/Toast', () => ({ Toast: () => null }))
 const { useTransientToast } = await import('../../components/feedback/TransientToast')
 const { ItemAskAnswers, resolveChatAsk } = await import('./MobileBotNeedsYouAnswers')
 const { NeedsYouApprovalContext, NeedsYouChips } = await import('./MobileBotNeedsYouChips')
@@ -349,7 +350,7 @@ describe('inline approval consent and hardening', () => {
       api.showToast({ message: 'Sent "Next"', action: { label: 'Undo', onPress: () => {} } })
     })
     act(() => {
-      vi.advanceTimersByTime(5_000)
+      vi.advanceTimersByTime(10_000)
     })
     expect(api.message).toBeNull()
   })
