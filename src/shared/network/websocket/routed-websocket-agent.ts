@@ -15,6 +15,8 @@ const MAX_CACHED_TLS_SESSIONS = 16
 // Inside the relay's control (15 s) and data (10 s) dial deadlines, with room left to go direct.
 export const FALLBACK_TUNNEL_BUDGET_MS = 3_000
 export const FAILED_PROXY_SKIP_MS = 5 * 60_000
+// How long a fallback route's tunnel may keep racing the direct dial (the proxy CONNECT default).
+export const FALLBACK_TUNNEL_MAX_MS = 15_000
 
 /**
  * A resumed session skips certificate checks, so, like https.Agent, sessions are only shared between
@@ -96,10 +98,12 @@ export class RoutedWebSocketAgent extends Agent {
       invokeConnectError(callback, asError(error))
       return undefined
     }
+    const openDirect = (): Duplex =>
+      secure ? this.connectTls(options, host, port) : netConnect({ host, port })
     const direct = (): void => {
       let socket: Duplex
       try {
-        socket = secure ? this.connectTls(options, host, port) : netConnect({ host, port })
+        socket = openDirect()
       } catch (error) {
         invokeConnectError(callback, asError(error))
         return
@@ -112,16 +116,12 @@ export class RoutedWebSocketAgent extends Agent {
           direct()
           return
         }
-        if (route.directFallback && this.recentlyFailed(route.proxy)) {
-          direct()
-          return
-        }
         const tunnel = new HttpConnectProxyAgent(route.proxy, target)
         if (!route.directFallback) {
           tunnel.createConnection(options, callback)
           return
         }
-        this.tunnelOrDirect(tunnel, route.proxy, options, secure, callback, direct)
+        this.raceTunnelAndDirect(tunnel, route.proxy, options, secure, callback, openDirect)
       },
       (error: unknown) => invokeConnectError(callback, asError(error))
     )
@@ -140,61 +140,154 @@ export class RoutedWebSocketAgent extends Agent {
     return false
   }
 
+  /** Proxy settings or the network changed: every proxy gets tried again. */
+  forgetFailedProxies(): void {
+    this.failedProxies.clear()
+  }
+
   /**
-   * A fallback route's tunnel gets FALLBACK_TUNNEL_BUDGET_MS for CONNECT and, for TLS, the handshake
-   * through it: a proxy that hangs must leave the dial time to go direct inside the caller's own
-   * deadline. Any failure dials directly and skips that proxy for FAILED_PROXY_SKIP_MS.
+   * A fallback (OS-sourced) route: the tunnel gets FALLBACK_TUNNEL_BUDGET_MS on its own, then a
+   * direct dial races it while the tunnel keeps going up to FALLBACK_TUNNEL_MAX_MS; whichever is
+   * ready first (TLS handshake done, for wss) is handed over and the other destroyed. Only a direct
+   * win marks the proxy to be dialled around for FAILED_PROXY_SKIP_MS, so a slow proxy on a
+   * proxy-only network still connects and is never skipped. A skipped proxy dials direct first,
+   * and a direct dial that fails clears the skip and tries the tunnel.
    */
-  private tunnelOrDirect(
+  private raceTunnelAndDirect(
     tunnel: HttpConnectProxyAgent,
     proxy: URL,
     options: ConnectRequestOptions,
     secure: boolean,
     callback: ConnectCallback,
-    direct: () => void
+    openDirect: () => Duplex
   ): void {
-    let settled = false
-    let tunnelled: Duplex | null = null
-    const give = (stream: Duplex): void => {
-      settled = true
-      clearTimeout(budget)
+    const readyEvent = secure ? 'secureConnect' : 'connect'
+    let done = false
+    let tunnelState: 'idle' | 'trying' | 'failed' = 'idle'
+    let directState: 'idle' | 'trying' | 'failed' = 'idle'
+    let lastError: Error = new Error('WebSocket route failed')
+    let tunnelSocket: Duplex | null = null
+    let directSocket: Duplex | null = null
+    const timers: ReturnType<typeof setTimeout>[] = []
+    const later = (ms: number, run: () => void): void => {
+      const timer = setTimeout(run, ms)
+      timer.unref?.()
+      timers.push(timer)
+    }
+    const finish = (winner: 'tunnel' | 'direct', stream: Duplex): void => {
+      done = true
+      for (const timer of timers) {
+        clearTimeout(timer)
+      }
+      if (winner === 'direct') {
+        this.failedProxies.set(proxy.host, this.now())
+        tunnelSocket?.destroy()
+        tunnel.destroy()
+      } else {
+        directSocket?.destroy()
+      }
       callback(null, stream)
     }
-    const fallBack = (): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      clearTimeout(budget)
-      this.failedProxies.set(proxy.host, this.now())
-      tunnelled?.destroy()
-      tunnel.destroy()
-      direct()
-    }
-    const budget = setTimeout(fallBack, FALLBACK_TUNNEL_BUDGET_MS)
-    budget.unref?.()
-    tunnel.createConnection({ ...options, timeout: FALLBACK_TUNNEL_BUDGET_MS }, (error, stream) => {
-      if (settled) {
-        stream.destroy()
-        return
-      }
-      if (error) {
-        fallBack()
-        return
-      }
-      tunnelled = stream
-      if (!secure) {
-        give(stream)
-        return
-      }
-      // Only a completed handshake proves the tunnel: an intercepting proxy fails it here.
-      stream.once('secureConnect', () => {
-        if (!settled) {
-          give(stream)
+    const failIfBothFailed = (): void => {
+      if (!done && tunnelState === 'failed' && directState === 'failed') {
+        done = true
+        for (const timer of timers) {
+          clearTimeout(timer)
         }
+        invokeConnectError(callback, lastError)
+      }
+    }
+    // Hands `socket` over once it is ready; its error listener goes with the handover.
+    const whenReady = (
+      socket: Duplex,
+      onReady: () => void,
+      onFail: (error: Error) => void
+    ): void => {
+      const ready = (): void => {
+        socket.off('error', failed)
+        if (done) {
+          socket.destroy()
+          return
+        }
+        onReady()
+      }
+      const failed = (error: Error): void => {
+        socket.off(readyEvent, ready)
+        socket.destroy()
+        onFail(error)
+      }
+      socket.once(readyEvent, ready)
+      socket.once('error', failed)
+    }
+    const tunnelFailed = (error: Error): void => {
+      if (tunnelState === 'failed') {
+        return
+      }
+      tunnelState = 'failed'
+      lastError = error
+      tunnelSocket?.destroy()
+      tunnel.destroy()
+      if (directState === 'idle') {
+        startDirect()
+      }
+      failIfBothFailed()
+    }
+    const directFailed = (error: Error): void => {
+      directState = 'failed'
+      lastError = error
+      this.failedProxies.delete(proxy.host)
+      if (tunnelState === 'idle') {
+        startTunnel()
+      }
+      failIfBothFailed()
+    }
+    const startDirect = (): void => {
+      if (done || directState !== 'idle') {
+        return
+      }
+      directState = 'trying'
+      let socket: Duplex
+      try {
+        socket = openDirect()
+      } catch (error) {
+        directFailed(asError(error))
+        return
+      }
+      directSocket = socket
+      whenReady(socket, () => finish('direct', socket), directFailed)
+    }
+    const startTunnel = (): void => {
+      if (done || tunnelState !== 'idle') {
+        return
+      }
+      tunnelState = 'trying'
+      later(FALLBACK_TUNNEL_MAX_MS, () =>
+        tunnelFailed(new Error(`Proxy tunnel not ready after ${FALLBACK_TUNNEL_MAX_MS}ms`))
+      )
+      tunnel.createConnection({ ...options, timeout: FALLBACK_TUNNEL_MAX_MS }, (error, stream) => {
+        if (done || tunnelState === 'failed') {
+          stream.destroy()
+          return
+        }
+        if (error) {
+          tunnelFailed(error)
+          return
+        }
+        tunnelSocket = stream
+        if (!secure) {
+          finish('tunnel', stream)
+          return
+        }
+        // Only a completed handshake proves the tunnel: an intercepting proxy fails it here.
+        whenReady(stream, () => finish('tunnel', stream), tunnelFailed)
       })
-      stream.once('error', fallBack)
-    })
+      later(FALLBACK_TUNNEL_BUDGET_MS, startDirect)
+    }
+    if (this.recentlyFailed(proxy)) {
+      startDirect()
+    } else {
+      startTunnel()
+    }
   }
 
   private connectTls(options: ConnectRequestOptions, host: string, port: number): Duplex {

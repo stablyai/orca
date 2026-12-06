@@ -1,4 +1,5 @@
 import type WebSocket from 'ws'
+import { onProxySessionReadinessChanged } from '../../network/proxy-session-readiness-listeners'
 import { resolveWebSocketProxy } from '../../network/websocket-proxy-route'
 import {
   RoutedWebSocketAgent,
@@ -24,6 +25,12 @@ export function createRelayNetworkRoutes(
   // TLS dials resume sessions across reconnects.
   const secure = new RoutedWebSocketAgent({ secure: true, resolveProxy })
   const plain = new RoutedWebSocketAgent({ secure: false, resolveProxy })
+  // Proxy settings or the session's proxy policy changed: proxies skipped after a failure are
+  // tried again.
+  onProxySessionReadinessChanged(() => {
+    secure.forgetFailedProxies()
+    plain.forgetFailedProxies()
+  })
   const agentFor = (url: string): RoutedWebSocketAgent => (url.startsWith('wss:') ? secure : plain)
   return {
     createControlSocket: (url, relayJwt) => createRelayControlSocket(url, relayJwt, agentFor(url)),
