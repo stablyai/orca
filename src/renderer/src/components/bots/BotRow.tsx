@@ -138,7 +138,7 @@ export function BotRow({
         isUnread={isUnread}
         isActive={isMarker ? false : isActive || opening}
         expanded={fold ? !fold.folded : undefined}
-        dimmed={bot.paused || offline}
+        dimmed={bot.paused || offline || isMarker}
         actionsDisabled={offline || shared}
         dragHandle={dragHandle}
         beginRename={beginRename}

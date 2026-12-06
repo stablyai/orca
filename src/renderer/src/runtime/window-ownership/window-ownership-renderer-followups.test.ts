@@ -21,8 +21,15 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   framesDrawWorkspace,
-  onWorkspaceStartsDrawing
+  onWorkspaceStartsDrawing,
+  resetOwnershipArrivedWorkspacesForTests
 } from '@/runtime/workspace-layout/frames/workspace-layout-frame-drawn-workspaces'
+import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
+import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
+import {
+  chatPaneKey,
+  structuredAgentSessionTabId
+} from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { createSetActiveWorktree } from '@/store/slices/worktrees/session/set-active-worktree'
 import { createSetActiveFolderWorkspace } from '@/store/slices/worktrees/session/set-active-folder-workspace'
 import {
@@ -478,6 +485,86 @@ describe('O1 renderer follow-ups: guard bypass and created-elsewhere (REVIEW-557
     } finally {
       stop()
       useAppStore.setState({ activeWorktreeId: prevActive })
+    }
+  })
+
+  it('draws a returning bot home layout frame immediately on ownership return to main without clicking it', () => {
+    resetOwnershipArrivedWorkspacesForTests()
+    const botHomeKey = folderWorkspaceKey('fw-bot-return')
+    const botHomeId = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, botHomeKey)
+    const otherActiveKey = folderWorkspaceKey('fw-other-bot')
+    const prevState = {
+      activeWorktreeId: useAppStore.getState().activeWorktreeId,
+      groupsByWorktree: useAppStore.getState().groupsByWorktree,
+      unifiedTabsByWorktree: useAppStore.getState().unifiedTabsByWorktree,
+      structuredChatSleptAtByPaneKey: useAppStore.getState().structuredChatSleptAtByPaneKey
+    }
+
+    // Main is viewing another bot; botHomeKey was evicted from main's store when popped out to win-2.
+    setWindowOwnershipSnapshot({
+      claims: [
+        {
+          windowKey: 'win-2',
+          windowNumber: 2,
+          claims: [
+            {
+              kind: 'bot',
+              hostId: LOCAL_EXECUTION_HOST_ID,
+              botId: 'bot-return',
+              homeWorkspaceKey: botHomeKey
+            }
+          ]
+        }
+      ],
+      ownerByWorkspace: { [botHomeId]: 'win-2' }
+    })
+    useAppStore.setState({
+      activeWorktreeId: otherActiveKey,
+      groupsByWorktree: {},
+      unifiedTabsByWorktree: {},
+      structuredChatSleptAtByPaneKey: {}
+    })
+
+    let drawnCalls = 0
+    const stop = onWorkspaceStartsDrawing(
+      useAppStore,
+      framesDrawWorkspace,
+      () => [botHomeKey],
+      () => {
+        drawnCalls += 1
+      }
+    )
+    try {
+      expect(framesDrawWorkspace(useAppStore.getState())(botHomeKey)).toBe(false)
+
+      // Move back to main without clicking/activating botHomeKey.
+      setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+      expect(framesDrawWorkspace(useAppStore.getState())(botHomeKey)).toBe(true)
+      expect(drawnCalls).toBe(1)
+
+      // Simulate the flushed returning layout writing the awake Home Chat tab into main's store.
+      const chatId = 'chat-return-1'
+      useAppStore.setState({
+        unifiedTabsByWorktree: {
+          [botHomeKey]: [
+            makeUnifiedTab({
+              id: structuredAgentSessionTabId(chatId),
+              entityId: chatId,
+              worktreeId: botHomeKey,
+              groupId: 'grp-bot-return',
+              contentType: 'agent-session',
+              agentSessionAgent: 'claude'
+            })
+          ]
+        },
+        structuredChatSleptAtByPaneKey: { [chatPaneKey(chatId)]: null }
+      })
+      expect(useAppStore.getState().activeWorktreeId).toBe(otherActiveKey)
+      expect(selectIsSleepingWorktree(useAppStore.getState(), botHomeKey)).toBe(false)
+    } finally {
+      stop()
+      resetOwnershipArrivedWorkspacesForTests()
+      useAppStore.setState(prevState)
     }
   })
 })
