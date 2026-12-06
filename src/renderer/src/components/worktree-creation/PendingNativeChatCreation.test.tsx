@@ -257,6 +257,31 @@ describe('PendingNativeChatCreation file drops', () => {
     expect(document.querySelector('[data-native-chat-drop-overlay]')).toBeNull()
   })
 
+  it('hands a drop prepared after the pending pane closed to the composer that took it', async () => {
+    const preparation = Promise.withResolvers<{ paths: string[]; failures: [] }>()
+    vi.stubGlobal('api', {
+      fs: {
+        getPathForFile: () => '/Users/me/Desktop/shot.png',
+        prepareDroppedPaths: () => preparation.promise
+      }
+    })
+    setEntry({ status: 'creating', phase: 'creating' })
+    const { unmount } = render(<PendingNativeChatCreation creationId={CREATION_ID} />)
+    const composer = screen.getByTestId('pending-composer')
+    const image = new File(['png'], 'shot.png', { type: 'image/png' })
+    act(() => {
+      composer.dispatchEvent(osFileDragEvent('dragover', image))
+      composer.dispatchEvent(osFileDragEvent('drop', image))
+    })
+    // The worktree finishes while main still prepares the file, and the started chat replaces this pane.
+    unmount()
+    preparation.resolve({ paths: ['/Users/me/Desktop/shot.png'], failures: [] })
+    // The composer's captured destination settles the file or reports it; the pane must not drop it silently.
+    await waitFor(() =>
+      expect(composerDrop.deliver).toHaveBeenCalledWith(['/Users/me/Desktop/shot.png'])
+    )
+  })
+
   it('refuses a drag while the composer is guarded', () => {
     composerDrop.disabled = true
     setEntry({ status: 'creating', phase: 'creating' })
