@@ -2,6 +2,9 @@
 // Restore legacy .expired folders still belonging to chats; cleanup failures never block startup.
 
 import type { Dirent } from 'node:fs'
+import type { ChatTemporaryGitExpiry } from './native-chat-temporary-expiry'
+import { sweepChatTemporaryStorage } from './native-chat-temporary-storage'
+import { proveTemporaryGeneratedOutput } from './native-chat-temporary-git-output-proof'
 import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -17,6 +20,11 @@ export type NativeChatVisualsSweepDeps = {
   stateDirectory: string
   /** Include unreadable chats; null means the roster cannot be trusted. */
   listHeldSessionIds: () => readonly string[] | null
+  canRemoveSession?: (
+    sessionKey: string,
+    currentPath?: string
+  ) => boolean | null | Promise<boolean | null>
+  temporaryGitExpiry?: () => ChatTemporaryGitExpiry
   logger: StructuredAgentSessionLogger
   remove?: (path: string) => Promise<void>
 }
@@ -88,6 +96,45 @@ export async function sweepNativeChatVisualsFolders(
   return result
 }
 
+/** Temporary data follows the same roster of retained chats as the reports beside it. */
+export function sweepNativeChatTemporaryFolders(
+  deps: NativeChatVisualsSweepDeps,
+  recentUntil?: Map<string, number>,
+  isStopped: () => boolean = () => false
+): Promise<NativeChatVisualsSweepResult> {
+  const expiry = deps.temporaryGitExpiry?.() ?? { expireGitSandboxes: false }
+  return sweepChatTemporaryStorage(
+    deps.stateDirectory,
+    {
+      listHeld: () => {
+        const held = deps.listHeldSessionIds()
+        return held && new Set(held.map(nativeChatScratchFolderName))
+      },
+      recentUntil,
+      ...expiry,
+      isGeneratedOutput: proveTemporaryGeneratedOutput,
+      canRemoveSession: async (key, currentPath) => {
+        const currentPermission = (): boolean => {
+          if (!expiry.expireGitSandboxes) {
+            return true
+          }
+          const current = deps.temporaryGitExpiry?.()
+          return (
+            current?.expireGitSandboxes === true &&
+            (current.retentionMs ?? 0) <= (expiry.retentionMs ?? 0)
+          )
+        }
+        if (!currentPermission()) {
+          return false
+        }
+        const allowed = await deps.canRemoveSession?.(key, currentPath)
+        return currentPermission() ? (allowed ?? null) : false
+      }
+    },
+    isStopped
+  )
+}
+
 // Delay the first sweep to avoid competing with session restore.
 const FIRST_SWEEP_DELAY_MS = 2 * 60_000
 const SWEEP_INTERVAL_MS = 6 * 60 * 60_000
@@ -95,9 +142,19 @@ const SWEEP_INTERVAL_MS = 6 * 60 * 60_000
 export function scheduleNativeChatVisualsSweep(deps: NativeChatVisualsSweepDeps): () => void {
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | null = null
+  const recentUntil = new Map<string, number>()
   const run = async (): Promise<void> => {
     try {
       await sweepNativeChatVisualsFolders(deps, () => stopped)
+      if (!stopped) {
+        const temporary = await sweepNativeChatTemporaryFolders(deps, recentUntil, () => stopped)
+        if (temporary.failed) {
+          deps.logger.warn('native-chat temporary cleanup was incomplete', {
+            scope: 'nativeChatVisuals.temporarySweep',
+            ...temporary
+          })
+        }
+      }
     } catch (error) {
       deps.logger.warn('native-chat visuals sweep failed', {
         scope: 'nativeChatVisuals.sweep',

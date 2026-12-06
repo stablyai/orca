@@ -54,6 +54,9 @@ export const HOST_RUNTIME_CAPABILITIES = [
   SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY,
   ENVIRONMENT_DOCTOR_RUNTIME_CAPABILITY,
   USAGE_ANALYTICS_RUNTIME_CAPABILITY,
+  'workspace-cleanup.profile-storage.v1',
+  'workspace-cleanup.profile-storage-reclaim.v1',
+  'workspace-cleanup.profile-storage-reclaim.v2',
   HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY,
   RUNTIME_BINARY_CHANNELS_CAPABILITY
 ] as const

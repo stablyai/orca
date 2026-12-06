@@ -37,10 +37,13 @@ const LISTED_BATCH_SIZE = 32
 class ListedDirectory implements DirectoryHandle {
   private next = 0
 
-  constructor(
-    readonly path: string,
-    private entries: Dirent[]
-  ) {}
+  readonly path: string
+  private entries: Dirent[]
+
+  constructor(path: string, entries: Dirent[]) {
+    this.path = path
+    this.entries = entries
+  }
 
   readSync(): Dirent | null {
     return this.next < this.entries.length ? this.entries[this.next++] : null
