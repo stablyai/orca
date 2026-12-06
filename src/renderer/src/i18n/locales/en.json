@@ -26653,6 +26653,12 @@
     },
     "restartedInputNotSent": "The terminal restarted while you were typing, so some input may not have reached it. Check the new shell before typing it again.",
     "typingBeforeStartNotSent": "Some keys typed while the terminal was starting were not sent.",
+    "attentionDeprecated": {
+      "badge": "Experimental",
+      "title": "Terminal attention deprecated",
+      "body": "Tab and notification alerts still work.",
+      "gotIt": "Got it"
+    },
     "windowsFontWeight": {
       "title": "Terminal text on Windows is now lighter",
       "okay": "Okay",
