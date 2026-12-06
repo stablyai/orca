@@ -34,6 +34,7 @@ export type ResumeRecordStatus = Pick<
   | 'interrupted'
   | 'mainAgent'
   | 'worktreeId'
+  | 'claudeAccountId'
   | 'sessionBoundary'
 >
 
@@ -44,8 +45,24 @@ export function copyLaunchConfig(config: SleepingAgentLaunchConfig): SleepingAge
     ...(config.agentCommand ? { agentCommand: config.agentCommand } : {}),
     agentArgs: config.agentArgs,
     agentEnv: { ...config.agentEnv },
-    ...(config.ompResumeFilePath ? { ompResumeFilePath: config.ompResumeFilePath } : {})
+    ...(config.ompResumeFilePath ? { ompResumeFilePath: config.ompResumeFilePath } : {}),
+    ...(config.claudeAccountId ? { claudeAccountId: config.claudeAccountId } : {})
   }
+}
+
+/**
+ * Main's pinned account for a Claude record whose launch config lacks one: after a restart the
+ * window's launch record is gone while main's pinned registry survives, so a later resume must not
+ * fall back to the project's current default. Kept apart from the launch config so current
+ * settings are never recorded as the session's original launch options.
+ */
+function mainPinnedClaudeAccountFallback(
+  entry: ResumeRecordStatus,
+  launchConfig: SleepingAgentLaunchConfig | undefined
+): string | undefined {
+  return entry.agentType === 'claude' && !launchConfig?.claudeAccountId
+    ? (entry.claudeAccountId ?? undefined)
+    : undefined
 }
 
 export function resumeRecordFromStatus(args: {
@@ -70,6 +87,7 @@ export function resumeRecordFromStatus(args: {
     return null
   }
   const tab = args.tabOf?.()
+  const pinnedClaudeAccountId = mainPinnedClaudeAccountFallback(args.entry, args.launchConfig)
   return {
     paneKey: args.entry.paneKey,
     ...(tab ? { tabId: tab.id } : {}),
@@ -87,7 +105,16 @@ export function resumeRecordFromStatus(args: {
     ...(args.entry.lastAssistantMessage
       ? { lastAssistantMessage: args.entry.lastAssistantMessage }
       : {}),
-    ...(args.launchConfig ? { launchConfig: copyLaunchConfig(args.launchConfig) } : {}),
+    ...(args.launchConfig
+      ? {
+          launchConfig: {
+            ...copyLaunchConfig(args.launchConfig),
+            ...(pinnedClaudeAccountId ? { claudeAccountId: pinnedClaudeAccountId } : {})
+          }
+        }
+      : pinnedClaudeAccountId
+        ? { claudeAccountId: pinnedClaudeAccountId }
+        : {}),
     ...agentVerdictFields(args.entry),
     ...(args.origin ? { origin: args.origin } : {})
   }
@@ -165,22 +192,15 @@ export function liveResumeRecordChange(
   conversationReset = false
 ): { set: SleepingAgentSessionRecord } | 'clear' | null {
   if (live) {
+    const carried = withSameSessionClaudeAccount(existing, live)
     // A finished turn's checkpoint must not demote the sleep record of the same conversation (wakes
     // key on its origin), but the record takes the turn's resume settings.
     const next =
       existing?.origin === 'worktree-sleep' &&
-      live.state === 'done' &&
-      recoveryRecordTargetsSameSession(existing, live)
-        ? {
-            ...existing,
-            providerSession: {
-              ...existing.providerSession,
-              effort: live.providerSession.effort,
-              permissionMode: live.providerSession.permissionMode
-            },
-            launchConfig: live.launchConfig ?? existing.launchConfig
-          }
-        : live
+      carried.state === 'done' &&
+      recoveryRecordTargetsSameSession(existing, carried)
+        ? withFinishedTurnSettings(existing, carried)
+        : carried
     return recoveryRecordMatches(existing, next) ? null : { set: next }
   }
   if (!existing) {
@@ -196,6 +216,47 @@ export function liveResumeRecordChange(
       sameOpenCodeStatusAgent(existing.agent, status.agentType)) &&
     !conversationReset
   return keeps ? null : 'clear'
+}
+
+function withFinishedTurnSettings(
+  slept: SleepingAgentSessionRecord,
+  live: SleepingAgentSessionRecord
+): SleepingAgentSessionRecord {
+  const launchConfig = live.launchConfig ?? slept.launchConfig
+  const claudeAccountId = live.launchConfig?.claudeAccountId ?? live.claudeAccountId
+  return {
+    ...slept,
+    providerSession: {
+      ...slept.providerSession,
+      effort: live.providerSession.effort,
+      permissionMode: live.providerSession.permissionMode
+    },
+    launchConfig:
+      launchConfig && claudeAccountId ? { ...launchConfig, claudeAccountId } : launchConfig,
+    claudeAccountId: launchConfig ? undefined : claudeAccountId
+  }
+}
+
+/**
+ * A status row loses its pinned account once the pane's process is gone (a sleeping row's later
+ * publishes), so its absence is no evidence: a conversation keeps the account it ran on.
+ */
+function withSameSessionClaudeAccount(
+  existing: SleepingAgentSessionRecord | undefined,
+  live: SleepingAgentSessionRecord
+): SleepingAgentSessionRecord {
+  const saved = existing?.launchConfig?.claudeAccountId ?? existing?.claudeAccountId
+  if (
+    !saved ||
+    live.claudeAccountId ||
+    live.launchConfig?.claudeAccountId ||
+    !recoveryRecordTargetsSameSession(existing, live)
+  ) {
+    return live
+  }
+  return live.launchConfig
+    ? { ...live, launchConfig: { ...live.launchConfig, claudeAccountId: saved } }
+    : { ...live, claudeAccountId: saved }
 }
 
 /** Quit captures keep running agents resumable; periodic capture must not replace a quit record. Null leaves the existing record. */

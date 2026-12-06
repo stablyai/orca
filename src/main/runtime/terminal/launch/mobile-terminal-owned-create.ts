@@ -15,7 +15,7 @@ import { deriveRemoteRuntimeTerminalCreateHandle } from '../identity/remote-runt
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { mintServePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { placeCreatedSessionTab } from '../../../../shared/workspace-layout/tab-groups/session-tab-placement'
-import { insertTabIdIntoOrder } from '../../../../shared/workspace-layout/tab-groups/tab-order'
+import { placeTabAfterDesktopTab } from './mobile-tab-order-after-desktop-tab'
 import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../query/pty-terminal-summary'
 import {
   buildHeadlessMobileSessionTabGroups,
@@ -126,6 +126,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         ...(opts.wslUserAct ? { wslUserAct: true } : {}),
         ...(opts.resumeOrigin ? { resumeOrigin: opts.resumeOrigin } : {}),
         ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
+        ...(opts.claudeAccountId ? { claudeAccountId: opts.claudeAccountId } : {}),
         ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
         ...(opts.launchRuntime ? { launchRuntime: opts.launchRuntime } : {}),
         ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
@@ -269,20 +270,13 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       opts.targetGroupId ? { tabId: parentTabId, groupId: opts.targetGroupId } : undefined
     )
     if (opts.afterDesktopTabId) {
-      const group = tabGroups.find((candidate) => candidate.tabOrder.includes(parentTabId))
-      if (group?.tabOrder.includes(opts.afterDesktopTabId)) {
-        const topLevelTabs = tabs.map((candidate) => ({
-          id: candidate.type === 'terminal' ? candidate.parentTabId : candidate.id,
-          isPinned: candidate.isPinned === true
-        }))
-        group.tabOrder = insertTabIdIntoOrder(
-          group.tabOrder,
-          topLevelTabs,
-          parentTabId,
-          tab.isPinned === true,
-          opts.afterDesktopTabId
-        )
-      }
+      placeTabAfterDesktopTab(
+        tabGroups,
+        tabs,
+        parentTabId,
+        tab.isPinned === true,
+        opts.afterDesktopTabId
+      )
     }
     const next: RuntimeMobileSessionTabsSnapshot = {
       worktree: worktreeId,

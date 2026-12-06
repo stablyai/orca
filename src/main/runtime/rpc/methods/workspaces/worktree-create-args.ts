@@ -115,6 +115,9 @@ export function buildManagedWorktreeCreateArgs(
       : undefined,
     ...(params.startupAgent ? { startupAgent: params.startupAgent } : {}),
     ...(params.startupPrompt !== undefined ? { startupPrompt: params.startupPrompt } : {}),
+    ...(params.startupClaudeAccount !== undefined
+      ? { startupClaudeAccount: params.startupClaudeAccount }
+      : {}),
     ...(launchSource ? { startupLaunchSource: launchSource } : {}),
     ...(params.startupAgentArgs !== undefined ? { startupAgentArgs: params.startupAgentArgs } : {}),
     ...(params.startupSessionOptions

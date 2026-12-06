@@ -80,13 +80,13 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     let ownerRefused = false
     let paneClosed = false
     const outputCallbacks = session.captureTransportOutputCallbacks(
-      (message: string) => {
+      (message, startup) => {
         if (ORCA_LAYOUT_OWNER_IS_MAIN && isClosedPaneRefusal(message)) {
           paneClosed = true
           return
         }
         ownerRefused ||= isPaneOwnerRefusal(message)
-        session.reportError(message)
+        session.reportError(message, startup)
       },
       toProcessExitStartup(coldRestoreOverride ?? effectiveStartup),
       coldRestoreOverride ?? effectiveStartup

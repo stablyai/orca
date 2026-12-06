@@ -1,6 +1,7 @@
 import { readBrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { app, nativeTheme, shell, webContents } from 'electron'
+import { seedClaudePinnedPtyRegistry } from '../claude-accounts/claude-pty-account-registries-startup'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
@@ -201,6 +202,8 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
 }
 
 export async function initializeReadyRuntimeServices(): Promise<void> {
+  // Why first: daemon reconciliation and pane labels read the restored `--account` pins.
+  await seedClaudePinnedPtyRegistry(app.getPath('userData'))
   const store = state.store
   if (!store) {
     throw new Error('Store must be initialized before ready services')
