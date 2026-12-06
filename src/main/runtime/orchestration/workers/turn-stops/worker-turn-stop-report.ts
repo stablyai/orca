@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
 import { rejectedReportInTurn } from '../../db/messages/rejected-worker-report'
+import { shortHash } from '../../db/messages/short-hash'
 import type {
   DispatchContextRow,
   RemoteDispatchAttachmentRow
@@ -319,10 +319,6 @@ export function failedLeadTurnFence(since: number): string {
 
 export function isFailedLeadTurnFence(fence: string | null): fence is string {
   return fence?.startsWith(FAILED_LEAD_FENCE_PREFIX) === true
-}
-
-function shortHash(parts: unknown[]): string {
-  return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24)
 }
 
 /** A stable message id: writing the same report twice is a no-op. */

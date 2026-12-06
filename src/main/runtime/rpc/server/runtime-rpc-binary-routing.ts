@@ -45,6 +45,10 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     }
     this.lastClientRequestAt = Date.now()
     const connectionId = this.mobileSocketWiring?.getConnectionId(ws)
+    // A paired client's relayed channel goes to its own host link, never to a stream here.
+    if (connectionId && this.mobileDesktopRelay?.binaryLanes.route(connectionId, bytes)) {
+      return
+    }
     const routed =
       connectionId !== undefined &&
       this.binaryChannels.route(connectionId, bytes, (channelConnectionId, payload) =>

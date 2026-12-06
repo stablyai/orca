@@ -10,10 +10,8 @@ import {
   type AgentSessionReadVisualResult,
   type AgentSessionVisualReadError
 } from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-visual-params'
-import {
-  createNativeChatVisualShownPages,
-  type NativeChatVisualImageCall
-} from '../../../../../../shared/native-chat/visuals/native-chat-visual-image-loading'
+import type { NativeChatVisualImageCall } from '../../../../../../shared/native-chat/visuals/native-chat-visual-image-loading'
+import { createNativeChatVisualShownPages } from '../../../../../../shared/native-chat/visuals/native-chat-visual-shown-pages'
 import type { NativeChatVisualImageLabels } from '../../../../../../shared/native-chat/visuals/native-chat-visual-images'
 
 export type NativeChatVisualIdentity = {
@@ -23,7 +21,13 @@ export type NativeChatVisualIdentity = {
 }
 
 /** `path`: the visual's absolute path on the chat's host, which opens it like any file there. */
-export type NativeChatVisualDocument = { revision: string; html: string; path: string }
+export type NativeChatVisualDocument = {
+  revision: string
+  html: string
+  path: string
+  hasLocalImages?: boolean
+  staticLinks?: ReadonlySet<string>
+}
 
 /** `unavailable`: the host could not answer (contact lost, older host); never a verdict on the file. */
 export type NativeChatVisualReadOutcome =

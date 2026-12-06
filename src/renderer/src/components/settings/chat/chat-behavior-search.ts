@@ -169,6 +169,27 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
+  composerMarkdown: {
+    targetSectionId: 'chat-composer-markdown',
+    title: translate(
+      'components.settings.nativeChat.composerMarkdownTitle',
+      'Format Markdown as you type'
+    ),
+    description: translate(
+      'components.settings.nativeChat.composerMarkdownCopy',
+      'Shows bold, lists, headings and code blocks styled in the message box. The agent still gets exactly the Markdown you typed.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerMarkdownSearchMarkdown',
+        'markdown'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerMarkdownSearchRichText',
+        'rich text'
+      )
+    ]
+  },
   composerDetails: {
     targetSectionId: 'chat-composer-details',
     title: translate(

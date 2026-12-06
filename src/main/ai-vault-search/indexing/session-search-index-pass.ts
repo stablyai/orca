@@ -1,3 +1,4 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { throwIfAiVaultScanCancelled } from '../../ai-vault/scan-lifecycle/ai-vault-scan-cancellation'
 import {
   createSessionParseStats,
@@ -51,6 +52,10 @@ export async function runSessionSearchIndexPass(
   const retired: string[] = []
   const readPaths = new Set<string>()
   for (let candidateIndex = 0; candidateIndex < candidates.length; candidateIndex++) {
+    // Yield periodically so direct SQLite cursor lookups never starve interactive IPC on large histories.
+    if (candidateIndex > 0 && candidateIndex % 64 === 0) {
+      await yieldToEventLoop()
+    }
     const choice = candidates[candidateIndex]!
     options.onCandidateIndex?.(candidateIndex)
     throwIfAiVaultScanCancelled(options.signal)

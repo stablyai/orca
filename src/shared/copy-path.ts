@@ -167,6 +167,7 @@ async function assertNotCopyIntoSelf(
     parent !== sourceParent && parent !== parse(parent).root;
     parent = dirname(parent)
   ) {
+    // A missing folder is not the source, but a higher one reached through a junction may be.
     const parentStat = await stat(parent, { bigint: true }).catch(
       (error: NodeJS.ErrnoException) => {
         if (error.code === 'ENOENT') {
@@ -175,10 +176,7 @@ async function assertNotCopyIntoSelf(
         throw error
       }
     )
-    if (!parentStat) {
-      return
-    }
-    if (isSameFile(sourceStat, parentStat)) {
+    if (parentStat && isSameFile(sourceStat, parentStat)) {
       throw intoSelf()
     }
   }

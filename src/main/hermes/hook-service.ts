@@ -19,6 +19,7 @@ import {
   updateConfigContent
 } from './hermes-config-yaml'
 import { getHermesHome } from './hermes-default-home'
+import { hermesSettingsProfileHome } from './hermes-arguments-profile'
 import { ensureHermesGatewayPluginCurrent } from './hermes-gateway-plugin-currency'
 import {
   getActiveProfileHome,
@@ -37,6 +38,7 @@ import {
   getPluginManifest
 } from './hermes-managed-plugin-source'
 import { installHermesHooksRemote } from './hermes-remote-hook-install'
+import type { ManagedAgentHookInstallOptions } from '../agent-hooks/installation/managed-agent-hook-registry'
 
 function buildStatus(configPath: string, config: HermesConfig): AgentHookInstallStatus {
   const pluginFiles = getPluginFilesState()
@@ -75,15 +77,15 @@ function buildStatus(configPath: string, config: HermesConfig): AgentHookInstall
 // A failed write must not leave orca-status enabled without its plugin: install writes the plugin
 // before the config, remove takes it out after.
 function updateManagedProfiles(
-  update: (content: string | null, active: boolean) => { content: string | null },
+  update: (content: string | null, wanted: boolean) => { content: string | null },
   plugin: { beforeConfig?: (pluginDir: string) => void; afterConfig?: (pluginDir: string) => void },
-  active: string | null = null
+  wanted: ReadonlySet<string> = new Set()
 ): void {
-  for (const home of listManagedProfileHomes(active)) {
+  for (const home of listManagedProfileHomes(wanted)) {
     try {
       const configPath = getConfigPath(home)
       const parsed = readConfigFile(configPath)
-      const next = parsed.ok ? update(parsed.content, home === active) : { content: null }
+      const next = parsed.ok ? update(parsed.content, wanted.has(home)) : { content: null }
       if (!parsed.ok || next.content === null) {
         continue
       }
@@ -127,7 +129,16 @@ export class HermesHookService {
     return buildStatus(configPath, parsed.config)
   }
 
-  install(): AgentHookInstallStatus {
+  async install(options?: ManagedAgentHookInstallOptions): Promise<AgentHookInstallStatus> {
+    // The live profile Hermes' Arguments select is covered like the sticky one.
+    const argumentsProfileHome = await hermesSettingsProfileHome(
+      getHermesHome(),
+      options?.launchSettings ?? {}
+    )
+    // A disable that removed the hooks during the await must not be undone by this write.
+    if (options?.shouldContinue?.() === false) {
+      return this.getStatus()
+    }
     const configPath = getConfigPath()
     const pluginFiles = getPluginFilesState()
     const parsed = readConfigFile(configPath)
@@ -176,7 +187,9 @@ export class HermesHookService {
         beforeConfig: writePluginFiles,
         afterConfig: (pluginDir) => reloadStaleGateway(dirname(dirname(pluginDir)))
       },
-      getActiveProfileHome()
+      new Set(
+        [getActiveProfileHome(), argumentsProfileHome].flatMap((home) => (home ? [home] : []))
+      )
     )
     return this.getStatus()
   }

@@ -10,6 +10,7 @@ import type {
   NativeChatComposerNoticeContent
 } from './native-chat-composer-notice'
 import type { NativeChatComposerErrorDetail } from './native-chat-composer-error-detail'
+import { useNativeChatNotesNotice } from '../../media/notes/native-chat-notes-notice'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import type { StructuredConversationCommandCauses } from '../../session/structured/writes/structured-conversation-command-send'
 
@@ -17,7 +18,7 @@ type ComposerErrorLine = NativeChatComposerNoticeContent &
   Pick<NativeChatComposerErrorDetail, 'refusedWhile'>
 
 /** Says what hidden characters left text added to this draft, until dismissed or the draft empties. */
-function useHiddenCharactersNotice(
+export function useNativeChatHiddenCharactersNotice(
   scopeKey: string | undefined,
   draft: string
 ): NativeChatComposerNotice | null {
@@ -59,6 +60,7 @@ function useHiddenCharactersNotice(
 export function useNativeChatComposerNotice(
   chatNotices?: readonly NativeChatComposerNotice[],
   holdNotice?: NativeChatComposerNotice | null,
+  /** The draft scope, whose notes and hidden-character lines show here too. */
   scopeKey?: string,
   draft = ''
 ): {
@@ -78,11 +80,13 @@ export function useNativeChatComposerNotice(
       }),
     [scopeKey]
   )
-  const hiddenCharactersNotice = useHiddenCharactersNotice(scopeKey, draft)
+  const notesNotice = useNativeChatNotesNotice(scopeKey)
+  const hiddenCharactersNotice = useNativeChatHiddenCharactersNotice(scopeKey, draft)
   const notices = useMemo(
     () => [
       ...(chatNotices ?? []),
       ...(holdNotice ? [holdNotice] : []),
+      ...(notesNotice ? [notesNotice] : []),
       ...(hiddenCharactersNotice ? [hiddenCharactersNotice] : []),
       ...(notice
         ? [
@@ -95,7 +99,7 @@ export function useNativeChatComposerNotice(
           ]
         : [])
     ],
-    [chatNotices, holdNotice, hiddenCharactersNotice, notice, setNotice]
+    [chatNotices, holdNotice, notesNotice, hiddenCharactersNotice, notice, setNotice]
   )
   return { notices, setNotice }
 }

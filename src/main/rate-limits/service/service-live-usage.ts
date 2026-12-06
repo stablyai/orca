@@ -225,9 +225,6 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       this.activeFailureStreakByProvider[provider] = 0
       this.state = { ...this.state, [provider]: rateLimits }
     }
-    if (rateLimits.usageMetadata?.readingAccount?.runtime === 'host') {
-      this.notifySwitchUsage(provider)
-    }
     this.publishAccountUsage({ provider, accountId, rateLimits, isFetching }, includeLegacyStream)
   }
 }

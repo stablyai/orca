@@ -227,7 +227,7 @@ export class AcpSharedServerKeep extends PooledRelayKeep<AcpSharedServerLease> {
 
   keepsUnopenedWork = (): boolean => this.unclaimed.size > 0 || this.floors.hasActive()
   protected leases = () => this.server.leases
-  protected exited = () => this.server.exited
+  protected isExited = () => this.server.exited
   protected chatKey = () => this.relayed.chatKey
   protected stop = () => this.server.close(undefined, true)
   protected readOpenWork = (): Promise<Record<string, string[][]> | null> =>

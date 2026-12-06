@@ -12,19 +12,26 @@ afterEach(() => {
   }
 })
 
-/** An x64 PE image carrying the strings the patched addon's checks look for. */
-function fakeAddon(path, { walkCompletion }) {
+const WALK_COMPLETION = 'windows process walk stopped before the end of the list'
+const SNAPSHOT_CREATION_TIMES = 'NtQuerySystemInformation'
+
+/** An x64 PE image carrying the strings the patched addon's checks look for, minus `omit`. */
+function fakeAddon(path, omit) {
   const header = Buffer.alloc(0x48)
   header.write('MZ', 0, 'latin1')
   header.writeUInt32LE(0x40, 0x3c)
   header.write('PE\0\0', 0x40, 'latin1')
   header.writeUInt16LE(0x8664, 0x44)
-  const exports = ['spawnOutsideJob', 'createKillOnCloseJob', 'releaseJob', 'spawnSuspendedInJob']
-  if (walkCompletion) {
-    exports.push('windows process walk stopped before the end of the list')
-  }
+  const strings = [
+    'spawnOutsideJob',
+    'createKillOnCloseJob',
+    'releaseJob',
+    'spawnSuspendedInJob',
+    WALK_COMPLETION,
+    SNAPSHOT_CREATION_TIMES
+  ].filter((text) => text !== omit)
   mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, Buffer.concat([header, Buffer.from(exports.join('\0'), 'latin1')]))
+  writeFileSync(path, Buffer.concat([header, Buffer.from(strings.join('\0'), 'latin1')]))
 }
 
 // Both sources staging can pick: the relay build output, or the package's own build on a matching host.
@@ -51,12 +58,12 @@ const branches = [
   }
 ]
 
-function stageFrom(branch, walkCompletion) {
+function stageFrom(branch, omit) {
   const root = mkdtempSync(join(tmpdir(), 'orcad-process-tree-'))
   roots.push(root)
   const out = join(root, 'out')
   mkdirSync(out)
-  fakeAddon(branch.addon(root), { walkCompletion })
+  fakeAddon(branch.addon(root), omit)
   return {
     stage: () => stageOrcadWindowsProcessTree(root, out, 'win32-x64', branch.host),
     staged: join(out, 'windows-process-tree.node'),
@@ -66,13 +73,20 @@ function stageFrom(branch, walkCompletion) {
 
 // PR #54295: an addon built before the walk-completion patch returns partial process lists as complete.
 it.each(branches)('refuses to stage a $name built before the walk-completion patch', (branch) => {
-  const { stage, staged } = stageFrom(branch, false)
+  const { stage, staged } = stageFrom(branch, WALK_COMPLETION)
   expect(stage).toThrow(/partial process list/)
   expect(existsSync(staged)).toBe(false)
 })
 
-it.each(branches)('stages a $name built with the walk-completion patch', (branch) => {
-  const { stage, staged, source } = stageFrom(branch, true)
+// #57697: one that opens each process for its creation time leaves other accounts' processes without one.
+it.each(branches)('refuses to stage a $name built before snapshot creation times', (branch) => {
+  const { stage, staged } = stageFrom(branch, SNAPSHOT_CREATION_TIMES)
+  expect(stage).toThrow(/snapshot creation-time patch/)
+  expect(existsSync(staged)).toBe(false)
+})
+
+it.each(branches)('stages a $name built with every reader patch', (branch) => {
+  const { stage, staged, source } = stageFrom(branch, null)
   stage()
   expect(readFileSync(staged)).toEqual(readFileSync(source))
 })

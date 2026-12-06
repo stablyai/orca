@@ -134,14 +134,18 @@ export function rejectAcpPreOpenSend(
   clientMessageId: string,
   error: AcpAgentError
 ): void {
-  const detail = acpPromptErrorDetail(deps.dialect ?? GENERIC_ACP_DIALECT, error)
+  const dialect = deps.dialect ?? GENERIC_ACP_DIALECT
+  const detail = acpPromptErrorDetail(dialect, error)
   const signedOut = deps.lane.translator.authenticationRequired(error)
   const noModel = deps.modelRefusal?.(error)
-  sink.reject(clientMessageId, acpPromptRejection(detail, signedOut, noModel))
+  sink.reject(
+    clientMessageId,
+    acpPromptRejection(detail, signedOut, noModel, dialect.signInAccount)
+  )
 }
 
 export function settleAcpActiveAgentFailure(
-  deps: Pick<AcpStructuredTurnsDeps, 'lane' | 'modelRefusal' | 'now'>,
+  deps: Pick<AcpStructuredTurnsDeps, 'dialect' | 'lane' | 'modelRefusal' | 'now'>,
   sink: Pick<AcpTurnSettlementSink, 'accept' | 'reject'>,
   send: AcpTurnSend,
   error: AcpAgentError

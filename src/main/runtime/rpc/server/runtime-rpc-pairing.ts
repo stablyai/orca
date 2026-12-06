@@ -18,7 +18,10 @@ import type { PushUnregisterOutbox } from '../../push/push-unregister-outbox'
 import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
 import { PAIRING_OFFER_VERSION } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { RuntimePairingReach } from '../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
-import { resolveAdvertisedPairingEndpoint } from './pairing/network/pairing-endpoint'
+import {
+  validatePairingOfferPrerequisites,
+  type PairingOfferPrerequisites
+} from './pairing/pairing-offer-prerequisites'
 import { RuntimeRpcNetworkExposure } from './runtime-rpc-network-exposure'
 import { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
 import { RelayedPhoneServers } from '../../mobile-desktop-relay/relayed-phone-servers'
@@ -26,13 +29,13 @@ import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-
 import { MobileRelayHostCatalog } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
 import { OnDemandServerWorktreeRows } from '../../mobile-desktop-relay/on-demand-server-worktree-rows'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
-import { DELEGATED_PHONE_NAME_MAX_CHARS } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import type { DelegatedPhone } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { relayedPhoneRoster } from './relayed-device-roster'
 import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
 import { isStructuredNativeChatDefaultFor } from '../methods/structured-sessions/structured-agent-session-policy'
 import {
   createWebClientUrl,
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
-  E2EE_KEY_UNAVAILABLE_GUIDANCE,
   pairingUnavailable,
   type MobileRelayPairingProvider,
   type PairingOfferUnavailable
@@ -146,7 +149,8 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     this.mobileDesktopRelay = hosts
       ? new MobileDesktopRelay({
           hosts,
-          listPhones: () => this.listRelayedPhones(),
+          listPhones: (environmentId) => this.listRelayedDevices(environmentId),
+          runtimeClients: this.relayedRuntimeClients,
           relayedPhoneServers: new RelayedPhoneServers(this.userDataPath),
           // Share local stream allocator so relayed ids cannot collide on phone sockets.
           allocateStreamId: allocateTerminalSubscriptionStreamId,
@@ -205,32 +209,37 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     this.runtime.setPairedWorkspaceContextSource(this.mobileRelayHostCatalog)
   }
 
-  // Null when the registry is missing or unreadable: an empty list would revoke every phone.
-  protected listRelayedPhones(): { phoneKey: string; name: string }[] | null {
-    const registry = this.deviceRegistry
-    if (!registry?.isReadable()) {
-      return null
-    }
-    const computerName = this.runtime.readMachineName()
-    const all = registry.listDevices()
-    return all
-      .filter(
-        // Phones delegated by another desktop remain that desktop's relay responsibility.
-        // Keep still-authorized bearer anchors until their bearer is actually retired on keyed sign-in.
-        (device) =>
-          device.scope === 'mobile' &&
-          device.lastSeenAt > 0 &&
-          device.parentDeviceId === undefined &&
-          device.bearerRetired !== true
-      )
-      .map((device) => ({
-        phoneKey: device.deviceId,
-        name: `${device.name} via ${computerName}`.slice(0, DELEGATED_PHONE_NAME_MAX_CHARS)
-      }))
+  protected listRelayedPhones(): DelegatedPhone[] | null {
+    return relayedPhoneRoster(this.deviceRegistry, this.runtime.readMachineName())
+  }
+
+  // Phones first, so the sync cap never drops a phone for a relayed desktop/web client.
+  private listRelayedDevices(environmentId: string): DelegatedPhone[] | null {
+    const phones = this.listRelayedPhones()
+    const devices = this.deviceRegistry?.listDevices() ?? []
+    const name = this.runtime.readMachineName()
+    return (
+      phones && [...phones, ...this.relayedRuntimeClients.listFor(environmentId, devices, name)]
+    )
   }
 
   getWebSocketEndpoint = (): string | null =>
     this.transports.find((t) => t.kind === 'websocket')?.endpoint ?? null
+
+  protected validatePairingOfferPrerequisites(args: {
+    address?: string | null
+    createdByDeviceId?: string
+  }): PairingOfferPrerequisites {
+    return validatePairingOfferPrerequisites(
+      {
+        pairingInitializationFailure: this.pairingInitializationFailure,
+        webSocketEndpoint: this.getWebSocketEndpoint(),
+        deviceRegistry: this.deviceRegistry,
+        e2eePublicKey: this.getE2EEPublicKey()
+      },
+      args
+    )
+  }
 
   createPairingOffer(args: {
     address?: string | null
@@ -245,6 +254,8 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     offerTtlMs?: number
     // The paired client whose terminal asked; revoking it revokes the offer and whoever paired with it.
     createdByDeviceId?: string
+    // Pre-allocated id for automatic Relay offers whose invite mints before persisting to orca-devices.json.
+    deviceId?: string
   }):
     | PairingOfferUnavailable
     | {
@@ -255,38 +266,11 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         webClientUrl: string | null
         offerExpiresAt: number | null
       } {
-    if (this.pairingInitializationFailure) {
-      return this.pairingInitializationFailure
+    const prerequisites = this.validatePairingOfferPrerequisites(args)
+    if (!prerequisites.available) {
+      return prerequisites
     }
-    const rawEndpoint = this.getWebSocketEndpoint()
-    if (!rawEndpoint) {
-      return pairingUnavailable(
-        'websocket_unavailable',
-        'WebSocket pairing is unavailable. Inspect preceding runtime errors and choose an unused --port if the listener failed.'
-      )
-    }
-    if (!this.deviceRegistry) {
-      return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
-    }
-    const publicKeyB64 = this.getE2EEPublicKey()
-    if (!publicKeyB64) {
-      return pairingUnavailable('e2ee_key_unavailable', E2EE_KEY_UNAVAILABLE_GUIDANCE)
-    }
-
-    const advertised = resolveAdvertisedPairingEndpoint(rawEndpoint, args.address)
-    if (!advertised.ok) {
-      return pairingUnavailable(advertised.reason, advertised.guidance)
-    }
-    // Network and Relay preparation can yield. Check the creator at the synchronous mint boundary.
-    if (
-      args.createdByDeviceId &&
-      !this.deviceRegistry
-        .listDevices({ fresh: true })
-        .some((d) => d.deviceId === args.createdByDeviceId)
-    ) {
-      return pairingUnavailable('revoked', 'The device that requested this pairing was revoked.')
-    }
-    const endpoint = advertised.endpoint
+    const { endpoint, publicKeyB64, deviceRegistry } = prerequisites
     const deviceName = args.name ?? `CLI ${new Date().toLocaleDateString()}`
     const scope = args.scope ?? 'runtime'
     let device: TokenDeviceEntry
@@ -296,11 +280,15 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         scope,
         args.reach ?? 'network',
         args.grants ?? [],
-        { offerTtlMs: args.offerTtlMs, createdByDeviceId: args.createdByDeviceId }
+        {
+          offerTtlMs: args.offerTtlMs,
+          createdByDeviceId: args.createdByDeviceId,
+          ...(args.deviceId ? { deviceId: args.deviceId } : {})
+        }
       ] as const
       device = args.rotate
-        ? this.deviceRegistry.rotatePendingDevice(...argsList)
-        : this.deviceRegistry.getOrCreatePendingDevice(...argsList)
+        ? deviceRegistry.rotatePendingDevice(...argsList)
+        : deviceRegistry.getOrCreatePendingDevice(...argsList)
     } catch (error) {
       console.error('[runtime] Failed to persist pairing credential:', error)
       return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)

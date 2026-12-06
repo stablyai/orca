@@ -125,7 +125,8 @@ function compareAndWriteNativeWith(
   addon: Pick<WindowsSecurityAddon, 'compareAndWriteGenericCredential' | 'hasNativeExport'>,
   contents: string,
   expected: string | null,
-  target: string
+  target: string,
+  beforeWrite?: () => void
 ): void {
   const bytes = Buffer.from(contents, 'utf8')
   if (bytes.length > 2560) {
@@ -141,6 +142,7 @@ function compareAndWriteNativeWith(
       cause: new Error('windows-security addon is missing compareAndWriteGenericCredential')
     })
   }
+  beforeWrite?.()
   let wrote: boolean
   try {
     wrote = addon.compareAndWriteGenericCredential(target, 'antigravity', bytes, expectedBytes)
@@ -205,11 +207,12 @@ export function createAntigravityWindowsCredentialBackend(
       : effectiveFileFallback(native.nativeError)
   }
   return {
+    automaticSelection: () => Promise.resolve(true),
     parse: parseAntigravityWindowsSnapshot,
     async read() {
       return (await effectiveWith()).current
     },
-    async write(contents, expected) {
+    async write(contents, expected, beforeWrite) {
       parseAntigravityWindowsSnapshot(contents)
       const fileHost = isFileHost(process.env)
       let addon: Awaited<ReturnType<typeof security>> | undefined
@@ -218,7 +221,7 @@ export function createAntigravityWindowsCredentialBackend(
         if ((current?.contents ?? null) !== expected) {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
-        await file.write(contents, expected)
+        await file.write(contents, expected, beforeWrite)
       } else {
         addon = await security()
         const native = readNativeEffective(addon)
@@ -229,9 +232,9 @@ export function createAntigravityWindowsCredentialBackend(
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
         if (route.file) {
-          await file.write(contents, expected)
+          await file.write(contents, expected, beforeWrite)
         } else {
-          compareAndWriteNativeWith(addon, contents, expected, nativeTarget)
+          compareAndWriteNativeWith(addon, contents, expected, nativeTarget, beforeWrite)
         }
       }
       try {
