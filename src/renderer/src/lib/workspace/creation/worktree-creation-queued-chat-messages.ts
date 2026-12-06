@@ -12,6 +12,8 @@ import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/sessio
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { isAgentSessionHandleProvider } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { readHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store/index'
 import {
   captureNativeChatComposerSubmission,
@@ -66,11 +68,18 @@ function sendAttachments(
   }))
 }
 
-/** Whether the agent always takes a message mid-turn without cancelling that turn. Claude and Codex
- *  inject on every session; other agents may settle steering only once their session starts, and
- *  without it a mid-turn send cancels the running prompt. */
-export function agentJoinsTurn(agent: string | null | undefined): boolean {
-  return isAgentSessionHandleProvider(agent)
+/** Whether the agent always takes a message mid-turn without cancelling that turn. Only Claude and
+ *  Codex, which inject on every session, and only where their host does not list them otherwise;
+ *  other agents may settle steering once their session starts, and without it a mid-turn send
+ *  cancels the running prompt. */
+export function agentJoinsTurn(
+  agent: string | null | undefined,
+  registered?: { capabilities: { steering: string } }
+): boolean {
+  return (
+    isAgentSessionHandleProvider(agent) &&
+    (registered === undefined || registered.capabilities.steering === 'inject')
+  )
 }
 
 /** Take the messages queued on a pending creation, before its draft and staged files move to the chat. */
@@ -119,7 +128,14 @@ export function capturePendingCreationQueuedChatMessages(
         .deliver({
           sessionId: tab.entityId,
           target: target ?? { kind: 'local' },
-          joinsTurn: agentJoinsTurn(pending?.request?.agent),
+          joinsTurn: agentJoinsTurn(
+            pending?.request?.agent,
+            executionHostId
+              ? readHostStructuredAgents(executionHostId, readRuntimeStatuses())?.find(
+                  (row) => row.agent === pending?.request?.agent
+                )
+              : undefined
+          ),
           // A chat with no reachable host sends nothing: its composer keeps the messages.
           firstMessage: !target
             ? Promise.resolve(false)
