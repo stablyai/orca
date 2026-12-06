@@ -15,6 +15,7 @@ import {
   type EditorPathMutationTarget
 } from '../../autosave/editor-autosave'
 import type { FileContent } from '../../loading/editor-panel-content-types'
+import { getModelText, replaceModelText } from './monaco-content-sync'
 
 /** Apply rich/notebook/CSV commits to hidden retained models as one undo step; visible code models follow their own content sync. */
 export function applyEditorBufferText(
@@ -36,12 +37,17 @@ export function applyEditorBufferText(
   )
   for (const uri of uris) {
     const model = registry.editor.getModel(registry.Uri.parse(uri))
-    if (!model || model.isDisposed() || model.isAttachedToEditor() || model.getValue() === text) {
+    if (
+      !model ||
+      model.isDisposed() ||
+      model.isAttachedToEditor() ||
+      getModelText(model) === text
+    ) {
       continue
     }
     // Bracket each commit as an independent undo step.
     model.pushStackElement()
-    model.pushEditOperations([], [{ range: model.getFullModelRange(), text }], () => null)
+    replaceModelText(model, text, (edit) => model.pushEditOperations([], [edit], () => null))
     model.pushStackElement()
   }
 }

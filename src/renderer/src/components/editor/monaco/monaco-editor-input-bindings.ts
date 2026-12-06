@@ -3,6 +3,7 @@ import type { editor } from 'monaco-editor'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
+import { getModelText } from '../model-lifetime/buffer-text/monaco-content-sync'
 import { getMonacoCodebaseSearchQuery } from './monaco-codebase-search'
 import { formatSelectionReference } from '../contextual-copy/selection-copy'
 import { openAddToChatMenuAt } from '../../native-chat/selection-quotes/add-to-chat-point-menu'
@@ -54,8 +55,8 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   const editorDomNode = editorInstance.getContainerDomNode()
   const pasteCaptureNode = editorContainerRef.current ?? editorDomNode
   const cleanupSaveShortcut = installEditorSaveShortcut(editorDomNode, () => {
-    const value = editorInstance.getValue()
-    propsRef.current.onSave(value)
+    const model = editorInstance.getModel()
+    propsRef.current.onSave(model ? getModelText(model) : editorInstance.getValue())
   })
   const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
   const cleanupAddReviewNoteShortcut = installEditorAddReviewNoteShortcut(editorDomNode, () => {

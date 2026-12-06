@@ -2,6 +2,39 @@ import { diffArrays } from 'diff'
 import type { editor } from 'monaco-editor'
 import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
 
+const BOM = '\uFEFF'
+
+/** The model's text as the file holds it: Monaco keeps a leading BOM beside the text, never in it. */
+export function getModelText(model: editor.ITextModel): string {
+  return model.getValue(undefined, true)
+}
+
+/** A BOM change is not an edit Monaco can apply, so it resets the model; true when it did. */
+function resetModelOnBomChange(model: editor.ITextModel, text: string): boolean {
+  if (text.startsWith(BOM) === getModelText(model).startsWith(BOM)) {
+    return false
+  }
+  const eol = model.getEndOfLineSequence()
+  model.setValue(text)
+  model.setEOL(eol)
+  return true
+}
+
+/** Replace the whole text, keeping the BOM flag beside the text rather than in it. */
+export function replaceModelText(
+  model: editor.ITextModel,
+  text: string,
+  applyEdit: (edit: editor.IIdentifiedSingleEditOperation) => void
+): void {
+  if (resetModelOnBomChange(model, text)) {
+    return
+  }
+  applyEdit({
+    range: model.getFullModelRange(),
+    text: text.startsWith(BOM) ? text.slice(1) : text
+  })
+}
+
 export type MonacoContentSyncMode = 'undoable' | 'read-only-live-tail'
 /** Mount-only: a stale retained model's undo entries describe text that no longer exists. */
 type MonacoMountSyncMode = MonacoContentSyncMode | 'reset-history'
@@ -238,8 +271,10 @@ function replaceModelContent(
     return
   }
   const viewState = mode === 'undoable' ? editorInstance.saveViewState() : null
-  const edits = changedLinesEdits(model, content)
-  applyModelEdits(editorInstance, model, edits, mode, withUndoStops)
+  if (!resetModelOnBomChange(model, content)) {
+    const text = content.startsWith(BOM) ? content.slice(1) : content
+    applyModelEdits(editorInstance, model, changedLinesEdits(model, text), mode, withUndoStops)
+  }
   if (viewState) {
     editorInstance.restoreViewState(viewState)
   }
@@ -256,7 +291,7 @@ export function syncContentOnMount(
   if (!model) {
     return false
   }
-  const modelContent = currentContentSnapshot ?? model.getValue()
+  const modelContent = currentContentSnapshot ?? getModelText(model)
   adoptIncomingLineEnding(model, content)
   const normalizedContent = normalizeToModelEol(content, model, modelContent)
   if (modelContent === normalizedContent) {
@@ -277,7 +312,7 @@ export function syncContentUpdate(
   if (!model) {
     return
   }
-  const currentContent = model.getValue()
+  const currentContent = getModelText(model)
   adoptIncomingLineEnding(model, content)
   const normalizedContent = normalizeToModelEol(content, model, currentContent)
   if (currentContent.length === normalizedContent.length) {
@@ -286,7 +321,8 @@ export function syncContentUpdate(
   }
   if (
     normalizedContent.length > currentContent.length &&
-    normalizedContent.startsWith(currentContent)
+    normalizedContent.startsWith(currentContent) &&
+    currentContent.startsWith(BOM) === normalizedContent.startsWith(BOM)
   ) {
     // Append in place to preserve viewport, selection, find and tokenization state above the new text.
     const fullRange = model.getFullModelRange()

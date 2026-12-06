@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
 import type { editor } from 'monaco-editor'
-import { syncContentUpdate, type MonacoContentSyncMode } from './monaco-content-sync'
+import { getModelText, syncContentUpdate, type MonacoContentSyncMode } from './monaco-content-sync'
 import { mayPushTabTextIntoModel } from './editor-stale-mount-guard'
 import {
   beginProgrammaticContentSync,
@@ -77,7 +77,8 @@ export function useMonacoContentSyncBridge(params: {
       ) {
         return
       }
-      const value = mountedEditor.getValue()
+      const model = mountedEditor.getModel()
+      const value = model ? getModelText(model) : mountedEditor.getValue()
       lastSyncedContentRef.current = value
       onContentChange(value)
     })

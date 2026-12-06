@@ -1,9 +1,14 @@
+import type { editor as MonacoEditor } from 'monaco-editor'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import { editorTabModelUri } from '../queue/editor-save-disk-precondition'
 import { hasPendingEditorBufferChange } from '../flush/editor-pending-flush'
-import { normalizeToModelEol } from '../../model-lifetime/buffer-text/monaco-content-sync'
+import {
+  getModelText,
+  normalizeToModelEol,
+  replaceModelText
+} from '../../model-lifetime/buffer-text/monaco-content-sync'
 import {
   beginProgrammaticContentSync,
   endProgrammaticContentSync
@@ -44,7 +49,7 @@ export function insertFinalNewlineBeforeSave(
   const registry = editorModelRegistry.get()
   const modelUri = editorTabModelUri(state, file)
   const model = registry?.editor.getModel(registry.Uri.parse(modelUri))
-  const currentModel = model && !model.isDisposed() ? model.getValue() : undefined
+  const currentModel = model && !model.isDisposed() ? getModelText(model) : undefined
   const eol = finalLineEnding(content, model?.isDisposed() ? undefined : model?.getEOL())
   const next = needsNewline ? `${content}${eol}` : content
   const divergedModel =
@@ -70,9 +75,8 @@ export function insertFinalNewlineBeforeSave(
       viewState: editor.saveViewState(),
       selections: editor.getSelections()
     }))
-    const range = model.getFullModelRange()
     const append = modelText.startsWith(currentModel)
-    const end = range.getEndPosition()
+    const end = model.getFullModelRange().getEndPosition()
     beginProgrammaticContentSync(modelUri)
     try {
       model.pushStackElement()
@@ -83,23 +87,22 @@ export function insertFinalNewlineBeforeSave(
             : registry.editor.EndOfLineSequence.LF
         )
       }
-      model.pushEditOperations(
-        [],
-        [
-          {
-            range: append
-              ? {
-                  startLineNumber: end.lineNumber,
-                  startColumn: end.column,
-                  endLineNumber: end.lineNumber,
-                  endColumn: end.column
-                }
-              : range,
-            text: append ? modelText.slice(currentModel.length) : modelText
-          }
-        ],
-        () => null
-      )
+      const applyEdit = (edit: MonacoEditor.IIdentifiedSingleEditOperation): void => {
+        model.pushEditOperations([], [edit], () => null)
+      }
+      if (append) {
+        applyEdit({
+          range: {
+            startLineNumber: end.lineNumber,
+            startColumn: end.column,
+            endLineNumber: end.lineNumber,
+            endColumn: end.column
+          },
+          text: modelText.slice(currentModel.length)
+        })
+      } else {
+        replaceModelText(model, modelText, applyEdit)
+      }
       model.pushStackElement()
     } finally {
       endProgrammaticContentSync(modelUri)

@@ -1,9 +1,15 @@
 // @vitest-environment happy-dom
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { syncContentUpdate } from './monaco-content-sync'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  getModelText,
+  replaceModelText,
+  syncContentOnMount,
+  syncContentUpdate
+} from './monaco-content-sync'
 import { stubCanvasMeasureText } from '@/test-support/monaco/canvas-measure-text-stub'
 
+const BOM = '\uFEFF'
 const models: monaco.editor.ITextModel[] = []
 const editors: monaco.editor.IStandaloneCodeEditor[] = []
 
@@ -93,4 +99,88 @@ it('keeps auto-indented whitespace that typing left pending a trim', () => {
   syncContentUpdate(editorInstance, '    a\n    \nb\nc\nD')
 
   expect(model.getValue()).toBe('    a\n    \nb\nc\nD')
+})
+
+function createModel(text: string): monaco.editor.ITextModel {
+  const model = monaco.editor.createModel(text, 'plaintext')
+  models.push(model)
+  return model
+}
+
+/** Only the surface the sync reads; edits and undo go to the real Monaco model. */
+function hostOf(model: monaco.editor.ITextModel): monaco.editor.IStandaloneCodeEditor {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sync only needs the model, view state and undo stops.
+  return {
+    getModel: () => model,
+    saveViewState: () => null,
+    pushUndoStop: () => true
+  } as unknown as monaco.editor.IStandaloneCodeEditor
+}
+
+function typeAtStart(model: monaco.editor.ITextModel, text: string): void {
+  model.pushEditOperations([], [{ range: new monaco.Range(1, 1, 1, 1), text }], () => null)
+}
+
+describe('a file that starts with a UTF-8 BOM', () => {
+  const onDisk = `${BOM}alpha\nbeta\n`
+
+  it('keeps the BOM at the start when text is typed before line 1', () => {
+    const model = createModel(onDisk)
+    syncContentOnMount(hostOf(model), onDisk)
+    typeAtStart(model, 'Z')
+    expect(getModelText(model)).toBe(`${BOM}Zalpha\nbeta\n`)
+  })
+
+  it.each([
+    ['mount', syncContentOnMount],
+    ['update', syncContentUpdate]
+  ] as const)('does not insert the BOM as text on %s', (_path, sync) => {
+    const model = createModel(onDisk)
+    sync(hostOf(model), onDisk)
+    expect(model.getValue()).toBe('alpha\nbeta\n')
+    expect(getModelText(model)).toBe(onDisk)
+  })
+
+  it('takes the BOM from the file when the editor first showed an empty model', () => {
+    const model = createModel('')
+    syncContentUpdate(hostOf(model), onDisk)
+    typeAtStart(model, 'Z')
+    expect(getModelText(model)).toBe(`${BOM}Zalpha\nbeta\n`)
+    expect(model.getValue().includes(BOM)).toBe(false)
+  })
+
+  it('follows a BOM added or removed by an external write', () => {
+    const model = createModel('alpha\n')
+    syncContentUpdate(hostOf(model), `${BOM}alpha\n`)
+    expect(getModelText(model)).toBe(`${BOM}alpha\n`)
+    syncContentUpdate(hostOf(model), 'alpha\nbeta\n')
+    expect(getModelText(model)).toBe('alpha\nbeta\n')
+  })
+
+  it('keeps the BOM when an external write changes lines of a BOM file', () => {
+    const model = createModel(onDisk)
+    syncContentUpdate(hostOf(model), `${BOM}alpha\nbeta\ngamma\n`)
+    expect(getModelText(model)).toBe(`${BOM}alpha\nbeta\ngamma\n`)
+    syncContentUpdate(hostOf(model), `${BOM}ALPHA\nbeta\ngamma\n`)
+    expect(getModelText(model)).toBe(`${BOM}ALPHA\nbeta\ngamma\n`)
+    expect(model.getValue().includes(BOM)).toBe(false)
+  })
+
+  it('replaces the whole text and keeps the BOM', () => {
+    const model = createModel(onDisk)
+    replaceModelText(model, `${BOM}gamma\n`, (edit) =>
+      model.pushEditOperations([], [edit], () => null)
+    )
+    expect(getModelText(model)).toBe(`${BOM}gamma\n`)
+    expect(model.getValue().includes(BOM)).toBe(false)
+  })
+})
+
+describe('a file without a BOM', () => {
+  it('never gains one', () => {
+    const model = createModel('alpha\n')
+    syncContentUpdate(hostOf(model), 'alpha\nbeta\n')
+    typeAtStart(model, 'Z')
+    expect(getModelText(model)).toBe('Zalpha\nbeta\n')
+  })
 })

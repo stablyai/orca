@@ -134,7 +134,8 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       if (!staleCache) {
         settleStaleCacheReload(fileIdRef.current)
       }
-      const currentContentSnapshot = editorInstance.getModel()?.getValue()
+      // Why: the second argument keeps a leading BOM, so the snapshot matches the file text.
+      const currentContentSnapshot = editorInstance.getModel()?.getValue(undefined, true)
       const liveTextDiffers = currentContentSnapshot !== contentRef.current
       if (
         (staleCache && liveTextDiffers) ||
