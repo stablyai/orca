@@ -13,6 +13,7 @@ export const LINK_PREVIEW_METHODS = [
   defineMethod({
     name: 'linkPreview.image',
     permission: 'workspace',
+    share: 'not-shared',
     params: LinkPreviewGetParams,
     handler: async ({ url }) => ({ dataUri: await getLinkPreviewImage(url) })
   })
