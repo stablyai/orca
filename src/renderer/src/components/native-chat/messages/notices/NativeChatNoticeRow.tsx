@@ -5,6 +5,7 @@ import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
 import { BotTurnedOffLine } from '@/components/bots/BotTurnedOffLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
+import { NativeChatPermissionNextMessageRow } from './NativeChatPermissionNextMessageRow'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
 import { AlertCircle, AlertTriangle, Globe, Info, Notebook } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -179,6 +180,9 @@ export function NativeChatNoticeRow({
         {nativeChatSwitchNoticeText(look, t)}
       </p>
     )
+  }
+  if (look.kind === 'permission-next-message') {
+    return <NativeChatPermissionNextMessageRow look={look} />
   }
   if (look.kind === 'plan') {
     return (
