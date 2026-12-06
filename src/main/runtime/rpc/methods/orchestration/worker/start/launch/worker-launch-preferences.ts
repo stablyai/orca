@@ -201,19 +201,19 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     model?: string
     effort?: string
     inheritedLaunchPreferences?: boolean
+    /** The surface the receiving host will open; federation attaches start terminals only. */
+    surface?: AgentLaunchSurface
   }
   createsWorktree: boolean
   capabilities?: readonly string[]
   serverName: string
-  /** The surface the receiving host will open; federation attaches start terminals only. */
-  surface?: AgentLaunchSurface
 }): {
   model: string | undefined
   effort: string | undefined
   requestedLaunch: OrchestrationWorkerLaunchReceipt
   warning?: string
 } {
-  const { params, createsWorktree, capabilities, serverName, surface } = args
+  const { params, createsWorktree, capabilities, serverName } = args
   let { model, effort } = params
   let warning: string | undefined
   const tuiAgent = isTuiAgent(params.agent) ? params.agent : null
@@ -221,7 +221,7 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     const checked = checkAgentLaunchModelPreferences({
       agent: tuiAgent,
       createsWorktree,
-      surface,
+      surface: params.surface,
       model,
       effort,
       inheritedLaunchPreferences: params.inheritedLaunchPreferences

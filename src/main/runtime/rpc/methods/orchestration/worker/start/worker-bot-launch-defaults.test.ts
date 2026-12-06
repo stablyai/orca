@@ -157,12 +157,12 @@ describe('withBotLaunchDefaults', () => {
       params: {
         agent: 'cline',
         model: 'cline-pass/deepseek-v4-pro',
-        inheritedLaunchPreferences: true
+        inheritedLaunchPreferences: true,
+        surface: 'chat'
       },
       createsWorktree: false,
       capabilities: [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY],
-      serverName: 'peer',
-      surface: 'chat'
+      serverName: 'peer'
     })
     expect(result.model).toBe('cline-pass/deepseek-v4-pro')
     expect(result.warning).toBeUndefined()
@@ -173,12 +173,12 @@ describe('withBotLaunchDefaults', () => {
       params: {
         agent: 'cline',
         model: 'cline-pass/deepseek-v4-pro',
-        inheritedLaunchPreferences: true
+        inheritedLaunchPreferences: true,
+        surface: 'terminal'
       },
       createsWorktree: false,
       capabilities: [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY],
-      serverName: 'peer',
-      surface: 'terminal'
+      serverName: 'peer'
     })
     expect(result.model).toBeUndefined()
     expect(result.warning).toContain('does not support launch-time model selection')
