@@ -11,7 +11,8 @@ import {
 import { getBrowserWorkspaceRemoteOwnerEnvironmentIds } from '../ownership/remote-browser-tab-ownership'
 import {
   planBrowserWorkspaceTabClose,
-  type BrowserWorkspaceTabClosePlan
+  type BrowserWorkspaceTabClosePlan,
+  type BrowserWorkspaceTabCloseState
 } from './browser-workspace-tab-close-plan'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
@@ -24,12 +25,7 @@ export function closeBrowserWorkspaceTabOnHosts({
   visibleTabId,
   focusedEnvironmentId
 }: {
-  state: Pick<
-    AppState,
-    | 'browserPagesByWorkspace'
-    | 'remoteBrowserPageHandlesByPageId'
-    | 'recordClientHostedBrowserCloseIntents'
-  >
+  state: BrowserWorkspaceTabCloseState & Pick<AppState, 'recordClientHostedBrowserCloseIntents'>
   worktreeId: string
   workspaceId: string
   /** The tab id the host knows this mirror by. */
