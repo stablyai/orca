@@ -107,7 +107,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       { inputOwnedByCard, onPendingSendRetired: optimisticSendOutcome?.reject }
     )
 
-    // Why inputOwnedByCard: the hidden field can still hold keyboard focus for a frame.
     const [hasPty, disabled] = structuredTransport
       ? [true, !canSend || unavailableHint !== undefined]
       : [targetPtyId !== null, targetPtyId === null || !canSend || inputOwnedByCard]
@@ -323,8 +322,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       onStop,
       resolveTarget
     })
-
     const handleKeyDown = useNativeChatComposerKeyDown({
+      inputRef: textareaRef,
       autocomplete: mentions.autocomplete,
       mentionFiles: mentions.mentionFiles,
       completeMention: mentions.chooseMention,
@@ -340,7 +339,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       dismissPicker: dismiss,
       interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
       send,
-      hasAttachments: imageAttachments.length > 0,
+      hasAttachments: imageAttachments.length > 0 || dictation.isDictatingComposer,
       ...(!editSession && steerHead ? { steerHead } : {}),
       chordSteersHead: sendButton.chordSteersHead,
       setActiveSuggestion: picker.navigateSuggestion,
