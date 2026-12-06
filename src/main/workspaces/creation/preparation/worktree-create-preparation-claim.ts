@@ -1,7 +1,31 @@
+import { randomUUID } from 'node:crypto'
 import { posix, win32 } from 'node:path'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { worktreeBaseRefFamily } from '../../../../shared/worktree/base-refs/base-ref'
+import {
+  WORKTREE_CREATE_PREPARATION_DIRECTORY,
+  createWorktreePreparationLockReason
+} from '../../../../shared/worktree/creation/create-preparation'
 import type { PreparedCheckoutMissReason } from '../../../../shared/worktree/creation/create-timing-vocabulary'
+
+export function allocatePreparationLocation(
+  workspaceRoot: string,
+  machineIdentity: string | null
+): {
+  preparationRoot: string
+  preparedPath: string
+  lockReason: string
+} {
+  const preparationId = `${process.pid}-${randomUUID()}`
+  const lockReason = createWorktreePreparationLockReason(preparationId, machineIdentity)
+  const paths = isWindowsAbsolutePathLike(workspaceRoot) ? win32 : posix
+  const preparationRoot = paths.join(workspaceRoot, WORKTREE_CREATE_PREPARATION_DIRECTORY)
+  return {
+    preparationRoot,
+    preparedPath: paths.join(preparationRoot, preparationId),
+    lockReason
+  }
+}
 
 export type PreparationSelectionMissReason = Extract<
   PreparedCheckoutMissReason,

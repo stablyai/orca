@@ -41,6 +41,7 @@ import {
   PreparedWorktreeFinalizationPendingError,
   finalizePreparedWorktree
 } from '../../../git/worktrees/creation/worktree-create-preparation'
+import { warmCowTemplateInBackground } from '../../../git/worktrees/creation/worktree-cow-template'
 import {
   getLocalProjectWorktreeGitOptions,
   getWorktreeMirrorDistro
@@ -186,7 +187,7 @@ function releaseClaimAfterCreate(reservation: PreparationClaim): () => void {
   }
 }
 
-/** Defer burst replacement until startup finishes so its disk work does not compete with this create. */
+/** Defer replacement until startup finishes so its disk work does not compete with this create. */
 function deferRearmPreparation(
   entry: PreparationEntry,
   reservation: PreparationClaim,
@@ -206,13 +207,18 @@ function deferRearmPreparation(
       startDeferredPreparation(preparation)
     }
     if (continuesBurst && !requestedBaseArmed) {
+      if (entry.canPrepare && !entry.canPrepare()) {
+        return
+      }
+      warmCowTemplateInBackground(entry.repoPath, entry.workspaceRoot, canonicalBase, entry.options)
       startDeferredPreparation({
         args: {
           repoPath: entry.repoPath,
           workspaceRoot: entry.workspaceRoot,
           baseBranch,
           canonicalBase,
-          options: entry.options
+          options: entry.options,
+          canPrepare: entry.canPrepare
         },
         kind: 'automatic'
       })
@@ -248,7 +254,7 @@ async function attemptPreparedWorktreeCreate(
   const options = args.options ?? {}
   const claim = await claimPreparedWorktree(args, options)
   if (claim.status === 'miss') {
-    return { status: 'miss', reason: claim.reason, ...(claim.rearm ? { rearm: claim.rearm } : {}) }
+    return claim
   }
   const { entry, reservation } = claim
   try {
@@ -270,7 +276,8 @@ async function attemptPreparedWorktreeCreate(
           args.refreshLocalBaseRef,
           options,
           entry.lockReason,
-          entry.operation
+          entry.operation,
+          entry.lockPath
         )
       }
     )

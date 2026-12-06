@@ -7,20 +7,17 @@ import {
   type StartPreparationArgs
 } from './worktree-preparation-admission-intents'
 import { worktreePreparationGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
-import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import {
-  WORKTREE_CREATE_PREPARATION_DIRECTORY,
-  createWorktreePreparationLockReason
-} from '../../../../shared/worktree/creation/create-preparation'
 import type { AddWorktreeOptions } from '../../../git/worktrees/worktree-operation-options'
 import { prepareWorktreeCreateCheckout } from '../../../git/worktrees/creation/worktree-create-preparation'
+import {
+  _resetCowTemplatesForTests,
+  discardCowTemplatesForRepo
+} from '../../../git/worktrees/creation/worktree-cow-template'
 import { queuePreparedWorktreeTipRefresh } from './worktree-preparation-refresh-queue'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
-import { createPreparationActivity } from './worktree-create-preparation-activity'
 import { profileStateAccessMachineIdentity } from '../../../persistence/profile-state/access/profile-state-access-identity'
+import { createPreparationActivity } from './worktree-create-preparation-activity'
 import type { PreparationActivity } from './worktree-create-preparation-activity'
 import {
   deferPreparationForClaim,
@@ -31,7 +28,11 @@ import {
   type DeferredPreparation,
   type PreparationClaim
 } from './worktree-create-preparation-claim-registry'
-import { preparationEntryKey, preparationPathKey } from './worktree-create-preparation-claim'
+import {
+  allocatePreparationLocation,
+  preparationEntryKey,
+  preparationPathKey
+} from './worktree-create-preparation-claim'
 import {
   startStalePreparationCleanup,
   hasPendingStalePreparationCleanup,
@@ -63,7 +64,9 @@ export type PreparationEntry = {
   canonicalBase: string
   preparedPath: string
   lockReason: string
+  lockPath?: string
   options: AddWorktreeOptions
+  canPrepare?: () => boolean
   createdAt: number
   ready: Promise<void>
   operation: WorktreePreparationOperation
@@ -97,6 +100,7 @@ export function discardRepoPreparations(repoPathKey: string): void {
       evictEntry(entry)
     }
   }
+  void discardCowTemplatesForRepo(repoPathKey)
 }
 
 export function listPreparations(): PreparationEntry[] {
@@ -123,13 +127,15 @@ export function takePreparation(
     return
   }
   preparations.delete(entry.key)
-  const requestedKey = preparationEntryKey(
-    entry.repoPathKey,
-    entry.workspaceRootKey,
-    requestedCanonicalBase,
-    entry.wslDistro
+  return registerClaim(
+    entry,
+    preparationEntryKey(
+      entry.repoPathKey,
+      entry.workspaceRootKey,
+      requestedCanonicalBase,
+      entry.wslDistro
+    )
   )
-  return registerClaim(entry, requestedKey)
 }
 
 function reusePreparation(
@@ -217,15 +223,8 @@ function refreshPreparationTip(
 function startBackgroundPreparation(
   args: StartPreparationArgs & { kind: DeferredPreparation['kind'] }
 ): Promise<void> {
-  const {
-    repoPath,
-    workspaceRoot,
-    baseBranch,
-    canonicalBase,
-    options,
-    beforeMaterialization,
-    kind
-  } = args
+  const { repoPath, workspaceRoot, baseBranch, canonicalBase, options, kind } = args
+  const { beforeMaterialization } = args
   const repoPathKey = preparationPathKey(repoPath)
   const workspaceRootKey = preparationPathKey(workspaceRoot)
   const wslDistro = options.wslDistro ?? ''
@@ -233,14 +232,10 @@ function startBackgroundPreparation(
   if (!canPrepare(args) || preparationCapacityUsed() >= WORKTREE_CREATE_PREPARATION_LIMIT) {
     return Promise.resolve()
   }
-  const preparationId = `${process.pid}-${randomUUID()}`
-  const lockReason = createWorktreePreparationLockReason(
-    preparationId,
+  const { preparationRoot, preparedPath, lockReason } = allocatePreparationLocation(
+    workspaceRoot,
     profileStateAccessMachineIdentity()
   )
-  const paths = isWindowsAbsolutePathLike(workspaceRoot) ? win32 : posix
-  const preparationRoot = paths.join(workspaceRoot, WORKTREE_CREATE_PREPARATION_DIRECTORY)
-  const preparedPath = paths.join(preparationRoot, preparationId)
   const operation = new WorktreePreparationOperation(options, () => {
     if (preparations.get(key) === entry) {
       evictEntry(entry)
@@ -259,6 +254,7 @@ function startBackgroundPreparation(
     preparedPath,
     lockReason,
     options,
+    canPrepare: args.canPrepare,
     createdAt: Date.now(),
     operation,
     checkoutStarted: true,
@@ -284,7 +280,10 @@ function startBackgroundPreparation(
       lockReason,
       { ...options, signal },
       beforeMaterialization,
-      operation
+      operation,
+      (lockPath) => {
+        entry.lockPath = lockPath
+      }
     )
   })
   preparations.set(key, entry)
@@ -306,10 +305,8 @@ export async function _resetPreparationPoolForTests(): Promise<void> {
   resetClaimsForTests()
   await resetStalePreparationCleanupForTests()
   await Promise.all(
-    entries.map(async (entry) => {
-      entry.operation.controller.abort()
-      await discardPreparationEntry(entry)
-    })
+    entries.map((entry) => (entry.operation.controller.abort(), discardPreparationEntry(entry)))
   )
+  await _resetCowTemplatesForTests()
   await resetPendingPreparationDiscardsForTests()
 }

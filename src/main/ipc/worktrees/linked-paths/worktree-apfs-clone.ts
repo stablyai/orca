@@ -3,6 +3,11 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, stat, rm, link, rmdir, chmod } from 'node:fs/promises'
 import { dirname, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
+import {
+  cloneTreeWithCowHelper,
+  probeCowSupport,
+  resolveWorktreeCowHelperPath
+} from '../../../git/worktrees/creation/worktree-cow-clone-helper'
 
 type ExecFileAsync = (
   file: string,
@@ -13,6 +18,7 @@ type ExecFileAsync = (
 const execFileAsync = promisify(execFile) as ExecFileAsync
 // Bound volume probes so hung mounts cannot stall worktree creation.
 const APFS_FILESYSTEM_PROBE_TIMEOUT_MS = 5_000
+const PROCESS_FILESYSTEM_CACHE_MAX = 64
 
 export type ApfsCloneDeps = {
   execFileAsync: ExecFileAsync
@@ -29,8 +35,11 @@ type DarwinFilesystemInfo = {
   filesystemName: string
 }
 
-/** Share volume probes by device within one materialization instead of spawning df/diskutil per copied path. */
+/** Share volume probes by device across materializations instead of spawning df/diskutil per create. */
 export type DarwinFilesystemCache = Map<number, Promise<DarwinFilesystemInfo>>
+
+// Process-wide cache eliminates repeated 110ms `diskutil info -plist` spawns across worktree creates.
+export const sharedDarwinFilesystemCache: DarwinFilesystemCache = new Map()
 
 export class ApfsCloneUnavailableError extends Error {
   constructor(message: string) {
@@ -85,9 +94,21 @@ async function getCachedDarwinFilesystemInfo(
   if (cached) {
     return cached
   }
-  // Cache pending and rejected probes so every path on a volume shares the same process pair.
-  const pending = getDarwinFilesystemInfo(path, deps)
+  // Cache pending and resolved probes so every path on a volume shares the same lookup; evict rejections.
+  const pending = getDarwinFilesystemInfo(path, deps).catch((error) => {
+    if (cache.get(deviceId) === pending) {
+      cache.delete(deviceId)
+    }
+    throw error
+  })
   cache.set(deviceId, pending)
+  while (cache.size > PROCESS_FILESYSTEM_CACHE_MAX) {
+    const oldest = cache.keys().next()
+    if (oldest.done || oldest.value === deviceId) {
+      break
+    }
+    cache.delete(oldest.value)
+  }
   return pending
 }
 
@@ -97,6 +118,9 @@ async function isSameApfsVolume(
   deps: ApfsCloneDeps,
   cache: DarwinFilesystemCache
 ): Promise<boolean> {
+  if (deps === defaultApfsCloneDeps && (await resolveWorktreeCowHelperPath()) !== null) {
+    return (await probeCowSupport(source, targetDirectory)) === 'apfs'
+  }
   const [sourceInfo, targetInfo] = await Promise.all([
     getCachedDarwinFilesystemInfo(source, deps, cache),
     getCachedDarwinFilesystemInfo(targetDirectory, deps, cache)
@@ -126,7 +150,7 @@ export async function canCloneWithApfs(
   source: string,
   targetDirectory: string,
   deps: ApfsCloneDeps = defaultApfsCloneDeps,
-  filesystemCache: DarwinFilesystemCache = new Map()
+  filesystemCache: DarwinFilesystemCache = sharedDarwinFilesystemCache
 ): Promise<boolean> {
   try {
     return await isSameApfsVolume(source, targetDirectory, deps, filesystemCache)
@@ -189,12 +213,67 @@ export async function cloneWorktreePathWithApfs(
   target: string,
   sourceIsDirectory: boolean,
   deps: ApfsCloneDeps = defaultApfsCloneDeps,
-  filesystemCache: DarwinFilesystemCache = new Map()
+  filesystemCache: DarwinFilesystemCache = sharedDarwinFilesystemCache
 ): Promise<void> {
   await mkdir(dirname(target), { recursive: true })
+  if (deps === defaultApfsCloneDeps && (await resolveWorktreeCowHelperPath()) !== null) {
+    // Single-syscall clonefile(2) clones whole directories ~10x faster than `cp -c -R` and fails atomically on EEXIST.
+    const outcome = await cloneTreeWithCowHelper(source, target)
+    if (outcome === 'cloned') {
+      return
+    }
+    if (outcome === 'exists') {
+      throw new WorktreeLinkedPathTargetExistsError(target)
+    }
+    throw new ApfsCloneUnavailableError(
+      'APFS clone-copy requires source and target on the same APFS volume'
+    )
+  }
   await assertSameApfsVolume(source, target, deps, filesystemCache)
   // Node clone-force returns ENOSYS here; preflight APFS before cp -c to avoid a surprise full copy.
   await (sourceIsDirectory
     ? cloneDirectoryWithApfs(source, target, deps)
     : cloneFileWithApfs(source, target, deps))
+}
+
+/** Attempt a macOS APFS clone; returns true if cloned or target already existed, false when caller should fall back. */
+export async function tryCloneWorktreePathWithApfs(
+  source: string,
+  target: string,
+  sourceIsDirectory: boolean,
+  cloneWorktreePath:
+    | ((source: string, target: string, sourceIsDirectory: boolean) => Promise<void>)
+    | undefined,
+  deps: ApfsCloneDeps = defaultApfsCloneDeps,
+  filesystemCache: DarwinFilesystemCache = sharedDarwinFilesystemCache
+): Promise<boolean> {
+  try {
+    await (cloneWorktreePath
+      ? cloneWorktreePath(source, target, sourceIsDirectory)
+      : cloneWorktreePathWithApfs(source, target, sourceIsDirectory, deps, filesystemCache))
+    return true
+  } catch (error) {
+    if (error instanceof WorktreeLinkedPathTargetExistsError) {
+      return true
+    }
+    if (!(error instanceof ApfsCloneUnavailableError)) {
+      console.warn(`[worktree-symlinks] APFS clone-copy unavailable for "${target}":`, error)
+    }
+    return false
+  }
+}
+
+/** Attempt a Linux FICLONE reflink copy via the native CoW helper; returns true if cloned or target already existed. */
+export async function tryCloneWorktreePathWithLinuxReflink(
+  source: string,
+  target: string
+): Promise<boolean> {
+  try {
+    await mkdir(dirname(target), { recursive: true })
+    const outcome = await cloneTreeWithCowHelper(source, target)
+    return outcome === 'cloned' || outcome === 'exists'
+  } catch (error) {
+    console.warn(`[worktree-symlinks] Linux reflink clone unavailable for "${target}":`, error)
+    return false
+  }
 }
