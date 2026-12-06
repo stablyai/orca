@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAntigravityChatAuthDetection } from '@/runtime/provider-accounts/sign-in/antigravity-chat-auth-detection'
 import { callAntigravityChatAuthConfig } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import {
@@ -100,6 +101,8 @@ function AuthForm({
       owner,
       ANTIGRAVITY_CHAT_KEY_AND_ADC_AUTH_RUNTIME_CAPABILITY
     ) === 'supported'
+  const detection = useAntigravityChatAuthDetection(supported ? owner : null)
+  const gatewayAvailable = Boolean(detection?.gateway?.available)
   const edited = useRef(false)
   const reads = useRef(0)
   const observation = useSyncExternalStore(subscribeAntigravityChatSignIns, () =>
@@ -288,7 +291,7 @@ function AuthForm({
       void save(draft())
     }
   }
-  const methodName = antigravityChatAuthMethodLabel(method, t)
+  const methodName = antigravityChatAuthMethodLabel(method, t, { gateway: gatewayAvailable })
   const usesGcp = method === 'oauth-business' || method === 'agent-platform'
   const keyMissing =
     method === 'gemini-api-key' &&
@@ -320,7 +323,10 @@ function AuthForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <AntigravityChatAuthMethodItems keyAndAdc={keyAndAdc} />
+                  <AntigravityChatAuthMethodItems
+                    keyAndAdc={keyAndAdc}
+                    gatewayAvailable={gatewayAvailable}
+                  />
                 </SelectContent>
               </Select>
             </AntigravityChatAuthSettingRow>

@@ -12,7 +12,10 @@ import {
   resolveMarkdownLinkTarget
 } from '../../markdown/link-routing/markdown-internal-links'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
+import { openRemoteMarkdownFileWithSystemDefault } from '../../markdown/link-routing/markdown-remote-file-system-open'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import {
+  fileUrlToAbsolutePath,
   getMarkdownPreviewLinkTarget,
   isMarkdownPreviewSystemBrowserModifier
 } from '../../markdown/link-routing/markdown-preview-links'
@@ -58,6 +61,28 @@ export function handleMarkdownPreviewSystemLinkClick({
   if (parsed.protocol !== 'file:') {
     return true
   }
+  const openInEditor = markdownPreviewLinkEditorOpener(href, filePath, context)
+  const classified = resolveMarkdownLinkTarget(href, filePath, worktreeRoot)
+  if (sourceOwner.kind === 'runtime' || sourceOwner.kind === 'ssh') {
+    const absolutePath =
+      classified?.kind === 'markdown' || classified?.kind === 'file'
+        ? classified.absolutePath
+        : fileUrlToAbsolutePath(parsed)
+    if (!absolutePath) {
+      return true
+    }
+    const isCurrent = beginLinkOpenRequest()
+    void openRemoteMarkdownFileWithSystemDefault({
+      sourceOwner,
+      sourceWorktreeId: sourceRoutingWorktreeId,
+      worktreeRoot,
+      absolutePath,
+      openInEditor,
+      getState: useAppStore.getState,
+      isCurrent
+    })
+    return true
+  }
   if (
     isLocalPathOpenBlocked(
       getLinkSourceLocalOpenOwner(useAppStore.getState(), sourceOwner, sourceRoutingWorktreeId)
@@ -67,8 +92,6 @@ export function handleMarkdownPreviewSystemLinkClick({
     showLocalPathOpenBlockedToast()
     return true
   }
-  const openInEditor = markdownPreviewLinkEditorOpener(href, filePath, context)
-  const classified = resolveMarkdownLinkTarget(href, filePath, worktreeRoot)
   if (
     classified?.kind === 'markdown' ||
     (classified?.kind === 'file' && classified.line !== undefined)

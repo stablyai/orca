@@ -1,5 +1,9 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { OrcaRuntimeWithRecordAgentPromptLifecycleState } from '../output/terminal-output-generation'
+import {
+  recordEndpointLoss,
+  translateProviderSnapshotSequence as translateSnapshotSequence
+} from '../output/provider-sequence-reconciliation'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { RuntimeTerminalWriteOptions } from '../input/runtime-terminal-writer'
@@ -117,8 +121,57 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     return this.mainDaemonAttachments.isKnownUnattachedLocal(ptyId)
   }
 
+  protected translateProviderSnapshotSequence(
+    ptyId: string,
+    snapshot: { value: number; connection?: number },
+    runtimeSequenceAtSpawnStart?: number
+  ): number {
+    return translateSnapshotSequence({
+      providerOffset: this.providerSequenceOffsetByPtyId.get(ptyId) ?? 0,
+      providerSeq: snapshot.value,
+      currentSequence: this.getPtyOutputSequence(ptyId),
+      // Before its first reconcile main counts in its own domain, which no loss anchors.
+      losses: this.providerSequenceInitializedPtys.has(ptyId)
+        ? this.providerSequenceEndpointLossesByPtyId.get(ptyId)
+        : undefined,
+      answeringConnection: snapshot.connection,
+      runtimeSequenceAtSpawnStart
+    })
+  }
+
+  /** Exact renderer-domain snapshot sequence for a continued attach; call synchronously before synchronizePtyOutputSequenceFromProvider. */
+  resolveProviderSnapshotSequence(
+    ptyId: string,
+    providerSequence: { value: number; generation: 'continued' | 'reset'; connection?: number },
+    runtimeSequenceAtSpawnStart?: number
+  ): number | undefined {
+    if (
+      providerSequence.generation !== 'continued' ||
+      !this.providerSequenceInitializedPtys.has(ptyId) ||
+      !Number.isFinite(providerSequence.value) ||
+      providerSequence.value < 0
+    ) {
+      return undefined
+    }
+    return this.translateProviderSnapshotSequence(
+      ptyId,
+      providerSequence,
+      runtimeSequenceAtSpawnStart
+    )
+  }
+
   /** The local provider lost this PTY's endpoint; main re-attaches it so its output and input resume. */
-  notePtyEndpointLoss(ptyId: string): void {
+  notePtyEndpointLoss(ptyId: string, lostConnection?: number): void {
+    // A live connection that refused input dropped no stream, so nothing was detached.
+    if (lostConnection !== undefined) {
+      this.providerSequenceEndpointLossesByPtyId.set(
+        ptyId,
+        recordEndpointLoss(this.providerSequenceEndpointLossesByPtyId.get(ptyId), {
+          sequence: this.getPtyOutputSequence(ptyId),
+          connection: lostConnection
+        })
+      )
+    }
     this.mainDaemonAttachments.noteEndpointLoss(ptyId)
   }
 

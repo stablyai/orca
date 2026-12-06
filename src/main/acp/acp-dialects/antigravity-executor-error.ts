@@ -26,6 +26,9 @@ const GOOGLE_RPC_STATUS_ERROR =
   /^\u26a0 (?:CANCELLED|UNKNOWN|INVALID_ARGUMENT|DEADLINE_EXCEEDED|NOT_FOUND|ALREADY_EXISTS|PERMISSION_DENIED|RESOURCE_EXHAUSTED|FAILED_PRECONDITION|ABORTED|OUT_OF_RANGE|UNIMPLEMENTED|INTERNAL|UNAVAILABLE|DATA_LOSS|UNAUTHENTICATED) \(code (?:[45]\d{2}|[1-9]|1[0-6])\)(?::(?: |$|\r?\n)|$)/
 const EXECUTOR_OR_REQUEST_ERROR =
   /^\u26a0 (?:(?:agent executor error|failed to construct executor|request failed \(code [45]\d{2}\)|request failed with status [45]\d{2}):(?: |$|\r?\n)|request failed with empty body \(code [45]\d{2}\)$)/
+// agy's last words after its retries on a dropped stream run out; it ends the turn normally.
+const NETWORK_ISSUE_NOTICE =
+  '\u26a0 There was a network issue connecting to the server, please try again.'
 
 export const ANTIGRAVITY_POISONED_MODEL_MESSAGE =
   'Antigravity lost its model configuration and reset this session. Send your message again to continue.'
@@ -90,7 +93,11 @@ export function isAntigravityProviderFailureNotice(text: string): boolean {
   if (!notice.startsWith('\u26a0 ') || BLANK_LINE.test(notice)) {
     return false
   }
-  return GOOGLE_RPC_STATUS_ERROR.test(notice) || EXECUTOR_OR_REQUEST_ERROR.test(notice)
+  return (
+    notice === NETWORK_ISSUE_NOTICE ||
+    GOOGLE_RPC_STATUS_ERROR.test(notice) ||
+    EXECUTOR_OR_REQUEST_ERROR.test(notice)
+  )
 }
 /** agy's executor-error line for a Google API error as Google's sentence first, then the whole
  *  line, broken at its Status and Details, under Details. Other notices keep their own words. */
