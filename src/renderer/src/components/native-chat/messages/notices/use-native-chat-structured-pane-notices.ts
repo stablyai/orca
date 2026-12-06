@@ -1,3 +1,5 @@
+import { nativeChatSelectionPickerOpens } from '../rows/native-chat-selection-pause'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { AgentSessionAccountKind } from '../../../../../../shared/agent-session/failures/agent-session-availability'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -40,7 +42,6 @@ export function useNativeChatStructuredPaneNotices({
   controller,
   continuation,
   deliveryNotices,
-  agentLabel,
   viewState,
   readFailure,
   composerError,
@@ -48,7 +49,8 @@ export function useNativeChatStructuredPaneNotices({
   sessionActive = false,
   hostSendGate,
   hostNotice,
-  kickoffSignIn
+  kickoffSignIn,
+  openOptionPicker
 }: {
   props: Omit<NativeChatStructuredViewProps, 'mode'>
   ownerWorktreeId: string | null
@@ -58,17 +60,19 @@ export function useNativeChatStructuredPaneNotices({
   controller: ReturnType<typeof useStructuredAgentSession>
   continuation: NativeChatInterruptedContinuation
   deliveryNotices: Parameters<typeof useNativeChatAvailabilityNotice>[0]['deliveryNotices']
-  agentLabel: string
   viewState: NativeChatViewState
   readFailure: StructuredAgentSessionReadFailureNotice | null
   composerError: Parameters<typeof structuredSessionNotices>[0]['composerError']
   install: ReturnType<typeof useNativeChatInstallSlot>
   sessionActive?: boolean
   hostSendGate: ReturnType<typeof useNativeChatHostSendGate>
+  /** Opens the composer's picker on one option, for a paused send's button. */
+  openOptionPicker?: (id: 'model' | 'effort') => void
   /** The account a new bot's refused kickoff needs signed in, which its setup card offers. */
   kickoffSignIn?: { account?: AgentSessionAccountKind } | null
   hostNotice: NativeChatComposerNotice | null
 }) {
+  const agentLabel = structuredAgentLabel(props.agent)
   const t = useTranslate()
   const launch = { ...provisionalLaunch, retry: submits.retryLaunch }
   const kickoffOwed = kickoffSignIn != null
@@ -178,6 +182,14 @@ export function useNativeChatStructuredPaneNotices({
     install.signIn !== null || notices.some((notice) => notice.signIn !== undefined)
   // A new bot's setup card offers the kickoff's sign-in, so the composer doesn't repeat it.
   const shown = kickoffOwed ? notices.filter((notice) => notice.signIn === undefined) : notices
-  const rowSetup = useMemo(() => ({ ...setup, signInInComposer }), [setup, signInInComposer])
+  const pickerOpens = nativeChatSelectionPickerOpens(
+    controller.optionSnapshot,
+    controller.isWorking
+  )
+  const opener = pickerOpens ? openOptionPicker : undefined
+  const rowSetup = useMemo(
+    () => ({ ...setup, signInInComposer, ...(opener ? { openOptionPicker: opener } : {}) }),
+    [setup, signInInComposer, opener]
+  )
   return { setup: rowSetup, notices: shown }
 }

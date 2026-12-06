@@ -9,7 +9,8 @@ import { createStructuredAgentSessionOperationId } from '../../shared/agent-sess
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { refusalOf } from './external-conversation-chain'
 import { storedConnectorAsker } from '../../shared/connector-message-asker'
-import { rejectedSendRefusal } from './external-conversation-failure'
+import { pausedBeforeAgent, rejectedSendRefusal } from './external-conversation-failure'
+import { answersThroughOutbox } from '../../shared/agent-session/journal/journal-connector-reply'
 import {
   carriedFields,
   NOTHING_CARRIED,
@@ -18,6 +19,15 @@ import {
 } from './external-conversation-returned-carry'
 import { callerFor, type ConversationChat } from './external-conversation-chat'
 import { refused, type ConnectorMessage, type Delivery } from './external-conversation-types'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+
+/** Accepted with no turn to come (paused before it reached the agent): its outbox row tells the
+ *  thread, so the chat keeps no delivery mark that a later local turn would answer under. */
+export type PausedDelivery =
+  | { outcome: 'accepted'; ranNoTurn: true }
+  /** Accepted while its dispatch is still pending: the chat checks it once marked, as the pause may
+   *  already have refused it (its end then came before the mark). */
+  | { outcome: 'accepted'; pendingSend: string }
 
 /** Sent as a person's message would be: a busy chat takes it into the running turn. A bot's is
  *  labelled with who asked, where and what came before; the chat shows the message alone. Its
@@ -30,11 +40,12 @@ export async function deliverToChat(
   // returns takes that back when the writer then refused the attempt.
   delivery: ConnectorMessage & {
     signal: AbortSignal
-    admitted?: () => (() => void) | void
+    /** Given the admitted send's journal key, the item a turn it opens names as its opener. */
+    admitted?: (sendKey: string) => (() => void) | void
     deliveryId?: string
     images?: readonly string[]
   }
-): Promise<Delivery> {
+): Promise<Delivery | PausedDelivery> {
   if (!chat) {
     return refused('agent_not_reachable')
   }
@@ -45,10 +56,10 @@ export async function deliverToChat(
   let admitted = false
   // What takes back an admission the writer then refused.
   const taken: { back?: (() => void) | void } = {}
-  const admit = () => {
+  const admit = (sendKey: string) => {
     if (!admitted) {
       admitted = true
-      taken.back = delivery.admitted?.()
+      taken.back = delivery.admitted?.(sendKey)
     }
   }
   try {
@@ -80,12 +91,27 @@ export async function deliverToChat(
       }
       const dispatched = outcome.kind === 'sent' ? outcome.submission?.dispatchState : 'accepted'
       if (dispatched === 'rejected') {
+        // Paused before it reached the agent: its outbox rows committed with the admission and
+        // already closed not_found, so the thread hears that one outcome and no refusal (P1-R5).
+        if (
+          outcome.kind === 'sent' &&
+          outcome.submission &&
+          pausedBeforeAgent(outcome.submission) &&
+          delivery.reply &&
+          delivery.deliveryId &&
+          answersThroughOutbox(link.source)
+        ) {
+          return { outcome: 'accepted', ranNoTurn: true }
+        }
         // Why the agent couldn't take it (signed out, not installed…), or that a person's Stop did.
         return await rejectedSendRefusal(
           chat,
           link,
           outcome.kind === 'sent' ? outcome.submission : null
         )
+      }
+      if (dispatched === 'pending' && outcome.kind === 'sent' && outcome.submission) {
+        return { outcome: 'accepted', pendingSend: outcome.submission.clientMessageId }
       }
       return dispatched === 'unknown'
         ? { outcome: 'unknown', reason: 'writer_failed' }
@@ -107,7 +133,7 @@ function sendConnectorTurn(
   link: ExternalConversationLink,
   delivery: Parameters<typeof deliverToChat>[2],
   carried: CarriedMessages,
-  admit: () => void
+  admit: (sendKey: string) => void
 ) {
   const { asker, note, signal } = delivery
   const text = asker
@@ -117,6 +143,7 @@ function sendConnectorTurn(
   const stored = asker ? storedConnectorAsker(link.source, asker) : undefined
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
+  const operationId = createStructuredAgentSessionOperationId(randomUUID)
   return sendAgentTurn({
     kind: 'structured-session',
     host: chat,
@@ -160,7 +187,7 @@ function sendConnectorTurn(
           : {}),
         ...(delivery.memorySource ? { memorySource: delivery.memorySource } : {})
       },
-      operationId: createStructuredAgentSessionOperationId(randomUUID),
+      operationId,
       expectedRuntimeFence: fence,
       delivery: 'now',
       personsMessage: true,
@@ -169,7 +196,8 @@ function sendConnectorTurn(
         if (signal.aborted) {
           throw new Error(refusalOf(signal))
         }
-        admit()
+        // The send's journal row is keyed by this operation id (agentJournalSubmissionKey).
+        admit(agentJournalSubmissionKey(operationId))
       }
     }
   })

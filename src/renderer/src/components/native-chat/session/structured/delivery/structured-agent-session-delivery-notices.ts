@@ -7,12 +7,16 @@ import { agentSessionFailureStatedByRow } from '../../../../../../../shared/agen
 import { classifyDispatchRejection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { agentJournalSubmissionKey } from '../../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionRejectionParts } from '../../../../../../../shared/agent-session/failures/structured-agent-session-rejection-words'
+import {
+  selectionPauseWayOut,
+  structuredAgentSessionRejectionParts
+} from '../../../../../../../shared/agent-session/failures/structured-agent-session-rejection-words'
 import { structuredAgentSessionRejectedShownInPlace } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
+import { readerUsageLimitResetWords } from '../../../messages/notices/agent-session-reader-reset-words'
 
 /** One shared value, so a rebuilt map re-renders no row still sending. */
 const STRUCTURED_AGENT_SESSION_DELIVERY_SENDING: NativeChatDeliveryNotice = { sending: true }
@@ -50,22 +54,36 @@ export function structuredAgentSessionDeliveryNotices(args: {
       // A failed start's words, unless its row carries them; other sentences quote their own.
       const fact = readWholeAgentSessionFailureFact(submission.rejection)
       const statedByRow = agentSessionFailureStatedByRow(fact, args.startFailures)
+      const paused = !statedByRow && fact?.kind === 'selectionUnavailableAfterSignInChange'
+      // A paused send keeps the agent's own words under its line, as a failed start does.
       const detail =
         fact &&
-        classifyDispatchRejection({ reason: null, rejection: fact }).category === 'startFailed' &&
-        !statedByRow
+        !statedByRow &&
+        (paused ||
+          classifyDispatchRejection({ reason: null, rejection: fact }).category === 'startFailed')
           ? agentSessionFailureDetailText(fact)
           : undefined
+      const parts = statedByRow
+        ? agentSessionWriteNotDoneParts('send')
+        : structuredAgentSessionRejectionParts(submission.reason, 'send', fact, {
+            agentName,
+            usageLimitReset: readerUsageLimitResetWords
+          })
+      const wayOut = paused ? selectionPauseWayOut(fact) : null
       notices.set(id, {
         failureKind: statedByRow ? undefined : fact?.kind,
         ...(fact?.kind === 'notSignedIn' && !statedByRow
           ? { signIn: { agentName, ...(fact.account ? { account: fact.account } : {}) } }
           : {}),
-        text: agentSessionWriteNoticeText(
-          statedByRow
-            ? agentSessionWriteNotDoneParts('send')
-            : structuredAgentSessionRejectionParts(submission.reason, 'send', fact, { agentName })
-        ),
+        ...(paused
+          ? {
+              selectionPause: {
+                pick: fact.selection?.which ?? 'model',
+                reason: agentSessionWriteNoticeText(parts.filter((part) => part !== wayOut))
+              }
+            }
+          : {}),
+        text: agentSessionWriteNoticeText(parts),
         ...(detail ? { detail } : {})
       })
     }

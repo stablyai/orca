@@ -172,7 +172,7 @@ export class ExternalConversationSeam {
       chatTurnDelivered: this.turnFacts(host.chat).delivered,
       runningTurnReported: this.turnFacts(host.chat).reported,
       chatTurnDelivery: (sessionId, turnAt) => this.chatDeliveries.started(sessionId, turnAt),
-      chatTurnWaiting: (sessionId) => this.chatDeliveries.waiting(sessionId),
+      chatTurnSends: (sessionId) => this.chatDeliveries.waitingSends(sessionId),
       workLinks: async (link) => (await host.bots?.workLinks(link)) ?? [],
       workerActivities: (links) => conversationWorkerActivities(host, links),
       promptsAudience: () => this.deps.promptsAudience?.() === true,

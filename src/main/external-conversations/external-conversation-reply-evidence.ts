@@ -26,7 +26,7 @@ import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requ
 import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '../../shared/agent-session/journal/journal-connector-reply'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import { DISPATCH_DOUBT_PROVIDER_EXITED } from '../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
-import { rejectedSendVerdict } from './external-conversation-failure'
+import { pausedBeforeAgent, rejectedSendVerdict } from './external-conversation-failure'
 
 // What the journal proves about reply outbox rows (Phase 1): which cut a row is in, what its claim's
 // continuation became, and the verdict a turn carries, derived ones included.
@@ -149,7 +149,9 @@ export async function readReplyEvidence(
     }
     const submission = submissionByKey(agentJournalSubmissionKey(claimMessageId))
     if (submission?.dispatchState === 'rejected') {
-      return { outcome: 'failed', ...rejectionOf(submission) }
+      return pausedBeforeAgent(submission)
+        ? { outcome: 'not_found' }
+        : { outcome: 'failed', ...rejectionOf(submission) }
     }
     if (submission?.dispatchState === 'unknown' && submission.recovered === true) {
       return { outcome: 'interrupted', failure: UNCONFIRMED }
@@ -271,8 +273,9 @@ export function rowVerdict(
     facts
   if (row.claimMessageId !== undefined) {
     const claimed = settled ? view.claimVerdict(row.claimMessageId) : null
-    // A hidden retry refused before it ran: the held turn's own words answer, as if never asked.
-    return claimed?.outcome === 'failed' && row.emptyRetried
+    // A hidden retry refused before it ran (or paused): the held turn's own words answer, as if
+    // never asked.
+    return (claimed?.outcome === 'failed' || claimed?.outcome === 'not_found') && row.emptyRetried
       ? (heldAnswer(row, view) ?? claimed)
       : claimed
   }

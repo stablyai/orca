@@ -137,7 +137,7 @@ async function endTurn(link: ExternalConversationLink, opener: AgentJournalMessa
     chatTurnOrigin: () => 'local',
     chatTurnDelivered: () => false,
     chatTurnDelivery: () => undefined,
-    chatTurnWaiting: () => false,
+    chatTurnSends: () => [],
     runningTurnReported: () => false,
     workLinks: async () => [],
     promptsAudience: () => true,

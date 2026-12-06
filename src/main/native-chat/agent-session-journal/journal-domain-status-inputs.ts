@@ -20,6 +20,19 @@ export function journalDomainInputForItem(scope: JournalSqlScope, itemId: string
   return row ? scope.decode<AgentJournalSubmission>(scope.examined(row).payload_json) : undefined
 }
 
+/** The root turn a send joined at admission (running then), if any: one point read. */
+export function journalDomainJoinedTurnForItem(
+  scope: JournalSqlScope,
+  itemId: string
+): string | undefined {
+  const row = scope.db
+    .prepare(`SELECT json_extract(facts_json,'$.admission.joinedTurnItemId') AS joined
+    FROM journal_submission_attempts WHERE session_id=? AND epoch=? AND item_id=? AND current=1`)
+    .get(...scope.prefix, itemId)
+  const joined = row ? scope.examined(row).joined : undefined
+  return typeof joined === 'string' ? joined : undefined
+}
+
 export function journalDomainInputOrdinal(scope: JournalSqlScope, id: string): number {
   const row = scope.db
     .prepare(`SELECT ordinal FROM journal_submission_attempts

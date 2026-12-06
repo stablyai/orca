@@ -9,18 +9,8 @@ import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-struct
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
 import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
 import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
-
-const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = new Set([
-  'notSignedIn',
-  'savedConversationMissing',
-  'claudeBackgroundSessionOwned',
-  'pluginInputRequired',
-  'modelUnavailable',
-  'providerUnavailable',
-  'providerSafetyStopped',
-  'providerResponseFailed',
-  'sessionRestoredWithHistory'
-])
+import { readerUsageLimitResetWords } from './agent-session-reader-reset-words'
+import { nativeChatNoticeFactSurface } from './native-chat-notice-fact-surface'
 
 const FAILURE_SURFACES = ['row', 'rejection'] as const
 
@@ -45,21 +35,16 @@ export function nativeChatFailureNoticeText({
 }): string {
   if (failure) {
     // Reword only text fully described by its fact; other host text may carry command advice.
-    if (REWORDABLE_FAILURE_KINDS.has(failure.kind)) {
-      const factWordsName =
-        failure.kind === 'sessionRestoredWithHistory' ? (hostAgentName ?? agentName) : agentName
-      const factSurface = FAILURE_SURFACES.find(
-        (surface) =>
-          text === agentSessionFailureSentence(failure, surface, { agentName: factWordsName })
+    const factWordsName =
+      failure.kind === 'sessionRestoredWithHistory' ? (hostAgentName ?? agentName) : agentName
+    const factSurface = nativeChatNoticeFactSurface(text, failure, factWordsName)
+    if (factSurface) {
+      return agentSessionFailureSentence(
+        failure,
+        factSurface,
+        { agentName, usageLimitReset: readerUsageLimitResetWords },
+        sayAgentSessionFailureTranslated
       )
-      if (factSurface) {
-        return agentSessionFailureSentence(
-          failure,
-          factSurface,
-          { agentName },
-          sayAgentSessionFailureTranslated
-        )
-      }
     }
     // The host can't tell it's a WSL host; name the distro only over its plain not-installed words.
     if (failure.kind === 'cliMissing' && wslDistro) {

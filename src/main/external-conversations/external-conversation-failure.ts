@@ -53,11 +53,25 @@ export async function savedStop(chat: StopReadingChat, sessionId: string): Promi
 export function rejectedSendVerdict(
   send: AgentJournalSubmission,
   rejectionOf: (send: AgentJournalSubmission) => { failure?: ConnectorFailure }
-): { outcome: 'failed'; failure?: ConnectorFailure } | null {
+): { outcome: 'failed'; failure?: ConnectorFailure } | { outcome: 'not_found' } | null {
+  if (pausedBeforeAgent(send)) {
+    return { outcome: 'not_found' }
+  }
   const queued =
     send.keptAsQueuedMessageId !== undefined ||
     (send.queuedMessageId !== undefined && queuedHandOffOutcome(send) === 'waiting')
   return queued ? null : { outcome: 'failed', ...rejectionOf(send) }
+}
+
+/**
+ * A send paused before it reached the agent (its model is gone after a sign-in change): no run of it
+ * or its card answers the requests it carried, so they close not_found, as a request the chat no
+ * longer has, with no failure. That ends no turn on the thread and offers no Resume or Send again on
+ * any server (P1-R6); its rejection's transaction closes them first
+ * (closePausedJournalConnectorReplies), and this is recovery's backstop.
+ */
+export function pausedBeforeAgent(send: Pick<AgentJournalSubmission, 'rejection'>): boolean {
+  return send.rejection?.kind === 'selectionUnavailableAfterSignInChange'
 }
 
 export function connectorFailure(

@@ -61,7 +61,7 @@ export function endAdoptedTurn(
       ...end.ended,
       ...end.turnFor(turn),
       origin: 'local',
-      ...(failed ? { failure: connectorFailure(turn.failure, end.agent) } : {})
+      ...(failed ? { failure: connectorFailure(endFailure(end, turn), end.agent) } : {})
     })
   })
 }
@@ -139,6 +139,13 @@ export async function endRepliedTurn(
 ): Promise<RepliedTurnEnd> {
   // A reset meanwhile: the end reaches no one, either way.
   if (!end.current()) {
+    return 'told'
+  }
+  // A send paused before it reached the agent ran no turn, and its rows closed not_found in its
+  // rejection's transaction: it ends nothing the thread was told of, such as a turn it was steered
+  // into, and never puts its failure on a turn end.
+  if (end.news.pausedBeforeAgent && answersThroughOutbox(link.source) && stampsName(turn, link)) {
+    end.leave.settle()
     return 'told'
   }
   if (!fill || !turn.stamps?.length) {
@@ -226,12 +233,18 @@ export function legacyTurnWords(
 }
 
 /** A failed turn's reason, as its end carries it. */
+/** Why the ended request failed: its completion's own fact, else (an older host) the latest in its
+ *  window, which a later refused steer could otherwise be. */
+function endFailure(end: Pick<ChatTurnEnd, 'news'>, turn: EndedChatTurn) {
+  return end.news.failure ?? turn.failure
+}
+
 export function turnFailure(
   end: ChatTurnEnd,
   turn: EndedChatTurn
 ): { failure?: ReturnType<typeof connectorFailure> } {
   return end.news.outcome === 'failure'
-    ? { failure: connectorFailure(turn.failure, end.agent) }
+    ? { failure: connectorFailure(endFailure(end, turn), end.agent) }
     : {}
 }
 

@@ -103,3 +103,46 @@ function journalTurnOpening({
   }
   return body?.kind === 'message' && stamps ? 'local' : 'unknown'
 }
+
+/** A watch begun mid-turn: its working lead's start, unless the row still shows the ended turn's date,
+ *  else the turn its host runs. */
+export function chatTurnFromRow(
+  deps: {
+    readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
+    turnStartedAt?: (sessionId: string) => number | null
+    linkedFor: (paneKey: string) => { link: { sessionId: string } } | null
+  },
+  dates: { isEnded: (paneKey: string, at: number) => boolean },
+  paneKey: string
+): number | null {
+  const row = deps.readHookRow(paneKey)
+  const lead = row?.structuredHost ? leadOf(row) : null
+  return lead?.state === 'working' && !dates.isEnded(paneKey, lead.stateStartedAt)
+    ? lead.stateStartedAt
+    : (deps.turnStartedAt?.(deps.linkedFor(paneKey)?.link.sessionId ?? '') ?? null)
+}
+
+/** Why a conversation hears a chat's turn, for a snapshot's trace. */
+export function chatTurnHeardBy(
+  told: boolean,
+  owns: () => boolean,
+  delivered: () => boolean
+): 'told' | 'delivery' | 'report' | 'none' {
+  if (told) {
+    return 'told'
+  }
+  return !owns() ? 'none' : delivered() ? 'delivery' : 'report'
+}
+
+/** The same link, not a relink of the pane (a relink is a new link, with its own creation time). */
+export function sameLink(
+  current: ExternalConversationLink | undefined,
+  held: ExternalConversationLink
+): boolean {
+  return (
+    current?.source === held.source &&
+    current.externalId === held.externalId &&
+    current.sessionId === held.sessionId &&
+    current.createdAt === held.createdAt
+  )
+}

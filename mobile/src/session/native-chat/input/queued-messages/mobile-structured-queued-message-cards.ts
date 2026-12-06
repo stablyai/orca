@@ -14,6 +14,7 @@ import {
   queuedMessageReturnedNotice,
   type QueuedMessageCard
 } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import { mobileReaderResetWords } from '../../agent-session/mobile-reader-reset-words'
 // The shared projection decides each card's hold; this layer words it for the phone.
 
 export type MobileQueuedMessageCard = QueuedMessageCard & {
@@ -33,7 +34,12 @@ function queuedMessageCardCaption(
 ): string | null {
   switch (card.hold) {
     case 'returned': {
-      const notice = queuedMessageReturnedNotice(card, agentName, statedFailures)
+      const notice = queuedMessageReturnedNotice(
+        card,
+        agentName,
+        statedFailures,
+        mobileReaderResetWords
+      )
       if (notice === null) {
         return null
       }

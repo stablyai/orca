@@ -1,0 +1,118 @@
+// A person's rejected message kept in the queue as a returned card, so it waits for an explicit
+// Send instead of being lost: a failed start's, and a send paused after the agent's sign-in changed.
+import type Database from '../../sqlite/sync-database'
+import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { ResolveDispatchInput } from './journal-store-contracts'
+import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  readJournalDomainSubmissionAttempt,
+  readJournalDomainSubmissionBody
+} from './journal-domain-submission-records'
+import { insertJournalDomainQueueRow, journalDomainQueueRow } from './journal-domain-queue-rows'
+import { appendJournalSqlEvent } from './journal-sql-event-tail'
+import type { QueuedMessageRow } from './queued-messages/queued-message-table'
+
+type RejectedDispatch = Pick<
+  Extract<ResolveDispatchInput, { state: 'rejected' }>,
+  'clientMessageId' | 'reason' | 'rejection'
+>
+
+/** The paused send's card keeps no reply-outbox key and no claim on a cut: its requests already
+ *  closed with their outcome, so a later Retry answers in the chat only, never as the thread's
+ *  continuation (chatTurnFacts reads a running turn's claim as the conversation's). */
+function pausedCardBody(body: AgentJournalMessageItem): AgentJournalMessageItem {
+  const { connectorDelivery: _answered, connectorClaim: _continued, ...rest } = body
+  return rest
+}
+
+/** A paused send's card forgets the model and effort it asked for: Retry runs on what the person
+ *  picks in the chat since, or on the model the chat still owes, never on the refused one again. */
+function cardOptions(
+  options: QueuedMessageRow['options'],
+  shape: 'as-sent' | 'paused'
+): { options?: NonNullable<QueuedMessageRow['options']> } {
+  if (!options) {
+    return {}
+  }
+  if (shape === 'as-sent') {
+    return { options }
+  }
+  const { model: _model, effort: _effort, ...rest } = options
+  return Object.keys(rest).length ? { options: rest } : {}
+}
+
+/** A queued card a paused send consumed, kept the same way as a paused direct send's. */
+export function pausedConsumedCard(
+  sessionId: string,
+  card: QueuedMessageRow,
+  send: { rejection?: { kind: string } }
+): QueuedMessageRow {
+  if (send.rejection?.kind !== 'selectionUnavailableAfterSignInChange') {
+    return card
+  }
+  const { options: _asked, ...rest } = card
+  const body = pausedCardBody(card.body)
+  return {
+    ...rest,
+    ...cardOptions(card.options ?? undefined, 'paused'),
+    body,
+    fingerprint: agentSessionSendBodyFingerprint(sessionId, body)
+  }
+}
+
+/**
+ * Inserts the returned card for a rejected person's message: a plain message (no command), outside
+ * any queued family, not already a card. `cursorSequence` is the chat's last sequence; the card's
+ * event takes the next one. Null when the send does not qualify.
+ */
+export function keepRejectedSendAsReturnedCard(
+  db: Database.Database,
+  target: { sessionId: string; epoch: string },
+  dispatch: RejectedDispatch,
+  input: { position: number; cursorSequence: number; fence: number; savedAt: number },
+  shape: 'as-sent' | 'paused' = 'as-sent'
+): { card: QueuedMessageRow; sequence: number } | null {
+  const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
+  const body = attempt && readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
+  const personal =
+    attempt &&
+    (attempt.admission.sourceKind === 'user' ||
+      (attempt.admission.sourceKind === null && attempt.admission.origin === 'client'))
+  if (
+    !attempt ||
+    !personal ||
+    attempt.admission.familyId !== null ||
+    body?.kind !== 'message' ||
+    body.command ||
+    journalDomainQueueRow(db, target, dispatch.clientMessageId)
+  ) {
+    return null
+  }
+  const kept = shape === 'paused' ? pausedCardBody(body) : body
+  const card = {
+    messageId: dispatch.clientMessageId,
+    body: kept,
+    position: input.position,
+    fingerprint: agentSessionSendBodyFingerprint(target.sessionId, kept),
+    state: 'returned' as const,
+    holdReason: null,
+    returnedReason: dispatch.reason,
+    returnedRejection: dispatch.rejection,
+    consumedAs: null,
+    queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
+    deliveryMode: 'queue' as const,
+    unattended: !attempt.admittedPersonal,
+    ...cardOptions(attempt.admission.options ?? undefined, shape)
+  }
+  insertJournalDomainQueueRow(db, target, card)
+  const sequence = input.cursorSequence + 1
+  appendJournalSqlEvent(
+    db,
+    target,
+    sequence,
+    input.savedAt,
+    { items: [], submissions: [], cards: [card.messageId] },
+    { fence: input.fence, observedAt: input.savedAt }
+  )
+  return { card, sequence }
+}

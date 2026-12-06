@@ -14,6 +14,12 @@ import type { AcpStructuredSession } from '../session/acp-structured-session-con
 import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
 import { acpEffortOption } from '../options/acp-select-choices'
 import {
+  judgesReplacement,
+  replacementEffortPause,
+  replacementSelectionRequest,
+  replacementWriteRefusal
+} from '../options/acp-replacement-selection'
+import {
   acpAuthenticationRequired,
   acpPromptErrorDetail,
   acpSignInRequiredFailure
@@ -48,10 +54,15 @@ export async function applyAcpMessageOptions(
   /** Claims a single host-managed child recycle when a degraded process rejects a model as unknown. */
   claimStaleModelRecycle?: () => boolean
 ): Promise<boolean> {
-  if (!requested || session.turns?.steerCancel.is('recycling')) {
+  if (session.turns?.steerCancel.is('recycling')) {
     return true
   }
-  const options = withListedModel(session, requested)
+  // On a replaced backend the chat keeps its model or pauses before the prompt (never a silent default).
+  const kept = replacementSelectionRequest(session, requested)
+  if (!kept) {
+    return true
+  }
+  const options = withListedModel(session, kept)
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
   for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
@@ -61,6 +72,10 @@ export async function applyAcpMessageOptions(
       confirmsListedEffortAtSend(session.spec.agent) &&
       session.options.refusesEffort(value)
     ) {
+      if (judgesReplacement(session.options)) {
+        throw replacementEffortPause(session, value)
+      }
+      // Unreachable today: no agent that confirms a listed effort at send has replaced sessions.
       if (session.options.replacedBackend) {
         continue
       }
@@ -131,6 +146,11 @@ export async function applyAcpMessageOptions(
         ) {
           throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
         }
+        // After a sign-in change the agent's own refusal of the kept model pauses, reset or not.
+        const pause = replacementWriteRefusal(session, key, error, Date.now())
+        if (pause) {
+          throw pause
+        }
         const detail = acpPromptErrorDetail(session.spec.dialect, error)
         const rejection = acpAuthenticationRequired(session.spec.dialect, error)
           ? acpSignInRequiredFailure(session.spec.dialect, error)
@@ -193,7 +213,12 @@ function withListedModel(
       fastMode: rest.fastMode ?? named.fastMode
     }
   }
-  return session.options.replacedBackend && listed.length > 0 ? rest : options
+  // A sign-in change's replacement judged the model before this (acp-replacement-selection), so it
+  // goes as is; any other replacement drops a model it doesn't list. For Antigravity a judged send's
+  // model is already listed or paused by here, so the judged guard changes nothing for it today.
+  return session.options.replacedBackend && !judgesReplacement(session.options) && listed.length > 0
+    ? rest
+    : options
 }
 
 /** The running model's own spelling of an effort it lists under another name. */

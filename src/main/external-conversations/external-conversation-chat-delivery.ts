@@ -8,10 +8,16 @@ import type {
   ExternalConversationBot,
   ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
-import { chatPaneKey, watchChatNews, type ConversationChatHost } from './external-conversation-chat'
+import {
+  chatPaneKey,
+  watchChatNews,
+  type ConversationChat,
+  type ConversationChatHost
+} from './external-conversation-chat'
 import { deliverToChat } from './external-conversation-chat-send'
 import { HOST_CLOCK } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
+import { pausedBeforeAgent } from './external-conversation-failure'
 
 /** A native chat a conversation links to; chats run only on this host. */
 export type LinkableChat = {
@@ -38,14 +44,19 @@ export function linkedChat(worktreeId: string, link: ExternalConversationLink): 
   return { worktreeId, sessionId, agent, ...(bot ? { bot } : {}) }
 }
 
+type Unstarted = { deliveryId: string; sentAt: number; sendKey: string }
+
 export class ChatDeliveries {
   // Chats sent a delivery since their last turn ended; that turn is the delivery's, not Orca-typed.
   private readonly delivered = new Set<string>()
+  /** The delivery attempts whose committed sends hold a chat's mark; none for an adopted turn. */
+  private readonly markHolders = new Map<string, Set<object>>()
   // Chats a delivery is being sent to; their turn may start before the send returns.
   private readonly sending = new Map<string, Set<object>>()
   private readonly generations = new Map<string, object>()
-  // Deliveries sent to each chat since its last turn ended that no turn has named, with when each was sent.
-  private readonly unstarted = new Map<string, { deliveryId: string; sentAt: number }[]>()
+  // Deliveries sent to each chat since its last turn ended that no turn has named, with when each was
+  // sent and its send's journal key.
+  private readonly unstarted = new Map<string, Unstarted[]>()
   // Each chat's told turn starts (by their start) that no turn end has followed yet, oldest first.
   private readonly openTurns = new Map<string, number[]>()
   private releaseUnwatched: (() => void) | null = null
@@ -64,6 +75,7 @@ export class ChatDeliveries {
     this.generations.clear()
     this.sending.clear()
     this.delivered.clear()
+    this.markHolders.clear()
     this.unstarted.clear()
     this.openTurns.clear()
   }
@@ -88,6 +100,34 @@ export class ChatDeliveries {
     )
   }
 
+  /**
+   * A send ACKed while pending that the pause had already refused (its end came before this mark):
+   * it ran no turn, so the chat keeps no mark or admission a later local turn would answer under.
+   * A send still pending here is refused later, and its own end takes the mark then.
+   */
+  private async dropIfPaused(
+    host: Pick<ConversationChat, 'journalReads'>,
+    sessionId: string,
+    clientMessageId: string,
+    owner: { attempt: object; current: () => boolean; unadmit: () => void }
+  ): Promise<void> {
+    const send = await host
+      .journalReads(sessionId)
+      .then((reads) => reads.submission(clientMessageId))
+      .catch(() => undefined)
+    if (send?.dispatchState !== 'rejected' || !pausedBeforeAgent(send) || !owner.current()) {
+      return
+    }
+    // Only this attempt's own: a mark another delivery also holds, an adopted turn's, or one set
+    // after a clear, is never touched.
+    owner.unadmit()
+    const holders = this.markHolders.get(sessionId)
+    if (holders?.delete(owner.attempt) && holders.size === 0) {
+      this.delivered.delete(sessionId)
+      this.markHolders.delete(sessionId)
+    }
+  }
+
   /** A watch hears turn ends again, or the seam is gone. */
   stopFollowing(): void {
     this.releaseUnwatched?.()
@@ -95,14 +135,14 @@ export class ChatDeliveries {
   }
 
   /** A delivery the chat just took, waiting for the turn it starts. */
-  admit(sessionId: string, deliveryId: string): { deliveryId: string; sentAt: number } {
-    const sent = { deliveryId, sentAt: HOST_CLOCK.now() }
+  admit(sessionId: string, deliveryId: string, sendKey: string): Unstarted {
+    const sent = { deliveryId, sentAt: HOST_CLOCK.now(), sendKey }
     this.unstarted.set(sessionId, [...(this.unstarted.get(sessionId) ?? []), sent])
     return sent
   }
 
   /** A delivery the chat didn't take after all: no turn is its. */
-  private unadmit(sessionId: string, sent: { deliveryId: string; sentAt: number }): void {
+  private unadmit(sessionId: string, sent: Unstarted): void {
     const left = this.unstarted.get(sessionId)?.filter((entry) => entry !== sent)
     if (left?.length) {
       this.unstarted.set(sessionId, left)
@@ -114,6 +154,11 @@ export class ChatDeliveries {
   /** Whether a delivery the chat took waits for a turn to name it. */
   waiting(sessionId: string): boolean {
     return this.unstarted.has(sessionId)
+  }
+
+  /** The journal keys of the sends waiting for a turn to name them. */
+  waitingSends(sessionId: string): string[] {
+    return (this.unstarted.get(sessionId) ?? []).map((entry) => entry.sendKey)
   }
 
   /** Whether the chat's current or next turn is a delivery's; read without consuming it. */
@@ -134,6 +179,7 @@ export class ChatDeliveries {
     } else {
       this.openTurns.delete(sessionId)
     }
+    this.markHolders.delete(sessionId)
     return this.delivered.delete(sessionId) ? 'delivery' : 'local'
   }
 
@@ -167,6 +213,7 @@ export class ChatDeliveries {
   adopt(key: ConversationKey, chat: LinkableChat, text: string): void {
     // Marked first, so the running turn the link joins is the conversation's.
     this.delivered.add(chat.sessionId)
+    this.markHolders.delete(chat.sessionId)
     try {
       this.link(key, chat, text)
     } catch (error) {
@@ -196,10 +243,10 @@ export class ChatDeliveries {
     this.sending.set(chat.sessionId, sending)
     const current = () => this.generations.get(chat.sessionId) === generation
     // Listed at admission: the turn it starts may begin before the send returns, and none before.
-    let sent: { deliveryId: string; sentAt: number } | undefined
-    const admitted = () => {
+    let sent: Unstarted | undefined
+    const admitted = (sendKey: string) => {
       if (current()) {
-        sent = this.admit(chat.sessionId, delivery.deliveryId)
+        sent = this.admit(chat.sessionId, delivery.deliveryId, sendKey)
       }
       return () => {
         if (sent && current()) {
@@ -208,7 +255,8 @@ export class ChatDeliveries {
         sent = undefined
       }
     }
-    const outcome = await deliverToChat((await chats?.ensure()) ?? null, chatLink(key, chat), {
+    const host = (await chats?.ensure()) ?? null
+    const outcome = await deliverToChat(host, chatLink(key, chat), {
       ...delivery,
       admitted
     }).finally(() => {
@@ -217,19 +265,40 @@ export class ChatDeliveries {
         this.sending.delete(chat.sessionId)
       }
     })
+    const ranNoTurn = 'ranNoTurn' in outcome
+    const ack: Delivery = ranNoTurn || 'pendingSend' in outcome ? { outcome: 'accepted' } : outcome
     if (!current()) {
-      return outcome
+      return ack
     }
     // Only a committed send's turn is the delivery's. A bot's title reads what its asker wrote.
-    if (outcome.outcome === 'refused') {
+    if (outcome.outcome === 'refused' || ranNoTurn) {
       if (sent) {
         this.unadmit(chat.sessionId, sent)
       }
-    } else {
-      // Marked first, so a turn the link joins is the delivery's.
-      this.delivered.add(chat.sessionId)
-      this.link(key, chat, delivery.asker?.text ?? delivery.text, delivery.asker)
+      return ack
     }
-    return outcome
+    // Marked first, so a turn the link joins is the delivery's.
+    // Held by each delivery sent into it; an adopted turn's mark (no holders) stays the turn's.
+    if (!this.delivered.has(chat.sessionId) || this.markHolders.has(chat.sessionId)) {
+      this.markHolders.set(
+        chat.sessionId,
+        (this.markHolders.get(chat.sessionId) ?? new Set<object>()).add(attempt)
+      )
+    }
+    this.delivered.add(chat.sessionId)
+    this.link(key, chat, delivery.asker?.text ?? delivery.text, delivery.asker)
+    if ('pendingSend' in outcome && host) {
+      const admittedHere = sent
+      void this.dropIfPaused(host, chat.sessionId, outcome.pendingSend, {
+        attempt,
+        current,
+        unadmit: () => {
+          if (admittedHere) {
+            this.unadmit(chat.sessionId, admittedHere)
+          }
+        }
+      })
+    }
+    return ack
   }
 }

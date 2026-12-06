@@ -13,6 +13,11 @@ import type { AcpStructuredChild } from '../session/children/acp-structured-chil
 import type { acpReopenTakeover } from '../session/start/acp-session-reopen-failure'
 import { applyAcpSessionOption } from './acp-session-option-write'
 import type { AcpStructuredOptions } from './acp-structured-options'
+import {
+  judgeReplacementSelection,
+  readBackReplacementSelection
+} from './acp-replacement-selection-judge'
+import { acpIsBackendReplacementReason } from '../session/start/acp-session-reopen-failure'
 
 type AcpResumeCursorSession = Pick<
   AcpStructuredChild,
@@ -47,6 +52,7 @@ export async function completeAcpHandshakeLink(
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
   }
+  const replacementModel = await restoreReplacementSelection(input, started, takeover)
   const restoredModel =
     !kept && started.kind !== 'new'
       ? backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
@@ -71,7 +77,7 @@ export async function completeAcpHandshakeLink(
     launch,
     started,
     options,
-    restoredModel,
+    restoredModel: restoredModel ?? replacementModel,
     takeover,
     fence: acquire.fence,
     now: (deps.now ?? Date.now)(),
@@ -87,7 +93,7 @@ export function buildAcpHandshakeLink(input: {
     'antigravityChatAuth' | 'mcpServers' | 'botScopedMcp' | 'resume' | 'spec'
   >
   started: AcpSessionStarted
-  options: Pick<AcpStructuredOptions, 'concreteModelId'>
+  options: Pick<AcpStructuredOptions, 'concreteModelId' | 'intendedModel'>
   restoredModel?: string
   takeover: Awaited<ReturnType<typeof acpReopenTakeover>> | null
   fence: number
@@ -104,9 +110,13 @@ export function buildAcpHandshakeLink(input: {
           !takeover ? launch.resume?.cursor : undefined,
           kept ? { kept: true, effectiveModel: options.concreteModelId() } : undefined
         )
-  const resumeCursor = input.restoredModel
+  const modelledCursor = input.restoredModel
     ? (backend?.withModel?.(recordedCursor, input.restoredModel) ?? recordedCursor)
     : recordedCursor
+  // A replacement records afresh, so the model a paused chat still owes is written again.
+  const resumeCursor = options.intendedModel
+    ? (backend?.withIntendedModel?.(modelledCursor, options.intendedModel) ?? modelledCursor)
+    : modelledCursor
   const link: AgentSessionProviderHandleLink = {
     linkId:
       mintLinkId?.() ??
@@ -123,6 +133,70 @@ export function buildAcpHandshakeLink(input: {
     ...takeover
   }
   return { link, resumeCursor }
+}
+
+/**
+ * A start that replaced the backend writes back the model the chat ran on when the new backend lists
+ * it, so the chat does not begin on the new default; a cursor's owed model carries across restarts.
+ * Never throws: each send judges again and pauses or names what runs (acp-replacement-selection).
+ */
+async function restoreReplacementSelection(
+  input: Parameters<typeof completeAcpHandshakeLink>[0],
+  started: AcpSessionStarted,
+  takeover: Parameters<typeof buildAcpHandshakeLink>[0]['takeover']
+): Promise<string | undefined> {
+  const { launch, connection, options, deps, signal } = input
+  const { spec } = launch
+  const recorded = spec.conversationBackend?.recordedSelection?.(launch.resume?.cursor) ?? {}
+  // Any takeover at this start whose resolved reason is sign-in class: a sign-in change's own, or one
+  // that doesn't set the reason (the MCP migration, restore-failed, restore-failed-catch-up) over a
+  // chain whose newest drop-unlisted reason is a sign-in change's (acpResolveReplacementReason).
+  const replacing =
+    started.kind === 'new' &&
+    takeover !== null &&
+    acpIsBackendReplacementReason(options.replacementReason)
+  if (recorded.intended) {
+    options.intendedModel = recorded.intended
+  }
+  options.replacementIntent =
+    recorded.intended ?? (replacing && recorded.model ? { model: recorded.model } : undefined)
+  options.replacementNotice = replacing || recorded.intended !== undefined
+  const intent = options.replacementIntent
+  if (!replacing || !intent) {
+    return undefined
+  }
+  // Owed until a confirmed send: this start's cursor keeps it, so a restart before then still asks.
+  options.intendedModel = intent
+  const judged = judgeReplacementSelection(intent, options.read().models, spec.dialect.levelModelId)
+  if (judged.kind !== 'apply') {
+    return undefined
+  }
+  const bound = {
+    agent: spec.agent,
+    timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
+    signal
+  }
+  try {
+    await applyAcpSessionOption(
+      { spec, connection, options },
+      { key: 'model', value: judged.model },
+      bound
+    )
+    if (judged.effort) {
+      await applyAcpSessionOption(
+        { spec, connection, options },
+        { key: 'effort', value: judged.effort },
+        bound
+      )
+    }
+  } catch {
+    return undefined
+  }
+  const written = { model: judged.model, ...(judged.effort ? { effort: judged.effort } : {}) }
+  return readBackReplacementSelection(written, options.read().current, spec.dialect.levelModelId)
+    .kind === 'confirmed'
+    ? options.concreteModelId()
+    : undefined
 }
 
 export function bindAcpResumeCursor(
@@ -146,7 +220,16 @@ export function syncAcpResumeCursor(
   if (!persist || !withModel || !nativeId) {
     return
   }
-  const nextCursor = withModel(session.resumeCursor, session.options.concreteModelId())
+  const modelled = withModel(session.resumeCursor, session.options.concreteModelId())
+  const { intendedModel } = session.options
+  const intended =
+    intendedModel === undefined
+      ? undefined
+      : session.spec.conversationBackend?.withIntendedModel?.(
+          modelled ?? session.resumeCursor,
+          intendedModel
+        )
+  const nextCursor = intended ?? modelled
   if (!nextCursor) {
     return
   }

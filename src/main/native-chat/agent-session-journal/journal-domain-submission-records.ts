@@ -40,6 +40,8 @@ export type JournalDomainSubmissionAdmission = {
   origin: 'client' | 'host' | null
   sourceKind: string | null
   options: AgentSessionExecutionOptions | null
+  /** The root turn running when it was admitted, which it joined (journalSqlPausedWithinTurn). */
+  joinedTurnItemId?: string
 }
 
 export type JournalDomainSubmissionHandover = {

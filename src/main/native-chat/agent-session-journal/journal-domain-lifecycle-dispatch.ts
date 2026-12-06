@@ -2,14 +2,8 @@ import type Database from '../../sqlite/sync-database'
 import type { JournalLifecycleBatchInput } from './journal-store-contracts'
 import type { JournalDomainLifecycleCommit } from './journal-domain-lifecycle'
 import { applyJournalDomainDispatch } from './journal-domain-dispatch'
-import {
-  readJournalDomainSubmissionAttempt,
-  readJournalDomainSubmissionBody
-} from './journal-domain-submission-records'
-import { insertJournalDomainQueueRow, journalDomainQueueRow } from './journal-domain-queue-rows'
+import { keepRejectedSendAsReturnedCard } from './journal-domain-kept-rejected-send'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { appendJournalSqlEvent } from './journal-sql-event-tail'
 
 /** A failed start returns only the person's direct text; dispatch still owns its rejection. */
 export function applyJournalDomainLifecycleDispatches(
@@ -53,49 +47,18 @@ export function applyJournalDomainLifecycleDispatches(
     ) - dispatches.length
   for (let dispatch of dispatches) {
     if (input.keepFailedStart && dispatch.state === 'rejected') {
-      const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
-      const body = attempt && readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
-      const personal =
-        attempt &&
-        (attempt.admission.sourceKind === 'user' ||
-          (attempt.admission.sourceKind === null && attempt.admission.origin === 'client'))
-      if (
-        attempt &&
-        personal &&
-        attempt.admission.familyId === null &&
-        body?.kind === 'message' &&
-        !body.command &&
-        !journalDomainQueueRow(db, target, dispatch.clientMessageId)
-      ) {
-        const card = {
-          messageId: dispatch.clientMessageId,
-          body,
-          position: position++,
-          fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
-          state: 'returned' as const,
-          holdReason: null,
-          returnedReason: dispatch.reason,
-          returnedRejection: dispatch.rejection,
-          consumedAs: null,
-          queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
-          deliveryMode: 'queue' as const,
-          unattended: !attempt.admittedPersonal,
-          ...(attempt.admission.options ? { options: attempt.admission.options } : {})
-        }
-        insertJournalDomainQueueRow(db, target, card)
-        const sequence = result.cursor.sequence + 1
-        appendJournalSqlEvent(
-          db,
-          target,
-          sequence,
-          savedAt,
-          { items: [], submissions: [], cards: [card.messageId] },
-          { fence: input.fence, observedAt: savedAt }
-        )
-        result.cursor = { ...result.cursor, sequence }
-        result.cards.push(card)
+      const kept = keepRejectedSendAsReturnedCard(db, target, dispatch, {
+        position,
+        cursorSequence: result.cursor.sequence,
+        fence: input.fence,
+        savedAt
+      })
+      if (kept) {
+        position += 1
+        result.cursor = { ...result.cursor, sequence: kept.sequence }
+        result.cards.push(kept.card)
         result.inputChanged = true
-        result.coordinates.push({ kind: 'queue', epoch: target.epoch, seq: sequence })
+        result.coordinates.push({ kind: 'queue', epoch: target.epoch, seq: kept.sequence })
         dispatch = { ...dispatch, keptAsQueuedMessageId: dispatch.clientMessageId }
       }
     }

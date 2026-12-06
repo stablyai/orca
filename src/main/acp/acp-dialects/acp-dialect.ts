@@ -264,6 +264,9 @@ export type AcpDialect = {
   modelVariantFamilies?: AcpModelVariantFamilies
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
   listedSelection?: StructuredAgentListedSelection
+  /** A concrete leveled model id as its listed family and level, for keeping a chat's model after a
+   *  backend replacement. */
+  levelModelId?: (modelId: string) => { family: string; level: string } | null
   /** Native thinking choices remain valid across models; the agent clamps unsupported levels. */
   clampsUnlistedEffort?: true
   /** Opt-in because advertising forms changes agent behaviour; requests use the generic handlers. */

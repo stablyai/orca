@@ -1,5 +1,8 @@
 // A conversation's native chat (structured session): its deliveries, prompts, turns and Stop.
 import { randomUUID } from 'node:crypto'
+import type { AgentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
+import { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { pausedBeforeAgent } from './external-conversation-failure'
 import { isConversationReport } from './external-conversation-turn-opener'
 import {
   endedTurn,
@@ -76,13 +79,34 @@ export type ChatNews =
       kind: 'turn-ended'
       sessionId: string
       outcome: AgentJournalTurnOutcome
+      /** The completion's request: its provider turn's id, or a refused send's journal key. */
+      requestId?: string
       /** Read in full from the journal, only for linked chats; the status row keeps a short preview. */
       readTurn: () => Promise<EndedChatTurn>
       /** Only whom the turn acts for (its opener, the deliveries it answered and who typed what it
        *  took), read by index. */
       readAttribution?: () => Promise<Pick<EndedChatTurn, 'opener' | 'stamps' | 'typedByAnother'>>
       at: number
+      /** This request's own failure, from its completion: never a later request's in the window. */
+      failure?: AgentSessionFailureFact
+      /** A send the pause refused before any turn started: its completion names the send, not a
+       *  provider turn, so it ends nothing that runs (pausedSendCompletion). */
+      pausedBeforeAgent?: true
     }
+
+/** A completion for a send the pause refused before it reached the agent: its id is the send's own
+ *  journal key (no provider turn ran), and its failure is the pause. */
+export function pausedSendCompletion(completion: {
+  turnId: string
+  failure?: AgentSessionFailureFact
+}): boolean {
+  const identity = parseAgentJournalItemKey(completion.turnId)
+  return (
+    identity?.provider === 'orca' &&
+    completion.failure !== undefined &&
+    pausedBeforeAgent({ rejection: completion.failure })
+  )
+}
 
 /** Turn news skips chats on purpose; their host's feed is the source, followed across reinstalls. */
 export function watchChatNews(
@@ -102,11 +126,17 @@ export function watchChatNews(
         if (event.type === 'prompt') {
           listener({ kind: 'prompt', sessionId: event.prompt.sessionId })
         } else if (event.type === 'completion') {
-          const { sessionId, outcome, completedAt } = event.completion
+          const { sessionId, outcome, completedAt, failure } = event.completion
+          // A paused steer never settles as a request of its own (journalSqlPausedWithinTurn): a
+          // paused completion is always a send that ran no turn while none ran.
+          const paused = pausedSendCompletion(event.completion)
           listener({
             kind: 'turn-ended',
             sessionId,
             outcome,
+            requestId: event.completion.turnId,
+            ...(failure ? { failure } : {}),
+            ...(paused ? { pausedBeforeAgent: true as const } : {}),
             readTurn: () =>
               endedTurn(chat, sessionId, event.completion.turnId, event.completion.journalCursor),
             readAttribution: () =>

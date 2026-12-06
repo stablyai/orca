@@ -68,6 +68,7 @@ function endedTurn(
   let opener = 'send-a'
   // Whether a delivery the chat took waits for a turn to name it.
   let waiting = false
+  let hostEnded = false
   const chats = new ChatTurns({
     setTimer: () => ({ cancel: () => {} }),
     now: () => ENDED,
@@ -80,13 +81,17 @@ function endedTurn(
     // Published turn state lags the host's feed: the delivery still reads as the chat's.
     chatTurnDelivered: () => true,
     chatTurnDelivery: () => 'delivery-1',
-    chatTurnWaiting: () => waiting,
+    chatTurnSends: () => (waiting ? ['send-1'] : []),
     runningTurnReported: () => false,
     workLinks: async () => [],
     promptsAudience: () => true,
     turnOpener: () => (opener ? openerItem(opener) : null),
     keepAdoptedTurn: () => {},
-    turnStartedAt: () => null
+    // The provider turn the host runs: the told turn until it ended, then one under a new date only.
+    turnStartedAt: () =>
+      row.state === 'working' && (!hostEnded || ![SENT, HANDED_OVER].includes(row.stateStartedAt))
+        ? row.stateStartedAt
+        : null
   })
   const show = (next: Row) => {
     row = next
@@ -94,7 +99,8 @@ function endedTurn(
   }
   const starts = () => events.flatMap((event) => (event.kind === 'turn-started' ? [event.at] : []))
   // The host's turn end; its answer is still being read.
-  const end = () =>
+  const end = () => {
+    hostEnded = true
     chats.news({
       kind: 'turn-ended',
       sessionId,
@@ -102,6 +108,7 @@ function endedTurn(
       readTurn: () => new Promise<EndedChatTurn>(() => {}),
       at: ENDED
     })
+  }
   begin(
     chats,
     show,

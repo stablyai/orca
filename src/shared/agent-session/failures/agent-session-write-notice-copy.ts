@@ -103,7 +103,9 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   mailOwnerUnconfirmed: "Orca couldn't confirm this message is still meant for this chat.",
   chatNotFound: "Orca can't find this chat.",
   startNewChat: START_NEW_CHAT,
-  tryAgain: 'Try again.'
+  tryAgain: 'Try again.',
+  pickModelToSend: 'Pick another model to send.',
+  pickEffortToSend: 'Pick another effort to send.'
 } as const
 
 export type AgentSessionWriteNoticeSentence = keyof typeof AGENT_SESSION_WRITE_NOTICE_COPY
