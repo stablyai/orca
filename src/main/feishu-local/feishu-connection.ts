@@ -11,7 +11,7 @@ import { FeishuUploadPermissionError } from './feishu-transport'
 import { openFeishuSdk } from './feishu-sdk'
 import type { FeishuTransport } from './feishu-transport'
 import { deliverFeishuInboxRow } from './feishu-delivery'
-import type { Binding } from './feishu-binding'
+import { dmKey, type Binding } from './feishu-binding'
 import type { FeishuStore } from './feishu-store-ops'
 import { feishuConnectionState, watchFeishuConversations } from './feishu-connection-state'
 import { listenFeishuTransport } from './feishu-listen-retry'
@@ -107,6 +107,20 @@ export class FeishuConnection {
       this.runtime.bots.enabled() &&
       this.runtime.bots.list().find((b) => b.id === this.binding.bot && !b.paused)
     )
+  }
+  /** Only the owner's live Feishu DM turn may stage files; stopping aborts this signal. */
+  async stageFile(externalId: string, mid: string, name: string, bytes: Buffer): Promise<void> {
+    const b = this.binding
+    if (
+      this.signal.aborted ||
+      !b.owner ||
+      dmKey(b).externalId !== externalId ||
+      !this.runtime.bots.enabled() ||
+      !this.runtime.bots.list().some((bot) => bot.id === b.bot && !bot.paused)
+    ) {
+      throw new Error('This Feishu conversation cannot receive files')
+    }
+    await this.inbox.stageFile(b.account, mid, name, bytes)
   }
   async stop(): Promise<void> {
     this.controller.abort()

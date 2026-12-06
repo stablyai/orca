@@ -32,6 +32,10 @@ const ERROR_COPY: Record<FeishuQrErrorCode, readonly [string, string]> = {
     'bots.feishu.qrErrorSave',
     'The app was created, but Orca could not save its credentials and will not retry automatically. Open the Feishu developer console, copy the app secret, and connect with App credentials instead. Scanning again will create another app.'
   ],
+  'already-connected': [
+    'bots.feishu.qrErrorAlready',
+    'This app is already connected to another bot on this host. Its Feishu developer configuration may already have been updated; disconnect the other connection first.'
+  ],
   cancelled: ['bots.feishu.qrErrorCancelled', 'Authorization was cancelled.'],
   unknown: ['bots.feishu.qrErrorUnknown', 'Could not create the app. Try again.']
 }
@@ -98,18 +102,6 @@ export function BotFeishuQrFields({
 
   return (
     <div className="grid gap-3">
-      <p className="text-sm text-muted-foreground">
-        {t(
-          'bots.feishu.qrIntro',
-          'Scan a QR code with the Feishu mobile app to create an app in your organization. Only scan it yourself; don’t share the QR code or authorization link. After scanning, review the permissions and event subscription in the Feishu developer console.'
-        )}
-      </p>
-      <p className="text-xs text-muted-foreground">
-        {t(
-          'bots.feishu.qrNote',
-          'Confirm the message permissions, set Receive message (im.message.receive_v1) to receive events through a long connection, then publish the app. Admin approval may take a while.'
-        )}
-      </p>
       {view.kind === 'idle' || view.kind === 'starting' ? (
         <div>
           <Button size="sm" disabled={disabled || view.kind === 'starting'} onClick={onShow}>
@@ -152,6 +144,12 @@ export function BotFeishuQrFields({
               'Scan the QR code with Feishu and confirm the authorization on your phone.'
             )}
           </p>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'bots.feishu.qrScanWarning',
+              'Only scan it yourself; do not share the QR code or authorization link.'
+            )}
+          </p>
           {minutes !== null ? (
             <p className="text-xs text-muted-foreground">
               {t('bots.feishu.qrExpiry', 'This code expires in about {{minutes}} minutes.', {
@@ -159,11 +157,14 @@ export function BotFeishuQrFields({
               })}
             </p>
           ) : null}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => onOpen(view.authUrl)}>
               {t('bots.feishu.qrOpen', 'Open authorization page')}
             </Button>
-            <Button size="sm" variant="outline" onClick={onCancel}>
+            <Button size="sm" variant="outline" onClick={onRetry}>
+              {t('bots.feishu.qrRefresh', 'Refresh QR code')}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={onCancel}>
               {t('bots.feishu.qrCancel', 'Cancel authorization')}
             </Button>
           </div>

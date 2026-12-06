@@ -1816,6 +1816,7 @@
       "toolValuesUnmoved": "A tool still holds its saved values. Reopen the bot’s tools to move them."
     },
     "feishu": {
+      "qrErrorAlready": "This app is already connected to another bot on this host. Its Feishu developer configuration may already have been updated; disconnect the other connection first.",
       "qrErrorCancelled": "Authorization was cancelled.",
       "qrErrorDenied": "Authorization was cancelled in Feishu.",
       "qrErrorExpired": "The QR code expired. Generate a new QR code.",

@@ -2,6 +2,9 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FEISHU_CLI_MISSING = 'Feishu CLI is not installed on this host'
+/** Stable host message so the dialog can explain a duplicate app without leaking SQL. */
+export const FEISHU_APP_ALREADY_CONNECTED =
+  'This Feishu app is already connected to another bot on this host'
 
 /** The only app ID shape the host accepts for Feishu apps. No `g` flag: callers test repeatedly. */
 export const FEISHU_APP_ID = /^cli_[0-9a-fA-F]{16}$/
@@ -82,6 +85,7 @@ export type FeishuQrErrorCode =
   | 'tls'
   | 'lark'
   | 'save-failed'
+  | 'already-connected'
   | 'cancelled'
   | 'unknown'
 export type FeishuQrBeginResult =
