@@ -4,6 +4,8 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
+import { recordSessionWriteTrace } from '../ipc/session-write-trace'
+import type { WindowWriteAttribution } from '../observability/window-write-attribution'
 import type { SleepingAgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-resume'
 import { applyCommandToSession } from '../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
@@ -92,7 +94,11 @@ export type RendererCheckpointStage = {
 }
 
 export type RendererShutdownCheckpointService = {
-  stage(capture: RendererShutdownCapture, senderWindowKey?: string): RendererCheckpointStage
+  stage(
+    capture: RendererShutdownCapture,
+    senderWindowKey?: string,
+    writer?: WindowWriteAttribution
+  ): RendererCheckpointStage
 }
 
 export type ShutdownCheckpointOwnershipFence = {
@@ -179,7 +185,8 @@ export function createRendererShutdownCheckpointService(
   ownershipFence?: ShutdownCheckpointOwnershipFence
 ): RendererShutdownCheckpointService {
   return {
-    stage(capture, senderWindowKey = MAIN_WINDOW_KEY) {
+    stage(capture, senderWindowKey = MAIN_WINDOW_KEY, writer) {
+      const attribution: WindowWriteAttribution = writer ?? { windowKey: senderWindowKey }
       try {
         // A window a WSL move rewrote under is stale; main reloads it and keeps what is on disk.
         const sessions = isWslMoveWindowWriteHeld() ? [] : sessionsWithDesktopRelays(store, capture)
@@ -191,6 +198,7 @@ export function createRendererShutdownCheckpointService(
             windowSessionWrite(hostId, windowState, stored)
           if (state) {
             const secondaryClaims = ownershipFence?.hasSecondaryClaims?.()
+            let rejectedForeign = false
             const fencedState = ownershipFence
               ? (() => {
                   const fenced = fenceWindowSessionStateSave(
@@ -201,6 +209,7 @@ export function createRendererShutdownCheckpointService(
                     ownershipFence.ownerOf,
                     secondaryClaims
                   )
+                  rejectedForeign = fenced.rejectedForeignWrite
                   if (fenced.windowViewUpdate && senderWindowKey !== MAIN_WINDOW_KEY) {
                     ownershipFence.updateWindowView(senderWindowKey, fenced.windowViewUpdate)
                   }
@@ -232,6 +241,13 @@ export function createRendererShutdownCheckpointService(
                 : fencedState,
               hostId
             )
+            recordSessionWriteTrace({
+              op: 'shutdown-stage',
+              hostId,
+              outcome: 'applied',
+              sender: attribution,
+              rejectedForeign
+            })
           }
         }
         if (!isWslMoveWindowWriteHeld() && senderWindowKey === MAIN_WINDOW_KEY) {

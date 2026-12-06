@@ -1,16 +1,10 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { hasFullTrustWindow, windowOfSender } from '../window/app-window-registry'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { createWindowSessionFencer } from '../runtime/window-ownership/window-view-session-fencer'
-import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view-session-read-projection'
 import { runWithDraftWriteWindow } from '../runtime/terminal/surface/window-layout-editor-drafts'
-import { parseTerminalSurfaceCloseTarget } from '../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
-import { visibleSessionHostIds } from '../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
-import { markAgentLaunchesClosedByUser } from '../agent-launch/agent-launch-pane-attachment'
 import { windowViewPatchForMain, windowViewSaveForMain } from '../persistence/window-save-view'
 import { windowWrittenWorkspaces } from '../persistence/window-session-written-workspaces'
 import {
@@ -27,6 +21,12 @@ import {
   parseCarriedDesktopRelays,
   registerDesktopRelayHandlers
 } from './session-desktop-relays'
+import {
+  recordSessionWriteTrace,
+  registerSessionCloseTerminalSurfaceHandler,
+  registerSessionReadAndFlushHandlers,
+  resolveFullWindowSender
+} from './session-write-trace'
 import type { WorkspaceSessionSetResult } from '../../shared/workspace-session/desktop-relay-write'
 import type { DesktopRelayHostWrite } from '../../shared/workspace-session/desktop-relay-ownership'
 import { isNoopWindowSessionPatch } from '../persistence/window-session-patch-noop'
@@ -46,7 +46,6 @@ import {
   type WorkspaceSessionEntriesPatch,
   type WorkspaceSessionEntriesPatchResult
 } from '../../shared/workspace-session/workspace-session-entries-patch'
-import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
 import {
   refusesWindowWrites,
   windowSessionWrite,
@@ -61,43 +60,10 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     isFrozenOrcadSourceSessionPartition(store, hostId) ||
     isWslMoveWindowWriteHeld()
 
-  const resolveFullWindowKey = (event: IpcMainInvokeEvent): string | null => {
-    const sender = event?.sender ? windowOfSender(event.sender) : null
-    if (sender) {
-      return sender.trust === 'full' ? sender.windowKey : null
-    }
-    // When no full window is registered yet (e.g. unit harness without a BrowserWindow), preserve main behavior.
-    return hasFullTrustWindow() ? null : MAIN_WINDOW_KEY
-  }
+  const resolveFullWindowKey = (event: IpcMainInvokeEvent): string | null =>
+    resolveFullWindowSender(event)?.windowKey ?? null
   const fencer = createWindowSessionFencer(runtime.windowOwnership)
-
-  // Optional hostId preserves local-partition behavior for older renderers.
-  ipcMain.handle('session:get', async (event, hostId?: string | null) => {
-    await runtime.windowOwnership?.ready
-    if (refusesWindowWrites(hostId)) {
-      return getDefaultWorkspaceSession()
-    }
-    const session = store.getWorkspaceSession(hostId)
-    const senderWindowKey = resolveFullWindowKey(event)
-    if (!senderWindowKey || !runtime.windowOwnership) {
-      return session
-    }
-    const projected = projectWindowSessionForRead(
-      session,
-      hostId,
-      senderWindowKey,
-      (ws) => runtime.windowOwnership.ownerOf(ws),
-      runtime.windowOwnership.hasSecondaryClaims(),
-      runtime.windowOwnership.getWindowView(senderWindowKey)
-    )
-    fencer.noteHydrated(senderWindowKey, projected)
-    return projected
-  })
-
-  // Repo catalogs omit folder-only SSH hosts; enumerate session partitions directly (#12723).
-  ipcMain.handle('session:list-host-ids', () => {
-    return visibleSessionHostIds(store, store.getWorkspaceSessionHostIds())
-  })
+  registerSessionReadAndFlushHandlers(store, runtime, fencer.noteHydrated)
 
   const reconnectFactsFor =
     typeof runtime.shutdownReconnectFactsFor === 'function'
@@ -133,7 +99,13 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     }
   }
 
-  const relayApplier = registerDesktopRelayHandlers(store, isFenced)
+  const relayApplier = registerDesktopRelayHandlers(store, isFenced, {
+    resolveFullWindowKey,
+    ownerOf: runtime.windowOwnership ? (ws) => runtime.windowOwnership.ownerOf(ws) : undefined,
+    hasSecondaryClaims: runtime.windowOwnership
+      ? () => runtime.windowOwnership.hasSecondaryClaims()
+      : undefined
+  })
 
   ipcMain.handle(
     'session:set',
@@ -143,13 +115,18 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       hostId?: string | null,
       options?: WindowSessionSetOptions
     ): WorkspaceSessionSetResult => {
-      const senderWindowKey = resolveFullWindowKey(event)
+      const sender = resolveFullWindowSender(event)
+      const senderWindowKey = sender?.windowKey ?? null
       const stored = !senderWindowKey || isFenced(hostId) ? null : store.getWorkspaceSession(hostId)
       const own = stored && windowSessionWrite(hostId, args, stored)
       if (!senderWindowKey || !stored || !own) {
+        recordSessionWriteTrace({ op: 'set', hostId, outcome: 'skipped', sender })
         return { status: 'skipped' }
       }
-      const fencedArgs = fencer.fenceState(stored, own, hostId, senderWindowKey)
+      let rejectedForeign = false
+      const fencedArgs = fencer.fenceState(stored, own, hostId, senderWindowKey, () => {
+        rejectedForeign = true
+      })
       const save = windowSaveKeepingRelayOwnership(stored, fencedArgs, 'set', options)
       const fencedView = fencer.fenceView(
         stored,
@@ -171,6 +148,13 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
         store.setWorkspaceSession({ ...next, ...applied?.patch }, hostId)
       })
       applied?.stored()
+      recordSessionWriteTrace({
+        op: 'set',
+        hostId,
+        outcome: 'applied',
+        sender,
+        rejectedForeign
+      })
       const status = carriedRelayStatus(applied)
       return status ? { status: 'applied', relays: status } : { status: 'applied' }
     }
@@ -239,20 +223,31 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   ipcMain.handle(
     'session:patch',
     (event, args: WorkspaceSessionPatch, hostId?: string | null, view?: unknown) => {
-      const senderWindowKey = resolveFullWindowKey(event)
-      if (!senderWindowKey) {
+      const sender = resolveFullWindowSender(event)
+      if (!sender) {
+        recordSessionWriteTrace({ op: 'patch', hostId, outcome: 'skipped', sender })
         return
       }
       const stored = store.getWorkspaceSession(hostId)
-      const fencedPatch = fencer.fencePatch(stored, args, hostId, senderWindowKey)
-      patchWindowSession(
-        senderWindowKey,
+      let rejectedForeign = false
+      const fencedPatch = fencer.fencePatch(stored, args, hostId, sender.windowKey, () => {
+        rejectedForeign = true
+      })
+      const result = patchWindowSession(
+        sender.windowKey,
         () => fencedPatch,
         hostId,
         undefined,
         null,
         parseWindowViewRecord(view)
       )
+      recordSessionWriteTrace({
+        op: 'patch',
+        hostId,
+        outcome: result.status,
+        sender,
+        rejectedForeign
+      })
     }
   )
 
@@ -266,20 +261,37 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       relays?: unknown,
       view?: unknown
     ): WorkspaceSessionEntriesPatchResult => {
-      const senderWindowKey = resolveFullWindowKey(event)
-      if (!senderWindowKey) {
+      const sender = resolveFullWindowSender(event)
+      if (!sender) {
+        recordSessionWriteTrace({ op: 'patch-entries', hostId, outcome: 'skipped', sender })
         return { status: 'skipped' }
       }
       const storedBefore = store.getWorkspaceSession(hostId)
-      const fencedArgs = fencer.fenceEntriesPatch(storedBefore, args, hostId, senderWindowKey)
+      let rejectedForeign = false
+      const fencedArgs = fencer.fenceEntriesPatch(
+        storedBefore,
+        args,
+        hostId,
+        sender.windowKey,
+        () => {
+          rejectedForeign = true
+        }
+      )
       const { unkept, ...result } = patchWindowSession(
-        senderWindowKey,
+        sender.windowKey,
         (stored) => applyWorkspaceSessionEntriesPatch(stored, fencedArgs),
         hostId,
         fencedArgs,
         parseCarriedDesktopRelays(relays, hostId),
         parseWindowViewRecord(view)
       )
+      recordSessionWriteTrace({
+        op: 'patch-entries',
+        hostId,
+        outcome: result.status,
+        sender,
+        rejectedForeign
+      })
       if (result.status === 'skipped') {
         return result
       }
@@ -298,30 +310,5 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     }
   )
 
-  // Window saves cannot shrink main-owned membership; closes must commit explicitly.
-  ipcMain.handle(
-    'session:close-terminal-surface',
-    (_event, args: { worktreeId?: unknown; target?: unknown; reason?: unknown } | undefined) => {
-      const target = parseTerminalSurfaceCloseTarget(args?.target)
-      if (typeof args?.worktreeId !== 'string' || !target) {
-        throw new Error('invalid_terminal_surface')
-      }
-      const reason = args.reason === 'cleanup' ? 'cleanup' : 'user'
-      if (reason === 'user') {
-        markAgentLaunchesClosedByUser(args.worktreeId, target)
-      }
-      return runtime.closeTerminalSurfaceFromRenderer({
-        worktreeId: args.worktreeId,
-        target,
-        reason
-      })
-    }
-  )
-  // Lifecycle success requires durable writes; Store.flush only logs failures.
-  ipcMain.handle('session:flush', () => store.flushPendingOrThrowAsync())
-  ipcMain.handle(
-    'session:read-terminal-scrollback',
-    (_event, args: { ref?: unknown } | undefined) =>
-      typeof args?.ref === 'string' ? store.readTerminalScrollbackSnapshotAsync(args.ref) : null
-  )
+  registerSessionCloseTerminalSurfaceHandler(runtime)
 }

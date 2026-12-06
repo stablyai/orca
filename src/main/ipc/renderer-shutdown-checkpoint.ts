@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import type { WindowWriteAttribution } from '../observability/window-write-attribution'
 import { hasFullTrustWindow, windowOfSender } from '../window/app-window-registry'
 import type {
   RendererCheckpointStage,
@@ -16,18 +17,25 @@ export function registerRendererShutdownCheckpointHandler(
 
   ipcMain.on('app:stage-before-unload-sync', (event, args: RendererShutdownCapture) => {
     const sender = windowOfSender(event.sender)
-    const senderWindowKey = sender
+    const writer: WindowWriteAttribution | null = sender
       ? sender.trust === 'full'
-        ? sender.windowKey
+        ? {
+            windowKey: sender.windowKey,
+            windowKind: sender.kind,
+            webContentsId: sender.webContentsId
+          }
         : null
       : hasFullTrustWindow()
         ? null
-        : MAIN_WINDOW_KEY
+        : {
+            windowKey: MAIN_WINDOW_KEY,
+            ...(typeof event?.sender?.id === 'number' ? { webContentsId: event.sender.id } : {})
+          }
     let staged: RendererCheckpointStage['staged']
-    if (!senderWindowKey) {
+    if (!writer) {
       staged = { ok: false, error: 'Unauthorized shutdown checkpoint sender' }
     } else {
-      const result = checkpoints.stage(args, senderWindowKey)
+      const result = checkpoints.stage(args, writer.windowKey, writer)
       pendingCheckpoint = result.durable
       staged = result.staged
     }

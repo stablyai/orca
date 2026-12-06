@@ -361,7 +361,10 @@ export type LayoutApplyOutcome =
  * Optional frameSeq identifies the stream position holding the effect; older hosts omit it. */
 export type LayoutApplyReply = (
   | LayoutApplyOutcome
-  | { ok: false; code: 'host_not_owned' | 'other_partition' | 'wsl_move_in_progress' }
+  | {
+      ok: false
+      code: 'host_not_owned' | 'other_partition' | 'wsl_move_in_progress' | 'window_not_owned'
+    }
 ) & { frameSeq?: number }
 
 export type LayoutContext = {

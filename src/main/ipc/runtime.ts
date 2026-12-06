@@ -20,6 +20,7 @@ import {
 } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { DesktopRuntimeSenderLifecycle } from './runtime-client/desktop-runtime-sender-lifecycle'
 import { windowOfSender } from '../window/app-window-registry'
+import { runWithWindowWriteAttribution } from '../observability/window-write-attribution'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
 import { setTeammateViewHost } from './runtime-environments/teammate-view/teammate-view-channel'
 import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
@@ -144,29 +145,39 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime RPC call must originate from the current main frame')
       }
-      return dispatcher.dispatch(
-        {
-          id: 'desktop-ipc',
-          authToken: 'desktop-ipc',
-          // The renderer ships with this main process, so it always speaks the current contract.
-          orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
-          method: args.method,
-          params: args.params,
-          ...(args.orchestration
-            ? {
-                orchestrationContractVersion: args.orchestration.contractVersion,
-                orchestrationRequestId: args.orchestration.requestId
-              }
-            : {})
-        },
-        {
-          clientId: 'desktop-renderer',
-          caller: DESKTOP_RPC_CALLER,
-          clientKind: 'runtime',
-          connectionId: desktopSenders.connectionIdFor(event.sender),
-          windowKey: windowOfSender(event.sender)?.windowKey,
-          clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
-        }
+      const senderWindow = windowOfSender(event.sender)
+      const attribution = senderWindow
+        ? {
+            windowKey: senderWindow.windowKey,
+            windowKind: senderWindow.kind,
+            webContentsId: senderWindow.webContentsId
+          }
+        : undefined
+      return runWithWindowWriteAttribution(attribution, () =>
+        dispatcher.dispatch(
+          {
+            id: 'desktop-ipc',
+            authToken: 'desktop-ipc',
+            // The renderer ships with this main process, so it always speaks the current contract.
+            orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+            method: args.method,
+            params: args.params,
+            ...(args.orchestration
+              ? {
+                  orchestrationContractVersion: args.orchestration.contractVersion,
+                  orchestrationRequestId: args.orchestration.requestId
+                }
+              : {})
+          },
+          {
+            clientId: 'desktop-renderer',
+            caller: DESKTOP_RPC_CALLER,
+            clientKind: 'runtime',
+            connectionId: desktopSenders.connectionIdFor(event.sender),
+            windowKey: senderWindow?.windowKey,
+            clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+          }
+        )
       )
     }
   )

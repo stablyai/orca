@@ -39,13 +39,29 @@ export function collectOwnedTabAndLeafIds(
   stored: WorkspaceSessionState,
   ownerOf: WorkspaceOwnerLookup,
   senderWindowKey: string,
-  partition: ExecutionHostId
+  partition: ExecutionHostId,
+  incomingTabsByWorktree?: WorkspaceSessionState['tabsByWorktree']
 ): { ownedTabIds: Set<string>; ownedLeafIds: Set<string> } {
   const ownedTabIds = new Set<string>()
   const ownedLeafIds = new Set<string>()
+  const foreignTabIds = new Set<string>()
   for (const [workspaceKey, tabs] of Object.entries(stored.tabsByWorktree ?? {})) {
     if (isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)) {
       addStoredTabsAndLeaves(stored, tabs, ownedTabIds, ownedLeafIds)
+    } else {
+      for (const tab of tabs ?? []) {
+        foreignTabIds.add(tab.id)
+      }
+    }
+  }
+  for (const [workspaceKey, tabs] of Object.entries(incomingTabsByWorktree ?? {})) {
+    if (!isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)) {
+      continue
+    }
+    for (const tab of tabs ?? []) {
+      if (typeof tab?.id === 'string' && !foreignTabIds.has(tab.id)) {
+        ownedTabIds.add(tab.id)
+      }
     }
   }
   return { ownedTabIds, ownedLeafIds }
@@ -79,21 +95,33 @@ export function filterRecordByKeys<T>(
 export function mergeOwnedRecord<T>(
   stored: Readonly<Record<string, T>> | undefined,
   incoming: Readonly<Record<string, T>> | undefined,
-  isOwned: (key: string) => boolean
+  isOwned: (key: string) => boolean,
+  onForeignRejected?: () => void,
+  omitIfUnchangedPatch?: boolean
 ): Record<string, T> | undefined {
   if (incoming === undefined) {
     return stored ? { ...stored } : undefined
   }
   const merged: Record<string, T> = {}
+  let hasOwnedStored = false
   for (const [key, value] of Object.entries(stored ?? {})) {
     if (!isOwned(key)) {
       setProp(merged, key, value)
+    } else {
+      hasOwnedStored = true
     }
   }
+  let hasOwnedIncoming = false
   for (const [key, value] of Object.entries(incoming)) {
     if (isOwned(key)) {
       setProp(merged, key, value)
+      hasOwnedIncoming = true
+    } else {
+      onForeignRejected?.()
     }
+  }
+  if (!hasOwnedIncoming && (stored === undefined || (omitIfUnchangedPatch && !hasOwnedStored))) {
+    return undefined
   }
   return merged
 }
@@ -104,7 +132,8 @@ export function mergeOwnedWorkspaceMaps(
   next: WorkspaceSessionPatch,
   ownsWorkspace: (key: string) => boolean,
   ownsTab: (tabId: string) => boolean,
-  requireOwn: boolean
+  requireOwn: boolean,
+  onForeignRejected?: () => void
 ): void {
   const ownsBrowserWorkspace = createBrowserWorkspaceOwnershipPredicate(
     stored,
@@ -120,7 +149,12 @@ export function mergeOwnedWorkspaceMaps(
     if ((requireOwn && !Object.hasOwn(incoming, field)) || incomingMap === undefined) {
       return
     }
-    Object.assign(next, { [field]: mergeOwnedRecord(storedMap, incomingMap, isOwned) })
+    const merged = mergeOwnedRecord(storedMap, incomingMap, isOwned, onForeignRejected, requireOwn)
+    if (merged === undefined) {
+      Reflect.deleteProperty(next, field)
+    } else {
+      Object.assign(next, { [field]: merged })
+    }
   }
   for (const field of [
     'activeFileIdByWorktree',

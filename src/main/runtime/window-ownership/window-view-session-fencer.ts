@@ -51,7 +51,8 @@ export function createWindowSessionFencer(
       stored: WorkspaceSessionState,
       incoming: WorkspaceSessionState,
       hostId: string | null | undefined,
-      key: string
+      key: string,
+      onForeignRejected?: () => void
     ): WorkspaceSessionState => {
       const r = fenceWindowSessionStateSave(
         stored,
@@ -62,6 +63,9 @@ export function createWindowSessionFencer(
         hasSecondary(),
         closeIntentProvenance
       )
+      if (r.rejectedForeignWrite) {
+        onForeignRejected?.()
+      }
       apply(key, r.windowViewUpdate)
       return r.state
     },
@@ -69,7 +73,8 @@ export function createWindowSessionFencer(
       stored: WorkspaceSessionState,
       incoming: WorkspaceSessionPatch,
       hostId: string | null | undefined,
-      key: string
+      key: string,
+      onForeignRejected?: () => void
     ): WorkspaceSessionPatch => {
       const r = fenceWindowSessionPatch(
         stored,
@@ -80,6 +85,9 @@ export function createWindowSessionFencer(
         hasSecondary(),
         closeIntentProvenance
       )
+      if (r.rejectedForeignWrite) {
+        onForeignRejected?.()
+      }
       apply(key, r.windowViewUpdate)
       return r.patch
     },
@@ -87,7 +95,8 @@ export function createWindowSessionFencer(
       stored: WorkspaceSessionState,
       incoming: WorkspaceSessionEntriesPatch,
       hostId: string | null | undefined,
-      key: string
+      key: string,
+      onForeignRejected?: () => void
     ): WorkspaceSessionEntriesPatch => {
       const r = fenceWindowSessionEntriesPatch(
         stored,
@@ -98,6 +107,9 @@ export function createWindowSessionFencer(
         hasSecondary(),
         closeIntentProvenance
       )
+      if (r.rejectedForeignWrite) {
+        onForeignRejected?.()
+      }
       apply(key, r.windowViewUpdate)
       return r.entriesPatch
     },

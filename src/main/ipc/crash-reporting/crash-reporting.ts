@@ -11,6 +11,7 @@ import {
 } from '../../../shared/crash-reporting/crash-reporting'
 import type { CrashReportStore } from '../../crash-reporting/reports/crash-report-store'
 import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
+import { windowOfSender } from '../../window/app-window-registry'
 import {
   assertClipboardTextWriteWithinLimit,
   isClipboardTextWriteTooLargeError
@@ -58,7 +59,11 @@ export function registerCrashReportingHandlers(
         const sender = event?.sender
         const origin =
           typeof sender?.id === 'number' ? rendererCrashBreadcrumbOrigin(sender.id) : undefined
-        recordRendererBreadcrumbFromRenderer(args, origin)
+        const appWindow = sender ? windowOfSender(sender) : null
+        recordRendererBreadcrumbFromRenderer(args, origin, {
+          ...(typeof sender?.id === 'number' ? { webContentsId: sender.id } : {}),
+          ...(appWindow ? { windowKey: appWindow.windowKey, windowKind: appWindow.kind } : {})
+        })
       }
     )
   }
