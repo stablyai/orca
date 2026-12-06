@@ -1,4 +1,20 @@
+import type { RuntimeRpcFailure } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { rebuildDispatchRefusal } from '../../../shared/orchestration/orchestration-dispatch-refusal-contract'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
+
+/** The failure for a server's response. A dispatch refusal names this CLI, not the server's. */
+export function rpcFailureFromResponse(response: RuntimeRpcFailure): RuntimeRpcFailureError {
+  const { code, message, data } = response.error
+  const refusal = rebuildDispatchRefusal(code, message, data)
+  if (!refusal) {
+    return new RuntimeRpcFailureError(response)
+  }
+  const sent = typeof data === 'object' ? data : {}
+  return new RuntimeRpcFailureError({
+    ...response,
+    error: { code, message: refusal.message, data: { ...sent, ...refusal.data } }
+  })
+}
 
 export function attachMutationRecovery(
   error: unknown,
