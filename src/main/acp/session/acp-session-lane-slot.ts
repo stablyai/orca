@@ -149,20 +149,21 @@ export class AcpSessionLaneSlot {
   }
 
   clear(): void {
-    this.disposeChildObserver()
     this.lane = null
     this.reattaching = false
     this.history = null
+    this.disposeChildObserver()
   }
 
   disposeChildObserver(): void {
+    const observer = this.childObserver
+    this.childObserver = null
     this.unbindLaneBackpressure?.()
     this.unbindLaneBackpressure = null
     this.laneBackpressured = false
     this.observerPaused = false
     this.deferredChildUpdates.length = 0
-    this.childObserver?.dispose()
-    this.childObserver = null
+    observer?.dispose()
   }
 
   dispose(): void {
@@ -172,9 +173,12 @@ export class AcpSessionLaneSlot {
     this.disposed = true
     this.readingPaused = false
     const lane = this.lane
-    this.clear()
     this.early.length = 0
-    lane?.dispose()
+    try {
+      this.clear()
+    } finally {
+      lane?.dispose()
+    }
   }
 
   private syncChildObserverPause(): void {

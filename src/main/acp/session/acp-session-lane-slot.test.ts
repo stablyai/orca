@@ -158,6 +158,38 @@ describe('AcpSessionLaneSlot', () => {
     }
   })
 
+  it('still clears slot state and disposes the lane when child observer dispose() throws', () => {
+    const slot = new AcpSessionLaneSlot()
+    const lane = makeLane('provider-1')
+    const disposeSpy = vi.spyOn(lane, 'dispose')
+    const throwingObserver = makeObserver()
+    throwingObserver.dispose.mockImplementation(() => {
+      throw new Error('observer teardown failed')
+    })
+
+    slot.open({
+      launch: {
+        args: [],
+        env: {},
+        spec: {
+          historyCatchUp: 'prompt-id',
+          observeChildSessions: () => throwingObserver
+        }
+      },
+      lane,
+      providerSessionId: 'provider-1',
+      attaching: true,
+      onReplayOverflow: () => {},
+      now: () => 1_000
+    })
+
+    expect(() => slot.dispose()).toThrow('observer teardown failed')
+    expect(slot.lane).toBeNull()
+    expect(slot.reattaching).toBe(false)
+    expect(slot.history).toBeNull()
+    expect(disposeSpy).toHaveBeenCalledTimes(1)
+  })
+
   it('drops queued and future whenReady callbacks if disposed before open()', () => {
     const slot = new AcpSessionLaneSlot()
     const queued = vi.fn()
