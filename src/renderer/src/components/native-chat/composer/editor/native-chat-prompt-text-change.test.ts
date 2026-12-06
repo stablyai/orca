@@ -2,9 +2,8 @@
 import { Editor } from '@tiptap/react'
 import { describe, expect, it } from 'vitest'
 import { continueListAtEnter } from './native-chat-markdown-list-lines'
-import { promptText } from './native-chat-prompt-document'
+import { applyPromptTextChanges, promptText } from './native-chat-prompt-document'
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
-import { applyPromptTextChanges } from './native-chat-prompt-document'
 import { promptTextContent } from './native-chat-prompt-document-text'
 
 describe('applyPromptTextChanges', () => {

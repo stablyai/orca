@@ -9,6 +9,7 @@ export function useNativeChatComposerBoldChord(
 ): {
   onSelect: (input: NativeChatComposerInput) => void
   onFocus: () => void
+  onBlur: () => void
 } {
   const owned = useRef(false)
   const own = (next: boolean): void => {
@@ -36,6 +37,9 @@ export function useNativeChatComposerBoldChord(
       if (input) {
         own(input.selectionStart !== input.selectionEnd)
       }
+    }),
+    onBlur: useLatestHandler(() => {
+      own(false)
     })
   }
 }

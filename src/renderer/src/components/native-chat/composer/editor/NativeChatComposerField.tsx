@@ -124,10 +124,11 @@ export function NativeChatComposerField({
     editorDraftRef.current = value
     onDraftChange(value, input)
   })
-  const { onSelect: editorSelect, onFocus: editorFocus } = useNativeChatComposerBoldChord(
-    textareaRef,
-    onTextareaSelect
-  )
+  const {
+    onSelect: editorSelect,
+    onFocus: editorFocus,
+    onBlur: releaseBoldChord
+  } = useNativeChatComposerBoldChord(textareaRef, onTextareaSelect)
   // An open picker takes Tab first; another mode's hint outranks the suggestion.
   const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
   const placeholderSuggestion =
@@ -164,7 +165,7 @@ export function NativeChatComposerField({
     )
   })
   const editorBlur = useLatestHandler(() => {
-    ownBoldChord(false)
+    releaseBoldChord()
     const compositionWasActive = imeEnterGesture.isComposing()
     imeEnterGesture.reset()
     if (compositionWasActive) {
