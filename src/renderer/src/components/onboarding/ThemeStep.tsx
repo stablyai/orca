@@ -308,6 +308,10 @@ function humanFields(diff: Partial<GlobalSettings>): string[] {
       keys: ['terminalBackgroundOpacity', 'windowMaterial', 'terminalInactivePaneOpacity']
     },
     {
+      label: translate('auto.components.onboarding.ThemeStep.8ca01945f2', 'Dividers'),
+      keys: ['terminalDividerColorDark', 'terminalDividerColorLight']
+    },
+    {
       label: translate('auto.components.onboarding.ThemeStep.6c51398942', 'Mouse'),
       keys: ['terminalMouseHideWhileTyping', 'terminalFocusFollowsMouse']
     },

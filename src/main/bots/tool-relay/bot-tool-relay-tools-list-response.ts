@@ -20,7 +20,8 @@ import {
   readNextChunk,
   withIoDeadline,
   writeChunk,
-  type SseScanState
+  type SseScanState,
+  writeSplitTrailingLf
 } from './bot-tool-relay-normalize-budget'
 import { streamUpstreamResponse, writeUpstreamHeaders } from './bot-tool-relay-upstream'
 
@@ -161,7 +162,7 @@ async function streamNormalizedSseResponse(
   let oversizedHead: Buffer = Buffer.alloc(0)
   let oversizedTail: Buffer = Buffer.alloc(0)
   let isFirstEvent = true
-  const scanState: SseScanState = { afterCr: false, lineEnded: false }
+  const scanState: SseScanState = { afterCr: false, lineEnded: false, pendingTrailingLf: false }
 
   const flushEvent = async (raw: Buffer): Promise<void> => {
     const normalized = await normalizeSseEventAsync(raw, remainingIds, signal, isFirstEvent)
@@ -203,7 +204,7 @@ async function streamNormalizedSseResponse(
         break
       }
       const chunk = Buffer.from(value.buffer, value.byteOffset, value.byteLength)
-      let cursor = 0
+      let cursor = await writeSplitTrailingLf(res, chunk, scanState, signal, budget.held > 0)
       while (cursor < chunk.length) {
         if (remainingIds.size === 0 && eventSize === 0 && !skippingOversized) {
           budget.release()

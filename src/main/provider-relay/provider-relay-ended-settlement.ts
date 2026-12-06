@@ -110,7 +110,7 @@ export async function settleEndedKeptProviderRelay(
   if (verdict !== 'gone') {
     throw new KeptProviderRelayUnreachableError(
       chatKey,
-      options.newerRefused === true && verdict === 'kept'
+      options.newerRefused === true && verdict === 'kept' ? 'newer-orca' : 'unreachable'
     )
   }
   forgetKeptProviderRelay(chatKey, relay)
