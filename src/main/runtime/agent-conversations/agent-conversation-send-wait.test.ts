@@ -8,6 +8,10 @@ import type { AgentJournalTurnLifecycleState } from '../../../shared/agent-sessi
 import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { formatOrcaSessionAddress } from '../../../shared/agent-session/identity/orca-session-address'
+import type { OrchestrationSessionCaller } from '../orchestration/addressing/orchestration-caller-identity'
+import type { RpcContext } from '../rpc/core'
+import { sendToAgentConversation } from './agent-conversation-send'
 import { structuredAgentSessionMessageSendMutation } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   AgentSendReceipt,
@@ -247,6 +251,50 @@ it('refuses a terminal agent before anything is woken or written', async () => {
   expect(db.getMutationReceipt(db.getOrCreateLocalMutationCallerFingerprint(), REQUEST_A)).toBe(
     undefined
   )
+})
+
+it('records agent-session sends as agent messages and person sends as user messages', async () => {
+  const { send, db, runtime, rig: current } = await start()
+  const sender = testOrcaSessionId('7a8b9c0d-1e2f-4a3b-9c4d-5e6f7a8b9c0d')
+  const orchestrationCaller: OrchestrationSessionCaller = {
+    address: formatOrcaSessionAddress(sender),
+    terminalHandle: null,
+    paneKey: null,
+    orcaSessionId: sender,
+    sessionId: sender,
+    workspaceId: 'workspace-test'
+  }
+  const context: RpcContext = {
+    runtime,
+    orchestrationCaller,
+    orchestrationMutation: {
+      callerFingerprint: db.getOrCreateLocalMutationCallerFingerprint(),
+      requestId: REQUEST_A,
+      method: 'agent.send',
+      payloadHash: 'agent-send-attribution'
+    },
+    checkpointMutationReceipt: () => undefined,
+    recordMutationReceipt: () => undefined
+  }
+
+  // Queued sends leave no submission row to read, so the chat host's inputs are the check.
+  const admitted: { from: unknown; personsMessage: unknown }[] = []
+  const realSend = current.host.send
+  vi.spyOn(current.host, 'send').mockImplementation((caller, params) => {
+    admitted.push({ from: params.body.from, personsMessage: params.personsMessage })
+    return realSend(caller, params)
+  })
+
+  await sendToAgentConversation(context, { id: ADDRESS, text: 'Approved.' })
+  receiptOf(await send(REQUEST_B, 'hello'))
+
+  const [agentSend, personSend] = admitted
+  expect(agentSend?.from).toMatchObject({
+    kind: 'agent',
+    senders: [{ party: { orcaSessionId: sender } }]
+  })
+  expect(agentSend?.personsMessage).toBeUndefined()
+  expect(personSend).toEqual({ from: undefined, personsMessage: true })
 })
 
 it('two same-text sends behind a live turn each end with their own turn', async () => {

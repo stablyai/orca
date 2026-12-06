@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildWindowsDispatchBriefPointer } from '../../orchestration/workers/dispatch-brief-pointer'
 import {
   compactDispatchPromptForStatus,
+  findOrcaDispatchPreambleStart,
   getOrcaDispatchBriefPointerDispatchId
 } from '../../orchestration/workers/orca-dispatch-status-prompt'
 import { AGENT_STATUS_MAX_FIELD_LENGTH } from '../contracts/agent-status-field-normalization'
@@ -113,6 +114,14 @@ describe('sidebar and tab labels for brief-pointer prompts and legacy saved prom
     expect(getAgentRowPrimaryText({ prompt: compacted!, orchestration: makeOrchestration() })).toBe(
       'Fix Windows worker delivery'
     )
+  })
+
+  it('still finds the preamble behind the first-person lead older hosts wrote', () => {
+    const oldLead =
+      'Please carry out this task from my Orca coordinator by following the brief I pasted below.'
+    const preamble =
+      'You are working inside Orca, a multi-agent IDE. Your task ID is: task_legacy_42'
+    expect(findOrcaDispatchPreambleStart(`${oldLead}\n${preamble}`)).toBe(oldLead.length + 1)
   })
 
   it('keeps old saved multiline preambles and compacted legacy previews rendering identically', () => {
