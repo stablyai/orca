@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native'
 import { ListRow } from '../../../components/list/ListGroup'
 import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, type } from '../../../theme/mobile-theme'
+import { pressedStyle, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
@@ -49,8 +49,9 @@ export function HostServerUpdateFailedRow(props: {
   )
 }
 
-// A 44 pt target around the 18 pt line; the slop above covers only the status line, which takes no taps.
-const TOGGLE_HIT_SLOP = { top: 13, bottom: 13, left: 8, right: 8 }
+// Padding that grows the 18 pt line to a 44 pt target in layout, not hitSlop: slop can fall outside
+// the row's text column (where Android drops it) and the web ignores it.
+const TOGGLE_EXTEND = (44 - type.buttonCompact.lineHeight) / 2
 
 function FailureDetails(props: { reason: string; open: boolean; onToggle: () => void }) {
   const t = useMobileTranslation()
@@ -59,7 +60,6 @@ function FailureDetails(props: { reason: string; open: boolean; onToggle: () => 
     <>
       <Pressable
         onPress={props.onToggle}
-        hitSlop={TOGGLE_HIT_SLOP}
         accessibilityRole="button"
         accessibilityState={{ expanded: props.open }}
         style={({ pressed }) => [styles.toggle, pressed && pressedStyle]}
@@ -81,7 +81,12 @@ function FailureDetails(props: { reason: string; open: boolean; onToggle: () => 
 const ACCESSORY_HEIGHT = 32
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  toggle: { alignSelf: 'flex-start' },
+  toggle: {
+    alignSelf: 'flex-start',
+    // The extension above lies over the status line, which takes no taps; the one below is real space.
+    marginTop: -TOGGLE_EXTEND,
+    paddingVertical: TOGGLE_EXTEND
+  },
   // Try again's 32 pt centred on the title's 20 pt line, inside the row's padding.
   accessoryTop: {
     alignSelf: 'flex-start',
@@ -89,8 +94,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   toggleText: { ...type.buttonCompact, color: colors.textSecondary },
   reason: {
-    // Clear of most of the toggle's slop, so a press on the reason's first line selects text.
-    marginTop: spacing.sm,
     ...type.codeDense,
     color: colors.textSecondary
   }
