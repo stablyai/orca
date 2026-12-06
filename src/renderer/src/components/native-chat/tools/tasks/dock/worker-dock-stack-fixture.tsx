@@ -4,6 +4,7 @@ import { NativeChatFindBar } from '../../../viewport/find/NativeChatFindBar'
 import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksStatus'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { NativeChatComposerField } from '../../../composer/editor/NativeChatComposerField'
+import type { NativeChatComposerInput } from '../../../composer/editor/native-chat-composer-input'
 
 // Dev-only: the worker tray, goal banner and find bar the dock stack fixtures share.
 const SOURCE = 'fixture-stack'
@@ -137,12 +138,14 @@ const noop = () => {}
 const ime = { isComposing: () => false, ownsKeyDown: () => false, reset: noop, setComposing: noop }
 
 /** The real message box, so row edges are measured against what a chat draws. */
-export function RealComposer() {
+export function RealComposer({ initialDraft = '' }: { initialDraft?: string }) {
+  const textareaRef = useRef<NativeChatComposerInput>(null)
+  const [draft, setDraft] = useState(initialDraft)
   return (
     <NativeChatComposerField
       draftScopeKey="fixture:dock-alignment"
-      textareaRef={{ current: null }}
-      draft=""
+      textareaRef={textareaRef}
+      draft={draft}
       disabled={false}
       hasPty
       canSend
@@ -153,13 +156,13 @@ export function RealComposer() {
       imageAttachments={[]}
       sendButtonDisabled={false}
       isWorking={false}
-      hasDraft={false}
+      hasDraft={Boolean(draft)}
       attachDisabled={false}
       dictationDisabled={false}
       isDictating={false}
       isDictationHoldMode={false}
       imeEnterGesture={ime}
-      onDraftChange={noop}
+      onDraftChange={setDraft}
       onTextareaSelect={noop}
       onKeyDown={noop}
       onImeSettled={noop}
@@ -173,7 +176,7 @@ export function RealComposer() {
       onDictationToggle={noop}
       onDictationHoldStart={noop}
       onDictationHoldEnd={noop}
-      onSend={noop}
+      onSend={() => setDraft('')}
       sessionOptionsSurface={null}
       sessionOptionsSnapshot={[]}
     />
