@@ -199,7 +199,14 @@ export function BotRowLineView({
     <div className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
       {leading}
       {/* No title: the row's hover card shows the whole line. */}
-      <span className={cn('min-w-0 flex-1 truncate', unread && 'text-foreground')}>
+      <span
+        className={cn(
+          'min-w-0 flex-1 truncate',
+          !down && line?.kind === 'needYouElsewhere'
+            ? 'font-medium text-agent-question-text'
+            : unread && 'text-foreground'
+        )}
+      >
         <BotRowLineText line={line} fallback={fallback} now={now} down={down} />
       </span>
       {trailing}
