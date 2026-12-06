@@ -16,6 +16,8 @@ import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/executi
 import type { RegisteredWorktreeRootStore as RootStore } from './registered-worktree-root-store'
 import { getWorktreeMirrorDistroForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { listRepoWorktreeGraph } from '../../../workspaces/catalog/repo-worktrees'
+import { isTrueEmptyWorktreeListing } from '../../../git/worktrees/catalog/worktree-listing'
+import { WorktreeCatalogUnavailableError } from '../../../../shared/worktree/catalog/worktree-catalog-availability'
 import {
   blockedWslDistroForPath,
   wslDistroForPath
@@ -25,8 +27,9 @@ const CREATED_WORKTREE_ROOT_PROBE_TIMEOUT_MS = 1_000
 const AUTHORIZED_ROOTS_REBUILD_CONCURRENCY = 8
 
 /**
- * `wslDistro` names the Git that listed the roots; undefined is host Git. `deferred`: the repo's
- * distro is stopped, so it was not listed; its owner stays dirty for a later rebuild.
+ * `wslDistro` names the Git that listed the roots; undefined is host Git. `deferred`: the repo was
+ * not listed for a reason that can pass (its distro is stopped, or the Git scan failed), so `roots`
+ * proves nothing; its owner keeps its last roots and stays dirty for a later rebuild.
  */
 type ListedRoots = {
   roots: Set<string>
@@ -63,10 +66,13 @@ export async function listWorktreeRootsWithConcurrency(
             continue
           }
           let listingFailed = false
+          let deferred = false
           try {
+            // Strict: a lenient listing reads a failed scan as "no worktrees" and would revoke live ones.
             for (const worktree of await listRepoWorktreeGraph(
               repo,
-              wslDistro ? { wslDistro } : {}
+              wslDistro ? { wslDistro } : {},
+              { strict: true }
             )) {
               roots.add(resolve(worktree.path))
             }
@@ -74,13 +80,20 @@ export async function listWorktreeRootsWithConcurrency(
               roots.add(resolve(copyPath))
             }
           } catch (error) {
-            console.warn(
-              `[filesystem-auth] skipping repo ${repo.path} during cache rebuild:`,
-              error
-            )
-            listingFailed = true
+            // A missing path or confirmed non-repo is a complete listing with no worktrees.
+            listingFailed = !(await isTrueEmptyWorktreeListing(repoPath, error))
+            // An unreachable host can never be listed from this process; retrying would not help.
+            deferred = listingFailed && !(error instanceof WorktreeCatalogUnavailableError)
+            if (listingFailed) {
+              console.warn(
+                `[filesystem-auth] skipping repo ${repo.path} during cache rebuild:`,
+                error
+              )
+            }
           }
-          results[index] = { roots, listingFailed, wslDistro }
+          results[index] = deferred
+            ? { roots, listingFailed, wslDistro, deferred: true }
+            : { roots, listingFailed, wslDistro }
         }
       }
     )

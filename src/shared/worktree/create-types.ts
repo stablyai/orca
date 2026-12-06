@@ -107,6 +107,8 @@ export type CreateWorktreeArgs = {
   /** Distinguishes user labels from generated artifact titles at creation time. */
   displayNameKind?: 'generated' | 'user'
   baseBranch?: string
+  /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
+  memberBaseBranches?: Record<string, string>
   /** Source Control compare target when it differs from the checkout start point. */
   compareBaseRef?: string
   /** Existing local branches may contain slashes that the filesystem-safe worktree name cannot. */

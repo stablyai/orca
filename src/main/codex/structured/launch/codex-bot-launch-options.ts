@@ -6,6 +6,8 @@ export type CodexBotLaunchOptions = {
   developerInstructions?: string
   /** A bot's look-around or tidy-up: the host answers its approvals by this mode. */
   readOnly?: ReadOnlySessionMode
+  /** Keep the thread out of Codex's persisted history and conversation list (a bot's tidy-up). */
+  ephemeral?: true
   /** Read-only sessions' config: MCP servers, plugins and web search off. */
   threadConfig?: Record<string, unknown>
   /** The bot's linked-skills folder, an extra root Codex rereads as Orca updates it;

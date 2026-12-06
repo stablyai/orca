@@ -4,6 +4,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
+import { canCreateBotGroup } from '../../bots/bot-group-menu-actions'
 import { botGroupRouteHref } from '../../bots/bot-group-room-host'
 import { readHostBots } from '../../bots/host-bots-read'
 import type { PhoneBot } from '../../bots/host-bots-operations'
@@ -15,7 +16,6 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { hostEndpointLabel } from '../../transport/hosts/host-endpoint-label'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { HomeComputerBots } from './home-bots-query'
 import type { HomeBots } from './home-bot-rows'
 
 type GroupHostCandidate = {
@@ -26,12 +26,11 @@ type GroupHostCandidate = {
   subtitle: string
 }
 
-/** Connected computers (paired or relayed) that answered their rooms and have two bots to talk. */
+/** Connected computers (paired or relayed) that make group rooms (`canCreateBotGroup`), from a live read. */
 function groupHostCandidates(input: {
   hosts: readonly HostProfile[]
   bots: Pick<HomeBots, 'computers' | 'labels'>
   hostStates: Readonly<Record<string, ConnectionState>>
-  botsByHost: Readonly<Record<string, HomeComputerBots | undefined>>
 }): GroupHostCandidate[] {
   const hostById = new Map(input.hosts.map((host) => [host.id, host]))
   const candidates: GroupHostCandidate[] = []
@@ -39,13 +38,13 @@ function groupHostCandidates(input: {
     if (computer.mode !== 'live' || input.hostStates[computer.pairedHostId] !== 'connected') {
       continue
     }
-    const read = input.botsByHost[computer.pairedHostId]
     if (
-      !read ||
-      !(computer.key in read.groupsByKey) ||
       computer.answer.kind !== 'bots' ||
       !computer.answer.enabled ||
-      computer.answer.bots.length < 2
+      !canCreateBotGroup({
+        takesGroups: computer.answer.takesGroups === true,
+        botCount: computer.answer.bots.length
+      })
     ) {
       continue
     }
@@ -86,7 +85,6 @@ export function useHomeNewGroup(input: {
   hosts: readonly HostProfile[]
   bots: Pick<HomeBots, 'computers' | 'labels'>
   hostStates: Readonly<Record<string, ConnectionState>>
-  botsByHost: Readonly<Record<string, HomeComputerBots | undefined>>
   clientOf: (hostId: string) => RpcClient | null
   router: ReturnType<typeof useRouter>
   /** The Bots tab is showing; leaving it drops a roster read still on its way. */

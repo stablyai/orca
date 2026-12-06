@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import path from 'node:path'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
@@ -13,6 +14,8 @@ import {
   isPreparedFolderSetup,
   prepareFolderWorktreeSetup
 } from '../../../runtime/workspaces/creation/runtime-folder-worktree-setup'
+import { maybeMaterializePlainFolderTaskFolder } from '../../../runtime/workspaces/task-folder/plain-folder-task-folder-plan'
+import { cleanupCompanionMembersForWorktree } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 
 /** Metadata a new folder-project workspace gets, shared by folder workspaces and Perforce copies. */
@@ -80,10 +83,43 @@ export async function createFolderWorkspace(
   const now = Date.now()
   const instanceId = randomUUID()
   const worktreeId = getFolderWorkspaceInstanceId(repo, instanceId)
-  const meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
-    instanceId,
-    ...folderWorkspaceCreateMeta(args, repo, store, now)
+  const baseMeta = folderWorkspaceCreateMeta(args, repo, store, now)
+  const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
+    store,
+    repo,
+    settings: store.getSettings(),
+    requestedName: args.branchNameOverride || baseMeta.displayName,
+    baseBranch: args.baseBranch,
+    memberBaseBranches: args.memberBaseBranches,
+    fallbackId: instanceId
   })
+  let meta: ReturnType<Store['setWorktreeMeta']>
+  try {
+    meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
+      instanceId,
+      ...baseMeta,
+      ...(materializedTaskFolder
+        ? {
+            taskFolderId: materializedTaskFolder.taskFolderId,
+            taskFolderRoot: materializedTaskFolder.taskFolderRoot,
+            taskFolderMembers: materializedTaskFolder.members,
+            displayName: baseMeta.displayName || path.basename(materializedTaskFolder.taskFolderRoot)
+          }
+        : {})
+    })
+  } catch (error) {
+    if (materializedTaskFolder) {
+      await cleanupCompanionMembersForWorktree({
+        taskFolderRoot: materializedTaskFolder.taskFolderRoot,
+        members: materializedTaskFolder.members,
+        anchorCheckoutPath: '',
+        force: true,
+        forceBranchDelete: true,
+        deleteBranch: true
+      }).catch(() => undefined)
+    }
+    throw error
+  }
   const worktree = mergeFolderWorkspace(repo, worktreeId, meta)
   return { worktree, ...(await prepareFolderWorkspaceCreateSetup(args, repo, store, worktree)) }
 }

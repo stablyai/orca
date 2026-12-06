@@ -2,6 +2,7 @@ import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { Worktree } from '../../../../shared/worktree/types'
+import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import {
   FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
   getRepoMainWorktreeId,
@@ -36,6 +37,8 @@ export function mergeRuntimeFolderWorkspace(
   meta: Partial<WorktreeMeta>
 ): Worktree {
   const creatorProvenance = normalizeWorkspaceCreatorProvenance(meta.creatorProvenance)
+  const taskFolderBranch =
+    meta.taskFolderMembers?.find((member) => member.kind === 'git' && member.branch)?.branch ?? ''
   return {
     id: worktreeId,
     ...(meta.instanceId !== undefined ? { instanceId: meta.instanceId } : {}),
@@ -45,14 +48,17 @@ export function mergeRuntimeFolderWorkspace(
     ...(meta.projectHostSetupId !== undefined
       ? { projectHostSetupId: meta.projectHostSetupId }
       : {}),
+    ...(meta.taskFolderId !== undefined ? { taskFolderId: meta.taskFolderId } : {}),
+    ...(meta.taskFolderRoot !== undefined ? { taskFolderRoot: meta.taskFolderRoot } : {}),
+    ...(meta.taskFolderMembers !== undefined ? { taskFolderMembers: meta.taskFolderMembers } : {}),
     ...(creatorProvenance ? { creatorProvenance } : {}),
     // Why: a Perforce copy has its own folder; folder workspaces all share the project folder.
     path: isPerforceCopyWorktreeIdForRepo(repo, worktreeId)
       ? (splitWorktreeId(worktreeId)?.worktreePath ?? repo.path)
-      : repo.path,
+      : meta.taskFolderRoot || repo.path,
     ...(meta.perforceStream ? { perforceStream: meta.perforceStream } : {}),
     head: '',
-    branch: '',
+    branch: taskFolderBranch,
     isBare: false,
     isMainWorktree: worktreeId === getRuntimeFolderWorkspaceRootId(repo),
     displayName: meta.displayName || repo.displayName,
@@ -86,5 +92,16 @@ export function mergeRuntimeFolderWorkspace(
     workspaceStatus: meta.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
     diffComments: meta.diffComments,
     mobileDiffReview: meta.mobileDiffReview
+  }
+}
+
+export function folderCreateResultWorktree(worktree: Worktree): CreateWorktreeResult['worktree'] {
+  const { path, head, branch, isBare, isMainWorktree } = worktree
+  return {
+    ...worktree,
+    parentWorktreeId: null,
+    childWorktreeIds: [],
+    lineage: null,
+    git: { path, head, branch, isBare, isMainWorktree }
   }
 }

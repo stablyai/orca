@@ -27,6 +27,7 @@ import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/wo
 import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/removal/died-worktree-add-lock'
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
+import { cleanupStoredWorktreeCompanions } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import { getEffectiveHooks, runHook } from '../../../workspace-hooks/hooks'
 import type { ArchiveHookOverride } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
@@ -161,6 +162,11 @@ export async function executeWorktreeRemoval(
     )
     runtime.clearOptimisticReconcileToken(args.worktreeId)
     clearFailedWorktreeRemovalRecord(args.worktreeId)
+    await cleanupStoredWorktreeCompanions(store, args.worktreeId, canonicalWorktreePath, {
+      force: args.force,
+      deleteBranch,
+      hostId: removalHostId
+    })
     await removeDeletedCheckoutMetadataAndTransientState(
       { store, runtime },
       args.worktreeId,

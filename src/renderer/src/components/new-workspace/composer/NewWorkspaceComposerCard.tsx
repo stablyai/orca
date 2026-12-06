@@ -28,6 +28,7 @@ import { NewWorkspaceComposerAdvancedSection } from './NewWorkspaceComposerAdvan
 import { NewWorkspaceComposerAgentSection } from './NewWorkspaceComposerAgentSection'
 import { NewWorkspaceComposerFooter } from './NewWorkspaceComposerFooter'
 import { NewWorkspaceComposerNameSection } from './NewWorkspaceComposerNameSection'
+import { ComposerMemberBaseBranchesSection } from '../branch-selection/ComposerMemberBaseBranchesSection'
 import { NewWorkspaceComposerProjectSection } from './NewWorkspaceComposerProjectSection'
 import {
   EMPTY_EPHEMERAL_VM_RECIPES,
@@ -336,6 +337,12 @@ export default function NewWorkspaceComposerCard(
         />
         <NewWorkspaceComposerNameSection {...props} onNamePlainEnter={handleNamePlainEnter} />
         <PerforceCopyComposerOption repoId={props.repoId} hostId={selectedRepoExecutionHostId} />
+        <ComposerMemberBaseBranchesSection
+          key={selectedProjectId ?? selectedRepoProjectId ?? repoId}
+          projectId={selectedProjectId ?? selectedRepoProjectId}
+          repoId={repoId}
+          executionHostId={selectedRepoExecutionHostId}
+        />
         <NewWorkspaceComposerAgentSection
           {...props}
           createDisabled={props.createDisabled || sparseHasUnsavedChanges}

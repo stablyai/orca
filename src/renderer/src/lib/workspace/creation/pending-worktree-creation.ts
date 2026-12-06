@@ -116,6 +116,7 @@ export type WorktreeCreationRequest = {
   linkedLinearIssueOrganizationUrlKey?: string | null
   branchNameOverride?: string
   branchIntent?: CreateWorktreeArgs['branchIntent']
+  memberBaseBranches?: Record<string, string>
   /** Parent picked in the composer's Advanced drawer. Sidebar nesting only, no git effect. */
   parentWorktreeId?: string
   workspaceStatus?: WorkspaceStatus
@@ -172,6 +173,8 @@ export type PendingWorktreeCreation = {
   // Instant folder creates retain the initiating surface; explicit opens and retries reveal progress.
   loaderVisible: boolean
   error?: string
+  /** What the user can do about `error`, shown under it in the creation panel. */
+  errorHelp?: string
   provisioningLog?: string
   /** A step within the current phase reported by main (a Perforce copy's stages). */
   progressDetail?: string

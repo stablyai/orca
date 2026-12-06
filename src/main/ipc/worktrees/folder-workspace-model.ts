@@ -41,14 +41,16 @@ export function isFolderRepoWorktreeIdForRepo(repo: Repo, worktreeId: string): b
   )
 }
 
-function folderRepoWorktreePath(repo: Repo, worktreeId: string): string {
+function folderRepoWorktreePath(repo: Repo, worktreeId: string, meta: WorktreeMeta): string {
   // Why: a Perforce copy has its own folder; folder workspaces all share the project folder.
   return isPerforceCopyWorktreeIdForRepo(repo, worktreeId)
     ? (splitWorktreeId(worktreeId)?.worktreePath ?? repo.path)
-    : repo.path
+    : meta.taskFolderRoot || repo.path
 }
 
 export function mergeFolderWorkspace(repo: Repo, worktreeId: string, meta: WorktreeMeta): Worktree {
+  const taskFolderBranch =
+    meta.taskFolderMembers?.find((member) => member.kind === 'git' && member.branch)?.branch ?? ''
   return {
     id: worktreeId,
     ...(meta.instanceId !== undefined ? { instanceId: meta.instanceId } : {}),
@@ -58,10 +60,13 @@ export function mergeFolderWorkspace(repo: Repo, worktreeId: string, meta: Workt
     ...(meta.projectHostSetupId !== undefined
       ? { projectHostSetupId: meta.projectHostSetupId }
       : {}),
-    path: folderRepoWorktreePath(repo, worktreeId),
+    ...(meta.taskFolderId !== undefined ? { taskFolderId: meta.taskFolderId } : {}),
+    ...(meta.taskFolderRoot !== undefined ? { taskFolderRoot: meta.taskFolderRoot } : {}),
+    ...(meta.taskFolderMembers !== undefined ? { taskFolderMembers: meta.taskFolderMembers } : {}),
+    path: folderRepoWorktreePath(repo, worktreeId, meta),
     ...(meta.perforceStream ? { perforceStream: meta.perforceStream } : {}),
     head: '',
-    branch: '',
+    branch: taskFolderBranch,
     isBare: false,
     isMainWorktree: worktreeId === getFolderWorkspaceRootId(repo),
     displayName: meta.displayName || repo.displayName,

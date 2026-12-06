@@ -93,7 +93,7 @@ export function RightSidebarTopActivityBar({
   )
   if (hasDesktopWindowChrome && placement === 'titlebar') {
     return (
-      <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden right-sidebar-header-inset right-sidebar-header-drag">
+      <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden border-b border-sidebar-border right-sidebar-header-inset right-sidebar-header-drag">
         <TooltipProvider>
           <div
             className={cn(
@@ -127,7 +127,7 @@ export function RightSidebarTopActivityBar({
           </ContextMenuTrigger>
         </TooltipProvider>
       ) : (
-        <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden right-sidebar-header-inset right-sidebar-header-drag">
+        <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden border-b border-sidebar-border right-sidebar-header-inset right-sidebar-header-drag">
           <TooltipProvider>
             <ContextMenuTrigger
               asChild

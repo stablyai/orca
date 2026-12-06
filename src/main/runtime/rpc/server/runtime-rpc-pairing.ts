@@ -18,7 +18,10 @@ import type { PushUnregisterOutbox } from '../../push/push-unregister-outbox'
 import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
 import { PAIRING_OFFER_VERSION } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { RuntimePairingReach } from '../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
-import { resolveAdvertisedPairingEndpoint } from './pairing/network/pairing-endpoint'
+import {
+  validatePairingOfferPrerequisites,
+  type PairingOfferPrerequisites
+} from './pairing/pairing-offer-prerequisites'
 import { RuntimeRpcNetworkExposure } from './runtime-rpc-network-exposure'
 import { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
 import { RelayedPhoneServers } from '../../mobile-desktop-relay/relayed-phone-servers'
@@ -33,7 +36,6 @@ import { isStructuredNativeChatDefaultFor } from '../methods/structured-sessions
 import {
   createWebClientUrl,
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
-  E2EE_KEY_UNAVAILABLE_GUIDANCE,
   pairingUnavailable,
   type MobileRelayPairingProvider,
   type PairingOfferUnavailable
@@ -224,6 +226,21 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   getWebSocketEndpoint = (): string | null =>
     this.transports.find((t) => t.kind === 'websocket')?.endpoint ?? null
 
+  protected validatePairingOfferPrerequisites(args: {
+    address?: string | null
+    createdByDeviceId?: string
+  }): PairingOfferPrerequisites {
+    return validatePairingOfferPrerequisites(
+      {
+        pairingInitializationFailure: this.pairingInitializationFailure,
+        webSocketEndpoint: this.getWebSocketEndpoint(),
+        deviceRegistry: this.deviceRegistry,
+        e2eePublicKey: this.getE2EEPublicKey()
+      },
+      args
+    )
+  }
+
   createPairingOffer(args: {
     address?: string | null
     name?: string
@@ -237,6 +254,8 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     offerTtlMs?: number
     // The paired client whose terminal asked; revoking it revokes the offer and whoever paired with it.
     createdByDeviceId?: string
+    // Pre-allocated id for automatic Relay offers whose invite mints before persisting to orca-devices.json.
+    deviceId?: string
   }):
     | PairingOfferUnavailable
     | {
@@ -247,38 +266,11 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         webClientUrl: string | null
         offerExpiresAt: number | null
       } {
-    if (this.pairingInitializationFailure) {
-      return this.pairingInitializationFailure
+    const prerequisites = this.validatePairingOfferPrerequisites(args)
+    if (!prerequisites.available) {
+      return prerequisites
     }
-    const rawEndpoint = this.getWebSocketEndpoint()
-    if (!rawEndpoint) {
-      return pairingUnavailable(
-        'websocket_unavailable',
-        'WebSocket pairing is unavailable. Inspect preceding runtime errors and choose an unused --port if the listener failed.'
-      )
-    }
-    if (!this.deviceRegistry) {
-      return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
-    }
-    const publicKeyB64 = this.getE2EEPublicKey()
-    if (!publicKeyB64) {
-      return pairingUnavailable('e2ee_key_unavailable', E2EE_KEY_UNAVAILABLE_GUIDANCE)
-    }
-
-    const advertised = resolveAdvertisedPairingEndpoint(rawEndpoint, args.address)
-    if (!advertised.ok) {
-      return pairingUnavailable(advertised.reason, advertised.guidance)
-    }
-    // Network and Relay preparation can yield. Check the creator at the synchronous mint boundary.
-    if (
-      args.createdByDeviceId &&
-      !this.deviceRegistry
-        .listDevices({ fresh: true })
-        .some((d) => d.deviceId === args.createdByDeviceId)
-    ) {
-      return pairingUnavailable('revoked', 'The device that requested this pairing was revoked.')
-    }
-    const endpoint = advertised.endpoint
+    const { endpoint, publicKeyB64, deviceRegistry } = prerequisites
     const deviceName = args.name ?? `CLI ${new Date().toLocaleDateString()}`
     const scope = args.scope ?? 'runtime'
     let device: TokenDeviceEntry
@@ -288,11 +280,15 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         scope,
         args.reach ?? 'network',
         args.grants ?? [],
-        { offerTtlMs: args.offerTtlMs, createdByDeviceId: args.createdByDeviceId }
+        {
+          offerTtlMs: args.offerTtlMs,
+          createdByDeviceId: args.createdByDeviceId,
+          ...(args.deviceId ? { deviceId: args.deviceId } : {})
+        }
       ] as const
       device = args.rotate
-        ? this.deviceRegistry.rotatePendingDevice(...argsList)
-        : this.deviceRegistry.getOrCreatePendingDevice(...argsList)
+        ? deviceRegistry.rotatePendingDevice(...argsList)
+        : deviceRegistry.getOrCreatePendingDevice(...argsList)
     } catch (error) {
       console.error('[runtime] Failed to persist pairing credential:', error)
       return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
