@@ -98,6 +98,13 @@ it('reads a settings.json saved with a UTF-8 BOM', async () => {
   ])
 })
 
+it('reads a scheme-less settings proxy as the HTTP proxy an environment one is', async () => {
+  writeSettings(join(configDir, 'settings.json'), { HTTPS_PROXY: '127.0.0.1:7930' })
+  expect(await routedProxies()).toEqual([
+    { httpProxyUrl: 'http://127.0.0.1:7930', httpProxyBypassRules: '' }
+  ])
+})
+
 it('lets the managed settings proxy win, as it does for Claude', async () => {
   writeSettings(managed.file, { HTTPS_PROXY: 'http://10.0.0.1:3128' })
   expect(await routedProxies()).toEqual([

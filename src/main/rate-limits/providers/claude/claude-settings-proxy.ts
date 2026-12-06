@@ -7,6 +7,7 @@ import {
   buildConfiguredProxyEnv,
   normalizeProxyBypassRules,
   normalizeProxyUrl,
+  withDefaultHttpProxyScheme,
   type NetworkProxySettings
 } from '../../../../shared/network/network-proxy'
 import { claudeManagedSettingsFile } from '../../../claude/configuration/claude-managed-settings-file'
@@ -54,8 +55,10 @@ function resolveClaudeProxy(env: Env): NetworkProxySettings {
   const { no_proxy: lower, NO_PROXY: upper } = env
   // Claude joins both spellings when they differ and splits the list on commas and whitespace.
   const bypass = lower && upper && lower !== upper ? `${lower},${upper}` : lower || upper
+  const trimmedProxy = key ? env[key]?.trim() : undefined
   return {
-    httpProxyUrl: normalizeProxyUrl(key ? env[key] : '').value,
+    // Settings env is environment: a scheme-less value is an HTTP proxy, as in getProxyUrlFromEnvironment.
+    httpProxyUrl: normalizeProxyUrl(trimmedProxy && withDefaultHttpProxyScheme(trimmedProxy)).value,
     httpProxyBypassRules: normalizeProxyBypassRules(bypass?.split(/[,\s]+/).join(','))
   }
 }
