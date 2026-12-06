@@ -148,13 +148,15 @@ export function MobileSourceControlFileList({
       sections={movingSections}
       extraData={colorScheme}
       ListHeaderComponent={<>{header}</>}
-      renderItem={({ item: { item, leaving, arriving } }) => {
+      renderItem={({ item: { item, leaving, arriving }, index, section }) => {
+        // Paper draws no hairline under a group's last row.
+        const separator = index < section.data.length - 1
         if (leaving) {
           // The fading copy has no controls, so a quick second tap where they were does nothing.
           return (
             <LeavingFileRow>
               {isWorkingTreeEntry(item) ? (
-                <InertChangeFileRow item={item} />
+                <InertChangeFileRow item={item} separator={separator} />
               ) : (
                 <GitFileRow
                   status={item.status}
@@ -163,6 +165,7 @@ export function MobileSourceControlFileList({
                   added={item.added}
                   removed={item.removed}
                   disabled
+                  separator={separator}
                   accessibilityLabel={item.path}
                 />
               )}
@@ -170,9 +173,9 @@ export function MobileSourceControlFileList({
           )
         }
         const row = isWorkingTreeEntry(item) ? (
-          <ChangeFileRow item={item} state={state} />
+          <ChangeFileRow item={item} state={state} separator={separator} />
         ) : (
-          <BranchFileRow entry={item} state={state} />
+          <BranchFileRow entry={item} state={state} separator={separator} />
         )
         return <MovingFileRow arriving={arriving}>{row}</MovingFileRow>
       }}

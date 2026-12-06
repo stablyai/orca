@@ -145,7 +145,14 @@ function changeRowDetail(item: MobileGitStatusEntryView, t: Translate): string |
  * A drawing of a working-tree row with no controls at all: the fading copy of a row that has just
  * moved, so a quick second tap where its button was can't stage, discard or resolve again.
  */
-export function InertChangeFileRow({ item }: { item: MobileGitStatusEntryView }) {
+export function InertChangeFileRow({
+  item,
+  separator = true
+}: {
+  item: MobileGitStatusEntryView
+  /** The last row of a section draws no hairline. */
+  separator?: boolean
+}) {
   const colors = useUiColors()
   const t = useMobileTranslation()
   const detail = changeRowDetail(item, t)
@@ -158,6 +165,7 @@ export function InertChangeFileRow({ item }: { item: MobileGitStatusEntryView })
         detail={detail}
         added={item.added}
         removed={item.removed}
+        separator={separator}
         trailing={
           hasButton ? (
             <View className="size-11 items-center justify-center">
@@ -172,10 +180,13 @@ export function InertChangeFileRow({ item }: { item: MobileGitStatusEntryView })
 
 export function ChangeFileRow({
   item,
-  state
+  state,
+  separator = true
 }: {
   item: MobileGitStatusEntryView
   state: FileRowState
+  /** The last row of a section draws no hairline. */
+  separator?: boolean
 }) {
   const colors = useUiColors()
   const t = useMobileTranslation()
@@ -285,6 +296,7 @@ export function ChangeFileRow({
                 added={item.added}
                 removed={item.removed}
                 dimmed={!item.canOpen && !hasConflictActions}
+                separator={separator}
                 trailing={trailing(guardPress)}
                 actions={conflictActions(guardPress)}
               />
@@ -298,10 +310,13 @@ export function ChangeFileRow({
 
 export function BranchFileRow({
   entry,
-  state
+  state,
+  separator = true
 }: {
   entry: MobileBranchEntryView
   state: Pick<FileRowState, 'busyAction' | 'openDiffForFile'>
+  /** The last row of a section draws no hairline. */
+  separator?: boolean
 }) {
   const t = useMobileTranslation()
   return (
@@ -313,6 +328,7 @@ export function BranchFileRow({
       removed={entry.removed}
       disabled={!entry.canOpen || state.busyAction !== null}
       dimmed={!entry.canOpen}
+      separator={separator}
       onPress={() =>
         state.openDiffForFile({ kind: 'changes', filePath: entry.path, area: 'branch' })
       }

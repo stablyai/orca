@@ -128,7 +128,8 @@ export function PrDescription({
               </View>
             </AutoHeight>
             {overflows ? (
-              <View className="items-start pt-2">
+              // The ghost button's 12 inset sits outside the text column, so its word lines up.
+              <View className="-ml-3 items-start pt-2">
                 <Button
                   label={
                     expanded
