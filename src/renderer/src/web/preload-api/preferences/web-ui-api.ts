@@ -249,6 +249,7 @@ export function createWebUiApi(): WebUiApi {
     onCloseFloatingItem: () => noopUnsubscribe,
     onSelectFloatingIndex: () => noopUnsubscribe,
     onSwitchRecentTab: () => noopUnsubscribe,
+    onTabStripSwipe: () => noopUnsubscribe,
     onCtrlTabKeyDown: () => noopUnsubscribe,
     onCtrlTabKeyUp: () => noopUnsubscribe,
     onToggleStatusBar: () => noopUnsubscribe,
