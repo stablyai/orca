@@ -4,7 +4,7 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../../arguments/fl
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { orchestrationMigrationData } from '../../../shared/orchestration/orchestration-rpc-contract'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
-import { isDevCliInvocation } from '../recovery/runtime-compatibility'
+import { isDevCliInvocation } from '../../../shared/cli/invoked-cli-command'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { injectedSessionAddress } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'

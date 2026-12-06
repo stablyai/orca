@@ -1,7 +1,7 @@
 import { specPaths, type CommandSpec } from './command-spec'
 import { levenshtein } from '../../shared/text/edit-distance'
 import { isTerminalHandle } from '../../shared/terminal/terminal-handle-prefix'
-import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 const SUGGESTION_THRESHOLD = 3
 const MAX_SUGGESTIONS = 3
@@ -111,9 +111,8 @@ export function unknownCommandData(specs: CommandSpec[], commandPath: string[]):
     ...terminalFlagSuggestion(specs, commandPath),
     ...suggestCommands(specs, commandPath)
   ].slice(0, MAX_SUGGESTIONS)
-  const command = resolveInvokedCliCommand()
   const nextSteps = suggestions.length
-    ? [`Did you mean: ${suggestions.map((path) => `${command} ${path}`).join(', ')}`]
+    ? [`Did you mean: ${suggestions.map((path) => cliCommand(path)).join(', ')}`]
     : []
   return { suggestions, nextSteps }
 }

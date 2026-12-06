@@ -13,13 +13,13 @@ import {
 import type { RuntimeRpcFailure } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { readableWslDistroCliRefusal } from '../hosts/wsl-distro-cli-refusal'
-import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 import { linearNotConnectedRecovery } from '../linear/linear-not-connected-recovery'
 
 type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown>
 
 function staleHandleServerHint(): string {
-  return `Terminal handles belong to the Orca server that issued them. If this handle came from a paired server (for example \`${resolveInvokedCliCommand()} terminal list --environment <server>\`), pass the same --environment <server> to this command.`
+  return `Terminal handles belong to the Orca server that issued them. If this handle came from a paired server (for example \`${cliCommand('terminal list --environment <server>')}\`), pass the same --environment <server> to this command.`
 }
 
 function contextRecovery(error: unknown, context: CliErrorContext): ContextRecovery | undefined {
@@ -136,12 +136,11 @@ function formatRuntimeUnavailableError(message: string, error: RuntimeClientErro
   if (nextSteps.length > 0) {
     return formatMessageWithNextSteps(message, nextSteps)
   }
-  const command = resolveInvokedCliCommand()
   if (error instanceof RuntimeRpcFailureError) {
-    return `${message}\nOrca is running but not ready for this yet. Wait a few seconds and retry; do not run '${command} open'. If it keeps failing and '${command} status --json' shows app.desktopWindowStatus "openable", Orca's window is closed: ask the user to reopen it.`
+    return `${message}\nOrca is running but not ready for this yet. Wait a few seconds and retry; do not run '${cliCommand('open')}'. If it keeps failing and '${cliCommand('status --json')}' shows app.desktopWindowStatus "openable", Orca's window is closed: ask the user to reopen it.`
   }
   // Agents read this; a quit is not a crash, and the CLI works again once Orca is back.
-  return `${message}\nOrca isn't running right now. Your terminal session is still running. Check '${command} status --json' and retry this command later. Run '${command} open' only if the user asks.`
+  return `${message}\nOrca isn't running right now. Your terminal session is still running. Check '${cliCommand('status --json')}' and retry this command later. Run '${cliCommand('open')}' only if the user asks.`
 }
 
 // Streaming commands print one JSON object per line with --json, so their failure is one line too.

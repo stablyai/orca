@@ -1,11 +1,11 @@
 import type { RemoteServerSelection } from '../hosts/remote-server-selection'
-import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
+import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 /** The connect command for this platform's usual shell: PowerShell has no printf and reads env vars as $env:NAME. */
 export function linearConnectCommand(): string {
   const pipe =
     process.platform === 'win32' ? '$env:LINEAR_API_KEY |' : 'printf %s "$LINEAR_API_KEY" |'
-  return `${pipe} ${resolveInvokedCliCommand()} linear connect`
+  return `${pipe} ${cliCommand('linear connect')}`
 }
 
 /** A paired server refuses Linear access changes from a pairing's CLI; its own CLI makes them. */

@@ -24,7 +24,7 @@ import {
 import { requireWorkerDoneSettlement } from '../workers/orchestration-worker-settlement'
 import { getOptionalStructuredMessagePayload } from './message-payload'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
-import { isDevCliInvocation } from '../recovery/runtime-compatibility'
+import { isDevCliInvocation } from '../../../shared/cli/invoked-cli-command'
 import { refuseAgentServerRoute, requirePeerMailCarrier } from '../identity/agent-server-route'
 import {
   resolveOrchestrationTerminalHandle,

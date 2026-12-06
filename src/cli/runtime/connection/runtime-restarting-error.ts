@@ -2,7 +2,7 @@ import {
   isRuntimeRestartOverdue,
   type RuntimeRestartMarker
 } from '../../../shared/remote-runtime/bootstrap/runtime-restart-marker'
-import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
+import { cliCommand } from '../../../shared/cli/invoked-cli-command'
 import { RuntimeClientError } from './types'
 
 // Agents read this; it must not send them to `orca open` or make them abandon the CLI.
@@ -10,7 +10,6 @@ export function runtimeRestartingError(
   restart: RuntimeRestartMarker,
   now = Date.now()
 ): RuntimeClientError {
-  const command = resolveInvokedCliCommand()
   if (isRuntimeRestartOverdue(restart, now)) {
     // A restart this late may have failed; the user decides whether to reopen Orca.
     const seconds = Math.round((now - restart.writtenAt) / 1000)
@@ -21,7 +20,7 @@ export function runtimeRestartingError(
         requestSent: false,
         restarting: runtimeRestartingData(restart, now),
         nextSteps: [
-          `Tell the user Orca may need to be reopened. Run '${command} open' only if they ask.`
+          `Tell the user Orca may need to be reopened. Run '${cliCommand('open')}' only if they ask.`
         ]
       }
     )
@@ -32,7 +31,9 @@ export function runtimeRestartingError(
     {
       requestSent: false,
       restarting: runtimeRestartingData(restart, now),
-      nextSteps: [`Wait a few seconds and run the command again. Don't run '${command} open'.`]
+      nextSteps: [
+        `Wait a few seconds and run the command again. Don't run '${cliCommand('open')}'.`
+      ]
     }
   )
 }

@@ -1,4 +1,4 @@
-import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
+import { resolveInvokedCliCommand } from '../../shared/cli/invoked-cli-command'
 import type { CommandSpec } from './command-spec'
 import {
   findCommandSpec,
