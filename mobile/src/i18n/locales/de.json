@@ -5678,7 +5678,7 @@
       "working": "In Arbeit"
     },
     "hostWorkspaceListStates": {
-      "loadIncomplete": "Nicht alle Arbeitsbereiche konnten geladen werden",
+      "loadIncomplete": "Nicht alle Arbeitsbereiche geladen",
       "workspaceTooLarge": "Ein Arbeitsbereich ist zu groß zum Laden.",
       "loadedOfTotal": "{{enumerated}} von {{totalCount}} geladen",
       "moreAffected": "und {{count}} weitere",

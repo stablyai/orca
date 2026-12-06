@@ -5993,8 +5993,8 @@
       "permission": "Требует внимания"
     },
     "hostWorkspaceListStates": {
-      "loadIncomplete": "Не удалось загрузить все рабочие пространства",
-      "workspaceTooLarge": "Рабочее пространство слишком большое для загрузки.",
+      "loadIncomplete": "Загружены не все рабочие пространства",
+      "workspaceTooLarge": "Рабочее пространство слишком велико",
       "loadedOfTotal": "Загружено {{enumerated}} из {{totalCount}}",
       "moreAffected": "и ещё {{count}}",
       "checkHost": "Убедитесь, что компьютер не спит и Orca запущена",

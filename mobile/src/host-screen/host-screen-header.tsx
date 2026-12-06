@@ -153,12 +153,10 @@ export function HostScreenHeader({
   const listsBots = controller.bots.some(
     (entry) => entry.kind === 'listed' && entry.hostId === LOCAL_EXECUTION_HOST_ID
   )
-  const showRefreshLine = useRefreshHint(
-    controller.catalog.phase === 'loading' &&
-      controller.sectionsResult.sections.some((section) =>
-        section.data.some(({ view }) => !isBotsListRow(view))
-      )
+  const hasWorkspaceRows = controller.sectionsResult.sections.some((section) =>
+    section.data.some(({ view }) => !isBotsListRow(view))
   )
+  const showRefreshLine = useRefreshHint(controller.catalog.phase === 'loading' && hasWorkspaceRows)
   const disconnected = connState !== 'connected'
   // Only on a host that serves MCP servers; a host that hasn't answered yet lists nothing.
   const mcpServers = useRouteCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
@@ -252,7 +250,7 @@ export function HostScreenHeader({
         }
         title={hostDisplay.title}
         subtitle={<HostConnectionStatus controller={controller} />}
-        refreshing={showRefreshLine}
+        refreshing={hasWorkspaceRows && showRefreshLine}
         titleOpacity={collapsingTitle?.barTitleOpacity}
         dividerOpacity={collapsingTitle?.barDividerOpacity}
         trailing={
