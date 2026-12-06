@@ -22,7 +22,8 @@ import { WakaTimeRelayScheduler } from './wakatime-relay-scheduler'
 
 const STATUS_BROADCAST_DEBOUNCE_MS = 150
 
-export type WakaTimeServiceStore = Pick<Store, 'getSettings' | 'getRepos' | 'getFolderWorkspaces'>
+export type WakaTimeServiceStore = Pick<Store, 'getSettings' | 'getRepos' | 'getFolderWorkspaces'> &
+  Partial<Pick<Store, 'getProjects' | 'getProjectGroups'>>
 type WakaTimeStatusListener = (snapshot: WakaTimeStatusSnapshot) => void
 
 class WakaTimeService {
@@ -33,6 +34,7 @@ class WakaTimeService {
   private currentSettings: WakaTimeSettings = getDefaultWakaTimeSettings()
   private readonly statusListeners = new Set<WakaTimeStatusListener>()
   private remoteOwnedHosts = new Set<string>()
+  private readonly openProjectsBySource = new Map<string, readonly WakaTimeOpenProject[]>()
 
   public initialize(store: WakaTimeServiceStore): void {
     if (this.engine) {
@@ -74,8 +76,33 @@ class WakaTimeService {
     this.syncRelayState()
   }
 
-  public syncOpenProjects(projects: readonly WakaTimeOpenProject[]): void {
-    this.relayScheduler?.setOpenProjects(projects)
+  public syncOpenProjects(projects: readonly WakaTimeOpenProject[], sourceKey = 'default'): void {
+    if (projects.length === 0) {
+      this.openProjectsBySource.delete(sourceKey)
+    } else {
+      this.openProjectsBySource.set(sourceKey, [...projects])
+    }
+    this.recomputeRelayOpenProjects()
+  }
+
+  public removeOpenProjectsSource(sourceKey: string): void {
+    if (!this.openProjectsBySource.delete(sourceKey)) {
+      return
+    }
+    this.recomputeRelayOpenProjects()
+  }
+
+  private recomputeRelayOpenProjects(): void {
+    const deduped = new Map<string, WakaTimeOpenProject>()
+    for (const list of this.openProjectsBySource.values()) {
+      for (const item of list) {
+        const key = `${item.isRemote ? '1' : '0'}::${item.projectFolder}`
+        if (!deduped.has(key)) {
+          deduped.set(key, item)
+        }
+      }
+    }
+    this.relayScheduler?.setOpenProjects([...deduped.values()])
     this.scheduleBroadcast()
   }
 
@@ -210,6 +237,7 @@ class WakaTimeService {
       this.broadcastTimer = null
     }
     this.statusListeners.clear()
+    this.openProjectsBySource.clear()
     this.relayScheduler?.dispose()
     this.relayScheduler = null
     this.agentTracker?.dispose()

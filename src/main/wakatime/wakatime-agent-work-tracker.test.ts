@@ -114,4 +114,30 @@ describe('resolveAgentWorktreeContext', () => {
       environmentId: 'env-1'
     })
   })
+
+  it('prefers the matching execution host when local and remote repos share the same id', () => {
+    const store = makeStore({
+      repos: [
+        makeRepo({
+          id: 'repo-shared',
+          displayName: 'Local Copy',
+          path: 'C:/src/app',
+          executionHostId: 'local'
+        }),
+        makeRepo({
+          id: 'repo-shared',
+          displayName: 'Remote App',
+          path: '/home/dev/app',
+          executionHostId: 'runtime:env-1'
+        })
+      ]
+    })
+
+    expect(resolveAgentWorktreeContext(store, 'runtime:env-1|repo-shared::/home/dev/app')).toEqual({
+      project: 'Remote App',
+      projectFolder: '/home/dev/app',
+      isRemote: true,
+      environmentId: 'env-1'
+    })
+  })
 })

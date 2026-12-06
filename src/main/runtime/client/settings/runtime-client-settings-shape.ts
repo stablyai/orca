@@ -227,3 +227,10 @@ export function buildRuntimeClientSettingsPatch(
     ...(updates.agentDefaultSurface !== undefined ? { agentDefaultSurfaceChosen: true } : {})
   }
 }
+
+export async function reconcileHostWakaTimeSettings(settings: object): Promise<void> {
+  const { wakatimeService } = await import('../../../wakatime/wakatime-service')
+  wakatimeService.reconcileSettings(
+    projectHostWakaTimeSettings('wakatime' in settings ? settings.wakatime : undefined)
+  )
+}

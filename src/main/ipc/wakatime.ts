@@ -7,6 +7,7 @@ import type {
 import { wakatimeService } from '../wakatime/wakatime-service'
 
 let unsubscribeStatusBroadcast: (() => void) | null = null
+const watchedRelaySenders = new Set<number>()
 
 function isWakaTimeActivityEvent(value: unknown): value is WakaTimeActivityEvent {
   if (!value || typeof value !== 'object') {
@@ -59,11 +60,20 @@ export function registerWakaTimeHandlers(store: Store): void {
     }
   })
 
-  ipcMain.on('wakatime:sync-open-projects', (_event, payload: unknown) => {
+  ipcMain.on('wakatime:sync-open-projects', (event, payload: unknown) => {
     if (!Array.isArray(payload)) {
       return
     }
-    wakatimeService.syncOpenProjects(payload.filter(isWakaTimeOpenProject))
+    const senderId = event.sender.id
+    const sourceKey = `ipc:${senderId}`
+    if (!watchedRelaySenders.has(senderId)) {
+      watchedRelaySenders.add(senderId)
+      event.sender.once('destroyed', () => {
+        watchedRelaySenders.delete(senderId)
+        wakatimeService.removeOpenProjectsSource(sourceKey)
+      })
+    }
+    wakatimeService.syncOpenProjects(payload.filter(isWakaTimeOpenProject), sourceKey)
   })
 
   ipcMain.on('wakatime:set-remote-owned-hosts', (_event, payload: unknown) => {

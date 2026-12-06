@@ -65,7 +65,7 @@ export function resolveWorkspaceContext(
     ? getWorktreeIdFromHostIdentity(physicalId)
     : physicalId
 
-  const executionHostId = getResolvedExecutionHostIdForWorktree(state, targetId) ?? hostFromIdentity
+  const executionHostId = hostFromIdentity ?? getResolvedExecutionHostIdForWorktree(state, targetId)
   const parsedExecutionHost = executionHostId ? parseExecutionHostId(executionHostId) : null
   const environmentId =
     parsedExecutionHost?.kind === 'runtime' ? parsedExecutionHost.environmentId : undefined
@@ -99,23 +99,59 @@ export function resolveWorkspaceContext(
     }
   }
 
+  let fallbackWorktree: {
+    repoId: string
+    displayName: string
+    path: string
+    branch?: string
+    hostId?: AppState['repos'][number]['executionHostId']
+  } | null = null
   for (const worktrees of Object.values(selectWorktreesByRepo(state))) {
-    const worktree = worktrees.find((item) => item.id === resolvedWorktreeId)
-    if (worktree) {
-      return resolveRepoWorktree(worktree)
+    for (const item of worktrees) {
+      if (item.id !== resolvedWorktreeId) {
+        continue
+      }
+      if (!executionHostId || (item.hostId ?? 'local') === executionHostId) {
+        return resolveRepoWorktree(item)
+      }
+      fallbackWorktree ??= item
     }
   }
+  if (fallbackWorktree) {
+    return resolveRepoWorktree(fallbackWorktree)
+  }
 
+  let fallbackDetected: {
+    repoId: string
+    displayName: string
+    path: string
+    branch?: string
+    hostId?: AppState['repos'][number]['executionHostId']
+  } | null = null
   for (const result of Object.values(selectDetectedWorktreesByRepo(state) ?? {})) {
-    const detected = result.worktrees.find((item) => item.id === resolvedWorktreeId)
-    if (detected) {
-      return resolveRepoWorktree(detected)
+    for (const item of result.worktrees) {
+      if (item.id !== resolvedWorktreeId) {
+        continue
+      }
+      if (!executionHostId || (item.hostId ?? 'local') === executionHostId) {
+        return resolveRepoWorktree(item)
+      }
+      fallbackDetected ??= item
     }
   }
+  if (fallbackDetected) {
+    return resolveRepoWorktree(fallbackDetected)
+  }
 
-  const folderWorkspace = selectFolderWorkspaces(state).find(
-    (item) => item.id === resolvedFolderId || item.id === targetId
-  )
+  const folderWorkspaces = selectFolderWorkspaces(state)
+  const matchesFolderId = (item: (typeof folderWorkspaces)[number]): boolean =>
+    item.id === resolvedFolderId || item.id === targetId
+  const folderWorkspace =
+    (executionHostId
+      ? folderWorkspaces.find(
+          (item) => matchesFolderId(item) && (item.executionHostId ?? 'local') === executionHostId
+        )
+      : undefined) ?? folderWorkspaces.find(matchesFolderId)
   if (folderWorkspace) {
     const owningProject = folderWorkspace.projectId
       ? state.projects?.find((item) => item.id === folderWorkspace.projectId)

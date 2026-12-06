@@ -41,6 +41,7 @@ import {
   projectHostNotificationSettings,
   projectHostWakaTimeSettings,
   projectRuntimeClientSettingsUpdateReply,
+  reconcileHostWakaTimeSettings,
   type RuntimeClientSettings,
   type RuntimeClientSettingsUpdate,
   type RuntimeHostDisplayLabelOverrides
@@ -196,8 +197,7 @@ export class RuntimeClientSettingsController {
       this.notifyReposChanged?.()
     }
     if (updates.wakatime !== undefined) {
-      const { wakatimeService } = await import('../../../wakatime/wakatime-service')
-      wakatimeService.reconcileSettings(updates.wakatime)
+      await reconcileHostWakaTimeSettings(this.store.getSettings())
     }
     const reconcile = settingsUpdateHookReconcile(beforeSettings, settings, updates)
     if (reconcile) {

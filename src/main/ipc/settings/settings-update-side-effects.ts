@@ -115,7 +115,7 @@ export async function applySettingsUpdateSideEffects(args: {
   }
   if ('wakatime' in sanitizedArgs) {
     const { wakatimeService } = await import('../../wakatime/wakatime-service')
-    wakatimeService.reconcileSettings(result.wakatime)
+    wakatimeService.reconcileSettings(store.getSettings().wakatime)
   }
 
   // Emit only allowlisted keys without raw values; new value kinds require matching schema support.

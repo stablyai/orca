@@ -73,7 +73,13 @@ export function resolveAgentWorktreeContext(
 
   const parsedScope = parseWorkspaceKey(bareId)
   const folderId = parsedScope?.type === 'folder' ? parsedScope.folderWorkspaceId : bareId
-  const folderWorkspace = store.getFolderWorkspaces().find((ws) => ws.id === folderId)
+  const folderWorkspaces = store.getFolderWorkspaces()
+  const folderWorkspace =
+    (hostFromIdentity
+      ? folderWorkspaces.find(
+          (ws) => ws.id === folderId && (ws.executionHostId ?? 'local') === hostFromIdentity
+        )
+      : undefined) ?? folderWorkspaces.find((ws) => ws.id === folderId)
   if (folderWorkspace) {
     const owningProject = folderWorkspace.projectId
       ? store.getProjects?.().find((item) => item.id === folderWorkspace.projectId)
@@ -81,7 +87,7 @@ export function resolveAgentWorktreeContext(
     const owningGroup = folderWorkspace.projectGroupId
       ? store.getProjectGroups?.().find((item) => item.id === folderWorkspace.projectGroupId)
       : undefined
-    const effectiveHostId = folderWorkspace.executionHostId ?? hostFromIdentity
+    const effectiveHostId = hostFromIdentity ?? folderWorkspace.executionHostId
     return {
       project:
         owningProject?.displayName ||
@@ -97,8 +103,16 @@ export function resolveAgentWorktreeContext(
   const resolvedWorktreeId = parsedScope?.type === 'worktree' ? parsedScope.worktreeId : bareId
   const parsedWorktree = splitWorktreeIdForFilesystem(resolvedWorktreeId)
   if (parsedWorktree) {
-    const repo = store.getRepos().find((item) => item.id === parsedWorktree.repoId)
-    const effectiveHostId = repo?.executionHostId ?? hostFromIdentity
+    const repos = store.getRepos()
+    const repo =
+      (hostFromIdentity
+        ? repos.find(
+            (item) =>
+              item.id === parsedWorktree.repoId &&
+              (item.executionHostId ?? 'local') === hostFromIdentity
+          )
+        : undefined) ?? repos.find((item) => item.id === parsedWorktree.repoId)
+    const effectiveHostId = hostFromIdentity ?? repo?.executionHostId
     const projectFolder = parsedWorktree.worktreePath || repo?.path
     return {
       project: repo?.displayName || pathBasename(projectFolder),
