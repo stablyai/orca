@@ -2,7 +2,10 @@ import { useRef, useCallback, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAudioCapture } from '@/components/dictation/use-audio-capture'
 import { DictationIndicator } from './DictationIndicator'
-import { captureInsertionTarget } from './dictation-insertion-target'
+import {
+  captureInsertionTarget,
+  setLiveDictationComposerTarget
+} from './dictation-insertion-target'
 import { captureDictationContext } from './dictation-context'
 import { dictationPillAnchorFor, type DictationPillAnchor } from './dictation-pill-anchor'
 import {
@@ -90,6 +93,10 @@ export function DictationController() {
       sessionRef.current = next
       if (next.sessionId === null) {
         deliverRef.current = null
+        setLiveDictationComposerTarget(null)
+      } else if (event.type === 'retry') {
+        const target = keptRef.current?.target
+        setLiveDictationComposerTarget(target?.kind === 'composer' ? target.root : null)
       }
       if (next.sessionId !== previous.sessionId) {
         setLiveText(NO_DICTATION_LIVE_TEXT)
@@ -222,12 +229,15 @@ export function DictationController() {
       return
     }
 
+    const insertionTarget = captureInsertionTarget()
+    setLiveDictationComposerTarget(
+      insertionTarget?.kind === 'composer' ? insertionTarget.root : null
+    )
     const { run, sessionId } = dispatch({ type: 'start' })
     if (sessionId === null) {
       return
     }
     const isCurrent = (): boolean => sessionRef.current.run === run
-    const insertionTarget = captureInsertionTarget()
     const deliver = createDictationTranscriptDelivery(shouldHoldForCleanup())
     deliverRef.current = (text) => deliver(text, insertionTarget)
     const context = captureDictationContext()
