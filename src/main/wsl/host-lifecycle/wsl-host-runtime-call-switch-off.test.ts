@@ -9,22 +9,32 @@ const BY_HAND = 'The WSL host Ubuntu isnâ€™t connected. Connect it in Settings â
 function port(
   enabled: boolean,
   call: {
-    reachability?: 'available' | 'unreachable'
+    reachability?: 'available' | 'unreachable' | 'stopped'
     wake?: boolean
     background?: boolean
     ready?: number
+    environmentId?: string
   } = {}
 ) {
   const connect = vi.fn(async () => ({}))
+  const reachability = vi.fn(async () => call.reachability ?? 'unreachable')
+  const publishStopped = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields a reconnect reads
   const value = {
-    record: { environmentId: ENVIRONMENT_ID, distro: 'Ubuntu' },
+    record: { environmentId: call.environmentId ?? ENVIRONMENT_ID, distro: 'Ubuntu' },
     connector: {
-      reachability: async () => call.reachability ?? 'unreachable',
+      reachability,
       isSettling: () => false,
       connect
     },
-    deps: { isEnabled: () => enabled, hasServerFiles: () => true, userDataPath: () => '/tmp' },
+    deps: {
+      isEnabled: () => enabled,
+      hasServerFiles: () => true,
+      userDataPath: () => '/tmp',
+      deferUntilRunning: () => {}
+    },
+    retireConnectionChange: () => {},
+    publishStopped,
     removing: new Set<string>(),
     parked: new Set<string>(),
     // The restored workspace's host: its work is on screen.
@@ -33,7 +43,7 @@ function port(
     wake: call.wake,
     background: call.background
   } as unknown as WslHostRuntimeCallPort
-  return { value, connect }
+  return { value, connect, reachability, publishStopped }
 }
 
 it.each([
@@ -54,7 +64,7 @@ it('reconnects a host that reached Ready this session after it drops, as before'
 })
 
 it('still serves a host that is already connected', async () => {
-  const { value, connect } = port(false, { reachability: 'available' })
+  const { value, connect } = port(false, { reachability: 'available', ready: 1 })
   await ensureWslHostForRuntimeCall(ENVIRONMENT_ID, value)
   expect(connect).not.toHaveBeenCalled()
 })
@@ -63,4 +73,21 @@ it('connects a running host without booting it while the switch is on', async ()
   const { value, connect } = port(true)
   await ensureWslHostForRuntimeCall(ENVIRONMENT_ID, value)
   expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
+})
+
+it('reads the distro once per host, not on every refused call', async () => {
+  const environmentId = 'wsl:once-58300'
+  const { value, connect, reachability } = port(false, { environmentId })
+  await expect(ensureWslHostForRuntimeCall(environmentId, value)).rejects.toThrow(BY_HAND)
+  await expect(ensureWslHostForRuntimeCall(environmentId, value)).rejects.toThrow(BY_HAND)
+  expect(reachability).toHaveBeenCalledTimes(1)
+  expect(connect).not.toHaveBeenCalled()
+})
+
+it('offers Start for a never-connected host whose distro is stopped', async () => {
+  const environmentId = 'wsl:stopped-58300'
+  const { value, connect, publishStopped } = port(false, { environmentId, reachability: 'stopped' })
+  await expect(ensureWslHostForRuntimeCall(environmentId, value)).rejects.toThrow('stopped')
+  expect(publishStopped).toHaveBeenCalledOnce()
+  expect(connect).not.toHaveBeenCalled()
 })

@@ -20,3 +20,15 @@ export function wslHostFocusRefused(
     gate.ready.get(wslDistroHolderKey(record.distro)) ?? 0
   )
 }
+
+// Hosts whose distro state a refusal already read this session: one cold read each, not one per call.
+const stateRead = new Set<string>()
+
+/** True the first time only: that refusal reads whether the distro is stopped, so it can offer Start. */
+export function takeWslHostSwitchOffStateRead(environmentId: string): boolean {
+  if (stateRead.has(environmentId)) {
+    return false
+  }
+  stateRead.add(environmentId)
+  return true
+}

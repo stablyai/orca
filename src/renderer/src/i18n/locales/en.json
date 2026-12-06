@@ -9433,7 +9433,7 @@
           "wslHostStartAndReconnect": "Start distro and reconnect",
           "wslHostStoppedHint": "Orca reconnects to this project’s WSL host once the distro runs. Click the icon to start it.",
           "wslHostsOffConnect": "Connect",
-          "wslHostsOffConnectHint": "Orca doesn't connect this host by itself while they're off. Click to connect it, or turn WSL hosts back on.",
+          "wslHostsOffConnectHint": "While they're off, Orca connects this host only when you ask. Click to connect it; this starts its distro if it's stopped.",
           "cardTitle": "Couldn't scan worktrees",
           "xcodeLicenseCause": "Accept the Xcode license to run Git.",
           "developerToolsCause": "Apple developer tools are missing.",

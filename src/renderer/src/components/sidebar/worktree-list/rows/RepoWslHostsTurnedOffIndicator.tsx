@@ -49,7 +49,7 @@ export function RepoWslHostsTurnedOffIndicator({
             <div className="text-muted-foreground">
               {t(
                 'auto.components.sidebar.RepoScanUnavailableIndicator.wslHostsOffConnectHint',
-                "Orca doesn't connect this host by itself while they're off. Click to connect it, or turn WSL hosts back on."
+                "While they're off, Orca connects this host only when you ask. Click to connect it; this starts its distro if it's stopped."
               )}
             </div>
           </div>
