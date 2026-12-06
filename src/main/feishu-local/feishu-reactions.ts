@@ -38,7 +38,8 @@ export async function removeFeishuAckReaction(
   api: Pick<FeishuTransport, 'removeReaction'>,
   inbox: Pick<FeishuStore, 'reactionState' | 'reactionRemoved' | 'reactionCleanupFailed'>,
   account: string,
-  mid: string
+  mid: string,
+  signal?: AbortSignal
 ): Promise<boolean> {
   const state = await inbox.reactionState(account, mid)
   if (!state || (state.state !== 'adding' && state.state !== 'added')) {
@@ -49,7 +50,9 @@ export async function removeFeishuAckReaction(
     return true
   }
   try {
-    await api.removeReaction(mid, state.id ?? undefined)
+    await (signal
+      ? api.removeReaction(mid, state.id ?? undefined, signal)
+      : api.removeReaction(mid, state.id ?? undefined))
     await inbox.reactionRemoved(account, mid)
     return true
   } catch {
@@ -67,19 +70,23 @@ export async function clearFeishuAckReactions(
   account: string,
   now: number,
   limit = 32,
-  includeUnsettled = false
+  includeUnsettled = false,
+  signal?: AbortSignal
 ): Promise<boolean> {
   const cutoff = includeUnsettled ? Number.MAX_SAFE_INTEGER : now - ORPHAN_REACTION_AFTER_MS
   let pending = false
   let after: string | undefined
   while (true) {
+    if (signal?.aborted) {
+      return true
+    }
     const rows = await inbox.reactionCandidates(account, cutoff, limit, after)
     if (rows.length === 0) {
       break
     }
     for (const row of rows) {
       after = row.mid
-      if (!(await removeFeishuAckReaction(api, inbox, account, row.mid))) {
+      if (!(await removeFeishuAckReaction(api, inbox, account, row.mid, signal))) {
         pending = true
       }
     }

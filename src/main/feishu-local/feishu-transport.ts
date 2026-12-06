@@ -12,7 +12,7 @@ export type FeishuTransport = {
   download(mid: string, key: string, kind: 'image' | 'file', limit: number): Promise<Buffer>
   upload(name: string, bytes: Uint8Array): Promise<string>
   addReaction?(mid: string, emoji: string): Promise<string>
-  removeReaction?(mid: string, reactionId?: string): Promise<void>
+  removeReaction?(mid: string, reactionId?: string, signal?: AbortSignal): Promise<void>
   reply(
     mid: string,
     chat: string,

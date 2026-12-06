@@ -1,4 +1,5 @@
 import type { FeishuStore } from './feishu-store-ops'
+import { FEISHU_REACTION_CLEANUP_TIMEOUT_MS } from './feishu-connection-reaction-cleanup'
 
 type RemovalConnection = {
   binding: { account: string }
@@ -17,8 +18,6 @@ type RemovalContext = {
   notify: (bot: string) => void
 }
 
-const REACTION_CLEANUP_TIMEOUT_MS = 30_000
-
 async function clearReactionsBeforeStop(connection: RemovalConnection): Promise<void> {
   const cleanup = connection.clearReactions().then(
     () => ({ ok: true as const }),
@@ -32,7 +31,7 @@ async function clearReactionsBeforeStop(connection: RemovalConnection): Promise<
           ok: false,
           error: new Error('Feishu reaction cleanup timed out; disconnect can be retried')
         }),
-      REACTION_CLEANUP_TIMEOUT_MS
+      FEISHU_REACTION_CLEANUP_TIMEOUT_MS
     )
   })
   try {
@@ -60,15 +59,17 @@ export async function removeFeishuLocal(context: RemovalContext, bot: string): P
     return
   }
   const removal = (async () => {
+    let cleanupFailed = false
     let cleanupError: unknown
     try {
       await clearReactionsBeforeStop(connection)
     } catch (error) {
+      cleanupFailed = true
       cleanupError = error
     } finally {
       await connection.stop()
     }
-    if (cleanupError !== undefined) {
+    if (cleanupFailed) {
       throw cleanupError
     }
     await context.inbox.remove(context.scope, bot, connection.binding.account)
