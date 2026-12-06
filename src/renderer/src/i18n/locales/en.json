@@ -11197,7 +11197,10 @@
           "accessLinkHelp": "Paste this into Add server on the other Orca.",
           "staleAddressCreate": "The connection address changed. Create a new link for {{address}}.",
           "linkExpired": "Link expired",
-          "unusedLinkExpires": "Unused link expires at {{time}}"
+          "unusedLinkExpires": "Unused link expires at {{time}}",
+          "noWindowCommandLabel": "Command for an Orca with no window",
+          "noWindowCommandHelp": "Instead of Add server, run this in a terminal on the other Orca.",
+          "copiedCommand": "Copied command."
         },
         "Settings": {
           "075341c763": "New features that are still taking shape. Give them a try.",

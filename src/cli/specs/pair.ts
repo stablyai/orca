@@ -18,7 +18,7 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
     ],
     notes: [
       'Asks the Orca running for this profile (desktop app, `orca serve`, or its service) for a pairing offer. Nothing restarts and existing clients stay connected.',
-      'Without --mobile it prints an access link for another Orca (Settings → Remote Orca Servers → Add Server). --mobile prints a QR code and link for Orca Mobile.',
+      'Without --mobile it prints an access link for another Orca: paste it into Settings → Remote Orca Servers → Add Server there, or, on an Orca with no window (`orca serve`), run `orca environment add --name <name> --pairing-code "<link>"` in a terminal on it. --mobile prints a QR code and link for Orca Mobile.',
       '--address is the host or IP the client should dial, such as a Tailscale address. Without it Orca picks this machine’s default LAN address.',
       'The first network pairing makes a loopback-only Orca listen on every interface, as pairing from the desktop app does. An Orca started on a fixed address (`orca serve --bind`, or an SSH-managed server) keeps it; on loopback, phones pair only through --relay or an --address that forwards to it.',
       'Mobile pairing is LAN-only (same network or tailnet) unless --relay is given; Relay needs this host’s Orca signed in (`orca auth login`).',
