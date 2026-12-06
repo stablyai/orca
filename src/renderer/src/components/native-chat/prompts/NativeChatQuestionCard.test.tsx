@@ -152,6 +152,47 @@ describe('NativeChatQuestionCard', () => {
     expect(document.activeElement).toBe(rows[0])
   })
 
+  it('keeps Shift+Enter as a newline and submits the Other answer on a plain Enter', () => {
+    const onAnswer = vi.fn()
+    renderCard({
+      prompt: tabsOrSpaces,
+      freeTextInputs: [{ multiline: true, submitOnEnter: true }],
+      onAnswer
+    })
+    const field = container.querySelector<HTMLTextAreaElement>('textarea')!
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      setter.call(field, '1. tabs\n2. spaces')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    // Shift+Enter is left to the textarea, which inserts the line break itself.
+    expect(pressKey({ key: 'Enter', shiftKey: true }, field).defaultPrevented).toBe(false)
+    expect(onAnswer).not.toHaveBeenCalled()
+
+    expect(pressKey({ key: 'Enter' }, field).defaultPrevented).toBe(true)
+    expect(onAnswer).toHaveBeenCalledWith([{ indices: [], other: '1. tabs\n2. spaces' }])
+  })
+
+  it('leaves a plain Enter as a line break when the field only supports multiline', () => {
+    const onAnswer = vi.fn()
+    renderCard({
+      prompt: tabsOrSpaces,
+      freeTextInputs: [{ multiline: true, initialValue: 'first' }],
+      onAnswer
+    })
+    const field = container.querySelector<HTMLTextAreaElement>('textarea')!
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      setter.call(field, 'first\nsecond')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    // An ACP form field keeps its own newline handling: Enter must not send the answer.
+    expect(pressKey({ key: 'Enter' }, field).defaultPrevented).toBe(false)
+    expect(onAnswer).not.toHaveBeenCalled()
+  })
+
   it('shows a picked preview, keeps it on a second click, and confirms the digit-named option with Enter', () => {
     vi.useFakeTimers()
     container.setAttribute('data-native-chat-root', 'true')
@@ -246,6 +287,27 @@ describe('NativeChatQuestionCard', () => {
       { indices: [], other: '' },
       { indices: [], other: '' }
     ])
+  })
+
+  it('shows the Enter hint only once a step is answered, so Skip never advertises an inactive key', () => {
+    vi.useFakeTimers()
+    renderCard({
+      prompt: { questions: [question('One'), question('Two')] },
+      freeTextInputs: [{ multiline: true, submitOnEnter: true }]
+    })
+    // Unanswered single-select offering Skip: Enter on the card does not skip.
+    expect(getByRole(container, 'button', { name: 'Skip' }).textContent).not.toContain('↵')
+
+    // Picking advances to the open last step, which offers Skip and submit while it stays unanswered.
+    act(() => optionRows()[0]!.click())
+    act(() => vi.runAllTimers())
+    expect(getByRole(container, 'button', { name: 'Skip and submit' }).textContent).not.toContain(
+      '↵'
+    )
+
+    act(() => optionRows()[0]!.click())
+    act(() => vi.runAllTimers())
+    expect(getByRole(container, 'button', { name: 'Submit' }).textContent).toContain('↵')
   })
 
   it('sends Submit to the open step instead of skipping it when the caller needs every answer', () => {

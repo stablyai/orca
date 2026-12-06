@@ -123,6 +123,7 @@ function boundFreeTextInput(input: AgentJournalFreeTextInput): AgentJournalFreeT
   return {
     ...(input.allowEmpty === undefined ? {} : { allowEmpty: input.allowEmpty }),
     ...(input.multiline === undefined ? {} : { multiline: input.multiline }),
+    ...(input.submitOnEnter ? { submitOnEnter: true as const } : {}),
     ...(input.initialValue === undefined
       ? {}
       : { initialValue: boundPromptText(input.initialValue) }),
