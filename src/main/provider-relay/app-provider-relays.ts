@@ -253,6 +253,11 @@ async function launchRelayed(
         relay.beforeSpawn ? spawnedBy?.launchNonce : undefined
       )
       if (!('relayId' in spawned)) {
+        // Its daemon holds an agent of this chat that no listing here showed (a spawn whose reply
+        // was lost, or another app's): nothing starts beside it, in the daemon or in this app.
+        if ('refused' in spawned && spawned.refused === 'chat-running') {
+          throw new KeptProviderRelayUnreachableError(chatKey)
+        }
         const why = 'refused' in spawned ? spawned.refused : spawned.spawnError.code
         return traceProviderRelayLaunchFallback('relay spawn refused', why)
       }

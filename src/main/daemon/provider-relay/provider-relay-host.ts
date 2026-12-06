@@ -119,8 +119,11 @@ export class ProviderRelayHost {
       throw new Error('Invalid relay launch')
     }
     const { directory, spawn, reaper } = await this.prepare()
-    if (!acceptsWork() || !this.spawnFence.admits(spec.spawnFence, this.daemonInstance)) {
-      return { refused: 'unavailable' }
+    // Checked with nothing awaited before this relay registers below, so of two spawns racing for
+    // one chat the second always sees the first, even one whose agent has not started yet.
+    const taken = spec.exclusive === true && this.byChat.some(chatKey, (relay) => relay.live)
+    if (taken || !acceptsWork() || !this.spawnFence.admits(spec.spawnFence, this.daemonInstance)) {
+      return { refused: taken ? 'chat-running' : 'unavailable' }
     }
     const job = this.windowsJobs.create()
     if (job === 'unavailable') {

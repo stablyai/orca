@@ -1,0 +1,152 @@
+import { EventEmitter } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { ProviderRelaySpawnSpec } from '../../protocol/daemon-provider-relay-protocol'
+import type { ManagedProviderProcess } from '../../../provider-process/managed-provider-process'
+import { ProviderRelayHost } from '../provider-relay-host'
+
+type Exit = { code: number | null; signal: NodeJS.Signals | null }
+
+/** An agent that runs until its close, which proves root and tree gone. */
+function runningAgent(): ManagedProviderProcess {
+  const child = Object.assign(new EventEmitter(), {
+    pid: 42_420,
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    ready: Promise.resolve()
+  })
+  const listeners: ((exit: Exit) => void)[] = []
+  let exitStatus: Exit | null = null
+  let resolveExit = (): void => {}
+  const exitPromise = new Promise<void>((resolve) => {
+    resolveExit = resolve
+  })
+  const managed = {
+    child,
+    supervised: false,
+    processless: false,
+    get rootVerdict() {
+      return exitStatus ? 'exited' : 'live'
+    },
+    get rootExitObserved() {
+      return exitStatus !== null
+    },
+    lastCloseResult: null,
+    get exitStatus() {
+      return exitStatus
+    },
+    exitPromise,
+    executableMissing: false,
+    spawnAbsence: null,
+    stderrTail: () => '',
+    onExit: (listener: (exit: Exit) => void) => void listeners.push(listener),
+    close: async () => {
+      if (!exitStatus) {
+        exitStatus = { code: 0, signal: null }
+        child.stdout.end()
+        listeners.forEach((listener) => listener({ code: 0, signal: null }))
+        resolveExit()
+      }
+      return { root: 'exited', tree: 'exited' }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ProviderRelay uses only these ManagedProviderProcess members.
+  return managed as unknown as ManagedProviderProcess
+}
+
+describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () => {
+  let dir = ''
+  let host: ProviderRelayHost | undefined
+
+  afterEach(async () => {
+    await host?.dispose()
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  async function start(): Promise<{
+    spawn: (chatKey: string, exclusive?: true) => ReturnType<ProviderRelayHost['spawn']>
+    started: () => number
+    relays: ProviderRelayHost
+  }> {
+    dir = await mkdtemp(join(tmpdir(), 'orca-relay-exclusive-'))
+    let started = 0
+    const relays = (host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.0.0',
+      entryPath: null,
+      platform: 'linux',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {},
+      prepareDirectory: async () => ({
+        directory: dir,
+        spawn: () => {
+          started += 1
+          return runningAgent()
+        },
+        reaper: () => ({
+          capture: async () => {},
+          reap: async () => 'exited',
+          treeVerdict: 'exited',
+          forcedReapAttempted: false
+        })
+      })
+    }))
+    const spec: ProviderRelaySpawnSpec = {
+      command: '/usr/bin/agent',
+      args: [],
+      cwd: dir,
+      env: {},
+      ownerExecutable: '/usr/local/bin/orca-provider-exec'
+    }
+    return {
+      spawn: (chatKey, exclusive) =>
+        relays.spawn(
+          { ...spec, ...(exclusive ? { exclusive } : {}) },
+          chatKey,
+          undefined,
+          'claude'
+        ),
+      started: () => started,
+      relays
+    }
+  }
+
+  it('starts nothing beside an agent of the chat that is still running', async () => {
+    const { spawn, started } = await start()
+    expect(await spawn('chat-a', true)).toHaveProperty('relayId')
+
+    expect(await spawn('chat-a', true)).toEqual({ refused: 'chat-running' })
+    expect(started()).toBe(1)
+
+    // Another chat, and a start that never asked for the chat to itself, are unaffected.
+    expect(await spawn('chat-b', true)).toHaveProperty('relayId')
+    expect(await spawn('chat-a')).toHaveProperty('relayId')
+  })
+
+  it('lets only one of two starts racing for a chat through', async () => {
+    const { spawn, started } = await start()
+
+    const results = await Promise.all([spawn('chat-a', true), spawn('chat-a', true)])
+
+    expect(results.filter((result) => 'relayId' in result)).toHaveLength(1)
+    expect(results.filter((result) => 'refused' in result)).toEqual([{ refused: 'chat-running' }])
+    expect(started()).toBe(1)
+  })
+
+  it('starts again once the chat’s agent has ended', async () => {
+    const { spawn, relays } = await start()
+    const first = await spawn('chat-a', true)
+    if (!('relayId' in first)) {
+      throw new Error('first agent did not start')
+    }
+
+    expect(await relays.close(first.relayId, undefined)).toBe(true)
+
+    expect(await spawn('chat-a', true)).toHaveProperty('relayId')
+  })
+})
