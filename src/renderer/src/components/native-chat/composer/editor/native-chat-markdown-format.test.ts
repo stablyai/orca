@@ -330,6 +330,15 @@ describe('markdown formatting round trips', () => {
     expect(applyEdit(indented, markdownFormatEdit(indented, 5, 5, 'heading1'))).toBe(indented)
   })
 
+  it('adds no empty pair that would open a fence and take the text in', () => {
+    const lines = 'hello\nworld'
+    expect(applyEdit(lines, markdownFormatEdit(lines, 0, 0, 'strike'))).toBe(lines)
+    expect(applyEdit('> q', markdownFormatEdit('> q', 2, 2, 'strike'))).toBe('> q')
+    expect(applyEdit('', markdownFormatEdit('', 0, 0, 'strike'))).toBe('')
+    // An empty bold pair alone on a line is a rule only until its text is typed.
+    expect(applyEdit('', markdownFormatEdit('', 0, 0, 'bold'))).toBe('****')
+  })
+
   it('quotes an underlined heading whole or not at all', () => {
     const setext = 'Title\n---\nbody'
     expect(applyEdit(setext, markdownFormatEdit(setext, 2, 2, 'quote'))).toBe(setext)

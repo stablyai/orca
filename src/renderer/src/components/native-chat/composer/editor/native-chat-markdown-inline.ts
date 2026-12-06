@@ -1,7 +1,7 @@
 import type { Nodes } from 'mdast'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { edit, type MarkdownFormatEdit } from './native-chat-markdown-line-prefix'
-import { linesOf, literalLines } from './native-chat-markdown-literal-lines'
+import { linesOf, literalLines, literalValues } from './native-chat-markdown-literal-lines'
 import {
   caretPlace,
   cellText,
@@ -296,7 +296,11 @@ export function wrapEdit(
     }
     const open = pair.insert.slice(0, pair.selectionStart - pair.from)
     const close = pair.insert.slice(open.length)
-    return pairTakesHold(text, pair.from, [open, close], STYLE_NODES[command]) ? pair : unchanged
+    // Left empty, the pair must not take the text in: `~~~~` at a line's start opens a fence.
+    const kept = literalValues(markdownNodes(applied(text, [pair]))) === literalValues(nodes)
+    return kept && pairTakesHold(text, pair.from, [open, close], STYLE_NODES[command])
+      ? pair
+      : unchanged
   }
   const unwrapped = command === 'inlineCode' ? null : unwrapStyled(text, start, end, command, nodes)
   if (unwrapped) {

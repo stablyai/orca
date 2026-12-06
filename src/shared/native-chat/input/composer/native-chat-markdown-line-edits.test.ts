@@ -157,6 +157,10 @@ describe('markdown line edits', () => {
     expect(lineBreak('> q|\n    ind')).toBeNull()
     // Split, the lazy line goes on with the new item's text.
     expect(lineBreak('- a|b\nlazy')).toBe('- a\n- |b\nlazy')
+    // A line four columns past the text goes on with its paragraph; alone, it would be code.
+    expect(lineBreak('> q|\n    - n')).toBeNull()
+    expect(lineBreak('- a|\n      - n')).toBeNull()
+    expect(lineBreak('- |\n\ta')).toBeNull()
     // An empty quote line ends the quote only where nothing follows it.
     expect(lineBreak('10. z\n>|\n    ind')).toBeNull()
   })
@@ -165,6 +169,11 @@ describe('markdown line edits', () => {
     expect(lineBreak('999999998. a|\n999999999. b')).toBe(
       '999999998. a\n999999999. |\n999999999. b'
     )
+  })
+
+  it('keeps an opening fence’s own indent when Enter goes before its marker', () => {
+    expect(enter('|   ```\ncode\n```')).toBe('\n|   ```\ncode\n```')
+    expect(enter(' |  ```\ncode\n   ```')).toBe(' \n|  ```\ncode\n   ```')
   })
 
   it('reads a fence line four columns in as code and a no-break space line as text', () => {

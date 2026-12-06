@@ -64,8 +64,14 @@ function codeLineBreak(text: string, start: number, end: number, block: FencedBl
       return [{ from: above.start - 1, to: text.length, text: close }]
     }
   }
+  // Before the opening fence's marker, the fence keeps its own indent on the next line.
+  const beforeMarker = start < line.start + line.text.indexOf(block.fence.marker)
   const indent =
-    line.start === block.open.start ? fenceIndent : leadingSpace(text.slice(line.start, start))
+    line.start !== block.open.start
+      ? leadingSpace(text.slice(line.start, start))
+      : beforeMarker
+        ? ''
+        : fenceIndent
   return [{ from: start, to: end, text: `\n${indent}` }]
 }
 
@@ -202,21 +208,21 @@ function quoteLineBreak(text: string, caret: number): MarkdownTextChange[] | nul
 const blank = (line: string): boolean => /^[ \t]*$/.test(line)
 
 /** Whether a new empty item or quote line at `caret`, the end of its line, would come between the
- *  line and one going on lazily with its paragraph, a line indented less than `content`, which
- *  would then leave the item or quote. */
+ *  line and one that only goes on with its paragraph: a lazy line, indented less than `content`,
+ *  which would leave the item or quote, or one four columns past it, which would turn into code. */
 function lazyBelow(text: string, caret: number, content: number): boolean {
   const line = lineAt(text, caret)
   if (!blank(text.slice(caret, line.end)) || line.end >= text.length) {
     return false
   }
   const below = lineAt(text, line.end + 1).text
-  return (
-    !blank(below) &&
-    !QUOTE_MARKER.test(below) &&
-    !UNLAZY.test(below) &&
-    !parseListItem(below) &&
-    columns(leadingSpace(below)) < content
-  )
+  const indent = columns(leadingSpace(below))
+  if (blank(below) || indent >= content + 4) {
+    return !blank(below)
+  }
+  // Four columns in, a marker is text too.
+  const item = indent < 4 && parseListItem(below)
+  return indent < content && !QUOTE_MARKER.test(below) && !UNLAZY.test(below) && !item
 }
 
 /** Shift+Enter on a list item, kept only when its new item is one: an empty item cannot break into
@@ -228,10 +234,14 @@ function listBreak(
 ): MarkdownTextChange[] | null {
   const line = lineAt(text, caret).text
   const item = parseListItem(line)
-  // An empty item has no paragraph for a line to go on with.
-  const lazy =
-    item && !blank(line.slice(item.contentStart)) && lazyBelow(text, caret, item.contentColumn)
-  const changes = item && !lazy && listLineBreak(text, caret)
+  // An empty item has no paragraph for a line to go on with, but ended, it would leave the text
+  // indented under it to whatever is above.
+  const empty = item && blank(line.slice(item.contentStart))
+  const end = lineAt(text, caret).end
+  const below = end < text.length ? lineAt(text, end + 1).text : ''
+  const held = empty && !blank(below) && columns(leadingSpace(below)) >= item.contentColumn
+  const lazy = item && !empty && lazyBelow(text, caret, item.contentColumn)
+  const changes = item && !lazy && !held && listLineBreak(text, caret)
   if (!changes) {
     return null
   }
