@@ -31947,5 +31947,10 @@
     "stopping": "Espera a que el agente se detenga antes de enviar los mensajes en cola.",
     "unavailable": "Espera a que la conversación esté lista antes de enviar los mensajes en cola.",
     "working": "Espera a que el agente termine antes de enviar los mensajes en cola."
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "Se conservó esta carpeta porque ahora la usa un nuevo checkout"
+    }
   }
 }

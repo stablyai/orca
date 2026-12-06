@@ -31014,5 +31014,10 @@
     "stopping": "請等代理程式停止後，再傳送佇列中的訊息。",
     "unavailable": "請等對話準備就緒後，再傳送佇列中的訊息。",
     "working": "請等代理程式完成後，再傳送佇列中的訊息。"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "新的檢出副本正在使用此資料夾，因此保留了該資料夾"
+    }
   }
 }
