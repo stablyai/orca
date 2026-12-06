@@ -502,4 +502,69 @@ describe('workspace cleanup kept replacement folder settlement', () => {
     expect(result.current.removalInFlight).toBe(false)
     expect(result.current.deletionPhaseByIdentity).toEqual({})
   })
+
+  it('keeps an unverified retry kept phase cleared while snapshot prune finish is deferred and respects successor ownership', async () => {
+    const row = makeCandidate({
+      executionHostId: 'local',
+      worktreeId: 'repo-1::/repo/unverified-kept',
+      displayName: 'feat/unverified-kept',
+      path: '/repo/unverified-kept'
+    })
+    const identity = getWorkspaceCleanupCandidateIdentity(row)
+    const finishBatch = Promise.withResolvers<void>()
+    vi.stubGlobal('api', {
+      workspaceCleanup: {
+        beginRemovalSnapshotPruneBatch: async () => {},
+        recordRemovalSnapshotPrune: async () => {},
+        finishRemovalSnapshotPruneBatch: () => finishBatch.promise
+      }
+    })
+    useAppStore.setState({
+      removeWorkspaceCleanupCandidates: () =>
+        Promise.resolve({
+          removedIds: [],
+          removedIdentities: [],
+          failures: [],
+          keptReplacementFolders: [
+            {
+              worktreeId: row.worktreeId,
+              executionHostId: row.executionHostId,
+              displayName: row.displayName
+            }
+          ]
+        })
+    })
+
+    const { result } = renderHook(() =>
+      useWorkspaceCleanupRemoval({ onDeselect: () => {}, closeModal: () => {} })
+    )
+    act(() => result.current.confirmUnverifiedRemoval(row))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+
+    // Removal settled as kept, emitProgress ran in finally, and snapshotPruneBatch.finish is still pending.
+    expect(result.current.deletionPhaseByIdentity[identity]).toBeUndefined()
+    expect(isWorkspaceCleanupRemovalBusy(row, useAppStore.getState().deleteStateByWorktreeId)).toBe(
+      false
+    )
+
+    // A successor attempt now takes ownership while the earlier attempt's finishBatch is still pending.
+    const successorPending = Promise.withResolvers<WorkspaceCleanupRemoveResult>()
+    useAppStore.setState({
+      removeWorkspaceCleanupCandidates: () => successorPending.promise
+    })
+    act(() => result.current.confirmRemove([row]))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(result.current.deletionPhaseByIdentity[identity]).toBe('deleting')
+    expect(isWorkspaceCleanupRemovalBusy(row, useAppStore.getState().deleteStateByWorktreeId)).toBe(
+      true
+    )
+
+    // Resolving the older attempt's deferred finish must not clear the successor's phase or busy state.
+    finishBatch.resolve()
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(result.current.deletionPhaseByIdentity[identity]).toBe('deleting')
+    expect(isWorkspaceCleanupRemovalBusy(row, useAppStore.getState().deleteStateByWorktreeId)).toBe(
+      true
+    )
+  })
 })

@@ -15,6 +15,7 @@ import type { WorkspaceCleanupDeletionPhase } from '../candidate-list/workspace-
 import { useWorkspaceCleanupRunStore } from './run/workspace-cleanup-run-store'
 import { createWorkspaceCleanupRunReporter } from './run/workspace-cleanup-run-reporter'
 import { createWorkspaceCleanupSnapshotPruneBatch } from './workspace-cleanup-snapshot-prune-batch'
+import { updateWorkspaceCleanupDeletionPhases } from './workspace-cleanup-deletion-phases'
 import {
   mergeWorkspaceCleanupRowFailures,
   startWorkspaceCleanupRowAttempt,
@@ -95,7 +96,9 @@ export function useWorkspaceCleanupUnverifiedRemoval({
         },
         onProgress: () => {
           if (mountedRef.current && browseAttempt.owns(identity)) {
-            setDeletionPhaseByIdentity((current) => ({ ...current, [identity]: 'deleting' }))
+            setDeletionPhaseByIdentity((current) =>
+              updateWorkspaceCleanupDeletionPhases(current, [identity], 'deleting')
+            )
           }
         },
         onRowFailed: (failure) => {
