@@ -8,6 +8,10 @@ import {
   type TerminalThemeSlot
 } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
 import { lookupTerminalSlotTheme } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
+import {
+  DEFAULT_TERMINAL_PADDING_X,
+  DEFAULT_TERMINAL_PADDING_Y
+} from '../../../../../../shared/terminal/appearance/terminal-padding'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
@@ -109,7 +113,7 @@ export function TerminalWindowSection({
             'Horizontal padding'
           )}
           description=""
-          value={settings.terminalPaddingX ?? 4}
+          value={settings.terminalPaddingX ?? DEFAULT_TERMINAL_PADDING_X}
           defaultValue={4}
           min={0}
           max={512}
@@ -130,7 +134,7 @@ export function TerminalWindowSection({
         <NumberField
           label={t('auto.components.settings.TerminalWindowSection.44c6f429e9', 'Vertical padding')}
           description=""
-          value={settings.terminalPaddingY ?? 4}
+          value={settings.terminalPaddingY ?? DEFAULT_TERMINAL_PADDING_Y}
           defaultValue={4}
           min={0}
           max={512}

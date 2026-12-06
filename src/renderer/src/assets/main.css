@@ -279,10 +279,9 @@
   --divider-grab-reach: 7px;
   --divider-hover-delay: 200ms;
   --app-header-height: 36px;
-  /* The app-rail shell: header row, rail, right gutter and status bar sit on the frame; list, panes and the
-     right sidebar sit in one rounded card. Mixed from the sidebar so light reads darker and dark reads lighter. */
-  --shell-frame: color-mix(in oklab, var(--foreground) 8%, var(--worktree-sidebar));
-  --shell-card-border: color-mix(in oklab, var(--foreground) 9%, var(--shell-frame));
+  /* The app-rail shell: header row, rail, list, right sidebar, gutter and status bar share the sidebar color;
+     the panes sit on a rounded canvas below the header row. */
+  --shell-frame: var(--worktree-sidebar);
   /* Matches the pane card radius so a pane in a card corner follows the same arc. */
   --shell-card-radius: var(--radius-md);
   --shell-card-inset: 6px;
@@ -1685,52 +1684,43 @@ body[data-modal-overlay-open]
   background-color: transparent;
 }
 
-/* App-rail shell (AppWorkspaceShell [data-shell-card]): the frame paints behind everything and ::before paints the
-   card's fill below the header row, so list, panes and right sidebar read as one card without each surface drawing
-   its own corners. Only the list draws an edge; panes and the right sidebar separate from the frame by fill alone. */
+/* App-rail shell (AppWorkspaceShell [data-shell-card]): rail, header row, list, right sidebar and status bar share
+   the frame color; the pane canvas is one rounded panel on it, below the header row. */
 .app-shell-frame[data-shell-card] {
-  position: relative;
-  isolation: isolate;
   padding-right: var(--shell-card-inset);
   background-color: var(--shell-frame);
 }
 
-.app-shell-frame[data-shell-card]::before {
-  content: '';
-  position: absolute;
-  top: var(--app-header-height);
-  left: var(--app-rail-width, 40px);
-  right: var(--shell-card-inset);
-  bottom: 0;
-  border-radius: var(--shell-card-radius);
-  pointer-events: none;
-}
-
-.app-shell-frame[data-shell-card]::before {
-  z-index: -1;
-  background-color: var(--app-canvas);
-}
-
-/* The pane canvas is the card's fill, so the top tab strips sit on the frame and panes keep their cards. */
-[data-shell-card] .tab-group-canvas {
-  background-color: transparent;
-}
-
-/* The content column clips its pages to the card corners it touches (AppWorkspaceShell contentCardCorners). */
-[data-shell-card-corners*='l'] {
+[data-shell-card] [data-workspace-shell-content] {
+  position: relative;
+  isolation: isolate;
   border-bottom-left-radius: var(--shell-card-radius);
-}
-
-[data-shell-card-corners*='r'] {
   border-bottom-right-radius: var(--shell-card-radius);
 }
 
-[data-shell-card-corners*='l'][data-shell-card-corners*='t'] {
+/* A titlebar above means the column itself starts at the panel's top edge; clip pages to its top corners too. */
+[data-shell-card] [data-workspace-shell-content][data-shell-card-top] {
   border-top-left-radius: var(--shell-card-radius);
+  border-top-right-radius: var(--shell-card-radius);
 }
 
-[data-shell-card-corners*='r'][data-shell-card-corners*='t'] {
-  border-top-right-radius: var(--shell-card-radius);
+/* The canvas fill starts below the header row, so the top tab strips sit on the frame. */
+[data-shell-card] [data-workspace-shell-content]::before {
+  content: '';
+  position: absolute;
+  inset: var(--app-header-height) 0 0;
+  z-index: -1;
+  border-radius: var(--shell-card-radius);
+  background-color: var(--app-canvas);
+  pointer-events: none;
+}
+
+[data-shell-card] [data-workspace-shell-content][data-shell-card-top]::before {
+  top: 0;
+}
+
+[data-shell-card] .tab-group-canvas {
+  background-color: transparent;
 }
 
 /* Header-row chrome sits on the frame. */
@@ -1741,14 +1731,6 @@ body[data-modal-overlay-open]
 
 [data-shell-card] .titlebar-left-floating {
   border-right: none;
-}
-
-/* The list's left corners follow the card's; its right edge joins the panes with no seam. */
-[data-shell-card] [data-sidebar-content-shell] {
-  border: 1px solid var(--shell-card-border);
-  border-right: none;
-  border-top-left-radius: var(--shell-card-radius);
-  border-bottom-left-radius: var(--shell-card-radius);
 }
 
 [data-shell-card] .workspace-sidebar-seam {
@@ -1762,17 +1744,228 @@ body[data-modal-overlay-open]
 
 [data-shell-card] [data-right-sidebar-panel-card] {
   margin-left: 0;
+  background-color: var(--shell-frame);
   border-color: transparent;
-  border-radius: 0 var(--shell-card-radius) var(--shell-card-radius) 0;
-}
-
-[data-shell-card] [data-right-sidebar-panel-card][data-activity-bar-position='side'] {
   border-radius: 0;
 }
 
 :root:is([data-window-material], [data-theme-background])
-  .app-shell-frame[data-shell-card]::before {
+  [data-shell-card]
+  [data-workspace-shell-content]::before {
   background-color: transparent;
+}
+
+/* The active tab attaches to the card: it reaches down to the card's top edge in the surface color of the
+   content below it, rounds only its top corners, and flares into the card with concave feet (slot ::after).
+   Its label stays on the header's center line, level with the inactive pills. */
+[data-shell-card] [data-tab-group-strip-id] {
+  --attached-tab-fill: var(--background);
+  --attached-tab-drop: calc((var(--app-header-height) - var(--pill-height)) / 2);
+  /* No wider than the strip gap and inset, so feet never reach a neighbor or the scroll edge. */
+  --attached-tab-foot: var(--tab-strip-gap);
+}
+
+[data-shell-card] [data-tab-group-strip-id][data-active-content='terminal'] {
+  --attached-tab-fill: var(--orca-terminal-surface, var(--background));
+}
+
+[data-shell-card] [data-tab-group-strip-id][data-active-content='editor'] {
+  --attached-tab-fill: var(--editor-surface);
+}
+
+[data-shell-card] [data-tab-group-strip-id] .strip-tab-active {
+  align-self: flex-end;
+  height: calc(var(--pill-height) + var(--attached-tab-drop));
+  padding-bottom: var(--attached-tab-drop);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  background-color: var(--attached-tab-fill);
+}
+
+/* :where keeps this below the docked slot's position: sticky, which also anchors the feet. */
+:where([data-shell-card] [data-tab-group-strip-id]) [data-tab-strip-slot]:has(.strip-tab-active) {
+  position: relative;
+}
+
+[data-shell-card] [data-tab-group-strip-id] [data-tab-strip-slot]:has(.strip-tab-active)::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: calc(-1 * var(--attached-tab-foot));
+  right: calc(-1 * var(--attached-tab-foot));
+  height: var(--attached-tab-foot);
+  pointer-events: none;
+  background:
+    radial-gradient(
+        circle at 0 0,
+        transparent calc(var(--attached-tab-foot) - 0.5px),
+        var(--attached-tab-fill) var(--attached-tab-foot)
+      )
+      left bottom / var(--attached-tab-foot) var(--attached-tab-foot) no-repeat,
+    radial-gradient(
+        circle at 100% 0,
+        transparent calc(var(--attached-tab-foot) - 0.5px),
+        var(--attached-tab-fill) var(--attached-tab-foot)
+      )
+      right bottom / var(--attached-tab-foot) var(--attached-tab-foot) no-repeat;
+}
+
+/* Browser-style strip: the first tab sits flush with its pane's left edge; when it is active, the corner below
+   it turns square so tab and pane read as one shape. Any later active tab gets 6px top corners and feet on both
+   sides. Inactive tabs are split by short dividers that hide beside the active or hovered tab. */
+[data-shell-card] [data-tab-group-strip-id] .terminal-tab-strip {
+  padding-left: 0;
+}
+
+[data-shell-card] [data-tab-group-strip-id] .strip-tab-active {
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
+}
+
+/* A flush first tab has nothing to flare into on its left; keep the left foot under the tab itself. */
+[data-shell-card]
+  [data-tab-group-strip-id]
+  [data-tab-strip-slot]:first-child:has(.strip-tab-active)::after {
+  left: 0;
+}
+
+[data-shell-card]
+  .group\/tab-group:has(
+    > [data-tab-group-strip-id] [data-tab-strip-slot]:first-child .strip-tab-active
+  )
+  :is(.pane-card, .terminal-pane-root:not([data-pane-zoomed]):not(.has-multiple-panes) .pane) {
+  border-top-left-radius: 0;
+}
+
+/* A lone group's first tab sits over the panel's own top-left corner, so that corner squares too. */
+[data-shell-card]
+  [data-workspace-shell-content]:has(
+    .group\/tab-group[data-flush-edges]
+      > [data-tab-group-strip-id]
+      [data-tab-strip-slot]:first-child
+      .strip-tab-active
+  )::before {
+  border-top-left-radius: 0;
+}
+
+:where([data-shell-card] [data-tab-group-strip-id]) [data-tab-strip-slot] {
+  position: relative;
+}
+
+/* Inactive tabs sit bare on the frame (the hover fill stays), so the dividers carry the separation. */
+[data-shell-card] [data-tab-group-strip-id] .bg-pill-bg:not(:hover) {
+  background-color: transparent;
+}
+
+/* On the frame the stock hover fill reads heavy; use about half its contrast. */
+[data-shell-card] [data-tab-group-strip-id] .bg-pill-bg:hover {
+  background-color: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--pill-hover-mix) / 2),
+    transparent
+  );
+}
+
+[data-shell-card]
+  [data-tab-group-strip-id]
+  [data-tab-strip-slot]:not(:first-child):not(:has(.strip-tab-active))::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  bottom: 11px;
+  left: calc(-0.5 * var(--tab-strip-gap) - 0.5px);
+  width: 1px;
+  pointer-events: none;
+  background-color: var(--worktree-sidebar-border);
+}
+
+[data-shell-card]
+  [data-tab-group-strip-id]
+  :is([data-tab-strip-slot]:has(.strip-tab-active), [data-tab-strip-slot]:hover)
+  + [data-tab-strip-slot]::before,
+[data-shell-card] [data-tab-group-strip-id] [data-tab-strip-slot]:hover::before {
+  opacity: 0;
+}
+
+/* Split groups outline their pane cards, so the attached tab carries the same outline: its top and sides take
+   the pane border color and its feet curve that line into the pane's top edge. The strip reaches 1px into the
+   pane (above it) so the tab covers the pane's top border beneath it instead of being cut off by it. */
+[data-shell-card] [data-split-group] > [data-tab-group-strip-id] {
+  position: relative;
+  /* Above the pane area's isolate z-10 layer; only the 1px overlap row is shared. */
+  z-index: 11;
+  --attached-tab-edge: var(--orca-pane-title-border-active);
+}
+
+[data-shell-card] [data-unfocused-split-group] > [data-tab-group-strip-id] {
+  --attached-tab-edge: var(--orca-pane-title-border);
+}
+
+[data-shell-card] [data-split-group] > [data-tab-group-strip-id] .tab-bar-surface {
+  height: calc(100% + 1px);
+}
+
+[data-shell-card] [data-split-group] > [data-tab-group-strip-id] .strip-tab-active {
+  height: calc(var(--pill-height) + var(--attached-tab-drop) + 1px);
+  padding-bottom: calc(var(--attached-tab-drop) + 1px);
+  border-color: var(--attached-tab-edge) var(--attached-tab-edge) transparent;
+}
+
+/* Feet overlap the tab's side border by 1px so their ring continues it. The ring sits on an opaque fill, so
+   the translucent edge composites exactly as the pane border does over the pane surface. */
+[data-shell-card]
+  [data-split-group]
+  > [data-tab-group-strip-id]
+  [data-tab-strip-slot]:has(.strip-tab-active)::after {
+  left: calc(1px - var(--attached-tab-foot));
+  right: calc(1px - var(--attached-tab-foot));
+  background:
+    radial-gradient(
+        circle at 0 0,
+        transparent calc(var(--attached-tab-foot) - 1.5px),
+        var(--attached-tab-edge) calc(var(--attached-tab-foot) - 1px),
+        var(--attached-tab-edge) calc(var(--attached-tab-foot) - 0.5px),
+        transparent var(--attached-tab-foot)
+      )
+      left bottom / var(--attached-tab-foot) var(--attached-tab-foot) no-repeat,
+    radial-gradient(
+        circle at 100% 0,
+        transparent calc(var(--attached-tab-foot) - 1.5px),
+        var(--attached-tab-edge) calc(var(--attached-tab-foot) - 1px),
+        var(--attached-tab-edge) calc(var(--attached-tab-foot) - 0.5px),
+        transparent var(--attached-tab-foot)
+      )
+      right bottom / var(--attached-tab-foot) var(--attached-tab-foot) no-repeat,
+    radial-gradient(
+        circle at 0 0,
+        transparent calc(var(--attached-tab-foot) - 1.5px),
+        var(--attached-tab-fill) calc(var(--attached-tab-foot) - 1px)
+      )
+      left bottom / var(--attached-tab-foot) var(--attached-tab-foot) no-repeat,
+    radial-gradient(
+        circle at 100% 0,
+        transparent calc(var(--attached-tab-foot) - 1.5px),
+        var(--attached-tab-fill) calc(var(--attached-tab-foot) - 1px)
+      )
+      right bottom / var(--attached-tab-foot) var(--attached-tab-foot) no-repeat;
+}
+
+/* A flush first tab's left side continues the pane's square left border; no left foot. */
+[data-shell-card]
+  [data-split-group]
+  > [data-tab-group-strip-id]
+  [data-tab-strip-slot]:first-child:has(.strip-tab-active)::after {
+  left: 0;
+  background-size:
+    0 0,
+    var(--attached-tab-foot) var(--attached-tab-foot),
+    0 0,
+    var(--attached-tab-foot) var(--attached-tab-foot);
+}
+
+/* The strip sits on the frame here, so a docked tab's backing must be frame-colored too. */
+[data-shell-card] .terminal-tab-strip > [data-active-tab-dock] {
+  --tab-dock-fill: var(--shell-frame);
 }
 
 /* Blur source regions independently so status-bar animation cannot re-filter the workspace. */

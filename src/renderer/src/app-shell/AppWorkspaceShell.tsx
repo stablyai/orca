@@ -196,19 +196,12 @@ export function AppWorkspaceShell(props: {
     [setOpenWithFocus]
   )
 
-  // With the rail on, the frame draws one card around list, panes and right sidebar (main.css
-  // [data-shell-card]); the content column then paints nothing of its own.
-  const shellCard = layout.appRailVisible
+  // With or without the rail, the frame draws one card around the panes (main.css [data-shell-card]) so tabs and
+  // sidebar look the same either way; the content column then paints nothing of its own.
+  const shellCard = true
   const roundContentLeftCorners = !shellCard && layout.showSidebar && layout.sidebarOpen
-  // Which card corners the content column owns: it clips its pages to them so no square page edge pokes past the
-  // card's arc. Top corners only when a titlebar sits above (workspace tab strips live on the frame row instead).
-  const contentCardCorners = shellCard
-    ? [
-        layout.showSidebar && layout.sidebarOpen ? '' : 'l',
-        layout.showRightSidebarControls && layout.rightSidebarOpen ? '' : 'r',
-        layout.leftTitlebarChromeLayout.shouldMount ? '' : 't'
-      ].join('')
-    : undefined
+  // With a titlebar above, the content column starts at the pane panel's top edge (main.css [data-shell-card-top]).
+  const contentStartsAtCardTop = shellCard && !layout.leftTitlebarChromeLayout.shouldMount
   const leftSidebarBackdropColor = layout.leftSidebarStyle?.['--worktree-sidebar']
   const workspaceShellRowStyle: LeftSidebarStyleVariables | undefined =
     roundContentLeftCorners && leftSidebarBackdropColor
@@ -230,11 +223,6 @@ export function AppWorkspaceShell(props: {
       <div
         className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
         data-shell-card={shellCard ? '' : undefined}
-        style={
-          shellCard
-            ? ({ '--app-rail-width': `${APP_RAIL_WIDTH}px` } as React.CSSProperties)
-            : undefined
-        }
       >
         {/* Keep the non-workspace titlebar from spanning the right sidebar. */}
         <div className="flex flex-col flex-1 min-w-0 min-h-0">
@@ -282,7 +270,7 @@ export function AppWorkspaceShell(props: {
                 roundContentLeftCorners ? ' workspace-shell-content-rounded-left' : ''
               }`}
               data-workspace-shell-content=""
-              data-shell-card-corners={contentCardCorners}
+              data-shell-card-top={contentStartsAtCardTop ? '' : undefined}
             >
               {/* Every page sits under the top bar; window controls and board sheets rely on it. */}
               {layout.stackedSidebarOpen ? (

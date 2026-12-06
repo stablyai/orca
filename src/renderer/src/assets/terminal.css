@@ -394,7 +394,7 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  padding: 0 8px 0 var(--pane-padding-x, 4px);
+  padding: 0 8px 0 var(--pane-padding-x, 10px);
   font-size: var(--text-2xs);
   font-weight: 500;
   letter-spacing: 0.01em;
@@ -693,7 +693,7 @@
   width: 100%;
   height: var(--orca-pane-title-height);
   box-sizing: border-box;
-  padding: 0 var(--pane-padding-x, 4px);
+  padding: 0 var(--pane-padding-x, 10px);
   margin: 0;
   border: 1px solid transparent;
   /* Follows a card header's rounded top corners. */
@@ -717,14 +717,14 @@
   border-color: var(--ring);
 }
 
-/* Use CSS variables for Ghostty-imported window padding, retaining the legacy 4px fallback. */
+/* Use CSS variables for Ghostty-imported window padding; fallbacks mirror DEFAULT_TERMINAL_PADDING_X/Y. */
 .xterm-container {
   box-sizing: border-box;
   position: relative;
-  width: calc(100% - 2 * var(--pane-padding-x, 4px));
-  height: calc(100% - 2 * var(--pane-padding-y, 4px));
-  margin-top: var(--pane-padding-y, 4px);
-  margin-left: var(--pane-padding-x, 4px);
+  width: calc(100% - 2 * var(--pane-padding-x, 10px));
+  height: calc(100% - 2 * var(--pane-padding-y, 6px));
+  margin-top: var(--pane-padding-y, 6px);
+  margin-left: var(--pane-padding-x, 10px);
   /* Why (#10481): a blinking cursor otherwise invalidates paint all the way up
      the pane ancestry. The link tooltip and drag handle are .pane siblings, so
      clipping to this box costs no visible chrome. */
@@ -738,10 +738,10 @@
     .has-multiple-panes .pane:not([data-pane-zoomed])
   )
   .xterm-container {
-  margin-top: calc(var(--orca-pane-title-height) + max(var(--pane-padding-y, 4px), 1px));
+  margin-top: calc(var(--orca-pane-title-height) + max(var(--pane-padding-y, 6px), 1px));
   height: calc(
-    100% - var(--orca-pane-title-height) - max(var(--pane-padding-y, 4px), 1px) -
-      var(--pane-padding-y, 4px)
+    100% - var(--orca-pane-title-height) - max(var(--pane-padding-y, 6px), 1px) -
+      var(--pane-padding-y, 6px)
   );
 }
 
@@ -785,8 +785,8 @@
 }
 
 .pane:has(> .pane-top-banner) .xterm-container {
-  margin-top: calc(var(--pane-padding-y, 4px) + var(--orca-pane-top-banner-height, 0px));
-  height: calc(100% - 2 * var(--pane-padding-y, 4px) - var(--orca-pane-top-banner-height, 0px));
+  margin-top: calc(var(--pane-padding-y, 6px) + var(--orca-pane-top-banner-height, 0px));
+  height: calc(100% - 2 * var(--pane-padding-y, 6px) - var(--orca-pane-top-banner-height, 0px));
 }
 
 :is(
@@ -797,11 +797,11 @@
   .xterm-container {
   margin-top: calc(
     var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px) +
-      max(var(--pane-padding-y, 4px), 1px)
+      max(var(--pane-padding-y, 6px), 1px)
   );
   height: calc(
     100% - var(--orca-pane-title-height) - var(--orca-pane-top-banner-height, 0px) -
-      max(var(--pane-padding-y, 4px), 1px) - var(--pane-padding-y, 4px)
+      max(var(--pane-padding-y, 6px), 1px) - var(--pane-padding-y, 6px)
   );
 }
 
