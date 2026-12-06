@@ -33,6 +33,14 @@ const TLS_TRUST_ERROR_CODES = new Set([
 ])
 const TIMEOUT_ERROR_CODES = new Set(['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT'])
 const RELAY_CONTROL_MESSAGE = /^relay_(control_[a-z0-9_]{1,60})$/
+// The desktop's director calls go through Chromium, which reports `net::ERR_*` messages, not codes.
+const CHROMIUM_TIMEOUT_ERRORS = new Set(['net::ERR_CONNECTION_TIMED_OUT', 'net::ERR_TIMED_OUT'])
+
+function chromiumNetError(error: unknown): string | null {
+  return error instanceof Error && /^net::ERR_[A-Z0-9_]+$/.test(error.message)
+    ? error.message
+    : null
+}
 
 function errorCode(error: unknown): string | null {
   return typeof error === 'object' &&
@@ -69,6 +77,13 @@ export function relayUnavailableReasonFor(error: unknown): RelayUnavailableReaso
       return 'tls_untrusted'
     }
     if (code && TIMEOUT_ERROR_CODES.has(code)) {
+      return 'connect_timeout'
+    }
+    const netError = chromiumNetError(link)
+    if (netError?.startsWith('net::ERR_CERT_')) {
+      return 'tls_untrusted'
+    }
+    if (netError && CHROMIUM_TIMEOUT_ERRORS.has(netError)) {
       return 'connect_timeout'
     }
   }

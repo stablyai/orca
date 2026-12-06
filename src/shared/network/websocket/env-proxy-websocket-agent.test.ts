@@ -2,6 +2,8 @@ import { generateKeyPairSync, sign } from 'node:crypto'
 import { createServer as createHttpServer, type IncomingMessage, type Server } from 'node:http'
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
 import { connect as netConnect, isIP, type Socket } from 'node:net'
+import type { Duplex } from 'node:stream'
+import { TLSSocket } from 'node:tls'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { createConnectorWakeSocket } from '../../../main/connector-cloud/connector-wake-socket'
@@ -11,10 +13,12 @@ import type { PairedRuntimeConnection } from '../../remote-runtime/pairing/paire
 import { sendRemoteRuntimeRequestOnSocket } from '../../remote-runtime/requests/remote-runtime-request-socket'
 import { openRemoteRuntimeWebSocket } from '../../remote-runtime/requests/remote-runtime-request-websocket'
 import { subscribeRemoteRuntimeTransport } from '../../remote-runtime/requests/remote-runtime-subscription-transport'
+import { createRelayNetworkRoutes } from '../../../main/runtime/mobile-cloud-relay/relay-network-routes'
 import {
   createEnvProxiedWebSocket,
   resolveEnvProxyUrlForWebSocket
 } from './env-proxy-websocket-agent'
+import { RoutedWebSocketAgent } from './routed-websocket-agent'
 
 function tlv(tag: number, ...parts: Buffer[]): Buffer {
   const body = Buffer.concat(parts)
@@ -558,5 +562,109 @@ describe('env-proxy-websocket-agent', () => {
     ).rejects.not.toThrow(/403|proxy/i)
     expect(wsServer.requests).toHaveLength(3)
     expect(proxy.connects).toEqual([])
+  })
+
+  it('routes each dial as it opens: tunnels when the resolver names a proxy, else dials directly', async () => {
+    const tlsServer = await startWsEchoServer('127.0.0.1')
+    cleanups.push(tlsServer.close)
+    const proxy = await startConnectProxy({ forwardPort: tlsServer.port })
+    cleanups.push(proxy.close)
+    withProcessProxyEnv({})
+
+    let route: URL | null = new URL(`http://127.0.0.1:${proxy.port}`)
+    const targets: string[] = []
+    const agent = new RoutedWebSocketAgent({
+      secure: true,
+      resolveProxy: async (target) => {
+        targets.push(target.href)
+        return route
+      }
+    })
+    const url = `wss://127.0.0.1:${tlsServer.port}/v1/host/control`
+    const tunneled = createEnvProxiedWebSocket(url, { agent, ca: tlsServer.cert })
+    cleanups.push(async () => tunneled.terminate())
+    expect(await waitForOpenAndEcho(tunneled, 'via-proxy')).toBe('via-proxy')
+    expect(proxy.connects.map((connect) => connect.url)).toEqual([`127.0.0.1:${tlsServer.port}`])
+
+    // The same agent follows a route change on its next dial, with no new agent.
+    route = null
+    const direct = createEnvProxiedWebSocket(url, { agent, ca: tlsServer.cert })
+    cleanups.push(async () => direct.terminate())
+    expect(await waitForOpenAndEcho(direct, 'direct')).toBe('direct')
+    expect(proxy.connects).toHaveLength(1)
+    expect(targets).toEqual([
+      `wss://127.0.0.1:${tlsServer.port}/`,
+      `wss://127.0.0.1:${tlsServer.port}/`
+    ])
+
+    // Direct dials still verify the certificate.
+    const untrusted = createEnvProxiedWebSocket(url, { agent })
+    expect((await waitForError(untrusted)).message).toMatch(/self.signed|certificate|verify/i)
+  })
+
+  it('resumes TLS sessions across direct dials and fails a dial whose route lookup fails', async () => {
+    const tlsServer = await startWsEchoServer('127.0.0.1')
+    cleanups.push(tlsServer.close)
+    const agent = new RoutedWebSocketAgent({ secure: true, resolveProxy: async () => null })
+    const dial = (): Promise<TLSSocket> =>
+      new Promise((resolve, reject) => {
+        agent.createConnection(
+          { host: '127.0.0.1', port: tlsServer.port, ca: tlsServer.cert },
+          (error: Error | null, stream: Duplex) => {
+            if (error) {
+              reject(error)
+              return
+            }
+            if (!(stream instanceof TLSSocket)) {
+              reject(new Error('Expected a TLS socket from a direct secure dial'))
+              return
+            }
+            cleanups.push(async () => void stream.destroy())
+            resolve(stream)
+          }
+        )
+      })
+    const first = await dial()
+    // TLS 1.3 tickets arrive after the handshake; wait for one before dialing again.
+    await new Promise((resolve) => first.once('session', resolve))
+    first.destroy()
+    const second = await dial()
+    await new Promise((resolve) => second.once('secureConnect', resolve))
+    expect(second.isSessionReused()).toBe(true)
+
+    const failing = new RoutedWebSocketAgent({
+      secure: true,
+      resolveProxy: async () => {
+        throw new Error('route_lookup_failed')
+      }
+    })
+    const ws = createEnvProxiedWebSocket(`wss://127.0.0.1:${tlsServer.port}/`, {
+      agent: failing,
+      ca: tlsServer.cert
+    })
+    expect((await waitForError(ws)).message).toBe('route_lookup_failed')
+  })
+
+  it('routes relay control and data sockets through the app proxy resolver', async () => {
+    const wsServer = await startWsEchoServer()
+    cleanups.push(wsServer.close)
+    const proxy = await startConnectProxy({ forwardPort: wsServer.port })
+    cleanups.push(proxy.close)
+    withProcessProxyEnv({})
+    const routes = createRelayNetworkRoutes(async () => new URL(`http://127.0.0.1:${proxy.port}`))
+
+    const control = routes.createControlSocket(`ws://127.0.0.1:${wsServer.port}/control`, 'jwt')
+    cleanups.push(async () => control.terminate())
+    expect(await waitForOpenAndEcho(control, 'control')).toBe('control')
+    const data = routes.createDataSocket(`ws://127.0.0.1:${wsServer.port}/data`, { 'x-probe': '1' })
+    cleanups.push(async () => data.terminate())
+    expect(await waitForOpenAndEcho(data, 'data')).toBe('data')
+
+    expect(proxy.connects).toHaveLength(2)
+    expect(wsServer.requests.map((request) => request.headers.authorization)).toEqual([
+      'Bearer jwt',
+      undefined
+    ])
+    expect(wsServer.requests[1]?.headers['x-probe']).toBe('1')
   })
 })
