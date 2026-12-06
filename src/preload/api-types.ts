@@ -1,3 +1,4 @@
+import type { NotchApi } from './api/window-ui/notch-api'
 import type {
   AntigravityAccountsApi,
   ClaudeAccountsApi,
@@ -102,6 +103,7 @@ import type {
 type Merged<T> = { [K in keyof T]: T[K] }
 
 export type PreloadApi = {
+  notch?: NotchApi
   app: AppApi
   orcaProfiles: OrcaProfileApi
   platform: PlatformApi

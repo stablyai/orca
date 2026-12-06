@@ -1,3 +1,4 @@
+import { getAppearanceSectionEntries } from './appearance-section-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
 import { getSidebarEntries, getWorkspaceCardLayoutEntry } from './appearance-sidebar-search'
@@ -10,7 +11,11 @@ import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { getStatusBarToggles } from './appearance-status-bar-search'
 import { getUsagePercentageDisplayEntry } from './appearance-usage-percentage-search'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
-import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
+import {
+  getMenuBarIconEntries,
+  getSystemTrayEntries,
+  getNotchAgentStatusEntries
+} from './appearance-system-presence-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { getAppIconEntries } from './appearance-app-icon-search'
 
@@ -266,22 +271,6 @@ export const getStatusBarEntries = createLocalizedCatalog((): SettingsSearchEntr
   }))
 ])
 
-const getAppearanceSectionEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  {
-    title: translate('auto.components.settings.AppearancePane.interfaceTitle', 'Interface')
-  },
-  {
-    title: translate('auto.components.settings.AppearancePane.terminalTitle', 'Terminal')
-  },
-  {
-    title: translate('auto.components.settings.AppearancePane.e90c5d745a', 'Window & sidebar'),
-    description: translate(
-      'auto.components.settings.AppearancePane.windowSidebarSummary',
-      'Sidebar, status bar, and file explorer'
-    )
-  }
-])
-
 type AppearancePaneSearchOptions = {
   showDesktopThemeImports?: boolean
   showSystemTray?: boolean
@@ -290,9 +279,7 @@ type AppearancePaneSearchOptions = {
   showWorkspaceCardLayout?: boolean
 }
 
-export function getAppearancePaneSearchEntries(
-  options: AppearancePaneSearchOptions = {}
-): SettingsSearchEntry[] {
+export function getAppearancePaneSearchEntries(options: AppearancePaneSearchOptions = {}) {
   return [
     ...getAppearanceSectionEntries(),
     ...getThemeEntries(),
@@ -310,6 +297,7 @@ export function getAppearancePaneSearchEntries(
     ...(options.showWorkspaceCardLayout ? [getWorkspaceCardLayoutEntry()] : []),
     ...getAppIconEntries(),
     ...getSystemTrayEntries(options),
-    ...getMenuBarIconEntries(options)
+    ...getMenuBarIconEntries(options),
+    ...getNotchAgentStatusEntries()
   ]
 }
