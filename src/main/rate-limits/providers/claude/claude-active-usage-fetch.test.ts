@@ -119,6 +119,17 @@ it('follows the proxy Claude picks over the env Orca launches it with', async ()
   expect(await routedProxies()).toEqual([])
 })
 
+it('treats a scheme-less proxy in settings.json env as an HTTP proxy', async () => {
+  writeSettings(join(configDir, 'settings.json'), { HTTPS_PROXY: 'proxy.corp:3128' })
+  expect(await routedProxies()).toEqual([
+    { httpProxyUrl: 'http://proxy.corp:3128', httpProxyBypassRules: '' }
+  ])
+  // Matching an inherited scheme-less proxy stays on the app-wide route instead of overriding it.
+  vi.stubEnv('HTTPS_PROXY', 'proxy.corp:3128')
+  writeSettings(join(configDir, 'settings.json'), { HTTPS_PROXY: 'http://proxy.corp:3128' })
+  expect(await routedProxies()).toEqual([])
+})
+
 it("lets an uppercase settings proxy replace Orca's on Windows, where env names ignore case", async () => {
   setPlatform('win32')
   writeSettings(join(configDir, 'settings.json'), { HTTPS_PROXY: 'http://127.0.0.1:7890' })
