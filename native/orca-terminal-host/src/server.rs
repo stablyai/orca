@@ -1412,3 +1412,69 @@ mod win_pipe {
 
 #[cfg(windows)]
 pub use win_pipe::PlatformListener;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn exit_event(pty_id: u32) -> HostEvent {
+        HostEvent::Exit {
+            pty_id,
+            exit_code: 7,
+            signal: None,
+        }
+    }
+
+    #[test]
+    fn reconnect_buffer_evicts_oldest_data_but_keeps_events() {
+        let mut buffer = SessionReconnectBuffer::default();
+        buffer.push_event(exit_event(9));
+        let chunk = vec![b'a'; 1024 * 1024];
+        for _ in 0..5 {
+            buffer.push_data(9, &chunk);
+        }
+
+        assert_eq!(buffer.data_bytes, MAX_RECONNECT_BUFFER_BYTES);
+        assert_eq!(buffer.dropped_bytes, chunk.len() as u64);
+        assert_eq!(buffer.frames.len(), 5);
+        assert!(matches!(
+            buffer.frames.front(),
+            Some(BufferedFrame::Event(HostEvent::Exit { pty_id: 9, .. }))
+        ));
+        assert_eq!(
+            buffer
+                .frames
+                .iter()
+                .filter(|frame| matches!(frame, BufferedFrame::Data { .. }))
+                .count(),
+            4
+        );
+    }
+
+    #[test]
+    fn reconnect_buffer_truncates_an_oversized_chunk_to_the_newest_bytes() {
+        let mut buffer = SessionReconnectBuffer::default();
+        buffer.push_event(HostEvent::InputClosed {
+            pty_id: 3,
+            reason: "closed".to_string(),
+        });
+        let oversized = vec![b'x'; MAX_RECONNECT_BUFFER_BYTES + 4096];
+        buffer.push_data(3, &oversized);
+
+        assert_eq!(buffer.data_bytes, MAX_RECONNECT_BUFFER_BYTES);
+        assert_eq!(buffer.dropped_bytes, 4096);
+        assert_eq!(buffer.frames.len(), 2);
+        assert!(matches!(
+            buffer.frames.front(),
+            Some(BufferedFrame::Event(HostEvent::InputClosed {
+                pty_id: 3,
+                ..
+            }))
+        ));
+        let Some(BufferedFrame::Data { bytes, .. }) = buffer.frames.back() else {
+            panic!("expected the retained data frame");
+        };
+        assert_eq!(bytes.len(), MAX_RECONNECT_BUFFER_BYTES);
+        assert_eq!(bytes[0], b'x');
+    }
+}
