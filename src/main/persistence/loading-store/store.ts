@@ -145,7 +145,7 @@ export class Store {
       this.state.ui?.activeView
     )
     this.domains.adaptation.hydrateFolderWorkspaceDiffComments()
-    const adaptedProjectGroups = this.domains.adaptation.adaptLoadedProjectGroups(!imported)
+    const adaptedProjectGroups = this.domains.adaptation.adaptLoadedProjectGroups()
     // Removal paths require registration; load must sweep residue whose owning repo is already gone.
     const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()
     // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).

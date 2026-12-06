@@ -1415,6 +1415,7 @@
         "conflicts": "衝突"
       },
       "conflict": "{{binding}} 與 {{titles}} 衝突。",
+      "dashboardOff": "儀表板未啟用",
       "groups": {
         "agents": "代理程式",
         "browser": "瀏覽器",

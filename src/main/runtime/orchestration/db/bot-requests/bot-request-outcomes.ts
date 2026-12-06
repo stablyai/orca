@@ -77,8 +77,8 @@ export function listUnreadBotRequests(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the join selects bot_requests columns, as BotRequestRow names them, and the message id.
   const rows = this.db
     .prepare(
-      `SELECT r.* FROM bot_requests r
-       JOIN messages m ON m.id = r.message_id
+      `SELECT r.* FROM bot_requests r INDEXED BY idx_bot_requests_to_bot
+       JOIN messages m INDEXED BY idx_messages_unread_id ON m.id = r.message_id
        LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
        WHERE r.to_bot_id = ? AND m.read = 0 AND o.message_id IS NULL`
     )

@@ -1591,7 +1591,8 @@
         "modified": "Geändert",
         "conflicts": "Konflikte"
       },
-      "conflict": "{{binding}} steht in Konflikt mit {{titles}}."
+      "conflict": "{{binding}} steht in Konflikt mit {{titles}}.",
+      "dashboardOff": "Dashboard ist aus"
     },
     "ssh": {
       "status": {

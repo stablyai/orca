@@ -2762,7 +2762,6 @@
         "importDotenv": "Import .env",
         "emptyState": "No variables yet",
         "addVariable": "Add variable",
-        "pasteHint": "or paste a .env block",
         "edit": "Edit"
       },
       "members": {
@@ -2834,6 +2833,10 @@
         "moreActions": "Secret actions",
         "clearValue": "Clear value",
         "removeSecret": "Remove secret",
+        "removeFailed": "Could not remove secret {{name}}. Try again.",
+        "removePartialHosts": "Removed {{name}}, but could not clear stored values on: {{hosts}}",
+        "saveFailed": "Could not save secret {{name}}. Try again.",
+        "providerDisconnected": "Disconnected",
         "declaredInYaml": "Declared in orca.yaml",
         "secretsTitle": "Secrets",
         "descriptionShort": "Resolved on each host when a terminal or agent starts.",

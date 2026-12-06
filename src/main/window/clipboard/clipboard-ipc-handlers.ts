@@ -187,8 +187,9 @@ export function registerClipboardHandlers(
     'clipboard:saveImageAsTempFile',
     async (event, args?: SaveClipboardImageAsTempFileArgs) => {
       assertTrustedClipboardSender(event)
+      const { eventImageBytes: _eventImageBytes, png: _png, ...target } = args ?? {}
       return saveRequestedClipboardImage(args, (png) =>
-        saveClipboardImageBufferForTarget(png, args, handlerOptions)
+        saveClipboardImageBufferForTarget(png, target, handlerOptions)
       )
     }
   )

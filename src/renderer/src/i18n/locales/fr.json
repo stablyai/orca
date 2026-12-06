@@ -1131,6 +1131,7 @@
         "conflicts": "Conflits"
       },
       "conflict": "{{binding}} est en conflit avec {{titles}}.",
+      "dashboardOff": "Tableau de bord désactivé",
       "groups": {
         "agents": "Agents",
         "browser": "Navigateur",
