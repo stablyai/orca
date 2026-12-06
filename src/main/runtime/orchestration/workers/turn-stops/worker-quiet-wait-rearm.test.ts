@@ -187,4 +187,13 @@ describe('quiet-wait notices for waits a restart sweep left unarmed', () => {
     host.advanceTo(restartedAt + 10 * MINUTE)
     expectThreeAtGraceEnd()
   })
+  it('leaves a wait the restart resume took over to it, by the bound too', () => {
+    const restartedAt = TURN_END + 2 * MINUTE
+    void restart(restartedAt, new Promise(() => {}), () => ({
+      resuming: (dispatchId) => dispatchId === dispatches[1]
+    }))
+    host.advanceTo(restartedAt + 10 * MINUTE)
+    host.advanceTo(TURN_END + 120 * MINUTE)
+    expect(host.quietNotices()).toHaveLength(2)
+  })
 })

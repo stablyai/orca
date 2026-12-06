@@ -31,6 +31,7 @@ export class QuietWaitCustody implements BackgroundWaitCustody {
   private readonly armed = new Set<string>()
   private deadlineTimer: { cancel: () => void } | null = null
   private retry: { cancel: () => void } | null = null
+  private resuming: (dispatchId: string) => boolean = () => false
 
   constructor(
     private readonly deps: {
@@ -45,7 +46,8 @@ export class QuietWaitCustody implements BackgroundWaitCustody {
     }
   ) {}
 
-  readonly began = (): void => {
+  readonly began = (resuming: (dispatchId: string) => boolean): void => {
+    this.resuming = resuming
     if (this.deadlineTimer || this.settledAt !== null) {
       return
     }
@@ -110,8 +112,8 @@ export class QuietWaitCustody implements BackgroundWaitCustody {
     return this.sweepStopped && [...dispatchIds].every((dispatchId) => this.known.has(dispatchId))
   }
 
-  /** Arms each recorded wait the sweep set out to arm (every undecided rest, when it stopped
-   *  before marking them) and did not. */
+  /** Arms each recorded wait the sweep set out to arm (every undecided rest it does not leave to
+   *  the restart resume, when it stopped before marking them) and did not. */
   private rearm(): void {
     this.retry?.cancel()
     this.retry = null
@@ -124,7 +126,7 @@ export class QuietWaitCustody implements BackgroundWaitCustody {
     let failed = false
     try {
       for (const dispatchId of this.marked ?? listUndecidedWorkerRests(db)) {
-        if (this.armed.has(dispatchId)) {
+        if (this.armed.has(dispatchId) || this.resuming(dispatchId)) {
           continue
         }
         let since: number | undefined
