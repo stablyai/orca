@@ -38,6 +38,10 @@ export class ClaudeOwedNotificationExpiryTimers {
     this.wakeups.schedule(paneKey, publish, delay)
   }
 
+  clear(paneKey: string): void {
+    this.wakeups.clear(paneKey)
+  }
+
   clearAll(): void {
     this.wakeups.clearAll()
   }
@@ -84,7 +88,7 @@ export class ClaudeOwedNotificationExpiryTimers {
       claudeRunningNonAgentTask: claudeRowHasUnlistedLiveWork(this.state, paneKey),
       payload
     })
-    if (this.deadline(paneKey) !== undefined) {
+    if (!this.wakeups.has(paneKey) && this.deadline(paneKey) !== undefined) {
       this.arm(paneKey, publish)
     }
   }

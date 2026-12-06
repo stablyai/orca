@@ -3,160 +3,23 @@ import {
   readAgentAttentionUnreadReason,
   type ReadableAgentAttentionUnread
 } from '@/attention/agent-attention-contract'
-import {
-  isAgentStatusFresh,
-  AGENT_STATUS_STALE_AFTER_MS
-} from '../../../../../shared/agent-status/contracts/agent-status-freshness'
 import { resolveWorktreeStatus } from '@/lib/workspace/activity/worktree-status'
 import type { TitleDerivedPaneForeground } from '@/components/sidebar/workspace-card/activity/title-derived-pane-agent-identity'
-
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentListStatus } from '../../../../../shared/agent-status/presentation/agent-list-status'
-import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
-import { resolveProgramStatusPresentation } from '../../../../../shared/program-status/presentation'
-import {
-  parseLegacyNumericPaneKey,
-  parsePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import {
-  type WorktreeStatus,
-  applyAgentPaneActivityFlags,
-  type AgentPaneActivityFlags
-} from '../../../../../shared/worktree/row-display/worktree-status-rollup'
+import type { WorktreeStatus } from '../../../../../shared/worktree/row-display/worktree-status-rollup'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
 } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import {
+  getTerminalTabActivityFlags,
+  type TerminalTabActivityFlags
+} from './terminal-tab-activity-flags-cache'
+
+export { getTerminalTabActivityFlags, type TerminalTabActivityFlags }
 
 // Share sidebar pane-state resolution, excluding worktree-only retained-done promotion.
 export type TerminalTabActivityStatus = WorktreeStatus
-
-type ProgressRingStatus = Extract<TerminalTabActivityStatus, 'working' | 'permission'>
-
-type PaneProgramProgress = { progress: number; updatedAt: number }
-
-export type TerminalTabActivityFlags = AgentPaneActivityFlags & {
-  paneIds: Set<string>
-  /** Panes whose row went stale; suppress generated permission labels only. */
-  stalePaneIds: Set<string>
-  /** Newest program progress per status it would drive, so ring tone and percent share a pane. */
-  programProgress: Partial<Record<ProgressRingStatus, PaneProgramProgress>>
-}
-
-type FlagsCache = {
-  agentStatusByPaneKey: ReadonlyMap<string, AgentStatusEntry> | undefined
-  agentStatusEpoch: number | undefined
-  flagsByTabId: Map<string, TerminalTabActivityFlags>
-}
-
-// Index each pane-status snapshot once so per-tab Zustand selectors cost O(agents + tabs), not O(agents × tabs).
-let flagsCache: FlagsCache | null = null
-
-export function getTerminalTabActivityFlags(
-  agentStatusByPaneKey: ReadonlyMap<string, AgentStatusEntry> | undefined,
-  agentStatusEpoch: number | undefined
-): Map<string, TerminalTabActivityFlags> {
-  // Invalidate on freshness epoch as well as map identity; stale boundaries advance without replacing hook rows.
-  if (
-    flagsCache &&
-    flagsCache.agentStatusByPaneKey === agentStatusByPaneKey &&
-    flagsCache.agentStatusEpoch === agentStatusEpoch
-  ) {
-    return flagsCache.flagsByTabId
-  }
-
-  const flagsByTabId = new Map<string, TerminalTabActivityFlags>()
-  if (!agentStatusByPaneKey) {
-    flagsCache = { agentStatusByPaneKey, agentStatusEpoch, flagsByTabId }
-    return flagsByTabId
-  }
-  const now = Date.now()
-  for (const [paneKey, entry] of agentStatusByPaneKey.entries()) {
-    const identity = parseAgentStatusPaneKey(entry.paneKey || paneKey)
-    if (!identity) {
-      continue
-    }
-    if (entry.restoredUnconfirmed) {
-      const flags = getOrCreateTerminalTabActivityFlags(flagsByTabId, identity.tabId)
-      flags.paneIds.add(identity.paneId)
-      continue
-    }
-    // Apply sidebar freshness rules so abandoned/slept panes cannot keep tab spinners alive.
-    if (!isAgentStatusFresh(entry, now, AGENT_STATUS_STALE_AFTER_MS)) {
-      // Stale identity suppresses Orca's one-shot permission label without suppressing native titles.
-      getOrCreateTerminalTabActivityFlags(flagsByTabId, identity.tabId).stalePaneIds.add(
-        identity.paneId
-      )
-      continue
-    }
-
-    const flags = getOrCreateTerminalTabActivityFlags(flagsByTabId, identity.tabId)
-    flags.paneIds.add(identity.paneId)
-    applyAgentPaneActivityFlags(flags, entry)
-    recordPaneProgramProgress(flags, entry)
-  }
-
-  flagsCache = { agentStatusByPaneKey, agentStatusEpoch, flagsByTabId }
-  return flagsByTabId
-}
-
-function getOrCreateTerminalTabActivityFlags(
-  flagsByTabId: Map<string, TerminalTabActivityFlags>,
-  tabId: string
-): TerminalTabActivityFlags {
-  let flags = flagsByTabId.get(tabId)
-  if (!flags) {
-    flags = {
-      hasPermission: false,
-      hasLiveWorking: false,
-      hasLiveMonitoring: false,
-      hasFailed: false,
-      hasInterrupted: false,
-      hasUnconfirmed: false,
-      hasLiveDone: false,
-      paneIds: new Set(),
-      stalePaneIds: new Set(),
-      programProgress: {}
-    }
-    flagsByTabId.set(tabId, flags)
-  }
-  return flags
-}
-
-// Mirrors applyAgentPaneActivityFlags: monitoring and verdict-marked rows drive no ring status.
-function progressRingStatusForEntry(entry: AgentStatusEntry): ProgressRingStatus | null {
-  if (entry.state === 'blocked' || entry.state === 'waiting') {
-    return 'permission'
-  }
-  return entry.state === 'working' &&
-    entry.workingMode !== 'monitoring' &&
-    agentVerdictDisplayMark(entry) === null
-    ? 'working'
-    : null
-}
-
-function recordPaneProgramProgress(flags: TerminalTabActivityFlags, entry: AgentStatusEntry): void {
-  const progress = resolveProgramStatusPresentation(entry).progress
-  const status = progress === undefined ? null : progressRingStatusForEntry(entry)
-  if (progress === undefined || status === null) {
-    return
-  }
-  // A split tab with several reporting panes shows the most recently updated one.
-  const current = flags.programProgress[status]
-  if (!current || current.updatedAt < entry.updatedAt) {
-    flags.programProgress[status] = { progress, updatedAt: entry.updatedAt }
-  }
-}
-
-// Preserve legacy numeric pane IDs so title-evidence deduplication matches restored/imported sessions.
-function parseAgentStatusPaneKey(paneKey: string): { tabId: string; paneId: string } | null {
-  const parsed = parsePaneKey(paneKey)
-  if (parsed) {
-    return { tabId: parsed.tabId, paneId: parsed.leafId }
-  }
-  const legacy = parseLegacyNumericPaneKey(paneKey)
-  return legacy ? { tabId: legacy.tabId, paneId: legacy.numericPaneId } : null
-}
 
 const EMPTY_PANE_IDS: ReadonlySet<string> = new Set()
 

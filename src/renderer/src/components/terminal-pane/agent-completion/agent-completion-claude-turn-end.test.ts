@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAgentCompletionCoordinator } from './agent-completion-coordinator'
 import { resetAgentCompletionIdentityStoreForTest } from './agent-completion-identity-store'
 import { normalizeAgentStatusEvent } from '@/hooks/ipc-events/agent-status/normalize-agent-status-event'
+import { getTerminalTabActivityFlags } from '@/components/tab-bar/terminal-tabs/terminal-tab-activity-status'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 
 describe('AgentCompletionCoordinator Claude unannounced turn-end handling', () => {
   const disposers: (() => void)[] = []
@@ -82,5 +85,52 @@ describe('AgentCompletionCoordinator Claude unannounced turn-end handling', () =
     send({ state: 'done', stateStartedAt: 33_000, turnCompletedAt: 33_000 })
     vi.advanceTimersByTime(5_000)
     expect(announcements).toEqual([2_000, 33_000])
+  })
+
+  it('reuses untouched terminal-tab activity flags on single-pane promotion updates', () => {
+    const now = Date.now()
+    const entries: [string, AgentStatusEntry][] = []
+    for (let i = 0; i < 100; i++) {
+      const paneKey = `tab-${i}:11111111-1111-4111-8111-${String(i).padStart(12, '0')}`
+      entries.push([
+        paneKey,
+        {
+          paneKey,
+          state: 'working',
+          workingMode: 'monitoring',
+          prompt: 'sleep 60',
+          agentType: 'claude',
+          updatedAt: now,
+          stateStartedAt: now,
+          stateHistory: []
+        }
+      ])
+    }
+    const initial = acceptedAgentStatuses(entries)
+    const beforeFlags = getTerminalTabActivityFlags(initial, 1)
+    const untouchedBefore = beforeFlags.get('tab-50')
+    expect(untouchedBefore?.hasLiveMonitoring).toBe(true)
+
+    const targetKey = entries[0][0]
+    const promotedRow: AgentStatusEntry = {
+      ...entries[0][1],
+      state: 'done',
+      workingMode: undefined,
+      updatedAt: now + 1000
+    }
+    const next = initial.replace([[targetKey, promotedRow]])
+    const commitRows = next.prepare()
+    commitRows()
+    // Simulate projection journal recording the single updated key (as AgentStatusProjection.prepare does).
+    ;(
+      next.projection as unknown as {
+        changes: { publish: (keys: ReadonlySet<string> | null) => void }
+      }
+    ).changes.publish(new Set([targetKey]))
+
+    const afterFlags = getTerminalTabActivityFlags(next, 1)
+    expect(afterFlags.get('tab-0')?.hasLiveDone).toBe(true)
+    expect(afterFlags.get('tab-0')?.hasLiveMonitoring).toBe(false)
+    expect(afterFlags.get('tab-50')).toBe(untouchedBefore)
   })
 })

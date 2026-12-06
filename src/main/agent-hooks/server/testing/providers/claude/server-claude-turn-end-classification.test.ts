@@ -15,7 +15,10 @@ import {
 } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { hookRowTransition } from '../../../../../../shared/agent-status/lifecycle/agent-transitions'
 import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../../../../../shared/agent-status/transport/agent-status-legacy-adapter'
+import type { AgentStatusIpcPayload } from '../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { AgentTransitionDetector } from '../../../../observations/agent-transition-detector'
+import { TerminalAgentTurnNews } from '../../../../../runtime/push/notifications/terminal-agent-turn-news'
 import { AgentHookServer } from '../../../agent-hook-server'
 import { buildBody, PANE, postHookEvent } from '../../server.test-fixtures'
 
@@ -116,7 +119,40 @@ describe('Claude turn-end classification invariants (STA-16018, STA-16014, STA-1
     expect(stop2?.payload.state).toBe('done')
     expect(stop2?.payload.turnCompletedAt).toBeUndefined()
     expect(stop2?.payload.claudeUnannouncedTurnEnd).toBe(true)
-    expect(hookRowTransition('working', 'done', stop2!.payload)).toBeNull()
+    expect(hookRowTransition('working', 'done', stop2!.payload)).toBe('turn-finished')
+
+    // Wakeup StopFailure on plain done must still announce failure instead of setting unannouncedTurnEnd.
+    const hFail = createListenerHarness(
+      makePaneKey('tab-fail', '12121212-1212-4121-8121-121212121212')
+    )
+    disposers.push(hFail.dispose)
+    hFail.send({ hook_event_name: 'UserPromptSubmit', prompt_id: P1, prompt: 'run sleep 20' })
+    hFail.send({
+      hook_event_name: 'PostToolUse',
+      prompt_id: P1,
+      tool_name: 'Bash',
+      tool_response: { backgroundTaskId: 's1' }
+    })
+    hFail.send({
+      hook_event_name: 'Stop',
+      prompt_id: P1,
+      background_tasks: [{ id: 's1', type: 'local_bash', status: 'running', command: 'sleep 20' }]
+    })
+    vi.advanceTimersByTime(20_000)
+    hFail.send({
+      hook_event_name: 'UserPromptSubmit',
+      prompt_id: P2,
+      prompt: taskNotification('s1')
+    })
+    const failStop = hFail.send({
+      hook_event_name: 'StopFailure',
+      prompt_id: P2,
+      error: 'rate_limit',
+      background_tasks: []
+    })
+    expect(failStop?.payload.state).toBe('done')
+    expect(failStop?.payload.claudeUnannouncedTurnEnd).toBeUndefined()
+    expect(failStop?.payload.turnCompletedAt).toBeTypeOf('number')
 
     // Wakeup Stop beats its late <task-notification>: s1 stays owed (working), then late wakeup settles to unannounced done.
     const hLate = createListenerHarness(
@@ -398,5 +434,134 @@ describe('Claude turn-end classification invariants (STA-16018, STA-16014, STA-1
     await post({ hook_event_name: 'PreToolUse', prompt_id: P3, tool_name: 'Read' })
     await post({ hook_event_name: 'UserPromptSubmit', prompt_id: P3, prompt: 'third prompt' })
     expect(promptSentCalls()).toBe(3)
+  })
+
+  it('routes claudeUnannouncedTurnEnd and promoted done rows cleanly for phone push vs allClearOnly workers', () => {
+    const paneKey = makePaneKey('tab-news', 'aaaaaaaa-1111-4111-8111-111111111111')
+    let currentRow: AgentStatusIpcPayload | null = null
+    let listener:
+      | ((m: { before: AgentStatusIpcPayload | null; after: AgentStatusIpcPayload | null }) => void)
+      | null = null
+    const detector = new AgentTransitionDetector({
+      resolveTabWorktreeId: () => 'wt-1',
+      subscribeToPtyExit: () => () => {},
+      now: () => Date.now()
+    })
+    const detach = detector.attach({
+      getStatusSnapshot: () => (currentRow ? [currentRow] : []),
+      getStatusSnapshotForPane: (key) => (currentRow && key === paneKey ? [currentRow] : []),
+      subscribeStatusRowMutations: (fn) => {
+        listener = fn
+        return () => {
+          listener = null
+        }
+      }
+    })
+    disposers.push(detach)
+
+    const setTimer = (run: () => void, delayMs: number) => {
+      const id = setTimeout(run, delayMs)
+      return { cancel: () => clearTimeout(id) }
+    }
+    const phoneDeliveries: (number | undefined)[] = []
+    const workerDeliveries: number[] = []
+    const phoneNews = new TerminalAgentTurnNews({
+      readHookRow: (key) => (key === paneKey ? currentRow : null),
+      prepare: (item) => item,
+      deliver: (_item, row) => phoneDeliveries.push(row.turnCompletedAt),
+      setTimer
+    })
+    const workerNews = new TerminalAgentTurnNews({
+      readHookRow: (key) => (key === paneKey ? currentRow : null),
+      prepare: (item) => item,
+      deliver: (_item, row) => workerDeliveries.push(row.stateStartedAt),
+      setTimer,
+      allClearOnly: true
+    })
+    disposers.push(
+      detector.subscribe((c) => phoneNews.observe(c)),
+      detector.subscribe((c) => workerNews.observe(c)),
+      () => phoneNews.dispose(),
+      () => workerNews.dispose()
+    )
+
+    const emit = (patch: Partial<AgentStatusIpcPayload> & Pick<AgentStatusIpcPayload, 'state'>) => {
+      const before = currentRow
+      currentRow = {
+        paneKey,
+        connectionId: null,
+        receivedAt: Date.now(),
+        stateStartedAt: Date.now(),
+        prompt: 'work',
+        agentType: 'claude',
+        worktreeId: 'wt-1',
+        ...patch
+      }
+      listener?.({ before, after: currentRow })
+    }
+
+    // Monitoring Turn 1: phone announces once on turnCompletedAt; worker waits for all-clear.
+    emit({ state: 'working', stateStartedAt: 1_000 })
+    emit({
+      state: 'working',
+      workingMode: 'monitoring',
+      stateStartedAt: 1_000,
+      turnCompletedAt: 2_000
+    })
+    expect(phoneDeliveries).toEqual([2_000])
+    expect(workerDeliveries).toEqual([])
+
+    // Wakeup Turn 2 ends unannounced: phone suppresses; allClearOnly worker receives all-clear!
+    vi.advanceTimersByTime(5_000)
+    emit({ state: 'done', stateStartedAt: 7_000, claudeUnannouncedTurnEnd: true })
+    vi.advanceTimersByTime(2_000)
+    expect(phoneDeliveries).toEqual([2_000])
+    expect(workerDeliveries).toEqual([7_000])
+
+    // Unclassified plain-done followed by promotion (done -> done): phone announces once on promotion.
+    emit({ state: 'working', stateStartedAt: 10_000 })
+    emit({ state: 'done', stateStartedAt: 11_000, claudeUnannouncedTurnEnd: true })
+    vi.advanceTimersByTime(2_000)
+    expect(phoneDeliveries).toEqual([2_000])
+
+    emit({ state: 'done', stateStartedAt: 11_000, turnCompletedAt: 11_000 })
+    vi.advanceTimersByTime(2_000)
+    expect(phoneDeliveries).toEqual([2_000, 11_000])
+  })
+
+  it('drops expiry timers immediately on pane clear and drains multi-deadline cohorts cleanly', () => {
+    const state = createHookListenerState()
+    const expiry = new ClaudeOwedNotificationExpiryTimers(state)
+    disposers.push(() => expiry.clearAll())
+    const fired: string[] = []
+
+    for (let i = 0; i < 50; i++) {
+      const paneKey = makePaneKey(
+        `tab-clear-${i}`,
+        `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
+      )
+      const body = buildBody(
+        {
+          session_id: SESSION_A,
+          hook_event_name: 'Stop',
+          prompt_id: P_RESTARTED,
+          background_tasks: [{ id: `s-${i}`, type: 'local_bash', status: 'running' }]
+        },
+        { paneKey, tabId: `tab-clear-${i}` }
+      )
+      const row = normalizeHookPayload(state, 'claude', body, ENV)
+      expect(row).not.toBeNull()
+      admitLegacyAgentStatus(
+        state,
+        'main-status-update',
+        row!,
+        AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
+      )
+      expiry.arm(paneKey, () => fired.push(paneKey))
+      expiry.clear(paneKey)
+    }
+
+    vi.advanceTimersByTime(CLAUDE_OWED_TASK_NOTIFICATION_LEASE_MS + 1_000)
+    expect(fired).toEqual([])
   })
 })

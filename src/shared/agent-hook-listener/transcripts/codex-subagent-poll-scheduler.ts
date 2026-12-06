@@ -7,6 +7,7 @@ export class CodexSubagentPollScheduler<T> {
   private timer: ReturnType<typeof setTimeout> | undefined
   private timerDueAt: number | undefined
   private timerGeneration = 0
+  private flushing = false
 
   constructor(
     private readonly delayMs: number,
@@ -17,19 +18,27 @@ export class CodexSubagentPollScheduler<T> {
   schedule(key: string, value: T, delayMs = this.delayMs): void {
     this.entries.delete(key)
     this.entries.set(key, { value, dueAt: this.now() + delayMs })
-    this.arm()
+    if (!this.flushing) {
+      this.arm()
+    }
   }
 
   clear(key: string): void {
     if (!this.entries.delete(key)) {
       return
     }
-    this.arm()
+    if (!this.flushing) {
+      this.arm()
+    }
   }
 
   clearAll(): void {
     this.entries.clear()
     this.cancelTimer()
+  }
+
+  has(key: string): boolean {
+    return this.entries.has(key)
   }
 
   get size(): number {
@@ -84,23 +93,25 @@ export class CodexSubagentPollScheduler<T> {
 
   private flush(): void {
     const now = this.now()
+    const dueKeys: string[] = []
+    for (const [key, entry] of this.entries) {
+      if (entry.dueAt <= now) {
+        dueKeys.push(key)
+      }
+    }
+    this.flushing = true
     try {
-      // Select one entry per callback so it can cancel unfired siblings like independent timers.
-      while (true) {
-        let dueEntry: { key: string; value: T } | undefined
-        for (const [key, entry] of this.entries) {
-          if (entry.dueAt <= now) {
-            dueEntry = { key, value: entry.value }
-            break
-          }
+      // Re-read each entry before firing so a callback can cancel unfired siblings like independent timers.
+      for (const key of dueKeys) {
+        const entry = this.entries.get(key)
+        if (!entry || entry.dueAt > now) {
+          continue
         }
-        if (!dueEntry) {
-          break
-        }
-        this.entries.delete(dueEntry.key)
-        this.onDue(dueEntry.key, dueEntry.value)
+        this.entries.delete(key)
+        this.onDue(key, entry.value)
       }
     } finally {
+      this.flushing = false
       this.arm()
     }
   }

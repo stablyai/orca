@@ -113,6 +113,7 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
   protected clearTranscriptPoll(paneKey: string): void {
     this.transcriptPollScheduler.clear(paneKey)
     this.claudeHelperKills.clear(paneKey)
+    this.claudeOwedNotificationExpiry.clear(paneKey)
   }
 
   protected replaceTranscriptPollRow(

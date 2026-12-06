@@ -51,6 +51,8 @@ export class TerminalAgentTurnNews<Prepared> {
   // Panes that reported live work since their last finish: as the window's, only those wait out
   // the quiet window.
   private readonly workingSeen = new Set<string>()
+  // Panes whose done transition was suppressed (unclassified or wakeup) and may still be promoted.
+  private readonly unannouncedDone = new Set<string>()
 
   constructor(private readonly deps: TerminalAgentTurnNewsDeps<Prepared>) {}
 
@@ -58,6 +60,7 @@ export class TerminalAgentTurnNews<Prepared> {
     const { paneKey } = change
     if (change.kind === 'seeded') {
       this.clearAuthQuiet(paneKey)
+      this.unannouncedDone.delete(paneKey)
       if (change.phase !== 'rest') {
         this.seed(paneKey)
       }
@@ -66,6 +69,8 @@ export class TerminalAgentTurnNews<Prepared> {
     if (change.kind === 'observed') {
       if (change.phase === 'working') {
         this.observeWorking(paneKey, change.workspace?.worktreeId)
+      } else if (change.phase === 'done') {
+        this.observeDone(paneKey, change.workspace?.worktreeId)
       } else if (change.phase === 'needs-you') {
         this.authQuietByPane.get(paneKey)?.sync()
       }
@@ -76,6 +81,12 @@ export class TerminalAgentTurnNews<Prepared> {
     this.tellOptIn(change)
     const finished = transition === 'turn-finished' || transition === 'errored'
     const row = finished || transition === 'needs-input' ? this.deps.readHookRow(paneKey) : null
+    if (finished && !this.deps.allClearOnly && row?.claudeUnannouncedTurnEnd === true) {
+      this.unannouncedDone.add(paneKey)
+      this.cancelPending(paneKey)
+      return
+    }
+    this.unannouncedDone.delete(paneKey)
     // The all-clear of a turn announced when its lead agent finished: that finish still stands.
     const leadTurnEndedAt = row ? this.leadTurnEndedAt(row) : undefined
     if (
@@ -127,6 +138,7 @@ export class TerminalAgentTurnNews<Prepared> {
     this.authQuietByPane.clear()
     this.finishedTurnByPane.clear()
     this.workingSeen.clear()
+    this.unannouncedDone.clear()
   }
 
   private tellOptIn(change: Extract<AgentPaneChange, { kind: 'moved' }>): void {
@@ -143,6 +155,34 @@ export class TerminalAgentTurnNews<Prepared> {
         this.deps.stopped({ paneKey, worktreeId: workspace.worktreeId, row })
       }
     }
+  }
+
+  private observeDone(paneKey: string, worktreeId: string | undefined): void {
+    if (this.deps.allClearOnly || !worktreeId || !this.unannouncedDone.has(paneKey)) {
+      return
+    }
+    const row = this.deps.readHookRow(paneKey)
+    if (
+      !row ||
+      row.state !== 'done' ||
+      row.sessionBoundary === true ||
+      row.claudeUnannouncedTurnEnd === true
+    ) {
+      return
+    }
+    const turnCompletedAt = this.leadTurnEndedAt(row)
+    if (turnCompletedAt === undefined) {
+      return
+    }
+    this.unannouncedDone.delete(paneKey)
+    if (this.finishedTurnByPane.get(paneKey) === turnCompletedAt) {
+      return
+    }
+    this.finishedTurnByPane.set(paneKey, turnCompletedAt)
+    const waitOutQuiet = this.workingSeen.has(paneKey) || isPiCompatibleAgentType(row.agentType)
+    this.workingSeen.delete(paneKey)
+    this.cancelPending(paneKey)
+    this.announce(paneKey, worktreeId, row, waitOutQuiet)
   }
 
   private observeWorking(paneKey: string, worktreeId: string | undefined): void {
