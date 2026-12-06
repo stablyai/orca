@@ -49,6 +49,11 @@ import type { GeminiUsageSettings } from '../agent-usage/gemini-usage-settings'
 import type { UncHostGlobalSettings } from '../file-access/unc-host'
 import type { WslDriveLegacyGitSetting } from '../remote-runtime/wsl-hosts/wsl-hosts-setting'
 
+type AnimationSettings = {
+  /** Use continuous display-refresh rotation for spinners instead of 12 FPS stepped frames (#39119). */
+  smoothSpinners?: boolean
+}
+
 type DesktopWindowSettings = {
   /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
   minimizeToTrayOnClose?: boolean
@@ -89,6 +94,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   TerminalBoldBrightSettings &
   TerminalColorOverrideGlobalSettings &
   WindowMaterialSettings &
+  AnimationSettings &
   DesktopWindowSettings &
   EditorSaveSettings &
   BotsGlobalSettings &
