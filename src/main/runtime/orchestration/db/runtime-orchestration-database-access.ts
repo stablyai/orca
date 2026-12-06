@@ -9,17 +9,31 @@ import { structuredWorkerIdentityFromRow } from '../terminal-authority/structure
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { committedHandBackTypes, type MailHandBack } from './messages/helper-mailbox-hand-back'
+import { RunCoordinatorBindRedrive } from '../mailbox/notifications/run-coordinator-bind-redrive'
 import { existsSync } from 'node:fs'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
+import { ChatWorkerModelWait } from '../workers/turn-stops/chat-worker-model-wait'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
+  protected readonly chatWorkerModelWait = new ChatWorkerModelWait({
+    ...this.workerTurnStopReportDeps,
+    getDb: () => this.getExistingOrchestrationDb(),
+    isWaitingForQuestion: (dispatchId) => this.messageWaiters.hasQuestionAnswerWait(dispatchId)
+  })
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
   private orchestrationDbConversionAllowed = false
   private orchestrationDbClosedForQuit = false
+  private readonly coordinatorBindRedrive = new RunCoordinatorBindRedrive({
+    isCurrentDb: (db) => this._orchestrationDb === db,
+    isShuttingDown: () => this.orchestrationDbClosedForQuit || isHostShuttingDown(),
+    getReportDeps: () => this.workerTurnStopReportDeps,
+    notifyWorkerReport: (...mail) =>
+      this.orchestrationMailboxNotifications.notifyWorkerReport(...mail)
+  })
 
   abstract ensureOrchestrationFederationRelay(
     runId?: string,
@@ -132,6 +146,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
    */
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
     this.restoredMailRedrive.stop()
+    this.mailPointerRepointScheduler.clear()
     const db = this._orchestrationDb
     if (!db || db.db.isTransaction) {
       return { kind: 'none' }
@@ -155,6 +170,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       // Never reopened: a write through a kept reference now fails instead of waiting on the VACUUM.
       this.orchestrationDbClosedForQuit = true
       this.restoredMailRedrive.stop()
+      this.disposeChatWorkerModelWaits()
       this.workerTurnStopReportDeps.usageLimitStall?.dispose()
       this._orchestrationDb = null
       const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
@@ -172,13 +188,19 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.workerTurnStopReportDeps.usageLimitStall?.dispose()
   }
 
+  disposeChatWorkerModelWaits(): void {
+    this.chatWorkerModelWait.dispose()
+  }
+
   setOrchestrationDb(db: OrchestrationDb): void {
+    this.disposeChatWorkerModelWaits()
     this.releaseUsageLimitStalls()
     void this.orchestrationDbMaintenance?.stop()
     this.orchestrationDbMaintenance = undefined
     this.orchestrationFederation.resetForDatabaseChange()
     this.mailPointerRepointScheduler.clear()
     this.restoredMailRedrive.stop()
+    this.coordinatorBindRedrive.reset()
     this._orchestrationDb = db
     this.bindMailHandBack(db)
     this.bindCrewChanges(db)
@@ -206,6 +228,12 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     // Nobody asleep: a read can release no sleeping-mail hold, so it costs nothing extra.
     db.mailReadWanted = () => this.owesAnySleepingMail()
     db.mailHandBackListener = (handBack) => this.offerHandedBackMail(db, handBack)
+    db.runCoordinatorBoundListener = (runId) => {
+      if (this._orchestrationDb !== db) {
+        return
+      }
+      this.coordinatorBindRedrive.schedule(db, runId)
+    }
   }
 
   /** Wakes the Run for helper mail its creator's settlement moved there, once that committed. */

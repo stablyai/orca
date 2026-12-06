@@ -4,6 +4,7 @@ import {
   type ParsedAgentStatusPayload
 } from '../../agent-status/contracts/agent-status-types'
 import { hookWaitKind } from '../../agent-status/lifecycle/agent-wait-kind'
+import { failedMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
 import type { HookListenerState } from '../listener-state'
 import {
   resolvePrompt,
@@ -105,9 +106,6 @@ export function normalizeCompatibleLifecycleEvent(
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     sessionBoundary: eventName === 'SessionStart' || eventName === 'PostCompact' ? true : undefined,
     interrupted: eventName === 'Stop' && hookPayload.is_interrupt === true ? true : undefined,
-    mainAgent:
-      eventName === 'StopFailure'
-        ? { state: 'done', outcome: 'failure', stateStartedAt: Date.now() }
-        : undefined
+    mainAgent: eventName === 'StopFailure' ? failedMainAgentStatus() : undefined
   })
 }

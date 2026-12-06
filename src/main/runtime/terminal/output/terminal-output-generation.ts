@@ -164,6 +164,22 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     })
   }
 
+  /** Exact renderer-domain snapshot sequence for a continued attach once this PTY's provider offset is established. */
+  resolveProviderSnapshotSequence(
+    ptyId: string,
+    providerSequence: { value: number; generation: 'continued' | 'reset' }
+  ): number | undefined {
+    if (
+      providerSequence.generation !== 'continued' ||
+      !this.providerSequenceInitializedPtys.has(ptyId) ||
+      !Number.isFinite(providerSequence.value) ||
+      providerSequence.value < 0
+    ) {
+      return undefined
+    }
+    return (this.providerSequenceOffsetByPtyId.get(ptyId) ?? 0) + Math.floor(providerSequence.value)
+  }
+
   synchronizePtyOutputSequenceFromProvider(
     ptyId: string,
     providerSequence: { value: number; generation: 'continued' | 'reset' },

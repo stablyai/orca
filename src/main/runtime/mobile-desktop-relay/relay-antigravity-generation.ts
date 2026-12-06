@@ -12,11 +12,11 @@ import { ANTIGRAVITY_HEADLESS_GENERATION_UPDATE_REQUIRED_MESSAGE } from '../../.
 import { relayedSourceControlGenerationOperation } from './relayed-phone-frames'
 import {
   hostSupportsAntigravityGeneration,
-  readHostRepoOverride,
   RELAY_ANTIGRAVITY_PREFLIGHT_TIMEOUT_MS,
   type RelayAntigravityCapabilityCache,
   type RelayAntigravityProbeArgs
 } from './relay-antigravity-host-probes'
+import { readHostRepoOverride } from './relay-antigravity-repo-override'
 
 export { RELAY_ANTIGRAVITY_PREFLIGHT_TIMEOUT_MS, type RelayAntigravityCapabilityCache }
 
@@ -127,8 +127,8 @@ export function verifyRelayedAntigravityGeneration(
     if (args.capabilityCache?.antigravityHeadlessSupported === true) {
       return
     }
-    return hostSupportsAntigravityGeneration(args, remainingMs).then((supported) => {
-      if (supported === false) {
+    return hostSupportsAntigravityGeneration(args, remainingMs).then((support) => {
+      if (support?.supported === false) {
         throw new Error(ANTIGRAVITY_HEADLESS_GENERATION_UPDATE_REQUIRED_MESSAGE)
       }
     })
@@ -137,8 +137,8 @@ export function verifyRelayedAntigravityGeneration(
     return
   }
   return (async () => {
-    const supported = await hostSupportsAntigravityGeneration(args, remainingMs)
-    if (supported === null || supported) {
+    const support = await hostSupportsAntigravityGeneration(args, remainingMs)
+    if (support === null || support.supported) {
       return
     }
     const generation = parseRelayedGenerationInput(rawParams)
@@ -149,7 +149,12 @@ export function verifyRelayedAntigravityGeneration(
       return
     }
     // Host repo action overrides take precedence over global desktop defaults on the executing host.
-    const repo = await readHostRepoOverride(args, generation.worktree, remainingMs)
+    const repo = await readHostRepoOverride(
+      args,
+      generation.worktree,
+      support.runtimeId,
+      remainingMs
+    )
     if (!args.isCurrent()) {
       return
     }

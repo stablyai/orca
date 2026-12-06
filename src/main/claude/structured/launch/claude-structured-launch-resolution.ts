@@ -30,6 +30,7 @@ import { CLAUDE_DEFAULT_SETTING_SOURCES, claudeDiscoveryOptions } from './claude
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
 import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { claudeOwnServerNames } from '../../../bots/bot-tools-claude'
+import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import {
   deliverHostMcpServers,
   noteSessionIgnoresHostMcp
@@ -108,6 +109,8 @@ export type ClaudeStructuredLaunch = {
   configuredProgram?: string
   /** Chain head replaced by this rewind fork. */
   forkedFromKey?: string
+  /** The session may only read; its permission requests are refused, never prompted. */
+  readOnly?: ReadOnlySessionMode | null
 }
 
 export type ClaudeStructuredLaunchPartDeps = {
@@ -225,16 +228,16 @@ export function claudeStructuredLaunchPart(
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
+    const { hasTranscript } = deps
+    const resumeCheck = { router, recordHome: accountHome.path, cwd, hasTranscript }
     const resumes = async (claudeConfigDir: string): Promise<boolean> =>
       (head !== null || active.pendingClear) &&
       (await claudeLaunchResumesTranscript({
-        router,
+        ...resumeCheck,
         leafUuid,
         providerSessionId,
         claudeConfigDir,
-        recordHome: accountHome.path,
-        cwd,
-        hasTranscript: deps.hasTranscript
+        ephemeral: basis.toolFree
       }))
     // Fixed homes can be checked before the final account-routing recheck.
     const resumedWithoutRouter = router ? undefined : await resumes(accountHome.path)
@@ -268,13 +271,10 @@ export function claudeStructuredLaunchPart(
     if (fork?.throughEntryId && !resumesTranscript) {
       // Fork sources must pass the same account-history check as resumes.
       await claudeLaunchResumesTranscript({
-        router,
+        ...resumeCheck,
         leafUuid: fork.throughEntryId,
         providerSessionId: fork.sourceSessionId,
-        claudeConfigDir: launchHome,
-        recordHome: accountHome.path,
-        cwd,
-        hasTranscript: deps.hasTranscript
+        claudeConfigDir: launchHome
       })
     }
     // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
@@ -283,7 +283,6 @@ export function claudeStructuredLaunchPart(
     const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
-    const env = withSessionMcpToolsEnv(baseEnv, delivered)
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -315,6 +314,7 @@ export function claudeStructuredLaunchPart(
         cliFlag: async (flag, ...budget) =>
           deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown',
         continuesChain,
+        readOnly: basis.readOnly,
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(delivered.appBound ? { appBoundGrants: true as const } : {}),
         ...(sources.configuredProgram ? { configuredProgram: sources.configuredProgram } : {}),
@@ -322,7 +322,7 @@ export function claudeStructuredLaunchPart(
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }
           : {})
       },
-      env,
+      env: withSessionMcpToolsEnv(baseEnv, delivered),
       inheritedEnvToDelete: refused.envToDelete,
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command

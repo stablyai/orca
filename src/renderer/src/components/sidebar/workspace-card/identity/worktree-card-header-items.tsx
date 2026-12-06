@@ -1,5 +1,5 @@
 import React from 'react'
-import { FolderMinus, House, Server, ServerOff, Star, Trash2 } from 'lucide-react'
+import { FolderMinus, House, Star, Trash2 } from 'lucide-react'
 
 import { ProjectPeekPopover } from '@/components/repo/project-peek/ProjectPeekPopover'
 import { RepoMark } from '@/components/repo/RepoMark'
@@ -14,6 +14,7 @@ import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktr
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { formatSparseDirectoryPreview } from '../controller/worktree-card-model'
 import { DetachedHeadIcon } from './worktree-card-glyphs'
+export { WorktreeCardRuntimeHostMark } from './worktree-card-runtime-host-mark'
 
 export function WorktreeCardRepoChip({
   repo,
@@ -36,7 +37,6 @@ export function WorktreeCardRepoChip({
   }
   return (
     <ProjectPeekPopover repo={repo} onOpenChange={handleEditorOpenChange}>
-      {/* Why: the name squeezed titles out of narrow cards; the mark is kept distinct per project instead. */}
       <button
         type="button"
         aria-haspopup="dialog"
@@ -66,53 +66,6 @@ export function WorktreeCardRepoChip({
   )
 }
 
-export function WorktreeCardRuntimeHostMark({
-  disconnected,
-  hostLabel
-}: {
-  disconnected: boolean
-  hostLabel: string | null
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="shrink-0 inline-flex items-center">
-          {disconnected ? (
-            // This surface shows runtime disconnection passively; reconnect controls belong to host management.
-            <ServerOff className="size-3 text-destructive" />
-          ) : (
-            <Server className="size-3 text-muted-foreground" />
-          )}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="right" sideOffset={8}>
-        {disconnected
-          ? hostLabel
-            ? t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostDisconnectedNamed',
-                '{{hostName}} disconnected',
-                { hostName: hostLabel }
-              )
-            : t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostDisconnected',
-                'Server disconnected'
-              )
-          : hostLabel
-            ? t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostProjectNamed',
-                'Project on {{hostName}}',
-                { hostName: hostLabel }
-              )
-            : t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostProject',
-                'Project on Orca server'
-              )}
-      </TooltipContent>
-    </Tooltip>
-  )
-}
-
 function primaryWorktreeTooltip(t: Translate = translate): string {
   return t(
     'auto.components.sidebar.WorktreeCard.0777de5970',
@@ -126,14 +79,16 @@ export type IdentityBadgeProps = {
 }
 
 // Why: an indicator's own popup replaces the card details while hovered, then hands hover back.
-export function identityIndicatorHoverHandlers({ card, hasHoverDetails }: IdentityBadgeProps): {
+export function createIndicatorHoverHandlers(
+  onHoverOpenChange: (open: boolean) => void,
+  hasHoverDetails: boolean
+): {
   onPointerEnter: () => void
-  onPointerLeave: (event: React.PointerEvent<HTMLSpanElement>) => void
+  onPointerLeave: (event: React.PointerEvent<HTMLElement>) => void
   onFocus: () => void
 } {
-  const { detailsHoverControl } = card
-  const closeDetails = (): void => detailsHoverControl.handleHoverOpenChange(false)
-  const resumeDetails = (event: React.PointerEvent<HTMLSpanElement>): void => {
+  const closeDetails = (): void => onHoverOpenChange(false)
+  const resumeDetails = (event: React.PointerEvent<HTMLElement>): void => {
     const root = event.currentTarget.closest('[data-worktree-card-hover-trigger]')
     const next = event.relatedTarget
     if (
@@ -144,10 +99,21 @@ export function identityIndicatorHoverHandlers({ card, hasHoverDetails }: Identi
       !next.closest('[data-worktree-card-identity-indicator]') &&
       !root.querySelector('[data-worktree-card-identity-indicator]:focus-visible')
     ) {
-      detailsHoverControl.handleHoverOpenChange(true)
+      onHoverOpenChange(true)
     }
   }
   return { onPointerEnter: closeDetails, onPointerLeave: resumeDetails, onFocus: closeDetails }
+}
+
+export function identityIndicatorHoverHandlers({ card, hasHoverDetails }: IdentityBadgeProps): {
+  onPointerEnter: () => void
+  onPointerLeave: (event: React.PointerEvent<HTMLElement>) => void
+  onFocus: () => void
+} {
+  return createIndicatorHoverHandlers(
+    card.detailsHoverControl.handleHoverOpenChange,
+    hasHoverDetails
+  )
 }
 
 function renderIdentityIcon(

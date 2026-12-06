@@ -23,7 +23,10 @@ export type TerminalHandleAccess = Pick<
   RuntimeAgentOrchestrationDependencies,
   'issueLeafHandle' | 'issuePtyHandle'
 > &
-  AgentSenderHandleReads
+  AgentSenderHandleReads & {
+    /** Moves when a terminal, handle or binding the orchestration projection resolves changes. */
+    terminalBindingRevision?(): number
+  }
 
 export type Dependencies = Omit<
   RuntimeAgentOrchestrationDependencies,

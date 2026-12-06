@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo } from 'react'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStore } from '@/store'
 import {
   DropdownMenuSub,
@@ -57,7 +58,7 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
   useUiLanguageRevision()
   const workspaceFilterRepoIds = useAppStore((s) => s.filterRepoIds)
   const { setFilterRepoIds: setWorkspaceFilterRepoIds } = getAppStoreState()
-  const allRepos = useAppStore((s) => s.repos)
+  const allRepos = useUserManagedRepos()
   const repos = useMemo(
     () => (includeHidden ? allRepos : withoutHiddenRepos(allRepos)),
     [allRepos, includeHidden]

@@ -2,9 +2,10 @@ import type { StartupActions } from '../app-shell/startup/startup-actions-select
 import { useAppStore } from '../store'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { purgeHydratedWorktrees } from '../store/slices/worktrees/listing/hydrated-worktree-purge'
-import { listNonRuntimeReposAddedSince } from '../store/slices/worktrees/listing/added-repo-worktree-listing'
+import { refreshChangedNonRuntimeRepoWorktrees } from '../store/slices/worktrees/listing/changed-repo-worktree-listing'
 import type { WorktreeRefreshResult } from '../store/slices/worktrees/listing/worktree-refresh-result'
 import { timeRendererStartupStep } from './startup-diagnostics'
+import { watchRelayVouchingMachines } from '../runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-vouch-reload'
 
 type WorktreeRefreshActions = Pick<
   StartupActions,
@@ -81,11 +82,18 @@ export async function refreshStartupWorktrees(
   } finally {
     if (!isCancelled()) {
       useAppStore.setState({ startupWorktreeRefreshCompleted: true })
-      // A project added after the scan read its list (e.g. by the CLI) has no rows yet.
-      listNonRuntimeReposAddedSince(useAppStore.getState(), scanRepos)
+      // Catch projects added or changed since the scan read its list.
+      refreshChangedNonRuntimeRepoWorktrees(useAppStore.getState(), scanRepos)
     }
   }
   if (!isCancelled()) {
+    // A paired machine that vouches for its WSL hosts only after this load lists them then.
+    watchRelayVouchingMachines(() => {
+      void actions.fetchReposForAllHosts()
+      void actions
+        .fetchProjectGroupsForAllHosts()
+        .then(() => actions.fetchFolderWorkspacesForAllHosts())
+    })
     // Lineage decorates rows; it must not keep discovery feedback pending.
     // One lineage list per store: the focused store's full list, every other store's cross-machine links.
     void actions

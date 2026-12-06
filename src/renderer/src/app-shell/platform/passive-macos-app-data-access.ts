@@ -5,6 +5,8 @@ import type {
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
 const MAC_APP_DATA_SEGMENT_RE = /(^|\/)Library\/(Containers|Group Containers)\//
+// Store roots too, case-insensitive for APFS; the native exclusions only cover strict descendants.
+const MAC_PROTECTED_WATCH_ROOT_RE = /(^|\/)Library\/(Containers|Group Containers)(\/|$)/i
 
 function getUserAgent(userAgent?: string): string {
   if (userAgent !== undefined) {
@@ -18,6 +20,18 @@ export function isMacAppDataPath(path: string | null | undefined, userAgent?: st
     return false
   }
   return MAC_APP_DATA_SEGMENT_RE.test(path.replace(/\\/g, '/'))
+}
+
+/** Watching a local macOS app-data store can prompt for other apps' data, so search must not keep it. */
+export function isMacProtectedWatchRoot(
+  path: string | null | undefined,
+  isLocalHost: boolean,
+  userAgent?: string
+): boolean {
+  if (!path || !isLocalHost || !getUserAgent(userAgent).includes('Mac')) {
+    return false
+  }
+  return MAC_PROTECTED_WATCH_ROOT_RE.test(path.replace(/\\/g, '/'))
 }
 
 export type ActiveGitStatusPollingArgs = {

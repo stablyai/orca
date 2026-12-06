@@ -636,6 +636,18 @@
             "html",
             "components"
           ]
+        },
+        "whenHidden": {
+          "description": "What happens to the panel page while it is hidden (another sidebar tab is picked, or the sidebar is closed). `close` (default) closes the page; it loads again when the panel is shown. `keep` keeps the page running, so it comes back without reloading, with its scroll position and inputs. Only `html` panels keep a page: a `components` panel ignores `keep`, with a warning. `keep` is a hint, not a promise: Orca keeps only a few hidden pages and still closes one to make room for another, after it stays hidden for a long time, or when the plugin changes, is disabled or its page crashes. A closed page gets no notice. In an isolated frame (the desktop default) a hidden page is expected to see `document.visibilityState` `hidden` and slower timers (not yet confirmed inside a plugin frame, so do not rely on it alone), so save what matters and pause polling and animation on `visibilitychange` to `hidden`; with isolated frames turned off, or in a browser client, there is no such signal, so save as you go. A kept page holds its memory the whole time, so use `keep` only when a reload loses something people care about.",
+          "x-orca-since": "1.4.291",
+          "examples": [
+            "keep"
+          ],
+          "type": "string",
+          "enum": [
+            "close",
+            "keep"
+          ]
         }
       },
       "required": [

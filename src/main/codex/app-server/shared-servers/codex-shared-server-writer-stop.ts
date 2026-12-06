@@ -33,6 +33,26 @@ function isCodexUnmaterializedThreadTurnsError(error: unknown): boolean {
   )
 }
 
+/** Ephemeral threads have no persisted history, so Codex rejects `thread/turns/list` with -32600. */
+function isCodexEphemeralThreadTurnsError(error: unknown): boolean {
+  return (
+    isCodexAppServerRequestError(error) &&
+    error.code === -32600 &&
+    /ephemeral threads do not support thread\/turns\/list/i.test(error.message)
+  )
+}
+
+/** Live thread status for an ephemeral thread: true only when Codex positively reports no active turn. */
+async function isCodexEphemeralThreadIdle(
+  reads: Reads,
+  threadId: string,
+  timeoutMs: number
+): Promise<boolean> {
+  const raw = await reads.request('thread/read', { threadId, includeTurns: false }, { timeoutMs })
+  const status = readRecord(readRecord(readRecord(raw).thread).status)
+  return status.type === 'idle' || status.type === 'notLoaded' || status.type === 'systemError'
+}
+
 /** Turns that started before this app attached (or via a subagent mailbox after an interrupt) may
  *  have no live notification yet: each thread with none known is read, and a running one noted.
  *  False when a read failed (its state is unknown). */
@@ -56,6 +76,12 @@ export async function seedRunningCodexTurns(
         )
       } catch (error) {
         if (isCodexUnmaterializedThreadTurnsError(error)) {
+          return
+        }
+        if (
+          isCodexEphemeralThreadTurnsError(error) &&
+          (await isCodexEphemeralThreadIdle(reads, threadId, timeoutMs))
+        ) {
           return
         }
         throw error
@@ -129,12 +155,13 @@ export async function stopCodexLeaseWriter(
   // Shared with earlier attempts, so a retry never interrupts the same turn twice.
   const interrupted = lease.interruptedTurns
   let recheckOk = true
+  let lastDiscovery = discovered
   for (let pass = 0; pass < 2; pass += 1) {
     const running = [...lease.threads, ...lease.abandonedThreads].flatMap((threadId) => {
       const turnId = turns.runningOn(threadId)
       return turnId && !interrupted.has(turnId) ? [{ threadId, turnId }] : []
     })
-    if (running.length === 0) {
+    if (running.length === 0 && pass > 0) {
       break
     }
     const completions: Promise<boolean>[] = []
@@ -161,24 +188,32 @@ export async function stopCodexLeaseWriter(
       }
     )
     await Promise.all(completions)
-    // Re-check after every interrupt pass (including the final pass) so any follow-up turn or
-    // late-spawning child is either interrupted on pass 1 or fails quiescence proof on pass 2.
-    const rechecked = await discoverAndClaimSubtree(reads, lease, requestTimeoutMs, writerOptions)
+    // A child can appear between the first listing and turn seeding, even on an empty first pass.
+    // Re-check after interrupts too, so a new turn on the final pass leaves Stop unproven.
+    lastDiscovery = await discoverAndClaimSubtree(reads, lease, requestTimeoutMs, writerOptions)
     const reseeded =
-      rechecked.ok &&
-      (await seedRunningCodexTurns(reads, rechecked.loadedSubtree, turns, requestTimeoutMs))
+      lastDiscovery.ok &&
+      (await seedRunningCodexTurns(reads, lastDiscovery.loadedSubtree, turns, requestTimeoutMs))
     recheckOk = recheckOk && reseeded
   }
-  const readsOk = seeded && abandonedSeeded && recheckOk
+  const quiet = (): boolean => {
+    const threads = [...lease.threads, ...lease.abandonedThreads]
+    return (
+      lease.pendingOpens.size === 0 &&
+      !turns.anyStartPending(threads) &&
+      threads.every((threadId) => turns.runningOn(threadId) === undefined)
+    )
+  }
+  let readsOk = seeded && abandonedSeeded && recheckOk
+  if (readsOk && quiet()) {
+    // After the last turn reads, an additional descendant leaves this attempt unproven.
+    const checked = new Set(lastDiscovery.loadedSubtree)
+    const final = await discoverAndClaimSubtree(reads, lease, requestTimeoutMs, writerOptions)
+    readsOk = final.ok && final.loadedSubtree.every((threadId) => checked.has(threadId))
+  }
   // A read that failed may fail again: a retry waits for a change, or a slow timer.
   lease.readsFailed = !readsOk
-  const threads = [...lease.threads, ...lease.abandonedThreads]
-  return (
-    readsOk &&
-    lease.pendingOpens.size === 0 &&
-    !turns.anyStartPending(threads) &&
-    threads.every((threadId) => turns.runningOn(threadId) === undefined)
-  )
+  return readsOk && quiet()
 }
 
 /** Stops a shared server lease's writer using the server's shared read limiter, spawn cache, and router. */

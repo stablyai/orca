@@ -1,3 +1,4 @@
+import { hostedReviewBaseNeedsExactRefSupport } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import { useGitHubImagePending } from '@/components/github/use-github-image-uploads'
 import {
   getWorkspaceJiraIssueKey,
@@ -11,7 +12,6 @@ import type {
   PullRequestFieldRevisions
 } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import { resolveCreateReviewDefaultBaseRef } from './create-pull-request-base-ref-normalization'
-import { normalizeHostedReviewBaseRef as stripBaseRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import { resolveCreateReviewSeedText } from '../../../../../../shared/source-control/hosted-review/hosted-review-create-seed'
 import {
   createInitialPullRequestFieldRevisions,
@@ -142,8 +142,11 @@ export function useCreatePullRequestDialogFields({
       const currentRevisions = fieldRevisionsRef.current
       const nextFields = { base, title, body, draft }
       // Replace only fields unchanged since generation began.
-      if (currentRevisions.base === seedRevisions.base) {
-        nextFields.base = stripBaseRef(fields.base)
+      if (
+        currentRevisions.base === seedRevisions.base &&
+        !hostedReviewBaseNeedsExactRefSupport(base)
+      ) {
+        nextFields.base = fields.base.trim()
         setBase(nextFields.base)
         setBaseQuery('')
         setBaseResults([])

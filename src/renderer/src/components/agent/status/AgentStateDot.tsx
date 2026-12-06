@@ -116,11 +116,13 @@ export const AgentStateDot = React.memo(function AgentStateDot({
     approval && (state === 'permission' || state === 'waiting' || state === 'blocked')
   const ring = isApproval ? null : progressRing(state, progress)
   const announceUnread = unread && state === 'done'
+  // Pass t: React Compiler caches these on their inputs, so module translate() would keep the old language.
+  const stateLabel = agentStateLabel(state, t)
   const label = announceUnread
     ? t('workspace.activity.unreadLabel', '{{status}} · Unread', {
-        status: agentStateLabel(state)
+        status: stateLabel
       })
-    : withRingPercent(isApproval ? agentApprovalLabel(t) : agentStateLabel(state), ring)
+    : withRingPercent(isApproval ? agentApprovalLabel(t) : stateLabel, ring)
   const tooltipLabel = title === null ? null : (title ?? label)
 
   let indicator: React.JSX.Element
@@ -136,7 +138,7 @@ export const AgentStateDot = React.memo(function AgentStateDot({
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
-        aria-label={agentStateLabel(state)}
+        aria-label={stateLabel}
       >
         <AgentWorkingSpinner className={inner} />
       </span>
@@ -145,9 +147,13 @@ export const AgentStateDot = React.memo(function AgentStateDot({
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
-        aria-label={agentStateLabel(state)}
+        aria-label={stateLabel}
       >
-        <Activity className={cn('text-agent-working', icon)} aria-hidden="true" />
+        <Activity
+          className={cn('text-agent-working-text', icon)}
+          strokeWidth={2.4}
+          aria-hidden="true"
+        />
       </span>
     )
   } else if (state === 'done') {
@@ -165,7 +171,7 @@ export const AgentStateDot = React.memo(function AgentStateDot({
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
-        aria-label={agentStateLabel(state)}
+        aria-label={stateLabel}
       >
         <CircleDashed className={cn('text-amber-500', icon)} aria-hidden="true" />
       </span>
@@ -175,7 +181,7 @@ export const AgentStateDot = React.memo(function AgentStateDot({
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
-        aria-label={isApproval ? agentApprovalLabel(t) : agentStateLabel(state)}
+        aria-label={isApproval ? agentApprovalLabel(t) : stateLabel}
       >
         {isApproval ? (
           <Shield className={cn('text-agent-question', icon)} aria-hidden="true" />
@@ -188,7 +194,7 @@ export const AgentStateDot = React.memo(function AgentStateDot({
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
-        aria-label={agentStateLabel(state)}
+        aria-label={stateLabel}
       >
         <span
           className={cn(

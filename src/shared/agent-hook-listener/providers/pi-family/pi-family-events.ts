@@ -7,6 +7,7 @@ import { clearPaneTurnCacheState, type HookListenerState } from '../../listener-
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import { readString } from '../../tool-input-preview'
+import { isPiRowRestatement, restatePiRow } from './pi-row-restatement'
 import { parseOmpPlanReviewPrompt } from '../../../native-chat/input/questions/omp-plan-review-prompt'
 
 /** Normalize Pi/OMP/Prime lifecycle, question waits and live roster/model evidence; ignore events with no status. */
@@ -33,20 +34,11 @@ export function normalizePiCompatibleEvent(
     hookPayload.model_switch_command === 'orca-model' ? 'orca-model' : undefined
   // Each post carries the whole live roster; absence means none.
   const subagents = hookPayload.subagents
-  if (eventName === 'model_select' || eventName === 'subagents_update') {
-    // Restate inter-turn model/child changes on an existing visible row; hidden resume placeholders carry no state.
-    const previous = state.lastStatusByPaneKey.get(paneKey)
-    if (
-      !previous ||
-      previous.providerSessionOnly === true ||
-      previous.payload.agentType !== agentType ||
-      (eventName === 'model_select' && !model)
-    ) {
-      return null
-    }
-    return normalizeAgentStatusPayload({
-      ...previous.payload,
-      ...(eventName === 'model_select' ? { model, modelSwitchCommand } : {}),
+  if (isPiRowRestatement(agentType, eventName)) {
+    return restatePiRow(state.lastStatusByPaneKey.get(paneKey), eventName, {
+      agentType,
+      model,
+      modelSwitchCommand,
       subagents
     })
   }

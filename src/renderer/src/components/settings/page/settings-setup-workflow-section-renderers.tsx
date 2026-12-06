@@ -112,7 +112,6 @@ export function renderGeneralSettingsSection(
           }}
           settings={model.settings}
           updateSettings={model.updateSettings}
-          updateSettingsOrThrow={model.updateSettingsOrThrow}
           hostScope={model.settingsHostScope}
           fontSuggestions={model.terminalFontSuggestions}
           onRequestFontSuggestions={interactions.requestFontSuggestions}
@@ -206,7 +205,11 @@ export function renderArtifactsSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('artifacts')}
     >
       {view.isSectionMounted('artifacts') ? (
-        <ArtifactsSettingsPane settings={model.settings} updateSettings={model.updateSettings} />
+        <ArtifactsSettingsPane
+          hostScope={model.settingsHostScope}
+          settings={model.settings}
+          updateSettings={model.updateSettings}
+        />
       ) : null}
     </SettingsSection>
   )
@@ -228,7 +231,9 @@ export function renderShareSkillsSettingsSection(
       )}
       searchEntries={navigation.getSectionSearchEntries('share-skills')}
     >
-      {view.isSectionMounted('share-skills') ? <ShareSkillsSettingsPane /> : null}
+      {view.isSectionMounted('share-skills') ? (
+        <ShareSkillsSettingsPane hostScope={context.model.settingsHostScope} />
+      ) : null}
     </SettingsSection>
   )
 }

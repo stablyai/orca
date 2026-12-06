@@ -38,6 +38,12 @@ import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import type { JournalSqlQueueRead, JournalSqlQueueReadResult } from './journal-sql-queued-messages'
 import type { JournalSqlItemRead, JournalSqlItemReadResult } from './journal-sql-item-reads'
 import type {
+  JournalFindRowsRead,
+  JournalFindRowsResult,
+  JournalFindTextsRead,
+  JournalFindTextsResult
+} from './journal-find-reads'
+import type {
   JournalAcpHistory,
   JournalAcpHistoryItems,
   JournalAcpHistoryItemsRead,
@@ -49,6 +55,8 @@ import type {
 export type JournalSqlPointRead = {
   sessionId: string
   operation:
+    | JournalFindRowsRead
+    | JournalFindTextsRead
     | { kind: 'mail-observation'; attempt: JournalMailAttempt }
     | {
         kind: 'fork-boundary'
@@ -98,6 +106,8 @@ export type JournalSqlPointRead = {
 }
 
 export type JournalSqlPointReadResult =
+  | JournalFindRowsResult
+  | JournalFindTextsResult
   | { kind: 'mail-observation'; observation: JournalMailObservation }
   | { kind: 'rewind-cut'; cut: JournalRewindCut | null }
   | { kind: 'fork-boundary'; boundary: JournalForkBoundary }

@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
@@ -22,7 +23,11 @@ import {
 } from './tabs/MobileBrowserProfilePicker'
 import { useMobileWindowsShellChoices } from '../terminal/session/creation/mobile-windows-shell-choices'
 
-export function MobileSessionSheets({ controller }: { controller: MobileSessionController }) {
+export const MobileSessionSheets = memo(function MobileSessionSheets({
+  controller
+}: {
+  controller: MobileSessionController
+}) {
   const t = useMobileTranslation()
   const {
     worktreeId,
@@ -48,6 +53,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     showDictationSetup,
     closeDictationSetup,
     browserScreencastSupported,
+    browserHostSupport,
     quickCommandsSupported,
     showToast,
     confirmDiscardMarkdown,
@@ -70,9 +76,12 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     sheetOpen: showCreateTabDrawer,
     worktreeId
   })
+  const canCreateBrowser =
+    !isFloatingWorkspaceRoute ||
+    (browserHostSupport.floatingWorkspace && browserScreencastSupported === true)
   const browserProfile = useMobileNewBrowserProfile(
     client,
-    showCreateTabDrawer && !isFloatingWorkspaceRoute && browserScreencastSupported === true
+    showCreateTabDrawer && canCreateBrowser && browserScreencastSupported === true
   )
   return (
     <>
@@ -103,12 +112,10 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
         surfaceChoice={createTabAgentSurfaceChoice}
         agentStatusRow={createTabAgentStatusRow}
         bot={controller.botNewTabActions}
-        // Why: browser/markdown creation resolve a real worktree on the host
-        // (browser.tabCreate, files.createFile); the floating sentinel is
-        // terminal-only over RPC, so those options hide there.
-        canCreateBrowser={!isFloatingWorkspaceRoute}
+        canCreateBrowser={canCreateBrowser}
         browserProfileLabel={browserProfile.newTabLabel}
         onChooseBrowserProfile={() => browserProfile.setPickerOpen(true)}
+        // Why: files.createFile resolves a real worktree on the host; the floating sentinel has none.
         canCreateMarkdownNote={!isFloatingWorkspaceRoute && onPairedHost}
         onClose={() => setShowCreateTabDrawer(false)}
         onCreateAgent={(agent, nativeChatDefault) =>
@@ -206,4 +213,4 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       />
     </>
   )
-}
+})

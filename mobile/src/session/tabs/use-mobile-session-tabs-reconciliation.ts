@@ -20,14 +20,16 @@ type Params<Result, Tab> = {
   worktreeId: string
   applySessionTabs: (
     result: Result,
-    source?: SessionTabsStreamSource
+    source?: SessionTabsStreamSource,
+    listFence?: number
   ) => SessionTabsApplyOutcome<Tab>
   consumeAcceptedSessionTabs: (
     result: Result,
     effectiveTabs: readonly Tab[],
     source: SessionTabsStreamSource
   ) => void
-  observeListResult?: (result: Result) => void
+  observeListResult?: (result: Result, listFence?: number) => void
+  captureListFence?: () => number
   fetchTerminals: (options?: MobileTerminalInventoryRefreshOptions) => Promise<boolean>
   terminalInventoryRecoveryScopeKey: string
   hasRecoveryNeed: () => boolean
@@ -59,6 +61,7 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
   applySessionTabs,
   consumeAcceptedSessionTabs,
   observeListResult,
+  captureListFence,
   fetchTerminals,
   terminalInventoryRecoveryScopeKey,
   hasRecoveryNeed,
@@ -108,6 +111,7 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
             apply: applySessionTabs,
             consumeAccepted: consumeAcceptedSessionTabs,
             observeListResult,
+            captureListFence,
             hasRecoveryNeed: combinedHasRecoveryNeed,
             allowRecoveryPoll: getPendingTerminalRecoveryContextKey ? allowRecoveryPoll : undefined,
             getApplicationRevision,
@@ -122,6 +126,7 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
       client,
       consumeAcceptedSessionTabs,
       observeListResult,
+      captureListFence,
       getApplicationRevision,
       allowRecoveryPoll,
       combinedHasRecoveryNeed,

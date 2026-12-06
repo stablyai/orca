@@ -1,7 +1,8 @@
+import type { StructuredAgentSessionHostRequest as ChatHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import type { RuntimeServiceCommandSurface } from '../../construction/runtime-service-command-surface'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { OrcaRuntimeWithCloseStructuredAgentSessionTab as ChatPresentation } from '../../session-tabs/chat/structured-session-tab-close'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
 import type { BrowserNetworkExecutionHost } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
@@ -15,12 +16,16 @@ import type {
 import type { ExactWorkerProviderSession } from '../../../../shared/orchestration/workers/orchestration-worker-output'
 import type { RuntimeProviderSnapshotReadOptions } from '../output/provider-snapshot-read-options'
 import { OrcaRuntimeWithFitOverrideListeners } from '../lifecycle/terminal-view-resources'
-import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  HEADLESS_RUNTIME_WINDOW_ID,
+  type RuntimeTerminalDriverState
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   ApplyLayoutResult,
-  PtyLayoutTarget,
   LayoutQueueEntry,
-  PtyLayoutState
+  PtyLayoutState,
+  PtyLayoutTarget,
+  TerminalResizeEvent
 } from '../layout/terminal-layout-state'
 
 import { RuntimeTerminalDriverController } from './runtime-terminal-driver-controller'
@@ -31,7 +36,6 @@ import { getBrowserHostRequestRegistry } from '../../browser-host/leases/browser
 
 import { RuntimeBrowserDriverController } from '../../browser/driver/runtime-browser-driver-controller'
 import { RemoteDesktopTerminalFloor } from '../layout/remote-desktop-terminal-floor'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { StatsCollector } from '../../../stats/collector'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import { RuntimeWorktreeBaseReconciliation } from '../../workspaces/metadata/runtime-worktree-base-reconciliation'
@@ -70,7 +74,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   protected abstract resolveBrowserNetworkExecutionHostForWorktree(worktree?: {
     id: string
     repoId?: string
-    hostId?: ExecutionHostId
+    hostId?: WorkspaceSessionPartitionId
   }): BrowserNetworkExecutionHost | Promise<BrowserNetworkExecutionHost>
   abstract getAuthoritativeWindowId(missingWindowMessage?: string): number
   protected abstract getAvailableAuthoritativeWindowId(): number | null
@@ -81,7 +85,9 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     options: BrowserSessionTabSelectionOptions
   ): Promise<void>
   abstract notifyMobileSessionTabsChanged(worktreeId?: string): void
-  protected abstract getWorkspaceSessionHostIdForWorktree(worktreeId: string): ExecutionHostId
+  protected abstract getWorkspaceSessionHostIdForWorktree(
+    worktreeId: string
+  ): WorkspaceSessionPartitionId
   protected abstract setWorkspaceSessionForWorktree(
     worktreeId: string,
     session: WorkspaceSessionState
@@ -103,7 +109,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     handle: string,
     exitedSince: number
   ): Promise<'live' | 'unverifiable' | 'exited' | null>
-  abstract ensureStructuredAgentSessionHost(): Promise<void>
+  abstract ensureStructuredAgentSessionHost(request?: ChatHostRequest): Promise<void>
   abstract inspectTerminalProcessIncarnationLiveness(
     processIncarnation: string,
     serializedHostScope: string | null
@@ -139,7 +145,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
 
   // Mobile ownership locks desktop input/resize in both renderer and main; clientId selects the active phone viewport (docs/mobile-presence-lock.md).
   protected readonly terminalDrivers = new RuntimeTerminalDriverController({
-    notifyChanged: (ptyId, next) => this.notifier?.terminalDriverChanged(ptyId, next),
+    notifyChanged: (ptyId, next) => this.notifyWindowOfTerminalDriver(ptyId, next),
     canClaimMobileFloor: (ptyId, clientId) => {
       const softLeaver = this.pendingSoftLeavers.get(ptyId)
       return this.mobileSubscribers.get(ptyId)?.has(clientId) || softLeaver?.clientId === clientId
@@ -150,6 +156,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
 
   readonly serveBrowserTabs = new ServeBrowserTabs({
     backend: () => (this.hasAuthoritativeWindow() ? null : this.offscreenBrowserBackend),
+    windowless: () => !this.hasAuthoritativeWindow(),
     livePageIds: (worktreeId) =>
       new Set(
         (this.agentBrowserBridge?.tabList?.(worktreeId).tabs ?? []).map((tab) => tab.browserPageId)
@@ -164,7 +171,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     // Switch point: a layout-owner build writes served tabs through `layout.apply`.
     ...(ORCA_LAYOUT_OWNER_IS_MAIN
       ? {
-          applyLayout: async (command: LayoutCommand, hostId: ExecutionHostId) => {
+          applyLayout: async (command: LayoutCommand, hostId: WorkspaceSessionPartitionId) => {
             const store = this.requireStore()
             if (!store.applyLayoutCommand) {
               throw new Error('layout_store_unavailable')
@@ -211,6 +218,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
       markHeadlessBrowserSessionTabActive: this.markHeadlessBrowserSessionTabActive.bind(this),
       notifyHeadlessBrowserSessionTabsChanged: (worktreeId) =>
         this.notifyMobileSessionTabsChanged(worktreeId),
+      notifyBrowserPageList: (page) => this.notifyBrowserPageList(page),
       readBrowserPageAnnotations: (browserPageId) =>
         readSavedBrowserPageAnnotations(this.store, browserPageId),
       readBrowserTabBar: (worktreeId) =>
@@ -238,6 +246,8 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
       resolveEmulatorCleanupWorkspaceId: (selector) =>
         this.resolveEmulatorCleanupWorkspaceId(selector),
       getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),
+      onConnectionClosed: (key, cleanup, connectionId) =>
+        this.registerSubscriptionCleanup(key, cleanup, connectionId),
       getSettings: () => this.requireStore().getSettings(),
       updateEmulatorSettings: (updates) => {
         const store = this.requireStore()
@@ -262,7 +272,8 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     isMobileDriven: (ptyId) => this.getDriver(ptyId).kind === 'mobile',
     getTerminalSize: (ptyId) => this.getTerminalSize(ptyId) ?? null,
     resolveHostTarget: (ptyId) => this.resolveDesktopRestoreTarget(ptyId),
-    hostShowsTerminals: () => this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID,
+    hostShowsTerminal: (ptyId) =>
+      this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID && this.isOwnerPtyId(ptyId),
     applyLayout: async (ptyId, target) => {
       this.freshSubscribeGuard.add(ptyId)
       try {
@@ -304,18 +315,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   >()
 
   // Inline resized events carry fresh scrollback and monotonic layout seq so mobile drops stale transitions (docs/mobile-terminal-layout-state-machine.md).
-  protected resizeListeners = new Map<
-    string,
-    Set<
-      (event: {
-        cols: number
-        rows: number
-        displayMode: string
-        reason: string
-        seq?: number
-      }) => void
-    >
-  >()
+  protected resizeListeners = new Map<string, Set<(event: TerminalResizeEvent) => void>>()
 
   // applyLayout alone writes layout, fit overrides and PTY resize; triggers enter enqueueLayout (docs/mobile-terminal-layout-state-machine.md).
   protected layouts = new Map<string, PtyLayoutState>()
