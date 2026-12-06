@@ -196,6 +196,7 @@ export default function PendingNativeChatCreation({
         steps={deriveWorktreeSetupSteps(entry, now)}
         agentLabel={agentLabel}
         error={isError ? failureText(entry, t) : null}
+        errorHelp={entry.errorHelp}
         onRetry={() => retryBackgroundWorktreeCreation(creationId)}
         onDismiss={dismiss}
       />

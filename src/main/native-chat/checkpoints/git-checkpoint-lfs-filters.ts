@@ -6,8 +6,15 @@ import {
 } from './git-checkpoint-env'
 
 const LFS_COMMAND_PATTERN = /\bgit[\s-]+lfs\b/i
+const SAFE_GIT_FILTER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/
+const UNSAFE_GIT_CONFIG_SUBSECTION_RE = /[=\p{Cc}]/u
 const DEFAULT_CHUNK_MAX_BYTES = 16 * 1024
 const LIVE_INDEX_ATTRS_MAX_BUFFER = 4 * 1024 * 1024
+
+/** Strict allowlist for untrusted `.gitattributes` filter values inferred during fallback restore. */
+export function isSafeGitFilterName(name: string): boolean {
+  return SAFE_GIT_FILTER_NAME_RE.test(name)
+}
 
 export function isGitAttributesPath(relPath: string): boolean {
   return relPath === '.gitattributes' || relPath.endsWith('/.gitattributes')
@@ -30,42 +37,59 @@ export function collectNestedGitAttributesPaths(paths: readonly string[]): strin
   return [...dirs]
 }
 
-/** Extract configured filter names for `lfs` or any custom filter whose clean/process command invokes Git LFS. */
-export function listLfsFilterNames(configStdout: string): string[] {
-  const names = new Set<string>()
+export type LfsFilterConfig = {
+  lfsFilters: string[]
+  nonLfsFilters: Set<string>
+}
+
+/** Partition configured `filter.<name>.(clean|process|smudge)` entries into LFS and explicitly non-LFS filter names. */
+export function parseLfsFilterConfig(configStdout: string): LfsFilterConfig {
+  const lfsNames = new Set<string>()
+  const nonLfsFilters = new Set<string>()
   for (const record of configStdout.split('\0')) {
-    if (!record) {
-      continue
-    }
     const newline = record.indexOf('\n')
-    if (newline === -1) {
+    const value = newline === -1 ? '' : record.slice(newline + 1).trim()
+    const match = value
+      ? /^filter\.(.+)\.(clean|process|smudge)$/.exec(record.slice(0, newline))
+      : null
+    if (!match?.[1]) {
       continue
     }
-    const key = record.slice(0, newline)
-    const value = record.slice(newline + 1).trim()
-    if (!value) {
-      continue
-    }
-    const match = /^filter\.(.+)\.(clean|process)$/.exec(key)
-    if (match?.[1] && (match[1] === 'lfs' || LFS_COMMAND_PATTERN.test(value))) {
-      names.add(match[1])
+    if (match[1] === 'lfs' || LFS_COMMAND_PATTERN.test(value)) {
+      lfsNames.add(match[1])
+      nonLfsFilters.delete(match[1])
+    } else if (!lfsNames.has(match[1])) {
+      nonLfsFilters.add(match[1])
     }
   }
-  return [...names]
+  return { lfsFilters: [...lfsNames], nonLfsFilters }
+}
+
+/** Extract configured filter names for `lfs` or any custom filter whose clean/process/smudge command invokes Git LFS. */
+export function listLfsFilterNames(configStdout: string): string[] {
+  return parseLfsFilterConfig(configStdout).lfsFilters
+}
+
+export async function readLfsFilterConfig(target: CheckpointGitTarget): Promise<LfsFilterConfig> {
+  const config = await runCheckpointGit(
+    target,
+    ['config', '--null', '--get-regexp', '^filter\\..*\\.(clean|process|smudge)$'],
+    { allowNonZeroExit: true }
+  )
+  return parseLfsFilterConfig(config.stdout)
 }
 
 export async function readLfsFilterNames(target: CheckpointGitTarget): Promise<string[]> {
-  const config = await runCheckpointGit(
-    target,
-    ['config', '--null', '--get-regexp', '^filter\\..*\\.(clean|process)$'],
-    { allowNonZeroExit: true }
-  )
-  return listLfsFilterNames(config.stdout)
+  return (await readLfsFilterConfig(target)).lfsFilters
 }
 
 export function disableLfsFilterConfigArgs(filterNames: readonly string[]): string[] {
   const args: string[] = []
   for (const name of filterNames) {
+    // Reject only empty names, `=`, or control chars so valid configured names (e.g. `custom+lfs`, `_lfs`) stay disabled without allowing `-c` key injection.
+    if (!name || UNSAFE_GIT_CONFIG_SUBSECTION_RE.test(name)) {
+      continue
+    }
     args.push(
       '-c',
       `filter.${name}.clean=`,
@@ -104,18 +128,14 @@ export function chunkPathspecs(
   return chunks
 }
 
-/** Return the subset of `paths` that match any configured LFS filter in `.gitattributes` (working tree or cached index). */
-export async function listLfsFilteredPaths(
+export async function readFilterAttributeValues(
   target: CheckpointGitTarget,
   paths: readonly string[],
-  filterNames: readonly string[],
   options: { cached?: boolean; env?: NodeJS.ProcessEnv; gitArgs?: readonly string[] } = {}
-): Promise<Set<string>> {
-  const matched = new Set<string>()
-  if (paths.length === 0 || filterNames.length === 0) {
-    return matched
+): Promise<{ filePath: string; value: string }[]> {
+  if (paths.length === 0) {
+    return []
   }
-  const filterSet = new Set(filterNames)
   const stdin = `${paths.join('\0')}\0`
   const args = [
     '-c',
@@ -132,11 +152,31 @@ export async function listLfsFilteredPaths(
     ...(options.env ? { env: options.env } : {}),
     maxBuffer: Math.max(Buffer.byteLength(stdin) * 2 + paths.length * 64, 65_536)
   })
+  const pairs: { filePath: string; value: string }[] = []
   const fields = result.stdout.split('\0')
   for (let i = 0; i + 2 < fields.length; i += 3) {
     const filePath = fields[i]!
-    const value = fields[i + 2]!
-    if (filePath && filterSet.has(value)) {
+    if (filePath) {
+      pairs.push({ filePath, value: fields[i + 2]! })
+    }
+  }
+  return pairs
+}
+
+/** Return the subset of `paths` that match any configured LFS filter in `.gitattributes` (working tree or cached index). */
+export async function listLfsFilteredPaths(
+  target: CheckpointGitTarget,
+  paths: readonly string[],
+  filterNames: readonly string[],
+  options: { cached?: boolean; env?: NodeJS.ProcessEnv; gitArgs?: readonly string[] } = {}
+): Promise<Set<string>> {
+  const matched = new Set<string>()
+  if (paths.length === 0 || filterNames.length === 0) {
+    return matched
+  }
+  const filterSet = new Set(filterNames)
+  for (const { filePath, value } of await readFilterAttributeValues(target, paths, options)) {
+    if (filterSet.has(value)) {
       matched.add(filePath)
     }
   }

@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
+import { lstat, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
-import type { WorktreeRootBounds } from './git-checkpoint-attributes-guard'
+import {
+  isAbsentFsError,
+  isRoundTripSafeWslPosixPath,
+  type WorktreeRootBounds
+} from './git-checkpoint-attributes-guard'
 import { createRestoreScratchPaths } from './git-checkpoint-core-attributes-snapshot'
 import {
   buildCheckpointEnv,
@@ -10,7 +14,7 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
-import { readLfsFilterNames } from './git-checkpoint-lfs-filters'
+import { readLfsFilterConfig, type LfsFilterConfig } from './git-checkpoint-lfs-filters'
 import type { CheckpointCoreAttributesResult } from './git-checkpoint-core-attributes'
 import {
   createLiveGitAttributesTracker,
@@ -33,11 +37,71 @@ export type SeededRestoreContext = {
   topLevel: string
   cwdPrefix: string
   topTarget: CheckpointGitTarget
+  /** Configured LFS filters, plus `lfs` when `<gitCommonDir>/lfs` survives an uninstall; guards untracked/colliding paths. */
   lfsFilters: string[]
+  lfsFilterConfig: LfsFilterConfig
   liveAttrsTracker: LiveGitAttributesTracker
   prevalidatedCheckpoint?: {
     commitOid: string
     checkpointCoreAttrs: CheckpointCoreAttributesResult
+  }
+}
+
+function resolveGitCommonDirFromRevParse(input: {
+  rawCommonDir: string
+  localCommonDir: string | null
+  targetCwd: string
+  topLevel: string
+  cwdPrefix: string
+  wslDistro: string | undefined
+}): string | null {
+  if (!input.wslDistro) {
+    if (input.localCommonDir) {
+      return input.localCommonDir
+    }
+    if (!input.rawCommonDir) {
+      return null
+    }
+    return path.isAbsolute(input.rawCommonDir)
+      ? input.rawCommonDir
+      : path.resolve(input.targetCwd, input.rawCommonDir)
+  }
+  if (!input.rawCommonDir) {
+    return null
+  }
+  if (input.rawCommonDir.startsWith('/')) {
+    return path.posix.resolve(input.rawCommonDir)
+  }
+  const baseDir = input.cwdPrefix
+    ? path.posix.join(input.topLevel, input.cwdPrefix)
+    : input.topLevel
+  return path.posix.resolve(baseDir, input.rawCommonDir)
+}
+
+/** Detect `<gitCommonDir>/lfs` (including symlinks) to keep LFS guards active after `git lfs uninstall`, failing safe on errors. */
+async function hasGitLfsDirectory(
+  gitCommonDir: string | null,
+  wslDistro: string | undefined
+): Promise<boolean> {
+  if (!gitCommonDir) {
+    return false
+  }
+  const lfsDir = wslDistro ? path.posix.join(gitCommonDir, 'lfs') : path.join(gitCommonDir, 'lfs')
+  if (wslDistro && !isRoundTripSafeWslPosixPath(lfsDir, wslDistro)) {
+    return true
+  }
+  const hostLfsDir = toHostFsPath(lfsDir, wslDistro)
+  try {
+    return (await stat(hostLfsDir)).isDirectory()
+  } catch (error) {
+    if (!isAbsentFsError(error)) {
+      return true
+    }
+    try {
+      return (await lstat(hostLfsDir)).isSymbolicLink()
+    } catch (lstatError) {
+      return !isAbsentFsError(lstatError)
+    }
   }
 }
 
@@ -70,12 +134,32 @@ export async function prepareSeededRestoreContext(
   const localCommonDir = wslDistro ? null : await resolveLocalGitCommonDir(target.cwd)
   const scratch = createRestoreScratchPaths(localCommonDir ?? target.cwd, token, wslDistro)
   try {
-    const [topLevelResult, lfsFilters] = await Promise.all([
-      runCheckpointGit(target, ['rev-parse', '--show-toplevel', '--show-prefix']),
-      readLfsFilterNames(target)
+    const [topLevelResult, lfsFilterConfig] = await Promise.all([
+      runCheckpointGit(target, [
+        'rev-parse',
+        '--git-common-dir',
+        '--show-toplevel',
+        '--show-prefix'
+      ]),
+      readLfsFilterConfig(target)
     ])
-    const [rawTopLevel = '', cwdPrefix = ''] = topLevelResult.stdout.split(/\r?\n/)
+    const [rawCommonDir = '', rawTopLevel = '', cwdPrefix = ''] =
+      topLevelResult.stdout.split(/\r?\n/)
     const topLevel = rawTopLevel || target.cwd
+    const resolvedCommonDir = resolveGitCommonDirFromRevParse({
+      rawCommonDir,
+      localCommonDir,
+      targetCwd: target.cwd,
+      topLevel,
+      cwdPrefix,
+      wslDistro
+    })
+    const lfsFilters =
+      lfsFilterConfig.lfsFilters.length > 0
+        ? lfsFilterConfig.lfsFilters
+        : (await hasGitLfsDirectory(resolvedCommonDir, wslDistro))
+          ? ['lfs']
+          : []
     const topTarget: CheckpointGitTarget = {
       ...target,
       cwd: topLevel,
@@ -106,6 +190,7 @@ export async function prepareSeededRestoreContext(
       cwdPrefix,
       topTarget,
       lfsFilters,
+      lfsFilterConfig,
       liveAttrsTracker
     }
   } catch (error) {

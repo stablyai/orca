@@ -12,6 +12,7 @@ import {
 import {
   hostWorktreeTargetForRepo,
   readAllWorktreeMetaForRepo,
+  readWorktreeMetaForRepo,
   type HostQualifiedWorktreeMetaStore
 } from '../../persistence/host-qualified-worktree-meta'
 import {
@@ -19,6 +20,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
+import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { worktreeRetentionIdComparisonKey } from './worktree-retention-path-comparison'
 
 type AdoptStore = HostQualifiedWorktreeMetaStore & {
@@ -28,11 +30,13 @@ type AdoptStore = HostQualifiedWorktreeMetaStore & {
 }
 
 const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/
-// The base keeps its instance id (its lineage) and its place in the list.
-const BASE_ONLY_FIELDS = new Set(['instanceId', 'sortOrder'])
-// What desktop discovery backfills onto a listed checkout without metadata (worktree-discovery-metadata).
+// The base keeps its instance id (its lineage) and its place in the list; old ids merge (bothPriorIds).
+const BASE_ONLY_FIELDS = new Set(['instanceId', 'sortOrder', 'priorWorktreeIds'])
+// What desktop discovery backfills onto a listed checkout without metadata (worktree-discovery-metadata),
+// plus the old id an earlier move in this pass stamps on it.
 const BACKFILL_FIELDS = new Set([
   'lastActivityAt',
+  'priorWorktreeIds',
   'instanceId',
   'hostId',
   'projectId',
@@ -46,7 +50,7 @@ const checkedByStore = new WeakMap<AdoptStore, Set<string>>()
 let defaults: Readonly<Record<string, unknown>> | undefined
 
 /** Fields set away from their write default. */
-function savedFields(meta: WorktreeMeta): [string, unknown][] {
+function savedFields(meta: Partial<WorktreeMeta>): [string, unknown][] {
   defaults ??= mergeWorktreeMetaForWrite(undefined, {})
   const fresh = defaults
   return Object.entries(meta).filter(
@@ -55,7 +59,7 @@ function savedFields(meta: WorktreeMeta): [string, unknown][] {
 }
 
 /** Only what discovery writes for a checkout nobody has named, commented on or linked. */
-function isBackfillOnly(meta: WorktreeMeta): boolean {
+function isBackfillOnly(meta: Partial<WorktreeMeta>): boolean {
   return savedFields(meta).every(([field]) => BACKFILL_FIELDS.has(field))
 }
 
@@ -73,6 +77,16 @@ function newerValues(
         !isDeepStrictEqual(value, current[field])
     )
   )
+}
+
+/** Both rows' old ids for the row that survives: orphan reconcile and history GC match them exactly. */
+function bothPriorIds(
+  survivor: Partial<WorktreeMeta>,
+  other: Partial<WorktreeMeta>
+): Partial<WorktreeMeta> {
+  const own = survivor.priorWorktreeIds ?? []
+  const ids = [...new Set([...own, ...(other.priorWorktreeIds ?? [])])]
+  return ids.length > own.length ? { priorWorktreeIds: ids } : {}
 }
 
 /** The loser's fields the winner does not have at all; an explicit value, even a default, stands. */
@@ -115,7 +129,9 @@ export function adoptWindowsSeparatorWorktreeMeta(
   if (checked.has(repo.id)) {
     return false
   }
-  const adopted = adoptListedSpellings(store, repo, gitWorktrees)
+  const adopted = adoptListedSpellings(store, repo, gitWorktrees, (id) =>
+    worktreeRetentionIdComparisonKey(id, 'win32')
+  )
   checked.add(repo.id)
   return adopted
 }
@@ -150,7 +166,9 @@ export function rekeyStoredWindowsSeparatorWorktreeIds(
     })
     if (listed.length > 0) {
       const before = moved.size
-      adoptListedSpellings(store, repo, listed, moved, sessionIds)
+      // No Git listing backs these ids, so only the separator may differ: a case-sensitive folder
+      // can hold two checkouts whose paths differ only by case or Unicode form.
+      adoptListedSpellings(store, repo, listed, windowsDriveSeparatorKey, moved, sessionIds)
       // One line per repo with old ids, so a support log shows whether the re-key ran at all.
       console.info(
         `[worktrees] startup re-key for repo ${repo.id}: moved ${moved.size - before} of ${listed.length} C:\\ id(s)`
@@ -179,6 +197,8 @@ function adoptListedSpellings(
   store: AdoptStore,
   repo: Repo,
   gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
+  /** Which spellings name one checkout; null for an id that names none. */
+  comparisonKey: (worktreeId: string) => string | null,
   /** Startup only, before any renderer holds sessions: a live renderer's next write would drop merged tabs. */
   moved?: Map<string, string>,
   /** Ids holding tabs but no metadata row (#57602 QA); they move like any other old id. */
@@ -191,12 +211,20 @@ function adoptListedSpellings(
   const listedByKey = new Map<string, string | null>()
   for (const { path } of gitWorktrees) {
     const id = composeWorktreeId(repo.id, path)
-    const key = worktreeRetentionIdComparisonKey(id, 'win32')
+    const key = comparisonKey(id)
     if (key) {
-      listedByKey.set(key, listedByKey.has(key) ? null : id)
+      listedByKey.set(key, listedByKey.has(key) && listedByKey.get(key) !== id ? null : id)
     }
   }
   const allMeta = readAllWorktreeMetaForRepo(store, repo)
+  // Listed ids whose row an earlier move in this pass wrote; only those are read again.
+  const written = new Set<string>()
+  const rowNow = (id: string): WorktreeMeta | undefined =>
+    !written.has(id)
+      ? allMeta[id]
+      : store.getWorktreeMetaForHost
+        ? readWorktreeMetaForRepo(store, id, repo)
+        : readAllWorktreeMetaForRepo(store, repo)[id]
   const candidates: [string, WorktreeMeta | undefined][] = [
     ...Object.entries(allMeta),
     ...sessionOnlyIds
@@ -207,20 +235,19 @@ function adoptListedSpellings(
   for (const [staleId, staleRow] of candidates) {
     const staleMeta: Partial<WorktreeMeta> = staleRow ?? {}
     const path = splitWorktreeId(staleId)?.worktreePath ?? ''
-    const key = WINDOWS_DRIVE_PATH.test(path)
-      ? worktreeRetentionIdComparisonKey(staleId, 'win32')
-      : null
+    const key = WINDOWS_DRIVE_PATH.test(path) ? comparisonKey(staleId) : null
     const listedId = key ? listedByKey.get(key) : null
     if (!listedId || listedId === staleId) {
       continue
     }
     const staleTarget = hostWorktreeTargetForRepo(staleId, repo)
-    const kept = allMeta[listedId]
-    // Newer work wins; a tie keeps the listed entry; a discovery backfill is never work.
+    const kept = rowNow(listedId)
+    // Newer work wins; a tie keeps the listed entry; a discovery backfill is never work, so it
+    // never beats a row holding work, whichever side it is on.
     const keptWins =
       !!kept &&
       !isBackfillOnly(kept) &&
-      (kept.lastActivityAt ?? 0) >= (staleMeta.lastActivityAt ?? 0)
+      (isBackfillOnly(staleMeta) || (kept.lastActivityAt ?? 0) >= (staleMeta.lastActivityAt ?? 0))
     const onRefused = moved
       ? (reason: string) =>
           console.warn(`[worktrees] startup re-key left ${staleId} in place: ${reason}`)
@@ -232,7 +259,8 @@ function adoptListedSpellings(
         ...newerValues(staleMeta, kept),
         ...(kept.instanceId ? { instanceId: kept.instanceId } : {}),
         // The winner keeps its place in the sidebar too.
-        ...(kept.sortOrder !== undefined ? { sortOrder: kept.sortOrder } : {})
+        ...(kept.sortOrder !== undefined ? { sortOrder: kept.sortOrder } : {}),
+        ...bothPriorIds(staleMeta, kept)
       }
       if (store.setWorktreeMeta && Object.keys(winner).length > 0) {
         store.setWorktreeMeta(staleTarget, winner)
@@ -240,6 +268,7 @@ function adoptListedSpellings(
       const mergeOptions = { replaceDestinationMeta: true, mergeDestination: true, onRefused }
       if (store.adoptWorktreeIdentity(staleTarget, listedId, mergeOptions)) {
         adopted = true
+        written.add(listedId)
         moved.set(staleId, listedId)
       }
       continue
@@ -250,6 +279,7 @@ function adoptListedSpellings(
       if (store.setWorktreeMeta && Object.keys(fill).length > 0) {
         store.setWorktreeMeta(hostWorktreeTargetForRepo(listedId, repo), fill)
         adopted = true
+        written.add(listedId)
       }
       continue
     }
@@ -258,6 +288,7 @@ function adoptListedSpellings(
     const fill = kept
       ? {
           ...absentFields(staleMeta, kept),
+          ...bothPriorIds(staleMeta, kept),
           // An old id with no row of its own has no sidebar place; keep the listed row's.
           ...(staleRow === undefined && kept.sortOrder !== undefined
             ? { sortOrder: kept.sortOrder }
@@ -276,6 +307,7 @@ function adoptListedSpellings(
       })
     ) {
       adopted = true
+      written.add(listedId)
       moved?.set(staleId, listedId)
       continue
     }
@@ -284,6 +316,7 @@ function adoptListedSpellings(
     if (store.setWorktreeMeta && Object.keys(newer).length > 0) {
       store.setWorktreeMeta(hostWorktreeTargetForRepo(listedId, repo), newer)
       adopted = true
+      written.add(listedId)
     }
   }
   return adopted
