@@ -33,6 +33,12 @@
         "remaining": "Remaining",
         "heading": "Usage percentages",
         "description": "Usage bars on Home and Accounts show how much of each limit is used or left. Saved on this phone."
+      },
+      "sidebar": {
+        "autoCollapseOnSelect": "Auto-collapse sidebar on selection",
+        "heading": "Sidebar",
+        "description": "Hide the left workspace sidebar after selecting a workspace or agent tab on wide screens. Saved on this device.",
+        "saveFailed": "Could not save sidebar preference. Try again."
       }
     },
     "aboutScreen": {

@@ -42,12 +42,14 @@ export type HostScreenProps = {
   // Layout-mounted sidebars lack route params; receive them explicitly.
   hostId?: string
   onHideSidebar?: () => void
+  onSelectWorkspace?: () => void
 }
 
 export function useHostScreenController({
   embedded = false,
   hostId: hostIdProp,
-  onHideSidebar
+  onHideSidebar,
+  onSelectWorkspace
 }: HostScreenProps = {}) {
   const t = useMobileTranslation()
   const params = useLocalSearchParams<{ hostId: string; notice?: string }>()
@@ -136,6 +138,7 @@ export function useHostScreenController({
     forgetHostClient,
     hostCapabilities,
     hostId,
+    onSelectWorkspace,
     pathname,
     router,
     state
