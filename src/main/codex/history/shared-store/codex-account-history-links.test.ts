@@ -291,6 +291,36 @@ describe('switching the shared store', () => {
     ).resolves.toMatchObject({ path: compressed })
   })
 
+  it('refuses a stale plain copy of compressed history and accepts a newer plain copy', async () => {
+    const { account, store } = fixture()
+    const compressed = join(store, 'sessions', DAY, `${ROLLOUT}.zst`)
+    const plain = join(account, 'sessions', DAY, ROLLOUT)
+    const archive = zstdCompressSync(Buffer.from('first turn\nsecond turn\n'))
+    writeFileSync(compressed, archive)
+    writeFileSync(plain, 'first turn\n')
+    utimesSync(compressed, 1800000002, 1800000002)
+    utimesSync(plain, 1800000000, 1800000000)
+
+    const rollout = await resolvePreviousSharedCodexRollout(
+      { homePath: store, transcriptPath: compressed },
+      store
+    )
+    if (!rollout) {
+      throw new Error('Expected the compressed rollout in the previous store')
+    }
+    const resume = () => copyPreviousSharedCodexRollout(rollout, store, account)
+    await expect(resume()).rejects.toThrow(
+      'This rollout is newer in the previous Codex history store.'
+    )
+    expect(readFileSync(plain, 'utf8')).toBe('first turn\n')
+
+    writeFileSync(plain, 'first turn\nsecond turn\nthird turn\n')
+    utimesSync(plain, 1800000004, 1800000004)
+    await expect(resume()).resolves.toBeUndefined()
+    expect(readdirSync(join(account, 'sessions', DAY))).toEqual([ROLLOUT])
+    expect(readFileSync(compressed)).toEqual(archive)
+  })
+
   it('discards a staged rollout when its writer lock is lost before publication', async () => {
     const f = fixture()
     const source = join(f.store, 'sessions', DAY, ROLLOUT)

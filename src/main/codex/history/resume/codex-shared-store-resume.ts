@@ -4,7 +4,8 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
 import {
-  isRolloutTwinKeptFromStore,
+  COMPRESSED_ROLLOUT_SUFFIX,
+  plainWins,
   rolloutTwinPath
 } from '../rollouts/codex-rollout-compressed-twin'
 import {
@@ -94,17 +95,35 @@ export async function copyPreviousSharedCodexRollout(
       )
     }
     const result = await linkCodexRolloutUnlessHeld(previous.path, async () => {
-      if (await lstatIfPresent(target)) {
-        await assertMatchingExistingCodexRollout(previous.path, target)
-      } else if (!(await isRolloutTwinKeptFromStore(previous.path, target))) {
-        await mkdir(dirname(target), { recursive: true })
-        const copy = await copyCodexRolloutWithoutOverwrite(previous.path, target, hold.stillHeld)
-        if (copy === 'existing') {
-          await assertMatchingExistingCodexRollout(previous.path, target)
+      const existing = await lstatIfPresent(target)
+      const twin = await lstatIfPresent(rolloutTwinPath(target))
+      if (twin) {
+        const source = await lstatIfPresent(previous.path)
+        if (existing || !source?.isFile() || !twin.isFile()) {
+          throw new Error(
+            'Orca found conflicting copies of this rollout in the Codex history stores.'
+          )
         }
-        return copy
+        const twinWins = previous.path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+          ? plainWins(twin, source)
+          : !plainWins(source, twin)
+        if (!twinWins) {
+          throw new Error(
+            'This rollout is newer in the previous Codex history store. Resume it there to keep all turns.'
+          )
+        }
+        return 'existing'
       }
-      return 'existing'
+      if (existing) {
+        await assertMatchingExistingCodexRollout(previous.path, target)
+        return 'existing'
+      }
+      await mkdir(dirname(target), { recursive: true })
+      const copy = await copyCodexRolloutWithoutOverwrite(previous.path, target, hold.stillHeld)
+      if (copy === 'existing') {
+        await assertMatchingExistingCodexRollout(previous.path, target)
+      }
+      return copy
     })
     if (result === 'held' || result === 'refused' || !hold.stillHeld()) {
       throw new Error(
