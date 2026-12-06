@@ -23,7 +23,7 @@ import type {
 } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type {
-  PtyListedSession,
+  PtySessionListing,
   PtySessionListScope
 } from '../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import type {
@@ -224,7 +224,7 @@ export const ptySessionControlApi = {
   listSessions: (
     scope?: PtySessionListScope,
     admission?: ResourceViewAdmission
-  ): Promise<PtyListedSession[]> => ipcRenderer.invoke('pty:listSessions', scope, admission),
+  ): Promise<PtySessionListing> => ipcRenderer.invoke('pty:listSessions', scope, admission),
   getAuthoritativeBufferSnapshotCapabilities: (
     ids: string[]
   ): Promise<{ id: string; authoritative: boolean | null }[]> =>

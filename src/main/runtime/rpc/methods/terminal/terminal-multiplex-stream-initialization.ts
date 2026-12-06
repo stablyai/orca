@@ -16,6 +16,7 @@ import {
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
+import { sendProviderReplacementScreen } from './terminal-provider-replacement-screen'
 import { subscribeToPtyEndpointLoss } from '../../../terminal/pty-endpoint-loss-signal'
 
 export async function initializeMultiplexStream(
@@ -138,7 +139,45 @@ export async function initializeMultiplexStream(
         }
       })
     : () => {}
+  const unsubscribeReplacementScreen = isMobile
+    ? runtime.subscribeToPtyReplacementScreen?.(ptyId, (screen) => {
+        if (!isMultiplexStreamAttached(state, stream)) {
+          return
+        }
+        if (stream.outputPaused) {
+          notePausedOutputDropped(state, stream)
+          return
+        }
+        if (stream.buffering) {
+          stream.pendingOutputOverflowed = true
+          return
+        }
+        stream.resizeGeneration++
+        stream.outputBatcher.flush()
+        const sent = sendProviderReplacementScreen(
+          (opcode, payload) => state.sendFrame(stream.streamId, opcode, payload),
+          screen,
+          runtime.getMobileDisplayMode(ptyId)
+        )
+        if (!sent) {
+          state.sendStreamError(stream.streamId, 'Provider recovery snapshot unavailable.')
+          state.detachStream(stream.streamId, 'unverifiable')
+          return
+        }
+        const retained = stream.ackPendingOutput.filter(
+          (chunk) => typeof chunk.seq === 'number' && chunk.seq > screen.seq
+        )
+        stream.ackPendingOutput = retained
+        stream.ackPendingOutputBytes = retained.reduce(
+          (sum, chunk) => sum + chunk.bytes.byteLength,
+          0
+        )
+        stream.ackPendingOutputOverflowed = false
+        stream.lastResizeCols = screen.cols
+      })
+    : undefined
   stream.unsubscribeData = () => {
+    unsubscribeReplacementScreen?.()
     releaseViewSubscriber()
     unsubscribeStreamData()
     unsubscribeEndpointLoss()

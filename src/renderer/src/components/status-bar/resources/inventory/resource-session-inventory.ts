@@ -146,3 +146,12 @@ export function reconcileResourceSessionListing(
   }
   return { deduped, unchanged, retained, pendingRefresh }
 }
+
+export type ResourceSessionInventoryState = {
+  sessionInventory: DaemonSessionInventory
+  sessionsError: boolean
+  /** True while an outdated listing is being read again; the list shown can't back an action. */
+  rereading: boolean
+  observedAt: number | null
+  loading: boolean
+}

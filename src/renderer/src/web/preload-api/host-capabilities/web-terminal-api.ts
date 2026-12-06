@@ -62,7 +62,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     reopenNewerDaemonTerminals: () => Promise.resolve({ reopened: false }),
     getCwd: () => Promise.resolve('~'),
     getSize: () => Promise.resolve(null),
-    listSessions: () => Promise.resolve([]),
+    listSessions: () => Promise.resolve({ sessions: [] }),
     getAuthoritativeBufferSnapshotCapabilities: (ids) =>
       Promise.resolve(ids.map((id) => ({ id, authoritative: false }))),
     hasPty: () => Promise.resolve(null),

@@ -30,6 +30,7 @@ import { buildControllerTerminalIdentities } from './orca-runtime-build-controll
 import { retireOrchestrationAuthorityAbsentFromInventory } from '../../orchestration/terminal-authority/runtime-restored-orchestration-authority-sweep'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { getLocalPtyBackendId } from '../../../../shared/terminal/pty/lifecycle/pty-backend-id'
 import { exitingPtyIdsOf } from '../adoption/unshown-live-terminal-placement'
 import { awaitReattachedTerminalPaint } from '../input/terminal-command-paint-record'
 
@@ -240,7 +241,11 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
         continue
       }
       // An inventory can prove absence only for hosts that actually answered.
-      if (!queriedHostIds.has(ptyHostId)) {
+      const ownerAnswered =
+        queriedHostIds.has(ptyHostId) ||
+        (ptyHostId === LOCAL_EXECUTION_HOST_ID &&
+          inventoryOptions?.localBackend === getLocalPtyBackendId(pty.ptyId))
+      if (!ownerAnswered) {
         if (this.isSshOwnedPtyId(pty.ptyId) && this.ptyController?.hasPty?.(pty.ptyId) == null) {
           this.markPtyLivenessUnverifiable(pty.ptyId, NO_OBSERVING_PROVIDER_REASON)
         }
@@ -288,7 +293,8 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
     retireOrchestrationAuthorityAbsentFromInventory(this.restoredOrchestrationAuthorityByPtyId, {
       queriedHostIds,
       allLivePtyIds,
-      connectionId
+      connectionId,
+      localBackend: inventoryOptions?.localBackend
     })
     this.pruneDisconnectedPtyRecords()
     this.followExportedPaneKeys()

@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import { listLocalProcessesForExitProofFromRuntimeController } from './inventory-operations'
+import {
+  listLocalProcessesForExitProofFromRuntimeController,
+  listProcessesFromRuntimeController
+} from './inventory-operations'
+import {
+  getLocalPtyProvider,
+  getRegisteredRexPtyProvider,
+  setRexPtyProvider
+} from '../provider/registry'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
 function daemonListing(ids: string[]): Pick<IPtyProvider, 'listProcesses'> {
   return { listProcesses: async () => ids.map((id) => ({ id, cwd: '', title: '' })) }
@@ -81,5 +90,41 @@ describe('local exit-proof inventory', () => {
       ).rejects.toThrow('still starting')
     }
     expect(subscribe).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('backend-scoped recovery inventory', () => {
+  it('queries only registered Rex and refuses when that owner is unavailable', async () => {
+    const previous = getRegisteredRexPtyProvider()
+    const standardList = vi.spyOn(getLocalPtyProvider(), 'listProcesses')
+    const rex = new LocalPtyProvider()
+    const list = vi
+      .spyOn(rex, 'listProcesses')
+      .mockResolvedValue([{ id: 'rex-fixture', cwd: '', title: '' }])
+    try {
+      setRexPtyProvider(rex)
+      const opts = { localBackend: 'rex' as const, deadlineMs: 1234 }
+      await expect(
+        listProcessesFromRuntimeController({}, LOCAL_EXECUTION_HOST_ID, opts)
+      ).resolves.toEqual([{ id: 'rex-fixture', cwd: '', title: '' }])
+      expect(list).toHaveBeenCalledWith({ deadlineMs: 1234 })
+      expect(standardList).not.toHaveBeenCalled()
+      standardList.mockResolvedValue([{ id: 'standard-fixture', cwd: '', title: '' }])
+      await expect(
+        listProcessesFromRuntimeController({}, LOCAL_EXECUTION_HOST_ID, { localBackend: 'default' })
+      ).resolves.toEqual([{ id: 'standard-fixture', cwd: '', title: '' }])
+      expect(list).toHaveBeenCalledOnce()
+      expect(standardList).toHaveBeenCalledOnce()
+      standardList.mockClear()
+      setRexPtyProvider(undefined)
+      await expect(
+        listProcessesFromRuntimeController({}, LOCAL_EXECUTION_HOST_ID, opts)
+      ).rejects.toThrow('backend unavailable')
+      expect(standardList).not.toHaveBeenCalled()
+    } finally {
+      setRexPtyProvider(previous)
+      standardList.mockRestore()
+      list.mockRestore()
+    }
   })
 })

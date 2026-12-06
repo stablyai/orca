@@ -229,6 +229,7 @@ export function buildDefaultSettings(args: {
     claudeManagedAccounts: [],
     providerAccountOrder: {},
     activeClaudeManagedAccountId: null,
+    terminalLocalBackend: 'default',
     terminalScopeHistoryByWorktree: true,
     terminalHiddenViewParking: true,
     // Default-on kill switches use !== false so older persisted settings retain behavior.

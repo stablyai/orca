@@ -174,9 +174,14 @@ export function buildProjectSettingsSections(
     projectGroups = [],
     projectGrouping
   }: SettingsNavigationBuildOptions,
-  reposById: ReadonlyMap<string, Repo>,
   t: Translate = translate
 ): SettingsNavSection[] {
+  const reposById = new Map<string, Repo>()
+  for (const repo of repos) {
+    if (!reposById.has(repo.id)) {
+      reposById.set(repo.id, repo)
+    }
+  }
   // Collapse host-specific repo rows to one project entry using the same inputs as settings panes.
   return [
     ...projectGroups.flatMap((group) => {

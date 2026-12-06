@@ -8,11 +8,17 @@ import {
 import {
   ptySessionIdentity,
   type PtyListedSession,
+  type PtySessionListing,
   type PtySessionListScope
 } from '../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import { isTeammatePty } from '../../../runtime/terminal/records/pty-audience'
 import { ptyOwnership } from '../provider/ownership-state'
-import { getProvider, registeredPtyProviders, type ResolvedPtyHost } from '../provider/registry'
+import {
+  getProvider,
+  registeredPtyProviders,
+  type RegisteredPtyProvider,
+  type ResolvedPtyHost
+} from '../provider/registry'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -33,7 +39,7 @@ export function installPtySessionListingIpcHandler(deps: {
       event,
       scope?: PtySessionListScope,
       viewAdmission?: ResourceViewAdmission
-    ): Promise<PtyListedSession[]> => {
+    ): Promise<PtySessionListing> => {
       assertResourceViewVisible(event, viewAdmission)
       if (scope !== undefined) {
         if (
@@ -55,8 +61,9 @@ export function installPtySessionListingIpcHandler(deps: {
       const deduped = new Map<string, PtyListedSession>()
       const admission = new PtyProcessListAdmission()
       const diagnostic = scope?.includeUnrouted === true
-      await visitPtyProcessListingsInBatches(
-        scope === undefined
+      const completeness: Pick<PtySessionListing, 'rexInventoryUnavailable'> = {}
+      await visitPtyProcessListingsInBatches<RegisteredPtyProvider>(
+        scope === undefined || scope.connectionId === null
           ? registeredPtyProviders()
           : [
               {
@@ -64,8 +71,18 @@ export function installPtySessionListingIpcHandler(deps: {
                 hostId: getConnectionExecutionHostId(scope.connectionId)
               }
             ],
-        ({ provider, hostId }) => {
+        async ({ provider, hostId, localBackend }) => {
           assertResourceViewVisible(event, viewAdmission)
+          if (localBackend === 'rex') {
+            try {
+              return await provider.listProcesses(
+                diagnostic ? { includeUnrouted: true } : undefined
+              )
+            } catch {
+              completeness.rexInventoryUnavailable = true
+              return []
+            }
+          }
           if (diagnostic && hostId === LOCAL_EXECUTION_HOST_ID) {
             return provider.listProcesses({ includeUnrouted: true })
           }
@@ -131,7 +148,10 @@ export function installPtySessionListingIpcHandler(deps: {
           }
         }
       )
-      return Array.from(deduped.values())
+      return {
+        sessions: Array.from(deduped.values()),
+        ...completeness
+      }
     }
   )
 }

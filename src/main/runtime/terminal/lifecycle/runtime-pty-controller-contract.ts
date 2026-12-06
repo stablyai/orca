@@ -37,7 +37,11 @@ import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
+import type { LocalPtyBackendId } from '../../../../shared/terminal/pty/lifecycle/pty-backend-id'
+
 export type PtyInventoryRefreshOptions = {
+  /** Startup recovery census of one local owner, not a host-wide absence proof. */
+  localBackend?: LocalPtyBackendId
   includeForegroundProcessEvidence?: boolean
   refreshForegroundAgents?: boolean
   /** false: accepting this answer leaves listings still in flight current, for a census others need not yield to. */
@@ -199,6 +203,7 @@ export type RuntimePtyController = {
       includeForegroundProcessEvidence?: boolean
       ptyIds?: readonly string[]
       targetOwnerOnly?: boolean
+      localBackend?: LocalPtyBackendId
     }
   ): Promise<PtyProcessInfo[]>
   /** Local inventory from the provider that owns local PTYs, after startup; `inProcessOwner` marks this process's own provider. */
