@@ -194,6 +194,8 @@ export type InactiveAccountUsage = {
 export type AntigravityAccountUsage = {
   accountId: string
   email: string | null
+  /** The name the user gave this account; the email stays its sign-in identity. */
+  displayName?: string
   active: boolean
   /** True when Orca selected this account for launches (even if a running agy temporarily wrote another login). */
   selected?: boolean

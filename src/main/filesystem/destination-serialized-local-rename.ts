@@ -1,6 +1,6 @@
 import { realpath, rename } from 'node:fs/promises'
 import { basename, dirname, normalize } from 'node:path'
-import { assertNoClobberRenameDestinationAvailable } from '../../shared/file-write/filesystem-rename-collision'
+import { assertNoClobberRenameDestinationAvailable } from './filesystem-rename-collision'
 import { assertWindowsUsableEntryName, isWindowsUnusableEntryName } from './windows-entry-name'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 

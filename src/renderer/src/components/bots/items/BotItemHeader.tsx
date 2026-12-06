@@ -33,10 +33,6 @@ import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/Nati
 import { cn } from '@/lib/class-names'
 import { BOT_ITEM_GUTTER } from './bot-item-gutter'
 
-/** Plain item title typography shared by the item header and the chat question popover. */
-export const BOT_ITEM_HEADER_TITLE_CLASS =
-  'text-[15px] font-semibold leading-[21px] text-foreground'
-
 export function BotItemHeader({
   bot,
   item,
@@ -72,10 +68,7 @@ export function BotItemHeader({
       <div>
         <h2
           title={item.title}
-          className={cn(
-            BOT_ITEM_HEADER_TITLE_CLASS,
-            'line-clamp-2 break-words [@media(max-height:620px)]:line-clamp-1'
-          )}
+          className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
         >
           <span className="font-normal tabular-nums text-muted-foreground">
             {formatBotItemNumber(item.number)}

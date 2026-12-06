@@ -25,6 +25,7 @@ import {
 import { proveKeptAcpAttemptExited, sweepAcpKeptTempRoot } from '../launch/acp-kept-temp-sweep'
 import { acpRelayWorkMarkers } from '../process/acp-relay-work-markers'
 import { acpCredentialStoreKey } from './acp-shared-server-key'
+import { createSharedServerIsolatedCwd } from './acp-shared-server-temp'
 import type { AcpSharedServerProcess, AcpUnprovenRelayOwner } from './acp-shared-server-types'
 
 type AcpSharedServerRelayPlacement = Extract<AgentSessionRunPlacementLaunch, { kind: 'relayed' }>
@@ -61,6 +62,7 @@ export async function launchRelayedSharedServerProcess(input: {
   credentialStoreKey?: string
   launchGate?: AcpLaunchGate
   logger?: StructuredAgentSessionLogger
+  isolatedCwd?: boolean
   isCanceled: () => boolean
   onUnproven?: (owner: AcpUnprovenRelayOwner) => void
 }): Promise<AcpSharedServerRelayedLaunchResult> {
@@ -170,11 +172,15 @@ export async function launchRelayedSharedServerProcess(input: {
         if (!reserved) {
           return null
         }
+        const { path } = reserved.folder
+        const cwd = input.isolatedCwd
+          ? await createSharedServerIsolatedCwd(path, () => reserved.folder.removeUnused())
+          : spec.cwd
         folder = reserved.folder
         input.launchGate?.retain(pendingOwner)
-        const { path } = reserved.folder
         return {
           ...spec,
+          ...(cwd === undefined ? {} : { cwd }),
           spawnFence: reserved.spawnFence,
           env: { ...spec.env, TMPDIR: path, TEMP: path, TMP: path }
         }

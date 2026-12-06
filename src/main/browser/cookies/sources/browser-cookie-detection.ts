@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { resolveChromiumCookiesPath } from '../chromium/chromium-cookie-path'
 import {
@@ -6,7 +7,6 @@ import {
   browserRootPath,
   discoverProfiles,
   detectFirefox,
-  firefoxProfilesRoot,
   isSafeBrowserProfileDirectory,
   type DetectedBrowser
 } from './browser-cookie-source-profiles'
@@ -43,7 +43,7 @@ export function detectSafari(): DetectedBrowser | null {
   return null
 }
 
-export function detectInstalledBrowsers(): DetectedBrowser[] {
+export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
   const detected: DetectedBrowser[] = []
   for (const browser of CHROMIUM_BROWSERS) {
     const root = browserRootPath(browser)
@@ -69,7 +69,7 @@ export function detectInstalledBrowsers(): DetectedBrowser[] {
     }
   }
 
-  const firefox = detectFirefox()
+  const firefox = await detectFirefox()
   if (firefox) {
     detected.push(firefox)
   }
@@ -82,20 +82,24 @@ export function detectInstalledBrowsers(): DetectedBrowser[] {
   return detected
 }
 
-export function selectBrowserProfile(
+export async function selectBrowserProfile(
   browser: DetectedBrowser,
   profileDirectory: string
-): DetectedBrowser | null {
+): Promise<DetectedBrowser | null> {
   if (!isSafeBrowserProfileDirectory(profileDirectory)) {
     return null
   }
   if (browser.family === 'firefox') {
-    const profilesRoot = firefoxProfilesRoot()
-    if (!profilesRoot) {
+    const folder = browser.profileFolders?.get(profileDirectory)
+    if (!folder) {
       return null
     }
-    const cookiesPath = join(profilesRoot, profileDirectory, 'cookies.sqlite')
-    if (!existsSync(cookiesPath)) {
+    const cookiesPath = join(folder, 'cookies.sqlite')
+    try {
+      if (!(await stat(cookiesPath)).isFile()) {
+        return null
+      }
+    } catch {
       return null
     }
     return { ...browser, cookiesPath, selectedProfile: profileDirectory }
