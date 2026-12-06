@@ -47,7 +47,8 @@ const StatusCapabilities = z.object({ capabilities: z.array(z.string()) })
 const OWN_WSL = 'runtime:wsl-ubuntu'
 const OTHER_SERVER = 'runtime:paired-mac'
 
-function desktop(options: { relays?: boolean } = {}) {
+// `phones-only`: a relay with no WSL hosts of its own, as on a headless orcad hub.
+function desktop(options: { relays?: boolean | 'phones-only' } = {}) {
   const server = new OrcaRuntimeRpcServer({
     runtime: new OrcaRuntimeService(),
     methods,
@@ -60,7 +61,10 @@ function desktop(options: { relays?: boolean } = {}) {
   if (options.relays !== false) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission reads only these members of the relay.
     server['mobileDesktopRelay'] = {
-      runtimeHosts: { owns: isOwnWslHost },
+      runtimeHosts: {
+        owns: isOwnWslHost,
+        relaysRuntimeClients: options.relays !== 'phones-only'
+      },
       forward,
       localRequestFor: () => null,
       forwardClientCapabilities: () => {},
@@ -189,7 +193,7 @@ describe('relay admission for paired clients', () => {
     expect(admission).toMatchObject({ kind: 'refused', code: 'forbidden' })
   })
 
-  it('never relays a token-only socket, or from a desktop that does not relay', async () => {
+  it('never relays a token-only socket, or from a computer that relays only phones or none', async () => {
     const plain = desktop()
     const laptop = plain.registry.addDevice('Laptop', 'runtime')
     expect(
@@ -200,6 +204,12 @@ describe('relay admission for paired clients', () => {
     expect(outcomeOf(await noRelay.call(other, 'test.workspace', OWN_WSL), noRelay.forward)).toBe(
       'refused:remote_runtime_unavailable'
     )
+    const hub = desktop({ relays: 'phones-only' })
+    const client = hub.registry.addDevice('Laptop', 'runtime')
+    expect(outcomeOf(await hub.call(client, 'test.workspace', OWN_WSL), hub.forward)).toBe(
+      'refused:remote_runtime_unavailable'
+    )
+    expect(hub.isOwnWslHost).not.toHaveBeenCalled()
   })
 
   it('leaves an old client that names no host exactly as before, and tells only new sockets', async () => {
@@ -222,6 +232,11 @@ describe('relay admission for paired clients', () => {
     const noRelay = desktop({ relays: false })
     const other = noRelay.registry.addDevice('Laptop', 'runtime')
     expect(await capabilities(other, true, noRelay.call)).not.toContain(
+      RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY
+    )
+    const hub = desktop({ relays: 'phones-only' })
+    const client = hub.registry.addDevice('Laptop', 'runtime')
+    expect(await capabilities(client, true, hub.call)).not.toContain(
       RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY
     )
   })

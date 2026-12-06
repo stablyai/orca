@@ -40,7 +40,7 @@ export async function relayRuntimeClientCall(
     device,
     callerScope: call.callerScope,
     encrypted: socket !== undefined,
-    isOwnWslHost: relay
+    isOwnWslHost: relay?.runtimeHosts.relaysRuntimeClients
       ? (environmentId) => relay.runtimeHosts.owns(environmentId, socket?.connectionId)
       : null,
     methodPolicy: deps.methodPolicy
@@ -86,13 +86,16 @@ export async function relayRuntimeClientCall(
 }
 
 /** Per-connection, on status.get: only an encrypted, directly paired desktop/web socket on a
- *  desktop that relays learns it may name a WSL host. Older clients never look for it. */
+ *  desktop that relays to its own WSL hosts learns it may name one. Older clients never look for it. */
 export function runtimeClientRelayCapabilities(
   device: Pick<DeviceEntry, 'scope' | 'parentDeviceId'>,
   socket: AuthenticatedMobileSocket | undefined,
   relay: MobileDesktopRelay | null
 ): readonly string[] {
-  return device.scope === 'runtime' && device.parentDeviceId === undefined && socket && relay
+  return device.scope === 'runtime' &&
+    device.parentDeviceId === undefined &&
+    socket &&
+    relay?.runtimeHosts.relaysRuntimeClients
     ? [RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]
     : []
 }

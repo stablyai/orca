@@ -1,3 +1,4 @@
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-environments/requests/orchestration-environment-transport'
 import type { RuntimeConstructionDependencies } from '../../runtime/construction/runtime-construction-dependencies'
 import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
@@ -5,6 +6,7 @@ import {
   NO_SHARED_HOSTS,
   setSharedHosts
 } from '../../../shared/remote-runtime/pairing/shared-host-keys'
+import { createOrcadRelayHosts } from './orcad-relay-hosts'
 
 type PairedEnvironmentRuntimeOptions = Required<
   Pick<
@@ -16,8 +18,13 @@ type PairedEnvironmentRuntimeOptions = Required<
 /** Runtime options for this host's pairings: the servers it dials and the devices paired to it. */
 export function createOrcadPairedEnvironmentOptions(): {
   runtimeOptions: PairedEnvironmentRuntimeOptions
-  /** RPC owns the device registry and starts after the runtime. */
-  bindRpc: (rpc: Pick<OrcaRuntimeRpcServer, 'pairedDeviceName' | 'pairedDeviceTypist'>) => void
+  /** RPC owns the device registry and starts after the runtime; the result unbinds it. */
+  bindRpc: (
+    rpc: Pick<
+      OrcaRuntimeRpcServer,
+      'pairedDeviceName' | 'pairedDeviceTypist' | 'setMobileDesktopRelayHosts'
+    >
+  ) => () => void
 } {
   let rpc: Pick<OrcaRuntimeRpcServer, 'pairedDeviceName' | 'pairedDeviceTypist'> | null = null
   // A headless host's own profile accepts no shares.
@@ -32,6 +39,13 @@ export function createOrcadPairedEnvironmentOptions(): {
     },
     bindRpc: (server) => {
       rpc = server
+      // Phones paired here reach this host's saved servers through it, as through a desktop.
+      const relayHosts = createOrcadRelayHosts(getAppEnvironment().getPath('userData'))
+      server.setMobileDesktopRelayHosts(relayHosts.hosts)
+      return () => {
+        server.setMobileDesktopRelayHosts(null)
+        relayHosts.stop()
+      }
     }
   }
 }
