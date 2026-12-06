@@ -56,29 +56,36 @@ it('cancels on Escape without saving on unmount under StrictMode', () => {
   expect(onSave).not.toHaveBeenCalled()
 })
 
-it('does not overwrite an external rename when an untouched draft blurs or unmounts', () => {
-  const onSave = vi.fn()
-  const onCancel = vi.fn()
-  const { rerender, unmount } = render(
-    <AccountNameInlineEdit
-      displayName="Work"
-      fallbackLabel="alex@example.test"
-      onSave={onSave}
-      onCancel={onCancel}
-    />
-  )
+it.each(['blur', 'unmount'] as const)(
+  'does not overwrite an external rename when an untouched draft settles via %s',
+  (exit) => {
+    const onSave = vi.fn()
+    const onCancel = vi.fn()
+    const { rerender, unmount } = render(
+      <AccountNameInlineEdit
+        displayName="Work"
+        fallbackLabel="alex@example.test"
+        onSave={onSave}
+        onCancel={onCancel}
+      />
+    )
 
-  rerender(
-    <AccountNameInlineEdit
-      displayName="Personal"
-      fallbackLabel="alex@example.test"
-      onSave={onSave}
-      onCancel={onCancel}
-    />
-  )
+    rerender(
+      <AccountNameInlineEdit
+        displayName="Personal"
+        fallbackLabel="alex@example.test"
+        onSave={onSave}
+        onCancel={onCancel}
+      />
+    )
 
-  fireEvent.blur(screen.getByRole('textbox', { name: 'Account name' }))
-  unmount()
-  expect(onSave).not.toHaveBeenCalled()
-  expect(onCancel).toHaveBeenCalledTimes(1)
-})
+    if (exit === 'blur') {
+      fireEvent.blur(screen.getByRole('textbox', { name: 'Account name' }))
+      expect(onCancel).toHaveBeenCalledTimes(1)
+    } else {
+      unmount()
+      expect(onCancel).not.toHaveBeenCalled()
+    }
+    expect(onSave).not.toHaveBeenCalled()
+  }
+)
