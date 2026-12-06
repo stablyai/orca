@@ -157,7 +157,8 @@ export function codexRefusedThreadServer(
  */
 export async function openWithoutRefusedCodexServers<T>(
   threadConfig: Record<string, unknown> | undefined,
-  open: (threadConfig: Record<string, unknown> | undefined) => Promise<T>
+  open: (threadConfig: Record<string, unknown> | undefined) => Promise<T>,
+  onRefused?: (name: string) => void
 ): Promise<{ opened: T; leftOut: string[] }> {
   const leftOut: string[] = []
   let config = threadConfig
@@ -170,6 +171,7 @@ export async function openWithoutRefusedCodexServers<T>(
         throw error
       }
       leftOut.push(name)
+      onRefused?.(name)
       config = withoutCodexServers(config, [name])
     }
   }
