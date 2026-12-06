@@ -182,6 +182,10 @@ describe('a driven page keeps its mark across the guests that show it', () => {
     cancelBrowserPagePrompts(PAGE)
     manager.unregisterAll()
     clearBrowserPageDrives()
+    // Marks are module state the next test file in this worker shares: each page goes with its test.
+    for (const page of contentsById.values()) {
+      page.emit('destroyed')
+    }
     contentsById.clear()
     contentsByFrame.clear()
     vi.useRealTimers()

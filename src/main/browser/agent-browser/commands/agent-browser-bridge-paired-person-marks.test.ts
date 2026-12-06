@@ -1,5 +1,5 @@
 import type * as BrowserErrorTypes from '../../browser-error'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { runWithActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import {
   DESKTOP_RPC_CALLER,
@@ -93,6 +93,8 @@ describe('a paired device’s person navigating a tab this desktop shows', () =>
   let bridge: AgentBrowserBridge
   /** The page's drive mark at the moment the navigation reached it. */
   let markWhenNavigated: unknown
+  /** Ends the page: its mark is module state the next test file in this worker shares. */
+  let destroyPage = (): void => {}
 
   beforeEach(() => {
     resetAgentBrowserBridgeMocks({
@@ -106,10 +108,14 @@ describe('a paired device’s person navigating a tab this desktop shows', () =>
     const base = mockWebContents(nextGuestId++, 'https://chat.example.com/a')
     const loadURL = base.loadURL.getMockImplementation()
     const finished: (() => void)[] = []
+    const destroyed: (() => void)[] = []
+    destroyPage = () => destroyed.splice(0).forEach((listener) => listener())
     const page = Object.assign(base, {
       once: vi.fn((event: string, listener: () => void) => {
         if (event === 'did-finish-load') {
           finished.push(listener)
+        } else if (event === 'destroyed') {
+          destroyed.push(listener)
         }
       }),
       navigationHistory: {
@@ -130,6 +136,8 @@ describe('a paired device’s person navigating a tab this desktop shows', () =>
     webContentsFromIdMock.mockReturnValue(page)
     bridge = new AgentBrowserBridge(mockBrowserManager(new Map([['tab-1', page.id]])))
   })
+
+  afterEach(() => destroyPage())
 
   it('marks the page before goto loads anything, so what it loads cannot open an app unasked', async () => {
     await runWithActiveRpcCaller(PAIRED_PERSON, () =>
