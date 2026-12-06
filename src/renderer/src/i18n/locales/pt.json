@@ -25795,6 +25795,7 @@
       "markdownOpenFailed": "Falha ao abrir o arquivo markdown.",
       "fileDuplicateFailed": "Falha ao duplicar '{{name}}'.",
       "fileCreateFailed": "Falha ao criar '{{name}}'.",
+      "undoCreateKeptContent": "Ao desfazer, o item '{{name}}' foi mantido porque recebeu conteúdo após a criação.",
       "fileMoveFailed": "Falha ao mover '{{name}}'.",
       "fileRenameFailed": "Falha ao renomear '{{name}}'.",
       "dropTooManyPaths": "Os itens soltos contêm caminhos demais.",
