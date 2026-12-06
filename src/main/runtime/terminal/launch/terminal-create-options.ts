@@ -1,4 +1,5 @@
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
+import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -42,6 +43,8 @@ export type TerminalCreateOptions = {
   startupPromptCarry?: 'force-line'
   /** Main-internal: whether `startupPrompt` rode the launch command. Called once the plan is built. */
   onStartupPromptCarry?: (carried: boolean) => void
+  /** Host-owned post-start delivery when a forced launch line cannot carry its prompt. */
+  startupFollowup?: { agent: TuiAgent; prompt: string }
   /** Override Settings arguments for this agent (null means none); plan input is not a caller-supplied command and does not take launch ownership. */
   agentArgs?: string | null
   extraAgentArgs?: string
@@ -94,6 +97,9 @@ export type TerminalCreateOptions = {
   isNewSession?: boolean
   preAllocatedHandle?: string
   persistHostSessionBinding?: boolean
+  /** A teammate's own terminal in a shared agent's Home (teammate-rules.ts, rule 4): no pane in any
+   *  host layout, and its PTY record stamped with them as it registers. */
+  holder?: TeammateTabListKey
   agentSessionClaim?: AgentSessionExecutionClaim
   agentSessionCreateOperationId?: string
   /** The paired client's declared intent; the host's fork gate validates and may defer it. */

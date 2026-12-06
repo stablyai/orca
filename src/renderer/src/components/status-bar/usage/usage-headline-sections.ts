@@ -118,7 +118,7 @@ export type ShortUsageLabelContext = {
   bucketNames?: ReadonlySet<string>
 }
 
-// Buckets (Antigravity and Cursor pools) keep their name; windows use their duration.
+// Buckets (Gemini Flash/Pro) keep their model name; windows use their duration.
 export function shortUsageLabel(
   p: ProviderRateLimits,
   section: UsageSection,

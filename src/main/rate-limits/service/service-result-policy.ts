@@ -3,7 +3,10 @@ import type {
   ProviderRateLimits
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
+import {
+  isCodexUsageSignInRequired,
+  isCodexUsageUnavailable
+} from '../../../shared/agent-accounts/codex/codex-auth-errors'
 import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex
@@ -83,8 +86,12 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       }
     }
 
-    // Unavailability and a rejected Codex login clear the prior reading and its provenance.
-    if (fresh.status === 'unavailable' || isCodexUsageSignInRequired(fresh)) {
+    // Unavailability and a rejected or usage-less Codex login clear the prior reading and its provenance.
+    if (
+      fresh.status === 'unavailable' ||
+      isCodexUsageSignInRequired(fresh) ||
+      isCodexUsageUnavailable(fresh)
+    ) {
       return fresh
     }
 

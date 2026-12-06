@@ -196,6 +196,8 @@ export async function branchMergesIntoTargetWithoutTreeChanges(
 ): Promise<boolean> {
   if (
     mergeBases.length === 1 &&
+    // Why only once supported: an old Git answers false below without a process, so the tree read would only add one.
+    capabilities.isKnownSupported('merge-tree-write-tree') &&
     (await targetLacksBranchChange(runGit, targetOid, branchChanges))
   ) {
     return false

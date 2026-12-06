@@ -46,6 +46,7 @@ const TYPED_START_REFUSALS = [
   'historyInOtherAccount',
   'claudeAccountFolderMissing',
   'claudeAccountSetupFailed',
+  'codexSystemHomeMissing',
   'agentCommandNotRunnable',
   'runtimeNotInstalled',
   'autoPermissionUnavailable',
@@ -62,6 +63,13 @@ function typedStartRefusal(
   reason: string | undefined
 ): (typeof TYPED_START_REFUSALS)[number] | undefined {
   return TYPED_START_REFUSALS.find((typed) => typed === reason)
+}
+
+/** Pre-spawn reasons whose start failure is named by the reason itself, not inferred from the class. */
+function namedPreSpawnRefusal(error: unknown): 'codexSystemHomeMissing' | undefined {
+  return isAgentSessionPreSpawnError(error) && error.reason === 'codexSystemHomeMissing'
+    ? error.reason
+    : undefined
 }
 
 /** A failed launch preparation shows the host error behind it in Details; named problems keep their own words. */
@@ -140,7 +148,7 @@ export function providerStartupFailureFact(cause?: unknown): SubmissionRejection
     })
   }
   const typed = typedStartRefusal(
-    cause instanceof AgentSessionAcquisitionRefusal ? cause.reason : undefined
+    cause instanceof AgentSessionAcquisitionRefusal ? cause.reason : namedPreSpawnRefusal(cause)
   )
   if (typed) {
     return agentSessionFailureFact(typed, {

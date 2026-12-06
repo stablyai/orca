@@ -6,16 +6,15 @@ import {
   getManagedAgentHookTarget,
   isManagedAgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
-import { isAgentHookInstallAllowed } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
-import { getHookConfigFailure } from './configuration/hook-config-failure'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
   MANAGED_AGENT_HOOK_INSTALLERS,
@@ -26,17 +25,12 @@ import {
   type ManagedAgentHookInstallOptions
 } from './managed-agent-hook-registry'
 
-type ManagedHookSettings = Partial<
-  Pick<
-    GlobalSettings,
-    | 'agentCmdOverrides'
-    | 'agentStatusHooksEnabled'
-    | 'disabledTuiAgents'
-    | 'agentHookConsent'
-    | 'agentHookAdmission'
-    | 'agentHookPrompt'
-  >
-> | null
+type ManagedHookSettings =
+  | (Partial<
+      Pick<GlobalSettings, 'agentCmdOverrides' | 'agentStatusHooksEnabled' | 'disabledTuiAgents'>
+    > &
+      AgentLaunchProfileSettings)
+  | null
 
 type InstallOptions = {
   /** Set only for an explicit user action, never for startup reconciliation. */
@@ -79,8 +73,7 @@ function errorStatus(agent: AgentHookTarget, error: unknown): AgentHookInstallSt
     state: 'error',
     configPath: '',
     managedHooksPresent: false,
-    detail: error instanceof Error ? error.message : String(error),
-    ...getHookConfigFailure(error)
+    detail: error instanceof Error ? error.message : String(error)
   }
 }
 
@@ -127,13 +120,10 @@ async function runInstaller(
 }
 
 // Refresh owned scripts before CLI presence gating; user-wide configs may still invoke them.
-async function refreshExistingManagedScripts(
-  settings: ManagedHookSettings,
-  options: InstallOptions
-): Promise<void> {
+async function refreshExistingManagedScripts(options: InstallOptions): Promise<void> {
   const allowed = options.agents ? new Set(options.agents) : null
   for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
-    if ((allowed !== null && !allowed.has(agent)) || !isAgentHookInstallAllowed(settings, agent)) {
+    if (allowed !== null && !allowed.has(agent)) {
       continue
     }
     try {
@@ -148,7 +138,7 @@ export async function installManagedAgentHooks(
   settings: ManagedHookSettings = null,
   options: InstallOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
-  await refreshExistingManagedScripts(settings, options)
+  await refreshExistingManagedScripts(options)
   const installers = selectedInstallers(options)
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
   const enabledInstallers = installers.filter(([agent]) => !disabled.has(agent))
@@ -176,11 +166,6 @@ export async function installManagedAgentHooks(
     const [agent] = entry
     if (disabled.has(agent)) {
       results.push(skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.'))
-      continue
-    }
-    // Every install passes here, so a caller without a live check cannot write hooks nobody approved.
-    if (!isAgentHookInstallAllowed(settings, agent)) {
-      results.push(skippedStatus(agent, 'not_consented', 'Hooks for this agent are not approved.'))
       continue
     }
     if (shouldContinue && !shouldContinue(agent)) {
@@ -212,7 +197,8 @@ export async function installManagedAgentHooks(
       await runInstaller(entry, options.onInstallError, {
         ...(options.userInitiated !== undefined ? { userInitiated: options.userInitiated } : {}),
         ...(cliVersion ? { cliVersion } : {}),
-        ...(shouldContinue ? { shouldContinue: () => shouldContinue(agent) } : {})
+        ...(shouldContinue ? { shouldContinue: () => shouldContinue(agent) } : {}),
+        ...(settings ? { launchSettings: settings } : {})
       })
     )
   }
@@ -272,11 +258,11 @@ export async function applyAgentStatusHooksEnabled(
   if (!enabled) {
     return options.keepSharedEntries
       ? getManagedAgentHookStatuses()
-      : await removeManagedAgentHooks()
+      : await removeManagedAgentHooks({ agents: options.agents })
   }
-  const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents).filter(
-    isManagedAgentHookTarget
-  )
+  const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
+    .filter(isManagedAgentHookTarget)
+    .filter((agent) => !options.agents || options.agents.includes(agent))
   const installed = await installManagedAgentHooks(settings, options)
   const disabledToRemove = options.shouldContinue
     ? disabled.filter((agent) => !options.shouldContinue?.(agent))

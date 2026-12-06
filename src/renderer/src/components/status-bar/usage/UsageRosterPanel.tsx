@@ -200,7 +200,7 @@ export function UsageRosterPanel({
 
   return (
     <div className="@container w-full text-xs">
-      <div className="flex items-center justify-between gap-2 pb-2 pl-3.5 pr-[30px] pt-3">
+      <div className="flex items-center justify-between gap-2 px-3.5 pb-2 pt-3">
         <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
           <span className="text-[13px] font-semibold text-foreground">
             {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}

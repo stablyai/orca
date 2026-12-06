@@ -4,7 +4,10 @@ import { botSlackApps, type Bot } from '../bot-types'
 type SlackTeamsBot = Pick<Bot, 'id' | 'slack' | 'slackApps'> & { updatedAt?: number }
 
 /** Workspaces other bots on this computer are in that this bot is not, most recent first. */
-export function otherSlackTeams(bots: readonly SlackTeamsBot[], bot: SlackTeamsBot): string[] {
+export function otherSlackTeams(
+  bots: readonly SlackTeamsBot[],
+  bot: Pick<SlackTeamsBot, 'slack' | 'slackApps'> & { id?: string }
+): string[] {
   const own = new Set(botSlackApps(bot).map((app) => app.teamId))
   const others = bots
     .filter((entry) => entry.id !== bot.id)

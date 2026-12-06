@@ -46,6 +46,12 @@ import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotItemNavRow } from './BotItemStepper'
 import { BotItemLoading } from './BotItemLoading'
 import { BotItemCloseNote } from './BotItemCloseNote'
+import {
+  BotItemAssigneeRow,
+  BotItemBotNamesContext,
+  useBotItemHostOwnership,
+  useFollowReassignedItem
+} from './BotItemAssigneeMenu'
 import { BotItemChatLink } from './BotItemChatLink'
 import { botItemChatTarget } from './bot-item-chat-target'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
@@ -78,6 +84,7 @@ export function BotItemView({
 }): React.JSX.Element {
   const view = useBotItemView(bot, uid, listed)
   const { deleted, item } = view
+  useFollowReassignedItem(bot, item?.owner.botId, uid)
   useEffect(() => {
     if (deleted) {
       onGone?.(uid)
@@ -160,7 +167,7 @@ export function BotItemDeletedNotice(): React.JSX.Element {
 
 /** The open item, from a read the caller owns. */
 export function BotItemBody({
-  bot,
+  bot: viewBot,
   view,
   item,
   notice,
@@ -182,6 +189,7 @@ export function BotItemBody({
   nav?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const { botNames, owningBot: bot } = useBotItemHostOwnership(viewBot, item.owner.botId)
   const snoozing = useBotItemSnoozing(bot)
   const pane = useRef<HTMLDivElement | null>(null)
   const ownComment = useRef<BotItemCommentBoxHandle | null>(null)
@@ -202,7 +210,7 @@ export function BotItemBody({
       toast.error(botErrorMessage(error))
     )
   const notes = useBotItemStatusNotes((_items, to, note) => setStatus(to, note))
-  const pending = useBotItemPendingComments(bot, item.uid, view.events)
+  const pending = useBotItemPendingComments(viewBot, item.uid, view.events)
   const [activityMounted, setActivityMounted] = useState(false)
   // Queue one interruptible mount so store updates cannot keep Activity waiting in a new lane.
   useEffect(() => {
@@ -252,7 +260,7 @@ export function BotItemBody({
   )
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   const { steps, sent, quick, fromBox, answerNone, answerWaiting, waitingLine, replyMark } =
-    useBotItemQuestionSteps(bot, item, view.events, sendLatest, pending.shown, view.eventsRead)
+    useBotItemQuestionSteps(viewBot, item, view.events, sendLatest, pending.shown, view.eventsRead)
   const quickReplies = useMemo(
     () =>
       deleted
@@ -341,6 +349,7 @@ export function BotItemBody({
                           <BotItemCloseNote item={item} />
                         ) : null}
                         <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
+                          <BotItemAssigneeRow bot={bot} item={item} disabled={deleted} />
                           <dt className="leading-6 text-muted-foreground">
                             {t('bots.items.field.chat', 'Chat')}
                           </dt>
@@ -369,13 +378,15 @@ export function BotItemBody({
                           ) : null}
                           {/* From the list's row, the Activity shows once read: never a false "No comments". */}
                           {view.eventsRead && activityMounted ? (
-                            <BotItemActivityList
-                              bot={bot}
-                              item={item}
-                              events={view.events}
-                              pending={pending}
-                              quickReplies={quickReplies}
-                            />
+                            <BotItemBotNamesContext value={botNames}>
+                              <BotItemActivityList
+                                bot={bot}
+                                item={item}
+                                events={view.events}
+                                pending={pending}
+                                quickReplies={quickReplies}
+                              />
+                            </BotItemBotNamesContext>
                           ) : null}
                         </section>
                       </div>
@@ -397,7 +408,7 @@ export function BotItemBody({
             ) : (
               <BotItemCommentBox
                 ref={comment}
-                bot={bot}
+                bot={viewBot}
                 item={item}
                 attachTo={attachTo}
                 nav={nav}

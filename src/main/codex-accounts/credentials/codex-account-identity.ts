@@ -67,7 +67,10 @@ export class CodexAccountIdentity {
   }
 
   /** `trustedHomePath` has already passed the managed-home ownership check. */
-  readFromTrustedHome(trustedHomePath: string): ResolvedCodexIdentity {
+  readFromTrustedHome(
+    trustedHomePath: string,
+    validate?: (auth: string) => boolean
+  ): ResolvedCodexIdentity {
     const authFilePath = join(trustedHomePath, 'auth.json')
     let contents: string
     try {
@@ -78,6 +81,9 @@ export class CodexAccountIdentity {
         throw error
       }
       throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: error })
+    }
+    if (validate && !validate(contents)) {
+      throw new Error('The selected Codex account no longer has a subscription sign-in.')
     }
     let parsed: unknown
     try {

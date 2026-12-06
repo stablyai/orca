@@ -42,6 +42,8 @@ const buttonVariants = cva(
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
+        // `ghost-muted` at the edge of a clipped pane, where an outset focus ring would lose a side.
+        'ghost-muted-inset': `${mutedGhostButtonClasses} ${insetFocusRingClasses}`,
         // `ghost-muted` for a quiet Remove that turns red only while hovered.
         'ghost-muted-destructive':
           'text-muted-foreground hover:bg-accent hover:text-destructive dark:hover:bg-accent/50',
@@ -77,6 +79,8 @@ const buttonVariants = cva(
         'menu-launch':
           'min-w-0 flex-1 justify-start rounded-l-[7px] rounded-r-none text-foreground',
         'menu-segment': 'rounded-l-none border-l border-border',
+        // A row's trailing chevron in a menu list: spacing separates it, not a rule.
+        'menu-segment-flush': 'rounded-l-none',
         'pane-title': 'pane-title-split-trigger',
         'pane-title-close': 'pane-title-close',
         // A quiet row's Remove: text only until hover, so it does not compete with the row's actions.
@@ -89,6 +93,19 @@ const buttonVariants = cva(
         // A chat notice's quiet icon tool: faint until hovered or open; pressed fills with the theme accent.
         'chat-tool':
           'text-chat-foreground-faint hover:bg-accent hover:text-chat-foreground aria-expanded:bg-accent aria-expanded:text-chat-foreground aria-pressed:bg-theme-accent/16 aria-pressed:text-theme-accent aria-pressed:hover:bg-theme-accent/22 aria-pressed:hover:text-theme-accent',
+        // The chat media viewer (always a dark surround with light paper over it, in both themes):
+        // its one affirmative action, in the note-mark blue.
+        'media-note':
+          'bg-media-note text-media-note-foreground hover:bg-media-note-hover focus-visible:ring-media-note-ring',
+        // A paper tool over the dark surround; unavailable, it fades into the surround.
+        'media-tool':
+          'border border-media-paper-border bg-media-paper text-media-paper-foreground hover:bg-media-paper-hover focus-visible:ring-media-note-ring aria-disabled:border-transparent aria-disabled:bg-transparent aria-disabled:text-media-canvas-foreground',
+        // A secondary action on the viewer's light notes panel.
+        'media-paper':
+          'border border-media-paper-border bg-media-paper text-media-paper-foreground hover:bg-media-paper-hover focus-visible:ring-media-note/50',
+        // A quiet action on the notes panel.
+        'media-paper-ghost':
+          'text-media-paper-muted hover:bg-media-paper-hover hover:text-media-paper-foreground focus-visible:ring-media-note/50',
         // A pull request's Merge: the one solid green action, in both themes.
         merge: 'bg-workspace-status-review text-white hover:bg-workspace-status-review/90',
         // A small red failure chip the user can open, e.g. a failed rebase.

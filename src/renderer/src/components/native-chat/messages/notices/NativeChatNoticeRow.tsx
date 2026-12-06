@@ -2,9 +2,10 @@ import { useContext } from 'react'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
+import { BotTurnedOffLine } from '@/components/bots/BotTurnedOffLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
-import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
+import { NativeChatPermissionNextMessageRow } from './NativeChatPermissionNextMessageRow'
 import { AlertCircle, AlertTriangle, Globe, Info, Notebook } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
@@ -36,9 +37,8 @@ import {
   type BotContextChange
 } from '../../../../../../shared/bots/bot-context-note'
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
-import { NativeChatCompactionRow } from './NativeChatCompactionRow'
+import { NativeChatCompactionNotice } from './NativeChatCompactionNotice'
 import { NativeChatHostStatusLine } from './NativeChatHostStatusLine'
-import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
 import * as Details from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import {
@@ -48,13 +48,7 @@ import {
 } from '../../host-access/native-chat-host-setup'
 import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureSentence } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
-import {
-  agentCliInstallationFailureWords,
-  sayAgentSessionFailureEnglish
-} from '../../../../../../shared/agent-session/failures/agent-session-failure-copy'
-import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
-import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
+import { nativeChatFailureNoticeText } from './native-chat-failure-notice-text'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { nativeChatSignInHostWords } from '../../host-access/native-chat-sign-in-notice'
 import { NativeChatNoticeAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
@@ -79,6 +73,7 @@ export function NativeChatNoticeRow({
   messageId,
   timestamp = null,
   agentName,
+  hostAgentName,
   suppressUsageLimitRow = true
 }: {
   block: NativeChatTextBlock
@@ -86,6 +81,8 @@ export function NativeChatNoticeRow({
   messageId?: string
   timestamp?: number | null
   agentName?: string
+  /** The agent's English name as its host writes it; matches host words the shown label may not. */
+  hostAgentName?: string
   /** Pure usage-limit rows live in the dock card; mixed-block system notices keep their full text. */
   suppressUsageLimitRow?: boolean
 }): React.JSX.Element {
@@ -119,12 +116,17 @@ export function NativeChatNoticeRow({
     return <NativeChatHarnessSwitchedRow look={look} />
   }
   if (look.kind === 'divider') {
-    const label =
-      look.label === 'contextCleared'
-        ? t('components.native-chat.notices.contextCleared', NATIVE_CHAT_NOTICE_COPY.contextCleared)
-        : t('components.native-chat.notices.compaction', NATIVE_CHAT_NOTICE_COPY.compaction)
-    const Row = look.label === 'compaction' ? NativeChatCompactionRow : NativeChatDividerRow
-    return <Row label={label} />
+    return (
+      <NativeChatDividerRow
+        label={t(
+          'components.native-chat.notices.contextCleared',
+          NATIVE_CHAT_NOTICE_COPY.contextCleared
+        )}
+      />
+    )
+  }
+  if (look.kind === 'compaction') {
+    return <NativeChatCompactionNotice look={look} agentName={agentName} />
   }
   if (look.kind === 'command-output') {
     // Why: command output is laid out in columns; proportional type breaks its grid.
@@ -140,6 +142,9 @@ export function NativeChatNoticeRow({
   }
   if (block.tidyUp) {
     return <BotTidyUpLine note={block.tidyUp} />
+  }
+  if (block.lookAroundOff || block.tidyUpOff) {
+    return <BotTurnedOffLine block={block} />
   }
   if (block.botContext) {
     const { botId, changed } = block.botContext
@@ -167,6 +172,9 @@ export function NativeChatNoticeRow({
         {nativeChatSwitchNoticeText(look, t)}
       </p>
     )
+  }
+  if (look.kind === 'permission-next-message') {
+    return <NativeChatPermissionNextMessageRow look={look} />
   }
   if (look.kind === 'plan') {
     return (
@@ -244,38 +252,6 @@ export function NativeChatNoticeRow({
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
-  // Reword only text fully described by its fact; other host text may carry command advice.
-  const factSurface =
-    failure &&
-    [
-      'notSignedIn',
-      'savedConversationMissing',
-      'claudeBackgroundSessionOwned',
-      'pluginInputRequired',
-      'modelUnavailable',
-      'providerUnavailable',
-      'providerSafetyStopped',
-      'providerResponseFailed'
-    ].includes(failure.kind)
-      ? (['row', 'rejection'] as const).find(
-          (surface) => block.text === agentSessionFailureSentence(failure, surface, { agentName })
-        )
-      : undefined
-  // The host can't tell it's a WSL host; name the distro only over its plain not-installed words.
-  const wslMissingSurface =
-    failure?.kind === 'cliMissing' && wslDistro
-      ? (['row', 'rejection'] as const).find(
-          (surface) => block.text === agentSessionFailureSentence(failure, surface, { agentName })
-        )
-      : undefined
-  // The host calls itself this computer; a too-old CLI's words name the host as this reader does.
-  const cliTooOldSurface =
-    failure?.kind === 'startFailed' &&
-    agentCliInstallationFailureWords(failure.refusal, sayAgentSessionFailureEnglish)
-      ? (['row', 'rejection'] as const).find(
-          (surface) => block.text === agentSessionFailureSentence(failure, surface, { agentName })
-        )
-      : undefined
   const text = named
     ? nativeChatOrcaStopRowText(
         orcaStop.cause,
@@ -283,28 +259,16 @@ export function NativeChatNoticeRow({
         { continueAvailable, remoteHost },
         sayNativeChatOrcaStopTranslated
       )
-    : failure && factSurface
-      ? agentSessionFailureSentence(
-          failure,
-          factSurface,
-          { agentName },
-          sayAgentSessionFailureTranslated
-        )
-      : failure && wslMissingSurface && wslDistro
-        ? agentSessionFailureSentence(
-            failure,
-            wslMissingSurface,
-            { agentName, wslDistro },
-            sayAgentSessionFailureTranslated
-          )
-        : failure && cliTooOldSurface
-          ? agentSessionFailureSentence(
-              failure,
-              cliTooOldSurface,
-              { agentName, hostName: structuredAgentSessionHostPlace(remoteHost, hostLabel, t) },
-              sayAgentSessionFailureTranslated
-            )
-          : (agentSessionRestartNoteText(block.text, t) ?? agentSessionGoalControlWords(block.text))
+    : nativeChatFailureNoticeText({
+        text: block.text,
+        failure,
+        agentName,
+        hostAgentName,
+        hostLabel,
+        remoteHost,
+        wslDistro,
+        t
+      })
   const failureDetail = agentSessionFailureDetailText(failure)
   // The dock's card says the chat's current stop, and a past one leaves only Antigravity's sign-in
   // offer; a current notice the card is not saying (e.g. a /compact's) keeps its full row.

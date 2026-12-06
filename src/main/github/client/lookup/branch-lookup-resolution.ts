@@ -4,6 +4,7 @@ import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/g
 import { mergedPRHeadMembership } from '../../pull-requests/refresh/merged-pr-head-membership'
 import type { MergedPRHeadRelationship } from '../../pull-requests/refresh/merged-pr-commit-membership'
 import { resolveGitHubApiRepositoryCandidates } from '../../repositories/github-api-repository'
+import { hasNoResolvableLocalGitRemotes } from '../../repositories/local-git-remote-availability'
 import { exactRepositoryCandidates, linkedPRUrlRepository } from '../pull-request-lookup-candidates'
 import {
   ownerRepoFromPullRequestUrl,
@@ -71,7 +72,11 @@ export async function resolvePRForBranchOutcome(input: {
   )
   const reads = { checkPageLimit: options.checkPageLimit, userRefresh: options.userRefresh }
   // Without local cwd, unresolved connection-backed lookups could follow ambient GH_REPO/GH_HOST.
-  if (connectionId && candidates.length === 0) {
+  if (
+    candidates.length === 0 &&
+    (connectionId ||
+      (await hasNoResolvableLocalGitRemotes(repoPath, connectionId, localGitOptions)))
+  ) {
     return { kind: 'no-pr', fetchedAt: Date.now() }
   }
   let data: PullRequestLookupData | null = null

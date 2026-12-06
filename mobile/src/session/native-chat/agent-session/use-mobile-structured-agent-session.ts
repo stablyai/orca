@@ -111,14 +111,6 @@ export function useMobileStructuredAgentSession(
     [state, args.itemLink, sessionId]
   )
   const { approvalPrompt, questionPrompt } = linked
-  const { respondPermission, respondQuestion } = useMobileStructuredPromptResponses({
-    approvalItemId: approvalPrompt?.itemId,
-    questionItemId: questionPrompt?.itemId,
-    stateRef,
-    mutate,
-    questionAnswersSupported: hostSupport?.questionAnswers ?? null,
-    onSendError
-  })
 
   const sends = useMobileStructuredSends({
     ...stateArgs,
@@ -192,7 +184,7 @@ export function useMobileStructuredAgentSession(
     onSendError,
     queueSendsNext,
     sendSelection: options.sendSelection,
-    takesSkills: hostSupport?.sendSkills === true
+    hostSupport
   })
   const commandRefusalCauses = useMemo(
     () => ({
@@ -214,6 +206,15 @@ export function useMobileStructuredAgentSession(
     send: sendWithOutcomeUngated
   })
   useMobileStructuredThreadGoalSend(goal.sendRef, sendWithOutcome)
+  const promptResponses = useMobileStructuredPromptResponses({
+    approvalItemId: approvalPrompt?.itemId,
+    questionItemId: questionPrompt?.itemId,
+    stateRef,
+    mutate,
+    questionAnswersSupported: hostSupport?.questionAnswers ?? null,
+    onSendError,
+    composer: { send: sendWithOutcome, append: args.appendComposerText }
+  })
   const unresolvedFailureRows = useMobileUnresolvedFailureRows(state.items)
   const usageLimit = useMobileNativeChatUsageLimit(args, state, {
     busy: isWorking || queueSendsNext || sendsOut.sending(),
@@ -289,10 +290,9 @@ export function useMobileStructuredAgentSession(
       requestCancel(prompt ?? linked.promptIdentity),
     receipts,
     actionablePromptIds: state.actionablePromptIds,
-    permission: projectStructuredPermission(approvalPrompt),
+    permission: projectStructuredPermission(approvalPrompt, args.appendComposerText && agent),
     question: projectStructuredQuestion(questionPrompt),
-    respondPermission,
-    respondQuestion,
+    ...promptResponses,
     queued,
     commandRefusalCauses,
     backgroundTasks,

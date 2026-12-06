@@ -20,8 +20,6 @@ export type RuntimeCallOptions = {
   requestSelection?: RuntimeRequestSelection
   /** Send under the replay-only contract: the runtime may replay or join this request id, never run it anew. */
   orchestrationReplayOnly?: true
-  /** A sweep over every paired server is not a use of each one; it skips the last-used record. */
-  recordUsage?: false
 } & RuntimeOrchestrationEnvelope
 
 export class RuntimeClientError extends Error {

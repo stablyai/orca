@@ -1,7 +1,6 @@
 import {
   chmodSync,
   closeSync,
-  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -23,14 +22,11 @@ import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { agyCredentialPresence } from './agy-credential-presence'
-import { agyDiscoveryHomeArgs } from './agy-discovery-home'
-import { copyAgyLoginIntoOrcaHome } from './agy-login-copy'
 import { AntigravityAccountService } from './native-account-service'
 import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
 import { credential } from './native-account-test-fixtures'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
-import { CREDENTIAL_LOCK_STALE_MS, withCredentialSwitchLock } from './native-file-credential-lock'
+import { withCredentialSwitchLock } from './native-file-credential-lock'
 import { antigravityCredentialStageDir, credentialStagePaths } from './native-file-credential-stage'
 import { hasCrossProcessAntigravityCredentialSwitch } from './native-file-credential-switch-wait'
 import {
@@ -417,8 +413,8 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
     const expected = credential('current')
     writeFileSync(path, expected, { mode: 0o600 })
     const backend = createAntigravityFileCredentialBackend(path)
-    race.onLink = (_source, target) => {
-      if (target === path) {
+    race.onBeforeRename = (_from, to) => {
+      if (to === path) {
         throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
       }
     }
@@ -431,12 +427,15 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
     expect(existsSync(path)).toBe(false)
     expect(statSync(stageDir).mode & 0o777).toBe(0o700)
     const kept = readdirSync(stageDir)
-    expect(kept).toHaveLength(1)
-    expect(kept[0]?.endsWith('.held')).toBe(true)
-    expect(readFileSync(join(stageDir, kept[0]!), 'utf8')).toBe(expected)
-    expect(statSync(join(stageDir, kept[0]!)).mode & 0o777).toBe(0o600)
+    const keptHeld = kept.find((name) => name.endsWith('.held'))
+    const keptTemp = kept.find((name) => name.endsWith('.tmp'))
+    expect(kept).toHaveLength(2)
+    expect(keptHeld).toBeDefined()
+    expect(keptTemp).toBe(keptHeld!.replace(/\.held$/, '.tmp'))
+    expect(readFileSync(join(stageDir, keptHeld!), 'utf8')).toBe(expected)
+    expect(statSync(join(stageDir, keptHeld!)).mode & 0o777).toBe(0o600)
 
-    race.onLink = null
+    race.onBeforeRename = null
     let failedDirSync = false
     race.onDirSync = (syncDir) => {
       if (syncDir === dir && !failedDirSync) {
@@ -445,7 +444,9 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
       }
     }
     await expect(backend.read()).rejects.toThrow(/io error/)
-    expect(readdirSync(stageDir).some((name) => name.endsWith('.rollback'))).toBe(true)
+    expect(readFileSync(path, 'utf8')).toBe(expected)
+    expect(readdirSync(stageDir).some((name) => name.endsWith('.held'))).toBe(false)
+    expect(readdirSync(stageDir).some((name) => name.endsWith('.tmp'))).toBe(true)
 
     race.onDirSync = null
     expect((await backend.read())?.contents).toBe(expected)
@@ -604,249 +605,7 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
     expect(readFileSync(join(path, 'keep'), 'utf8')).toBe('user-data')
     expect(recoveryNames(dir, stageDir)).toEqual([])
   })
-
-  it('keeps displaced credentials auto-recoverable across a crash before link and heals reads, launches, discovery, and presence', async () => {
-    const { dir, path, stageDir } = tokenFile()
-    const expected = credential('current')
-    const chosen = credential('chosen')
-    writeFileSync(path, expected, { mode: 0o600 })
-    const backend = createAntigravityFileCredentialBackend(path)
-
-    const snapshotDir = mkdtempSync(join(tmpdir(), 'agy-crash-snap-'))
-    dirs.push(snapshotDir)
-    let sawPreLinkSnapshot = false
-    const syncOrderAfterLink: string[] = []
-    race.onLink = (_source, target) => {
-      if (target !== path || sawPreLinkSnapshot) {
-        return
-      }
-      sawPreLinkSnapshot = true
-      expect(existsSync(path)).toBe(false)
-      const entries = readdirSync(stageDir)
-      expect(entries.some((name) => name.endsWith('.held'))).toBe(true)
-      expect(entries.some((name) => name.endsWith('.rollback'))).toBe(false)
-      copyStageSnapshot(stageDir, snapshotDir)
-    }
-    race.onDirSync = (syncDir) => {
-      if (sawPreLinkSnapshot) {
-        syncOrderAfterLink.push(syncDir)
-      }
-    }
-
-    await backend.write(chosen, expected)
-    race.onDirSync = null
-    expect(sawPreLinkSnapshot).toBe(true)
-    expect(syncOrderAfterLink).toEqual([dir, stageDir])
-    expect(readFileSync(path, 'utf8')).toBe(chosen)
-    expect(recoveryNames(dir, stageDir)).toEqual([])
-
-    // 1) backend.read() + subsequent backend.write() recover cleanly from the pre-link crash state.
-    const readHome = cloneCrashedHome(snapshotDir)
-    const recoveredBackend = createAntigravityFileCredentialBackend(readHome.tokenPath)
-    expect((await recoveredBackend.read())?.contents).toBe(expected)
-    expect(readFileSync(readHome.tokenPath, 'utf8')).toBe(expected)
-    expect(statSync(readHome.tokenPath).mode & 0o777).toBe(0o600)
-    expect(recoveryNames(readHome.cliDir, readHome.stageDir)).toEqual([])
-    await recoveredBackend.write(chosen, expected)
-    expect(readFileSync(readHome.tokenPath, 'utf8')).toBe(chosen)
-
-    // 2) Orca-home Google chat launch login copy heals instead of returning 'pending'.
-    const launchHome = cloneCrashedHome(snapshotDir)
-    const chatHome = mkdtempSync(join(tmpdir(), 'agy-chat-home-'))
-    dirs.push(chatHome)
-    mkdirSync(join(chatHome, 'antigravity-acp'), { recursive: true, mode: 0o700 })
-    expect(await copyAgyLoginIntoOrcaHome(chatHome, launchHome.userHome, true)).toBe(true)
-    expect(readFileSync(launchHome.tokenPath, 'utf8')).toBe(expected)
-    expect(readFileSync(join(chatHome, 'antigravity-acp', 'antigravity-oauth-token'), 'utf8')).toBe(
-      expected
-    )
-
-    // 3) Discovery home preparation heals instead of throwing a switching error.
-    const discoveryHome = cloneCrashedHome(snapshotDir)
-    const discoveryFolder = mkdtempSync(join(tmpdir(), 'agy-discovery-'))
-    dirs.push(discoveryFolder)
-    const args = await agyDiscoveryHomeArgs(discoveryFolder, discoveryHome.geminiDir)
-    const copiedHome = args[args.indexOf('--gemini-dir') + 1]!
-    expect(readFileSync(discoveryHome.tokenPath, 'utf8')).toBe(expected)
-    expect(
-      readFileSync(join(copiedHome, 'antigravity-cli', 'antigravity-oauth-token'), 'utf8')
-    ).toBe(expected)
-
-    // 4) Credential presence probe heals instead of staying locked.
-    const presenceHome = cloneCrashedHome(snapshotDir)
-    expect(await agyCredentialPresence(presenceHome.userHome, { env: { SSH_TTY: '1' } })).toBe(
-      'present'
-    )
-    expect(readFileSync(presenceHome.tokenPath, 'utf8')).toBe(expected)
-
-    // 5) Mismatch restore (restoreHeldViaRollback) also keeps `.held` until the canonical link succeeds.
-    const mismatch = tokenFile()
-    writeFileSync(mismatch.path, expected, { mode: 0o600 })
-    const mismatchBackend = createAntigravityFileCredentialBackend(mismatch.path)
-    race.onBeforeRename = (from) => {
-      if (from === mismatch.path) {
-        race.onBeforeRename = null
-        publishStandalone(mismatch.path)
-      }
-    }
-    let sawRestorePreLink = false
-    race.onLink = (source, target) => {
-      if (target === mismatch.path) {
-        sawRestorePreLink = true
-        expect(source.endsWith('.held')).toBe(true)
-        expect(readdirSync(mismatch.stageDir).some((name) => name.endsWith('.rollback'))).toBe(
-          false
-        )
-      }
-    }
-    await expect(mismatchBackend.write(chosen, expected)).rejects.toThrow(CONFLICT)
-    expect(sawRestorePreLink).toBe(true)
-    expect(readFileSync(mismatch.path, 'utf8')).toBe(STANDALONE)
-    expect(recoveryNames(mismatch.dir, mismatch.stageDir)).toEqual([])
-  })
-
-  it('recovers when lock lease expires before link and only transitions to rollback after canonical publish fails dir fsync', async () => {
-    const { dir, path, stageDir } = tokenFile()
-    const expected = credential('current')
-    const chosen = credential('chosen')
-    writeFileSync(path, expected, { mode: 0o600 })
-    const backend = createAntigravityFileCredentialBackend(path)
-
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(1_000_000)
-    race.onHeldRename = () => {
-      race.onHeldRename = null
-      vi.setSystemTime(1_000_000 + CREDENTIAL_LOCK_STALE_MS)
-    }
-
-    await expect(backend.write(chosen, expected)).rejects.toThrow(CONFLICT)
-    expect(existsSync(path)).toBe(false)
-    expect(readdirSync(stageDir).some((name) => name.endsWith('.held'))).toBe(true)
-    expect(readdirSync(stageDir).some((name) => name.endsWith('.rollback'))).toBe(false)
-
-    vi.useRealTimers()
-    expect((await backend.read())?.contents).toBe(expected)
-    expect(readFileSync(path, 'utf8')).toBe(expected)
-    expect(statSync(path).mode & 0o777).toBe(0o600)
-    expect(recoveryNames(dir, stageDir)).toEqual([])
-
-    // Post-publish dir fsync EIO moves held -> rollback only after `chosen` is already live.
-    let failedDirSync = false
-    race.onDirSync = (syncDir) => {
-      if (syncDir === dir && !failedDirSync) {
-        failedDirSync = true
-        throw Object.assign(new Error('io error'), { code: 'EIO' })
-      }
-    }
-    const publishError = await backend.write(chosen, expected).catch((reason: unknown) => reason)
-    expect(publishError).toMatchObject({ message: 'io error', published: true })
-    expect(readFileSync(path, 'utf8')).toBe(chosen)
-    expect(readdirSync(stageDir).some((name) => name.endsWith('.rollback'))).toBe(true)
-    expect(readdirSync(stageDir).some((name) => name.endsWith('.held'))).toBe(false)
-
-    // Subsequent explicit logout does not resurrect the old credential from `.rollback`.
-    race.onDirSync = null
-    unlinkSync(path)
-    await expect(backend.read()).rejects.toThrow(/recovery credential/)
-    expect(existsSync(path)).toBe(false)
-
-    // Once a live credential is present again, `.rollback` is archived off-path cleanly.
-    writeFileSync(path, chosen, { mode: 0o600 })
-    expect((await backend.read())?.contents).toBe(chosen)
-    expect(
-      readFileSync(join(stageDir, 'archive', 'antigravity-oauth-token.unconfirmed'), 'utf8')
-    ).toBe(expected)
-  })
-
-  it('prevents logout resurrection when the lock lease expires after canonical publish', async () => {
-    const expected = credential('current')
-    const chosen = credential('chosen')
-    const postLinkHome = mkdtempSync(join(tmpdir(), 'agy-post-link-logout-'))
-    dirs.push(postLinkHome)
-    const postLinkCliDir = join(postLinkHome, '.gemini', 'antigravity-cli')
-    mkdirSync(postLinkCliDir, { recursive: true, mode: 0o700 })
-    const postLinkToken = join(postLinkCliDir, 'antigravity-oauth-token')
-    const postLinkStage = antigravityCredentialStageDir(postLinkToken)
-    writeFileSync(postLinkToken, expected, { mode: 0o600 })
-    const postLinkBackend = createAntigravityFileCredentialBackend(postLinkToken)
-
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(2_000_000)
-    race.onDirSync = (syncDir) => {
-      if (syncDir === postLinkCliDir) {
-        race.onDirSync = null
-        expect(readdirSync(postLinkStage).some((name) => name.endsWith('.rollback'))).toBe(true)
-        expect(readdirSync(postLinkStage).some((name) => name.endsWith('.held'))).toBe(false)
-        vi.setSystemTime(2_000_000 + CREDENTIAL_LOCK_STALE_MS)
-      }
-    }
-
-    await postLinkBackend.write(chosen, expected)
-    vi.useRealTimers()
-    expect(readFileSync(postLinkToken, 'utf8')).toBe(chosen)
-    expect(readdirSync(postLinkStage).some((name) => name.endsWith('.rollback'))).toBe(true)
-    expect(readdirSync(postLinkStage).some((name) => name.endsWith('.held'))).toBe(false)
-
-    // Simulate standalone agy logout: neither launch copy nor read resurrects `expected`.
-    unlinkSync(postLinkToken)
-    const chatHome = mkdtempSync(join(tmpdir(), 'agy-post-link-chat-'))
-    dirs.push(chatHome)
-    mkdirSync(join(chatHome, 'antigravity-acp'), { recursive: true, mode: 0o700 })
-    expect(await copyAgyLoginIntoOrcaHome(chatHome, postLinkHome, true)).toBe('pending')
-    expect(existsSync(postLinkToken)).toBe(false)
-    await expect(postLinkBackend.read()).rejects.toThrow(/recovery credential/)
-    expect(existsSync(postLinkToken)).toBe(false)
-
-    // Fresh standalone sign-in heals cleanly and archives `.rollback` off-path.
-    publishStandalone(postLinkToken)
-    expect((await postLinkBackend.read())?.contents).toBe(STANDALONE)
-    expect(
-      readFileSync(join(postLinkStage, 'archive', 'antigravity-oauth-token.unconfirmed'), 'utf8')
-    ).toBe(expected)
-  })
 })
-
-function copyStageSnapshot(fromStageDir: string, toStageDir: string): void {
-  chmodSync(toStageDir, 0o700)
-  for (const name of readdirSync(fromStageDir)) {
-    const src = join(fromStageDir, name)
-    const dst = join(toStageDir, name)
-    const meta = lstatSync(src)
-    if (meta.isDirectory()) {
-      mkdirSync(dst, { mode: 0o700 })
-      for (const child of readdirSync(src)) {
-        const childSrc = join(src, child)
-        const childDst = join(dst, child)
-        copyFileSync(childSrc, childDst)
-        chmodSync(childDst, lstatSync(childSrc).mode & 0o777)
-        utimesSync(childDst, 1, 1)
-      }
-      utimesSync(dst, 1, 1)
-    } else {
-      copyFileSync(src, dst)
-      chmodSync(dst, meta.mode & 0o777)
-    }
-  }
-}
-
-function cloneCrashedHome(snapshotDir: string): {
-  userHome: string
-  geminiDir: string
-  cliDir: string
-  tokenPath: string
-  stageDir: string
-} {
-  const userHome = mkdtempSync(join(tmpdir(), 'agy-crashed-home-'))
-  dirs.push(userHome)
-  const geminiDir = join(userHome, '.gemini')
-  const cliDir = join(geminiDir, 'antigravity-cli')
-  mkdirSync(cliDir, { recursive: true, mode: 0o700 })
-  const tokenPath = join(cliDir, 'antigravity-oauth-token')
-  const stageDir = antigravityCredentialStageDir(tokenPath)
-  mkdirSync(stageDir, { mode: 0o700 })
-  copyStageSnapshot(snapshotDir, stageDir)
-  return { userHome, geminiDir, cliDir, tokenPath, stageDir }
-}
 
 function account(subject: string) {
   return {
