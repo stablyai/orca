@@ -15,9 +15,8 @@ import {
 } from '../../../../bots/tools/bot-tool-operations'
 import { botToolSignInActionLabel, botToolSignInLine } from '../../../../bots/tools/bot-tool-words'
 import { useBotToolPhoneSignIn } from '../../../../bots/tools/use-bot-tool-phone-sign-in'
-import { TextField } from '../../../../components/composer-input/TextField'
+import { TextField } from '../../../../ui/components/TextField'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
@@ -27,7 +26,6 @@ import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePil
 import { mobileBotToolAddedSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { MobileBotCardActions } from './MobileBotCardFrame'
-import { composerInputStylesSheet } from '../../../../components/composer-input/composer-input-styles'
 import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { ICON_STROKE } from '../../../../ui/icon'
 
@@ -40,7 +38,6 @@ export function MobileBotToolAddedCard({
   timestamp: number | null
   fontScale: number
 }): React.JSX.Element {
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const colors = useUiColors()
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
@@ -158,16 +155,15 @@ export function MobileBotToolAddedCard({
           <TextField
             value={address}
             onChangeText={setAddress}
-            monospace
+            mono
+            label={t('bots.tools.address', 'Address')}
             placeholder={t('bots.tools.signIn.pastePlaceholder', 'Paste the address')}
-            accessibilityLabel={t('bots.tools.address', 'Address')}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"
             returnKeyType="done"
-            editable={!attempt.finishing}
+            disabled={attempt.finishing}
             onSubmitEditing={finish}
-            style={composerInputStyles.filledField}
           />
           <MobileBotCardActions>
             <MobileNativeChatNoticePill

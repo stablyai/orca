@@ -8,7 +8,7 @@ import { COMPOSIO_PAGES } from '../../../../../../src/shared/composio/composio-a
 import type { ComposioSetupCardRef } from '../../../../../../src/shared/composio/composio-setup-card'
 import { useHostBotById } from '../../../../bots/host-bot-store'
 import { useBotPanelOpener } from '../../../../bots/bot-item-open'
-import { TextField } from '../../../../components/composer-input/TextField'
+import { TextField } from '../../../../ui/components/TextField'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { zoomedText } from '../messages/mobile-native-chat-message-styles'
@@ -32,8 +32,6 @@ import {
   MobileGoogleSetupOnComputer,
   MobileGoogleSetupReceipt
 } from './MobileGoogleSetupCardParts'
-import { composerInputStylesSheet } from '../../../../components/composer-input/composer-input-styles'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { ICON_STROKE } from '../../../../ui/icon'
 
@@ -44,7 +42,6 @@ function KeyCard({
   scope: MobileComposioScope
   hostLabel: string
 }): React.JSX.Element {
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const colors = useUiColors()
   const t = useMobileTranslation()
   const { client, hostKey, card, view, fontScale } = scope
@@ -109,17 +106,16 @@ function KeyCard({
       {asking ? (
         <>
           <TextField
-            accessibilityLabel={t('chat.botCards.composio.keyLabel', 'Composio API key')}
+            label={t('chat.botCards.composio.keyLabel', 'Composio API key')}
             placeholder={t('chat.botCards.composio.keyPlaceholder', 'Paste your key')}
             value={key}
             onChangeText={setKey}
             secureTextEntry
             autoCapitalize="none"
             autoCorrect={false}
-            monospace
-            editable={!busy}
+            mono
+            disabled={busy}
             onSubmitEditing={trimmed && !busy ? save : undefined}
-            style={composerInputStyles.filledField}
           />
           <MobileGoogleSetupMuted
             text={
