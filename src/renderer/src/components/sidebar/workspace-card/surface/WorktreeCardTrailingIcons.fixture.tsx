@@ -14,6 +14,7 @@ import {
 import WorktreeCard from './WorktreeCard'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { getWorkspaceReferenceRequest } from '../review/workspace-reference-details'
+import { getWorktreeReviewCacheKeys } from '../review/worktree-card-pr-derivation'
 
 // Title-line icons (link, automation, PR count) must share one right-aligned column at every
 // depth and title length, beside the time.
@@ -67,7 +68,8 @@ const SEEDS: WorkspaceSeed[] = [
     lastActivityMinutesAgo: 5
   },
   { id: 'ti-offline', name: 'remote-host-work', agents: [], lastActivityMinutesAgo: 30 },
-  { id: 'ti-quiet', name: 'no-status-pill', agents: [], lastActivityMinutesAgo: 9 }
+  { id: 'ti-quiet', name: 'no-status-pill', agents: [], lastActivityMinutesAgo: 9 },
+  { id: 'ti-newer-pr', name: 'second-pr-on-branch', agents: [], lastActivityMinutesAgo: 4 }
 ]
 // A remote identity lets linked reviews resolve their seeded statuses.
 const REPO = {
@@ -119,6 +121,9 @@ function decorate(worktree: Worktree): Worktree {
       return { ...worktree, branch: '', head: 'f00dcafe1234', linkedItems: [pr(401)] }
     case 'ti-long':
       return { ...worktree, automationProvenance }
+    // The earlier PR stays stored after it merged; the branch now has a newer open one.
+    case 'ti-newer-pr':
+      return { ...worktree, linkedItems: [pr(801)] }
     case 'ti-prs':
       return { ...worktree, linkedItems: [pr(201), pr(202)] }
     case 'ti-mixed-3':
@@ -152,6 +157,7 @@ const REVIEW_STATES: Record<number, ReviewSeed> = {
   601: MERGED,
   602: FAILING,
   603: PASSING,
+  801: MERGED,
   ...Object.fromEntries(
     Array.from({ length: 24 }, (_, i) => [
       701 + i,
@@ -185,6 +191,34 @@ function seedReviewStates(): void {
     }
   }
   useAppStore.setState((s) => ({ hostedReviewCache: { ...s.hostedReviewCache, ...cache } }))
+}
+
+// The card's own branch lookup found the newer PR.
+function seedBranchReview(): void {
+  const worktree = worktrees.get('ti-newer-pr')!
+  const { hostedReviewCacheKey } = getWorktreeReviewCacheKeys(
+    worktree,
+    REPO,
+    useAppStore.getState().settings
+  )
+  useAppStore.setState((s) => ({
+    hostedReviewCache: {
+      ...s.hostedReviewCache,
+      [hostedReviewCacheKey]: {
+        fetchedAt: now,
+        branchLookupGitHubPRNumber: 802,
+        data: {
+          provider: 'github',
+          number: 802,
+          title: 'Sample change 802 with a long descriptive title',
+          url: 'https://github.com/example/sample/pull/802',
+          updatedAt: new Date(now).toISOString(),
+          mergeable: 'MERGEABLE',
+          ...PASSING
+        }
+      }
+    }
+  }))
 }
 
 function Card({
@@ -239,6 +273,7 @@ function setup(): void {
       [OFFLINE_REPO.id]: [worktrees.get('ti-offline')!]
     }
   }))
+  seedBranchReview()
 }
 
 const Frame = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
@@ -294,3 +329,14 @@ export const referencePeek = defineFixture({
 })
 
 export const referencePeekWide = defineFixture({ ...referencePeek, width: 320 })
+
+// A merged stored PR must not hide the branch's newer review in the title icon.
+export const newerBranchReview = defineFixture({
+  width: 320,
+  setup,
+  render: () => (
+    <Frame>
+      <Card id="ti-newer-pr" />
+    </Frame>
+  )
+})
