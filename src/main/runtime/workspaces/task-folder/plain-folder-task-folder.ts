@@ -32,17 +32,24 @@ export function resolvePlainFolderMemberRelativePath(
 ): string {
   const rel = path.relative(path.resolve(anchorPath), path.resolve(member.sourcePath))
   const isNestedInsideAnchor = Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel)
-  let baseRel = isNestedInsideAnchor
+  let preferred = isNestedInsideAnchor
     ? rel.split(path.sep).filter(Boolean).join('/')
     : member.segment
-  if (!baseRel || baseRel === '.' || baseRel === '..') {
-    baseRel = member.segment
+  if (!preferred || preferred === '.' || preferred === '..') {
+    preferred = member.segment
   }
-  let candidate = baseRel
+  const overlapsAny = (candidate: string): boolean =>
+    [...usedPaths].some((existing) => pathsOverlap(existing, candidate))
+  // If a nested path overlaps an ancestor/descendant already claimed, fall back to a flat sibling segment.
+  const base = overlapsAny(preferred) ? member.segment : preferred
+  let candidate = base
   let suffix = 2
-  while ([...usedPaths].some((existing) => pathsOverlap(existing, candidate))) {
-    candidate = `${baseRel}-${suffix}`
+  while (overlapsAny(candidate) && suffix < 10_000) {
+    candidate = `${base}-${suffix}`
     suffix += 1
+  }
+  if (overlapsAny(candidate)) {
+    candidate = `member-${usedPaths.size + 1}-${crypto.randomUUID().slice(0, 8)}`
   }
   usedPaths.add(candidate)
   return candidate
