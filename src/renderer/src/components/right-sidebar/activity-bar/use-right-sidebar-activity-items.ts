@@ -43,6 +43,10 @@ export type RightSidebarActivityItems = {
   pluginFetchStatus: PluginPanelsFetchStatus
   installedPluginTabKeys: Set<string>
   isBotPage: boolean
+  /** The workspace is a bot group's home, whose tab set and badge differ from a workspace's. */
+  isGroupHome: boolean
+  /** The group home's members: the badge's per-member counts come published from these. */
+  groupMembers: ReturnType<typeof useBotGroupMembers>
 }
 
 export function useRightSidebarActivityItems({
@@ -78,7 +82,8 @@ export function useRightSidebarActivityItems({
   const now = useBotNow(bot)
   const { needs } = now
   // A bot's first tab is Home: its badge counts Orca's asks and items in Needs you. A group's counts
-  // its members' as their own tabs do, published by its open panel.
+  // its members' as their own tabs do, published per member while the group home is the workspace
+  // (the sidebar mounts the publishers; the open panel publishes the same numbers beside them).
   const botNeedsYou = useBotNeedsYouCount(bot, now)
   const groupNeedsYou = usePublishedBotsNeedsYou(groupMembers)
   const needsYou = isGroupHome ? groupNeedsYou : botNeedsYou
@@ -112,7 +117,7 @@ export function useRightSidebarActivityItems({
     s.rightSidebarOpen && !creatingWorktree ? getActiveChecksStatus(s) : null
   )
 
-  // A bot's page labels every tab (labeledTab): Home, Connectors, Chats, Files.
+  // A bot's page and a group home label every tab (labeledTab): Home, Connectors, Chats, Files.
   const activityItems = useMemo<ActivityBarItem[]>(() => {
     const builtInItems = getDefaultRightSidebarActivityItems({
       t,
@@ -136,7 +141,7 @@ export function useRightSidebarActivityItems({
         builtInTabNames(builtInItems, t)
       ).map((item) => ({
         ...item,
-        labeledTab: isBot
+        labeledTab: showsHomeTab
       }))
     ]
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
@@ -190,6 +195,8 @@ export function useRightSidebarActivityItems({
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
-    isBotPage: isBot
+    isBotPage: isBot,
+    isGroupHome,
+    groupMembers
   }
 }

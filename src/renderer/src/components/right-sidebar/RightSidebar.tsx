@@ -58,6 +58,7 @@ import { useRightSidebarActivityItems } from './activity-bar/use-right-sidebar-a
 import { useRightSidebarTabRouting } from './activity-bar/use-right-sidebar-tab-routing'
 import { useWindowWidth } from './layout/use-window-width'
 import { useBotPanelMemory } from '../bots/use-bot-panel-memory'
+import { BotGroupNeedsYouPublisher } from '../bots/bot-group-needs-you-publisher'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 
@@ -100,7 +101,9 @@ function RightSidebarInner(): React.JSX.Element {
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
-    isBotPage
+    isBotPage,
+    isGroupHome,
+    groupMembers
   } = useRightSidebarActivityItems({ rightSidebarOpen })
   const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting({
     visibleItems: availableItems,
@@ -108,7 +111,7 @@ function RightSidebarInner(): React.JSX.Element {
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
-    isBotPage
+    leadsWithHomeTab: isBotPage || isGroupHome
   })
 
   const { order, botOrder, hidden } = useAppStore(
@@ -232,6 +235,8 @@ function RightSidebarInner(): React.JSX.Element {
           />
         </RightSidebarGutterResizeProvider>
       )}
+      {/* Publishes the group's Needs you while a plugin tab or a creation unmounts the panel that also publishes it. */}
+      {isGroupHome && <BotGroupNeedsYouPublisher members={groupMembers} />}
     </div>
   ) : null
 

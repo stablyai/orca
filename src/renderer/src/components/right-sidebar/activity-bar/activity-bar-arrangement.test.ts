@@ -169,6 +169,33 @@ describe('activity bar arrangement', () => {
       )
     ).toEqual(['bot-chats', 'bot-activity', 'bot-connectors', 'explorer'])
   })
+  it("keeps a group home's plugin panels beside its own tabs", () => {
+    const defaults = getDefaultRightSidebarActivityItems({
+      t: translate,
+      explorerShortcut: '',
+      sourceControlShortcut: '',
+      checksShortcut: '',
+      portsShortcut: '',
+      needsYou: 0,
+      connectorsNeedingOwner: 0
+    })
+    const plugin = {
+      id: 'plugin:test/panel' as const,
+      pluginKey: 'test',
+      icon: defaults[0].icon,
+      title: 'Plugin',
+      shortcut: ''
+    }
+    const groupItems = getVisibleRightSidebarActivityItems([...defaults, plugin], {
+      isFolder: true,
+      isFolderWorkspace: true,
+      hasRemoteHost: false,
+      isBot: false,
+      isGroupHome: true,
+      hasChatWorkers: false
+    })
+    expect(groupItems.map((item) => item.id)).toEqual(['bot-activity', 'plugin:test/panel'])
+  })
   it('keeps workspace and bot-page orders apart in both move sequences', () => {
     const workspaceIds = ['explorer', 'checks', 'source-control', 'plugin:test/panel']
     const start: { order: string[]; botOrder: string[] } = { order: workspaceIds, botOrder: [] }

@@ -25,8 +25,9 @@ export function getVisibleRightSidebarActivityItems(
   }: RightSidebarActivityVisibilityState
 ): ActivityBarItem[] {
   if (isGroupHome) {
-    // A group's page keeps its Items; its folder panels are always empty.
-    return items.filter((item) => item.botOnly)
+    // A group's page keeps its Items; its folder panels are always empty. Plugin panels are
+    // app-wide (they carry `pluginKey`), so they stay available beside the group's own tabs.
+    return items.filter((item) => item.botOnly || item.pluginKey)
   }
   if (isBot) {
     // A bot's own tabs lead; Files comes last.
