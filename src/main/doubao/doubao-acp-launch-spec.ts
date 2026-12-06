@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import type { AcpAccountBinding } from '../acp/launch/acp-account-binding'
 import { GENERIC_ACP_DIALECT } from '../acp/acp-dialects/acp-dialect'
-import { deliverAppendSystemPromptInstructions } from '../acp/launch/acp-instructions'
+import { deliverDoubaoInstructions } from '../acp/launch/acp-instructions'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 
 type DoubaoModelListing = {
@@ -77,8 +77,8 @@ export const DOUBAO_LAUNCH_SPEC: AcpLaunchSpec = {
     parse: parseDoubaoModelListing,
     listingNamesConfiguredModel: false
   },
-  // A bot's standing instructions ride in the prompt: its ACP declares no system-prompt channel.
-  instructions: deliverAppendSystemPromptInstructions,
+  // Its ACP declares no system-prompt channel; Doubao reads the folder's AGENTS.md instead.
+  instructions: deliverDoubaoInstructions,
   // Its ACP server keeps sessions in Doubao's own store; Orca's Session History does not read it.
   transcriptImport: null,
   sessionHistory: {
