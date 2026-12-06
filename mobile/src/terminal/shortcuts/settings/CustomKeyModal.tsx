@@ -8,6 +8,13 @@ import { MobileSwitch } from '../../../components/controls/MobileSwitch'
 import { ListGroup, ListRow, SectionHeader } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import {
+  customKeyEditDraft,
+  customKeyModalTitle,
+  customKeySaveLabel,
+  replaceCustomKeyPreservingId,
+  specialKeyGroups
+} from '../../../components/custom-key-edit'
+import {
   buildTerminalShortcutKey,
   normalizeShortcutKeyInput,
   type TerminalShortcutModifier,
@@ -19,7 +26,6 @@ import {
 } from '../../key-input/terminal-key-definitions'
 import { customKeyModalStylesSheet } from './CustomKeyModal.styles'
 import { updateStoredCustomKeys, type CustomKey } from '../../key-input/terminal-custom-keys'
-import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -32,30 +38,6 @@ const SHORTCUT_MODIFIERS: { id: TerminalShortcutModifier; label: string }[] = [
   { id: 'shift', label: 'Shift' }
 ]
 
-// Fixed grids per group; ragged wrapping clipped F7–F12.
-function specialKeyGroups(t: Translate) {
-  return [
-    {
-      id: 'editing',
-      title: t('components.customKeyModal.editing', 'Editing'),
-      ids: ['escape', 'tab', 'enter', 'backspace', 'delete', 'insert', 'space'],
-      columns: 4
-    },
-    {
-      id: 'navigation',
-      title: t('components.customKeyModal.navigation', 'Navigation'),
-      ids: ['arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight', 'home', 'end', 'pageUp', 'pageDown'],
-      columns: 4
-    },
-    {
-      id: 'function',
-      title: t('components.customKeyModal.function', 'Function'),
-      ids: ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'f10', 'f11', 'f12'],
-      columns: 6
-    }
-  ]
-}
-
 const SPECIAL_KEY_BY_ID: Record<string, TerminalShortcutSpecialKey> = Object.fromEntries(
   TERMINAL_SHORTCUT_SPECIAL_KEYS.map((key) => [key.id, key])
 )
@@ -64,46 +46,61 @@ function keyLabel(key: string): string {
   return SPECIAL_KEY_BY_ID[key]?.label ?? key.toUpperCase()
 }
 
+function kindFromDraft(step: ReturnType<typeof customKeyEditDraft>['step']): Kind {
+  return step === 'text-macro' ? 'text' : 'combo'
+}
+
 type Props = {
   visible: boolean
   onClose: () => void
   onKeysChanged: (keys: CustomKey[]) => void
+  editingKey?: CustomKey | null
 }
 
-// Add a key to the terminal's row: a key combo built from switches, or text to type.
-export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
+// Add or edit a key on the terminal's row: a key combo built from switches, or text to type.
+export function CustomKeyModal({ visible, onClose, onKeysChanged, editingKey = null }: Props) {
   const styles = useThemedStyles(customKeyModalStylesSheet)
   const t = useMobileTranslation()
-  const [kind, setKind] = useState<Kind>('combo')
+  const openingDraft = customKeyEditDraft(editingKey)
+  const [kind, setKind] = useState<Kind>(kindFromDraft(openingDraft.step))
   const [pickingKey, setPickingKey] = useState(false)
-  const [shortcutKey, setShortcutKey] = useState('c')
-  const [shortcutModifiers, setShortcutModifiers] = useState<TerminalShortcutModifier[]>(['ctrl'])
-  const [macroLabel, setMacroLabel] = useState('')
-  const [macroText, setMacroText] = useState('')
-  const [macroEnter, setMacroEnter] = useState(true)
+  const [shortcutKey, setShortcutKey] = useState(openingDraft.shortcutKey)
+  const [shortcutModifiers, setShortcutModifiers] = useState<TerminalShortcutModifier[]>(
+    openingDraft.shortcutModifiers
+  )
+  const [macroLabel, setMacroLabel] = useState(openingDraft.macroLabel)
+  const [macroText, setMacroText] = useState(openingDraft.macroText)
+  const [macroEnter, setMacroEnter] = useState(openingDraft.macroEnter)
   const [previousVisible, setPreviousVisible] = useState(visible)
+  const [previousEditingId, setPreviousEditingId] = useState(editingKey?.id ?? null)
 
-  // Reset the draft as it opens, not as it closes, so the slide-out keeps what it showed.
-  if (visible !== previousVisible) {
+  // Reset draft before opening commit to avoid old-key flash; retain close state through slide-out.
+  const nextEditingId = editingKey?.id ?? null
+  if (visible !== previousVisible || nextEditingId !== previousEditingId) {
     setPreviousVisible(visible)
+    setPreviousEditingId(nextEditingId)
     if (visible) {
-      setKind('combo')
+      const draft = customKeyEditDraft(editingKey)
+      setKind(kindFromDraft(draft.step))
       setPickingKey(false)
-      setShortcutKey('c')
-      setShortcutModifiers(['ctrl'])
-      setMacroLabel('')
-      setMacroText('')
-      setMacroEnter(true)
+      setShortcutKey(draft.shortcutKey)
+      setShortcutModifiers(draft.shortcutModifiers)
+      setMacroLabel(draft.macroLabel)
+      setMacroText(draft.macroText)
+      setMacroEnter(draft.macroEnter)
     }
   }
 
-  const addKey = useCallback(
+  const saveKey = useCallback(
     async (key: Omit<CustomKey, 'id'>) => {
-      const newKey: CustomKey = { ...key, id: `custom-${Date.now()}` }
       let updated: CustomKey[]
-      // Page storage can refuse a write (size, unseeded key); keep the sheet open rather than claim it saved.
+      // Page storage can refuse size/unseeded-key writes (ruling 33.6); keep the sheet open rather than claim it saved.
       try {
-        updated = await updateStoredCustomKeys((keys) => [...keys, newKey])
+        updated = await updateStoredCustomKeys((keys) =>
+          editingKey
+            ? replaceCustomKeyPreservingId(keys, { ...editingKey, ...key, id: editingKey.id })
+            : [...keys, { ...key, id: `custom-${Date.now()}` }]
+        )
       } catch (error) {
         console.warn('[custom-keys] the store would not take this key', error)
         return
@@ -111,7 +108,7 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
       onKeysChanged(updated)
       onClose()
     },
-    [onClose, onKeysChanged]
+    [editingKey, onClose, onKeysChanged]
   )
 
   const shortcut = useMemo(
@@ -119,17 +116,18 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
     [shortcutKey, shortcutModifiers]
   )
   const macroName = macroLabel.trim() || macroText.trim().slice(0, 12)
-  const canAdd = kind === 'combo' ? shortcut !== null : macroText.trim().length > 0
+  const canSave = kind === 'combo' ? shortcut !== null : macroText.trim().length > 0
+  const editing = editingKey != null
 
-  const add = () => {
+  const save = () => {
     if (kind === 'combo') {
       if (shortcut) {
-        void addKey({ label: shortcut.label, bytes: shortcut.bytes, enter: false })
+        void saveKey({ label: shortcut.label, bytes: shortcut.bytes, enter: false })
       }
       return
     }
     if (macroName && macroText) {
-      void addKey({
+      void saveKey({
         label: macroName,
         bytes: macroEnter ? `${macroText}\r` : macroText,
         enter: false
@@ -147,12 +145,16 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
     setPickingKey(false)
   }
 
+  const sheetTitle = editing
+    ? customKeyModalTitle(kind === 'text' ? 'text-macro' : 'shortcut-combo', true, t)
+    : t('components.customKeyModal.title', 'Add a key')
+
   return (
     <BottomDrawer visible={visible} onClose={onClose}>
       {pickingKey ? (
         <>
           <SheetHeader
-            title={t('components.customKeyModal.key', 'Key')}
+            title={customKeyModalTitle('special-keys', editing, t)}
             onBack={{ label: t('common.back', 'Back'), onPress: () => setPickingKey(false) }}
           />
           <SectionHeader
@@ -216,14 +218,16 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
       ) : (
         <>
           <SheetHeader
-            title={t('components.customKeyModal.title', 'Add a key')}
-            // What the new key will read, kept as a line even when empty so switching kinds doesn't move the title.
+            title={sheetTitle}
+            // What the key will read, kept as a line even when empty so switching kinds doesn't move the title.
             subtitle={kind === 'combo' ? (shortcut?.label ?? '') : macroName}
             leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose }}
             trailing={{
-              label: t('components.customKeyModal.add', 'Add'),
-              onPress: add,
-              disabled: !canAdd
+              label: editing
+                ? customKeySaveLabel(true, kind === 'combo' ? 'combo' : 'macro', t)
+                : t('components.customKeyModal.add', 'Add'),
+              onPress: save,
+              disabled: !canSave
             }}
           />
           <MobileSegmentedControl
