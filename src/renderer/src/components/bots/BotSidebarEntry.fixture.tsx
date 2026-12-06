@@ -1,8 +1,11 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { BotChatTreeChat, BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { chat, clickText, fixtureFor, HOUR, NOW, worker } from './bot-sidebar-entry-fixture'
+import {
+  folderWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
+import { BOT, chat, clickText, fixtureFor, HOUR, NOW, worker } from './bot-sidebar-entry-fixture'
 
 const HOME_WORKERS = [
   worker('paired-bots-relay-auth', 'needs-you'),
@@ -113,6 +116,46 @@ function normalDay(homeWorkers: BotChatTreeWorker[]): BotChatTreeChat[] {
 
 /** v3: only the open tabs, each chat's live lines then its last 2 finished; the new threads stay off the list. */
 export const normal = fixtureFor(normalDay(HOME_WORKERS))
+
+const HOME_KEY = folderWorkspaceKey(BOT.folderWorkspaceId)
+
+/** The bot's Home open with its Home Chat tab in front: the chat row carries the selection alone. */
+export const chatOpen = defineFixture({
+  ...normal,
+  store: {
+    ...normal.store,
+    activeView: 'terminal',
+    activeWorkspaceKey: HOME_KEY,
+    unifiedTabsByWorktree: {
+      [HOME_KEY]: [
+        {
+          id: 'tab-home',
+          entityId: 'home',
+          groupId: 'group-home',
+          worktreeId: HOME_KEY,
+          contentType: 'agent-session' as const,
+          label: 'Home Chat',
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: NOW - 5 * 24 * HOUR,
+          executionHostId: 'local' as const
+        }
+      ]
+    },
+    groupsByWorktree: {
+      [HOME_KEY]: [
+        {
+          id: 'group-home',
+          worktreeId: HOME_KEY,
+          activeTabId: 'tab-home',
+          tabOrder: ['tab-home']
+        }
+      ]
+    },
+    activeGroupIdByWorktree: { [HOME_KEY]: 'group-home' }
+  }
+})
 
 /** Two live chats folded by hand: live counts, then the chevron at the right edge. */
 export const folded = fixtureFor(normalDay(HOME_WORKERS), { home: 'folded', 'side-2': 'folded' })
