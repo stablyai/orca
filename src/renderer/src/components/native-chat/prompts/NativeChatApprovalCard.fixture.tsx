@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { NativeChatApprovalCard } from './NativeChatApprovalCard'
 import { NativeChatMessageList } from '../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
@@ -212,6 +213,51 @@ export const planReplyTyped = defineFixture({
       onChoose={() => {}}
       onCancel={() => {}}
       declineWords={replyWords('make the new line say "goodbye"', true)}
+    />
+  )
+})
+
+const antigravityApproval = {
+  title: 'Read project files',
+  detail: 'python3 --version',
+  options: [
+    { label: 'Allow', send: 'allow' },
+    { label: 'Deny', send: 'deny', declines: true as const }
+  ]
+}
+
+export const antigravityAutoBefore = defineFixture({
+  width: 420,
+  store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' } },
+  render: () => <NativeChatApprovalCard approval={antigravityApproval} onChoose={() => {}} />
+})
+
+export const antigravityAutoEscalated = defineFixture({
+  width: 420,
+  store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' } },
+  render: () => (
+    <NativeChatApprovalCard
+      approval={{
+        ...antigravityApproval,
+        decisionReason:
+          'Antigravity automatic review: escalated (auto).\nreview_required: This command needs manual review.'
+      }}
+      onChoose={() => {}}
+    />
+  )
+})
+
+export const antigravityAutoUnavailable = defineFixture({
+  width: 420,
+  store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' } },
+  render: () => (
+    <NativeChatApprovalCard
+      approval={{
+        ...antigravityApproval,
+        decisionReason:
+          'Antigravity did not report an automatic review result or escalation reason.'
+      }}
+      onChoose={() => {}}
     />
   )
 })
