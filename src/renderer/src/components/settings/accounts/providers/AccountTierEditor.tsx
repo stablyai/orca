@@ -3,6 +3,7 @@ import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from 
 import { arrayMove, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import type { AccountTiersSnapshot } from '../../../../../../shared/agent-accounts/account-tier-snapshot'
 import { accountTierRank } from '../../../../../../shared/agent-accounts/account-tier-order'
 import {
@@ -140,7 +141,11 @@ function ProviderAccountTiers({
   }
   return (
     <SettingsGroupSubsection
-      title={claude ? 'Claude' : 'Codex'}
+      title={
+        claude
+          ? t('auto.components.settings.AccountsPane.26ef4b55be', 'Claude')
+          : t('auto.components.settings.AccountsPane.ef91cfa06b', 'Codex')
+      }
       action={
         <AccountTierNameForm
           title={t('accounts.tiers.add', 'Add tier')}
@@ -148,7 +153,7 @@ function ProviderAccountTiers({
           save={(name) =>
             saveConfig({
               ...config,
-              tiers: [...config.tiers, { id: crypto.randomUUID(), name, reserve: false }]
+              tiers: [...config.tiers, { id: createNonSecureContextUuid(), name, reserve: false }]
             })
           }
         />

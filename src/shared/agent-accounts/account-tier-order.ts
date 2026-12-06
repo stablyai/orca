@@ -6,7 +6,7 @@ export function accountTierRank(config: AccountTiers, accountId: string): number
     ? config.accountTier[accountId]
     : undefined
   const index = config.tiers.findIndex((tier) => tier.id === assigned)
-  return index >= 0 ? index : config.tiers.findIndex((tier) => !tier.reserve)
+  return index !== -1 ? index : config.tiers.findIndex((tier) => !tier.reserve)
 }
 
 export function isAccountInReserve(config: AccountTiers | undefined, accountId: string): boolean {

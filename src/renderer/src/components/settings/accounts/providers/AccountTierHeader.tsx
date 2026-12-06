@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { Ellipsis } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { AccountTierBurn } from '../../../../../../shared/agent-accounts/account-tier-burn'
 import type { ProviderAccountTier } from '../../../../../../shared/settings/provider-account-tiers'
@@ -96,6 +96,7 @@ export function AccountTierHeader({
   moveDown?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const { setNodeRef, isOver } = useDroppable({
     id: tierDropId(tier?.id ?? null),
     disabled: saving
@@ -144,7 +145,7 @@ export function AccountTierHeader({
                   {' '}
                   ·{' '}
                   {t('accounts.tiers.nextReset', 'next reset {{time}}', {
-                    time: new Intl.DateTimeFormat(undefined, {
+                    time: new Intl.DateTimeFormat(locale, {
                       weekday: 'short',
                       hour: 'numeric',
                       minute: '2-digit'
