@@ -1,5 +1,6 @@
 import { formatNativeChatDuration } from '../transcript/turns/native-chat-turn-status'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import type { NativeChatMcpApp } from '../../mcp-apps/mcp-app-tool-ui'
 
 export type NativeChatWebSearchResult = { title: string; url: string }
 
@@ -12,6 +13,8 @@ export type NativeChatToolMetadata = {
   webSearchResults?: NativeChatWebSearchResult[]
   /** Host attachment-store paths of images the tool returned; the bytes never ride the journal. */
   outputImagePaths?: string[]
+  /** The tool has an MCP App view; the chat's host keeps what the view is shown. */
+  mcpApp?: NativeChatMcpApp
 }
 
 export function toolExecutionMetadata(item: Record<string, unknown>): NativeChatToolMetadata {

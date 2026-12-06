@@ -230,6 +230,19 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     { exactNames: ['agentSession.readVisual', 'agentSession.readVisualImage'] }
   ),
   group(
+    [],
+    async () =>
+      (await import('./structured-sessions/mcp-apps/structured-agent-session-mcp-app-view'))
+        .STRUCTURED_AGENT_SESSION_MCP_APP_VIEW_METHODS,
+    {
+      exactNames: [
+        'agentSession.readMcpAppView',
+        'agentSession.callMcpAppViewTool',
+        'agentSession.readMcpAppViewResource'
+      ]
+    }
+  ),
+  group(
     ['agentSession.'],
     async () =>
       (await import('./structured-sessions/structured-agent-session'))

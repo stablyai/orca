@@ -126,6 +126,15 @@ class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
       .response
   }
 
+  async readMcpResource(serverName: string, uri: string): Promise<unknown> {
+    return (await this.sendControl({ subtype: 'mcp_read_resource', serverName, uri })).response
+  }
+
+  /** A control request the SDK's query sends through its own `request` (`mcp_call` has no method). */
+  request(request: ControlRequest): Promise<ControlAnswer> {
+    return this.sendControl(request)
+  }
+
   async mcpSubmitOAuthCallbackUrl(serverName: string, callbackUrl: string): Promise<unknown> {
     return (await this.sendControl({ subtype: 'mcp_oauth_callback_url', serverName, callbackUrl }))
       .response

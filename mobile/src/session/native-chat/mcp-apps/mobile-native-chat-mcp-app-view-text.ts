@@ -1,0 +1,60 @@
+import { translate, type Translate } from '../../../i18n/mobile-i18n'
+
+/** Why a view is not drawn, in the person's words; a refusal this build does not know reads as unavailable. */
+export function mobileNativeChatMcpAppViewFailureText(
+  error: string,
+  t: Translate = translate
+): string {
+  switch (error) {
+    case 'not_running':
+      return t(
+        'chat.nativeChatMcpApp.failure.notRunning',
+        'The agent is not running, so this view cannot be loaded. Tap to try again.'
+      )
+    case 'unsupported':
+      return t(
+        'chat.nativeChatMcpApp.failure.unsupported',
+        'This chat’s computer or agent cannot show MCP App views.'
+      )
+    case 'resource_unavailable':
+      return t(
+        'chat.nativeChatMcpApp.failure.resourceUnavailable',
+        'The MCP server did not provide this view.'
+      )
+    case 'too_large':
+      return t('chat.nativeChatMcpApp.failure.tooLarge', 'This view is too large to show.')
+    case 'not_found':
+    case 'session_not_found':
+      return t('chat.nativeChatMcpApp.failure.notFound', 'This view is no longer available.')
+    default:
+      return t(
+        'chat.nativeChatMcpApp.failure.unavailable',
+        'The view could not be loaded. Tap to try again.'
+      )
+  }
+}
+
+/** What the card says after a tool call the view made did not run or failed. */
+export function mobileNativeChatMcpAppViewCallFailureText(
+  error: string,
+  t: Translate = translate
+): string {
+  switch (error) {
+    case 'not_allowed':
+      return t('chat.nativeChatMcpApp.call.notAllowed', 'The view asked for a tool it may not use.')
+    case 'refused':
+      return t('chat.nativeChatMcpApp.call.refused', 'The tool call from the view was not allowed.')
+    case 'not_running':
+      return t(
+        'chat.nativeChatMcpApp.call.notRunning',
+        'The agent is not running, so the view cannot use its tools.'
+      )
+    case 'unsupported':
+      return t(
+        'chat.nativeChatMcpApp.call.unsupported',
+        'This version of the agent cannot run tool calls from a view.'
+      )
+    default:
+      return t('chat.nativeChatMcpApp.call.failed', 'A tool call from the view failed.')
+  }
+}

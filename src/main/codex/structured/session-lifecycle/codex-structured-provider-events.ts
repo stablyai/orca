@@ -4,6 +4,7 @@ import type { CodexJournalTranslationAdmission } from '../journal/codex-structur
 import * as codexRewind from '../threads/codex-structured-rewind'
 import type { CodexSession, CodexStructuredSessionEvent } from './codex-structured-session-state'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
+import { observeCodexMcpAppViewItem } from '../mcp-apps/codex-mcp-app-view-capture'
 
 type EmitCodexEvent = (
   session: CodexSession,
@@ -22,7 +23,7 @@ export function translateCodexNotification(input: {
   const { sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt } = input
   codexRewind.observeCodexRewindActivity(session, method, params)
   session.turnOpenWaits.observe(session.threadId, method, params)
-  return deliverCodexNotification(
+  const admission = deliverCodexNotification(
     sessionId,
     session,
     method,
@@ -31,6 +32,11 @@ export function translateCodexNotification(input: {
     observedAt,
     dispatchSequenceAtReceipt
   )
+  // Only an admitted item gets a view record; a refused one is recorded when its retry lands.
+  if (admission.accepted) {
+    observeCodexMcpAppViewItem(sessionId, method, params)
+  }
+  return admission
 }
 
 export function deliverCodexNotification(

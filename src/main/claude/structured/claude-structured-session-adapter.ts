@@ -42,6 +42,7 @@ import { catchUpClaudeGoneRun } from '../transcripts/claude-gone-run-catch-up'
 import { ClaudeConversationNaming } from '../conversation-naming/claude-conversation-naming'
 import { syncClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
 import * as keptPermission from '../relay/claude-kept-permission'
+import { claudeMcpAppViewBackend } from './mcp-apps/claude-mcp-app-view-backend'
 
 export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly sessions = new Map<string, ClaudeSession>()
@@ -205,6 +206,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   readCommands = (id: string) => this.sessions.get(id)?.commands.commands
   manageMcp: NonNullable<StructuredAgentSessionAdapter['manageMcp']> = (record, operation) =>
     manageClaudeMcp(this.sessions, record.sessionId, operation)
+  mcpAppViewBackend = (sessionId: string) => claudeMcpAppViewBackend(this.sessions.get(sessionId))
   readonly atRestCommands: ClaudeStructuredSessionAdapterDeps['atRestCommands']
   holdsDispatch = (sessionId: string): boolean => claudeHoldsDispatch(this.sessions.get(sessionId))
   requiresModelTransitionRestart = claudeOptions.claudeModelTransitionRestart(this.sessions)

@@ -33,7 +33,10 @@ const ToolMetadata = {
   exitCode: z.number().int().optional(),
   durationMs: z.number().nonnegative().optional(),
   webSearchResults: z.array(z.object({ title: z.string(), url: z.string() })).optional(),
-  outputImagePaths: z.array(z.string()).optional()
+  outputImagePaths: z.array(z.string()).optional(),
+  mcpApp: z.lazy(() =>
+    z.object({ server: z.string(), tool: z.string(), resourceUri: z.string() }).optional()
+  )
 }
 
 /** Provider IDs are opaque; reject all-whitespace values without rewriting valid IDs. */

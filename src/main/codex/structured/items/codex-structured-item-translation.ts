@@ -25,6 +25,7 @@ import { codexFileChangePatch } from './codex-file-change-patch'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from './codex-thread-item-identity'
 import { journalReasoningBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
+import { codexMcpAppMarker } from '../mcp-apps/codex-mcp-app-view-item'
 
 export function codexMessageBlocks(item: CodexThreadItem): NativeChatBlock[] {
   const text =
@@ -149,12 +150,14 @@ function mcpToolCallItem(item: CodexThreadItem): CodexJournalItem {
   const tool = readString(item, 'tool')
   const failure = readString(readRecord(item.error), 'message')
   const text = mcpToolOutput(item)
+  const mcpApp = codexMcpAppMarker(item)
   return {
     body: {
       kind: 'tool-call',
       name: qualifiedToolCallName(item, 'server', 'mcp'),
       callId: item.id,
       ...(server && tool ? { mcpIdentity: { server, tool } } : {}),
+      ...(mcpApp ? { mcpApp } : {}),
       input: toolCallArguments(item.arguments),
       state: failure === null ? codexItemRunState(item) : 'failed',
       ...(text === null ? {} : { output: journalPayload(text) })

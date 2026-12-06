@@ -24030,6 +24030,31 @@
         "noPreview": "This file type can't be previewed here. Save it to open it in another app.",
         "loadingProgress": "{{loaded}} of {{total}}",
         "loading": "Loading attachment…"
+      },
+      "mcpApp": {
+        "failure": {
+          "notRunning": "The agent is not running, so this view cannot be loaded.",
+          "unsupported": "This version of the agent cannot show MCP App views.",
+          "resourceUnavailable": "The MCP server did not provide this view.",
+          "tooLarge": "This view is too large to show.",
+          "notFound": "This view is no longer available.",
+          "unavailable": "The view could not be loaded."
+        },
+        "call": {
+          "notAllowed": "The view asked for a tool it may not use.",
+          "refused": "The tool call from the view was not allowed.",
+          "notRunning": "The agent is not running, so the view cannot use its tools.",
+          "unsupported": "This version of the agent cannot run tool calls from a view.",
+          "failed": "A tool call from the view failed."
+        },
+        "enlarge": "Enlarge",
+        "backToChat": "Back to the chat",
+        "dropContext": "Remove the context attached to your next message",
+        "contextAttached": "Context attached",
+        "retry": "Try again",
+        "loading": "Loading the view",
+        "shownEnlarged": "Shown enlarged",
+        "shownFloating": "Shown in a floating window"
       }
     },
     "tab": {
@@ -24610,7 +24635,12 @@
         "composerMarkdownTitle": "Format Markdown as you type",
         "composerMarkdownCopy": "Shows bold, lists, headings and code blocks styled in the message box. The agent still gets exactly the Markdown you typed.",
         "composerMarkdownSearchMarkdown": "markdown",
-        "composerMarkdownSearchRichText": "rich text"
+        "composerMarkdownSearchRichText": "rich text",
+        "mcpAppViewsTitle": "MCP App views",
+        "mcpAppViewsCopy": "Show the interactive views that MCP tools return inside the chat. A view runs in a sandbox and uses its own MCP server through the chat’s agent.",
+        "mcpAppViewsToggleLabel": "Toggle MCP App views",
+        "mcpAppViewsSearchMcpApps": "MCP Apps",
+        "mcpAppViewsSearchUi": "MCP UI"
       },
       "voice": {
         "dictationLanguage": {

@@ -12,6 +12,7 @@ import type { StructuredAgentSessionCommandOutcome } from '../../../../../../sha
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import type { StructuredAgentSessionSendRequest } from '../../session/structured/delivery/structured-agent-session-send-slot'
+import { takeNativeChatMcpAppModelContext } from '../../mcp-apps/native-chat-mcp-app-model-context'
 
 /** The prompt a structured send carries: image chips become `[Image #N]`, numbered by their
  *  attachment order in this message. */
@@ -56,12 +57,15 @@ export async function dispatchNativeChatStructuredComposerText(
   if (handled) {
     return { ...command, revealsTranscript: false }
   }
+  // What the chat's MCP App views saved for the model rides on the person's message, measured with it.
+  const viewContext = takeNativeChatMcpAppModelContext(transport.mcpAppViewSessionId, prompt)
   // The composer still owns its draft until admission, so refusal must precede the handoff.
   const body = structuredAgentSessionSendBody(
-    prompt,
+    viewContext.text,
     attachments.map(({ path }) => ({ path, previewUri: '' }))
   )
   if (structuredAgentSessionBlocksTooLarge(body.blocks)) {
+    viewContext.handBack()
     return {
       accepted: false,
       error: agentSessionWriteNoticeText([...AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS]),
@@ -71,11 +75,14 @@ export async function dispatchNativeChatStructuredComposerText(
   const request = { ...(skills.length > 0 ? { skills } : {}), ...intent }
   const admission =
     Object.keys(request).length > 0
-      ? transport.send(prompt, attachments, request)
-      : transport.send(prompt, attachments)
+      ? transport.send(viewContext.text, attachments, request)
+      : transport.send(viewContext.text, attachments)
   if (admission instanceof Promise) {
     onPending?.()
   }
   const accepted = await admission
+  if (accepted === false) {
+    viewContext.handBack()
+  }
   return { accepted: accepted !== false, error: null, revealsTranscript: accepted === true }
 }

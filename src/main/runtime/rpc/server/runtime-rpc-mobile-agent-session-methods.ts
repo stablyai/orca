@@ -48,6 +48,10 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.readVisual',
   // An image that visual names by path, inlined by the phone.
   'agentSession.readVisualImage',
+  // An MCP App view under its tool call: its document and data, and what the view asks of its server.
+  'agentSession.readMcpAppView',
+  'agentSession.callMcpAppViewTool',
+  'agentSession.readMcpAppViewResource',
   // One item whole, for "Show full output" and "Show full message".
   'agentSession.item',
   // Whether the host recorded a send, for one the phone lost track of; gated on agent-session.send-recorded.v1.

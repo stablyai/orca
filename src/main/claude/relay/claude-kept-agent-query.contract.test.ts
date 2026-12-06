@@ -137,6 +137,17 @@ const CALLS: [string, (query: ClaudeKeptAgentQuery) => Promise<unknown>][] = [
   ['rename_session', (q) => q.renameSession('Title', 'sess-1')],
   ['set_prompt_suggestions_paused', (q) => q.setPromptSuggestionsPaused(true)],
   ['get_settings', (q) => q.getSettings()],
+  ['mcp_read_resource', (q) => q.readMcpResource('srv', 'ui://srv/view.html')],
+  [
+    'mcp_call',
+    (q) =>
+      q.request({
+        subtype: 'mcp_call',
+        tool: 'mcp__srv__save',
+        arguments: { a: 1 },
+        result_not_for_model: true
+      })
+  ],
   ['cancel_async_message', (q) => q.cancelAsyncMessage('uuid-1')]
 ]
 

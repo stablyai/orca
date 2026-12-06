@@ -31,6 +31,10 @@ export function isPluginFramePermissionRequest(
       if (kindOf(frame) === 'plugin-panel') {
         return true
       }
+      // An MCP App view is a server's page in the chat: it gets no device permission either.
+      if (kindOf(frame) === 'mcp-app-view') {
+        return true
+      }
       frame = frame.parent ?? null
     } catch {
       return false
