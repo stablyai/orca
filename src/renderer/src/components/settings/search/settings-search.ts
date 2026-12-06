@@ -1,4 +1,8 @@
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import {
+  createSettingsSearchQueryCandidates,
+  type SettingsSearchSynonymQueryCandidate
+} from './settings-search-synonyms'
 
 export type SettingsSearchEntry = {
   title: string
@@ -247,6 +251,24 @@ function scoreSettingsSearchWithQuery(
   }, SETTINGS_SEARCH_NO_MATCH_SCORE)
 }
 
+/** Ranks literal query text above its known synonyms so direct matches stay more relevant. */
+function scoreSettingsSearchWithQueryCandidates(
+  candidates: readonly SettingsSearchSynonymQueryCandidate<SettingsSearchQueryState>[],
+  entries: SettingsSearchEntry | SettingsSearchEntry[],
+  options: SettingsSearchScoreOptions = {}
+): number {
+  return candidates.reduce(
+    (score, candidate) =>
+      Math.max(
+        score,
+        Math.floor(
+          scoreSettingsSearchWithQuery(candidate.state, entries, options) * candidate.scoreScale
+        )
+      ),
+    SETTINGS_SEARCH_NO_MATCH_SCORE
+  )
+}
+
 export function scoreSettingsSearch(
   query: string,
   entries: SettingsSearchEntry | SettingsSearchEntry[],
@@ -259,8 +281,8 @@ export function scoreSettingsSearch(
   if (!normalizedQuery) {
     return SETTINGS_SEARCH_EMPTY_QUERY_SCORE
   }
-  return scoreSettingsSearchWithQuery(
-    createSettingsSearchQueryState(normalizedQuery),
+  return scoreSettingsSearchWithQueryCandidates(
+    createSettingsSearchQueryCandidates(normalizedQuery, createSettingsSearchQueryState),
     entries,
     options
   )
@@ -289,13 +311,20 @@ export function rankSettingsSearchItems<T>(
     return items.map((item) => ({ item, score: SETTINGS_SEARCH_EMPTY_QUERY_SCORE }))
   }
 
-  // Tokenize once per ranking; scoring runs for every item on each keystroke.
-  const queryState = createSettingsSearchQueryState(normalizedQuery)
+  // Tokenize each whole-query candidate once per ranking; scoring runs for every item on each keystroke.
+  const queryCandidates = createSettingsSearchQueryCandidates(
+    normalizedQuery,
+    createSettingsSearchQueryState
+  )
   return items
     .map((item, index): SettingsSearchRankCandidate<T> => ({
       item,
       index,
-      score: scoreSettingsSearchWithQuery(queryState, getEntries(item), getScoreOptions?.(item))
+      score: scoreSettingsSearchWithQueryCandidates(
+        queryCandidates,
+        getEntries(item),
+        getScoreOptions?.(item)
+      )
     }))
     .filter((candidate) => candidate.score > SETTINGS_SEARCH_NO_MATCH_SCORE)
     .sort((a, b) => b.score - a.score || a.index - b.index)
