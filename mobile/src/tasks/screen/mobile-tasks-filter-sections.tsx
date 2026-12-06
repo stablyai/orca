@@ -52,6 +52,7 @@ export function ChoiceSection<T extends string>(props: {
               ? t('tasks.providerViewProjection.default', 'Default')
               : undefined
           }
+          role="radio"
           selected={option.value === props.selected}
           disabled={option.disabled}
           onPress={() => props.onSelect(option.value)}

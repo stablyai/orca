@@ -36,65 +36,68 @@ export function renderMobileTasksWorkspaceBaseBranchPicker(model: ConnectionPres
       onClose={() => setShowWorkspaceBaseBranchPicker(false)}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
     >
-      <View>
-        <SheetTitleBlock
-          title={t('tasks.workspaceOptionPickers.baseBranchTitle', 'Start From')}
-          subtitle={t(
-            'tasks.workspaceOptionPickers.baseBranchSubtitle',
-            'Pick an existing branch or ref.'
-          )}
-        />
-        <View className="gap-2 pb-4">
-          <SearchField
-            value={workspaceBaseBranchQuery}
-            onChangeText={setWorkspaceBaseBranchQuery}
-            placeholder={t('tasks.workspaceOptionPickers.searchBranches', 'Search branches')}
-            clearAccessibilityLabel={t('common.noMatch.clearSearch', 'Clear search')}
+      {/* BottomDrawer still pads its content 16; Paper content carries its own 16, so it steps back out. */}
+      <View className="-mx-4">
+        <View>
+          <SheetTitleBlock
+            title={t('tasks.workspaceOptionPickers.baseBranchTitle', 'Start From')}
+            subtitle={t(
+              'tasks.workspaceOptionPickers.baseBranchSubtitle',
+              'Pick an existing branch or ref.'
+            )}
           />
-          <ListSection variant="plain">
-            <ListRow
-              key="default"
-              title={t('tasks.workspaceOptionPickers.defaultBranch', 'Default branch')}
-              subtitle={t(
-                'tasks.workspaceOptionPickers.defaultBranchSubtitle',
-                "Use this repository's configured base"
-              )}
-              selected={workspaceBaseBranch === null}
-              onPress={() => {
-                clearWorkspaceBaseBranch()
-              }}
+          <View className="gap-2 pb-4">
+            <SearchField
+              value={workspaceBaseBranchQuery}
+              onChangeText={setWorkspaceBaseBranchQuery}
+              placeholder={t('tasks.workspaceOptionPickers.searchBranches', 'Search branches')}
+              clearAccessibilityLabel={t('common.noMatch.clearSearch', 'Clear search')}
             />
-            {workspaceBaseBranchResults.map((branch) => (
+            <ListSection variant="plain">
               <ListRow
-                key={`${branch.refName}:${branch.localBranchName}`}
-                title={labels.get(branch.refName) ?? branchRefLabel(branch.refName)}
-                subtitle={
-                  branch.localBranchName !== branchRefLabel(branch.refName)
-                    ? t('tasks.workspaceOptionPickers.branchName', 'Branch name: {{name}}', {
-                        name: branch.localBranchName
-                      })
-                    : undefined
-                }
-                selected={workspaceBaseBranch?.refName === branch.refName}
+                key="default"
+                title={t('tasks.workspaceOptionPickers.defaultBranch', 'Default branch')}
+                subtitle={t(
+                  'tasks.workspaceOptionPickers.defaultBranchSubtitle',
+                  "Use this repository's configured base"
+                )}
+                selected={workspaceBaseBranch === null}
                 onPress={() => {
-                  selectWorkspaceBaseBranch(branch)
+                  clearWorkspaceBaseBranch()
                 }}
               />
-            ))}
-          </ListSection>
-          {workspaceBaseBranchLoading ? (
-            <View className="items-center py-4">
-              <Spinner />
-            </View>
-          ) : workspaceBaseBranchError ? (
-            <Text variant="footnote" tone="danger" className="px-4">
-              {workspaceBaseBranchError}
-            </Text>
-          ) : workspaceBaseBranchQuery.trim() && workspaceBaseBranchResults.length === 0 ? (
-            <Text variant="subhead" tone="muted" className="px-4">
-              {t('tasks.workspaceOptionPickers.noBranches', 'No branches match.')}
-            </Text>
-          ) : null}
+              {workspaceBaseBranchResults.map((branch) => (
+                <ListRow
+                  key={`${branch.refName}:${branch.localBranchName}`}
+                  title={labels.get(branch.refName) ?? branchRefLabel(branch.refName)}
+                  subtitle={
+                    branch.localBranchName !== branchRefLabel(branch.refName)
+                      ? t('tasks.workspaceOptionPickers.branchName', 'Branch name: {{name}}', {
+                          name: branch.localBranchName
+                        })
+                      : undefined
+                  }
+                  selected={workspaceBaseBranch?.refName === branch.refName}
+                  onPress={() => {
+                    selectWorkspaceBaseBranch(branch)
+                  }}
+                />
+              ))}
+            </ListSection>
+            {workspaceBaseBranchLoading ? (
+              <View className="items-center py-4">
+                <Spinner />
+              </View>
+            ) : workspaceBaseBranchError ? (
+              <Text variant="footnote" tone="danger" className="px-4">
+                {workspaceBaseBranchError}
+              </Text>
+            ) : workspaceBaseBranchQuery.trim() && workspaceBaseBranchResults.length === 0 ? (
+              <Text variant="subhead" tone="muted" className="px-4">
+                {t('tasks.workspaceOptionPickers.noBranches', 'No branches match.')}
+              </Text>
+            ) : null}
+          </View>
         </View>
       </View>
     </BottomDrawer>
@@ -122,58 +125,60 @@ export function renderMobileTasksWorkspaceSparsePicker(model: ConnectionPresenta
       onClose={() => setShowWorkspaceSparsePicker(false)}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
     >
-      <View>
-        <SheetTitleBlock
-          title={t('tasks.workspaceOptionPickers.sparseCheckoutTitle', 'Sparse Checkout')}
-        />
-        <ListSection variant="plain">
-          <ListRow
-            key="full"
-            title={t('tasks.workspaceOptionPickers.fullCheckout', 'Full checkout')}
-            subtitle={t(
-              'tasks.workspaceOptionPickers.fullCheckoutSubtitle',
-              'Use the whole repository'
-            )}
-            selected={workspaceSparsePresetId === null}
-            onPress={() => {
-              setWorkspaceSparsePresetId(null)
-              setShowWorkspaceSparsePicker(false)
-            }}
+      <View className="-mx-4">
+        <View>
+          <SheetTitleBlock
+            title={t('tasks.workspaceOptionPickers.sparseCheckoutTitle', 'Sparse Checkout')}
           />
-          {workspaceSparsePresets.map((preset) => (
+          <ListSection variant="plain">
             <ListRow
-              key={preset.id}
-              title={preset.name}
-              subtitle={preset.directories.join(', ')}
-              selected={workspaceSparsePresetId === preset.id}
-              trailing={
-                <IconButton
-                  icon={Pencil}
-                  accessibilityLabel={t(
-                    'tasks.workspaceOptionPickers.editPreset',
-                    'Edit {{name}}',
-                    {
-                      name: preset.name
-                    }
-                  )}
-                  onPress={() => startEditWorkspaceSparsePreset(preset)}
-                />
-              }
+              key="full"
+              title={t('tasks.workspaceOptionPickers.fullCheckout', 'Full checkout')}
+              subtitle={t(
+                'tasks.workspaceOptionPickers.fullCheckoutSubtitle',
+                'Use the whole repository'
+              )}
+              selected={workspaceSparsePresetId === null}
               onPress={() => {
-                setWorkspaceSparsePresetId(preset.id)
+                setWorkspaceSparsePresetId(null)
                 setShowWorkspaceSparsePicker(false)
               }}
             />
-          ))}
-        </ListSection>
-        <View className="items-start px-4 pt-2 pb-4">
-          <Button
-            size="sm"
-            variant="secondary"
-            label={t('tasks.workspaceOptionPickers.newPreset', 'New preset')}
-            disabled={!workspaceSparsePresetsLoaded || workspaceSparsePresetsLoading}
-            onPress={startNewWorkspaceSparsePreset}
-          />
+            {workspaceSparsePresets.map((preset) => (
+              <ListRow
+                key={preset.id}
+                title={preset.name}
+                subtitle={preset.directories.join(', ')}
+                selected={workspaceSparsePresetId === preset.id}
+                trailing={
+                  <IconButton
+                    icon={Pencil}
+                    accessibilityLabel={t(
+                      'tasks.workspaceOptionPickers.editPreset',
+                      'Edit {{name}}',
+                      {
+                        name: preset.name
+                      }
+                    )}
+                    onPress={() => startEditWorkspaceSparsePreset(preset)}
+                  />
+                }
+                onPress={() => {
+                  setWorkspaceSparsePresetId(preset.id)
+                  setShowWorkspaceSparsePicker(false)
+                }}
+              />
+            ))}
+          </ListSection>
+          <View className="items-start px-4 pt-2 pb-4">
+            <Button
+              size="sm"
+              variant="secondary"
+              label={t('tasks.workspaceOptionPickers.newPreset', 'New preset')}
+              disabled={!workspaceSparsePresetsLoaded || workspaceSparsePresetsLoading}
+              onPress={startNewWorkspaceSparsePreset}
+            />
+          </View>
         </View>
       </View>
     </BottomDrawer>

@@ -1,3 +1,4 @@
+import { View } from '../../ui/primitives'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
@@ -116,7 +117,10 @@ export function MobileTasksFilterSheet({ model }: { model: ConnectionPresentatio
       onAfterClose={pager.forget}
       scrollResetKey={pager.page}
     >
-      <FilterSheetContent model={model} pager={pager} />
+      {/* BottomDrawer still pads its content 16; Paper content carries its own 16, so it steps back out. */}
+      <View className="-mx-4">
+        <FilterSheetContent model={model} pager={pager} />
+      </View>
     </BottomDrawer>
   )
 }

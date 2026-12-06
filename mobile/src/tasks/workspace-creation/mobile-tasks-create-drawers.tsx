@@ -69,65 +69,68 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
   return (
     <>
       <BottomDrawer visible={visible} dismissible={!creatingTask} onClose={close}>
-        <SheetHeader
-          kind="form"
-          title={t('tasks.tasksCreateDrawers.newIssue', 'New issue')}
-          cancel={{
-            label: t('common.cancel', 'Cancel'),
-            onPress: close,
-            disabled: creatingTask
-          }}
-          confirm={{
-            label: t('tasks.tasksCreateDrawers.create', 'Create'),
-            onPress: () => void createTask(),
-            disabled: !taskUiReady || !createTitle.trim() || creatingTask
-          }}
-        />
-        <SheetForm>
-          <TextArea
-            label={t('tasks.tasksCreateDrawers.title', 'Title')}
-            value={createTitle}
-            // A title is one line that wraps; Return moves on to the description.
-            onChangeText={(next) => setCreateTitle(next.replace(/\n/g, ' '))}
-            autoFocus
-            autoCapitalize="sentences"
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={() => bodyRef.current?.focus()}
+        {/* BottomDrawer still pads its content 16; Paper content carries its own 16, so it steps back out. */}
+        <View className="-mx-4">
+          <SheetHeader
+            kind="form"
+            title={t('tasks.tasksCreateDrawers.newIssue', 'New issue')}
+            cancel={{
+              label: t('common.cancel', 'Cancel'),
+              onPress: close,
+              disabled: creatingTask
+            }}
+            confirm={{
+              label: t('tasks.tasksCreateDrawers.create', 'Create'),
+              onPress: () => void createTask(),
+              disabled: !taskUiReady || !createTitle.trim() || creatingTask
+            }}
           />
-          <TextArea
-            label={t('tasks.tasksCreateDrawers.description', 'Description')}
-            inputRef={bodyRef}
-            value={createBody}
-            onChangeText={setCreateBody}
-          />
-          <SheetSelectField
-            label={
-              repoProvider
-                ? t('tasks.tasksCreateDrawers.repository', 'Repository')
-                : t('tasks.tasksCreateDrawers.team', 'Team')
-            }
-            value={selectedCreateTargetLabel}
-            leading={
-              repoProvider && selectedCreateTarget && 'badgeColor' in selectedCreateTarget ? (
-                // The repo's own badge colour.
-                <View
-                  className="size-2 rounded-full"
-                  style={{ backgroundColor: getRepoBadgeColor(selectedCreateTarget) }}
-                />
-              ) : undefined
-            }
-            disabled={!taskUiReady}
-            onPress={() => setShowCreateTargetPicker(true)}
-          />
-          {sources ? (
-            <SheetSelectField
-              label={t('tasks.tasksCreateDrawers.fileInRow', 'File in')}
-              value={fileInSlug(selectedCreateIssuePreference)}
-              onPress={() => setPickingFileIn(true)}
+          <SheetForm>
+            <TextArea
+              label={t('tasks.tasksCreateDrawers.title', 'Title')}
+              value={createTitle}
+              // A title is one line that wraps; Return moves on to the description.
+              onChangeText={(next) => setCreateTitle(next.replace(/\n/g, ' '))}
+              autoFocus
+              autoCapitalize="sentences"
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => bodyRef.current?.focus()}
             />
-          ) : null}
-        </SheetForm>
+            <TextArea
+              label={t('tasks.tasksCreateDrawers.description', 'Description')}
+              inputRef={bodyRef}
+              value={createBody}
+              onChangeText={setCreateBody}
+            />
+            <SheetSelectField
+              label={
+                repoProvider
+                  ? t('tasks.tasksCreateDrawers.repository', 'Repository')
+                  : t('tasks.tasksCreateDrawers.team', 'Team')
+              }
+              value={selectedCreateTargetLabel}
+              leading={
+                repoProvider && selectedCreateTarget && 'badgeColor' in selectedCreateTarget ? (
+                  // The repo's own badge colour.
+                  <View
+                    className="size-2 rounded-full"
+                    style={{ backgroundColor: getRepoBadgeColor(selectedCreateTarget) }}
+                  />
+                ) : undefined
+              }
+              disabled={!taskUiReady}
+              onPress={() => setShowCreateTargetPicker(true)}
+            />
+            {sources ? (
+              <SheetSelectField
+                label={t('tasks.tasksCreateDrawers.fileInRow', 'File in')}
+                value={fileInSlug(selectedCreateIssuePreference)}
+                onPress={() => setPickingFileIn(true)}
+              />
+            ) : null}
+          </SheetForm>
+        </View>
       </BottomDrawer>
       <PickerModal
         visible={visible && sources !== null && pickingFileIn}

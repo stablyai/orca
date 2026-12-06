@@ -51,7 +51,8 @@ export function renderMobileTasksProjectMissingRepoDrawer(
       {adding ? (
         <AddProjectView flow={addProject.flow} />
       ) : projectRepoNotInOrca ? (
-        <View>
+        // BottomDrawer still pads its content 16; Paper content carries its own 16, so it steps back out.
+        <View className="-mx-4">
           {addHere ? (
             <>
               <SheetTitleBlock

@@ -3,10 +3,9 @@ import type { CreatedWorkspaceWarning } from '../../host-new-worktree-session-ro
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { View } from '../../ui/primitives'
 import { Text } from '../../ui/components/Text'
-import { MessageBox } from '../../components/composer-input/MessageBox'
-import { TextField } from '../../ui/components/TextField'
+import { TextArea, TextField } from '../../ui/components/TextField'
 import { SheetHeader } from '../../ui/components/sheet-header'
-import { SheetField, SheetForm } from '../../ui/components/sheet-form'
+import { SheetForm } from '../../ui/components/sheet-form'
 import { ListRow } from '../../ui/components/ListRow'
 import { ListSection } from '../../ui/components/ListSection'
 import { SheetTitleBlock } from '../item-detail/mobile-tasks-detail-parts'
@@ -46,68 +45,62 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: ConnectionPresenta
       }}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 2}
     >
-      {workspaceSparseDraft ? (
-        <View>
-          <SheetHeader
-            kind="form"
-            title={
-              workspaceSparseDraft.mode === 'new'
-                ? t('tasks.workspaceTrustDrawers.newSparsePreset', 'New Sparse Preset')
-                : t('tasks.workspaceTrustDrawers.editSparsePreset', 'Edit Sparse Preset')
-            }
-            cancel={{
-              label: t('common.cancel', 'Cancel'),
-              onPress: () => setWorkspaceSparseDraft(null),
-              disabled: workspaceSparseSaving
-            }}
-            confirm={{
-              label: t('common.save', 'Save'),
-              onPress: () => void saveWorkspaceSparsePreset(),
-              disabled: !canSaveWorkspaceSparseDraft || workspaceSparseSaving
-            }}
-          />
-          <SheetForm>
-            <TextField
-              label={t('tasks.workspaceTrustDrawers.nameLabel', 'Name')}
-              value={workspaceSparseDraft.name}
-              onChangeText={(name) => setWorkspaceSparseDraft({ ...workspaceSparseDraft, name })}
-              autoCapitalize="none"
-              autoCorrect={false}
-              maxLength={80}
+      {/* BottomDrawer still pads its content 16; Paper content carries its own 16, so it steps back out. */}
+      <View className="-mx-4">
+        {workspaceSparseDraft ? (
+          <View>
+            <SheetHeader
+              kind="form"
+              title={
+                workspaceSparseDraft.mode === 'new'
+                  ? t('tasks.workspaceTrustDrawers.newSparsePreset', 'New Sparse Preset')
+                  : t('tasks.workspaceTrustDrawers.editSparsePreset', 'Edit Sparse Preset')
+              }
+              cancel={{
+                label: t('common.cancel', 'Cancel'),
+                onPress: () => setWorkspaceSparseDraft(null),
+                disabled: workspaceSparseSaving
+              }}
+              confirm={{
+                label: t('common.save', 'Save'),
+                onPress: () => void saveWorkspaceSparsePreset(),
+                disabled: !canSaveWorkspaceSparseDraft || workspaceSparseSaving
+              }}
             />
-            <SheetField label={t('tasks.workspaceTrustDrawers.directoriesLabel', 'Directories')}>
-              {/* A monospace list the Paper TextArea can't set; the composer field keeps it. */}
-              <MessageBox
+            <SheetForm>
+              <TextField
+                label={t('tasks.workspaceTrustDrawers.nameLabel', 'Name')}
+                value={workspaceSparseDraft.name}
+                onChangeText={(name) => setWorkspaceSparseDraft({ ...workspaceSparseDraft, name })}
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={80}
+              />
+              <TextArea
+                mono
+                label={t('tasks.workspaceTrustDrawers.directoriesLabel', 'Directories')}
                 value={workspaceSparseDraft.directoriesText}
                 onChangeText={(directoriesText) =>
                   setWorkspaceSparseDraft({ ...workspaceSparseDraft, directoriesText })
                 }
                 placeholder={'src/renderer\npackages/ui'}
-                accessibilityLabel={t(
-                  'tasks.workspaceTrustDrawers.directoriesLabel',
-                  'Directories'
-                )}
                 autoCapitalize="none"
                 autoCorrect={false}
-                monospace
-              />
-              <Text
-                variant="footnote"
-                tone={workspaceSparseDraftError != null ? 'danger' : 'muted'}
-              >
-                {workspaceSparseDraftError ??
-                  (count === 1
+                error={workspaceSparseDraftError ?? undefined}
+                helper={
+                  count === 1
                     ? t('tasks.workspaceTrustDrawers.directories_one', '{{count}} directory', {
                         count
                       })
                     : t('tasks.workspaceTrustDrawers.directories_other', '{{count}} directories', {
                         count
-                      }))}
-              </Text>
-            </SheetField>
-          </SheetForm>
-        </View>
-      ) : null}
+                      })
+                }
+              />
+            </SheetForm>
+          </View>
+        ) : null}
+      </View>
     </BottomDrawer>
   )
 }
@@ -120,72 +113,74 @@ export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationM
       onClose={() => setSetupPrompt(null)}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
     >
-      {setupPrompt ? (
-        <View>
-          <SheetTitleBlock
-            title={t('tasks.workspaceTrustDrawers.setupTitle', 'Run Setup Script?')}
-            subtitle={t(
-              'tasks.workspaceTrustDrawers.setupSubtitle',
-              '{{name}} requires a setup choice before creating this workspace.',
-              {
-                name: setupPrompt.repoName
-              }
-            )}
-          />
+      <View className="-mx-4">
+        {setupPrompt ? (
+          <View>
+            <SheetTitleBlock
+              title={t('tasks.workspaceTrustDrawers.setupTitle', 'Run Setup Script?')}
+              subtitle={t(
+                'tasks.workspaceTrustDrawers.setupSubtitle',
+                '{{name}} requires a setup choice before creating this workspace.',
+                {
+                  name: setupPrompt.repoName
+                }
+              )}
+            />
 
-          <View className="mx-4 mb-4 gap-1 rounded-md bg-fill p-3">
-            <Text variant="footnote" tone="muted">
-              {setupSourceLabel(setupPrompt.source)}
-            </Text>
-            <Text variant="mono">{setupPrompt.command}</Text>
+            <View className="mx-4 mb-4 gap-1 rounded-md bg-fill p-3">
+              <Text variant="footnote" tone="muted">
+                {setupSourceLabel(setupPrompt.source)}
+              </Text>
+              <Text variant="mono">{setupPrompt.command}</Text>
+            </View>
+
+            <ListSection variant="plain">
+              <ListRow
+                key="action-1"
+                title={
+                  creatingKey === setupPrompt.item.key
+                    ? t('tasks.workspaceTrustDrawers.creating', 'Creating...')
+                    : t('tasks.workspaceTrustDrawers.runSetupAndCreate', 'Run setup and create')
+                }
+                leading={{ kind: 'icon', icon: Check }}
+                disabled={creatingKey === setupPrompt.item.key}
+                onPress={() =>
+                  void createWorkspace(
+                    setupPrompt.item,
+                    setupPrompt.repoIdOverride,
+                    'run',
+                    setupPrompt.agentOverride,
+                    setupPrompt.workspaceNameOverride,
+                    setupPrompt.noteOverride,
+                    setupPrompt.baseBranchOverride,
+                    setupPrompt.branchNameOverride,
+                    setupPrompt.sparseCheckoutOverride
+                  )
+                }
+              />
+              <ListRow
+                key="action-2"
+                title={t('tasks.workspaceTrustDrawers.skipSetupAndCreate', 'Create without setup')}
+                leading={{ kind: 'icon', icon: X }}
+                disabled={creatingKey === setupPrompt.item.key}
+                onPress={() =>
+                  void createWorkspace(
+                    setupPrompt.item,
+                    setupPrompt.repoIdOverride,
+                    'skip',
+                    setupPrompt.agentOverride,
+                    setupPrompt.workspaceNameOverride,
+                    setupPrompt.noteOverride,
+                    setupPrompt.baseBranchOverride,
+                    setupPrompt.branchNameOverride,
+                    setupPrompt.sparseCheckoutOverride
+                  )
+                }
+              />
+            </ListSection>
           </View>
-
-          <ListSection variant="plain">
-            <ListRow
-              key="action-1"
-              title={
-                creatingKey === setupPrompt.item.key
-                  ? t('tasks.workspaceTrustDrawers.creating', 'Creating...')
-                  : t('tasks.workspaceTrustDrawers.runSetupAndCreate', 'Run setup and create')
-              }
-              leading={{ kind: 'icon', icon: Check }}
-              disabled={creatingKey === setupPrompt.item.key}
-              onPress={() =>
-                void createWorkspace(
-                  setupPrompt.item,
-                  setupPrompt.repoIdOverride,
-                  'run',
-                  setupPrompt.agentOverride,
-                  setupPrompt.workspaceNameOverride,
-                  setupPrompt.noteOverride,
-                  setupPrompt.baseBranchOverride,
-                  setupPrompt.branchNameOverride,
-                  setupPrompt.sparseCheckoutOverride
-                )
-              }
-            />
-            <ListRow
-              key="action-2"
-              title={t('tasks.workspaceTrustDrawers.skipSetupAndCreate', 'Create without setup')}
-              leading={{ kind: 'icon', icon: X }}
-              disabled={creatingKey === setupPrompt.item.key}
-              onPress={() =>
-                void createWorkspace(
-                  setupPrompt.item,
-                  setupPrompt.repoIdOverride,
-                  'skip',
-                  setupPrompt.agentOverride,
-                  setupPrompt.workspaceNameOverride,
-                  setupPrompt.noteOverride,
-                  setupPrompt.baseBranchOverride,
-                  setupPrompt.branchNameOverride,
-                  setupPrompt.sparseCheckoutOverride
-                )
-              }
-            />
-          </ListSection>
-        </View>
-      ) : null}
+        ) : null}
+      </View>
     </BottomDrawer>
   )
 }

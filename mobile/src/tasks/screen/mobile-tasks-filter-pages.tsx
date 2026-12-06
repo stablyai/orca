@@ -91,6 +91,7 @@ function ChoiceRows<T extends string>(props: {
         <ListRow
           key={option.value}
           title={option.label}
+          role="radio"
           selected={option.value === props.selected}
           disabled={option.disabled}
           onPress={() => props.onSelect(option.value)}
@@ -110,6 +111,7 @@ function CheckRows(props: { rows: readonly CheckRow[]; onToggle: (key: string) =
           key={row.key}
           title={row.title}
           subtitle={row.subtitle}
+          role="checkbox"
           selected={row.checked}
           onPress={() => props.onToggle(row.key)}
         />

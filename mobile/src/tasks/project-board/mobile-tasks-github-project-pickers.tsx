@@ -29,16 +29,19 @@ export function renderMobileTasksGitHubProjectPicker(model: ConnectionPresentati
       visible={taskUiReady && showGitHubProjectPicker}
       onClose={() => setShowGitHubProjectPicker(false)}
     >
-      <SheetHeader
-        kind="picker"
-        title={t('tasks.githubProjectPickers.title', 'GitHub Projects')}
-        closeLabel={t('common.close', 'Close')}
-        onClose={() => setShowGitHubProjectPicker(false)}
-      />
-      <Text variant="footnote" tone="muted" className="px-4 pb-2">
-        {t('tasks.githubProjectPickers.subtitle', 'Choose a project view for the Tasks page.')}
-      </Text>
-      {renderMobileTasksGitHubProjectPickerBody(model, () => setShowGitHubProjectPicker(false))}
+      {/* BottomDrawer still pads its content 16; Paper content carries its own 16, so it steps back out. */}
+      <View className="-mx-4">
+        <SheetHeader
+          kind="picker"
+          title={t('tasks.githubProjectPickers.title', 'GitHub Projects')}
+          closeLabel={t('common.close', 'Close')}
+          onClose={() => setShowGitHubProjectPicker(false)}
+        />
+        <Text variant="footnote" tone="muted" className="px-4 pb-2">
+          {t('tasks.githubProjectPickers.subtitle', 'Choose a project view for the Tasks page.')}
+        </Text>
+        {renderMobileTasksGitHubProjectPickerBody(model, () => setShowGitHubProjectPicker(false))}
+      </View>
     </BottomDrawer>
   )
 }
