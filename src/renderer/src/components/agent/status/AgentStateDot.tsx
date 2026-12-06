@@ -1,5 +1,5 @@
 import React from 'react'
-import { Activity, CircleCheck, CircleDashed } from 'lucide-react'
+import { Activity, CircleCheck, CircleDashed, CircleX } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -16,7 +16,7 @@ import {
 } from '@/components/agent/status/StateIndicatorTooltip'
 import type { AgentListStatus } from '../../../../../shared/agent-status/presentation/agent-list-status'
 
-// Share state glyphs across agent surfaces. Keep the agent identity icon separate; completion uses a check while sidebar StatusIndicator uses an emerald dot/tooltip.
+// Share state glyphs across agent surfaces, sidebar StatusIndicator included. Keep the agent identity icon separate.
 
 export type AgentDotState = AgentListStatus
 
@@ -147,13 +147,13 @@ export const AgentStateDot = React.memo(function AgentStateDot({
       </span>
     )
   } else if (state === 'done') {
-    // A check distinguishes reported completion from live/idle dots; sidebar StatusIndicator intentionally differs.
+    // A check marks reported completion; quiet rows use a grey dot.
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
         aria-label={label}
       >
-        <CircleCheck className={cn('text-emerald-500', icon)} aria-hidden="true" />
+        <CircleCheck className={cn('text-status-success', icon)} aria-hidden="true" />
       </span>
     )
   } else if (state === 'unverifiable' || state === 'unconfirmed') {
@@ -176,6 +176,15 @@ export const AgentStateDot = React.memo(function AgentStateDot({
         <AgentQuestionIcon className={icon} />
       </span>
     )
+  } else if (state === 'failed') {
+    indicator = (
+      <span
+        className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
+        aria-label={agentStateLabel(state)}
+      >
+        <CircleX className={cn('text-destructive', icon)} aria-hidden="true" />
+      </span>
+    )
   } else {
     indicator = (
       <span
@@ -186,12 +195,8 @@ export const AgentStateDot = React.memo(function AgentStateDot({
           className={cn(
             'block rounded-full',
             inner,
-            state === 'failed'
-              ? 'bg-red-500'
-              : // User Stop is muted, not a fault or completion.
-                state === 'interrupted'
-                ? 'bg-muted-foreground'
-                : 'bg-neutral-500/40'
+            // User Stop is muted, not a fault or completion.
+            state === 'interrupted' ? 'bg-muted-foreground' : 'bg-muted-foreground/40'
           )}
         />
       </span>

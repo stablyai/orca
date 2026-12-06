@@ -240,7 +240,7 @@ export default function SortableTab({
         // Why: a real DOM child keeps both drop-indicator pseudo-elements free and pointer events reaching the tab.
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-[calc(var(--radius-md)-1px)] bg-annotation-highlight/10"
+          className="pointer-events-none absolute inset-0 rounded-[calc(var(--radius-md)-1px)] bg-unread/10"
         />
       )}
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />

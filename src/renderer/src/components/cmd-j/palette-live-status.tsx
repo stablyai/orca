@@ -301,7 +301,7 @@ function RecentTabAttentionBadgeGlyph({
   badge: TerminalTabAttentionBadge
 }): React.JSX.Element {
   if (badge === 'unread') {
-    return <FilledBellIcon className="size-2.5 text-amber-500 drop-shadow-sm" />
+    return <FilledBellIcon className="size-2.5 text-unread drop-shadow-sm" />
   }
   return <AgentStateDot state={badge} size="sm" title={null} />
 }
