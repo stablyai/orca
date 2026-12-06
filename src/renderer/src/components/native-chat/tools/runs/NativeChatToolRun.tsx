@@ -1,3 +1,4 @@
+import type { NativeChatTaskListPredecessors } from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list-history'
 import { useContext, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
@@ -11,8 +12,7 @@ import {
   isToolCallBlock,
   type NativeChatBackgroundTaskBlock,
   type NativeChatBlock,
-  type NativeChatSubagentGroupBlock,
-  type NativeChatToolCallBlock
+  type NativeChatSubagentGroupBlock
 } from '../../../../../../shared/native-chat/native-chat-types'
 import { isRenderableSubagentGroup } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
@@ -46,8 +46,7 @@ const NO_BACKGROUND_TASKS: NativeChatBackgroundTaskBlock[] = []
 
 export function NativeChatToolRun({
   blocks,
-  previousTodoWrite,
-  previousUpdatePlan,
+  taskListPredecessors,
   revealedDiff,
   onRevealDiff,
   subagentGroups = NO_SUBAGENT_GROUPS,
@@ -62,8 +61,7 @@ export function NativeChatToolRun({
   runtimeContext
 }: {
   blocks: NativeChatBlock[]
-  previousTodoWrite?: NativeChatToolCallBlock
-  previousUpdatePlan?: NativeChatToolCallBlock
+  taskListPredecessors?: NativeChatTaskListPredecessors
   revealedDiff?: NativeChatDiffReveal
   onRevealDiff?: (element: HTMLElement) => void
   /** Spawn-group rosters that belong with this run's activity, one row each. */
@@ -231,8 +229,7 @@ export function NativeChatToolRun({
           blocks={blocks}
           headerBlocks={headerBlocks}
           asides={asides}
-          previousTodoWrite={previousTodoWrite}
-          previousUpdatePlan={previousUpdatePlan}
+          taskListPredecessors={taskListPredecessors}
           revealedDiff={revealedDiff}
           onRevealDiff={onRevealDiff}
           disclosureId={disclosureId}
