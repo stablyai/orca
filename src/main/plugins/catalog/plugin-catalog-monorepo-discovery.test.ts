@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { PluginMarketplaceEntry } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { pluginGitSupportsBlobFetch } from '../../../shared/plugins/installation/plugin-git-arguments'
 import type * as GitRepository from '../installation/plugin-git-repository'
 import { catalogEntryFixture, pngImageBytes } from './plugin-catalog-image.test-fixture'
 import { fetchPluginMarketplace } from './plugin-marketplace-fetch'
@@ -31,6 +32,8 @@ const ENV_KEYS = ['GIT_SSH_COMMAND', 'GIT_SSH_VARIANT', 'ORCA_TEST_SSH_REPOSITOR
 const CATALOG_URL = 'ssh://git@orca.test/catalog.git'
 const MIB = 1024 * 1024
 const savedEnv = new Map<string, string | undefined>()
+// Why gated: older Git has no blob fetch, so every read is a full download by design.
+const BLOB_FETCH = pluginGitSupportsBlobFetch(execFileSync('git', ['version']).toString())
 let root: string
 
 beforeEach(async () => {
@@ -105,27 +108,31 @@ async function createMonorepoCatalog(server: string): Promise<void> {
 }
 
 // Why 120 s: the test writes, commits and clones a catalog of about 120 MiB over the SSH test server.
-it('discovers monorepo images within the batched cap, without a full-download fallback', async () => {
-  const server = join(root, 'server')
-  execFileSync('git', ['init', '--quiet', '--initial-branch=main', server])
-  await createMonorepoCatalog(server)
-  const node = process.execPath.replaceAll('\\', '/')
-  process.env.GIT_SSH_COMMAND = `"${node}" "${SHIM.replaceAll('\\', '/')}"`
-  process.env.GIT_SSH_VARIANT = 'ssh'
-  process.env.ORCA_TEST_SSH_REPOSITORIES = JSON.stringify({ '/catalog.git': server })
-  const source = { kind: 'git' as const, url: CATALOG_URL, ref: 'main' }
+it.skipIf(!BLOB_FETCH)(
+  'discovers monorepo images within the batched cap, without a full-download fallback',
+  async () => {
+    const server = join(root, 'server')
+    execFileSync('git', ['init', '--quiet', '--initial-branch=main', server])
+    await createMonorepoCatalog(server)
+    const node = process.execPath.replaceAll('\\', '/')
+    process.env.GIT_SSH_COMMAND = `"${node}" "${SHIM.replaceAll('\\', '/')}"`
+    process.env.GIT_SSH_VARIANT = 'ssh'
+    process.env.ORCA_TEST_SSH_REPOSITORIES = JSON.stringify({ '/catalog.git': server })
+    const source = { kind: 'git' as const, url: CATALOG_URL, ref: 'main' }
 
-  const fetched = await fetchPluginMarketplace({
-    id: marketplaceSourceId(source),
-    source,
-    addedAt: 1
-  })
+    const fetched = await fetchPluginMarketplace({
+      id: marketplaceSourceId(source),
+      source,
+      addedAt: 1
+    })
 
-  // One blobless pass: discovery never asked for more than the retained cap allows.
-  expect(reads).toEqual([true])
-  const declared = fetched.marketplace.plugins.map((plugin) => plugin.releases?.[0]?.images)
-  expect(declared.every((images) => images?.icon && images.cover)).toBe(true)
-  const keptBytes = (fetched.images ?? []).reduce((total, bytes) => total + bytes.byteLength, 0)
-  expect(keptBytes).toBeLessThanOrEqual(64 * MIB)
-  expect(declared.flatMap((images) => images?.screenshots ?? []).length).toBeLessThan(12 * 6)
-}, 120_000)
+    // One blobless pass: discovery never asked for more than the retained cap allows.
+    expect(reads).toEqual([true])
+    const declared = fetched.marketplace.plugins.map((plugin) => plugin.releases?.[0]?.images)
+    expect(declared.every((images) => images?.icon && images.cover)).toBe(true)
+    const keptBytes = (fetched.images ?? []).reduce((total, bytes) => total + bytes.byteLength, 0)
+    expect(keptBytes).toBeLessThanOrEqual(64 * MIB)
+    expect(declared.flatMap((images) => images?.screenshots ?? []).length).toBeLessThan(12 * 6)
+  },
+  120_000
+)
