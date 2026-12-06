@@ -407,7 +407,7 @@ This guide covers worktrees, terminals, and handoffs on its own. At a gate below
 | Driving Orca's embedded browser: navigation, snapshots, refs, tabs, concurrent pages, or `browser_*` recoveries                     | `references/browser.md`          |
 | Creating, editing, running, or inspecting scheduled automations                                                                     | `references/automations.md`      |
 | Running as a bot: which command reaches Slack, Linear or GitHub, finds a place, starts an automation or hands over a webhook        | `references/bots.md`             |
-| Using a card when a chart, structured table or visual comparison clarifies a Slack message                                            | `references/slack-cards.md`      |
+| Using a card when a chart, structured table or visual comparison clarifies a Slack message                                          | `references/slack-cards.md`      |
 | Running as a bot that uses or sets up an app through Composio, or starts on its events                                              | `references/composio.md`         |
 | Running as a bot that is setting up Google for its owner: paths, step checks, misses, recovery                                      | `references/google-setup.md`     |
 | Running as a bot made to take over a bot from another app (OpenClaw, Hermes, OpenBot, WorkBuddy, an export): what to read, the plan | `references/bot-import.md`       |
