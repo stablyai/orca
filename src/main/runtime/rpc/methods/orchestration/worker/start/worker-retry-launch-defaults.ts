@@ -1,5 +1,8 @@
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_SURFACE_RUNTIME_CAPABILITY
+} from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
@@ -123,17 +126,30 @@ export async function prepareRemoteOwnedRetryLaunch<
     model?: string
     effort?: string
     worktree?: string
+    surface?: string
     inheritedLaunchPreferences?: boolean
   }
 >(
   params: T,
   serverName: string,
-  supportsLaunchPreferences: () => Promise<boolean>
+  supportsCapability: (capability: string) => Promise<boolean>
 ): Promise<{ params: T; warning?: string }> {
+  if (
+    params.surface &&
+    !(await supportsCapability(ORCHESTRATION_WORKER_SURFACE_RUNTIME_CAPABILITY))
+  ) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      `Update Orca on ${serverName} to use --surface with worker-start.`,
+      { effectsApplied: false }
+    )
+  }
   if (!params.model && !params.effort) {
     return { params }
   }
-  const capabilities = (await supportsLaunchPreferences())
+  const capabilities = (await supportsCapability(
+    ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+  ))
     ? [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY]
     : []
   const createsWorktree = params.worktree === 'new-top-level' || params.worktree === 'new-child'

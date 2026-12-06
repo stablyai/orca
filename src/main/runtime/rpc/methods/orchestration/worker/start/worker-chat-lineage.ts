@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { AgentLaunchSurface } from '../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schema'
 import { isInBotHome } from '../../../../../../bots/bot-home-membership'
 import {
@@ -55,24 +56,27 @@ export function decideStartMode(
   return { mode: decideWorkerStartMode({ params, settings, chatLineage }), chatLineage }
 }
 
-/** A configured alias resolves to its agent after the start's mode was decided: a lineage start
- *  decides again for the agent it names, so an alias of a chat-capable agent still starts a chat. */
+/** Apply a per-start choice to the resolved agent; a chat lineage also rechecks configured aliases. */
 export function lineageModeForResolvedAgent(
   runtime: Parameters<typeof readWorkerStartModeSettings>[0],
   decided: ReturnType<typeof decideWorkerStartMode>,
   start: {
     chatLineage?: boolean
-    params: Parameters<typeof decideWorkerStartMode>[0]['params']
+    params: Parameters<typeof decideWorkerStartMode>[0]['params'] & { surface?: AgentLaunchSurface }
     agent: string | undefined
   }
 ): ReturnType<typeof decideWorkerStartMode> {
-  if (!start.chatLineage || !start.agent || start.agent === start.params.agent) {
+  if (
+    !start.params.surface &&
+    (!start.chatLineage || !start.agent || start.agent === start.params.agent)
+  ) {
     return decided
   }
   return decideWorkerStartMode({
     params: { ...start.params, agent: start.agent },
     settings: readWorkerStartModeSettings(runtime),
-    chatLineage: true
+    surface: start.params.surface,
+    chatLineage: start.chatLineage
   })
 }
 
