@@ -1,16 +1,19 @@
 // A bot's chat folds back-to-back background updates into one row (`updates`, oldest first, the first
 // row included). The fold keeps its first row's slot, so a lone update turns into the fold in place
 // when a second arrives, and its open state is keyed by the oldest row it holds (`nativeChatBotFoldKey`),
-// which survives a merge that replaces its first row. Anything that draws and isn't an update (the
-// owner's words, the bot's turns and bars, receipts, diffs, action cards, failures) ends the fold;
-// rows that draw nothing are skipped without splitting it.
+// which survives a merge that replaces its first row. Anything that isn't an update (the owner's words,
+// the bot's turns and bars, receipts, diffs, Needs you cards, failures) ends the fold.
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { mergedRunFailures } from '../../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
 import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
 import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
 import { mailNoticeMessageIds } from '../../../../../../shared/bots/bot-request-card-view'
 import { anchorNativeChatTimedRows } from '../../../../../../shared/native-chat/transcript/native-chat-timed-row-anchors'
-import { nativeChatBotChatRowKind } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import {
+  nativeChatBotChatRowKind,
+  nativeChatBotNoteAskedItems,
+  type NativeChatBotAskedItem
+} from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatBotItemNoteClusters } from '../../bot-items/native-chat-bot-item-note-clusters'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type {
@@ -23,6 +26,8 @@ export type BotChatSlotFields = {
   /** Back-to-back background updates folded into one row, oldest first, with the slot's message as
    *  the first. Two or more; a lone update has none. */
   updates?: readonly NativeChatMessage[]
+  /** The items this note asked the owner about, drawn as Needs you cards. */
+  needsYou?: readonly NativeChatBotAskedItem[]
   botUpdateKey?: string
 }
 
@@ -50,7 +55,8 @@ export function nativeChatSlotIsBotUpdate(
     slot.turnDiff !== undefined ||
     slot.openedPullRequests !== undefined ||
     slot.workRun !== undefined ||
-    slot.itemNotes !== undefined
+    slot.itemNotes !== undefined ||
+    slot.needsYou !== undefined
   ) {
     return false
   }
@@ -93,7 +99,8 @@ function foldSlot(members: readonly NativeChatMessageSlot[]): NativeChatMessageS
   }
 }
 
-/** How drawn slots group: a bot's chat folds its background updates; elsewhere quiet item notes cluster. */
+/** How drawn slots group: a bot's chat shows its asks as cards and folds its background updates;
+ *  elsewhere quiet item notes cluster. */
 export function nativeChatGroupedSlots(
   slots: readonly NativeChatTranscriptSlot[],
   input: Pick<
@@ -104,7 +111,12 @@ export function nativeChatGroupedSlots(
   if (!input.botChat) {
     return nativeChatBotItemNoteClusters(slots, input.typography)
   }
-  return nativeChatBotChatFolds(slots, input.workers ?? [], input)
+  const withQuestions = slots.map((slot) => {
+    const note = slot.kind === 'message' && slot.drawsMessage ? slot.message.botItemNote : undefined
+    const needsYou = note && nativeChatBotNoteAskedItems(note)
+    return needsYou?.length ? { ...slot, needsYou } : slot
+  })
+  return nativeChatBotChatFolds(withQuestions, input.workers ?? [], input)
 }
 
 export function nativeChatBotTimedAnchors(
@@ -188,7 +200,8 @@ export function nativeChatBotChatFolds(
   for (const slot of slots) {
     if (nativeChatSlotIsBotUpdate(slot, workers) && !timedAnchors.has(slot.message.id)) {
       if (!unfoldBotUpdates && isHiddenBotRequestMail(slot.message, foldedRequestMail)) {
-        // The request card already shows this mail; skip it without splitting surrounding updates.
+        flush()
+        // The request card already shows this mail. Keep its position as a boundary, with no row.
         continue
       }
       if (unfoldBotUpdates) {

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { NativeChatNewRowsMarkerState } from './native-chat-new-rows-marker'
@@ -8,7 +8,7 @@ import { nativeChatScrollOffsetWithin } from '../virtualization/use-native-chat-
 const NOT_THE_CONVERSATION = '[data-native-chat-typing-redirect-ignore="true"]'
 
 export function NativeChatNewRowsMarker({
-  marker: { arriving, onArrived, onDismiss },
+  marker: { arriving, onArrived, onDismiss, actedSinceArrival },
   readerAtEnd,
   onReveal,
   className
@@ -25,12 +25,12 @@ export function NativeChatNewRowsMarker({
   const ref = useRef<HTMLDivElement>(null)
   const label = t('components.native-chat.newRowsMarker', 'New')
 
-  useLayoutEffect(() => {
+  const reveal = useEffectEvent(() => {
     if (!arriving) {
       return
     }
     onArrived()
-    if (!readerAtEnd()) {
+    if (actedSinceArrival() || !readerAtEnd()) {
       return
     }
     const marker = ref.current
@@ -46,7 +46,16 @@ export function NativeChatNewRowsMarker({
     // Reveal the prompt’s row unless it would leave the marker too low in the viewport.
     const intoRow = top - (nativeChatScrollOffsetWithin(row, scroller) ?? top)
     onReveal(intoRow < scroller.clientHeight / 2 ? row : marker)
-  }, [arriving, onArrived, onReveal, readerAtEnd])
+  })
+  // Why: the window takes the click that brings it back, and that press can land just after focus
+  // returns. Waiting a frame lets it end the arrival first, so content never moves under the pointer.
+  useEffect(() => {
+    if (!arriving) {
+      return
+    }
+    const frame = requestAnimationFrame(() => reveal())
+    return () => cancelAnimationFrame(frame)
+  }, [arriving])
 
   useEffect(() => {
     const pane = ref.current?.closest('[data-native-chat-root]')
