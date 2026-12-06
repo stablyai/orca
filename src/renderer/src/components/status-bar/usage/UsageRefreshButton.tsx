@@ -68,12 +68,16 @@ export function useProviderUsageRefresh({
     setRefreshingProviders((current) => new Set(current).add(provider))
     await runWithFinally(
       () =>
-        refreshRemote
-          ? refreshRemote(
-              provider === 'claude' || provider === 'codex' ? [provider] : undefined,
-              provider
-            )
-          : refreshLocal(provider),
+        Promise.resolve(
+          refreshRemote
+            ? refreshRemote(
+                provider === 'claude' || provider === 'codex' ? [provider] : undefined,
+                provider
+              )
+            : refreshLocal(provider)
+        ).catch((error) => {
+          console.error(`Failed to refresh ${provider} usage:`, error)
+        }),
       () => {
         if (mountedRef.current) {
           setRefreshingProviders((current) => {

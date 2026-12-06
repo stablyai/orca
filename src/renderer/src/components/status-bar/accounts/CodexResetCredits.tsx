@@ -48,13 +48,14 @@ export function CodexResetActionButton({
         'Uses 1 of {{count}} reset credits',
         { count: resetCreditCount, defaultValue_one: 'Uses 1 of {{count}} reset credit' }
       )
+  const stopProps = rowActionStopProps(stopRowEvents)
   const button = (
     <Button
       type="button"
       variant="outline"
       size="xs"
       disabled={disabled || isRedeemingReset}
-      {...rowActionStopProps(stopRowEvents)}
+      onKeyDown={stopProps.onKeyDown}
       onClick={(event) => {
         if (stopRowEvents) {
           event.preventDefault()
@@ -69,7 +70,22 @@ export function CodexResetActionButton({
       {label}
     </Button>
   )
-  const trigger = wrapTrigger ? wrapTrigger(button) : button
+  const wrappedButton = stopRowEvents ? (
+    <span
+      className="inline-flex shrink-0"
+      onPointerDown={stopProps.onPointerDown}
+      onPointerUp={stopProps.onPointerUp}
+      onClick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+      }}
+    >
+      {button}
+    </span>
+  ) : (
+    button
+  )
+  const trigger = wrapTrigger ? wrapTrigger(button) : wrappedButton
   if (isRedeemingReset) {
     return <>{trigger}</>
   }
@@ -89,6 +105,7 @@ export function CodexResetCredits({
   canRedeemReset,
   isRedeemingReset,
   resetFailed = false,
+  disabled = false,
   onReset,
   renderAction,
   unsupportedRuntime
@@ -98,6 +115,7 @@ export function CodexResetCredits({
   canRedeemReset: boolean
   isRedeemingReset: boolean
   resetFailed?: boolean
+  disabled?: boolean
   onReset: () => void
   renderAction?: (action: React.ReactElement) => React.ReactNode
   unsupportedRuntime?: 'wsl'
@@ -130,6 +148,7 @@ export function CodexResetCredits({
           resetCreditCount={resetCreditCount}
           isRedeemingReset={isRedeemingReset}
           resetFailed={resetFailed}
+          disabled={disabled}
           onReset={onReset}
           wrapTrigger={renderAction}
         />

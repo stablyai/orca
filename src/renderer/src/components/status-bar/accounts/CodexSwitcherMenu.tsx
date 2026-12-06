@@ -205,7 +205,9 @@ function CodexSwitcherForOwner({
   ) : null
   const confirmAccountLabel = providerAccountHostLabel
     ? selectedGroup?.targets.find((target) => target.id === confirmedResetAccountId)?.label
-    : activeTarget?.label
+    : rosterKnown
+      ? activeTarget?.label
+      : undefined
 
   return (
     <ProviderDetailsMenu
@@ -255,6 +257,7 @@ function CodexSwitcherForOwner({
             canRedeemReset={canRedeemReset}
             isRedeemingReset={isRedeemingReset}
             resetFailed={resetFailed}
+            disabled={resetBlocked}
             onReset={handleResetMenuSelect}
             renderAction={(action) => (
               <DropdownMenuItem

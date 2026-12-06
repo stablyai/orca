@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => {
   let resolveWrite: (() => void) | null = null
   return {
     consume: vi.fn(async () => 'reset' as const),
+    consumeHost: vi.fn(async () => {}),
+    hasUnansweredHost: false,
+    activeLocalAccountId: 'acct-a' as string | null,
     updateSettings: vi.fn(
       () =>
         new Promise<void>((resolve) => {
@@ -18,19 +21,24 @@ const mocks = vi.hoisted(() => {
 })
 
 vi.mock('../../../store/index', () => {
-  const state = {
-    settings: { skipCodexRateLimitResetConfirm: false },
+  const getState = () => ({
+    settings: {
+      skipCodexRateLimitResetConfirm: false,
+      activeCodexManagedAccountId: mocks.activeLocalAccountId,
+      activeCodexManagedAccountIdsByRuntime: { host: mocks.activeLocalAccountId, wsl: {} }
+    },
     updateSettings: mocks.updateSettings,
     consumeCodexRateLimitResetCredit: mocks.consume,
     rateLimits: { codexTarget: { runtime: 'host' } }
-  }
-  const useAppStore = (selector: (s: typeof state) => unknown) => selector(state)
-  useAppStore.getState = () => state
+  })
+  const useAppStore = (selector: (s: ReturnType<typeof getState>) => unknown) =>
+    selector(getState())
+  useAppStore.getState = getState
   return { useAppStore }
 })
 vi.mock('@/runtime/provider-accounts/usage/runtime-codex-reset-credit-client', () => ({
-  consumeHostCodexResetCredit: vi.fn(),
-  hasUnansweredHostCodexReset: () => false,
+  consumeHostCodexResetCredit: mocks.consumeHost,
+  hasUnansweredHostCodexReset: () => mocks.hasUnansweredHost,
   hostSupportsCodexResetCredit: async () => true
 }))
 vi.mock('@/i18n/use-translate', () => ({
@@ -54,7 +62,10 @@ function codex(availableCount: number): ProviderRateLimits {
 describe('useCodexResetAction', () => {
   beforeEach(() => {
     mocks.consume.mockClear()
+    mocks.consumeHost.mockClear()
     mocks.updateSettings.mockClear()
+    mocks.activeLocalAccountId = 'acct-a'
+    mocks.hasUnansweredHost = false
   })
   afterEach(cleanup)
 
@@ -125,5 +136,39 @@ describe('useCodexResetAction', () => {
     expect(result.current.resetFailed).toBe(true)
     rerender({ limits: codex(1) })
     expect(result.current.resetFailed).toBe(false)
+  })
+
+  it('clears resetFailed and requires confirmation when switching to another account with the same offer', async () => {
+    mocks.consume.mockRejectedValueOnce(new Error('network down'))
+    const { result, rerender } = renderHook(
+      ({ limits }) => useCodexResetAction(limits, null, null, true),
+      { initialProps: { limits: codex(1) } }
+    )
+    act(() => result.current.handleResetMenuSelect())
+    await act(() => result.current.handleConfirmReset())
+    expect(result.current.resetFailed).toBe(true)
+
+    // Switch to another account whose offer count/expiry match exactly.
+    mocks.activeLocalAccountId = 'acct-b'
+    rerender({ limits: codex(1) })
+    expect(result.current.resetFailed).toBe(false)
+    act(() => result.current.handleResetMenuSelect())
+    expect(result.current.resetConfirmOpen).toBe(true)
+    expect(mocks.consume).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not skip confirmation on a remote refusal when no unanswered attempt key was kept', async () => {
+    mocks.consumeHost.mockRejectedValueOnce(new Error('host rejected'))
+    mocks.hasUnansweredHost = false
+    const { result } = renderHook(() => useCodexResetAction(codex(1), 'env-1', null, true))
+    act(() => result.current.handleResetMenuSelect())
+    await act(() => result.current.handleConfirmReset())
+    expect(result.current.resetFailed).toBe(true)
+    expect(mocks.consumeHost).toHaveBeenCalledTimes(1)
+
+    // Retry must reopen confirmation because no idempotency key was retained after a final refusal.
+    act(() => result.current.handleResetMenuSelect())
+    expect(result.current.resetConfirmOpen).toBe(true)
+    expect(mocks.consumeHost).toHaveBeenCalledTimes(1)
   })
 })

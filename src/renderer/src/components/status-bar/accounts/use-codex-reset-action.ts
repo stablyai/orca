@@ -45,6 +45,12 @@ export function useCodexResetAction(
   const mountedRef = useRef(true)
   const resetConfirmationRevision = useRef(0)
   const skipResetConfirm = useAppStore((s) => s.settings?.skipCodexRateLimitResetConfirm === true)
+  const localActiveAccountId = useAppStore(
+    (s) =>
+      s.settings?.activeCodexManagedAccountIdsByRuntime?.host ??
+      s.settings?.activeCodexManagedAccountId ??
+      null
+  )
   const updateSettings = useAppStore((s) => s.updateSettings)
   const consumeLocalResetCredit = useAppStore((s) => s.consumeCodexRateLimitResetCredit)
   const resetBlocked =
@@ -63,6 +69,9 @@ export function useCodexResetAction(
           rateLimits: hostSnapshot.rateLimits
         })
       : null
+  const resetScopeKey = hostEnvironmentId
+    ? `${hostEnvironmentId}:${hostScope?.accountId ?? ''}:${hostScope?.accountRevision ?? ''}:${hostScope?.offerRevision ?? ''}:${offerKey}`
+    : `local:${localActiveAccountId ?? ''}:${codex.usageMetadata?.readingAccount?.accountId ?? ''}:${offerKey}`
 
   useEffect(() => {
     mountedRef.current = true
@@ -87,13 +96,13 @@ export function useCodexResetAction(
   const confirmedOfferKey = useRef<string | null>(null)
   useLayoutEffect(() => {
     setResetFailed(false)
-    if (confirmedOfferKey.current !== null && confirmedOfferKey.current !== offerKey) {
+    if (confirmedOfferKey.current !== null && confirmedOfferKey.current !== resetScopeKey) {
       confirmedOfferKey.current = null
       resetConfirmationRevision.current += 1
       setResetConfirmOpen(false)
       setSkipFutureResetConfirm(false)
     }
-  }, [offerKey, hostEnvironmentId])
+  }, [resetScopeKey])
 
   useEffect(() => {
     if (!enabled || !menuOpen || !hostEnvironmentId) {
@@ -139,17 +148,17 @@ export function useCodexResetAction(
     if (resetBlocked || !canRedeemCurrentReset()) {
       return
     }
-    if (
-      skipResetConfirm ||
-      resetFailed ||
-      (hostEnvironmentId !== null && hasUnansweredHostCodexReset(hostEnvironmentId))
-    ) {
+    const canRetryDirectly =
+      hostEnvironmentId !== null
+        ? hasUnansweredHostCodexReset(hostEnvironmentId)
+        : resetFailed && localActiveAccountId !== null
+    if (skipResetConfirm || canRetryDirectly) {
       void redeem(hostScope)
       return
     }
     // Why: the confirmation names one account; a host switch while it is open must not spend another's credit.
     setConfirmedScope(hostScope)
-    confirmedOfferKey.current = offerKey
+    confirmedOfferKey.current = resetScopeKey
     setSkipFutureResetConfirm(false)
     setResetConfirmOpen(true)
   }
