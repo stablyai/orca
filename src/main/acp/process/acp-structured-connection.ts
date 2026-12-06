@@ -1,6 +1,32 @@
 import type { AcpAgentConnection, AcpAgentConnectionOptions } from './acp-agent-connection'
 import type { AcpKeptSession } from './acp-kept-session'
+import type { PromptResponse } from '../generated/acp-protocol.generated'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+
+export type KeptAcpAdoptedPrompt = {
+  answered: (
+    received?: (response: PromptResponse) => void,
+    rejected?: (error: unknown) => void
+  ) => Promise<PromptResponse>
+}
+
+export type AcpKeptSessionLike = Pick<
+  AcpKeptSession,
+  | 'initialize'
+  | 'answerStart'
+  | 'agentExited'
+  | 'freshOwed'
+  | 'replaySettled'
+  | 'launchOutgrown'
+  | 'owesPrompt'
+  | 'replayKey'
+  | 'promptReplayedWhole'
+  | 'earlierPrompt'
+  | 'openWork'
+  | 'releaseOutput'
+> & {
+  earlierPrompts?: () => readonly KeptAcpAdoptedPrompt[]
+}
 
 export type AcpStructuredConnection = Pick<
   AcpAgentConnection,
@@ -32,7 +58,10 @@ export type AcpStructuredConnection = Pick<
 > & {
   readonly lastCloseResult?: AcpAgentConnection['lastCloseResult']
   readonly lostBeforeExit?: AcpAgentConnection['lostBeforeExit']
-  readonly kept?: AcpAgentConnection['kept']
+  readonly kept?: AcpKeptSessionLike | null
+  /** Relay id for a relayed shared-server lease, so request/message identity survives restarts. */
+  readonly relayId?: string
+  readonly onAgentTurnEnded?: () => void
   /** Multiplexed onto a shared ACP server process; single-chat recovery must never signal its PID. */
   readonly shared?: true
   /** True when the shared server is still open and serving live sibling leases (not a failed solo stop). */
