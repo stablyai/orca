@@ -7,21 +7,33 @@ import {
   createFakeRpcClient,
   rpcSuccess
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { CUTOVER_RETRY_DELAY_MS } from '../../query/host-query-errors'
 import { createOrcaQueryClient } from '../../query/orca-query-client'
+import { LogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
+import { createStableLogicalRpcClient } from '../../transport/connection/stable-logical-rpc-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHostScreenState } from '../use-host-screen-state'
 import { hostWorktreeCatalogKey } from './host-worktree-catalog-query'
 import { useHostWorktreeCatalog } from './use-host-worktree-catalog'
 
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, AppState: {} }))
+const platform = vi.hoisted(() => ({ OS: 'ios' }))
+vi.mock('react-native', () => ({ Platform: platform, AppState: {} }))
 vi.mock('expo-router', () => ({ useFocusEffect: () => {} }))
 
 const CAPABILITIES: string[] = []
 const noSettings = async () => {}
 
-function Screen({ hostId, client }: { hostId: string; client: RpcClient }) {
+function Screen({
+  hostId,
+  client,
+  useCatalog = useHostWorktreeCatalog
+}: {
+  hostId: string
+  client: RpcClient
+  useCatalog?: typeof useHostWorktreeCatalog
+}) {
   const state = useHostScreenState(hostId)
-  const catalog = useHostWorktreeCatalog({
+  const catalog = useCatalog({
     hostId,
     client,
     connState: 'connected',
@@ -182,3 +194,81 @@ it('paints the native prefix only while its own cold full read is pending', asyn
     vi.useRealTimers()
   }
 })
+
+it.each(['ios', 'web'])(
+  'revalidates a warm %s catalog when Pull crosses a migration',
+  async (os) => {
+    platform.OS = os
+    vi.resetModules()
+    const { useHostWorktreeCatalog: useCatalog } = await import('./use-host-worktree-catalog')
+    vi.useFakeTimers()
+    const queryClient = createOrcaQueryClient()
+    const previous = createFakeRpcClient()
+    const next = createFakeRpcClient()
+    const client = createStableLogicalRpcClient(previous, 'relay')
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    const key = hostWorktreeCatalogKey('host')
+    const fullReads = (session: typeof previous) =>
+      session.requests.filter(
+        ({ method, args: [, params] }) =>
+          method === 'worktree.ps' &&
+          !!params &&
+          typeof params === 'object' &&
+          'limit' in params &&
+          params.limit === 10_000
+      )
+    try {
+      await act(() => {
+        root.render(
+          <QueryClientProvider client={queryClient}>
+            <Screen hostId="host" client={client} useCatalog={useCatalog} />
+          </QueryClientProvider>
+        )
+      })
+      await act(async () => {
+        fullReads(previous)[0]!.resolve(
+          rpcSuccess('old', { snapshotId: 'old', worktrees: [row('old row')] })
+        )
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(container.textContent).toBe('old row')
+      await act(async () => {
+        container.querySelector('button')?.click()
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(fullReads(previous)).toHaveLength(2)
+      await act(async () => {
+        await client.migrateTo(next, 'lan')
+        fullReads(previous)[1]!.reject(new Error('physical session retired'))
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(client.getGeneration()).toBe(2)
+      expect(queryClient.getQueryState(key)?.fetchFailureReason).toBeInstanceOf(
+        LogicalClientCutoverError
+      )
+      expect(container.textContent).toBe('old row')
+      await act(() => vi.advanceTimersByTimeAsync(CUTOVER_RETRY_DELAY_MS))
+      expect(fullReads(next)).toHaveLength(1)
+      await act(async () => {
+        fullReads(next)[0]!.resolve(
+          rpcSuccess('new', { snapshotId: 'new', worktrees: [row('revalidated row')] })
+        )
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(container.textContent).toBe('revalidated row')
+      expect(queryClient.getQueryState(key)).toMatchObject({
+        status: 'success',
+        fetchStatus: 'idle'
+      })
+      expect(fullReads(previous)).toHaveLength(2)
+      expect(fullReads(next)).toHaveLength(1)
+    } finally {
+      await act(() => root.unmount())
+      queryClient.clear()
+      client.close()
+      vi.useRealTimers()
+      platform.OS = 'ios'
+    }
+  }
+)

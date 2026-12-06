@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useQueryClient, type Query, type QueryClient } from '@tanstack/react-query'
 import { hostObserverOwnsClient } from '../../query/host-query'
+import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { WorktreeCatalogReadError } from '../../worktree/catalog/worktree-catalog-read-error'
 import { pageConnectionStamp } from '../../worktree/catalog/worktree-page-capability'
@@ -21,7 +22,6 @@ const pending = new WeakMap<
   Query,
   RecoveryOptions & {
     client: RpcClient
-    connection: string
     token: symbol
     isCurrent: () => boolean
     read: Promise<unknown>
@@ -40,7 +40,7 @@ export async function recoverHostWorktreeCatalog(
   if (!query) {
     return
   }
-  const connection = pageConnectionStamp(client)
+  let connection = pageConnectionStamp(client)
   const hosted =
     hostWorktreeCatalogQuery === hostedHostWorktreeCatalogQuery && !!client.getShellHostStatus
   const caller = query.observers.find((observer) => hostObserverOwnsClient(observer, client))
@@ -52,7 +52,6 @@ export async function recoverHostWorktreeCatalog(
   const ownsQuery = () =>
     isCurrent() &&
     client.getState() === 'connected' &&
-    pageConnectionStamp(client) === connection &&
     query.observers.includes(caller) &&
     hostObserverOwnsClient(caller, client) &&
     queryClient.getQueryCache().find(match) === query
@@ -72,7 +71,6 @@ export async function recoverHostWorktreeCatalog(
   const existing = pending.get(query)
   if (
     existing?.client === client &&
-    existing.connection === connection &&
     existing.intent === intent &&
     existing.fresh === fresh &&
     existing.isCurrent()
@@ -83,15 +81,24 @@ export async function recoverHostWorktreeCatalog(
   }
 
   const token = Symbol()
+  let retryAfterCutover = false
+  const ownsConnection = () => pageConnectionStamp(client) === connection
   const ownsAttempt = () => pending.get(query)?.token === token && ownsQuery()
   const read = (async () => {
     await queryClient.cancelQueries(match)
-    if (!ownsAttempt() || query.state.fetchStatus !== 'idle') {
+    if (!ownsAttempt() || !ownsConnection() || query.state.fetchStatus !== 'idle') {
       return
     }
     const before = query.state
     const recovery = hosted
-      ? armHostCatalogRecovery(client, hostId, connection, intent, fresh, ownsAttempt)
+      ? armHostCatalogRecovery(
+          client,
+          hostId,
+          connection,
+          intent,
+          fresh,
+          () => ownsAttempt() && ownsConnection()
+        )
       : undefined
     const meta = recovery?.meta ?? {}
     try {
@@ -105,16 +112,31 @@ export async function recoverHostWorktreeCatalog(
               }
               // Another observer can set shared options while this fetch is starting.
               context.fetchFn = () => {
-                if (!ownsAttempt() || query.state.fetchMeta !== meta) {
+                const currentConnection = pageConnectionStamp(client)
+                if (
+                  !ownsAttempt() ||
+                  query.state.fetchMeta !== meta ||
+                  (currentConnection !== connection && !retryAfterCutover)
+                ) {
                   throw new WorktreeCatalogReadError('not_connected')
                 }
-                return queryFn({
+                connection = currentConnection
+                retryAfterCutover = false
+                const result = queryFn({
                   client: context.client,
                   queryKey: context.queryKey,
                   meta: reader.meta,
                   get signal() {
                     return context.signal
                   }
+                })
+                if (hosted) {
+                  return result
+                }
+                return Promise.resolve(result).catch((error: unknown) => {
+                  // The app retryer can follow a cutover of the same logical client.
+                  retryAfterCutover = isLogicalClientCutoverError(error)
+                  throw error
                 })
               }
             }
@@ -127,7 +149,12 @@ export async function recoverHostWorktreeCatalog(
     } finally {
       recovery?.clear()
     }
-    if (!ownsAttempt() || query.state.fetchMeta !== meta || (recovery && !recovery.started())) {
+    if (
+      !ownsAttempt() ||
+      !ownsConnection() ||
+      query.state.fetchMeta !== meta ||
+      (recovery && !recovery.started())
+    ) {
       return
     }
     const { dataUpdateCount, errorUpdateCount } = query.state
@@ -135,7 +162,14 @@ export async function recoverHostWorktreeCatalog(
       return { hostId, connection, dataUpdateCount, errorUpdateCount }
     }
   })()
-  const owner = { client, connection, read, intent, fresh, token, isCurrent: ownsQuery }
+  const owner = {
+    client,
+    read,
+    intent,
+    fresh,
+    token,
+    isCurrent: () => ownsQuery() && (ownsConnection() || retryAfterCutover)
+  }
   pending.set(query, owner)
   try {
     return await read
