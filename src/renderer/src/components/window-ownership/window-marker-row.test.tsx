@@ -121,7 +121,7 @@ describe('window marker row contrast and surface contract', () => {
       path: '/workspaces/orca/feat-popout',
       branch: 'refs/heads/feat-popout',
       displayName: 'feat-popout',
-      lastActivityAt: Date.now() - 120_000
+      lastActivityAt: 1_700_000_000_000
     })
     useAppStore.setState({
       worktreeCardsIntroChoice: 'v2'
