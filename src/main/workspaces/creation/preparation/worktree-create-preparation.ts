@@ -41,10 +41,7 @@ import {
   PreparedWorktreeFinalizationPendingError,
   finalizePreparedWorktree
 } from '../../../git/worktrees/creation/worktree-create-preparation'
-import {
-  getReadyCowTemplate,
-  warmCowTemplateInBackground
-} from '../../../git/worktrees/creation/worktree-cow-template'
+import { warmCowTemplateInBackground } from '../../../git/worktrees/creation/worktree-cow-template'
 import {
   getLocalProjectWorktreeGitOptions,
   getWorktreeMirrorDistro
@@ -197,10 +194,7 @@ function deferRearmPreparation(
   baseBranch: string,
   canonicalBase: string
 ): () => void {
-  // Always rearm when a CoW template is active (replacement costs ~12 MiB instead of a full copy).
-  const continuesBurst =
-    recordPreparationConsume(entry.key) ||
-    getReadyCowTemplate(entry.repoPath, entry.workspaceRoot) !== null
+  const continuesBurst = recordPreparationConsume(entry.key)
   return () => {
     const { released, pendingPreparations } = releasePreparationClaim(reservation)
     if (!released) {
@@ -213,6 +207,7 @@ function deferRearmPreparation(
       startDeferredPreparation(preparation)
     }
     if (continuesBurst && !requestedBaseArmed) {
+      warmCowTemplateInBackground(entry.repoPath, entry.workspaceRoot, canonicalBase, entry.options)
       startDeferredPreparation({
         args: {
           repoPath: entry.repoPath,
@@ -255,12 +250,7 @@ async function attemptPreparedWorktreeCreate(
   const options = args.options ?? {}
   const claim = await claimPreparedWorktree(args, options)
   if (claim.status === 'miss') {
-    const existingRearm = claim.rearm
-    const warmTemplate = (): void => {
-      existingRearm?.()
-      warmCowTemplateInBackground(args.repoPath, args.workspaceRoot, args.baseBranch, options)
-    }
-    return { status: 'miss', reason: claim.reason, rearm: warmTemplate }
+    return claim
   }
   const { entry, reservation } = claim
   try {
