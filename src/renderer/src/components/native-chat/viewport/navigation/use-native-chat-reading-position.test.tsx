@@ -98,6 +98,7 @@ function surfaceEntry(chat: Chat, visible: boolean): ShownNativeChatSurfaceEntry
     owner: 'local',
     isActive: visible,
     isFocusedGroup: visible,
+    isFocusedSplit: visible,
     preparingHandoff: false,
     hasSplitGroups: false,
     handoffId: null

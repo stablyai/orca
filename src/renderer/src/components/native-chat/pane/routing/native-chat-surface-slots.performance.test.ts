@@ -40,6 +40,7 @@ function makeEntry(
     owner: overrides.owner ?? 'local',
     isActive: overrides.isActive ?? true,
     isFocusedGroup: overrides.isFocusedGroup ?? false,
+    isFocusedSplit: overrides.isFocusedSplit ?? false,
     preparingHandoff: overrides.preparingHandoff ?? false,
     hasSplitGroups: overrides.hasSplitGroups ?? true,
     handoffId: overrides.handoffId ?? null

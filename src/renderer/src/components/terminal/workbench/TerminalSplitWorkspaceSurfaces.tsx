@@ -136,6 +136,13 @@ export function TerminalSplitWorkspaceSurfaces({
       <NativeChatSurfaceHost
         activeWorktreeId={activeChatWorktreeId}
         isTerminalViewActive={activeView === 'terminal'}
+        gridViewPeerIds={
+          isGridViewVisible
+            ? visibleWorkspaceIds.filter(
+                (id) => id !== renderedActiveWorktreeId && renderedWorkspaceIds.has(id)
+              )
+            : undefined
+        }
       />
     </div>
   )
