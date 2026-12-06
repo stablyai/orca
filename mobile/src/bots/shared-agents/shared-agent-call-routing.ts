@@ -8,6 +8,7 @@ import type { RpcEnvelopeFields } from '../../transport/rpc/rpc-envelope-fields'
 import { SHARED_AGENTS_WATCH_METHOD } from '../../mobile-web-shell/bridge/native-capabilities/bridge-shared-agents-verb'
 import type { PhoneSharedAgent } from './phone-shared-agent-store'
 import { phoneSharedAgents, type PhoneSharedAgents } from './phone-shared-agents'
+import { isJiraMobileSetup } from '../../../../src/shared/work-items/jira-mobile-setup'
 
 const RUNTIME_PREFIX = 'runtime:'
 
@@ -82,6 +83,13 @@ export function routeSharedAgentCalls(
     probeLivenessNow: client.probeLivenessNow && (() => client.probeLivenessNow?.()),
     close: () => client.close(),
     sendRequest: async (method: string, params?: unknown, options?: SendRequestOptions) => {
+      // Jira leases belong to the selected first hop, which verifies the downstream destination.
+      if (
+        isJiraMobileSetup(method) ||
+        (method === 'jira.status' && options?.envelope?.expectedRuntimeSource !== undefined)
+      ) {
+        return client.sendRequest(method, params, options)
+      }
       // Read in the same turn as the verdict's check once loaded, so the two agree.
       if (!agents.loaded() && runtimeTarget(options?.envelope) !== null) {
         await agents.ready()

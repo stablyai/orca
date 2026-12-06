@@ -11,7 +11,10 @@ import {
 import { registerLazySettingsImportAndAppIconHandlers } from './lazy-settings-import-and-app-icon-ipc'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { applyAutomaticUpdatesSetting } from '../../updater/updater-service-slot'
-import { readSettingsWithRuntimeEnvironmentPreference } from '../runtime-environments/catalog/runtime-environment-preference'
+import {
+  readSettingsWithRuntimeEnvironmentPreference,
+  setRuntimeEnvironmentPreference
+} from '../runtime-environments/catalog/runtime-environment-preference'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import { keepMainRecordedPREntries } from '../../github/pull-requests/refresh/main-recorded-pr-entries'
 import {
@@ -122,21 +125,12 @@ export function registerSettingsHandlers(
   ipcMain.handle(
     'settings:set-active-runtime-environment-preference',
     async (event, args: { environmentId?: unknown }): Promise<GlobalSettings> => {
-      const requestedEnvironmentId = args?.environmentId
-      if (requestedEnvironmentId !== null && typeof requestedEnvironmentId !== 'string') {
-        throw new Error('Invalid default host for new projects')
-      }
-      const requestedId = requestedEnvironmentId?.trim() || null
-      let environmentId: string | null = null
-      if (requestedId !== null) {
-        const { resolveEnvironment } =
-          await import('../../../shared/remote-runtime/host-store/runtime-environment-store')
-        environmentId = (await resolveEnvironment(registryRoot(), requestedId)).id
-      }
       return withEffectiveSharedCodexServersSetting(
-        store.updateSettings(
-          { activeRuntimeEnvironmentId: environmentId },
-          { notifyListeners: true, originWebContentsId: event.sender.id }
+        await setRuntimeEnvironmentPreference(
+          store,
+          registryRoot(),
+          args?.environmentId,
+          event.sender.id
         )
       )
     }

@@ -13,6 +13,7 @@ export const HostMachineSchema = z.object({
 // Salvage capabilities as a whole: dropping only bad entries would publish a set the legacy probe rejected.
 // Require an object; each transport reader decides what unreadable status means to its own fallback policy.
 export const hostStatusSchema = z.looseObject({
+  runtimeId: salvagedOptional('runtimeId', z.string()),
   protocolVersion: salvagedOptional('protocolVersion', z.number()),
   minCompatibleMobileVersion: salvagedOptional('minCompatibleMobileVersion', z.number()),
   appVersion: salvagedOptional('appVersion', z.string()),

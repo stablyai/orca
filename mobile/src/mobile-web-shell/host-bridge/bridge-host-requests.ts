@@ -80,6 +80,8 @@ export class BridgeHostRequests {
     if (isJiraMobileSetup(message.method)) {
       const { id, method } = message
       const { jiraSetupStamp, ...envelope } = message.envelope ?? {}
+      const abort = new AbortController()
+      record.retire = () => abort.abort()
       const beforeSend = () => {
         if (
           !record.live ||
@@ -95,6 +97,7 @@ export class BridgeHostRequests {
           ...options,
           envelope,
           failWhenDisconnected: true,
+          signal: abort.signal,
           beforeSend
         })
         .catch((error: unknown) => {
