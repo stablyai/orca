@@ -24,6 +24,10 @@ import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import type { AddRepoPathOptions } from '@/store/repos/repo-state'
 import { addRepoBusyLabels } from './add-repo-busy-labels'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { useAppStore } from '@/store/index'
+import { enclosingGitRootOfChildFolder } from '../../../../../../shared/project/groups/nested-repo-child-folder'
+import { pauseForFolderConfirmation } from './non-git-folder-confirmation'
+import { holdPausedAdd, resetKeepingPausedAdd, type PausedAddRef } from './paused-add'
 
 type ShowNestedRepoReview = (args: {
   scan: NestedRepoScanResult
@@ -91,9 +95,10 @@ export function useAddRepoServerPathFlow({
   const [serverPath, setServerPath] = useState('')
   const [isAddingServerPath, setIsAddingServerPath] = useState(false)
   const serverAddGenRef = useRef(0)
+  const pausedAddRef: PausedAddRef = useRef(null)
 
   const resetServerPathFlow = useCallback((): void => {
-    serverAddGenRef.current++
+    resetKeepingPausedAdd(pausedAddRef, serverAddGenRef)
     setServerPath('')
     setIsAddingServerPath(false)
   }, [])
@@ -183,6 +188,19 @@ export function useAddRepoServerPathFlow({
                 inProgress: false,
                 scanId,
                 runtimeEnvironmentId: activeRuntimeEnvironmentId
+              })
+              return
+            }
+            const enclosingGitRoot = scan ? enclosingGitRootOfChildFolder(scan) : null
+            if (enclosingGitRoot) {
+              // Why: Git registration would resolve a child folder to its repository root (#9314).
+              closeModal()
+              // The confirmation reports its own failure, so nothing here waits on it.
+              pauseForFolderConfirmation(useAppStore.getState().openModal, path, scan, {
+                runtimeEnvironmentId: activeRuntimeEnvironmentId,
+                isCurrentAdd: holdPausedAdd(pausedAddRef, serverAddGenRef, gen),
+                completeGitRepoAdd: (repoId, hostId) =>
+                  onGitRepoReady(repoId, 'runtime_server_path', hostId)
               })
               return
             }
