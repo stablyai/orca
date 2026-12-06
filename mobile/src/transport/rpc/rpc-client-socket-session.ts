@@ -112,6 +112,10 @@ export class RpcClientSocketSession {
     return this.authenticatedDeviceKeyId !== null && this.framing?.getAuthKind?.() === 'device-key'
   }
 
+  getAuthenticatedDeviceKeyId(): string | null {
+    return this.isDeviceKeyAuthenticated() ? this.authenticatedDeviceKeyId : null
+  }
+
   close(): void {
     this.socket.close()
   }

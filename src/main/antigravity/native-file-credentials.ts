@@ -54,12 +54,7 @@ export async function antigravityUsesFileStoreAsync(
   if (platform !== 'linux') {
     return false
   }
-  if (
-    await stat(DOCKER_MARKER).then(
-      () => true,
-      () => false
-    )
-  ) {
+  if (await stat(DOCKER_MARKER).catch(() => null)) {
     return true
   }
   const texts = await Promise.all(
@@ -94,16 +89,14 @@ export async function isAntigravityFileStorageHostAsync(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
 ): Promise<boolean> {
-  if (forcesAntigravityFileStore(env, platform)) {
-    return true
-  }
   return (
-    platform === 'linux' &&
-    sessionBusAddressMissing(env) &&
-    stat(sessionBusSocket()).then(
-      (bus) => !bus.isSocket(),
-      () => true
-    )
+    forcesAntigravityFileStore(env, platform) ||
+    (platform === 'linux' &&
+      sessionBusAddressMissing(env) &&
+      stat(sessionBusSocket()).then(
+        (bus) => !bus.isSocket(),
+        () => true
+      ))
   )
 }
 
@@ -124,17 +117,16 @@ const CONTAINER_OR_WSL_MARKERS = [
 ] as const
 
 export function isAntigravityContainerOrWslHost(): boolean {
-  if (existsSync(DOCKER_MARKER)) {
-    return true
-  }
-  for (const [path, pattern] of CONTAINER_OR_WSL_MARKERS) {
-    try {
-      if (pattern.test(readFileSync(path, 'utf8'))) {
-        return true
+  return (
+    existsSync(DOCKER_MARKER) ||
+    CONTAINER_OR_WSL_MARKERS.some(([path, pattern]) => {
+      try {
+        return pattern.test(readFileSync(path, 'utf8'))
+      } catch {
+        return false
       }
-    } catch {}
-  }
-  return false
+    })
+  )
 }
 
 async function readPrivatePosixCredentialFile(path: string): Promise<string | null> {
@@ -222,7 +214,8 @@ export function createAntigravityFileCredentialBackend(
   path: string,
   parseCredential = parseAntigravityNativeCredential
 ): AntigravityCredentialBackend {
-  async function readDirect() {
+  const readError = 'The Antigravity execution-host credential file could not be read safely.'
+  const readDirect = async () => {
     const contents = await readAntigravityCredentialFile(path)
     return contents === null ? null : parseCredential(contents)
   }
@@ -237,19 +230,15 @@ export function createAntigravityFileCredentialBackend(
       ) {
         throw new Error(RECOVERY_CONFLICT)
       }
-      throw new Error('The Antigravity execution-host credential file could not be read safely.')
+      throw new Error(readError)
     }
     if (process.platform === 'win32') {
       return first
     }
-    if (
-      expectedForFastConflict !== undefined &&
-      first !== null &&
-      first.contents !== expectedForFastConflict
-    ) {
-      throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
-    }
     if (expectedForFastConflict !== undefined && first !== null) {
+      if (first.contents !== expectedForFastConflict) {
+        throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+      }
       return first
     }
     const result = await reconcilePosixCredentialStage(
@@ -262,18 +251,14 @@ export function createAntigravityFileCredentialBackend(
       return result.credential
     }
     if (first === null && result.stageExists) {
-      try {
-        return await readDirect()
-      } catch {
-        throw new Error('The Antigravity execution-host credential file could not be read safely.')
-      }
+      return readDirect().catch(() => {
+        throw new Error(readError)
+      })
     }
     return first
   }
   return {
-    ...(process.platform === 'linux'
-      ? { automaticSelection: supportsAntigravityCredentialExchange }
-      : {}),
+    automaticSelection: async () => true,
     read: () => inCredentialFileOrder(`${path}.mutation`, () => readForOperation()),
     async write(contents, expected, beforeWrite) {
       return inCredentialFileOrder(`${path}.mutation`, async () => {
@@ -282,7 +267,11 @@ export function createAntigravityFileCredentialBackend(
         if (current?.contents !== (expected ?? undefined)) {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
-        if (beforeWrite) {
+        if (
+          beforeWrite &&
+          process.platform === 'linux' &&
+          (await supportsAntigravityCredentialExchange())
+        ) {
           return exchangeAntigravityCredential(
             path,
             contents,
@@ -292,21 +281,27 @@ export function createAntigravityFileCredentialBackend(
           )
         }
         if (process.platform === 'win32') {
-          try {
-            await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-            await writeCredentialFileAtomic(path, Buffer.from(contents, 'utf8'), undefined, true)
-          } catch {
+          const failWin = () => {
             throw new Error(
               'Antigravity could not update its credential file privately. Check the file permissions and try again.'
             )
           }
+          await mkdir(dirname(path), { recursive: true, mode: 0o700 }).catch(failWin)
+          beforeWrite?.()
+          await writeCredentialFileAtomic(
+            path,
+            Buffer.from(contents, 'utf8'),
+            undefined,
+            true
+          ).catch(failWin)
         } else {
           await publishPosixCredentialFile(
             path,
             contents,
             expected,
             readPrivatePosixCredentialFile,
-            parseCredential
+            parseCredential,
+            beforeWrite
           )
         }
         try {

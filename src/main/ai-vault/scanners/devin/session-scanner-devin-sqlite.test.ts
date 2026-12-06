@@ -2,11 +2,11 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import Database from '../../../sqlite/sync-database'
 import { isolatedScanRoots } from '../../scanner-fixtures/session-scanner-test-fixtures'
 import { scanAiVaultSessions } from '../../session-scanner'
 import { parseOpenCodeSqliteCaptureValue } from '../opencode/reader-transport/session-scanner-opencode-sqlite-worker-response'
 import { devinDatabaseDiscoveries } from './session-scanner-devin-sources'
+import { openDevinSessionsFixture } from './session-scanner-devin-sqlite.test-fixture'
 import {
   captureDevinSqliteSession,
   listDevinSqliteSessions,
@@ -38,25 +38,7 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-function openFixture(): Database {
-  const writer = new Database(dbPath)
-  writer.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA wal_autocheckpoint = 0;
-    CREATE TABLE sessions (
-      id TEXT PRIMARY KEY, working_directory TEXT NOT NULL, backend_type TEXT NOT NULL,
-      model TEXT NOT NULL, agent_mode TEXT NOT NULL, created_at INTEGER NOT NULL,
-      last_activity_at INTEGER NOT NULL, title TEXT, main_chain_id INTEGER,
-      workspace_dirs TEXT, hidden INTEGER NOT NULL DEFAULT 0, metadata TEXT
-    );
-    CREATE TABLE message_nodes (
-      row_id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, node_id INTEGER NOT NULL,
-      parent_node_id INTEGER, chat_message TEXT NOT NULL, created_at INTEGER NOT NULL, metadata TEXT,
-      FOREIGN KEY (session_id) REFERENCES sessions(id), UNIQUE (session_id, node_id)
-    );
-  `)
-  return writer
-}
+const openFixture = () => openDevinSessionsFixture(dbPath)
 
 it('lists visible WAL sessions and captures only genuine turns on their main chain', async () => {
   const writer = openFixture()
@@ -135,20 +117,23 @@ it('lists visible WAL sessions and captures only genuine turns on their main cha
       'First prompt',
       'Inactive branch'
     ])
+    // Devin rewrites a node with INSERT OR REPLACE, never UPDATE. Same length, node_id and
+    // created_at, so only the new rowid can reveal the change.
     writer
       .prepare(
-        "UPDATE message_nodes SET chat_message = ? WHERE session_id = 'visible' AND node_id = 0"
+        `INSERT OR REPLACE INTO message_nodes (session_id, node_id, parent_node_id, chat_message, created_at)
+         VALUES ('visible', 0, NULL, ?, 1767225620)`
       )
       .run(
         JSON.stringify({
           role: 'user',
-          content: 'Edited prompt',
+          content: 'Edited text!',
           metadata: { is_user_input: true }
         })
       )
     const replaced = (await list())[0]?.file
     expect(read('visible').messages.map(({ text }) => text)).toEqual([
-      'Edited prompt',
+      'Edited text!',
       'Inactive branch'
     ])
     expect(replaced?.mtimeMs).toBe(branched?.mtimeMs)

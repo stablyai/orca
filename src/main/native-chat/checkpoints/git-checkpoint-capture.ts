@@ -16,12 +16,14 @@ import {
   isWorkspaceIgnored,
   readCaptureConfig,
   resolveCaptureRepository,
-  resolveHeadCommit,
   resolveLocalGitCommonDir,
   resolveLocalGitTopLevel
 } from './git-checkpoint-repo-probe'
 import { listPopulatedSubmodules } from './git-checkpoint-restore-inspect'
-import { isGitAutocrlfActive } from './git-checkpoint-capture-config'
+import {
+  isGitAutocrlfActive,
+  listUnbornNestedRepoExclusions
+} from './git-checkpoint-capture-config'
 import {
   captureIndexFingerprint,
   claimCaptureIndex,
@@ -32,7 +34,10 @@ import {
   StaleCaptureIndexError
 } from './git-checkpoint-capture-index'
 import { attributesChangedBetweenTrees } from './git-checkpoint-index-staleness'
-import { publishPrivateGitObjects, publishPrivateLfsObjects } from './git-checkpoint-objects'
+import { formatCheckpointCommitMessage } from './git-checkpoint-commit-metadata'
+import { disableLfsFilterConfigArgs, listLfsFilterNames } from './git-checkpoint-lfs-filters'
+import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
+import { publishPrivateGitObjects } from './git-checkpoint-objects'
 import { captureHeadCheckpoint, resolveCleanHead, seedFromUserIndex } from './git-checkpoint-seed'
 import { captureWslCheckpoint } from './git-checkpoint-wsl-capture'
 
@@ -103,6 +108,7 @@ async function captureOnce(
   const longPaths = checkpointLongPathsArgs(target.wslDistro)
   try {
     const config = await readCaptureConfig(target)
+    const lfsFilters = listLfsFilterNames(config.stdout)
     const autocrlfActive = isGitAutocrlfActive(lastGitConfigValue(config.stdout, 'core.autocrlf'))
     const sparseValue = lastGitConfigValue(config.stdout, 'core.sparsecheckout')
     let sparseCheckout = sparseValue !== undefined && parseGitBool(sparseValue)
@@ -145,81 +151,66 @@ async function captureOnce(
             indexPath,
             tempIndexPath,
             sparseCheckout,
+            lfsFilters,
             env: commitEnv
           })
       if (!reused) {
         await rm(tempIndexPath, { force: true }).catch(() => {})
-        await runCheckpointGit(
-          target,
-          sparseCheckout
-            ? [
-                ...CHECKPOINT_INDEX_CONFIG,
-                '-c',
-                'index.sparse=true',
-                'read-tree',
-                '--reset',
-                'HEAD'
-              ]
-            : [...CHECKPOINT_INDEX_CONFIG, 'read-tree', 'HEAD'],
-          { env: commitEnv }
-        )
+        const readTreeArgs = sparseCheckout
+          ? [
+              ...CHECKPOINT_INDEX_CONFIG,
+              ...disableLfsFilterConfigArgs(lfsFilters),
+              '-c',
+              'index.sparse=true',
+              'read-tree',
+              '--reset',
+              'HEAD'
+            ]
+          : [
+              ...CHECKPOINT_INDEX_CONFIG,
+              ...disableLfsFilterConfigArgs(lfsFilters),
+              'read-tree',
+              'HEAD'
+            ]
+        await runCheckpointGit(target, readTreeArgs, { env: commitEnv })
       }
     }
-    const stageFiles = async (exclusions: readonly string[]) => {
-      await runCheckpointGit(
+    const stageFiles = (exclusions: readonly string[]) =>
+      stageCheckpointFilesLfsSafe({
         target,
-        [
-          ...CHECKPOINT_INDEX_CONFIG,
-          ...longPaths,
-          '-c',
-          'core.autocrlf=false',
-          '-c',
-          'core.safecrlf=false',
-          'add',
-          ...(sparseCheckout ? ['--sparse'] : []),
-          workspaceIgnored ? '-u' : '-A',
-          '--',
-          '.',
-          ...exclusions
-        ],
-        { env: commitEnv }
-      )
-    }
+        topLevel: topLevel ?? target.cwd,
+        longPaths,
+        privateLfs,
+        sparseCheckout,
+        updateOnly: workspaceIgnored,
+        exclusions,
+        lfsFilters,
+        env: commitEnv
+      })
     try {
       await stageFiles([])
     } catch (error) {
       if (previousTree !== undefined) {
         throw new StaleCaptureIndexError()
       }
-      const untracked = await runCheckpointGit(
+      const exclusions = await listUnbornNestedRepoExclusions(
         target,
-        [...longPaths, 'ls-files', '--others', '--exclude-standard', '-z', '--', '.'],
-        { env: commitEnv, maxBuffer: WORKSPACE_FILES_MAX_BUFFER }
+        longPaths,
+        commitEnv,
+        WORKSPACE_FILES_MAX_BUFFER,
+        CHECKPOINT_RECOVERY_MAX_CANDIDATES
       )
-      const candidates = untracked.stdout.split('\0').filter((entry) => entry.endsWith('/'))
-      if (candidates.length > CHECKPOINT_RECOVERY_MAX_CANDIDATES) {
-        throw error
-      }
-      const exclusions: string[] = []
-      for (const entry of candidates) {
-        const nestedCwd = path.join(target.cwd, entry)
-        try {
-          await stat(path.join(nestedCwd, '.git'))
-          const nestedHead = await resolveHeadCommit({ cwd: nestedCwd, signal: target.signal })
-          if (!nestedHead) {
-            exclusions.push(`:(exclude,literal)${entry}`)
-          }
-        } catch {
-          // Not an embedded repo.
-        }
-      }
       if (exclusions.length === 0) {
         throw error
       }
       await stageFiles(exclusions)
     }
     const treeOid = (
-      await runCheckpointGit(target, [...CHECKPOINT_INDEX_CONFIG, 'write-tree'], { env: commitEnv })
+      await runCheckpointGit(
+        target,
+        [...CHECKPOINT_INDEX_CONFIG, ...disableLfsFilterConfigArgs(lfsFilters), 'write-tree'],
+        { env: commitEnv }
+      )
     ).stdout.trim()
     if (!treeOid) {
       throw new Error('git write-tree returned an empty tree oid')
@@ -240,20 +231,16 @@ async function captureOnce(
     const commitOid = (
       await runCheckpointGit(
         target,
-        [
-          'commit-tree',
-          treeOid,
-          ...(headExists ? ['-p', head ?? 'HEAD'] : []),
-          '-m',
-          `orca checkpoint ref=${checkpointRef}`
-        ],
-        { env: commitEnv }
+        ['commit-tree', treeOid, ...(headExists ? ['-p', head ?? 'HEAD'] : [])],
+        {
+          env: commitEnv,
+          stdin: `${formatCheckpointCommitMessage(checkpointRef, lfsFilters)}\n`
+        }
       )
     ).stdout.trim()
     if (!commitOid) {
       throw new Error('git commit-tree returned an empty commit oid')
     }
-    await publishPrivateLfsObjects({ target, gitCommonDir, privateLfs, token })
     await publishPrivateGitObjects(privateObjects, sharedObjects, target.signal)
     await runCheckpointGit(target, ['update-ref', checkpointRef, commitOid])
     if (captureIndex && keptIndex) {
@@ -285,7 +272,12 @@ export async function captureGitCheckpoint(
   }
   const cleanHead = await resolveCleanHead(target)
   if (cleanHead !== null) {
-    const commitOid = await captureHeadCheckpoint(target, checkpointRef, cleanHead)
+    const commitOid = await captureHeadCheckpoint(
+      target,
+      checkpointRef,
+      cleanHead.head,
+      cleanHead.lfsFilters
+    )
     const gitCommonDir = await resolveLocalGitCommonDir(target.cwd)
     await capturePopulatedSubmodules(target, checkpointRef, undefined, options)
     return { commitOid, gitCommonDir }
