@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { computeWorkspaceGridViewCellRects } from '@/lib/workspace/grid-view/workspace-grid-view-cell-rects'
+import { isWorkspaceGridViewShown } from '@/lib/workspace/grid-view/workspace-grid-view-membership'
 import { useAnyBrowserGuestNeedsPaint } from '../../browser-pane/host-guest/retention/browser-guest-paint-retention'
 import { NativeChatSurfaceHost } from '../../native-chat/pane/routing/NativeChatSurfaceHost'
 import { WorktreeSplitSurface } from './TerminalWorktreeSplitSurface'
@@ -34,12 +35,14 @@ export function TerminalSplitWorkspaceSurfaces({
   } = controller
   // Every browser guest has this and TerminalSurface as ancestors; both must allow compositing for remote control to receive frames.
   const retainBrowserGuestPaint = useAnyBrowserGuestNeedsPaint(!effectiveActiveLayout)
-  const isGridViewVisible = activeView === 'terminal' && visibleWorkspaceIds.length > 1
+  const isGridViewVisible = isWorkspaceGridViewShown(activeView, visibleWorkspaceIds)
   const gridViewCellRects = useMemo(
     () => (isGridViewVisible ? computeWorkspaceGridViewCellRects(visibleWorkspaceIds.length) : []),
     [isGridViewVisible, visibleWorkspaceIds.length]
   )
-  if (!anyMountedWorktreeHasLayout) {
+  // Why the grid view stays shown without a layout: opening an empty member can seed its first
+  // tab asynchronously, and the other cells must not vanish meanwhile.
+  if (!anyMountedWorktreeHasLayout && !isGridViewVisible) {
     return null
   }
   const activeChatWorktreeId =
@@ -48,8 +51,6 @@ export function TerminalSplitWorkspaceSurfaces({
     gridViewCellRects[visibleWorkspaceIds.indexOf(workspaceId)] ?? null
   const renderedWorkspaceIds = new Set<string>()
   const mountedWorkspaceIds = new Set<string>()
-  // Why the grid view stays shown without an active layout: opening an empty member can seed
-  // its first tab asynchronously, and the other cells must not vanish meanwhile.
   return (
     <div
       className={`relative flex flex-1 min-w-0 min-h-0 overflow-hidden${

@@ -85,7 +85,9 @@ async function renderSurfaces({
     activeGroupIdByWorktree: {},
     activeView,
     activityTerminalPortals: [],
-    anyMountedWorktreeHasLayout: true,
+    anyMountedWorktreeHasLayout: ALL_IDS.some(
+      (id) => !unmounted.includes(id) && !withoutLayout.includes(id)
+    ),
     backgroundMountTabIdsByWorktreeRef: { current: new Map() },
     effectiveActiveLayout: withoutLayout.includes(activeId) ? null : LAYOUT,
     effectiveParkedTerminalWorktreeIds: new Set(),
@@ -170,6 +172,13 @@ describe('TerminalSplitWorkspaceSurfaces on a workspace grid view', () => {
     expect(container.firstElementChild?.classList.contains('hidden')).toBe(false)
     expect(mocks.surfaces.get(ALPHA)).toMatchObject({ isVisible: true, isFocused: false })
     expect(mocks.openingEmptyCells.has(BETA)).toBe(true)
+    expect(mocks.focusedEmptyCells.has(BETA)).toBe(true)
+  })
+
+  it('keeps every cell on screen while no mounted member has a layout yet', async () => {
+    await renderSurfaces({ activeId: BETA, visibleIds: [ALPHA, BETA], withoutLayout: ALL_IDS })
+
+    expect([...mocks.emptyCells.keys()]).toEqual([ALPHA, BETA])
     expect(mocks.focusedEmptyCells.has(BETA)).toBe(true)
   })
 

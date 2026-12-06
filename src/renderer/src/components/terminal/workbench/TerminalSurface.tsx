@@ -7,6 +7,7 @@ import { TerminalSplitWorkspaceSurfaces } from './TerminalSplitWorkspaceSurfaces
 import { TerminalWorkspaceDialogs } from './TerminalWorkspaceDialogs'
 import { WslHostStoppedWorkspaceNotice } from '../../wsl-host-stopped/WslHostStoppedWorkspaceNotice'
 import type { TerminalController } from './use-terminal-controller'
+import { isWorkspaceGridViewShown } from '@/lib/workspace/grid-view/workspace-grid-view-membership'
 
 const TerminalLegacyWorkspaceSurface = lazy(() =>
   import('./TerminalLegacyWorkspaceSurface').then((module) => ({
@@ -21,8 +22,11 @@ export function TerminalSurface({
 }): React.JSX.Element {
   const { renderedActiveWorktreeId } = controller
   const retainBrowserGuestPaint = useAnyBrowserGuestNeedsPaint(!renderedActiveWorktreeId)
+  // Why not under the grid view: its cells own the workbench even before any member has a layout.
   const legacyLayoutFree =
-    !controller.effectiveActiveLayout && !controller.anyMountedWorktreeHasLayout
+    !controller.effectiveActiveLayout &&
+    !controller.anyMountedWorktreeHasLayout &&
+    !isWorkspaceGridViewShown(controller.activeView, controller.visibleWorkspaceIds)
   // Latch on the first layout-free active workspace: afterwards the legacy surface stays mounted
   // through a null active workspace, so background terminals and retained browser guests survive
   // deselection exactly as the always-rendered surface did.

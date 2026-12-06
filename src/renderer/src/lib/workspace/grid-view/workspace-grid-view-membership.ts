@@ -61,6 +61,14 @@ export function isUnfocusedGridViewMember(
   )
 }
 
+/** The grid view is on screen while the terminal view shows more than one workspace. */
+export function isWorkspaceGridViewShown(
+  activeView: string,
+  visibleWorkspaceIds: readonly string[]
+): boolean {
+  return activeView === 'terminal' && visibleWorkspaceIds.length > 1
+}
+
 /**
  * The workspaces the workbench shows at once: every mountable grid view member while the active
  * workspace is one of them, otherwise just the active workspace.
