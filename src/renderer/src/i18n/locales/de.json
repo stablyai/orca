@@ -9592,9 +9592,6 @@
           "515baa0f5c": "Bildschirmaufnahme"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Die Hervorhebung eines Bereichs bleibt nach einem Terminal-Signalton oder dem Abschluss eines Agenten bis zur nächsten Interaktion mit diesem Bereich sichtbar. Experimentell, während das Signal abgestimmt wird.",
-          "ec897e8d89": "Terminal-Hervorhebung",
-          "88b7613afb": "Dauerhafte Bereichshervorhebung bei Terminal-Signaltönen und beim Abschluss von Agentenaufgaben.",
           "agentHibernation": {
             "copy": "Stoppt inaktive Agenten-Terminals im Hintergrund nach der festgelegten Inaktivitätsdauer und setzt unterstützte Sitzungen beim erneuten Öffnen fort. Der Agenten-Ruhezustand bewahrt die Startoptionen von Agenten, die durch Orca gestartet wurden. Manuell gestartete Agenten werden möglicherweise mit den aktuellen Orca-Standardeinstellungen fortgesetzt. Experimentell, während das Sicherheitsmodell abgestimmt wird.",
             "description": "Stoppt inaktive Agenten-Terminals im Hintergrund nach der festgelegten Inaktivitätsdauer und setzt unterstützte Sitzungen beim erneuten Öffnen fort.",
@@ -11770,17 +11767,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "experimentell",
-            "7b79081695": "ungelesen",
-            "f10d307468": "Abschluss",
-            "5f067ba0f9": "Agent",
-            "7695fd30e9": "Benachrichtigung",
-            "8facf10138": "Glocke",
-            "edc49480a1": "Bereich",
-            "268e99d957": "Hervorhebung",
-            "01567f19ca": "Aufmerksamkeit",
-            "9bb3bd5098": "Terminal",
-            "11877246fc": "Dauerhafte Bereichshervorhebung bei Terminal-Signaltönen und beim Abschluss von Agentenaufgaben.",
-            "9e4ddf776d": "Terminal-Hervorhebung",
             "agentHibernation": {
               "agent": "Agent",
               "agents": "Agenten",
