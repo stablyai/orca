@@ -184,6 +184,8 @@ export class RoutedWebSocketAgent extends Agent {
         tunnelSocket?.destroy()
         tunnel.destroy()
       } else {
+        // The proxy works after all: a skip that sent this dial direct first is cleared.
+        this.failedProxies.delete(proxy.host)
         directSocket?.destroy()
       }
       callback(null, stream)
@@ -254,6 +256,13 @@ export class RoutedWebSocketAgent extends Agent {
         return
       }
       directSocket = socket
+      // A direct dial that hangs counts as failed after the same deadline as the tunnel.
+      later(FALLBACK_TUNNEL_MAX_MS, () => {
+        if (!done && directState === 'trying') {
+          socket.destroy()
+          directFailed(new Error(`Direct dial not ready after ${FALLBACK_TUNNEL_MAX_MS}ms`))
+        }
+      })
       whenReady(socket, () => finish('direct', socket), directFailed)
     }
     const startTunnel = (): void => {
@@ -284,7 +293,9 @@ export class RoutedWebSocketAgent extends Agent {
       later(FALLBACK_TUNNEL_BUDGET_MS, startDirect)
     }
     if (this.recentlyFailed(proxy)) {
+      // Direct first; the tunnel joins after the same budget if direct is not ready by then.
       startDirect()
+      later(FALLBACK_TUNNEL_BUDGET_MS, startTunnel)
     } else {
       startTunnel()
     }

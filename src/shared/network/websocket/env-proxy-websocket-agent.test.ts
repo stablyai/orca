@@ -1,7 +1,13 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { createServer as createHttpServer, type IncomingMessage, type Server } from 'node:http'
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
-import { connect as netConnect, isIP, type Socket } from 'node:net'
+import {
+  connect as netConnect,
+  createServer as createNetServer,
+  isIP,
+  type Server as NetServer,
+  type Socket
+} from 'node:net'
 import type { Duplex } from 'node:stream'
 import { TLSSocket } from 'node:tls'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -100,7 +106,7 @@ function createSelfSignedCertForHost(host: string): { key: string; cert: string 
   }
 }
 
-function listeningPort(server: Server | HttpsServer): number {
+function listeningPort(server: NetServer): number {
   const address = server.address()
   if (address === null || typeof address === 'string') {
     throw new Error('Expected TCP server address')
@@ -821,4 +827,58 @@ describe('env-proxy-websocket-agent', () => {
     await open('forgotten')
     expect(refusing.connects).toHaveLength(2)
   })
+
+  it(
+    'a skipped proxy is tried again after the budget when the direct dial hangs, and a tunnel win clears the skip',
+    async () => {
+      const tlsServer = await startWsEchoServer('127.0.0.1')
+      cleanups.push(tlsServer.close)
+      // Accepts TCP and never answers TLS: a direct dial that hangs.
+      const blackholeSockets: Socket[] = []
+      let blackholeCloses = 0
+      const blackhole = createNetServer((socket) => {
+        blackholeSockets.push(socket)
+        socket.on('error', () => {})
+        // Read and drop the ClientHello, so the client's close reaches this side.
+        socket.resume()
+        socket.once('close', () => (blackholeCloses += 1))
+      })
+      await new Promise<void>((resolve) => blackhole.listen(0, '127.0.0.1', resolve))
+      cleanups.push(async () => {
+        for (const socket of blackholeSockets) {
+          socket.destroy()
+        }
+        await new Promise<void>((resolve) => blackhole.close(() => resolve()))
+      })
+      const proxyOptions: { forwardPort: number; rejectStatus?: number } = {
+        forwardPort: tlsServer.port,
+        rejectStatus: 503
+      }
+      const proxy = await startConnectProxy(proxyOptions)
+      cleanups.push(proxy.close)
+      withProcessProxyEnv({})
+      const agent = raceAgent(proxy.port)
+      const open = async (url: string, label: string) => {
+        const ws = createEnvProxiedWebSocket(url, { agent, ca: tlsServer.cert })
+        cleanups.push(async () => ws.terminate())
+        expect(await waitForOpenAndEcho(ws, label)).toBe(label)
+      }
+      const reachable = `wss://127.0.0.1:${tlsServer.port}/v1/host/control`
+
+      // The proxy refuses, direct wins: skipped.
+      await open(reachable, 'skip-set')
+      expect(proxy.connects).toHaveLength(1)
+      // The proxy works again; a host whose direct dial hangs goes through it after the budget.
+      delete proxyOptions.rejectStatus
+      await open(`wss://127.0.0.1:${listeningPort(blackhole)}/v1/host/control`, 'tunnel-won')
+      expect(proxy.connects).toHaveLength(2)
+      // The hanging direct socket was closed, and the skip is gone: the next dial asks the proxy.
+      expect(blackholeSockets).toHaveLength(1)
+      await vi.waitFor(() => expect(blackholeCloses).toBe(1))
+      await open(reachable, 'proxy-again')
+      expect(proxy.connects).toHaveLength(3)
+    },
+    // The second dial waits out the real 3 s budget before the tunnel starts.
+    20_000
+  )
 })

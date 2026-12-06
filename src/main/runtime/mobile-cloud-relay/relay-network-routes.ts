@@ -13,6 +13,21 @@ export type RelayNetworkRoutes = {
   createDataSocket: (url: string, headers?: Record<string, string>) => WebSocket
 }
 
+// Proxy settings or the session's proxy policy changed: proxies skipped after a failure are tried
+// again by every relay agent. One listener for the process, holding agents weakly, so routes made
+// per broker never pile up listeners or keep a closed broker's agents alive.
+const liveAgents = new Set<WeakRef<RoutedWebSocketAgent>>()
+onProxySessionReadinessChanged(() => {
+  for (const ref of liveAgents) {
+    const agent = ref.deref()
+    if (agent) {
+      agent.forgetFailedProxies()
+    } else {
+      liveAgents.delete(ref)
+    }
+  }
+})
+
 /**
  * Relay sockets follow the app's proxy (Orca's setting, else the OS proxy), not only the proxy
  * environment: networks that only allow the proxy must still reach the relay. Director calls do the
@@ -25,12 +40,13 @@ export function createRelayNetworkRoutes(
   // TLS dials resume sessions across reconnects.
   const secure = new RoutedWebSocketAgent({ secure: true, resolveProxy })
   const plain = new RoutedWebSocketAgent({ secure: false, resolveProxy })
-  // Proxy settings or the session's proxy policy changed: proxies skipped after a failure are
-  // tried again.
-  onProxySessionReadinessChanged(() => {
-    secure.forgetFailedProxies()
-    plain.forgetFailedProxies()
-  })
+  for (const ref of liveAgents) {
+    if (!ref.deref()) {
+      liveAgents.delete(ref)
+    }
+  }
+  liveAgents.add(new WeakRef(secure))
+  liveAgents.add(new WeakRef(plain))
   const agentFor = (url: string): RoutedWebSocketAgent => (url.startsWith('wss:') ? secure : plain)
   return {
     createControlSocket: (url, relayJwt) => createRelayControlSocket(url, relayJwt, agentFor(url)),
