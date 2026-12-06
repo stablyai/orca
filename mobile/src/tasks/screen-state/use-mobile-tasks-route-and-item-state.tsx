@@ -58,7 +58,9 @@ import { useTaskCommentDraft, useTaskCreateDraft } from '../item-detail/task-dra
 import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
 import { useMobileJiraConnectionState } from '../providers/jira/use-mobile-jira-connection-state'
 import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
-import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '../../../../src/shared/work-items/task-source-runtime-capabilities'
+import { useRouteShown } from '../../navigation/route-shown'
+import { supportsJiraSetup } from '../providers/jira/jira-setup-transport'
+import { useMobileJiraSetup } from '../providers/jira/use-mobile-jira-setup'
 
 export function useMobileTasksRouteAndItemState() {
   const { hostId, taskSource } = useLocalSearchParams<{ hostId: string; taskSource?: string }>()
@@ -127,15 +129,9 @@ export function useMobileTasksRouteAndItemState() {
       ? bindTrackerAccount(client, hostCapabilities, hostId)
       : null
   }, [client, hostCapabilities, hostId])
-  const jiraConnectSupported = hostCapabilities.includes(JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY)
-  const [showJiraConnect, setShowJiraConnect] = useState(false)
-  const jiraAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
-  // Called as Jira setup opens; its connect and the status read after it share one host.
-  const bindJiraAccountHost = useCallback(() => {
-    jiraAccountBindingRef.current = client
-      ? bindTrackerAccount(client, hostCapabilities, hostId)
-      : null
-  }, [client, hostCapabilities, hostId])
+  const routeShown = useRouteShown()
+  const jiraConnectSupported = supportsJiraSetup(hostCapabilities, desktopClient)
+  const jiraSetup = useMobileJiraSetup(hostId, desktopClient, routeShown && provider === 'jira')
   const [linearApiKeyDraft, setLinearApiKeyDraft] = useState('')
   const [linearConnectState, setLinearConnectState] = useState<'idle' | 'connecting' | 'error'>(
     'idle'
@@ -272,10 +268,7 @@ export function useMobileTasksRouteAndItemState() {
     linearAccountBindingRef,
     bindLinearAccountHost,
     jiraConnectSupported,
-    showJiraConnect,
-    setShowJiraConnect,
-    jiraAccountBindingRef,
-    bindJiraAccountHost,
+    jiraSetup,
     linearApiKeyDraft,
     setLinearApiKeyDraft,
     linearConnectState,

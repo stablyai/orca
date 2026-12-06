@@ -53,7 +53,11 @@ import {
 import { BridgeClientSubscriptions } from './client-state/bridge-client-subscriptions'
 import { isBridgeNativeMethod } from './native-capabilities/bridge-native-verbs'
 import { routeParamClearFrame } from './page-lifecycle/bridge-route-update'
-import { BRIDGE_PROTOCOL_VERSION, BRIDGE_RPC_ENVELOPE_GRANT } from './protocol/bridge-frame-fields'
+import {
+  BRIDGE_JIRA_SETUP_GRANT,
+  BRIDGE_PROTOCOL_VERSION,
+  BRIDGE_RPC_ENVELOPE_GRANT
+} from './protocol/bridge-frame-fields'
 import type { BridgeClientMessage } from './protocol/bridge-envelope'
 
 const BRIDGE_ID_CHARS = 22
@@ -296,6 +300,8 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     getGeneration: () => snapshot().generation ?? 0,
     ...cache.pathSource(),
     getShellHostStatus: () => shellSession.current()?.hostStatus ?? null,
+    getJiraSetupStamp: () =>
+      hasGrant(BRIDGE_JIRA_SETUP_GRANT) ? (shellSession.current()?.jiraSetupStamp ?? null) : null,
     carriesRpcEnvelope: () => hasGrant(BRIDGE_RPC_ENVELOPE_GRANT),
     // Allow listener registration before init so providers can observe the first state change; it reads no unprimed value.
     onStateChange: (listener) => cache.onStateChange(listener),

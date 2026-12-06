@@ -177,7 +177,11 @@ export class BridgeHostRequests {
       answer = this.forward(message, record)
     } catch (error) {
       this.settle(id, record)
-      this.deps.sendError(id, error)
+      if (error instanceof BridgeJiraSetupRefusal) {
+        this.deps.sendReply(id, bridgeJiraSetupRefusal(id))
+      } else {
+        this.deps.sendError(id, error)
+      }
       return
     }
     this.inFlight += 1

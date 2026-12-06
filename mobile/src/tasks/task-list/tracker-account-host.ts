@@ -12,7 +12,7 @@ import {
 } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { translate } from '../../i18n/mobile-i18n'
 
-/** Where tracker account setup (Linear, Jira) stores the account: the desktop's tracker host, or a
+/** Where Linear account setup stores the account: the desktop's tracker host, or a
  *  desktop older than per-host tracker accounts that stores it itself. Unconfirmed when unreadable. */
 export type TrackerAccountDestination =
   | { kind: 'host'; host: ExecutionHostId }

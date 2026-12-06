@@ -196,13 +196,17 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
         const current = argsRef.current
         const generation = client.getGeneration?.()
         const installationId = current.hostStatus?.hostDescriptor?.installationId
+        const runtimeId = current.hostStatus?.runtimeId
+        const verified = readConnectionStatusProbe(client)
         if (
           hostRef.current?.host !== host ||
           current.hostId !== latest.hostId ||
           clientRef.current !== client ||
           generation === undefined ||
           !installationId ||
-          readConnectionStatusProbe(client)?.hostDescriptor?.installationId !== installationId
+          !runtimeId ||
+          verified?.runtimeId !== runtimeId ||
+          verified.hostDescriptor?.installationId !== installationId
         ) {
           return null
         }
@@ -211,6 +215,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
           current.hostId,
           shellScreenRouteKey(current.route),
           generation,
+          runtimeId,
           installationId
         ])
       },

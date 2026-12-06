@@ -29,6 +29,7 @@ export const BRIDGE_EXTERNAL_LINK_GRANT = 'externalLink'
 
 // Negotiate rpcEnvelope before relying on extra wire fields; older shells drop unknown fields and could execute without caller-required metadata.
 export const BRIDGE_RPC_ENVELOPE_GRANT = 'rpcEnvelope'
+export const BRIDGE_JIRA_SETUP_GRANT = 'jiraSetupDestination'
 
 // This shell takes external links up to BRIDGE_MAX_EXTERNAL_LINK_CHARS; older shells refuse any past the route href cap.
 export const BRIDGE_LONG_EXTERNAL_LINK_GRANT = 'externalLinkLong'

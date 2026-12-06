@@ -1,3 +1,4 @@
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ClassifiedError } from '../../../../src/shared/errors/classified-error'
 import { getWorkItemPageErrorTypes } from '../../../../src/shared/github/work-items/work-item-page-errors'
 import type { RuntimeHydrationModel } from '../screen-state/use-mobile-tasks-runtime-hydration'
@@ -5,10 +6,6 @@ import {
   readJiraConnection,
   reconcileJiraConnection
 } from '../providers/jira/jira-mobile-connection'
-import {
-  JiraConnectRefusedError,
-  jiraAccountConnect
-} from '../providers/jira/mobile-jira-operations'
 import {
   CROSS_REPO_DISPLAY_LIMIT,
   PER_REPO_FETCH_LIMIT,
@@ -23,7 +20,6 @@ import {
   extractGitHubIssueSourceError,
   extractGitHubIssueSourceFallback
 } from '../hosted-review/github-work-item-source-errors'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useCallback } from 'react'
 import { GITHUB_REPO_CONCURRENCY } from './mobile-tasks-options'
 import type {
@@ -43,7 +39,6 @@ import {
   linearWorkspaceTeamListRead
 } from './mobile-task-list-operations'
 import { githubWorkItemSearchRead } from '../providers/mobile-task-source-search-operations'
-import { TrackerAccountDestinationError, trackerAccountWriteClient } from './tracker-account-host'
 import { taskSettingsWrite } from '../screen-state/mobile-task-runtime-operations'
 
 export type ProviderLoadActionsInput = Pick<
@@ -57,7 +52,6 @@ export type ProviderLoadActionsInput = Pick<
   | 'hostCapabilities'
   | 'hostId'
   | 'keepSettings'
-  | 'jiraAccountBindingRef'
   | 'setJiraConnection'
   | 'jiraStatusRequestIdRef'
   | 'setLinearConnected'
@@ -82,7 +76,6 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     hostCapabilities,
     hostId,
     keepSettings,
-    jiraAccountBindingRef,
     setJiraConnection,
     jiraStatusRequestIdRef,
     setLinearConnected,
@@ -94,59 +87,17 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     tasksSupported
   } = model
   // Mobile needs explicit status refreshes to observe desktop connection changes.
-  // Untagged like the issue lists, so both follow the same host; only a fresh connect reads its own.
-  const refreshJiraConnection = useCallback(
-    async (statusClient?: RpcClient): Promise<void> => {
-      if (!client || connState !== 'connected' || !tasksSupported) {
-        return
-      }
-      const requestId = ++jiraStatusRequestIdRef.current
-      const next = await readJiraConnection(statusClient ?? client)
-      if (clientRef.current === client && jiraStatusRequestIdRef.current === requestId) {
-        setJiraConnection((current) => reconcileJiraConnection(current, next))
-      }
-    },
-    [client, clientRef, connState, tasksSupported, setJiraConnection, jiraStatusRequestIdRef]
-  )
-
-  // Throws the host's message (bad token, bad site URL) for the setup sheet to show.
-  const connectJiraAccount = useCallback(
-    async (args: { siteUrl: string; email: string; apiToken: string }): Promise<void> => {
-      if (!client || connState !== 'connected') {
-        throw new Error('Not connected to this host')
-      }
-      const target = await trackerAccountWriteClient(jiraAccountBindingRef, client, {
-        pairedHostId: hostId,
-        hostCapabilities
-      })
-      if (clientRef.current !== client) {
-        throw new TrackerAccountDestinationError('changed', true)
-      }
-      const reply = await jiraAccountConnect.request(target, { ...args, authType: 'cloud' })
-      // An older tracker server refuses phone setup even when this desktop allows it.
-      if (!reply.ok && reply.error.code === 'forbidden') {
-        throw new JiraConnectRefusedError()
-      }
-      const result = jiraAccountConnect.interpret(reply)
-      if (result.ok === false) {
-        throw new Error(result.error ?? 'Failed to connect Jira')
-      }
-      if (clientRef.current !== client) {
-        return
-      }
-      // A failed status read keeps the sheet open with its error; Connect again re-saves the same site.
-      await refreshJiraConnection(target)
-    },
-    [
-      client,
-      clientRef,
-      connState,
-      hostCapabilities,
-      hostId,
-      jiraAccountBindingRef,
-      refreshJiraConnection
-    ]
-  )
+  // Untagged like the issue lists, so both follow the same tracker host.
+  const refreshJiraConnection = useCallback(async (): Promise<void> => {
+    if (!client || connState !== 'connected' || !tasksSupported) {
+      return
+    }
+    const requestId = ++jiraStatusRequestIdRef.current
+    const next = await readJiraConnection(client)
+    if (clientRef.current === client && jiraStatusRequestIdRef.current === requestId) {
+      setJiraConnection((current) => reconcileJiraConnection(current, next))
+    }
+  }, [client, clientRef, connState, tasksSupported, setJiraConnection, jiraStatusRequestIdRef])
 
   const loadLinearContext = useCallback(async (): Promise<void> => {
     if (!client || connState !== 'connected' || !tasksSupported) {
@@ -336,7 +287,6 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
   return {
     ...model,
     refreshJiraConnection,
-    connectJiraAccount,
     loadLinearContext,
     persistLinearTeamSelection,
     fetchGitHubItemsPage,

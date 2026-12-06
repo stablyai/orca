@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import type { TextInputInstance } from 'react-native'
+import { useRef } from 'react'
+import { View, type TextInputInstance } from 'react-native'
 import type { ConnectionPresentationModel } from '../../screen-state/use-mobile-tasks-connection-presentation'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import type { Translate } from '../../../i18n/mobile-i18n'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { groupFieldStylesSheet } from '../../../components/composer-input/composer-input-styles'
 import { TextField } from '../../../components/composer-input/TextField'
@@ -10,202 +11,281 @@ import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { useThemedStyles } from '../../../theme/themed-styles'
-import { TrackerAccountDestinationError } from '../../task-list/tracker-account-host'
-import { JiraConnectRefusedError } from './mobile-jira-operations'
 
-const EMPTY_DRAFT = { siteUrl: '', email: '', apiToken: '' }
+type DrawerModel = Pick<ConnectionPresentationModel, 'jiraSetup' | 'refreshJiraConnection'>
 
-type JiraConnectDrawerModel = Pick<
-  ConnectionPresentationModel,
-  | 'client'
-  | 'connectJiraAccount'
-  | 'hostId'
-  | 'jiraAccountBindingRef'
-  | 'jiraConnectSupported'
-  | 'setError'
-  | 'setShowJiraConnect'
-  | 'showJiraConnect'
-  | 'taskUiReady'
->
-
-export function renderMobileTasksJiraConnectDrawer(model: JiraConnectDrawerModel) {
+export function renderMobileTasksJiraConnectDrawer(model: DrawerModel) {
   return <MobileTasksJiraConnectDrawer model={model} />
 }
 
-// Jira Cloud setup, drawn like Connect Linear: Cancel · Connect Jira · Connect over site, email and token.
-function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel }) {
-  const {
-    client,
-    connectJiraAccount,
-    hostId,
-    jiraAccountBindingRef,
-    jiraConnectSupported,
-    setError: setScreenError,
-    setShowJiraConnect,
-    showJiraConnect,
-    taskUiReady
-  } = model
+function MobileTasksJiraConnectDrawer({ model }: { model: DrawerModel }) {
+  const { jiraSetup, refreshJiraConnection } = model
+  const { view, draft } = jiraSetup
   const t = useMobileTranslation()
   const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
   const emailRef = useRef<TextInputInstance>(null)
   const tokenRef = useRef<TextInputInstance>(null)
-  const attemptRef = useRef(0)
-  const [draft, setDraft] = useState(EMPTY_DRAFT)
-  const [connecting, setConnecting] = useState(false)
-  const [error, setError] = useState('')
-  const visible = taskUiReady && jiraConnectSupported && showJiraConnect
-  // Discard typed credentials whenever the sheet hides, reopens, or switches paired-host context.
-  const [drawerContext, setDrawerContext] = useState(() => ({ visible, hostId, client }))
-  if (
-    drawerContext.visible !== visible ||
-    drawerContext.hostId !== hostId ||
-    drawerContext.client !== client
-  ) {
-    setDrawerContext({ visible, hostId, client })
-    setDraft(EMPTY_DRAFT)
-    setError('')
-    setConnecting(false)
-  }
-  useLayoutEffect(() => {
-    attemptRef.current += 1
-  }, [visible, hostId, client])
-  const ready = Boolean(draft.siteUrl.trim() && draft.email.trim() && draft.apiToken.trim())
+  const editing = view.kind === 'form' && view.stage === 'editing'
+  const sending = view.kind === 'form' && view.stage === 'sending'
+  const ready =
+    editing && Boolean(draft.siteUrl.trim() && draft.email.trim() && draft.apiToken.trim())
   const close = () => {
-    if (!connecting) {
-      jiraAccountBindingRef.current = null
-      setDraft(EMPTY_DRAFT)
-      setError('')
-      setShowJiraConnect(false)
-    }
-  }
-  const edit = (field: keyof typeof EMPTY_DRAFT) => (next: string) => {
-    setDraft((current) => ({ ...current, [field]: next }))
-    setError('')
-  }
-  const connect = async () => {
-    if (!ready || connecting) {
-      return
-    }
-    const attempt = ++attemptRef.current
-    setConnecting(true)
-    setError('')
-    try {
-      await connectJiraAccount({
-        siteUrl: draft.siteUrl.trim(),
-        email: draft.email.trim(),
-        apiToken: draft.apiToken.trim()
-      })
-      if (attemptRef.current !== attempt) {
-        return
-      }
-      jiraAccountBindingRef.current = null
-      setDraft(EMPTY_DRAFT)
-      setShowJiraConnect(false)
-    } catch (err) {
-      if (attemptRef.current !== attempt) {
-        return
-      }
-      if (err instanceof TrackerAccountDestinationError && err.requiresReopen) {
-        jiraAccountBindingRef.current = null
-        setDraft(EMPTY_DRAFT)
-        setError('')
-        setShowJiraConnect(false)
-        setScreenError(err.message)
-        return
-      }
-      setError(
-        err instanceof JiraConnectRefusedError
-          ? t(
-              'tasks.jiraConnect.serverNeedsUpdate',
-              'This server needs an Orca update first. Connect Jira in Orca desktop instead.'
-            )
-          : err instanceof Error && err.message
-            ? err.message
-            : t('tasks.jiraConnect.failed', 'Connection failed')
-      )
-    } finally {
-      if (attemptRef.current === attempt) {
-        setConnecting(false)
-      }
+    jiraSetup.close()
+    if (view.kind === 'attempt' && view.attempt.outcome === 'connected') {
+      void refreshJiraConnection().catch(() => {})
     }
   }
   return (
-    <BottomDrawer visible={visible} dismissible={!connecting} onClose={close}>
+    <BottomDrawer visible={view.kind !== 'closed'} dismissible={!sending} onClose={close}>
       <SheetHeader
         title={t('tasks.jiraConnect.title', 'Connect Jira')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: close, disabled: connecting }}
-        trailing={{
-          label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
-          onPress: () => void connect(),
-          disabled: !ready,
-          busy: connecting
+        leading={{
+          label:
+            view.kind === 'attempt' ? t('common.close', 'Close') : t('common.cancel', 'Cancel'),
+          onPress: close,
+          disabled: sending
         }}
+        trailing={
+          view.kind === 'form'
+            ? {
+                label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
+                onPress: () => void jiraSetup.submit(),
+                disabled: !ready,
+                busy: !editing
+              }
+            : undefined
+        }
       />
-      <ListGroup style={groupFieldStyles.underHeader}>
-        <TextField
-          key="site"
-          value={draft.siteUrl}
-          onChangeText={edit('siteUrl')}
-          placeholder={t('tasks.jiraConnect.siteUrl', 'your-team.atlassian.net')}
-          autoFocus
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          returnKeyType="next"
-          editable={!connecting}
-          onSubmitEditing={() => emailRef.current?.focus()}
-          style={groupFieldStyles.line}
-        />
-        <TextField
-          key="email"
-          inputRef={emailRef}
-          value={draft.email}
-          onChangeText={edit('email')}
-          placeholder={t('tasks.jiraConnect.email', 'Atlassian email')}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          textContentType="emailAddress"
-          returnKeyType="next"
-          editable={!connecting}
-          onSubmitEditing={() => tokenRef.current?.focus()}
-          style={groupFieldStyles.line}
-        />
-        <TextField
-          key="token"
-          inputRef={tokenRef}
-          value={draft.apiToken}
-          onChangeText={edit('apiToken')}
-          placeholder={t('tasks.jiraConnect.apiToken', 'API token')}
-          autoCapitalize="none"
-          autoCorrect={false}
-          secureTextEntry
-          returnKeyType="done"
-          editable={!connecting}
-          onSubmitEditing={() => void connect()}
-          style={groupFieldStyles.line}
-        />
-      </ListGroup>
-      {error ? (
-        <SettingsNote error>{error}</SettingsNote>
-      ) : (
-        <SettingsNote>
-          {t(
-            'tasks.jiraConnect.storageHint',
-            'Your token is stored on this host, encrypted where its OS supports it.'
-          )}
+      {view.kind === 'opening' ? (
+        <SettingsNote alert>
+          {t('tasks.jiraConnect.verifyingDestination', 'Verifying the computer…')}
         </SettingsNote>
-      )}
-      <SettingsSection>
-        <ListRow
-          title={t('tasks.jiraConnect.createToken', 'Create an API token')}
-          accent
-          accessibilityRole="link"
-          onPress={() =>
-            void openExternalLink('https://id.atlassian.com/manage-profile/security/api-tokens')
-          }
+      ) : null}
+      {view.kind === 'form' ? (
+        <>
+          <SettingsNote>
+            {t('tasks.jiraConnect.storedOnComputer', 'Stored on {{computer}}', {
+              computer: view.destination.label
+            })}
+          </SettingsNote>
+          <ListGroup style={groupFieldStyles.underHeader}>
+            <View>
+              <TextField
+                value={draft.siteUrl}
+                onChangeText={(value) => jiraSetup.edit('siteUrl', value)}
+                placeholder={t('tasks.jiraConnect.siteUrl', 'your-team.atlassian.net')}
+                autoFocus
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+                returnKeyType="next"
+                editable={editing}
+                onSubmitEditing={() => emailRef.current?.focus()}
+                style={groupFieldStyles.line}
+              />
+              <TextField
+                inputRef={emailRef}
+                value={draft.email}
+                onChangeText={(value) => jiraSetup.edit('email', value)}
+                placeholder={t('tasks.jiraConnect.email', 'Atlassian email')}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                textContentType="emailAddress"
+                returnKeyType="next"
+                editable={editing}
+                onSubmitEditing={() => tokenRef.current?.focus()}
+                style={groupFieldStyles.line}
+              />
+              <TextField
+                inputRef={tokenRef}
+                value={draft.apiToken}
+                onChangeText={(value) => jiraSetup.edit('apiToken', value)}
+                placeholder={t('tasks.jiraConnect.apiToken', 'API token')}
+                autoCapitalize="none"
+                autoCorrect={false}
+                secureTextEntry
+                returnKeyType="done"
+                editable={editing}
+                onSubmitEditing={() => {
+                  if (ready) {
+                    void jiraSetup.submit()
+                  }
+                }}
+                style={groupFieldStyles.line}
+              />
+            </View>
+          </ListGroup>
+          {view.stage === 'preparing' ? (
+            <SettingsNote alert>
+              {t('tasks.jiraConnect.verifyingDestination', 'Verifying the computer…')}
+            </SettingsNote>
+          ) : sending ? (
+            <SettingsNote alert>
+              {t('tasks.jiraConnect.connectingToJira', 'Connecting to Jira…')}
+            </SettingsNote>
+          ) : (
+            <SettingsSection>
+              <ListRow
+                title={t('tasks.jiraConnect.createToken', 'Create an API token')}
+                accent
+                accessibilityRole="link"
+                onPress={() =>
+                  void openExternalLink(
+                    'https://id.atlassian.com/manage-profile/security/api-tokens'
+                  )
+                }
+              />
+            </SettingsSection>
+          )}
+        </>
+      ) : null}
+      {view.kind === 'refused' ? (
+        <>
+          <SettingsNote error>
+            {view.outcome.kind === 'nothing-sent'
+              ? t('tasks.jiraConnect.nothingSent', 'Nothing was sent.')
+              : view.destination?.executionHost.startsWith('runtime:')
+                ? t('tasks.jiraConnect.tokenNotSent', 'The token wasn’t sent to the server.')
+                : t('tasks.jiraConnect.setupDidNotStart', 'Jira setup didn’t start.')}
+          </SettingsNote>
+          <SettingsNote>{recoveryMessage(t, view.outcome.reason)}</SettingsNote>
+          {view.outcome.reason !== 'jira_setup_update_needed' &&
+          view.outcome.reason !== 'jira_setup_shell_unavailable' ? (
+            <SettingsSection>
+              <ListRow
+                title={t('tasks.jiraConnect.reopenSetup', 'Reopen setup')}
+                accent
+                onPress={jiraSetup.open}
+              />
+            </SettingsSection>
+          ) : null}
+        </>
+      ) : null}
+      {view.kind === 'attempt' ? (
+        <JiraSetupResult
+          jiraSetup={jiraSetup}
+          computer={view.attempt.destination.label}
+          outcome={view.attempt.outcome}
         />
-      </SettingsSection>
+      ) : null}
     </BottomDrawer>
   )
+}
+
+function JiraSetupResult({
+  jiraSetup,
+  computer,
+  outcome
+}: {
+  jiraSetup: DrawerModel['jiraSetup']
+  computer: string
+  outcome: 'unknown' | 'connected'
+}) {
+  const t = useMobileTranslation()
+  const { status, warnBeforeStartingOver } = jiraSetup
+  return (
+    <>
+      <SettingsNote alert>
+        {outcome === 'connected'
+          ? t('tasks.jiraConnect.connectedOn', 'Jira connected on {{computer}}.', { computer })
+          : t(
+              'tasks.jiraConnect.couldNotConfirm',
+              'Orca couldn’t confirm whether Jira connected on {{computer}}.',
+              { computer }
+            )}
+      </SettingsNote>
+      {status === 'failed' ? (
+        <SettingsNote error>
+          {t(
+            'tasks.jiraConnect.checkFailed',
+            'Couldn’t check that computer. Reconnect to it and try again.'
+          )}
+        </SettingsNote>
+      ) : status === 'present' ? (
+        <SettingsNote alert>
+          {t('tasks.jiraConnect.statusPresent', 'This computer has a saved Jira connection.')}
+        </SettingsNote>
+      ) : status === 'absent' ? (
+        <SettingsNote alert>
+          {t('tasks.jiraConnect.statusAbsent', 'This computer reports no saved Jira connection.')}
+        </SettingsNote>
+      ) : null}
+      <SettingsSection>
+        <View>
+          <ListRow
+            title={t('tasks.jiraConnect.checkConnectionStatus', 'Check connection status')}
+            onPress={() => void jiraSetup.check()}
+            busy={status === 'checking'}
+            accent
+          />
+          {outcome === 'unknown' && !warnBeforeStartingOver ? (
+            <ListRow
+              title={t('tasks.jiraConnect.startNewSetup', 'Start new setup')}
+              onPress={jiraSetup.startNew}
+            />
+          ) : null}
+        </View>
+      </SettingsSection>
+      {outcome === 'unknown' && warnBeforeStartingOver ? (
+        <>
+          <SettingsNote alert>
+            {t(
+              'tasks.jiraConnect.startNewWarning',
+              'The previous setup may still have saved the token. Starting again can replace that connection.'
+            )}
+          </SettingsNote>
+          <SettingsSection>
+            <ListRow
+              title={t('tasks.jiraConnect.startNewSetup', 'Start new setup')}
+              accent
+              onPress={jiraSetup.startNew}
+            />
+          </SettingsSection>
+        </>
+      ) : null}
+    </>
+  )
+}
+
+function recoveryMessage(t: Translate, reason: string): string {
+  switch (reason) {
+    case 'jira_setup_update_needed':
+      return t(
+        'tasks.jiraConnect.serverNeedsUpdate',
+        'This server needs an Orca update first. Connect Jira in Orca desktop instead.'
+      )
+    case 'jira_setup_shell_unavailable':
+      return t(
+        'tasks.jiraConnect.shellNeedsUpdate',
+        'Update the Orca mobile app or connect Jira on your computer.'
+      )
+    case 'jira_setup_no_relay':
+      return t(
+        'components.jiraConnectPrompt.connectHint',
+        'Add your Jira site in Orca desktop under Settings → Integrations, then check again.'
+      )
+    case 'runtime_environment_asleep':
+      return t(
+        'tasks.jiraConnect.serverAsleep',
+        'Open a workspace on the selected server to wake it, then reopen setup.'
+      )
+    case 'runtime_environment_waking':
+      return t(
+        'tasks.jiraConnect.serverWaking',
+        'The selected server is waking. Reopen setup when it’s ready.'
+      )
+    case 'jira_setup_expired':
+      return t('tasks.jiraConnect.setupExpired', 'Verification expired. Reopen setup to try again.')
+    case 'jira_setup_destination_changed':
+      return t(
+        'tasks.trackerAccount.destinationChanged',
+        'The computer saving this account changed. Reopen setup to confirm the new destination.'
+      )
+    default:
+      return t(
+        'tasks.trackerAccount.destinationUnconfirmed',
+        "Couldn't confirm which computer saves this account. Reconnect, then try again."
+      )
+  }
 }

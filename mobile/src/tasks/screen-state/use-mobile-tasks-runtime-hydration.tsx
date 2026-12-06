@@ -50,7 +50,6 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
     setLinearConnectError,
     setLinearConnectState,
     setJiraConnection,
-    jiraAccountBindingRef,
     linearAccountBindingRef,
     jiraStatusRequestIdRef,
     setJiraFilter,
@@ -77,7 +76,6 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
     setShowCreateTask,
     setShowGitHubProjectPicker,
     setShowGitHubProjectViewPicker,
-    setShowJiraConnect,
     setShowLinearConnect,
     setSelectedRepoIds,
     setShowFilterSheet,
@@ -168,9 +166,7 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
   // A layout effect, so a revisit opens on the kept hydration before the first frame.
   useLayoutEffect(() => {
     function clearPendingTrackerSetup(): void {
-      jiraAccountBindingRef.current = null
       linearAccountBindingRef.current = null
-      setShowJiraConnect(false)
       setShowLinearConnect(false)
       setLinearApiKeyDraft('')
       setLinearConnectState('idle')

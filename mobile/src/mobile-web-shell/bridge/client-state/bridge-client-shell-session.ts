@@ -31,6 +31,7 @@ export type BridgeClientShellSession = {
   current: () => BridgeShellSession | null
   accept: (message: InitMessage) => void
   onReady: (listener: () => void) => () => void
+  onJiraSetupStampChange: (listener: () => void) => () => void
   /**
    * Fires each time the shell rewrites a param of the screen this page is already on, which is a
    * second `init` for the session it already holds. Never for the first one, and never for a
@@ -60,6 +61,7 @@ export type BridgeClientShellSession = {
 export type BridgeShellSessionListeners = Pick<
   BridgeClientShellSession,
   | 'onReady'
+  | 'onJiraSetupStampChange'
   | 'onRouteUpdate'
   | 'onStorageUpdate'
   | 'onSafeAreaInsetsUpdate'
@@ -77,6 +79,7 @@ export function shellSessionListeners(
 ): BridgeShellSessionListeners {
   return {
     onReady: session.onReady,
+    onJiraSetupStampChange: session.onJiraSetupStampChange,
     onRouteUpdate: session.onRouteUpdate,
     onStorageUpdate: session.onStorageUpdate,
     onSafeAreaInsetsUpdate: session.onSafeAreaInsetsUpdate,
@@ -96,6 +99,7 @@ export function createBridgeClientShellSession(args: {
   let session: BridgeShellSession | null = null
   const storageListeners = new Set<() => void>()
   const readyListeners = new Set<() => void>()
+  const jiraSetupListeners = new Set<() => void>()
   const routeUpdateListeners = new Set<(route: BridgeInitRoute | null) => void>()
   const insetsListeners = new Set<(insets: BridgeSafeAreaInsets) => void>()
   const keyboardListeners = new Set<(height: number) => void>()
@@ -182,6 +186,11 @@ export function createBridgeClientShellSession(args: {
       // own is newer than, and this frame is what puts the two back in step. A pane update carries
       // the same snapshot it already holds, which `prime` answers with no transition.
       args.prime(message.connection)
+      if (held?.jiraSetupStamp !== message.jiraSetupStamp || (held && update === null)) {
+        for (const listener of jiraSetupListeners) {
+          listener()
+        }
+      }
       for (const listener of readyListeners) {
         listener()
       }
@@ -246,6 +255,12 @@ export function createBridgeClientShellSession(args: {
         readyListeners.delete(listener)
       }
     },
+    onJiraSetupStampChange: (listener) => {
+      jiraSetupListeners.add(listener)
+      return () => {
+        jiraSetupListeners.delete(listener)
+      }
+    },
     // Not fired on subscribe, and no replay: a listener that arrives late reads the route it wants
     // off `current`, and what this publishes is the fact that one moved.
     onStorageUpdate: (listener) => {
@@ -305,6 +320,10 @@ export function createBridgeClientShellSession(args: {
     close: () => {
       session = null
       readyListeners.clear()
+      for (const listener of jiraSetupListeners) {
+        listener()
+      }
+      jiraSetupListeners.clear()
     }
   }
 }

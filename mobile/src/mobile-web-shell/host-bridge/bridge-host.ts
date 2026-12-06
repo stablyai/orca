@@ -5,7 +5,8 @@ import { BridgeCapExceededError } from './bridge-host-errors'
 import { createNativeVerbServer } from '../native-capabilities/bridge-host-native-verbs'
 import { BridgeHostRequests } from './bridge-host-requests'
 import { BridgeHostSubscriptions } from '../host-streams/bridge-host-subscriptions'
-import { BRIDGE_JIRA_SETUP_GRANT, BridgeJiraSetupAuthority } from './bridge-jira-setup-authority'
+import { BridgeJiraSetupAuthority } from './bridge-jira-setup-authority'
+import { BRIDGE_JIRA_SETUP_GRANT } from '../bridge/protocol/bridge-frame-fields'
 import { createBridgeHostStreamFrames } from '../host-streams/bridge-host-stream-frames'
 import {
   BRIDGE_PROTOCOL_VERSION,

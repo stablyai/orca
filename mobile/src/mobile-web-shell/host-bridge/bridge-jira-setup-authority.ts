@@ -5,8 +5,6 @@ import { isDesktopBound, type BridgeVerdictHold } from './bridge-host-verdict-ho
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 
-export const BRIDGE_JIRA_SETUP_GRANT = 'jiraSetupDestination'
-
 function jiraSetupRefusalMessage(): string {
   return translate(
     'tasks.trackerAccount.destinationUnconfirmed',

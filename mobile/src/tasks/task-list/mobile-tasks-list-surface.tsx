@@ -20,8 +20,7 @@ export function renderMobileTasksListSurface(
     jiraConnection,
     refreshJiraConnection,
     jiraConnectSupported,
-    bindJiraAccountHost,
-    setShowJiraConnect,
+    jiraSetup,
     setError,
     provider,
     setLinearApiKeyDraft,
@@ -34,7 +33,23 @@ export function renderMobileTasksListSurface(
     tasksSupported
   } = model
   // Kept rows are drawn as they were, ahead of connection prompts that a dropped connection resets.
-  return showsKeptRows ? (
+  return provider === 'jira' && jiraSetup.unresolved ? (
+    <MobileStateView
+      title={t('tasks.jiraConnect.reviewSetup', 'Review Jira setup')}
+      message={t(
+        'tasks.jiraConnect.couldNotConfirm',
+        'Orca couldn’t confirm whether Jira connected on {{computer}}.',
+        {
+          computer: jiraSetup.unresolved.destination.label
+        }
+      )}
+      action={{
+        label: t('tasks.jiraConnect.reviewSetup', 'Review Jira setup'),
+        onPress: jiraSetup.open
+      }}
+      bottomInset={bottomBarHeight}
+    />
+  ) : showsKeptRows ? (
     renderMobileTasksNonProjectLists(model, colorScheme, bottomBarHeight)
   ) : !tasksSupported ? (
     renderMobileTasksSupportState(model, bottomBarHeight)
@@ -48,8 +63,7 @@ export function renderMobileTasksListSurface(
         jiraConnectSupported
           ? () => {
               setError('')
-              bindJiraAccountHost()
-              setShowJiraConnect(true)
+              jiraSetup.open()
             }
           : null
       }
