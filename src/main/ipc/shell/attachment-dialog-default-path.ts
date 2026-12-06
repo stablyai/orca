@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
+import { isNetworkSharePath } from '../filesystem/access/automatic-load-path-text'
 
 const STAT_TIMEOUT_MS = 1_000
 let probeInFlight = false
@@ -14,6 +15,11 @@ export async function attachmentDialogDefaultPath(candidate: unknown): Promise<s
     return undefined
   }
   if (candidate.trim().length === 0 || !isAbsolute(candidate)) {
+    return undefined
+  }
+  // A UNC path is absolute, but statting one dials the remote host first and Windows may offer the
+  // user's credentials during that call. Only local folders are a preference here.
+  if (isNetworkSharePath(candidate)) {
     return undefined
   }
   // Async and capped: a hung network mount must not freeze the main thread before the dialog opens.

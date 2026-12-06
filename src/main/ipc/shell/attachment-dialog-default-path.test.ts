@@ -3,9 +3,11 @@ import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import * as networkSharePath from '../filesystem/access/automatic-load-path-text'
 import { attachmentDialogDefaultPath } from './attachment-dialog-default-path'
 
 vi.mock('node:fs/promises', { spy: true })
+vi.mock('../filesystem/access/automatic-load-path-text', { spy: true })
 
 describe('attachmentDialogDefaultPath', () => {
   it('answers an existing absolute directory unchanged', async () => {
@@ -68,5 +70,18 @@ describe('attachmentDialogDefaultPath', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-picker-'))
     mkdirSync(join(dir, 'src '))
     expect(await attachmentDialogDefaultPath(join(dir, 'src '))).toBe(join(dir, 'src '))
+  })
+
+  it('rejects a network share before any filesystem call', async () => {
+    const isNetworkSharePath = vi
+      .mocked(networkSharePath.isNetworkSharePath)
+      .mockReturnValueOnce(true)
+    const stat = vi.mocked(fs.stat).mockClear()
+
+    expect(await attachmentDialogDefaultPath('\\\\untrusted-host\\share')).toBeUndefined()
+    expect(stat).not.toHaveBeenCalled()
+
+    isNetworkSharePath.mockRestore()
+    stat.mockRestore()
   })
 })
