@@ -175,14 +175,24 @@ export function isUsageEmptyState(
     isProviderSnapshotPending(providers.minimax) ||
     isProviderSnapshotPending(providers.grok) ||
     isProviderSnapshotPending(providers.cursor) ||
-    (providers.copilot !== undefined && isProviderSnapshotPending(providers.copilot)) ||
+    (providers.copilot !== undefined &&
+      providers.copilot !== null &&
+      isProviderSnapshotPending(providers.copilot)) ||
     (providers.antigravity !== undefined &&
       providers.antigravity !== null &&
       isProviderSnapshotPending(providers.antigravity)) ||
-    (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
-    (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
-    (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek)) ||
-    (providers.qwenTokenPlan !== undefined && isProviderSnapshotPending(providers.qwenTokenPlan))
+    (providers.zcode !== undefined &&
+      providers.zcode !== null &&
+      isProviderSnapshotPending(providers.zcode)) ||
+    (providers.muse !== undefined &&
+      providers.muse !== null &&
+      isProviderSnapshotPending(providers.muse)) ||
+    (providers.deepseek !== undefined &&
+      providers.deepseek !== null &&
+      isProviderSnapshotPending(providers.deepseek)) ||
+    (providers.qwenTokenPlan !== undefined &&
+      providers.qwenTokenPlan !== null &&
+      isProviderSnapshotPending(providers.qwenTokenPlan))
   ) {
     return false
   }

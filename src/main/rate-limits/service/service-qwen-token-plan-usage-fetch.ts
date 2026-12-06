@@ -70,13 +70,14 @@ export function startQwenTokenPlanUsageFetch(options: {
   restoreIfAborted: () => void
 } {
   let publishedGen: number | null = null
+  let restoreValue = options.previous
   const restoreIfAborted = (): void => {
     if (
       publishedGen !== null &&
       publishedGen === options.getGeneration() &&
       options.getCurrent()?.status === 'fetching'
     ) {
-      options.onBeforeFetch(options.previous)
+      options.onBeforeFetch(restoreValue)
     }
   }
   if (!options.enabled) {
@@ -127,6 +128,7 @@ export function startQwenTokenPlanUsageFetch(options: {
     const generation = options.getGeneration()
     const before = options.withFetchingStatus(configChanged ? null : options.previous)
     publishedGen = generation
+    restoreValue = configChanged ? null : options.previous
     options.onBeforeFetch(before)
     const settled = await fetchQwenTokenPlanFromConfig(resolved, options.signal)
     return { settled, generation, configChanged, skipped: false }

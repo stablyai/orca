@@ -94,6 +94,17 @@ describe('fetchQwenTokenPlanUsage', () => {
     expect(JSON.stringify(result)).not.toContain('SECRET_COOKIE_VALUE')
   })
 
+  it('reads the Node refused-redirect shape from the error cause', async () => {
+    mockFetch(() => {
+      throw new TypeError('fetch failed', { cause: new Error('unexpected redirect') })
+    })
+
+    expect(await fetchQwenTokenPlanUsage(COOKIE, 'intl')).toMatchObject({
+      status: 'error',
+      usageMetadata: { failureKind: 'stale-token' }
+    })
+  })
+
   it('treats a console page without a sec token as signed out', async () => {
     mockFetch(() => new Response('<html>login</html>', { status: 200 }))
 

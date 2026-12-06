@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { ExternalLink, Loader2, Lock, LockOpen, RefreshCw, ShieldCheck } from 'lucide-react'
@@ -58,7 +59,15 @@ export function QwenTokenPlanAccountsSection({
     await runWithFinally(
       () => refreshQwenTokenPlanRateLimits(),
       () => setRefreshing(false)
-    )
+    ).catch((error: unknown) => {
+      toast.error(
+        t(
+          'auto.components.settings.QwenTokenPlanAccountsSection.refreshFailed',
+          'QwenCloud usage refresh failed.'
+        ),
+        { description: error instanceof Error ? error.message : String(error) }
+      )
+    })
   }
 
   const creditUsage = qwenTokenPlanRateLimits?.creditUsage ?? null
@@ -210,6 +219,12 @@ export function QwenTokenPlanAccountsSection({
               </Badge>
             ) : null}
           </div>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'auto.components.settings.QwenTokenPlanAccountsSection.cookieInstructions',
+              'Open the Token Plan page at home.qwencloud.com while signed in, then open your browser developer tools and go to Network. Select a request to cs-data.qwencloud.com or home.qwencloud.com and copy its Cookie request header.'
+            )}
+          </p>
           <UnsealedCredentialNotice
             protection={status?.cookieProtection ?? null}
             credentialName={t(

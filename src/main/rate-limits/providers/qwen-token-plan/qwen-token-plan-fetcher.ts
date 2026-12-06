@@ -66,6 +66,12 @@ export function qwenTokenPlanFailure(
   }
 }
 
+function isRefusedRedirect(error: unknown): boolean {
+  // Node wraps it as `fetch failed` with the redirect wording in `cause`.
+  const cause = error instanceof Error ? error.cause : null
+  return [error, cause].some((e) => e instanceof Error && /redirect/i.test(e.message))
+}
+
 async function send(url: string, init: RequestInit, site: QwenTokenPlanSite): Promise<Response> {
   if (!isAllowedQwenTokenPlanUrl(url, site)) {
     throw new QwenTokenPlanRequestFailure(
@@ -81,7 +87,7 @@ async function send(url: string, init: RequestInit, site: QwenTokenPlanSite): Pr
     })
   } catch (error) {
     // A refused redirect is how the console answers a signed-out session.
-    if (/redirect/i.test(`${error instanceof Error ? error.message : ''}`)) {
+    if (isRefusedRedirect(error)) {
       throw new QwenTokenPlanRequestFailure(qwenTokenPlanFailure(SIGNED_OUT_MESSAGE, 'stale-token'))
     }
     throw new QwenTokenPlanRequestFailure(

@@ -63,11 +63,17 @@ export abstract class RateLimitServiceQwenTokenPlanCycle extends RateLimitServic
       onBeforeFetch: (qwenTokenPlan) => this.updateState({ ...this.state, qwenTokenPlan }),
       getCurrent: () => this.state.qwenTokenPlan
     })
+    let cycleFinished = false
     try {
       await super.runFetchAllCycle(signal, options)
+      cycleFinished = true
     } finally {
-      if (signal.aborted) {
+      if (signal.aborted || !cycleFinished) {
         cycle.abort()
+      }
+      if (!cycleFinished) {
+        await task.promise.catch(() => undefined)
+        task.restoreIfAborted()
       }
     }
     const fetched = await task.promise

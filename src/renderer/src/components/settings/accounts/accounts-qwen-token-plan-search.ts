@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import type { SettingsSearchEntry } from '../search/settings-search'
 
 export const ACCOUNTS_QWEN_TOKEN_PLAN_SECTION_ID = 'accounts-qwen-token-plan'
 
@@ -50,3 +51,30 @@ export const getAccountsQwenTokenPlanSearchEntries = createLocalizedCatalog(() =
     ]
   }
 ])
+
+export const getAccountsQwenTokenPlanRowSearchEntries = createLocalizedCatalog(
+  (): SettingsSearchEntry[] => [
+    {
+      title: translate(
+        'auto.components.settings.QwenTokenPlanAccountsSection.cookieTitle',
+        'Cookie header'
+      ),
+      description: translate(
+        'auto.components.settings.QwenTokenPlanAccountsSection.cookieDescription',
+        'Sign in at home.qwencloud.com, open browser developer tools, and copy the Cookie header of any request. Stored encrypted when the OS supports it.'
+      ),
+      keywords: QWEN_TOKEN_PLAN_ROW_SEARCH_KEYWORDS
+    },
+    {
+      title: translate(
+        'auto.components.settings.QwenTokenPlanAccountsSection.usageTitle',
+        'Plan credits'
+      ),
+      description: translate(
+        'auto.components.settings.QwenTokenPlanAccountsSection.usageDescription',
+        'Credits used this month for the linked Token Plan.'
+      ),
+      keywords: QWEN_TOKEN_PLAN_ROW_SEARCH_KEYWORDS
+    }
+  ]
+)

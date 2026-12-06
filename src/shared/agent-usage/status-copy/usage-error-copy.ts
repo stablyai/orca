@@ -9,6 +9,7 @@ import {
   isCodexUsageSignInRequired,
   isCodexUsageUnavailable
 } from '../../agent-accounts/codex/codex-auth-errors'
+import { qwenTokenPlanErrorCopy } from './qwen-token-plan-error-copy'
 import type { UsageCopyTranslate } from './usage-copy-translate'
 import {
   isClaudeUsageWaitingForClaude,
@@ -314,7 +315,7 @@ export function getProviderUsageErrorMessage(
   }
   // The entitlement verdict and the Token Plan's own sign-in copy name the state; generic auth copy would bury it.
   if (p.usageMetadata?.failureKind === 'no-subscription' || p.provider === 'qwen-token-plan') {
-    return p.error
+    return (p.provider === 'qwen-token-plan' ? qwenTokenPlanErrorCopy(p, t) : null) ?? p.error
   }
   if (isUsageAuthError(p.error)) {
     const name = getProviderDisplayName(p.provider)

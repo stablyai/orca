@@ -7,6 +7,7 @@ import {
   getAccountsCursorSearchEntries,
   getAccountsDeepSeekSearchEntries,
   getAccountsMiniMaxSearchEntries,
+  getAccountsQwenTokenPlanRowSearchEntries,
   getAccountsQwenTokenPlanSearchEntries,
   getAccountsZcodePlanSearchEntries
 } from './accounts-search'
@@ -76,7 +77,10 @@ export function renderAccountsUsageSections(options: {
         deepseekRateLimits={deepSeekRateLimits}
       />
     ) : null,
-    matchesSettingsSearch(searchQuery, getAccountsQwenTokenPlanSearchEntries()) ? (
+    matchesSettingsSearch(searchQuery, [
+      ...getAccountsQwenTokenPlanSearchEntries(),
+      ...getAccountsQwenTokenPlanRowSearchEntries()
+    ]) ? (
       <QwenTokenPlanAccountsSection
         key={`qwen-token-plan:${accountOwnerKey}`}
         host={usageCredentialHost}

@@ -107,6 +107,7 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh QwenCloud Token Plan usage:', error)
+      throw error
     }
   },
 

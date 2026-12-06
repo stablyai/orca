@@ -15,10 +15,15 @@ import {
 
 import {
   ACCOUNTS_QWEN_TOKEN_PLAN_SECTION_ID,
+  getAccountsQwenTokenPlanRowSearchEntries,
   getAccountsQwenTokenPlanSearchEntries
 } from './accounts-qwen-token-plan-search'
 
-export { getAccountsDeepSeekSearchEntries, getAccountsQwenTokenPlanSearchEntries }
+export {
+  getAccountsDeepSeekSearchEntries,
+  getAccountsQwenTokenPlanRowSearchEntries,
+  getAccountsQwenTokenPlanSearchEntries
+}
 
 export const ACCOUNTS_SECTION_IDS = {
   codex: 'accounts-codex',

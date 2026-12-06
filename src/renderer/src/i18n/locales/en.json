@@ -7032,6 +7032,10 @@
               "expired": {
                 "apiKey": "DeepSeek API key was rejected. Replace it in Settings."
               }
+            },
+            "qwenTokenPlan": {
+              "expired": "QwenCloud session expired. Sign in at home.qwencloud.com and paste a fresh Cookie header.",
+              "requestFailed": "QwenCloud Token Plan request failed"
             }
           },
           "SshTargetStatusRow": {
@@ -16098,6 +16102,8 @@
           "notConfigured": "No QwenCloud session linked",
           "notConfiguredHelp": "QwenCloud has no usage API for keys. Paste the Cookie header of a signed-in console request below.",
           "refreshUsage": "Refresh usage",
+          "refreshFailed": "QwenCloud usage refresh failed.",
+          "cookieInstructions": "Open the Token Plan page at home.qwencloud.com while signed in, then open your browser developer tools and go to Network. Select a request to cs-data.qwencloud.com or home.qwencloud.com and copy its Cookie request header.",
           "hostOnly": "Change the QwenCloud Cookie header in the desktop app on the computer running Orca.",
           "cookieTitle": "Cookie header",
           "cookieDescription": "Sign in at home.qwencloud.com, open browser developer tools, and copy the Cookie header of any request. Stored encrypted when the OS supports it.",

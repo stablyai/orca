@@ -15,6 +15,30 @@ import {
 
 const LOCAL_OWNER: RuntimeClientTarget = { kind: 'local' }
 
+async function executeQwenTokenPlanCredentialUpdate(
+  owner: RuntimeClientTarget,
+  action: 'save' | 'clear',
+  cookieDraft: string
+): Promise<{ ok: true; status: QwenTokenPlanCredentialsStatus } | { ok: false; error: unknown }> {
+  try {
+    const next =
+      action === 'save'
+        ? await callQwenTokenPlanCredentials(owner, 'saveCookie', cookieDraft.trim())
+        : await callQwenTokenPlanCredentials(owner, 'clearCookie')
+    if (!next || typeof next.cookieConfigured !== 'boolean') {
+      return {
+        ok: false,
+        error: new Error(
+          'QwenCloud Cookie headers can only be changed in the desktop app on the computer running Orca.'
+        )
+      }
+    }
+    return { ok: true, status: next }
+  } catch (error) {
+    return { ok: false, error }
+  }
+}
+
 /** Key by owner so switching credential hosts resets drafts. */
 export function useQwenTokenPlanCredentials(
   updatedAt: number | undefined,
@@ -68,17 +92,11 @@ export function useQwenTokenPlanCredentials(
     readGeneration.current += 1
     mutationPending.current = true
     setCredentialBusy(true)
-    try {
-      const next =
-        action === 'save'
-          ? await callQwenTokenPlanCredentials(owner, 'saveCookie', cookieDraft.trim())
-          : await callQwenTokenPlanCredentials(owner, 'clearCookie')
-      if (!next || typeof next.cookieConfigured !== 'boolean') {
-        throw new Error(
-          'QwenCloud Cookie headers can only be changed in the desktop app on the computer running Orca.'
-        )
-      }
-      setStatus(next)
+    const outcome = await executeQwenTokenPlanCredentialUpdate(owner, action, cookieDraft)
+    mutationPending.current = false
+    setCredentialBusy(false)
+    if (outcome.ok) {
+      setStatus(outcome.status)
       setCookieDraft('')
       recordFeatureInteraction('usage-tracking')
       if (action === 'save') {
@@ -89,21 +107,20 @@ export function useQwenTokenPlanCredentials(
           )
         )
       }
-    } catch (error) {
-      if (error instanceof UsageCredentialsHostOutdatedError) {
-        setAccess('outdated')
-      }
-      toast.error(
-        t(
-          'auto.components.settings.QwenTokenPlanAccountsSection.cookieSaveFailed',
-          'QwenCloud Cookie header update failed.'
-        ),
-        { description: error instanceof Error ? error.message : String(error) }
-      )
-    } finally {
-      mutationPending.current = false
-      setCredentialBusy(false)
+      return
     }
+    if (outcome.error instanceof UsageCredentialsHostOutdatedError) {
+      setAccess('outdated')
+    }
+    toast.error(
+      t(
+        'auto.components.settings.QwenTokenPlanAccountsSection.cookieSaveFailed',
+        'QwenCloud Cookie header update failed.'
+      ),
+      {
+        description: outcome.error instanceof Error ? outcome.error.message : String(outcome.error)
+      }
+    )
   }
 
   return {
