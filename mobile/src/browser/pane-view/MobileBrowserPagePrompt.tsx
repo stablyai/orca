@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { TextField } from '../../components/composer-input/TextField'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
+import { SettingsNote } from '../../settings/settings-screen-frame'
 import { useLastShownData } from '../../query/use-last-shown-data'
 import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '../../../../src/shared/browser/site-settings/browser-site-permission'
 import type { MobileBrowserPagePromptState } from '../page-interaction/use-mobile-browser-page-prompts'
@@ -132,51 +133,47 @@ export function MobileBrowserPagePrompt({
     )
   // Block is remembered for the site, as on the desktop; Cancel only declines this time.
   const decline = () => respond(kind === 'site-permission' ? 'block' : null)
-  const [message, ...moreLines] = copy.lines
+  const details =
+    kind === 'http-auth' || shown.error ? (
+      <>
+        {kind === 'http-auth' ? (
+          <View style={styles.promptFields}>
+            <TextField
+              value={username}
+              onChangeText={setUsername}
+              placeholder={t('browser.pagePrompt.username', 'Username')}
+              accessibilityLabel={t('browser.pagePrompt.username', 'Username')}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="username"
+              autoFocus
+              editable={!shown.pending}
+            />
+            <TextField
+              value={password}
+              onChangeText={setPassword}
+              placeholder={t('browser.pagePrompt.password', 'Password')}
+              accessibilityLabel={t('browser.pagePrompt.password', 'Password')}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="current-password"
+              secureTextEntry
+              editable={!shown.pending}
+              onSubmitEditing={accept}
+            />
+          </View>
+        ) : null}
+        {shown.error ? <SettingsNote error>{shown.error}</SettingsNote> : null}
+      </>
+    ) : null
   return (
     <ConfirmModal
       visible={prompt !== null}
       // Only an answer closes it, so the page is never left waiting behind nothing.
       dismissible={false}
       title={copy.title}
-      message={message}
-      details={
-        <>
-          {moreLines.map((line) => (
-            <Text key={line} style={styles.promptLine}>
-              {line}
-            </Text>
-          ))}
-          {kind === 'http-auth' ? (
-            <View style={styles.promptFields}>
-              <TextField
-                value={username}
-                onChangeText={setUsername}
-                placeholder={t('browser.pagePrompt.username', 'Username')}
-                accessibilityLabel={t('browser.pagePrompt.username', 'Username')}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="username"
-                autoFocus
-                editable={!shown.pending}
-              />
-              <TextField
-                value={password}
-                onChangeText={setPassword}
-                placeholder={t('browser.pagePrompt.password', 'Password')}
-                accessibilityLabel={t('browser.pagePrompt.password', 'Password')}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="current-password"
-                secureTextEntry
-                editable={!shown.pending}
-                onSubmitEditing={accept}
-              />
-            </View>
-          ) : null}
-          {shown.error ? <Text style={styles.dialogError}>{shown.error}</Text> : null}
-        </>
-      }
+      message={copy.lines}
+      details={details}
       confirmLabel={copy.confirm}
       cancelLabel={copy.cancel}
       onConfirm={accept}

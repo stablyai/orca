@@ -9,7 +9,7 @@ type ContentProps = {
   /** Above a centred title, e.g. a security confirm's shield tile. */
   media?: ReactNode
   title: string
-  message?: string
+  message?: string | readonly string[]
   /** Under the message, e.g. what a security confirm grants, one row each. */
   details?: ReactNode
   confirmLabel?: string
@@ -51,16 +51,24 @@ export function ConfirmContent({
 }: ContentProps) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
+  const messageStyle = [styles.message, styles.text, media ? styles.centred : null]
+  const messageLines = typeof message === 'string' || !message ? null : keyedMessageLines(message)
   return (
     <>
       <View style={styles.content}>
         {media ? <View style={styles.media}>{media}</View> : null}
         <Text style={[styles.title, styles.text, media ? styles.centred : null]}>{title}</Text>
-        {message ? (
-          <Text style={[styles.message, styles.text, media ? styles.centred : null]}>
-            {message}
-          </Text>
-        ) : null}
+        {typeof message === 'string' ? (
+          message ? (
+            <Text style={messageStyle}>{message}</Text>
+          ) : null
+        ) : (
+          messageLines?.map((entry) => (
+            <Text key={entry.key} style={messageStyle}>
+              {entry.text}
+            </Text>
+          ))
+        )}
         {details}
       </View>
       <View style={styles.buttons}>
@@ -93,6 +101,20 @@ export function ConfirmContent({
       </View>
     </>
   )
+}
+
+function keyedMessageLines(lines: readonly string[]): { key: string; text: string }[] {
+  const seen = new Map<string, number>()
+  const entries: { key: string; text: string }[] = []
+  for (const line of lines) {
+    if (!line) {
+      continue
+    }
+    const occurrence = seen.get(line) ?? 0
+    seen.set(line, occurrence + 1)
+    entries.push({ key: `${line}:${occurrence}`, text: line })
+  }
+  return entries
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
