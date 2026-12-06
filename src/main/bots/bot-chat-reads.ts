@@ -15,8 +15,12 @@ export type BotChatReads = {
   /** The items of the turns these group operations opened, keyed by operation. */
   turnItems: (
     sessionId: string,
-    turns: readonly { operationId: string; workerDispatchIds?: readonly string[] }[]
-  ) => Promise<Map<string, AgentJournalRenderItem[]>>
+    turns: readonly { operationId: string; workerDispatchIds?: readonly string[] }[],
+    readOperationIds?: ReadonlySet<string>
+  ) => Promise<{
+    items: Map<string, AgentJournalRenderItem[]>
+    joinedOwners: ReadonlyMap<string, string>
+  }>
 }
 
 /** A bot's chats as its turn ends read them, from the installed host; nothing before one is. */
@@ -46,15 +50,24 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
   return {
     messagesSince: async (sessionId, since) =>
       (await window(sessionId, { observedSince: since })).items,
-    turnItems: async (sessionId, turns) => {
+    turnItems: async (
+      sessionId,
+      turns,
+      readOperationIds = new Set(turns.map((turn) => turn.operationId))
+    ) => {
       const operationIds = turns.map((turn) => turn.operationId)
       const read = createBotGroupJournalIndexer()(
         await window(sessionId, { operationIds }),
         operationIds
       )
-      return new Map(
-        turns.map((turn) => [turn.operationId, read(turn.operationId, turn.workerDispatchIds)])
-      )
+      return {
+        items: new Map(
+          turns
+            .filter((turn) => readOperationIds.has(turn.operationId))
+            .map((turn) => [turn.operationId, read(turn.operationId, turn.workerDispatchIds)])
+        ),
+        joinedOwners: read.joinedOwners
+      }
     }
   }
 }

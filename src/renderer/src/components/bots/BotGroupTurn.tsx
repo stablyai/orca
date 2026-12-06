@@ -253,7 +253,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       : rejection
         ? t('bots.groups.notStarted', 'Not started')
         : undefined
-  if (quiet || joined) {
+  if (quiet) {
     return null
   }
   return (
@@ -264,60 +264,62 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       isVisible={isVisible}
     >
       {line ? <BotGroupPeerRequestLine message={line} /> : null}
-      {/* File links open on the member's host; room links go to the room. */}
-      <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
-        <section
-          data-group-turn={turn.operationId}
-          data-group-bot={turn.botId}
-          className="space-y-4"
-          onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
-        >
-          <NativeChatWorkingStatus
-            bot={{ name: turn.botName, src, outfit, fallback: botFallback(bot), showName: true }}
-            {...status}
-            pendingLabel={pendingLabel}
-            workedSeconds={membershipEnded || waiting || rejection ? 0 : status.workedSeconds}
-            expanded={expanded}
-            onToggleExpanded={lifecycle ? () => setExpanded(!expanded) : undefined}
-            actions={
-              <>
-                {!turn.revoked && !rejection && (working || waiting) ? (
+      {joined ? null : (
+        /* File links open on the member's host; room links go to the room. */
+        <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
+          <section
+            data-group-turn={turn.operationId}
+            data-group-bot={turn.botId}
+            className="space-y-4"
+            onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
+          >
+            <NativeChatWorkingStatus
+              bot={{ name: turn.botName, src, outfit, fallback: botFallback(bot), showName: true }}
+              {...status}
+              pendingLabel={pendingLabel}
+              workedSeconds={membershipEnded || waiting || rejection ? 0 : status.workedSeconds}
+              expanded={expanded}
+              onToggleExpanded={lifecycle ? () => setExpanded(!expanded) : undefined}
+              actions={
+                <>
+                  {!turn.revoked && !rejection && (working || waiting) ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={t('bots.groups.stopValue', 'Stop {{value0}}', {
+                        value0: turn.botName
+                      })}
+                      onClick={() => onStop(turn.botId)}
+                    >
+                      <Square className="size-3" />
+                    </Button>
+                  ) : null}
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={t('bots.groups.stopValue', 'Stop {{value0}}', {
+                    aria-label={t('bots.groups.replyToValue', 'Reply to {{value0}}', {
                       value0: turn.botName
                     })}
-                    onClick={() => onStop(turn.botId)}
+                    onClick={() => onReply(turn.botId)}
                   >
-                    <Square className="size-3" />
+                    <Reply className="size-3.5" />
                   </Button>
-                ) : null}
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t('bots.groups.replyToValue', 'Reply to {{value0}}', {
-                    value0: turn.botName
-                  })}
-                  onClick={() => onReply(turn.botId)}
-                >
-                  <Reply className="size-3.5" />
-                </Button>
-              </>
-            }
-          />
-          {rejection ? (
-            <p role="alert" className="text-sm text-chat-warning [overflow-wrap:anywhere]">
-              {rejection}
-            </p>
-          ) : null}
-          {scope.bar}
-          {scope.lead}
-          <NativeChatBotAnswerContext value>
-            <NativeChatTranscriptRowStack slots={rows} context={context} />
-          </NativeChatBotAnswerContext>
-        </section>
-      </NativeChatLinkProviders>
+                </>
+              }
+            />
+            {rejection ? (
+              <p role="alert" className="text-sm text-chat-warning [overflow-wrap:anywhere]">
+                {rejection}
+              </p>
+            ) : null}
+            {scope.bar}
+            {scope.lead}
+            <NativeChatBotAnswerContext value>
+              <NativeChatTranscriptRowStack slots={rows} context={context} />
+            </NativeChatBotAnswerContext>
+          </section>
+        </NativeChatLinkProviders>
+      )}
     </BotGroupTranscriptOwner>
   )
 })

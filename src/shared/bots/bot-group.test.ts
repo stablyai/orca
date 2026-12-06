@@ -85,9 +85,23 @@ function journal(): { items: AgentJournalRenderItem[]; submissions: AgentJournal
 }
 
 describe('a group room turn', () => {
-  it('shows the turn the request opened once, and nothing of it for a wakeup that joined it', () => {
+  it('shows the turn the request opened once, and retains a joined wake’s own worker card', () => {
     const snapshot = journal()
-    // The room's operations, in the order the room shows them.
+    snapshot.items.push(
+      item(
+        'worker-start',
+        {
+          kind: 'agent-start',
+          dispatchId: 'dispatch-wake',
+          worker: {
+            party: { address: 'worker', terminalHandle: null, orcaSessionId: null },
+            name: 'Worker'
+          },
+          task: 'inspect'
+        },
+        6
+      )
+    )
     const index = createBotGroupJournalIndexer()(snapshot, [REQUEST, WAKE])
     expect(index(REQUEST).map((row) => row.itemId)).toEqual([
       TURN,
@@ -95,7 +109,20 @@ describe('a group room turn', () => {
       agentJournalSubmissionKey(WAKE),
       'answer-2'
     ])
+    expect(index(WAKE, ['dispatch-wake']).map((row) => row.itemId)).toEqual(['worker-start'])
+    expect(index.joinedOwners.get(WAKE)).toBe(REQUEST)
+  })
+
+  it('keeps a rejected send visible without inheriting the turn it named', () => {
+    const snapshot = journal()
+    snapshot.submissions[1] = {
+      ...snapshot.submissions[1]!,
+      dispatchState: 'rejected',
+      reason: 'Could not send',
+      answeredInTurn: { turnItemId: TURN, via: 'start' }
+    }
+    const index = createBotGroupJournalIndexer()(snapshot, [REQUEST, WAKE])
+    expect(index.joined.has(WAKE)).toBe(false)
     expect(index(WAKE)).toEqual([])
-    expect([...index.joined]).toEqual([WAKE])
   })
 })

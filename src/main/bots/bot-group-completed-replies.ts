@@ -18,15 +18,25 @@ export async function completedGroupReplies(
   messages: readonly BotGroupMessage[]
 ): Promise<Map<string, string>> {
   const turns = messages.flatMap((message) => message.turns)
-  const unsaved = Map.groupBy(
-    turns.filter((turn) => turn.reply === undefined && !turn.frozenItems && !turn.error),
-    (turn) => turn.sessionId
+  const bySession = Map.groupBy(turns, (turn) => turn.sessionId)
+  const readOperationIds = new Set(
+    turns
+      .filter((turn) => turn.reply === undefined && !turn.frozenItems && !turn.error)
+      .map((turn) => turn.operationId)
   )
   const reads = botChatReads(groups.runtime)
   const read = new Map<string, AgentJournalRenderItem[]>()
-  for (const [sessionId, sessionTurns] of unsaved) {
-    for (const [operationId, items] of await reads.turnItems(sessionId, sessionTurns)) {
+  const joinedOwners = new Map<string, string>()
+  for (const [sessionId, sessionTurns] of bySession) {
+    if (!sessionTurns.some((turn) => readOperationIds.has(turn.operationId))) {
+      continue
+    }
+    const result = await reads.turnItems(sessionId, sessionTurns, readOperationIds)
+    for (const [operationId, items] of result.items) {
       read.set(operationId, items)
+    }
+    for (const [operationId, ownerId] of result.joinedOwners) {
+      joinedOwners.set(operationId, ownerId)
     }
   }
   // Each message as it stands now: the reads above may have let an answer, error or reply land on it.
@@ -39,6 +49,9 @@ export async function completedGroupReplies(
   const replies = new Map<string, string>()
   const completed = new Map<string, string>()
   for (const turn of turns) {
+    if (joinedOwners.has(turn.operationId)) {
+      continue
+    }
     const reply =
       turn.reply === undefined
         ? botGroupCompletedText(turn.frozenItems ?? read.get(turn.operationId) ?? [])
@@ -62,6 +75,13 @@ export async function completedGroupReplies(
     const ended = items.some((item) => item.body.kind === 'turn' && item.body.state !== 'running')
     if (replies.has(operationId) || ended) {
       settled.set(operationId, replies.get(operationId) ?? null)
+    }
+  }
+  const turnsById = new Map(turns.map((turn) => [turn.operationId, turn]))
+  for (const [operationId, ownerId] of joinedOwners) {
+    const owner = turnsById.get(ownerId)
+    if (owner?.reply !== undefined || settled.has(ownerId)) {
+      settled.set(operationId, null)
     }
   }
   const found = (turn: BotGroupTurn) => turn.reply === undefined && settled.has(turn.operationId)

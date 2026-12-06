@@ -87,16 +87,19 @@ function buildBotGroupJournalIndex(
   }
   const itemsForOperation = (
     operationId: string,
-    workerDispatchIds: readonly string[] = []
+    workerDispatchIds: readonly string[] = [],
+    includeTurn = true
   ): AgentJournalRenderItem[] => {
     const { submission, turnId } = readOperation(operationId)
+    const workerItems = workerDispatchIds.flatMap((id) => workers.get(id) ?? [])
+    if (submission?.dispatchState === 'rejected') {
+      return workerItems
+    }
     if (submission?.dispatchState === 'accepted' && submission.answeredInTurn?.via === 'steer') {
       const turn = items.get(submission.answeredInTurn.turnItemId)
       return turn ? [turn] : []
     }
-    return turnId
-      ? [...(byTurn.get(turnId) ?? []), ...workerDispatchIds.flatMap((id) => workers.get(id) ?? [])]
-      : []
+    return includeTurn && turnId ? [...(byTurn.get(turnId) ?? []), ...workerItems] : workerItems
   }
   return {
     itemsForOperation,
@@ -118,28 +121,36 @@ export type BotGroupJournalLookup = Omit<
   'itemsForOperation'
 >
 
+export function botGroupJoinedOwners(
+  index: Pick<BotGroupJournalLookup, 'readOperation'>,
+  operationIds: readonly string[]
+): ReadonlyMap<string, string> {
+  const owners = new Map<string, string>()
+  const joined = new Map<string, string>()
+  for (const operationId of operationIds) {
+    const { submission, turnId } = index.readOperation(operationId)
+    if (
+      submission?.dispatchState !== 'accepted' ||
+      submission.answeredInTurn?.via === 'steer' ||
+      turnId === undefined
+    ) {
+      continue
+    }
+    const owner = owners.get(turnId)
+    if (owner === undefined) {
+      owners.set(turnId, operationId)
+    } else {
+      joined.set(operationId, owner)
+    }
+  }
+  return joined
+}
+
 export function botGroupJoinedTurns(
   index: Pick<BotGroupJournalLookup, 'readOperation'>,
   operationIds: readonly string[]
 ): ReadonlySet<string> {
-  const owners = new Map<string, string>()
-  return new Set(
-    operationIds.filter((operationId) => {
-      const { submission, turnId } = index.readOperation(operationId)
-      if (submission?.answeredInTurn?.via === 'steer') {
-        return false
-      }
-      if (turnId === undefined) {
-        return false
-      }
-      const owner = owners.get(turnId)
-      if (owner === undefined) {
-        owners.set(turnId, operationId)
-        return false
-      }
-      return owner !== operationId
-    })
-  )
+  return new Set(botGroupJoinedOwners(index, operationIds).keys())
 }
 
 /** Native chat's own turn attribution, read per group operation: the operation's turn rows plus
@@ -227,9 +238,10 @@ export function createBotGroupJournalIndexer() {
       }
     }
     const { itemsForOperation: read, ...lookup } = buildBotGroupJournalIndex(snapshot, turnAnchors)
-    const joined = botGroupJoinedTurns(lookup, operationIds)
+    const joinedOwners = botGroupJoinedOwners(lookup, operationIds)
+    const joined = new Set(joinedOwners.keys())
     const itemsForOperation = (operationId: string, workers: readonly string[] = []) => {
-      const next = joined.has(operationId) ? [] : read(operationId, workers)
+      const next = read(operationId, workers, !joined.has(operationId))
       const previous = retained.get(operationId)
       if (
         previous?.length === next.length &&
@@ -240,7 +252,7 @@ export function createBotGroupJournalIndexer() {
       retained.set(operationId, next)
       return next
     }
-    return Object.assign(itemsForOperation, lookup, { joined })
+    return Object.assign(itemsForOperation, lookup, { joined, joinedOwners })
   }
 }
 
