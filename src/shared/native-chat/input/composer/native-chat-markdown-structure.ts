@@ -13,6 +13,9 @@ export type MarkdownStructure = {
   /** The text's code and HTML as the parser reads them, which moving an item must not change;
    *  left out where no parser reads them. */
   literalText?(text: string): string
+  /** The starts of the lines the parser reads in a table or a code block, inside any containers;
+   *  left out where no parser reads them. */
+  blockLines?(text: string, type: 'table' | 'code'): Set<number>
 }
 
 // Quote and list markers that may stand before the HTML opening a container's text.

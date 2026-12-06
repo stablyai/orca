@@ -79,10 +79,27 @@ export function literalText(text: string): string {
   )
 }
 
+/** The starts of the lines the tables or code blocks of the text cover. */
+export function blockLines(text: string, type: 'table' | 'code'): Set<number> {
+  const starts = new Set<number>()
+  for (const { node, from, to } of placedNodes(text)) {
+    if (node.type !== type) {
+      continue
+    }
+    for (let start = lineStart(text, from); start <= to;) {
+      starts.add(start)
+      const newline = text.indexOf('\n', start)
+      start = newline === -1 ? Infinity : newline + 1
+    }
+  }
+  return starts
+}
+
 /** The text's structure as the preview's parser reads it, for the desktop's line keys. */
 export const parsedStructure: MarkdownStructure = {
   listItemLineStarts,
   inHtmlBlock,
   inCodeSpan,
-  literalText
+  literalText,
+  blockLines
 }

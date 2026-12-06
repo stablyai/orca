@@ -189,6 +189,11 @@ describe('markdown line edits', () => {
     expect(atEnd('- item\n| a | b |')).toBeNull()
     expect(atEnd('> q\n| a | b |\n| --- | --- |\n| 1 | 2 |')).toBeNull()
     expect(atEnd('para\n| a | b |')).toBe('para\n| a | b |\n| --- | --- |\n|  |  |')
+    // An indented line goes on with the item's or quote's text too, and so do the rows after it.
+    expect(atEnd('- x\n    more\n| a |')).toBeNull()
+    expect(atEnd('> x\n\tmore\n| a |\n| --- |\n| 1 |')).toBeNull()
+    // Lazy rows inside a quote's text are no table: the quote goes on instead.
+    expect(atEnd('> q\na | b\n-- | --\n> q')).toBe('> q\na | b\n-- | --\n> q\n> ')
     const mismatched = '| a | b | c |\n|---|---|'
     const edit = markdownKeyEdit(mismatched, 13, 13, 'Enter', true, parsedStructure)
     expect(edit).toBeNull()

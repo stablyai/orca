@@ -12,6 +12,7 @@ import {
   type MarkdownTextChange,
   parseListItem
 } from './native-chat-markdown-lines'
+import { blank, lazyBelow, quoteLineBreak } from './native-chat-markdown-quote-lines'
 import { tableLineBreak } from './native-chat-markdown-tables'
 import {
   containerAround,
@@ -19,8 +20,7 @@ import {
   innerText,
   listItemAround,
   outerEdit,
-  QUOTE_MARKER,
-  UNLAZY
+  QUOTE_MARKER
 } from './native-chat-markdown-containers'
 
 export type { MarkdownTextChange } from './native-chat-markdown-lines'
@@ -35,9 +35,6 @@ export type MarkdownTextEdit = {
 }
 
 const INDENT = '  '
-
-// Only spaces and tabs are blank; a no-break space is text.
-const blank = (line: string): boolean => /^[ \t]*$/.test(line)
 
 /** The fenced code block holding the line at `offset`, read from the top; null on its closing fence.
  *  A fence inside HTML is HTML text and opens none. */
@@ -117,34 +114,6 @@ function indentCode(
   }
 }
 
-/** The quote markers a line starts with, each with the space or tab after it. Markdown counts
- *  columns: a tab after a marker gives that marker one column and indents what follows by the
- *  rest, and four columns of indent make the rest code, not another marker. */
-function quotePrefix(line: string): string | null {
-  let end = -1
-  let at = 0
-  let column = 0
-  // The columns a tab after the last marker has left over.
-  let extra = 0
-  for (;;) {
-    const space = leadingSpace(line.slice(at))
-    const width = columns(space, column)
-    if (extra + width > 3 || line[at + space.length] !== '>') {
-      return end === -1 ? null : line.slice(0, end)
-    }
-    column += width + 1
-    at += space.length + 1
-    extra = 0
-    if (line[at] === ' ' || line[at] === '\t') {
-      const step = columns(line[at], column)
-      extra = step - 1
-      column += step
-      at++
-    }
-    end = at
-  }
-}
-
 /** Shift+Enter on code or a table, inside any quotes and list items; null anywhere else. */
 function blockLineBreak(
   text: string,
@@ -175,6 +144,27 @@ function nestedBlockBreak(
   return edit && outerEdit(container, edit)
 }
 
+/** Shift+Enter on code or a table at any depth, kept where the parser agrees: on a code line, or
+ *  where the line was a table row or the caret's new line is one. A table's lines that go on
+ *  lazily with a quote's or an item's text are no table. */
+function checkedBlockBreak(
+  text: string,
+  caret: number,
+  structure: MarkdownStructure
+): MarkdownTextEdit | null {
+  const edit = nestedBlockBreak(text, caret, structure)
+  const lines = structure.blockLines
+  if (!edit || !lines) {
+    return edit
+  }
+  const line = lineAt(text, caret).start
+  if (lines(text, 'code').has(line) || lines(text, 'table').has(line)) {
+    return edit
+  }
+  const next = applyMarkdownTextEdit(text, edit)
+  return lines(next, 'table').has(lineAt(next, edit.selection.start).start) ? edit : null
+}
+
 /** Shift+Enter on a quote inside a list item: the quote goes on, or ends, inside the item. */
 function listedQuoteBreak(
   text: string,
@@ -193,43 +183,6 @@ function listedQuoteBreak(
   }
   const end = mapOffset(changes, inside.caret)
   return outerEdit(item, { changes, selection: { start: end, end } })
-}
-
-/** Shift+Enter on a quoted line keeps the quote; on an empty quoted line it ends it. */
-function quoteLineBreak(text: string, caret: number): MarkdownTextChange[] | null {
-  const line = lineAt(text, caret)
-  const prefix = quotePrefix(line.text)
-  if (!prefix || caret < line.start + prefix.length) {
-    return null
-  }
-  // Only spaces and tabs are blank; a no-break space is text.
-  if (/^[ \t]*$/.test(line.text.slice(prefix.length))) {
-    // Ended above a line, the quote would leave that line to whatever is above it instead.
-    return line.end < text.length && !blank(lineAt(text, line.end + 1).text)
-      ? null
-      : [{ from: line.start, to: line.end, text: '' }]
-  }
-  return lazyBelow(text, caret, Infinity)
-    ? null
-    : [{ from: caret, to: caret, text: `\n${prefix.trimEnd()} ` }]
-}
-
-/** Whether a new empty item or quote line at `caret`, the end of its line, would come between the
- *  line and one that only goes on with its paragraph: a lazy line, indented less than `content`,
- *  which would leave the item or quote, or one four columns past it, which would turn into code. */
-function lazyBelow(text: string, caret: number, content: number): boolean {
-  const line = lineAt(text, caret)
-  if (!blank(text.slice(caret, line.end)) || line.end >= text.length) {
-    return false
-  }
-  const below = lineAt(text, line.end + 1).text
-  const indent = columns(leadingSpace(below))
-  if (blank(below) || indent >= content + 4) {
-    return !blank(below)
-  }
-  // Four columns in, a marker is text too.
-  const item = indent < 4 && parseListItem(below)
-  return indent < content && !QUOTE_MARKER.test(below) && !UNLAZY.test(below) && !item
 }
 
 /** Shift+Enter on a list item, kept only when its new item is one: an empty item cannot break into
@@ -313,7 +266,7 @@ export function markdownKeyEdit(
       return null
     }
     // A table places the caret in its new row, not after the inserted text.
-    const inBlock = nestedBlockBreak(text, start, structure)
+    const inBlock = checkedBlockBreak(text, start, structure)
     if (inBlock) {
       return inBlock
     }
