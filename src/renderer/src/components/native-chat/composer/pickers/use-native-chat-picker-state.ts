@@ -177,7 +177,7 @@ export function useNativeChatPickerState(args: {
     if (derivedAutocomplete.mode !== 'slash') {
       return derivedAutocomplete
     }
-    const hostRead = derivedAutocomplete.promptsEnabled ? promptsHostRead : undefined
+    const hostRead = derivedAutocomplete.prefix === '/' ? promptsHostRead : undefined
     return skillsChecking || hostRead
       ? {
           ...derivedAutocomplete,

@@ -121,17 +121,20 @@ const TEAMMATE_HOST_READS = {
 function composerWith(
   draft: string,
   interact?: (frame: HTMLElement) => Promise<void>,
-  teammateView?: { width: number; read?: 'pending' | 'failed' }
+  teammateView?: { width: number; read?: 'pending' | 'failed'; remoteOnly?: true }
 ) {
   const read = teammateView?.read
-  const scope = `prompts-fixture:${draft}:${interact?.name ?? 'open'}:${teammateView?.width ?? ''}:${read ?? ''}`
+  const scope = `prompts-fixture:${draft}:${interact?.name ?? 'open'}:${teammateView?.width ?? ''}:${read ?? ''}:${teammateView?.remoteOnly ? 'remote-only' : ''}`
   const structuredTransport = teammateView ? { ...transport, worktreeId: TEAMMATE_VIEW } : transport
   return defineFixture({
     width: teammateView?.width ?? 560,
     setup: () => {
       sent = 0
       useAppStore.setState((state) => ({
-        settings: state.settings && { ...state.settings, terminalQuickCommands: QUICK_COMMANDS },
+        settings: state.settings && {
+          ...state.settings,
+          terminalQuickCommands: teammateView?.remoteOnly ? [] : QUICK_COMMANDS
+        },
         ...(teammateView
           ? {
               loadRuntimeTerminalQuickCommands: async () => {},
@@ -194,3 +197,19 @@ export const hostLabel720 = composerWith('/revisar', undefined, { width: 720 })
 export const remotePending390 = composerWith('/deploy', undefined, { width: 390, read: 'pending' })
 export const remoteFailed390 = composerWith('/deploy', undefined, { width: 390, read: 'failed' })
 export const remoteReady390 = composerWith('/deploy', undefined, { width: 390 })
+
+/** The same reads with no prompt saved on this computer: every prompt lives on the view's host. */
+export const remoteOnlyPending390 = composerWith('/deploy', undefined, {
+  width: 390,
+  read: 'pending',
+  remoteOnly: true
+})
+export const remoteOnlyFailed390 = composerWith('/deploy', undefined, {
+  width: 390,
+  read: 'failed',
+  remoteOnly: true
+})
+export const remoteOnlyReady390 = composerWith('/deploy', undefined, {
+  width: 390,
+  remoteOnly: true
+})
