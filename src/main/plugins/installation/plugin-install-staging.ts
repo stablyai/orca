@@ -174,7 +174,8 @@ export async function installStagedPluginTree(input: {
     const takeoverError = pluginCatalogTakeoverError(
       sourceInspection.pluginKey,
       installed?.source,
-      null
+      null,
+      []
     )
     if (takeoverError) {
       return { ok: false, error: takeoverError }

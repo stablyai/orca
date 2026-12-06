@@ -1,13 +1,13 @@
 import type {
-  AutomationRun,
-  AutomationRunsPage
+  AutomationRunsPage,
+  ReadonlyAutomationRun
 } from '../../../../../shared/automations/history/automation-run'
 import { automationRunCursor } from '../../../../../shared/automations/history/automation-run-cursor'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 
 export const AUTOMATION_RUN_OUTPUT_PREVIEW_CHARS = 8_000
 
-function previewAutomationRun(run: AutomationRun): AutomationRun {
+function previewAutomationRun(run: ReadonlyAutomationRun): ReadonlyAutomationRun {
   const snapshot = run.outputSnapshot
   if (!snapshot || snapshot.content.length <= AUTOMATION_RUN_OUTPUT_PREVIEW_CHARS) {
     return run

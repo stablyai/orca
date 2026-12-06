@@ -11,7 +11,10 @@ import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-clien
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { useWorkspaceCleanupHostRules } from '../../workspace-cleanup/use-workspace-cleanup-host-rules'
+import {
+  serializeWorkspaceCleanupRulesForHost,
+  useWorkspaceCleanupHostRules
+} from '../../workspace-cleanup/use-workspace-cleanup-host-rules'
 import { WorkspaceCleanupRuleRows } from '../../workspace-cleanup/workspace-cleanup-rule-rows'
 import { setWorkspaceCleanupRuleEnabled } from '../../workspace-cleanup/workspace-cleanup-rule-keys'
 import { formatWorkspaceCleanupRuleSummary } from '../../workspace-cleanup/workspace-cleanup-rule-summary'
@@ -55,13 +58,25 @@ export function RepositoryWorkspaceCleanupSection({
     return null
   }
   const globalRules = hostRules.rules
+  const supportsBotWorkspaces = hostRules.supportsBotWorkspaces
   const policy = repo.workspaceCleanupPolicy
   const choice: PolicyChoice = policy?.mode ?? 'global'
   const globalSummary = formatWorkspaceCleanupRuleSummary(globalRules, t)
 
   const save = (workspaceCleanupPolicy: RepoWorkspaceCleanupPolicy | null): void => {
     setSaving(true)
-    void Promise.resolve(updateRepo(repo.id, { workspaceCleanupPolicy })).finally(() =>
+    let serialized: RepoWorkspaceCleanupPolicy | null = workspaceCleanupPolicy
+    if (workspaceCleanupPolicy?.mode === 'custom') {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: older 5-rule hosts expect rules without botWorkspaces, which normalizeRepoWorkspaceCleanupPolicy accepts.
+      serialized = {
+        mode: 'custom',
+        rules: serializeWorkspaceCleanupRulesForHost(
+          workspaceCleanupPolicy.rules,
+          supportsBotWorkspaces
+        )
+      } as RepoWorkspaceCleanupPolicy
+    }
+    void Promise.resolve(updateRepo(repo.id, { workspaceCleanupPolicy: serialized })).finally(() =>
       setSaving(false)
     )
   }
@@ -131,6 +146,7 @@ export function RepositoryWorkspaceCleanupSection({
           <div className="ml-4 border-l border-border pl-4">
             <WorkspaceCleanupRuleRows
               rules={policy.rules}
+              botRule={supportsBotWorkspaces ? 'included' : 'hidden'}
               forceVisible
               disabled={saving}
               onToggle={(key) =>

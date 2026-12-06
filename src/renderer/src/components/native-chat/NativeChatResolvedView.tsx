@@ -1,7 +1,5 @@
 import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
 import { useNativeChatDeliveryProjection } from './session/terminal/delivery/use-native-chat-delivery-projection'
-import { NativeChatCrewFrame } from '../orchestration-crew/NativeChatCrewPanel'
-import { TerminalChatCrewPanel } from '../orchestration-crew/TerminalChatCrewPanel'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../../store/index'
 import { useNativeChatLaunchDraftSignal } from './drafts/use-native-chat-launch-draft-adoption'
@@ -9,6 +7,7 @@ import { useNativeChatRetainedSession } from './session/terminal/read/use-native
 import { selectNativeChatViewState } from './session/status/native-chat-view-state'
 import { NativeChatSubagentTranscripts } from './subagents/NativeChatSubagentTranscripts'
 import { NativeChatSubagentSheetLayer } from './subagents/NativeChatSubagentSheetLayer'
+import { NativeChatDock, NativeChatDockTranscript } from './pane/dock/NativeChatDock'
 import {
   useNativeChatInteractiveSendReveal,
   useNativeChatRevealLatest
@@ -284,14 +283,7 @@ export function NativeChatResolvedView({
     // Relative: a subagent sheet slides up over this pane.
     <NativeChatSurface surface={surface} working={isWorking} className="relative">
       <NativeChatSubagentSheetLayer paneKey={paneKey} sessionKey={`${agent}:${sessionId ?? ''}`}>
-        <NativeChatCrewFrame
-          panel={
-            <TerminalChatCrewPanel
-              {...{ terminalTabId, paneKey, targetPtyId, isVisible, composerRef }}
-              canMention={composerReady}
-            />
-          }
-        >
+        <NativeChatDockTranscript>
           <NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />
           {viewState.kind === 'loading' ? (
             <NativeChatEmptyState kind="loading" />
@@ -314,53 +306,64 @@ export function NativeChatResolvedView({
               runtimeContext={imageRuntimeContext}
             />
           )}
-        </NativeChatCrewFrame>
-        {/* A collapsed card stays mounted but hidden, so a partly answered question survives. */}
-        {mountedPromptCard ? (
-          <div hidden={collapsedCard !== null} inert={collapsedCard !== null} className="contents">
-            <NativeChatInteractiveCard
-              key={actionKey}
-              card={mountedPromptCard}
-              send={interactiveSend}
-              requiresTerminal={nativeChatAskRequiresTerminal(agent)}
-              onAnswerInTerminal={onSwitchToTerminal}
-              onDismiss={promptCardPresentation.dismiss}
-              onCollapse={
-                mountedPromptCard?.kind === 'approval' && mountedPromptCard.approval.startupDialog
-                  ? undefined
-                  : promptCardPresentation.collapse
-              }
-              shouldFocus={shownPromptCard !== null && isVisible && isFocusedGroup}
-              answerInputRef={questionAnswerInputRef}
+        </NativeChatDockTranscript>
+        <NativeChatDock active={isVisible}>
+          {/* A collapsed card stays mounted but hidden, so a partly answered question survives. */}
+          {mountedPromptCard ? (
+            <div
+              data-native-chat-dock-contents
+              hidden={collapsedCard !== null}
+              inert={collapsedCard !== null}
+              className="contents"
+            >
+              <NativeChatInteractiveCard
+                key={actionKey}
+                card={mountedPromptCard}
+                send={interactiveSend}
+                requiresTerminal={nativeChatAskRequiresTerminal(agent)}
+                onAnswerInTerminal={onSwitchToTerminal}
+                onDismiss={promptCardPresentation.dismiss}
+                onCollapse={
+                  mountedPromptCard?.kind === 'approval' && mountedPromptCard.approval.startupDialog
+                    ? undefined
+                    : promptCardPresentation.collapse
+                }
+                shouldFocus={shownPromptCard !== null && isVisible && isFocusedGroup}
+                answerInputRef={questionAnswerInputRef}
+              />
+            </div>
+          ) : null}
+          {collapsedCard ? (
+            <NativeChatPromptStrip card={collapsedCard} onExpand={promptCardPresentation.expand} />
+          ) : null}
+          {/* Honor mobile PTY ownership; retain the hidden composer’s state but detach its ref from typing, paste and focus routes. */}
+          <div
+            data-native-chat-dock-contents
+            hidden={shownPromptCard !== null}
+            className="contents"
+          >
+            <NativeChatComposer
+              ref={shownPromptCard ? undefined : composerRef}
+              inputOwnedByCard={shownPromptCard !== null}
+              terminalTabId={terminalTabId}
+              paneKey={paneKey}
+              targetPtyId={targetPtyId}
+              agent={agent}
+              canSend={canSend}
+              isWorking={isWorking}
+              onStop={stopAgent}
+              onOptimisticSend={onOptimisticSend}
+              onOptimisticSendCanceled={delivery.cancel}
+              optimisticSendOutcome={delivery}
+              onSlashCommand={onSlashCommand}
+              onSubmitted={revealLatest}
+              answerCommandLocally={answerLocally}
+              onSwitchToTerminal={onSwitchToTerminal}
+              launchSeed={{ ...launchDraftSignal, ownsTabWideLaunchDraft, readTerminalDraft }}
+              recallSource={{ messages: sessionWithPending.messages, commands: commandMarkers }}
             />
           </div>
-        ) : null}
-        {collapsedCard ? (
-          <NativeChatPromptStrip card={collapsedCard} onExpand={promptCardPresentation.expand} />
-        ) : null}
-        {/* Honor mobile PTY ownership; retain the hidden composer’s state but detach its ref from typing, paste and focus routes. */}
-        <div hidden={shownPromptCard !== null} className="contents">
-          <NativeChatComposer
-            ref={shownPromptCard ? undefined : composerRef}
-            inputOwnedByCard={shownPromptCard !== null}
-            terminalTabId={terminalTabId}
-            paneKey={paneKey}
-            targetPtyId={targetPtyId}
-            agent={agent}
-            canSend={canSend}
-            isWorking={isWorking}
-            onStop={stopAgent}
-            onOptimisticSend={onOptimisticSend}
-            onOptimisticSendCanceled={delivery.cancel}
-            optimisticSendOutcome={delivery}
-            onSlashCommand={onSlashCommand}
-            onSubmitted={revealLatest}
-            answerCommandLocally={answerLocally}
-            onSwitchToTerminal={onSwitchToTerminal}
-            launchSeed={{ ...launchDraftSignal, ownsTabWideLaunchDraft, readTerminalDraft }}
-            recallSource={{ messages: sessionWithPending.messages, commands: commandMarkers }}
-          />
-        </div>
+        </NativeChatDock>
       </NativeChatSubagentSheetLayer>
     </NativeChatSurface>
   )

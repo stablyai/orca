@@ -1,13 +1,9 @@
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { useAppStore } from '../../store/index'
-import TabBar from '../tab-bar/TabBar'
-
-import { TabBarQuickCommandsButton } from '../tab-bar/quick-commands/TabBarQuickCommandsButton'
-import { TabGroupPaneActionsMenu } from './panel/TabGroupPaneActionsMenu'
-import { useTabGroupWorkspaceModel } from './workspace-model/useTabGroupWorkspaceModel'
-import { closeTerminalTab } from '../terminal/tab-lifecycle/terminal-tab-actions'
-import { resolveGroupTabFromVisibleId } from './workspace-model/tab-group-visible-id'
+import type { AppState } from '../../store/types'
+import { TabGroupHeaderStrip } from './panel/TabGroupHeaderStrip'
+import { tabGroupPaneFrameAttributes } from './panel/tab-group-frame'
 import { getTabPaneBodyDroppableId } from './drag/useTabDragSplit'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { tabGroupBodyAnchorName } from './retained-pane/tab-group-body-anchor'
@@ -15,27 +11,99 @@ import { registerTabGroupBody } from './retained-pane/tab-group-body-geometry'
 import { observeTabGroupBodyGridSize } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import {
   toVisibleTabType,
+  type Tab,
+  type TabContentType,
   type TabGroup
 } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
-import type { ClientHostedBrowserRow } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
-import { useClientHostedBrowserRows } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
-import { resolveClientHostedBrowserRowStripGroupId } from '../tab-bar/browser-tabs/client-hosted-browser-row-strip-placement'
 import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-group-file-drop-owner'
-import { cn } from '@/lib/class-names'
-import { UNFOCUSED_SPLIT_GROUP_OPACITY } from './panel/split-group-dim'
 import { useBotForWorkspace } from '../bots/bot-workspace'
 import { BotPausedBanner } from '../bots/BotPausedBanner'
 import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { SplitPaneLanding } from './landing/SplitPaneLanding'
 import { isSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
-import { holdTabStripPointerGestureUntilRelease } from '../tab-bar/strip/tab-strip-pointer-gesture'
 import { TabGroupEditorSlot } from './TabGroupEditorSlot'
+import { useIsQuickCommandEditorOpen } from '../tab-bar/quick-commands/quick-command-editor-presence'
+import { captureWorkspaceEmptiedReaction } from '../../lib/workspace/tabs/close/workspace-emptied-reaction'
+import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
-const EMPTY_CLIENT_HOSTED_ROWS: readonly ClientHostedBrowserRow[] = []
+const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 /** The panel draws attached strips; external hosts provide their single strip in shell chrome. */
 export type TabGroupPanelTabStrip = 'attached' | 'external'
+
+type TabGroupBodyState = {
+  activeTabId: string | null
+  activeTabEntityId: string | null
+  activeTabContentType: TabContentType | null
+  activeTabIsStructured: boolean
+  showsSplitLanding: boolean
+}
+
+/** Caches per-workspace bucket identities before searching so unchanged workspaces skip traversal. */
+export function createTabGroupBodyStateSelector(): (
+  state: AppState,
+  worktreeId: string,
+  groupId: string
+) => TabGroupBodyState {
+  let lastWorktreeId: string | null = null
+  let lastGroupId: string | null = null
+  let lastGroups: readonly TabGroup[] | undefined
+  let lastUnifiedTabs: readonly Tab[] | undefined
+  let lastLandingWorktreeId: string | undefined
+  let last: TabGroupBodyState | null = null
+  return (state, worktreeId, groupId) => {
+    const groups = state.groupsByWorktree[worktreeId]
+    const unifiedTabs = state.unifiedTabsByWorktree[worktreeId]
+    const landingWorktreeId = state.splitLandingGroupIds?.[groupId]
+    if (
+      last !== null &&
+      lastWorktreeId === worktreeId &&
+      lastGroupId === groupId &&
+      lastGroups === groups &&
+      lastUnifiedTabs === unifiedTabs &&
+      lastLandingWorktreeId === landingWorktreeId
+    ) {
+      return last
+    }
+    lastWorktreeId = worktreeId
+    lastGroupId = groupId
+    lastGroups = groups
+    lastUnifiedTabs = unifiedTabs
+    lastLandingWorktreeId = landingWorktreeId
+    const group = (groups ?? EMPTY_GROUPS).find((candidate) => candidate.id === groupId)
+    const activeItemId = group?.activeTabId ?? null
+    const activeTab = activeItemId
+      ? (unifiedTabs ?? EMPTY_UNIFIED_TABS).find(
+          (candidate) => candidate.groupId === groupId && candidate.id === activeItemId
+        )
+      : undefined
+    const activeTabId = activeTab?.id ?? null
+    const activeTabEntityId = activeTab?.entityId ?? null
+    const activeTabContentType = activeTab?.contentType ?? null
+    const activeTabIsStructured =
+      activeTab !== undefined && (isStructuredTab(activeTab) || activeTab.contentType === 'room')
+    const showsSplitLanding = isSplitLandingGroup(state, worktreeId, group)
+    if (
+      last &&
+      last.activeTabId === activeTabId &&
+      last.activeTabEntityId === activeTabEntityId &&
+      last.activeTabContentType === activeTabContentType &&
+      last.activeTabIsStructured === activeTabIsStructured &&
+      last.showsSplitLanding === showsSplitLanding
+    ) {
+      return last
+    }
+    last = {
+      activeTabId,
+      activeTabEntityId,
+      activeTabContentType,
+      activeTabIsStructured,
+      showsSplitLanding
+    }
+    return last
+  }
+}
 
 export default function TabGroupPanel({
   groupId,
@@ -43,12 +111,9 @@ export default function TabGroupPanel({
   isVisible,
   isFocused,
   hasSplitGroups,
+  isTopEdge = true,
   tabStrip = 'attached',
   markdownAnnotationsEnabled = true,
-  touchesRightEdge,
-  touchesLeftEdge,
-  suppressLeftBorder = false,
-  suppressRightBorder = false,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
   isTabDragActive = false,
@@ -59,48 +124,50 @@ export default function TabGroupPanel({
   isVisible: boolean
   isFocused: boolean
   hasSplitGroups: boolean
+  isTopEdge?: boolean
   tabStrip?: TabGroupPanelTabStrip
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
-  touchesRightEdge: boolean
-  touchesLeftEdge: boolean
-  suppressLeftBorder?: boolean
-  suppressRightBorder?: boolean
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
   isTabDragActive?: boolean
   hoveredTabInsertion?: HoveredTabInsertion | null
 }): React.JSX.Element {
-  const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
-  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
-  const reserveRightTitlebarSpace = reserveClosedExplorerToggleSpace && !rightSidebarOpen
-  const model = useTabGroupWorkspaceModel({ groupId, worktreeId })
+  const [selectBodyState] = useState(createTabGroupBodyStateSelector)
+  const {
+    activeTabId,
+    activeTabEntityId,
+    activeTabContentType,
+    activeTabIsStructured,
+    showsSplitLanding
+  } = useAppStore((state) => selectBodyState(state, worktreeId, groupId))
+  // Keep the strip mounted only while visible or while its quick-command dialog is open.
+  const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
+  const mountAttachedStrip = tabStrip === 'attached' && (isVisible || quickCommandEditorOpen)
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
   const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
-  const quickCommandsSlotRef = useRef<HTMLDivElement>(null)
-  const {
-    activeTab,
-    agentSessionItems,
-    browserItems,
-    commands,
-    editorItems,
-    tabBarOrder,
-    terminalTabs
-  } = model
-  const showsSplitLanding = useAppStore((state) =>
-    isSplitLandingGroup(state, worktreeId, model.group ?? undefined)
-  )
-  // Why: one strip owns the worktree's client-hosted rows, or every split repeats them.
-  const ownsClientHostedRows = useAppStore(
-    (state) =>
-      resolveClientHostedBrowserRowStripGroupId(
-        state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS
-      ) === groupId
-  )
-  const worktreeClientHostedRows = useClientHostedBrowserRows(worktreeId)
-  const clientHostedRows = ownsClientHostedRows
-    ? worktreeClientHostedRows
-    : EMPTY_CLIENT_HOSTED_ROWS
+
+  const focusGroup = useCallback(() => {
+    useAppStore.getState().focusGroup(worktreeId, groupId)
+  }, [groupId, worktreeId])
+
+  const closeGroup = useCallback(() => {
+    const whenEmptied = captureWorkspaceEmptiedReaction(worktreeId)
+    const state = useAppStore.getState()
+    const items = [...(state.unifiedTabsByWorktree[worktreeId] ?? [])].filter(
+      (item) => item.groupId === groupId
+    )
+    for (const item of items) {
+      dispatchWorkspaceTabCommand({
+        type: 'close',
+        target: { kind: 'tab', worktreeId, tabId: item.id },
+        skipEmptyCheck: true
+      })
+    }
+    state.closeEmptyGroup(worktreeId, groupId)
+    whenEmptied()
+  }, [groupId, worktreeId])
+
   const { setNodeRef: setBodyDropRef } = useDroppable({
     id: getTabPaneBodyDroppableId(groupId),
     data: {
@@ -136,216 +203,34 @@ export default function TabGroupPanel({
     [bodyAnchorName]
   )
 
-  const tabBar = (
-    <TabBar
-      tabs={terminalTabs}
-      activeTabId={
-        activeTab?.contentType === 'terminal'
-          ? activeTab.entityId
-          : activeTab && toVisibleTabType(activeTab.contentType) === 'agent-session'
-            ? activeTab.id
-            : null
-      }
-      groupId={groupId}
-      isFocused={hasSplitGroups && isFocused}
-      onCloseSplitPane={hasSplitGroups ? commands.closeGroup : undefined}
-      worktreeId={worktreeId}
-      expandedPaneByTabId={model.expandedPaneByTabId}
-      onActivate={commands.activateTerminal}
-      onClose={(terminalId) => {
-        const item = resolveGroupTabFromVisibleId(model.groupTabs, terminalId)
-        if (
-          item?.contentType === 'terminal' ||
-          item?.contentType === 'agent-session' ||
-          item?.contentType === 'room'
-        ) {
-          commands.closeItem(item.id)
-          return
-        }
-        closeTerminalTab(terminalId, { reason: 'user' })
-      }}
-      onCloseOthers={(visibleId) => {
-        const item = resolveGroupTabFromVisibleId(model.groupTabs, visibleId)
-        if (item) {
-          commands.closeOthers(item.id)
-        }
-      }}
-      onCloseToRight={(visibleId) => {
-        const item = resolveGroupTabFromVisibleId(model.groupTabs, visibleId)
-        if (item) {
-          commands.closeToRight(item.id)
-        }
-      }}
-      onCloseToLeft={(visibleId) => {
-        const item = resolveGroupTabFromVisibleId(model.groupTabs, visibleId)
-        if (item) {
-          commands.closeToLeft(item.id)
-        }
-      }}
-      onNewTerminalTab={commands.newTerminalTab}
-      onNewTerminalWithShell={commands.newTerminalWithShell}
-      onNewBrowserTab={commands.newBrowserTab}
-      onNewSimulatorTab={commands.newSimulatorTab}
-      onOpenEntry={commands.openEntry}
-      onNewFileTab={commands.newFileTab}
-      onSetCustomTitle={commands.setTabCustomTitle}
-      onSetTabColor={commands.setTabColor}
-      onTogglePaneExpand={commands.toggleTerminalPaneExpand}
-      editorFiles={editorItems}
-      browserTabs={browserItems}
-      clientHostedBrowserRows={clientHostedRows}
-      groupActiveTabId={activeTab?.id ?? null}
-      agentSessionTabs={agentSessionItems}
-      activeFileId={
-        activeTab && toVisibleTabType(activeTab.contentType) !== 'editor' ? null : activeTab?.id
-      }
-      activeBrowserTabId={activeTab?.contentType === 'browser' ? activeTab.entityId : null}
-      activeSimulatorTabId={activeTab?.contentType === 'simulator' ? activeTab.id : null}
-      activeTabType={activeTab ? toVisibleTabType(activeTab.contentType) : 'editor'}
-      onActivateFile={commands.activateEditor}
-      onCloseFile={commands.closeItem}
-      onActivateBrowserTab={commands.activateBrowser}
-      onActivateAgentSession={commands.activateAgentSession}
-      onCloseBrowserTab={(browserTabId) => {
-        const item = model.groupTabs.find(
-          (candidate) => candidate.entityId === browserTabId && candidate.contentType === 'browser'
-        )
-        if (item) {
-          commands.closeItem(item.id)
-        }
-      }}
-      onDuplicateBrowserTab={commands.duplicateBrowserTab}
-      onCloseAllFiles={commands.closeAllEditorTabsInGroup}
-      onMakePreviewFilePermanent={(_fileId, tabId) => {
-        if (!tabId) {
-          return
-        }
-        const item = model.groupTabs.find((candidate) => candidate.id === tabId)
-        if (!item) {
-          return
-        }
-        commands.makePreviewFilePermanent(item.entityId, item.id)
-      }}
-      onPinFile={(_fileId, tabId) => {
-        if (!tabId) {
-          return
-        }
-        const item = model.groupTabs.find((candidate) => candidate.id === tabId)
-        if (!item) {
-          return
-        }
-        commands.pinFile(item.entityId, item.id)
-      }}
-      tabBarOrder={tabBarOrder}
-      hoveredTabInsertion={hoveredTabInsertion}
-    />
-  )
-
-  // Why: actions hide before the tab bar's floor is reached; clipping is only a backstop.
-  const actionChromeClassName = cn(
-    'flex min-w-0 items-center gap-0.5 overflow-hidden pl-1.5 pr-0.5 transition-opacity duration-150',
-    !isFocused && 'opacity-50 hover:opacity-100 focus-within:opacity-100'
-  )
-  const splitFocusStyle =
-    hasSplitGroups && !isFocused && !backdropActive
-      ? { opacity: UNFOCUSED_SPLIT_GROUP_OPACITY }
-      : undefined
-  const holdTabStripPointerGesture = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-    const targetWindow = event.currentTarget.ownerDocument.defaultView
-    if (!targetWindow) {
-      return
-    }
-    const target = event.target
-    const revealsSelectedTab =
-      event.button === 0 && target instanceof Element && Boolean(target.closest('[data-tab-id]'))
-    holdTabStripPointerGestureUntilRelease(targetWindow, event.pointerId, revealsSelectedTab)
-  }, [])
   return (
     <div
       // Why: store focus, not DOM focus, so clicking the sidebar or a dialog keeps the active tab's underline.
       data-unfocused-split-group={hasSplitGroups && !isFocused ? '' : undefined}
       data-split-group={hasSplitGroups ? '' : undefined}
-      className={`group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
-        hasSplitGroups
-          ? ` ${touchesLeftEdge || suppressLeftBorder ? '' : 'border-l'} ${touchesRightEdge || suppressRightBorder ? '' : 'border-r'} border-border`
-          : ''
-      }`}
-      style={splitFocusStyle}
-      onPointerDown={commands.focusGroup}
+      {...tabGroupPaneFrameAttributes(hasSplitGroups)}
+      className="group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
+      onPointerDown={focusGroup}
       // Why: keyboard/AT focus can enter a split group without a pointer event.
-      onFocusCapture={commands.focusGroup}
+      onFocusCapture={focusGroup}
     >
-      {/* Each visible split needs its own strip; hidden duplicates would register competing drag sortables. */}
-      {tabStrip !== 'attached' ? null : (
+      {/* Each visible split needs its own strip; hidden workspaces keep only a height-preserving spacer so body overlay anchors stay exact with zero strip subscriptions. */}
+      {tabStrip !== 'attached' ? null : mountAttachedStrip ? (
+        <TabGroupHeaderStrip
+          groupId={groupId}
+          worktreeId={worktreeId}
+          isFocused={isFocused}
+          hasSplitGroups={hasSplitGroups}
+          isTopEdge={isTopEdge}
+          reserveClosedExplorerToggleSpace={reserveClosedExplorerToggleSpace}
+          reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
+          hoveredTabInsertion={hoveredTabInsertion}
+        />
+      ) : (
         <div
-          className="h-(--workspace-tab-row-height) shrink-0 border-b border-border bg-tab-bar"
-          data-tab-group-strip-id={groupId}
-          data-terminal-focus-release-surface="true"
-          data-worktree-id={worktreeId}
-          onPointerDownCapture={holdTabStripPointerGesture}
-        >
-          <div className="flex h-full items-stretch pr-1">
-            {/* Why: this no-drag spacer keeps the collapsed sidebar toggle clickable. */}
-            {reserveCollapsedSidebarHeaderSpace && !sidebarOpen ? (
-              <div
-                className="shrink-0"
-                style={
-                  {
-                    width: 'var(--collapsed-sidebar-header-width)',
-                    WebkitAppRegion: 'no-drag'
-                  } as React.CSSProperties
-                }
-              />
-            ) : null}
-            {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
-            <div className="@container/tab-strip group/tab-strip-row flex min-w-0 flex-1 items-stretch">
-              <div className="min-w-10 flex-1 h-full">{tabBar}</div>
-              {/* Why: preserve a window-drag handle in narrow strips without clipping controls. */}
-              {reserveRightTitlebarSpace ? (
-                <div className="workspace-tab-drag-handle w-10 min-w-0 @max-[203px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[243px]/tab-strip:hidden" />
-              ) : null}
-              <div
-                className={actionChromeClassName}
-                style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-              >
-                {/* Why: drop an action whole once it cannot fit beside the tab floor. */}
-                <div
-                  ref={quickCommandsSlotRef}
-                  className="contents @max-[163px]/tab-strip:invisible @max-[163px]/tab-strip:absolute @max-[163px]/tab-strip:end-0 @max-[163px]/tab-strip:top-0 @max-[163px]/tab-strip:block group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[203px]/tab-strip:invisible group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[203px]/tab-strip:absolute group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[203px]/tab-strip:end-0 group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[203px]/tab-strip:top-0 group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[203px]/tab-strip:block"
-                >
-                  <TabBarQuickCommandsButton
-                    worktreeId={worktreeId}
-                    groupId={groupId}
-                    isFocused={isFocused}
-                  />
-                </div>
-                {hasSplitGroups ? (
-                  <div className="contents @max-[114px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[154px]/tab-strip:hidden">
-                    <TabGroupPaneActionsMenu
-                      isFocused={isFocused}
-                      onCloseGroup={commands.closeGroup}
-                      worktreeId={worktreeId}
-                      groupId={groupId}
-                      quickCommandsSlotRef={quickCommandsSlotRef}
-                    />
-                  </div>
-                ) : null}
-              </div>
-            </div>
-            {/* Why: this no-drag spacer keeps right-sidebar controls clickable. */}
-            {reserveRightTitlebarSpace ? (
-              <div
-                className="shrink-0"
-                style={
-                  {
-                    width: 'calc(40px + var(--window-controls-width, 0px))',
-                    WebkitAppRegion: 'no-drag'
-                  } as React.CSSProperties
-                }
-              />
-            ) : null}
-          </div>
-        </div>
+          className={`shrink-0 ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
+          aria-hidden="true"
+        />
       )}
 
       {bot?.paused ? <BotPausedBanner bot={bot} /> : null}
@@ -353,10 +238,7 @@ export default function TabGroupPanel({
         ref={setBodyRef}
         data-tab-group-body-id={groupId}
         data-translucent-tab-body={
-          activeTab?.contentType === 'terminal' ||
-          (activeTab &&
-            (isStructuredTab(activeTab) || activeTab.contentType === 'room') &&
-            backdropActive)
+          activeTabContentType === 'terminal' || (activeTabIsStructured && backdropActive)
             ? ''
             : undefined
         }
@@ -369,26 +251,29 @@ export default function TabGroupPanel({
           <div
             className="pointer-events-none absolute inset-x-0 top-1/4 h-px"
             data-contextual-tour-target="workspace-agent-terminal-tip"
-            data-active-content-type={activeTab?.contentType}
+            data-active-content-type={activeTabContentType ?? undefined}
           />
         ) : null}
-        {activeTab && toVisibleTabType(activeTab.contentType) === 'editor' && (
-          <TabGroupEditorSlot
-            activeFileId={activeTab.entityId}
-            activeViewStateId={activeTab.id}
-            isVisible={isVisible}
-            isFocused={isFocused}
-            markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-            attachEditorFileDropOwner={attachEditorFileDropOwner}
-          />
-        )}
+        {activeTabId &&
+          activeTabEntityId &&
+          activeTabContentType &&
+          toVisibleTabType(activeTabContentType) === 'editor' && (
+            <TabGroupEditorSlot
+              activeFileId={activeTabEntityId}
+              activeViewStateId={activeTabId}
+              isVisible={isVisible}
+              isFocused={isFocused}
+              markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+              attachEditorFileDropOwner={attachEditorFileDropOwner}
+            />
+          )}
 
-        {showsSplitLanding ? (
+        {isVisible && showsSplitLanding ? (
           <SplitPaneLanding
             worktreeId={worktreeId}
             groupId={groupId}
             autoFocus={isFocused}
-            onClosePane={hasSplitGroups ? commands.closeGroup : undefined}
+            onClosePane={hasSplitGroups ? closeGroup : undefined}
           />
         ) : null}
       </div>

@@ -5,12 +5,13 @@ import { useAppStore } from '@/store/index'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { useBotShareReceiveRequest } from '@/components/bots/sharing/bot-share-receive-open'
 import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-open'
+import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
 import { showsFloatingRightSidebarToggle } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import Sidebar from '../components/sidebar/index'
 import { AppRail } from '../components/app-rail/AppRail'
-import { APP_RAIL_WIDTH } from '../components/app-rail/app-rail-layout'
 import RightSidebar from '../components/right-sidebar/RightSidebar'
+import { SharedBotPendingPage } from '../components/bots/SharedBotPendingPage'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/trigger/FloatingTerminalToggleButton'
 import { TerminalWorkbenchContainer } from '../components/terminal/workbench/TerminalWorkbenchContainer'
@@ -154,6 +155,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       <BotShareReceiveMount />
       <BotTemplatesMount />
       <HandToBotMount />
+      <SlackSetupMount />
       <Suspense fallback={null}>
         <GitHubInstallMount />
       </Suspense>
@@ -192,6 +194,9 @@ export function AppWorkspaceShell(props: {
     [setOpenWithFocus]
   )
 
+  // With a titlebar above, the content column starts at the pane panel's top edge (main.css [data-shell-card-top]).
+  const contentStartsAtCardTop = !layout.leftTitlebarChromeLayout.shouldMount
+
   return (
     // Avoid active-worktree reset keys that remount whole surfaces during wake.
     <RecoverableRenderErrorBoundary
@@ -204,9 +209,11 @@ export function AppWorkspaceShell(props: {
         'The app is still running. Retry the shell or use the menu to report the crash details.'
       )}
     >
+      {/* With or without the rail, the frame draws one card around the panes (main.css [data-shell-card]) so tabs
+          and sidebar look the same either way; the content column paints nothing of its own. */}
       <div
-        className="flex flex-row flex-1 min-h-0 overflow-hidden"
-        data-rail-page-active={layout.listHiddenByRailPage ? '' : undefined}
+        className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
+        data-shell-card=""
       >
         {/* Keep the non-workspace titlebar from spanning the right sidebar. */}
         <div className="flex flex-col flex-1 min-w-0 min-h-0">
@@ -220,7 +227,7 @@ export function AppWorkspaceShell(props: {
                 style={
                   layout.listHiddenByRailPage && layout.savedSidebarOpen
                     ? {
-                        width: APP_RAIL_WIDTH + layout.sidebarWidth,
+                        width: layout.appRailWidth + layout.sidebarWidth,
                         alignSelf: 'stretch',
                         marginRight: 0
                       }
@@ -247,12 +254,14 @@ export function AppWorkspaceShell(props: {
             <div
               className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
               data-workspace-shell-content=""
+              data-shell-card-top={contentStartsAtCardTop ? '' : undefined}
             >
               {/* Every page sits under the top bar; window controls and board sheets rely on it. */}
               {layout.stackedSidebarOpen ? (
                 <div className="titlebar">{titlebarMainStrip}</div>
               ) : null}
-              <div className="relative flex flex-1 min-w-0 min-h-0 overflow-hidden">
+              {/* Why: overflow-clip (not hidden) so focus or scrollIntoView can't scroll the frame and expose a strip below the page. */}
+              <div className="relative flex flex-1 min-w-0 min-h-0 overflow-clip">
                 {/* Match the open sidebar header’s alignment to prevent toggle jitter. */}
                 {showsFloatingRightSidebarToggle(layout) && (
                   <div
@@ -271,7 +280,7 @@ export function AppWorkspaceShell(props: {
                 <div
                   ref={pageColumnRef}
                   data-app-page-column=""
-                  className="flex flex-1 min-w-0 min-h-0 flex-col"
+                  className="relative flex flex-1 min-w-0 min-h-0 flex-col"
                 >
                   {layout.shouldMountTerminalWorkbench ? (
                     <TerminalWorkbenchContainer isVisible={layout.terminalWorkbenchVisible}>
@@ -305,6 +314,7 @@ export function AppWorkspaceShell(props: {
                       <ActivePage layout={layout} />
                     </RecoverableRenderErrorBoundary>
                   </Suspense>
+                  <SharedBotPendingPage />
                 </div>
                 {floatingWorkspace.showToggleButton && !capturingPluginShot ? (
                   <MemoFloatingTerminalToggleButton

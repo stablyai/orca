@@ -13,6 +13,7 @@ import {
   dictationModelDownload,
   dictationSetupRead
 } from './mobile-dictation-operations'
+import { phoneSpeechLocale } from '../platform/speech/on-device-speech-locale'
 import type { MobileSpeechModelReply, MobileSpeechSetupReply } from './dictation-reply-schema'
 
 // Expose the reader’s salvaged shape; guarded members need not satisfy the host’s full setup type.
@@ -45,6 +46,11 @@ function speechlessServerMessage(t: Translate): string {
 
 export function isSpeechlessServerError(message: string): boolean {
   return message.startsWith('speech_unavailable')
+}
+
+/** A dictation refusal only a newer Orca on the computer, or the server it reaches, fixes. */
+export function isDictationHostUpdateRefusal(message: string): boolean {
+  return isSpeechlessServerError(message) || message === 'dictation_already_active'
 }
 
 /** A setup read only a newer Orca on the computer, or on the server it reaches, can answer. Its
@@ -151,7 +157,10 @@ export async function fetchDictationSetup(
   client: UnvalidatedRpcRequestPort,
   worktreeId?: string
 ): Promise<MobileSpeechSetup> {
-  const reply = await requestDictationSetupReply(client, worktreeId ? { worktreeId } : null)
+  const reply = await requestDictationSetupReply(client, {
+    ...(worktreeId ? { worktreeId } : {}),
+    locale: phoneSpeechLocale()
+  })
   if (isLegacyDesktopSpeechSetupReply(reply)) {
     throw new DictationHostUpdateError(
       translate(
@@ -171,7 +180,7 @@ export async function fetchDictationSetup(
 
 async function requestDictationSetupReply(
   client: UnvalidatedRpcRequestPort,
-  params: { worktreeId: string } | null
+  params: { worktreeId?: string; locale: string | undefined }
 ): Promise<RpcResponse> {
   try {
     return await dictationSetupRead.request(client, params)
@@ -199,7 +208,10 @@ export async function deleteDictationModel(
   client: UnvalidatedRpcRequestPort,
   modelId: string
 ): Promise<MobileSpeechSetup> {
-  const reply = await dictationModelDelete.request(client, { modelId })
+  const reply = await dictationModelDelete.request(client, {
+    modelId,
+    locale: phoneSpeechLocale()
+  })
   return interpretOrThrowRefusalMessage(
     () => dictationModelDelete.interpret(reply),
     translate('dictation.setup.deleteFailed', 'Failed to delete model')
@@ -215,7 +227,10 @@ export async function setDictationConfig(
     dictationHoldToRecord?: boolean
   }
 ): Promise<MobileSpeechSetup> {
-  const reply = await dictationConfigWrite.request(client, params)
+  const reply = await dictationConfigWrite.request(client, {
+    ...params,
+    locale: phoneSpeechLocale()
+  })
   return interpretOrThrowRefusalMessage(
     () => dictationConfigWrite.interpret(reply),
     translate('dictation.setup.updateFailed', 'Failed to update dictation settings')

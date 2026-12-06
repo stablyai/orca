@@ -80,6 +80,20 @@ export function botRunRefusalAlerts(
   }
 }
 
+/** A run that never got its session: a launch step timed out, or Orca stopped before it started. */
+export function botRunNotLaunchedAlerts(
+  deps: BotOwnerNoticeDeps,
+  bots: () => readonly Bot[]
+): (automation: Pick<Automation, 'name' | 'bot'>) => void {
+  return (automation) => {
+    const botId = automation.bot?.botId
+    const bot = botId === undefined ? undefined : bots().find((entry) => entry.id === botId)
+    if (bot) {
+      alertBotCouldNotStart(deps, bot, automation)
+    }
+  }
+}
+
 /** Its session refused the prompt or couldn't open, so no turn began. */
 export function alertBotCouldNotStart(
   deps: BotOwnerNoticeDeps,
@@ -90,4 +104,16 @@ export function alertBotCouldNotStart(
     title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
     body: BOT_COULD_NOT_FINISH_COPY.sessionRefused(automation.name)
   })
+}
+
+export function runtimeBotRunRefusals(
+  runtime: OrcaRuntimeService
+): (automation: Pick<Automation, 'name' | 'bot'>, error: string) => void {
+  return botRunRefusalAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
+}
+
+export function runtimeBotRunsNotLaunched(
+  runtime: OrcaRuntimeService
+): (automation: Pick<Automation, 'name' | 'bot'>) => void {
+  return botRunNotLaunchedAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
 }

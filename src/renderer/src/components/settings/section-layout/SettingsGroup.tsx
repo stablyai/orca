@@ -117,15 +117,18 @@ export function SettingsGroupHeader({
 
 /** Sub-rows under a parent row, one fixed step in; they draw their own rules since rows nested in a row draw none. */
 export function SettingsGroupNestedRows({
-  children
+  children,
+  className
 }: {
   children?: React.ReactNode
+  className?: string
 }): React.JSX.Element {
   return (
     <div
       className={cn(
         SETTINGS_GROUP_NESTED_INSET_CLASS,
-        'divide-y divide-border border-t border-border'
+        'divide-y divide-border border-t border-border',
+        className
       )}
     >
       {children}

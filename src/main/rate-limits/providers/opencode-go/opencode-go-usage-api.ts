@@ -137,7 +137,9 @@ export async function fetchOpenCodeGoUsageWithApiKey(
     )
     previousRequestFailedInTransport = false
   } catch (error) {
-    previousRequestFailedInTransport = true
+    if (!signal?.aborted) {
+      previousRequestFailedInTransport = true
+    }
     // Exception messages may embed the authenticated request; return a fixed prefix.
     return {
       kind: 'failed',

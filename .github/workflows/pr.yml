@@ -1001,6 +1001,9 @@ jobs:
           if rpm2cpio "$rpm" | cpio --quiet -t | grep '/resources/node-runtime' >/dev/null; then
             echo "The rpm must not carry the AppImage's Node"; exit 1
           fi
+          if rpm2cpio "$rpm" | cpio --quiet -t | grep -F 'usr/lib/.build-id' >/dev/null; then
+            echo "The rpm must not carry /usr/lib/.build-id links; they clash with other Electron RPMs (#53086)"; exit 1
+          fi
           appimage_root="$(mktemp -d)"
           (cd "$appimage_root" && "$GITHUB_WORKSPACE/dist/orca-linux.AppImage" --appimage-extract 'resources/node-runtime/bin/node' >/dev/null)
           test -x "$appimage_root/squashfs-root/resources/node-runtime/bin/node"

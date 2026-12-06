@@ -12,14 +12,15 @@ path = "src/main.rs"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-walkdir = "2"
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 notify = "8"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 inotify = { version = "0.11", default-features = false }
-libc = "0.2"
 
 [profile.release]
 opt-level = "z"
@@ -33,3 +34,6 @@ all = { level = "warn", priority = -1 }
 dbg_macro = "deny"
 todo = "deny"
 unimplemented = "deny"
+undocumented_unsafe_blocks = "deny"
+mem_forget = "deny"
+rc_mutex = "deny"

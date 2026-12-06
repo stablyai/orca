@@ -4,20 +4,13 @@ import type { HostFolder } from '../host-folders/HostFolderBrowserPage'
 import {
   addHostProject,
   admissionErrorMessage,
-  type CloneTarget,
-  cloneHostProject,
   createHostProject
 } from './project-admission-operations'
-import type { AddProjectPage, CloneJob, HostPath } from './add-project-flow-types'
+import type { AddProjectPage, HostPath } from './add-project-flow-types'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
-import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
+import { useProjectClone } from './use-project-clone'
 import { useCloneTargetCheck } from './use-clone-target-check'
 import { useHostPlaces } from './use-host-places'
-
-// Read when Clone is pressed, never during render.
-function cloneStartTime(): number {
-  return Date.now()
-}
 
 export function useAddProjectFlow<Tag = undefined>(args: {
   hosts: readonly ProjectAdmissionHost[]
@@ -52,8 +45,6 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const [start, setStart] = useState<AddProjectPage>('choose')
   // Counts openings, so a clone left running knows whether the sheets showing are still its own.
   const opening = useRef(0)
-  // The item a failed clone was started for, so Retry continues that one.
-  const failedCloneTag = useRef<Tag | undefined>(undefined)
   const [tag, setTag] = useState<Tag | undefined>(undefined)
   const [hostKey, setHostKey] = useState<string | null>(null)
   // A chosen computer that drops out leaves none chosen: never quietly another, with its paths.
@@ -72,7 +63,12 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const [url, setUrl] = useState('')
   const [cloneName, setCloneName] = useState('')
   const [cloneInto, setCloneInto] = useState<HostPath | null>(null)
-  const [cloneJob, setCloneJob] = useState<CloneJob>({ status: 'idle' })
+  const projectClone = useProjectClone<Tag>((repo, cloneHost, cloneTag, startedIn) => {
+    setUrl('')
+    setCloneName('')
+    landed(repo, cloneHost, cloneTag, startedIn)
+  })
+  const { job: cloneJob, setJob: setCloneJob } = projectClone
 
   const [createName, setCreateName] = useState('')
   const [createIn, setCreateIn] = useState<HostPath | null>(null)
@@ -175,28 +171,27 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     if (!host || !into || cloneCheck?.status !== 'checked' || cloneCheck.check.status !== 'free') {
       return
     }
-    await runClone(host, cloneCheck.check.folderName, {
-      url: trimmedUrl,
-      destination: into,
-      ...(trimmedCloneName ? { folderName: trimmedCloneName } : {})
-    })
+    // A clone into a directory we did not create cannot promise safe cancellation cleanup.
+    const cloneHost = cloneCheck.check.existingDirectory
+      ? { ...host, supportsCloneCancel: false }
+      : host
+    await projectClone.start(
+      cloneHost,
+      cloneCheck.check.folderName,
+      {
+        url: trimmedUrl,
+        destination: into,
+        ...(trimmedCloneName ? { folderName: trimmedCloneName } : {})
+      },
+      tag,
+      opening.current
+    )
   }
 
   // A failed or lost clone starts over once left or edited; a running one keeps its state.
   function leaveSettledClone(): void {
     if (cloneJob.status === 'failed' || cloneJob.status === 'lost') {
       setCloneJob({ status: 'idle' })
-    }
-  }
-
-  async function retryClone(): Promise<void> {
-    if (cloneJob.status === 'failed') {
-      await runClone(
-        cloneJob.retry.host,
-        cloneJob.name,
-        cloneJob.retry.target,
-        failedCloneTag.current
-      )
     }
   }
 
@@ -212,36 +207,6 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       close()
     }
     onAddedRef.current(repo, on, landedTag, current)
-  }
-
-  async function runClone(
-    cloneHost: ProjectAdmissionHost,
-    name: string,
-    target: CloneTarget,
-    cloneTag: Tag | undefined = tag
-  ) {
-    const startedIn = opening.current
-    setCloneJob({ status: 'cloning', name, startedAt: cloneStartTime() })
-    try {
-      const repo = await cloneHostProject(cloneHost.client, target)
-      setCloneJob({ status: 'idle' })
-      setUrl('')
-      setCloneName('')
-      landed(repo, cloneHost, cloneTag, startedIn)
-    } catch (error) {
-      failedCloneTag.current = cloneTag
-      // Git may still be writing there, so Retry would only find the folder taken.
-      setCloneJob(
-        isRpcDeliveryUnknown(error)
-          ? { status: 'lost', name }
-          : {
-              status: 'failed',
-              name,
-              error: admissionErrorMessage(error),
-              retry: { host: cloneHost, target }
-            }
-      )
-    }
   }
 
   async function create(): Promise<void> {
@@ -322,7 +287,10 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       check: cloneCheck,
       job: cloneJob,
       clone,
-      retry: retryClone
+      retry: () => projectClone.retry(opening.current),
+      cancel: projectClone.cancel,
+      cancelling: projectClone.cancelling,
+      cancelUnconfirmed: projectClone.cancelUnconfirmed
     },
     createForm: {
       name: createName,

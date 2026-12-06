@@ -28,13 +28,23 @@ export function BotToolPastedServers({
     <div className="space-y-2">
       <p className="text-sm font-medium">
         {t('settings.mcpServers.custom.found', 'Found {{count}} servers', {
-          count: servers.length
+          count: servers.length,
+          defaultValue_one: 'Found {{count}} server'
         })}
       </p>
       <ul className="divide-y divide-border rounded-lg border border-border px-3">
         {servers.map((server) => {
           const id = `pasted-server-${server.name}`
           const added = taken.has(server.name)
+          const lineText = added
+            ? t('settings.mcpServers.custom.foundTaken', 'Already added')
+            : 'url' in server
+              ? t('settings.mcpServers.custom.foundUrl', 'URL · {{line}}', {
+                  line: serverLine(server)
+                })
+              : t('settings.mcpServers.custom.foundCommand', 'Command · {{line}}', {
+                  line: serverLine(server)
+                })
           return (
             <li key={server.name} className="flex min-h-11 items-center gap-3 py-2">
               <Checkbox
@@ -49,17 +59,17 @@ export function BotToolPastedServers({
                 size="sm"
               />
               <label htmlFor={id} className="flex min-w-0 flex-1 items-baseline gap-3">
-                <span className="shrink-0 text-sm font-medium">{server.name}</span>
-                <span className="min-w-0 truncate text-xs text-muted-foreground">
-                  {added
-                    ? t('settings.mcpServers.custom.foundTaken', 'Already added')
-                    : 'url' in server
-                      ? t('settings.mcpServers.custom.foundUrl', 'URL · {{line}}', {
-                          line: serverLine(server)
-                        })
-                      : t('settings.mcpServers.custom.foundCommand', 'Command · {{line}}', {
-                          line: serverLine(server)
-                        })}
+                <span
+                  className="max-w-[45%] shrink-0 truncate text-sm font-medium"
+                  title={server.name}
+                >
+                  {server.name}
+                </span>
+                <span
+                  className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                  title={lineText}
+                >
+                  {lineText}
                 </span>
               </label>
             </li>

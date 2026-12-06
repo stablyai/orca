@@ -6,105 +6,131 @@ const REJECTION_PREFIX = 'ORCA_WSL_DELETE_REJECT:'
 export type WslDeleteRejection = 'path-outside-known-roots' | 'unexpected-target-kind'
 
 export const WSL_CONTAINED_DELETE_SCRIPT = String.raw`
+export LC_ALL=C
 reject() { printf '${REJECTION_PREFIX}%s\n' "$1" >&2; exit 65; }
-missing_entry() {
-  command ls -A -- . >/dev/null 2>&1 || reject inspection
-  for entry in ./* ./.[!.]* ./..?*; do
-    [ "$entry" = "./$1" ] && return 1
+missing_entry() { [ -x . ] || reject inspection; [ ! -e "./$1" ] && [ ! -L "./$1" ]; }
+run_pass() {
+  mode=$1; shift
+  found_any=0
+  witness_missing=0
+  while [ "$#" -gt 0 ]; do
+    expected_kind=$1; root_count=$2; shift 2
+    if [ "$mode" = delete ] && [ "$expected_kind" = 'witness file' ]; then
+      shift "$root_count"
+      rel_count=$1; shift
+      shift "$rel_count"
+      continue
+    fi
+    cd -P -- / || reject inspection
+    skip=0
+    while [ "$root_count" -gt 0 ]; do
+      c=$1; shift; root_count=$((root_count - 1))
+      [ "$skip" -eq 1 ] && continue
+      s=$(stat -Lc '%d:%i:%F' -- "/proc/self/cwd/$c" 2>/dev/null) || { missing_entry "$c" && { skip=1; continue; }; reject inspection; }
+      [ "$(printf '%s' "$s" | cut -d: -f3-)" = directory ] || reject inspection
+      id=$(printf '%s' "$s" | cut -d: -f1-2)
+      cd -P -- "/proc/self/cwd/$c" || reject inspection
+      [ "$(stat -Lc '%d:%i' -- . 2>/dev/null)" = "$id" ] || reject race
+    done
+    if [ "$skip" -eq 0 ]; then
+      root_physical=$(pwd -P) || reject inspection
+      [ "$root_physical" != / ] || reject containment
+      exec 3< . || reject inspection
+    fi
+    rel_count=$1; shift
+    while [ "$rel_count" -gt 1 ]; do
+      c=$1; shift; rel_count=$((rel_count - 1))
+      [ "$skip" -eq 1 ] && continue
+      s=$(stat -c '%d:%i:%F' -- "/proc/self/fd/3/$c" 2>/dev/null) || { exec 3<&-; missing_entry "$c" && { skip=1; continue; }; reject inspection; }
+      [ "$(printf '%s' "$s" | cut -d: -f3-)" = directory ] || reject symlink
+      id=$(printf '%s' "$s" | cut -d: -f1-2)
+      cd -P -- "/proc/self/fd/3/$c" || reject inspection
+      [ "$(stat -Lc '%d:%i' -- . 2>/dev/null)" = "$id" ] || reject race
+      cur=$(pwd -P) || reject inspection
+      case "$cur/" in "$root_physical/"*) ;; *) reject containment ;; esac
+      exec 3<&-; exec 3< . || reject inspection
+    done
+    [ "$rel_count" -eq 1 ] || reject containment
+    leaf=$1; shift
+    if [ "$skip" -eq 1 ]; then
+      [ "$expected_kind" = 'witness file' ] && witness_missing=1
+      continue
+    fi
+    leaf_path=/proc/self/fd/3/$leaf
+    s=$(stat -c '%d:%i:%F' -- "$leaf_path" 2>/dev/null) || {
+      exec 3<&-
+      missing_entry "$leaf" && { [ "$expected_kind" = 'witness file' ] && witness_missing=1; continue; }
+      reject inspection
+    }
+    case "$expected_kind:$(printf '%s' "$s" | cut -d: -f3-)" in
+      'directory:directory'|'regular file:regular file'|'regular file:regular empty file'|'witness file:regular file'|'witness file:regular empty file') ;;
+      *) reject kind ;;
+    esac
+    if [ "$expected_kind" != 'witness file' ]; then
+      found_any=1
+      if [ "$mode" = delete ]; then
+        flag=-f; [ "$expected_kind" = directory ] && flag=-rf
+        rm "$flag" -- "$leaf_path" || exit 1
+      fi
+    fi
+    exec 3<&-
   done
-  return 0
+  if [ "$mode" = check ] && [ "$found_any" -eq 1 ] && [ "$witness_missing" -eq 1 ]; then
+    reject kind
+  fi
 }
-expected_kind=$1
-root_count=$2
-shift 2
-cd -P -- / || reject inspection
-
-while [ "$root_count" -gt 0 ]; do
-  component=$1
-  shift
-  root_count=$((root_count - 1))
-  inspected=$(stat -Lc '%d:%i:%F' -- "/proc/self/cwd/$component" 2>/dev/null) || {
-    missing_entry "$component" && exit 0
-    reject inspection
-  }
-  entry_kind=$(printf '%s' "$inspected" | cut -d: -f3-)
-  [ "$entry_kind" = directory ] || reject inspection
-  expected_id=$(printf '%s' "$inspected" | cut -d: -f1-2)
-  cd -P -- "/proc/self/cwd/$component" || reject inspection
-  actual_id=$(stat -Lc '%d:%i' -- . 2>/dev/null) || reject inspection
-  [ "$actual_id" = "$expected_id" ] || reject race
-done
-
-root_physical=$(pwd -P) || reject inspection
-[ "$root_physical" != / ] || reject containment
-exec 3< . || reject inspection
-
-while [ "$#" -gt 1 ]; do
-  component=$1
-  shift
-  inspected=$(stat -c '%d:%i:%F' -- "/proc/self/fd/3/$component" 2>/dev/null) || {
-    missing_entry "$component" && exit 0
-    reject inspection
-  }
-  [ "$(printf '%s' "$inspected" | cut -d: -f3-)" = directory ] || reject symlink
-  expected_id=$(printf '%s' "$inspected" | cut -d: -f1-2)
-  cd -P -- "/proc/self/fd/3/$component" || reject inspection
-  actual_id=$(stat -Lc '%d:%i' -- . 2>/dev/null) || reject inspection
-  [ "$actual_id" = "$expected_id" ] || reject race
-  current_physical=$(pwd -P) || reject inspection
-  case "$current_physical/" in "$root_physical/"*) ;; *) reject containment ;; esac
-  exec 3<&-
-  exec 3< . || reject inspection
-done
-
-[ "$#" -eq 1 ] || reject containment
-leaf=$1
-leaf_path=/proc/self/fd/3/$leaf
-inspected=$(stat -c '%d:%i:%F' -- "$leaf_path" 2>/dev/null) || {
-  missing_entry "$leaf" && exit 0
-  reject inspection
-}
-actual_kind=$(printf '%s' "$inspected" | cut -d: -f3-)
-[ "$actual_kind" = "$expected_kind" ] || reject kind
-
-if [ "$expected_kind" = directory ]; then
-  rm -rf -- "$leaf_path"
-else
-  rm -f -- "$leaf_path"
-fi
+if [ "$1" = batch ]; then shift; run_pass check "$@"; run_pass delete "$@"; else run_pass delete "$@"; fi
 `
 
-export function containedDeleteCommand(
-  target: WslPathInfo,
-  approvedRoots: readonly string[],
-  parsePath: (path: string) => WslPathInfo | null,
+export type WslContainedDeleteTarget = {
+  target: WslPathInfo
+  approvedRoots: readonly string[]
   recursive: boolean
-): string[] | null {
-  const targetPath = posix.resolve(target.linuxPath)
-  const matchedRoot = approvedRoots
-    .map(parsePath)
-    .filter((root): root is WslPathInfo => root?.distro === target.distro)
-    .map((root) => posix.resolve(root.linuxPath))
-    .filter((root) => isInside(root, targetPath) && root !== '/')
-    .sort((left, right) => right.length - left.length)[0]
-  if (!matchedRoot) {
-    return null
-  }
+  // Verify presence as a contained regular file without unlinking it.
+  witnessOnly?: boolean
+}
 
-  const relativeParts = posix.relative(matchedRoot, targetPath).split('/').filter(Boolean)
-  if (relativeParts.length === 0) {
+/** Validate all targets before unlinking any when deleting multiple paths in one WSL distro. */
+export function containedBatchDeleteCommand(
+  entries: readonly WslContainedDeleteTarget[],
+  parsePath: (path: string) => WslPathInfo | null
+): string[] | null {
+  if (entries.length === 0) {
     return null
   }
-  const rootParts = matchedRoot.split('/').filter(Boolean)
+  const encoded: string[] = []
+  for (const { target, approvedRoots, recursive, witnessOnly } of entries) {
+    const targetPath = posix.resolve(target.linuxPath)
+    const distroKey = target.distro.toLowerCase()
+    const matchedRoot = approvedRoots
+      .map(parsePath)
+      .filter((root): root is WslPathInfo => root?.distro.toLowerCase() === distroKey)
+      .map((root) => posix.resolve(root.linuxPath))
+      .filter((root) => isInside(root, targetPath) && root !== '/')
+      .sort((left, right) => right.length - left.length)[0]
+    if (!matchedRoot) {
+      return null
+    }
+    const relativeParts = posix.relative(matchedRoot, targetPath).split('/').filter(Boolean)
+    if (relativeParts.length === 0) {
+      return null
+    }
+    const rootParts = matchedRoot.split('/').filter(Boolean)
+    encoded.push(
+      witnessOnly ? 'witness file' : recursive ? 'directory' : 'regular file',
+      String(rootParts.length),
+      ...rootParts,
+      String(relativeParts.length),
+      ...relativeParts
+    )
+  }
   return [
     'sh',
     '-c',
     WSL_CONTAINED_DELETE_SCRIPT,
     'orca-wsl-delete',
-    recursive ? 'directory' : 'regular file',
-    String(rootParts.length),
-    ...rootParts,
-    ...relativeParts
+    ...(entries.length > 1 || entries.some((entry) => entry.witnessOnly) ? ['batch'] : []),
+    ...encoded
   ]
 }
 

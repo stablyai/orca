@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { open, rm } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
+import { writeAll } from '../../shared/archives/archive-file-write'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { getTarProgram, getZipExtractorCommand } from '../../shared/archives/zip-extractor-command'
@@ -197,19 +198,5 @@ async function downloadVerifiedArchiveOnce(
     throw downloadError
   } finally {
     clearTimeout(stallTimer)
-  }
-}
-
-export async function writeAll(
-  handle: Awaited<ReturnType<typeof open>>,
-  bytes: Uint8Array
-): Promise<void> {
-  let offset = 0
-  while (offset < bytes.byteLength) {
-    const { bytesWritten } = await handle.write(bytes, offset, bytes.byteLength - offset)
-    if (bytesWritten === 0) {
-      throw new Error('Runtime archive write made no progress')
-    }
-    offset += bytesWritten
   }
 }

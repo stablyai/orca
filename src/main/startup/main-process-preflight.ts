@@ -29,7 +29,6 @@ import {
   getDevInstanceIdentity,
   shouldApplyPreReadyAppName
 } from './profile-startup/dev-instance-identity'
-import { enableRendererHeapHeadroom } from './chromium-policy/renderer-heap-headroom'
 import { configureLinuxDevShmUsage } from './linux-runtime/linux-dev-shm-policy'
 import {
   isStartupDiagnosticsEnabled,
@@ -96,6 +95,7 @@ import {
   handleMainProcessPreflightFailure
 } from './main-process-preflight-failure'
 import { ensureWindowsAppDataPath } from './windows-startup/windows-app-data-path'
+import { warnIfLayoutOwnerFlagMoved } from '../layout-owner/desktop-layout-owner-flag'
 
 export type MainProcessPreflightOptions = {
   focusExistingWindow: (request: { background?: boolean }) => void
@@ -161,15 +161,19 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   installUnhandledRejectionLogging()
   // Expose version without Electron imports for main/daemon TERM_PROGRAM_VERSION.
   process.env.ORCA_APP_VERSION = app.getVersion()
-  configureRemoteServerUpdater({
-    getSnapshot: async (runtimeId) =>
-      (await loadUpdaterService()).getRemoteServerUpdaterSnapshot(runtimeId),
-    check: async (runtimeId, options) =>
-      (await loadUpdaterService()).checkForRemoteServerUpdate(runtimeId, options),
-    download: async (runtimeId) =>
-      (await loadUpdaterService()).downloadRemoteServerUpdate(runtimeId),
-    install: async (runtimeId) => (await loadUpdaterService()).installRemoteServerUpdate(runtimeId)
-  })
+  configureRemoteServerUpdater(
+    {
+      getSnapshot: async (runtimeId) =>
+        (await loadUpdaterService()).getRemoteServerUpdaterSnapshot(runtimeId),
+      check: async (runtimeId, options) =>
+        (await loadUpdaterService()).checkForRemoteServerUpdate(runtimeId, options),
+      download: async (runtimeId) =>
+        (await loadUpdaterService()).downloadRemoteServerUpdate(runtimeId),
+      install: async (runtimeId, options) =>
+        (await loadUpdaterService()).installRemoteServerUpdate(runtimeId, options)
+    },
+    state.isServeMode ? 'unsupported-headless-serve' : 'interactive'
+  )
   patchPackagedProcessPath()
   // The synchronous seed covers early IPC; packaged login-shell hydration adds rc PATH later.
   if (app.isPackaged && process.platform !== 'win32') {
@@ -195,6 +199,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   setAppEnvironment(new ElectronAppEnvironment())
   // Capture after overrides, before ready-time app naming can change userData on case-sensitive filesystems.
   initDataPath()
+  void warnIfLayoutOwnerFlagMoved(getCanonicalUserDataPath())
   startEventLoopDelayProbe('main', getCanonicalUserDataPath())
   if (process.platform === 'win32') {
     void Promise.all([
@@ -312,7 +317,6 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // Keep unconditional because GPU-fallback launches skip feature setup.
   optOutOfHiddenPageWakeUpThrottling()
   configureElectronNetworkCompatibility()
-  enableRendererHeapHeadroom()
   configureLinuxDevShmUsage()
   maybeApplyGpuFallbackForThisLaunch()
   if (!state.gpuFallbackActiveThisLaunch) {

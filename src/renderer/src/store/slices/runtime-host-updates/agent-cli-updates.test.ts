@@ -198,7 +198,11 @@ describe('runAgentCliUpdate', () => {
 
     answer()
     await vi.waitFor(() =>
-      expect(store.getState().agentCliUpdates.get('')).toEqual({ updates: [], runs: {} })
+      expect(store.getState().agentCliUpdates.get('')).toEqual({
+        updates: [],
+        runs: {},
+        updated: { claude: true }
+      })
     )
   })
 

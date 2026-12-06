@@ -58,6 +58,43 @@ export function trimTerminalPathBoundaryPunctuation(
   }
 }
 
+// Why: Korean, Japanese and Chinese glue a particle onto the path (`src/a.ts를`); cut where the ASCII name ends.
+export function trimGluedNonAsciiProse(
+  range: DetectedTerminalFileLinkRange
+): DetectedTerminalFileLinkRange | null {
+  let end = range.text.length
+  while (end > 0 && range.text.charCodeAt(end - 1) > 0x7f) {
+    end -= 1
+  }
+  if (end === range.text.length || !/[A-Za-z0-9]/.test(range.text[end - 1] ?? '')) {
+    return null
+  }
+  return {
+    text: range.text.slice(0, end),
+    startIndex: range.startIndex,
+    endIndex: range.startIndex + end
+  }
+}
+
+const LEADING_CJK_PROSE_PATTERN =
+  /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\u30fb\u30fc\uff00-\uffef]+/u
+
+// Why: CJK prose can also be glued before a path (`在src/a.ts`). Only CJK is cut, so `Übungen/` stays whole.
+export function trimLeadingGluedCjkProse(
+  range: DetectedTerminalFileLinkRange
+): DetectedTerminalFileLinkRange | null {
+  const start = LEADING_CJK_PROSE_PATTERN.exec(range.text)?.[0].length ?? 0
+  // A separator after the run means it names a folder (`文档/a.md`); cutting there would guess a root path.
+  if (start === 0 || !/[A-Za-z0-9._]/.test(range.text[start] ?? '')) {
+    return null
+  }
+  return {
+    text: range.text.slice(start),
+    startIndex: range.startIndex + start,
+    endIndex: range.endIndex
+  }
+}
+
 export function* detectTerminalFileLinkRanges(
   lineText: string,
   regex: RegExp

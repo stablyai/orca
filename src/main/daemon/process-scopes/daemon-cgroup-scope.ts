@@ -8,11 +8,13 @@ import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromi
 import { cgroupPathFromProcLine, userManagerOutlivesCaller } from './daemon-user-manager-lifetime'
 
 const SYSTEMD_RUN_BINARY = 'systemd-run'
-const UNIT_NAME_PREFIX = 'orca-daemon-'
-const SYSTEMD_BOOT_PATH = '/run/systemd/system'
+export const DAEMON_SCOPE_UNIT_PREFIX = 'orca-daemon-'
+export const SYSTEMD_BOOT_PATH = '/run/systemd/system'
 const SYSTEMD_RUN_PROBE_TIMEOUT_MS = 2_000
-const SYSTEMD_SCOPE_MIGRATION_TIMEOUT_MS = 5_000
+export const SYSTEMD_SCOPE_MIGRATION_TIMEOUT_MS = 5_000
 const LEGACY_SCOPE_PREFIX = 'app-orca-'
+/** Systemd D-Bus UINT64_MAX encoding for `TasksMax=infinity`. */
+export const SYSTEMD_TASKS_MAX_INFINITY = '18446744073709551615'
 
 // Resolve the per-UID runtime directory independently of service-hardened environment overrides.
 const CANONICAL_USER_RUNTIME_DIR =
@@ -20,7 +22,7 @@ const CANONICAL_USER_RUNTIME_DIR =
 
 // Restrict unit names even when the caller supplies a non-UUID nonce.
 export function daemonScopeUnitName(launchNonce: string): string {
-  return `${UNIT_NAME_PREFIX}${launchNonce.replace(/[^A-Za-z0-9:_.-]/g, '-')}.scope`
+  return `${DAEMON_SCOPE_UNIT_PREFIX}${launchNonce.replace(/[^A-Za-z0-9:_.-]/g, '-')}.scope`
 }
 
 // A leftover file or directory is not a user bus; check for a socket without connecting.
@@ -48,7 +50,7 @@ type SystemdRunVersionProbe = (
   timeoutMs: number
 ) => Pick<ProcessResult, 'code' | 'timedOut'>
 
-type SystemdScopeMigrationRunner = (
+export type SystemdScopeMigrationRunner = (
   command: DurableDaemonScopeCommand,
   timeoutMs: number
 ) => Pick<ProcessResult, 'code' | 'timedOut'>
@@ -60,7 +62,7 @@ function runSystemdRunVersionProbe(
   return runProcessSync({ program: binary, args: ['--version'], stdio: 'ignore', timeoutMs })
 }
 
-type ScopeProbeDeps = {
+export type ScopeProbeDeps = {
   env?: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
   canonicalRuntimeDir?: string | null
@@ -127,7 +129,7 @@ export function isLegacyDaemonScopeUnit(unit: string | null): boolean {
   return unit?.startsWith(LEGACY_SCOPE_PREFIX) === true && unit.endsWith('.scope')
 }
 
-function cgroupPathFromProc(contents: string): string | null {
+export function cgroupPathFromProc(contents: string): string | null {
   const paths: { path: string; priority: number }[] = []
   for (const line of contents.split('\n')) {
     const fields = line.split(':')
@@ -141,7 +143,7 @@ function cgroupPathFromProc(contents: string): string | null {
   return paths.sort((left, right) => left.priority - right.priority)[0]?.path ?? null
 }
 
-function scopeUnitFromCgroupPath(path: string): string | null {
+export function scopeUnitFromCgroupPath(path: string): string | null {
   const unit = path.split('/').at(-1)?.trim()
   return unit?.endsWith('.scope') ? unit : null
 }
@@ -201,11 +203,14 @@ export function buildLegacyScopeMigrationCommand(
       'ssa(sv)a(sa(sv))',
       daemonScopeUnitName(launchNonce),
       'fail',
-      '1',
+      '2',
       'PIDs',
       'au',
       String(pids.length),
       ...pids.map(String),
+      'TasksMax',
+      't',
+      SYSTEMD_TASKS_MAX_INFINITY,
       '0'
     ],
     env: migrationEnv
@@ -277,6 +282,8 @@ export function buildDurableDaemonScopeCommand(
       '--scope',
       `--unit=${daemonScopeUnitName(launchNonce)}`,
       '--property=TimeoutStopSec=5s',
+      // Remove systemd's 15% DefaultTasksMax on the multi-agent daemon scope; parent slice limits still apply.
+      '--property=TasksMax=infinity',
       '--collect',
       '--quiet',
       '--',
@@ -317,7 +324,7 @@ export function detectOwnCgroupScopeUnit(
   for (const line of contents.split('\n')) {
     // Handle both v2 unified and v1 systemd-controller paths.
     const last = line.split('/').at(-1)?.trim()
-    if (last && (last.startsWith(UNIT_NAME_PREFIX) || isLegacyDaemonScopeUnit(last))) {
+    if (last && (last.startsWith(DAEMON_SCOPE_UNIT_PREFIX) || isLegacyDaemonScopeUnit(last))) {
       return last
     }
   }

@@ -10,6 +10,7 @@ import { OrchestrationDb } from './orchestration-db'
 import { withPresentationCompletionSource } from './dispatch-context/presentation-completion-source'
 import { completionTable } from './dispatch-context/presentation-completion-schema'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
+import { evaluateDagConvergence } from '../coordinator/coordinator-dag-convergence'
 import {
   approvalReportId,
   recentOpenApprovalReports
@@ -230,5 +231,109 @@ describe('orchestration db perf contracts', () => {
     } finally {
       await maintenance.stop()
     }
+  })
+
+  // Perf contract (follow-up to #54727 — coordinator full-table listTasks stall on 743 MB DB):
+  // status counts must use covering indexes without materializing task spec payloads.
+  it('counts task statuses via covering index without calling listTasks in evaluateDagConvergence', () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+
+    const run = db.createRun({
+      objective: 'task-status-count-perf',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const t1 = db.createTask({ runId: run.id, spec: 'x'.repeat(4096) })
+    const t2 = db.createTask({ runId: run.id, spec: 'y'.repeat(4096) })
+    db.db.prepare("UPDATE tasks SET status = 'completed' WHERE id = ?").run(t1.id)
+    db.db.prepare("UPDATE tasks SET status = 'blocked' WHERE id = ?").run(t2.id)
+
+    const allCounts = captureSelectPlans(db, () => db.countTasksByStatus())
+    expect(allCounts.result).toEqual({
+      pending: 0,
+      ready: 0,
+      dispatched: 0,
+      completed: 1,
+      failed: 0,
+      blocked: 1
+    })
+    expect(
+      allCounts.queries[0]?.plan.some((line) => line.includes('COVERING INDEX idx_tasks_status'))
+    ).toBe(true)
+
+    const singleStatus = captureSelectPlans(db, () => db.countTasksWithStatus('blocked'))
+    expect(singleStatus.result).toBe(1)
+    expect(
+      singleStatus.queries[0]?.plan.some(
+        (line) =>
+          line.includes('SEARCH tasks USING COVERING INDEX idx_tasks_status') &&
+          line.includes('status=?')
+      )
+    ).toBe(true)
+
+    const listTasksSpy = vi.spyOn(db, 'listTasks')
+    const logs: string[] = []
+    expect(evaluateDagConvergence(db, (msg) => logs.push(msg))).toBe('active')
+    expect(listTasksSpy).not.toHaveBeenCalled()
+    expect(logs[0]).toContain('Stuck: 1 tasks blocked')
+
+    db.db.prepare("UPDATE tasks SET status = 'failed' WHERE id = ?").run(t2.id)
+    expect(evaluateDagConvergence(db, () => {})).toBe('all-done')
+    expect(db.listTaskIdsByStatus('failed')).toEqual([t2.id])
+    expect(listTasksSpy).not.toHaveBeenCalled()
+  })
+
+  it('lists unread bot requests via idx_bot_requests_to_bot and covering partial idx_messages_unread_id', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-orch-db-unread-bot-req-'))
+    tempDirs.push(dir)
+    const filename = join(dir, 'orchestration.db')
+
+    const initial = new OrchestrationDb(filename)
+    const run = initial.createRun({
+      objective: 'unread bot request plan check',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const insertMessage = initial.db.prepare(
+      `INSERT INTO messages (id, run_id, from_handle, to_handle, subject, body, type, read)
+       VALUES (?, ?, 'bot_src', 'orca_session_id:chat_1', 'ask', '', 'question', ?)`
+    )
+    const insertRequest = initial.db.prepare(
+      `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record)
+       VALUES (?, 'root_1', 'bot_src', ?, 'question', 1, '{}')`
+    )
+    insertMessage.run('msg_unread_open', run.id, 0)
+    insertRequest.run('msg_unread_open', 'bot_hot')
+    insertMessage.run('msg_read_open', run.id, 1)
+    insertRequest.run('msg_read_open', 'bot_hot')
+    insertMessage.run('msg_unread_answered', run.id, 0)
+    insertRequest.run('msg_unread_answered', 'bot_hot')
+    initial.recordBotRequestOutcome('msg_unread_answered', 'answered')
+    insertMessage.run('msg_other_bot', run.id, 0)
+    insertRequest.run('msg_other_bot', 'bot_other')
+    // Simulate a pre-upgrade database that lacked both indexes before reopening.
+    initial.db.exec('DROP INDEX idx_bot_requests_to_bot; DROP INDEX idx_messages_unread_id;')
+    initial.close()
+
+    const db = new OrchestrationDb(filename)
+    dbs.push(db)
+
+    const call = captureSelectPlans(db, () => db.listUnreadBotRequests('bot_hot'))
+    expect(call.result.map((entry) => entry.request.message_id)).toEqual(['msg_unread_open'])
+    expect(call.result.map((entry) => entry.message.id)).toEqual(['msg_unread_open'])
+    const joinQuery = call.queries.find((q) => q.sql.includes('FROM bot_requests r'))
+    expect(joinQuery).toBeDefined()
+    expect(
+      joinQuery!.plan.some((line) =>
+        line.includes('SEARCH r USING INDEX idx_bot_requests_to_bot (to_bot_id=?)')
+      )
+    ).toBe(true)
+    expect(
+      joinQuery!.plan.some((line) =>
+        line.includes('SEARCH m USING COVERING INDEX idx_messages_unread_id (id=?)')
+      )
+    ).toBe(true)
+    expect(joinQuery!.plan.some((line) => line.startsWith('SCAN '))).toBe(false)
   })
 })

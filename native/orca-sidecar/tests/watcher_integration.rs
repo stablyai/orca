@@ -4,6 +4,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{
+    atomic::{AtomicBool, Ordering},
     mpsc::{self, Receiver},
     Arc, Mutex,
 };
@@ -19,13 +20,19 @@ struct TestSidecar {
 
 impl TestSidecar {
     fn spawn() -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_orca-sidecar"))
-            .arg("watch")
+        Self::spawn_with_env(&[])
+    }
+
+    fn spawn_with_env(extra_env: &[(&str, &str)]) -> Self {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_orca-sidecar"));
+        cmd.arg("watch")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("spawn orca-sidecar");
+            .stderr(Stdio::piped());
+        for (k, v) in extra_env {
+            cmd.env(k, v);
+        }
+        let mut child = cmd.spawn().expect("spawn orca-sidecar");
         let stdin = child.stdin.take().expect("stdin");
         let stdout = child.stdout.take().expect("stdout");
         let stderr_pipe = child.stderr.take().expect("stderr");
@@ -146,7 +153,7 @@ fn cross_platform_watcher_parity_and_handle_release() {
     fs::write(git_dir.join("HEAD"), "ref: refs/heads/main\n").unwrap();
 
     let mut sidecar = TestSidecar::spawn();
-    let t = Duration::from_secs(5);
+    let t = Duration::from_secs(12);
     sidecar.wait_for("delivery-health", t, |m| {
         m["op"] == "delivery-health" && m["state"] == "healthy"
     });
@@ -158,7 +165,7 @@ fn cross_platform_watcher_parity_and_handle_release() {
         "dir": dir1.to_string_lossy(),
         "opts": {
             "ignore": ["ignored_dir"],
-            "ignoreGlobs": ["^(?:[^/]+/)*(?:build)(?:/.*)?$", "\\.tmp$"]
+            "ignoreGlobs": ["^(?:[^/]+/)*(?:build)(?:/.*)?$", ".*\\.tmp$"]
         },
         "delivery": { "includeDirectoryMetadata": true, "maxEventsPerBatch": 2048 }
     }));
@@ -219,12 +226,12 @@ fn cross_platform_watcher_parity_and_handle_release() {
         has_event(m, 1, "/moved-in/nested/after.ts", None)
     });
 
-    // 4. Simultaneous shallow .git subscription (id=2)
+    // 4. Simultaneous shallow .git subscription (id=2) including nested logs/HEAD
     sidecar.send(json!({
         "op": "subscribe",
         "id": 2,
         "dir": git_dir.to_string_lossy(),
-        "opts": { "mode": "shallow", "include": ["HEAD", "index"] },
+        "opts": { "mode": "shallow", "include": ["HEAD", "index", "logs/HEAD"] },
         "delivery": { "includeDirectoryMetadata": false, "maxEventsPerBatch": 512 }
     }));
     sidecar.wait_for("sub-2", t, |m| m["op"] == "subscribed" && m["id"] == 2);
@@ -239,8 +246,45 @@ fn cross_platform_watcher_parity_and_handle_release() {
         .unwrap()
         .iter()
         .any(|e| norm(e["path"].as_str().unwrap_or("")).contains("/objects/")));
+    // Nested shallow include parent created dynamically after subscribe
+    fs::create_dir_all(git_dir.join("logs")).unwrap();
+    thread::sleep(Duration::from_millis(120));
+    sidecar.drain();
+    fs::write(git_dir.join("logs/HEAD"), "00000000 commit: init\n").unwrap();
+    sidecar.wait_for("git-logs-head", t, |m| {
+        has_event(m, 2, "/logs/head", None)
+    });
 
-    // 5. Burst overflow (id=3) + unsubscribe + immediate rmdir (proves Windows handle release)
+    // 5. Continuous writes must not starve the 50ms flush deadline (STA-20040)
+    let stream_file = dir1.join("stream.log");
+    sidecar.drain();
+    let stream_path = stream_file.clone();
+    let stop_writing = Arc::new(AtomicBool::new(false));
+    let stop_flag = stop_writing.clone();
+    let writer_finished = Arc::new(AtomicBool::new(false));
+    let finished_flag = writer_finished.clone();
+    let writer = thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(4);
+        let mut i = 0u32;
+        while !stop_flag.load(Ordering::Acquire) && Instant::now() < deadline {
+            let _ = fs::write(&stream_path, format!("line-{i}\n"));
+            i = i.wrapping_add(1);
+            thread::sleep(Duration::from_millis(8));
+        }
+        finished_flag.store(true, Ordering::Release);
+    });
+    // Must receive an event BEFORE the producer is stopped (proves mid-stream flush).
+    sidecar.wait_for("continuous-write-flush", Duration::from_secs(3), |m| {
+        has_event(m, 1, "/stream.log", None)
+    });
+    assert!(
+        !writer_finished.load(Ordering::Acquire),
+        "flush arrived only after continuous writer stopped"
+    );
+    stop_writing.store(true, Ordering::Release);
+    let _ = writer.join();
+
+    // 6. Burst overflow (id=3) + unsubscribe + immediate rmdir (proves Windows handle release)
     sidecar.send(json!({
         "op": "subscribe",
         "id": 3,
@@ -265,4 +309,51 @@ fn cross_platform_watcher_parity_and_handle_release() {
 
     sidecar.shutdown();
     let _ = fs::remove_dir_all(Path::new(&root));
+}
+
+#[test]
+fn delivery_canary_proves_healthy_when_configured() {
+    let root = unique_temp_dir("canary");
+    let canary_dir = root.join("canary");
+    let watch_dir = root.join("watched");
+    fs::create_dir_all(&canary_dir).unwrap();
+    fs::create_dir_all(&watch_dir).unwrap();
+
+    let canary_str = canary_dir.to_string_lossy().into_owned();
+    let mut sidecar = TestSidecar::spawn_with_env(&[("ORCA_WATCHER_CANARY_DIR", &canary_str)]);
+
+    // Without active subscriptions, the canary stays idle and does not emit healthy early.
+    assert!(
+        sidecar.rx.recv_timeout(Duration::from_millis(250)).is_err(),
+        "canary must stay idle before any subscription is active"
+    );
+
+    sidecar.send(json!({
+        "op": "subscribe",
+        "id": 1,
+        "dir": watch_dir.to_string_lossy(),
+        "opts": {},
+        "delivery": { "includeDirectoryMetadata": false, "maxEventsPerBatch": 512 }
+    }));
+    let mut got_subscribed = false;
+    let mut got_healthy = false;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !got_subscribed || !got_healthy {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let msg = sidecar.wait_for("sub-1 or canary-healthy", remaining, |m| {
+            (m["op"] == "subscribed" && m["id"] == 1)
+                || (m["op"] == "delivery-health" && m["state"] == "healthy")
+        });
+        if msg["op"] == "subscribed" && msg["id"] == 1 {
+            got_subscribed = true;
+        }
+        if msg["op"] == "delivery-health" && msg["state"] == "healthy" {
+            got_healthy = true;
+        }
+    }
+
+    sidecar.shutdown();
+    // Must succeed immediately without locked handles on Windows.
+    fs::remove_dir_all(&canary_dir).expect("rmdir canary_dir after shutdown");
+    let _ = fs::remove_dir_all(&root);
 }

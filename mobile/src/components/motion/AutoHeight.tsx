@@ -1,21 +1,23 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Animated, {
+  Easing,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
   type SharedValue
 } from 'react-native-reanimated'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
-import { BOTTOM_DRAWER_EASING } from '../bottom-drawer/bottom-drawer-constants'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 // The same 200 ms as Reduce Motion's cross-fade: content fades while its box eases.
 import {
+  CONTENT_RESIZE_MS,
   REDUCED_MOTION_FADE_MS as CONTENT_FADE_MS,
-  SHEET_HEIGHT_DURATION_MS as BOTTOM_DRAWER_HEIGHT_DURATION_MS
-} from './sheet-motion-values'
+  SHEET_CURVE
+} from './content-resize-motion'
 
-const HEIGHT_TIMING = { duration: BOTTOM_DRAWER_HEIGHT_DURATION_MS, easing: BOTTOM_DRAWER_EASING }
+// DisclosureChevron turns on the same timing, so a disclosure's box and chevron move together.
+const HEIGHT_TIMING = { duration: CONTENT_RESIZE_MS, easing: Easing.bezier(...SHEET_CURVE) }
 
 type AutoHeightProps = {
   children: ReactNode
@@ -33,7 +35,7 @@ type AutoHeightProps = {
  * and shrinks instead of jumping. The first measurement lands without motion.
  */
 export function AutoHeight({ children, maxHeight, open = true }: AutoHeightProps) {
-  const reducedMotion = useReducedMotionEnabled()
+  const reducedMotion = useReduceMotion()
   const [measured, setMeasured] = useState(false)
   const [contentMounted, setContentMounted] = useState(open)
   if (open && !contentMounted) {
@@ -108,8 +110,16 @@ export function Presence({
     setPresent(true)
   }
   const opacity = useSharedValue(shown ? 1 : 0)
+  const fadeTarget = useRef(shown ? 1 : 0)
   useEffect(() => {
-    opacity.value = withTiming(shown ? 1 : 0, { duration: CONTENT_FADE_MS }, (finished) => {
+    // Fade only when the target changes: a mount runs no frames, and a quick hide-and-show still
+    // replaces the fade-out (whose callback then reports unfinished) instead of skipping it.
+    const target = shown ? 1 : 0
+    if (target === fadeTarget.current) {
+      return
+    }
+    fadeTarget.current = target
+    opacity.value = withTiming(target, { duration: CONTENT_FADE_MS }, (finished) => {
       if (finished && !shown) {
         runOnJS(setPresent)(false)
       }
@@ -127,10 +137,11 @@ export function Presence({
 function easeHeight(
   height: SharedValue<number>,
   next: number,
-  reducedMotion: boolean | null,
+  reducedMotion: boolean,
   onDone?: () => void
 ): void {
-  if (reducedMotion === true) {
+  // Already there (a first measurement, an unchanged layout): the write stops any motion, no frames run.
+  if (reducedMotion || height.value === next) {
     height.value = next
     onDone?.()
     return

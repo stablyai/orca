@@ -63,7 +63,7 @@ export function MobileBotGitHubSetup(props: {
   const [saving, setSaving] = useState(false)
   const [opened, setOpened] = useState(false)
   const [done, setDone] = useState(false)
-  const { trip, start, cancel, showSignIn } = usePhoneConnectTrip('github', github.refresh)
+  const { trip, start, cancel, showSignIn, here } = usePhoneConnectTrip('github', github.refresh)
   useSignInOnOpen(props.signIn, trip, start)
   useBackClaim(() => {
     if (done) {
@@ -215,6 +215,7 @@ export function MobileBotGitHubSetup(props: {
             hostName={hostName}
             message={t('bots.github.connect.handoffPick', 'Sign in and choose the repositories.')}
             onOpenPage={showSignIn ? () => showSignIn(props.page) : null}
+            here={here}
           />
         )
       case 'install':

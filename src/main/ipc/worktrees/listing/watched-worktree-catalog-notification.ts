@@ -5,7 +5,9 @@ import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
 
 type WorktreeCatalogRemoteClientNotifier = Pick<
   OrcaRuntimeService,
-  'notifyWorktreeCatalogChangedForRemoteClients' | 'notifyGitStatusChangedForRemoteClients'
+  | 'notifyWorktreeCatalogChangedForRemoteClients'
+  | 'notifyWorktreeHeadsPatchedForRemoteClients'
+  | 'notifyGitStatusChangedForRemoteClients'
 >
 
 let remoteClientNotifier: WorktreeCatalogRemoteClientNotifier | null = null
@@ -24,6 +26,17 @@ export function notifyWatchedWorktreeCatalogChanged(
   notifyRemoteClientsOfWatchedCatalogChange(repoId)
 }
 
+/** Every invalidator already ran after the change; the renderer and remote clients still refetch. */
+export function notifyWatchedWorktreeCatalogSettled(
+  mainWindow: BrowserWindow,
+  repoId: string
+): void {
+  if (!mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('worktrees:changed', { repoId })
+  }
+  notifyWatchedWorktreeHeadsPatched(repoId)
+}
+
 /** Listed heads moved without structure: stale owners must rescan, but the local renderer patches its rows. */
 export function notifyWatchedWorktreeHeadsMoved(repoId: string): void {
   runWorktreeChangeInvalidators(repoId)
@@ -32,7 +45,11 @@ export function notifyWatchedWorktreeHeadsMoved(repoId: string): void {
 
 /** Notify remote clients after spawn-free head reads patched the cached catalog in place. */
 export function notifyWatchedWorktreeHeadsPatched(repoId: string): void {
-  notifyRemoteClientsOfWatchedCatalogChange(repoId)
+  try {
+    remoteClientNotifier?.notifyWorktreeHeadsPatchedForRemoteClients(repoId)
+  } catch (error) {
+    console.error('[worktrees] failed to notify remote clients of patched worktree heads', error)
+  }
 }
 
 function notifyRemoteClientsOfWatchedCatalogChange(repoId: string): void {

@@ -39,6 +39,7 @@ export type ShellApi = {
   pickAttachment: (args?: { defaultPath?: string }) => Promise<string | null>
   pickAttachments: (args?: { defaultPath?: string }) => Promise<string[]>
   pickImage: (args?: { defaultPath?: string }) => Promise<string | null>
+  confirmUncHostAccess?: (host: string) => Promise<'allow-once' | 'always-allow' | 'cancel'>
   pickRepoIconImage: () => Promise<RepoIconPickResult>
   pickAudio: () => Promise<string | null>
   pickDirectory: (args: { defaultPath?: string }) => Promise<string | null>

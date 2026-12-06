@@ -43,8 +43,7 @@ export function BotItemQuestionLines({
   byOrder,
   ended = null,
   onShowLive,
-  actions,
-  className
+  actions
 }: {
   shape: BotItemQuestionShape
   /** The ask's event id. */
@@ -63,8 +62,6 @@ export function BotItemQuestionLines({
   onShowLive?: () => void
   /** While it waits, what its quick replies do; absent where the item takes no comment. */
   actions?: BotItemQuickReplyActions
-  /** Its spacing from the body above; by default a gap under a body. */
-  className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const steps = actions?.steps?.askId === askId ? actions.steps : null
@@ -86,11 +83,17 @@ export function BotItemQuestionLines({
     return words ? { words, markdown: false } : null
   })
   const answered = lines.map((line) => line?.words ?? null)
-  const spacing = className ?? (shape.body.trim() ? 'mt-4' : undefined)
+  const spacing = shape.body.trim() ? 'mt-4' : undefined
   if (waiting && several && steps && actions) {
     return (
       <div data-bot-item-question="waiting" className={spacing}>
-        <BotItemQuestionStep shape={shape} answered={answered} steps={steps} actions={actions} />
+        <BotItemQuestionStep
+          key={steps.askId}
+          shape={shape}
+          answered={answered}
+          steps={steps}
+          actions={actions}
+        />
       </div>
     )
   }
@@ -138,10 +141,7 @@ export function BotItemQuestionLines({
           }
           return (
             // A decision's question is unique within its ask.
-            <div
-              key={decision.question}
-              className={open && actions ? BOT_ITEM_OPEN_QUESTION_BLOCK : undefined}
-            >
+            <div key={decision.question}>
               <div
                 className={cn(
                   open
@@ -154,20 +154,24 @@ export function BotItemQuestionLines({
                 <BotItemMarkdown text={decision.question} />
               </div>
               {open && actions ? (
-                <BotItemQuickReplyRows
-                  question={decision.question}
-                  quickReplies={decision.replies}
-                  onPick={(reply, edit) => {
-                    const text = botItemQuickReplyText(shape, decision, reply)
-                    if (edit) {
-                      actions.edit(text)
-                    } else {
-                      actions.send(text)
-                    }
-                  }}
-                  onOther={actions.send}
-                  onAnswerInBox={(words) => actions.type(words)}
-                />
+                <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
+                  <BotItemQuickReplyRows
+                    key={askId}
+                    question={decision.question}
+                    quickReplies={decision.replies}
+                    multi={decision.multi === true}
+                    onPick={(reply, edit) => {
+                      const text = botItemQuickReplyText(shape, decision, reply)
+                      if (edit) {
+                        actions.edit(text)
+                      } else {
+                        actions.send(text)
+                      }
+                    }}
+                    onOther={actions.send}
+                    onAnswerInBox={(words) => actions.type(words)}
+                  />
+                </div>
               ) : null}
             </div>
           )

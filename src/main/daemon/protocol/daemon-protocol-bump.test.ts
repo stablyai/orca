@@ -1,6 +1,12 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import contractJson from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json'
 import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract'
+import {
+  MAX_LOCAL_BUILD_COMPATIBILITY_VERSIONS,
+  parseLocalBuildCompatibility
+} from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility'
 import { PREVIOUS_DAEMON_PROTOCOL_VERSIONS, PROTOCOL_VERSION } from './daemon-protocol-version'
 import {
   PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL,
@@ -13,7 +19,8 @@ import {
 const SHIPPED: Record<number, string[]> = {
   63: ['providerRelay'],
   64: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks'],
-  65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
+  65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront'],
+  68: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
 }
 
 it('a relay capability ships only with a daemon protocol bump', () => {
@@ -40,5 +47,51 @@ it('the build compatibility contract follows the daemon protocol', () => {
   for (const contract of [LOCAL_BUILD_COMPATIBILITY_CONTRACT, contractJson]) {
     expect(contract.daemonProtocolVersion).toBe(PROTOCOL_VERSION)
     expect(contract.attachableDaemonProtocolVersions).toEqual(attachable)
+  }
+})
+
+// A switch to a local build reads its metadata, written from this contract, back through the parser.
+// The parser must take what packaging writes, with room for the newer builds a running one switches to.
+it("the parser accepts our own build's compatibility metadata", () => {
+  const written = {
+    ...LOCAL_BUILD_COMPATIBILITY_CONTRACT,
+    buildId: '1.0.0-abc-arm64',
+    version: '1.0.0',
+    commit: 'abc',
+    platform: 'darwin',
+    architecture: 'arm64'
+  }
+  expect(() => parseLocalBuildCompatibility(written)).not.toThrow()
+  for (const list of [
+    LOCAL_BUILD_COMPATIBILITY_CONTRACT.attachableDaemonProtocolVersions,
+    LOCAL_BUILD_COMPATIBILITY_CONTRACT.readableStateSchemaVersions
+  ]) {
+    expect(list.length * 2).toBeLessThanOrEqual(MAX_LOCAL_BUILD_COMPATIBILITY_VERSIONS)
+  }
+})
+
+// Keep native/orca-terminal-host a thin OS PTY bridge free of Orca domain or VT emulation state.
+it('native/orca-terminal-host stays free of Orca domain logic and VT emulators', () => {
+  const srcDir = resolve(__dirname, '../../../../native/orca-terminal-host/src')
+  const cargoToml = readFileSync(
+    resolve(__dirname, '../../../../native/orca-terminal-host/Cargo.toml'),
+    'utf8'
+  )
+  expect(cargoToml).not.toContain('alacritty_terminal')
+  const forbidden = [
+    'alacritty_terminal',
+    'launchNote',
+    'worktreeId',
+    'agentSessionEnsure',
+    'claude',
+    'codex',
+    'opencode',
+    'antigravity'
+  ]
+  for (const file of readdirSync(srcDir).filter((name) => name.endsWith('.rs'))) {
+    const contents = readFileSync(resolve(srcDir, file), 'utf8')
+    for (const token of forbidden) {
+      expect(contents, `${file} must not contain domain token "${token}"`).not.toContain(token)
+    }
   }
 })
