@@ -29,19 +29,19 @@ function useRuntimeHostMarkState(
   )
   // WSL hosts only: SSH and paired servers keep their marks. Undefined: not on a WSL host.
   const wslState = useAppStore((s): WslHostConnectionState | 'none' | undefined => {
-    const environment =
-      disconnected && environmentId
-        ? s.runtimeEnvironments.find((entry) => entry.id === environmentId)
-        : undefined
-    return environment && isWslHostRuntimeEnvironment(environment)
-      ? (s.wslHostStatuses[environment.id]?.state ?? 'none')
-      : undefined
+    if (!environmentId) {
+      return undefined
+    }
+    // Only WSL hosts have statuses; a stopped distro must show even when the card is not disconnected.
+    const status = s.wslHostStatuses[environmentId]?.state
+    if (status || !disconnected) {
+      return status
+    }
+    const environment = s.runtimeEnvironments.find((entry) => entry.id === environmentId)
+    return environment && isWslHostRuntimeEnvironment(environment) ? 'none' : undefined
   })
-  if (!disconnected) {
-    return 'connected'
-  }
   return runtimeHostMarkState(
-    'disconnected',
+    disconnected ? 'disconnected' : 'connected',
     neverAsked,
     wslState === undefined ? null : { state: wslState === 'none' ? undefined : wslState }
   )
