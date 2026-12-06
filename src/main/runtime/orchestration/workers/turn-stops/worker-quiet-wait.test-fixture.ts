@@ -108,9 +108,14 @@ export class QuietWaitHost {
     }
   }
 
-  /** The production hook ingress of one Orca process. */
-  startOrca(incarnation?: string): TerminalWorkerTurnStops {
-    return new TerminalWorkerTurnStops(this.deps(incarnation))
+  /** The production hook ingress of one Orca process. A first start has no restart offers to read,
+   *  so its custody is settled at once; a restart's settles when its sweep has armed the waits. */
+  startOrca(incarnation?: string, custodySettled = true): TerminalWorkerTurnStops {
+    const orca = new TerminalWorkerTurnStops(this.deps(incarnation))
+    if (custodySettled) {
+      orca.backgroundWaits.custodySettled()
+    }
+    return orca
   }
 
   /** The production restart adopter, with background waits re-armed by the new process. */
@@ -128,7 +133,7 @@ export class QuietWaitHost {
     for (const [paneKey, row] of Object.entries(rows)) {
       this.rows.set(paneKey, row)
     }
-    const orca = this.startOrca(incarnation)
+    const orca = this.startOrca(incarnation, false)
     seed(orca)
     await reportWorkerStopsAcrossRestart({
       db: this.db,
@@ -137,6 +142,7 @@ export class QuietWaitHost {
       reportUnconfirmedStart: () => Promise.resolve(),
       armBackgroundWait: (dispatchId, personDecides) =>
         orca.backgroundWaits.arm(this.db, dispatchId, personDecides),
+      backgroundWaitsArmed: () => orca.backgroundWaits.custodySettled(),
       chats
     })
     this.stampWrites()

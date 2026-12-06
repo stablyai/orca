@@ -164,4 +164,17 @@ describe('a quiet-wait notice whose last-report read fails or is not needed', ()
     runTo(LATEST)
     expect(host.quietNotices()).toHaveLength(1)
   })
+
+  it('sends nothing for a terminal worker offered for a restart, though its pane is unresolved', () => {
+    waitAfter(false)
+    host.handleUnresolved = true
+    host.db.db
+      .prepare(
+        "INSERT INTO worker_dispatches (dispatch_id, state, stage) VALUES (?, 'ready', 'restart_offered')"
+      )
+      .run(host.dispatchId)
+    runTo(TURN_END + 120 * MINUTE)
+    expect(host.quietNotices()).toEqual([])
+    expect(liveTimers()).toEqual([])
+  })
 })

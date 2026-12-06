@@ -32,6 +32,8 @@ export type RestartWorkerStopReportDeps = {
   /** Re-arms the notice of a recorded background wait from its turn end; others are left alone.
    *  `personDecides`: a chat whose restart offer waits on a person, who alone tells its coordinator. */
   armBackgroundWait?: (dispatchId: string, personDecides: boolean) => void
+  /** Every recorded background wait is armed, the ones a person decides left to them. */
+  backgroundWaitsArmed?: () => void
   /** No timer outlives a restart: a held chat worker's stall deadline is armed again. */
   armUsageLimitStall?: (dispatchId: string) => void
   /** The open Dispatches could not be listed for that: they are listed and armed again later. */
@@ -172,6 +174,15 @@ export function reportDismissedCutWorkers(
 export async function reportWorkerStopsAcrossRestart(
   deps: RestartWorkerStopReportDeps
 ): Promise<void> {
+  try {
+    await reportStopsAcrossRestart(deps)
+  } finally {
+    // A sweep that failed classified no offers: no notice waits on it.
+    deps.backgroundWaitsArmed?.()
+  }
+}
+
+async function reportStopsAcrossRestart(deps: RestartWorkerStopReportDeps): Promise<void> {
   const { db, chats } = deps
   // Visits run side by side, and each Dispatch's own wait only on its visit: one pane's screen read
   // must not hold back another worker's report.
@@ -278,6 +289,7 @@ export async function reportWorkerStopsAcrossRestart(
       })
     }
   }
+  deps.backgroundWaitsArmed?.()
   await Promise.all(visits.values())
 }
 

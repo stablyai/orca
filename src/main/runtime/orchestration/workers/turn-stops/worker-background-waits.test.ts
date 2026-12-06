@@ -94,9 +94,9 @@ describe('a worker waiting on its own background task', () => {
     vi.useRealTimers()
   })
 
-  // One Orca process: a restart is a new one over the same database.
+  // One Orca process: a restart is a new one over the same database, its restart offers read.
   function startOrca(incarnation = 'incarnation_1'): WorkerBackgroundWaits {
-    return new WorkerBackgroundWaits({
+    const waits = new WorkerBackgroundWaits({
       getDb: () => db,
       isWaitingForMail: () => false,
       notify: () => {},
@@ -114,6 +114,8 @@ describe('a worker waiting on its own background task', () => {
         return { cancel: () => (timer.cancelled = true) }
       }
     })
+    waits.custodySettled()
+    return waits
   }
 
   function advanceTo(at: number): void {

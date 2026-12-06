@@ -91,6 +91,11 @@ export class WorkerBackgroundWaits {
     }
   }
 
+  /** The restart sweep classified the restart offers: quiet-wait notices may go out. */
+  custodySettled(): void {
+    this.quiet.custodySettled()
+  }
+
   /** Restores a recorded wait's tracking across a restart, or clears it once its pane moved on.
    *  `personDecides`: its chat's restart offer waits on a person, so no notice speaks for it. */
   arm(db: OrchestrationDb, dispatchId: string, personDecides = false): void {

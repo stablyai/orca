@@ -17,6 +17,7 @@ import type { RestartWorkerStopReportDeps } from './restart-worker-stop-report'
 import type { TerminalWorkerTurnStops } from './terminal-worker-turn-stops'
 import { observeChatWorkerWorking } from './chat-worker-turn-stops'
 import { QUIET_WAIT_NOTICE_AFTER_MS, QUIET_WAIT_REPORT_COVERS_MS } from './worker-quiet-wait-notice'
+import { RESTORED_OUTPUT_OMITTED } from './stored-rest-words'
 import {
   MINUTE,
   QUIET_SUBJECT,
@@ -363,7 +364,8 @@ describe('a chat worker whose turn ends silently in a background wait', () => {
       chats,
       (seeded) => host.post(seeded, chatHeld('claude'), 'seeded')
     )
-    host.advanceTo(restartedAt + 1_000)
+    // The offers take five minutes to read: no notice goes out meanwhile.
+    host.advanceTo(restartedAt + 5 * MINUTE)
     expect(host.subjects()).toEqual([])
     readOffers()
     await restarting
@@ -371,36 +373,75 @@ describe('a chat worker whose turn ends silently in a background wait', () => {
     expect(host.subjects()).toEqual([])
   })
 
-  it('drops words a restart’s stored rest cut inside a credential', async () => {
-    const capability = `dcap_${'s'.repeat(24)}`
-    const tail = 'Soak at 40%; still waiting.'
-    // Stored rests keep the last 2,000 characters: this cut falls right after `dcap_`.
-    const said = `${capability}\n${' '.repeat(2_005 - capability.length - 1 - tail.length)}${tail}`
+  it('sends a wait seen at startup once the restart sweep never reports back, by its bound', async () => {
+    silentChatTurn('claude')
+    host.timers.forEach((t) => (t.cancelled = true))
+    const chats = chatHost(null, false)
+    chats.offeredCuts = () => new Promise(() => {})
+    const restartedAt = TURN_END + 40 * MINUTE
+    vi.setSystemTime(restartedAt)
+    void host.restart({ [CHAT_PANE]: chatHeld('claude') }, 'incarnation_2', chats, (seeded) =>
+      host.post(seeded, chatHeld('claude'), 'seeded')
+    )
+    host.advanceTo(restartedAt + 10 * MINUTE - 1)
+    expect(host.quietNotices()).toEqual([])
+    host.advanceTo(restartedAt + 10 * MINUTE)
+    expect(host.quietNotices()).toHaveLength(1)
+  })
+
+  /** A chat wait whose turn said `said`, then a restart that finds the chat unseen. */
+  async function restoredWords(said: string, legacy?: (db: QuietWaitHost['db']) => void) {
     const orca = host.startOrca()
     openChatTurn(orca, 'claude')
     vi.setSystemTime(TURN_END)
     host.post(orca, chatHeld('claude', { lastAssistantMessage: said }))
+    legacy?.(host.db)
     vi.setSystemTime(TURN_END + 5 * MINUTE)
     await host.restart({ [CHAT_PANE]: null })
     host.advanceTo(GRACE_END)
-    const [notice] = host.quietNotices()
-    expect(notice.body).toContain(tail)
-    expect(notice.body).not.toContain('s'.repeat(24))
+    const notices = host.quietNotices()
+    expect(notices).toHaveLength(1)
+    return notices[0].body
+  }
 
-    // One cut line leaves no words to show.
-    host.close()
-    vi.setSystemTime(TURN_START)
-    host = new QuietWaitHost()
-    chatDispatch = startChatDispatch(host)
-    const line = `${capability}${' '.repeat(2_005 - capability.length - 1)}.`
-    const next = host.startOrca()
-    openChatTurn(next, 'claude')
-    vi.setSystemTime(TURN_END)
-    host.post(next, chatHeld('claude', { lastAssistantMessage: line }))
-    vi.setSystemTime(TURN_END + 5 * MINUTE)
-    await host.restart({ [CHAT_PANE]: null })
-    host.advanceTo(GRACE_END)
-    expect(host.quietNotices()).toHaveLength(1)
-    expect(host.quietNotices()[0].body).not.toContain('s'.repeat(24))
+  const KEY_BODY = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7'
+  const KEY = `-----BEGIN PRIVATE KEY-----\n${KEY_BODY}\n${KEY_BODY}\n-----END PRIVATE KEY-----`
+  const padTo = (text: string, length: number) =>
+    `${text}${' '.repeat(length - text.length - 5)}Done.`
+
+  it('redacts a key block before a stored rest cuts it, so a restored notice never shows it', async () => {
+    // Long enough that the stored cut falls inside the block, after its BEGIN line.
+    const body = await restoredWords(padTo(`${KEY}\nSoak started.`, 2_000 + 30))
+    expect(body).not.toContain(KEY_BODY)
+    expect(body).toContain('Done.')
+  })
+
+  it('redacts a credential line in restored words', async () => {
+    const token = `ghp_${'a1B2'.repeat(9)}`
+    const body = await restoredWords(`Soak started with --token ${token}.\nWaiting for it.`)
+    expect(body).toContain('[redacted:github-token]')
+    expect(body).not.toContain(token)
+    expect(body).toContain('Waiting for it.')
+  })
+
+  /** An older build's rest: its words cut to the limit first, with no redaction. */
+  const legacyRest = (words: string) => (db: QuietWaitHost['db']) =>
+    db.db
+      .prepare(
+        "UPDATE worker_presence SET report = json_remove(json_set(report, '$.lastOutput', ?), '$.lastOutputRedacted') WHERE dispatch_id = ?"
+      )
+      .run(words, chatDispatch)
+
+  it('omits an older rest’s words cut at the limit, as a key body left without its BEGIN line', async () => {
+    const remainder = padTo(`${KEY_BODY}\n${KEY_BODY}\n-----END PRIVATE KEY-----\n`, 2_000)
+    const body = await restoredWords('Soak started.', legacyRest(remainder))
+    expect(body).not.toContain(KEY_BODY)
+    expect(body).toContain(RESTORED_OUTPUT_OMITTED)
+    expect(body).not.toContain('It left no final message.')
+  })
+
+  it('shows an older rest’s words kept whole', async () => {
+    const body = await restoredWords('Soak started.', legacyRest('Soak at 40%; still waiting.'))
+    expect(body).toContain('Soak at 40%; still waiting.')
   })
 })

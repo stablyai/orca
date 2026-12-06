@@ -365,7 +365,7 @@ describe('a terminal worker whose turn ends in a background wait', () => {
     host.advanceTo(GRACE_END + 31 * MINUTE)
     expect(host.quietNotices()).toHaveLength(1)
 
-    // A restart that first finds the wait past its grace decides it once its startup settles.
+    // A restart that first finds the wait past its grace decides it once its sweep has armed it.
     host.close()
     vi.setSystemTime(TURN_START)
     host = new QuietWaitHost()
@@ -374,9 +374,7 @@ describe('a terminal worker whose turn ends in a background wait', () => {
     const restartedAt = GRACE_END + 20 * MINUTE
     vi.setSystemTime(restartedAt)
     await host.restart({ [PANE]: heldRow(TURN_END) })
-    host.advanceTo(restartedAt + 30_000 - 1)
-    expect(host.quietNotices()).toEqual([])
-    host.advanceTo(restartedAt + 30_000)
+    host.advanceTo(restartedAt)
     expect(host.quietNotices()).toHaveLength(1)
   })
 

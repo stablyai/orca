@@ -175,6 +175,7 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
         reportUnconfirmedStart: (dispatchId) => this.reportUnconfirmedWorkerStart(dispatchId),
         armBackgroundWait: (dispatchId, personDecides) =>
           this.terminalWorkerTurnStops.backgroundWaits.arm(db, dispatchId, personDecides),
+        backgroundWaitsArmed: () => this.terminalWorkerTurnStops.backgroundWaits.custodySettled(),
         armUsageLimitStall: this.workerTurnStopReportDeps.usageLimitStall?.arm,
         armUsageLimitStallsLater: this.workerTurnStopReportDeps.usageLimitStall?.rescanLater,
         resuming: (dispatchId) => this.terminalWorkerRestartResume.isResumingThisStart(dispatchId),
