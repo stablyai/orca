@@ -133,23 +133,38 @@ export function createClaudeImportAssistantIdentityResolver(input: {
   fromConversationStart: boolean
   /** True when the tail starts strictly after a saved message leaf (not a `throughMessage` replay). */
   afterSavedLeaf?: boolean
+  /** Verified `throughMessage` anchor id; later rows under other ids cannot claim earlier blocks. */
+  throughMessage?: string
 }) {
   const reusedIds = createClaudeReusedMessageIdObserver(input.initialReusedIds)
   if (input.leafRow) {
     reusedIds.observe(input.leafRow)
   }
   const claimedSourceKeys = new Map<string, string>()
+  let turnStartedInImport = input.fromConversationStart
+  let unresolvedNewTurn = false
   return {
     observe: reusedIds.observe,
+    onPrompt: (resolved: boolean): void => {
+      turnStartedInImport = true
+      unresolvedNewTurn = !resolved
+    },
     resolve: (
       envelope: ClaudeMessageEnvelope,
       row: Record<string, unknown>,
-      activeTurnId: string | null,
-      turnStartedInImport: boolean
+      activeTurnId: string | null
     ): AgentJournalItemIdentity[] => {
+      const pastSavedLeaf =
+        input.afterSavedLeaf === true ||
+        (input.throughMessage !== undefined && envelope.messageId !== input.throughMessage)
       const { source, frame: own } = claudeTranscriptAssistantIdentities(envelope, row, reusedIds)
       if (!source) {
-        if (!input.afterSavedLeaf && envelope.messageId && typeof row.apiBlockIndex === 'number') {
+        if (
+          !pastSavedLeaf &&
+          !unresolvedNewTurn &&
+          envelope.messageId &&
+          typeof row.apiBlockIndex === 'number'
+        ) {
           const initialSource: AgentJournalItemIdentity = {
             provider: 'claude',
             sessionId: envelope.sessionId,
@@ -163,10 +178,9 @@ export function createClaudeImportAssistantIdentityResolver(input: {
           if (claimedBy === undefined && !input.saved(agentJournalItemKey(own))) {
             const savedSource = input.saved(sourceKey)
             const sameTurn =
-              input.fromConversationStart ||
-              (savedSource?.turnScope?.kind === 'turn' &&
-                activeTurnId !== null &&
-                savedSource.turnScope.turnItemId === activeTurnId)
+              savedSource?.turnScope?.kind === 'turn' && activeTurnId !== null
+                ? savedSource.turnScope.turnItemId === activeTurnId
+                : input.fromConversationStart
             if (
               savedSource &&
               sameTurn &&
@@ -191,7 +205,8 @@ export function createClaudeImportAssistantIdentityResolver(input: {
       const savedSource = input.saved(sourceKey)
       const fromEarlierStep =
         savedSource !== null &&
-        ((input.afterSavedLeaf === true && !turnStartedInImport) ||
+        ((pastSavedLeaf && !turnStartedInImport) ||
+          (unresolvedNewTurn && savedSource.turnScope?.kind === 'turn') ||
           (savedSource.turnScope?.kind === 'turn' &&
             activeTurnId !== null &&
             savedSource.turnScope.turnItemId !== activeTurnId))

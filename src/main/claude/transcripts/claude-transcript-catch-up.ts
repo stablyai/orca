@@ -201,12 +201,14 @@ export async function catchUpClaudeTranscript(input: {
       ? ((await newestClaudeRow(history.reads, input.providerSessionId, signal)) ?? '')
       : input.leafUuid
     check()
-    const { tail, leafAbsent, reusedThroughIds, afterSavedLeaf } =
+    const canRecoverFull = !!planned.covered || afterFirstPrompt
+    const { tail, leafAbsent, reusedThroughIds, afterSavedLeaf, throughMessage } =
       await readVerifiedClaudeTranscriptTail({
         filePath,
         providerSessionId: input.providerSessionId,
         leaf,
-        skip: leaf === '' && (!!planned.covered || afterFirstPrompt),
+        skip: leaf === '' && canRecoverFull,
+        canRecoverFull,
         check,
         readSaved: (keys, sig) =>
           history.reads.historyItems(keys, sig ? { signal: sig } : undefined),
@@ -242,6 +244,7 @@ export async function catchUpClaudeTranscript(input: {
       check,
       fromConversationStart: tail === null && afterFirstPrompt,
       afterSavedLeaf,
+      ...(throughMessage === undefined ? {} : { throughMessage }),
       ...(reusedThroughIds.size > 0 ? { initialReusedIds: reusedThroughIds } : {}),
       ...(tail?.leafRow ? { leafRow: tail.leafRow } : {}),
       ...(input.runningTurn

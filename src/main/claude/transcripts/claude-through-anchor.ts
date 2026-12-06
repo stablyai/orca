@@ -60,45 +60,86 @@ export function matchesClaudeThroughAnchor(
 function anchorParentJournalKeys(
   providerSessionId: string,
   parent: { uuid: string; row?: Record<string, unknown> }
-): { keys: string[]; promptUuids: string[]; verifiable: boolean } {
-  const keys = [
+): {
+  directKeys: string[]
+  sourceBlockKey: string | null
+  sourceEnvelope: ClaudeMessageEnvelope | null
+  promptUuids: string[]
+  verifiable: boolean
+} {
+  const directKeys = [
     agentJournalItemKey({ provider: 'claude', sessionId: providerSessionId, uuid: parent.uuid }),
     agentJournalItemKey(claudeThinkingIdentity(providerSessionId, parent.uuid))
   ]
   const row = parent.row
   if (!row) {
-    return { keys, promptUuids: [parent.uuid], verifiable: true }
+    return {
+      directKeys,
+      sourceBlockKey: null,
+      sourceEnvelope: null,
+      promptUuids: [parent.uuid],
+      verifiable: true
+    }
   }
   if (row.type !== 'user' && row.type !== 'assistant') {
-    return { keys, promptUuids: [], verifiable: false }
+    return {
+      directKeys,
+      sourceBlockKey: null,
+      sourceEnvelope: null,
+      promptUuids: [],
+      verifiable: false
+    }
   }
   const envelope = transcriptRowEnvelope(row, providerSessionId)
   if (!envelope) {
-    return { keys, promptUuids: row.type === 'user' ? [parent.uuid] : [], verifiable: false }
+    return {
+      directKeys,
+      sourceBlockKey: null,
+      sourceEnvelope: null,
+      promptUuids: row.type === 'user' ? [parent.uuid] : [],
+      verifiable: false
+    }
   }
   if (row.type === 'assistant' && envelope.messageId) {
-    const idx = typeof row.apiBlockIndex === 'number' ? row.apiBlockIndex : 0
-    keys.push(
-      agentJournalItemKey({
-        provider: 'claude',
-        sessionId: providerSessionId,
-        uuid: claudeSourceBlockId(envelope.messageId, idx)
-      })
-    )
-    for (const tool of claudeToolUses(envelope)) {
-      keys.push(agentJournalItemKey(claudeToolIdentity(providerSessionId, tool.id)))
+    const toolUses = claudeToolUses(envelope)
+    for (const tool of toolUses) {
+      directKeys.push(agentJournalItemKey(claudeToolIdentity(providerSessionId, tool.id)))
     }
-    return { keys, promptUuids: [], verifiable: true }
+    const idx = typeof row.apiBlockIndex === 'number' ? row.apiBlockIndex : 0
+    // A tool-use parent must verify via its frame UUID or tool ID, never via an older text block.
+    const sourceBlockKey =
+      toolUses.length === 0
+        ? agentJournalItemKey({
+            provider: 'claude',
+            sessionId: providerSessionId,
+            uuid: claudeSourceBlockId(envelope.messageId, idx)
+          })
+        : null
+    return {
+      directKeys,
+      sourceBlockKey,
+      sourceEnvelope: sourceBlockKey ? envelope : null,
+      promptUuids: [],
+      verifiable: true
+    }
   }
   const results = claudeToolResults(envelope)
   if (results.length > 0) {
     for (const result of results) {
-      keys.push(agentJournalItemKey(claudeToolIdentity(providerSessionId, result.toolUseId)))
+      directKeys.push(agentJournalItemKey(claudeToolIdentity(providerSessionId, result.toolUseId)))
     }
-    return { keys, promptUuids: [], verifiable: true }
+    return {
+      directKeys,
+      sourceBlockKey: null,
+      sourceEnvelope: null,
+      promptUuids: [],
+      verifiable: true
+    }
   }
   return {
-    keys,
+    directKeys,
+    sourceBlockKey: null,
+    sourceEnvelope: null,
     promptUuids: row.isMeta === true ? [] : [parent.uuid],
     verifiable: row.isMeta !== true
   }
@@ -110,6 +151,8 @@ export async function readVerifiedClaudeTranscriptTail(input: {
   providerSessionId: string
   leaf: string
   skip: boolean
+  /** True when the caller can fall back to full transcript recovery on a reused `throughMessage`. */
+  canRecoverFull?: boolean
   check: () => void
   readSaved: (
     keys: readonly string[],
@@ -125,9 +168,11 @@ export async function readVerifiedClaudeTranscriptTail(input: {
   leafAbsent: boolean
   reusedThroughIds: Set<string>
   afterSavedLeaf: boolean
+  throughMessage?: string
 }> {
   const leafSpec = claudeTranscriptLeaf(input.leaf)
   const reusedThroughIds = new Set<string>()
+  const keepReusedTail = input.canRecoverFull === false
   let leafAbsent = input.skip
   let tail = input.skip
     ? null
@@ -135,6 +180,7 @@ export async function readVerifiedClaudeTranscriptTail(input: {
         filePath: input.filePath,
         leafUuid: input.leaf,
         ...leafSpec,
+        keepReusedTail,
         check: input.check,
         onReusedThrough: (id) => reusedThroughIds.add(id),
         onLeafAbsent: () => {
@@ -142,7 +188,7 @@ export async function readVerifiedClaudeTranscriptTail(input: {
         }
       })
   input.check()
-  if (tail && leafSpec.throughMessage !== undefined) {
+  if (tail && leafSpec.throughMessage !== undefined && reusedThroughIds.size === 0) {
     const leafIndex = Number(input.leaf.slice(input.leaf.lastIndexOf(':') + 1))
     if (Number.isInteger(leafIndex)) {
       const savedKey = agentJournalItemKey({
@@ -167,24 +213,34 @@ export async function readVerifiedClaudeTranscriptTail(input: {
             parentLookup.promptUuids.length > 0
               ? await input.readPrompts(parentLookup.promptUuids, input.signal)
               : []
-          const lookupKeys = [
-            ...parentLookup.keys,
+          const directSet = new Set([
+            ...parentLookup.directKeys,
             ...prompts.flatMap((entry) => (entry.itemId ? [entry.itemId] : []))
-          ]
-          const lookupSet = new Set(lookupKeys)
+          ])
+          const lookupKeys = parentLookup.sourceBlockKey
+            ? [...directSet, parentLookup.sourceBlockKey]
+            : [...directSet]
           const parentEntries =
             lookupKeys.length > 0 ? await input.readSaved(lookupKeys, input.signal) : []
           input.check()
           const savedSeq = savedEntry.item.sequence
           parentVerified =
             prompts.some((entry) => entry.itemId === undefined) ||
-            parentEntries.some(
-              (entry) =>
-                entry.item != null &&
-                (entry.key === undefined || lookupSet.has(entry.key)) &&
-                entry.item.itemId !== savedKey &&
-                entry.item.sequence <= savedSeq
-            )
+            parentEntries.some((entry) => {
+              if (!entry.item || entry.item.itemId === savedKey || entry.item.sequence > savedSeq) {
+                return false
+              }
+              const entryKey = entry.key ?? entry.item.itemId
+              if (directSet.has(entryKey)) {
+                return true
+              }
+              return (
+                parentLookup.sourceBlockKey !== null &&
+                entryKey === parentLookup.sourceBlockKey &&
+                parentLookup.sourceEnvelope !== null &&
+                isCompatibleClaudeSourceContent(entry.item.body, parentLookup.sourceEnvelope)
+              )
+            })
           if (!parentVerified) {
             rejected = true
           }
@@ -209,14 +265,21 @@ export async function readVerifiedClaudeTranscriptTail(input: {
       if (rejected) {
         reusedThroughIds.add(leafSpec.throughMessage)
         leafAbsent = true
-        tail = null
+        if (!keepReusedTail) {
+          tail = null
+        }
       }
     }
   }
+  const verifiedThrough =
+    tail !== null && leafSpec.throughMessage !== undefined && reusedThroughIds.size === 0
   return {
     tail,
     leafAbsent,
     reusedThroughIds,
-    afterSavedLeaf: tail !== null && leafSpec.throughMessage === undefined
+    afterSavedLeaf: tail !== null && !verifiedThrough,
+    ...(verifiedThrough && leafSpec.throughMessage !== undefined
+      ? { throughMessage: leafSpec.throughMessage }
+      : {})
   }
 }

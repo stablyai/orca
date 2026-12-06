@@ -63,18 +63,17 @@ export function createClaudeTranscriptImportPlan(input: {
   fromConversationStart?: boolean
   /** True when the tail starts strictly after a saved message leaf (not a `throughMessage` replay). */
   afterSavedLeaf?: boolean
+  /** Verified `throughMessage` anchor id so later rows under other ids cannot claim earlier blocks. */
+  throughMessage?: string
 }) {
   const mutations = new Map<string, ReturnType<typeof journalLifecycleItemMutation>>()
   const { saved, localPrompt, scopeOf, promptScope, dependencies, load } = input.items
   const aliases = new Map<string, AgentJournalItemIdentity>()
   const assistantIdentities = createClaudeImportAssistantIdentityResolver({
-    initialReusedIds: input.initialReusedIds,
-    leafRow: input.leafRow,
+    ...input,
     saved,
-    fromConversationStart: input.fromConversationStart === true,
-    afterSavedLeaf: input.afterSavedLeaf === true
+    fromConversationStart: input.fromConversationStart === true
   })
-  let turnStartedInImport = input.fromConversationStart === true
   let sourceObservedAt: number | undefined
   let workAt: number | undefined
   const compactions = createTranscriptCompactionRecovery()
@@ -190,7 +189,7 @@ export function createClaudeTranscriptImportPlan(input: {
             scope.kind === 'turn' && (scope === historicalScope || mutations.has(scope.turnItemId))
               ? scope.turnItemId
               : null
-          matchSource(assistantIdentities.resolve(envelope, row, activeTurnId, turnStartedInImport))
+          matchSource(assistantIdentities.resolve(envelope, row, activeTurnId))
         }
         if (envelope) {
           for (const tool of claudeToolUses(envelope)) {
@@ -243,7 +242,6 @@ export function createClaudeTranscriptImportPlan(input: {
           }
         } else {
           idle()
-          turnStartedInImport = true
         }
         const sourceUuid = queued ? claudeText(claudeRecord(row.attachment)?.source_uuid) : null
         const identity: AgentJournalItemIdentity = {
@@ -261,9 +259,12 @@ export function createClaudeTranscriptImportPlan(input: {
                 (scope?.kind === 'turn' && scope.turnItemId === running.itemId))
           )
         }
+        if (!queued) {
+          assistantIdentities.onPrompt(!existing || scope !== undefined)
+        }
         if (existing) {
           compactions.sawSavedHistory()
-          historicalScope = scope ?? historicalScope
+          historicalScope = queued ? (scope ?? historicalScope) : (scope ?? null)
           return
         }
         const into = historicalScope ?? translator.currentTurnScope()

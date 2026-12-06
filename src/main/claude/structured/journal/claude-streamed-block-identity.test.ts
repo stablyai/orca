@@ -3,6 +3,8 @@ import { agentJournalItemKey } from '../../../../shared/agent-session/journal/ag
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 import { claudeThinkingIdentity } from './claude-structured-item-translation'
+import { keptClaudeSourceBlocks } from '../../relay/claude-kept-turn'
+import { claudeTurnLifecycleIdentity } from '../turns/claude-turn-lifecycle-item'
 import type { ClaudeJournalSnapshot } from '../../subagents/claude-subagent-journaled-identities'
 
 const session = '584ed236-4030-4c59-b465-5c6c16668b6d'
@@ -253,40 +255,61 @@ it('protects prior-turn and completed kept-turn blocks while allowing compatible
       }
     })
     if (keptTurnId) {
+      const turn = { sessionId: session, turnId: keptTurnId, startedAt: 1, userItemId: 'u2' }
+      const turnItemId = agentJournalItemKey(claudeTurnLifecycleIdentity(session, keptTurnId))
+      const sourceBlocks = keptClaudeSourceBlocks(
+        [
+          // Completed block sharing prefix with a later reply must NOT become eligible.
+          {
+            itemId: claudeRow('block:msg_gemini:0'),
+            revision: 1,
+            sequence: 1,
+            observedAt: 1,
+            turnScope: { kind: 'turn', turnItemId },
+            body: {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [{ type: 'text', text: 'New turn-2' }]
+            }
+          },
+          // Unfollowed running root block IS eligible for in-place unacked replay.
+          {
+            itemId: claudeRow('block:msg_unacked:0'),
+            revision: 1,
+            sequence: 2,
+            observedAt: 2,
+            turnScope: { kind: 'turn', turnItemId },
+            body: {
+              kind: 'message',
+              role: 'assistant',
+              state: 'running',
+              blocks: [{ type: 'text', text: 'Unacked' }]
+            }
+          },
+          // Running subagent block owned by launch-a (cannot be claimed by launch-b).
+          {
+            itemId: claudeRow('block:msg_child:0'),
+            revision: 1,
+            sequence: 3,
+            observedAt: 3,
+            agentId: 'agent-a',
+            providerParentRef: 'launch-a',
+            body: {
+              kind: 'message',
+              role: 'assistant',
+              state: 'running',
+              blocks: [{ type: 'text', text: 'Child' }]
+            }
+          }
+        ],
+        turn
+      )
       journal.adoptKept({
-        turn: { sessionId: session, turnId: keptTurnId, startedAt: 1, userItemId: 'u2' },
+        turn,
         tools: [],
         backgroundTasks: [],
         subagentLaunches: new Map(),
-        sourceBlocks: [
-          {
-            sessionId: session,
-            messageId: 'msg_unacked',
-            index: 0,
-            kind: 'text',
-            text: 'Unacked',
-            agentId: null,
-            providerParentRef: null
-          },
-          {
-            sessionId: session,
-            messageId: 'msg_gemini',
-            index: 0,
-            kind: 'text',
-            text: 'Earlier ACKed step.',
-            agentId: null,
-            providerParentRef: null
-          },
-          {
-            sessionId: session,
-            messageId: 'msg_child',
-            index: 0,
-            kind: 'text',
-            text: 'Child',
-            agentId: 'agent-a',
-            providerParentRef: 'launch-a'
-          }
-        ]
+        sourceBlocks
       })
     }
     return { journal, rows, retired }

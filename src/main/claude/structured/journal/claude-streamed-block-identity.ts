@@ -56,7 +56,7 @@ export type ClaudeStreamedBlockRegistry = {
     sessionId: string
     parentToolUseId: string | null
     messageId: string | null
-    text?: string
+    text?: string | ((retired: AgentJournalItemIdentity) => string | undefined)
   }) => StreamedBlock | null
   /** A continuation's final with no streamed block (the cut fell after its last delta) is saved
    *  under its own id; the stream's next `content_block_stop` names the saved row to move it to. */
@@ -234,13 +234,14 @@ export function createClaudeStreamedBlockRegistry(
       if (shifted && frame.messageId && (continued || streamed.reused)) {
         const { startedAt, index } = shifted
         block = { startedAt, index, retired: shifted.identity }
+        const text = typeof frame.text === 'function' ? frame.text(shifted.identity) : frame.text
         const claimed = continued
           ? claims.claimContinuation(
               frame.sessionId,
               frame.messageId,
               index,
               frame.parentToolUseId,
-              frame.text
+              text
             )
           : streamed.priorOnly &&
             claims.claimPriorResume(
@@ -248,7 +249,7 @@ export function createClaudeStreamedBlockRegistry(
               frame.messageId,
               index,
               frame.parentToolUseId,
-              frame.text
+              text
             )
         if (claimed) {
           block.identity = {

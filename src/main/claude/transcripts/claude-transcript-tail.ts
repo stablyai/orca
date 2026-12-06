@@ -31,6 +31,8 @@ export async function readClaudeTranscriptTail(input: {
   throughMessage?: string
   /** Called when `throughMessage` appears on an earlier message too, proving it cannot anchor. */
   onReusedThrough?: (messageId: string) => void
+  /** When true, return the newest tail even if `throughMessage` was reused (caller marks it reused). */
+  keepReusedTail?: boolean
 }): Promise<ClaudeTranscriptTail | null> {
   const maxBytes = input.maxBytes ?? CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES
   const handle = await open(input.filePath, 'r')
@@ -44,9 +46,21 @@ export async function readClaudeTranscriptTail(input: {
     // The newest row of `throughMessage` read so far going backward: its earliest, once past it.
     const seen: {
       through?: Record<string, unknown>
+      throughUuid?: string
+      throughParentUuid?: string
+      throughRequestId?: string
+      throughMinIndex?: number
       tail?: ClaudeTranscriptTail
       reused?: boolean
     } = {}
+    const markReused = (tail: ClaudeTranscriptTail): ClaudeTranscriptTail | null => {
+      seen.reused = true
+      if (input.throughMessage !== undefined) {
+        input.onReusedThrough?.(input.throughMessage)
+      }
+      input.onLeafAbsent?.()
+      return input.keepReusedTail ? tail : null
+    }
     /** The tail once `row` ends it; null to read on (`row` is then part of it). */
     const ends = (row: Record<string, unknown>): ClaudeTranscriptTail | null => {
       if (input.throughMessage === undefined) {
@@ -54,18 +68,50 @@ export async function readClaudeTranscriptTail(input: {
           ? { ...mainChain(newestFirst.toReversed(), input.leafUuid), leafRow: row }
           : null
       }
+      if (row.isSidechain === true || row.parent_tool_use_id != null) {
+        return null
+      }
       const messageId = claudeRecord(row.message)?.id
       if (seen.tail) {
         if (messageId === input.throughMessage) {
-          seen.reused = true
-          input.onReusedThrough?.(input.throughMessage)
-          input.onLeafAbsent?.()
-          return null
+          return markReused(seen.tail)
         }
         return isClaudeConversationEntry(row) && parentOf(row) === '' ? seen.tail : null
       }
       if (messageId === input.throughMessage) {
+        const req =
+          typeof row.requestId === 'string' && row.requestId.length > 0 ? row.requestId : undefined
+        const idx = typeof row.apiBlockIndex === 'number' ? row.apiBlockIndex : undefined
+        const uuid = typeof row.uuid === 'string' ? row.uuid : undefined
+        if (seen.through) {
+          const reqChanged = Boolean(req && seen.throughRequestId && req !== seen.throughRequestId)
+          const indexReset =
+            idx !== undefined &&
+            seen.throughMinIndex !== undefined &&
+            idx >= seen.throughMinIndex &&
+            !(uuid && uuid === seen.throughUuid)
+          const siblingOnSameParent = Boolean(
+            uuid &&
+            seen.throughUuid &&
+            uuid !== seen.throughUuid &&
+            parentOf(row) === seen.throughParentUuid &&
+            idx === undefined
+          )
+          if (reqChanged || indexReset || siblingOnSameParent) {
+            const tail = mainChain(newestFirst.toReversed(), parentOf(seen.through))
+            seen.tail = tail
+            return markReused(tail)
+          }
+        }
         seen.through = row
+        seen.throughUuid = uuid
+        seen.throughParentUuid = parentOf(row)
+        if (req) {
+          seen.throughRequestId = req
+        }
+        if (idx !== undefined) {
+          seen.throughMinIndex = Math.min(seen.throughMinIndex ?? idx, idx)
+        }
         return null
       }
       if (!seen.through || !isClaudeConversationEntry(row)) {
@@ -129,7 +175,7 @@ export async function readClaudeTranscriptTail(input: {
         end = index
         const tail = row && ends(row)
         if (seen.reused) {
-          return null
+          return tail ?? null
         }
         if (tail) {
           return tail
@@ -148,7 +194,7 @@ export async function readClaudeTranscriptTail(input: {
     const first = endLine()
     const tail = (first && ends(first)) ?? null
     if (seen.reused) {
-      return null
+      return tail ?? null
     }
     if (tail) {
       return tail

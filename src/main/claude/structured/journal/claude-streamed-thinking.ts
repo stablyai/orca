@@ -130,7 +130,12 @@ export function createClaudeStreamedThinking(deps: {
         return null
       }
       const finalThinking = claudeThinkingText(envelope) ?? undefined
-      const streamed = blocks.reconcile({ ...envelope, text: finalThinking })
+      const streamed = blocks.reconcile({
+        ...envelope,
+        text:
+          finalThinking ??
+          ((retiredIdentity) => checkpoints.latest(agentJournalItemKey(retiredIdentity)))
+      })
       const identity =
         streamed?.identity ?? claudeThinkingIdentity(envelope.sessionId, envelope.uuid)
       const key = agentJournalItemKey(identity)

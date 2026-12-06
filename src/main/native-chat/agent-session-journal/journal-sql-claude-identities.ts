@@ -192,7 +192,7 @@ function readSavedClaudeSourceBlocks(
       sessionId: providerSessionId,
       uuid: 'block:'
     })
-    for (const row of range.all(...prefix, blockPrefix, nextPrefixBound(blockPrefix))) {
+    for (const row of range.iterate(...prefix, blockPrefix, nextPrefixBound(blockPrefix))) {
       const messageId = extractBlockMessageId(String(row.item_id), blockPrefix.length)
       if (messageId) {
         collector.add(providerSessionId, messageId)
